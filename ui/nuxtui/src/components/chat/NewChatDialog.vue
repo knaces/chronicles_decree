@@ -349,7 +349,7 @@ onMounted(() => {
     class="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] items-start gap-4"
     @submit="submit"
   >
-    <FormField label="Universe" name="universe">
+    <FormField label="Universe" help="The card you play: its rules, world and characters." name="universe">
       <USelect
         v-model="selectedUniverseId"
         :items="universeOptions"
@@ -384,7 +384,7 @@ onMounted(() => {
       </div>
     </FormField>
 
-    <FormField label="Scenario" name="scenario">
+    <FormField label="Scenario" help="One way to start this card, with its own rules and greetings." name="scenario">
       <USelect
         :model-value="scenarioValue"
         :items="scenarioOptions"
@@ -429,7 +429,7 @@ onMounted(() => {
       />
     </FormField>
 
-    <FormField label="Connection" name="connection">
+    <FormField label="Connection" help="The model that writes the replies. You can change it in the chat." name="connection">
       <USelect
         v-model="selectedConnectionId"
         :items="connectionOptions"

@@ -5,6 +5,7 @@
 // Sheet description/notes blocks and extra `entries[]` use the frozen
 // EntryEditor('character-block'); typing merges into the draft and the footer
 // Save persists the full CharacterUpdateRequestStrict.
+import WithHelp from '@/components/container/WithHelp.vue';
 import TokenCount from '@/components/tokens/TokenCount.vue';
 import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
@@ -482,14 +483,15 @@ function requestDelete(): void {
               placeholder="Default voice"
             />
 
-          <USwitch
-            data-character-persona
-            label="Persona"
-            help="Reusable user persona card."
-            :model-value="value.persona === true"
+          <WithHelp label="Persona" text="Marks the character as one you play. Only a label in the library: any character can be your persona in a chat.">
+            <USwitch
+              data-character-persona
+              label="Persona"
+              :model-value="value.persona === true"
             
-            @update:model-value="setPersona"
-          />
+              @update:model-value="setPersona"
+            />
+          </WithHelp>
           </div>
 
           <FormField label="Tags" help="Words to find it by in the library. Never sent to the AI." name="tags">

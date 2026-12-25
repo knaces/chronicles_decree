@@ -715,6 +715,7 @@ watch(
             :items="enabledFilterItems"
             :model-value="enabledFilter"
             aria-label="Filter entries by enabled state"
+            title="Show only entries that are on or off"
             class="touch-target w-full"
             @update:model-value="setEnabledFilter"
           />

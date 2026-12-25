@@ -188,6 +188,7 @@ function retry(): void {
             :items="filterItems"
             :model-value="filterModel"
             aria-label="Filter APIs by protocol"
+            title="Show one kind of API"
             class="touch-target w-32 shrink-0"
             @update:model-value="onFilter"
           />

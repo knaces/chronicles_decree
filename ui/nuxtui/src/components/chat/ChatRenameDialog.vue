@@ -77,7 +77,7 @@ async function save(): Promise<void> {
         class="flex flex-col gap-3 p-3"
         @submit.prevent="save"
       >
-        <FormField label="Name" name="name">
+        <FormField label="Name" help="Shown in your list of chats." name="name">
           <UInput
             v-model="draft"
             data-chat-rename-input

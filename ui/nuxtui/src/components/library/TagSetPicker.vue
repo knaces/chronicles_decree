@@ -76,6 +76,7 @@ function remove(setName: string): void {
       data-tag-set-name
       placeholder="Set name"
       aria-label="Tag set name"
+      title="Name to keep these tags under, to add them again later"
       size="sm"
       :disabled="disabled"
       class="w-36"

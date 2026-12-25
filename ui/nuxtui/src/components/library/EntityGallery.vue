@@ -937,7 +937,7 @@ function dismissError(): void {
             />
           </div>
           <div class="flex min-w-0 flex-wrap items-start gap-2">
-            <FormField label="Tags" class="min-w-0 max-w-sm flex-1 basis-56">
+            <FormField label="Tags" help="Words to find the picture by." class="min-w-0 max-w-sm flex-1 basis-56">
               <TagListInput
                 :data-gallery-asset-tags="asset.id"
                 :model-value="assetValue(asset).tags"
@@ -965,7 +965,7 @@ function dismissError(): void {
                 @change="setAssetExpression(asset, $event)"
               />
             </FormField>
-            <FormField label="Note" class="min-w-0 max-w-sm flex-1 basis-56">
+            <FormField label="Note" help="For yourself. Never sent to the AI." class="min-w-0 max-w-sm flex-1 basis-56">
               <UTextarea
                 :data-gallery-asset-note="asset.id"
                 :model-value="assetValue(asset).note"

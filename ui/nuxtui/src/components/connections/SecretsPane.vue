@@ -197,6 +197,7 @@ function retry(): void {
             :items="filterItems"
             :model-value="filterModel"
             aria-label="Filter secrets by account"
+            title="Show the keys of one account"
             class="touch-target w-32 shrink-0"
             @update:model-value="onFilter"
           />

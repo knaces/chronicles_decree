@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // The one field for a list of short words: tags and keywords. Enter, a comma or
 // leaving the field adds what is typed; a pasted list is split.
+import UIcon from '@nuxt/ui/components/Icon.vue';
 import UInputTags from '@nuxt/ui/components/InputTags.vue';
+import { icons } from '@/design/icons';
 
 withDefaults(
   defineProps<{
@@ -31,5 +33,9 @@ function onChange(values: unknown): void {
     add-on-blur
     class="w-full"
     @update:model-value="onChange"
-  />
+  >
+    <template #item-delete>
+      <UIcon :name="icons.close" title="Remove" class="size-3.5" />
+    </template>
+  </UInputTags>
 </template>

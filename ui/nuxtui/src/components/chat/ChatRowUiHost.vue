@@ -128,7 +128,7 @@ async function confirmDelete(): Promise<void> {
   >
     <template #body>
       <div v-if="moveTarget" class="flex flex-col gap-3 p-3">
-        <FormField label="Destination" name="destination">
+        <FormField label="Destination" help="Where in the chat the message goes." name="destination">
           <USelect
             :model-value="moveTarget.state.destination"
             :items="moveDestinationOptionsList"

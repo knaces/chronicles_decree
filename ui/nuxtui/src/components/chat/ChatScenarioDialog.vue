@@ -101,7 +101,7 @@ async function apply(): Promise<void> {
         class="flex min-w-0 flex-col gap-4 p-3"
         @submit.prevent="apply"
       >
-        <FormField label="Scenario" name="scenario">
+        <FormField label="Scenario" help="A scenario sets the situation and rules on top of the card." name="scenario">
           <USelect
             v-model="picked"
             :items="scenarioOptions"

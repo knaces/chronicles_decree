@@ -509,6 +509,7 @@ onMounted(() => {
                 clear
                 placeholder="Any universe"
                 aria-label="Filter by universe"
+                title="Show the chats of one universe"
                 class="touch-target min-w-0 max-w-56 flex-1 basis-32"
                 @update:model-value="setUniverse"
               />
@@ -521,6 +522,7 @@ onMounted(() => {
                 clear
                 placeholder="Any scenario or character"
                 aria-label="Filter by scenario or character"
+                title="Show the chats with this scenario or character"
                 class="touch-target min-w-0 max-w-56 flex-1 basis-32"
                 @update:model-value="setWho"
               />
@@ -528,6 +530,7 @@ onMounted(() => {
                 v-model="sort"
                 :items="SORT_OPTIONS"
                 aria-label="Sort chats"
+                title="Sort the chats"
                 class="touch-target min-w-0 max-w-40 flex-1 basis-28"
               />
             </div>

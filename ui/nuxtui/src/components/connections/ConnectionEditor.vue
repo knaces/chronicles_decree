@@ -547,7 +547,7 @@ const apiItems = computed(() => {
 });
 const apisEmpty = computed(() => settings.apisLoaded && settings.apis.length === 0);
 const apiHelp = computed(() => {
-  if (!apisEmpty.value) return undefined;
+  if (!apisEmpty.value) return 'The service this model runs on, and the key it uses.';
   return providerShortcut.available
     ? 'An API is the service address and its key. Create one; you come back here with it chosen.'
     : 'No APIs exist yet. Create one in the main window.';
@@ -881,7 +881,7 @@ const deleteMessage = computed(() => {
               label="Type"
               name="type"
               required
-              :help="creating ? undefined : 'The options below must fit the type.'"
+              help="What the model makes: text, pictures or speech. The options below follow it."
               :error="fieldError('type') || undefined">
               <USelect
                 data-connection-type

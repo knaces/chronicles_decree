@@ -353,6 +353,7 @@ function retry(): void {
             :items="filterItems"
             :model-value="filterModel"
             aria-label="Filter connections by type"
+            title="Show one type of connection"
             class="touch-target min-w-0 flex-1 basis-24"
             @update:model-value="onFilter"
           />

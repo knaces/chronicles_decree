@@ -304,6 +304,7 @@ function loadPayload(): void {
                 v-model="payloadSurface"
                 :items="PAYLOAD_SURFACE_OPTIONS"
                 aria-label="Payload surface"
+                title="Whose prompt to show"
                 size="sm"
                 class="w-36"
                 data-payload-surface

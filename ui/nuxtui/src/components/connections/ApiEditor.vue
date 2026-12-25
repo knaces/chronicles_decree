@@ -432,7 +432,7 @@ const deleteMessage = computed(() => {
             title="Service"
             body-class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] items-start gap-x-6 gap-y-3"
           >
-            <FormField label="Name" name="name" required
+            <FormField label="Name" help="Shown where you choose an API." name="name" required
               :error="fieldError('name') || undefined">
               <UInput
                 data-api-name

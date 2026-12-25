@@ -10,6 +10,7 @@
 // triggers; this panel never opens or advances turns. Pure model/validation
 // lives in `party-helpers.ts`.
 import { computed, onMounted, reactive, ref, useId, watch } from 'vue';
+import WithHelp from '@/components/container/WithHelp.vue';
 import PanelEmpty from '@/components/panels/PanelEmpty.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
@@ -877,12 +878,14 @@ onMounted(() => {
             </FormField>
 
             <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <USwitch
-                data-party-member-enabled
-                label="Enabled"
-                :model-value="member.enabled"
-                @update:model-value="setMemberEnabled(member, $event)"
-              />
+              <WithHelp label="Enabled" text="Off keeps the member in the list, but they never speak.">
+                <USwitch
+                  data-party-member-enabled
+                  label="Enabled"
+                  :model-value="member.enabled"
+                  @update:model-value="setMemberEnabled(member, $event)"
+                />
+              </WithHelp>
               <USwitch
                 data-party-member-present
                 label="In the scene"
@@ -897,6 +900,7 @@ onMounted(() => {
             <div class="flex min-w-0 flex-col gap-3">
               <FormField
                 label="Character"
+                help="The character sheet this member plays. The AI gets its description."
                 :name="`party-member-${member.key}-character`"
               >
                 <USelect

@@ -54,7 +54,7 @@ async function run(mode: 'add' | 'remove'): Promise<void> {
         @click="emit('clear')"
       />
     </div>
-    <FormField label="Tags to add or remove" class="min-w-0 max-w-md">
+    <FormField label="Tags to add or remove" help="Applies to every selected picture." class="min-w-0 max-w-md">
       <TagListInput
         v-model="tags"
         data-gallery-bulk-tags

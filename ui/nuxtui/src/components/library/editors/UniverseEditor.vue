@@ -6,6 +6,8 @@
 // UniverseUpdateRequestStrict with expected_revision. `name` is the editable
 // display name (server canonicalizes `<datecode>_<display>`; created_date is
 // the date-picker input and the server stays date-code authority).
+import FieldHelp from '@/components/container/FieldHelp.vue';
+import WithHelp from '@/components/container/WithHelp.vue';
 import TokenCount from '@/components/tokens/TokenCount.vue';
 import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
@@ -976,26 +978,33 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
               </FormField>
 
               <div class="flex flex-wrap items-center gap-4">
-                <USwitch
-                  :data-universe-instruction-default-toggle="`${section}:${index}`"
-                  label="On by default"
-                  :model-value="item.default_toggle === true"
+                <WithHelp label="On by default" text="Whether new chats start with this instruction on. Each chat can switch it.">
+                  <USwitch
+                    :data-universe-instruction-default-toggle="`${section}:${index}`"
+                    label="On by default"
+                    :model-value="item.default_toggle === true"
                   
-                  @update:model-value="
-                    setInstructionBool(section, index, 'default_toggle', $event)
-                  "
-                />
-                <USwitch
-                  :data-universe-instruction-required="`${section}:${index}`"
-                  label="Required"
-                  :model-value="item.required === true"
+                    @update:model-value="
+                      setInstructionBool(section, index, 'default_toggle', $event)
+                    "
+                  />
+                </WithHelp>
+                <WithHelp label="Required" text="Always sent. A chat cannot switch it off.">
+                  <USwitch
+                    :data-universe-instruction-required="`${section}:${index}`"
+                    label="Required"
+                    :model-value="item.required === true"
                   
-                  @update:model-value="setInstructionBool(section, index, 'required', $event)"
-                />
+                    @update:model-value="setInstructionBool(section, index, 'required', $event)"
+                  />
+                </WithHelp>
               </div>
 
               <div class="flex flex-col gap-2">
-                <span class="text-sm font-medium text-highlighted">Scope surfaces</span>
+                <span class="inline-flex items-center gap-1 text-sm font-medium text-highlighted">
+                  Who gets it
+                  <FieldHelp label="Who gets it" text="The reply written for you, party members, or the universe reacting to them. Nothing ticked means everyone." />
+                </span>
                 <div class="flex flex-wrap gap-4">
                   <UCheckbox
                     v-for="option in PROMPT_SCOPE_ITEMS"
@@ -1182,7 +1191,7 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
                     @update:model-value="setCastTextField(index, 'name', $event)"
                   />
                 </FormField>
-                <FormField label="Character" help="Uses this character from your library instead of the texts below." name="cast_character_id">
+                <FormField label="Character" help="The AI gets the description of this library character. Without one, only the name reaches the chat: the texts below stay in the card." name="cast_character_id">
                   <USelectMenu
                     :data-universe-cast-character-id="index"
                     :model-value="row.character_id || undefined"

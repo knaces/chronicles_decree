@@ -6,6 +6,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
+import FormField from '@/components/container/FormField.vue';
 import { useAccountStore } from '@/stores';
 import type { Account } from '@/contracts/wire.generated';
 
@@ -63,12 +64,20 @@ function reset(): void {
 <template>
   <form data-account-profile class="flex min-w-0 flex-col gap-2" novalidate @submit.prevent="save">
     <div class="flex min-w-0 flex-wrap items-start gap-x-6 gap-y-2">
-      <label class="flex min-w-0 items-center gap-2 text-sm text-muted">
-        Display name
+      <FormField
+        label="Display name"
+        help="Shown next to your user name in the list of accounts. Never sent to the AI."
+        orientation="horizontal"
+      >
         <UInput v-model="name" data-account-display-name :maxlength="64" class="w-56" />
-      </label>
-      <label class="flex min-w-0 flex-1 basis-80 items-start gap-2 text-sm text-muted">
-        Note
+      </FormField>
+      <FormField
+        label="Note"
+        help="For yourself and the administrators. Never sent to the AI."
+        orientation="horizontal"
+        class="min-w-0 flex-1 basis-80 justify-start"
+        :ui="{ container: 'min-w-0 flex-1' }"
+      >
         <UTextarea
           v-model="note"
           data-account-note
@@ -77,7 +86,7 @@ function reset(): void {
           autoresize
           class="w-full max-w-xl"
         />
-      </label>
+      </FormField>
     </div>
     <UAlert v-if="error" color="error" variant="subtle" :title="error" role="alert" />
     <div v-if="dirty" class="flex flex-wrap items-center gap-2">

@@ -366,6 +366,7 @@ async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<
           :items="sortItems"
           :model-value="view.sort"
           aria-label="Sort by"
+          title="Sort the list"
           class="touch-target min-w-0 max-w-48 flex-1 basis-32"
           @update:model-value="onSort"
         />
@@ -374,6 +375,7 @@ async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<
           :items="filterItems"
           :model-value="filterModel"
           aria-label="Filter"
+          title="Show only some of the list"
           class="touch-target min-w-0 max-w-48 flex-1 basis-32"
           @update:model-value="onFilter"
         />

@@ -126,6 +126,7 @@ function overrideFor(key: string): boolean {
   <div class="flex flex-col gap-4">
     <FormField
       label="Chat name"
+      help="Shown in your list of chats."
       name="name"
       :error="props.nameError || undefined"
     >

@@ -253,7 +253,7 @@ async function submit(): Promise<void> {
         </section>
       </template>
 
-      <FormField label="If the entity already exists" name="mode">
+      <FormField label="If it already exists" help="Skip leaves yours alone, overwrite replaces it, and copy adds the new one under another name." name="mode">
         <USelect
           data-templates-mode
           :items="IMPORT_MODE_OPTIONS"

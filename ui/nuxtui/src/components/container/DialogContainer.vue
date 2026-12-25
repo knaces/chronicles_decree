@@ -14,6 +14,7 @@
 // placement. Slots: title | actions | body | footer (body/footer scopes
 // carry `close`).
 import { computed, ref } from 'vue';
+import type { ButtonProps } from '@nuxt/ui/components/Button.vue';
 import UModal from '@nuxt/ui/components/Modal.vue';
 import USlideover from '@nuxt/ui/components/Slideover.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
@@ -103,6 +104,8 @@ function discard() {
   emit('update:open', false);
 }
 
+const CLOSE_BUTTON = { title: 'Close' } as ButtonProps;
+
 // Escape and the close button still go through `update:open`.
 const content = computed(() =>
   props.informational ? undefined : { onInteractOutside: (event: Event) => event.preventDefault() },
@@ -136,7 +139,7 @@ const content = computed(() =>
     v-bind="$attrs"
     :open="open"
     :title="title"
-    :close="closable"
+    :close="closable && CLOSE_BUTTON"
     :ui="dialogUi"
     :dismissible="dismissible"
     :content="content"

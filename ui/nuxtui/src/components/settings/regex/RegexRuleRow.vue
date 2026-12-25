@@ -8,6 +8,8 @@ import { computed } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
+import FieldHelp from '@/components/container/FieldHelp.vue';
+import WithHelp from '@/components/container/WithHelp.vue';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
@@ -253,13 +255,15 @@ function onOlderThan(value: unknown): void {
             @update:model-value="onNoteInput"
           />
         </FormField>
-        <USwitch
-          data-regex-row-enabled-switch
-          :label="enabled ? 'Enabled' : 'Disabled'"
-          :model-value="enabled"
-          :disabled="props.saving"
-          @update:model-value="onEnabled"
-        />
+        <WithHelp label="Enabled" text="Off keeps the rule here but never runs it.">
+          <USwitch
+            data-regex-row-enabled-switch
+            :label="enabled ? 'Enabled' : 'Disabled'"
+            :model-value="enabled"
+            :disabled="props.saving"
+            @update:model-value="onEnabled"
+          />
+        </WithHelp>
         <FormField label="Applies to" help="Which calls the rule runs in: your chat, party members, reactions and so on." name="targets" required orientation="horizontal" :ui="FIELD_UI">
           <USelectMenu
             data-regex-row-targets
@@ -324,10 +328,11 @@ function onOlderThan(value: unknown): void {
       >
         <div
           role="group"
-          aria-label="Block groups"
+          aria-label="Parts of the prompt"
           class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2"
         >
-          <span class="text-sm font-medium text-highlighted">Block groups</span>
+          <span class="text-sm font-medium text-highlighted">Parts of the prompt</span>
+          <FieldHelp label="Parts of the prompt" text="Where the rule changes text: the instructions, the lore, the scenario, or the messages. At least one is needed." />
           <UCheckbox
             v-for="group in REQUEST_BLOCK_GROUPS"
             :key="group"
@@ -397,13 +402,15 @@ function onOlderThan(value: unknown): void {
               @update:model-value="onBoundaryEnd"
             />
           </FormField>
-          <UCheckbox
-            data-regex-row-capture-once
-            label="Capture once"
-            :model-value="props.rule.capture_once === true"
-            :disabled="props.saving"
-            @update:model-value="onCaptureOnce"
-          />
+          <WithHelp label="Capture once" text="Applies the rule to the first match only.">
+            <UCheckbox
+              data-regex-row-capture-once
+              label="Capture once"
+              :model-value="props.rule.capture_once === true"
+              :disabled="props.saving"
+              @update:model-value="onCaptureOnce"
+            />
+          </WithHelp>
         </div>
         <FormField
           label="Optional command"

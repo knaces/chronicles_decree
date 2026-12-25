@@ -6,6 +6,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import WithHelp from '@/components/container/WithHelp.vue';
 import FormField from '@/components/container/FormField.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
@@ -203,12 +204,14 @@ async function confirmDelete(): Promise<void> {
             :disabled="!uploadFile || shared.writing"
             @click="upload"
           />
-          <USwitch
-            v-model="overwrite"
-            data-shared-overwrite
-            label="Replace a file of the same name"
-            :disabled="!mayReplace"
-          />
+          <WithHelp label="Replace a file of the same name" text="Off refuses the upload when the folder already has a file with this name.">
+            <USwitch
+              v-model="overwrite"
+              data-shared-overwrite
+              label="Replace a file of the same name"
+              :disabled="!mayReplace"
+            />
+          </WithHelp>
         </div>
         <div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           <FormField label="Export" help="What to put into the file." orientation="horizontal">
@@ -225,6 +228,7 @@ async function confirmDelete(): Promise<void> {
             :items="exportItems"
             placeholder="Choose one"
             aria-label="Item to export"
+            title="Which one to export"
             class="touch-target w-56"
           />
           <FormField v-if="archivable" label="Format" help="JSON can be read and edited. An archive also holds the pictures." orientation="horizontal">
@@ -303,7 +307,7 @@ async function confirmDelete(): Promise<void> {
           :disabled="loading"
           @click="load(true)"
         />
-        <FormField label="On import, if it exists" orientation="horizontal">
+        <FormField label="On import, if it exists" help="Skip leaves yours alone, overwrite replaces it, and copy adds the new one under another name." orientation="horizontal">
           <USelect
             data-shared-import-mode
             :model-value="importMode"

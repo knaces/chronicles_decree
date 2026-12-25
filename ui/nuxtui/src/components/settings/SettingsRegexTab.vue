@@ -485,6 +485,7 @@ onBeforeUnmount(() => {
           :model-value="sort"
           :items="SORT_OPTIONS"
           aria-label="Sort rules"
+          title="Sort the rules"
           size="sm"
           class="touch-target min-w-0 flex-1 basis-32 sm:flex-none sm:basis-auto"
           @update:model-value="onSortChange"

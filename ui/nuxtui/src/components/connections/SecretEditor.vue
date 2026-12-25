@@ -304,7 +304,7 @@ const deleteMessage = computed(() => {
             class="max-w-2xl"
             body-class="flex min-w-0 flex-col gap-3"
           >
-            <FormField label="Name" name="name" required
+            <FormField label="Name" help="Shown where you choose a key. The key itself is never shown again." name="name" required
               :error="fieldError('name') || undefined">
               <UInput
                 data-secret-name

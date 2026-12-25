@@ -199,7 +199,7 @@ function retryFailed(): void {
     />
 
     <template v-else>
-      <FormField label="Kind" name="kind">
+      <FormField label="Kind" help="What the file holds." name="kind">
         <USelect
           data-export-kind
           :items="kindOptions"

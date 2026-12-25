@@ -10,6 +10,7 @@
 // dirtiness is measured against. `embedded` hosts own Save/Cancel entirely.
 // An incoming `value` is adopted only when it really differs, never just
 // because a parent re-rendered with a fresh object.
+import WithHelp from '@/components/container/WithHelp.vue';
 import TokenCount from '@/components/tokens/TokenCount.vue';
 import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
@@ -612,14 +613,16 @@ function onFooterKeydown(event: KeyboardEvent): void {
           @update:model-value="setKey"
         />
       </FormField>
-      <USwitch
-        label="In use"
-        :model-value="effectiveSpec.enabled"
-        :disabled="isReadonly"
-        class="touch-target items-center"
-        data-entry-enabled
-        @update:model-value="setEnabled"
-      />
+      <WithHelp label="In use" text="Off keeps the entry here but never sends it.">
+        <USwitch
+          label="In use"
+          :model-value="effectiveSpec.enabled"
+          :disabled="isReadonly"
+          class="touch-target items-center"
+          data-entry-enabled
+          @update:model-value="setEnabled"
+        />
+      </WithHelp>
       <div data-entry-mode>
         <UTabs
           :items="modeItems"

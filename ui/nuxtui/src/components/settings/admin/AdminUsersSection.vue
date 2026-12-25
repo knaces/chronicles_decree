@@ -11,6 +11,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
+import WithHelp from '@/components/container/WithHelp.vue';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
@@ -841,13 +842,15 @@ async function confirmDelete(): Promise<void> {
               @update:model-value="onUsernameInput"
             />
           </FormField>
-          <UCheckbox
-            data-user-create-is-admin
-            label="Administrator"
-            :model-value="createForm.is_admin"
-            :disabled="createBusy"
-            @update:model-value="onCreateIsAdmin"
-          />
+          <WithHelp label="Administrator" text="May manage accounts and change the settings of the whole server.">
+            <UCheckbox
+              data-user-create-is-admin
+              label="Administrator"
+              :model-value="createForm.is_admin"
+              :disabled="createBusy"
+              @update:model-value="onCreateIsAdmin"
+            />
+          </WithHelp>
           <UCheckbox
             data-user-create-invite
             label="Create as pending invitation (inactive until the invitation is accepted; no password yet)"
@@ -972,20 +975,24 @@ async function confirmDelete(): Promise<void> {
               @update:model-value="(value) => onEditText('note', value)"
             />
           </FormField>
-          <USwitch
-            data-user-edit-is-admin
-            label="Administrator"
-            :model-value="editForm.is_admin"
-            :disabled="editIsSelf || editBusy"
-            @update:model-value="(value) => onEditFlag('is_admin', value)"
-          />
-          <USwitch
-            data-user-edit-active
-            label="Active"
-            :model-value="editForm.active"
-            :disabled="editIsSelf || editBusy"
-            @update:model-value="(value) => onEditFlag('active', value)"
-          />
+          <WithHelp label="Administrator" text="May manage accounts and change the settings of the whole server.">
+            <USwitch
+              data-user-edit-is-admin
+              label="Administrator"
+              :model-value="editForm.is_admin"
+              :disabled="editIsSelf || editBusy"
+              @update:model-value="(value) => onEditFlag('is_admin', value)"
+            />
+          </WithHelp>
+          <WithHelp label="Active" text="Off keeps the account and its chats, but nobody can sign in with it.">
+            <USwitch
+              data-user-edit-active
+              label="Active"
+              :model-value="editForm.active"
+              :disabled="editIsSelf || editBusy"
+              @update:model-value="(value) => onEditFlag('active', value)"
+            />
+          </WithHelp>
           <p
             v-if="editIsSelf"
             data-user-edit-self-hint
