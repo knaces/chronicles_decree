@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/auth"
+	"chronicles-decree/server/internal/storage"
 )
 
 const (
@@ -322,11 +324,22 @@ func ApplyPending(ctx context.Context, dataDir string) error {
 	if err := verifyRestored(ctx, dataDir, manifest); err != nil {
 		return failRestore(dataDir, &state, fmt.Errorf("verify restored data: %w", err))
 	}
+	if err := endRestoredSessions(ctx, dataDir); err != nil {
+		return failRestore(dataDir, &state, fmt.Errorf("end restored sessions: %w", err))
+	}
 	state.Phase = restorePhaseDone
 	if err := writeRestoreState(dataDir, state); err != nil {
 		return failRestore(dataDir, &state, err)
 	}
 	return cleanupRestore(dataDir, state)
+}
+
+func endRestoredSessions(ctx context.Context, dataDir string) error {
+	db, err := storage.Open(ctx, filepath.Join(dataDir, systemFile), storage.System)
+	if err != nil {
+		return err
+	}
+	return errors.Join(auth.EndRestoredSessions(ctx, db, time.Now()), db.Close())
 }
 
 // rejectPathRemove removes one path for cleanup, recording real failures (a

@@ -378,6 +378,48 @@ func (m *Manager) Write(ctx context.Context, root, name string, data []byte, ove
 	return FileInfo{Name: name, Size: info.Size(), ModifiedAt: info.ModTime().UnixMilli()}, nil
 }
 
+// Delete removes one listed file from root. Anything but a regular file is left
+// alone.
+func (m *Manager) Delete(ctx context.Context, root, name string) error {
+	dir, err := m.rootDir(root)
+	if err != nil {
+		return err
+	}
+	if err := ValidateName(name); err != nil {
+		return err
+	}
+	if !allowedName(name) {
+		return apperr.Validation("shared file type is not allowed", filepath.Ext(name))
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := verifyRoot(dir, root); err != nil {
+		if os.IsNotExist(err) {
+			return apperr.NotFound("shared file not found")
+		}
+		return err
+	}
+	handle, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = handle.Close() }()
+	writeMu.Lock()
+	defer writeMu.Unlock()
+	info, err := handle.Lstat(name)
+	if os.IsNotExist(err) {
+		return apperr.NotFound("shared file not found")
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return apperr.Validation("shared file must be a regular file", name)
+	}
+	return handle.Remove(name)
+}
+
 func allowedName(name string) bool {
 	if ValidateName(name) != nil {
 		return false

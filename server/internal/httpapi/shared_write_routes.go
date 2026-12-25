@@ -13,12 +13,14 @@ import (
 	"chronicles-decree/server/internal/sharing"
 )
 
-// registerSharedWriteRoutes registers the shared drop-folder upload, export,
-// and import routes. The sharing manager owns path safety, the catalog owns
+// registerSharedWriteRoutes registers the shared drop-folder upload, delete,
+// export, and import routes. The sharing manager owns path safety, the catalog owns
 // the bundle formats; the handlers only apply the role rule.
 func registerSharedWriteRoutes(reg *Registry, h *handlers) {
 	Register[NoRequest, SharedFileResponse](reg, http.MethodPut, "/shared-files/{name}",
 		"Upload a shared drop-folder file from the raw body (?root=public|profile&overwrite=)", AccessSession, h.uploadSharedFile)
+	Register[Empty, Empty](reg, http.MethodDelete, "/shared-files/{name}",
+		"Delete a shared drop-folder file (?root=public|profile; public needs admin)", AccessSession, h.deleteSharedFile)
 	Register[SharedExportRequest, SharedFileResponse](reg, http.MethodPost, "/shared-files/export",
 		"Export one entity into a shared drop folder", AccessSession, h.exportSharedFile)
 	Register[Empty, BundleImportResponse](reg, http.MethodPost, "/shared-files/{name}/import",
@@ -56,6 +58,14 @@ func (h *handlers) uploadSharedFile(c *Call, _ NoRequest) (SharedFileResponse, e
 		return SharedFileResponse{}, err
 	}
 	return SharedFileResponse{File: info}, nil
+}
+
+func (h *handlers) deleteSharedFile(c *Call, _ Empty) (Empty, error) {
+	root := sharedRoot(c)
+	if root == sharing.RootPublic && !c.Auth.Account.IsAdmin {
+		return Empty{}, apperr.Forbidden("deleting a public shared file requires admin")
+	}
+	return Empty{}, c.Space.Sharing.Delete(c.Context, root, c.Params["name"])
 }
 
 func (h *handlers) exportSharedFile(c *Call, req SharedExportRequest) (SharedFileResponse, error) {

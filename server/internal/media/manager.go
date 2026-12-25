@@ -24,9 +24,9 @@ const (
 	MaxGalleryNoteRunes = 500
 )
 
-// maxImportAssets bounds one entity archive import. It is intentionally
-// generous for gallery packs while preventing unbounded file writes.
-const maxImportAssets = 256
+// maxUploadImages bounds one bulk upload. An archive is bounded by the limits
+// its reader applies instead.
+const maxUploadImages = 256
 
 const (
 	mediaArchivePrefix   = "media/"
@@ -836,9 +836,6 @@ func planImportAssets(files []bundle.File) ([]plannedImportAsset, error) {
 		if err != nil {
 			return nil, err
 		}
-		if len(imageOrder) >= maxImportAssets {
-			return nil, apperr.Validation("too many media assets", fmt.Sprintf("limit is %d", maxImportAssets))
-		}
 		images[file.Path] = imageFile{path: file.Path, mime: mime, ext: ext, data: file.Data}
 		imageOrder = append(imageOrder, file.Path)
 	}
@@ -853,9 +850,6 @@ func planImportAssets(files []bundle.File) ([]plannedImportAsset, error) {
 		}
 		if manifest.Version != mediaManifestVersion {
 			return nil, apperr.Validation("unsupported media manifest version", fmt.Sprintf("version must be %d", mediaManifestVersion))
-		}
-		if len(manifest.Assets) > maxImportAssets {
-			return nil, apperr.Validation("too many media assets", fmt.Sprintf("limit is %d", maxImportAssets))
 		}
 		for _, entry := range manifest.Assets {
 			if err := validateSegment("asset id", entry.ID); err != nil {
@@ -903,9 +897,6 @@ func planImportAssets(files []bundle.File) ([]plannedImportAsset, error) {
 			id: assetID, mime: img.mime, ext: img.ext, data: img.data,
 			tags: []string{}, note: "",
 		})
-	}
-	if len(planned) > maxImportAssets {
-		return nil, apperr.Validation("too many media assets", fmt.Sprintf("limit is %d", maxImportAssets))
 	}
 	return planned, nil
 }

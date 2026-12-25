@@ -4257,6 +4257,18 @@ handlers['shared.files.upload'] = (ctx) => {
   return writeSharedFile(ctx, sharedRoot(ctx), ctx.params.name, ctx.rawBody, raw === 'true');
 };
 
+handlers['shared.files.delete'] = (ctx) => {
+  const root = sharedRoot(ctx);
+  if (root !== 'public' && root !== 'profile') {
+    throw bad('invalid shared root', 'root must be public or profile');
+  }
+  if (root === 'public' && ctx.auth.account.is_admin !== true) {
+    throw forbidden('deleting a public shared file requires admin');
+  }
+  if (!state.sharing[root]?.delete(ctx.params.name)) throw notFound('shared file not found');
+  return ok({});
+};
+
 handlers['shared.files.export'] = (ctx) => {
   const { kind, id, overwrite } = ctx.body;
   const format = ctx.body.format || 'json';

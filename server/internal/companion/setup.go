@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 // EnvCacheDir tells the sidecar where to keep downloaded models.
@@ -20,6 +21,8 @@ type SetupOptions struct {
 	Node string
 	// DataDir receives the downloaded model.
 	DataDir string
+	// Port is where a companion that already runs answers (0 = the default).
+	Port int
 	// Force removes the installed packages first.
 	Force bool
 	// Check only reports the environment (returns an error when not ready).
@@ -32,6 +35,10 @@ type SetupEnv struct {
 	Probe     NodeProbe
 	Run       func(ctx context.Context, out io.Writer, dir string, env []string, name string, args ...string) error
 	RemoveAll func(string) error
+	// Health asks a companion that may be running already.
+	Health func(ctx context.Context, port int) (Health, error)
+	// Wait sleeps between two health checks.
+	Wait func(ctx context.Context, d time.Duration) error
 }
 
 func (e SetupEnv) withDefaults() SetupEnv {
@@ -48,6 +55,21 @@ func (e SetupEnv) withDefaults() SetupEnv {
 	}
 	if e.RemoveAll == nil {
 		e.RemoveAll = os.RemoveAll
+	}
+	if e.Health == nil {
+		e.Health = func(ctx context.Context, port int) (Health, error) {
+			return NewClient(Endpoint("", port), 3*time.Second).Probe(ctx)
+		}
+	}
+	if e.Wait == nil {
+		e.Wait = func(ctx context.Context, d time.Duration) error {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(d):
+				return nil
+			}
+		}
 	}
 	return e
 }
@@ -144,6 +166,12 @@ func RunSetupWith(ctx context.Context, script string, opts SetupOptions, out io.
 			return fmt.Errorf("build failed: %w", err)
 		}
 	}
+	if running, err := runningIsReady(ctx, opts.Port, env, say); err != nil {
+		return err
+	} else if running {
+		say("\nThe companion is ready and already running.")
+		return nil
+	}
 	say("==> downloading and checking the default model (about 180 MB, once)")
 	var cache []string
 	if models := cacheDir(opts.DataDir); models != "" {
@@ -154,6 +182,29 @@ func RunSetupWith(ctx context.Context, script string, opts SetupOptions, out io.
 	}
 	say("\nThe companion is ready. A running server picks it up within a minute.")
 	return nil
+}
+
+// runningIsReady lets a companion that already runs prove the model, instead of
+// loading it a second time beside it. One that is still loading gets time to
+// finish; one that reports an error or stays unready leaves the check to setup.
+func runningIsReady(ctx context.Context, port int, env SetupEnv, say func(string, ...any)) (bool, error) {
+	const pause, tries = 2 * time.Second, 150
+	for try := range tries {
+		health, err := env.Health(ctx, port)
+		if err != nil || health.Error != "" {
+			return false, ctx.Err()
+		}
+		if health.Ready {
+			return true, nil
+		}
+		if try == 0 {
+			say("==> a companion is already running; waiting for it to load its model")
+		}
+		if err := env.Wait(ctx, pause); err != nil {
+			return false, err
+		}
+	}
+	return false, nil
 }
 
 // findNPM prefers the npm installed beside node. On Windows that is npm.cmd,

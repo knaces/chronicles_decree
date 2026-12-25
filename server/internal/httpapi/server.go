@@ -462,23 +462,22 @@ func (s *Server) checkOrigin(r *http.Request) error {
 	case http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodTrace:
 		return nil
 	}
-	origin := r.Header.Get("Origin")
-	referer := r.Header.Get("Referer")
-	if origin == "" && referer == "" {
-		return nil
-	}
-	scheme := s.requestScheme(r)
-	if origin != "" {
-		if !sameOrigin(origin, r.Host, scheme) {
-			return apperr.Forbidden("cross-origin request rejected")
-		}
-	}
-	if referer != "" {
-		if !sameOrigin(referer, r.Host, scheme) {
-			return apperr.Forbidden("cross-origin request rejected")
-		}
+	if s.namesOtherOrigin(r) {
+		return apperr.Forbidden("cross-origin request rejected")
 	}
 	return nil
+}
+
+// namesOtherOrigin reports whether a request's Origin or Referer is present and
+// is not this server.
+func (s *Server) namesOtherOrigin(r *http.Request) bool {
+	scheme := s.requestScheme(r)
+	for _, name := range []string{"Origin", "Referer"} {
+		if from := r.Header.Get(name); from != "" && !sameOrigin(from, r.Host, scheme) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) requestScheme(r *http.Request) string {
@@ -667,6 +666,7 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request, requestID stri
 	switch rt.Access {
 	case AccessPublic:
 		if rt.Path == authStatusPath {
+			w.Header().Set("Cache-Control", "no-store") // it can sign the caller in
 			s.tryStatusSession(c)
 		} else {
 			s.tryAuthenticate(c)
@@ -834,8 +834,15 @@ func (s *Server) tryAutoEnter(c *Call) error {
 	if s.deps.Auth == nil {
 		return apperr.Internal(errors.New("httpapi: auth manager is not configured"))
 	}
-	if strings.EqualFold(c.Request.Header.Get("Sec-Fetch-Site"), "cross-site") {
-		// Another website is loading this URL; it must not act as the user.
+	// Another website, or another program's page on this computer (same-site), is
+	// loading this URL; it must not act as the user. Browsers that do not send
+	// Sec-Fetch-Site are judged by Origin and Referer.
+	switch strings.ToLower(c.Request.Header.Get("Sec-Fetch-Site")) {
+	case "", "same-origin", "none":
+	default:
+		return nil
+	}
+	if s.namesOtherOrigin(c.Request) {
 		return nil
 	}
 	sess, entered, err := s.deps.Auth.AutoEnter(c.Context, c.Client)

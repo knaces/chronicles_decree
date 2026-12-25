@@ -47,8 +47,8 @@ func (m *Manager) AddMany(ctx context.Context, kind, id string, images [][]byte,
 	if len(images) == 0 {
 		return nil, apperr.Validation("image file is required", "no files")
 	}
-	if len(images) > maxImportAssets {
-		return nil, apperr.Validation("too many media assets", fmt.Sprintf("limit is %d", maxImportAssets))
+	if len(images) > maxUploadImages {
+		return nil, apperr.Validation("too many media assets", fmt.Sprintf("limit is %d", maxUploadImages))
 	}
 	now := m.now().UnixMilli()
 	assets := make([]Asset, len(images))

@@ -3165,6 +3165,23 @@
       }
     },
     {
+      "method": "DELETE",
+      "path": "/shared-files/{name}",
+      "access": "session",
+      "summary": "Delete a shared drop-folder file (?root=public|profile; public needs admin)",
+      "stream": false,
+      "request": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      },
+      "response": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      }
+    },
+    {
       "method": "GET",
       "path": "/shared-files/{name}",
       "access": "session",

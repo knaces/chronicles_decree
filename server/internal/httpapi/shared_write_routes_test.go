@@ -41,6 +41,16 @@ func TestSharedFolderUploadExportImport(t *testing.T) {
 	put(bob, "/shared-files/CON.md", "x", http.StatusBadRequest)
 	h.request(t, bob, http.MethodPost, "/shared-files/notes.md/import", nil, "", nil).expect(t, http.StatusBadRequest)
 
+	del := func(client *http.Client, path string, status int) {
+		t.Helper()
+		h.request(t, client, http.MethodDelete, path, nil, "", nil).expect(t, status)
+	}
+	del(bob, "/shared-files/notes.md", http.StatusForbidden)
+	del(admin, "/shared-files/notes.md", http.StatusOK)
+	del(admin, "/shared-files/notes.md", http.StatusNotFound)
+	del(bob, "/shared-files/mine.md?root=profile", http.StatusOK)
+	del(bob, "/shared-files/CON.md?root=profile", http.StatusBadRequest)
+
 	// Admin exports to the public folder; bob imports it.
 	resp = h.jsonReq(t, admin, http.MethodPost, "/lorebooks", map[string]any{"name": "Shared Book"})
 	resp.expect(t, http.StatusOK)

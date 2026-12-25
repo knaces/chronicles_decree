@@ -7,15 +7,15 @@
 | Issue | Notes | State |
 |---|---|---|
 | Browser compression residuals (C1-C3 landed) | Engine registry/arbitration (C1), browser ONNX runtime (C2), and wiring/claim/status/config (C3) are landed and verified; see `docs/archive/plans/browser-compression*.md`. Remaining open: (1) one manual real-browser reload cache-survival confirmation (headless Chromium `Cache.put` env failure only) -- if it fails, open an OPFS-backed model store issue; (2) fp16/WebGPU path blocked until an ORT >= 1.30 webgpu build is bundled (q8 always WASM per EP policy); (3) browser model cache eviction policy unspecified. | Residuals open |
-| General review follow-ups | [Review triage](../reviews/2026-12-21-review-triage.md#confirmed-problems--design-decisions-still-open) - open: account transition fencing (multi-user only). Fixed 2026-12-24: suppressed-only phase commands, compression eligibility, group greeting import kept flattened by decision; [RP verification targets](../reviews/2026-12-21-review-triage.md#rp-verification-targets-unverified-not-confirmed-defects) partly checked. | Unscheduled |
+| General review follow-ups | Account transition fencing (multi-user only) and the partly checked [RP verification targets](../reviews/2026-12-21-review-triage.md#rp-verification-targets-unverified-not-confirmed-defects). | Unscheduled |
 | Authoring follow-ups | New-connection detour (Create API/secret) does not return to the draft; shipped-default reimport has no UI (`/profile/seeds/reimport`). | Unscheduled |
-| Nuxt UI vendor reuse | [Vendor layout remediation plan](ui-vendor-layout.md) - target design with vendor API decisions and dependency-ordered implementation slices; see linked design and roadmap for entry gates. | Deferred |
+| Nuxt UI vendor reuse | Built ([S1-S8](ui-vendor-layout.md)); only the manual visual checks of S7c and S8 are left. | Visual checks open |
 
 ## Backlog (unscheduled)
 
 | Item | Area / notes |
 |---|---|
-| Shared-folder UI | Server upload/export/import routes exist ([libraries-sharing](../../server/docs/libraries-sharing.md)); the UI still only lists and downloads. No shared-file delete route. |
+| Shared-folder UI | Server upload/export/import routes exist ([libraries-sharing](../../server/docs/libraries-sharing.md)); the UI still only lists and downloads. `DELETE /shared-files/{name}` removes one (public: administrators only). |
 | Shared label-help copy system | Unified label-help tooltips/copy across editors and settings; unscheduled. Current UI uses per-field inline help + vendor tooltips + tour/shortcut help. |
 | Live debug activity terminal | Live client activity log/debug terminal; unscheduled. Current Debug surface covers toggles, sync/health summary, and diagnostics links only. |
 | Panel-local free arrangement on side panels | Blank side panels can host freely arranged surfaces on top of them (panel-local window-style placement/z-order); unscheduled. |
@@ -31,11 +31,7 @@
 | Entity CRUD affordances | Entity reset; UI for admin restore cancel (`DELETE /admin/backups/pending`). UI for the database summary (`GET /admin/backups/databases`, `?check=true` adds integrity). Backup download not offered. |
 | Party reaction to silence | Waits on the user: whether a universe reaction runs when every selected party member stayed silent ([party](../../server/docs/party.md), flow 7). The UI does not show the `stages_committed`/`stages_total` job counts yet. |
 | Outbox full-CRUD coverage (deferred decision) | Optional result-wait contract for records/library/settings/media mutations; currently blueprint narrowed to actual split. |
-| Large galleries | An archive or a duplicate of an entity with more than 256 gallery images fails at import (`maxImportAssets`); export should refuse early or the import cap should follow the archive size limit. |
-| Deleted chat, running image | Deleting a chat drops its queued work, but an image call already sent to the provider runs to its end and is paid for. |
-| Setup beside a running server | `-companion-setup` starts a second sidecar for its check while the server may be loading the same model; it should use the running one when it answers. |
-| Pool ceiling | `pool_max` ships as 32 for APIs without a limit of their own; the ceiling should come from provider refusals alone. |
-| Account table growth | `session_family` and `auth_audit` rows are never pruned. |
+| Pool ceiling | The server takes `pool_max` 0 as no ceiling, but ships 32. The queue settings refuse 0 (`profile-config-core.ts`, `min: 1`); allow it there, label 0 as "no limit", then ship 0. |
 | First account in a container | Check that the first-account setup works through a published container port, where the browser is not on a loopback address. |
 | Continue row id in snapshots | A job snapshot does not repeat `start.extend_row_id`, so a window that has only the snapshot shows the continuation as a separate message until the commit. |
 | Staged restore apply endpoint | Restore applies on restart only. |
@@ -44,7 +40,7 @@
 | Speech: UI (D-005) | The server reads replies aloud ([speech](../../server/docs/speech.md)). Needed: the connection type `tts` in the connection editor with its options (`CONNECTION_TYPES` allows only chat and image now); the `speech.*` settings in profile and chat; a `voice` field on character sheets and universe cards; a play/stop button per message that submits `speech {row_id}` and plays the `audio` artifacts in `part` order from one queue in the shared sync layer, stopping with a `cancel` that names the action; and an autoplay switch that plays only in the window that sent the message, because browsers block sound elsewhere. |
 | Usage list: pictures and speech (UI) | The server records picture and speech calls ([usage](../../server/docs/usage.md)). Needed in `usage-helpers.ts`: labels for the purposes `image` and `speech`; `images`, `input_chars` and `audio_seconds` in the call summary, call rows, totals and CSV; no token figures or speed for calls that have none. `GET /usage` also returns `other`, the calls that belong to no chat (manual compression, pictures and guided text for library cards), with the list at `GET /usage/other`: show it beside the chats. |
 | Stored-request capture/replay (D-083) | Raw-body replay seam + bounded capture store; optional/deferred. |
-| Universe/chat export/hosted features | Await explicit server support; UI hides until routes exist. |
+| Chat export: UI | The server exports a chat (`GET /bundles/archive/chat/{id}`); the UI has no button for it. Importing one back is not built on either side. Hosted sharing features stay out until a server design exists. |
 | UI data layer: chat lore loading | `stores/chatLore.ts` loads books, attachments, entries, and starred notes through separate scope-token loaders; load a chat's lore as one unit and drop the local loader variant. |
 | UI data layer: guided request status | `stores/guided.ts` copies outbox, action, and job progress onto its request cards; derive the status from the mirrored rows instead. |
 | UI data layer: panel layout writes | `stores/chatWorkspace.ts` keeps its own optimistic copy of the per-chat panel layout with an echo guard; write optimistically to the UI-state mirror and read it back. |

@@ -541,7 +541,7 @@
                     "type": "integer"
                   },
                   "pool_max": {
-                    "minimum": 1,
+                    "minimum": 0,
                     "type": "integer"
                   }
                 },
@@ -2210,7 +2210,7 @@
                 "type": "integer"
               },
               "pool_max": {
-                "minimum": 1,
+                "minimum": 0,
                 "type": "integer"
               }
             },
@@ -3499,7 +3499,7 @@
                 "type": "integer"
               },
               "pool_max": {
-                "minimum": 1,
+                "minimum": 0,
                 "type": "integer"
               }
             },

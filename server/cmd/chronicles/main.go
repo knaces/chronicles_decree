@@ -102,6 +102,7 @@ func run(args []string) error {
 		setupOpts := companion.SetupOptions{
 			Node:    opts.companionNode,
 			DataDir: opts.dataDir,
+			Port:    opts.companionPort,
 			Force:   opts.companionForce,
 			Check:   opts.companionSetupCheck,
 		}
@@ -113,8 +114,18 @@ func run(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// Read once: a soft restart keeps running this code even when the file on
+	// disk is already the next build.
+	exe, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("locate executable: %w", err)
+	}
+	exeHash, err := hashFile(exe)
+	if err != nil {
+		return fmt.Errorf("read executable: %w", err)
+	}
 	for {
-		restart, err := runOnce(ctx, opts, version)
+		restart, err := runOnce(ctx, opts, version, exeHash)
 		if err != nil {
 			return err
 		}
@@ -130,7 +141,7 @@ func run(args []string) error {
 // runOnce builds and serves one server stack. It returns restart=true after a
 // clean soft restart (the caller rebuilds from the current system config) and
 // false after an external signal; every exit path closes the opened resources.
-func runOnce(ctx context.Context, opts options, version string) (restart bool, retErr error) {
+func runOnce(ctx context.Context, opts options, version, exeHash string) (restart bool, retErr error) {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	clock := time.Now
 
@@ -255,16 +266,6 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 	if err != nil {
 		return false, fmt.Errorf("open auth manager: %w", err)
 	}
-	build, err := buildID(filepath.Join(opts.themesDir, opts.defaultTheme, "index.html"))
-	if err != nil {
-		return false, err
-	}
-	if ended, err := authMgr.EndSessionsOnUpdate(ctx, build); err != nil {
-		return false, fmt.Errorf("end sessions after an update: %w", err)
-	} else if ended {
-		logger.Info("server updated: everyone signs in again", "build", build)
-	}
-
 	// System config patch validators run inside the patch transaction:
 	// http.trusted_proxies is validated before commit.
 	sysCfg.AddPatchValidator(func(_ context.Context, _ storage.Tx, _, prospective map[string]any) error {
@@ -363,6 +364,18 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 	if err != nil {
 		return false, fmt.Errorf("listen %s: %w", listenAddr, err)
 	}
+	// Only the process that owns the address records its build: a second one
+	// started beside an older server must not mark the update as done while that
+	// server still signs people in. Nothing is answered before Serve.
+	build, err := buildID(exeHash, filepath.Join(opts.themesDir, opts.defaultTheme, "index.html"))
+	if err != nil {
+		return false, errors.Join(err, ln.Close())
+	}
+	if ended, err := authMgr.EndSessionsOnUpdate(ctx, build); err != nil {
+		return false, errors.Join(fmt.Errorf("end sessions after an update: %w", err), ln.Close())
+	} else if ended {
+		logger.Info("server updated: everyone signs in again", "build", build)
+	}
 	sys.SetListen(ln.Addr().String())
 	httpSrv := newHTTPServer(edge.Handler())
 
@@ -411,30 +424,29 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 	return restarting, errors.Join(shutdownErrs...)
 }
 
-// buildID names what this server runs: a hash of its own executable and of the
-// UI entry page, which names the hashes of every other UI file. A missing entry
-// page is left out (the static host reports it).
-func buildID(uiEntry string) (string, error) {
-	exe, err := os.Executable()
+// buildID names what this server runs: its executable and the UI entry page,
+// which names the hashes of every other UI file. A missing entry page is left
+// out (the static host reports it).
+func buildID(exeHash, uiEntry string) (string, error) {
+	ui, err := hashFile(uiEntry)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("read UI entry page: %w", err)
+	}
+	sum := sha256.Sum256([]byte(exeHash + ui))
+	return hex.EncodeToString(sum[:])[:16], nil
+}
+
+func hashFile(path string) (string, error) {
+	f, err := os.Open(path)
 	if err != nil {
-		return "", fmt.Errorf("locate executable: %w", err)
+		return "", err
 	}
+	defer f.Close()
 	h := sha256.New()
-	for _, path := range []string{exe, uiEntry} {
-		f, err := os.Open(path)
-		if path == uiEntry && errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return "", fmt.Errorf("read build: %w", err)
-		}
-		_, err = io.Copy(h, f)
-		f.Close()
-		if err != nil {
-			return "", fmt.Errorf("read build: %w", err)
-		}
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
 	}
-	return hex.EncodeToString(h.Sum(nil))[:16], nil
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // newHTTPServer builds the listener server. Request contexts derive from a base

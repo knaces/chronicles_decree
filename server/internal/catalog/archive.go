@@ -67,6 +67,11 @@ func (s *Service) ExportArchive(ctx context.Context, kind, id, appVersion string
 			files = append(files, bundle.File{Path: fullPath, Data: asset.Data, Mode: mode})
 		}
 	}
+	if kind != bundle.KindChat { // a chat archive is never imported
+		if err := bundle.CheckLimits(files, bundle.DefaultLimits()); err != nil {
+			return nil, "", err
+		}
+	}
 	manifest := bundle.Manifest{
 		Kind:       kind,
 		Name:       name,

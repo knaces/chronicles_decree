@@ -189,6 +189,7 @@
   { "id": "shared.files.list", "method": "GET", "path": "/shared-files", "query": ["root"], "response": "SharedFilesResponseSchema" },
   { "id": "shared.files.download", "method": "GET", "path": "/shared-files/{name}", "query": ["root"], "stream": true },
   { "id": "shared.files.upload", "method": "PUT", "path": "/shared-files/{name}", "query": ["root", "overwrite"], "response": "SharedFileResponseSchema" },
+  { "id": "shared.files.delete", "method": "DELETE", "path": "/shared-files/{name}", "query": ["root"], "request": "EmptyRequestSchema", "response": "EmptyResponseSchema" },
   { "id": "shared.files.export", "method": "POST", "path": "/shared-files/export", "request": "SharedExportRequestStrictSchema", "response": "SharedFileResponseSchema" },
   { "id": "shared.files.import", "method": "POST", "path": "/shared-files/{name}/import", "query": ["root", "mode"], "request": "EmptyRequestSchema", "response": "BundleImportResponseSchema" },
   { "id": "uiState.events", "method": "GET", "path": "/ui-state/events", "query": ["after"], "response": "UIStateEventResponseSchema", "stream": true },

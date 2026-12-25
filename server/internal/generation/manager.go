@@ -816,6 +816,23 @@ func (m *Manager) GetJob(ctx context.Context, jobID string) (JobView, error) {
 	return m.jobViewLocked(j), nil
 }
 
+// CancelJobsForOwner stops the running jobs of an owner that is gone, so a call
+// at the provider is not paid for to its end. The jobs finish as cancelled.
+func (m *Manager) CancelJobsForOwner(owner Owner) {
+	m.mu.Lock()
+	var cancels []context.CancelFunc
+	for _, j := range m.jobs {
+		if j.state == stateRunning && j.ownerValue == owner {
+			m.cancelApplied[j.actionIDValue] = true
+			cancels = append(cancels, j.cancel)
+		}
+	}
+	m.mu.Unlock()
+	for _, cancel := range cancels {
+		cancel()
+	}
+}
+
 // ActiveJobsForOwner returns the running in-memory job views for owner.
 // Queued work is represented by action records (ListActiveActions), never as
 // synthetic empty-id job views, so every returned job id is fetchable through

@@ -4317,6 +4317,21 @@ Type: `SharedFileResponse`
 |---|---|---|---|---|
 | `file` | File | `sharing.FileInfo` | yes | nested shape: sharing.FileInfo |
 
+## DELETE /shared-files/{name}
+
+- Access: `session`
+- Summary: Delete a shared drop-folder file (?root=public|profile; public needs admin)
+- Request type: `Empty`
+- Response type: `Empty`
+
+### Request
+
+Optional empty JSON object `{}`; the request body may be omitted or `{}`.
+
+### Response
+
+Empty JSON object `{}`.
+
 ## GET /shared-files/{name}
 
 - Access: `session`

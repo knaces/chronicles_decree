@@ -159,7 +159,7 @@ Catalog hash: `78d0d4eb5d403391924514c86514b20d7492450c872c1eba294cf016026cafc5`
 | generation.adaptive.max_cooldown_secs | integer | yes | minimum: 0 |
 | generation.adaptive.max_retry_wait_secs | integer | yes | minimum: 0 |
 | generation.adaptive.min_concurrency | integer | yes | minimum: 1 |
-| generation.adaptive.pool_max | integer | yes | minimum: 1 |
+| generation.adaptive.pool_max | integer | yes | minimum: 0 |
 | generation.api_slots | integer | yes | minimum: 0 |
 | generation.connection_slots | integer | yes | minimum: 0 |
 | generation.max_chat_jobs | integer | yes | minimum: 1 |
