@@ -833,21 +833,6 @@ func TestRendering(t *testing.T) {
 		t.Fatalf("RenderUpdate = %q", got)
 	}
 
-	// Effective text renders compressed, while trigger matching uses original.
-	compressed := placedEntry(t, lore.HomeChat, "c", "compressed", lore.Spec{
-		Description: "The original gate.", Compressed: "Short.",
-		Match: &lore.MatchSpec{Keyword: &lore.Keyword{List: []string{"original"}}},
-	})
-	if got := lore.RenderEntryText(compressed); got != "Short." {
-		t.Fatalf("compressed render = %q", got)
-	}
-	if len(lore.Evaluate([]lore.Entry{compressed}, lore.Context{Chat: []lore.Turn{{Text: "the original text", Role: "user"}}}, fixed(0))) != 1 {
-		t.Fatal("trigger matching should use original description")
-	}
-	if len(lore.Evaluate([]lore.Entry{compressed}, lore.Context{Chat: []lore.Turn{{Text: "Short.", Role: "user"}}}, fixed(0))) != 0 {
-		t.Fatal("trigger matching should not use compressed text")
-	}
-
 	// {{self}} expansion homes.
 	universe := lore.Entry{Home: lore.HomeUniverse, ID: "u", Name: "world", Self: "Eldoria",
 		Description: "Welcome to {{self}}."}

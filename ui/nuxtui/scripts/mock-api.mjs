@@ -1369,6 +1369,7 @@ function connectionReferenced(id) {
     ['image.connection_id', values?.image?.connection_id],
     ['image.text_connection_id', values?.image?.text_connection_id],
     ['guided.connection_id', values?.guided?.connection_id],
+    ['compression.llm.connection_id', values?.compression?.llm?.connection_id],
     ['party.role.response_connection_id', values?.party?.role?.response_connection_id],
     ['party.role.generation_connection_id', values?.party?.role?.generation_connection_id],
   ];
@@ -2888,6 +2889,13 @@ handlers['compression.claim'] = (ctx) => {
     return ok({ enabled: false, settings: mockBrowserSettings(), claims: [] });
   }
   return ok({ enabled: true, settings: mockBrowserSettings(), claims: [] });
+};
+
+handlers['compression.preview'] = (ctx) => {
+  const text = String(ctx.body.text ?? '');
+  if (!text.trim()) throw bad('invalid text', 'text is required and at most 256 KiB');
+  const words = text.trim().split(/\s+/);
+  return ok({ text: words.filter((_, i) => i % 3 !== 2).join(' '), model: 'mock-compressor' });
 };
 
 handlers['compression.write'] = (ctx) => {

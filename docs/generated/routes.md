@@ -121,6 +121,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/chats/{id}/usage` | session | Get one chat's model call usage overview and calls |
 | GET | `/chats/{id}/usage/{call}` | session | Get one recorded model call with the request that was sent |
 | POST | `/compression/claim` | session | Lease eligible compression candidates to one browser session |
+| POST | `/compression/preview` | session | Compress a text for review without storing it |
 | POST | `/compression/release` | session | Release a compression lease |
 | POST | `/compression/write` | session | Write compressed text for a leased turn through the CAS path |
 | GET | `/connections` | session | List connections (optional api_id filter) |

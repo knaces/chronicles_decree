@@ -436,12 +436,14 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestLLMLinguaCompressSuccess
 - TestLLMLinguaErrorsAndEmpty
 - TestLLMLinguaUnreachableIsUnavailable
+- TestLLMProviderChecksAnswers
 - TestLoadFailureBacksOff
 - TestNewServerProviderCarriesConfig
 - TestOutputNotShorterIsDeferred
 - TestRunnerCloseCancelsInFlightAndIdempotent
 - TestRunnerConfigAndScanErrorsLogged
 - TestRunnerEnqueueWakesLoop
+- TestRunnerLLMEngine
 - TestRunnerOverlapSkipsWhileScanRunning
 - TestRunnerPausesAndRetriesAfterFailures
 - TestRunnerScansOnlyWhileSidecarIsUp
@@ -848,8 +850,6 @@ No test functions.
 - TestCadenceAndUniverseTurnIndex
 - TestCharacterDescriptionVariantDefaults
 - TestCharacterNotesVariantDefaults
-- TestCompressedTextFollowsDescription
-- TestCompressionTextSelectsEntries
 - TestCooldownWindow
 - TestDedupeTags
 - TestEnabledFalseAbsolute
@@ -1094,6 +1094,7 @@ No test functions.
 - TestCharacterNoteScopeIsChatOnly
 - TestCharacterSynthesisAndSelfPrefix
 - TestChatLoreAppendOrderStable
+- TestCompressibleRows
 - TestCurrentTurnOverflowAndPendingDoubleCount
 - TestDeathTTLZeroAndEviction
 - TestDerivedTextChangeRebuildsOnlyWhenPlaced
@@ -1135,6 +1136,10 @@ No test functions.
 - TestProfilePrefixStableAppendVoiceChangeAndPreview
 - TestQuickNoteTransientEditKeepsPrefix
 - TestRebuildPredicateClockRBTAndPending
+- TestRecallFollowsAnEditedMessage
+- TestRecallQuotesTurnsThatLeftThePrompt
+- TestRecallStaysOutOfTheWay
+- TestRecallStaysPlacedUntilRebuild
 - TestRenderFinalRoleAppliesAcrossMain
 - TestRenderMessagesCacheBreakOffsets
 - TestRenderMessagesContract
@@ -1145,6 +1150,7 @@ No test functions.
 - TestRowChangeRebuildsOnlyWhenPlacedInPrefix
 - TestScenarioAppliesToEverySurfaceWithoutScope
 - TestScenePayloadCacheBreaks
+- TestSearchTerms
 - TestSentMessageUsesHistoryRules
 - TestShortAndImageHashBoundaries
 - TestTouchCacheWarmOnlyOnMatchingHash
@@ -1287,8 +1293,8 @@ No test functions.
 - TestInternalSpaceResetProfileInvalidatesEntries
 - TestInternalSpaceSharesCommandRegistryWithQuickReplies
 - TestJobPinBlocksDeleteAndSweep
+- TestLLMCompressionWritesOnlyRowsAPromptCanUse
 - TestLazyOpenMigratesAndSeeds
-- TestLoreCompressionKeepsSentPrefix
 - TestNormalChatRoleDefaultOverrideClearAndMissing
 - TestNotifyBusClose
 - TestNotifyBusConcurrentPublishSubscribe
@@ -1296,6 +1302,7 @@ No test functions.
 - TestNotifyBusPubSub
 - TestOpenSpaceBuildsChatStoreAndCloseClosesHandles
 - TestPathHelpers
+- TestPreviewCompressionReturnsTextAndStoresNothing
 - TestPreviewPartyConnectionErrorsPropagate
 - TestPricingFromEntryPreservesUnknown
 - TestProfilePartyRolePairAndImageTextRoleValidation

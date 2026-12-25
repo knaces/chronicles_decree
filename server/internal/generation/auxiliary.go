@@ -12,22 +12,20 @@ import (
 // AuxChatRequest is one auxiliary (non-job) provider chat request. The call
 // targets the chat's scene connection, resolved through the same connection
 // resolver the reply pipeline uses, so its admission hint always matches the
-// connection it calls.
+// connection it calls; Target names another connection instead.
 type AuxChatRequest struct {
 	ChatID         string
+	Purpose        string // usage tag
+	Target         *ResolvedConnection
 	Messages       []api.Message
 	PromptCacheKey string
 	Breakpoints    scroll.BreakpointPolicy
 	MaxTokens      *int
 }
 
-// AuxChatResult is the terminal result of one auxiliary call. The output is
-// discarded upstream; only the normalized usage and the response id are
-// returned, and the response id is never recorded into scroll.
-type AuxChatResult struct {
-	Usage      api.Usage
-	ResponseID string
-}
+// AuxChatResult is the terminal result of one auxiliary call. The response id
+// is never recorded into scroll.
+type AuxChatResult = provider.ChatResult
 
 // auxLease is the admission occupancy one auxiliary call holds while in
 // flight.
@@ -52,7 +50,7 @@ func (m *Manager) RunAuxiliaryChat(ctx context.Context, req AuxChatRequest) (Aux
 	if err != nil {
 		return AuxChatResult{}, err
 	}
-	connectionID, hint, err := m.resolveAuxiliaryTarget(ctx, req.ChatID)
+	connectionID, hint, err := m.resolveAuxiliaryTarget(ctx, req)
 	if err != nil {
 		return AuxChatResult{}, err
 	}
@@ -83,7 +81,7 @@ func (m *Manager) RunAuxiliaryChat(ctx context.Context, req AuxChatRequest) (Aux
 		PromptCacheKey: req.PromptCacheKey,
 		Breakpoints:    req.Breakpoints,
 		Overrides:      &provider.ChatOptionOverrides{MaxTokens: req.MaxTokens},
-		Tag:            provider.CallTag{ChatID: req.ChatID, Purpose: "keepalive"},
+		Tag:            provider.CallTag{ChatID: req.ChatID, Purpose: req.Purpose},
 	}
 	var result provider.ChatResult
 	if m.opts.AuxCall != nil {
@@ -97,24 +95,28 @@ func (m *Manager) RunAuxiliaryChat(ctx context.Context, req AuxChatRequest) (Aux
 	if err != nil {
 		return AuxChatResult{}, err
 	}
-	return AuxChatResult{Usage: result.Usage, ResponseID: result.ResponseID}, nil
+	return result, nil
 }
 
-// resolveAuxiliaryTarget resolves the chat's scene connection and the
-// admission hint through the same resolver the reply pipeline uses.
-func (m *Manager) resolveAuxiliaryTarget(ctx context.Context, chatID string) (string, AdmissionHint, error) {
+// resolveAuxiliaryTarget resolves the request's connection and its admission
+// hint: the named target, or the chat's scene connection through the same
+// resolver the reply pipeline uses.
+func (m *Manager) resolveAuxiliaryTarget(ctx context.Context, req AuxChatRequest) (string, AdmissionHint, error) {
+	if req.Target != nil {
+		return req.Target.ConnectionID, connectionHint(*req.Target), nil
+	}
 	if m.opts.ConnectionResolver == nil {
 		return "", AdmissionHint{}, apperr.NotConfigured("generation: connection resolver is not configured")
 	}
 	resolved, err := m.opts.ConnectionResolver(ctx, ConnectionQuery{
-		ChatID:   chatID,
+		ChatID:   req.ChatID,
 		CallKind: CallScene,
 	})
 	if err != nil {
 		return "", AdmissionHint{}, err
 	}
 	if resolved.ConnectionID == "" {
-		return "", AdmissionHint{}, apperr.NotConfigured("generation: no scene connection for chat " + chatID)
+		return "", AdmissionHint{}, apperr.NotConfigured("generation: no scene connection for chat " + req.ChatID)
 	}
 	return resolved.ConnectionID, connectionHint(resolved), nil
 }

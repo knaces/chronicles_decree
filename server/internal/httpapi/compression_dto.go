@@ -6,6 +6,17 @@ type CompressionClaimRequest struct {
 	SessionID string `json:"session_id"`
 }
 
+// CompressionPreviewRequest is a text to compress for review.
+type CompressionPreviewRequest struct {
+	Text string `json:"text"`
+}
+
+// CompressionPreviewResponse is the compressed text; nothing was stored.
+type CompressionPreviewResponse struct {
+	Text  string `json:"text"`
+	Model string `json:"model"`
+}
+
 // CompressionWriteRequest writes one claimed turn's compressed text. Source
 // is the exact original row text the CAS compares against.
 type CompressionWriteRequest struct {

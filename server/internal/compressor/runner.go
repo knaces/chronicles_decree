@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"sync"
 	"time"
 )
@@ -46,7 +47,7 @@ type Runner struct {
 	running bool
 	started bool
 	closed  bool
-	fail    failureState
+	fails   map[string]failureState // by engine id
 	texts   map[[sha256.Size]byte]textFailure
 	wake    chan struct{}
 	done    chan struct{}
@@ -137,8 +138,8 @@ func (r *Runner) loop(ctx context.Context) {
 	}
 }
 
-// tick runs one scan if the server engine is enabled and usable and no previous
-// scan is in flight. Without a usable sidecar it does nothing: candidates stay
+// tick runs one scan if the server or the llm engine is enabled and usable and
+// no previous scan is in flight. Otherwise it does nothing: candidates stay
 // unleased for the browser engine or a later tick.
 func (r *Runner) tick(ctx context.Context) {
 	if r == nil {
@@ -152,7 +153,9 @@ func (r *Runner) tick(ctx context.Context) {
 		r.logf("compressor: config unavailable: %v", err)
 		return
 	}
-	if !cfg.EngineEnabled("server") || cfg.Rate <= 0 {
+	server := cfg.EngineEnabled("server") && cfg.Rate > 0
+	llm := cfg.EngineEnabled("llm") && cfg.LLM.ConnectionID != "" && r.pauseReason("llm", cfg) == ""
+	if !server && !llm {
 		return
 	}
 	r.mu.Lock()
@@ -171,10 +174,19 @@ func (r *Runner) tick(ctx context.Context) {
 	if r.scan == nil {
 		return
 	}
-	if ready, _ := r.ServerReady(ctx, cfg); !ready {
+	if server {
+		server, _ = r.ServerReady(ctx, cfg)
+	}
+	if !server && !llm {
 		return
 	}
-	provider := &guardedProvider{Provider: NewServerProvider(cfg), runner: r, cfg: cfg}
+	var provider Provider // nil leaves the server engine out of the scan
+	if server {
+		provider = r.Guard("server", cfg, NewServerProvider(cfg))
+	}
+	if !llm {
+		cfg.disableEngine("llm")
+	}
 	if err := r.scan(ctx, cfg, provider); err != nil && !errors.Is(err, context.Canceled) {
 		r.logf("compressor: scan: %v", err)
 	}
@@ -238,28 +250,33 @@ func (r *Runner) ServerReady(ctx context.Context, cfg Config) (bool, string) {
 	if r == nil || r.available == nil {
 		return false, "the compression sidecar is not configured"
 	}
-	if reason := r.pauseReason(cfg); reason != "" {
+	if reason := r.pauseReason("server", cfg); reason != "" {
 		return false, reason
 	}
 	return r.available(ctx, cfg.Endpoint)
 }
 
-// engineKey identifies the sidecar settings a pause belongs to, so a changed
-// endpoint or model is tried at once.
-func engineKey(cfg Config) string {
+// engineKey identifies the settings a pause belongs to, so a changed endpoint,
+// connection, or model is tried at once.
+func engineKey(engine string, cfg Config) string {
+	if engine == "llm" {
+		l := cfg.LLM
+		return strings.Join([]string{l.ConnectionID, l.Mode, l.TrimPrompt, l.SummaryPrompt}, "\x00")
+	}
 	return cfg.Endpoint + "\x00" + cfg.Model + "\x00" + cfg.Quantize
 }
 
-func (r *Runner) pauseReason(cfg Config) string {
+func (r *Runner) pauseReason(engine string, cfg Config) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.fail.key != engineKey(cfg) || !r.clock().Before(r.fail.until) {
+	f := r.fails[engine]
+	if f.key != engineKey(engine, cfg) || !r.clock().Before(f.until) {
 		return ""
 	}
-	return r.fail.reason
+	return f.reason
 }
 
-// failureState tracks consecutive server engine failures for one engineKey.
+// failureState tracks one engine's consecutive failures for one engineKey.
 type failureState struct {
 	key    string
 	streak int
@@ -268,24 +285,31 @@ type failureState struct {
 	reason string // also the last logged reason
 }
 
-func (r *Runner) recordSuccess() {
+func (r *Runner) recordSuccess(engine string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.fail = failureState{}
+	delete(r.fails, engine)
 }
 
-// recordFailure decides whether err pauses the server engine. An unavailable
-// sidecar pauses at once; other errors may belong to one text, so they pause
+// recordFailure decides whether err pauses the engine. An unavailable one
+// pauses at once; other errors may belong to one text, so they pause
 // only after failureLimit in a row. The returned error wraps ErrUnavailable
 // when paused, which ends the scan.
-func (r *Runner) recordFailure(cfg Config, err error) error {
+func (r *Runner) recordFailure(engine string, cfg Config, err error) error {
 	r.mu.Lock()
-	if key := engineKey(cfg); r.fail.key != key {
-		r.fail = failureState{key: key}
+	f := r.fails[engine]
+	if key := engineKey(engine, cfg); f.key != key {
+		f = failureState{key: key}
 	}
-	f := &r.fail
+	store := func() {
+		if r.fails == nil {
+			r.fails = map[string]failureState{}
+		}
+		r.fails[engine] = f
+	}
 	if !errors.Is(err, ErrUnavailable) {
 		if f.streak++; f.streak < failureLimit {
+			store()
 			r.mu.Unlock()
 			return err
 		}
@@ -302,6 +326,7 @@ func (r *Runner) recordFailure(cfg Config, err error) error {
 	f.until = r.clock().Add(wait)
 	changed := f.reason != err.Error()
 	f.reason = err.Error()
+	store()
 	r.mu.Unlock()
 	if changed {
 		r.logf("%v; turns stay uncompressed and are retried", err)
@@ -316,12 +341,12 @@ type textFailure struct {
 	until time.Time
 }
 
-func textKey(cfg Config, text string) [sha256.Size]byte {
-	return sha256.Sum256([]byte(engineKey(cfg) + "\x00" + text))
+func textKey(engine string, cfg Config, text string) [sha256.Size]byte {
+	return sha256.Sum256([]byte(engineKey(engine, cfg) + "\x00" + text))
 }
 
-func (r *Runner) noteText(cfg Config, text string, failed bool) {
-	key := textKey(cfg, text)
+func (r *Runner) noteText(engine string, cfg Config, text string, failed bool) {
+	key := textKey(engine, cfg, text)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if !failed {
@@ -333,6 +358,9 @@ func (r *Runner) noteText(cfg Config, text string, failed bool) {
 	}
 	f := r.texts[key]
 	f.pause = min(max(f.pause*2, minTextPause), maxTextPause)
+	if engine == "llm" {
+		f.pause = maxTextPause // every try is paid for
+	}
 	f.until = r.clock().Add(f.pause)
 	r.texts[key] = f
 }
@@ -346,17 +374,37 @@ func (r *Runner) Skip(cfg Config) func(text string) bool {
 		}
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		f, ok := r.texts[textKey(cfg, text)]
-		return ok && r.clock().Before(f.until)
+		for _, entry := range cfg.Engines {
+			if !entry.Enabled {
+				continue
+			}
+			if f, ok := r.texts[textKey(entry.ID, cfg, text)]; ok && r.clock().Before(f.until) {
+				return true
+			}
+		}
+		return false
 	}
 }
 
 // errNotShorter reports output that saves nothing; the text stays as it is.
 var errNotShorter = errors.New("compressed text is not shorter than its source")
 
+// ErrNoRoom reports that the connection is busy with other calls. It is no
+// failure: the scan ends and the next one tries again.
+var ErrNoRoom = errors.New("compressor: the connection has no room for a background call")
+
+// Guard wraps one engine's provider so its failures pause that engine or text.
+func (r *Runner) Guard(engine string, cfg Config, p Provider) Provider {
+	if r == nil {
+		return p
+	}
+	return &guardedProvider{Provider: p, engine: engine, runner: r, cfg: cfg}
+}
+
 // guardedProvider reports each call's outcome to the runner.
 type guardedProvider struct {
 	Provider
+	engine string
 	runner *Runner
 	cfg    Config
 }
@@ -364,19 +412,19 @@ type guardedProvider struct {
 func (p *guardedProvider) Compress(ctx context.Context, text string, rate float64) (string, error) {
 	out, err := p.Provider.Compress(ctx, text, rate)
 	if err == nil {
-		p.runner.recordSuccess()
+		p.runner.recordSuccess(p.engine)
 		if len(out) >= len(text) {
-			p.runner.noteText(p.cfg, text, true)
+			p.runner.noteText(p.engine, p.cfg, text, true)
 			return text, errNotShorter
 		}
-		p.runner.noteText(p.cfg, text, false)
+		p.runner.noteText(p.engine, p.cfg, text, false)
 		return out, nil
 	}
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || errors.Is(err, ErrNoRoom) {
 		return text, err
 	}
 	if !errors.Is(err, ErrUnavailable) {
-		p.runner.noteText(p.cfg, text, true)
+		p.runner.noteText(p.engine, p.cfg, text, true)
 	}
-	return text, p.runner.recordFailure(p.cfg, err)
+	return text, p.runner.recordFailure(p.engine, p.cfg, err)
 }
