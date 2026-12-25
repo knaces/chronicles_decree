@@ -23,6 +23,8 @@ type RowMeta struct {
 	Expression string `json:"expression,omitempty"`
 	// Choices are the answers the selected text offers the user.
 	Choices []string `json:"choices,omitempty"`
+	// CutOff is set when a length limit ended the selected text.
+	CutOff bool `json:"cut_off,omitempty"`
 	// Hidden keeps the row in the chat and out of everything sent to a model.
 	Hidden bool `json:"hidden,omitempty"`
 }
@@ -137,7 +139,7 @@ func scanRow(sc storage.Row) (Row, error) {
 		r.Meta = RowMeta{Phase: meta.Phase, JobID: meta.JobID, Hidden: meta.Hidden}
 		if r.Marks = meta.Marks; len(r.Marks) > 0 {
 			marks := r.Marks[textKey(r.Text)]
-			r.Meta.Expression, r.Meta.Choices = marks.Expression, marks.Choices
+			r.Meta.Expression, r.Meta.Choices, r.Meta.CutOff = marks.Expression, marks.Choices, marks.CutOff
 		}
 		r.Author = meta.Author
 		r.Stage = meta.Stage
@@ -401,7 +403,9 @@ func (m *Manager) writeRowTextTx(ctx context.Context, tx storage.Tx, current Row
 		text, variantsJSON, selected, now, current.ID); err != nil {
 		return err
 	}
-	if marks := current.Marks[textKey(current.Text)]; keepMark && !marks.empty() {
+	marks := current.Marks[textKey(current.Text)]
+	marks.CutOff = false // the changed text is not the one the limit ended
+	if keepMark && !marks.empty() {
 		current.Marks[textKey(text)] = marks
 		current.Text, current.Variants = text, variants
 		current.Marks = keepMarks(current.Marks, current)

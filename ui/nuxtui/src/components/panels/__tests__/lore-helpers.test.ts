@@ -156,7 +156,7 @@ describe('lore-helpers', () => {
       expected_revision: 7,
       enabled: false,
     });
-    expect(buildStarredPromotePatch(note)).toEqual({ expected_revision: 7, promote: true });
+    expect(buildStarredPromotePatch(note, 'b2')).toEqual({ expected_revision: 7, to_lorebook: 'b2' });
     expect(buildStarredCommentPatch(note, '  New comment  ')).toEqual({
       expected_revision: 7,
       comment: 'New comment',

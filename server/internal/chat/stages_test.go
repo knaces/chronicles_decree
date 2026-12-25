@@ -129,7 +129,7 @@ func TestLiveActionGuardsAndOwnerBypass(t *testing.T) {
 	a := env.commitVariants(chat.ID, 1000, "alt", "a")
 	p := env.appendRow(chat.ID, RowInput{Role: "assistant", Text: "p", Origin: "party", Meta: RowMeta{Phase: "party"}, Position: posPtr(2000)})
 	u2 := env.appendRow(chat.ID, RowInput{Role: "user", Text: "u2", Position: posPtr(3000)})
-	env.appendRow(chat.ID, RowInput{Role: "assistant", Text: "a2", Position: posPtr(4000), Meta: RowMeta{Phase: "reply"}})
+	last := env.commitVariants(chat.ID, 4000, "alt2", "a2")
 	runner := &recordingRunner{}
 	env.mgr.SetStageRunner(runner)
 
@@ -204,12 +204,12 @@ func TestLiveActionGuardsAndOwnerBypass(t *testing.T) {
 	if _, err := env.mgr.EditRow(ownerCtx, chat.ID, a.ID, 1, "owner edit"); err != nil {
 		t.Fatalf("owner EditRow: %v", err)
 	}
-	if _, err := env.mgr.SelectVariant(ownerCtx, chat.ID, a.ID, 2, 0); err != nil {
+	if _, err := env.mgr.SelectVariant(ownerCtx, chat.ID, last.ID, last.Revision, 0); err != nil {
 		t.Fatalf("owner SelectVariant: %v", err)
 	}
 
 	// Release is idempotent and re-enables normal mutations.
-	if _, err := env.mgr.EditRow(ctx, chat.ID, a.ID, 3, "still blocked"); !apperr.Is(err, apperr.CodeConflict) {
+	if _, err := env.mgr.EditRow(ctx, chat.ID, a.ID, 2, "still blocked"); !apperr.Is(err, apperr.CodeConflict) {
 		t.Fatalf("edit before release err = %v", err)
 	}
 	env.mgr.ReleaseLiveAction(chat.ID, "other-id")
@@ -221,7 +221,7 @@ func TestLiveActionGuardsAndOwnerBypass(t *testing.T) {
 	if _, ok := env.mgr.LiveActionState(chat.ID); ok {
 		t.Fatal("live action still registered after release")
 	}
-	if _, err := env.mgr.EditRow(ctx, chat.ID, a.ID, 3, "after release"); err != nil {
+	if _, err := env.mgr.EditRow(ctx, chat.ID, a.ID, 2, "after release"); err != nil {
 		t.Fatalf("EditRow after release: %v", err)
 	}
 }

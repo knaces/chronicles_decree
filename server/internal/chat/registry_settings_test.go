@@ -35,7 +35,7 @@ func TestCreateChatSnapshotsAndGreeting(t *testing.T) {
 		t.Fatalf("created chat = %+v", chat)
 	}
 	got, err := env.mgr.Get(ctx, chat.ID)
-	if err != nil || got != chat {
+	if err != nil || !reflect.DeepEqual(got, chat) {
 		t.Fatalf("Get = %+v, %v; want %+v", got, err, chat)
 	}
 	st := env.state(chat.ID, 0)

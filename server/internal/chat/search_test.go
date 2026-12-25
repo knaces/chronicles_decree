@@ -251,6 +251,7 @@ func TestSearchBrowsePaging(t *testing.T) {
 	b := env.createChat(CreateInput{Name: "B"})
 	env.appendRow(a.ID, RowInput{Role: "user", Text: "a0", Position: posPtr(0)})
 	env.appendRow(a.ID, RowInput{Role: "assistant", Text: "a1", Position: posPtr(1000), Meta: RowMeta{Phase: "reply"}})
+	env.clock.Advance(time.Millisecond)
 	env.appendRow(b.ID, RowInput{Role: "user", Text: "b0", Position: posPtr(0)})
 	env.appendRow(b.ID, RowInput{Role: "user", Text: "b1", Position: posPtr(1000)})
 

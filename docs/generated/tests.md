@@ -259,6 +259,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestDeleteChatTxHookFailureRollsBackRegistryRetryable
 - TestDeleteRangeBoundsAndTurnRules
 - TestDeleteWaitsForLockRemovesFilesAndIsIdempotent
+- TestDeletingQuickNoteDeletesItsEntry
 - TestEnsureHistoryPositionFreeTx
 - TestExecuteDataBackRoleOriginOwnerAndTurnFilters
 - TestExecuteDataLastReplySelectorsByOwner
@@ -269,11 +270,13 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestExecuteDataUniverseOwnerMatchesMainReply
 - TestExecuteDataValidationErrors
 - TestExportedSettingParsersRejectNull
+- TestGreetingOfAnEarlierTurnIsSealed
 - TestGreetingRowsExpandMacros
 - TestIdleSweepClosesAndReopensPreservingData
 - TestIdleTTLDisabledKeepsHandle
 - TestJoinContinuation
 - TestLegacySettingsRowMissing
+- TestListPreviewsFollowTheChat
 - TestLiveActionGuardsAndOwnerBypass
 - TestManagerAllocatorImageSourceSessionHelpersAndCollisions
 - TestMaxHistoryPositionExport
@@ -291,6 +294,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestPromptSourceSnapshotToleratesUnknownPersistedSettingsKeys
 - TestPublishChangeDeliversScrollChange
 - TestPublishHappensAfterSessionRelease
+- TestQuickNoteClientIDAndDefaultTitle
 - TestReentrantChatSessionBlocksUntilContextEnd
 - TestRefreshGreetingFollowsRosterUntilTheStoryStarts
 - TestRegenerateCarriesVariantsByWhoSpeaks
@@ -325,17 +329,19 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestStageReservationVanishesOnDeleteAndClose
 - TestStageReserveDropSerializeThroughChatSession
 - TestStagesSnapshotSortedAndMultiDrop
+- TestStarThenUnstarLeavesEntryUnchanged
 - TestStarredAttachExistingAndMissingReferences
 - TestStarredPatchDeleteAndReorder
 - TestStarredQuickNotesAlwaysOnAndSync
-- TestStarredQuickNotesNoCapAndPromote
+- TestStarredQuickNotesNoCapAndMoveToLorebook
 - TestStarredReferenceOnlyCreatePublishesNothing
 - TestStoreCloseClosesHandlesAndIsIdempotent
 - TestStoreLazyOpenMigratesChatSchemaAndReusesHandle
 - TestStoredCompressionTurnsListsCompressedAndLeased
 - TestVariantRemoveLastSelectedAndBeforeSelected
-- TestVariantSelectEditRemoveOnAnyTurn
+- TestVariantSelectEditRemoveOnLastTurn
 - TestVariantSelectionSurvivesSummaryWrite
+- TestVariantsOfAnEarlierTurnAreSealed
 - TestVariantsSurviveRestartMoveBranchAndDelete
 - TestWriteCompressedCASAndPublish
 
@@ -710,6 +716,7 @@ No test functions.
 - TestGenerationE2ECancelStopAndSend
 - TestGenerationE2EChoicesAndState
 - TestGenerationE2EContinueAndRegenerate
+- TestGenerationE2ECutOffReply
 - TestGenerationE2EEmptyReply
 - TestGenerationE2EExplicitRegenerateStages
 - TestGenerationE2EExpressions
@@ -1070,6 +1077,7 @@ No test functions.
 - TestImageBackendForClassification
 - TestImageOptionsNAndExplicitZeroOverrides
 - TestImageOptionsValidationAndMalformedN
+- TestKoboldGetsTheRoomThePromptLeaves
 - TestListAPIModelsEnrichmentWarningsAndErrors
 - TestListAPIProvidersMetadataAndIdentityInvalidation
 - TestManagerNotifierPostCommit
@@ -1157,6 +1165,7 @@ No test functions.
 - TestAppendPathRebuildsInsteadOfDroppingTurns
 - TestApplyChangeInvalidationMapping
 - TestAutoRebuildTurnsTable
+- TestBudgetHintsNameTheCause
 - TestBudgetRegimesHardMinimumTightAndNormal
 - TestBuildProfileReportsTrimOver
 - TestCacheBreaksDoNotChangePrefixHash
@@ -1370,6 +1379,7 @@ No test functions.
 - TestLLMCompressionWritesOnlyRowsAPromptCanUse
 - TestLazyOpenMigratesAndSeeds
 - TestNormalChatRoleDefaultOverrideClearAndMissing
+- TestNotesInPrompt
 - TestNotifyBusClose
 - TestNotifyBusConcurrentPublishSubscribe
 - TestNotifyBusOverflowNonBlocking

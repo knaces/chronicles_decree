@@ -857,7 +857,7 @@ type mainStageOpts struct {
 }
 
 // commitMainRow settles the main stage with text, the transformed form of raw.
-func (r *replyRun) commitMainRow(o mainStageOpts, raw, text string) (chat.Row, error) {
+func (r *replyRun) commitMainRow(o mainStageOpts, raw, text string, cutOff bool) (chat.Row, error) {
 	if r.extendRowID != "" {
 		// The transform trims; the model's own spacing joins the two parts.
 		text = raw[:len(raw)-len(strings.TrimLeftFunc(raw, unicode.IsSpace))] + text
@@ -886,6 +886,7 @@ func (r *replyRun) commitMainRow(o mainStageOpts, raw, text string) (chat.Row, e
 		PriorVariants: r.priorVariants,
 		PriorMarks:    r.priorMarks,
 		ExtendRowID:   r.extendRowID,
+		CutOff:        cutOff,
 	})
 	if err != nil {
 		return chat.Row{}, err
@@ -920,7 +921,7 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 			gate.FinalSync(out.Text)
 			gate.Flush()
 			if strings.TrimSpace(out.Text) != "" {
-				row, cerr := r.commitMainRow(o, res.raw, out.Text)
+				row, cerr := r.commitMainRow(o, res.raw, out.Text, false)
 				if cerr != nil {
 					// Canceled commit failure still settles the started main
 					// stage with exactly one error terminal and attempt error.
@@ -980,7 +981,7 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 			gate.FinalSync(out.Text)
 			gate.Flush()
 			if strings.TrimSpace(out.Text) != "" {
-				row, cerr := r.commitMainRow(o, res.raw, out.Text)
+				row, cerr := r.commitMainRow(o, res.raw, out.Text, false)
 				if cerr != nil {
 					r.recordAttempt(stage, err)
 					r.recordAttempt(stage, cerr)
@@ -1041,9 +1042,21 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 	gate.FinalSync(out.Text)
 	gate.Flush()
 	if strings.TrimSpace(out.Text) == "" {
+		var cutErr error
+		if res.cutOff {
+			// Only hidden text, such as thinking, came before the limit.
+			cutErr = emptyReplyError("length")
+			r.recordAttempt(stage, cutErr)
+			r.st.mainErr = cutErr
+		}
 		if r.st.mainStarted {
 			r.discardPlaceholder(stage)
-			r.j.emitStageTerminal(stage, "remove", "", "")
+			if cutErr != nil {
+				code, msg := errorCodeMessage(cutErr)
+				r.j.emitStageTerminal(stage, "error", code, msg)
+			} else {
+				r.j.emitStageTerminal(stage, "remove", "", "")
+			}
 		} else if o.dropReservedOnAbort {
 			r.discardPlaceholder(stage)
 		}
@@ -1051,9 +1064,9 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 			r.recordResponse(o.win, o.snap, o.resolved.Scroll, res.responseID)
 		}
 		mainReq(res.raw, out, "")
-		return nil
+		return cutErr
 	}
-	row, err := r.commitMainRow(o, res.raw, out.Text)
+	row, err := r.commitMainRow(o, res.raw, out.Text, res.cutOff)
 	if err != nil {
 		code, msg := errorCodeMessage(err)
 		r.recordAttempt(stage, err)

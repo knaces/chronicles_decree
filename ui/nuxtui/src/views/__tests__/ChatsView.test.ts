@@ -98,7 +98,7 @@ function chat(id: string, name: string, updatedAt = UPDATED_AT): Chat {
     name,
     created_at: updatedAt - 1000,
     updated_at: updatedAt,
-    revision: 1,
+    revision: 1, active_at: updatedAt, preview: {},
   };
 }
 

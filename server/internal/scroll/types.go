@@ -548,16 +548,20 @@ type BudgetUsed struct {
 
 // BudgetReport is the planner snapshot shown in previews and payload metadata.
 type BudgetReport struct {
-	MCW         int           `json:"mcw"`
-	Mode        string        `json:"mode"`
-	Preset      string        `json:"preset"`
-	Hard        BudgetHard    `json:"hard"`
-	Available   int           `json:"available"`
-	Targets     BudgetTargets `json:"targets"`
-	Used        BudgetUsed    `json:"used"`
-	Warnings    []string      `json:"warnings,omitempty"`
-	LoreCeiling int           `json:"lore_ceiling,omitempty"`
-	LoreDropped []string      `json:"lore_dropped,omitempty"`
+	MCW       int           `json:"mcw"`
+	Mode      string        `json:"mode"`
+	Preset    string        `json:"preset"`
+	Hard      BudgetHard    `json:"hard"`
+	Available int           `json:"available"`
+	Targets   BudgetTargets `json:"targets"`
+	Used      BudgetUsed    `json:"used"`
+	Warnings  []string      `json:"warnings,omitempty"`
+	// Hints say why a working prompt is tight; their messages are in Warnings.
+	Hints []BudgetHint `json:"hints,omitempty"`
+	// ReplyRoom is what the context keeps free beside MCW for the reply.
+	ReplyRoom   int      `json:"reply_room,omitempty"`
+	LoreCeiling int      `json:"lore_ceiling,omitempty"`
+	LoreDropped []string `json:"lore_dropped,omitempty"`
 	// Additional planner metadata.
 	Scale       float64 `json:"scale,omitempty"`
 	Compression string  `json:"compression,omitempty"`

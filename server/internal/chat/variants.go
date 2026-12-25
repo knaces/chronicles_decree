@@ -124,6 +124,10 @@ func (m *Manager) extendRowHeld(ctx context.Context, sess *Session, in StageComm
 			return err
 		}
 		current.Meta.JobID = in.Meta.JobID
+		if in.CutOff {
+			current.Text = text
+			markCutOff(&current)
+		}
 		metaJSON, err := encodeRowMeta(current)
 		if err != nil {
 			return err
@@ -160,6 +164,24 @@ func joinContinuation(text, next string) string {
 
 // sentenceEnds are the runes that close a sentence, quote, or markup span.
 const sentenceEnds = ".!?\"'*_~`)]}>\u2026\u201d\u2019\u3002\uff01\uff1f\u300d\u300f"
+
+// requireLastTurnTx refuses a version change behind the last turn: what follows
+// was written after the selected text. Another version of an older turn starts
+// from a branch, and deleting the turns after it makes it the last one again.
+func (m *Manager) requireLastTurnTx(ctx context.Context, tx storage.Tx, row Row) error {
+	boundary, err := m.LatestBoundaryRowIDTx(ctx, tx)
+	if err != nil || boundary == nil || *boundary == row.ID {
+		return err
+	}
+	last, err := m.getRowTx(ctx, tx, *boundary)
+	if err != nil {
+		return err
+	}
+	if row.Position < last.Position || (row.Position == last.Position && row.ID < last.ID) {
+		return apperr.Validation("only the last turn can switch versions; branch the chat to use another one here", "variant")
+	}
+	return nil
+}
 
 // SelectVariant is R1: it makes variant index the row's text, in the same write
 // path as an edit. Selecting the current variant changes nothing.
@@ -201,6 +223,9 @@ func (m *Manager) changeVariants(ctx context.Context, chatID, rowID string, expe
 	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
 		current, err := m.currentRowTx(ctx, tx, rowID, expectedRevision)
 		if err != nil {
+			return err
+		}
+		if err := m.requireLastTurnTx(ctx, tx, current); err != nil {
 			return err
 		}
 		if index < 0 || index >= len(current.Variants) {

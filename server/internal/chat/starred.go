@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
@@ -41,6 +42,9 @@ type StarredNote struct {
 // entry in the Notes chat lorebook); a non-empty EntryID attaches an existing
 // chat/profile entry as a reference only.
 type StarredCreateInput struct {
+	// ID is chosen by a client that may send a quick note again, such as one
+	// typed without a connection; empty lets the server choose.
+	ID         string
 	EntryID    string
 	LorebookID string
 	BookScope  string
@@ -52,16 +56,21 @@ type StarredCreateInput struct {
 }
 
 // StarredPatch is the partial update surface for a starred note (nil fields
-// unchanged). Promote clears a chat-scope quick note's transient and
-// ignore-budget overrides so it becomes normal lore.
+// unchanged). ToLorebook names a chat lorebook to move a quick note into, where
+// it follows normal lore defaults instead of the quick note ones.
 type StarredPatch struct {
-	Title    *string
-	Text     *string
-	Comment  *string
-	Position *int
-	Enabled  *bool
-	Promote  bool
+	Title      *string
+	Text       *string
+	Comment    *string
+	Position   *int
+	Enabled    *bool
+	ToLorebook string
 }
+
+// quickNoteName names a quick note its user gave none; later ones count up.
+const quickNoteName = "Note"
+
+var clientNoteID = regexp.MustCompile(`^[A-Za-z0-9-]{8,64}$`)
 
 const starredColumns = `SELECT id, entry_id, book_id, book_scope, position, enabled, comment,
 	created_at, updated_at, revision FROM starred_note`
@@ -266,7 +275,9 @@ func (m *Manager) ListStarred(ctx context.Context, chatID string) ([]StarredNote
 // the referenced chat/profile entry and creates a reference only, publishing
 // nothing (no lorebook entry changed); with an empty EntryID it creates the
 // lazily-named Notes chat lorebook entry (transient, ignore_budget, always-on)
-// and references it, publishing ChangeLorebook Added for the new entry.
+// and references it, publishing ChangeLorebook Added for the new entry. The quick
+// note settings belong to that new entry only: attaching never writes to the
+// entry it references, and the note's Enabled reports the entry's own.
 // Duplicate references conflict with the current note.
 func (m *Manager) CreateStarred(ctx context.Context, chatID string, in StarredCreateInput) (StarredNote, error) {
 	entryID := strings.TrimSpace(in.EntryID)
@@ -282,8 +293,15 @@ func (m *Manager) CreateStarred(ctx context.Context, chatID string, in StarredCr
 
 	if entryID == "" {
 		title := strings.TrimSpace(in.Title)
-		if title == "" {
-			return StarredNote{}, apperr.Validation("invalid quick note", "title is required")
+		unnamed := title == ""
+		if unnamed {
+			title = quickNoteName
+		}
+		noteID := strings.TrimSpace(in.ID)
+		if noteID == "" {
+			noteID = library.NewID()
+		} else if !clientNoteID.MatchString(noteID) {
+			return StarredNote{}, apperr.Validation("invalid quick note", "id must be 8 to 64 letters, digits or dashes")
 		}
 		text := strings.TrimSpace(in.Text)
 		if text == "" {
@@ -303,6 +321,11 @@ func (m *Manager) CreateStarred(ctx context.Context, chatID string, in StarredCr
 		now := m.nowMs()
 		var out StarredNote
 		err = sess.DB.Write(ctx, func(tx storage.Tx) error {
+			if existing, err := m.deriveNoteByIDTx(ctx, tx, noteID); err == nil {
+				return apperr.Conflict("starred note already exists", existing)
+			} else if !apperr.Is(err, apperr.CodeNotFound) {
+				return err
+			}
 			book, err := m.getBookByNameTx(ctx, tx, NotesBookName)
 			if err != nil {
 				if !apperr.Is(err, apperr.CodeNotFound) {
@@ -312,6 +335,16 @@ func (m *Manager) CreateStarred(ctx context.Context, chatID string, in StarredCr
 				if err != nil {
 					return err
 				}
+			}
+			for n := 2; unnamed; n++ {
+				_, err := m.getEntryByKeyTx(ctx, tx, book.ID, title)
+				if apperr.Is(err, apperr.CodeNotFound) {
+					break
+				}
+				if err != nil {
+					return err
+				}
+				title = fmt.Sprintf("%s %d", quickNoteName, n)
 			}
 			if existing, gerr := m.getEntryByKeyTx(ctx, tx, book.ID, title); gerr == nil {
 				return apperr.Conflict(fmt.Sprintf("chat lorebook entry %q already exists", title), existing)
@@ -345,7 +378,7 @@ func (m *Manager) CreateStarred(ctx context.Context, chatID string, in StarredCr
 				}
 			}
 			note := StarredNote{
-				ID:         library.NewID(),
+				ID:         noteID,
 				EntryID:    entry.ID,
 				LorebookID: book.ID,
 				BookScope:  "chat",
@@ -397,6 +430,7 @@ func (m *Manager) CreateStarred(ctx context.Context, chatID string, in StarredCr
 			title = entry.Key
 			if spec, derr := decodeLoreSpec(entry.Spec); derr == nil {
 				text = spec.Description
+				enabled = effectiveSpecEnabled(spec)
 			}
 		} else {
 			t, x, found, err := m.resolveProfileLoreEntry(ctx, bookID, entryID)
@@ -459,8 +493,10 @@ func (m *Manager) CreateStarred(ctx context.Context, chatID string, in StarredCr
 // underlying entry key/description through the lore normalize hook). Title and
 // Text patches are rejected for profile-scope notes; a missing chat entry is a
 // typed NotFound. Enabled is kept synced with the chat entry spec enabled value
-// (profile-scope enabled updates only the note reference). Revision CAS
-// conflicts return the current derived note. Publishes ChangeLorebook Updated.
+// (profile-scope enabled updates only the note reference). ToLorebook moves the
+// entry of a quick note into a chat lorebook and clears its quick note settings.
+// Revision CAS conflicts return the current derived note. Publishes
+// ChangeLorebook Updated.
 func (m *Manager) PatchStarred(ctx context.Context, chatID, noteID string, expectedRevision int64, patch StarredPatch) (StarredNote, error) {
 	if patch.Position != nil && *patch.Position < 0 {
 		return StarredNote{}, apperr.Validation("invalid starred note", "position must be >= 0")
@@ -492,8 +528,20 @@ func (m *Manager) PatchStarred(ctx context.Context, chatID, noteID string, expec
 		if (patch.Title != nil || patch.Text != nil) && current.BookScope != "chat" {
 			return apperr.Validation("invalid starred note", "title/text can only be patched for chat-scope notes")
 		}
-		if patch.Promote && current.BookScope != "chat" {
-			return apperr.Validation("invalid starred note", "only chat-scope starred notes can be promoted")
+		target := strings.TrimSpace(patch.ToLorebook)
+		if target != "" {
+			quick, err := m.isQuickNoteTx(ctx, tx, current)
+			if err != nil {
+				return err
+			}
+			if !quick {
+				return apperr.Validation("invalid starred note", "only a quick note can move to a lorebook")
+			}
+			if book, err := m.getBookTx(ctx, tx, target); err != nil {
+				return err
+			} else if book.Name == NotesBookName {
+				return apperr.Validation("invalid starred note", "the note is already there")
+			}
 		}
 
 		note := current
@@ -508,9 +556,10 @@ func (m *Manager) PatchStarred(ctx context.Context, chatID, noteID string, expec
 		}
 
 		var (
-			entryLoaded bool
-			entry       ChatLorebookEntry
-			entrySpec   lore.Spec
+			entryLoaded  bool
+			entryChanged bool
+			entry        ChatLorebookEntry
+			entrySpec    lore.Spec
 		)
 		loadEntry := func() error {
 			if entryLoaded {
@@ -528,7 +577,6 @@ func (m *Manager) PatchStarred(ctx context.Context, chatID, noteID string, expec
 			return nil
 		}
 
-		entryChanged := false
 		if patch.Title != nil || patch.Text != nil {
 			if err := loadEntry(); err != nil {
 				return err
@@ -586,10 +634,16 @@ func (m *Manager) PatchStarred(ctx context.Context, chatID, noteID string, expec
 			entrySpec = normalizedSpec
 			entryChanged = true
 		}
-		if patch.Promote {
+		if target != "" {
 			if err := loadEntry(); err != nil {
 				return err
 			}
+			position, err := m.nextEntryPositionTx(ctx, tx, target)
+			if err != nil {
+				return err
+			}
+			entry.BookID, entry.Position = target, position
+			note.LorebookID = target
 			// Clear the transient/ignore-budget overrides so the entry follows
 			// normal lore defaults (baked, budgeted).
 			entrySpec.Transient = nil
@@ -619,9 +673,9 @@ func (m *Manager) PatchStarred(ctx context.Context, chatID, noteID string, expec
 				}
 			}
 			matched, uerr := storage.ExecCAS(ctx, tx,
-				`UPDATE chat_lorebook_entry SET entry_key = ?, spec_json = ?, updated_at = ?, revision = revision + 1
+				`UPDATE chat_lorebook_entry SET book_id = ?, position = ?, entry_key = ?, spec_json = ?, updated_at = ?, revision = revision + 1
 				 WHERE id = ? AND revision = ?`,
-				entry.Key, string(entry.Spec), now, entry.ID, entry.Revision)
+				entry.BookID, entry.Position, entry.Key, string(entry.Spec), now, entry.ID, entry.Revision)
 			if uerr != nil {
 				if errors.Is(uerr, storage.ErrConstraint) {
 					if other, gerr := m.getEntryByKeyTx(ctx, tx, entry.BookID, entry.Key); gerr == nil {
@@ -644,9 +698,9 @@ func (m *Manager) PatchStarred(ctx context.Context, chatID, noteID string, expec
 		}
 
 		matched, err := storage.ExecCAS(ctx, tx,
-			`UPDATE starred_note SET position = ?, enabled = ?, comment = ?, updated_at = ?, revision = revision + 1
+			`UPDATE starred_note SET book_id = ?, position = ?, enabled = ?, comment = ?, updated_at = ?, revision = revision + 1
 			 WHERE id = ? AND revision = ?`,
-			note.Position, boolToInt(note.Enabled), note.Comment, now, current.ID, expectedRevision)
+			note.LorebookID, note.Position, boolToInt(note.Enabled), note.Comment, now, current.ID, expectedRevision)
 		if err != nil {
 			return err
 		}
@@ -682,8 +736,22 @@ func boolToInt(b bool) int {
 	return 0
 }
 
-// DeleteStarred removes a starred note reference with revision CAS. It never
-// deletes the referenced entry and publishes ChangeLorebook Deleted.
+// isQuickNoteTx reports whether the note's entry lives in the Notes book, which
+// only holds quick notes, rather than being a starred lorebook entry.
+func (m *Manager) isQuickNoteTx(ctx context.Context, tx storage.Tx, n StarredNote) (bool, error) {
+	if n.BookScope != "chat" {
+		return false, nil
+	}
+	book, err := m.getBookByNameTx(ctx, tx, NotesBookName)
+	if apperr.Is(err, apperr.CodeNotFound) {
+		return false, nil
+	}
+	return err == nil && book.ID == n.LorebookID, err
+}
+
+// DeleteStarred removes a starred note with revision CAS. A starred lorebook
+// entry only loses its star; a quick note has no other home, so its entry goes
+// with it. Publishes ChangeLorebook Deleted.
 func (m *Manager) DeleteStarred(ctx context.Context, chatID, noteID string, expectedRevision int64) error {
 	sess, err := m.acquireExisting(ctx, chatID)
 	if err != nil {
@@ -715,6 +783,13 @@ func (m *Manager) DeleteStarred(ctx context.Context, chatID, noteID string, expe
 			return apperr.Conflict("starred note revision conflict", fresh)
 		}
 		entryID = current.EntryID
+		quick, err := m.isQuickNoteTx(ctx, tx, current)
+		if err != nil || !quick {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM chat_lorebook_entry WHERE id = ? AND book_id = ?`, current.EntryID, current.LorebookID); err != nil {
+			return err
+		}
 		return nil
 	})
 	if err != nil {

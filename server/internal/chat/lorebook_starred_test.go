@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -178,20 +179,20 @@ func TestChatLorebookBooksAndEntriesCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateStarred attach: %v", err)
 	}
-	if !note.Enabled {
-		t.Fatalf("attached note enabled = %v, want default true", note.Enabled)
+	// The entry is enabled:false (from the update above) and the note says so;
+	// enabling the entry carries over to it.
+	if note.Enabled {
+		t.Fatal("the note of a disabled entry reads enabled")
 	}
-	// Entry spec currently enabled:false (from update above); updating entry again
-	// to enabled:false syncs the reference note enabled to false.
 	drainChanges(ch)
 	updatedEntry, err = env.mgr.UpdateLorebookEntry(ctx, chat.ID, book.ID, entry.ID, 2, LorebookEntryInput{
-		Key: "Hero Two", Position: 2, Spec: json.RawMessage(`{"description":"Updated hero","enabled":false}`),
+		Key: "Hero Two", Position: 2, Spec: json.RawMessage(`{"description":"Updated hero","enabled":true}`),
 	})
 	if err != nil {
 		t.Fatalf("UpdateEntry sync: %v", err)
 	}
 	notes, _ := env.mgr.ListStarred(ctx, chat.ID)
-	if len(notes) != 1 || notes[0].Enabled || notes[0].Revision != 2 || notes[0].Title != "Hero Two" || notes[0].Text != "Updated hero" {
+	if len(notes) != 1 || !notes[0].Enabled || notes[0].Revision != 2 || notes[0].Title != "Hero Two" || notes[0].Text != "Updated hero" {
 		t.Fatalf("note after entry sync = %+v", notes)
 	}
 	// Entry delete leaves the starred note as a missing reference.
@@ -320,7 +321,7 @@ func TestStarredQuickNotesAlwaysOnAndSync(t *testing.T) {
 	ctx := context.Background()
 	chat := env.createChat(CreateInput{Name: "Notes"})
 
-	if _, err := env.mgr.CreateStarred(ctx, chat.ID, StarredCreateInput{Title: "  ", Text: "x"}); !apperr.Is(err, apperr.CodeValidation) {
+	if _, err := env.mgr.CreateStarred(ctx, chat.ID, StarredCreateInput{Title: "x", Text: "  "}); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("blank quick title err = %v", err)
 	}
 	if _, err := env.mgr.CreateStarred(ctx, chat.ID, StarredCreateInput{Title: "T", Text: "  "}); !apperr.Is(err, apperr.CodeValidation) {
@@ -769,7 +770,57 @@ func TestStarredPatchDeleteAndReorder(t *testing.T) {
 	_ = strings.TrimSpace
 }
 
-func TestStarredQuickNotesNoCapAndPromote(t *testing.T) {
+// Starring is a link: neither the star nor its removal touches the entry.
+func TestStarThenUnstarLeavesEntryUnchanged(t *testing.T) {
+	env := newChatEnv(t)
+	ctx := context.Background()
+	chat := env.createChat(CreateInput{Name: "Star"})
+	book := env.appendLorebook(t, chat.ID, "Places")
+	before, err := env.mgr.CreateLorebookEntry(ctx, chat.ID, book.ID, LorebookEntryInput{
+		Key: "Harbour", Position: 0,
+		Spec: json.RawMessage(`{"enabled":false,"description":"Fog.","transient":false,"ignore_budget":false,"priority":7,"match":{"keyword":{"list":["harbour"]}}}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.clock.Advance(time.Millisecond)
+	note, err := env.mgr.CreateStarred(ctx, chat.ID, StarredCreateInput{EntryID: before.ID, LorebookID: book.ID, BookScope: "chat"})
+	if err != nil {
+		t.Fatalf("star: %v", err)
+	}
+	if note.Enabled {
+		t.Fatal("the note of a disabled entry reads enabled")
+	}
+	if err := env.mgr.DeleteStarred(ctx, chat.ID, note.ID, note.Revision); err != nil {
+		t.Fatalf("unstar: %v", err)
+	}
+	_, entries, err := env.mgr.GetLorebook(ctx, chat.ID, book.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || !reflect.DeepEqual(entries[0], before) {
+		t.Fatalf("entry after star and unstar = %+v, want %+v", entries, before)
+	}
+}
+
+// A quick note lives nowhere else, so deleting it deletes its entry.
+func TestDeletingQuickNoteDeletesItsEntry(t *testing.T) {
+	env := newChatEnv(t)
+	ctx := context.Background()
+	chat := env.createChat(CreateInput{Name: "Quick"})
+	note, err := env.mgr.CreateStarred(ctx, chat.ID, StarredCreateInput{Title: "Weather", Text: "It rains."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.mgr.DeleteStarred(ctx, chat.ID, note.ID, note.Revision); err != nil {
+		t.Fatal(err)
+	}
+	if _, entries, err := env.mgr.GetLorebook(ctx, chat.ID, note.LorebookID); err != nil || len(entries) != 0 {
+		t.Fatalf("notes entries = %+v err=%v, want none", entries, err)
+	}
+}
+
+func TestStarredQuickNotesNoCapAndMoveToLorebook(t *testing.T) {
 	env := newChatEnv(t)
 	ctx := context.Background()
 	chat := env.createChat(CreateInput{Name: "ManyNotes"})
@@ -812,13 +863,15 @@ func TestStarredQuickNotesNoCapAndPromote(t *testing.T) {
 
 	ch, unsub := env.subscribeChanges()
 	defer unsub()
-	// Promote clears the transient/ignore_budget overrides so the quick note
-	// becomes normal lore while keeping its key/text/enabled state.
-	promoted, err := env.mgr.PatchStarred(ctx, chat.ID, first.ID, first.Revision, StarredPatch{Promote: true})
+	// Moving to a lorebook clears the transient/ignore_budget overrides so the
+	// quick note becomes normal lore while keeping its key/text/enabled state.
+	home := env.appendLorebook(t, chat.ID, "World")
+	drainChanges(ch)
+	promoted, err := env.mgr.PatchStarred(ctx, chat.ID, first.ID, first.Revision, StarredPatch{ToLorebook: home.ID})
 	if err != nil {
 		t.Fatalf("PatchStarred promote: %v", err)
 	}
-	if promoted.Missing || promoted.Revision != first.Revision+1 || promoted.Title != first.Title || promoted.Text != first.Text {
+	if promoted.LorebookID != home.ID || promoted.Missing || promoted.Revision != first.Revision+1 || promoted.Title != first.Title || promoted.Text != first.Text {
 		t.Fatalf("promoted note = %+v", promoted)
 	}
 	changes := drainChanges(ch)
@@ -826,7 +879,7 @@ func TestStarredQuickNotesNoCapAndPromote(t *testing.T) {
 		changes[0].Action != scroll.LorebookUpdated || changes[0].RefID != first.EntryID {
 		t.Fatalf("promote changes = %+v", changes)
 	}
-	_, entriesAfter, err := env.mgr.GetLorebook(ctx, chat.ID, bookID)
+	_, entriesAfter, err := env.mgr.GetLorebook(ctx, chat.ID, home.ID)
 	if err != nil {
 		t.Fatalf("GetLorebook after promote: %v", err)
 	}
@@ -853,11 +906,9 @@ func TestStarredQuickNotesNoCapAndPromote(t *testing.T) {
 	if spec.Description != first.Text || spec.Enabled == nil || !*spec.Enabled {
 		t.Fatalf("promoted spec content = %+v", spec)
 	}
-	// Promoting again is an idempotent content update.
-	env.clock.Advance(time.Millisecond)
-	again, err := env.mgr.PatchStarred(ctx, chat.ID, first.ID, promoted.Revision, StarredPatch{Promote: true})
-	if err != nil || again.Revision != promoted.Revision+1 {
-		t.Fatalf("idempotent promote = %+v err=%v", again, err)
+	// It is an ordinary starred entry now, not a quick note.
+	if _, err := env.mgr.PatchStarred(ctx, chat.ID, first.ID, promoted.Revision, StarredPatch{ToLorebook: home.ID}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("second move err = %v, want validation", err)
 	}
 	drainChanges(ch)
 
@@ -867,10 +918,36 @@ func TestStarredQuickNotesNoCapAndPromote(t *testing.T) {
 	if err != nil {
 		t.Fatalf("profile attach: %v", err)
 	}
-	if _, err := env.mgr.PatchStarred(ctx, chat.ID, prof.ID, prof.Revision, StarredPatch{Promote: true}); !apperr.Is(err, apperr.CodeValidation) {
+	if _, err := env.mgr.PatchStarred(ctx, chat.ID, prof.ID, prof.Revision, StarredPatch{ToLorebook: home.ID}); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("profile promote err = %v, want validation", err)
 	}
 }
 
 func strPtr(s string) *string { return &s }
 func intPtr(v int) *int       { return &v }
+
+// A client names the note it creates, so one sent twice stays one note; a note
+// without a title gets a free one.
+func TestQuickNoteClientIDAndDefaultTitle(t *testing.T) {
+	ctx := context.Background()
+	env := newChatEnv(t)
+	chat := env.createChat(CreateInput{Name: "Notes"})
+	first, err := env.mgr.CreateStarred(ctx, chat.ID, StarredCreateInput{ID: "client-note-1", Text: "one"})
+	if err != nil || first.ID != "client-note-1" || first.Title != "Note" {
+		t.Fatalf("first = %+v, %v", first, err)
+	}
+	second, err := env.mgr.CreateStarred(ctx, chat.ID, StarredCreateInput{ID: "client-note-2", Text: "two"})
+	if err != nil || second.Title != "Note 2" {
+		t.Fatalf("second = %+v, %v", second, err)
+	}
+	_, err = env.mgr.CreateStarred(ctx, chat.ID, StarredCreateInput{ID: "client-note-1", Text: "again"})
+	if !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("resent create = %v, want conflict", err)
+	}
+	if notes, err := env.mgr.ListStarred(ctx, chat.ID); err != nil || len(notes) != 2 || notes[0].Text != "one" {
+		t.Fatalf("notes after resend = %+v, %v", notes, err)
+	}
+	if _, err := env.mgr.CreateStarred(ctx, chat.ID, StarredCreateInput{ID: "no", Text: "x"}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("short id = %v", err)
+	}
+}

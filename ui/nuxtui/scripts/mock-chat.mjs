@@ -81,12 +81,26 @@ export function eventRow(row) {
   };
 }
 
+/** What a chat list shows of a chat, as the server keeps it on the registry row. */
+function chatPreview(chat) {
+  const values = chat.settings?.values ?? {};
+  const last = (chat.rows ?? []).filter((row) => row.role !== 'system' && row.text).at(-1);
+  return {
+    ...(values.universe_id ? { universe_id: values.universe_id } : {}),
+    ...(values.scenario ? { scenario: values.scenario } : {}),
+    cast: (chat.party?.members ?? []).filter((member) => member.enabled !== false).map((member) => member.name),
+    ...(last ? { last_author: last.meta?.author ?? '', last_text: last.text } : {}),
+  };
+}
+
 export function chatDto(chat) {
   return {
     id: chat.id,
     name: chat.name,
     created_at: chat.created_at,
     updated_at: chat.updated_at,
+    active_at: chat.active_at ?? chat.updated_at,
+    preview: chatPreview(chat),
     revision: chat.revision,
   };
 }

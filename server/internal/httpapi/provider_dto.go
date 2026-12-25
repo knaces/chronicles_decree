@@ -142,9 +142,13 @@ type ConnectionDTO struct {
 	// CacheIdentity is the derived provider cache identity (base URL + secret
 	// account + model + cache-affecting variant); empty when unresolved.
 	CacheIdentity string `json:"cache_identity,omitempty"`
-	CreatedAt     int64  `json:"created_at"`
-	UpdatedAt     int64  `json:"updated_at"`
-	Revision      int64  `json:"revision"`
+	// ModelContextWindow and ModelMaxOutput are what the model can take and
+	// answer with, from the model catalog; absent when not known.
+	ModelContextWindow int   `json:"model_context_window,omitempty"`
+	ModelMaxOutput     int   `json:"model_max_output,omitempty"`
+	CreatedAt          int64 `json:"created_at"`
+	UpdatedAt          int64 `json:"updated_at"`
+	Revision           int64 `json:"revision"`
 }
 
 // ConnectionInput is POST /connections. Raw JSON fields are validated by the
@@ -366,6 +370,9 @@ func (h *handlers) connectionDTOWithCacheIdentity(c *Call, row provider.Connecti
 			return ConnectionDTO{}, err
 		}
 		dto.CacheIdentity = identity
+		if api, err := c.Space.Providers.GetAPI(c.Context, row.APIID); err == nil {
+			dto.ModelContextWindow, dto.ModelMaxOutput = c.Space.Providers.ModelLimits(api.Protocol, row.Model)
+		}
 	}
 	return dto, nil
 }

@@ -4888,6 +4888,13 @@
       "empty": false,
       "fields": [
         {
+          "json": "active_at",
+          "go": "ActiveAt",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "created_at",
           "go": "CreatedAt",
           "type": "int64",
@@ -4907,6 +4914,15 @@
           "type": "string",
           "required": true,
           "nested": []
+        },
+        {
+          "json": "preview",
+          "go": "Preview",
+          "type": "chat.Preview",
+          "required": true,
+          "nested": [
+            "chat.Preview"
+          ]
         },
         {
           "json": "revision",
@@ -5861,6 +5877,13 @@
           "nested": []
         },
         {
+          "json": "cut_off",
+          "go": "CutOff",
+          "type": "bool",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "expression",
           "go": "Expression",
           "type": "string",
@@ -6416,6 +6439,20 @@
           "go": "Model",
           "type": "string",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "model_context_window",
+          "go": "ModelContextWindow",
+          "type": "int",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "model_max_output",
+          "go": "ModelMaxOutput",
+          "type": "int",
+          "required": false,
           "nested": []
         },
         {
@@ -10315,6 +10352,13 @@
           "nested": []
         },
         {
+          "json": "id",
+          "go": "ID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "lorebook_id",
           "go": "LorebookID",
           "type": "string",
@@ -10502,13 +10546,6 @@
           "nested": []
         },
         {
-          "json": "promote",
-          "go": "Promote",
-          "type": "bool",
-          "required": false,
-          "nested": []
-        },
-        {
           "json": "text",
           "go": "Text",
           "type": "*string",
@@ -10519,6 +10556,13 @@
           "json": "title",
           "go": "Title",
           "type": "*string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "to_lorebook",
+          "go": "ToLorebook",
+          "type": "string",
           "required": false,
           "nested": []
         }
@@ -11985,6 +12029,47 @@
         }
       ]
     },
+    "chat.Preview": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "cast",
+          "go": "Cast",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "last_author",
+          "go": "LastAuthor",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "last_text",
+          "go": "LastText",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "scenario",
+          "go": "Scenario",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "universe_id",
+          "go": "UniverseID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
     "commands.Result": {
       "custom": false,
       "empty": false,
@@ -13354,6 +13439,33 @@
         }
       ]
     },
+    "scroll.BudgetHint": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "cause",
+          "go": "Cause",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "kind",
+          "go": "Kind",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "message",
+          "go": "Message",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "scroll.BudgetReport": {
       "custom": false,
       "empty": false,
@@ -13396,6 +13508,15 @@
           "nested": []
         },
         {
+          "json": "hints",
+          "go": "Hints",
+          "type": "[]scroll.BudgetHint",
+          "required": false,
+          "nested": [
+            "scroll.BudgetHint"
+          ]
+        },
+        {
           "json": "lore_ceiling",
           "go": "LoreCeiling",
           "type": "int",
@@ -13428,6 +13549,13 @@
           "go": "Preset",
           "type": "string",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "reply_room",
+          "go": "ReplyRoom",
+          "type": "int",
+          "required": false,
           "nested": []
         },
         {

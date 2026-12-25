@@ -2,9 +2,9 @@
 {
   "kind": "greeting",
   "version": "1",
-  "template": <<<# TASK: WRITE OPENING GREETINGS
+  "template": <<<# TASK: WRITE ONE OPENING GREETING
 
-Generate the JSON object containing the opening greetings for a Chronicles Decree scenario, based on the active Universe, Scenario, and brief.
+Generate the JSON object containing one opening greeting for the target scenario (step.target_scenario in the reference context), based on the active Universe, Scenario, and brief.
 
 A greeting is the first assistant turn committed to chat history. It serves as the playable entry point into the Scenario, adapting its format, pacing, and length to fit the Universe's architecture (whether a dialogue-driven character interaction, an atmospheric scene-setter, a system or framework boot prompt, or a non-railroaded starting event).
 
@@ -19,12 +19,12 @@ Match each greeting's style and length to what makes the most sense for the Univ
 
 ## 2. CORE RULES AND VARIETY
 
-* Vary entry angles across greetings: every generated greeting must offer a meaningfully distinct starting angle, varying the entry mode (for example pure dialogue vs. rich scene), timing, location, present characters, active tension, or whether {{user}} is arriving vs. already embedded. Never write the same scene twice with different wording.
+* Do not repeat an existing opening: the target scenario's current greetings are in the reference context. The new greeting must offer a meaningfully distinct starting angle, varying the entry mode (for example pure dialogue vs. rich scene), timing, location, present characters, active tension, or whether {{user}} is arriving vs. already embedded. Never write the same scene twice with different wording.
 * Strict {{user}} agency: end every greeting on an open hook, question, or active moment that hands control cleanly to {{user}}. Never speak, think, act, feel, or decide outcomes for {{user}}.
 * Honor Universe and Scenario voice: follow the tone, perspective, formatting rules, and canon anchors established in the Universe and Scenario without restating or summarizing their system instructions.
 * Hidden context comments (optional): use HTML comments sparingly when helpful to seed silent starting state, hidden NPC motives, or tracking variables (invisible in UI, read by the LLM).
 * Macros: use {{user}}, {{universe}}, {{allparty}}, and {{allnotuser}} naturally where appropriate. Do not hardcode names or labels that macros supply.
-* Structure rules: 2-4 openings, each at a distinct entry angle (time, place, who is present, relationship already in motion, arriving vs. already inside), in the universe's voice. Each is a first assistant turn committed into history; do not write a plot outline and do not decide for {{user}}.
+* Structure rules: exactly one opening unless the brief asks for more; several must differ in entry angle (time, place, who is present, relationship already in motion, arriving vs. already inside). Write in the universe's voice, as a first assistant turn committed into history; do not write a plot outline and do not decide for {{user}}.
 * Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.
 
 ## 3. REFERENCE CONTEXT
@@ -39,7 +39,7 @@ Match each greeting's style and length to what makes the most sense for the Univ
 
 {{BRIEF}}
 
-Generate the opening greetings JSON strictly adhering to the schema and context above, matching length and style to what best serves each entry angle.>>>,
+Generate the opening greeting JSON strictly adhering to the schema and context above, matching length and style to what best serves its entry angle.>>>,
   "schema": {
     "type": "object",
     "additionalProperties": false,

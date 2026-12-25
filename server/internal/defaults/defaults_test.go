@@ -1232,6 +1232,9 @@ func TestShippedGuidedDefines(t *testing.T) {
 		if strings.TrimSpace(def.Template) == "" {
 			t.Errorf("%s template is empty", def.Kind)
 		}
+		if def.Kind == "greeting" && !strings.Contains(def.Template, "exactly one opening unless the brief asks for more") {
+			t.Error("greeting template does not ask for one opening")
+		}
 		if count := strings.Count(def.Template, "{{BRIEF}}"); count != 1 {
 			t.Errorf("%s template has %d {{BRIEF}} markers, want 1", def.Kind, count)
 		}

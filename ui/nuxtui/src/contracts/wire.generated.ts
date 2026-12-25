@@ -349,6 +349,13 @@ export const BudgetHardSchema = z.looseObject({
 });
 export type BudgetHard = z.infer<typeof BudgetHardSchema>;
 
+export const BudgetHintSchema = z.looseObject({
+  cause: z.string(),
+  kind: z.string(),
+  message: z.string(),
+});
+export type BudgetHint = z.infer<typeof BudgetHintSchema>;
+
 export const BudgetTargetsSchema = z.looseObject({
   compression: z.number().int(),
   reserved: z.number().int(),
@@ -371,11 +378,13 @@ export const BudgetReportSchema = z.looseObject({
   compression: z.string().optional(),
   hard: BudgetHardSchema,
   hard_error: z.string().optional(),
+  hints: z.array(BudgetHintSchema).optional(),
   lore_ceiling: z.number().int().optional(),
   lore_dropped: z.array(z.string()).optional(),
   mcw: z.number().int(),
   mode: z.string(),
   preset: z.string(),
+  reply_room: z.number().int().optional(),
   scale: z.number().optional(),
   summary_on: z.boolean().optional(),
   targets: BudgetTargetsSchema,
@@ -871,10 +880,21 @@ export const CharactersResponseSchema = z.looseObject({
 });
 export type CharactersResponse = z.infer<typeof CharactersResponseSchema>;
 
+export const PreviewSchema = z.looseObject({
+  cast: z.array(z.string()).optional(),
+  last_author: z.string().optional(),
+  last_text: z.string().optional(),
+  scenario: z.string().optional(),
+  universe_id: z.string().optional(),
+});
+export type Preview = z.infer<typeof PreviewSchema>;
+
 export const ChatSchema = z.looseObject({
+  active_at: z.number().int(),
   created_at: z.number().int(),
   id: z.string(),
   name: z.string(),
+  preview: PreviewSchema,
   revision: z.number().int(),
   updated_at: z.number().int(),
 });
@@ -1173,6 +1193,7 @@ export type ChatResponse = z.infer<typeof ChatResponseSchema>;
 
 export const ChatRowMetaSchema = z.looseObject({
   choices: z.array(z.string()).optional(),
+  cut_off: z.boolean().optional(),
   expression: z.string().optional(),
   hidden: z.boolean().optional(),
   job_id: z.string().optional(),
@@ -1550,6 +1571,8 @@ export const ConnectionDTOSchema = z.looseObject({
   id: z.string(),
   max_concurrency: z.number().int(),
   model: z.string(),
+  model_context_window: z.number().int().optional(),
+  model_max_output: z.number().int().optional(),
   name: z.string(),
   options: z.record(z.string(), z.unknown()),
   party: z.record(z.string(), z.unknown()),
@@ -2946,6 +2969,7 @@ export const StarredCreateRequestSchema = z.looseObject({
   comment: z.string(),
   enabled: z.boolean().nullable().optional(),
   entry_id: z.string(),
+  id: z.string().optional(),
   lorebook_id: z.string(),
   position: z.number().int().nullable().optional(),
   text: z.string(),
@@ -2958,6 +2982,7 @@ export const StarredCreateRequestStrictSchema = z.strictObject({
   comment: z.string(),
   enabled: z.boolean().nullable().optional(),
   entry_id: z.string(),
+  id: z.string().optional(),
   lorebook_id: z.string(),
   position: z.number().int().nullable().optional(),
   text: z.string(),
@@ -3002,9 +3027,9 @@ export const StarredPatchRequestSchema = z.looseObject({
   enabled: z.boolean().nullable().optional(),
   expected_revision: z.number().int(),
   position: z.number().int().nullable().optional(),
-  promote: z.boolean().optional(),
   text: z.string().nullable().optional(),
   title: z.string().nullable().optional(),
+  to_lorebook: z.string().optional(),
 });
 export type StarredPatchRequest = z.infer<typeof StarredPatchRequestSchema>;
 
@@ -3013,9 +3038,9 @@ export const StarredPatchRequestStrictSchema = z.strictObject({
   enabled: z.boolean().nullable().optional(),
   expected_revision: z.number().int(),
   position: z.number().int().nullable().optional(),
-  promote: z.boolean().optional(),
   text: z.string().nullable().optional(),
   title: z.string().nullable().optional(),
+  to_lorebook: z.string().optional(),
 });
 export type StarredPatchRequestStrict = z.infer<typeof StarredPatchRequestStrictSchema>;
 

@@ -7,6 +7,38 @@ import (
 	"chronicles-decree/server/internal/apperr"
 )
 
+func TestGreetingOfAnEarlierTurnIsSealed(t *testing.T) {
+	ctx := context.Background()
+	env := newChatEnv(t)
+	env.addUniverse("u1", "Mira", UniverseScenario{Name: "night", Greetings: []string{"Night A", "Night B"}})
+	created := env.createChat(CreateInput{Name: "Sealed", UniverseID: "u1", Scenario: "night"})
+	settings, err := env.mgr.PatchSettings(ctx, created.ID, 1, map[string]any{"greeting_index": 1}, nil)
+	if err != nil || env.rows(created.ID)[0].Text != "Night B" {
+		t.Fatalf("switch on the last turn = %v", err)
+	}
+	user := env.appendRow(created.ID, RowInput{Role: "user", Text: "hello"})
+	if _, err := env.mgr.PatchSettings(ctx, created.ID, settings.Revision, map[string]any{"greeting_index": 0}, nil); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("switch behind a later turn = %v", err)
+	}
+	// The authored list can change; the message in the story does not.
+	settings, err = env.mgr.PatchSettings(ctx, created.ID, settings.Revision, map[string]any{"greetings": []any{"Night A", "Rewritten"}}, nil)
+	if err != nil {
+		t.Fatalf("edit the greeting list: %v", err)
+	}
+	if rows := env.rows(created.ID); len(rows) != 2 || rows[0].Text != "Night B" {
+		t.Fatalf("rows after editing the list = %+v", rows)
+	}
+	if err := env.mgr.DeleteRow(ctx, created.ID, user.ID, user.Revision); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.mgr.PatchSettings(ctx, created.ID, settings.Revision, map[string]any{"greeting_index": 0}, nil); err != nil {
+		t.Fatalf("switch once it is the last turn again: %v", err)
+	}
+	if got := env.rows(created.ID)[0].Text; got != "Night A" {
+		t.Fatalf("greeting = %q", got)
+	}
+}
+
 func TestScenarioSwitchGreetingSemantics(t *testing.T) {
 	ctx := context.Background()
 	env := newChatEnv(t)

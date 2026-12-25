@@ -366,6 +366,7 @@ func (m *Manager) publish(change scroll.Change) {
 	if m.onPublish != nil {
 		m.onPublish(change)
 	}
+	m.noteActivity(change)
 	PublishChange(m.bus, change)
 }
 

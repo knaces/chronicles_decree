@@ -1,8 +1,16 @@
 package provider_test
 
 import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
 	"testing"
 
+	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/scroll"
 )
@@ -52,7 +60,7 @@ func TestScrollConnectionSnapshotFallbackAndMapping(t *testing.T) {
 		t.Fatalf("ScrollConnectionSnapshot: %v", err)
 	}
 	if got.ID != "conn-1" || got.ProviderIdentity != "identity-key" || !got.IdentityResolved ||
-		got.ContextSize != 32768 || got.OutputReserve != 2048 {
+		got.ContextSize != 32768 || got.OutputReserve != 8192 {
 		t.Fatalf("mapped snapshot = %+v", got)
 	}
 	if got.Tokenizer == nil {
@@ -61,7 +69,7 @@ func TestScrollConnectionSnapshotFallbackAndMapping(t *testing.T) {
 	if got.Tokenizer.Count("abcd") != 4 || counter.calls != 1 || got.Tokenizer.Encoding() != "cl100k_base" {
 		t.Fatalf("tokenizer adapter = %q count calls = %d", got.Tokenizer.Encoding(), counter.calls)
 	}
-	if got.Scroll == nil || *got.Scroll != *fallback {
+	if got.Scroll == nil || !reflect.DeepEqual(got.Scroll, fallback) {
 		t.Fatalf("scroll fallback = %+v, want %+v", got.Scroll, fallback)
 	}
 	if got.Scroll == fallback {
@@ -78,13 +86,19 @@ func TestScrollConnectionSnapshotFallbackAndMapping(t *testing.T) {
 		t.Fatalf("max_tokens reserve = %d err=%v", out.OutputReserve, err)
 	}
 
+	known := snap
+	known.ModelMaxOutput = 4096
+	if out, err := provider.ScrollConnectionSnapshot(known, fallback); err != nil || out.OutputReserve != 4096 {
+		t.Fatalf("model limit reserve = %d err=%v", out.OutputReserve, err)
+	}
+
 	// Empty block behaves like absent and copies the fallback.
 	snap.Scroll = map[string]any{}
 	empty, err := provider.ScrollConnectionSnapshot(snap, fallback)
 	if err != nil {
 		t.Fatalf("empty scroll: %v", err)
 	}
-	if empty.Scroll == nil || empty.Scroll == fallback || *empty.Scroll != *fallback {
+	if empty.Scroll == nil || empty.Scroll == fallback || !reflect.DeepEqual(empty.Scroll, fallback) {
 		t.Fatalf("empty scroll fallback = %+v", empty.Scroll)
 	}
 
@@ -158,7 +172,6 @@ func TestScrollConnectionSnapshotOverrideDecode(t *testing.T) {
 	if c.TTLSeconds != 30 || c.DeathSeconds != 60 || c.PreviousResponseID != "on" || c.PromptCacheKey != "off" {
 		t.Fatalf("decoded cache = %+v", c)
 	}
-	// Override replaces fallback as a whole; fallback is untouched.
 	if fallback.Budget.Mode != "simple" || fallback.Cache.TTLSeconds != 86400 {
 		t.Fatalf("fallback mutated: %+v", fallback)
 	}
@@ -283,6 +296,59 @@ func TestScrollConnectionSnapshotMalformedErrors(t *testing.T) {
 		}, fallback)
 		if err == nil {
 			t.Fatalf("%s: err = nil, want decode error", tc.name)
+		}
+	}
+}
+
+// KoboldCpp ends an answer at its own default when no length is sent, so a
+// connection without one sends the room the prompt leaves.
+func TestKoboldGetsTheRoomThePromptLeaves(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, nil)
+	ctx := context.Background()
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body = nil
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"results":[{"text":"ok"}]}`)
+	}))
+	t.Cleanup(srv.Close)
+	apiInput := validAPIInput()
+	apiInput.Protocol = api.ProtocolKoboldCpp
+	apiInput.BaseURL = srv.URL
+	apiRow, err := env.m.CreateAPI(ctx, apiInput)
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+	for _, tc := range []struct {
+		name    string
+		options string
+		prompt  int
+		want    float64
+	}{
+		{"short prompt", `{}`, 400, 8000 - 500},
+		{"full prompt keeps the reserve", `{}`, 6000, 2000},
+		{"own size wins", `{"max_tokens":300}`, 400, 300},
+	} {
+		input := validConnectionInput(apiRow.ID)
+		input.Name = tc.name
+		input.Tokenizer = "rune"
+		input.ContextSize = 8000
+		input.Options = json.RawMessage(tc.options)
+		conn, err := env.m.CreateConnection(ctx, input)
+		if err != nil {
+			t.Fatalf("CreateConnection: %v", err)
+		}
+		_, err = env.m.OpenChatOnce(ctx, provider.OpenChatRequest{
+			ConnectionID: conn.ID,
+			Messages:     []api.Message{{Role: "user", Content: strings.Repeat("x", tc.prompt)}},
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if body["max_length"] != tc.want {
+			t.Errorf("%s: max_length = %v, want %v", tc.name, body["max_length"], tc.want)
 		}
 	}
 }

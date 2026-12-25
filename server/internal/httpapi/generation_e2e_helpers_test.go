@@ -323,6 +323,11 @@ func (f *e2eFakeUpstream) serve(w http.ResponseWriter, r *http.Request) {
 				"choices": []any{},
 				"usage":   map[string]any{"prompt_tokens": 1, "completion_tokens": 0},
 			})
+		case "finish":
+			writeSSEJSON(w, map[string]any{
+				"id":      id,
+				"choices": []any{map[string]any{"delta": map[string]any{}, "finish_reason": ev.Text}},
+			})
 		case "error":
 			writeSSEJSON(w, map[string]any{
 				"error": map[string]any{"message": ev.Text, "type": "server_error"},

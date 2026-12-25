@@ -115,8 +115,8 @@ export function buildStarredEnabledPatch(
   return { expected_revision: note.revision, enabled };
 }
 
-export function buildStarredPromotePatch(note: StarredNote): StarredPatchRequestStrict {
-  return { expected_revision: note.revision, promote: true };
+export function buildStarredPromotePatch(note: StarredNote, bookId: string): StarredPatchRequestStrict {
+  return { expected_revision: note.revision, to_lorebook: bookId };
 }
 
 export function buildStarredCommentPatch(

@@ -109,7 +109,7 @@ vi.mock('@/sync', async () => {
     updatedAt: 1,
   };
   const chatState: ChatStateResponse = {
-    chat: { id: 'c1', name: 'Chat 1', created_at: 1, updated_at: 1, revision: 1 },
+    chat: { id: 'c1', name: 'Chat 1', created_at: 1, updated_at: 1, revision: 1, active_at: 1, preview: {} },
     settings: { values: {}, revision: 0, updated_at: 1 },
     rows: [],
     has_more_rows: false,
@@ -284,7 +284,7 @@ function deferred<T>() {
 
 function chatStateFor(chatId: string): ChatStateResponse {
   return {
-    chat: { id: chatId, name: `Chat ${chatId}`, created_at: 1, updated_at: 1, revision: 1 },
+    chat: { id: chatId, name: `Chat ${chatId}`, created_at: 1, updated_at: 1, revision: 1, active_at: 1, preview: {} },
     settings: { values: {}, revision: 0, updated_at: 1 },
     rows: [],
     has_more_rows: false,

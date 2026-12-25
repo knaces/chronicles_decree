@@ -772,6 +772,17 @@ var tierMigrations = map[Tier][]migration{
 			version:    11,
 			statements: []string{createLLMCall, createLLMCallCreatedIndex},
 		},
+		{
+			// v12: what a chat list shows of a chat without opening it. An
+			// existing chat has no preview until it is listed once.
+			version: 12,
+			statements: []string{
+				`ALTER TABLE chat ADD COLUMN active_at INTEGER NOT NULL DEFAULT 0`,
+				`ALTER TABLE chat ADD COLUMN preview_at INTEGER NOT NULL DEFAULT 0`,
+				`ALTER TABLE chat ADD COLUMN preview_json TEXT NOT NULL DEFAULT '{}'`,
+				`UPDATE chat SET active_at = updated_at`,
+			},
+		},
 	},
 	Chat: {
 		{

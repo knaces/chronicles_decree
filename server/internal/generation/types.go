@@ -308,6 +308,7 @@ type RowMeta struct {
 	JobID      string   `json:"job_id,omitempty"`
 	Expression string   `json:"expression,omitempty"`
 	Choices    []string `json:"choices,omitempty"`
+	CutOff     bool     `json:"cut_off,omitempty"`
 	Hidden     bool     `json:"hidden,omitempty"`
 }
 

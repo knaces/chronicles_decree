@@ -13,6 +13,10 @@ type Chat struct {
 	CreatedAt int64  `json:"created_at"`
 	UpdatedAt int64  `json:"updated_at"`
 	Revision  int64  `json:"revision"`
+	// ActiveAt is the last change to the messages; lists sort by it.
+	ActiveAt int64 `json:"active_at"`
+	// Preview describes the chat in lists, without opening it.
+	Preview chat.Preview `json:"preview"`
 }
 
 // ChatRowMeta is the public committed-row metadata subset.
@@ -21,6 +25,8 @@ type ChatRowMeta struct {
 	JobID      string   `json:"job_id,omitempty"`
 	Expression string   `json:"expression,omitempty"`
 	Choices    []string `json:"choices,omitempty"`
+	// CutOff is set when a length limit ended the text.
+	CutOff bool `json:"cut_off,omitempty"`
 	// Hidden messages stay in the chat but are never sent to a model.
 	Hidden bool `json:"hidden,omitempty"`
 }
@@ -216,6 +222,7 @@ type ChatLorebookEntryDeleteRequest struct {
 
 // StarredCreateRequest is POST /chats/{id}/starred.
 type StarredCreateRequest struct {
+	ID         string `json:"id,omitempty"`
 	EntryID    string `json:"entry_id"`
 	LorebookID string `json:"lorebook_id"`
 	BookScope  string `json:"book_scope"`
@@ -234,7 +241,8 @@ type StarredPatchRequest struct {
 	Comment          *string `json:"comment,omitempty"`
 	Position         *int    `json:"position,omitempty"`
 	Enabled          *bool   `json:"enabled,omitempty"`
-	Promote          bool    `json:"promote,omitempty"`
+	// ToLorebook moves a quick note into this chat lorebook as normal lore.
+	ToLorebook string `json:"to_lorebook,omitempty"`
 }
 
 // StarredDeleteRequest is DELETE /chats/{id}/starred/{noteID}.
@@ -352,6 +360,8 @@ func chatDTO(c chat.Chat) Chat {
 		CreatedAt: c.CreatedAt,
 		UpdatedAt: c.UpdatedAt,
 		Revision:  c.Revision,
+		ActiveAt:  c.ActiveAt,
+		Preview:   c.Preview,
 	}
 }
 

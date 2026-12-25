@@ -1298,6 +1298,9 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 
 	// Success.
 	out := r.planPhaseOutput(call, snap, res.raw, engine, responseTarget, expand)
+	if res.cutOff && len(out.rows) > 0 {
+		out.rows[len(out.rows)-1].input.CutOff = true
+	}
 	if out.parseErr != nil {
 		gate.FinalSync("")
 		gate.Flush()

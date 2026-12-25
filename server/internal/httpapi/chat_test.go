@@ -353,7 +353,7 @@ func TestChatCRUDAndLifecycle(t *testing.T) {
 	resp.expect(t, http.StatusOK)
 	var fetched httpapi.ChatResponse
 	resp.decode(t, &fetched)
-	if fetched.Chat != first {
+	if !reflect.DeepEqual(fetched.Chat, first) {
 		t.Fatalf("fetched chat = %+v, want %+v", fetched.Chat, first)
 	}
 
@@ -1027,7 +1027,7 @@ func TestChatStarredRoutes(t *testing.T) {
 		t.Fatalf("initial starred body = %s", string(resp.Body))
 	}
 	for _, body := range []map[string]any{
-		{"title": "", "text": "x"},
+		{"id": "no", "text": "x"},
 		{"title": "x", "text": ""},
 		{"entry_id": "e", "lorebook_id": "b", "book_scope": "bogus"},
 	} {
@@ -1200,11 +1200,11 @@ func TestChatStarredRoutes(t *testing.T) {
 		t.Fatalf("entry removed with starred delete: %+v", castAfter.Entries)
 	}
 
-	// Promote a quick note to normal lore by clearing transient/ignore-budget
+	// Move a quick note into a lorebook, which clears transient/ignore-budget
 	// overrides; the underlying entry becomes baked normal lore.
 	resp = h.jsonReq(t, client, http.MethodPatch, "/chats/"+chatID+"/starred/"+n2.ID, map[string]any{
 		"expected_revision": 2,
-		"promote":           true,
+		"to_lorebook":       bookResp.Book.ID,
 	})
 	resp.expect(t, http.StatusOK)
 	var promoted httpapi.StarredResponse
@@ -1212,7 +1212,7 @@ func TestChatStarredRoutes(t *testing.T) {
 	if promoted.Note.ID != n2.ID || promoted.Note.Revision != 3 || promoted.Note.Missing {
 		t.Fatalf("promoted note = %+v", promoted.Note)
 	}
-	resp = h.jsonReq(t, client, http.MethodGet, "/chats/"+chatID+"/lorebooks/"+n2.LorebookID, nil)
+	resp = h.jsonReq(t, client, http.MethodGet, "/chats/"+chatID+"/lorebooks/"+bookResp.Book.ID, nil)
 	resp.expect(t, http.StatusOK)
 	var promotedBook httpapi.ChatLorebookResponse
 	resp.decode(t, &promotedBook)

@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -20,6 +21,11 @@ type Chat struct {
 	CreatedAt int64  `json:"created_at"`
 	UpdatedAt int64  `json:"updated_at"`
 	Revision  int64  `json:"revision"`
+	// ActiveAt is the last change to the chat's messages (or its name).
+	ActiveAt int64   `json:"active_at"`
+	Preview  Preview `json:"preview"`
+
+	previewAt int64
 }
 
 // CreateInput is the chat creation surface. Creation-snapshot settings values
@@ -34,12 +40,17 @@ type CreateInput struct {
 	GreetingIndex  *int
 }
 
-const chatColumns = `SELECT id, name, created_at, updated_at, revision FROM chat`
+const chatColumns = `SELECT id, name, created_at, updated_at, revision, active_at, preview_at, preview_json FROM chat`
 
 func scanChat(row storage.Row) (Chat, error) {
 	var c Chat
-	if err := row.Scan(&c.ID, &c.Name, &c.CreatedAt, &c.UpdatedAt, &c.Revision); err != nil {
+	var preview string
+	if err := row.Scan(&c.ID, &c.Name, &c.CreatedAt, &c.UpdatedAt, &c.Revision,
+		&c.ActiveAt, &c.previewAt, &preview); err != nil {
 		return Chat{}, err
+	}
+	if err := json.Unmarshal([]byte(preview), &c.Preview); err != nil {
+		return Chat{}, fmt.Errorf("chat %s preview: %w", c.ID, err)
 	}
 	return c, nil
 }
@@ -70,7 +81,8 @@ func (m *Manager) getChat(ctx context.Context, id string) (Chat, error) {
 	return m.Get(ctx, id)
 }
 
-// List returns all registered chats ordered by updated_at descending, id.
+// List returns all registered chats, the last active one first. Previews may
+// be old: ListPreviews brings them up to date.
 func (m *Manager) List(ctx context.Context) ([]Chat, error) {
 	var out []Chat
 	err := m.profileDB.Read(ctx, func(tx storage.Tx) error {
@@ -84,12 +96,27 @@ func (m *Manager) List(ctx context.Context) ([]Chat, error) {
 	return out, nil
 }
 
+// ListPreviews is List with a current preview for each chat. Only chats that
+// changed since they were last listed are opened for it.
+func (m *Manager) ListPreviews(ctx context.Context) ([]Chat, error) {
+	out, err := m.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if out[i].previewAt == 0 {
+			m.refreshPreview(ctx, &out[i])
+		}
+	}
+	return out, nil
+}
+
 // ListTx returns all registered chats inside the caller's transaction on the
 // profile database (the registry table owner is chat.Manager; provider delete
 // guards reuse this to avoid nested profile DB reads).
 func (m *Manager) ListTx(ctx context.Context, tx storage.Tx) ([]Chat, error) {
 	out := []Chat{}
-	rows, err := tx.Query(ctx, chatColumns+` ORDER BY updated_at DESC, id ASC`)
+	rows, err := tx.Query(ctx, chatColumns+` ORDER BY active_at DESC, id ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -244,7 +271,7 @@ func (m *Manager) Create(ctx context.Context, in CreateInput) (Chat, error) {
 	}
 	now := m.nowMs()
 	chatID := newOpaqueChatID()
-	chat := Chat{ID: chatID, Name: prepared.name, CreatedAt: now, UpdatedAt: now, Revision: 1}
+	chat := Chat{ID: chatID, Name: prepared.name, CreatedAt: now, UpdatedAt: now, Revision: 1, ActiveAt: now}
 
 	sess, err := m.store.Acquire(ctx, chatID)
 	if err != nil {
@@ -333,8 +360,8 @@ func (m *Manager) Create(ctx context.Context, in CreateInput) (Chat, error) {
 func (m *Manager) insertChat(ctx context.Context, chat Chat) error {
 	err := m.profileDB.Write(ctx, func(tx storage.Tx) error {
 		_, err := tx.Exec(ctx,
-			`INSERT INTO chat (id, name, created_at, updated_at, revision) VALUES (?, ?, ?, ?, ?)`,
-			chat.ID, chat.Name, chat.CreatedAt, chat.UpdatedAt, chat.Revision)
+			`INSERT INTO chat (id, name, created_at, updated_at, revision, active_at) VALUES (?, ?, ?, ?, ?, ?)`,
+			chat.ID, chat.Name, chat.CreatedAt, chat.UpdatedAt, chat.Revision, chat.UpdatedAt)
 		return err
 	})
 	if errors.Is(err, storage.ErrConstraint) {
@@ -365,8 +392,8 @@ func (m *Manager) Update(ctx context.Context, id string, expectedRevision int64,
 		}
 		now := m.nowMs()
 		matched, err := storage.ExecCAS(ctx, tx,
-			`UPDATE chat SET name = ?, updated_at = ?, revision = ? WHERE id = ? AND revision = ?`,
-			name, now, current.Revision+1, current.ID, expectedRevision)
+			`UPDATE chat SET name = ?, updated_at = ?, active_at = ?, revision = ? WHERE id = ? AND revision = ?`,
+			name, now, now, current.Revision+1, current.ID, expectedRevision)
 		if err != nil {
 			return err
 		}
@@ -380,6 +407,7 @@ func (m *Manager) Update(ctx context.Context, id string, expectedRevision int64,
 		updated := current
 		updated.Name = name
 		updated.UpdatedAt = now
+		updated.ActiveAt = now
 		updated.Revision = current.Revision + 1
 		out = updated
 		return nil

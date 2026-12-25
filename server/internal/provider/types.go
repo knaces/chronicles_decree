@@ -149,13 +149,15 @@ type ConnectionSnapshot struct {
 	SecretName          string
 	SecretAccount       string
 	ContextSize         int
-	TokenizerName       string
-	Counter             tokenizer.Counter
-	Options             map[string]any
-	ProviderConfig      ProviderConfig
-	ExtraHeaders        map[string]string
-	Scroll              map[string]any
-	Party               map[string]any
+	// ModelMaxOutput is the most tokens the model can answer with (0 = not known).
+	ModelMaxOutput int
+	TokenizerName  string
+	Counter        tokenizer.Counter
+	Options        map[string]any
+	ProviderConfig ProviderConfig
+	ExtraHeaders   map[string]string
+	Scroll         map[string]any
+	Party          map[string]any
 	// MaxConcurrency is the connection's own cap; APIMaxConcurrency is the cap
 	// all connections of the API share. 0 is no cap.
 	MaxConcurrency    int

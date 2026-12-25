@@ -161,7 +161,8 @@ function noteBadges(note: StarredNote) {
 }
 
 function canPromote(note: StarredNote): boolean {
-  return canPromoteStarredNote(note, lore.entries ?? []);
+  const book = (lore.books ?? []).find(({ id }) => id === note.lorebook_id);
+  return book?.name === 'Notes' && canPromoteStarredNote(note, lore.entries ?? []);
 }
 
 function badgeColor(kind: LoreBadgeKind): 'error' | 'success' | 'neutral' | 'info' | 'warning' {
@@ -195,7 +196,9 @@ async function promoteNote(note: StarredNote): Promise<void> {
   localError.value = null;
   mutating.value = true;
   try {
-    const updated = await lore.updateStarred(note.id, buildStarredPromotePatch(note));
+    const book =
+      (lore.books ?? []).find(({ name }) => name !== 'Notes') ?? (await lore.createBook('Lorebook'));
+    const updated = book && (await lore.updateStarred(note.id, buildStarredPromotePatch(note, book.id)));
     if (!updated && !lore.error) localError.value = 'Failed to promote starred note';
   } finally {
     mutating.value = false;

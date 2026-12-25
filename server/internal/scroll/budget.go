@@ -420,16 +420,9 @@ func PlanBudget(in BudgetInput) (BudgetReport, error) {
 		report.Warnings = nil
 		return report, apperr.Validation(report.HardError, "mcw")
 	}
-	switch {
-	case hardSum > in.MCW:
+	if hardSum > in.MCW {
 		report.Warnings = append(report.Warnings, fmt.Sprintf(
 			"hard requirements use %d of %d tokens; history has no room and every turn will rebuild", hardSum, in.MCW))
-	case at == 0:
-		report.Warnings = append(report.Warnings, fmt.Sprintf(
-			"tight context: hard requirements use all %d tokens; history has no room and every turn will rebuild", in.MCW))
-	case at < in.MCW/10:
-		report.Warnings = append(report.Warnings, fmt.Sprintf(
-			"tight context: history budget is only %d of %d tokens (%d%%); rebuilds may be frequent", at, in.MCW, at*100/in.MCW))
 	}
 	return report, nil
 }

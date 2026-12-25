@@ -45,6 +45,7 @@ type entryState struct {
 	ruleRevision         string
 	loreDeferred         []string
 	loreAppendWarning    string
+	recentReply          int // longest of the newest replies when built, in tokens
 	loreAppendNames      []string
 	loreTransientNames   []string
 	loreCooldownKeys     []string // placed transient entries that have a cooldown
@@ -1088,6 +1089,11 @@ func (e *ScrollEngine) rebuildEntry(
 	report.Hard.RecentRounds = recentRoundsTokens(planMain.Groups, mrtEnd, crossed, count)
 	report.Hard.Lore = loreTokens
 	report.Used.Lore = loreTokens
+	round, reply := recentSizes(planMain.Groups[:mrtEnd], count)
+	entry.recentReply = reply
+	if hint, tight := appendHint(report, round); tight {
+		report.Hints = []BudgetHint{hint}
+	}
 	report.LoreCeiling = sel.Ceiling
 	report.LoreDropped = append([]string(nil), sel.Dropped...)
 
@@ -1813,9 +1819,14 @@ func (e *ScrollEngine) buildPayload(
 	if extensionWarning != "" {
 		extWarn = []string{extensionWarning}
 	}
-	allWarnings := mergeWarnings(entry.report.Warnings, entry.loreWarnings,
-		entry.transientWarnings, appendWarning, extWarn, stateWarnings(snap.state, entry.staticBlocks), payload.Warnings)
 	budgetCopy := entry.report
+	budgetCopy.Hints = append([]BudgetHint(nil), entry.report.Hints...)
+	budgetCopy.ReplyRoom = min(req.Connection.OutputReserve, max(req.Connection.ContextSize-entry.maxWindow, 0))
+	if hint, tight := replyHint(entry.report, req.Connection, payload.TotalTokens, entry.recentReply); tight {
+		budgetCopy.Hints = append(budgetCopy.Hints, hint)
+	}
+	allWarnings := mergeWarnings(hintMessages(budgetCopy.Hints), entry.report.Warnings, entry.loreWarnings,
+		entry.transientWarnings, appendWarning, extWarn, stateWarnings(snap.state, entry.staticBlocks), payload.Warnings)
 	budgetCopy.Warnings = allWarnings
 	budgetCopy.HardError = ""
 	budgetCopy.LoreCeiling = entry.loreBudget

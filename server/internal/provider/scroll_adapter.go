@@ -38,19 +38,23 @@ func decodeConnectionScroll(raw map[string]any) (*scroll.ConnectionScroll, error
 	return &out, nil
 }
 
-// Output reserve of a connection with no reply cap: a window share, bounded.
-const (
-	defaultOutputReserveShare = 8
-	maxDefaultOutputReserve   = 2048
-)
+// defaultOutputReserveShare is the part of the window (one in this many) kept
+// free for a reply with no size set.
+const defaultOutputReserveShare = 4
 
 // outputReserve is the window space the prompt leaves for the reply: the
-// configured max_tokens, or a bounded share of the window when unset.
+// configured max_tokens, or a quarter of the window when unset, less when the
+// model cannot answer with that much. It is never sent as a limit, and it only
+// depends on the connection and its model, so it does not move between turns.
 func outputReserve(snap ConnectionSnapshot) int {
 	if limit, ok := vals.IntValue(snap.Options["max_tokens"]); ok && limit > 0 {
 		return limit
 	}
-	return min(snap.ContextSize/defaultOutputReserveShare, maxDefaultOutputReserve)
+	reserve := snap.ContextSize / defaultOutputReserveShare
+	if snap.ModelMaxOutput > 0 {
+		reserve = min(reserve, snap.ModelMaxOutput)
+	}
+	return reserve
 }
 
 // ScrollConnectionSnapshot maps a resolved provider connection snapshot to the

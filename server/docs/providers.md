@@ -28,7 +28,7 @@
 ## Options and context
 
 - Chat and image options are one typed schema each, parsed once and stored canonically (chat includes `min_p`/`top_a`/`repetition_penalty` mapped by Kobold as well as shared OpenAI fields); `max_tokens`/`max_completion_tokens` merge into one output cap; unknown keys reject. Connection scroll JSON is validated strictly on create/update and again at resolution. Cache identity = base URL + secret account + model + cache-affecting option variant; switching identity selects a new cache entry; connection row id, sampling/limits, and connection scroll never split cache ([prompting-cache.md](prompting-cache.md)); connection `scroll.cache` plus the profile scroll fallback is the single cache-lifecycle owner. Connection DTOs expose the derived `cache_identity` for UI cache grouping (empty when the API/secret reference cannot be resolved).
-- Context size is required and positive (no implicit numeric fallback); setup may prefill it from model metadata, but the stored value is explicit. Model metadata (`context_window`) is informational.
+- Context size is required and positive (no implicit numeric fallback); setup may prefill it from model metadata, but the stored value is explicit. Model metadata (`context_window`) is informational. No reply limit is added: without `max_tokens` none is sent, except to KoboldCpp, which would stop at its own `--defaultgenamt` and therefore gets the room the prompt leaves as `max_length`.
 - Passthrough extension params are explicit and validated; unknown keys are never silently merged into provider bodies.
 
 ## Tokenizer and model catalog

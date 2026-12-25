@@ -78,6 +78,7 @@ function resetLore(
   const lore = mocks.lore;
   lore.starred = options.starred ?? [];
   lore.entries = options.entries ?? [];
+  lore.books = [{ id: 'b1', name: 'Notes' }, { id: 'b2', name: 'Places' }];
   lore.loading = options.loading ?? false;
   lore.error = options.error ?? null;
   lore.load.mockReset().mockResolvedValue(null);
@@ -312,7 +313,7 @@ describe('StarredSection', () => {
     await flush();
     expect(mocks.lore.updateStarred).toHaveBeenCalledWith('n1', {
       expected_revision: 1,
-      promote: true,
+      to_lorebook: 'b2',
     });
 
     expect(wrapper.find('[data-starred-note="n2"] [data-starred-promote]').exists()).toBe(false);

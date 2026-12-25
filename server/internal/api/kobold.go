@@ -22,10 +22,15 @@ func (p *koboldProtocol) ChatPath(req *Request) (string, error) {
 }
 
 func (p *koboldProtocol) Frame(req *Request) (map[string]any, error) {
-	return map[string]any{
+	body := map[string]any{
 		"prompt": buildKoboldPrompt(req.Messages, defaultKoboldPrompt),
 		"stream": req.Stream,
-	}, nil
+	}
+	// Without max_length KoboldCpp stops at its --defaultgenamt.
+	if req.ReplyRoom > 0 {
+		body["max_length"] = req.ReplyRoom
+	}
+	return body, nil
 }
 
 func (p *koboldProtocol) MapTyped(typed map[string]any) map[string]any {

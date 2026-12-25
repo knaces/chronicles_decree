@@ -195,9 +195,10 @@ func (m *Manager) ListAPIVoices(ctx context.Context, apiID, model string) ([]api
 }
 
 // ListAPIModels lists the API's provider models, enriches them from modelinfo,
-// and collects warnings for unrecognized metadata. A connection type (chat,
-// image, tts) asks for the models of that type where the provider lists them
-// apart; empty is the provider's ordinary list.
+// and warns when the catalog itself is unavailable. A model the catalog does not
+// know carries the `default` metadata source instead of a warning. A connection
+// type (chat, image, tts) asks for the models of that type where the provider
+// lists them apart; empty is the provider's ordinary list.
 func (m *Manager) ListAPIModels(ctx context.Context, apiID, connectionType string) (ModelsResult, error) {
 	switch connectionType {
 	case "", "chat", "image", "tts":
@@ -240,9 +241,6 @@ func (m *Manager) ListAPIModels(ctx context.Context, apiID, connectionType strin
 		}
 		entry, ok := m.models.Lookup(apiRow.Protocol, model.ID)
 		if !ok {
-			if connectionType != "image" && connectionType != "tts" { // these need no context limits
-				result.Warnings = append(result.Warnings, "model metadata unavailable: "+model.ID)
-			}
 			if model.MetadataSource == "" {
 				model.MetadataSource = modelinfo.SourceDefault
 			}

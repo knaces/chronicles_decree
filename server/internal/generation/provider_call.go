@@ -18,7 +18,9 @@ type streamOutcome struct {
 	raw        string
 	responseID string
 	canceled   bool
-	err        error
+	// cutOff is set when a length limit ended a finished answer.
+	cutOff bool
+	err    error
 }
 
 // providerStreamAdapter exposes *provider.ChatStream through PreDeltaStream.
@@ -113,12 +115,16 @@ func (r *replyRun) streamStageMessages(resolved ResolvedConnection, messages []a
 		raw:        out.Raw,
 		responseID: out.ResponseID,
 		canceled:   out.Canceled,
+		cutOff:     out.Err == nil && !out.Canceled && provider.OutputCapped(out.FinishReason),
 		err:        out.Err,
 	}
 }
 
 func emptyReplyError(finishReason string) error {
 	reason := strings.TrimSpace(finishReason)
+	if provider.OutputCapped(reason) {
+		return &apperr.Error{Code: apperr.CodeUpstream, Message: "The length limit ended the reply before any text came; a reasoning model can spend all of it on thinking. Set a larger response size on the connection, or try again."}
+	}
 	if reason == "" {
 		reason = "not reported"
 	}

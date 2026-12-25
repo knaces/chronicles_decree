@@ -87,3 +87,42 @@ func TestGenerationE2EEmptyReply(t *testing.T) {
 		t.Fatalf("rows = %+v", state.Rows)
 	}
 }
+
+// A reply ended by a length limit says so until a continue finishes it; one
+// that spent the limit before any text is an error, not a silent nothing.
+func TestGenerationE2ECutOffReply(t *testing.T) {
+	f := newE2EFixture(t)
+	length := e2eEvent{Kind: "finish", Text: "length"}
+
+	chatID := f.newChat(t, "Cut Off")
+	f.fake.Queue(e2eReply{Events: []e2eEvent{{Kind: "text", Text: "It was the"}, length}})
+	resp, _ := f.openActionSSE(t, chatID, "send", map[string]any{"text": "go"}, "cut-off")
+	readE2EFrames(t, resp, nil)
+	var state httpapi.ChatStateResponse = f.httpState(t, chatID)
+	if len(state.Rows) != 2 || !state.Rows[1].Meta.CutOff {
+		t.Fatalf("cut off rows = %+v", state.Rows)
+	}
+
+	f.fake.Queue(e2eReply{Events: []e2eEvent{{Kind: "text", Text: " best of"}, length}})
+	resp, _ = f.openActionSSE(t, chatID, "continue", map[string]any{}, "cut-off-again")
+	readE2EFrames(t, resp, nil)
+	if rows := f.dbRows(t, chatID); rows[1].Text != "It was the best of" || !rows[1].Meta.CutOff {
+		t.Fatalf("continued to the limit = %+v", rows[1])
+	}
+
+	f.fake.Queue(e2eReply{Events: []e2eEvent{{Kind: "text", Text: " times."}, {Kind: "finish", Text: "stop"}}})
+	resp, _ = f.openActionSSE(t, chatID, "continue", map[string]any{}, "cut-off-done")
+	readE2EFrames(t, resp, nil)
+	if rows := f.dbRows(t, chatID); rows[1].Text != "It was the best of times." || rows[1].Meta.CutOff {
+		t.Fatalf("finished continue = %+v", rows[1])
+	}
+
+	thinking := f.newChat(t, "Only Thinking")
+	f.fake.Queue(e2eReply{Events: []e2eEvent{{Kind: "reasoning", Text: "hmm"}, length}})
+	resp, _ = f.openActionSSE(t, thinking, "send", map[string]any{"text": "go"}, "only-thinking")
+	frames := readE2EFrames(t, resp, nil)
+	last := frames[len(frames)-1]
+	if last.Event != "error" || !strings.Contains(string(last.Data), "length limit") {
+		t.Fatalf("last frame = %s %s", last.Event, last.Data)
+	}
+}

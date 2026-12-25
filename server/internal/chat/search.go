@@ -34,9 +34,9 @@ type SearchPage struct {
 // searchCursor is the opaque browse position: the last returned row's chat,
 // that chat's updated_at (the profile ordering key), and the row position.
 type searchCursor struct {
-	ChatID    string `json:"c"`
-	UpdatedAt int64  `json:"u,omitempty"`
-	Position  int64  `json:"p"`
+	ChatID   string `json:"c"`
+	ActiveAt int64  `json:"u,omitempty"`
+	Position int64  `json:"p"`
 }
 
 const (
@@ -294,10 +294,10 @@ func (m *Manager) Search(ctx context.Context, chatID, q, cursor string, limit in
 		}
 		page.Hits = append(page.Hits, hits...)
 		if browse && len(hits) > 0 {
-			last = searchCursor{ChatID: c.ID, UpdatedAt: c.UpdatedAt, Position: hits[len(hits)-1].Row.Position}
+			last = searchCursor{ChatID: c.ID, ActiveAt: c.ActiveAt, Position: hits[len(hits)-1].Row.Position}
 			if after != nil && c.ID == after.ChatID {
 				// Keep the original ordering key if this chat moved between pages.
-				last.UpdatedAt = after.UpdatedAt
+				last.ActiveAt = after.ActiveAt
 			}
 			if more {
 				page.NextCursor = encodeSearchCursor(last)
@@ -319,7 +319,7 @@ func chatsFromCursor(chats []Chat, after searchCursor) []Chat {
 		}
 	}
 	for _, c := range chats {
-		if c.ID != after.ChatID && (c.UpdatedAt < after.UpdatedAt || (c.UpdatedAt == after.UpdatedAt && c.ID > after.ChatID)) {
+		if c.ID != after.ChatID && (c.ActiveAt < after.ActiveAt || (c.ActiveAt == after.ActiveAt && c.ID > after.ChatID)) {
 			out = append(out, c)
 		}
 	}

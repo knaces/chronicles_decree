@@ -2600,6 +2600,7 @@ Type: `StarredCreateRequest`
 | `comment` | Comment | `string` | yes | - |
 | `enabled` | Enabled | `*bool` | no | - |
 | `entry_id` | EntryID | `string` | yes | - |
+| `id` | ID | `string` | no | - |
 | `lorebook_id` | LorebookID | `string` | yes | - |
 | `position` | Position | `*int` | no | - |
 | `text` | Text | `string` | yes | - |
@@ -2672,9 +2673,9 @@ Type: `StarredPatchRequest`
 | `enabled` | Enabled | `*bool` | no | - |
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `position` | Position | `*int` | no | - |
-| `promote` | Promote | `bool` | no | - |
 | `text` | Text | `*string` | no | - |
 | `title` | Title | `*string` | no | - |
+| `to_lorebook` | ToLorebook | `string` | no | - |
 
 ### Response
 
@@ -5222,9 +5223,11 @@ Nested struct shapes referenced by route request and response field tables.
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `active_at` | ActiveAt | `int64` | yes | - |
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `id` | ID | `string` | yes | - |
 | `name` | Name | `string` | yes | - |
+| `preview` | Preview | `chat.Preview` | yes | nested shape: chat.Preview |
 | `revision` | Revision | `int64` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 
@@ -5310,6 +5313,7 @@ Nested struct shapes referenced by route request and response field tables.
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `choices` | Choices | `[]string` | no | - |
+| `cut_off` | CutOff | `bool` | no | - |
 | `expression` | Expression | `string` | no | - |
 | `hidden` | Hidden | `bool` | no | - |
 | `job_id` | JobID | `string` | no | - |
@@ -5350,6 +5354,8 @@ Nested struct shapes referenced by route request and response field tables.
 | `id` | ID | `string` | yes | - |
 | `max_concurrency` | MaxConcurrency | `int` | yes | - |
 | `model` | Model | `string` | yes | - |
+| `model_context_window` | ModelContextWindow | `int` | no | - |
+| `model_max_output` | ModelMaxOutput | `int` | no | - |
 | `name` | Name | `string` | yes | - |
 | `options` | Options | `map[string]any` | yes | - |
 | `party` | Party | `map[string]any` | yes | - |
@@ -5836,6 +5842,16 @@ Nested struct shapes referenced by route request and response field tables.
 | `personality` | Personality | `string` | no | - |
 | `voice` | Voice | `string` | no | - |
 
+### chat.Preview
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `cast` | Cast | `[]string` | no | - |
+| `last_author` | LastAuthor | `string` | no | - |
+| `last_text` | LastText | `string` | no | - |
+| `scenario` | Scenario | `string` | no | - |
+| `universe_id` | UniverseID | `string` | no | - |
+
 ### companion.Status
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -6098,6 +6114,14 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `lore` | Lore | `int` | yes | - |
 | `recent_rounds` | RecentRounds | `int` | yes | - |
 
+### scroll.BudgetHint
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `cause` | Cause | `string` | yes | - |
+| `kind` | Kind | `string` | yes | - |
+| `message` | Message | `string` | yes | - |
+
 ### scroll.BudgetReport
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -6107,11 +6131,13 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `compression` | Compression | `string` | no | - |
 | `hard` | Hard | `scroll.BudgetHard` | yes | nested shape: scroll.BudgetHard |
 | `hard_error` | HardError | `string` | no | - |
+| `hints` | Hints | `[]scroll.BudgetHint` | no | nested shape: scroll.BudgetHint |
 | `lore_ceiling` | LoreCeiling | `int` | no | - |
 | `lore_dropped` | LoreDropped | `[]string` | no | - |
 | `mcw` | MCW | `int` | yes | - |
 | `mode` | Mode | `string` | yes | - |
 | `preset` | Preset | `string` | yes | - |
+| `reply_room` | ReplyRoom | `int` | no | - |
 | `scale` | Scale | `float64` | no | - |
 | `summary_on` | SummaryOn | `bool` | no | - |
 | `targets` | Targets | `scroll.BudgetTargets` | yes | nested shape: scroll.BudgetTargets |

@@ -770,14 +770,13 @@ func TestListAPIModelsEnrichmentWarningsAndErrors(t *testing.T) {
 	if unlisted.ID != "unlisted-model" || unlisted.ContextWindow != 0 {
 		t.Fatalf("unlisted model = %+v", unlisted)
 	}
-	foundWarning := false
+	if unlisted.MetadataSource != modelinfo.SourceDefault {
+		t.Fatalf("unlisted model source = %q", unlisted.MetadataSource)
+	}
 	for _, warning := range result.Warnings {
 		if strings.Contains(warning, "unlisted-model") {
-			foundWarning = true
+			t.Fatalf("warning per unknown model: %v", result.Warnings)
 		}
-	}
-	if !foundWarning {
-		t.Fatalf("missing metadata warning: %v", result.Warnings)
 	}
 
 	// Upstream error maps to apperr upstream with status detail.

@@ -35,6 +35,8 @@ type StageCommitInput struct {
 	PriorVariants map[string][]string
 	PriorMarks    map[string]TextMarks
 	ExtendRowID   string
+	// CutOff marks a text that a length limit ended.
+	CutOff bool
 }
 
 // LiveAction identifies the generation action currently registered on a chat
@@ -420,6 +422,9 @@ func (m *Manager) SettleStage(ctx context.Context, chatID, stage string, in Stag
 	key := variantKey(row)
 	row.Variants, row.VariantIndex = appendVariant(in.PriorVariants[key], row.Text)
 	row.Marks = keepMarks(in.PriorMarks, row)
+	if in.CutOff {
+		markCutOff(&row)
+	}
 	var out Row
 	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
 		if err := m.insertRowTx(ctx, tx, row); err != nil {

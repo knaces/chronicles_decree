@@ -70,6 +70,10 @@ type Request struct {
 	ProviderRouting map[string]any
 	RawRequest      json.RawMessage
 	Overrides       map[string]any
+	// ReplyRoom is how many tokens the prompt leaves for the answer (0 = not
+	// known). Only a protocol whose server cuts an answer at a default of its
+	// own, when no limit is named, sends it.
+	ReplyRoom int
 	// CacheControl turns message CacheBreaks into explicit cache breakpoints
 	// (nil = none sent).
 	CacheControl *CacheControl

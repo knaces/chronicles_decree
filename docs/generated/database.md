@@ -173,9 +173,9 @@ No foreign keys.
 
 ## Tier: profile
 
-Schema version: 11
+Schema version: 12
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
 
 ### Tables
 
@@ -239,6 +239,9 @@ No foreign keys.
 | created_at | INTEGER | yes | - | - |
 | updated_at | INTEGER | yes | - | - |
 | revision | INTEGER | yes | 1 | - |
+| active_at | INTEGER | yes | 0 | - |
+| preview_at | INTEGER | yes | 0 | - |
+| preview_json | TEXT | yes | '{}' | - |
 
 | Index | Unique | Origin | Columns |
 |---|---|---|---|

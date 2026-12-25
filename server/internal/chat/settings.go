@@ -765,7 +765,24 @@ func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevi
 			}
 			edited := false
 			created := false
-			if scenarioChanged {
+			// A greeting with turns after it is part of the story: its row stays
+			// as it is, and another greeting starts from a branch.
+			sealed := false
+			if gerr == nil && !scenarioChanged {
+				greeting, err := m.getRowTx(ctx, tx, greetID)
+				if err != nil {
+					return err
+				}
+				if err := m.requireLastTurnTx(ctx, tx, greeting); err != nil {
+					if !apperr.Is(err, apperr.CodeValidation) || curIdx != nextIdx {
+						return err
+					}
+					sealed = true
+				}
+			}
+			if sealed {
+				edited = true
+			} else if scenarioChanged {
 				rows, rerr := m.listAllRowsTx(ctx, tx)
 				if rerr != nil {
 					return rerr

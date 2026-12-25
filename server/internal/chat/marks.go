@@ -22,9 +22,13 @@ type TextMarks struct {
 	Expression string `json:"expression,omitempty"`
 	// Choices are the answers it offers the user.
 	Choices []string `json:"choices,omitempty"`
+	// CutOff is set when a length limit ended the text.
+	CutOff bool `json:"cut_off,omitempty"`
 }
 
-func (t TextMarks) empty() bool { return t.Expression == "" && len(t.Choices) == 0 }
+func (t TextMarks) empty() bool {
+	return t.Expression == "" && len(t.Choices) == 0 && !t.CutOff
+}
 
 const (
 	maxChoices     = 12
@@ -65,6 +69,17 @@ func keepMarks(prior map[string]TextMarks, r Row) map[string]TextMarks {
 		}
 	}
 	return out
+}
+
+// markCutOff records that a length limit ended r's text.
+func markCutOff(r *Row) {
+	if r.Marks == nil {
+		r.Marks = map[string]TextMarks{}
+	}
+	key := textKey(r.Text)
+	marks := r.Marks[key]
+	marks.CutOff = true
+	r.Marks[key] = marks
 }
 
 // priorMarks collects the marks of a turn's rows. Texts name their marks, so

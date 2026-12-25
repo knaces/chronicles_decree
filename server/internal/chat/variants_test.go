@@ -19,14 +19,12 @@ func assertVariants(t *testing.T, row Row, selected int, want ...string) {
 	}
 }
 
-func TestVariantSelectEditRemoveOnAnyTurn(t *testing.T) {
+func TestVariantSelectEditRemoveOnLastTurn(t *testing.T) {
 	env := newChatEnv(t)
 	ctx := context.Background()
 	chat := env.createChat(CreateInput{Name: "Variants"})
 	env.appendRow(chat.ID, RowInput{Role: "user", Text: "u1", Position: posPtr(0)})
 	row := env.commitVariants(chat.ID, 1000, "alpha", "beta", "gamma")
-	env.appendRow(chat.ID, RowInput{Role: "user", Text: "u2", Position: posPtr(2000)})
-	env.commitVariants(chat.ID, 3000, "later")
 	assertVariants(t, row, 2, "alpha", "beta", "gamma")
 	env.seedRowCompression(chat.ID, row.ID, "sum", "comp", "model", env.nowMs()+100000)
 
@@ -88,6 +86,48 @@ func TestVariantSelectEditRemoveOnAnyTurn(t *testing.T) {
 	if _, err := env.mgr.RemoveVariant(ctx, chat.ID, row.ID, row.Revision, 0); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("remove only text err = %v", err)
 	}
+}
+
+func TestVariantsOfAnEarlierTurnAreSealed(t *testing.T) {
+	env := newChatEnv(t)
+	ctx := context.Background()
+	chat := env.createChat(CreateInput{Name: "Sealed"})
+	env.appendRow(chat.ID, RowInput{Role: "user", Text: "u1", Position: posPtr(0)})
+	row := env.commitVariants(chat.ID, 1000, "alpha", "beta")
+	next := env.appendRow(chat.ID, RowInput{Role: "user", Text: "u2", Position: posPtr(2000)})
+
+	if _, err := env.mgr.SelectVariant(ctx, chat.ID, row.ID, row.Revision, 0); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("select on an earlier turn = %v", err)
+	}
+	if _, err := env.mgr.RemoveVariant(ctx, chat.ID, row.ID, row.Revision, 0); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("remove on an earlier turn = %v", err)
+	}
+	stored := env.chatRowInDB(chat.ID, row.ID)
+	if stored.Revision != row.Revision {
+		t.Fatalf("refused change wrote revision %d", stored.Revision)
+	}
+	assertVariants(t, stored, 1, "alpha", "beta")
+
+	// A branch that ends here can use the other version; this chat keeps its own.
+	branch, err := env.mgr.Branch(ctx, chat.ID, row.ID, "Other version")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.mgr.SelectVariant(ctx, branch.ID, row.ID, row.Revision, 0); err != nil {
+		t.Fatalf("select on the branch: %v", err)
+	}
+	assertVariants(t, env.chatRowInDB(branch.ID, row.ID), 0, "alpha", "beta")
+	assertVariants(t, env.chatRowInDB(chat.ID, row.ID), 1, "alpha", "beta")
+
+	// Deleting the later turn makes this one the last again.
+	if err := env.mgr.DeleteRow(ctx, chat.ID, next.ID, next.Revision); err != nil {
+		t.Fatal(err)
+	}
+	row, err = env.mgr.SelectVariant(ctx, chat.ID, row.ID, row.Revision, 0)
+	if err != nil {
+		t.Fatalf("select after the later turn is gone: %v", err)
+	}
+	assertVariants(t, row, 0, "alpha", "beta")
 }
 
 func TestVariantRemoveLastSelectedAndBeforeSelected(t *testing.T) {

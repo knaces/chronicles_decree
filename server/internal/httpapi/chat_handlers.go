@@ -54,7 +54,7 @@ func (h *handlers) listChats(c *Call, _ NoRequest) (ChatListResponse, error) {
 	if err != nil {
 		return ChatListResponse{}, err
 	}
-	chats, err := m.List(c.Context)
+	chats, err := m.ListPreviews(c.Context)
 	if err != nil {
 		return ChatListResponse{}, err
 	}
@@ -604,6 +604,7 @@ func (h *handlers) createStarred(c *Call, req StarredCreateRequest) (StarredResp
 		return StarredResponse{}, err
 	}
 	note, err := m.CreateStarred(c.Context, chatID, chat.StarredCreateInput{
+		ID:         req.ID,
 		EntryID:    req.EntryID,
 		LorebookID: req.LorebookID,
 		BookScope:  req.BookScope,
@@ -633,12 +634,12 @@ func (h *handlers) patchStarred(c *Call, req StarredPatchRequest) (StarredRespon
 		return StarredResponse{}, err
 	}
 	note, err := m.PatchStarred(c.Context, chatID, noteID, req.ExpectedRevision, chat.StarredPatch{
-		Title:    req.Title,
-		Text:     req.Text,
-		Comment:  req.Comment,
-		Position: req.Position,
-		Enabled:  req.Enabled,
-		Promote:  req.Promote,
+		Title:      req.Title,
+		Text:       req.Text,
+		Comment:    req.Comment,
+		Position:   req.Position,
+		Enabled:    req.Enabled,
+		ToLorebook: req.ToLorebook,
 	})
 	if err != nil {
 		return StarredResponse{}, err

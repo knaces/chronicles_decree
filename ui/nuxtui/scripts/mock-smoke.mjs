@@ -4252,10 +4252,12 @@ async function main() {
     body: { expected_revision: 1, text: 'Nope' },
   });
   expectError('PATCH profile starred text -> 400', starPatchProfileText, 400, 'validation');
-  const starPatchProfilePromote = await request('PATCH', `/chats/c2/starred/${starRefId}`, {
-    body: { expected_revision: 1, promote: true },
+  const starTarget = await request('POST', '/chats/c2/lorebooks', { body: { name: 'Kept notes' } });
+  const starTargetId = starTarget.body.book.id;
+  const starPatchProfileMove = await request('PATCH', `/chats/c2/starred/${starRefId}`, {
+    body: { expected_revision: 1, to_lorebook: starTargetId },
   });
-  expectError('PATCH profile starred promote -> 400', starPatchProfilePromote, 400, 'validation');
+  expectError('PATCH profile starred to_lorebook -> 400', starPatchProfileMove, 400, 'validation');
   const starPatch = await request('PATCH', `/chats/c2/starred/${starNoteId}`, {
     body: { expected_revision: 1, comment: 'updated comment', position: 5 },
   });
@@ -4272,15 +4274,17 @@ async function main() {
   const starDel = await request('DELETE', `/chats/c2/starred/${starRefId}`, { body: { expected_revision: 1 } });
   check('DELETE chat starred ok', starDel.status === 200);
   const starPromote = await request('PATCH', `/chats/c2/starred/${starNoteId}`, {
-    body: { expected_revision: 3, promote: true },
+    body: { expected_revision: 3, to_lorebook: starTargetId },
   });
-  check('PATCH chat starred promote clears transient/ignore-budget', starPromote.status === 200 && starPromote.body.note.missing === false);
+  check('PATCH chat starred moves a quick note to a lorebook', starPromote.status === 200 && starPromote.body.note.lorebook_id === starTargetId);
   const starChatBooks = await request('GET', '/chats/c2/lorebooks');
   const notesBook = starChatBooks.body.books.find((b) => b.name === 'Notes');
   const notesBookGet = await request('GET', `/chats/c2/lorebooks/${notesBook.id}`);
-  const promotedEntry = notesBookGet.body.entries.find((e) => e.key === 'Quick Note');
+  const targetGet = await request('GET', `/chats/c2/lorebooks/${starTargetId}`);
+  check('moved quick note left the Notes book', !notesBookGet.body.entries.some((e) => e.key === 'Quick Note'));
+  const promotedEntry = targetGet.body.entries.find((e) => e.key === 'Quick Note');
   check(
-    'promoted quick note is normal lore (transient/ignore_budget cleared)',
+    'moved quick note is normal lore (transient/ignore_budget cleared)',
     !('transient' in promotedEntry.spec) && !('ignore_budget' in promotedEntry.spec),
   );
   // Dangling pin: delete underlying chat entry then list reports missing (remove-only).

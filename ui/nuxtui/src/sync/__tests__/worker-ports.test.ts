@@ -236,7 +236,7 @@ describe('worker port protocol', () => {
       name: 'Deleted Chat',
       created_at: 1,
       updated_at: 1,
-      revision: 1,
+      revision: 1, active_at: 1, preview: {},
       settings: { values: {}, revision: 1, updated_at: 1 },
       has_more_rows: false,
       has_more_images: false,

@@ -1146,6 +1146,16 @@ func (m *Manager) CounterForConnection(ctx context.Context, connectionID string)
 	return m.tok.ForConnection(conn.Tokenizer, conn.Model), nil
 }
 
+// ModelLimits is the catalog's context window and largest answer of a model;
+// 0 when not known.
+func (m *Manager) ModelLimits(protocol, model string) (window, maxOutput int) {
+	if m.models == nil {
+		return 0, 0
+	}
+	entry, _ := m.models.Lookup(protocol, model)
+	return int(max(entry.ContextWindow, 0)), int(max(entry.MaxOutput, 0))
+}
+
 // ResolveConnection builds a runtime snapshot without decrypting secrets.
 func (m *Manager) ResolveConnection(ctx context.Context, id string) (ConnectionSnapshot, error) {
 	conn, err := m.GetConnection(ctx, id)
@@ -1193,6 +1203,7 @@ func (m *Manager) ResolveConnection(ctx context.Context, id string) (ConnectionS
 	if party == nil {
 		party = map[string]any{}
 	}
+	_, maxOutput := m.ModelLimits(apiRow.Protocol, conn.Model)
 	snap := ConnectionSnapshot{
 		ID:                  conn.ID,
 		Type:                conn.Type,
@@ -1204,6 +1215,7 @@ func (m *Manager) ResolveConnection(ctx context.Context, id string) (ConnectionS
 		SecretName:          apiRow.SecretName,
 		SecretAccount:       account,
 		ContextSize:         conn.ContextSize,
+		ModelMaxOutput:      maxOutput,
 		TokenizerName:       counter.Encoding(),
 		Counter:             counter,
 		Options:             vals.CloneMap(options),

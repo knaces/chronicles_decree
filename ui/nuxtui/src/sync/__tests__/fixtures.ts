@@ -31,6 +31,8 @@ export function makeChat(overrides: Record<string, unknown> = {}): Chat {
   return ChatSchema.parse({
     id: 'c1',
     name: 'Chat 1',
+    active_at: 1,
+    preview: {},
     created_at: 1_700_000_000_000,
     updated_at: 1_700_000_000_000,
     revision: 1,
