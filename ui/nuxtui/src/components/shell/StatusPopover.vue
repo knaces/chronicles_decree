@@ -23,7 +23,7 @@ interface FailedRowLike {
   path?: string;
   /** Readable name of a failed save. */
   save?: string;
-  error?: { status?: number; code?: string; message?: string } | null;
+  error?: { status?: number; code?: string; message?: string; details?: unknown } | null;
 }
 
 const route = useRoute();
@@ -73,9 +73,15 @@ function rowLabel(row: FailedRowLike): string {
   return row.save ?? row.path ?? row.messageKey ?? 'write';
 }
 
-/** A 409 is refused every time: the record is not what this save was made from. */
+/** Refused only because a reply was being written: the server names its action. */
+function isBlockedByReply(row: FailedRowLike): boolean {
+  const details = row.error?.details as { action_id?: unknown } | null | undefined;
+  return row.save !== undefined && row.error?.status === 409 && details?.action_id !== undefined;
+}
+
+/** Any other 409 is refused every time: the record is not what this save was made from. */
 function isOutdatedSave(row: FailedRowLike): boolean {
-  return row.save !== undefined && row.error?.status === 409;
+  return row.save !== undefined && row.error?.status === 409 && !isBlockedByReply(row);
 }
 
 function isRowBusy(row: FailedRowLike): boolean {
@@ -167,6 +173,9 @@ function openActivityPanel(close?: () => void): void {
               <span class="break-words text-meta text-muted">{{ rowLabel(row) }}</span>
               <span v-if="isOutdatedSave(row)" class="break-words text-meta text-muted">
                 Refused: {{ row.error?.message }}. Discard your change to see the current version.
+              </span>
+              <span v-else-if="isBlockedByReply(row)" class="break-words text-meta text-muted">
+                A reply was being written. Retry when it is done.
               </span>
               <span v-else-if="row.error?.message" class="break-words text-meta text-muted">
                 {{ row.error.message }}

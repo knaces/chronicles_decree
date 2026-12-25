@@ -590,6 +590,24 @@ describe('a save that waits for its answer', () => {
       expect(await shown()).toEqual(['f:2', 'b:3', 'g:4', 'h:5']);
     });
 
+    it('goes through on Retry after a reply being written refused it', async () => {
+      const { queueSave } = await import('../actions');
+      routes['PUT /chats/c1/rows/r1'] = refuse(409, {
+        error: 'chat has a live action', code: 'conflict', action_id: 'a1', job_id: 'j1', kind: 'send',
+      });
+      const params = { chatId: 'c1', rowId: 'r1', body: { expected_revision: 1, text: 'new' } };
+      const seq = await queueSave('rows.update', params, 'chat:c1:saves');
+      sync.nudgeOutbox();
+      await vi.waitFor(async () => expect((await dbMod.db.outbox.get(seq))?.state).toBe('failed'));
+      expect((await dbMod.db.outbox.get(seq))?.error).toMatchObject({ details: { action_id: 'a1' } });
+
+      routes['PUT /chats/c1/rows/r1'] = refuse(200, { row });
+      await outbox.retryFailed(seq);
+      sync.nudgeOutbox();
+      await vi.waitFor(async () => expect((await dbMod.db.outbox.get(seq))?.state).toBe('done'));
+      expect(await dbMod.db.rows.get(['c1', 'r1'])).toMatchObject({ text: 'new' });
+    });
+
     it('reads the chat again after its refused save is discarded', async () => {
       const read: string[] = [];
       const book = { id: 'b1', name: 'Notes', created_at: 1, updated_at: 1, revision: 1 };

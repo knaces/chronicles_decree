@@ -156,6 +156,29 @@ describe('StatusPopover failed-write recovery', () => {
     expect(mocks.ui.retryFailedWrite).toHaveBeenCalledWith(6);
   });
 
+  it('keeps Retry for a save refused only because a reply was being written', async () => {
+    mocks.ui.failedOutboxRows = [
+      {
+        seq: 7,
+        save: 'Save message',
+        error: {
+          status: 409,
+          code: 'conflict',
+          message: 'chat has a live action "a1" (job "j1")',
+          details: { action_id: 'a1', job_id: 'j1', kind: 'send' },
+        },
+      },
+    ];
+    await openPopover();
+    const list = document.body.querySelector('[data-failed-writes]');
+    expect(list?.textContent).toContain('A reply was being written. Retry when it is done.');
+    expect(list?.textContent).not.toContain('live action');
+    expect(list?.textContent).toContain('Discard');
+    buttonWithText('Retry').click();
+    await flushPromises();
+    expect(mocks.ui.retryFailedWrite).toHaveBeenCalledWith(7);
+  });
+
   it('keeps recovery controls reachable in a viewport-constrained scroll region with 44px targets', async () => {
     mocks.ui.failedOutboxRows = [
       {
