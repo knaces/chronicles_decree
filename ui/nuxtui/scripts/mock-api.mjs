@@ -7963,7 +7963,7 @@ function emptyUsageTotals() {
 
 handlers['chats.usage.get'] = (ctx) => {
   requireChat(ctx.params.id);
-  return { totals: emptyUsageTotals(), by_purpose: [], by_model: [], calls: [] };
+  return ok({ totals: emptyUsageTotals(), by_purpose: [], by_model: [], calls: [] });
 };
 
 handlers['chats.usage.call'] = (ctx) => {
@@ -7971,9 +7971,9 @@ handlers['chats.usage.call'] = (ctx) => {
   throw notFound('call not found');
 };
 
-handlers['usage.summary'] = () => ({ totals: emptyUsageTotals(), chats: [], other: emptyUsageTotals() });
+handlers['usage.summary'] = () => ok({ totals: emptyUsageTotals(), chats: [], other: emptyUsageTotals() });
 
-handlers['usage.other'] = () => ({ totals: emptyUsageTotals(), by_purpose: [], by_model: [], calls: [] });
+handlers['usage.other'] = () => ok({ totals: emptyUsageTotals(), by_purpose: [], by_model: [], calls: [] });
 
 handlers['usage.other.call'] = () => {
   throw notFound('call not found');
