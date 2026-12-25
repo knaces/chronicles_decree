@@ -84,12 +84,6 @@ export function profileSectionGroups(
 }
 
 /** Human source label for a resolved role default. */
-export function roleSourceLabel(source: RoleDefaultSource): string {
-  if (source === 'stored') return 'Stored override';
-  if (source === 'default') return 'Shipped default';
-  return 'Not set';
-}
-
 export function promptbookOptionLabel(
   entry: Pick<PromptbookEntry, 'id' | 'name' | 'display_name'>,
 ): string {

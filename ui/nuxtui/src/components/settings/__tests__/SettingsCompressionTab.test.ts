@@ -145,12 +145,8 @@ describe('SettingsCompressionTab', () => {
     expect(note.exists()).toBe(true);
     expect(note.text()).toContain('Admin > Compression server');
     expect(note.text()).toContain('administrators');
-    expect(field(app, 'compression.keep_turns').find('[data-profile-stored="true"]').text()).toBe(
-      'Stored',
-    );
-    expect(field(app, 'compression.server_rate').find('[data-profile-seed="edited"]').text()).toBe(
-      'Seed: edited',
-    );
+    expect(field(app, 'compression.keep_turns').attributes('data-profile-stored')).toBe('true');
+    expect(field(app, 'compression.server_rate').attributes('data-profile-seed')).toBe('edited');
     // Simple options are compact inline rows; the grouped engines control is not.
     expect(profileFieldComponent(app, 'compression.keep_turns')?.props('inline')).toBe(true);
     expect(profileFieldComponent(app, 'compression.use_server')?.props('inline')).toBe(true);
@@ -302,10 +298,10 @@ describe('SettingsCompressionTab', () => {
     await settleProfile();
 
     const rate = field(app, 'compression.server_rate');
-    expect(rate.find('[data-profile-stored="true"]').text()).toBe('Stored');
+    expect(rate.attributes('data-profile-stored')).toBe('true');
     await rate.find('[data-profile-reset]').trigger('click');
     await nextTick();
-    expect(rate.find('[data-profile-stored="false"]').text()).toBe('Inherited');
+    expect(rate.attributes('data-profile-stored')).toBe('false');
     expect(rate.find('[data-profile-reset]').exists()).toBe(false);
 
     profileHarness.configPatch.mockResolvedValueOnce(makeConfig({}, 3));

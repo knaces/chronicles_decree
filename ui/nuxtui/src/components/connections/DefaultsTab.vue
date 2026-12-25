@@ -7,7 +7,6 @@
 // useProfileConfigForm.
 import { computed } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
-import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
@@ -42,7 +41,6 @@ import {
   profileFieldDef,
   profileSectionGroups,
   promptbookOptionLabel,
-  roleSourceLabel,
 } from '@/composables/profile-form-helpers';
 import { useProfileConfigForm } from '@/composables/use-profile-config-form';
 import AdvancedConfigJson from './AdvancedConfigJson.vue';
@@ -54,7 +52,6 @@ const collections = useCollectionsStore();
 const roleDefs = ROLE_DEFAULT_DEFS;
 const reactionRole = UNIVERSE_REACTION_ROLE;
 const reaction = computed(() => form.resolveRole(UNIVERSE_REACTION_KIND));
-const reactionSource = computed(() => roleSourceLabel(reaction.value.source));
 
 const promptbookDef = profileFieldDef('prompting.promptbook') as ProfileFieldDef;
 const lorebookDef = profileFieldDef('prompting.lorebook') as ProfileFieldDef;
@@ -212,21 +209,12 @@ function retryCharacters(): void {
         />
         <div
           data-role-universe-reaction
-          class="flex min-w-0 flex-col gap-1.5 rounded-md border border-default p-3"
+          :data-role-source="reaction.source"
+          class="flex min-w-0 max-w-sm flex-col gap-1"
         >
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-sm font-medium text-highlighted">{{ reactionRole.label }}</span>
-            <UBadge label="Read-only" color="neutral" variant="subtle" size="sm" />
-          </div>
-          <p class="m-0 text-xs text-muted">{{ reactionRole.description }}</p>
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-            <span data-role-effective class="text-toned">
-              Effective: {{ reaction.effectiveLabel }}
-            </span>
-            <span data-role-source class="text-muted">
-              Source: {{ reactionSource }}
-            </span>
-          </div>
+          <span class="text-sm font-medium text-highlighted">{{ reactionRole.label }}</span>
+          <span data-role-effective class="text-sm text-toned">{{ reaction.effectiveLabel }}</span>
+          <p class="m-0 text-xs text-muted">Follows the party generation role.</p>
           <UAlert
             v-if="reaction.warning"
             data-role-warning
@@ -241,6 +229,7 @@ function retryCharacters(): void {
       <!-- Profile attachments -->
       <SettingsSectionCard
         title="Profile attachments"
+        :fields="4"
         heading-id="defaults-attachments-heading"
         aria-labelledby="defaults-attachments-heading"
         form
@@ -350,9 +339,9 @@ function retryCharacters(): void {
         <div
           v-for="group in guidedGroups"
           :key="group.kind"
-          class="flex min-w-0 flex-col gap-3"
+          class="contents"
         >
-          <h3 class="m-0 text-sm font-semibold text-highlighted">{{ group.label }}</h3>
+          <h3 class="col-span-full m-0 text-sm font-semibold text-highlighted">{{ group.label }}</h3>
           <ConfigField
             v-for="def in group.defs"
             :key="def.path"
@@ -376,6 +365,7 @@ function retryCharacters(): void {
       <!-- Party defaults -->
       <SettingsSectionCard
         title="Party defaults"
+        :fields="1"
         heading-id="defaults-party-heading"
         aria-labelledby="defaults-party-heading"
         form
@@ -434,9 +424,9 @@ function retryCharacters(): void {
         <div
           v-for="group in promptGroups"
           :key="group.section"
-          class="flex min-w-0 flex-col gap-3"
+          class="contents"
         >
-          <h3 class="m-0 text-sm font-semibold text-highlighted">{{ group.section }}</h3>
+          <h3 class="col-span-full m-0 text-sm font-semibold text-highlighted">{{ group.section }}</h3>
           <ConfigField
             v-for="def in group.defs"
             :key="def.path"

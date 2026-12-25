@@ -30,6 +30,8 @@ export interface ConfigFormSaveInput<V> {
 }
 
 export interface ConfigFormSource<V extends Record<string, unknown>> {
+  /** Meaning-level equality for dirty tracking; see DraftOpenInput.equals. */
+  equals?: (value: V, baseline: V) => boolean;
   /** Draft kind (`draftKey(kind, id)`). */
   kind: string;
   /** Draft id within the kind. */
@@ -176,6 +178,7 @@ export function useConfigForm<V extends Record<string, unknown>>(
       save: (next, expectedRevision) =>
         source.save({ value: next, baseline: baseline.value, expectedRevision }),
       ...(load ? { load: () => load() } : {}),
+      ...(source.equals ? { equals: source.equals } : {}),
       ...(adopt ? { adopt: (current: unknown) => adopt(current) } : {}),
     });
   }

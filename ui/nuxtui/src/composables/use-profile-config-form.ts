@@ -8,6 +8,7 @@ import {
   buildProfileTabPatch,
   formatEffectiveSummary,
   isLeafStored,
+  profileFieldDefs,
   overlayDraftOnEffective,
   profileDraftFromConflictCurrent,
   profileSnapshotFromCurrent,
@@ -30,7 +31,7 @@ import type {
   RoleKind,
   UiError,
 } from '@/stores';
-import { getByPath, isRecord } from '@/stores/helpers';
+import { getByPath, isRecord, jsonEqual } from '@/stores/helpers';
 
 // Profile tab controller for Defaults, Global Queue, Images, Scroll, and
 // Compression: thin domain adapter over the shared config-form controller
@@ -99,7 +100,35 @@ export function useProfileConfigForm(tab: ProfileFormTab): ProfileConfigFormCont
     return { value: profileTabDraftFromValues(config.values, tab), revision: config.revision };
   });
 
+  // Shipped values of the profile and scroll catalogs: what a field means when
+  // nothing is stored, and what Reset restores.
+  const shippedDefaults = computed<Record<string, unknown>>(() => {
+    let merged: Record<string, unknown> = {};
+    for (const id of ['profile', 'scroll']) {
+      const catalog = settings.defaults?.configs.find((entry) => entry.id === id);
+      if (catalog) merged = overlayDraftOnEffective(merged, catalog.values);
+    }
+    return merged;
+  });
+
+  // Default for a path: the shipped catalog value, else (when the server holds
+  // no leaf of its own) the effective value it is inheriting.
+  function defaultFor(path: string, baseline: unknown): unknown {
+    const shipped = getByPath(shippedDefaults.value, path);
+    if (shipped !== undefined && shipped !== null) return shipped;
+    if (isRecord(baseline) && isLeafStored(baseline, path)) return undefined;
+    return getByPath(settings.effectiveValues, path) ?? undefined;
+  }
+
+  function meaningOf(value: Record<string, unknown>, baseline: unknown, path: string): unknown {
+    return getByPath(value, path) ?? defaultFor(path, baseline);
+  }
+
   const form = useConfigForm<Record<string, unknown>>({
+    equals: (value, baseline) =>
+      profileFieldDefs(tab).every((def) =>
+        jsonEqual(meaningOf(value, baseline, def.path), meaningOf(baseline, baseline, def.path)),
+      ),
     kind: PROFILE_CONFIG_DRAFT_KIND,
     id: tab,
     ready: () => ready.value,
@@ -162,22 +191,46 @@ export function useProfileConfigForm(tab: ProfileFormTab): ProfileConfigFormCont
     },
   });
 
-  const prospective = computed(() =>
-    overlayDraftOnEffective(settings.effectiveValues, form.value.value),
-  );
+  // Effective values as they would read after saving the draft: a leaf the
+  // draft removed falls back to its default, not to the still-stored value.
+  const prospective = computed(() => {
+    let base = settings.effectiveValues ?? {};
+    for (const def of profileFieldDefs(tab)) {
+      if (isLeafStored(form.value.value, def.path)) continue;
+      if (!isLeafStored(form.baseline.value, def.path)) continue;
+      const fallback = defaultFor(def.path, form.baseline.value);
+      base = fallback === undefined
+        ? removeDraftLeaf(base, def.path)
+        : setDraftLeaf(base, def.path, fallback);
+    }
+    return overlayDraftOnEffective(base, form.value.value);
+  });
   const provenanceMap = computed(() => provenanceByPath(settings.defaults?.provenance ?? null));
 
   function hasStoredLeaf(path: string): boolean {
     return isLeafStored(form.value.value, path);
   }
 
-  // Reset (clearFields -> removeDraftLeaf) deletes the draft leaf so the row
-  // falls back to its inherited effective value. Any authored draft leaf is
-  // an override and is revertible, even when it equals the inherited value
-  // (e.g. a boolean toggled on then back off still writes an explicit leaf);
-  // rows without a draft leaf have nothing to revert.
+  // Only a value that reads differently from its default can be reset; a
+  // stored copy of the default (seeded profiles) is not an override.
   function canResetField(path: string): boolean {
-    return isLeafStored(form.value.value, path);
+    if (!isLeafStored(form.value.value, path)) return false;
+    return !jsonEqual(getByPath(form.value.value, path), defaultFor(path, form.baseline.value));
+  }
+
+  // Show the default itself where the server already stores a leaf, so the
+  // control reads the restored value; otherwise drop the draft leaf.
+  function resetField(path: string): void {
+    const fallback = getByPath(shippedDefaults.value, path);
+    if (
+      fallback !== undefined && fallback !== null && fallback !== '' &&
+      isLeafStored(form.baseline.value, path)
+    ) {
+      form.setField(path, fallback);
+    } else {
+      form.clearFields([path]);
+    }
+    form.syncControls();
   }
 
   function leafValue(path: string): unknown {
@@ -252,7 +305,7 @@ export function useProfileConfigForm(tab: ProfileFormTab): ProfileConfigFormCont
     cancel: form.cancel,
     setField: form.setField,
     clearFields: form.clearFields,
-    resetField: form.resetField,
+    resetField,
     replaceDraft: form.replaceDraft,
     setLocalErrors: form.setLocalErrors,
     hasStoredLeaf,

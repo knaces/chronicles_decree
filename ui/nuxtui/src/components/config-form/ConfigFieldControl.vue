@@ -41,7 +41,11 @@ const effective = computed(() => props.form.effectiveValue(props.def.path));
 const placeholder = computed(() => {
   if (typeof props.placeholder === 'string') return props.placeholder;
   if (props.def.control === 'string-list') return 'JSON array of strings';
-  return 'Inherit';
+  const fallback = effective.value;
+  if (typeof fallback === 'number' || (typeof fallback === 'string' && fallback.length > 0)) {
+    return `Default: ${fallback}`;
+  }
+  return 'Not set';
 });
 
 const textValue = computed(() =>

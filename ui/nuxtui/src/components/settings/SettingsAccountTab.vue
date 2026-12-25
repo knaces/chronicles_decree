@@ -362,7 +362,7 @@ onMounted(() => {
 <template>
   <SettingsTabPanel data-settings-account>
     <!-- Account details -->
-    <SettingsSectionCard title="Account details" data-account-details data-account-tab>
+    <SettingsSectionCard title="Account details" :fields="1" data-account-details data-account-tab>
       <template #actions>
           <div class="flex flex-wrap items-center gap-2">
             <span v-if="row" class="text-xs text-muted">
@@ -475,6 +475,7 @@ onMounted(() => {
     <SettingsSectionCard
       form
       :title="row ? (passwordless ? 'Set password' : 'Change password') : 'Password'"
+      :fields="2"
       data-account-password-form
       data-account-tab
     >
