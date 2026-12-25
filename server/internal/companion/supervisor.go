@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,9 +33,9 @@ const (
 	maxBackoff               = 30 * time.Second
 	slowBackoff              = 5 * time.Minute
 	slowBackoffAfterFailures = 5
-	// pythonRecheckInterval is how often an unusable Python is looked at again,
-	// so a finished setup is picked up without a restart.
-	pythonRecheckInterval = time.Minute
+	// setupRecheckInterval is how often a companion that is not set up is looked
+	// at again, so a finished setup is picked up without a restart.
+	setupRecheckInterval = time.Minute
 )
 
 // launchSpec is the resolved managed launch request. ShutdownToken is per
@@ -48,6 +47,7 @@ type launchSpec struct {
 	Host          string
 	Port          int
 	ShutdownToken string
+	CacheDir      string
 }
 
 // managedProcess is one launched child process.
@@ -68,11 +68,11 @@ type Manager struct {
 	client     *Client
 	httpClient *http.Client
 
-	// Test seams; defaults are the real probe/launch/shutdown/Python seams.
+	// Test seams; defaults are the real probe/launch/shutdown/Node seams.
 	probe         func(ctx context.Context) (Health, error)
 	launch        func(spec launchSpec) (managedProcess, error)
 	shutdown      func(ctx context.Context, token string) error
-	resolvePython func(script string, cfg PythonConfig) PythonInterpreter
+	resolveNode   func(script, node string) NodeRuntime
 	resolveScript func(dataDir string) string
 	newToken      func() string
 
@@ -102,9 +102,8 @@ type Manager struct {
 	backoff        time.Duration
 	backoffUntil   time.Time
 	resolvedScript string
-	resolvedPython PythonInterpreter
-	pythonResolved bool
-	pythonCheckAt  time.Time
+	runtimeCheckAt time.Time
+	setupLogged    bool
 	lastErrorLog   string
 
 	remoteMu sync.Mutex
@@ -144,7 +143,7 @@ func New(cfg Config, clock func() time.Time, logf func(string, ...any)) *Manager
 		done:          make(chan struct{}),
 		shutdownGrace: shutdownGraceDefault,
 		healthTTL:     healthCacheTTL,
-		resolvePython: ResolvePython,
+		resolveNode:   ResolveNode,
 		resolveScript: ResolveScript,
 		newToken:      newShutdownToken,
 	}
@@ -161,7 +160,7 @@ func New(cfg Config, clock func() time.Time, logf func(string, ...any)) *Manager
 		State:    initialState,
 		Endpoint: endpoint,
 		Script:   cfg.Script,
-		Python:   cfg.Python,
+		Runtime:  cfg.Node,
 	}
 	if cfg.Enabled && !isLoopbackHost(cfg.Host) {
 		logf("companion: warning: listening on non-loopback address %q; the sidecar has no authentication or TLS", cfg.Host)
@@ -406,6 +405,8 @@ func (s Status) unavailableReason() string {
 		return s.Error
 	}
 	switch s.State {
+	case StateNotSetUp:
+		return "the companion is not set up (optional; the browser engine needs no setup)"
 	case StateDisabled:
 		return "companion autolaunch is off and nothing answers at " + s.Endpoint
 	case StateStopped:
@@ -710,37 +711,22 @@ func (m *Manager) handleAlive(now time.Time, health Health) {
 
 // relaunchUnready replaces a managed sidecar whose runtime import failed (not
 // ready, with an error): that outcome is final for the process, so only a new
-// process can recover. After an unusable Python it waits for a usable one;
-// otherwise it retries at the slow backoff. A sidecar that is still loading
-// reports no error and is left alone. Caller holds opMu.
+// process can recover. It retries at the slow backoff. A sidecar that is still
+// loading reports no error and is left alone. Caller holds opMu.
 func (m *Manager) relaunchUnready(ctx context.Context, now time.Time, health Health) {
 	m.mu.Lock()
 	proc, token := m.process, m.currentToken
-	script, py := m.resolvedScript, m.resolvedPython
-	python := PythonConfig{Python: m.cfg.Python, VEnv: m.cfg.VEnv}
-	wait := slowBackoff
-	if py.Note != "" {
-		wait = pythonRecheckInterval
-	}
-	due := proc != nil && !health.Ready && strings.TrimSpace(health.Error) != "" && now.Sub(m.pythonCheckAt) >= wait
+	due := proc != nil && !health.Ready && strings.TrimSpace(health.Error) != "" && now.Sub(m.runtimeCheckAt) >= slowBackoff
 	if due {
-		m.pythonCheckAt = now
+		m.runtimeCheckAt = now
+		m.process = nil
+		m.currentToken = ""
 	}
 	m.mu.Unlock()
 	if !due {
 		return
 	}
-	if py.Note != "" {
-		if py = m.resolvePython(script, python); py.Note != "" || py.Path == "" {
-			return
-		}
-	}
 	m.logf("companion: restarting a sidecar that could not load its runtime")
-	m.mu.Lock()
-	m.process = nil
-	m.currentToken = ""
-	m.resolvedPython = py
-	m.mu.Unlock()
 	_ = m.shutdownChild(ctx, proc, token, m.shutdownGrace)
 	m.launchAttempt(ctx, m.clock())
 }
@@ -789,7 +775,9 @@ func (m *Manager) handleNotAlive(ctx context.Context, now time.Time, probeErr er
 		return
 	}
 	if !m.backoffUntil.IsZero() && now.Before(m.backoffUntil) {
-		if m.status.State == StateError {
+		if m.status.State == StateNotSetUp {
+			m.status.BackoffUntil = 0
+		} else if m.status.State == StateError {
 			m.status.BackoffUntil = m.backoffUntil.UnixMilli()
 			if errText != "" && m.status.Error == "" {
 				m.status.Error = errText
@@ -849,56 +837,41 @@ func (m *Manager) launchAttempt(ctx context.Context, now time.Time) {
 	}
 	m.mu.Lock()
 	m.status.Script = script
-	prevScript := m.resolvedScript
-	py := m.resolvedPython
-	havePy := m.pythonResolved
 	m.mu.Unlock()
 	if strings.TrimSpace(script) == "" {
-		m.failAttempt(now, "companion: compressor_server.py was not found; pass the companion folder next to the binary or run from a checkout")
+		m.waitForSetup(now, NodeRuntime{Note: "the companion folder is missing"}, "")
 		return
 	}
-	if !havePy || prevScript != script || py.Note != "" {
-		py = m.resolvePython(script, PythonConfig{Python: cfg.Python, VEnv: cfg.VEnv})
+	node := m.resolveNode(script, cfg.Node)
+	if node.Note != "" {
+		m.waitForSetup(now, node, currentSetupCommand(cfg.DataDir))
+		return
 	}
 	m.mu.Lock()
-	m.resolvedScript = script
-	m.resolvedPython = py
-	m.pythonResolved = true
-	m.status.Script = script
-	m.status.Python = py.Path
-	m.status.PythonNote = py.Note
-	m.pythonCheckAt = now
-	setup := ""
-	if py.Note != "" || strings.TrimSpace(py.Path) == "" {
-		setup = setupCommand(script, runtime.GOOS)
-	}
-	if setup != "" && setup != m.status.SetupCommand {
-		m.logf("companion: %s; server compression waits until it is set up. Run: %s", py.Note, setup)
-	}
-	m.status.SetupCommand = setup
+	m.status.Runtime = node.Path
+	m.status.RuntimeNote = ""
+	m.status.SetupCommand = ""
+	m.setupLogged = false
+	m.runtimeCheckAt = now
 	m.mu.Unlock()
-	if strings.TrimSpace(py.Path) == "" {
-		m.failAttempt(now, "companion: no usable Python interpreter found; install Python 3.10-3.12 or run companion setup")
-		return
-	}
 
 	token := ""
 	if m.newToken != nil {
 		token = m.newToken()
 	}
-	args := append([]string{}, py.Args...)
-	args = append(args, script, "--host", cfg.Host, "--port", strconv.Itoa(cfg.Port))
+	args := []string{script, "--host", cfg.Host, "--port", strconv.Itoa(cfg.Port)}
 	spec := launchSpec{
-		Path:          py.Path,
+		Path:          node.Path,
 		Args:          args,
 		Script:        script,
 		Host:          cfg.Host,
 		Port:          cfg.Port,
 		ShutdownToken: token,
+		CacheDir:      cacheDir(cfg.DataDir),
 	}
 	proc, err := m.launch(spec)
 	if err != nil {
-		m.failAttempt(now, fmt.Sprintf("companion: start failed (%s): %v", py.Path, err))
+		m.failAttempt(now, fmt.Sprintf("companion: start failed (%s): %v", node.Path, err))
 		return
 	}
 	m.mu.Lock()
@@ -927,6 +900,34 @@ func (m *Manager) launchAttempt(ctx context.Context, now time.Time) {
 	pid := proc.Pid()
 	m.mu.Unlock()
 	m.logf("companion: started pid %d on %s", pid, m.endpoint)
+}
+
+// waitForSetup records that the optional sidecar cannot run yet. That is not a
+// failure: it is mentioned once and looked at again later.
+func (m *Manager) waitForSetup(now time.Time, node NodeRuntime, command string) {
+	m.mu.Lock()
+	first := !m.setupLogged
+	m.setupLogged = true
+	m.status.State = StateNotSetUp
+	m.status.Runtime = node.Path
+	m.status.RuntimeNote = node.Note
+	m.status.SetupCommand = command
+	m.status.Error = ""
+	m.status.Managed = false
+	m.status.Running = false
+	m.status.Liveness = false
+	m.status.Ready = false
+	m.backoffUntil = now.Add(setupRecheckInterval)
+	m.status.BackoffUntil = 0
+	m.mu.Unlock()
+	if !first {
+		return
+	}
+	suffix := ""
+	if command != "" {
+		suffix = ". To set it up: " + command
+	}
+	m.logf("companion: optional compression sidecar is not set up (%s)%s", node.Note, suffix)
 }
 
 func (m *Manager) failAttempt(now time.Time, msg string) {
@@ -1054,7 +1055,9 @@ func (p *realProcess) Kill() error {
 
 func companionLaunchEnv(spec launchSpec, base []string) []string {
 	env := append([]string{}, base...)
-	env = append(env, "PYTHONUNBUFFERED=1")
+	if spec.CacheDir != "" {
+		env = append(env, EnvCacheDir+"="+spec.CacheDir)
+	}
 	if spec.ShutdownToken != "" {
 		env = append(env, EnvShutdownToken+"="+spec.ShutdownToken)
 	}

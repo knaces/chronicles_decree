@@ -57,6 +57,6 @@
 | Seed / provenance | Shipped defaults applied to profile config as missing leaves with per-leaf status/hash; reimport resets selected leaves. |
 | UI state | Generic server-side JSON rows in one table addressed `(ui, namespace, key, scope)` with revisions and a change feed. |
 | UI project / theme folder | Independent app under `ui/<theme>/` (own deps/docs/build); its built static folder lives under the server's themes root and is served at `/` (default project) or `/<theme>/` (others). |
-| Companion | Optional Python LLMLingua-2 sidecar over loopback for prompt compression. |
+| Companion | Optional Node.js LLMLingua-2 sidecar over loopback for prompt compression. |
 | Job lost | Typed stream error when a live job cannot be resumed (e.g. server restart); the client resyncs from the state snapshot. |
 | Capabilities | `GET /capabilities` handshake: API version, feature flags, build version. |

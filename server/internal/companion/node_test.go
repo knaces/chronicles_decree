@@ -1,0 +1,145 @@
+package companion
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// fakeMachine answers the lookups ResolveNode and setup make.
+type fakeMachine struct {
+	goos    string
+	onPath  map[string]string
+	files   map[string]bool
+	version string
+}
+
+func (f *fakeMachine) probe() NodeProbe {
+	return NodeProbe{
+		GOOS: f.goos,
+		LookPath: func(name string) (string, error) {
+			if p, ok := f.onPath[name]; ok {
+				return p, nil
+			}
+			return "", errors.New("not found")
+		},
+		Run: func(context.Context, string, ...string) ([]byte, error) { return []byte(f.version + "\n"), nil },
+		Stat: func(path string) (os.FileInfo, error) {
+			if f.files[path] {
+				return nil, nil
+			}
+			return nil, os.ErrNotExist
+		},
+		Getenv: func(key string) string {
+			if key == "ProgramFiles" {
+				return "programs"
+			}
+			return ""
+		},
+	}
+}
+
+func (f *fakeMachine) install(script string) {
+	f.files[script] = true
+	for _, name := range []string{filepath.Join("@huggingface", "transformers"), "onnxruntime-node", "js-tiktoken"} {
+		f.files[filepath.Join(companionDir(script), "node_modules", name, "package.json")] = true
+	}
+}
+
+func TestResolveNode(t *testing.T) {
+	script := filepath.Join("app", "companion", "dist", scriptName)
+	machine := &fakeMachine{goos: "windows", files: map[string]bool{}, version: "v26.1.0"}
+	note := func(configured string) string { return ResolveNodeWith(script, configured, machine.probe()).Note }
+
+	if got := note(""); !strings.Contains(got, "not installed") {
+		t.Fatalf("no node note = %q", got)
+	}
+	installed := filepath.Join("programs", "nodejs", "node.exe")
+	machine.files[installed] = true
+	if got := ResolveNodeWith(script, "", machine.probe()); got.Path != installed || !strings.Contains(got.Note, "packages") {
+		t.Fatalf("default folder = %+v", got)
+	}
+	machine.install(script)
+	if got := note(""); got != "" {
+		t.Fatalf("ready note = %q", got)
+	}
+	delete(machine.files, script)
+	if got := note(""); !strings.Contains(got, "built") {
+		t.Fatalf("unbuilt note = %q", got)
+	}
+	machine.version = "v18.20.0"
+	if got := note("custom-node"); !strings.Contains(got, "too old") {
+		t.Fatalf("old node note = %q", got)
+	}
+}
+
+func TestSetupCommandNeedsNoScript(t *testing.T) {
+	exe := filepath.Join("C:", "apps", "chronicles.exe")
+	if got := setupCommand(exe, "", "windows"); got != exe+" -companion-setup" {
+		t.Fatalf("command = %q", got)
+	}
+	spaced := filepath.Join("C:", "Program Files", "chronicles.exe")
+	if got := setupCommand(spaced, "", "windows"); got != `& "`+spaced+`" -companion-setup` {
+		t.Fatalf("spaced command = %q", got)
+	}
+	if got := setupCommand(filepath.Join(os.TempDir(), "go-build1", "chronicles.exe"), "", "windows"); !strings.HasPrefix(got, "go run") {
+		t.Fatalf("go run command = %q", got)
+	}
+}
+
+func TestRunSetup(t *testing.T) {
+	dir := filepath.Join("app", "companion")
+	script := filepath.Join(dir, "dist", scriptName)
+	data := t.TempDir()
+	node := filepath.Join("programs", "nodejs", "node.exe")
+	npm := filepath.Join("programs", "nodejs", "npm.cmd")
+
+	for _, checkout := range []bool{false, true} {
+		machine := &fakeMachine{goos: "windows", files: map[string]bool{npm: true}, onPath: map[string]string{"node": node}, version: "v24.0.0"}
+		if checkout {
+			machine.files[filepath.Join(dir, "build.mjs")] = true
+		}
+		var runs []string
+		var lastEnv []string
+		env := SetupEnv{
+			Probe: machine.probe(),
+			Run: func(_ context.Context, _ io.Writer, in string, extra []string, name string, args ...string) error {
+				if in != dir {
+					t.Fatalf("ran in %q", in)
+				}
+				lastEnv = extra
+				runs = append(runs, name+" "+strings.Join(args, " "))
+				return nil
+			},
+		}
+		var out bytes.Buffer
+		if err := RunSetupWith(context.Background(), script, SetupOptions{DataDir: data}, &out, env); err != nil {
+			t.Fatalf("setup: %v", err)
+		}
+		want := []string{npm + " ci --ignore-scripts --no-audit --no-fund --omit=dev", node + " " + script + " --prepare"}
+		if checkout {
+			want = []string{npm + " ci --ignore-scripts --no-audit --no-fund", node + " build.mjs", want[1]}
+		}
+		if strings.Join(runs, "\n") != strings.Join(want, "\n") {
+			t.Fatalf("checkout=%v runs:\n%s", checkout, strings.Join(runs, "\n"))
+		}
+		if len(lastEnv) != 1 || lastEnv[0] != EnvCacheDir+"="+filepath.Join(data, "companion-models") {
+			t.Fatalf("model env = %v", lastEnv)
+		}
+	}
+}
+
+func TestRunSetupWithoutNodeSaysHowToGetIt(t *testing.T) {
+	machine := &fakeMachine{goos: "windows", files: map[string]bool{}}
+	var out bytes.Buffer
+	err := RunSetupWith(context.Background(), filepath.Join("c", "dist", scriptName), SetupOptions{}, &out,
+		SetupEnv{Probe: machine.probe()})
+	if err == nil || !strings.Contains(out.String(), "winget install OpenJS.NodeJS.LTS") {
+		t.Fatalf("err = %v, out = %q", err, out.String())
+	}
+}

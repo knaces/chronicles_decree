@@ -5,33 +5,38 @@
 ## Run
 
 ```bash
-python compressor_server.py --host 127.0.0.1 --port 8099 --device cpu --preload mbert
+node dist/compressor_server.mjs --host 127.0.0.1 --port 8099 --preload mbert
 ```
 
 - `--host` defaults to loopback (`127.0.0.1`); non-loopback binds log a warning because the sidecar has no auth or TLS.
-- `--port` defaults to 8099; `--device` is `cpu` or `cuda`; `--preload` is repeatable (models otherwise load on first request).
+- `--port` defaults to 8099; `--preload` is repeatable (models otherwise load on first request); `--prepare` downloads and checks the models, then exits.
+- Inference runs on the CPU, on a worker thread, one request at a time.
+- `CHRONICLES_COMPANION_CACHE` sets the model folder (default `companion/models`; the server passes `<data>/companion-models`).
 - `CHRONICLES_SHUTDOWN_TOKEN=<token>` in the environment enables `POST /shutdown`; absent/empty disables the endpoint (403); the token is never passed on argv.
-- Model aliases: `default` and `mbert` resolve to `microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank`; full model ids are accepted.
-- Loading and inference are serialized under one lock per sidecar; models are cached per `(model, quantize)` pair.
+
+## Models
+
+- The same pinned ONNX builds the browser engine uses, listed in `ui/nuxtui/src/compression/manifest.ts`; both are int8.
+- `default`, `mbert`, and `microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank` select the base model (about 180 MB).
+- `large` and `microsoft/llmlingua-2-xlm-roberta-large-meetingbank` select the large model (about 580 MB, downloaded on first use).
+- Each load compresses a fixed sample and refuses a model whose output differs.
 
 ## Ports and protocol
 
 - **8099** is the compression sidecar: plain loopback HTTP with `/health`, `/compress`, `/shutdown`, and an informational `/`. It is not the UI; open the server port (default 8080) in a browser.
-- A browser TLS handshake against the plain-HTTP port receives a short JSON 400 notice (the browser may still show a protocol error).
-- Contract details live in [protocol.md](protocol.md): `/health` separates liveness from readiness; `/compress` clamps rate and caps body size; `/shutdown` requires the launch token.
+- Contract details live in [protocol.md](protocol.md).
 
 ## Server-managed mode
 
-- Defaults for autolaunch, listen address, and port live in `server/defaults/configs/app.jsonc` under `app.companion` (`autolaunch`, `listen`, `port`).
-- When launched by the server, the supervisor passes `--host`/`--port`, supplies a random `CHRONICLES_SHUTDOWN_TOKEN` environment variable, probes `/health`, restarts on liveness failure with backoff, leaves a loading sidecar alone, replaces one whose runtime import failed, and sends `POST /shutdown` on exit. On Windows the child is bound to a kill-on-close job object.
+- Defaults for autolaunch, listen address, port, and the node path live in `server/defaults/configs/app.jsonc` under `app.companion`.
+- When launched by the server, the supervisor passes `--host`/`--port`, supplies a random `CHRONICLES_SHUTDOWN_TOKEN` environment variable, probes `/health`, restarts on liveness failure with backoff, and sends `POST /shutdown` on exit. On Windows the child is bound to a kill-on-close job object.
 - External sidecars are never killed or shut down; set `app.companion.autolaunch: false` when another process manages the companion.
-- Server compression runs while the companion endpoint is healthy and waits otherwise; profile/server compression policy is owned by the server ([../../server/docs/companion.md](../../server/docs/companion.md)).
 
 ## Troubleshooting
 
-- Log says `companion: exited` or repeated restarts: read the child's stderr above that line (missing module, model download failure, port in use). The supervisor never kills a healthy-but-loading process.
-- `/health` returns `ready: false`: inspect the `error` field; fix the Python environment with the setup scripts; the server picks it up within a few minutes.
-- Endpoint override: set `compression.server.endpoint` and run with `app.companion.autolaunch: false`.
+- Log says `optional compression sidecar is not set up`: run the command it shows, or ignore it.
+- Log says `companion: exited` or repeated restarts: read the child's stderr above that line (port in use, model download failure).
+- `/health` returns `ready: false`: inspect `error`; reinstall with `-companion-force -companion-setup`.
 
 ## Invariants
 
@@ -41,5 +46,5 @@ python compressor_server.py --host 127.0.0.1 --port 8099 --device cpu --preload 
 
 ## Future hooks
 
-- **D-170** eviction/preload/device policy (`--preload`, resident model limits, LRU) belongs to this CLI and server supervision.
-- **D-087** packaging may ship a frozen/embedded runtime; the protocol stays identical.
+- **D-170** eviction/preload/device policy belongs to this CLI and server supervision.
+- **D-087** packaging may bundle a Node.js runtime; the protocol stays identical.

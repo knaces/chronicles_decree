@@ -1,6 +1,7 @@
 package companion
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,8 +16,7 @@ func validCompanionValues() map[string]any {
 			"autolaunch":             true,
 			"listen":                 "0.0.0.0",
 			"port":                   float64(8099),
-			"python":                 "",
-			"venv":                   "",
+			"node":                   "",
 			"interval_seconds":       float64(15),
 			"health_timeout_seconds": float64(5),
 			"startup_grace_seconds":  float64(120),
@@ -68,14 +68,14 @@ func TestEndpointNormalization(t *testing.T) {
 
 func TestConfigFromValuesValid(t *testing.T) {
 	dataDir := t.TempDir()
-	script := filepath.Join(dataDir, "companion", "compressor_server.py")
-	writeTempFile(t, script, "# fake")
+	script := filepath.Join(dataDir, "companion", "dist", "compressor_server.mjs")
+	writeTempFile(t, filepath.Join(dataDir, "companion", "package.json"), "{}")
 	cfg, err := ConfigFromValues(validCompanionValues(), dataDir)
 	if err != nil {
 		t.Fatalf("ConfigFromValues: %v", err)
 	}
 	if !cfg.Enabled || cfg.Host != "127.0.0.1" || cfg.Port != 8099 ||
-		cfg.Python != "" || cfg.VEnv != "" ||
+		cfg.Node != "" ||
 		cfg.Interval != 15*time.Second || cfg.HealthTimeout != 5*time.Second ||
 		cfg.StartupGrace != 120*time.Second || cfg.DataDir != dataDir ||
 		cfg.Script != script {
@@ -87,8 +87,7 @@ func TestConfigFromValuesValid(t *testing.T) {
 	section["autolaunch"] = false
 	section["listen"] = "192.168.1.20"
 	section["port"] = 9000
-	section["python"] = "py"
-	section["venv"] = "C:/venv"
+	section["node"] = "C:/node.exe"
 	section["interval_seconds"] = 7
 	section["health_timeout_seconds"] = 3
 	section["startup_grace_seconds"] = 0
@@ -97,7 +96,7 @@ func TestConfigFromValuesValid(t *testing.T) {
 		t.Fatalf("ConfigFromValues custom: %v", err)
 	}
 	if cfg.Enabled || cfg.Host != "192.168.1.20" || cfg.Port != 9000 ||
-		cfg.Python != "py" || cfg.VEnv != "C:/venv" ||
+		cfg.Node != "C:/node.exe" ||
 		cfg.Interval != 7*time.Second || cfg.HealthTimeout != 3*time.Second ||
 		cfg.StartupGrace != 0 {
 		t.Fatalf("custom config = %+v", cfg)
@@ -106,7 +105,7 @@ func TestConfigFromValuesValid(t *testing.T) {
 
 func TestConfigFromValuesStrict(t *testing.T) {
 	keys := []string{
-		"autolaunch", "listen", "port", "python", "venv",
+		"autolaunch", "listen", "port", "node",
 		"interval_seconds", "health_timeout_seconds", "startup_grace_seconds",
 	}
 	for _, key := range keys {
@@ -142,8 +141,7 @@ func TestConfigFromValuesStrict(t *testing.T) {
 		{"port fractional", "port", 8099.5},
 		{"port zero", "port", 0},
 		{"port high", "port", 70000},
-		{"python int", "python", 3},
-		{"venv bool", "venv", true},
+		{"node int", "node", 3},
 		{"interval zero", "interval_seconds", 0},
 		{"interval float", "interval_seconds", 1.5},
 		{"health zero", "health_timeout_seconds", 0},
@@ -169,9 +167,12 @@ func TestResolveScriptSeam(t *testing.T) {
 	exe := filepath.Join("C:", "app", "chronicles-server.exe")
 	dataDir := filepath.Join("C:", "data")
 	cwd := filepath.Join("C:", "repo", "server")
-	exeCandidate := filepath.Join(filepath.Dir(exe), "companion", scriptName)
-	dataCandidate := filepath.Join(dataDir, "companion", scriptName)
-	checkoutCandidate := filepath.Join(cwd, "..", "companion", scriptName)
+	exeCandidate := filepath.Join(filepath.Dir(exe), "companion", "package.json")
+	dataCandidate := filepath.Join(dataDir, "companion", "package.json")
+	checkoutCandidate := filepath.Join(cwd, "..", "companion", "package.json")
+	script := func(manifest string) string {
+		return filepath.Join(filepath.Dir(manifest), "dist", scriptName)
+	}
 
 	only := func(paths ...string) func(string) bool {
 		set := map[string]bool{}
@@ -180,16 +181,26 @@ func TestResolveScriptSeam(t *testing.T) {
 		}
 		return func(p string) bool { return set[filepath.Clean(p)] }
 	}
-	if got := resolveScript(exe, dataDir, cwd, only(exeCandidate, dataCandidate, checkoutCandidate)); got != exeCandidate {
+	if got := resolveScript(exe, dataDir, cwd, only(exeCandidate, dataCandidate, checkoutCandidate)); got != script(exeCandidate) {
 		t.Fatalf("exe precedence = %q", got)
 	}
-	if got := resolveScript(exe, dataDir, cwd, only(dataCandidate, checkoutCandidate)); got != dataCandidate {
+	if got := resolveScript(exe, dataDir, cwd, only(dataCandidate, checkoutCandidate)); got != script(dataCandidate) {
 		t.Fatalf("dataDir precedence = %q", got)
 	}
-	if got := resolveScript(exe, dataDir, cwd, only(checkoutCandidate)); got != checkoutCandidate {
+	if got := resolveScript(exe, dataDir, cwd, only(checkoutCandidate)); got != script(checkoutCandidate) {
 		t.Fatalf("checkout fallback = %q", got)
 	}
 	if got := resolveScript(exe, dataDir, cwd, only()); got != "" {
 		t.Fatalf("missing script = %q", got)
+	}
+}
+
+func writeTempFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("write %s: %v", path, err)
 	}
 }

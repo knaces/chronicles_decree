@@ -18,7 +18,7 @@
 // js-tiktoken, mirroring Python `len(oai_tokenizer.encode(word))` per
 // merged word (prompt_compressor.py __compress; encoding_for_model
 // gpt-3.5-turbo = cl100k_base), including the retained leading ▁ on XLM
-// words. Defaults and clamping mirror companion/compressor_server.py:58-77.
+// words. The Node sidecar (companion/) bundles this module.
 
 import { getEncoding } from 'js-tiktoken';
 
@@ -405,6 +405,37 @@ export function compressMergedWords(args: {
   return convertTokensToString(keepWords, kind);
 }
 
+/**
+ * Puts forced line breaks back into a chunk's words. Positions are counted in
+ * token characters, which survive the chunk's re-tokenization; `breaks` holds
+ * ascending character offsets within the chunk.
+ */
+export function insertLineBreaks(
+  words: readonly string[],
+  wordProbs: readonly number[],
+  breaks: readonly number[],
+  kind: TokenizerKind,
+): { words: string[]; wordProbs: number[] } {
+  const out: string[] = [];
+  const probs: number[] = [];
+  let seen = 0;
+  let next = 0;
+  const addBreaks = (upTo: number): void => {
+    for (; next < breaks.length && breaks[next] <= upTo; next++) {
+      out.push('\n');
+      probs.push(1);
+    }
+  };
+  words.forEach((word, i) => {
+    addBreaks(seen);
+    out.push(word);
+    probs.push(wordProbs[i]);
+    seen += pureToken(word, kind).length;
+  });
+  addBreaks(Number.POSITIVE_INFINITY);
+  return { words: out, wordProbs: probs };
+}
+
 /** Multiset Dice similarity over token strings (canary + parity helper). */
 export function tokenSimilarity(a: readonly string[], b: readonly string[]): number {
   if (a.length === 0 && b.length === 0) return 1;
@@ -438,10 +469,19 @@ export async function compressText(
   const reduceRate = Math.max(0, 1 - resolved.rate);
   if (reduceRate <= 0) return text;
 
-  const tokens = tokenizer.tokenize(text);
+  const forceTokenSet = new Set(resolved.forceTokens);
+  // Both tokenizers treat a line break as plain whitespace, so it would never
+  // reach the output. Python swaps it for an added token; here the lines are
+  // tokenized one by one and the breaks are remembered by token index.
+  const keepBreaks = forceTokenSet.has('\n') && tokenizer.tokenize('\n').length === 0;
+  const tokens: string[] = [];
+  const breakAt: number[] = [];
+  (keepBreaks ? text.split('\n') : [text]).forEach((line, i) => {
+    if (i > 0) breakAt.push(tokens.length);
+    if (line !== '') tokens.push(...tokenizer.tokenize(line));
+  });
   if (tokens.length === 0) return text;
 
-  const forceTokenSet = new Set(resolved.forceTokens);
   const sequences: string[][] = [];
   const seenSequences = new Set<string>();
   for (const literal of resolved.forceTokens) {
@@ -461,7 +501,7 @@ export async function compressText(
   );
 
   let output = '';
-  for (const span of spans) {
+  for (const [spanIndex, span] of spans.entries()) {
     const chunkTokens = tokens.slice(span.start, span.end);
     // Python converts the token slice back to a chunk string and the
     // dataset re-tokenizes it; the scorer port mirrors that round trip.
@@ -483,13 +523,23 @@ export async function compressText(
       forceTokenSet,
       forcedOccurrences: findForcedOccurrences(scored.tokens, sequences),
     });
-    const wordProbs = merged.wordTokenProbs.map(
-      (probs) => probs.reduce((sum, p) => sum + p, 0) / probs.length,
+    const breaks = breakAt
+      .filter((at) => (spanIndex === 0 ? at >= span.start : at > span.start) && at <= span.end)
+      .map((at) =>
+        tokens
+          .slice(span.start, at)
+          .reduce((sum, t) => sum + pureToken(t, tokenizer.kind).length, 0),
+      );
+    const { words, wordProbs } = insertLineBreaks(
+      merged.words,
+      merged.wordTokenProbs.map((probs) => probs.reduce((sum, p) => sum + p, 0) / probs.length),
+      breaks,
+      tokenizer.kind,
     );
     output += compressMergedWords({
-      words: merged.words,
+      words,
       wordProbs,
-      wordWeights: merged.words.map((w) => cl100kTokenCount(w)),
+      wordWeights: words.map((w) => cl100kTokenCount(w)),
       forceTokenSet,
       dropConsecutive: resolved.dropConsecutive,
       reduceRate,

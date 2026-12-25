@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Admin Companion section (root data-admin-section="companion"): sidecar
-// status from `/admin/status` (state badge, running/ready/liveness, python,
+// status from `/admin/status` (state badge, running/ready/liveness, Node.js,
 // model, restarts, endpoint, error/backoff) and Start/Stop/Restart controls.
 // Companion config keys are not edited here; controls call the Admin store
 // companion action, reload status, and show inline feedback/errors.
@@ -33,11 +33,11 @@ const loadingStatus = computed(
   () => status.value === null && admin.statusLoading && !admin.statusError,
 );
 
-const pythonText = computed(() => {
+const runtimeText = computed(() => {
   const current = status.value;
   if (!current) return 'n/a';
-  const base = current.python || 'n/a';
-  return current.python_note ? `${base} - ${current.python_note}` : base;
+  const base = current.runtime || 'n/a';
+  return current.runtime_note ? `${base} - ${current.runtime_note}` : base;
 });
 
 const modelText = computed(() => {
@@ -186,8 +186,8 @@ onMounted(() => {
           <dd data-companion-field="liveness" class="m-0 break-words">
             {{ formatYesNo(status.liveness) }}
           </dd>
-          <dt class="text-muted">Python</dt>
-          <dd data-companion-field="python" class="m-0 break-words">{{ pythonText }}</dd>
+          <dt class="text-muted">Node.js</dt>
+          <dd data-companion-field="runtime" class="m-0 break-words">{{ runtimeText }}</dd>
           <dt class="text-muted">Model</dt>
           <dd data-companion-field="model" class="m-0 break-words">{{ modelText }}</dd>
           <dt class="text-muted">Restarts</dt>

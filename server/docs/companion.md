@@ -1,20 +1,20 @@
 # Companion supervision and compression service
 
-**Purpose.** Supervise the optional Python LLMLingua-2 compression sidecar over loopback and use it to write chat `compressed_text`. Only a real model (this sidecar or the browser engine) writes `compressed_text`; while none can run, turns stay uncompressed, prompts use their original text, and they are compressed later. Companion absence never blocks server boot or chat.
+**Purpose.** Supervise the optional Node.js LLMLingua-2 compression sidecar over loopback and use it to write chat `compressed_text`. Only a real model (this sidecar or the browser engine) writes `compressed_text`; while none can run, turns stay uncompressed, prompts use their original text, and they are compressed later. Companion absence never blocks server boot or chat.
 
 ## Sidecar contract (details in [../../companion/docs/protocol.md](../../companion/docs/protocol.md))
 
 - Loopback HTTP server: `GET /health` reports liveness and readiness separately; `POST /compress` takes text/model/quantize and returns compressed text; `POST /shutdown` requires the per-launch token. No auth/TLS on loopback; non-loopback binds are refused or warned.
-- Models load in the background and cache per (model, quantize); `/compress` answers 503 while its model loads or downloads, and a failed load is retried by a later request. Inference is serialized per sidecar. Readiness is false with an explicit error when Python or llmlingua is unavailable.
+- Models load in the background and cache per (model, quantize); `/compress` answers 503 while its model loads or downloads, and a failed load is retried by a later request. Inference is serialized per sidecar. Readiness is false with an explicit error when its libraries cannot load.
 
 ## Server supervision
 
-- Startup is asynchronous: Python and venv resolution and launch never block listening. Probes prefer explicit config -> configured/default venv -> platform python -> `python3/python`, verifying the `llmlingua` import with a timeout.
-- The supervisor probes `/health` periodically, separates liveness from readiness, applies startup grace, restarts a dead sidecar with backoff (2 s doubling to 30 s, then every 5 minutes, without a limit), launches with a random shutdown token passed by environment (`CHRONICLES_SHUTDOWN_TOKEN`, never argv), and cleans up via job object on Windows; external sidecars are never killed or shut down.
-- A live sidecar that is still loading is never killed. One whose runtime import failed cannot recover, so it is replaced: once a usable Python appears (checked every minute) after a missing setup, otherwise every 5 minutes. A finished setup therefore needs no server restart.
-- The server never installs Python packages by itself. While no usable interpreter exists, the log and `companion.setup_command` in the admin status carry the exact setup command.
+- Startup is asynchronous and never blocks listening. The sidecar is launched only when it can run: Node.js 20 or newer (`app.companion.node`, else `node` on PATH, else the Windows default folder), its installed packages, and the built script ([../../companion/docs/setup.md](../../companion/docs/setup.md)).
+- Otherwise the state is `not_set_up`: it is logged once with the setup command (`companion.setup_command` in the admin status), is not an error, and is checked again every minute, so a finished setup needs no restart. The server never installs packages by itself.
+- The supervisor probes `/health` periodically, separates liveness from readiness, applies startup grace, restarts a dead sidecar with backoff (2 s doubling to 30 s, then every 5 minutes, without a limit), launches with a random shutdown token passed by environment (`CHRONICLES_SHUTDOWN_TOKEN`, never argv) and the model folder (`CHRONICLES_COMPANION_CACHE`), and cleans up via job object on Windows; external sidecars are never killed or shut down.
+- A live sidecar that is still loading is never killed. One whose libraries failed to load cannot recover, so it is replaced every 5 minutes.
 - Controls (`StartManaged`/`StopManaged`/`RestartManaged`), the periodic loop step, and `Healthy` probes share one operation lock so launches never duplicate, probes are single-flight, and Close blocks in-flight steps without post-Close status overwrites.
-- One status owner: supervisor, compressor service, degraded banner, and admin controls read one health/status model (no per-profile duplicate health caches).
+- One status owner: supervisor, compressor service, and admin controls read one health/status model (no per-profile duplicate health caches).
 
 ## Compression service
 
@@ -22,14 +22,14 @@
 - Server compression policy is system-owned (D-170); the profile owns compression opt-in, allowed server options, scan thresholds, and the priority-ordered `compression.engines` registry (`{id, enabled}` entries, `server|browser`); server engine settings stay at app `compression.server.*`. The per-space coordinator scans existing chat DBs, skips leased/source-empty candidates, and offers candidates in registry order. It acquires `AcquireCompressionLease` under the selected engine owner, calls providers outside chat sessions, writes through `WriteCompressed(..., model)`, and always releases the lease; stale CAS writes are no-ops and per-chat failures do not fail other chats. The server is the terminal fallback: it handles candidates when no higher-priority browser engine is ready. With browser first, a ready browser poll makes the scan defer candidates for the browser claim route; a browser-only registry does no work until a browser session is ready. With server first, browser polls get no claims while the server engine is ready; when it is not (sidecar down, failing, or loading), they may claim. The server switches (app `compression.server.enabled: false`, profile `use_server: false`, `server_profile: off`) turn off only the server entry; arbitration skips it, so an enabled browser entry behind it may claim. All-engines-off performs no compression. An empty `compression.server.endpoint` resolves to the app companion listen/port endpoint; an explicit one is probed itself.
 - Waiting: a tick does nothing, takes no lease, and logs nothing while the sidecar is not ready. A 503 pauses the server engine for 15 seconds; an unreachable sidecar or three failures in a row pause it for 1 minute, doubling to 10. The reason is logged once per change and shown as `status.compression.reason`; a success or a changed endpoint, model, or quantize clears the pause. Rows stay eligible throughout, so compression never gives up. Disabling does not clear stored compressed text (explicit clear/row edits do).
 - Browser claim protocol: `/compression/claim` re-resolves the effective profile config and returns `enabled:false` with no claims unless the browser engine is enabled. Clients stop polling on `enabled:false`. Successful claims use owner `browser:<session_id>` and the same free/expired lease and CAS rules; a live foreign lease is never preempted. Session IDs are trimmed and limited to 128 bytes, and each open space retains at most 256 recent readiness sessions for the two-minute readiness window; `Space` owns this map independent of worker startup/shutdown. The scan resolves config once per tick while each claim resolves it independently, so a profile order change racing an already-running scan/claim is best-effort; leases still prevent competing writes and are not preempted. The adapter wakes on profile/compression changes and coalesced chat mutations (`Space.EnqueueCompression`) and closes before the chat DB/store on space close.
-- Companion health is cached with a short TTL for the service; operator setup commands (venv/uv/cuda setup, setup-check) are available.
+- Companion health is cached with a short TTL for the service; operator setup commands (setup, setup-check, reinstall) are available.
 
 ## Ownership
 
 | Concern | Owner | Rule |
 |---|---|---|
 | Sidecar protocol and script | companion folder | health, compress, shutdown |
-| Process resolution, launch, supervision, status | server companion manager | async boot, one status model |
+| Node.js resolution, setup, launch, supervision, status | server companion manager | async boot, one status model |
 | Compression scheduling and writes | compressor service (system policy) + per-space worker adapter | lease + CAS on source; model persisted; no chat session held across provider call |
 | Health page and admin controls | admin + companion manager | reuse the same status model |
 
@@ -42,7 +42,7 @@
 
 ## Failure modes
 
-- Python/llmlingua missing -> status degraded with reason; the setup command in the log and Admin > Compression server; turns wait uncompressed.
+- Not set up -> status `not_set_up` with what is missing; the setup command in the log and Admin > Compression server; turns wait uncompressed.
 - Sidecar crash or hang -> supervisor restarts with backoff; the lease is released and the row is retried later.
 - Lease lost or stale -> write rejected; next scan retries.
 - Model download fails -> the request reports it, the server engine pauses, and a later request downloads again.
@@ -50,5 +50,5 @@
 ## Future hooks
 
 - Companion sidecar model residency/eviction policy (allowed models, max resident, LRU/preload/device) owned by the companion manager; currently only `--preload`/`--device` flags and a lazy per-model cache exist.
-- **D-087** packaging options (embedded Python, venv zip, frozen exe).
+- **D-087** packaging options (a bundled Node.js runtime).
 - Browser compression execution and claim/write/release routes are implemented; follow-up constraints and residuals live in `../../docs/plans/backlog.md`.

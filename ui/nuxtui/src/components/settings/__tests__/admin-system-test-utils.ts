@@ -108,7 +108,7 @@ export function companionStatusFixture(
     endpoint: 'http://127.0.0.1:8099',
     liveness: true,
     managed: true,
-    python: 'python3',
+    runtime: 'node',
     ready: true,
     restarts: 0,
     running: true,

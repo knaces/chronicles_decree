@@ -3,7 +3,7 @@
 // Runtime overrides live in system_config and flags/env, never in this file.
 {
   "id": "app",
-  "version": "6",
+  "version": "7",
   "scope": "application",
   "schema": {
     "type": "object",
@@ -111,8 +111,7 @@
           "autolaunch": { "type": "boolean" },
           "listen": { "type": "string" },
           "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
-          "python": { "type": "string" },
-          "venv": { "type": "string" },
+          "node": { "type": "string" },
           "interval_seconds": { "type": "integer", "minimum": 1 },
           "health_timeout_seconds": { "type": "integer", "minimum": 1 },
           "startup_grace_seconds": { "type": "integer", "minimum": 0 }
@@ -176,8 +175,8 @@
       "autolaunch": true,
       "listen": "127.0.0.1",
       "port": 8099,
-      "python": "",
-      "venv": "",
+      // Path of the node executable; empty finds it on PATH.
+      "node": "",
       "interval_seconds": 15,
       "health_timeout_seconds": 5,
       "startup_grace_seconds": 120

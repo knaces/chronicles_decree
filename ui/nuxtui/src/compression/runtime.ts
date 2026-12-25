@@ -98,7 +98,7 @@ interface FromPretrainedOptions {
   }) => void;
 }
 
-interface TransformersShape {
+export interface TransformersShape {
   env: {
     allowRemoteModels?: boolean;
     allowLocalModels?: boolean;
@@ -205,7 +205,7 @@ function specialTokenStrings(tokenizer: TokenizerLike, kind: string): Set<string
   );
 }
 
-async function loadForSelection(
+export async function loadForSelection(
   mod: TransformersShape,
   selection: ModelSelection,
   quantize: QuantizeRequest,

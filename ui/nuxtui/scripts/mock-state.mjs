@@ -57,11 +57,11 @@ function makeSeedState({ emptyAccounts = false } = {}) {
     endpoint: 'http://127.0.0.1:8099',
     liveness: false,
     managed: false,
-    python: 'python',
+    runtime: 'node',
     ready: false,
     restarts: 0,
     running: false,
-    script: 'companion/server.py',
+    script: 'companion/dist/compressor_server.mjs',
     state: 'stopped',
   };
   const appCatalog = (defaultsSnapshot.catalogs ?? []).find((c) => c.id === 'app');

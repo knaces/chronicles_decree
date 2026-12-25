@@ -43,7 +43,7 @@ Installing dependencies is part of the work; commit lockfiles (`server/go.sum`, 
   - Dev: `typescript`, `vite`, `@vitejs/plugin-vue`, `vue-tsc`, `vitest`, `@vue/test-utils`.
   - Pin exact versions in `package.json` during W0 (record them there; lockfile committed). Forms: bounded per-editor draft controllers over core OpenVue inputs (`@openvue/forms` removed in U: unused and its zod resolver subpath is broken). One icon package (prefer the vendor icon set) chosen in Phase 0.
   - `@playwright/test` pinned for the single happy-path browser smoke (`ui/default/tests/smoke.spec.ts`, `npm run smoke:browser`; outside verify/CI); no parity/visual harness.
-- **Companion (when W6 starts):** Python 3.10-3.12 venv; `pip install -r companion/requirements.txt`; setup scripts own the rest.
+- **Companion:** Node.js 20+; `chronicles -companion-setup`.
 - **No unused installs:** every runtime dependency must be imported by production code (inverted dependency manifest); new deps need a design-page reason.
 
 ## Parallel batches (waves)
