@@ -22,11 +22,12 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 function mountHost(panes = PANES, widths = [320, 800]) {
-  const state = reactive({ panes, widths });
+  const state = reactive({ panes, widths, stacked: undefined as number | undefined });
   const host = mountInApp(defineComponent({
     setup: () => () => h(SplitPaneLayout, {
       panes: state.panes,
       widths: state.widths,
+      stacked: state.stacked,
       onResize: ({ widths }) => { state.widths = widths; },
       onCollapse: ({ index, collapsed }) => {
         state.panes = state.panes.map((pane, i) => i === index ? { ...pane, collapsed } : pane);
@@ -134,6 +135,35 @@ describe('SplitPaneLayout', () => {
     await handles[1]!.trigger('keydown', { key: 'Enter' });
     expect(state.panes[2]?.collapsed).toBe(true);
     expect(wrapper.find('button[aria-label="Expand right panel"]').exists()).toBe(true);
+  });
+
+  it('stacks and unstacks the same pane elements, covering the panes behind the front one', async () => {
+    const { state, wrapper } = mountHost();
+    await nextTick();
+    const list = wrapper.get('[data-pane-id="list"]');
+    const detail = wrapper.get('[data-pane-id="detail"]');
+    const content = [wrapper.get('button').element, detail.get('div div').element];
+    const sameContent = () => [wrapper.get('button').element, detail.get('div div').element]
+      .every((element, index) => element === content[index]);
+
+    state.stacked = 0;
+    await nextTick();
+    expect(list.attributes('inert')).toBeUndefined();
+    expect(detail.classes()).toContain('hidden');
+    expect(sameContent()).toBe(true);
+
+    state.stacked = 1;
+    await nextTick();
+    expect(list.attributes('inert')).toBeDefined();
+    expect(list.attributes('aria-hidden')).toBe('true');
+    expect(detail.classes()).not.toContain('hidden');
+    expect(sameContent()).toBe(true);
+
+    state.stacked = undefined;
+    await nextTick();
+    expect(list.attributes('inert')).toBeUndefined();
+    expect(sameContent()).toBe(true);
+    expect(wrapper.emitted('resize')).toBeUndefined();
   });
 
   it('keeps pane slot content mounted while adapter collapsed chrome is shown', async () => {

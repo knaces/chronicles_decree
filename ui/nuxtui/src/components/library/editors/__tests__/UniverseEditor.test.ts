@@ -278,7 +278,7 @@ describe('UniverseEditor', () => {
     app.unmount();
   });
 
-  it('keeps the selected tab when a layout change remounts the editor', async () => {
+  it('returns to the selected tab when the entity is reopened', async () => {
     harness.library.universes.list.mockResolvedValue([cardFixture({ id: 'u-tab' })]);
     const first = mountEditor(UniverseEditor, context('u-tab'));
     await settle();

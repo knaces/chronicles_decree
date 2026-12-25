@@ -22,7 +22,7 @@
 
 - **Locked viewport shell:** root shell is `100dvh` with overflow hidden; only internal regions (stream, panels, lists, editors) scroll; dialogs/overlays own their internal scroll ([design-system.md](design-system.md)).
 - **Shared action region:** one sticky footer per editor/settings surface with dirty indicator, Save, Cancel only when dirty, secondary commands, separated destructive delete, inline error + Retry, conflict Reload/Overwrite only on 409 ([surface-composition.md](surface-composition.md)).
-- **Preserve tab/editor state:** switching tabs, collapsing/resizing panels, switching chats, or opening/closing popouts never unmounts inputs, resets unsaved drafts, or loses scroll position/filters/selection; panel/tab/width/collapsed state persists per chat/window (`ui.layout`, `ui.surfaces`, `ui.windows`; drafts local in Dexie; [blueprint.md](blueprint.md)).
+- **Preserve tab/editor state:** switching tabs, collapsing/resizing panels, switching chats, or opening/closing popouts never unmounts inputs, resets unsaved drafts, or loses scroll position/filters/selection; panel/tab/width/collapsed state persists per chat/window (`ui.layout`, `ui.surfaces`, `ui.windows`; drafts local in Dexie; [blueprint.md](blueprint.md)). A breakpoint restyles one mounted tree; never branch wide/narrow with `v-if` around surface content (`SplitPaneLayout` `stacked` is the shared narrow layout).
 - **Persistent chrome:** top bar and container headers never reflow or jump when panels, tabs, or loading states change; skeletons mirror final component geometry ([design-system.md](design-system.md)).
 
 ## Low-latency interaction

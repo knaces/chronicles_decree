@@ -3,10 +3,10 @@
 // a visible Import button plus the overflow actions menu (per-kind applicable
 // Export / Templates / SillyTavern import -> library.import overlay flows); body =
 // SplitPaneLayout list -> flex detail, or a responsive single-pane list/detail
-// flow with a header Back action below the container breakpoint. The narrow
-// list stays mounted (stacked grid cell, inert + aria-hidden while detail is
-// open) so its filter/selection/scroll state survives; the detail pane covers
-// it opaquely. Route
+// flow with a header Back action below the container breakpoint. Both layouts
+// are the same mounted panes (SplitPaneLayout `stacked`), so resizing keeps
+// editors, dialogs, and scroll; the narrow list is inert + aria-hidden while
+// the detail pane covers it. Route
 // selection is guarded by the shared drafts leave prompt; per-kind
 // search/filter/sort/selection state lives in the library store view state.
 // Detail renders the `library.editor` surface body via SurfaceHost.
@@ -236,38 +236,12 @@ async function onBack(): Promise<void> {
     <ContainerTabs :tabs="tabs" :active-id="activeKind" @update:active-id="onTab" />
     <UPageBody data-library-body class="overflow-hidden">
       <div ref="layoutEl" class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-        <template v-if="narrowActive">
-          <div class="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-1">
-            <div
-              data-library-narrow-list
-              class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col"
-              :inert="recordId.length > 0 ? true : undefined"
-              :aria-hidden="recordId.length > 0 ? 'true' : undefined"
-            >
-              <LibraryCollectionList
-                :kind="activeKind"
-                :selected-id="recordId.length > 0 ? recordId : null"
-                full-width
-                @select="onSelect"
-              />
-            </div>
-            <div
-              v-if="recordId.length > 0"
-              ref="detailEl"
-              data-library-narrow-detail
-              tabindex="-1"
-              class="relative z-10 col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col bg-default"
-            >
-              <SurfaceHost
-                v-if="detailContext"
-                surface-id="library.editor"
-                :context="detailContext"
-              />
-              <DetailEmpty v-else :text="`Select a ${adapter.singularLabel} to open its editor.`" />
-            </div>
-          </div>
-        </template>
-        <SplitPaneLayout v-else :panes="panes" :widths="paneWidths" @resize="onResize">
+        <SplitPaneLayout
+          :panes="panes"
+          :widths="paneWidths"
+          :stacked="narrowActive ? (recordId.length > 0 ? 1 : 0) : undefined"
+          @resize="onResize"
+        >
           <template #pane-0>
             <LibraryCollectionList
               :kind="activeKind"
@@ -277,11 +251,15 @@ async function onBack(): Promise<void> {
             />
           </template>
           <template #pane-1>
-            <SurfaceHost
+            <div
               v-if="detailContext"
-              surface-id="library.editor"
-              :context="detailContext"
-            />
+              ref="detailEl"
+              :data-library-narrow-detail="narrowActive ? '' : undefined"
+              :tabindex="narrowActive ? -1 : undefined"
+              class="flex min-h-0 min-w-0 flex-1 flex-col"
+            >
+              <SurfaceHost surface-id="library.editor" :context="detailContext" />
+            </div>
             <DetailEmpty v-else :text="`Select a ${adapter.singularLabel} to open its editor.`" />
           </template>
         </SplitPaneLayout>

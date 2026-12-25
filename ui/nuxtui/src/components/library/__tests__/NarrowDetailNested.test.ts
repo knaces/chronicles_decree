@@ -251,7 +251,7 @@ describe('Narrow nested Lorebook-in-Library detail focus', () => {
     await settle();
     expect(overlayState.value).toBeNull();
 
-    const outerList = app.find('[data-library-narrow-list]');
+    const outerList = app.find('[data-pane-id="list"]');
     expect(outerList.exists()).toBe(true);
     const outerRow = app.find('[data-library-row="b1"]');
     expect(outerRow.exists()).toBe(true);
@@ -268,7 +268,7 @@ describe('Narrow nested Lorebook-in-Library detail focus', () => {
     expect(outerList.attributes('aria-hidden')).toBe('true');
 
     // Inner entries list is visible and not yet inert (no entry detail).
-    const innerList = app.find('[data-lorebook-narrow-list]');
+    const innerList = app.find('[data-pane-id="entries"]');
     expect(innerList.exists()).toBe(true);
     expect(innerList.attributes('inert')).toBeUndefined();
     expect(innerList.attributes('aria-hidden')).toBeUndefined();
@@ -284,10 +284,10 @@ describe('Narrow nested Lorebook-in-Library detail focus', () => {
     expect(innerDetail.exists()).toBe(true);
     expect(innerDetail.attributes('tabindex')).toBe('-1');
     expect(document.activeElement).toBe(innerDetail.element);
-    expect(app.find('[data-library-narrow-list]').attributes('inert')).toBeDefined();
-    expect(app.find('[data-library-narrow-list]').attributes('aria-hidden')).toBe('true');
-    expect(app.find('[data-lorebook-narrow-list]').attributes('inert')).toBeDefined();
-    expect(app.find('[data-lorebook-narrow-list]').attributes('aria-hidden')).toBe('true');
+    expect(app.find('[data-pane-id="list"]').attributes('inert')).toBeDefined();
+    expect(app.find('[data-pane-id="list"]').attributes('aria-hidden')).toBe('true');
+    expect(app.find('[data-pane-id="entries"]').attributes('inert')).toBeDefined();
+    expect(app.find('[data-pane-id="entries"]').attributes('aria-hidden')).toBe('true');
 
     // Inner close restores only the inner row; outer detail stays open/inert.
     await app.find('[data-lorebook-entry-back]').trigger('click');
@@ -295,7 +295,7 @@ describe('Narrow nested Lorebook-in-Library detail focus', () => {
     expect(app.find('[data-lorebook-narrow-detail]').exists()).toBe(false);
     expect(document.activeElement).toBe(app.find('[data-lorebook-entry-select="e1"]').element);
     expect(app.find('[data-library-narrow-detail]').exists()).toBe(true);
-    expect(app.find('[data-library-narrow-list]').attributes('inert')).toBeDefined();
+    expect(app.find('[data-pane-id="list"]').attributes('inert')).toBeDefined();
 
     // Reopen inner and close the outer detail while inner is open: outer restores
     // its own row and the unmounting inner layer does not steal/duplicate focus.
@@ -309,8 +309,8 @@ describe('Narrow nested Lorebook-in-Library detail focus', () => {
     await settle();
     expect(app.find('[data-library-narrow-detail]').exists()).toBe(false);
     expect(app.find('[data-lorebook-editor]').exists()).toBe(false);
-    expect(app.find('[data-library-narrow-list]').attributes('inert')).toBeUndefined();
-    expect(app.find('[data-library-narrow-list]').attributes('aria-hidden')).toBeUndefined();
+    expect(app.find('[data-pane-id="list"]').attributes('inert')).toBeUndefined();
+    expect(app.find('[data-pane-id="list"]').attributes('aria-hidden')).toBeUndefined();
     expect(document.activeElement).toBe(app.find('[data-library-row="b1"]').element);
     expect(useLibraryStore().viewFor('lorebooks').selectedEntryId).toBeNull();
   });

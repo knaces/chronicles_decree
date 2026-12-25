@@ -6,8 +6,9 @@
 // Stale banner -> single-scroll ChatTimeline -> ChatComposer),
 // deduped live-region announcements for generation start/finish/fail, and
 // chat timeline hotkeys dispatched from the shared shortcut registry.
-import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
+import { useResizeObserver } from '@vueuse/core';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USlideover from '@nuxt/ui/components/Slideover.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
@@ -90,14 +91,7 @@ watch([() => left.value.tabs.join('|'), () => left.value.active,
   () => right.value.tabs.join('|'), () => right.value.active], syncVisited);
 
 watch(isNarrow, (narrow, wasNarrow) => {
-  const focused = document.activeElement;
-  const centerFocus = focused instanceof HTMLElement && !!focused.closest('[data-chat-center]') ? focused : null;
   if (!narrow) closeDrawer({ restoreFocus: wasNarrow === true });
-  // Reparenting a focused composer can blur it. Do not steal focus from
-  // the drawer restoration or a subsequent user focus action.
-  if (centerFocus) void nextTick(() => {
-    if (centerFocus.isConnected && document.activeElement === document.body) centerFocus.focus({ preventScroll: true });
-  });
 }, { immediate: true });
 
 // Desktop layout is vendor-owned. At the exact md threshold the center has
@@ -124,15 +118,32 @@ function onSplitCollapse({ index, collapsed }: { index: number; collapsed: boole
   if (panelLayoutFor(side).collapsed !== collapsed) onTogglePanel(side);
 }
 
-// Teleport moves actual DOM nodes, not component instances. Targets belong
-// to the current splitter/drawer; the center and each region stay keyed once.
+// The center never leaves its pane: narrow stacks it in front. Side regions
+// move between the splitter pane and the drawer; Teleport moves their actual
+// DOM nodes, not component instances. Moving a node resets its scroll, so the
+// panel body's position is taken before the move and put back once it shows
+// (approximate: the content reflows at the new width).
 const desktopTargets = reactive<Record<ChatPanelSide, HTMLElement | null>>({ left: null, right: null });
 const drawerTargets = reactive<Record<ChatPanelSide, HTMLElement | null>>({ left: null, right: null });
 const bodyTargets = reactive<Record<ChatPanelSide, HTMLElement | null>>({ left: null, right: null });
 const panelRegions = reactive<Record<ChatPanelSide, { footerTarget: HTMLElement | null } | null>>({ left: null, right: null });
-const desktopCenter = ref<HTMLElement | null>(null);
-const narrowCenter = ref<HTMLElement | null>(null);
-const centerTarget = computed(() => isNarrow.value ? narrowCenter.value : desktopCenter.value);
+
+const movedScroll: Partial<Record<ChatPanelSide, number>> = {};
+watch(isNarrow, () => {
+  for (const side of panelSides) {
+    const body = bodyTargets[side];
+    if (body && body.clientHeight > 0) movedScroll[side] = body.scrollTop;
+  }
+});
+useResizeObserver(() => [bodyTargets.left, bodyTargets.right], () => {
+  for (const side of panelSides) {
+    const body = bodyTargets[side];
+    const top = movedScroll[side];
+    if (top === undefined || !body || body.clientHeight === 0) continue;
+    delete movedScroll[side];
+    body.scrollTop = top;
+  }
+});
 
 function elementTarget(target: Element | ComponentPublicInstance | null): HTMLElement | null {
   return target instanceof HTMLElement ? target : null;
@@ -708,48 +719,6 @@ onBeforeUnmount(() => {
 <template>
   <div data-chat-workspace class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
     <div hidden>
-      <Teleport v-if="centerTarget" :to="centerTarget">
-        <div
-          data-chat-center
-          class="flex min-h-0 min-w-0 flex-1 flex-col"
-        >
-          <div
-            class="sr-only"
-            role="status"
-            aria-live="polite"
-            aria-atomic="true"
-            data-chat-announcements
-          >
-            {{ announcement }}
-          </div>
-
-          <SearchStrip
-            v-if="searchOpen"
-            :chat-id="chatId"
-            :initial-query="searchInitialQuery"
-            @close="closeSearch"
-          />
-          <ChatHistoryHeader v-if="!searchOpen || selectionMode" :chat-id="chatId" />
-
-          <StaleBanner />
-
-          <ChatTimeline
-            ref="timelineRef"
-            :selection-mode="selectionMode"
-            :selected-ids="selectedIds"
-            @toggle-select="workspace.toggleRow"
-          />
-
-          <div class="shrink-0 px-3 md:px-6">
-            <ChatComposer
-              :selection-mode="selectionMode"
-              @update:selection-mode="setSelectionMode"
-              @open-search="onComposerSearch"
-            />
-          </div>
-        </div>
-      </Teleport>
-
       <ChatPanelBody
         v-for="surfaceId in mountedVisited"
         :key="`${chatId}:${surfaceId}`"
@@ -789,9 +758,9 @@ onBeforeUnmount(() => {
       </Teleport>
     </div>
     <SplitPaneLayout
-      v-show="!isNarrow"
       :panes="panes"
       :widths="widths"
+      :stacked="isNarrow ? 1 : undefined"
       @resize="onSplitResize"
       @collapse="onSplitCollapse"
     >
@@ -818,13 +787,50 @@ onBeforeUnmount(() => {
         <div :ref="(el) => desktopTargets.left = elementTarget(el)" class="flex min-h-0 min-w-0 flex-1 flex-col" />
       </template>
       <template #pane-1>
-        <div ref="desktopCenter" class="flex min-h-0 min-w-0 flex-1 flex-col" />
+        <div
+          data-chat-center
+          class="flex min-h-0 min-w-0 flex-1 flex-col"
+        >
+          <div
+            class="sr-only"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            data-chat-announcements
+          >
+            {{ announcement }}
+          </div>
+
+          <SearchStrip
+            v-if="searchOpen"
+            :chat-id="chatId"
+            :initial-query="searchInitialQuery"
+            @close="closeSearch"
+          />
+          <ChatHistoryHeader v-if="!searchOpen || selectionMode" :chat-id="chatId" />
+
+          <StaleBanner />
+
+          <ChatTimeline
+            ref="timelineRef"
+            :selection-mode="selectionMode"
+            :selected-ids="selectedIds"
+            @toggle-select="workspace.toggleRow"
+          />
+
+          <div class="shrink-0 px-3 md:px-6">
+            <ChatComposer
+              :selection-mode="selectionMode"
+              @update:selection-mode="setSelectionMode"
+              @open-search="onComposerSearch"
+            />
+          </div>
+        </div>
       </template>
       <template #pane-2>
         <div :ref="(el) => desktopTargets.right = elementTarget(el)" class="flex min-h-0 min-w-0 flex-1 flex-col" />
       </template>
     </SplitPaneLayout>
-    <div v-show="isNarrow" ref="narrowCenter" class="flex min-h-0 min-w-0 flex-1 flex-col" />
 
     <USlideover
       v-for="side in panelSides"
