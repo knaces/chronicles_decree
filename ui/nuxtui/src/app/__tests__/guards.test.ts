@@ -119,10 +119,15 @@ describe('resolveAuthRedirect', () => {
     expect(resolveAuthRedirect({ path: '/', fullPath: '/', meta: {} }, stepUpState)).toBe(
       '/step-up',
     );
-    expect(resolveAuthRedirect(PUBLIC_ROUTE, stepUpState)).toEqual({
-      path: '/step-up',
-      query: { redirect: '/login' },
-    });
+    // Auth screens are never worth returning to after stepping up.
+    expect(resolveAuthRedirect(PUBLIC_ROUTE, stepUpState)).toBe('/step-up');
+  });
+
+  it('sends an authenticated user from a login screen to its safe redirect target', () => {
+    const to = { path: '/login', meta: { public: true }, query: { redirect: '/chat/c1' } };
+    expect(resolveAuthRedirect(to, AUTHED)).toBe('/chat/c1');
+    expect(resolveAuthRedirect({ ...to, query: { redirect: '//evil.example' } }, AUTHED)).toBe('/');
+    expect(resolveAuthRedirect({ ...to, query: {} }, AUTHED)).toBe('/');
   });
 
   it('routes an authenticated user off the step-up screen to the safe redirect or chats root', () => {
