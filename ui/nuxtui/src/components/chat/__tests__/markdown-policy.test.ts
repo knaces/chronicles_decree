@@ -13,8 +13,7 @@ describe('markdown policy', () => {
     expect(markdownParserOptions.registerDefaultPlugins).toBe(false);
     expect(markdownParserOptions.headingIds).toBe(false);
     expect(markdownParserOptions.autoClose).toEqual({ htmlTags: false });
-    expect(markdownParserPlugins).toHaveLength(1);
-    expect(markdownParserPlugins?.[0]?.name).toBe('security');
+    expect(markdownParserPlugins?.map((plugin) => plugin.name)).toEqual(['breaks', 'security']);
   });
 
   it('appends a caret after the last text only while streaming and copies the touched path', () => {

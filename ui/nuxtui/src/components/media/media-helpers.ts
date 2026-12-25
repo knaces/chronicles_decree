@@ -285,6 +285,34 @@ export function groupImagesByTurn(
   return ranked.map((entry) => entry.group);
 }
 
+/**
+ * Turn groups in story order for stepping through a chat's pictures. Groups
+ * whose turn is not loaded sort by their pictures' positions, so they stay
+ * before the loaded turns; unanchored pictures stay last.
+ */
+export function galleryTurns(
+  images: readonly ImageRow[],
+  turns: readonly TurnVM[],
+): MediaTurnGroup[] {
+  const first = (group: MediaTurnGroup): number =>
+    group.key === 'unanchored' ? Number.POSITIVE_INFINITY : (group.images[0]?.position ?? 0);
+  return groupImagesByTurn(images, turns).sort((a, b) => first(a) - first(b) || 0);
+}
+
+/** Heading for one group of the gallery viewer. */
+export function galleryTurnLabel(group: MediaTurnGroup): string {
+  if (group.turnOrdinal !== null) return group.label;
+  return group.anchorTurnId ? 'Turn not loaded' : group.label;
+}
+
+/** Chat route that scrolls to a group's turn. */
+export function turnLocation(chatId: string, target: TurnOpenTarget) {
+  return {
+    path: `/chat/${encodeURIComponent(chatId)}`,
+    query: { turn: String(target.turnOrdinal), row: target.rowId },
+  };
+}
+
 // --- Anchor options / labels --------------------------------------------------------------
 
 export const ANCHOR_DETACHED_VALUE = '__detached__';

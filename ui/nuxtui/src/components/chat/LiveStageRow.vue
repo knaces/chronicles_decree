@@ -27,6 +27,7 @@ import {
   stageDisplayName,
 } from './helpers';
 import MarkdownProse from './MarkdownProse.vue';
+import { injectViewMacros } from '@/composables/view-macros';
 
 const props = withDefaults(
   defineProps<{
@@ -39,6 +40,7 @@ const props = withDefaults(
 );
 
 const chat = useChatStore();
+const viewMacros = injectViewMacros();
 const rowUi = useChatRowUiStore();
 const guard = useDisposed();
 
@@ -276,6 +278,7 @@ onBeforeUnmount(() => {
           </span>
           <MarkdownProse
             :text="section.text"
+            :macros="viewMacros"
             :streaming="sectionCaret(index, section.complete)"
           />
         </div>
@@ -293,7 +296,12 @@ onBeforeUnmount(() => {
             {{ props.stage.state === 'start' ? 'Waiting to start...' : 'Generating...' }}
           </span>
         </div>
-        <MarkdownProse v-else-if="showSingleText" :text="props.stage.text" :streaming="active" />
+        <MarkdownProse
+          v-else-if="showSingleText"
+          :text="props.stage.text"
+          :macros="viewMacros"
+          :streaming="active"
+        />
         <div
           v-else-if="active"
           class="flex flex-col gap-2 rounded-md border border-default p-2"

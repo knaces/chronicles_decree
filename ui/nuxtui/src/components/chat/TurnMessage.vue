@@ -43,6 +43,7 @@ import {
   splitBadges,
 } from './helpers';
 import MarkdownProse from './MarkdownProse.vue';
+import { injectViewMacros } from '@/composables/view-macros';
 
 const props = withDefaults(
   defineProps<{
@@ -78,6 +79,7 @@ const editSaveHint = formatKeyCombo(editSaveKeys, platform);
 const editCancelHint = formatKeyCombo(editCancelKeys, platform);
 
 const chatId = computed(() => chat.activeChatId ?? '');
+const viewMacros = injectViewMacros();
 const speaker = computed(() => speakerName(props.row));
 const badgeParts = computed(() => splitBadges(rowBadges(props.row)));
 const isUserRow = computed(() => props.row.role === 'user');
@@ -584,7 +586,7 @@ onBeforeUnmount(() => {
       </div>
 
       <template v-else>
-        <MarkdownProse :text="props.row.text" :streaming="false" />
+        <MarkdownProse :text="props.row.text" :macros="viewMacros" :streaming="false" />
 
         <div
           v-if="props.variantInfo && (props.variantInfo.total > 1 || canSwipe)"

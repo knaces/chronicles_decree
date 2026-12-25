@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// MediaLightbox.vue: fullscreen image viewer bound to
+// MediaLightbox.vue: fullscreen image viewer, stepping through a chat's
+// pictures turn by turn (with a jump to the turn), bound to
 // the media store (root host) or the pinned popout context. Zoom/pan, variant
 // arrows within the variant group, missing/404 retry, status placeholders, and
 // Inspect opener. Overlay Close comes from DialogContainer; window Close is
@@ -11,6 +12,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import { useRouter } from 'vue-router';
+import ImageTile from './ImageTile.vue';
 import MediaSurfaceFrame from './MediaSurfaceFrame.vue';
 import { isEditableTarget, isTopmostDialog, shortcutBlocked, topmostDialog } from '@/app/hotkeys';
 import { useImageLoadState } from '@/composables/use-image-load-state';
@@ -21,10 +24,13 @@ import type { SurfaceContext } from '@/surfaces/types';
 import {
   clampPan,
   clampZoom,
+  galleryTurnLabel,
+  galleryTurns,
   imageAriaLabel,
   imageErrorLabel,
   nextZoom,
   statusLabel,
+  turnLocation,
   variantGroup,
   wrapIndex,
 } from './media-helpers';
@@ -68,6 +74,59 @@ const image = computed(() => {
   return images.value.find((entry) => entry.id === id) ?? null;
 });
 const group = computed(() => variantGroup(images.value, currentId.value));
+
+// --- Turns ----------------------------------------------------------------------------
+
+const router = useRouter();
+const turnGroups = computed(() => galleryTurns(images.value, chat.turns ?? []));
+const turnIndex = computed(() =>
+  turnGroups.value.findIndex((entry) => entry.images.some((row) => row.id === currentId.value)),
+);
+const turnGroup = computed(() => turnGroups.value[turnIndex.value] ?? null);
+const showTurns = computed(
+  () =>
+    turnGroup.value !== null &&
+    (turnGroups.value.length > 1 ||
+      turnGroup.value.images.length > 1 ||
+      turnGroup.value.openTurn !== null),
+);
+const hasEarlierTurn = computed(() => turnIndex.value > 0 || chat.hasMoreImages === true);
+const hasLaterTurn = computed(
+  () => turnIndex.value >= 0 && turnIndex.value < turnGroups.value.length - 1,
+);
+const loadingTurns = ref(false);
+
+function showImage(id: string): void {
+  localId.value = id;
+  if (storeManaged.value && resolvedChatId.value) {
+    media.openLightbox(resolvedChatId.value, id);
+  }
+}
+
+async function stepTurn(delta: -1 | 1): Promise<void> {
+  if (turnIndex.value < 0 || loadingTurns.value) return;
+  // Paging goes through the active chat, so only page for that one.
+  if (delta < 0 && turnIndex.value === 0 && chat.hasMoreImages === true) {
+    if (resolvedChatId.value !== chat.activeChatId) return;
+    loadingTurns.value = true;
+    try {
+      await chat.loadOlderImages();
+    } finally {
+      loadingTurns.value = false;
+    }
+  }
+  const next = turnGroups.value[turnIndex.value + delta];
+  const target = next?.images.find((row) => row.status === 'ready') ?? next?.images[0];
+  if (target) showImage(target.id);
+}
+
+function goToTurn(): void {
+  const target = turnGroup.value?.openTurn;
+  if (!target || !resolvedChatId.value) return;
+  const location = turnLocation(resolvedChatId.value, target);
+  requestClose();
+  void router.push(location);
+}
 
 const zoom = ref(1);
 const panX = ref(0);
@@ -116,10 +175,7 @@ function stepImage(delta: -1 | 1): void {
   const nextIndex = wrapIndex(current.index + delta, current.count);
   const next = current.images[nextIndex];
   if (!next) return;
-  localId.value = next.id;
-  if (storeManaged.value && resolvedChatId.value) {
-    media.openLightbox(resolvedChatId.value, next.id);
-  }
+  showImage(next.id);
 }
 
 function openInspector(): void {
@@ -206,6 +262,14 @@ function onKeydown(event: KeyboardEvent): void {
   }
   if (!shortcutBlocked(event, 'ArrowRight')) {
     handleKey(event, () => stepImage(1));
+    return;
+  }
+  if (!shortcutBlocked(event, 'ArrowUp')) {
+    handleKey(event, () => void stepTurn(-1));
+    return;
+  }
+  if (!shortcutBlocked(event, 'ArrowDown')) {
+    handleKey(event, () => void stepTurn(1));
     return;
   }
   if (!shortcutBlocked(event, 'Escape')) {
@@ -316,6 +380,49 @@ onBeforeUnmount(() => {
           />
         </div>
 
+        <nav
+          v-if="showTurns && turnGroup"
+          data-lightbox-turns
+          class="flex min-w-0 flex-wrap items-center gap-2"
+          aria-label="Pictures by turn"
+        >
+          <UButton
+            data-lightbox-turn-prev
+            label="Earlier turn"
+            size="sm"
+            color="neutral"
+            variant="ghost"
+            class="min-h-11"
+            :disabled="!hasEarlierTurn"
+            :loading="loadingTurns"
+            @click="stepTurn(-1)"
+          />
+          <span data-lightbox-turn class="text-meta text-muted tabular-nums" role="status">
+            {{ galleryTurnLabel(turnGroup) }}
+          </span>
+          <UButton
+            data-lightbox-turn-next
+            label="Later turn"
+            size="sm"
+            color="neutral"
+            variant="ghost"
+            class="min-h-11"
+            :disabled="!hasLaterTurn"
+            @click="stepTurn(1)"
+          />
+          <span class="grow" />
+          <UButton
+            v-if="turnGroup.openTurn && !windowHost"
+            data-lightbox-goto-turn
+            label="Go to turn"
+            size="sm"
+            color="neutral"
+            variant="outline"
+            class="min-h-11"
+            @click="goToTurn"
+          />
+        </nav>
+
         <div
           class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-md bg-elevated"
           :class="canPan ? (dragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'"
@@ -402,6 +509,29 @@ onBeforeUnmount(() => {
             <p class="text-meta text-muted">This image is no longer available in the loaded chat.</p>
           </div>
         </div>
+
+        <ul
+          v-if="turnGroup && turnGroup.images.length > 1"
+          data-lightbox-strip
+          class="flex shrink-0 gap-2 overflow-x-auto p-0.5"
+          aria-label="Pictures of this turn"
+        >
+          <li
+            v-for="row in turnGroup.images"
+            :key="row.id"
+            class="w-16 shrink-0 rounded-md"
+            :class="row.id === currentId ? 'outline-2 outline-primary' : ''"
+            :aria-current="row.id === currentId ? 'true' : undefined"
+          >
+            <ImageTile
+              :image="row"
+              :chat-id="resolvedChatId"
+              max-height="4rem"
+              openable
+              @open="showImage($event.id)"
+            />
+          </li>
+        </ul>
 
         <div
           v-if="image"
