@@ -179,6 +179,14 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     hint: 'Default style prompt appended to chat image requests.',
   },
   {
+    key: 'image.auto_every',
+    section: 'images',
+    type: 'int',
+    label: 'Automatic scene pictures',
+    hint: 'A picture after every this many replies (0 = off). Each one costs a text call and an image.',
+    min: 0,
+  },
+  {
     key: 'image.max_tokens',
     section: 'images',
     type: 'int',

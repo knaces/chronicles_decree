@@ -621,6 +621,15 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
 
   // Images tab ---------------------------------------------------------------
   {
+    path: 'image.auto_every',
+    tab: 'images',
+    section: 'Image defaults',
+    label: 'Automatic scene pictures',
+    control: 'integer',
+    min: 0,
+    help: 'A picture after every this many replies (0 = off). Each one costs a text call and an image.',
+  },
+  {
     path: 'image.max_tokens',
     tab: 'images',
     section: 'Image defaults',

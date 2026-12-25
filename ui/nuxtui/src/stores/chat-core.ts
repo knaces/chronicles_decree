@@ -349,6 +349,32 @@ export function allLiveStages(turns: readonly TurnVM[]): LiveStageVM[] {
   return out;
 }
 
+/**
+ * Drop automatic pictures whose reply is gone: a regenerate deletes them on the
+ * server without an event. Judged only once the picture's turn is loaded, and
+ * with the server's exceptions (still being made, or has variants).
+ */
+export function withoutOrphanedImages(
+  images: readonly ImageRow[],
+  rows: readonly Row[],
+): ImageRow[] {
+  const known = new Set<string>();
+  for (const row of rows) {
+    known.add(row.id);
+    for (const id of row.variants) known.add(id);
+  }
+  const varied = new Set(images.map((image) => image.variant_of));
+  return images.filter(
+    (image) =>
+      !image.reply_row_id ||
+      image.status === 'queued' ||
+      image.status === 'generating' ||
+      known.has(image.reply_row_id) ||
+      !known.has(image.anchor_turn_id ?? '') ||
+      varied.has(image.id),
+  );
+}
+
 /** Variants of a reply row; a reply without alternatives is 1 of 1. */
 export function rowVariants(row: Row): RowVariants {
   const total = row.variants.length;

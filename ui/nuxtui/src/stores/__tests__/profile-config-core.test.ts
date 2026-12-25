@@ -119,6 +119,7 @@ const QUEUE_PATHS = [
 ];
 
 const IMAGE_PATHS = [
+  'image.auto_every',
   'image.max_tokens',
   'image.max_turns',
   'image.width',
@@ -198,14 +199,14 @@ describe('profile field defs', () => {
     expect(compression.map((def) => def.path).sort()).toEqual([...COMPRESSION_PATHS].sort());
     expect(defaults).toHaveLength(44);
     expect(queue).toHaveLength(12);
-    expect(images).toHaveLength(16);
+    expect(images).toHaveLength(17);
     expect(scroll).toHaveLength(29);
     expect(compression).toHaveLength(12);
     expect(compression.find((def) => def.path === 'compression.engines')).toMatchObject({
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(44 + 12 + 16 + 29 + 12);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(44 + 12 + 17 + 29 + 12);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([

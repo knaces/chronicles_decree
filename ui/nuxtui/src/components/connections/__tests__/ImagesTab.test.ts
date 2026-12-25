@@ -65,6 +65,7 @@ const IMAGE_PROVENANCE = [
 ];
 
 const IMAGE_FIELDS = [
+  'image.auto_every',
   'image.max_tokens',
   'image.max_turns',
   'image.width',

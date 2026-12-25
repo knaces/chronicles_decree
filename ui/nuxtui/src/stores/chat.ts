@@ -68,6 +68,7 @@ import {
   normalizeChatActionError,
   pendingSendFromOutboxRow,
   projectTurns,
+  withoutOrphanedImages,
   searchQueryParams,
   stepGreetingIndex,
   rowVariants,
@@ -251,7 +252,7 @@ export const useChatStore = defineStore('chat', () => {
   const chat = computed<ChatDoc | null>(() => chatDocObs.value ?? null);
   const settings = computed<ChatSettings | null>(() => chat.value?.settings ?? null);
   const rows = computed<Row[]>(() => rowsObs.value ?? []);
-  const images = computed<ImageRow[]>(() => imagesObs.value ?? []);
+  const images = computed<ImageRow[]>(() => withoutOrphanedImages(imagesObs.value ?? [], rows.value));
   const liveDocs = computed<LiveDoc[]>(() => liveObs.value ?? []);
   const chatJobs = computed<JobDoc[]>(() => jobsObs.value ?? []);
 
