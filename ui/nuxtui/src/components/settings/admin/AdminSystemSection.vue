@@ -210,7 +210,7 @@ onMounted(() => {
         </div>
         <dl
           v-else-if="admin.status"
-          class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm"
+          class="m-0 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm [&>dd]:mr-6"
         >
           <dt class="text-muted">Version</dt>
           <dd data-admin-status-field="version" class="m-0 break-words">
@@ -317,7 +317,7 @@ onMounted(() => {
             >
               {{ group.label }}
             </h3></template>
-            <div class="grid min-w-0 gap-3 sm:grid-cols-2">
+            <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] items-start gap-x-6 gap-y-3">
               <div
                 v-for="def in group.leaves"
                 :key="def.path"

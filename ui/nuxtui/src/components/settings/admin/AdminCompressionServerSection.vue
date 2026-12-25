@@ -288,7 +288,7 @@ onMounted(() => {
             >
               {{ group.label }}
             </h3></template>
-            <div class="grid min-w-0 gap-3 sm:grid-cols-2">
+            <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] items-start gap-x-6 gap-y-3">
               <div
                 v-for="def in group.leaves"
                 :key="def.path"

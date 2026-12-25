@@ -378,7 +378,7 @@ test('chat delete: idle peer/popout eviction and active-action cancel-then-delet
     await expect(popup.locator('[data-popout-chat-deleted]')).toHaveCount(0);
 
     const dialog = await openDeleteChatDialog(page);
-    await expect(dialog).toContainText(`Delete chat #${world.chatId}`);
+    await expect(dialog).toContainText('Delete "Smoke Chat"');
     await dialog.locator('[data-confirm-dialog-confirm]').click();
     await expect(page).toHaveURL(/\/$/, { timeout: 20_000 });
     await expect(page.getByRole('heading', { name: 'Chats', exact: true })).toBeVisible();
