@@ -423,6 +423,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		if status == 0 {
 			status = http.StatusOK
 		}
+		// Open clients poll the liveness check constantly; only its
+		// failures are worth a line.
+		if r.URL.Path == "/healthz" && status < http.StatusBadRequest {
+			return
+		}
 		s.logger().Info("http request",
 			"request_id", requestID,
 			"method", r.Method,

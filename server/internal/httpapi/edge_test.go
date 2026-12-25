@@ -1,6 +1,8 @@
 package httpapi_test
 
 import (
+	"bytes"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -368,4 +370,25 @@ func TestOriginCheck(t *testing.T) {
 		"Origin": "http://evil.example",
 	})
 	resp.expect(t, http.StatusOK)
+}
+
+func TestAccessLogSkipsSuccessfulHealthChecks(t *testing.T) {
+	var buf bytes.Buffer
+	h := newHarness(t, harnessOptions{logger: slog.New(slog.NewTextHandler(&buf, nil))})
+	client := newRawClient()
+
+	h.jsonReq(t, client, http.MethodGet, "/healthz", nil).expect(t, http.StatusOK)
+	h.jsonReq(t, client, http.MethodPut, "/healthz", nil).expect(t, http.StatusMethodNotAllowed)
+	h.jsonReq(t, client, http.MethodGet, "/capabilities", nil).expect(t, http.StatusOK)
+	h.ts.Close()
+
+	out := buf.String()
+	if strings.Contains(out, "method=GET path=/healthz") {
+		t.Fatalf("successful health check was logged: %s", out)
+	}
+	for _, want := range []string{"method=PUT path=/healthz status=405", "path=/capabilities"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in log: %s", want, out)
+		}
+	}
 }

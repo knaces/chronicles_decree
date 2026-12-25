@@ -621,6 +621,7 @@ No test functions.
 ## internal/httpapi
 
 - TestAPITestRouteHealthFailureMissingAndMetadata
+- TestAccessLogSkipsSuccessfulHealthChecks
 - TestAccountDeleteRefusesBusySpaceAndPreservesFiles
 - TestAccountSessionIntegrationFlow
 - TestActionPayloadStrictDecodeRoute
@@ -1348,6 +1349,7 @@ No test functions.
 - TestMissingAssets404
 - TestMissingRootAndDefault
 - TestNamedThemeRouting
+- TestRevalidationComparesContent
 - TestStaticOnlyDisablesFallback
 - TestTraversalRejected
 
