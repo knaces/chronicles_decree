@@ -866,7 +866,7 @@ func (e *ScrollEngine) pullEntry(
 				overWindowErrorMessage(mcw, payload.TotalTokens, entry.report.Hard), "mcw")
 		}
 	}
-	entry.totalTokens = payload.TotalTokens
+	entry.totalTokens = payload.TotalTokens - payload.recallTokens
 	entry.promptCacheKey = payload.PromptCacheKey
 	return payload, nil
 }
@@ -1802,10 +1802,27 @@ func (e *ScrollEngine) buildPayload(
 		plan.Main = append([]Block(nil), planMain.Blocks...)
 	}
 
-	payload := BuildProfile(plan, ProfileOptions{
+	options := ProfileOptions{
 		ChatID: key.ChatID, Identity: key.ProviderIdentity, Count: count,
 		Render: &renderRules,
-	})
+	}
+	payload := BuildProfile(plan, options)
+	// Recall only uses the room the finished prompt leaves, so it can neither
+	// push anything out nor cause a rebuild.
+	if snap.Scroll.RecallTokens > 0 && profileIncludesLore(profile) && payload.trimmed == 0 && !payload.trimOver {
+		free := entry.maxWindow - payload.TotalTokens
+		if !mainInHistory {
+			free -= tokensOfBlocks(planMain.Blocks)
+		}
+		if block := recallBlock(payload.Blocks, planMain, renderRules, count, min(snap.Scroll.RecallTokens, free)); block != nil {
+			plan.Transient = append([]Block{*block}, plan.Transient...)
+			recalled := BuildProfile(plan, options)
+			if used := recalled.TotalTokens - payload.TotalTokens; recalled.trimmed == 0 && used <= free {
+				payload = recalled
+				payload.recallTokens = used
+			}
+		}
+	}
 	payload.ChatID = key.ChatID
 	payload.Profile = profile
 	payload.Surface = surface
@@ -1846,7 +1863,7 @@ func (e *ScrollEngine) buildPayload(
 	budgetCopy.LoreDropped = append([]string(nil), entry.loreDropped...)
 	budgetCopy.Hard.Instructions = hardWithoutExt + tokensOfBlocks(keptExt.Blocks)
 	if profileIncludesLore(profile) {
-		budgetCopy.Hard.Lore = entry.loreBakedTokens + tokensOfBlocks(entry.transientBlocks) + tokensOfBlocks(entry.loreAppends)
+		budgetCopy.Hard.Lore = entry.loreBakedTokens + tokensOfBlocks(entry.transientBlocks) + tokensOfBlocks(entry.loreAppends) + payload.recallTokens
 	} else {
 		budgetCopy.Hard.Lore = 0
 	}

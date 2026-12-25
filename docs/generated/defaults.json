@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "b4ef232c19aa3db51b1a2cd4c95d5c535561e6cfdb2cabe70062ccff4d9817b3",
+  "catalog_hash": "cbe9655726f464fedf2c40490c0ef39331df17ca746db84e1a7fbde944e170d5",
   "catalogs": [
     {
       "id": "app",
@@ -1181,7 +1181,7 @@
     },
     {
       "id": "scroll",
-      "version": "4",
+      "version": "5",
       "scope": "profile",
       "source": "configs/scroll.jsonc",
       "schema": {
@@ -1516,6 +1516,17 @@
                 ],
                 "type": "string"
               },
+              "recall": {
+                "additionalProperties": false,
+                "properties": {
+                  "max_tokens": {
+                    "maximum": 64000,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
               "turn_grouping": {
                 "enum": [
                   "full_round",
@@ -1564,6 +1575,9 @@
             "transient_percent": 40
           },
           "party_turn_grouping": "party_rows",
+          "recall": {
+            "max_tokens": 0
+          },
           "turn_grouping": "full_round"
         }
       }
@@ -2914,6 +2928,17 @@
             ],
             "type": "string"
           },
+          "recall": {
+            "additionalProperties": false,
+            "properties": {
+              "max_tokens": {
+                "maximum": 64000,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
           "turn_grouping": {
             "enum": [
               "full_round",
@@ -3136,6 +3161,9 @@
         "transient_percent": 40
       },
       "party_turn_grouping": "party_rows",
+      "recall": {
+        "max_tokens": 0
+      },
       "turn_grouping": "full_round"
     }
   },
@@ -3944,7 +3972,7 @@
     },
     {
       "id": "scroll",
-      "version": "4",
+      "version": "5",
       "values": {
         "connection": {
           "budget": {
@@ -3979,6 +4007,9 @@
           "transient_percent": 40
         },
         "party_turn_grouping": "party_rows",
+        "recall": {
+          "max_tokens": 0
+        },
         "turn_grouping": "full_round"
       },
       "schema": {
@@ -4309,6 +4340,17 @@
               "party_rows"
             ],
             "type": "string"
+          },
+          "recall": {
+            "additionalProperties": false,
+            "properties": {
+              "max_tokens": {
+                "maximum": 64000,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "type": "object"
           },
           "turn_grouping": {
             "enum": [

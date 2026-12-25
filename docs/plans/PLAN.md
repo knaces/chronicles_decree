@@ -7,7 +7,7 @@
 
 ## Designed, in build order
 
-1. [retrieval.md](retrieval.md) - recall old turns by keyword first, then vectors, lore by meaning, web search. Next: phase 1.
+1. [retrieval.md](retrieval.md) - recall old turns by keyword first, then vectors, lore by meaning, web search. Phase 1 is on the server; next: phase 2 after it is tried on real chats.
 2. [image-stage.md](image-stage.md) - image prompts reuse the reply prefix, then automatic scene images.
 3. [speech.md](speech.md) - replies read aloud with a voice per speaker.
 4. [public-images.md](public-images.md) - revocable links to single pictures; last, needs a reachable server.

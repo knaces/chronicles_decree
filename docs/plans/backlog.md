@@ -21,7 +21,8 @@
 | Panel-local free arrangement on side panels | Blank side panels can host freely arranged surfaces on top of them (panel-local window-style placement/z-order); unscheduled. |
 | Nuxt UI trailing seams (R9) + deep-dives | Action-type allowlist tightening (client `ActionRequest` vs server allowlist; contract-coordinated) + 3 unstarted deep-dives (card extension authoring, prompt-cache keepalive UI fit, selection-delete semantics). |
 | Guided lorebook and character steps: UI (D-158) | The server generates the kinds `lorebook` (saves as it is through the lorebook create route) and `character`, both with a universe as `context` ([guided](../../server/docs/guided.md)). Needed: merge targets in the stepper, then `next_kinds` of `universe` names both. |
-| Retrieval, vectors, web search (D-119/D-031) | Designed: [retrieval.md](retrieval.md). |
+| Recall setting: UI (D-119) | The server reads `scroll.recall.max_tokens` (0 = off, up to 64000; [scroll](../../server/docs/prompting-scroll.md#recall)). Needed: a field on the scroll settings tab (1000 is a sensible start) and a readable name for the `chat-recall` block in the context view. |
+| Vectors, lore by meaning, web search (D-119/D-031) | Designed: [retrieval.md](retrieval.md). |
 | Automatic images + shared image prompt prefix (D-153/D-134) | Designed: [image-stage.md](image-stage.md). |
 | Lore/extension UI | The server accepts `probability_gate` and `cooldown` on lore entries and runs card-declared commands ([lore](../../server/docs/prompting-lore.md), [extensions](../../server/docs/extensions.md)); the entry editor has no fields for the first two and the slash menu does not offer declared commands. |
 | Continue into the same reply: UI (D-116) | The server extends the tail reply as a new variant and names it in `start.extend_row_id`; the UI and mock still show the streamed text as a separate message until the commit. |

@@ -25,6 +25,16 @@ Cache identity, profiles, prefix hash, prompt cache key, and response-id chains 
 - Cache TTL expiry rebuilds and drops the response id; death TTL resets the entry; chat reset/forget drops entries. `ttl_secs:0` disables idle chain reset; `death_secs:0` keeps entries until forgotten.
 - Warm/cold seam: `WarmSnapshot` reports an entry's cache state and the prefix the next pull would emit without touching the entry; `TouchCacheWarm` refreshes only the cache activity/death clocks of a matching entry; `MarkCacheCold` clears the response chains and marks the chat's entries at that provider for the next pull's normal rebuild (the only rebuild trigger this seam causes).
 
+## Recall
+
+Recall quotes old turns that left the prompt when the new message touches on them. `scroll.recall.max_tokens` caps it; 0 (shipped) is off.
+
+- **Source:** history rows older than the first turn still in the prompt; a row in the prompt is never quoted, nor is text the summary head already holds word for word. Rows are cut into passages of whole paragraphs (about 600 characters).
+- **Query:** the user message being answered (for a continue, party, or reaction call: the newest user row). Replies are not searched for: their many words match old narration everywhere.
+- **Relevance:** BM25 over the chat's own passages. The words a passage shares with the message must together be as rare as one word found in three passages, so names and habits of the narration never trigger alone; passages under half the best score are dropped, and a tie goes to the newer one. Matching is by word, not meaning.
+- **Placement:** one `chat-recall` block before transient lore, in story order with turn number and speaker; never history, never in the prefix hash. The context view shows it as a block. Image prompts have none.
+- **Budget:** it takes only room the finished prompt leaves free, counts in `LB`, and is left out of the overflow check, so it never trims a turn or causes a rebuild.
+
 ## Cache invalidation
 
 - Invalidation: chat append is a no-op; a row edit or delete (regenerate, swipe) rebuilds only entries whose built scroll section covers that row, and otherwise only clears the response id, because later rows are read live on every pull; profile lore edits pending/update; chat G1 lorebook edits rebuild dirty (snapshot lore ids are per-read ordinals, so the space subscriber normalizes the change RefID to empty); baked lore delete/disable forces rebuild, while compressed lore text waits for the next rebuild; summary writes dirty only entries that placed that row as summary or compressed text (`derivedRowIDs`), and compressed-text writes only entries that placed its compressed text (`compressedRowIDs`), so text that arrives late waits for the next rebuild instead of costing a sent prefix; party flow state (`party_flow`: presence, last spoke, toggles) is a no-op; broader edits (settings/profile/promptbook/characters/connections) mark affected entries dirty after commit through the notify bus.
@@ -71,6 +81,6 @@ Cache identity, profiles, prefix hash, prompt cache key, and response-id chains 
 
 ## Future hooks
 
-- **D-119/D-031** retrieval scoring/vector/RRF supply candidate corpora for score triggers.
+- **D-119/D-031** vectors join recall and score lore by meaning ([retrieval](../../docs/plans/retrieval.md)).
 - **D-134** image textgen may reuse the chat prefix; **D-153** image stage hooks.
 - **Browser compression worker** (open issue): browser-side LLMLingua-2 compression and server/browser coordination depending on setup; see `../../docs/plans/browser-compression.md`.

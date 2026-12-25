@@ -153,6 +153,7 @@ func TestInternalExplicitZeroScrollSettingsResolution(t *testing.T) {
 		"scroll.lore.transient_percent":                 0,
 		"scroll.lore.append_percent":                    0,
 		"scroll.lore.append_tokens":                     0,
+		"scroll.recall.max_tokens":                      1200,
 		"scroll.connection.budget.recent_rounds":        0,
 		"scroll.connection.budget.current_turn_percent": 0,
 	}, nil); err != nil {
@@ -165,6 +166,9 @@ func TestInternalExplicitZeroScrollSettingsResolution(t *testing.T) {
 	if !snap.Scroll.Lore.Configured || snap.Scroll.Lore.TransientPercent != 0 ||
 		snap.Scroll.Lore.AppendPercent != 0 || snap.Scroll.Lore.AppendTokens != 0 {
 		t.Fatalf("explicit zero lore settings = %+v", snap.Scroll.Lore)
+	}
+	if snap.Scroll.RecallTokens != 1200 {
+		t.Fatalf("recall tokens = %d", snap.Scroll.RecallTokens)
 	}
 	resolvedLore := scroll.ResolveLoreSettings(snap.Scroll.Lore)
 	if resolvedLore.TransientPercent != 0 || resolvedLore.AppendPercent != 0 || resolvedLore.AppendTokens != 0 {

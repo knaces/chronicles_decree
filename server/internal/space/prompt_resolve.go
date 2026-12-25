@@ -549,6 +549,9 @@ func scrollSettingsFromEffective(values map[string]any) scroll.ScrollSettings {
 		configured = true
 	}
 	out.Lore.Configured = configured
+	if v, ok := pathInt(values, "scroll.recall.max_tokens"); ok {
+		out.RecallTokens = v
+	}
 	return out
 }
 

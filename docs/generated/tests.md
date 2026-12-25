@@ -1135,6 +1135,8 @@ No test functions.
 - TestProfilePrefixStableAppendVoiceChangeAndPreview
 - TestQuickNoteTransientEditKeepsPrefix
 - TestRebuildPredicateClockRBTAndPending
+- TestRecallQuotesTurnsThatLeftThePrompt
+- TestRecallStaysOutOfTheWay
 - TestRenderFinalRoleAppliesAcrossMain
 - TestRenderMessagesCacheBreakOffsets
 - TestRenderMessagesContract
@@ -1145,6 +1147,7 @@ No test functions.
 - TestRowChangeRebuildsOnlyWhenPlacedInPrefix
 - TestScenarioAppliesToEverySurfaceWithoutScope
 - TestScenePayloadCacheBreaks
+- TestSearchTerms
 - TestSentMessageUsesHistoryRules
 - TestShortAndImageHashBoundaries
 - TestTouchCacheWarmOnlyOnMatchingHash

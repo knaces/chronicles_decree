@@ -4,16 +4,13 @@
 
 ## Decisions
 
-- **Placement:** recalled passages render in the transient reference section, after the cached prefix. They are never history, never baked, never appended, so prompt-cache keys do not change.
-- **Candidates:** chat rows older than the first turn still in the prompt. A row that is in the prompt is never recalled.
-- **Budget:** a token cap of its own (`recall.max_tokens`), counted in `LB` and trimmed before regular transient lore. No free budget means no recall; it never causes a rebuild.
-- **Determinism:** the same rows and message give the same passages, so a regenerate sees the same prompt.
-- **Seam:** the scroll engine knows the cutoff only after it composes history, so `PromptSource` gets one read method, `Recall(query, beforeRow, limit)`. The chat manager implements it; the engine only budgets and renders.
+- **One recall block:** placement, budget, and relevance are described in [scroll](../../server/docs/prompting-scroll.md#recall); later phases add candidates to it, not a second block.
+- **In memory:** the prompt snapshot already holds every row of the chat, so recall scores those rows and needs no index or extra read. A chat of 3000 rows takes about 0.15 s per prompt.
 - **Off by default** until it is measured on long chats: a wrong passage costs more than a missing one.
 
 ## Phases
 
-1. **Keyword recall (next).** Uses the existing `chat_row_fts` index: no new dependency, storage, or connection. Query: terms of the new message and the last reply, without stop words, ranked by `bm25()`; a passage needs at least two distinct terms. Each hit renders with its turn number and speaker. The context view lists what was recalled.
+1. **Keyword recall (built, off by default).** On generated chats of 60 to 1500 turns with ten planted facts it finds 9 of 10 or better and adds about 300 to 400 tokens; roughly two in three messages with no link to the past also bring something. Next: try it on real chats, then decide the shipped default.
 2. **Vectors.** Connection type `embedding` with the OpenAI-style `POST /embeddings` body. Table `chat_row_vector(row_id, model, source_hash, vector)` in the chat database, filled by the per-space background worker that compresses turns, with the same check against the source text. Search compares every vector of the chat in memory; an index extension is not needed at chat size. Results merge with phase 1 by reciprocal rank. The Node.js companion can offer a local model later behind the same type.
 3. **Lore by meaning.** The same vectors score lorebook entries as one more trigger method beside keywords. Off per entry by default.
 4. **Web search.** A command, not a tool call: its result becomes a transient chat lore entry the user can see, edit, and delete. Fetched text is data and never becomes an instruction block.

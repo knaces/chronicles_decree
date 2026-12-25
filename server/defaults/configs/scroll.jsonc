@@ -4,7 +4,7 @@
 // them with its own scroll block).
 {
   "id": "scroll",
-  "version": "4",
+  "version": "5",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -26,6 +26,13 @@
               "append_tokens": { "type": "integer", "minimum": 0, "maximum": 64000 },
               "append_percent": { "type": "integer", "minimum": 0, "maximum": 100 },
               "allow_overage": { "type": "boolean" }
+            }
+          },
+          "recall": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "max_tokens": { "type": "integer", "minimum": 0, "maximum": 64000 }
             }
           },
           "connection": {
@@ -146,6 +153,10 @@
         "append_tokens": 0,
         "append_percent": 10,
         "allow_overage": false
+      },
+      // Quotes old turns that left the prompt; 0 is off.
+      "recall": {
+        "max_tokens": 0
       },
       "connection": {
         "budget": {
