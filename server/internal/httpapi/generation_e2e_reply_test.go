@@ -729,6 +729,9 @@ func TestGenerationE2EContinueAndRegenerate(t *testing.T) {
 		if start.ExtendRowID != first.ID || start.PrimaryPosition != first.Position {
 			t.Fatalf("start = %+v", start)
 		}
+		if snap := e2eTerminalSnapshot(t, f, start.JobID); snap.ExtendRowID != first.ID {
+			t.Fatalf("snapshot extend_row_id = %q, want %q", snap.ExtendRowID, first.ID)
+		}
 		want := original + " on and on."
 		commits := e2eCommitRows(t, frames)
 		if len(commits) != 1 || commits[0].ID != first.ID || commits[0].Text != want {

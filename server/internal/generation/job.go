@@ -140,6 +140,7 @@ type job struct {
 	wait                  chan struct{}
 	stageMap              map[string]*stageRollup
 	stageOrder            []string
+	extendRowID           string   // the committed reply a continue extends
 	plannedStages         []string // reserved stages, some of them not announced yet
 	committedMap          map[string]EventRow
 	committedOrder        []string
@@ -406,6 +407,7 @@ func (m *Manager) applyRollupLocked(j *job, event string, data []byte) {
 		if json.Unmarshal(data, &p) != nil {
 			return
 		}
+		j.extendRowID = p.ExtendRowID
 		for _, spec := range p.Stages {
 			m.ensureStageLocked(j, spec.Stage)
 		}
@@ -826,6 +828,8 @@ func (m *Manager) buildSnapshotLocked(j *job) SnapshotPayload {
 		State:   j.state,
 		LastSeq: j.lastSeq,
 		Stages:  make([]StageSnapshot, 0, len(j.stageOrder)),
+
+		ExtendRowID: j.extendRowID,
 	}
 	for _, name := range j.stageOrder {
 		st := j.stageMap[name]

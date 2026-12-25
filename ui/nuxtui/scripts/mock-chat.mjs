@@ -1263,6 +1263,7 @@ function buildSnapshot(job) {
       return item;
     }),
   };
+  if (job.extend_row_id) out.extend_row_id = job.extend_row_id;
   const provisional = {};
   const reasoning = {};
   for (const name of job.stageOrder) {
@@ -1703,6 +1704,7 @@ function runTextPlan(job, action, initial) {
         ['', 'reply', 'continue'].includes(lastRow.meta?.phase ?? '') &&
         String(lastRow.text ?? '').trim() !== '';
       rt.extendRow = extends_ ? findRow(chat, lastRow.id) : null;
+      job.extend_row_id = rt.extendRow?.id;
       rt.primaryPosition = extends_ ? lastRow.position : nextFreePosition(chat);
       rt.stageStarted = true;
       job.turn_id = boundary ? boundary.id : lastRow.id;

@@ -426,10 +426,13 @@ type ArtifactSnapshot struct {
 
 // SnapshotPayload is the snapshot event payload (job-local current state).
 type SnapshotPayload struct {
-	JobID         string             `json:"job_id"`
-	State         string             `json:"state"`
-	LastSeq       int64              `json:"last_seq"`
-	Stages        []StageSnapshot    `json:"stages"`
+	JobID   string          `json:"job_id"`
+	State   string          `json:"state"`
+	LastSeq int64           `json:"last_seq"`
+	Stages  []StageSnapshot `json:"stages"`
+	// ExtendRowID repeats StartPayload.ExtendRowID: provisional text continues
+	// that committed row.
+	ExtendRowID   string             `json:"extend_row_id,omitempty"`
 	Provisional   map[string]string  `json:"provisional,omitempty"`
 	Reasoning     map[string]string  `json:"reasoning,omitempty"`
 	CommittedRows []EventRow         `json:"committed_rows,omitempty"`
