@@ -740,9 +740,14 @@ export const useChatStore = defineStore('chat', () => {
   const composerPhase = computed<ComposerPhase>(() => {
     const id = activeChatId.value;
     const rowsGroup = outboxRowsForActiveChat();
+    // Ending a reading is not a Stop of the reply.
+    const speechActions = new Set(
+      chatJobs.value.filter((job) => job.kind === 'tts').map((job) => job.action_id),
+    );
     const cancelPending = outboxRows.value.some(
       (row) =>
         row.actionType === 'cancel' &&
+        !speechActions.has(String(row.payload?.action_id ?? '')) &&
         (row.chatId === id || (id !== null && row.group === `chat:${id}:turn`)) &&
         (row.state === 'pending' || row.state === 'inflight'),
     );
