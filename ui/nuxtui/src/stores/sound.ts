@@ -1,14 +1,18 @@
 import { defineStore } from 'pinia';
+import { useEventListener } from '@vueuse/core';
 import { onScopeDispose, shallowReactive, shallowRef } from 'vue';
 import type { Subscription } from 'rxjs';
 import { sync } from '@/sync';
 import type { ActionProgress } from '@/sync';
+import type { SpokenPart } from '../shared/spoken-text';
+import { useBrowserVoicesStore } from './browserVoices';
 import { toUiError } from './helpers';
 import { useSettingsStore } from './settings';
 import type { StoreResult } from './types';
 
 // The one sound of a window: whoever speaks next ends the speaker before it.
-// Reading aloud (`speech.ts`) and the voice previews kept here share it.
+// Reading aloud (`speech.ts`) and the voice previews kept here share it. A sound
+// is audio from the server or a text said by a voice of the browser.
 
 /** `blocked`: the browser refuses sound until the user presses play here. */
 export type SoundStatus = 'loading' | 'playing' | 'blocked';
@@ -45,14 +49,21 @@ interface PreviewResult {
 }
 
 const PLAY_FAILED = 'The browser could not play this audio.';
+const SAY_FAILED = "The browser's voice could not read this. Try another voice.";
+const BROWSER_SAMPLE = 'Hello. This is how I sound when I read your story aloud.';
 
 export const useSoundStore = defineStore('sound', () => {
   const settings = useSettingsStore();
+  const browserVoices = useBrowserVoicesStore();
 
   // One element for the whole window: once a click let it play, it may go on.
   let audio: HTMLAudioElement | null = null;
   let speaker: Speaker | null = null;
   let sounding = false;
+  /** What a browser voice says, while the sound is not audio. */
+  let saying: SpokenPart | null = null;
+  // Kept while it speaks: Chrome loses the events of one nobody refers to.
+  let utterance: SpeechSynthesisUtterance | null = null;
 
   function element(): HTMLAudioElement {
     if (audio) return audio;
@@ -77,7 +88,8 @@ export const useSoundStore = defineStore('sound', () => {
   function release(run: Speaker): void {
     if (speaker !== run) return;
     speaker = null;
-    if (sounding) audio?.pause();
+    if (saying) hush();
+    else if (sounding) audio?.pause();
     sounding = false;
   }
 
@@ -92,6 +104,10 @@ export const useSoundStore = defineStore('sound', () => {
   function resume(): void {
     const run = speaker;
     if (!run || !sounding) return;
+    if (saying) {
+      speak(run, saying);
+      return;
+    }
     element()
       .play()
       .then(
@@ -107,6 +123,57 @@ export const useSoundStore = defineStore('sound', () => {
         },
       );
   }
+
+  // --- Voices of the browser ----------------------------------------------------
+
+  function say(run: Speaker, part: SpokenPart): void {
+    if (speaker !== run) return;
+    sounding = true;
+    saying = part;
+    speak(run, part);
+  }
+
+  function speak(run: Speaker, { text, voice: voiceId }: SpokenPart): void {
+    const next = new SpeechSynthesisUtterance(text);
+    const voice = browserVoices.voiceById(voiceId);
+    if (voice) {
+      next.voice = voice;
+      // Android goes by the language alone.
+      next.lang = voice.lang;
+    }
+    next.onstart = () => {
+      if (utterance === next) run.show('playing');
+    };
+    next.onend = () => {
+      if (utterance !== next) return;
+      utterance = null;
+      saying = null;
+      sounding = false;
+      run.ended();
+    };
+    next.onerror = ({ error }) => {
+      if (utterance !== next) return;
+      utterance = null;
+      if (error === 'not-allowed') run.show('blocked');
+      // Ended from outside this store, such as by the system.
+      else if (error === 'canceled' || error === 'interrupted') run.stop();
+      else run.fail(SAY_FAILED);
+    };
+    utterance = next;
+    speechSynthesis.speak(next);
+  }
+
+  function hush(): void {
+    saying = null;
+    if (!utterance) return;
+    utterance = null;
+    speechSynthesis.cancel();
+  }
+
+  // The browser would go on speaking after the page is gone.
+  useEventListener('pagehide', () => {
+    if (saying) speaker?.stop();
+  });
 
   // --- Voice previews ---------------------------------------------------------
 
@@ -176,9 +243,25 @@ export const useSoundStore = defineStore('sound', () => {
    * when it was stopped before that.
    */
   function previewVoice(request: VoicePreview, options: { fresh?: boolean } = {}): Promise<StoreResult<boolean>> {
+    return startPreview(previewKey(request), (run) => {
+      const known = options.fresh ? undefined : heard.get(run.key);
+      if (known) play(run, known);
+      else submitPreview(run, request);
+    });
+  }
+
+  /**
+   * Let a voice of the browser say a sample; settles as `previewVoice` does.
+   * `key` names the asker in `previewing`.
+   */
+  function previewBrowserVoice(key: string, voice: string): Promise<StoreResult<boolean>> {
+    return startPreview(key, (run) => say(run, { text: BROWSER_SAMPLE, voice }));
+  }
+
+  function startPreview(key: string, begin: (run: Preview) => void): Promise<StoreResult<boolean>> {
     return new Promise((settle) => {
       const run: Preview = {
-        key: previewKey(request),
+        key,
         settle,
         show: (status) => {
           previewing.value = { key: run.key, status };
@@ -194,9 +277,7 @@ export const useSoundStore = defineStore('sound', () => {
       claim(run);
       preview = run;
       run.show('loading');
-      const known = options.fresh ? undefined : heard.get(run.key);
-      if (known) play(run, known);
-      else submitPreview(run, request);
+      begin(run);
     });
   }
 
@@ -232,5 +313,17 @@ export const useSoundStore = defineStore('sound', () => {
     for (const url of heard.values()) URL.revokeObjectURL(url);
   });
 
-  return { claim, release, play, resume, previewing, previewKey, hasHeard, previewVoice, stopPreview };
+  return {
+    claim,
+    release,
+    play,
+    say,
+    resume,
+    previewing,
+    previewKey,
+    hasHeard,
+    previewVoice,
+    previewBrowserVoice,
+    stopPreview,
+  };
 });

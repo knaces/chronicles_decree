@@ -54,6 +54,7 @@ export const icons = {
   play: 'i-lucide-play',
   readAloud: 'i-lucide-volume-2',
   stopReading: 'i-lucide-volume-x',
+  dictate: 'i-lucide-mic',
   messageSquare: 'i-lucide-message-square',
   messagesSquare: 'i-lucide-messages-square',
   list: 'i-lucide-list',

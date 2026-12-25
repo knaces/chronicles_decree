@@ -130,6 +130,26 @@ import { buildSlashItems, type SlashQuickReply } from '../commands';
 
 enableAutoUnmount(afterEach);
 
+/** Stands in for the browser's recognition; the test says what it understood. */
+class FakeRecognition {
+  static last: FakeRecognition;
+  lang = '';
+  continuous = false;
+  onresult?: (event: unknown) => void;
+  onerror?: (event: { error: string }) => void;
+  onend?: () => void;
+  start = vi.fn();
+  stop = vi.fn(() => this.onend?.());
+  abort = vi.fn();
+  constructor() {
+    FakeRecognition.last = this;
+  }
+  hear(...phrases: Array<[string, boolean]>): void {
+    const results = phrases.map(([transcript, isFinal]) => ({ isFinal, 0: { transcript } }));
+    this.onresult?.({ resultIndex: 0, results });
+  }
+}
+
 function resetMocks(): void {
   Object.assign(mocks.chat, {
     activeChatId: 'c1',
@@ -1204,5 +1224,90 @@ describe('ChatComposer copy request id timer safety', () => {
       if (originalClipboard) Object.defineProperty(navigator, 'clipboard', originalClipboard);
       else delete (navigator as unknown as { clipboard?: unknown }).clipboard;
     }
+  });
+});
+
+describe('ChatComposer dictation', () => {
+  beforeEach(() => {
+    vi.stubGlobal('isSecureContext', true);
+    vi.stubGlobal('webkitSpeechRecognition', FakeRecognition);
+    mocks.chat.setDraft.mockImplementation((text: string) => {
+      mocks.chat.draftText = text;
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const mic = () => query<HTMLButtonElement>('[data-composer-dictate]');
+  const note = () => query('[data-composer-dictation]')?.textContent ?? '';
+
+  it('is offered only on a secure page of a browser that recognizes speech', async () => {
+    const offered = async () => {
+      const { app } = mountComposer();
+      await settle();
+      const shown = mic() !== null;
+      app.unmount();
+      return shown;
+    };
+    expect(await offered()).toBe(true);
+    vi.stubGlobal('isSecureContext', false);
+    expect(await offered()).toBe(false);
+    vi.stubGlobal('isSecureContext', true);
+    vi.stubGlobal('webkitSpeechRecognition', undefined);
+    expect(await offered()).toBe(false);
+  });
+
+  it('adds finished phrases at the caret, keeps the text, and never sends', async () => {
+    mountComposer();
+    await settle();
+    await typeDraft('I say to her.', 5);
+    mic()!.click();
+    await settle();
+    expect(note()).toContain('online service');
+    FakeRecognition.last.hear(['good', false]);
+    expect(mocks.chat.draftText).toBe('I say to her.');
+    FakeRecognition.last.hear([' good evening ', true]);
+    await settle();
+    FakeRecognition.last.hear(['quietly', true]);
+    await settle();
+    expect(mocks.chat.draftText).toBe('I say good evening quietly to her.');
+    mic()!.click();
+    await settle();
+    expect(FakeRecognition.last.stop).toHaveBeenCalled();
+    expect(note()).toBe('');
+    expect(mocks.chat.send).not.toHaveBeenCalled();
+  });
+
+  it('drops what comes after sending or leaving the chat', async () => {
+    mountComposer();
+    await settle();
+    mocks.chat.sendState = 'text';
+    mocks.chat.canSend = true;
+    await typeDraft('Hello');
+    mic()!.click();
+    primaryButton().click();
+    await settle();
+    expect(FakeRecognition.last.abort).toHaveBeenCalled();
+    FakeRecognition.last.hear(['too late', true]);
+    expect(mocks.chat.draftText).not.toContain('late');
+
+    mic()!.click();
+    mocks.chat.activeChatId = 'c2';
+    await settle();
+    expect(FakeRecognition.last.abort).toHaveBeenCalled();
+  });
+
+  it('says why it does not work, and is quiet about silence', async () => {
+    mountComposer();
+    await settle();
+    const failWith = async (error: string) => {
+      mic()!.click();
+      FakeRecognition.last.onerror?.({ error });
+      FakeRecognition.last.onend?.();
+      await settle();
+      return note();
+    };
+    expect(await failWith('not-allowed')).toContain('does not let this page use the microphone');
+    expect(await failWith('no-speech')).toBe('');
+    expect(await failWith('network')).toContain('not available');
   });
 });

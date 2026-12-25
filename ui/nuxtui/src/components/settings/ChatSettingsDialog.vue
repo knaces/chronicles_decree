@@ -700,6 +700,7 @@ onMounted(() => {
             <ChatSettingsSpeechTab
               v-else-if="item.value === 'speech'"
               data-chat-settings-tab="speech"
+              :chat-id="chatId"
               :draft="draft.values"
               :errors="settingsErrors"
               :connection-options="speechConnectionOptions"

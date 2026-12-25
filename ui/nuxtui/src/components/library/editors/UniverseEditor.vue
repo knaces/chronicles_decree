@@ -23,9 +23,11 @@ import EntityEditorShell from './EntityEditorShell.vue';
 import EmbeddedLoreEntries from './EmbeddedLoreEntries.vue';
 import TagListInput from './TagListInput.vue';
 import ObjectJsonField from './ObjectJsonField.vue';
+import BrowserVoiceField from '@/components/speech/BrowserVoiceField.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
 import { icons } from '@/design/icons';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
+import { useVoiceSource } from '@/composables/use-voice-source';
 import {
   useCollectionsStore,
   useGuidedStore,
@@ -65,6 +67,7 @@ const props = defineProps<{ context?: SurfaceContext }>();
 const collections = useCollectionsStore();
 const library = useLibraryStore();
 const guided = useGuidedStore();
+const { byBrowser, hasService } = useVoiceSource();
 
 type UniverseTab =
   | 'overview'
@@ -893,7 +896,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                 @update:model-value="setVersion"
               />
             </UFormField>
-            <UFormField label="Voice" name="voice" help="Reads this card's replies aloud.">
+            <UFormField v-if="hasService || value.data.voice" label="Voice" name="voice" help="Reads this card's replies aloud.">
               <VoiceField
                 data-universe-voice
                 class="w-56"
@@ -901,6 +904,14 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                 @update:model-value="setVoice"
               />
             </UFormField>
+            <BrowserVoiceField
+              v-if="byBrowser"
+              class="w-56"
+              :owner="`universe:${entityId}`"
+              label="Browser voice"
+              help="Reads this card's replies aloud. Kept in this browser."
+              placeholder="Default voice"
+            />
           </div>
 
           <UFormField label="Tags" name="tags">

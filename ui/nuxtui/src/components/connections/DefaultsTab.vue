@@ -45,8 +45,10 @@ import {
   promptbookOptionLabel,
 } from '@/composables/profile-form-helpers';
 import { useProfileConfigForm } from '@/composables/use-profile-config-form';
+import { useVoiceSource } from '@/composables/use-voice-source';
 import AdvancedConfigJson from './AdvancedConfigJson.vue';
 import RoleDefaultRow from './RoleDefaultRow.vue';
+import BrowserVoiceField from '@/components/speech/BrowserVoiceField.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
 
 const form = useProfileConfigForm('defaults');
@@ -83,6 +85,16 @@ function defaultText(path: string): string {
   const value = form.effectiveValue(path);
   return typeof value === 'string' ? value : '';
 }
+
+const speechConnectionId = computed(
+  () => storedText('speech.connection_id') || defaultText('speech.connection_id'),
+);
+const { byBrowser, hasService } = useVoiceSource(() => speechConnectionId.value);
+const shownSpeechDefs = computed(() =>
+  speechDefs.filter(
+    (def) => def.control !== 'voice' || hasService.value || storedText(def.path) || defaultText(def.path),
+  ),
+);
 
 function onRefsUpdate(path: string, value: unknown): void {
   if (value === undefined || value === null) {
@@ -441,7 +453,7 @@ function retryCharacters(): void {
         form
       >
         <ConfigField
-          v-for="def in speechDefs"
+          v-for="def in shownSpeechDefs"
           :key="def.path"
           :form="form"
           :path="def.path"
@@ -453,7 +465,7 @@ function retryCharacters(): void {
           <VoiceField
             v-if="def.control === 'voice'"
             :data-profile-input="def.path"
-            :connection-id="storedText('speech.connection_id') || defaultText('speech.connection_id')"
+            :connection-id="speechConnectionId"
             :model-value="storedText(def.path)"
             :placeholder="defaultText(def.path) ? `Default: ${defaultText(def.path)}` : 'Not set'"
             :disabled="form.saving"
@@ -461,6 +473,20 @@ function retryCharacters(): void {
           />
           <ConfigFieldControl v-else :form="form" :def="def" />
         </ConfigField>
+        <template v-if="byBrowser">
+          <BrowserVoiceField
+            owner="default"
+            label="Browser voice"
+            help="Reads aloud without a speech connection. Kept in this browser."
+            placeholder="Browser's default"
+          />
+          <BrowserVoiceField
+            owner="narrator"
+            label="Browser narrator voice"
+            help="Voice for text outside quotes. Kept in this browser."
+            placeholder="Same as the speaker"
+          />
+        </template>
       </SettingsSectionCard>
 
       <!-- Expressions -->
