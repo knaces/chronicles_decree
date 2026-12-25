@@ -358,11 +358,14 @@ async function openEditor(note: StarredNote): Promise<void> {
   }
   editorLoading.value = true;
   try {
-    const res = await lore.loadBook(note.lorebook_id);
+    const res = await lore.load(props.chatId);
     if (editingNoteId.value !== note.id) return;
     const liveNote = notes.value.find((item) => item.id === note.id) ?? note;
     const fromLive = findChatEntryForNote(liveNote, lore.entries ?? []);
-    const fromResponse = findChatEntryForNote(liveNote, res?.entries ?? []);
+    const fromResponse = findChatEntryForNote(
+      liveNote,
+      res?.books.flatMap((book) => book.entries ?? []) ?? [],
+    );
     const entry = fromLive ?? fromResponse;
     if (entry) {
       editorBaseline.value = { ...entry };
@@ -455,15 +458,7 @@ watch(
 async function retry(): Promise<void> {
   localError.value = null;
   lore.clearError();
-  const loaded = await lore.loadStarred(props.chatId);
-  const list = loaded ?? notes.value;
-  const bookIds = new Set<string>();
-  for (const note of list) {
-    if (note.book_scope === 'chat' && note.lorebook_id && !note.missing) {
-      bookIds.add(note.lorebook_id);
-    }
-  }
-  await Promise.all([...bookIds].map((bookId) => lore.loadBook(bookId)));
+  await lore.load(props.chatId);
 }
 
 function dismissError(): void {

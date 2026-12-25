@@ -28,7 +28,7 @@ watch(
   chatId,
   (id, previous) => {
     if (!id || id === previous) return;
-    void lore.refreshAll(id);
+    void lore.load(id);
   },
   { immediate: true },
 );
@@ -54,7 +54,7 @@ async function retry(): Promise<void> {
   const id = chatId.value;
   if (!id) return;
   lore.clearError();
-  await lore.refreshAll(id);
+  await lore.load(id);
 }
 
 function dismissError(): void {

@@ -237,7 +237,6 @@ describe('chat lore observables', () => {
     expect(lore.entries.map((item) => `${item.book_id}/${item.position}/${item.id}`)).toEqual([
       'b1/0/e1',
     ]);
-    expect(lore.starredLoaded).toBe(false);
     expect(lore.error).toBeNull();
 
     mocks.chat!.activeChatId = null;
@@ -247,7 +246,7 @@ describe('chat lore observables', () => {
     expect(lore.starred).toEqual([]);
   });
 
-  it('exposes starred notes in cached server order and marks loaded when cached data arrives', async () => {
+  it('exposes starred notes in cached server order and shows them when cached data arrives', async () => {
     mocks.books$?.next([]);
     const lore = useChatLoreStore();
     const first = note({ id: 's2', position: 1 });
@@ -255,7 +254,6 @@ describe('chat lore observables', () => {
     setStarred('c1', [first, second]);
     await nextTick();
     expect(lore.starred.map((item) => item.id)).toEqual(['s2', 's1']);
-    expect(lore.starredLoaded).toBe(true);
 
     // Chat switch resets loaded and error; cached record for new chat shows its own notes.
     lore.error = { message: 'old error', code: 'error' };
@@ -264,113 +262,58 @@ describe('chat lore observables', () => {
     await nextTick();
     expect(lore.error).toBeNull();
     expect(lore.starred.map((item) => item.id)).toEqual(['s9']);
-    expect(lore.starredLoaded).toBe(true);
   });
 });
 
 describe('chat lore loads', () => {
-  it('loadStarred and loadBooks call the facade, set loaded flags, and return payloads', async () => {
-    const lore = useChatLoreStore();
-    const notes = [note()];
-    mocks.starredList.mockResolvedValueOnce({ notes });
-    const loadedStarred = await lore.loadStarred();
-    expect(mocks.starredList).toHaveBeenCalledWith('c1');
-    expect(loadedStarred).toEqual(notes);
-    expect(lore.starredLoaded).toBe(true);
-    expect(lore.error).toBeNull();
-    expect(lore.loading).toBe(false);
-
-    const books = [book()];
+  const listed = (books: ChatLorebook[]) => {
     mocks.booksList.mockResolvedValueOnce(books);
-    const loadedBooks = await lore.loadBooks();
-    expect(mocks.booksList).toHaveBeenCalledWith('c1');
-    expect(loadedBooks).toEqual(books);
-    expect(lore.booksLoaded).toBe(true);
+  };
 
-    // loadStarred with explicit chat id targets that chat without touching active flags.
-    mocks.starredList.mockResolvedValueOnce({ notes: [note({ id: 'other' })] });
-    const other = await lore.loadStarred('c2');
-    expect(mocks.starredList).toHaveBeenLastCalledWith('c2');
-    expect(other?.map((item) => item.id)).toEqual(['other']);
-
-    // Failures record the normalized error and return null.
-    mocks.booksList.mockRejectedValueOnce({ status: 503, code: 'unavailable', message: 'offline' });
-    const failed = await lore.loadBooks();
-    expect(failed).toBeNull();
-    expect(lore.error).toEqual({ status: 503, code: 'unavailable', message: 'offline' });
-    expect(lore.booksLoaded).toBe(true);
-  });
-
-  it('loadBook tracks per-book entriesLoading and returns the book response', async () => {
-    const lore = useChatLoreStore();
-    const response: ChatLorebookResponse = {
-      book: book(),
-      entries: [entry()],
-    };
-    const pending = deferred<ChatLorebookResponse>();
-    mocks.bookGet.mockReturnValueOnce(pending.promise);
-
-    const run = lore.loadBook('b1');
-    expect(mocks.bookGet).toHaveBeenCalledWith('c1', 'b1');
-    expect(lore.entriesLoading.b1).toBe(true);
-    expect(lore.loading).toBe(true);
-
-    pending.resolve(response);
-    await expect(run).resolves.toEqual(response);
-    expect(lore.entriesLoading.b1).toBeUndefined();
-    expect(lore.loading).toBe(false);
-    expect(lore.error).toBeNull();
-
-    mocks.bookGet.mockRejectedValueOnce({ status: 404, code: 'not_found', message: 'book gone' });
-    await expect(lore.loadBook('b2')).resolves.toBeNull();
-    expect(lore.error?.code).toBe('not_found');
-    expect(lore.entriesLoading.b2).toBeUndefined();
-  });
-
-  it('refreshAll loads starred + books then entries for every listed book sequentially', async () => {
+  it('loads starred notes, books, and every book entries as one unit', async () => {
     const lore = useChatLoreStore();
     const b1 = book({ id: 'b1' });
     const b2 = book({ id: 'b2' });
-    const calls: string[] = [];
-    mocks.starredList.mockImplementationOnce(async (chatId: string) => {
-      calls.push(`starred:${chatId}`);
-      return { notes: [note()] };
-    });
-    mocks.booksList.mockImplementationOnce(async (chatId: string) => {
-      calls.push(`books:${chatId}`);
-      return [b2, b1];
-    });
+    mocks.starredList.mockResolvedValueOnce({ notes: [note()] });
+    listed([b2, b1]);
     const pendingB1 = deferred<ChatLorebookResponse>();
-    mocks.bookGet.mockImplementation(async (chatId: string, bookId: string) => {
-      calls.push(`get:${chatId}/${bookId}`);
-      if (bookId === 'b2') return { book: b2, entries: [] };
-      if (bookId === 'b1') return pendingB1.promise;
-      return { book: b1, entries: [] };
-    });
+    mocks.bookGet.mockImplementation(async (_chat: string, bookId: string) =>
+      bookId === 'b1' ? pendingB1.promise : { book: b2, entries: [] },
+    );
 
-    const refresh = lore.refreshAll();
-    await vi.waitFor(() => expect(calls).toEqual(['starred:c1', 'books:c1', 'get:c1/b2', 'get:c1/b1']));
-    expect(lore.entriesLoading.b1).toBe(true);
+    const run = lore.load();
+    await vi.waitFor(() => expect(mocks.bookGet).toHaveBeenCalledTimes(2));
+    expect(lore.loading).toBe(true);
     pendingB1.resolve({ book: b1, entries: [entry()] });
-    await refresh;
+    const result = await run;
 
     expect(mocks.starredList).toHaveBeenCalledWith('c1');
     expect(mocks.booksList).toHaveBeenCalledWith('c1');
-    expect(lore.starredLoaded).toBe(true);
-    expect(lore.booksLoaded).toBe(true);
-    expect(lore.entriesLoading).toEqual({});
+    expect(result?.books.map((item) => item.book.id)).toEqual(['b2', 'b1']);
+    expect(result?.starred).toHaveLength(1);
     expect(lore.loading).toBe(false);
     expect(lore.error).toBeNull();
   });
 
-  it('refreshAll ignores stale responses after the active chat changes', async () => {
+  it('reports a failure of any part ', async () => {
+    const lore = useChatLoreStore();
+    mocks.starredList.mockResolvedValueOnce({ notes: [] });
+    listed([book()]);
+    mocks.bookGet.mockRejectedValueOnce({ status: 404, code: 'not_found', message: 'book gone' });
+
+    await expect(lore.load()).resolves.toBeNull();
+    expect(lore.error?.code).toBe('not_found');
+    expect(lore.loading).toBe(false);
+  });
+
+  it('ignores stale responses after the active chat changes', async () => {
     const lore = useChatLoreStore();
     const pendingStarred = deferred<{ notes: StarredNote[] }>();
     const pendingBooks = deferred<ChatLorebook[]>();
     mocks.starredList.mockReturnValueOnce(pendingStarred.promise);
     mocks.booksList.mockReturnValueOnce(pendingBooks.promise);
 
-    const refresh = lore.refreshAll();
+    const run = lore.load();
     expect(lore.loading).toBe(true);
     mocks.chat!.activeChatId = 'c2';
     await nextTick();
@@ -378,12 +321,9 @@ describe('chat lore loads', () => {
 
     pendingStarred.resolve({ notes: [note()] });
     pendingBooks.resolve([book()]);
-    await refresh;
+    await expect(run).resolves.toBeNull();
 
     expect(mocks.bookGet).not.toHaveBeenCalled();
-    expect(lore.starredLoaded).toBe(false);
-    expect(lore.booksLoaded).toBe(false);
-    expect(lore.loading).toBe(false);
     expect(lore.error).toBeNull();
   });
 });
@@ -492,7 +432,6 @@ describe('chat lore mutations', () => {
     expect(mocks.booksList).toHaveBeenCalledWith('c1');
     // Refresh success never clears the inline conflict error.
     expect(lore.error?.code).toBe('conflict');
-    expect(lore.booksLoaded).toBe(true);
 
     // Refresh failures are ignored and do not replace the conflict error.
     mocks.starredList.mockRejectedValueOnce({ status: 500, code: 'internal', message: 'refresh boom' });
