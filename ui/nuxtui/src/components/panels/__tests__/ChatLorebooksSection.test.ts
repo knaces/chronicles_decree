@@ -26,7 +26,8 @@ vi.mock('@/stores', async () => {
     deleteEntry: vi.fn(),
     clearError: vi.fn(),
   });
-  return { useChatLoreStore: () => mocks.lore };
+  return {
+    useManualCompression: () => ({ method: 'preview', hint: '' }),  useChatLoreStore: () => mocks.lore };
 });
 
 import ChatLorebooksSection from '../ChatLorebooksSection.vue';

@@ -460,3 +460,49 @@ describe('browser compression engine', () => {
     engine.dispose();
   });
 });
+
+describe('manual compression in the browser engine', () => {
+  it('waits for the first claim and uses its policy, writing nothing', async () => {
+    const { engine, sync, clients } = makeEngine();
+    const out = await engine.compressText('alpha beta');
+    expect(out).toEqual({ text: 'compressed:alpha beta', model: 'test/model' });
+    expect(sync.claim).toHaveBeenCalledTimes(1);
+    expect(clients[0].initCalls).toEqual([{ quantize: 'int8', model: 'large' }]);
+    expect(clients[0].compressCalls[0].options).toEqual({
+      rate: 0.5,
+      force_tokens: ['\n', '"'],
+      drop_consecutive: true,
+    });
+    expect(sync.write).not.toHaveBeenCalled();
+
+    await engine.compressText('gamma');
+    expect(sync.claim).toHaveBeenCalledTimes(1);
+    expect(clients).toHaveLength(1);
+    expect(clients[0].initCalls).toHaveLength(1);
+    engine.dispose();
+  });
+
+  it('uses the runtime defaults when the claim cannot be made', async () => {
+    const { engine, sync, clients } = makeEngine();
+    vi.mocked(sync.claim).mockRejectedValue(new Error('offline'));
+    await expect(engine.compressText('alpha')).resolves.toMatchObject({ model: 'test/model' });
+    expect(clients[0].initCalls).toEqual([{ quantize: 'auto', model: 'auto' }]);
+    expect(clients[0].compressCalls[0].options).toEqual({});
+    engine.dispose();
+  });
+
+  it('reports a model that cannot load and tries again next time', async () => {
+    let fail = true;
+    const { engine, clients } = makeEngine({
+      onClient: (client) => {
+        client.initError = fail ? new Error('model host is offline') : null;
+      },
+    });
+    await expect(engine.compressText('alpha')).rejects.toThrow('model host is offline');
+    fail = false;
+    clients[0].initError = null;
+    await expect(engine.compressText('alpha')).resolves.toMatchObject({ model: 'test/model' });
+    expect(clients[0].initCalls).toHaveLength(2);
+    engine.dispose();
+  });
+});

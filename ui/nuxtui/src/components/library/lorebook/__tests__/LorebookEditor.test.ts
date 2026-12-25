@@ -26,7 +26,10 @@ vi.mock('vue-router', async () => {
   };
 });
 
-vi.mock('@/stores/compressPreview', () => ({ previewCompression: vi.fn() }));
+vi.mock('@/stores/compressPreview', () => ({
+  previewCompression: vi.fn(),
+  useManualCompression: () => ({ method: 'preview', hint: '' }),
+}));
 
 vi.mock('@/sync', async () => (await import('../../__tests__/sync-harness')).createSyncModule());
 

@@ -45,6 +45,7 @@ vi.mock('@/stores', async () => {
     clearError: vi.fn(),
   });
   return {
+    useManualCompression: () => ({ method: 'preview', hint: '' }),
     useChatLoreStore: () => mocks.lore,
     useChatStore: () => mocks.chat,
   };

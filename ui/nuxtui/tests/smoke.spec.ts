@@ -1251,6 +1251,21 @@ test('manual lore compression: review one entry, then the whole lorebook', async
   await login(page);
   await page.goto('/library/lorebooks/lb1');
   const lore = page.locator('[data-lorebook-editor]');
+  // The mock's sidecar is stopped: no method is usable until one is set up.
+  await lore.locator('[data-lorebook-entry-select="le1"]').click();
+  await expect(lore.locator('[data-compress-unavailable]').first()).toBeVisible();
+  await expect(lore.locator('[data-entry-compress]')).toHaveCount(0);
+
+  await page.goto('/settings/compression');
+  const compressionForm = page.locator('[data-profile-form="compression"]');
+  await page.locator('[data-compression-add-llm]').click();
+  await page.locator('[data-profile-input="compression.llm.connection_id"]').click();
+  await page.getByRole('option').nth(1).click();
+  const save = compressionForm.locator('[data-footer-save]');
+  await save.click();
+  await expect(save).toBeDisabled();
+
+  await page.goto('/library/lorebooks/lb1');
   await lore.locator('[data-lorebook-entry-select="le1"]').click();
   const description = lore.locator('[data-entry-description]');
   const original = await description.inputValue();

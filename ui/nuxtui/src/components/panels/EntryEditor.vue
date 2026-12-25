@@ -26,6 +26,7 @@ import UTabs from '@nuxt/ui/components/Tabs.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import FormFooter from '@/components/container/FormFooter.vue';
 import CompressReview from './CompressReview.vue';
+import { useManualCompression } from '@/stores';
 import {
   detectPlatform,
   isInteractiveTarget,
@@ -113,6 +114,7 @@ const guardOpen = ref(false);
 const bm25Expanded = ref(initialSpec.match.score_match !== undefined);
 const keywordInput = ref('');
 const compressing = ref(false);
+const manualCompression = useManualCompression();
 
 const surfaceOptions: { label: string; value: LoreSurface }[] = [
   { label: 'User', value: 'user' },
@@ -685,6 +687,13 @@ function onFooterKeydown(event: KeyboardEvent): void {
           @apply="applyCompressed"
           @dismiss="compressing = false"
         />
+        <p
+          v-else-if="!isReadonly && manualCompression.method === null"
+          data-compress-unavailable
+          class="m-0 text-xs text-muted"
+        >
+          Compress is not available. {{ manualCompression.hint }}
+        </p>
         <UButton
           v-else-if="!isReadonly"
           data-entry-compress

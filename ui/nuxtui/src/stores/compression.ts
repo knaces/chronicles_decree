@@ -26,6 +26,7 @@ import { useSettingsStore } from './settings';
 // the first claim batch, serial claim -> compress -> CAS-write processing,
 // and worker-state surfacing for the admin status surface. Components read
 // this store only; the claim loop is background-only (no per-turn controls).
+// `compressText` serves manual compression (stores/compressPreview.ts).
 
 export const COMPRESSION_POLL_MS = 20_000;
 export const COMPRESSION_LEASE_MARGIN_MS = 60_000;
@@ -129,6 +130,9 @@ export function createCompressionEngine(deps: CompressionEngineDeps) {
   let failureStreak = 0;
   let cooldownMs = 0;
   let cooldownUntil = 0;
+  /** Browser engine policy and request of the latest claim. */
+  let claimSettings: BrowserSettings | null = null;
+  let claimRequest: Promise<CompressionClaimResult> | null = null;
 
   function resetCooldown(): void {
     failureStreak = 0;
@@ -156,19 +160,23 @@ export function createCompressionEngine(deps: CompressionEngineDeps) {
     bump('errors');
   }
 
-  function ensureClient(settings: BrowserSettings): Promise<CompressionState> {
+  function ensureClient(settings: BrowserSettings | null): Promise<CompressionState> {
     if (!client) {
       client = deps.createClient();
       unsubscribeState = client.onState((state) => {
         workerState.value = { ...state };
+        // A dead runtime (load failure, worker crash) must be loaded again.
+        if (state.phase === 'unavailable') clientInit = null;
       });
       workerState.value = { ...client.getState() };
     }
-    const key = `${settings.quantize}:${settings.model}`;
+    const quantize = settings?.quantize ?? 'auto';
+    const model = settings?.model ?? 'auto';
+    const key = `${quantize}:${model}`;
     if (clientInit && clientInitKey === key) return clientInit;
     clientInitKey = key;
     const active = client;
-    clientInit = active.init(settings.quantize, settings.model).catch((err: unknown) => {
+    clientInit = active.init(quantize, model).catch((err: unknown) => {
       if (clientInitKey === key) {
         clientInit = null;
         clientInitKey = null;
@@ -255,7 +263,8 @@ export function createCompressionEngine(deps: CompressionEngineDeps) {
     polling = true;
     const run = generation;
     try {
-      const result = await deps.syncLike.claim({ session_id: sessionId });
+      claimRequest = deps.syncLike.claim({ session_id: sessionId });
+      const result = await claimRequest;
       if (run !== generation) {
         for (const claim of result.claims ?? []) await releaseBestEffort(claim);
         return;
@@ -267,10 +276,11 @@ export function createCompressionEngine(deps: CompressionEngineDeps) {
         stop();
         return;
       }
+      const settings = canonicalSettings(result);
+      claimSettings = settings;
       const claims = result.claims ?? [];
       if (claims.length === 0) return;
       bump('claimed', claims.length);
-      const settings = canonicalSettings(result);
       try {
         await ensureClient(settings);
       } catch (err) {
@@ -297,6 +307,34 @@ export function createCompressionEngine(deps: CompressionEngineDeps) {
     } finally {
       polling = false;
     }
+  }
+
+  /**
+   * Compress one text for the user to review, on the same worker and model as
+   * the claim loop; nothing is written. The administrator's browser policy only
+   * arrives with a claim, so this waits for the first one and falls back to the
+   * runtime defaults when the server cannot be reached.
+   */
+  async function compressText(text: string): Promise<{ text: string; model: string }> {
+    if (!claimSettings) {
+      void pollOnce();
+      await claimRequest?.catch(() => undefined);
+    }
+    const settings = claimSettings;
+    await ensureClient(settings);
+    const active = client;
+    if (!active) throw new Error('compression client is not initialized');
+    const result = await active.compress(
+      text,
+      settings
+        ? {
+            rate: settings.rate,
+            force_tokens: settings.forceTokens,
+            drop_consecutive: settings.dropConsecutive,
+          }
+        : {},
+    );
+    return { text: result.text, model: result.model };
   }
 
   function start(): void {
@@ -333,6 +371,8 @@ export function createCompressionEngine(deps: CompressionEngineDeps) {
       // Worker already stopped; dispose stays idempotent.
     }
     client = null;
+    claimSettings = null;
+    claimRequest = null;
     workerState.value = { phase: 'idle' };
   }
 
@@ -350,6 +390,7 @@ export function createCompressionEngine(deps: CompressionEngineDeps) {
     start,
     stop,
     pollOnce,
+    compressText,
     dispose,
   };
 }
@@ -400,6 +441,7 @@ export const useCompressionStore = defineStore('compression', () => {
     start: engine.start,
     stop: engine.stop,
     pollOnce: engine.pollOnce,
+    compressText: engine.compressText,
     dispose: engine.dispose,
   };
 });

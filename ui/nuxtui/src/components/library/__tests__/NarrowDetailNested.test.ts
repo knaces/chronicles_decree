@@ -121,6 +121,11 @@ import { emitRecords, harness, resetSyncHarness } from './sync-harness';
 import { closeOverlay, overlayState } from '@/surfaces/overlay';
 import { useLibraryStore } from '@/stores';
 
+vi.mock('@/stores/compressPreview', () => ({
+  previewCompression: vi.fn(),
+  useManualCompression: () => ({ method: 'preview', hint: '' }),
+}));
+
 enableAutoUnmount(afterEach);
 
 function bookFixture(id: string, label: string): Book {
