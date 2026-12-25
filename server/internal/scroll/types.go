@@ -124,6 +124,7 @@ type Block struct {
 	cacheBreak bool            // a reusable prompt prefix ends with this block
 	directive  bool            // a main that is an instruction, not a chat turn
 	after      string          // row a living lore append follows
+	answers    string          // row before the message a recall quote was found for
 }
 
 // Row is one committed chat row read through PromptSource.

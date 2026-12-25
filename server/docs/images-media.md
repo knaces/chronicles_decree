@@ -25,7 +25,7 @@
 ## Public links
 
 - A link shows one picture (chat image or gallery asset) to anyone who has it: `GET /public/media/{token}`, no account. It is the only route that serves profile content without a session, so it is off until an administrator sets `sharing.public_links`; switched off, no link works, and switching it on again revives those not revoked.
-- `POST /public-links {kind: chat|character|universe, owner_id, media_id, expires_at?}` returns the address once; only the hash of its 256-bit token is kept. `GET /public-links` lists live links and drops dead ones; `DELETE /public-links/{id}` revokes.
+- `POST /public-links {kind: chat|character|universe, owner_id, media_id, expires_at?}` returns the address once; only the hash of its 256-bit token is kept. `GET /public-links` lists live links and drops dead ones; `DELETE /public-links/{id}` revokes. Restoring a backup deletes every link, since it may hold ones revoked later.
 - Rows live in the system database (`public_link`): the request has only a token, which must name the account before a profile can be opened. Deleting the account deletes them; a disabled account's do not work.
 - Each row records which picture it was made for. A deleted picture or chat, an in-place regenerate, or an import over a gallery ends the link at once, because the recorded picture no longer matches.
 - The answer is the picture's bytes only, `noindex`, cached one minute. Every link that does not work answers the same 404; too many from one address answer 429, while working links are always served. Logs never contain a token.

@@ -82,7 +82,7 @@ func (e *entryState) dropOtherRecall(q recallQuery) {
 		return
 	}
 	for _, b := range slices.Clone(e.loreAppends) {
-		if b.Source == SourceChatRecall && b.after == q.after && b.Name != q.name {
+		if b.Source == SourceChatRecall && b.Name != q.name && (b.after == q.after || b.answers == q.after) {
 			e.removeLoreAppendTag(b.Name)
 		}
 	}
@@ -99,12 +99,13 @@ func (e *entryState) addRecall(q recallQuery, payload Payload, plan ResolvedMain
 	if text == "" {
 		return false
 	}
+	after := q.after
 	if q.at <= e.volatileStartIndex {
-		q.after = "" // the row before it is in the scroll section
+		after = "" // the row before it is in the scroll section
 	}
 	e.addLoreAppend(Block{
 		Section: SectionVolatile, Source: SourceChatRecall, Name: q.name,
-		Role: "system", Text: text, Tokens: countText(count, text), after: q.after,
+		Role: "system", Text: text, Tokens: countText(count, text), after: after, answers: q.after,
 	}, "Recalled turn "+strings.Join(turns, ", "), true)
 	return true
 }
