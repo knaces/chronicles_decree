@@ -258,7 +258,7 @@ describe('EntityGallery', () => {
     expect((q<HTMLTextAreaElement>('[data-gallery-asset-note="a1"]') as HTMLTextAreaElement).value).toBe(
       'server note',
     );
-    expect(q('[data-gallery-asset-revision]').textContent).toContain('rev 3');
+    expect(q('[data-gallery-asset-revision]').getAttribute('data-gallery-asset-revision')).toBe('3');
 
     // Successful update replaces the asset with the echo and resets the draft.
     setInput('[data-gallery-asset-tags="a1"]', 'saved');
@@ -276,7 +276,7 @@ describe('EntityGallery', () => {
     expect((q<HTMLButtonElement>('[data-gallery-asset-tags="a1"]') as HTMLButtonElement).value).toBe(
       'saved',
     );
-    expect(q('[data-gallery-asset-revision]').textContent).toContain('rev 4');
+    expect(q('[data-gallery-asset-revision]').getAttribute('data-gallery-asset-revision')).toBe('4');
 
     // Delete conflict surfaces inline error in the open confirm and keeps the asset.
     q<HTMLButtonElement>('[data-gallery-asset-delete="a1"]').click();
@@ -347,7 +347,7 @@ describe('EntityGallery', () => {
       'local',
     );
     expect(q('[data-gallery-asset-stale="a1"]')).not.toBeNull();
-    expect(q('[data-gallery-asset-revision]').textContent).toContain('rev 2');
+    expect(q('[data-gallery-asset-revision]').getAttribute('data-gallery-asset-revision')).toBe('2');
 
     harness.media.update.mockResolvedValueOnce(
       assetFixture('a1', { revision: 3, tags: ['local'], note: 'old note' }),
@@ -359,7 +359,7 @@ describe('EntityGallery', () => {
       tags: ['local'],
       note: 'old note',
     });
-    expect(q('[data-gallery-asset-revision]').textContent).toContain('rev 3');
+    expect(q('[data-gallery-asset-revision]').getAttribute('data-gallery-asset-revision')).toBe('3');
     expect(document.body.querySelector('[data-gallery-asset-stale="a1"]')).toBeNull();
 
     expect(useDraftsStore().drafts[galleryAssetDraftKey('characters', 'ch1', 'a1')]).toBeDefined();
@@ -395,7 +395,7 @@ describe('EntityGallery', () => {
       note: 'old note',
     });
     expect(document.body.querySelector('[data-gallery-asset-conflict="a1"]')).toBeNull();
-    expect(q('[data-gallery-asset-revision]').textContent).toContain('rev 5');
+    expect(q('[data-gallery-asset-revision]').getAttribute('data-gallery-asset-revision')).toBe('5');
     app.unmount();
   });
 
@@ -711,7 +711,7 @@ describe('EntityGallery', () => {
     ]);
     await useLibraryStore().loadEntityMedia('characters', 'ch1');
     await settle();
-    expect(q('[data-gallery-asset-revision]').textContent).toContain('rev 2');
+    expect(q('[data-gallery-asset-revision]').getAttribute('data-gallery-asset-revision')).toBe('2');
     expect(q('[data-gallery-asset-stale="a1"]')).not.toBeNull();
     expect(drafts.get(assetKey)?.revision).toBe(1);
 
@@ -892,7 +892,7 @@ describe('EntityGallery', () => {
     expect(drafts.get<GalleryAssetDraftValue>(assetKey)?.value.tags).toEqual(['hero']);
     expect(q('[data-gallery-upload-tags]').getAttribute('aria-label')).toBe('Upload tags');
     const assetTags = q<HTMLTextAreaElement>('[data-gallery-asset-tags="a1"]');
-    expect(assetTags.getAttribute('aria-label')).toBe('Tags for asset a1');
+    expect(assetTags.getAttribute('aria-label')).toBe('Tags for picture 1');
     expect(assetTags.value).toBe('hero');
 
     setInput('[data-gallery-asset-tags="a1"]', 'alpha, beta\nALPHA, alpha, ');

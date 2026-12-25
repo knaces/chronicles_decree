@@ -3,6 +3,7 @@
 // removed from every selected picture in one server transaction.
 import { computed, ref } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UFormField from '@nuxt/ui/components/FormField.vue';
 import TagListInput from '@/components/library/editors/TagListInput.vue';
 import TagSetPicker from './TagSetPicker.vue';
 import { galleryTagsError } from './gallery-helpers';
@@ -53,12 +54,14 @@ async function run(mode: 'add' | 'remove'): Promise<void> {
         @click="emit('clear')"
       />
     </div>
-    <TagListInput
-      v-model="tags"
-      data-gallery-bulk-tags
-      aria-label="Tags for selected pictures"
-      :disabled="busy"
-    />
+    <UFormField label="Tags to add or remove" class="min-w-0 max-w-md">
+      <TagListInput
+        v-model="tags"
+        data-gallery-bulk-tags
+        aria-label="Tags for selected pictures"
+        :disabled="busy"
+      />
+    </UFormField>
     <p v-if="error" class="text-xs text-error" role="alert">{{ error }}</p>
     <TagSetPicker :tags="tags" :disabled="busy" @apply="tags = $event" />
     <div class="flex flex-wrap items-center gap-2">

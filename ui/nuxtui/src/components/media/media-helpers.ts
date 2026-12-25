@@ -330,16 +330,20 @@ export function buildAnchorOptions(turns: readonly TurnVM[]): AnchorOption[] {
     const boundary = turn.boundary;
     if (!boundary || seen.has(boundary.id)) continue;
     seen.add(boundary.id);
-    options.push({ value: boundary.id, label: `Turn ${turn.turnOrdinal} (${boundary.id})` });
+    const text = snippet(boundary.text, 32);
+    options.push({
+      value: boundary.id,
+      label: `Turn ${turn.turnOrdinal}${text ? ` - ${text}` : ''}`,
+    });
   }
   return options;
 }
 
-/** Human label for a current anchor: matched turn label, raw id, or Detached. */
+/** Human label for a current anchor: its turn, an unloaded message, or Detached. */
 export function anchorLabel(turns: readonly TurnVM[], anchorId: string | null | undefined): string {
   if (!anchorId) return 'Detached';
   const turn = turnForAnchor(turns, anchorId);
-  return turn ? `Turn ${turn.turnOrdinal}` : anchorId;
+  return turn ? `Turn ${turn.turnOrdinal}` : 'A message not loaded here';
 }
 
 export function anchorSelectionValue(anchorId: string | null | undefined): string {
@@ -387,14 +391,14 @@ export function buildMoveNeighborOptions(
   excludeImageId: string,
 ): MoveNeighborOption[] {
   const options: MoveNeighborOption[] = [];
-  for (const image of sortImages(images)) {
+  for (const [index, image] of sortImages(images).entries()) {
     if (image.id === excludeImageId) continue;
     const prompt = snippet(image.prompt, 40);
     options.push({
       value: moveNeighborValue('image', image.id),
       kind: 'image',
       id: image.id,
-      label: `Image ${image.id}${prompt ? ` - ${prompt}` : ''}`,
+      label: `Picture ${index + 1}${prompt ? ` - ${prompt}` : ''}`,
     });
   }
   const rows: { row: TurnVM['rows'][number]; ordinal: number }[] = [];
@@ -419,7 +423,7 @@ export function buildMoveNeighborOptions(
       value: moveNeighborValue('row', entry.row.id),
       kind: 'row',
       id: entry.row.id,
-      label: `Row ${entry.row.id} (Turn ${entry.ordinal})${text ? ` - ${text}` : ''}`,
+      label: `Turn ${entry.ordinal}, ${entry.row.role === 'user' ? 'message' : 'reply'}${text ? ` - ${text}` : ''}`,
     });
   }
   return options;

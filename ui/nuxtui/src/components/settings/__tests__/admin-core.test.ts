@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { formatTimestamp } from '@/components/chat/helpers';
 import type {
   Account,
   BackupDetailResponse,
@@ -98,7 +99,7 @@ describe('admin-core backups', () => {
   it('describes pending restore state, staged matching, and fallback copy', () => {
     expect(describeRestoreStatus(null)).toBe('No restore staged.');
     expect(describeRestoreStatus(pending())).toBe(
-      `Restore of backup backup-1 is staged, staged as restore-backup-1, created ${new Date(1760000000000).toISOString()}. Apply it now, or it is applied at the next server start.`,
+      `Restore of backup backup-1 is staged, prepared ${formatTimestamp(1760000000000)}. Apply it now, or it is applied at the next server start.`,
     );
     expect(describeRestoreStatus(pending({ source: '', staged: '', created_at: 0 }))).toBe(
       'Restore of backup (unknown) is staged. Apply it now, or it is applied at the next server start.',

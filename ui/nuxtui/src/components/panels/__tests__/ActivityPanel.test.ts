@@ -48,6 +48,8 @@ vi.mock('@/stores', async () => {
     useChatStore: () => chat,
     useMediaStore: () => media,
     useGuidedStore: () => guided,
+    useChatsStore: () => ({ get: (id: string) => (id === 'c1' ? { name: 'Harbor' } : undefined) }),
+    useCollectionsStore: () => ({ universes: [{ id: 'u1', name: 'Tidewater' }], characters: [] }),
   };
 });
 
@@ -196,7 +198,7 @@ describe('ActivityPanel active list', () => {
     expect(jobRow.find('[data-activity-phase]').text()).toBe('Phase: streaming');
     expect(jobRow.find('[data-activity-priority]').text()).toBe('Priority 5');
     expect(jobRow.find('[data-activity-elapsed]').text()).toBe('0:03');
-    expect(jobRow.find('[data-activity-target]').text()).toBe('Chat c1 / Turn r9');
+    expect(jobRow.find('[data-activity-target]').text()).toBe('Harbor');
     expect(jobRow.find('[data-activity-attempt]').text()).toBe('Attempt 2');
     expect(jobRow.find('[data-activity-retry]').text()).toBe('Retry in 5s');
     expect(jobRow.find('[data-activity-attempt-error]').text()).toBe('stream: Timeout (timeout)');
@@ -216,7 +218,7 @@ describe('ActivityPanel active list', () => {
     expect(actionRowEl.find('[data-activity-title]').text()).toBe('Image');
     expect(actionRowEl.find('[data-activity-status]').text()).toContain('Queued');
     expect(actionRowEl.find('[data-activity-elapsed]').text()).toBe('0:00');
-    expect(actionRowEl.find('[data-activity-target]').text()).toBe('Chat c1');
+    expect(actionRowEl.find('[data-activity-target]').text()).toBe('Harbor');
     expect(actionRowEl.find('[data-activity-cancel]').exists()).toBe(true);
     expect(actionRowEl.find('[data-activity-cancel]').classes()).toContain('touch-target');
     expect(actionRowEl.find('[data-activity-open]').exists()).toBe(true);
@@ -632,7 +634,7 @@ describe('ActivityPanel completed list', () => {
     expect(replyRow.findComponent(UCard).exists()).toBe(true);
     expect(replyRow.find('[data-activity-title]').text()).toBe('Reply');
     expect(replyRow.find('[data-activity-status]').text()).toContain('Completed');
-    expect(replyRow.find('[data-activity-target]').text()).toBe('Chat c1 / Turn r1');
+    expect(replyRow.find('[data-activity-target]').text()).toBe('Harbor');
     expect(replyRow.find('[data-activity-elapsed]').text()).toBe('took 0:12');
     expect(replyRow.find('[data-activity-finished]').exists()).toBe(true);
     expect(replyRow.find('[data-activity-open]').exists()).toBe(true);
@@ -656,7 +658,7 @@ describe('ActivityPanel completed list', () => {
     expect(mocks.guided.openGuidedJob).toHaveBeenCalledWith('error-guided');
 
     const entityRow = row(wrapper, 'job:done-entity');
-    expect(entityRow.find('[data-activity-target]').text()).toBe('Universe u1');
+    expect(entityRow.find('[data-activity-target]').text()).toBe('Tidewater');
     expect(entityRow.find('[data-activity-title]').text()).toBe('Entity image');
 
     // Filter tabs map to single categories; tts is only visible under All.

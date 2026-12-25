@@ -45,13 +45,12 @@ export function formatBytes(bytes: number | null | undefined): string {
 export function describeRestoreStatus(pending: PendingRestore | null | undefined): string {
   if (!pending) return 'No restore staged.';
   const parts = [`Restore of backup ${pending.source || '(unknown)'} is staged`];
-  if (pending.staged) parts.push(`staged as ${pending.staged}`);
   if (
     typeof pending.created_at === 'number' &&
     Number.isFinite(pending.created_at) &&
     pending.created_at > 0
   ) {
-    parts.push(`created ${new Date(pending.created_at).toISOString()}`);
+    parts.push(`prepared ${timestampLabel(pending.created_at)}`);
   }
   return `${parts.join(', ')}. Apply it now, or it is applied at the next server start.`;
 }
