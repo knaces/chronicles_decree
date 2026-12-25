@@ -1,0 +1,22 @@
+{
+  "name": "chronicles-companion",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Optional LLMLingua-2 compression sidecar for Chronicles Decree",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node build.mjs && node --test test/*.test.mjs",
+    "start": "node dist/compressor_server.mjs"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "3.8.1",
+    "js-tiktoken": "1.0.15"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

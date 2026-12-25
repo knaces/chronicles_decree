@@ -66,8 +66,6 @@ type options struct {
 	showVersion         bool
 	companionSetup      bool
 	companionSetupCheck bool
-	companionUseUV      bool
-	companionCUDA       bool
 	companionForce      bool
 }
 
@@ -87,13 +85,12 @@ func run(args []string) error {
 		fmt.Println(version)
 		return nil
 	}
-	if opts.companionSetup || opts.companionSetupCheck || opts.companionUseUV || opts.companionCUDA || opts.companionForce {
+	if opts.companionSetup || opts.companionSetupCheck || opts.companionForce {
 		script := companion.ResolveScript(opts.dataDir)
 		setupOpts := companion.SetupOptions{
-			CUDA:  opts.companionCUDA,
-			UseUV: opts.companionUseUV,
-			Force: opts.companionForce,
-			Check: opts.companionSetupCheck,
+			DataDir: opts.dataDir,
+			Force:   opts.companionForce,
+			Check:   opts.companionSetupCheck,
 		}
 		if err := companion.RunSetup(context.Background(), script, setupOpts, os.Stdout); err != nil {
 			return fmt.Errorf("companion setup: %w", err)
@@ -456,11 +453,9 @@ func parseOptions(args []string) (options, error) {
 	defaultThemeFlag := fs.String("default-theme", "", "default theme id")
 	staticFallbackFlag := fs.Bool("static-fallback", true, "serve index.html for non-asset HTML navigation")
 	versionFlag := fs.Bool("version", false, "print version and exit")
-	companionSetupFlag := fs.Bool("companion-setup", false, "install the companion compression environment and exit")
-	companionSetupCheckFlag := fs.Bool("companion-setup-check", false, "report companion environment readiness and exit")
-	companionUVFlag := fs.Bool("companion-uv", false, "use uv-managed Python for companion setup")
-	companionCUDAFlag := fs.Bool("companion-cuda", false, "install CUDA torch wheels for companion setup")
-	companionForceFlag := fs.Bool("companion-force", false, "recreate the companion virtual environment")
+	companionSetupFlag := fs.Bool("companion-setup", false, "install the optional compression sidecar (needs Node.js) and exit")
+	companionSetupCheckFlag := fs.Bool("companion-setup-check", false, "report whether the compression sidecar is set up and exit")
+	companionForceFlag := fs.Bool("companion-force", false, "reinstall the compression sidecar packages")
 
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
@@ -472,8 +467,6 @@ func parseOptions(args []string) (options, error) {
 	opts.showVersion = *versionFlag
 	opts.companionSetup = *companionSetupFlag
 	opts.companionSetupCheck = *companionSetupCheckFlag
-	opts.companionUseUV = *companionUVFlag
-	opts.companionCUDA = *companionCUDAFlag
 	opts.companionForce = *companionForceFlag
 
 	opts.dataDir = resolveString("data", visited, *dataFlag, envData, defaultDataDir())

@@ -70,6 +70,7 @@ type Manager struct {
 	// provider pools see auxiliary calls while they are in flight.
 	auxCount      int
 	auxConnCounts map[string]int
+	auxAPICounts  map[string]int
 	// capacityWait is closed and replaced whenever occupancy is released.
 	capacityWait chan struct{}
 
@@ -139,6 +140,8 @@ func New(opts Options) (*Manager, error) {
 		chatActive:         make(map[string]int),
 		actionWait:         make(chan struct{}),
 		capacityWait:       make(chan struct{}),
+		auxConnCounts:      make(map[string]int),
+		auxAPICounts:       make(map[string]int),
 		wakeCh:             make(chan struct{}, 1),
 	}
 
@@ -341,7 +344,7 @@ func (m *Manager) Submit(ctx context.Context, req SubmitRequest) (SubmitResult, 
 		}
 	}
 	if spec.IsCancel {
-		res, err := m.submitCancelLocked(ctx, owner, typ, key, hash, canonical, payloadMap)
+		res, err := m.submitCancelLocked(ctx, owner, spec.CancelTarget, typ, key, hash, canonical, payloadMap)
 		if err != nil {
 			return SubmitResult{}, err
 		}
@@ -590,11 +593,13 @@ func (m *Manager) checkTargetLockGuard(ctx context.Context, tx storage.Tx, rows 
 	return nil
 }
 
-func (m *Manager) submitCancelLocked(ctx context.Context, owner Owner, typ, key, hash string, canonical []byte, payloadMap map[string]any) (SubmitResult, error) {
+// submitCancelLocked cancels the action named by targetID, or the owner's
+// oldest live action when it is empty. Nothing live to cancel is a no-op.
+func (m *Manager) submitCancelLocked(ctx context.Context, owner Owner, targetID, typ, key, hash string, canonical []byte, payloadMap map[string]any) (SubmitResult, error) {
 	var (
-		result        SubmitResult
-		head          *Action
-		headWasQueued bool
+		result    SubmitResult
+		target    *Action
+		wasQueued bool
 	)
 	err := m.ownerWrite(ctx, owner, func(tx storage.Tx) error {
 		now := m.nowMs()
@@ -612,28 +617,36 @@ func (m *Manager) submitCancelLocked(ctx context.Context, owner Owner, typ, key,
 			result = SubmitResult{Action: *existing, Replay: true, JobID: existing.JobID}
 			return nil
 		}
-		headRow, err := headNonTerminalTx(ctx, tx, owner)
+		var row *Action
+		if targetID == "" {
+			row, err = headNonTerminalTx(ctx, tx, owner)
+		} else {
+			row, err = getActionByIDTx(ctx, tx, owner, targetID)
+		}
 		if err != nil {
 			return err
 		}
+		if row != nil && isTerminalActionState(row.State) {
+			row = nil
+		}
 		outcome := map[string]any{}
-		if headRow == nil {
+		if row == nil {
 			outcome["noop"] = true
-		} else if headRow.State == stateQueued {
-			if _, err := markActionTerminalTx(ctx, tx, owner, headRow.ID, headRow.Revision, stateCancelled, "{}", now); err != nil {
+		} else if row.State == stateQueued {
+			if _, err := markActionTerminalTx(ctx, tx, owner, row.ID, row.Revision, stateCancelled, "{}", now); err != nil {
 				return err
 			}
-			outcome["action_id"] = headRow.ID
+			outcome["action_id"] = row.ID
 			outcome["cancelled_queued"] = true
-			h := *headRow
-			head = &h
-			headWasQueued = true
+			h := *row
+			target = &h
+			wasQueued = true
 		} else {
-			outcome["action_id"] = headRow.ID
-			outcome["job_id"] = headRow.JobID
+			outcome["action_id"] = row.ID
+			outcome["job_id"] = row.JobID
 			outcome["cancel_requested"] = true
-			h := *headRow
-			head = &h
+			h := *row
+			target = &h
 		}
 		maxSeq, err := maxSeqTx(ctx, tx, owner)
 		if err != nil {
@@ -670,22 +683,22 @@ func (m *Manager) submitCancelLocked(ctx context.Context, owner Owner, typ, key,
 	}
 
 	var cancelFn context.CancelFunc
-	if head != nil {
-		if headWasQueued {
+	if target != nil {
+		if wasQueued {
 			m.mu.Lock()
-			if rec, ok := m.actions[head.ID]; ok {
+			if rec, ok := m.actions[target.ID]; ok {
 				rec.State = stateCancelled
-				delete(m.actions, head.ID)
+				delete(m.actions, target.ID)
 			}
-			delete(m.cancelApplied, head.ID)
+			delete(m.cancelApplied, target.ID)
 			m.decrementChatActiveLocked(owner)
 			m.notifyActionWaitLocked()
 			m.mu.Unlock()
 			m.scheduleLocked(ctx)
 		} else {
 			m.mu.Lock()
-			m.cancelApplied[head.ID] = true
-			if j := m.jobsByAction[head.ID]; j != nil {
+			m.cancelApplied[target.ID] = true
+			if j := m.jobsByAction[target.ID]; j != nil {
 				cancelFn = j.cancel
 			}
 			m.mu.Unlock()

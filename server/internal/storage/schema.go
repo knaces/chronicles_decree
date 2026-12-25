@@ -535,6 +535,29 @@ const createLLMCall = `CREATE TABLE llm_call (
 
 const createLLMCallCreatedIndex = `CREATE INDEX idx_llm_call_created ON llm_call(created_at, id)`
 
+// Rows a running regenerate deleted from chat_row, with the same row columns,
+// kept until the regenerate settles. keep_through_id is the row the regenerate
+// kept as the end of the log.
+const createReplacedRow = `CREATE TABLE replaced_row (
+    id TEXT PRIMARY KEY,
+    keep_through_id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    role TEXT NOT NULL,
+    text TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    compressed_text TEXT NOT NULL,
+    compressed_at INTEGER NOT NULL,
+    compressed_model TEXT NOT NULL,
+    origin TEXT NOT NULL,
+    member_id TEXT NOT NULL,
+    meta_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL,
+    variants_json TEXT NOT NULL,
+    variant_index INTEGER NOT NULL
+)`
+
 // migration is one ordered schema version. Every tier's baseline is version 1;
 // later versions are appended to the tier's slice and never edited in place.
 type migration struct {
@@ -725,6 +748,12 @@ var tierMigrations = map[Tier][]migration{
 			statements: []string{
 				createLLMCall,
 				createLLMCallCreatedIndex,
+			},
+		},
+		{
+			version: 6,
+			statements: []string{
+				createReplacedRow,
 			},
 		},
 	},

@@ -149,7 +149,12 @@ func (m *Manager) GenerateImage(ctx context.Context, req GenerateImageRequest) (
 	for _, item := range result.Images {
 		decoded, decodeErr := decodeImageData(ctx, item, backend == ImageBackendNativeChat, allowLocal)
 		if decodeErr != nil {
-			return GenerateImageResult{}, errs.appError(ctx, decodeErr)
+			err := errs.appError(ctx, decodeErr)
+			// The image was made; retrying the call would make another one.
+			if ae, ok := apperr.From(err); ok && ae.Details != nil {
+				ae.Details["retryable"] = false
+			}
+			return GenerateImageResult{}, err
 		}
 		out.Images = append(out.Images, decoded)
 	}

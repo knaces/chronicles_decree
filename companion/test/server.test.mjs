@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import {
+  buildServer,
+  DEFAULT_MODEL,
+  dropPartialDownloads,
+  LARGE_MODEL,
+  Models,
+  tierFor,
+} from '../dist/compressor_server.mjs';
+
+function fakeBackend(overrides = {}) {
+  return {
+    check: async () => {},
+    load: async () => {},
+    compress: async (tier, text, options) => `${tier}:${options.rate}:${text}`,
+    ...overrides,
+  };
+}
+
+async function serve(t, models, token = '', stop = () => {}) {
+  const server = buildServer(models, token, stop);
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  return {
+    health: async () => (await fetch(`${base}/health`)).json(),
+    compress: (body) => fetch(`${base}/compress`, { method: 'POST', body: JSON.stringify(body) }),
+    shutdown: (supplied) =>
+      fetch(`${base}/shutdown`, { method: 'POST', headers: { 'X-Shutdown-Token': supplied } }),
+  };
+}
+
+const tick = () => new Promise((done) => setImmediate(done));
+
+test('model aliases map to the shipped tiers only', () => {
+  for (const name of [undefined, '', 'default', 'MBERT', 'mbert-base', DEFAULT_MODEL]) {
+    assert.equal(tierFor(name), 'base', String(name));
+  }
+  assert.equal(tierFor(LARGE_MODEL), 'large');
+  assert.equal(tierFor('gpt2'), undefined);
+  assert.equal(tierFor('constructor'), undefined);
+});
+
+test('the first request loads the model and answers 503 until it is ready', async (t) => {
+  let release;
+  const models = new Models(fakeBackend({ load: () => new Promise((done) => { release = done; }) }));
+  const api = await serve(t, models);
+  await models.warm();
+  assert.deepEqual(await api.health(), { status: 'ok', ready: true, models: [], default: DEFAULT_MODEL });
+  assert.equal((await api.compress({ text: 'hello', rate: 0.5 })).status, 503);
+  assert.equal((await api.health()).ready, true);
+  release();
+  await tick();
+  const res = await api.compress({ text: 'hello', rate: 0.5 });
+  assert.deepEqual(await res.json(), { text: 'base:0.5:hello', model: DEFAULT_MODEL, quantize: 'auto' });
+  assert.deepEqual((await api.health()).models, [DEFAULT_MODEL]);
+});
+
+test('a failed load answers one 500 and the next request tries again', async (t) => {
+  let loads = 0;
+  const models = new Models(fakeBackend({ load: async () => { if (++loads === 1) throw new Error('offline'); } }));
+  const api = await serve(t, models);
+  await models.warm();
+  assert.equal((await api.compress({ text: 'x' })).status, 503);
+  await tick();
+  const failed = await api.compress({ text: 'x' });
+  assert.equal(failed.status, 500);
+  assert.match((await failed.json()).error, /offline/);
+  assert.equal((await api.compress({ text: 'x' })).status, 503);
+  await tick();
+  assert.equal((await api.compress({ text: 'x' })).status, 200);
+});
+
+test('bad requests are rejected', async (t) => {
+  const api = await serve(t, new Models(fakeBackend()));
+  assert.equal((await api.compress({ text: '  ' })).status, 400);
+  assert.equal((await api.compress({ text: 'x', model: 'gpt2' })).status, 400);
+  assert.equal((await api.compress({ text: 'x', quantize: 'fp16' })).status, 400);
+  assert.equal((await api.compress([])).status, 400);
+});
+
+test('a runtime that cannot load stays alive and reports why', async (t) => {
+  const models = new Models(fakeBackend({ check: async () => { throw new Error('missing package'); } }));
+  const api = await serve(t, models);
+  await models.warm();
+  const health = await api.health();
+  assert.equal(health.ready, false);
+  assert.equal(health.error, 'missing package');
+  assert.equal((await api.compress({ text: 'x' })).status, 503);
+});
+
+test('shutdown needs the launch token', async (t) => {
+  let stopped = 0;
+  const api = await serve(t, new Models(fakeBackend()), 'secret', () => stopped++);
+  assert.equal((await api.shutdown('wrong')).status, 403);
+  assert.equal((await api.shutdown('secret')).status, 200);
+  await tick();
+  assert.equal(stopped, 1);
+  const open = await serve(t, new Models(fakeBackend()));
+  assert.equal((await open.shutdown('')).status, 403);
+});
+
+test('a cut-off model download is removed', async (t) => {
+  const cache = await mkdtemp(join(tmpdir(), 'companion-'));
+  t.after(() => rm(cache, { recursive: true, force: true }));
+  const file = join(cache, 'clarenceorg', 'llmlingua-2-onnx', '487fa3b1f6412ec331c5bed27c4b5ea50d604b55', 'onnx', 'model_quantized.onnx');
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, 'partial');
+  await dropPartialDownloads(cache, 'base');
+  await assert.rejects(stat(file));
+});

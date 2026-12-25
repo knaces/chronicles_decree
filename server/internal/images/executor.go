@@ -150,6 +150,10 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		}
 
 		source, err := getImageTx(ctx, tx, regen.ImageID)
+		if apperr.Is(err, apperr.CodeNotFound) {
+			// Deleted while the action waited in the queue.
+			return apperr.NotFound("the image to regenerate was deleted")
+		}
 		if err != nil {
 			return err
 		}
@@ -275,7 +279,7 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		Seed:         seed,
 		Style:        admit.Style,
 	}
-	result, genErr := m.deps.GenerateImage(ctx, req)
+	result, genErr := m.generateImage(ctx, job, snap, req)
 	if genErr != nil {
 		if ctx.Err() != nil || errors.Is(genErr, context.Canceled) {
 			return nil, m.cancelImage(ctx, chatID, row.ID, job)
@@ -370,6 +374,17 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 	}
 	job.EmitArtifact("image", ready)
 	return map[string]any{"image_id": ready.ID, "status": StatusReady}, nil
+}
+
+// generateImage makes the image call under the job's shared provider limits.
+func (m *Manager) generateImage(ctx context.Context, job *generation.JobHandle, conn provider.ConnectionSnapshot, req provider.GenerateImageRequest) (provider.GenerateImageResult, error) {
+	var result provider.GenerateImageResult
+	err := job.ProviderCall(ctx, conn.ProviderIdentityKey, func(ctx context.Context) error {
+		var err error
+		result, err = m.deps.GenerateImage(ctx, req)
+		return err
+	})
+	return result, err
 }
 
 // validateGeneratedImageData enforces the media store's closed image MIME set
@@ -648,7 +663,12 @@ func (m *Manager) resolveChatPrompt(ctx context.Context, job *generation.JobHand
 	if err != nil {
 		return "", err
 	}
-	text, responseID, err := m.deps.GenerateText(ctx, chatID, chatConnID, messages)
+	var text, responseID string
+	err = job.ProviderCall(ctx, textConn.ProviderIdentityKey, func(ctx context.Context) error {
+		var err error
+		text, responseID, err = m.deps.GenerateText(ctx, chatID, chatConnID, messages)
+		return err
+	})
 	if derr := done(); err == nil {
 		err = derr
 	}
@@ -836,7 +856,7 @@ func (m *Manager) runEntityImage(ctx context.Context, job *generation.JobHandle)
 		v := payload.Seed
 		seed = &v
 	}
-	result, genErr := m.deps.GenerateImage(ctx, provider.GenerateImageRequest{
+	result, genErr := m.generateImage(ctx, job, snap, provider.GenerateImageRequest{
 		ConnectionID: connID,
 		Prompt:       prompt,
 		Negative:     negative,

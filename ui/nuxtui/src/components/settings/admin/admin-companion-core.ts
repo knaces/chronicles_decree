@@ -24,11 +24,14 @@ export type CompanionStateColor = 'success' | 'info' | 'warning' | 'error' | 'ne
 
 export function companionStateColor(state: string | null | undefined): CompanionStateColor {
   switch (state) {
-    case 'ready':
+    case 'running':
+    case 'external':
       return 'success';
     case 'starting':
+    case 'loading':
       return 'info';
-    case 'degraded':
+    case 'unready':
+    case 'backoff':
       return 'warning';
     case 'error':
       return 'error';

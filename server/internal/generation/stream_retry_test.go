@@ -337,3 +337,22 @@ func TestComputeRetryWaitBackoffAndClamp(t *testing.T) {
 		t.Fatalf("zero backoff = %v, want 0", got)
 	}
 }
+
+// TestLastRefusalStillThrottlesThePool proves the attempt that gives up slows
+// the pool down for other calls, without announcing another retry.
+func TestLastRefusalStillThrottlesThePool(t *testing.T) {
+	throttles := 0
+	out := StreamWithPreDeltaRetry(PreDeltaCall{
+		Context:     context.Background(),
+		IdentityKey: "p",
+		Adaptive:    AdaptiveSettings{MaxAttempts: 1},
+		Open: func(context.Context) (PreDeltaStream, error) {
+			return nil, &api.UpstreamError{Status: 429, Message: "slow"}
+		},
+		OnThrottled:  func(int, int64, bool) { t.Error("announced a retry that never comes") },
+		NoteThrottle: func(string, time.Duration, bool) time.Duration { throttles++; return 0 },
+	})
+	if out.Err == nil || throttles != 1 {
+		t.Fatalf("err = %v, throttles = %d, want an error and one throttle", out.Err, throttles)
+	}
+}

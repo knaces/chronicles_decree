@@ -32,7 +32,7 @@ type entryState struct {
 
 	staticBlocks  []Block // instructions..party cast + baked lore last
 	scrollHistory []Block // summary head, compressed middle, verbatim turns
-	loreAppends   []Block // living lore append/update blocks (scroll section)
+	loreAppends   []Block // living lore, each anchored after the row it followed when it triggered
 
 	loreBakedEntries     []lore.Entry
 	loreBakedTags        map[string]bool
@@ -62,9 +62,9 @@ type entryState struct {
 	rebuildTurns       int
 	report             BudgetReport
 	lastSeenRowID      string
-	rowsAtRebuild      int
 	volatileStartIndex int
-	volatileStartRowID string
+	prefixRowIDs       map[string]bool // rows the built scroll section covers
+	prefixEndRowID     string          // newest of them
 	groupsAtRebuild    int
 	turnsSinceRebuild  int
 	lastActivity       int64
@@ -360,7 +360,7 @@ func (e *ScrollEngine) Preview(ctx context.Context, source PromptSource, req Pul
 }
 
 // prefixBoundaryBlocks returns the exact prefix boundary blocks for the
-// profile: the full prefix (static + scroll history + lore appends) for
+// profile: the full prefix (static + scroll history) for
 // scene-like profiles, the leading-prefix plan for short and image profiles.
 func prefixBoundaryBlocks(profile ProfileKind, entry *entryState, snap Snapshot, count func(string) int) []Block {
 	switch profile.Normalized() {
@@ -606,6 +606,23 @@ func (e *ScrollEngine) ApplyChange(_ context.Context, change Change) {
 			}
 		}
 		return
+	case ChangeEdited, ChangeDeleted:
+		// Rows after the built scroll section are read live on every pull, so
+		// a regenerate, swipe, or late edit keeps the prefix. A deletion names
+		// its oldest row; the scroll section covers a leading run of rows, so
+		// nothing newer can be inside it when that row is not.
+		unknown := change.RefID == "" && change.OldestTouched == ""
+		for _, entry := range e.entries {
+			if !targets(entry) {
+				continue
+			}
+			if unknown || entry.prefixRowIDs[change.RefID] || entry.prefixRowIDs[change.OldestTouched] {
+				markDirty(entry)
+			} else {
+				entry.response = ResponseChain{}
+			}
+		}
+		return
 	case ChangeExtension:
 		// Extension state renders in the volatile tail from the live snapshot
 		// each pull; it never invalidates prefix, response chain, or rebuild.
@@ -699,7 +716,6 @@ func (e *ScrollEngine) pullEntry(
 	}
 
 	needRebuild := false
-	rowsChanged := false
 	pendingTokens := 0
 	if !entry.built {
 		needRebuild = true
@@ -713,27 +729,11 @@ func (e *ScrollEngine) pullEntry(
 		if len(planMain.History) < entry.volatileStartIndex {
 			needRebuild = true
 		}
-		// Row list sanity and pending tokens.
-		if len(snap.Rows) < entry.rowsAtRebuild {
-			rowsChanged = true
+		// The rows the scroll section covers must still lead the chat.
+		if n := entry.volatileStartIndex; n > 0 && (n > len(snap.Rows) || snap.Rows[n-1].ID != entry.prefixEndRowID) {
 			needRebuild = true
 		}
-		if entry.volatileStartRowID != "" {
-			idx := entry.volatileStartIndex
-			if idx < 0 || idx >= len(snap.Rows) || snap.Rows[idx].ID != entry.volatileStartRowID {
-				rowsChanged = true
-				needRebuild = true
-			}
-		}
-		if entry.lastSeenRowID != "" {
-			if _, _, ok := rowsAfter(snap.Rows, entry.lastSeenRowID, count); !ok {
-				rowsChanged = true
-				needRebuild = true
-			}
-		}
-		if !rowsChanged {
-			pendingTokens = pendingCommittedTokens(snap.Rows, entry.lastSeenRowID, count, req.Window.Main)
-		}
+		pendingTokens = pendingCommittedTokens(snap.Rows, entry.lastSeenRowID, count, req.Window.Main)
 		// Activity gap (>300s) forces rebuild.
 		if entry.lastActivity > 0 && activity > 0 && activity-entry.lastActivity > SessionGapSeconds*1000 {
 			needRebuild = true
@@ -775,7 +775,7 @@ func (e *ScrollEngine) pullEntry(
 		}
 		rebuilt = true
 	} else {
-		needRebuildAfterAppend, err := e.rollAppendEntry(entry, snap, req.Window.Main, surface, mcw, count, activity)
+		needRebuildAfterAppend, err := e.rollAppendEntry(entry, snap, req.Window.Main, planMain.History, surface, mcw, count, activity)
 		if err != nil {
 			return Payload{}, err
 		}
@@ -803,11 +803,12 @@ func (e *ScrollEngine) pullEntry(
 			entry.built = true
 			entry.dirty = false
 			candidate := e.buildPayload(entry, snap, req, key, profile, surface, grouping, planMain, count, cacheCfg, rebuilt, renderRules)
-			if candidate.OverWindow() || candidate.TotalTokens > mcw {
+			if candidate.trimmed > 0 || candidate.OverWindow() || candidate.TotalTokens > mcw {
 				// Growth (rows, living appends, transient/uncapped lorebook
 				// references, or tail changes) pushed the payload over MCW:
 				// rebuild and re-allocate inside MCW instead of accepting
-				// silent overage.
+				// silent overage, or a hole where trimming dropped turns
+				// between the scroll section and the recent ones.
 				if err := e.rebuildEntry(entry, snap, req, profile, surface, grouping, mcw, rbt, planMain, count, activity); err != nil {
 					return failRebuild(err)
 				}
@@ -1058,9 +1059,13 @@ func (e *ScrollEngine) rebuildEntry(
 	if entry.lastSeenRowID == "" {
 		entry.lastSeenRowID = snap.LastCommittedRowID
 	}
-	entry.rowsAtRebuild = len(snap.Rows)
 	entry.volatileStartIndex = alloc.VolatileStartIndex
-	entry.volatileStartRowID = alloc.VolatileStartRowID
+	entry.prefixRowIDs = make(map[string]bool, alloc.VolatileStartIndex)
+	entry.prefixEndRowID = ""
+	for _, row := range planMain.History[:alloc.VolatileStartIndex] {
+		entry.prefixRowIDs[row.ID] = true
+		entry.prefixEndRowID = row.ID
+	}
 	entry.derivedRowIDs = alloc.DerivedRowIDs
 	entry.compressedRowIDs = alloc.CompressedRowIDs
 	entry.groupsAtRebuild = len(GroupRows(snap.Rows, grouping))
@@ -1164,6 +1169,7 @@ func (e *entryState) hasLoreAppendTag(tag string) bool {
 
 func (e *entryState) addLoreAppend(block Block, name string, ignoreBudget bool) {
 	e.loreAppends = append(e.loreAppends, block)
+	e.response = ResponseChain{}
 	e.loreAppendNames = append(e.loreAppendNames, name)
 	if ignoreBudget {
 		if e.loreAppendIgnore == nil {
@@ -1183,6 +1189,7 @@ func (e *entryState) removeLoreAppendTag(tag string) {
 	outNames := e.loreAppendNames[:0]
 	for i, b := range e.loreAppends {
 		if b.Name == tag {
+			e.response = ResponseChain{}
 			continue
 		}
 		outBlocks = append(outBlocks, b)
@@ -1230,10 +1237,25 @@ func appendCapFor(entry *entryState, settings LoreSettings, mcw int) int {
 	return lore.AppendCapFor(cfg, entry.loreBudget, entry.loreRegularBakedTokens, entry.loreRegularTransientTokens)
 }
 
-func makeAppendBlock(entry lore.Entry, text string, count func(string) int) Block {
+// makeAppendBlock builds one living append placed after the row anchor (""
+// = directly after the scroll section).
+func makeAppendBlock(entry lore.Entry, text, anchor string, count func(string) int) Block {
 	return Block{
-		Section: SectionScroll, Source: SourceLorebookAppend, Name: entry.Tag(),
-		Role: "system", Text: text, Tokens: countText(count, text),
+		Section: SectionVolatile, Source: SourceLorebookAppend, Name: entry.Tag(),
+		Role: "system", Text: text, Tokens: countText(count, text), after: anchor,
+	}
+}
+
+// reanchorLoreAppends moves appends whose anchor row was deleted to the next
+// append's anchor, or to the end of the history, keeping append order.
+func (e *entryState) reanchorLoreAppends(rows []Row, tail string) {
+	next := tail
+	for i := len(e.loreAppends) - 1; i >= 0; i-- {
+		b := &e.loreAppends[i]
+		if b.after != "" && rowIndexByID(rows, b.after) < 0 {
+			b.after = next
+		}
+		next = b.after
 	}
 }
 
@@ -1257,6 +1279,7 @@ func (e *ScrollEngine) rollAppendEntry(
 	entry *entryState,
 	snap Snapshot,
 	main Main,
+	history []Row,
 	surface promptscope.Surface,
 	mcw int,
 	count func(string) int,
@@ -1280,8 +1303,18 @@ func (e *ScrollEngine) rollAppendEntry(
 	}
 	scanRows := loreRows(snap.Rows, main)
 	ctx := buildLoreContext(snap, surface, scanRows, count)
+	// The same evaluation as a rebuild, so recursion agrees on both paths and
+	// probability rolls once per pull.
+	matches := lore.EvaluateSurface(entries, surface, ctx, e.rand)
 	settings := ResolveLoreSettings(snap.Scroll.Lore)
 	entry.loreSettings = settings
+
+	// New appends follow the turns already sent, which keeps them cached.
+	anchor := ""
+	if len(history) > entry.volatileStartIndex {
+		anchor = history[len(history)-1].ID
+	}
+	entry.reanchorLoreAppends(snap.Rows, anchor)
 
 	// Pending chat lorebook edits.
 	if len(entry.lorePending) > 0 {
@@ -1290,8 +1323,6 @@ func (e *ScrollEngine) rollAppendEntry(
 			ids = append(ids, id)
 		}
 		sortRefIDs(ids)
-		appendCap := appendCapFor(entry, settings, mcw)
-		used := entry.regularAppendTokens()
 		for _, refID := range ids {
 			cur, ok := byID[refID]
 			if !ok {
@@ -1331,94 +1362,65 @@ func (e *ScrollEngine) rollAppendEntry(
 				continue
 			}
 			if entry.loreBakedTags[tag] || entry.hasLoreAppendTag(tag) {
-				block := makeAppendBlock(cur, lore.RenderUpdate(cur), count)
+				block := makeAppendBlock(cur, lore.RenderUpdate(cur), anchor, count)
 				entry.addLoreAppend(block, loreEntryName(cur), cur.IgnoreBudget)
-				if !cur.IgnoreBudget {
-					used += block.Tokens
-				}
-				continue
 			}
-			if cur.Triggered(ctx) {
-				block := makeAppendBlock(cur, lore.RenderAppendEntry(cur), count)
-				if appendCap >= 0 && !cur.IgnoreBudget && used+block.Tokens > appendCap {
-					entry.deferLoreAppend(loreEntryName(cur))
-					continue
-				}
-				entry.addLoreAppend(block, loreEntryName(cur), cur.IgnoreBudget)
-				if !cur.IgnoreBudget {
-					used += block.Tokens
-				}
-			}
+			// An entry not placed yet triggers below like any other.
 		}
 		entry.lorePending = nil
 	}
 
-	// Triggers for newly committed turns and the message being sent.
-	newRows, _, okRows := rowsAfter(snap.Rows, entry.lastSeenRowID, count)
-	if okRows && (len(newRows) > 0 || len(scanRows) > len(snap.Rows)) {
-		ordered := make([]lore.Entry, 0, len(entries))
-		for _, en := range entries {
-			if en.Transient {
-				continue
-			}
-			ordered = append(ordered, en)
+	// Regular entries that trigger and are not in the prompt yet append.
+	triggered := make([]lore.Entry, 0, len(matches))
+	for _, match := range matches {
+		tag := match.Entry.Tag()
+		if match.Placement == lore.PlacementTransient || entry.loreBakedTags[tag] || entry.hasLoreAppendTag(tag) {
+			continue
 		}
-		sort.SliceStable(ordered, func(i, j int) bool {
-			a, b := ordered[i], ordered[j]
-			if a.IgnoreBudget != b.IgnoreBudget {
-				return a.IgnoreBudget
-			}
-			if a.Priority != b.Priority {
-				return a.Priority < b.Priority
-			}
-			return a.Tag() < b.Tag()
-		})
-		appendCap := appendCapFor(entry, settings, mcw)
-		used := entry.regularAppendTokens()
-		for _, en := range ordered {
-			tag := en.Tag()
-			if entry.loreBakedTags[tag] || entry.hasLoreAppendTag(tag) {
-				continue
-			}
-			if !en.Surfaces.Includes(surface) {
-				continue
-			}
-			if !en.Triggered(ctx) {
-				continue
-			}
-			block := makeAppendBlock(en, lore.RenderAppendEntry(en), count)
-			if appendCap >= 0 && !en.IgnoreBudget && used+block.Tokens > appendCap {
-				entry.deferLoreAppend(loreEntryName(en))
-				continue
-			}
-			entry.addLoreAppend(block, loreEntryName(en), en.IgnoreBudget)
-			if !en.IgnoreBudget {
-				used += block.Tokens
-			}
+		triggered = append(triggered, match.Entry)
+	}
+	sort.SliceStable(triggered, func(i, j int) bool {
+		a, b := triggered[i], triggered[j]
+		if a.IgnoreBudget != b.IgnoreBudget {
+			return a.IgnoreBudget
 		}
-		if latest := newestRowID(snap.Rows); latest != "" {
-			entry.lastSeenRowID = latest
-		} else if snap.LastCommittedRowID != "" {
-			entry.lastSeenRowID = snap.LastCommittedRowID
+		if a.Priority != b.Priority {
+			return a.Priority < b.Priority
 		}
+		return a.Tag() < b.Tag()
+	})
+	appendCap := appendCapFor(entry, settings, mcw)
+	used := entry.regularAppendTokens()
+	for _, en := range triggered {
+		block := makeAppendBlock(en, lore.RenderAppendEntry(en), anchor, count)
+		if appendCap >= 0 && !en.IgnoreBudget && used+block.Tokens > appendCap {
+			entry.deferLoreAppend(loreEntryName(en))
+			continue
+		}
+		entry.addLoreAppend(block, loreEntryName(en), en.IgnoreBudget)
+		if !en.IgnoreBudget {
+			used += block.Tokens
+		}
+	}
+	if latest := newestRowID(snap.Rows); latest != "" {
+		entry.lastSeenRowID = latest
+	} else if snap.LastCommittedRowID != "" {
+		entry.lastSeenRowID = snap.LastCommittedRowID
 	}
 
 	// Transient lore re-evaluates and re-rolls on every pull.
-	e.refreshTransient(entry, surface, entries, ctx, settings, mcw, count)
+	e.refreshTransient(entry, matches, settings, mcw, count)
 	entry.lastActivity = activity
 	return false, nil
 }
 
 func (e *ScrollEngine) refreshTransient(
 	entry *entryState,
-	surface promptscope.Surface,
-	entries []lore.Entry,
-	ctx lore.Context,
+	matches []lore.Match,
 	settings LoreSettings,
 	mcw int,
 	count func(string) int,
 ) {
-	matches := lore.EvaluateSurface(entries, surface, ctx, e.rand)
 	var candidates []lore.Entry
 	for _, match := range matches {
 		if match.Placement != lore.PlacementTransient {
@@ -1467,10 +1469,9 @@ func (e *ScrollEngine) refreshTransient(
 // Payload assembly
 
 func (e *entryState) prefixBlocks() []Block {
-	out := make([]Block, 0, len(e.staticBlocks)+len(e.scrollHistory)+len(e.loreAppends))
+	out := make([]Block, 0, len(e.staticBlocks)+len(e.scrollHistory))
 	out = append(out, e.staticBlocks...)
 	out = append(out, e.scrollHistory...)
-	out = append(out, e.loreAppends...)
 	return out
 }
 
@@ -1492,7 +1493,6 @@ func (e *entryState) loreBlocksForShort() []Block {
 			out = append(out, b)
 		}
 	}
-	out = append(out, e.loreAppends...)
 	return out
 }
 
@@ -1503,22 +1503,35 @@ func (e *entryState) shortHistoryBlocks(volatileTurns []Block) []Block {
 			out = append(out, b)
 		}
 	}
-	for _, b := range volatileTurns {
-		if b.Source == SourceSummaryHead || b.Source == SourceChatTurn {
-			out = append(out, b)
-		}
-	}
-	return out
+	return append(out, volatileTurns...)
 }
 
-func buildVolatileTurnBlocks(entry *entryState, planMain ResolvedMain, count func(string) int) []Block {
+// buildVolatileTurnBlocks returns the turns after the scroll section with the
+// living appends at their anchors. An append anchored to a row this request
+// strips follows the last turn.
+func buildVolatileTurnBlocks(entry *entryState, planMain ResolvedMain, profile ProfileKind, count func(string) int) []Block {
 	history := planMain.History
 	start := entry.volatileStartIndex
 	if start < 0 || start > len(history) {
 		start = len(history)
 	}
 	rows := history[start:]
-	out := make([]Block, 0, len(rows))
+	var appends []Block
+	if profileIncludesLore(profile) {
+		appends = entry.loreAppends
+	}
+	out := make([]Block, 0, len(rows)+len(appends))
+	// Appends keep their order: one anchored here brings any before it along.
+	place := func(anchor string) {
+		for i := len(appends) - 1; i >= 0; i-- {
+			if appends[i].after == anchor {
+				out = append(out, appends[:i+1]...)
+				appends = appends[i+1:]
+				return
+			}
+		}
+	}
+	place("")
 	for _, row := range rows {
 		tok := countText(count, row.Text)
 		out = append(out, Block{
@@ -1526,8 +1539,9 @@ func buildVolatileTurnBlocks(entry *entryState, planMain ResolvedMain, count fun
 			Role: row.Role, TurnID: row.ID, Member: row.Member,
 			Text: row.Text, Tokens: tok,
 		})
+		place(row.ID)
 	}
-	return out
+	return append(out, appends...)
 }
 
 func minimalLeadingPlan(profile ProfileKind, entry *entryState, snap Snapshot, count func(string) int) ProfilePlan {
@@ -1595,7 +1609,7 @@ func (e *ScrollEngine) buildPayload(
 	renderRules RenderRules,
 ) Payload {
 	prefix := entry.cacheablePrefixBlocks()
-	volatileTurns := buildVolatileTurnBlocks(entry, planMain, count)
+	volatileTurns := buildVolatileTurnBlocks(entry, planMain, profile, count)
 	transient := append([]Block(nil), entry.transientBlocks...)
 	// Rolling history break: everything that changes per turn follows the
 	// turns, so the next turn only appends after it.

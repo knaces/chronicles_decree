@@ -44,9 +44,16 @@ type RenderRules struct {
 	PartySuffix string
 }
 
-// BlockGroup classifies one block for request-side regex group matching.
-func BlockGroup(source Source) string {
-	switch source {
+// blockGroup classifies one block for request-side regex group matching. A
+// main that is a chat message is history (age 0), so it reads the same when it
+// is sent and when it is a past turn; a continue directive is an instruction.
+func blockGroup(b Block) string {
+	switch b.Source {
+	case SourceTransientTurn:
+		if b.directive {
+			return regex.GroupInstruction
+		}
+		return regex.GroupHistory
 	case SourceScenarioInstruction, SourceScenarioPostInstruction:
 		return regex.GroupScenario
 	case SourceLorebookBaked, SourceLorebookAppend, SourceLorebookTransient,
@@ -220,7 +227,7 @@ func PrepareBlocks(blocks []Block, rules RenderRules, count func(string) int) []
 	}
 	out := make([]Block, 0, len(blocks))
 	for _, b := range blocks {
-		group, age := BlockGroup(b.Source), 0
+		group, age := blockGroup(b), 0
 		switch b.Source {
 		case SourceChatTurn:
 			age = historyTotal - 1 - historySeen
@@ -276,7 +283,7 @@ func RenderMessages(blocks []Block, rules RenderRules) []Message {
 	}
 	msgs := make([]Message, 0, len(work))
 	for _, b := range work {
-		group, age := BlockGroup(b.Source), 0
+		group, age := blockGroup(b), 0
 		switch b.Source {
 		case SourceChatTurn:
 			age = historyTotal - 1 - historySeen

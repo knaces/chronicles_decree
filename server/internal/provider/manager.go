@@ -986,15 +986,6 @@ func (m *Manager) SecretReferencedTx(ctx context.Context, tx storage.Tx, name st
 	return count > 0, nil
 }
 
-// EffectiveConcurrency returns the lower of the API and connection caps that
-// are set; 0 means neither is.
-func (m *Manager) EffectiveConcurrency(api API, conn Connection) int {
-	if api.MaxConcurrency > 0 && (conn.MaxConcurrency == 0 || api.MaxConcurrency < conn.MaxConcurrency) {
-		return api.MaxConcurrency
-	}
-	return conn.MaxConcurrency
-}
-
 // ProviderIdentityKey hashes the canonical provider identity: version tag,
 // protocol, normalized base URL, secret account label, model, and the
 // cache-affecting request shape (routing + reasoning/effort/thinking flags).
@@ -1180,7 +1171,9 @@ func (m *Manager) ResolveConnection(ctx context.Context, id string) (ConnectionS
 		ExtraHeaders:   extraHeaders,
 		Scroll:         scroll,
 		Party:          party,
-		MaxConcurrency: m.EffectiveConcurrency(apiRow, conn),
+
+		MaxConcurrency:    conn.MaxConcurrency,
+		APIMaxConcurrency: apiRow.MaxConcurrency,
 	}
 	return snap, nil
 }

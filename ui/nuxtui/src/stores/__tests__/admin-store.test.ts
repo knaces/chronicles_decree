@@ -108,7 +108,7 @@ function companionFixture(overrides: Partial<CompanionStatus> = {}): CompanionSt
     endpoint: 'http://127.0.0.1:8099',
     liveness: true,
     managed: true,
-    python: 'python',
+    runtime: 'node',
     ready: true,
     restarts: 0,
     running: true,

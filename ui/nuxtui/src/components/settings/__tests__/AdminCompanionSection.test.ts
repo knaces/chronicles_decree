@@ -53,12 +53,12 @@ describe('AdminCompanionSection', () => {
   it('loads status and renders state badge and codec fields, with Refresh', async () => {
     setup(
       companionStatusFixture({
-        state: 'ready',
+        state: 'running',
         running: true,
         ready: true,
         liveness: true,
-        python: 'python3',
-        python_note: 'venv ok',
+        runtime: 'node',
+        runtime_note: 'ok',
         model: 'llmlingua-2',
         default_model: 'fallback-model',
         models: ['llmlingua-2', 'llmlingua-2-int8'],
@@ -77,13 +77,13 @@ describe('AdminCompanionSection', () => {
 
     const badge = app.findAllComponents(UBadge).find((entry) => entry.attributes('data-companion-state') !== undefined);
     expect(badge).toBeDefined();
-    expect(badge!.text()).toBe('ready');
+    expect(badge!.text()).toBe('running');
     expect(badge!.props('color')).toBe('success');
 
     expect(field(app, 'running').text()).toBe('yes');
     expect(field(app, 'ready').text()).toBe('yes');
     expect(field(app, 'liveness').text()).toBe('yes');
-    expect(field(app, 'python').text()).toBe('python3 - venv ok');
+    expect(field(app, 'runtime').text()).toBe('node - ok');
     expect(field(app, 'model').text()).toContain('llmlingua-2');
     expect(field(app, 'model').text()).toContain('available: llmlingua-2, llmlingua-2-int8');
     expect(field(app, 'restarts').text()).toBe('2');

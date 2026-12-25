@@ -13,7 +13,6 @@ type historyAllocation struct {
 	SummaryText        string
 	Report             BudgetReport
 	VolatileStartIndex int
-	VolatileStartRowID string
 	DerivedRowIDs      map[string]bool
 	CompressedRowIDs   map[string]bool
 	RecentRoundsUsed   int
@@ -338,9 +337,6 @@ func allocateHistory(
 	out.VolatileStartIndex = 0
 	for i := 0; i < mrtStart && i < len(groups); i++ {
 		out.VolatileStartIndex += len(groups[i])
-	}
-	if mrtStart < len(groups) && len(groups[mrtStart]) > 0 {
-		out.VolatileStartRowID = groups[mrtStart][0].ID
 	}
 	out.Report.Used.Verbatim = groupListTokensRows(verbatim, count, false)
 	out.Report.Used.Compression = groupListTokensRows(middle, count, true)

@@ -1,8 +1,8 @@
-// Package companion supervises the optional Python LLMLingua-2 sidecar over
+// Package companion supervises the optional Node.js LLMLingua-2 sidecar over
 // loopback HTTP, exposes the single health/status model, and provides the HTTP
 // client and environment setup helper.
 //
-// The server boots even when the companion is absent: interpreter resolution
+// The server boots even when the companion is absent: runtime resolution
 // and process launch happen asynchronously, liveness and readiness are distinct,
 // and external sidecars are never launched, killed, or shut down.
 package companion
@@ -22,6 +22,7 @@ type Health struct {
 // Status states reported by Manager.Status.
 const (
 	StateDisabled = "disabled"
+	StateNotSetUp = "not_set_up"
 	StateExternal = "external"
 	StateStarting = "starting"
 	StateRunning  = "running"
@@ -44,8 +45,8 @@ type Status struct {
 	Ready        bool     `json:"ready"`
 	Endpoint     string   `json:"endpoint"`
 	Script       string   `json:"script"`
-	Python       string   `json:"python"`
-	PythonNote   string   `json:"python_note,omitempty"`
+	Runtime      string   `json:"runtime"`
+	RuntimeNote  string   `json:"runtime_note,omitempty"`
 	Model        string   `json:"model,omitempty"`
 	Models       []string `json:"models,omitempty"`
 	DefaultModel string   `json:"default_model,omitempty"`
@@ -53,8 +54,7 @@ type Status struct {
 	LastProbeAt  int64    `json:"last_probe_at,omitempty"`
 	Restarts     int      `json:"restarts"`
 	BackoffUntil int64    `json:"backoff_until,omitempty"`
-	// SetupCommand prepares the Python environment; set while the resolved
-	// interpreter cannot run the sidecar.
+	// SetupCommand installs the sidecar; set while it cannot be launched.
 	SetupCommand string `json:"setup_command,omitempty"`
 }
 
@@ -64,8 +64,7 @@ type Config struct {
 	Host          string
 	Port          int
 	Script        string
-	Python        string
-	VEnv          string
+	Node          string
 	Interval      time.Duration
 	HealthTimeout time.Duration
 	StartupGrace  time.Duration

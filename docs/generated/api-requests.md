@@ -4915,11 +4915,11 @@ Nested struct shapes referenced by route request and response field tables.
 | `managed` | Managed | `bool` | yes | - |
 | `model` | Model | `string` | no | - |
 | `models` | Models | `[]string` | no | - |
-| `python` | Python | `string` | yes | - |
-| `python_note` | PythonNote | `string` | no | - |
 | `ready` | Ready | `bool` | yes | - |
 | `restarts` | Restarts | `int` | yes | - |
 | `running` | Running | `bool` | yes | - |
+| `runtime` | Runtime | `string` | yes | - |
+| `runtime_note` | RuntimeNote | `string` | no | - |
 | `script` | Script | `string` | yes | - |
 | `setup_command` | SetupCommand | `string` | no | - |
 | `state` | State | `string` | yes | - |

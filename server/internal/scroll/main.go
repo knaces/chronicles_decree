@@ -129,6 +129,7 @@ func ResolveMain(main Main, rows []Row, grouping Grouping, count func(string) in
 	if kind == MainContinue || kind == "" {
 		if block := MainBlock("user", main.Text); block != nil {
 			block.Tokens = countText(count, block.Text)
+			block.directive = true
 			plan.Blocks = append(plan.Blocks, *block)
 		}
 	}

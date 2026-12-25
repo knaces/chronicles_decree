@@ -204,6 +204,9 @@ func NewManager(profileDB *storage.DB, store *Store, bus *notify.Bus, clock func
 		connectionRefKeys: make(map[string]bool),
 	}
 	m.alloc.RegisterSource(chatRowPositionSource{})
+	if store != nil {
+		store.onOpen = m.recoverReplacedRows
+	}
 	return m
 }
 

@@ -1,0 +1,2 @@
+# Text files are LF in every checkout; defaults are embedded into generated docs byte for byte.
+* text=auto eol=lf

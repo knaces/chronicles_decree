@@ -10589,20 +10589,6 @@
           "nested": []
         },
         {
-          "json": "python",
-          "go": "Python",
-          "type": "string",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "python_note",
-          "go": "PythonNote",
-          "type": "string",
-          "required": false,
-          "nested": []
-        },
-        {
           "json": "ready",
           "go": "Ready",
           "type": "bool",
@@ -10621,6 +10607,20 @@
           "go": "Running",
           "type": "bool",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "runtime",
+          "go": "Runtime",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "runtime_note",
+          "go": "RuntimeNote",
+          "type": "string",
+          "required": false,
           "nested": []
         },
         {

@@ -404,6 +404,7 @@ func BuildProfile(plan ProfilePlan, opt ProfileOptions) Payload {
 		MainKey:            mainKey,
 		Warnings:           trimInfoWarnings,
 		trimOver:           trimInfo.Over,
+		trimmed:            trimInfo.Trimmed,
 	}
 }
 

@@ -2,6 +2,9 @@ package chat
 
 import (
 	"context"
+	"errors"
+	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -802,5 +805,107 @@ func TestStagePositionConflictDetailShapes(t *testing.T) {
 	restoreNew()
 	if _, ok := env.mgr.StageState(chat.ID, "fresh"); ok {
 		t.Fatal("restore left fresh reservation")
+	}
+}
+
+// crash abandons every in-memory owner and reopens the chat files, as a new
+// process does.
+func (e *chatEnv) crash() {
+	e.t.Helper()
+	if err := e.store.Close(); err != nil {
+		e.t.Fatalf("close store: %v", err)
+	}
+	hooks := e.mgr.hooks
+	e.store = NewStore(filepath.Join(e.dir, "chats"), StoreOptions{IdleTTL: time.Hour, Clock: e.clock.Now})
+	e.mgr = NewManager(e.profile, e.store, e.bus, e.clock.Now, Options{Hooks: hooks})
+}
+
+func (e *chatEnv) replacedRowCount(chatID string) int {
+	e.t.Helper()
+	var n int
+	if err := e.mgr.ReadTx(context.Background(), chatID, func(tx storage.Tx) error {
+		return tx.QueryRow(context.Background(), `SELECT COUNT(*) FROM replaced_row`).Scan(&n)
+	}); err != nil {
+		e.t.Fatalf("count replaced rows: %v", err)
+	}
+	return n
+}
+
+func TestRegenerateSurvivesProcessExit(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		commit bool
+	}{
+		{"before a commit restores", false},
+		{"after a commit discards", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newChatEnv(t)
+			ctx := context.Background()
+			chat := env.createChat(CreateInput{Name: "Crash"})
+			user := env.appendRow(chat.ID, RowInput{Role: "user", Text: "u", Position: posPtr(0)})
+			reply := env.commitVariants(chat.ID, 1000, "alpha", "beta")
+			env.seedRowCompression(chat.ID, reply.ID, "sum", "comp", "model", 0)
+			env.appendRow(chat.ID, RowInput{Role: "user", Text: "u2"})
+			env.appendRow(chat.ID, RowInput{Role: "assistant", Text: "later", Meta: RowMeta{Phase: "reply"}})
+			before := env.rows(chat.ID)
+
+			running, exit := make(chan struct{}), make(chan struct{})
+			old := env.mgr
+			old.SetStageRunner(&recordingRunner{fn: func(ctx context.Context, req StageRunRequest) error {
+				if tc.commit {
+					if _, _, err := old.SettleStage(ctx, chat.ID, "main", StageCommitInput{
+						Text: "gamma", Meta: RowMeta{Phase: "reply"}, PriorVariants: req.PriorVariants,
+					}); err != nil {
+						t.Errorf("SettleStage: %v", err)
+					}
+				}
+				close(running)
+				<-exit
+				return errors.New("process exited")
+			}})
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				_ = old.RegenerateTurn(ctx, chat.ID, user.ID, nil)
+			}()
+			<-running
+			// An idle close and reopen while the run is live restores nothing.
+			env.clock.Advance(2 * time.Hour)
+			env.createChat(CreateInput{Name: "Sweeps idle handles"})
+			live := env.rows(chat.ID)
+			if got := env.replacedRowCount(chat.ID); got != 3 {
+				t.Errorf("journaled rows while running = %d, want 3", got)
+			}
+
+			env.crash()
+			after := env.rows(chat.ID)
+			if got := env.replacedRowCount(chat.ID); got != 0 {
+				t.Errorf("journaled rows after reopen = %d, want 0", got)
+			}
+			// The old store is closed, so the abandoned run cannot settle.
+			close(exit)
+			<-done
+
+			if tc.commit {
+				if len(live) != 2 || len(after) != 2 {
+					t.Fatalf("rows = %v live, %v after", rowIDs(live), rowIDs(after))
+				}
+				assertVariants(t, after[1], 2, "alpha", "beta", "gamma")
+				return
+			}
+			if len(live) != 1 {
+				t.Fatalf("rows while running = %v", rowIDs(live))
+			}
+			if !reflect.DeepEqual(after, before) {
+				t.Fatalf("rows after reopen = %+v, want %+v", after, before)
+			}
+			if stored := env.chatRowInDB(chat.ID, reply.ID); stored.Summary != "sum" || stored.CompressedText != "comp" {
+				t.Fatalf("restored compression = %+v", stored)
+			}
+			if hits, err := env.mgr.SearchChat(ctx, chat.ID, "beta", 0); err != nil || len(hits) != 1 {
+				t.Fatalf("search restored text = %d, %v", len(hits), err)
+			}
+		})
 	}
 }

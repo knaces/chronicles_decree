@@ -518,9 +518,8 @@ func TestApiCRUDCASDeleteGuardsAndSecrets(t *testing.T) {
 	}
 }
 
-func TestEffectiveConcurrencyAndIdentityKey(t *testing.T) {
+func TestProviderIdentityKey(t *testing.T) {
 	t.Parallel()
-	env := newTestEnv(t, nil)
 	apiRow := provider.API{
 		ID: "a1", Protocol: api.ProtocolOpenRouter,
 		BaseURL: "https://openrouter.ai/api/v1/", EndpointMode: "api",
@@ -535,13 +534,6 @@ func TestEffectiveConcurrencyAndIdentityKey(t *testing.T) {
 			"reasoning_effort": "high",
 		},
 		ProviderConfig: provider.ProviderConfig{Order: []string{"novita"}, Sticky: true},
-	}
-	if got := env.m.EffectiveConcurrency(apiRow, conn); got != 2 {
-		t.Fatalf("EffectiveConcurrency = %d, want 2", got)
-	}
-	apiRow.MaxConcurrency = 1
-	if got := env.m.EffectiveConcurrency(apiRow, conn); got != 1 {
-		t.Fatalf("EffectiveConcurrency = %d, want 1", got)
 	}
 
 	base := provider.ProviderIdentityKey(apiRow, conn, "work")
@@ -690,8 +682,8 @@ func TestSnapshotExcludesSecretPlaintext(t *testing.T) {
 	if snap.Options["temperature"] != 0.4 || snap.Options["reasoning_effort"] != "medium" {
 		t.Fatalf("snapshot options = %v", snap.Options)
 	}
-	if snap.MaxConcurrency != 1 {
-		t.Fatalf("snapshot concurrency = %d", snap.MaxConcurrency)
+	if snap.MaxConcurrency != 1 || snap.APIMaxConcurrency != 2 {
+		t.Fatalf("snapshot concurrency = %d, api %d, want 1 and 2", snap.MaxConcurrency, snap.APIMaxConcurrency)
 	}
 	if blob, _ := json.Marshal(snap); strings.Contains(string(blob), plaintext) {
 		t.Fatalf("snapshot leaked secret plaintext: %s", blob)

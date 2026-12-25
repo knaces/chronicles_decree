@@ -341,9 +341,8 @@ func (m *Manager) UpdateTx(ctx context.Context, tx storage.Tx, id string, expect
 	if current.Revision != expectedRevision {
 		return QuickReply{}, apperr.Conflict("quick reply revision conflict", current)
 	}
-	rawName := strings.TrimSpace(in.Name)
-	display := strings.TrimSpace(identity.DisplayName(rawName))
-	if err := identity.ValidateDisplay(display); err != nil {
+	display, err := identity.UpdateDisplay(current.Name, in.Name)
+	if err != nil {
 		return QuickReply{}, err
 	}
 	code := identity.KeepCode(identity.CodeOf(current.Name), m.clock())

@@ -17,6 +17,8 @@ type actionSpecInfo struct {
 	TextAction bool
 	IsCancel   bool
 	TargetLock TargetLock
+	// CancelTarget is the action a cancel names; empty means the oldest live one.
+	CancelTarget string
 }
 
 func priorityForKind(kind JobKind) int {
@@ -91,6 +93,10 @@ type regeneratePayload struct {
 
 type emptyPayload struct{}
 
+type cancelPayload struct {
+	ActionID *string `json:"action_id"`
+}
+
 var (
 	validStageRoles   = map[string]bool{"user": true, "assistant": true, "system": true}
 	validStageOrigins = map[string]bool{"": true, "greeting": true, "party": true, "universe": true}
@@ -163,11 +169,19 @@ func analyzeAction(owner Owner, typ string, canonical []byte) (actionSpecInfo, e
 }
 
 func analyzeCancelPayload(canonical []byte) (actionSpecInfo, error) {
-	var p emptyPayload
+	var p cancelPayload
 	if err := decodeStrict(canonical, &p); err != nil {
 		return actionSpecInfo{}, err
 	}
-	return actionSpecInfo{IsCancel: true}, nil
+	spec := actionSpecInfo{IsCancel: true}
+	if p.ActionID != nil {
+		spec.CancelTarget = strings.TrimSpace(*p.ActionID)
+		// A blank target must not fall back to cancelling something else.
+		if spec.CancelTarget == "" {
+			return actionSpecInfo{}, apperr.Validation("invalid action payload", "action_id must not be empty")
+		}
+	}
+	return spec, nil
 }
 
 func analyzeChatAction(owner Owner, typ string, canonical []byte) (actionSpecInfo, error) {

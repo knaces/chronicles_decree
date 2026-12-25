@@ -25,7 +25,7 @@
 
 - Unsafe methods require same-origin `Origin`/`Referer` when present; mismatches reject before routing.
 - Resolve account -> authenticate -> step-up check -> open/pin the account's space -> handle; paths address ids only within that space. No route reads another space's data.
-- Loopback clients auto-enter only the sole active passwordless admin through a normal session family and cookies (status and session/admin routes); passworded accounts and multi-account installs use explicit credentials; auto-enter is explicit auto-login behavior, not a fallback auth path. Logout revokes the family and the next loopback request re-enters; the UI hides sign-out while `login_required` is false.
+- A client is loopback only when its address is a loopback IP and the request `Host` is `localhost`, `*.localhost`, or a loopback IP, so a DNS-rebound website gets no local trust. Loopback clients auto-enter only the sole active passwordless admin through a normal session family and cookies (status and session/admin routes); passworded accounts and multi-account installs use explicit credentials; auto-enter is explicit auto-login behavior, not a fallback auth path. Logout revokes the family and the next loopback request re-enters; the UI hides sign-out while `login_required` is false.
 - Login, setup, and step-up routes are the only space-less app exceptions; step-up never opens/pins the profile space so it works even when the space cannot open.
 - Space-open failure (corrupt/newer DB, bootstrap, secret key) maps to typed `503 busy` instead of `500`.
 
