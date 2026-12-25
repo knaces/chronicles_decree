@@ -164,6 +164,14 @@ function actionItems(image: ImageRow): DropdownMenuItem[] {
       },
     },
     {
+      label: 'Replace picture',
+      icon: icons.rotateCcw,
+      disabled: active,
+      onSelect: () => {
+        replacement.request(image.id);
+      },
+    },
+    {
       label: 'Edit generation',
       icon: icons.pencil,
       onSelect: () => openInspector(image),
@@ -176,6 +184,35 @@ function actionItems(image: ImageRow): DropdownMenuItem[] {
     },
   ];
 }
+
+// --- Replace in place (the old picture is not kept) ---------------------------
+
+const replacement = useConfirmDelete<string>({
+  fallbackMessage: 'Regenerate failed',
+  precondition: (imageId) => {
+    const live = findImage(imageId);
+    if (!live) return `Image ${imageId} is no longer available.`;
+    return isImageActive(live) ? ACTIVE_HINT : '';
+  },
+  run: async (imageId) => {
+    const res = await chat.regenerateImage(imageId, {}, true);
+    return res.ok ? true : { ok: false, error: res.error, reason: res.reason };
+  },
+  onSuccess: () => {
+    actionErrorText.value = '';
+    actionFeedback.value = 'Image replacement queued';
+  },
+});
+const {
+  open: replaceOpen,
+  busy: replaceBusy,
+  error: replaceError,
+  confirmDisabled: replaceDisabled,
+  disabledReason: replaceDisabledReason,
+  cancel: closeReplace,
+  onOpen: onReplaceOpen,
+  confirm: confirmReplace,
+} = replacement;
 
 // --- Delete confirm (single vs variant group) ---------------------------------------------
 
@@ -443,5 +480,21 @@ function stripGlyph(status: string): string {
     @update:open="onConfirmOpen"
     @confirm="confirmDelete"
     @cancel="closeConfirm"
+  />
+
+  <ConfirmDialog
+    v-if="props.images.length > 0"
+    :open="replaceOpen"
+    title="Replace picture"
+    message="A new picture takes this one's place. The old picture is lost once the new one is ready."
+    confirm-label="Replace"
+    destructive
+    :busy="replaceBusy"
+    :error="replaceError"
+    :confirm-disabled="replaceDisabled"
+    :confirm-disabled-reason="replaceDisabledReason"
+    @update:open="onReplaceOpen"
+    @confirm="confirmReplace"
+    @cancel="closeReplace"
   />
 </template>

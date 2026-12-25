@@ -1714,12 +1714,18 @@ export const useChatStore = defineStore('chat', () => {
     return submitChatAction((id, options) => sync.imageChat(id, payload, options), 'image');
   }
 
-  /** Regenerate an image (image.regenerate; images are not blocked by text jobs). */
+  /**
+   * Regenerate an image (image.regenerate; images are not blocked by text
+   * jobs). The result is a new variant; `inPlace` replaces the picture itself,
+   * and the server keeps no copy of the old one.
+   */
   async function regenerateImage(
     imageId: string,
     overrides: JsonObject = {},
+    inPlace = false,
   ): Promise<ActionResult<string>> {
     const payload: JsonObject = { image_id: imageId };
+    if (inPlace) payload.in_place = true;
     if (Object.keys(overrides).length > 0) payload.overrides = overrides;
     return submitChatAction(
       (id, options) => sync.imageRegenerateChat(id, payload, options),

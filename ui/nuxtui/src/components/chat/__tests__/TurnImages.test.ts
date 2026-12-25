@@ -306,6 +306,25 @@ describe('TurnImages action menu', () => {
     expect(document.body.querySelector('[data-confirm-dialog-confirm]')).toBeNull();
   });
 
+  it('replaces a picture in place only after the loss is confirmed', async () => {
+    const wrapper = await mountImages([
+      makeImage({ id: 'i-ready', position: 1, prompt: 'Ready prompt' }),
+    ]);
+    await wrapper.find('[data-turn-images-toggle]').trigger('click');
+    await flush();
+
+    const items = await openMenu(wrapper.find('article[data-image-id="i-ready"]'));
+    menuItem(items, 'Replace picture').click();
+    await flush();
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
+      'The old picture is lost',
+    );
+    expect(mocks.chat.regenerateImage).not.toHaveBeenCalled();
+    document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')!.click();
+    await flush();
+    expect(mocks.chat.regenerateImage).toHaveBeenCalledWith('i-ready', {}, true);
+  });
+
   it('confirms variant group delete with a live count and calls deleteImageGroup', async () => {
     const wrapper = await mountImages([
       makeImage({ id: 'i-root', position: 1, prompt: 'Root prompt' }),

@@ -458,7 +458,7 @@ function setRegenField(field: keyof RegenerateDraft, value: unknown): void {
 
 const canRegenerate = computed(() => image.value !== null && !mutationsDisabled.value);
 
-async function regenerateVariant(): Promise<void> {
+async function runRegenerate(inPlace: boolean): Promise<void> {
   const img = image.value;
   if (!img || !canRegenerate.value) return;
   regenError.value = '';
@@ -468,13 +468,22 @@ async function regenerateVariant(): Promise<void> {
   chat.clearImageError();
   writing.value = 'regenerate';
   try {
-    const res = await chat.regenerateImage(img.id, validation.overrides);
+    const res = inPlace
+      ? await chat.regenerateImage(img.id, validation.overrides, true)
+      : await chat.regenerateImage(img.id, validation.overrides);
     if (!res.ok) {
       regenError.value = res.error?.message ?? res.reason ?? 'Regenerate failed';
     }
   } finally {
     if (writing.value === 'regenerate') writing.value = null;
   }
+}
+
+const replaceOpen = ref(false);
+
+async function confirmReplace(): Promise<void> {
+  replaceOpen.value = false;
+  await runRegenerate(true);
 }
 
 // --- Image snapshot sync (adopt server echo when clean; dirty drafts hold) ----------------
@@ -1026,7 +1035,27 @@ onBeforeUnmount(() => {
                 :loading="writing === 'regenerate'"
                 :disabled="!canRegenerate"
                 :title="mutationsDisabled ? disabledReason : undefined"
-                @click="regenerateVariant"
+                @click="runRegenerate(false)"
+              />
+              <UButton
+                data-inspector-replace
+                label="Replace picture"
+                size="sm"
+                color="neutral"
+                variant="outline"
+                :disabled="!canRegenerate || writing === 'regenerate'"
+                :title="mutationsDisabled ? disabledReason : undefined"
+                @click="replaceOpen = true"
+              />
+              <ConfirmDialog
+                :open="replaceOpen"
+                title="Replace picture"
+                message="A new picture takes this one's place. The old picture is lost once the new one is ready."
+                confirm-label="Replace"
+                destructive
+                @update:open="replaceOpen = $event"
+                @confirm="confirmReplace"
+                @cancel="replaceOpen = false"
               />
             </div>
           </section>
