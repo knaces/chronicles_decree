@@ -20,6 +20,7 @@
  * and tailwind-merge conflict resolution, never by editing generated files.
  */
 import type { NuxtUIOptions } from '@nuxt/ui/vite';
+import { icons } from './icons.ts';
 
 type ThemeOptions = NonNullable<NuxtUIOptions['theme']>;
 type AppConfigUI = NonNullable<NuxtUIOptions['ui']>;
@@ -97,6 +98,9 @@ export const nuxtUiOptions = {
   components: false,
   autoImport: false,
   colorMode: true,
+  // Local-first: every glyph ships in the build. Without this, app icons are
+  // fetched from the public Iconify API at runtime and render blank offline.
+  icon: { clientBundle: { icons: Object.values(icons), scan: true } },
   theme,
   ui: appConfigUi,
 } satisfies NuxtUIOptions;
