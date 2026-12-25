@@ -4,7 +4,9 @@
 // store's `party` record mirror and persisted as a whole-roster PUT with
 // aggregate expected_revision CAS; chat-level party keys (`party.enabled`,
 // `party.response_connection_id`, `party.generation_connection_id`) are edited
-// here as a matching chat-settings PATCH/clear. The server owns selection and
+// here as a matching chat-settings PATCH/clear. Both edits are drafts in the
+// shared draft store, so they outlive the panel and the leave guard sees them.
+// The server owns selection and
 // triggers; this panel never opens or advances turns. Pure model/validation
 // lives in `party-helpers.ts`.
 import { computed, onMounted, reactive, ref, useId, watch } from 'vue';
@@ -22,13 +24,14 @@ import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import FormFooter from '@/components/container/FormFooter.vue';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import { usePanelSurfaceActive } from '@/composables/panel-surface-active';
+import { useDraftBinding } from '@/composables/use-draft-binding';
 import { isInteractiveTarget, shortcutBlocked } from '@/app/hotkeys';
 import type { ChatSettings, Party, Sheet } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
+import { prefixedId } from '@/shared/ids';
 import { initials } from '@/shared/initials';
 import type { SurfaceContext } from '@/surfaces/types';
-import { toUiError, useChatStore, useCollectionsStore, useSettingsStore } from '@/stores';
-import { cloneValue } from '@/stores/helpers';
+import { useChatStore, useCollectionsStore, useSettingsStore } from '@/stores';
 import type { UiError } from '@/stores';
 import {
   PARTY_ORDER_OPTIONS,
@@ -54,7 +57,6 @@ import {
   emptyPartySettingsDraft,
   partyDraftDirty,
   partyRevision,
-  partySettingsDirty,
   validatePartyDraft,
   validatePartySettingsDraft,
 } from './party-helpers';
@@ -90,34 +92,57 @@ const chatId = computed<string>(() => {
   return typeof raw === 'string' ? raw.trim() : '';
 });
 
-// --- Draft / baseline state ------------------------------------------------
+// --- Drafts ----------------------------------------------------------------
 
-const baselineParty = ref<PartyDraft>(emptyPartyDraft());
-const baselinePartyRevision = ref(0);
-const draftParty = ref<PartyDraft>(emptyPartyDraft());
-const baselineSettings = ref<PartySettingsDraft>(emptyPartySettingsDraft());
-const draftSettings = ref<PartySettingsDraft>(emptyPartySettingsDraft());
-const baselineSettingsRevision = ref(0);
-const knownSettingsRevision = ref(0);
+const target = computed(() =>
+  chatId.value ? { draftId: chatId.value, entityId: chatId.value, creating: false } : null,
+);
 
-const saving = ref(false);
+/** Snapshots of the chat store belong to its active chat. */
+function forSelection<T>(value: T): T | null {
+  return !chat.activeChatId || chat.activeChatId === chatId.value ? value : null;
+}
+
+const partyDraft = useDraftBinding<PartyDraft, Party>({
+  kind: 'party',
+  target,
+  entity: computed(() => forSelection(chat.party)),
+  toValue: buildPartyDraft,
+  equals: (value, baseline) => !partyDraftDirty(value, baseline),
+  save: async (attempt, expectedRevision) => {
+    const echo = await chat.updateParty(buildPartyPutBody(attempt, expectedRevision));
+    if (!echo) {
+      throw chat.partyError ?? { message: 'Unable to save the party roster.', code: 'error' };
+    }
+    const saved = buildEchoPartyDraft(echo, attempt);
+    keepSavedMembers(saved, attempt);
+    return { value: saved, revision: partyRevision(echo) };
+  },
+});
+const settingsDraft = useDraftBinding<PartySettingsDraft, ChatSettings>({
+  kind: 'party-settings',
+  target,
+  entity: computed(() => forSelection(chat.settings)),
+  toValue: buildPartySettingsDraft,
+  save: async (attempt) => {
+    const { patch, clear } = buildPartySettingsPatch(attempt, settingsDraft.baseline.value!);
+    // Other chat settings share this revision; only the party keys are sent.
+    const expectedRevision = chat.settings?.revision ?? settingsDraft.revision.value;
+    const echo = await chat.updateSettings(patch, { clear, expectedRevision });
+    if (!echo) {
+      const error = chat.error ?? { message: 'Unable to save party settings.', code: 'error' };
+      chat.clearError();
+      throw error;
+    }
+    return { value: buildPartySettingsDraft(echo), revision: echo.revision };
+  },
+});
+/** Edited in place; the store tracks what changed. */
+const draftParty = computed(() => partyDraft.value.value ?? emptyPartyDraft());
+const draftSettings = computed(() => settingsDraft.value.value ?? emptyPartySettingsDraft());
+
+const saving = computed(() => partyDraft.saving.value || settingsDraft.saving.value);
 const reloading = ref(false);
-const localPartySaveError = ref<UiError | null>(null);
-const settingsSaveError = ref<UiError | null>(null);
-
-function settingsRevisionOf(snapshot: ChatSettings | null | undefined): number {
-  const revision = snapshot?.revision;
-  if (typeof revision !== 'number' || !Number.isFinite(revision)) return 0;
-  return Math.max(0, Math.trunc(revision));
-}
-
-function snapshotError(err: UiError | null | undefined, fallbackMessage: string): UiError {
-  const base: Partial<UiError> = err ?? {};
-  const message =
-    typeof err?.message === 'string' && err.message.trim().length > 0 ? err.message : fallbackMessage;
-  const code = typeof err?.code === 'string' && err.code.length > 0 ? err.code : 'error';
-  return { ...base, message, code };
-}
 
 function errorMeta(err: UiError | null): string {
   if (!err) return '';
@@ -128,7 +153,10 @@ function errorMeta(err: UiError | null): string {
 }
 
 const effectivePartyError = computed<UiError | null>(
-  () => localPartySaveError.value ?? chat.partyError ?? null,
+  () => chat.partyError ?? partyDraft.error.value ?? partyDraft.conflict.value,
+);
+const settingsSaveError = computed<UiError | null>(
+  () => settingsDraft.error.value ?? settingsDraft.conflict.value,
 );
 
 const viewState = computed<PartyViewState>(() => {
@@ -141,9 +169,7 @@ const viewState = computed<PartyViewState>(() => {
 
 // --- Dirty / validation ----------------------------------------------------
 
-const partyDirty = computed(() => partyDraftDirty(draftParty.value, baselineParty.value));
-const settingsDirty = computed(() => partySettingsDirty(draftSettings.value, baselineSettings.value));
-const dirty = computed(() => partyDirty.value || settingsDirty.value);
+const dirty = computed(() => partyDraft.dirty.value || settingsDraft.dirty.value);
 
 const connectionIds = computed<string[] | null>(() =>
   settings.loaded ? settings.chatConnections.map((connection) => connection.id) : null,
@@ -306,17 +332,12 @@ const quickTurnEvers = reactive<Record<string, string>>({});
 const quickProbabilities = reactive<Record<string, string>>({});
 const quickToggleNames = reactive<Record<string, string>>({});
 
-let newMemberSeq = 0;
-let newToggleSeq = 0;
-
 function clearRecord(map: Record<string, unknown>): void {
   for (const key of Object.keys(map)) delete map[key];
 }
 
 function clearComposerInputs(): void {
   addCharacterId.value = '';
-  newMemberSeq = 0;
-  newToggleSeq = 0;
   clearRecord(triggerInputs);
   clearRecord(quickModes);
   clearRecord(quickKeywords);
@@ -359,105 +380,24 @@ function quickToggleName(member: PartyDraftMember): string {
   return declaredToggleNames(member.toggles).includes(value) ? value : '';
 }
 
-// --- Server adoption -------------------------------------------------------
-
-function storeChatMatchesSelection(): boolean {
-  return !chat.activeChatId || chat.activeChatId === chatId.value;
-}
-
-function applyPartySnapshot(force = false): void {
-  const party = chat.party;
-  if (!party) return;
-  if (!force && !storeChatMatchesSelection()) return;
-  const revision = partyRevision(party);
-  // Ignore a stale mirror snapshot (e.g. an observable echo behind a save echo).
-  if (!force && revision < baselinePartyRevision.value) return;
-  if (saving.value && !force) return;
-  if (!force && partyDraftDirty(draftParty.value, baselineParty.value)) return;
-  const next = buildPartyDraft(party);
-  baselineParty.value = next;
-  baselinePartyRevision.value = revision;
-  draftParty.value = cloneValue(next);
-}
-
-function applySettingsSnapshot(force = false): void {
-  const snapshot = chat.settings;
-  if (!snapshot) return;
-  if (!force && !storeChatMatchesSelection()) return;
-  const revision = settingsRevisionOf(snapshot);
-  knownSettingsRevision.value = Math.max(knownSettingsRevision.value, revision);
-  if (!force && revision < baselineSettingsRevision.value) return;
-  if (saving.value && !force) return;
-  if (!force && partySettingsDirty(draftSettings.value, baselineSettings.value)) return;
-  const next = buildPartySettingsDraft(snapshot);
-  baselineSettings.value = next;
-  baselineSettingsRevision.value = revision;
-  draftSettings.value = { ...next };
-}
-
-function resetDraftState(): void {
-  baselineParty.value = emptyPartyDraft();
-  baselinePartyRevision.value = 0;
-  draftParty.value = emptyPartyDraft();
-  baselineSettings.value = emptyPartySettingsDraft();
-  draftSettings.value = emptyPartySettingsDraft();
-  baselineSettingsRevision.value = 0;
-  knownSettingsRevision.value = 0;
-  localPartySaveError.value = null;
-  settingsSaveError.value = null;
-  clearComposerInputs();
-}
-
-// Selection-driven reload: reset local drafts when the selected chat changes,
-// reload the party for the selected chat, and adopt clean server snapshots.
-let loadedChatId = '';
+// Selection-driven reload; the drafts follow the selected chat by themselves.
+watch(chatId, clearComposerInputs);
 watch(
   () => [props.context?.chatId ?? '', chat.activeChatId ?? ''] as const,
   () => {
-    const id = chatId.value;
-    if (id !== loadedChatId) {
-      loadedChatId = id;
-      resetDraftState();
-    }
-    if (!id) return;
-    void chat.loadParty(id);
-    applyPartySnapshot(false);
-    applySettingsSnapshot(false);
-  },
-  { immediate: true },
-);
-
-watch(
-  () => chat.party,
-  (party) => {
-    if (party) applyPartySnapshot(false);
-  },
-  { immediate: true },
-);
-
-watch(
-  () => chat.settings,
-  () => {
-    applySettingsSnapshot(false);
+    if (chatId.value) void chat.loadParty(chatId.value);
   },
   { immediate: true },
 );
 
 // --- Edit mutators ---------------------------------------------------------
 
-function touchEdit(): void {
-  localPartySaveError.value = null;
-  settingsSaveError.value = null;
-}
-
 function setUserName(value: unknown): void {
   draftParty.value.user.name = toText(value);
-  touchEdit();
 }
 
 function setUserCharacter(value: unknown): void {
   draftParty.value.user.characterId = characterValueFromSelect(value);
-  touchEdit();
 }
 
 function setOrder(value: unknown): void {
@@ -465,7 +405,6 @@ function setOrder(value: unknown): void {
   const next: PartyOrderMode = value;
   if (draftParty.value.order === next) return;
   draftParty.value.order = next;
-  touchEdit();
 }
 
 function setResponseMode(value: unknown): void {
@@ -473,7 +412,6 @@ function setResponseMode(value: unknown): void {
   const next: PartyResponseMode = value;
   if (draftParty.value.responseMode === next) return;
   draftParty.value.responseMode = next;
-  touchEdit();
 }
 
 function setUniverseReaction(value: unknown): void {
@@ -481,47 +419,38 @@ function setUniverseReaction(value: unknown): void {
   const next: PartyUniverseReaction = value;
   if (draftParty.value.universeReaction === next) return;
   draftParty.value.universeReaction = next;
-  touchEdit();
 }
 
 function setSettingsEnabled(value: unknown): void {
   draftSettings.value.enabled = value === true;
-  touchEdit();
 }
 
 function setSettingsResponseConnection(value: unknown): void {
   draftSettings.value.responseConnectionId = connectionValueFromSelect(value);
-  touchEdit();
 }
 
 function setSettingsGenerationConnection(value: unknown): void {
   draftSettings.value.generationConnectionId = connectionValueFromSelect(value);
-  touchEdit();
 }
 
 function setMemberName(member: PartyDraftMember, value: unknown): void {
   member.name = toText(value);
-  touchEdit();
 }
 
 function setMemberCharacter(member: PartyDraftMember, value: unknown): void {
   member.characterId = characterValueFromSelect(value);
-  touchEdit();
 }
 
 function setMemberConnection(member: PartyDraftMember, value: unknown): void {
   member.connectionId = connectionValueFromSelect(value);
-  touchEdit();
 }
 
 function setMemberEnabled(member: PartyDraftMember, value: unknown): void {
   member.enabled = value === true;
-  touchEdit();
 }
 
 function setMemberPresent(member: PartyDraftMember, value: unknown): void {
   member.present = value === true;
-  touchEdit();
 }
 
 function setMemberTriggerMode(member: PartyDraftMember, value: unknown): void {
@@ -529,22 +458,18 @@ function setMemberTriggerMode(member: PartyDraftMember, value: unknown): void {
   const next: PartyTriggerMode = value;
   if (member.triggerMode === next) return;
   member.triggerMode = next;
-  touchEdit();
 }
 
 function setOverrideResponse(member: PartyDraftMember, value: unknown): void {
   member.overrides.responseConnectionId = connectionValueFromSelect(value);
-  touchEdit();
 }
 
 function setOverrideGeneration(member: PartyDraftMember, value: unknown): void {
   member.overrides.generationConnectionId = connectionValueFromSelect(value);
-  touchEdit();
 }
 
 function setOverrideInstruction(member: PartyDraftMember, value: unknown): void {
   member.overrides.instructionAppend = toText(value);
-  touchEdit();
 }
 
 // --- Roster editing (draft-only until Save) ---------------------------------
@@ -556,18 +481,13 @@ function setAddCharacter(value: unknown): void {
 function addMemberFromSelection(): void {
   const character = selectedAddCharacter.value;
   if (!character) return;
-  newMemberSeq += 1;
-  draftParty.value.members.push(
-    createMemberFromCharacter(character, `new-member:${newMemberSeq}`),
-  );
+  draftParty.value.members.push(createMemberFromCharacter(character, prefixedId('new-member')));
   addCharacterId.value = '';
-  touchEdit();
 }
 
 function removeMember(index: number): void {
   if (index < 0 || index >= draftParty.value.members.length) return;
   draftParty.value.members.splice(index, 1);
-  touchEdit();
 }
 
 function moveMember(index: number, delta: -1 | 1): void {
@@ -577,7 +497,6 @@ function moveMember(index: number, delta: -1 | 1): void {
   const moved = members.splice(index, 1)[0];
   if (!moved) return;
   members.splice(target, 0, moved);
-  touchEdit();
 }
 
 // --- Triggers --------------------------------------------------------------
@@ -586,19 +505,16 @@ function addTriggerToken(member: PartyDraftMember, token: string): void {
   const trimmed = typeof token === 'string' ? token.trim() : '';
   if (!trimmed) return;
   member.triggers.push(trimmed);
-  touchEdit();
 }
 
 function setTriggerValue(member: PartyDraftMember, index: number, value: unknown): void {
   if (index < 0 || index >= member.triggers.length) return;
   member.triggers[index] = toText(value);
-  touchEdit();
 }
 
 function removeTrigger(member: PartyDraftMember, index: number): void {
   if (index < 0 || index >= member.triggers.length) return;
   member.triggers.splice(index, 1);
-  touchEdit();
 }
 
 function setTriggerInput(member: PartyDraftMember, value: unknown): void {
@@ -680,19 +596,16 @@ function addToggleQuick(member: PartyDraftMember): void {
 // --- Toggles ---------------------------------------------------------------
 
 function addToggle(member: PartyDraftMember): void {
-  newToggleSeq += 1;
   member.toggles.push({
-    key: `new-toggle:${newToggleSeq}`,
+    key: prefixedId('new-toggle'),
     name: '',
     defaultActive: false,
     state: false,
   });
-  touchEdit();
 }
 
 function setToggleName(member: PartyDraftMember, toggle: PartyDraftToggle, value: unknown): void {
   toggle.name = toText(value);
-  touchEdit();
 }
 
 function setToggleState(
@@ -701,14 +614,12 @@ function setToggleState(
   value: unknown,
 ): void {
   toggle.state = value === true;
-  touchEdit();
 }
 
 function removeToggle(member: PartyDraftMember, toggle: PartyDraftToggle): void {
   const index = member.toggles.indexOf(toggle);
   if (index < 0) return;
   member.toggles.splice(index, 1);
-  touchEdit();
 }
 
 // --- Save / cancel / reload ------------------------------------------------
@@ -726,23 +637,19 @@ function buildEchoPartyDraft(echo: Party, attempt?: PartyDraft): PartyDraft {
   };
 }
 
-function adoptPartyEcho(echo: Party, attempt: PartyDraft): void {
-  const echoDraft = buildEchoPartyDraft(echo, attempt);
-  baselineParty.value = echoDraft;
-  baselinePartyRevision.value = partyRevision(echo);
-  if (!partyDraftDirty(draftParty.value, attempt)) {
-    draftParty.value = cloneValue(echoDraft);
-    return;
-  }
-  // Edits arrived while the save was in flight: keep them, but adopt the
-  // server-assigned ids and flow state so a follow-up save updates in place.
-  const savedByKey = new Map<string, { saved: PartyDraftMember; attempt: PartyDraftMember }>();
-  if (echoDraft.members.length === attempt.members.length) {
-    attempt.members.forEach((attemptMember, index) => {
-      const saved = echoDraft.members[index];
-      if (saved) savedByKey.set(attemptMember.key, { saved, attempt: attemptMember });
-    });
-  }
+/**
+ * Edits that arrived while the save ran stay, but take over the ids and flow
+ * state the server assigned, so the next save updates the same members.
+ */
+function keepSavedMembers(saved: PartyDraft, attempt: PartyDraft): void {
+  if (!partyDraftDirty(draftParty.value, attempt)) return;
+  if (saved.members.length !== attempt.members.length) return;
+  const savedByKey = new Map(
+    attempt.members.map((member, index) => [
+      member.key,
+      { saved: saved.members[index]!, attempt: member },
+    ]),
+  );
   for (const member of draftParty.value.members) {
     const entry = savedByKey.get(member.key);
     if (!entry) continue;
@@ -756,99 +663,28 @@ function adoptPartyEcho(echo: Party, attempt: PartyDraft): void {
   }
 }
 
-function adoptSettingsEcho(echo: ChatSettings, attempt: PartySettingsDraft): void {
-  const next = buildPartySettingsDraft(echo);
-  const revision = settingsRevisionOf(echo);
-  baselineSettings.value = next;
-  baselineSettingsRevision.value = revision;
-  knownSettingsRevision.value = Math.max(knownSettingsRevision.value, revision);
-  if (!partySettingsDirty(draftSettings.value, attempt)) {
-    draftSettings.value = { ...next };
-  }
-}
-
 async function save(): Promise<void> {
-  if (saving.value || reloading.value) return;
-  const id = chatId.value;
-  if (!id || !chat.party || hasErrors.value) return;
-  const partyAttempt = partyDirty.value ? cloneValue(draftParty.value) : null;
-  const settingsAttempt = settingsDirty.value ? cloneValue(draftSettings.value) : null;
-  if (!partyAttempt && !settingsAttempt) return;
-  saving.value = true;
-  localPartySaveError.value = null;
-  settingsSaveError.value = null;
+  if (!canSave.value) return;
   chat.clearPartyError();
   chat.clearError();
-  try {
-    if (partyAttempt) {
-      const body = buildPartyPutBody(partyAttempt, baselinePartyRevision.value);
-      try {
-        const echo = await chat.updateParty(body);
-        if (chatId.value === id) {
-          if (echo) {
-            adoptPartyEcho(echo, partyAttempt);
-          } else if (!chat.partyError) {
-            localPartySaveError.value = snapshotError(
-              null,
-              'Unable to save the party roster.',
-            );
-          }
-        }
-      } catch (err) {
-        if (chatId.value === id) {
-          localPartySaveError.value = snapshotError(
-            toUiError(err),
-            'Unable to save the party roster.',
-          );
-        }
-      }
-    }
-    if (settingsAttempt) {
-      const plan = buildPartySettingsPatch(settingsAttempt, baselineSettings.value);
-      if (plan.dirty) {
-        const expectedRevision = chat.settings?.revision ?? knownSettingsRevision.value;
-        try {
-          const echo = await chat.updateSettings(plan.patch, {
-            clear: plan.clear,
-            expectedRevision,
-          });
-          if (chatId.value === id) {
-            if (echo) {
-              adoptSettingsEcho(echo, settingsAttempt);
-            } else {
-              settingsSaveError.value = snapshotError(
-                chat.error ?? null,
-                'Unable to save party settings.',
-              );
-              chat.clearError();
-            }
-          }
-        } catch (err) {
-          if (chatId.value === id) {
-            settingsSaveError.value = snapshotError(
-              toUiError(err),
-              'Unable to save party settings.',
-            );
-          }
-        }
-      }
-    }
-  } finally {
-    saving.value = false;
-  }
+  if (partyDraft.dirty.value) await partyDraft.save();
+  if (settingsDraft.dirty.value) await settingsDraft.save();
+}
+
+/** Drop a draft's edits for what the chat store holds now. */
+function adoptServer(draft: typeof partyDraft | typeof settingsDraft): void {
+  draft.close({ discard: true });
+  draft.ensureOpen();
 }
 
 function cancelDraft(): void {
   if (saving.value) return;
-  draftParty.value = cloneValue(baselineParty.value);
-  draftSettings.value = { ...baselineSettings.value };
-  localPartySaveError.value = null;
-  settingsSaveError.value = null;
   chat.clearPartyError();
   chat.clearError();
-  // Adopt any newer server state that was held back while the draft was dirty.
-  applyPartySnapshot(false);
-  applySettingsSnapshot(false);
+  for (const draft of [partyDraft, settingsDraft]) {
+    if (draft.stale.value) adoptServer(draft);
+    else draft.discard();
+  }
 }
 
 async function reload(): Promise<void> {
@@ -856,31 +692,14 @@ async function reload(): Promise<void> {
   const id = chatId.value;
   if (!id) return;
   reloading.value = true;
-  localPartySaveError.value = null;
-  settingsSaveError.value = null;
-  chat.clearPartyError();
   chat.clearError();
-  try {
-    await chat.loadParty(id);
-    if (chatId.value === id) await chat.resyncChat();
-    if (chatId.value !== id) return;
-    applyPartySnapshot(true);
-    applySettingsSnapshot(true);
-    clearComposerInputs();
-    if (chat.error) {
-      settingsSaveError.value = snapshotError(
-        chat.error,
-        'Unable to reload party settings.',
-      );
-      chat.clearError();
-    }
-  } catch (err) {
-    if (chatId.value === id) {
-      localPartySaveError.value = snapshotError(toUiError(err), 'Unable to reload the party.');
-    }
-  } finally {
-    reloading.value = false;
-  }
+  await chat.loadParty(id);
+  if (chatId.value === id) await chat.resyncChat();
+  reloading.value = false;
+  if (chatId.value !== id || chat.partyError || chat.error) return;
+  adoptServer(partyDraft);
+  adoptServer(settingsDraft);
+  clearComposerInputs();
 }
 
 onMounted(() => {

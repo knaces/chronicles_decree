@@ -25,11 +25,7 @@
 | Sidecar device choice | Low priority: the sidecar runs the int8 models on the CPU. GPU inference needs other model builds (fp16) and per-platform runtimes, one of which needs an npm install script that setup does not run. |
 | Speech follow-ups (D-005) | Reading aloud is built on both sides ([speech](../../server/docs/speech.md), [functional spec](../../ui/nuxtui/docs/functional-spec.md)). So are picking a voice from the provider's list, hearing it, and a connection Test that makes sound. Not tried with a real voice service. |
 | Stored-request capture/replay (D-083) | Raw-body replay seam + bounded capture store; optional/deferred. |
-| UI data layer: guided request status | `stores/guided.ts` copies outbox, action, and job progress onto its request cards; derive the status from the mirrored rows instead. |
-| UI data layer: panel layout writes | `stores/chatWorkspace.ts` keeps its own optimistic copy of the per-chat panel layout with an echo guard; write optimistically to the UI-state mirror and read it back. |
-| UI data layer: party panel drafts | `PartyPanel.vue` holds its own roster/member edit copies; move them to the shared draft store. |
-| UI data layer: gallery and admin mirroring | Entity gallery media and admin lists (accounts, audit, backups, status) are fetched per window into store or component refs; mirror them like the other records. |
-| UI data layer: pending sends | Pending/failed send display is assembled in `stores/chat.ts` from outbox rows and store-local error maps; derive it from the outbox alone. |
+| UI data layer: gallery mirroring | Entity gallery media is read per window. No event reports a gallery change, so a mirror adds a record kind and keeps the same loading, error and re-read code; worth it once the server announces gallery changes. |
 | Release tag/publish | Pre-releases only, alpha or beta by condition, and none before it is agreed with the user. 1.0 waits until the user has tested it fully and says so. |
 | UI test stability (nuxtui) | `src/views/__tests__/PopoutView.media.test.ts` self-dialog `waitFor([data-media-*])` timeout widened to 5s (lazy module import); watch for repeat under CI load. Presence smoke case: chat-open pin-to-bottom can report a scroll intent that consumes the 10s presence leading edge, so the pointer report lands as the +10s trailing flush; poll widened to 16s; watch for repeat. |
 

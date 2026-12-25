@@ -66,13 +66,13 @@ import {
   isUnacceptedFailedSend,
   isTextJobKind,
   normalizeChatActionError,
-  pendingSendFromOutboxRow,
   projectTurns,
   withoutOrphanedImages,
   searchQueryParams,
   stepGreetingIndex,
   rowVariants,
   stepVariantIndex,
+  unsettledSendText,
 } from './chat-core';
 import { isTerminalJob } from './jobs-core';
 import type {
@@ -86,7 +86,7 @@ import type {
   TurnAnchor,
   TurnVM,
 } from './chat-core';
-import { toUiError } from './helpers';
+import { jsonEqual, toUiError } from './helpers';
 import { prefixedId } from '@/shared/ids';
 import {
   INTERACTION_WINDOW_MS,
@@ -101,7 +101,6 @@ import type { PresenceInteractionKind } from '@/shared/presence-gate';
 import { useChatsStore } from './chats';
 import { useHealthStore } from './health';
 import { conflictFromUi, runStoreMutation } from './mutation';
-import { createEchoGuard } from './persistence';
 import { createLatestRequest } from './resource';
 import { useSessionStore } from './session';
 import { useUiStateStore } from './uiState';
@@ -117,10 +116,8 @@ import type { ActionResult, ChatHealth, SendResult, UiError } from './types';
 
 interface PendingSend {
   messageKey: string;
-  chatId: string;
   /** Exact attempt text (draft is cleared/restored relative to this). */
   text: string;
-  createdAt: number;
   /** The attempt was the composer's content (unknown after a reload). */
   fromDraft?: boolean;
 }
@@ -374,23 +371,17 @@ export const useChatStore = defineStore('chat', () => {
   const draftText = ref('');
   const pendingRestore = ref<{ text: string } | null>(null);
   const attemptRestore = computed(() => pendingRestore.value);
-  // Echo/persistence guard owns the latest local draft edit and in-flight
-  // write counts per chat so stale/echo emissions never overwrite local edits.
-  const draftGuard = createEchoGuard();
-
-  function reportPersistError(err: unknown): void {
-    const ui = toUiError(err);
-    health.noteError(ui);
-  }
+  /** The open chat's latest local edit; older emissions never overwrite it. */
+  let lastEdit: { text: string; at: number } | null = null;
 
   /** Set the composer draft for the active chat (persists to Dexie immediately). */
   function setDraft(text: string): void {
     const id = activeChatId.value;
     if (!id) return;
     draftText.value = text;
-    draftGuard.setLocal(id, text);
+    lastEdit = { text, at: Date.now() };
     const write = text.length === 0 ? sync.clearDraft(id) : sync.setDraft(id, text);
-    void draftGuard.trackWrite(id, write).catch((err: unknown) => reportPersistError(err));
+    void write.catch((err: unknown) => health.noteError(toUiError(err)));
   }
 
   function clearDraft(): void {
@@ -409,101 +400,37 @@ export const useChatStore = defineStore('chat', () => {
     pendingRestore.value = null;
   }
 
-  async function restoreDraftIfEmpty(chatId: string, attemptText: string): Promise<void> {
-    try {
-      const current = await sync.getDraft(chatId);
-      if (current.trim() !== '') return;
-      if (draftGuard.hasLocal(chatId) && !draftGuard.isEcho(chatId, '')) return;
-      draftGuard.setLocal(chatId, attemptText);
-      await draftGuard.trackWrite(chatId, sync.setDraft(chatId, attemptText));
-    } catch (err) {
-      reportPersistError(err);
-    }
-  }
-
   watch(draftEmissionObs, (emission) => {
     const id = activeChatId.value;
     if (!id || emission.chatId !== id) return;
     const doc = emission.doc;
-    if (draftGuard.hasLocal(id)) {
-      if (!doc) return; // local write in flight (or local clear echo)
-      if (draftGuard.isEcho(id, doc.text)) return; // echo of our own write
-      if (draftGuard.isStale(id, doc.updatedAt)) return; // stale snapshot older than local edit
-    }
+    // Our own write (or clear) coming back, or a snapshot from before it.
+    if (lastEdit && (!doc || doc.text === lastEdit.text || doc.updatedAt <= lastEdit.at)) return;
     const next = doc?.text ?? '';
     if (next !== draftText.value) draftText.value = next;
   });
 
-  onScopeDispose(() => {
-    draftGuard.dispose();
-  });
+  // --- Pending sends --------------------------------------------------------
 
-  // --- Pending sends + outbox processing ------------------------------------
-
+  /** Sends of the open chat that the outbox has not settled yet. */
   const pendingSends = ref<PendingSend[]>([]);
   /** Monotonic bump after a new pending send is enqueued (re-pins the stream). */
   const sendSeq = ref(0);
-  const reportedActionFailures = reactive(new Set<string>());
-  /** Async send failure error retained per messageKey for inline clearing. */
-  const sendFailureErrors = new Map<string, UiError>();
-  /** messageKeys already tracked/processed in this window (prevents re-tracking). */
-  const seenPendingKeys = new Set<string>();
-  let processingOutbox = false;
-  let outboxDirty = false;
+  /** messageKeys whose outcome this window already applied to its composer. */
+  const settledSends = new Set<string>();
+  const reportedActionFailures = new Set<string>();
 
-  /** `fromDraft` is decided at submit time: the user may type while it enqueues. */
-  function registerPendingSend(
-    messageKey: string,
-    chatId: string,
-    text: string,
-    fromDraft: boolean,
-  ): void {
-    if (pendingSends.value.some((entry) => entry.messageKey === messageKey)) {
-      // Rehydrated from the outbox first: add what only this window knows.
-      pendingSends.value = pendingSends.value.map((entry) =>
-        entry.messageKey === messageKey ? { ...entry, text, fromDraft } : entry,
-      );
-      return;
-    }
-    seenPendingKeys.add(messageKey);
-    pendingSends.value = [
-      ...pendingSends.value,
-      { messageKey, chatId, text, createdAt: Date.now(), fromDraft },
-    ];
-    outboxDirty = true;
-    void processOutbox();
-    sendSeq.value += 1;
-  }
-
-  /** Rebuild pending-send tracking from unresolved outbox rows after reload. */
-  function rehydratePendingSends(): void {
-    const id = activeChatId.value;
-    if (!id) return;
-    let added = false;
-    const next = [...pendingSends.value];
-    for (const row of outboxRows.value) {
-      if (seenPendingKeys.has(row.messageKey)) continue;
-      const entry = pendingSendFromOutboxRow(row, id);
-      if (!entry) continue;
-      seenPendingKeys.add(entry.messageKey);
-      if (next.some((candidate) => candidate.messageKey === entry.messageKey)) continue;
-      next.push(entry);
-      added = true;
-    }
-    if (added) {
-      pendingSends.value = next;
-      outboxDirty = true;
-      void processOutbox();
-    }
-  }
-
-  function removePendingSend(messageKey: string): void {
+  function dropPendingSend(messageKey: string): void {
     pendingSends.value = pendingSends.value.filter((entry) => entry.messageKey !== messageKey);
   }
 
-  function pendingSendForChat(chatId: string | null): PendingSend | null {
-    if (!chatId) return null;
-    return pendingSends.value.find((entry) => entry.chatId === chatId) ?? null;
+  /** `fromDraft` is decided at submit time: the user may type while it enqueues. */
+  function trackSend(messageKey: string, chatId: string, text: string, fromDraft: boolean): void {
+    if (chatId !== activeChatId.value) return;
+    dropPendingSend(messageKey);
+    pendingSends.value.push({ messageKey, text, fromDraft });
+    sendSeq.value += 1;
+    readOutbox();
   }
 
   const failedActionRows = computed(() => {
@@ -520,12 +447,9 @@ export const useChatStore = defineStore('chat', () => {
     );
   });
 
-  /** Remove a resolved failed send's inline error (only when it is still current). */
-  function clearSendFailureError(messageKey: string): void {
-    const recorded = sendFailureErrors.get(messageKey);
-    if (!recorded) return;
-    sendFailureErrors.delete(messageKey);
-    if (error.value === recorded) error.value = null;
+  /** Drop a resolved failed send's inline error (only when it is still current). */
+  function clearSendFailureError(row: OutboxRow): void {
+    if (jsonEqual(error.value, normalizeChatActionError(row.error))) error.value = null;
   }
 
   /** Requeue one failed outbox row (retry) and clear its reported error state. */
@@ -537,13 +461,11 @@ export const useChatStore = defineStore('chat', () => {
     }
     if (row) {
       reportedActionFailures.delete(row.messageKey);
-      // Let the refreshed pending outbox row rehydrate pending-send tracking.
-      seenPendingKeys.delete(row.messageKey);
-      removePendingSend(row.messageKey);
+      settledSends.delete(row.messageKey);
     }
     const ok = await sync.retryFailed(seq);
     if (!ok) return false;
-    if (row) clearSendFailureError(row.messageKey);
+    if (row) clearSendFailureError(row);
     actionError.value = null;
     return true;
   }
@@ -555,114 +477,54 @@ export const useChatStore = defineStore('chat', () => {
     if (!ok) return false;
     if (row) {
       reportedActionFailures.delete(row.messageKey);
-      removePendingSend(row.messageKey);
-      clearSendFailureError(row.messageKey);
+      clearSendFailureError(row);
     }
     actionError.value = null;
     return true;
   }
 
-  /** Empty the open composer; the sync worker already took the text out of the saved draft. */
-  function handleAcceptedSend(entry: PendingSend): void {
-    if (entry.chatId !== activeChatId.value) return;
+  /** Apply a send's outcome to the open composer; the sync worker keeps the saved draft in step. */
+  function settleSend(row: OutboxRow, sent: PendingSend): void {
+    const outcome = classifyPendingSendOutbox(row);
+    if (outcome.kind === 'waiting') return;
+    dropPendingSend(sent.messageKey);
+    settledSends.add(sent.messageKey);
+    const accepted = outcome.kind === 'accepted' || outcome.kind === 'post-seal-failure';
     const decision = evaluateDraftAfterSend(
-      'accepted',
-      entry.text,
+      accepted ? 'accepted' : 'pre-seal-failure',
+      sent.text,
       draftText.value,
-      entry.fromDraft,
+      sent.fromDraft,
     );
-    if (decision.draft === 'clear') {
-      setDraft('');
-      pendingRestore.value = null;
-    } else if (decision.draft === 'strip') {
-      setDraft(decision.rest ?? '');
+    if (decision.draft === 'clear') clearDraft();
+    else if (decision.draft === 'strip') setDraft(decision.rest ?? '');
+    else if (decision.draft === 'restore') setDraft(sent.text);
+    else if (decision.restoreChip) pendingRestore.value = { text: decision.restoreChip };
+    if ('error' in outcome) {
+      reportedActionFailures.add(sent.messageKey);
+      recordChatError(outcome.error);
     }
   }
 
-  async function handlePreSealFailureSend(entry: PendingSend, failure: UiError): Promise<void> {
-    const normalized = normalizeChatActionError(failure);
-    error.value = normalized;
-    if (error.value) sendFailureErrors.set(entry.messageKey, error.value);
-    health.noteError(normalized);
-    await restoreUnsentText(entry);
-  }
-
-  /** Give an unsent message back to the composer (or the restore chip). */
-  async function restoreUnsentText(entry: PendingSend): Promise<void> {
-    if (entry.chatId === activeChatId.value) {
-      const decision = evaluateDraftAfterSend('pre-seal-failure', entry.text, draftText.value);
-      if (decision.draft === 'restore') setDraft(entry.text);
-      else if (decision.restoreChip) pendingRestore.value = { text: decision.restoreChip };
-      return;
-    }
-    await restoreDraftIfEmpty(entry.chatId, entry.text);
-  }
-
-  async function processOutbox(): Promise<void> {
-    if (processingOutbox) {
-      outboxDirty = true;
-      return;
-    }
-    processingOutbox = true;
-    try {
-      do {
-        outboxDirty = false;
-        const rowsNow = outboxRows.value;
-        for (const entry of [...pendingSends.value]) {
-          const row = rowsNow.find((candidate) => candidate.messageKey === entry.messageKey);
-          const outcome = classifyPendingSendOutbox(row);
-          if (outcome.kind === 'waiting') continue;
-          removePendingSend(entry.messageKey);
-          if (outcome.kind === 'accepted') {
-            handleAcceptedSend(entry);
-          } else if (outcome.kind === 'unsent') {
-            await restoreUnsentText(entry);
-          } else if (outcome.kind === 'pre-seal-failure') {
-            reportedActionFailures.add(entry.messageKey);
-            await handlePreSealFailureSend(entry, outcome.error);
-          } else {
-            // Sealed attempt: apply acceptance rules, then surface the error.
-            reportedActionFailures.add(entry.messageKey);
-            handleAcceptedSend(entry);
-            const normalized = normalizeChatActionError(outcome.error);
-            error.value = normalized;
-            if (error.value) sendFailureErrors.set(entry.messageKey, error.value);
-            health.noteError(normalized);
-          }
-        }
-      } while (outboxDirty);
-    } finally {
-      processingOutbox = false;
-    }
-  }
-
-  watch(
-    outboxRows,
-    () => {
-      rehydratePendingSends();
-      void processOutbox();
-      scanOutboxForActionErrors();
-    },
-    { immediate: true },
-  );
-
-  // Re-scan when the active chat changes (failed rows may already exist).
-  watch(activeChatId, () => {
-    rehydratePendingSends();
-    void processOutbox();
-    scanOutboxForActionErrors();
-  });
-
-  function scanOutboxForActionErrors(): void {
+  /** Follow the open chat's sends and report its failed actions once. */
+  function readOutbox(): void {
     const id = activeChatId.value;
     if (!id) return;
-    const group = `chat:${id}:turn`;
-    for (const row of outboxRows.value) {
-      if (row.group !== group) continue;
-      if (row.state !== 'failed') continue;
-      if (!row.actionType || row.actionType === 'cancel') continue;
+    for (const row of outboxRowsForActiveChat()) {
+      let sent = pendingSends.value.find((entry) => entry.messageKey === row.messageKey);
+      if (!sent && !settledSends.has(row.messageKey)) {
+        const text = unsettledSendText(row, id);
+        if (text !== null) {
+          sent = { messageKey: row.messageKey, text };
+          pendingSends.value.push(sent);
+        }
+      }
+      if (sent) {
+        settleSend(row, sent);
+        continue;
+      }
+      if (row.state !== 'failed' || !row.actionType || row.actionType === 'cancel') continue;
       if (reportedActionFailures.has(row.messageKey)) continue;
-      if (pendingSends.value.some((entry) => entry.messageKey === row.messageKey)) continue;
       reportedActionFailures.add(row.messageKey);
       const ui = normalizeChatActionError(row.error);
       actionError.value = ui;
@@ -670,6 +532,9 @@ export const useChatStore = defineStore('chat', () => {
       if (ui.code === 'busy' || ui.status === 409) void resyncChat();
     }
   }
+
+  // The chat matters too: failed rows may already exist when it opens.
+  watch([outboxRows, activeChatId], readOutbox, { immediate: true });
 
   function outboxRowsForActiveChat() {
     const id = activeChatId.value;
@@ -686,20 +551,18 @@ export const useChatStore = defineStore('chat', () => {
   );
 
   const composerBusy = computed<ComposerBusy>(() => {
-    const id = activeChatId.value;
-    const pending = pendingSendForChat(id) !== null;
-    const outboxSend = outboxRowsForActiveChat().some((row) =>
-      isPendingSendRow(row, terminalJobIds.value),
-    );
+    const pending =
+      pendingSends.value.length > 0 ||
+      outboxRowsForActiveChat().some((row) => isPendingSendRow(row, terminalJobIds.value));
     const active = activeTextJob.value;
     // A send backing off from the provider has not been accepted yet.
-    const held = Boolean(active?.throttled) && (pending || outboxSend);
+    const held = Boolean(active?.throttled) && pending;
     return deriveComposerBusy({
       activeJobState:
         !held && active && (active.state === 'running' || active.state === 'queued')
           ? active.state
           : null,
-      hasPendingSend: pending || outboxSend,
+      hasPendingSend: pending,
     });
   });
 
@@ -1062,9 +925,9 @@ export const useChatStore = defineStore('chat', () => {
     resyncing.value = false;
     draftText.value = '';
     pendingRestore.value = null;
-    draftGuard.reset();
+    lastEdit = null;
+    pendingSends.value = [];
     reportedActionFailures.clear();
-    sendFailureErrors.clear();
     clearSearch();
     partyLoading.value = false;
     partyError.value = null;
@@ -1504,9 +1367,7 @@ export const useChatStore = defineStore('chat', () => {
       await discardUnacceptedSends();
       const result: ActionSubmitResult = await sync.sendChat(id, payload, options);
       lastReplyRequest.value = { chatId: id, messageKey: result.messageKey };
-      registerPendingSend(result.messageKey, id, attempt, fromDraft);
-      outboxDirty = true;
-      void processOutbox();
+      trackSend(result.messageKey, id, attempt, fromDraft);
       return { ok: true, messageKey: result.messageKey };
     } catch (err) {
       const ui = normalizeChatActionError(err);
@@ -1573,9 +1434,7 @@ export const useChatStore = defineStore('chat', () => {
       await discardUnacceptedSends();
       const res = await sync.stopAndSendChat(id, payload, { ...options, actionId: active.action_id ?? undefined });
       lastReplyRequest.value = { chatId: id, messageKey: res.send.messageKey };
-      registerPendingSend(res.send.messageKey, id, attempt, fromDraft);
-      outboxDirty = true;
-      void processOutbox();
+      trackSend(res.send.messageKey, id, attempt, fromDraft);
       return { ok: true, messageKey: res.send.messageKey };
     } catch (err) {
       const ui = normalizeChatActionError(err);

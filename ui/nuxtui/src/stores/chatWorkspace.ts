@@ -1,14 +1,16 @@
 import { defineStore } from 'pinia';
-import { computed, onScopeDispose, reactive, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, shallowReactive, watch } from 'vue';
+import type { JsonObject } from '../contracts/common';
 import { isPlainJsonObject } from '@/shared/json';
 import { useChatStore } from './chat';
 import { useUiStateStore } from './uiState';
 import { UI_NAMESPACE_NAMES } from './uistate-core';
-import { createEchoGuard } from './persistence';
+import { jsonEqual } from './helpers';
 
 // Per-active-chat transient workspace state (search strip + contiguous
 // selection) and per-chat persisted panel layout (`ui.layout` key `panels`,
 // scope `chat:<id>`): `{ left, right: { tabs, active, collapsed, width } }`.
+// Only what the user changed is stored; the rest follows the defaults.
 //
 // Boundary note: stores may not import `@/surfaces` (scripts/boundary-lint.mjs),
 // so this module carries only the pure chat-scoped key mirror
@@ -130,10 +132,6 @@ function cloneLayout(layout: PanelLayout): PanelLayout {
   };
 }
 
-function plainPanelsState(panels: ChatPanelsState): ChatPanelsState {
-  return { left: cloneLayout(panels.left), right: cloneLayout(panels.right) };
-}
-
 function withSide(current: ChatPanelsState, side: ChatPanelSide, layout: PanelLayout): ChatPanelsState {
   return {
     left: side === 'left' ? cloneLayout(layout) : cloneLayout(current.left),
@@ -216,13 +214,17 @@ export function mergeChatPanels(raw: unknown, hasPartyMembers: boolean): ChatPan
   return { left, right };
 }
 
-function rawSignature(raw: unknown): string {
-  if (raw === undefined || raw === null) return '';
-  try {
-    return JSON.stringify(raw);
-  } catch {
-    return '';
+type PanelsPatch = Partial<Record<ChatPanelSide, Partial<PanelLayout>>>;
+
+function applyPanelsPatch(raw: unknown, patch: PanelsPatch): JsonObject {
+  const sides = isPlainJsonObject(raw) ? raw : {};
+  const next: JsonObject = {};
+  for (const side of ['left', 'right'] as const) {
+    const stored = sides[side];
+    if (stored === undefined && !patch[side]) continue;
+    next[side] = { ...(isPlainJsonObject(stored) ? stored : {}), ...patch[side] };
   }
+  return next;
 }
 
 /** Row ids between two rows (inclusive) in display order (position, then id). */
@@ -331,14 +333,12 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
 
   // --- Per-chat panel layout (persisted under ui.layout / panels) ----------
 
-  const localPanels = reactive<Record<string, ChatPanelsState>>({});
-  // Echo/persistence guard owns in-flight write counts, known persisted
-  // signatures, deferred default writes, and coalesced debounce timers.
-  const persistence = createEchoGuard();
-  /** Chats whose local state still carries the unpersisted default left tab. */
-  const defaultDerivedChats = new Set<string>();
-  /** Chats where the user explicitly placed/selected something on the left side. */
-  const explicitLeftChats = new Set<string>();
+  /** Changes the UI-state mirror does not show yet, one patch per chat. */
+  const unsaved = shallowReactive<Record<string, PanelsPatch>>({});
+  /** Chats whose write ended: the mirror's next emission is what counts. */
+  const written = new Set<string>();
+  /** Dragging a divider saves once it rests. */
+  let widthSave: { chatId: string; timer: ReturnType<typeof setTimeout> } | null = null;
 
   /** Chat store owns which members are enabled LLM party members. */
   function chatHasPartyMembers(chatId: string): boolean {
@@ -346,148 +346,80 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
     return chat.hasEnabledParty === true;
   }
 
-  function partyResolved(chatId: string): boolean {
-    if (chatHasPartyMembers(chatId)) return true;
-    return chat.activeChatId === chatId && chat.partyLoaded === true;
+  function layoutRow(chatId: string): unknown {
+    const stored = uiState.getRow(UI_NAMESPACE_NAMES.layout, CHAT_PANELS_ROW_KEY, chatScope(chatId))
+      ?.value;
+    const patch = unsaved[chatId];
+    return patch ? applyPanelsPatch(stored, patch) : stored;
   }
 
-  function rawPersistedPanels(chatId: string): unknown {
-    return uiState.getRow(UI_NAMESPACE_NAMES.layout, CHAT_PANELS_ROW_KEY, chatScope(chatId))?.value;
-  }
-
-  function hasPersistedPanels(chatId: string): boolean {
-    const raw = rawPersistedPanels(chatId);
-    return raw !== undefined && raw !== null;
-  }
-
-  function markExplicitLeft(chatId: string): void {
-    explicitLeftChats.add(chatId);
-    defaultDerivedChats.delete(chatId);
-  }
-
-  function shouldDeferDefaultPersist(chatId: string): boolean {
-    return (
-      defaultDerivedChats.has(chatId) &&
-      !explicitLeftChats.has(chatId) &&
-      !partyResolved(chatId)
-    );
-  }
-
-  /** Effective panel layout for a chat (optimistic local, else persisted+defaults). */
+  /** Effective panel layout for a chat: what is stored or being stored, over the defaults. */
   function panelsFor(chatId: string): ChatPanelsState {
     if (!chatId) return defaultPanelsState(false);
-    const local = localPanels[chatId];
-    if (local) return local;
-    return mergeChatPanels(rawPersistedPanels(chatId), chatHasPartyMembers(chatId));
+    return mergeChatPanels(layoutRow(chatId), chatHasPartyMembers(chatId));
   }
 
-  function ensureLocalPanels(chatId: string): ChatPanelsState {
-    const existing = localPanels[chatId];
-    if (existing) return existing;
-    const raw = rawPersistedPanels(chatId);
-    const persisted = raw !== undefined && raw !== null;
-    const effective = mergeChatPanels(raw, chatHasPartyMembers(chatId));
-    const plain = plainPanelsState(effective);
-    localPanels[chatId] = plain;
-    if (!persistence.hasKnownSaved(chatId)) {
-      persistence.setKnownSaved(chatId, rawSignature(raw));
-    }
-    if (!persisted && !explicitLeftChats.has(chatId)) {
-      defaultDerivedChats.add(chatId);
-    } else {
-      defaultDerivedChats.delete(chatId);
-    }
-    return localPanels[chatId] as ChatPanelsState;
+  function cancelWidthSave(): void {
+    if (widthSave) clearTimeout(widthSave.timer);
+    widthSave = null;
   }
 
-  function replaceLocalPanels(chatId: string, next: ChatPanelsState): void {
-    const plain = plainPanelsState(next);
-    localPanels[chatId] = plain;
-    persistence.setLocal(chatId, plain);
+  async function savePanels(chatId: string): Promise<void> {
+    const patch = unsaved[chatId];
+    if (!patch) return;
+    if (widthSave?.chatId === chatId) cancelWidthSave();
+    await uiState.patchValue(
+      UI_NAMESPACE_NAMES.layout,
+      CHAT_PANELS_ROW_KEY,
+      chatScope(chatId),
+      patch as JsonObject,
+    );
+    if (unsaved[chatId] === patch) written.add(chatId);
   }
 
-  function cancelWidthTimer(chatId: string): void {
-    persistence.cancelScheduled(chatId);
+  watch(
+    () => uiState.rows,
+    () => {
+      for (const chatId of written) delete unsaved[chatId];
+      written.clear();
+    },
+  );
+
+  /** Show a change at once; returns false when it changes nothing. */
+  function applyChange(chatId: string, change: PanelsPatch): boolean {
+    const before = layoutRow(chatId);
+    if (jsonEqual(applyPanelsPatch(before, change), before)) return false;
+    written.delete(chatId);
+    unsaved[chatId] = applyPanelsPatch(unsaved[chatId], change) as PanelsPatch;
+    return true;
   }
 
-  async function persistPanels(chatId: string): Promise<boolean> {
-    const target = localPanels[chatId];
-    if (!chatId || !target) return false;
-    if (shouldDeferDefaultPersist(chatId)) {
-      persistence.defer(chatId);
-      return false;
-    }
-    persistence.clearDeferred(chatId);
-    const plain = plainPanelsState(target);
-    persistence.setLocal(chatId, plain);
-    persistence.beginWrite(chatId);
-    try {
-      const ok = await uiState.setValue(
-        UI_NAMESPACE_NAMES.layout,
-        CHAT_PANELS_ROW_KEY,
-        chatScope(chatId),
-        plain,
-      );
-      if (ok) {
-        if (localPanels[chatId]) {
-          persistence.setKnownSaved(chatId, rawSignature(plain));
-          defaultDerivedChats.delete(chatId);
-        }
-      } else if (localPanels[chatId]) {
-        // Keep the optimistic local state; remember what is actually persisted
-        // so an unrelated UI-state row change does not revert it.
-        persistence.setKnownSaved(chatId, rawSignature(rawPersistedPanels(chatId)));
-      }
-      return ok;
-    } catch {
-      if (localPanels[chatId]) {
-        persistence.setKnownSaved(chatId, rawSignature(rawPersistedPanels(chatId)));
-      }
-      return false;
-    } finally {
-      persistence.endWrite(chatId);
-    }
+  function changePanels(chatId: string, change: PanelsPatch): void {
+    if (applyChange(chatId, change)) void savePanels(chatId);
   }
 
-  function persistPanelsSoon(chatId: string, delay = PANEL_WIDTH_DEBOUNCE_MS): void {
-    if (!chatId) return;
-    persistence.schedule(chatId, delay, () => {
-      void persistPanels(chatId);
-    });
-  }
-
-  /** Apply an optimistic layout edit and persist immediately (unless deferred). */
+  /** Change where surfaces are placed: stored whole, so later defaults do not move them. */
   function mutatePanels(
     chatId: string,
     mutate: (current: ChatPanelsState) => ChatPanelsState | null,
   ): void {
     if (!chatId) return;
-    const current = ensureLocalPanels(chatId);
-    const next = mutate(current);
-    if (!next) return;
-    replaceLocalPanels(chatId, next);
-    cancelWidthTimer(chatId);
-    void persistPanels(chatId);
+    const next = mutate(panelsFor(chatId));
+    if (next) changePanels(chatId, { ...next });
   }
 
   function togglePanel(chatId: string, side: ChatPanelSide): void {
-    mutatePanels(chatId, (current) => {
-      const layout = cloneLayout(current[side]);
-      layout.collapsed = !layout.collapsed;
-      if (!layout.collapsed) {
-        if (layout.tabs.length === 0) {
-          const fallback =
-            side === 'left'
-              ? defaultLeftSurface(chatHasPartyMembers(chatId))
-              : DEFAULT_RIGHT_SURFACE;
-          layout.tabs = [fallback];
-          layout.active = fallback;
-        } else if (layout.active === null || !layout.tabs.includes(layout.active)) {
-          layout.active = layout.tabs[0] ?? null;
-        }
-      }
-      return withSide(current, side, layout);
-    });
+    if (!chatId) return;
+    const layout = panelsFor(chatId)[side];
+    if (layout.collapsed && layout.tabs.length === 0) {
+      const fallback =
+        side === 'left' ? defaultLeftSurface(chatHasPartyMembers(chatId)) : DEFAULT_RIGHT_SURFACE;
+      mutatePanels(chatId, (current) =>
+        withSide(current, side, addTabToSide(layout, fallback, true)),
+      );
+      return;
+    }
+    changePanels(chatId, { [side]: { collapsed: !layout.collapsed } });
   }
 
   function setPanelActive(chatId: string, side: ChatPanelSide, surfaceId: string): void {
@@ -496,7 +428,6 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
     mutatePanels(chatId, (current) => {
       const layout = current[side];
       if (!layout.tabs.includes(valid) || layout.active === valid) return null;
-      if (side === 'left') markExplicitLeft(chatId);
       return withSide(current, side, { ...cloneLayout(layout), active: valid });
     });
   }
@@ -522,14 +453,12 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
             ? layout.active
             : valid;
         if (layout.active === nextActive && !layout.collapsed) return null;
-        if (side === 'left') markExplicitLeft(chatId);
         return withSide(current, side, {
           ...cloneLayout(layout),
           active: nextActive,
           collapsed: false,
         });
       }
-      if (side === 'left' || (other === 'left' && inOther)) markExplicitLeft(chatId);
       let base = current;
       if (inOther) {
         base = withSide(base, other, removeTabFromSide(current[other], valid));
@@ -542,7 +471,6 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
     if (!chatId || !surfaceId) return;
     mutatePanels(chatId, (current) => {
       if (!current[side].tabs.includes(surfaceId)) return null;
-      if (side === 'left') markExplicitLeft(chatId);
       return withSide(current, side, removeTabFromSide(current[side], surfaceId));
     });
   }
@@ -553,7 +481,6 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
     mutatePanels(chatId, (current) => {
       if (!current[side].tabs.includes(valid)) return null;
       const other: ChatPanelSide = side === 'left' ? 'right' : 'left';
-      if (side === 'left' || other === 'left') markExplicitLeft(chatId);
       const base = withSide(current, side, removeTabFromSide(current[side], valid));
       return withSide(base, other, addTabToSide(base[other], valid, true));
     });
@@ -562,13 +489,12 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
   function setPanelWidth(chatId: string, side: ChatPanelSide, width: number): void {
     if (!chatId) return;
     const clamped = clampWidth(width);
-    const current = ensureLocalPanels(chatId);
-    if (current[side].width === clamped) return;
-    replaceLocalPanels(chatId, withSide(current, side, {
-      ...cloneLayout(current[side]),
-      width: clamped,
-    }));
-    persistPanelsSoon(chatId);
+    if (panelsFor(chatId)[side].width === clamped) return;
+    applyChange(chatId, { [side]: { width: clamped } });
+    if (widthSave && widthSave.chatId !== chatId) flushPendingWidths();
+    cancelWidthSave();
+    const timer = setTimeout(() => void savePanels(chatId), PANEL_WIDTH_DEBOUNCE_MS);
+    widthSave = { chatId, timer };
   }
 
   function sideForSurface(surfaceId: string): ChatPanelSide {
@@ -596,7 +522,6 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
           : null;
       if (existingSide) {
         if (requested && requested !== existingSide) {
-          if (existingSide === 'left' || requested === 'left') markExplicitLeft(chatId);
           const base = withSide(
             current,
             existingSide,
@@ -604,15 +529,7 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
           );
           return withSide(base, requested, addTabToSide(base[requested], valid, true));
         }
-        if (existingSide === 'left') markExplicitLeft(chatId);
         const layout = current[existingSide];
-        if (layout.active === valid && !layout.collapsed) {
-          if (existingSide === 'left' && !hasPersistedPanels(chatId)) {
-            cancelWidthTimer(chatId);
-            void persistPanels(chatId);
-          }
-          return null;
-        }
         return withSide(current, existingSide, {
           ...cloneLayout(layout),
           active: valid,
@@ -620,104 +537,26 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
         });
       }
       const target = requested ?? sideForSurface(valid);
-      if (target === 'left') markExplicitLeft(chatId);
       return withSide(current, target, addTabToSide(current[target], valid, true));
     });
   }
 
-  /** Resolve the default-left party race once party load/members arrive. */
-  function handlePartyState(chatId: string): void {
-    const local = localPanels[chatId];
-    const stillDefaultDerived =
-      defaultDerivedChats.has(chatId) &&
-      !explicitLeftChats.has(chatId) &&
-      !hasPersistedPanels(chatId);
-    if (local && stillDefaultDerived && chatHasPartyMembers(chatId)) {
-      const leftIndex = local.left.tabs.indexOf(DEFAULT_LEFT_SURFACE_NO_PARTY);
-      if (leftIndex >= 0 && !local.left.tabs.includes(DEFAULT_LEFT_SURFACE_PARTY)) {
-        const leftTabs = [...local.left.tabs];
-        leftTabs[leftIndex] = DEFAULT_LEFT_SURFACE_PARTY;
-        const leftActive =
-          local.left.active === DEFAULT_LEFT_SURFACE_NO_PARTY
-            ? DEFAULT_LEFT_SURFACE_PARTY
-            : local.left.active;
-        const right = cloneLayout(local.right);
-        const rightPartyIndex = right.tabs.indexOf(DEFAULT_LEFT_SURFACE_PARTY);
-        if (rightPartyIndex >= 0) {
-          // Swap the right side's party placement with the displaced Lore tab
-          // so each surface stays placed once.
-          right.tabs[rightPartyIndex] = DEFAULT_LEFT_SURFACE_NO_PARTY;
-          if (right.active === DEFAULT_LEFT_SURFACE_PARTY) {
-            right.active = DEFAULT_LEFT_SURFACE_NO_PARTY;
-          }
-        }
-        replaceLocalPanels(chatId, {
-          left: { ...local.left, tabs: leftTabs, active: leftActive },
-          right,
-        });
-      }
-    }
-    if (persistence.isDeferred(chatId) && partyResolved(chatId)) {
-      void persistPanels(chatId);
-    }
-  }
-
-  watch(
-    () => {
-      const id = activeChatId.value;
-      if (!id) return '';
-      const ready = partyResolved(id) ? '1' : '0';
-      const members = chatHasPartyMembers(id) ? '1' : '0';
-      return `${id}|${ready}|${members}`;
-    },
-    () => {
-      const id = activeChatId.value;
-      if (!id) return;
-      handlePartyState(id);
-    },
-    { immediate: true },
-  );
-
-  /** Flush any debounced panel-width writes (call on workspace unmount). */
+  /** Save a debounced panel width now (call on workspace unmount). */
   function flushPendingWidths(): void {
-    for (const chatId of persistence.scheduledKeys()) {
-      persistence.cancelScheduled(chatId);
-      void persistPanels(chatId);
-    }
+    if (widthSave) void savePanels(widthSave.chatId);
   }
 
   /** Evict all in-memory per-chat panel/search state for a deleted chat. */
   function evictChat(chatId: string): void {
     if (!chatId) return;
-    persistence.reset(chatId);
-    defaultDerivedChats.delete(chatId);
-    explicitLeftChats.delete(chatId);
-    delete localPanels[chatId];
+    if (widthSave?.chatId === chatId) cancelWidthSave();
+    written.delete(chatId);
+    delete unsaved[chatId];
     if (activeChatId.value === chatId) {
       activeChatId.value = null;
       resetTransient();
     }
   }
-
-  // Adopt external persisted changes (other windows) once no local write is in
-  // flight and the persisted signature differs from what we last knew.
-  watch(
-    () => uiState.rows,
-    () => {
-      for (const chatId of Object.keys(localPanels)) {
-        if (persistence.hasInFlight(chatId)) continue;
-        const raw = rawPersistedPanels(chatId);
-        const signature = rawSignature(raw);
-        if (signature === persistence.knownSaved(chatId)) continue;
-        const adopted = plainPanelsState(mergeChatPanels(raw, chatHasPartyMembers(chatId)));
-        localPanels[chatId] = adopted;
-        persistence.setKnownSaved(chatId, signature);
-        persistence.setLocal(chatId, adopted);
-        defaultDerivedChats.delete(chatId);
-        persistence.clearDeferred(chatId);
-      }
-    },
-  );
 
   // --- Popped-out panel placeholder state (ui.windows) ---------------------
 
@@ -754,9 +593,7 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
     return id ? panelPopped(id, 'right') : false;
   });
 
-  onScopeDispose(() => {
-    persistence.dispose();
-  });
+  onScopeDispose(cancelWidthSave);
 
   return {
     // active chat + transient

@@ -32,6 +32,7 @@ export interface DraftConflict {
   current: unknown;
   message: string;
   code: string;
+  requestId?: string;
   revision: number | null;
 }
 
@@ -369,6 +370,7 @@ export const useDraftsStore = defineStore('drafts', () => {
           current: ui.current,
           message: ui.message,
           code: ui.code,
+          ...(ui.requestId ? { requestId: ui.requestId } : {}),
           revision: revisionOf(ui.current),
         };
         updateDraft(key, { saving: false, error: null, conflict });

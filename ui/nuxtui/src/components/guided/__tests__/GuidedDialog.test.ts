@@ -127,7 +127,6 @@ function makeRequest(overrides: Partial<GuidedRequest> = {}): GuidedRequest {
     artifact,
     rawJson: raw,
     draftJson: raw,
-    draftJsonDirty: false,
     draftError: null,
     accepted: false,
     responseId: 'resp-1',

@@ -36,6 +36,8 @@ export interface DraftBindingSource<T, E extends { revision: number }> {
   entity: ComputedRef<E | null>;
   toValue(entity: E): T;
   emptyValue?: () => T;
+  /** Optional meaning-level equality for dirty tracking. */
+  equals?: (value: T, baseline: T) => boolean;
   /** Optional conflict/server entity transform; omit to use the store default. */
   adopt?: (current: unknown) => DraftEcho<T> | null;
   load?: () => Promise<DraftEcho<T>>;
@@ -143,6 +145,7 @@ export function createDraftBindingController<T, E extends { revision: number }>(
       value,
       revision,
       save: saveHandler,
+      ...(source.equals ? { equals: source.equals } : {}),
       ...(source.adopt ? { adopt: (currentValue) => source.adopt!(currentValue) } : {}),
       ...(source.load ? { load: () => source.load!() } : {}),
     });

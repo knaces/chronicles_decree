@@ -1,6 +1,5 @@
 import { ChatSchema } from '../contracts/wire.generated';
 import type {
-  Account,
   AccountResponse,
   AccountSessionsResponse,
   AdminAuditResponse,
@@ -566,14 +565,12 @@ const rpcMethodHandlers = {
       },
       'account.get': async (p, ctx) => {
         const res = await requestRoute<AccountResponse>('account.get');
-        await putRecord('account', res.account.id, res.account);
         return res.account;
       },
       'account.profile.update': async (p) => {
         const res = await requestRoute<AccountResponse>('account.profile.update', {
           body: reqBody(p),
         });
-        await putRecord('account', res.account.id, res.account);
         return res.account;
       },
       'account.password.change': async (p, ctx) => {
@@ -588,10 +585,6 @@ const rpcMethodHandlers = {
       },
       'account.sessions.list': async (p, ctx) => {
         const res = await requestRoute<AccountSessionsResponse>('account.sessions.list');
-        await replaceRecords(
-          'session',
-          res.sessions.map((session) => ({ id: session.id, data: session })),
-        );
         return res;
       },
       'account.sessions.revoke': async (p, ctx) => {
@@ -600,7 +593,6 @@ const rpcMethodHandlers = {
           'account.sessions.revoke',
           { params: { id }, body: {} },
         );
-        await removeRecord('session', id);
         if (res.revoked.current) await ctx.refreshAuth();
         return res;
       },
@@ -1645,17 +1637,12 @@ const rpcMethodHandlers = {
         const res = await requestRoute<import('../contracts/wire.generated').AccountsResponse>(
           'admin.accounts.list',
         );
-        await replaceRecords(
-          'account',
-          res.accounts.map((account: Account) => ({ id: account.id, data: account })),
-        );
         return { items: res.accounts };
       },
       'admin.accounts.create': async (p, ctx) => {
         const res = await requestRoute<AccountResponse>('admin.accounts.create', {
           body: reqBody(p),
         });
-        await putRecord('account', res.account.id, res.account);
         // Derived auth flags/user count and the actor's password can change in
         // the same transaction (actor_password); refresh the worker status.
         await ctx.refreshAuth();
@@ -1667,7 +1654,6 @@ const rpcMethodHandlers = {
           params: { id },
           body: reqBody(p),
         });
-        await putRecord('account', res.account.id, res.account);
         await ctx.refreshAuth();
         return res.account;
       },
@@ -1677,7 +1663,6 @@ const rpcMethodHandlers = {
           params: { id },
           body: reqBody(p),
         });
-        await removeRecord('account', id);
         await ctx.refreshAuth();
         return res;
       },
@@ -1692,14 +1677,12 @@ const rpcMethodHandlers = {
         const res = await requestRoute<AdminAuditResponse>('admin.audit.list', {
           query: optRecord(p, 'query') as RequestOptions['query'],
         });
-        await putRecord('admin_audit', SINGLETON_RECORD_ID, { items: res.events });
         return { items: res.events };
       },
       'admin.systemConfig.get': async (p, ctx) => {
         const res = await requestRoute<import('../contracts/wire.generated').SystemConfigResponse>(
           'admin.systemConfig.get',
         );
-        await mirrorSingleton('system_config', res);
         return res;
       },
       'admin.systemConfig.update': async (p, ctx) => {
@@ -1707,7 +1690,6 @@ const rpcMethodHandlers = {
           'admin.systemConfig.update',
           { body: reqBody(p) },
         );
-        await mirrorSingleton('system_config', res);
         // The effective profile carries the server compression switch.
         await rereadMirror(ctx, readEffective);
         return res;
@@ -1734,50 +1716,28 @@ const rpcMethodHandlers = {
           body: {},
         });
       },
-      'admin.backups.list': async (p, ctx) => {
-        return {
-          items: await fetchRecordList('backup', optRecord(p, 'query') as RequestOptions['query']),
-        };
+      'admin.backups.list': async () => {
+        const res = await requestRoute<{ backups: unknown[] }>('admin.backups.list');
+        return { items: res.backups };
       },
-      'admin.backups.get': async (p, ctx) => {
-        const name = reqString(p, 'id');
-        const res = await fetchRecord<import('../contracts/wire.generated').BackupDetailResponse>(
-          'backup',
-          name,
-        );
-        await putRecord('backup_detail', name, res);
-        return res;
+      'admin.backups.get': async (p) => {
+        return requestRoute('admin.backups.get', { params: { name: reqString(p, 'id') } });
       },
-      'admin.backups.create': async (p, ctx) => {
-        return createRecord('backup', {});
+      'admin.backups.create': async () => {
+        return requestRoute('admin.backups.create', { body: {} });
       },
-      'admin.backups.delete': async (p, ctx) => {
-        const name = reqString(p, 'id');
-        const res = await deleteRecord('backup', name);
-        await removeRecord('backup_detail', name);
-        return res;
+      'admin.backups.delete': async (p) => {
+        return requestDelete('admin.backups.delete', { name: reqString(p, 'id') }, undefined);
       },
       'admin.backups.restore': async (p, ctx) => {
         const name = reqString(p, 'id');
-        const res = await requestRoute<import('../contracts/wire.generated').RestoreStagedResponse>(
-          'admin.backups.restore',
-          {
-            params: { name },
-            body: {},
-          },
-        );
-        await putRecord('backup_restore', SINGLETON_RECORD_ID, {
-          pending: true,
-          restore: res.pending,
-        });
-        return res;
+        return requestRoute('admin.backups.restore', { params: { name }, body: {} });
       },
       'admin.backups.applyRestore': async () => {
         return requestRoute('admin.backups.pending.apply', { body: {} });
       },
       'admin.backups.cancelRestore': async () => {
         await requestRoute('admin.backups.pending.cancel', { body: {} });
-        await putRecord('backup_restore', SINGLETON_RECORD_ID, { pending: false });
         return {};
       },
       'admin.backups.databases': async (p) => {
@@ -1786,11 +1746,7 @@ const rpcMethodHandlers = {
         });
       },
       'admin.backups.pending.get': async (p, ctx) => {
-        const res = await requestRoute<import('../contracts/wire.generated').PendingBackupResponse>(
-          'admin.backups.pending.get',
-        );
-        await putRecord('backup_restore', SINGLETON_RECORD_ID, res);
-        return res;
+        return requestRoute('admin.backups.pending.get');
       },
 } satisfies Record<RpcMethodId, RpcHandler>;
 

@@ -77,21 +77,39 @@ import type {
 // writes the server: preview is a read-only preflight and card/cancel are
 // action submissions; host Save remains the only writer.
 
-export interface GuidedRequest {
+/** What this window holds of a request; its progress is read from the mirror. */
+interface GuidedCard {
   id: string;
   kind: string;
-  artifactKind: string | null;
   stepIndex: number;
   brief: string;
   frozenBody: GuidedRequestPayload | null;
   idempotencyKey: string;
   outboxSeq?: number;
   outboxMessageKey?: string;
+  /** Kept once known: the outbox drops finished rows after a while. */
   actionId: string | null;
   jobId: string | null;
   host: GuidedHostBinding | null;
   greetingTargetScenario: string | null;
   greetingMode: GuidedGreetingMode;
+  /** The result as edited here, once it was. */
+  editedJson?: string;
+  draftError: string | null;
+  accepted: boolean;
+  /** Name under which this result was saved to the library. */
+  savedAs?: string;
+  saving?: boolean;
+  /** The request never reached the outbox. */
+  submitError?: UiError;
+  /** Cancelled here; the job's own end still counts. */
+  cancelled?: boolean;
+  recovered: boolean;
+  createdAt: number;
+}
+
+export interface GuidedRequest extends GuidedCard {
+  artifactKind: string | null;
   state: GuidedRequestState;
   phase: string | null;
   retryAttempt: number | null;
@@ -100,18 +118,10 @@ export interface GuidedRequest {
   artifact: Record<string, unknown> | null;
   rawJson: string | null;
   draftJson: string;
-  draftJsonDirty: boolean;
-  draftError: string | null;
-  accepted: boolean;
-  /** Name under which this result was saved to the library. */
-  savedAs?: string;
-  saving?: boolean;
   responseId: string | null;
   finishReason: string | null;
   diagnostics: GuidedInvalidDetails | null;
   error: UiError | null;
-  recovered: boolean;
-  createdAt: number;
 }
 
 export interface GuidedRequestResult {
@@ -150,14 +160,40 @@ function mapJobState(state: string): GuidedRequestState | null {
   }
 }
 
-function jobUpdatedAt(job: JobDoc): number {
-  if (typeof job.localUpdatedAt === 'number' && Number.isFinite(job.localUpdatedAt)) {
-    return job.localUpdatedAt;
+function textOf(value: unknown): string | null {
+  return typeof value === 'string' && value.trim().length > 0 ? value : null;
+}
+
+/** How a request stands: the job's end first, then the outbox, then what runs. */
+function requestOutcome(
+  card: GuidedCard,
+  row: OutboxRow | undefined,
+  result: Record<string, unknown>,
+  job: JobDoc | undefined,
+  live: LiveDoc | undefined,
+): { state: GuidedRequestState; error: UiError | null } {
+  const jobState = job ? mapJobState(job.state) : null;
+  if (job && jobState === 'error') {
+    const outcome = job.outcome ?? undefined;
+    const error: UiError = {
+      message: textOf(job.error) ?? 'Guided generation failed.',
+      code: textOf(job.code) ?? 'error',
+      details: outcome && 'details' in outcome ? outcome.details : outcome,
+    };
+    const requestId = textOf(job.request_id);
+    if (requestId) error.requestId = requestId;
+    return { state: 'error', error };
   }
-  if (typeof job.updated_at === 'number' && Number.isFinite(job.updated_at)) {
-    return job.updated_at;
+  if (jobState === 'done' || jobState === 'cancelled') return { state: jobState, error: null };
+  if (row?.state === 'failed') return { state: 'error', error: toUiError(row.error) };
+  if (result.kind === 'error') {
+    const message = textOf(result.error) ?? 'Guided generation failed.';
+    return { state: 'error', error: { message, code: textOf(result.code) ?? 'error' } };
   }
-  return Date.now();
+  if (card.submitError) return { state: 'error', error: card.submitError };
+  if (card.cancelled || result.kind === 'cancelled') return { state: 'cancelled', error: null };
+  if (result.kind === 'done') return { state: 'done', error: null };
+  return { state: live ? 'running' : (jobState ?? 'queued'), error: null };
 }
 
 interface GuidedArtifactRowLike {
@@ -219,7 +255,8 @@ export const useGuidedStore = defineStore('guided', () => {
   const activeIndex = ref(0);
 
   // --- Session requests / accepted artifacts --------------------------------
-  const requests = ref<GuidedRequest[]>([]);
+  const cards = ref<GuidedCard[]>([]);
+  const liveDocs = ref<Record<string, LiveDoc>>({});
   const acceptedArtifacts = ref<GuidedAcceptedArtifact[]>([]);
 
   // --- Preview state ---------------------------------------------------------
@@ -456,6 +493,69 @@ export const useGuidedStore = defineStore('guided', () => {
   });
 
   // --- Requests / live tracking ----------------------------------------------
+  function describeRequest(card: GuidedCard): GuidedRequest {
+    const row = (outboxRows.value ?? []).find(
+      (entry) =>
+        (card.outboxSeq !== undefined && entry.seq === card.outboxSeq) ||
+        entry.messageKey === (card.outboxMessageKey || card.idempotencyKey),
+    );
+    const result = isRecord(row?.result) ? row.result : {};
+    let actionId = textOf(row?.actionId) ?? textOf(result.actionId) ?? card.actionId;
+    let jobId = textOf(row?.jobId) ?? textOf(result.jobId) ?? card.jobId;
+    const jobs = jobDocs.value ?? [];
+    const job =
+      jobs.find((entry) => entry.id === jobId) ??
+      jobs.find(
+        (entry) =>
+          actionId !== null &&
+          entry.action_id === actionId &&
+          isGuidedWork(entry.kind, entry.owner?.kind),
+      );
+    jobId = job?.id ?? jobId;
+    actionId = job?.action_id || actionId;
+    const live = jobId ? liveDocs.value[jobId] : undefined;
+
+    const { state, error } = requestOutcome(card, row, result, job, live);
+    const found = guidedArtifactRowOf(job?.artifacts) ?? guidedArtifactRowOf(live?.artifacts);
+    const artifact = isRecord(found?.artifact) ? found.artifact : null;
+    const rawJson = artifact ? JSON.stringify(artifact, null, 2) : null;
+    const diagnostics = parseGuidedInvalidDetails(error?.details);
+    const outcome = job?.outcome ?? (isRecord(result.outcome) ? result.outcome : null);
+    const ended = diagnostics ?? (state === 'done' ? outcome : null);
+    const waiting =
+      job?.retry_after || !live?.throttled
+        ? { attempt: job?.retry_attempt, after: job?.retry_after, at: job?.localUpdatedAt }
+        : {
+            attempt: live.throttled.attempt,
+            after: live.throttled.retryAfter,
+            at: live.updatedAt,
+          };
+    return {
+      ...card,
+      actionId,
+      jobId,
+      state,
+      error,
+      diagnostics,
+      artifact,
+      artifactKind: artifact ? found?.kind || null : null,
+      rawJson,
+      draftJson: card.editedJson ?? rawJson ?? '',
+      phase: textOf(job?.phase),
+      retryAttempt: waiting.attempt ?? null,
+      retryAfter: waiting.after ?? null,
+      retryAtMs: waiting.after ? (waiting.at ?? Date.now()) + waiting.after * 1000 : null,
+      responseId: textOf(ended?.response_id),
+      finishReason: textOf(ended?.finish_reason),
+    };
+  }
+
+  const requests = computed<GuidedRequest[]>(() => cards.value.map(describeRequest));
+
+  function patchCard(id: string, patch: Partial<GuidedCard>): void {
+    cards.value = cards.value.map((card) => (card.id === id ? { ...card, ...patch } : card));
+  }
+
   const liveRequest = computed<GuidedRequest | null>(
     () =>
       requests.value.find(
@@ -724,269 +824,17 @@ export const useGuidedStore = defineStore('guided', () => {
     previewLoading.value = false;
   }
 
-  // --- Outbox / job / live request correlation -------------------------------
-  function outboxErrorToUiError(value: unknown): UiError {
-    const ui = toUiError(value);
-    return ui;
-  }
-
-  function applyErrorUiToRequest(request: GuidedRequest, ui: UiError): GuidedRequest {
-    const diagnostics = parseGuidedInvalidDetails(ui.details);
-    const next: GuidedRequest = {
-      ...request,
-      state: 'error',
-      error: ui,
-      diagnostics,
-      responseId: diagnostics?.response_id || request.responseId,
-      finishReason: diagnostics?.finish_reason || request.finishReason,
-    };
-    return jsonEqual(next, request) ? request : next;
-  }
-
-  function applyArtifactToRequest(
-    request: GuidedRequest,
-    kind: string,
-    artifact: unknown,
-  ): GuidedRequest {
-    if (!isRecord(artifact)) return request;
-    const normalized = cloneValue(artifact) as Record<string, unknown>;
-    const nextKind = kind.length > 0 ? kind : request.artifactKind;
-    if (
-      request.artifact !== null &&
-      jsonEqual(request.artifact, normalized) &&
-      request.artifactKind === nextKind
-    ) {
-      return request;
-    }
-    const rawJson = JSON.stringify(normalized, null, 2);
-    const next: GuidedRequest = {
-      ...request,
-      artifact: normalized,
-      artifactKind: nextKind ?? null,
-      rawJson,
-      draftJson: request.draftJsonDirty ? request.draftJson : rawJson,
-      draftError: request.draftJsonDirty ? request.draftError : null,
-    };
-    return jsonEqual(next, request) ? request : next;
-  }
-
-  function findOutboxRowForRequest(
-    request: GuidedRequest,
-    rows: readonly OutboxRow[],
-  ): OutboxRow | undefined {
-    for (const row of rows) {
-      if (request.outboxSeq !== undefined && row.seq === request.outboxSeq) return row;
-    }
-    for (const row of rows) {
-      if (request.outboxMessageKey && row.messageKey === request.outboxMessageKey) return row;
-      if (request.idempotencyKey && row.messageKey === request.idempotencyKey) return row;
-    }
-    return undefined;
-  }
-
-  function applyOutboxRowToRequest(request: GuidedRequest, row: OutboxRow): GuidedRequest {
-    let out: GuidedRequest = { ...request };
-    const result = isRecord(row.result) ? row.result : null;
-    const actionId =
-      (typeof row.actionId === 'string' && row.actionId.length > 0 ? row.actionId : null) ??
-      (result && typeof result.actionId === 'string' && result.actionId.length > 0
-        ? result.actionId
-        : null);
-    const jobId =
-      (typeof row.jobId === 'string' && row.jobId.length > 0 ? row.jobId : null) ??
-      (result && typeof result.jobId === 'string' && result.jobId.length > 0
-        ? result.jobId
-        : null);
-    if (actionId && out.actionId !== actionId) out.actionId = actionId;
-    if (jobId && out.jobId !== jobId) out.jobId = jobId;
-    if (row.state === 'failed' && row.error && out.state !== 'done' && out.state !== 'error') {
-      out = applyErrorUiToRequest(out, outboxErrorToUiError(row.error));
-    } else if (row.state === 'done' && result) {
-      const resultKind = typeof result.kind === 'string' ? result.kind : '';
-      if (resultKind === 'error' && out.state !== 'done' && out.state !== 'error') {
-        const ui: UiError = {
-          message:
-            typeof result.error === 'string' && result.error.length > 0
-              ? result.error
-              : 'Guided generation failed.',
-          code: typeof result.code === 'string' && result.code.length > 0 ? result.code : 'error',
-        };
-        out = applyErrorUiToRequest(out, ui);
-      } else if (resultKind === 'cancelled' && (out.state === 'queued' || out.state === 'running')) {
-        out = { ...out, state: 'cancelled' };
-      } else if (resultKind === 'done' && (out.state === 'queued' || out.state === 'running')) {
-        const outcome = isRecord(result.outcome) ? result.outcome : null;
-        const responseId =
-          outcome && typeof outcome.response_id === 'string'
-            ? outcome.response_id
-            : out.responseId;
-        const finishReason =
-          outcome && typeof outcome.finish_reason === 'string'
-            ? outcome.finish_reason
-            : out.finishReason;
-        out = { ...out, state: 'done', responseId, finishReason };
-      }
-    }
-    return jsonEqual(out, request) ? request : out;
-  }
-
-  function findJobForRequest(
-    request: GuidedRequest,
-    jobs: readonly JobDoc[],
-  ): JobDoc | undefined {
-    if (request.jobId) {
-      const direct = jobs.find((job) => job.id === request.jobId);
-      if (direct) return direct;
-    }
-    if (request.actionId) {
-      return jobs.find(
-        (job) =>
-          job.action_id === request.actionId &&
-          isGuidedWork(job.kind, job.owner?.kind),
-      );
-    }
-    return undefined;
-  }
-
-  function applyJobToRequest(request: GuidedRequest, job: JobDoc): GuidedRequest {
-    let out: GuidedRequest = { ...request };
-    if (job.id && out.jobId !== job.id) out.jobId = job.id;
-    if (job.action_id && out.actionId !== job.action_id) out.actionId = job.action_id;
-    const phase =
-      typeof job.phase === 'string' && job.phase.trim().length > 0 ? job.phase : null;
-    if (out.phase !== phase) out.phase = phase;
-    const retryAttempt =
-      typeof job.retry_attempt === 'number' && Number.isFinite(job.retry_attempt)
-        ? job.retry_attempt
-        : null;
-    const retryAfter =
-      typeof job.retry_after === 'number' && Number.isFinite(job.retry_after)
-        ? job.retry_after
-        : null;
-    if (out.retryAttempt !== retryAttempt) out.retryAttempt = retryAttempt;
-    if (out.retryAfter !== retryAfter) out.retryAfter = retryAfter;
-    const retryAtMs = retryAfter !== null && retryAfter > 0 ? jobUpdatedAt(job) + retryAfter * 1000 : null;
-    if (out.retryAtMs !== retryAtMs) out.retryAtMs = retryAtMs;
-    const artifactRow = guidedArtifactRowOf(job.artifacts);
-    if (artifactRow) {
-      out = applyArtifactToRequest(out, artifactRow.kind, artifactRow.artifact);
-    }
-    const state = mapJobState(job.state);
-    if (state === 'done') {
-      const outcome = isRecord(job.outcome) ? job.outcome : null;
-      const responseId =
-        outcome && typeof outcome.response_id === 'string' && outcome.response_id.length > 0
-          ? outcome.response_id
-          : out.responseId;
-      const finishReason =
-        outcome && typeof outcome.finish_reason === 'string' && outcome.finish_reason.length > 0
-          ? outcome.finish_reason
-          : out.finishReason;
-      out = {
-        ...out,
-        state: 'done',
-        responseId,
-        finishReason,
-        error: null,
-        diagnostics: null,
-      };
-    } else if (state === 'error') {
-      const outcome = isRecord(job.outcome) ? job.outcome : null;
-      const rawDetails =
-        outcome && 'details' in outcome ? outcome.details : outcome;
-      const diagnostics = parseGuidedInvalidDetails(rawDetails);
-      const uiErr: UiError = {
-        message:
-          typeof job.error === 'string' && job.error.trim().length > 0
-            ? job.error
-            : 'Guided generation failed.',
-        code: typeof job.code === 'string' && job.code.length > 0 ? job.code : 'error',
-      };
-      if (typeof job.request_id === 'string' && job.request_id.length > 0) {
-        uiErr.requestId = job.request_id;
-      }
-      if (diagnostics) uiErr.details = diagnostics;
-      else if (rawDetails !== undefined && rawDetails !== null) uiErr.details = rawDetails;
-      const responseId = diagnostics?.response_id || out.responseId;
-      const finishReason = diagnostics?.finish_reason || out.finishReason;
-      out = {
-        ...out,
-        state: 'error',
-        error: uiErr,
-        diagnostics,
-        responseId,
-        finishReason,
-      };
-    } else if (state === 'cancelled') {
-      out = { ...out, state: 'cancelled', error: null, diagnostics: null };
-    } else if (state === 'queued' || state === 'running') {
-      if (out.state === 'queued' || out.state === 'running') {
-        if (out.state !== state) out = { ...out, state };
-      }
-    }
-    return jsonEqual(out, request) ? request : out;
-  }
-
-  function applyLiveDocToRequests(jobId: string, doc: LiveDoc): void {
-    const mapped = requests.value.map((original) => {
-      const matches =
-        original.jobId === jobId ||
-        (original.actionId !== null && doc.actionId === original.actionId);
-      if (!matches) return original;
-      let out: GuidedRequest = { ...original };
-      if (out.jobId !== jobId) out.jobId = jobId;
-      if (doc.actionId && out.actionId !== doc.actionId) out.actionId = doc.actionId;
-      const artifactRow = guidedArtifactRowOf(doc.artifacts);
-      if (artifactRow) out = applyArtifactToRequest(out, artifactRow.kind, artifactRow.artifact);
-      const throttled = isRecord(doc.throttled) ? doc.throttled : null;
-      if (throttled) {
-        const attempt =
-          typeof throttled.attempt === 'number' && Number.isFinite(throttled.attempt)
-            ? throttled.attempt
-            : null;
-        const retryAfter =
-          typeof throttled.retryAfter === 'number' && Number.isFinite(throttled.retryAfter)
-            ? throttled.retryAfter
-            : null;
-        if (out.retryAttempt !== attempt) out.retryAttempt = attempt;
-        if (out.retryAfter !== retryAfter) out.retryAfter = retryAfter;
-        const retryAt =
-          retryAfter !== null && retryAfter > 0 && typeof doc.updatedAt === 'number'
-            ? doc.updatedAt + retryAfter * 1000
-            : null;
-        if (out.retryAtMs !== retryAt) out.retryAtMs = retryAt;
-      }
-      if (
-        (out.state === 'queued' || out.state === 'running') &&
-        (doc.status === 'running' || doc.status === 'throttled')
-      ) {
-        if (out.state !== 'running') out = { ...out, state: 'running' };
-      }
-      return jsonEqual(out, original) ? original : out;
-    });
-    if (!jsonEqual(mapped, requests.value)) requests.value = mapped;
-  }
-
-  function reconcileRequests(): void {
-    const rows = outboxRows.value ?? [];
-    const jobs = jobDocs.value ?? [];
-    const mapped = requests.value.map((original) => {
-      let request = original;
-      const row = findOutboxRowForRequest(request, rows);
-      if (row) request = applyOutboxRowToRequest(request, row);
-      const job = findJobForRequest(request, jobs);
-      if (job) request = applyJobToRequest(request, job);
-      return request;
-    });
-    if (!jsonEqual(mapped, requests.value)) requests.value = mapped;
-  }
-
+  // --- Live docs of the requests' jobs ----------------------------------------
   const liveSubscriptions = new Map<string, { unsubscribe(): void }>();
 
   function syncLiveSubscriptions(): void {
     const needed = new Set<string>();
-    for (const request of requests.value) {
-      if (request.jobId) needed.add(request.jobId);
+    for (const { id, jobId, actionId } of requests.value) {
+      if (!jobId) continue;
+      needed.add(jobId);
+      if (cards.value.find((card) => card.id === id)?.jobId !== jobId) {
+        patchCard(id, { jobId, actionId });
+      }
     }
     for (const [jobId, subscription] of [...liveSubscriptions]) {
       if (!needed.has(jobId)) {
@@ -998,7 +846,7 @@ export const useGuidedStore = defineStore('guided', () => {
       if (liveSubscriptions.has(jobId)) continue;
       const subscription = sync.observeLive(jobId).subscribe({
         next: (doc: LiveDoc | undefined) => {
-          if (doc) applyLiveDocToRequests(jobId, doc);
+          if (doc) liveDocs.value = { ...liveDocs.value, [jobId]: doc };
         },
         error: () => undefined,
       });
@@ -1007,42 +855,45 @@ export const useGuidedStore = defineStore('guided', () => {
   }
 
   // --- Request actions -------------------------------------------------------
-  function nextIdempotencyKey(): string {
-    return prefixedId('guided:card');
-  }
-
-  async function submitRequest(
-    request: GuidedRequest,
+  /** Show a new card and queue its request. */
+  async function submitCard(
+    input: Pick<
+      GuidedCard,
+      'kind' | 'stepIndex' | 'host' | 'greetingTargetScenario' | 'greetingMode'
+    >,
     payload: GuidedRequestPayload,
-    idempotencyKey: string,
   ): Promise<GuidedRequestResult> {
+    const id = prefixedId('guided-req');
+    const idempotencyKey = prefixedId('guided:card');
+    cards.value = [
+      ...cards.value,
+      {
+        ...input,
+        id,
+        brief: payload.brief,
+        frozenBody: payload,
+        idempotencyKey,
+        outboxMessageKey: idempotencyKey,
+        actionId: null,
+        jobId: null,
+        draftError: null,
+        accepted: false,
+        recovered: false,
+        createdAt: Date.now(),
+      },
+    ];
     submitting.value = true;
-    try {
-      const result = await runStoreMutation(() =>
-        sync.guided.card(payload, idempotencyKey),
-      );
-      if (!result.ok) {
-        const ui = result.error;
-        requests.value = requests.value.map((entry) =>
-          entry.id === request.id ? applyErrorUiToRequest(entry, ui) : entry,
-        );
-        return { ok: false, requestId: request.id, error: ui };
-      }
-      const card = result.value;
-      const updated: GuidedRequest = {
-        ...request,
-        outboxSeq: card.outboxSeq ?? request.outboxSeq,
-        outboxMessageKey: card.messageKey || request.outboxMessageKey,
-        idempotencyKey: card.idempotencyKey || request.idempotencyKey,
-      };
-      requests.value = requests.value.map((entry) =>
-        entry.id === request.id ? updated : entry,
-      );
-      reconcileRequests();
-      return { ok: true, requestId: request.id };
-    } finally {
-      submitting.value = false;
+    const result = await runStoreMutation(() => sync.guided.card(payload, idempotencyKey));
+    submitting.value = false;
+    if (!result.ok) {
+      patchCard(id, { submitError: result.error });
+      return { ok: false, requestId: id, error: result.error };
     }
+    patchCard(id, {
+      outboxSeq: result.value.outboxSeq,
+      outboxMessageKey: result.value.messageKey || idempotencyKey,
+    });
+    return { ok: true, requestId: id };
   }
 
   async function generateCard(): Promise<GuidedRequestResult> {
@@ -1052,44 +903,18 @@ export const useGuidedStore = defineStore('guided', () => {
     if (!binding || !hostState.value) {
       return { ok: false, reason: 'Host context is unavailable for this host draft.' };
     }
-    const payload = cloneValue(activePayload.value);
-    const idempotencyKey = nextIdempotencyKey();
-    const request: GuidedRequest = {
-      id: prefixedId('guided-req'),
-      kind: activeKind.value,
-      artifactKind: null,
-      stepIndex: activeIndex.value,
-      brief: payload.brief,
-      frozenBody: payload,
-      idempotencyKey,
-      outboxMessageKey: idempotencyKey,
-      actionId: null,
-      jobId: null,
-      host: { ...binding },
-      greetingTargetScenario: isGreetingStep.value
-        ? activeInput.value.greetingTargetScenario || null
-        : null,
-      greetingMode: activeInput.value.greetingMode,
-      state: 'queued',
-      phase: null,
-      retryAttempt: null,
-      retryAfter: null,
-      retryAtMs: null,
-      artifact: null,
-      rawJson: null,
-      draftJson: '',
-      draftJsonDirty: false,
-      draftError: null,
-      accepted: false,
-      responseId: null,
-      finishReason: null,
-      diagnostics: null,
-      error: null,
-      recovered: false,
-      createdAt: Date.now(),
-    };
-    requests.value = [...requests.value, request];
-    return submitRequest(request, payload, idempotencyKey);
+    return submitCard(
+      {
+        kind: activeKind.value,
+        stepIndex: activeIndex.value,
+        host: { ...binding },
+        greetingTargetScenario: isGreetingStep.value
+          ? activeInput.value.greetingTargetScenario || null
+          : null,
+        greetingMode: activeInput.value.greetingMode,
+      },
+      cloneValue(activePayload.value),
+    );
   }
 
   async function retryRequest(requestId: string): Promise<GuidedRequestResult> {
@@ -1100,42 +925,11 @@ export const useGuidedStore = defineStore('guided', () => {
     if (!original.frozenBody) {
       return { ok: false, reason: 'The original request body is unavailable for this recovered job.' };
     }
-    const payload = cloneValue(original.frozenBody);
-    const idempotencyKey = nextIdempotencyKey();
-    const request: GuidedRequest = {
-      id: prefixedId('guided-req'),
-      kind: original.kind,
-      artifactKind: null,
-      stepIndex: original.stepIndex,
-      brief: payload.brief,
-      frozenBody: payload,
-      idempotencyKey,
-      outboxMessageKey: idempotencyKey,
-      actionId: null,
-      jobId: null,
-      host: original.host ? { ...original.host } : null,
-      greetingTargetScenario: original.greetingTargetScenario,
-      greetingMode: original.greetingMode,
-      state: 'queued',
-      phase: null,
-      retryAttempt: null,
-      retryAfter: null,
-      retryAtMs: null,
-      artifact: null,
-      rawJson: null,
-      draftJson: '',
-      draftJsonDirty: false,
-      draftError: null,
-      accepted: false,
-      responseId: null,
-      finishReason: null,
-      diagnostics: null,
-      error: null,
-      recovered: false,
-      createdAt: Date.now(),
-    };
-    requests.value = [...requests.value, request];
-    return submitRequest(request, payload, idempotencyKey);
+    const { kind, stepIndex, host, greetingTargetScenario, greetingMode } = original;
+    return submitCard(
+      { kind, stepIndex, host, greetingTargetScenario, greetingMode },
+      cloneValue(original.frozenBody),
+    );
   }
 
   async function cancelLive(requestId?: string): Promise<ActionResult> {
@@ -1151,13 +945,7 @@ export const useGuidedStore = defineStore('guided', () => {
       .map((request) => request.id);
     const targets =
       target && liveIds.includes(target.id) ? [target.id] : liveIds;
-    if (targets.length > 0) {
-      requests.value = requests.value.map((request) =>
-        targets.includes(request.id)
-          ? { ...request, state: 'cancelled', error: null, diagnostics: null }
-          : request,
-      );
-    }
+    for (const id of targets) patchCard(id, { cancelled: true });
     return { ok: true };
   }
 
@@ -1174,7 +962,7 @@ export const useGuidedStore = defineStore('guided', () => {
         reason: 'Cancel the active request before dismissing its card.',
       };
     }
-    requests.value = requests.value.filter((entry) => entry.id !== requestId);
+    cards.value = cards.value.filter((entry) => entry.id !== requestId);
     acceptedArtifacts.value = acceptedArtifacts.value.filter(
       (item) => item.requestId !== requestId,
     );
@@ -1185,23 +973,10 @@ export const useGuidedStore = defineStore('guided', () => {
     const request = requests.value.find((entry) => entry.id === requestId);
     if (!request) return;
     const parsed = parseGuidedArtifactDraft(text);
-    const wasAccepted = request.accepted;
-    requests.value = requests.value.map((entry) =>
-      entry.id === requestId
-        ? {
-            ...entry,
-            draftJson: text,
-            draftError: parsed.error,
-            draftJsonDirty: true,
-            accepted: wasAccepted ? false : entry.accepted,
-          }
-        : entry,
+    patchCard(requestId, { editedJson: text, draftError: parsed.error, accepted: false });
+    acceptedArtifacts.value = acceptedArtifacts.value.filter(
+      (item) => item.requestId !== requestId,
     );
-    if (wasAccepted) {
-      acceptedArtifacts.value = acceptedArtifacts.value.filter(
-        (item) => item.requestId !== requestId,
-      );
-    }
   }
 
   function acceptRequest(requestId: string): {
@@ -1220,9 +995,7 @@ export const useGuidedStore = defineStore('guided', () => {
     const parsed = parseGuidedArtifactDraft(request.draftJson);
     if (parsed.error || !parsed.value) {
       const message = parsed.error ?? 'Result must be a JSON object.';
-      requests.value = requests.value.map((entry) =>
-        entry.id === requestId ? { ...entry, draftError: message } : entry,
-      );
+      patchCard(requestId, { draftError: message });
       return {
         ok: false,
         reason: message,
@@ -1246,9 +1019,7 @@ export const useGuidedStore = defineStore('guided', () => {
     };
     const others = acceptedArtifacts.value.filter((item) => item.requestId !== request.id);
     acceptedArtifacts.value = [...others, accepted];
-    requests.value = requests.value.map((entry) =>
-      entry.id === requestId ? { ...entry, accepted: true, draftError: null } : entry,
-    );
+    patchCard(requestId, { accepted: true, draftError: null });
     return { ok: true };
   }
 
@@ -1266,13 +1037,8 @@ export const useGuidedStore = defineStore('guided', () => {
     if (!parsed.value) return { ok: false, reason: parsed.error ?? 'Result must be a JSON object.' };
     const kind = request.artifactKind || request.kind;
     const artifact = parsed.value;
-    const patch = (next: Partial<GuidedRequest>): void => {
-      requests.value = requests.value.map((entry) =>
-        entry.id === requestId ? { ...entry, ...next } : entry,
-      );
-    };
     const library = useLibraryStore();
-    patch({ saving: true });
+    patchCard(requestId, { saving: true });
     const saved =
       kind === GUIDED_LOREBOOK_KIND
         ? await library.importLorebook(guidedLorebookBundle(artifact))
@@ -1280,10 +1046,10 @@ export const useGuidedStore = defineStore('guided', () => {
           ? await library.createCharacter(guidedSheetInput(artifact))
           : null;
     if (!saved) {
-      patch({ saving: false });
+      patchCard(requestId, { saving: false });
       return { ok: false, reason: library.error?.message ?? 'Unable to save to the library.' };
     }
-    patch({ saving: false, savedAs: String(artifact.name ?? '').trim() });
+    patchCard(requestId, { saving: false, savedAs: String(artifact.name ?? '').trim() });
     return { ok: true };
   }
 
@@ -1301,12 +1067,9 @@ export const useGuidedStore = defineStore('guided', () => {
     }));
     const merged = applyGuidedMerges(binding.hostKind, state.value, accepted);
     drafts.setValue(draftKey(binding.hostKind, binding.hostId), merged);
-    const consumed = new Set(accepted.map((item) => item.requestId));
+    for (const item of accepted) patchCard(item.requestId, { accepted: false });
     acceptedArtifacts.value = acceptedArtifacts.value.filter(
       (item) => !(hostMatch(binding, item.host)),
-    );
-    requests.value = requests.value.map((request) =>
-      consumed.has(request.id) ? { ...request, accepted: false } : request,
     );
     path.value = [];
     activeIndex.value = 0;
@@ -1386,47 +1149,28 @@ export const useGuidedStore = defineStore('guided', () => {
     return undefined;
   }
 
-  function buildRecoveredRequest(
-    job: JobDoc,
-    outboxRow: OutboxRow | undefined,
-  ): GuidedRequest {
-    const body = extractGuidedBodyFromOutbox(outboxRow);
-    const artifactRow = guidedArtifactRowOf(job.artifacts);
-    const kind = body?.kind || artifactRow?.kind || 'guided';
-    const base: GuidedRequest = {
+  function recoveredCard(job: JobDoc): GuidedCard {
+    const row = findOutboxRowForJob(job.id, job.action_id, outboxRows.value ?? []);
+    const body = extractGuidedBodyFromOutbox(row);
+    return {
       id: prefixedId('guided-req'),
-      kind,
-      artifactKind: artifactRow?.kind || null,
+      kind: body?.kind || guidedArtifactRowOf(job.artifacts)?.kind || 'guided',
       stepIndex: 0,
       brief: body?.brief ?? '',
       frozenBody: body,
-      idempotencyKey: outboxRow?.messageKey ?? '',
-      outboxSeq: outboxRow?.seq,
-      outboxMessageKey: outboxRow?.messageKey,
-      actionId: outboxRow?.actionId ?? (job.action_id || null),
+      idempotencyKey: row?.messageKey ?? '',
+      outboxSeq: row?.seq,
+      outboxMessageKey: row?.messageKey,
+      actionId: row?.actionId ?? (job.action_id || null),
       jobId: job.id,
       host: null,
       greetingTargetScenario: null,
       greetingMode: 'append',
-      state: mapJobState(job.state) ?? 'running',
-      phase: null,
-      retryAttempt: null,
-      retryAfter: null,
-      retryAtMs: null,
-      artifact: null,
-      rawJson: null,
-      draftJson: '',
-      draftJsonDirty: false,
       draftError: null,
       accepted: false,
-      responseId: null,
-      finishReason: null,
-      diagnostics: null,
-      error: null,
       recovered: true,
       createdAt: Date.now(),
     };
-    return applyJobToRequest(base, job);
   }
 
   async function openGuidedJob(
@@ -1446,40 +1190,16 @@ export const useGuidedStore = defineStore('guided', () => {
       return { ok: false, reason: 'This job is not a guided job.' };
     }
     await Promise.all([loadCatalog(), settings.ensureLoaded()]);
-    const row = findOutboxRowForJob(jobId, job.action_id, outboxRows.value ?? []);
-    let existing = requests.value.find(
-      (request) =>
-        request.jobId === jobId ||
-        (request.actionId !== null && job.action_id && request.actionId === job.action_id),
+    const { action_id: jobActionId } = job;
+    let request: GuidedCard | undefined = requests.value.find(
+      (entry) =>
+        entry.jobId === jobId || (entry.actionId !== null && entry.actionId === jobActionId),
     );
-    if (!existing && row) {
-      existing = requests.value.find(
-        (request) =>
-          request.outboxSeq === row.seq ||
-          (request.outboxMessageKey !== undefined && request.outboxMessageKey === row.messageKey) ||
-          (request.idempotencyKey.length > 0 && request.idempotencyKey === row.messageKey),
-      );
-    }
-    let host: GuidedHostBinding | null = existing?.host ?? null;
-    let request = existing ?? null;
     if (!request) {
-      if (!host && row) {
-        const linked = requests.value.find(
-          (entry) =>
-            entry.outboxSeq === row.seq ||
-            (entry.outboxMessageKey !== undefined && entry.outboxMessageKey === row.messageKey) ||
-            (entry.idempotencyKey.length > 0 && entry.idempotencyKey === row.messageKey),
-        );
-        if (linked?.host) host = { ...linked.host };
-      }
-      const recovered = buildRecoveredRequest(job, row);
-      request = { ...recovered, host };
-      requests.value = [...requests.value, request];
+      request = recoveredCard(job);
+      cards.value = [...cards.value, request];
     }
-    reconcileRequests();
-    const current = requests.value.find((entry) => entry.id === request!.id) ?? request;
-    request = current;
-    host = current.host;
+    const host = request.host;
     const prev = boundHost.value;
     const sameHost =
       prev !== null &&
@@ -1494,7 +1214,7 @@ export const useGuidedStore = defineStore('guided', () => {
       }
       boundHost.value = { ...host };
       const acceptedForHost = acceptedArtifacts.value.some(
-        (item) => item.host.hostKind === host!.hostKind && item.host.hostId === host!.hostId,
+        (item) => item.host.hostKind === host.hostKind && item.host.hostId === host.hostId,
       );
       if (!(sameHost && acceptedForHost && hostSnapshot.value !== null)) {
         recaptureHostSnapshot();
@@ -1520,14 +1240,6 @@ export const useGuidedStore = defineStore('guided', () => {
       const data = doc?.data;
       if (!data || !Array.isArray(data.scopes)) return;
       applyCatalog(data);
-    },
-    { immediate: true, flush: 'sync' },
-  );
-
-  watch(
-    [outboxRows, jobDocs],
-    () => {
-      reconcileRequests();
     },
     { immediate: true, flush: 'sync' },
   );

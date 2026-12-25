@@ -373,14 +373,6 @@ export function buildPartySettingsPatch(
   return { patch, clear, dirty: Object.keys(patch).length > 0 || clear.length > 0 };
 }
 
-/** True when the party-settings draft differs from its baseline. */
-export function partySettingsDirty(
-  draft: PartySettingsDraft,
-  baseline: PartySettingsDraft,
-): boolean {
-  return buildPartySettingsPatch(draft, baseline).dirty;
-}
-
 // --- Trigger grammar --------------------------------------------------------
 
 export type ParsedPartyTrigger =

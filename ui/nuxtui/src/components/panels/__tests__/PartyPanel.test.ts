@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
 import { defineComponent, h, nextTick, reactive, ref } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
@@ -51,14 +52,17 @@ vi.mock('@/stores', async () => {
     ensureLoaded: vi.fn(async () => undefined),
     refresh: vi.fn(async () => undefined),
   });
+  const { draftKey, useDraftsStore } = await import('@/stores/drafts');
   return {
-    toUiError: (err: unknown) =>
-      err instanceof Error ? { message: err.message, code: 'error' } : err,
+    draftKey,
+    useDraftsStore,
     useChatStore: () => mocks.chat,
     useSettingsStore: () => mocks.settings,
     useCollectionsStore: () => mocks.collections,
   };
 });
+
+vi.mock('@/stores/session', () => ({ useSessionStore: () => ({ account: null }) }));
 
 import PartyPanel from '../PartyPanel.vue';
 import { INHERIT_CONNECTION_VALUE } from '../party-helpers';
@@ -66,6 +70,7 @@ import { provideOverlayDialogFooter } from '@/composables/overlay-dialog-footer'
 import { providePanelSurfaceActive } from '@/composables/panel-surface-active';
 
 enableAutoUnmount(afterEach);
+beforeEach(() => setActivePinia(createPinia()));
 
 function makeConnection(id: string, name: string, model = 'model-a') {
   return { id, name, model, type: 'chat', context_size: 8192 };
@@ -914,6 +919,29 @@ describe('PartyPanel', () => {
     );
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
     expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
+  });
+
+  it('keeps unsaved edits when the panel closes and opens again, and updates a member saved meanwhile', async () => {
+    resetMocks();
+    let resolveSave!: (value: any) => void;
+    mocks.chat.updateParty.mockReturnValueOnce(new Promise((resolve) => (resolveSave = resolve)));
+    const first = mountPanel();
+    await flush();
+    await chooseSelect(first, 'data-party-add-character', 'char-3');
+    await click(first, '[data-party-add-member]');
+    await clickSave(first);
+    await setInput(first, '[data-party-member-name]', 'Typed later', 2);
+    resolveSave(echoPartyFromBody(mocks.chat.updateParty.mock.calls[0]![0], 8));
+    await flush();
+    first.unmount();
+
+    const second = mountPanel();
+    await flush();
+    expect(saveButton(second).attributes('data-dirty')).toBe('true');
+    await clickSave(second);
+    const body = mocks.chat.updateParty.mock.calls[1]![0] as any;
+    expect(body.expected_revision).toBe(8);
+    expect(body.members[2]).toMatchObject({ id: '12', name: 'Typed later' });
   });
 
   it('saves the other part independently when only one of two parts fails', async () => {

@@ -33,7 +33,6 @@ import {
   parseTriggerToken,
   partyDraftDirty,
   partyRevision,
-  partySettingsDirty,
   validatePartyDraft,
   validatePartySettingsDraft,
   validateTriggerToken,
@@ -623,7 +622,6 @@ describe('party settings draft and patch/clear plan', () => {
     };
     const clean = buildPartySettingsPatch({ ...baseline }, baseline);
     expect(clean).toEqual({ patch: {}, clear: [], dirty: false });
-    expect(partySettingsDirty({ ...baseline }, baseline)).toBe(false);
 
     // absent party.enabled (effective true) -> off patches explicit false.
     const disabled = buildPartySettingsPatch(
@@ -635,7 +633,6 @@ describe('party settings draft and patch/clear plan', () => {
       clear: [],
       dirty: true,
     });
-    expect(partySettingsDirty({ ...baseline, enabled: false }, baseline)).toBe(true);
 
     // Connections chosen patch; blank/inherit clears to the profile role.
     const chosen = buildPartySettingsPatch(
@@ -676,10 +673,10 @@ describe('party settings draft and patch/clear plan', () => {
 
     // Whitespace-only draft differences canonicalize away.
     expect(
-      partySettingsDirty(
+      buildPartySettingsPatch(
         { enabled: true, responseConnectionId: ' conn-1 ', generationConnectionId: '' },
         { enabled: true, responseConnectionId: 'conn-1', generationConnectionId: '' },
-      ),
+      ).dirty,
     ).toBe(false);
 
     // Explicit party.enabled true over baseline false patches true.

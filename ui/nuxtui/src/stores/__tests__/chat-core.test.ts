@@ -29,7 +29,7 @@ import {
   isTextOperation,
   normalizeChatActionError,
   parseGroupedPartyText,
-  pendingSendFromOutboxRow,
+  unsettledSendText,
   projectTurns,
   rowVariants,
   searchQueryParams,
@@ -502,29 +502,22 @@ describe('draft rules and pending send classification', () => {
     expect(validation.message).toBe('bad text');
   });
 
-  it('rehydrates only unresolved send intents with non-empty text payloads', () => {
+  it('reads the text of unresolved sends only', () => {
     const base = {
-      messageKey: 'msg:1',
       chatId: 'chat:1',
-      intentKind: 'action-stream',
+      intentKind: 'action-stream' as const,
       actionType: 'send',
-      state: 'pending',
+      state: 'pending' as const,
       payload: { text: 'hello' },
-      createdAt: 42,
     };
-    expect(pendingSendFromOutboxRow(base, 'chat:1')).toEqual({
-      messageKey: 'msg:1',
-      chatId: 'chat:1',
-      text: 'hello',
-      createdAt: 42,
-    });
-    expect(pendingSendFromOutboxRow({ ...base, state: 'done' }, 'chat:1')).toBeNull();
-    expect(pendingSendFromOutboxRow(base, 'chat:2')).toBeNull();
-    expect(pendingSendFromOutboxRow({ ...base, intentKind: 'action' }, 'chat:1')).toBeNull();
-    expect(pendingSendFromOutboxRow({ ...base, actionType: 'cancel' }, 'chat:1')).toBeNull();
-    expect(pendingSendFromOutboxRow({ ...base, payload: { text: '   ' } }, 'chat:1')).toBeNull();
-    expect(pendingSendFromOutboxRow({ ...base, payload: 'not-an-object' }, 'chat:1')).toBeNull();
-    expect(pendingSendFromOutboxRow({ ...base, createdAt: undefined }, 'chat:1')?.createdAt).toBe(0);
+    expect(unsettledSendText(base, 'chat:1')).toBe('hello');
+    expect(unsettledSendText({ ...base, state: 'failed' }, 'chat:1')).toBe('hello');
+    expect(unsettledSendText({ ...base, state: 'done' }, 'chat:1')).toBeNull();
+    expect(unsettledSendText(base, 'chat:2')).toBeNull();
+    expect(unsettledSendText({ ...base, intentKind: 'request' }, 'chat:1')).toBeNull();
+    expect(unsettledSendText({ ...base, actionType: 'cancel' }, 'chat:1')).toBeNull();
+    expect(unsettledSendText({ ...base, payload: { text: '   ' } }, 'chat:1')).toBeNull();
+    expect(unsettledSendText({ ...base, payload: undefined }, 'chat:1')).toBeNull();
   });
 
   it('classifies text operations and job kinds', () => {
