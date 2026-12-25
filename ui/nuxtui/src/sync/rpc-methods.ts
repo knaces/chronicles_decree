@@ -128,8 +128,11 @@ export interface WorkerContext {
    * after being recorded in status.error.
    */
   refreshAuth(opts?: { forceResync?: boolean }): Promise<void>;
-  /** Resync chat state and attach its running jobs. */
-  openChat(chatId: string): Promise<void>;
+  /**
+   * Resync chat state and attach its running jobs. `olderRows` also reads the
+   * messages scrolled back to again.
+   */
+  openChat(chatId: string, options?: { olderRows?: boolean }): Promise<void>;
   /** Attach a background job stream (deduped per job id). */
   attachJob(jobId: string, chatId?: string | null): Promise<void>;
   /**
@@ -694,7 +697,7 @@ const rpcMethodHandlers = {
         const chatId = reqString(p, 'chatId');
         const params = { id: chatId, rowID: reqString(p, 'rowId') };
         const res = await requestDelete('chats.rows.delete', params, reqBody(p));
-        await rereadMirror(ctx, () => ctx.openChat(chatId));
+        await rereadMirror(ctx, () => ctx.openChat(chatId, { olderRows: true }));
         return res;
       },
       'rows.deleteRange': async (p, ctx) => {
@@ -703,10 +706,14 @@ const rpcMethodHandlers = {
           params: { id: chatId },
           body: reqBody(p),
         });
-        await rereadMirror(ctx, () => ctx.openChat(chatId));
+        await rereadMirror(ctx, () => ctx.openChat(chatId, { olderRows: true }));
         return res;
       },
-      'rows.move': async (p) => saveRow('chats.rows.move', p),
+      'rows.move': async (p, ctx) => {
+        const row = await saveRow('chats.rows.move', p);
+        await rereadMirror(ctx, () => ctx.openChat(reqString(p, 'chatId'), { olderRows: true }));
+        return row;
+      },
       'rows.variants.select': async (p) =>
         saveRow(
           'chats.rows.variants.select',

@@ -60,7 +60,7 @@ import {
   readUiState,
   resolveUiStateConflictRow,
 } from './ui-state';
-import { removeChatLocal, resetLocalMirror, resyncChat } from './resync';
+import { removeChatLocal, rereadOlderRows, resetLocalMirror, resyncChat } from './resync';
 import { prefixedId } from '../shared/ids';
 import {
   createRetryableBoot,
@@ -1852,7 +1852,7 @@ const ctx: WorkerContext = {
   ready: async () => status,
   getStatus: () => status,
   refreshAuth,
-  openChat: async (chatId: string): Promise<void> => {
+  openChat: async (chatId, { olderRows = false } = {}): Promise<void> => {
     const state = await resyncChat(chatId);
     for (const job of state.jobs) {
       if (workerClosed) break;
@@ -1865,6 +1865,8 @@ const ctx: WorkerContext = {
         startJobBackground(job.id, job.chat_id ?? chatId);
       }
     }
+    const first = state.rows[0];
+    if (olderRows && first) await rereadOlderRows(chatId, first.position);
   },
   attachJob: async (jobId: string, chatId?: string | null) => {
     if (workerClosed) return;

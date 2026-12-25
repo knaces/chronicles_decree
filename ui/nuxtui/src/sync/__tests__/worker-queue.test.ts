@@ -548,6 +548,48 @@ describe('a save that waits for its answer', () => {
       await expect(sync.chats.deleteRow('c1', 'r1', { expected_revision: 1 })).resolves.toEqual({});
     });
 
+    it('shows a delete or move among messages scrolled back to', async () => {
+      const { makeChatState } = await import('./fixtures');
+      const at = (id: string, position: number, turn_ordinal: number) => ({ ...row, id, position, turn_ordinal });
+      const store = (...rows: Array<ReturnType<typeof at>>) =>
+        dbMod.db.rows.bulkPut(rows.map((stored) => ({ ...stored, chatId: 'c1' })));
+      /** The server's messages: the newest two in the snapshot, older ones two a page. */
+      const serve = (...rows: Array<ReturnType<typeof at>>) => {
+        for (const key of Object.keys(routes)) if (key.includes('/rows?')) delete routes[key];
+        const split = Math.max(0, rows.length - 2);
+        routes['GET /chats/c1/state'] = refuse(
+          200,
+          makeChatState({ rows: rows.slice(split), has_more_rows: split > 0 }),
+        );
+        for (let end = split; end > 0; end -= 2) {
+          routes[`GET /chats/c1/rows?limit=200&before_position=${rows[end]!.position}`] = refuse(200, {
+            rows: rows.slice(Math.max(0, end - 2), end),
+            has_more: end > 2,
+          });
+        }
+      };
+      const shown = async () =>
+        (await dbMod.db.rows.orderBy('[chatId+position]').toArray()).map((r) => `${r.id}:${r.turn_ordinal}`);
+      const [a, b, c] = [at('a', 10, 1), at('b', 20, 2), at('c', 30, 3)];
+
+      // Scrolled back to b; a was never loaded.
+      await store(b, c, at('d', 40, 4), at('e', 50, 5), at('f', 60, 6), at('g', 70, 7), at('h', 80, 8));
+      routes['DELETE /chats/c1/rows/d'] = refuse(200, {});
+      serve(a, b, c, at('e', 50, 4), at('f', 60, 5), at('g', 70, 6), at('h', 80, 7));
+      await sync.chats.deleteRow('c1', 'd', { expected_revision: 2 });
+      expect(await shown()).toEqual(['b:2', 'c:3', 'e:4', 'f:5', 'g:6', 'h:7']);
+
+      routes['POST /chats/c1/rows/delete-range'] = refuse(200, {});
+      serve(a, b, at('f', 60, 3), at('g', 70, 4), at('h', 80, 5));
+      await sync.chats.deleteRowsRange('c1', { start_row_id: 'c', end_row_id: 'e' });
+      expect(await shown()).toEqual(['b:2', 'f:3', 'g:4', 'h:5']);
+
+      routes['POST /chats/c1/rows/b/move'] = refuse(200, { row: at('b', 65, 3) });
+      serve(a, at('f', 60, 2), at('b', 65, 3), at('g', 70, 4), at('h', 80, 5));
+      await sync.chats.moveRow('c1', 'b', { before_row_id: 'f', after_row_id: 'g' });
+      expect(await shown()).toEqual(['f:2', 'b:3', 'g:4', 'h:5']);
+    });
+
     it('reads the chat again after its refused save is discarded', async () => {
       const read: string[] = [];
       const book = { id: 'b1', name: 'Notes', created_at: 1, updated_at: 1, revision: 1 };

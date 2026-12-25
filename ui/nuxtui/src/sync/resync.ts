@@ -201,6 +201,33 @@ export async function loadOlderRows(
   return response;
 }
 
+/**
+ * Read the stored messages older than the snapshot again and replace them page
+ * by page: a delete or move among them also renumbers the turns that follow.
+ */
+export async function rereadOlderRows(chatId: string, snapshotStart: number): Promise<void> {
+  const stored = await db.rows.filter((row) => row.chatId === chatId).toArray();
+  const oldest = Math.min(...stored.map((row) => row.position));
+  let before = snapshotStart;
+  while (oldest < before) {
+    const page = await requestRoute<ChatRowsResponse>('chats.rows.list', {
+      params: { id: chatId },
+      query: { limit: 200, before_position: before },
+    });
+    const end = before;
+    const start = page.has_more ? Math.min(...page.rows.map((row) => row.position)) : 0;
+    await db.transaction('rw', [db.rows, db.chats], async () => {
+      await db.rows
+        .filter((row) => row.chatId === chatId && row.position >= start && row.position < end)
+        .delete();
+      await db.rows.bulkPut(page.rows.map((row) => toRowDoc(chatId, row)));
+      await db.chats.update(chatId, { has_more_rows: page.has_more });
+    });
+    if (!page.has_more) return;
+    before = start;
+  }
+}
+
 /** Page older images; upserts into `images` only (never deletes). */
 export async function loadOlderImages(
   chatId: string,
