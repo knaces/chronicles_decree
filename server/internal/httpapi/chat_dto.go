@@ -256,21 +256,23 @@ type ChatImageResponse struct {
 	VariantOf    string  `json:"variant_of"`
 	Status       string  `json:"status"`
 	Origin       string  `json:"origin"`
-	Prompt       string  `json:"prompt"`
-	Negative     string  `json:"negative"`
-	Focus        string  `json:"focus"`
-	Width        int     `json:"width"`
-	Height       int     `json:"height"`
-	Seed         int64   `json:"seed"`
-	Steps        int     `json:"steps"`
-	Cfg          float64 `json:"cfg"`
-	Provider     string  `json:"provider"`
-	Model        string  `json:"model"`
-	Mime         string  `json:"mime"`
-	Error        string  `json:"error"`
-	CreatedAt    int64   `json:"created_at"`
-	UpdatedAt    int64   `json:"updated_at"`
-	Revision     int64   `json:"revision"`
+	// ReplyRowID names the reply an automatic picture was made for.
+	ReplyRowID string  `json:"reply_row_id,omitempty"`
+	Prompt     string  `json:"prompt"`
+	Negative   string  `json:"negative"`
+	Focus      string  `json:"focus"`
+	Width      int     `json:"width"`
+	Height     int     `json:"height"`
+	Seed       int64   `json:"seed"`
+	Steps      int     `json:"steps"`
+	Cfg        float64 `json:"cfg"`
+	Provider   string  `json:"provider"`
+	Model      string  `json:"model"`
+	Mime       string  `json:"mime"`
+	Error      string  `json:"error"`
+	CreatedAt  int64   `json:"created_at"`
+	UpdatedAt  int64   `json:"updated_at"`
+	Revision   int64   `json:"revision"`
 }
 
 // ChatStateResponse is GET /chats/{id}/state.

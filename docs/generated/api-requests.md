@@ -1766,6 +1766,7 @@ Type: `ChatImageResponse`
 | `position` | Position | `int64` | yes | - |
 | `prompt` | Prompt | `string` | yes | - |
 | `provider` | Provider | `string` | yes | - |
+| `reply_row_id` | ReplyRowID | `string` | no | - |
 | `revision` | Revision | `int64` | yes | - |
 | `seed` | Seed | `int64` | yes | - |
 | `status` | Status | `string` | yes | - |
@@ -1810,6 +1811,7 @@ Type: `ChatImageResponse`
 | `position` | Position | `int64` | yes | - |
 | `prompt` | Prompt | `string` | yes | - |
 | `provider` | Provider | `string` | yes | - |
+| `reply_row_id` | ReplyRowID | `string` | no | - |
 | `revision` | Revision | `int64` | yes | - |
 | `seed` | Seed | `int64` | yes | - |
 | `status` | Status | `string` | yes | - |
@@ -1894,6 +1896,7 @@ Type: `ChatImageResponse`
 | `position` | Position | `int64` | yes | - |
 | `prompt` | Prompt | `string` | yes | - |
 | `provider` | Provider | `string` | yes | - |
+| `reply_row_id` | ReplyRowID | `string` | no | - |
 | `revision` | Revision | `int64` | yes | - |
 | `seed` | Seed | `int64` | yes | - |
 | `status` | Status | `string` | yes | - |
@@ -4944,6 +4947,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `position` | Position | `int64` | yes | - |
 | `prompt` | Prompt | `string` | yes | - |
 | `provider` | Provider | `string` | yes | - |
+| `reply_row_id` | ReplyRowID | `string` | no | - |
 | `revision` | Revision | `int64` | yes | - |
 | `seed` | Seed | `int64` | yes | - |
 | `status` | Status | `string` | yes | - |

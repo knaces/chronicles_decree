@@ -445,10 +445,12 @@ func stagePlanFromPayload(sp stagePlanPayload) chat.StagePlan {
 	return plan
 }
 
-// isPrimaryReplyRow reports whether a row is a committed primary scene reply
+// IsPrimaryReplyRow reports whether a row is a committed primary scene reply
 // (assistant, normal origin, no member, reply/continue phase); greetings and
 // party/universe rows are excluded.
-func isPrimaryReplyRow(row chat.Row) bool {
+// IsPrimaryReplyRow reports whether a row is a main reply: no greeting, party
+// post, or reaction.
+func IsPrimaryReplyRow(row chat.Row) bool {
 	if row.Role != "assistant" || row.Origin != "" || row.MemberID != "" {
 		return false
 	}
@@ -457,7 +459,7 @@ func isPrimaryReplyRow(row chat.Row) bool {
 
 func newestPrimaryReplyText(rows []chat.Row) string {
 	for i := len(rows) - 1; i >= 0; i-- {
-		if isPrimaryReplyRow(rows[i]) {
+		if IsPrimaryReplyRow(rows[i]) {
 			return rows[i].Text
 		}
 	}

@@ -1,0 +1,116 @@
+package images
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/generation"
+	"chronicles-decree/server/internal/scroll"
+	"chronicles-decree/server/internal/storage"
+)
+
+// AutoImage follows one committed main reply. It removes the automatic
+// pictures of the replies this one replaced, then returns the payload of the
+// image action the chat's rule asks for, or nil when none is due. The rule
+// counts main replies, so replacing a pictured reply asks for a new picture.
+func (m *Manager) AutoImage(ctx context.Context, chatID, replyRowID string) (json.RawMessage, error) {
+	if err := requireChat(m); err != nil {
+		return nil, err
+	}
+	rows, err := m.deps.Chat.AllRows(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	turnID, replies := "", 0
+	for _, row := range rows {
+		if chat.IsBoundary(row) {
+			turnID = row.ID
+		}
+		if generation.IsPrimaryReplyRow(row) {
+			replies++
+		}
+		if row.ID == replyRowID {
+			break
+		}
+	}
+	if turnID == "" {
+		return nil, nil
+	}
+	if err := m.dropStaleImages(ctx, chatID, &turnID); err != nil {
+		return nil, err
+	}
+	settings, err := m.effectiveSettings(ctx, chatID)
+	if err != nil || settings.AutoEvery <= 0 || replies%settings.AutoEvery != 0 {
+		return nil, err
+	}
+	return json.Marshal(map[string]any{"mode": "scene", "anchor_turn_id": turnID, "reply_row_id": replyRowID})
+}
+
+// dropStaleImages deletes the turn's automatic pictures whose reply is gone. A
+// picture still being made, or one the user made variants of, stays.
+func (m *Manager) dropStaleImages(ctx context.Context, chatID string, turnID *string) error {
+	if turnID == nil || requireStore(m) != nil {
+		return nil
+	}
+	const stale = ` WHERE anchor_turn_id = ? AND reply_row_id <> '' AND status NOT IN ('queued', 'generating')
+		AND NOT EXISTS (SELECT 1 FROM chat_row WHERE chat_row.id = chat_image.reply_row_id)
+		AND NOT EXISTS (SELECT 1 FROM chat_image v WHERE v.variant_of = chat_image.id)`
+	var images []Image
+	err := m.deps.Chat.ReadTx(ctx, chatID, func(tx storage.Tx) error {
+		rows, err := tx.Query(ctx, imageColumns+stale, *turnID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			img, err := scanImage(rows)
+			if err != nil {
+				return err
+			}
+			images = append(images, img)
+		}
+		return rows.Err()
+	})
+	for _, img := range images {
+		err = errors.Join(err, m.Delete(ctx, chatID, img.ID, img.Revision))
+	}
+	return err
+}
+
+func (m *Manager) replyGone(ctx context.Context, chatID, rowID string) (gone bool, err error) {
+	err = m.deps.Chat.ReadTx(ctx, chatID, func(tx storage.Tx) error {
+		ok, err := rowExistsTx(ctx, tx, rowID)
+		gone = !ok
+		return err
+	})
+	return gone, err
+}
+
+func rowExistsTx(ctx context.Context, tx storage.Tx, rowID string) (bool, error) {
+	var one int
+	err := tx.QueryRow(ctx, `SELECT 1 FROM chat_row WHERE id = ?`, rowID).Scan(&one)
+	if errors.Is(err, storage.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// rowsThroughReply ends the history with the turn of the pictured reply, so a
+// message sent while the picture waited is not in it. An empty id keeps all.
+func rowsThroughReply(rows []scroll.Row, replyRowID string) []scroll.Row {
+	if replyRowID == "" {
+		return rows
+	}
+	for i, row := range rows {
+		if row.ID != replyRowID {
+			continue
+		}
+		for i++; i < len(rows) && !strings.EqualFold(rows[i].Role, "user"); i++ {
+		}
+		return rows[:i]
+	}
+	return rows
+}

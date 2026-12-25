@@ -5,17 +5,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"math"
 	"strings"
+	"time"
 
-	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/cachekeep"
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/images"
+	"chronicles-decree/server/internal/modelinfo"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/universe"
@@ -26,6 +27,7 @@ const (
 	imageSettingConnectionID     = "image.connection_id"
 	imageSettingTextConnectionID = "image.text_connection_id"
 	imageSettingStyle            = "image.style"
+	imageSettingAutoEvery        = "image.auto_every"
 	imageSettingMaxTokens        = "image.max_tokens"
 	imageSettingMaxTurns         = "image.max_turns"
 	imageSettingWidth            = "image.width"
@@ -58,6 +60,7 @@ func imageSettingKeys() []chat.SettingKey {
 		{Key: imageSettingConnectionID, Parse: chat.ParseStringSetting, ConnectionRef: true},
 		{Key: imageSettingTextConnectionID, Parse: chat.ParseStringSetting, ConnectionRef: true},
 		{Key: imageSettingStyle, Parse: chat.ParseStringSetting},
+		{Key: imageSettingAutoEvery, Parse: chat.ParseIntSetting(0, "must be 0 or more")},
 		{Key: imageSettingMaxTokens, Parse: chat.ParseIntSetting(1, "must be at least 1")},
 		{Key: imageSettingMaxTurns, Parse: chat.ParseIntSetting(1, "must be at least 1")},
 		{Key: imageSettingWidth, Parse: chat.ParseIntSetting(1, "must be at least 1")},
@@ -191,6 +194,7 @@ func (p imageSettingsProvider) EffectiveImageSettings(ctx context.Context, chatI
 	out := images.ImageSettings{
 		ConnectionID: imageProfileString(effective, imageSettingConnectionID),
 	}
+	imageProfileInt(effective, imageSettingAutoEvery, &out.AutoEvery)
 	imageProfileInt(effective, imageSettingMaxTokens, &out.MaxTokens)
 	imageProfileInt(effective, imageSettingMaxTurns, &out.MaxTurns)
 	imageProfileInt(effective, imageSettingWidth, &out.Width)
@@ -203,6 +207,9 @@ func (p imageSettingsProvider) EffectiveImageSettings(ctx context.Context, chatI
 			return images.ImageSettings{}, err
 		}
 		imageChatString(settings.Values, imageSettingConnectionID, &out.ConnectionID)
+		if n, ok := vals.IntValue(settings.Values[imageSettingAutoEvery]); ok {
+			out.AutoEvery = n // 0 switches the profile's rule off for this chat
+		}
 		imageChatInt(settings.Values, imageSettingMaxTokens, &out.MaxTokens)
 		imageChatInt(settings.Values, imageSettingMaxTurns, &out.MaxTurns)
 		imageChatInt(settings.Values, imageSettingWidth, &out.Width)
@@ -324,39 +331,35 @@ func imageScrollConnectionFunc(prov *provider.Manager, profile *config.ProfileCo
 	}
 }
 
-func imageGenerateTextFunc(prov *provider.Manager) func(context.Context, string, string, []api.Message) (string, string, error) {
-	return func(ctx context.Context, chatID, connectionID string, messages []api.Message) (string, string, error) {
+func imageGenerateTextFunc(prov *provider.Manager) func(context.Context, provider.OpenChatRequest) (provider.ChatResult, error) {
+	return func(ctx context.Context, req provider.OpenChatRequest) (provider.ChatResult, error) {
 		if prov == nil {
-			return "", "", apperr.NotConfigured("provider manager is not configured")
+			return provider.ChatResult{}, apperr.NotConfigured("provider manager is not configured")
 		}
-		stream, err := prov.OpenChat(ctx, provider.OpenChatRequest{
-			ConnectionID: connectionID,
-			Messages:     messages,
-			Stream:       false,
-			Tag:          provider.CallTag{ChatID: chatID, Purpose: "image_prompt"},
-		})
+		return prov.OpenChatOnce(ctx, req)
+	}
+}
+
+// imageShareReplyFunc decides whether writing an image prompt on top of the
+// reply's cached prompt costs less than sending the shorter history alone.
+func imageShareReplyFunc(defs *defaults.Manager, modelInfo *modelinfo.Service, clock func() time.Time) func(provider.ConnectionSnapshot, scroll.ConnectionSnapshot, scroll.ImageOnReply, int) bool {
+	return func(snap provider.ConnectionSnapshot, conn scroll.ConnectionSnapshot, shared scroll.ImageOnReply, separateTokens int) bool {
+		catalog, ok := defs.CacheCatalog()
+		if !ok || conn.Scroll == nil {
+			return false
+		}
+		cacheCfg := conn.Scroll.Cache
+		policy, err := cachePolicy(catalog, modelInfo, snap, cacheCfg.Override, shared.Breakpoints)
 		if err != nil {
-			return "", "", err
+			return false
 		}
-		defer func() { _ = stream.Close() }()
-		var collected strings.Builder
-		for {
-			ev, nerr := stream.Next(ctx)
-			if errors.Is(nerr, io.EOF) {
-				break
-			}
-			if nerr != nil {
-				return "", "", nerr
-			}
-			if ev.Kind == "text" {
-				collected.WriteString(ev.Text)
-			}
-		}
-		text := stream.FinalText
-		if text == "" {
-			text = collected.String()
-		}
-		return text, stream.ResponseID, nil
+		return cachekeep.ShareIsCheaper(cachekeep.ShareInput{
+			Policy: policy, BillingMode: cacheCfg.BillingMode,
+			IdleSecs:       idleSeconds(clock().UnixMilli(), shared.LastActivityAt),
+			CachedTokens:   int64(shared.CachedTokens),
+			NewTokens:      int64(shared.NewTokens),
+			SeparateTokens: int64(separateTokens),
+		})
 	}
 }
 

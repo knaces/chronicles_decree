@@ -85,5 +85,5 @@
 
 ## Future hooks
 
-- **D-134** image textgen prefix reuse; **D-113** image delivery; **D-083** stored-request replay.
+- **D-113** image delivery; **D-083** stored-request replay.
 - **D-112** view transform never touches chat rows; it transforms prompt/display views.

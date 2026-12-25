@@ -52,6 +52,5 @@
 
 ## Future hooks
 
-- **D-153** image stage and **D-134** textgen piggyback: extra stages invoked from the same pipeline hooks.
 - **D-083** stored-request replay: resend through the provider layer's raw-body seam without persisting.
 - **D-056** character expressions: action hooks that never touch commit.

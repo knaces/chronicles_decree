@@ -116,7 +116,13 @@ func (m *Manager) runReplyJob(j *job, rec actionRecord) jobResult {
 	st := &runState{settings: settings}
 	actxCtx := withJob(withReplyState(ownerCtx, st), j)
 	r := &replyRun{m: m, j: j, ctx: actxCtx, chatID: chatID, st: st}
-	return r.dispatch(rec)
+	res := r.dispatch(rec)
+	if m.opts.AfterReply != nil && res.Err == nil && !res.Canceled && st.mainCommitted && st.mainErr == nil && st.mainRowID != "" {
+		if err := m.opts.AfterReply(r.settleCtx(), chatID, st.mainRowID); err != nil {
+			r.recordAttempt("", err)
+		}
+	}
+	return res
 }
 
 func (r *replyRun) dispatch(rec actionRecord) jobResult {
@@ -404,7 +410,7 @@ func (r *replyRun) runRegenerate(_ actionRecord) jobResult {
 			// R3: party-only stages target the newest primary reply.
 			idx := -1
 			for i := len(rows) - 1; i >= 0; i-- {
-				if isPrimaryReplyRow(rows[i]) {
+				if IsPrimaryReplyRow(rows[i]) {
 					idx = i
 					break
 				}
@@ -451,7 +457,7 @@ func (r *replyRun) runRegenerate(_ actionRecord) jobResult {
 		return r.finalizeRegenerate(opErr, rows)
 	}
 	// R3 response-row target: the kept row must be a primary reply row.
-	if !isPrimaryReplyRow(row) {
+	if !IsPrimaryReplyRow(row) {
 		return jobResult{Err: apperr.Validation("invalid regenerate target", "target row is not a primary reply row")}
 	}
 	if hasMain {
@@ -558,7 +564,7 @@ func (r *replyRun) runParty(_ actionRecord) jobResult {
 	}
 	var targetPrimary *chat.Row
 	for i := len(rows) - 1; i > lastBoundary; i-- {
-		if isPrimaryReplyRow(rows[i]) {
+		if IsPrimaryReplyRow(rows[i]) {
 			row := rows[i]
 			targetPrimary = &row
 			break

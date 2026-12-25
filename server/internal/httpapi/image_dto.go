@@ -26,6 +26,7 @@ func chatImageFrom(img images.Image) ChatImageResponse {
 		VariantOf:    img.VariantOf,
 		Status:       img.Status,
 		Origin:       img.Origin,
+		ReplyRowID:   img.ReplyRowID,
 		Prompt:       img.Prompt,
 		Negative:     img.Negative,
 		Focus:        img.Focus,

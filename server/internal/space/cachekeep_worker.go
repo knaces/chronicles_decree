@@ -137,29 +137,9 @@ func (k *cacheKeeper) evaluate(ctx context.Context, chatID string) {
 	if err != nil {
 		return
 	}
-	descriptor := descriptorFor(resolved.Snapshot)
-	descriptor.BreakpointTTL = provider.CacheBreakpointTTL(resolved.Snapshot, warm.Breakpoints)
-	policy, err := cachekeep.Resolve(cachekeep.ResolveInput{
-		Descriptor: descriptor,
-		Override:   cacheCfg.Override,
-		Catalog:    k.catalog,
-	})
+	policy, err := cachePolicy(k.catalog, k.modelInfo, resolved.Snapshot, cacheCfg.Override, warm.Breakpoints)
 	if err != nil {
 		return
-	}
-	// The matched profile's catalog providers select the modelinfo row; the
-	// pricing is resolved after the match because the match decides the hint.
-	pricing := k.pricingFor(resolved.Snapshot, policy, descriptor.Model)
-	if pricing != (cachekeep.Pricing{}) {
-		policy, err = cachekeep.Resolve(cachekeep.ResolveInput{
-			Descriptor: descriptor,
-			Pricing:    pricing,
-			Override:   cacheCfg.Override,
-			Catalog:    k.catalog,
-		})
-		if err != nil {
-			return
-		}
 	}
 	now := k.clock().UnixMilli()
 	bucket := resolved.ConnectionID
@@ -196,7 +176,7 @@ func (k *cacheKeeper) evaluate(ctx context.Context, chatID string) {
 	if len(messages) == 0 {
 		return
 	}
-	if descriptor.BreakpointTTL != "" {
+	if provider.CacheBreakpointTTL(resolved.Snapshot, warm.Breakpoints) != "" {
 		messages = endWithUser(messages)
 	}
 	one := 1
@@ -289,19 +269,36 @@ func (k *cacheKeeper) callsThisHour(bucket string, now int64) int64 {
 	return int64(k.callsInHour[bucket])
 }
 
+// cachePolicy resolves the reference policy of a connection with its prices.
+// The matched profile's catalog providers select the modelinfo row, so the
+// prices are resolved after the match.
+func cachePolicy(catalog cachekeep.Catalog, modelInfo *modelinfo.Service, snap provider.ConnectionSnapshot, override *cachekeep.Override, breakpoints scroll.BreakpointPolicy) (cachekeep.Policy, error) {
+	in := cachekeep.ResolveInput{Descriptor: descriptorFor(snap), Override: override, Catalog: catalog}
+	in.Descriptor.BreakpointTTL = provider.CacheBreakpointTTL(snap, breakpoints)
+	policy, err := cachekeep.Resolve(in)
+	if err != nil {
+		return cachekeep.Policy{}, err
+	}
+	in.Pricing = pricingFor(modelInfo, snap, policy, in.Descriptor.Model)
+	if in.Pricing == (cachekeep.Pricing{}) {
+		return policy, nil
+	}
+	return cachekeep.Resolve(in)
+}
+
 // pricingFor resolves the typed model pricing for the connection. The matched
 // profile's catalog providers select the modelinfo row; unknown pricing stays
 // unknown so the policy fails closed.
-func (k *cacheKeeper) pricingFor(snap provider.ConnectionSnapshot, policy cachekeep.Policy, model string) cachekeep.Pricing {
-	if k.modelInfo == nil {
+func pricingFor(modelInfo *modelinfo.Service, snap provider.ConnectionSnapshot, policy cachekeep.Policy, model string) cachekeep.Pricing {
+	if modelInfo == nil {
 		return cachekeep.Pricing{}
 	}
 	for _, hint := range policy.CatalogProviders {
-		if entry, ok := k.modelInfo.LookupHint(hint, model); ok {
+		if entry, ok := modelInfo.LookupHint(hint, model); ok {
 			return pricingFromEntry(entry)
 		}
 	}
-	if entry, ok := k.modelInfo.Lookup(snap.Protocol, model); ok {
+	if entry, ok := modelInfo.Lookup(snap.Protocol, model); ok {
 		return pricingFromEntry(entry)
 	}
 	return cachekeep.Pricing{}

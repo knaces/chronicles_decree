@@ -275,6 +275,20 @@ func (f *e2eFakeUpstream) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if stream, _ := body["stream"].(bool); !stream {
+		var text strings.Builder
+		for _, ev := range step.Events {
+			if ev.Kind == "text" {
+				text.WriteString(ev.Text)
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{
+			"message": map[string]any{"role": "assistant", "content": text.String()}, "finish_reason": "stop",
+		}}})
+		return
+	}
+
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.WriteHeader(http.StatusOK)
 	flusher, _ := w.(http.Flusher)

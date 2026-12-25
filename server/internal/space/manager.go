@@ -408,6 +408,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		Media:             mediaMgr,
 		GenerateImage:     imageGenerateFunc(prov),
 		GenerateText:      imageGenerateTextFunc(prov),
+		ShareReplyPrompt:  imageShareReplyFunc(m.defs, m.modelInfo, m.clock),
 		ResolveConnection: imageResolveConnectionFunc(prov),
 		ScrollConnection:  imageScrollConnectionFunc(prov, profile, m.defs),
 		Scroll:            scrollEngine,
@@ -440,6 +441,17 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		ValidateAction:     composeValidateAction(imagesMgr, func() *guided.Manager { return guidedMgr }),
 		PrepareAction:      imagesMgr.PrepareAction,
 		TargetLockResolver: imagesMgr.ResolveTargetLock,
+		AfterReply: func(ctx context.Context, chatID, replyRowID string) error {
+			payload, err := imagesMgr.AutoImage(ctx, chatID, replyRowID)
+			if err != nil || payload == nil {
+				return err
+			}
+			_, err = genManager.Submit(ctx, generation.SubmitRequest{
+				Owner: generation.Owner{Kind: generation.OwnerChat, ID: chatID}, Type: "image",
+				Payload: payload, IdempotencyKey: "auto-image-" + replyRowID,
+			})
+			return err
+		},
 		JobHold: func() (func(), bool) {
 			return sp.holdJob()
 		},

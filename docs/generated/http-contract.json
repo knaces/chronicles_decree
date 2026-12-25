@@ -4945,6 +4945,13 @@
           "nested": []
         },
         {
+          "json": "reply_row_id",
+          "go": "ReplyRowID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "revision",
           "go": "Revision",
           "type": "int64",

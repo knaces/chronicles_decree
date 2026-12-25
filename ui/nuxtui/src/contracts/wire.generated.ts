@@ -990,6 +990,7 @@ export const ChatImageResponseSchema = z.looseObject({
   position: z.number().int(),
   prompt: z.string(),
   provider: z.string(),
+  reply_row_id: z.string().optional(),
   revision: z.number().int(),
   seed: z.number().int(),
   status: z.string(),

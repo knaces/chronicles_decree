@@ -132,7 +132,16 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 				}
 				variantOf = root
 			}
+			replyRow := strings.TrimSpace(payload.ReplyRowID)
+			if replyRow != "" {
+				if ok, err := rowExistsTx(ctx, tx, replyRow); err != nil {
+					return err
+				} else if !ok {
+					return context.Canceled // the reply was replaced meanwhile
+				}
+			}
 			row := newImageRow(now)
+			row.ReplyRowID = replyRow
 			row.Position = pos
 			row.AnchorTurnID = anchor
 			row.VariantOf = variantOf
@@ -172,6 +181,7 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 			return err
 		}
 		row := source
+		row.ReplyRowID = "" // made by the user now
 		applyOverridesToRow(&row, overrides)
 		prompt := row.Prompt
 		if overrides.Prompt == nil {
@@ -261,7 +271,7 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		if ctx.Err() != nil {
 			return nil, cancel()
 		}
-		resolved, terr := m.resolveChatPrompt(ctx, job, chatID, admit)
+		resolved, terr := m.resolveChatPrompt(ctx, job, chatID, row.ReplyRowID, admit)
 		if terr != nil {
 			if ctx.Err() != nil || errors.Is(terr, context.Canceled) {
 				return nil, cancel()
@@ -269,6 +279,13 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 			return fail(terr)
 		}
 		prompt = resolved
+		if row.ReplyRowID != "" {
+			// Do not pay for a picture of a reply that was replaced meanwhile.
+			if stale, err := m.replyGone(ctx, chatID, row.ReplyRowID); err == nil && stale {
+				cancelled := cancel()
+				return nil, errors.Join(cancelled, m.dropStaleImages(context.WithoutCancel(ctx), chatID, row.AnchorTurnID))
+			}
+		}
 	}
 	if ctx.Err() != nil {
 		return nil, cancel()
@@ -430,7 +447,7 @@ func (m *Manager) commitInPlace(ctx context.Context, job *generation.JobHandle, 
 	var ready Image
 	err := m.deps.Chat.WriteTx(ctx, chatID, func(tx storage.Tx) error {
 		ok, err := storage.ExecCAS(ctx, tx,
-			`UPDATE chat_image SET status = 'ready', origin = ?, prompt = ?, negative = ?, focus = ?, width = ?,
+			`UPDATE chat_image SET status = 'ready', origin = ?, reply_row_id = '', prompt = ?, negative = ?, focus = ?, width = ?,
 			 height = ?, seed = ?, steps = ?, cfg = ?, provider = ?, model = ?,
 			 storage_path = ?, mime = ?, error = '', updated_at = ?, revision = revision + 1
 			 WHERE id = ? AND storage_path = ? AND status NOT IN ('queued', 'generating')`,
@@ -693,7 +710,7 @@ func capTextgenSnapshot(snap scroll.Snapshot, settings ImageSettings) (scroll.Sn
 	return snap, nil
 }
 
-func (m *Manager) resolveChatPrompt(ctx context.Context, job *generation.JobHandle, chatID string, admit generation.ImageAdmissionSnapshot) (string, error) {
+func (m *Manager) resolveChatPrompt(ctx context.Context, job *generation.JobHandle, chatID, replyRowID string, admit generation.ImageAdmissionSnapshot) (string, error) {
 	chatConnID := strings.TrimSpace(admit.TextgenConnectionID)
 	if chatConnID == "" {
 		return "", apperr.NotConfigured("image textgen connection is not configured")
@@ -710,11 +727,13 @@ func (m *Manager) resolveChatPrompt(ctx context.Context, job *generation.JobHand
 	if err != nil {
 		return "", err
 	}
+	snap.Rows = rowsThroughReply(snap.Rows, replyRowID)
 	// Use the admission snapshot for the image prompt pieces and effective
 	// style so later profile/chat edits never alter an admitted job.
 	snap.ImagePrompts.Style = admit.Style
 	snap.ImagePrompts.Pre = admit.PromptPre
 	snap.ImagePrompts.Post = admit.PromptPost
+	full := snap
 	snap, err = capTextgenSnapshot(snap, ImageSettings{MaxTokens: admit.MaxTokens, MaxTurns: admit.MaxTurns})
 	if err != nil {
 		return "", err
@@ -734,13 +753,10 @@ func (m *Manager) resolveChatPrompt(ctx context.Context, job *generation.JobHand
 	if err != nil {
 		return "", err
 	}
-	blocks := make([]scroll.Block, 0, len(payload.Blocks)+len(payload.Main))
-	blocks = append(blocks, payload.Blocks...)
-	blocks = append(blocks, payload.Main...)
-	rendered := scroll.RenderMessages(blocks, imageRenderRules(snap))
-	messages := make([]api.Message, 0, len(rendered))
-	for _, msg := range rendered {
-		messages = append(messages, api.Message{Role: msg.Role, Content: msg.Content})
+	blocks := append(append([]scroll.Block(nil), payload.Blocks...), payload.Main...)
+	rules := imageRenderRules(snap)
+	req := provider.OpenChatRequest{
+		ConnectionID: chatConnID, Tag: provider.CallTag{ChatID: chatID, Purpose: "image_prompt"},
 	}
 	// The prompt writer runs on a text connection, so it takes its turn in the
 	// queue there and hands the job back to the image connection afterwards.
@@ -748,14 +764,28 @@ func (m *Manager) resolveChatPrompt(ctx context.Context, job *generation.JobHand
 	if err != nil {
 		return "", err
 	}
+	onReply := false
+	if m.deps.ShareReplyPrompt != nil {
+		shared, ok, err := m.deps.Scroll.ImagePromptOnReply(ctx, snapshotSource{snap: full}, chatID, chatConnID, scrollConn)
+		if err != nil {
+			return "", err
+		}
+		if onReply = ok && m.deps.ShareReplyPrompt(textConn, scrollConn, shared, payload.TotalTokens); onReply {
+			blocks, rules = shared.Blocks, shared.Rules
+			req.PromptCacheKey, req.Breakpoints = shared.PromptCacheKey, shared.Breakpoints
+		}
+	}
+	for _, msg := range scroll.RenderMessages(blocks, rules) {
+		req.Messages = append(req.Messages, api.Message{Role: msg.Role, Content: msg.Content, CacheBreaks: msg.CacheBreaks})
+	}
 	done, err := job.CallOn(ctx, generation.SnapshotHint(textConn))
 	if err != nil {
 		return "", err
 	}
-	var text, responseID string
+	var written provider.ChatResult
 	err = job.ProviderCall(ctx, textConn.ProviderIdentityKey, func(ctx context.Context) error {
 		var err error
-		text, responseID, err = m.deps.GenerateText(ctx, chatID, chatConnID, messages)
+		written, err = m.deps.GenerateText(ctx, req)
 		return err
 	})
 	if derr := done(); err == nil {
@@ -764,12 +794,12 @@ func (m *Manager) resolveChatPrompt(ctx context.Context, job *generation.JobHand
 	if err != nil {
 		return "", err
 	}
-	if strings.TrimSpace(responseID) != "" {
+	if responseID := strings.TrimSpace(written.ResponseID); responseID != "" && !onReply {
 		if key, kerr := scroll.ResolveEntryKey(win, snap, scrollConn); kerr == nil {
 			m.deps.Scroll.RecordResponse(key, responseID)
 		}
 	}
-	trimmed := strings.TrimSpace(text)
+	trimmed := strings.TrimSpace(written.Text)
 	if trimmed == "" {
 		return "", apperr.New(apperr.CodeUpstream, "image prompt generation returned empty text", nil)
 	}

@@ -1686,6 +1686,7 @@ export const CHAT_SETTING_SPECS = new Map([
   ['image.connection_id', { type: 'string', ref: 'any' }],
   ['image.text_connection_id', { type: 'string', ref: 'chat' }],
   ['image.style', { type: 'string' }],
+  ['image.auto_every', { type: 'int', min: 0 }],
   ['image.max_tokens', { type: 'int', min: 1 }],
   ['image.max_turns', { type: 'int', min: 1 }],
   ['image.width', { type: 'int', min: 1 }],

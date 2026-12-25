@@ -11,19 +11,21 @@ import (
 // schema. Admission, image validation, target-lock resolution, and execution
 // all decode through this owner.
 type ImagePayload struct {
-	Mode         *string                 `json:"mode"`
-	Prompt       string                  `json:"prompt"`
-	Negative     string                  `json:"negative"`
-	Focus        string                  `json:"focus"`
-	Width        int                     `json:"width"`
-	Height       int                     `json:"height"`
-	Seed         int64                   `json:"seed"`
-	Steps        int                     `json:"steps"`
-	Cfg          float64                 `json:"cfg"`
-	ConnectionID string                  `json:"connection_id"`
-	AnchorTurnID string                  `json:"anchor_turn_id"`
-	VariantOf    string                  `json:"variant_of"`
-	Snapshot     *ImageAdmissionSnapshot `json:"snapshot,omitempty"`
+	Mode         *string `json:"mode"`
+	Prompt       string  `json:"prompt"`
+	Negative     string  `json:"negative"`
+	Focus        string  `json:"focus"`
+	Width        int     `json:"width"`
+	Height       int     `json:"height"`
+	Seed         int64   `json:"seed"`
+	Steps        int     `json:"steps"`
+	Cfg          float64 `json:"cfg"`
+	ConnectionID string  `json:"connection_id"`
+	AnchorTurnID string  `json:"anchor_turn_id"`
+	VariantOf    string  `json:"variant_of"`
+	// ReplyRowID marks an automatic picture and names the reply it shows.
+	ReplyRowID string                  `json:"reply_row_id,omitempty"`
+	Snapshot   *ImageAdmissionSnapshot `json:"snapshot,omitempty"`
 }
 
 // ImageRegeneratePayload is the chat image.regenerate action payload.

@@ -71,7 +71,7 @@
 - **Tool calling (optional):** tool-call finish responses currently fail typed unsupported; a future adapter maps tool calls into the command registry, never the primary mechanism.
 - **Connection duplicate:** `POST /connections/{id}/duplicate` `{name?}` copies the connection row (default name `<name> (copy)`); it keeps `api_id`, so the secret reference is shared and no secret value is read or copied.
 - **D-005 TTS:** add a `tts` connection type and protocol adapter behind the same registry/options/secret contract.
-- **D-083** raw captured request replay via an explicit raw-body seam; **D-153/D-134** image stage/textgen hooks; provider capabilities metadata exposes vision/reasoning today; tool-calling capability metadata/detection remains open (tool-call finishes fail typed `tool_calls`).
+- **D-083** raw captured request replay via an explicit raw-body seam; provider capabilities metadata exposes vision/reasoning today; tool-calling capability metadata/detection remains open (tool-call finishes fail typed `tool_calls`).
 
 ## Client identity
 

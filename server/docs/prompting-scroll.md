@@ -83,5 +83,4 @@ Recall quotes old turns that left the prompt when the new message touches on the
 ## Future hooks
 
 - **D-119/D-031** vectors join recall and score lore by meaning ([retrieval](../../docs/plans/retrieval.md)).
-- **D-134** image textgen may reuse the chat prefix; **D-153** image stage hooks.
 - **Browser compression worker** (open issue): browser-side LLMLingua-2 compression and server/browser coordination depending on setup; see `../../docs/plans/browser-compression.md`.

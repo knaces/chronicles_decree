@@ -183,6 +183,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestPresenceCoordinatorExpiry
 - TestResolveInvalidCatalog
 - TestResolvePrecedence
+- TestShareIsCheaper
 - TestWithDefaultsNoMutation
 
 ## internal/catalog
@@ -631,6 +632,7 @@ No test functions.
 - TestAdminStatusAndBackupIntegrationFlow
 - TestArchiveImportRawBodyRoutes
 - TestAuthStatusSetupLoopbackOnly
+- TestAutomaticPictureFollowsEveryNthReply
 - TestBrowserHTMLNavigationServesSPABeforeAPIRoutes
 - TestCacheIntentRouteRegistration
 - TestChangePasswordClearsCookiesAndRevokesSessions
@@ -717,6 +719,7 @@ No test functions.
 - TestPartySpeaksBeforeImageInItsPlace
 - TestPartyStaysParallelAfterOneRefusal
 - TestPartyWaitsPerConnection
+- TestPicturePromptStaysSeparateWhenSharingCostsMoreOrIsUnknown
 - TestProfileCompressionOwnershipBoundary
 - TestProfileConfigDefaultsAndSeedsFlow
 - TestProfileResetIntegrationFlow
@@ -823,6 +826,7 @@ No test functions.
 - TestRefusedImageCallsAreRetried
 - TestRegenerateInPlace
 - TestRegenerateInPlaceOfRowDeletedMeanwhile
+- TestRowsThroughReply
 - TestSetAnchorImageRow
 - TestTargetLockCanonicalDefaultAndExplicitAnchor
 - TestTargetLockVariantGroupRegenerateAndImage

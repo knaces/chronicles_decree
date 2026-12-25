@@ -802,6 +802,13 @@ var tierMigrations = map[Tier][]migration{
 				`UPDATE chat_lorebook_entry SET spec_json = json_remove(spec_json, '$.compressed', '$.compressed_at', '$.compressed_model')`,
 			},
 		},
+		{
+			// v8: an automatic picture names the reply it was made for.
+			version: 8,
+			statements: []string{
+				`ALTER TABLE chat_image ADD COLUMN reply_row_id TEXT NOT NULL DEFAULT ''`,
+			},
+		},
 	},
 }
 

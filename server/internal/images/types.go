@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"time"
 
-	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/generation"
@@ -47,6 +46,7 @@ type Image struct {
 	VariantOf    string  `json:"variant_of"`
 	Status       string  `json:"status"`
 	Origin       string  `json:"origin"`
+	ReplyRowID   string  `json:"reply_row_id,omitempty"` // the reply an automatic picture was made for
 	Prompt       string  `json:"prompt"`
 	Negative     string  `json:"negative"`
 	Focus        string  `json:"focus"`
@@ -68,6 +68,7 @@ type Image struct {
 // ImageSettings is the effective image configuration for one chat or profile.
 type ImageSettings struct {
 	ConnectionID string
+	AutoEvery    int // a picture after every N main replies; 0 = off
 	MaxTokens    int
 	MaxTurns     int
 	Width        int
@@ -118,7 +119,10 @@ type Deps struct {
 	Media *media.Manager
 
 	GenerateImage func(ctx context.Context, req provider.GenerateImageRequest) (provider.GenerateImageResult, error)
-	GenerateText  func(ctx context.Context, chatID, connectionID string, messages []api.Message) (text string, responseID string, err error)
+	GenerateText  func(ctx context.Context, req provider.OpenChatRequest) (provider.ChatResult, error)
+	// ShareReplyPrompt reports whether a prompt built on the last reply's costs
+	// less than a separate one of separateTokens (nil never shares).
+	ShareReplyPrompt func(conn provider.ConnectionSnapshot, scrollConn scroll.ConnectionSnapshot, shared scroll.ImageOnReply, separateTokens int) bool
 
 	ResolveConnection func(ctx context.Context, connectionID string) (provider.ConnectionSnapshot, error)
 	ScrollConnection  func(ctx context.Context, connectionID string) (scroll.ConnectionSnapshot, error)

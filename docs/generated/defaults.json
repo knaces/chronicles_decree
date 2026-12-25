@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "424ccee2c04573b3dd394a8ae5c23a349637ead854594b2715b439a51e01e604",
+  "catalog_hash": "3ffb41f3958d541296411d1e6e4ea81a939f29071a38d3063168d640e06ce7ed",
   "catalogs": [
     {
       "id": "app",
@@ -397,7 +397,7 @@
     },
     {
       "id": "profile",
-      "version": "14",
+      "version": "15",
       "scope": "profile",
       "source": "configs/profile.jsonc",
       "schema": {
@@ -648,6 +648,10 @@
           "image": {
             "additionalProperties": false,
             "properties": {
+              "auto_every": {
+                "minimum": 0,
+                "type": "integer"
+              },
               "cfg": {
                 "exclusiveMinimum": 0,
                 "type": "number"
@@ -1109,6 +1113,7 @@
           "older_turns": 100
         },
         "image": {
+          "auto_every": 0,
           "cfg": 6.5,
           "connection_id": "",
           "height": 1024,
@@ -2288,6 +2293,10 @@
       "image": {
         "additionalProperties": false,
         "properties": {
+          "auto_every": {
+            "minimum": 0,
+            "type": "integer"
+          },
           "cfg": {
             "exclusiveMinimum": 0,
             "type": "number"
@@ -3099,6 +3108,7 @@
       "older_turns": 100
     },
     "image": {
+      "auto_every": 0,
       "cfg": 6.5,
       "connection_id": "",
       "height": 1024,
@@ -3250,7 +3260,7 @@
   "profile_units": [
     {
       "id": "chat",
-      "version": "14",
+      "version": "15",
       "values": {
         "connection_id": ""
       },
@@ -3266,7 +3276,7 @@
     },
     {
       "id": "compression",
-      "version": "14",
+      "version": "15",
       "values": {
         "engines": [
           {
@@ -3378,7 +3388,7 @@
     },
     {
       "id": "generation",
-      "version": "14",
+      "version": "15",
       "values": {
         "adaptive": {
           "enabled": true,
@@ -3457,7 +3467,7 @@
     },
     {
       "id": "guided",
-      "version": "14",
+      "version": "15",
       "values": {
         "character": {
           "schema": "",
@@ -3553,7 +3563,7 @@
     },
     {
       "id": "history",
-      "version": "14",
+      "version": "15",
       "values": {
         "main_images": 50,
         "main_turns": 200,
@@ -3585,8 +3595,9 @@
     },
     {
       "id": "image",
-      "version": "14",
+      "version": "15",
       "values": {
+        "auto_every": 0,
         "cfg": 6.5,
         "connection_id": "",
         "height": 1024,
@@ -3599,6 +3610,10 @@
       "schema": {
         "additionalProperties": false,
         "properties": {
+          "auto_every": {
+            "minimum": 0,
+            "type": "integer"
+          },
           "cfg": {
             "exclusiveMinimum": 0,
             "type": "number"
@@ -3635,7 +3650,7 @@
     },
     {
       "id": "party",
-      "version": "14",
+      "version": "15",
       "values": {
         "role": {
           "generation_connection_id": "",
@@ -3667,7 +3682,7 @@
     },
     {
       "id": "prompting",
-      "version": "14",
+      "version": "15",
       "values": {
         "image": {
           "focus": "free",

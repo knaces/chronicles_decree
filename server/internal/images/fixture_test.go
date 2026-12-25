@@ -218,8 +218,9 @@ func newTestEnv(t *testing.T) *testEnv {
 		GenerateImage: func(ctx context.Context, req provider.GenerateImageRequest) (provider.GenerateImageResult, error) {
 			return env.generateImage(ctx, req)
 		},
-		GenerateText: func(ctx context.Context, _, connectionID string, messages []api.Message) (string, string, error) {
-			return env.generateText(ctx, connectionID, messages)
+		GenerateText: func(ctx context.Context, req provider.OpenChatRequest) (provider.ChatResult, error) {
+			text, responseID, err := env.generateText(ctx, req.ConnectionID, req.Messages)
+			return provider.ChatResult{Text: text, ResponseID: responseID}, err
 		},
 		ResolveConnection: func(ctx context.Context, id string) (provider.ConnectionSnapshot, error) {
 			return env.resolveConnection(ctx, id)

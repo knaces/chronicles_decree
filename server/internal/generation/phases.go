@@ -34,7 +34,7 @@ func triggerContextForRows(chatID string, rows []chat.Row, latestReply string) p
 		if chat.IsBoundary(row) {
 			boundaries++
 		}
-		if row.Role == "assistant" && row.Origin == "" && row.MemberID == "" && isPrimaryReplyRow(row) {
+		if row.Role == "assistant" && row.Origin == "" && row.MemberID == "" && IsPrimaryReplyRow(row) {
 			primaryReplies++
 		}
 	}
