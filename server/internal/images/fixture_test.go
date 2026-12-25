@@ -247,7 +247,7 @@ func newTestEnv(t *testing.T) *testEnv {
 		ProfileSettings: func(ctx context.Context) (generation.ProfileSettings, error) {
 			return generation.ProfileSettings{
 				APISlots: 2, ConnectionSlots: 1, MaxGlobalJobs: 32, MaxChatJobs: 32,
-				Adaptive: generation.AdaptiveSettings{MinConcurrency: 1, PoolMax: 32, MaxAttempts: 1},
+				Adaptive: generation.AdaptiveSettings{MinConcurrency: 1, PoolMax: 32, MaxAttempts: 2},
 			}, nil
 		},
 		ValidateAction:     imgMgr.ValidateAction,

@@ -13,14 +13,14 @@ import (
 
 // UsageChatTotals is one chat's totals in the cross-chat comparison.
 type UsageChatTotals struct {
-	ChatID string       `json:"chat_id"`
-	Name   string       `json:"name"`
+	ChatID string            `json:"chat_id"`
+	Name   string            `json:"name"`
 	Totals usage.UsageTotals `json:"totals"`
 }
 
 // UsageSummaryResponse compares usage across the profile's chats.
 type UsageSummaryResponse struct {
-	Totals usage.UsageTotals      `json:"totals"`
+	Totals usage.UsageTotals `json:"totals"`
 	Chats  []UsageChatTotals `json:"chats"`
 }
 

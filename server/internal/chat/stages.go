@@ -427,8 +427,8 @@ func (m *Manager) CommitStage(ctx context.Context, chatID, stage string, in Stag
 }
 
 // holdPositions keeps the positions of rows deleted by a running regenerate
-// out of history allocation; releaseHeldPositions ends the hold. One text
-// operation runs per chat, so one hold per chat suffices.
+// out of history allocation; releaseHeldPositions ends the hold once those rows
+// are settled. One text operation runs per chat, so one hold per chat suffices.
 func (m *Manager) holdPositions(chatID string, rows []Row) {
 	held := make([]int64, 0, len(rows))
 	for _, row := range rows {
@@ -445,11 +445,21 @@ func (m *Manager) releaseHeldPositions(chatID string) {
 	m.mu.Unlock()
 }
 
-// dropChatState removes a chat's in-memory stage reservations and live action
-// (used on chat delete/cleanup).
+// hasHeldPositions reports whether this process has a regenerate whose replaced
+// rows are not settled.
+func (m *Manager) hasHeldPositions(chatID string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.held[chatID]
+	return ok
+}
+
+// dropChatState removes a chat's in-memory stage reservations, held positions,
+// and live action (used on chat delete/cleanup).
 func (m *Manager) dropChatState(chatID string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.reserved, chatID)
+	delete(m.held, chatID)
 	delete(m.live, chatID)
 }

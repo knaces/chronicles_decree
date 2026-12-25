@@ -437,6 +437,27 @@ func TestGenerateImageErrorsRetryAndResolution(t *testing.T) {
 		}
 	})
 
+	t.Run("failed result download not retryable", func(t *testing.T) {
+		env := newTestEnv(t, nil)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			_, _ = io.WriteString(w, `{"data":[{"url":"http://`+r.Host+`/result.png"}]}`)
+		}))
+		t.Cleanup(srv.Close)
+		conn := newImageTestConnection(t, env, ctx, srv.URL, "image", "")
+		_, err := env.m.GenerateImage(ctx, provider.GenerateImageRequest{ConnectionID: conn.ID, Prompt: "download"})
+		ae, ok := apperr.From(err)
+		if !ok || ae.Details["upstream_status"] != http.StatusServiceUnavailable {
+			t.Fatalf("err = %v, want the download failure", err)
+		}
+		if retryable, _ := provider.ErrorRetry(err); retryable {
+			t.Fatal("a failed download would generate the image again")
+		}
+	})
+
 	t.Run("upstream 401 not retryable", func(t *testing.T) {
 		env := newTestEnv(t, nil)
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

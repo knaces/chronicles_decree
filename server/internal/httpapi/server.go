@@ -551,7 +551,9 @@ func (s *Server) clientInfo(r *http.Request) auth.ClientInfo {
 			ip = hostOnly(real)
 		}
 	}
-	loopback := isLoopbackIP(ip)
+	// The peer address alone is not enough: a DNS-rebound website reaches a
+	// local server under its own host name.
+	loopback := isLoopbackIP(ip) && isLoopbackHost(r.Host)
 	if forwarded && !trusted {
 		// Untrusted forwarded headers mean the peer may be proxying an
 		// external client; never treat it as a loopback client.
@@ -575,6 +577,13 @@ func hostOnly(addr string) string {
 		return strings.Trim(host, "[]")
 	}
 	return strings.Trim(addr, "[]")
+}
+
+// isLoopbackHost reports whether a request Host names this machine:
+// localhost, *.localhost, or a loopback IP literal, with or without a port.
+func isLoopbackHost(host string) bool {
+	name := strings.TrimSuffix(strings.ToLower(hostOnly(host)), ".")
+	return name == "localhost" || strings.HasSuffix(name, ".localhost") || isLoopbackIP(name)
 }
 
 func isLoopbackIP(raw string) bool {

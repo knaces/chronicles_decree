@@ -2,7 +2,7 @@
 
 **Purpose.** Give a chat deterministic, immediate in-band controls that fit LLM roleplay: user slash commands, quick replies, and commands/actions captured from model output. The regex/command system is the flexible deterministic non-blocking automation mechanism replacing tool calling: a command is parsed and executed once, returns a small visible result, and never becomes a second conversation loop. Provider tool calling is at most an optional future adapter into the same registry, never the primary mechanism.
 
-Commands/action tags are synchronous in-band controls; queued LLM operations (send, regenerate, continue, party, cancel, image, guided) are owner **actions** submitted to the action queue in [streaming.md](streaming.md). Composer `/image` and `/party` commands submit those actions.
+Commands/action tags are synchronous in-band controls; queued LLM operations (send, regenerate, continue, party, cancel, image, guided) are owner **actions** submitted to the action queue in [streaming.md](streaming.md); `cancel` can name the action to stop (`action_id`). Composer `/image` and `/party` commands submit those actions.
 
 ## Command system
 

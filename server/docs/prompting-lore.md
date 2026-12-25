@@ -35,7 +35,7 @@
 ## Placement and rendering
 
 - An entry renders as its tag line (`[G1,R4]`) then its text, so an update can name the entry it replaces. Character entries carry no tag line: the `Character / Name:` heading identifies them, and their tag is a storage id.
-- Static/baked entries render once at rebuild (grouped references section, order group -> priority -> id); living entries append or update in scroll on later turns; transient entries render in the transient section every pull (order priority -> tag) and re-evaluate/reroll on regeneration.
+- Static/baked entries render once at rebuild (grouped references section, order group -> priority -> id); living entries append or update on later turns, each placed after the last history turn at the pull that triggered it and kept there until the next rebuild (if that turn is deleted, the append moves to the end of the history once); transient entries render in the transient section every pull (order priority -> tag) and re-evaluate/reroll on regeneration.
 - Tags (`[G#,R#]`) identify entries; baked/appended entries never repeat in transient. Rendering uses effective text (compressed when present); trigger matching always uses the original description.
 - Surfaces: each entry declares which prompt surfaces it participates in (D-161); evaluation and budget state are per surface.
 
@@ -69,7 +69,7 @@
 - Probability rolls at most once per pull and never in recursion; transient rerolls per pull.
 - Tags are deduped across baked/appended/transient; trigger matching uses original text; rendering uses effective text.
 - Malformed entries skipped; lore never writes chat rows. Baked/compression/book-replacement changes and MCW-forcing append/transient/lorebook overage force a rebuild.
-- Rebuild and append evaluate the same corpus and agree.
+- Rebuild and append run the same evaluation over the same corpus, recursion included, and agree.
 
 ## Failure modes
 

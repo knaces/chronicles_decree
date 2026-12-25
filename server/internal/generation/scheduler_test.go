@@ -329,6 +329,72 @@ func TestConnectionSlotsAndMaxConcurrency(t *testing.T) {
 	_ = a
 }
 
+// TestSchedulerRunsWhenItsTimerFires proves queued work starts once a pool
+// cooldown ends, also when a wake interrupted the wait, with nothing else
+// waking the scheduler.
+func TestSchedulerRunsWhenItsTimerFires(t *testing.T) {
+	for name, wake := range map[string]bool{"timer": false, "wake during the wait": true} {
+		t.Run(name, func(t *testing.T) {
+			settings := defaultProfileSettings()
+			settings.Adaptive.InitialCooldownSecs = 1
+			gate := newGateRunner(false)
+			defer gate.releaseAll()
+			env := newTestEnv(t, envConfig{settings: &settings, textRun: gate.run,
+				resolver: func(context.Context, ConnectionQuery) (ResolvedConnection, error) {
+					return ResolvedConnection{ConnectionID: "c", Snapshot: provider.ConnectionSnapshot{ID: "c", ProviderIdentityKey: "p"}}, nil
+				}})
+			env.mgr.NoteThrottle("p", 0, false)
+			res := env.mustSubmit(SubmitRequest{
+				Owner: chatOwner(env.newChat("cool")), Type: "send",
+				Payload: json.RawMessage(`{"text":"a"}`), IdempotencyKey: "a",
+			})
+			if res.Action.State != stateQueued {
+				t.Fatalf("action = %+v, want queued during the cooldown", res.Action)
+			}
+			if wake {
+				time.Sleep(50 * time.Millisecond)
+				env.mgr.wake()
+				time.Sleep(50 * time.Millisecond)
+			}
+			env.clock.Advance(1100 * time.Millisecond)
+			env.waitFor("queued reply started", func() bool { return gate.count() == 1 })
+		})
+	}
+}
+
+func TestRetryAfterHoldsThePool(t *testing.T) {
+	settings := defaultProfileSettings() // cooldown 5s, longest wait 60s
+	env := newTestEnv(t, envConfig{settings: &settings})
+	cooling := func() time.Duration {
+		env.mgr.mu.Lock()
+		defer env.mgr.mu.Unlock()
+		return time.Duration(env.mgr.pools["p"].cooldownUntil-env.mgr.nowMs()) * time.Millisecond
+	}
+	for _, step := range []struct{ retryAfter, want time.Duration }{
+		{20 * time.Second, 20 * time.Second},
+		{2 * time.Second, 20 * time.Second}, // same burst, shorter: unchanged
+		{30 * time.Second, 30 * time.Second},
+		{10 * time.Minute, time.Minute},
+	} {
+		if wait := env.mgr.NoteThrottle("p", step.retryAfter, false); wait != step.want || cooling() != step.want {
+			t.Fatalf("Retry-After %v: wait %v, pool cooling %v, want %v", step.retryAfter, wait, cooling(), step.want)
+		}
+	}
+}
+
+func TestPoolRecoversForElapsedTime(t *testing.T) {
+	settings := defaultProfileSettings() // one step per 60s
+	p := &poolState{limit: 1, lastIncrement: 1000}
+	tickPoolLocked(p, settings, 1000+150_000)
+	if p.limit != 3 || p.lastIncrement != 1000+120_000 {
+		t.Fatalf("after 150s: limit %d, last raise %d; want 3 and the remainder kept", p.limit, p.lastIncrement)
+	}
+	tickPoolLocked(p, settings, 1000+24*3600*1000)
+	if p.limit != settings.Adaptive.PoolMax {
+		t.Fatalf("after a day: limit %d, want pool_max", p.limit)
+	}
+}
+
 func TestThrottleLowersPoolBelowRefusedCalls(t *testing.T) {
 	settings := defaultProfileSettings()
 	env := newTestEnv(t, envConfig{settings: &settings})

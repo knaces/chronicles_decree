@@ -33,6 +33,7 @@ type AuxChatResult struct {
 // flight.
 type auxLease struct {
 	connBucket string
+	apiID      string
 	pool       *poolState
 }
 
@@ -132,26 +133,32 @@ func (m *Manager) admitAuxiliaryLocked(hint AdmissionHint, settings ProfileSetti
 		return auxLease{}, apperr.Busy("generation manager is closed")
 	}
 	rm := m.runningMetricsLocked()
-	if apiSlotsFull(rm.count, settings) {
+	if capReached(rm.count, settings.APISlots) {
 		return auxLease{}, apperr.Busy("no api slot headroom for an auxiliary call")
 	}
 	pool, busy := m.connectionHeadroomLocked(rm, hint, settings, m.nowMs())
 	if busy != "" {
 		return auxLease{}, apperr.Busy(busy + " for an auxiliary call")
 	}
-	lease := auxLease{connBucket: hint.ConnBucket, pool: pool}
+	lease := auxLease{connBucket: hint.ConnBucket, apiID: hint.APIID, pool: pool}
 	if lease.pool != nil {
 		lease.pool.active++
 	}
 	m.auxCount++
 	if lease.connBucket != "" {
-		if m.auxConnCounts == nil {
-			m.auxConnCounts = make(map[string]int)
-		}
 		m.auxConnCounts[lease.connBucket]++
+	}
+	if lease.apiID != "" {
+		m.auxAPICounts[lease.apiID]++
 	}
 	m.wg.Add(1)
 	return lease, nil
+}
+
+func releaseCount(counts map[string]int, key string) {
+	if counts[key]--; counts[key] <= 0 {
+		delete(counts, key)
+	}
 }
 
 // releaseAuxiliary returns the admission occupancy of one auxiliary call. It
@@ -164,13 +171,8 @@ func (m *Manager) releaseAuxiliary(lease auxLease) {
 	if m.auxCount > 0 {
 		m.auxCount--
 	}
-	if lease.connBucket != "" {
-		if m.auxConnCounts[lease.connBucket] > 1 {
-			m.auxConnCounts[lease.connBucket]--
-		} else {
-			delete(m.auxConnCounts, lease.connBucket)
-		}
-	}
+	releaseCount(m.auxConnCounts, lease.connBucket)
+	releaseCount(m.auxAPICounts, lease.apiID)
 	if lease.pool != nil && lease.pool.active > 0 {
 		lease.pool.active--
 	}

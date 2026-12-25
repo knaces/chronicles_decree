@@ -327,3 +327,21 @@ func TestPromptbookReplaceTxRestoresByID(t *testing.T) {
 		t.Fatalf("Get restored = %+v, %v", got, err)
 	}
 }
+
+func TestPromptbookUpdateRejectsTypedDateCodePrefix(t *testing.T) {
+	t.Parallel()
+	m := newManager(t, promptbook.Hooks{})
+	ctx := context.Background()
+	created, err := m.Create(ctx, promptbook.Input{Name: "Plain", Placement: "post", Text: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = m.Update(ctx, created.ID, created.Revision, promptbook.Input{Name: "7K1_Typed", Placement: "post", Text: "x"})
+	if !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("typed prefix err = %v, want validation", err)
+	}
+	echoed, err := m.Update(ctx, created.ID, created.Revision, promptbook.Input{Name: created.Name, Placement: "post", Text: "x"})
+	if err != nil || echoed.Name != created.Name {
+		t.Fatalf("canonical echo = %+v, %v", echoed, err)
+	}
+}

@@ -492,9 +492,8 @@ func (m *Manager) UpdateTx(ctx context.Context, tx storage.Tx, id string, expect
 	if current.Revision != expectedRevision {
 		return Entry{}, apperr.Conflict("promptbook revision conflict", current)
 	}
-	rawName := strings.TrimSpace(in.Name)
-	display := strings.TrimSpace(identity.DisplayName(rawName))
-	if err := identity.ValidateDisplay(display); err != nil {
+	display, err := identity.UpdateDisplay(current.Name, in.Name)
+	if err != nil {
 		return Entry{}, err
 	}
 	code := identity.KeepCode(identity.CodeOf(current.Name), m.clock())

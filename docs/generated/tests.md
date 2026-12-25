@@ -119,12 +119,14 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestApplyPendingRollbackFailureWritesFailedMarker
 - TestBackupRestoreRoundtripPreservesWALCommittedData
 - TestCheckCompatibleBehavior
+- TestCopyDataTreeToleratesVanishedEntries
 - TestCreateCleansUpPartialOnFailure
 - TestCreateCorruptBackupSkipped
 - TestCreateExcludesArtifactsAndTempFiles
 - TestCreateListGetDeleteNamesCollisionsManifest
 - TestCreateOpenProfileSnapshotTo
 - TestCreateProfileSnapshotterAndChatHook
+- TestCreateSkipsStrayDatabasesAndMediaTemps
 - TestCreateSnapshotReadableWithWAL
 - TestPendingRejectsInvalidMarkers
 - TestSnapshotManifestJSON
@@ -272,6 +274,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestRefreshGreetingFollowsRosterUntilTheStoryStarts
 - TestRegenerateCarriesVariantsByWhoSpeaks
 - TestRegeneratePrimitives
+- TestRegenerateSurvivesProcessExit
 - TestRegenerateTargetValidationRemediation
 - TestRegisterSettingKeysExtendsSingleRegistry
 - TestRegisteredChatWithMissingFileReturnsNotFound
@@ -482,6 +485,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 
 ## internal/generation
 
+- TestAPICapCoversItsConnections
 - TestActionQueueAdapter
 - TestAdaptivePoolAdmissionAndGrowth
 - TestAdaptivePoolHelpers
@@ -495,10 +499,12 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestCancelAfterResultDoesNotRelabelDone
 - TestCancelNoopAndQueuedCancel
 - TestCancelStopsRunningTextBeforeQueuedImage
+- TestCancelTargetsNamedAction
 - TestCanonicalAndHash
 - TestComputeRetryWaitBackoffAndClamp
 - TestConcurrentCallsFollowsEveryLimit
 - TestConcurrentSubmitFinishCancelAndRestMutations
+- TestConnectionCapIgnoresOtherConnectionsInThePool
 - TestConnectionSlotsAndMaxConcurrency
 - TestDeltaRetractRunesAndFlushOrder
 - TestDuplicateQueuedImageTargetConflict
@@ -511,11 +517,13 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestIdempotencyExpiryPrunes
 - TestIdempotencyReplayAndConflict
 - TestJobHoldCoversAsyncJobLifetime
+- TestLastRefusalStillThrottlesThePool
 - TestLiveActionRegisteredBeforeStartAndReleasedAfterTerminal
 - TestOwnerActionCleanupTx
 - TestParseTurnSectionsAndWrappers
 - TestPartyDisabledValidation
 - TestPartyPromptLayering
+- TestPoolRecoversForElapsedTime
 - TestPreStartTerminalActionReplayShape
 - TestPromptMacroValuesAndCommandExpansion
 - TestProviderJobAdmissionHintsApplyConnectionAndPoolCaps
@@ -528,7 +536,9 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestReplyStubNotConfigured
 - TestRestartJobLost
 - TestRestartReconcileSkipsMissingChat
+- TestRetryAfterHoldsThePool
 - TestSchedulerPriorityAndFIFO
+- TestSchedulerRunsWhenItsTimerFires
 - TestSnapshotOmitsProvisionalForTerminalStagesAndJobs
 - TestStageNameValidation
 - TestStickyPresenceFollowsCommittedPartyRows
@@ -659,6 +669,7 @@ No test functions.
 - TestLibraryDeleteReferenceGuardsHTTP
 - TestLibraryIntegrationFlow
 - TestLockoutGuardsAndAccountDeletionHTTP
+- TestLoopbackRequiresLocalHost
 - TestLorebookEntriesReorderHTTP
 - TestMethodNotAllowedJSONWithAllow
 - TestNoStaticHostReturnsJSON404
@@ -760,8 +771,10 @@ No test functions.
 - TestLayeredImageStylePrecedence
 - TestMoveImageRow
 - TestPositionSourceRegistrationAndAllocator
+- TestQueuedRegenerateOfDeletedSourceExplainsItself
 - TestReadsPagingAndOpenBytes
 - TestRecoverMarksInterruptedImagesJobLost
+- TestRefusedImageCallsAreRetried
 - TestSetAnchorImageRow
 - TestTargetLockCanonicalDefaultAndExplicitAnchor
 - TestTargetLockVariantGroupRegenerateAndImage
@@ -910,6 +923,7 @@ No test functions.
 - TestPromptbookHooksAndStrictDecode
 - TestPromptbookPreparedAndNotifier
 - TestPromptbookReplaceTxRestoresByID
+- TestPromptbookUpdateRejectsTypedDateCodePrefix
 
 ## internal/promptscope
 
@@ -929,7 +943,6 @@ No test functions.
 - TestConnectionValidationOptionsAndMerge
 - TestDecodeImageDataVariants
 - TestDeleteConnectionReferenceGuard
-- TestEffectiveConcurrencyAndIdentityKey
 - TestFetchImageURLGuards
 - TestGenerateImageCustomHeadersAndSecret
 - TestGenerateImageDefaultsAndConnectionDimensions
@@ -957,6 +970,7 @@ No test functions.
 - TestOpenChatProviderPreDeltaOpenBeforeDeltaAndNoRetry
 - TestOpenChatProviderStreamingAndBody
 - TestOpenChatWithoutOverrideKeepsStoredOptions
+- TestProviderIdentityKey
 - TestScrollConnectionSnapshotCacheKeepaliveFields
 - TestScrollConnectionSnapshotCacheKeepaliveUnknownFields
 - TestScrollConnectionSnapshotFallbackAndMapping
@@ -977,6 +991,7 @@ No test functions.
 - TestQuickReplyCRUDShortcutsReorder
 - TestQuickReplyHookAndNotifier
 - TestQuickReplyRegistryShortcutCollision
+- TestQuickReplyUpdateRejectsTypedDateCodePrefix
 
 ## internal/regex
 
@@ -1014,6 +1029,7 @@ No test functions.
 
 - TestAdvancedSharesFractionRule
 - TestAppendAndTransientGrowthForcesRebuildOrError
+- TestAppendPathRebuildsInsteadOfDroppingTurns
 - TestApplyChangeInvalidationMapping
 - TestAutoRebuildTurnsTable
 - TestBudgetRegimesHardMinimumTightAndNormal
@@ -1038,7 +1054,9 @@ No test functions.
 - TestImageTextgenIncludesExtensionVolatileAndKeepsPrefix
 - TestLateCompressedTextWaitsForNextRebuild
 - TestLoreAppendCapDeferredUntilRebuild
+- TestLoreAppendFollowsRecursionLikeRebuild
 - TestLoreAppendLifecycleAndOrder
+- TestLoreAppendsKeepSentTurnsCached
 - TestLoreStarvationRecentTrimIgnoreBudgetAndOverage
 - TestLoreTriggersOnMessageBeingSent
 - TestMainReferenceMovesWithoutRebuild
@@ -1066,8 +1084,10 @@ No test functions.
 - TestResolveMCWAndRebuildTurns
 - TestResolveMainKinds
 - TestResponseChainGatesTTLAndHintModes
+- TestRowChangeRebuildsOnlyWhenPlacedInPrefix
 - TestScenarioAppliesToEverySurfaceWithoutScope
 - TestScenePayloadCacheBreaks
+- TestSentMessageUsesHistoryRules
 - TestShortAndImageHashBoundaries
 - TestTouchCacheWarmOnlyOnMatchingHash
 - TestTransientLoreDropsRollingCacheBreak

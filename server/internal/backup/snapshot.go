@@ -89,11 +89,15 @@ func (m *Manager) snapshotChats(ctx context.Context, accountID, liveDir, outDir 
 	}
 	for _, entry := range entries {
 		name := entry.Name()
-		if !strings.HasSuffix(strings.ToLower(name), ".db") {
+		// Only chat databases; restore rejects anything else named *.db.
+		if !strings.HasPrefix(name, "Chat_") || !isDBFilename(name) {
 			continue
 		}
 		live := filepath.Join(chatsDir, name)
 		info, err := os.Lstat(live)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
 		if err != nil {
 			return err
 		}
@@ -122,10 +126,14 @@ func (m *Manager) snapshotChats(ctx context.Context, accountID, liveDir, outDir 
 
 // copyDataTree copies remaining regular files (secret keys, shared folders,
 // etc.) while skipping backups, cache, restore artifacts, temp files, known
-// databases (handled above), sidecars, and non-regular/symlink entries.
+// databases (handled above), stray *.db files (restore rejects them),
+// sidecars, non-regular/symlink entries, and files removed during the walk.
 func (m *Manager) copyDataTree(ctx context.Context, outDir string) error {
 	return filepath.WalkDir(m.dataDir, func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
+			if p != m.dataDir && errors.Is(walkErr, os.ErrNotExist) {
+				return nil
+			}
 			return walkErr
 		}
 		if err := ctx.Err(); err != nil {
@@ -153,6 +161,9 @@ func (m *Manager) copyDataTree(ctx context.Context, outDir string) error {
 			return nil
 		}
 		info, err := d.Info()
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -165,7 +176,7 @@ func (m *Manager) copyDataTree(ctx context.Context, outDir string) error {
 		if !info.Mode().IsRegular() {
 			return nil
 		}
-		if _, ok := classifyDBTier(relSlash); ok {
+		if _, ok := classifyDBTier(relSlash); ok || isDBFilename(relSlash) {
 			return nil
 		}
 		if isSidecarPath(relSlash) {
@@ -175,7 +186,13 @@ func (m *Manager) copyDataTree(ctx context.Context, outDir string) error {
 		if err != nil {
 			return err
 		}
-		return copyRegularFile(p, target)
+		err = copyRegularFile(p, target)
+		if errors.Is(err, os.ErrNotExist) {
+			if _, serr := os.Lstat(p); errors.Is(serr, os.ErrNotExist) {
+				return nil
+			}
+		}
+		return err
 	})
 }
 

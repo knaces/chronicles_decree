@@ -33,6 +33,10 @@ type Store struct {
 	dir   string
 	opts  StoreOptions
 	clock func() time.Time
+	// onOpen, when set by the chat manager before first use, runs on every
+	// newly opened handle under the per-chat operation lock, before any session
+	// sees it. An error fails the open.
+	onOpen func(ctx context.Context, chatID string, db *storage.DB) error
 
 	mu       sync.Mutex
 	entries  map[string]*entry
@@ -191,6 +195,14 @@ func (s *Store) acquire(ctx context.Context, chatID string, mustExist bool) (*Se
 					return nil, apperr.NotFound("chat data not found")
 				}
 				return nil, fmt.Errorf("chat: open chat %q: %w", chatID, oerr)
+			}
+			if s.onOpen != nil {
+				if herr := s.onOpen(ctx, chatID, opened); herr != nil {
+					_ = opened.Close()
+					releaseSem(e)
+					s.releaseRef(e)
+					return nil, fmt.Errorf("chat: open chat %q: %w", chatID, herr)
+				}
 			}
 			s.mu.Lock()
 			if s.closed {

@@ -69,9 +69,13 @@ type RowInput struct {
 	Position *int64
 }
 
-const rowColumns = `SELECT id, position, role, text, summary, compressed_text, compressed_at,
+// rowFields lists the stored row columns in scanRow order. chat_row and
+// replaced_row share them.
+const rowFields = `id, position, role, text, summary, compressed_text, compressed_at,
 	compressed_model, origin, member_id, meta_json, created_at, updated_at, revision,
-	variants_json, variant_index FROM chat_row`
+	variants_json, variant_index`
+
+const rowColumns = `SELECT ` + rowFields + ` FROM chat_row`
 
 func validateRowFields(role, origin string, meta RowMeta) error {
 	switch role {
@@ -143,7 +147,11 @@ func (m *Manager) getRowTx(ctx context.Context, tx storage.Tx, id string) (Row, 
 }
 
 func (m *Manager) listAllRowsTx(ctx context.Context, tx storage.Tx) ([]Row, error) {
-	rows, err := tx.Query(ctx, rowColumns+` ORDER BY position ASC, id ASC`)
+	return queryRowsTx(ctx, tx, rowColumns+` ORDER BY position ASC, id ASC`)
+}
+
+func queryRowsTx(ctx context.Context, tx storage.Tx, query string) ([]Row, error) {
+	rows, err := tx.Query(ctx, query)
 	if err != nil {
 		return nil, err
 	}

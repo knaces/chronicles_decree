@@ -190,3 +190,21 @@ func TestQuickReplyRegistryShortcutCollision(t *testing.T) {
 		t.Fatalf("custom registry free shortcut = %+v, %v", created, err)
 	}
 }
+
+func TestQuickReplyUpdateRejectsTypedDateCodePrefix(t *testing.T) {
+	t.Parallel()
+	m := newManager(t, quickreply.Hooks{})
+	ctx := context.Background()
+	created, err := m.Create(ctx, quickreply.Input{Name: "Plain", Text: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = m.Update(ctx, created.ID, created.Revision, quickreply.Input{Name: "7K1_Typed", Text: "x"})
+	if !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("typed prefix err = %v, want validation", err)
+	}
+	echoed, err := m.Update(ctx, created.ID, created.Revision, quickreply.Input{Name: created.Name, Text: "x"})
+	if err != nil || echoed.Name != created.Name {
+		t.Fatalf("canonical echo = %+v, %v", echoed, err)
+	}
+}

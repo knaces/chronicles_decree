@@ -121,6 +121,8 @@ type Block struct {
 	Text       string          `json:"text"`
 	rendered   bool            // already passed macro expansion + request regex
 	cacheBreak bool            // a reusable prompt prefix ends with this block
+	directive  bool            // a main that is an instruction, not a chat turn
+	after      string          // row a living lore append follows
 }
 
 // Row is one committed chat row read through PromptSource.
@@ -577,6 +579,7 @@ type Payload struct {
 	Rebuilt            bool                `json:"rebuilt,omitempty"`
 	Breakpoints        BreakpointPolicy    `json:"-"`
 	trimOver           bool
+	trimmed            int // blocks the final window trim dropped
 }
 
 // OverWindow reports whether final block trimming left the payload over its

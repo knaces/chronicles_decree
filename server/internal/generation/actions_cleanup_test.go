@@ -134,7 +134,7 @@ func TestTerminalPersistFailureReconcilesMemory(t *testing.T) {
 		t.Fatalf("terminal error payload = %+v", ep)
 	}
 
-	// The durable row stays non-terminal for restart reconciliation.
+	// The durable row stays non-terminal until the owner is next used.
 	sess, err := env.store.AcquireExisting(context.Background(), chatID)
 	if err != nil {
 		t.Fatalf("acquire chat: %v", err)
@@ -149,6 +149,15 @@ func TestTerminalPersistFailureReconcilesMemory(t *testing.T) {
 	}
 	if durableState != stateRunning {
 		t.Fatalf("durable state = %q, want running after failed persist", durableState)
+	}
+
+	// The next use of the chat settles the row, so it does not block a new send.
+	env.mustSubmit(SubmitRequest{
+		Owner: owner, Type: "send", Payload: json.RawMessage(`{"text":"again"}`), IdempotencyKey: "persist-fail-2",
+	})
+	act, err := env.mgr.GetAction(context.Background(), owner, res.Action.ID)
+	if err != nil || act.State != stateError || act.Outcome["code"] != "job_lost" {
+		t.Fatalf("failed action = %+v err=%v, want job_lost", act, err)
 	}
 }
 
