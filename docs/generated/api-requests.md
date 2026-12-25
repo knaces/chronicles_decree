@@ -1569,6 +1569,22 @@ Type: `ActionResponse`
 | `type` | Type | `string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 
+## GET /chats/{id}/audio/{audioID}/bytes
+
+- Access: `session`
+- Summary: Stream one spoken part; supports Range
+- Request type: `NoRequest`
+- Response type: `[]uint8`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `[]uint8`
+
+
 ## POST /chats/{id}/branch
 
 - Access: `session`
@@ -5497,6 +5513,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `example` | Example | `string` | no | - |
 | `notes` | Notes | `character.Entry` | yes | nested shape: character.Entry |
 | `personality` | Personality | `string` | no | - |
+| `voice` | Voice | `string` | no | - |
 
 ### companion.Status
 
@@ -5914,6 +5931,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `post_instructions` | PostInstructions | `[]universe.InstructionSet` | no | nested shape: universe.InstructionSet |
 | `regex` | Regex | `json.RawMessage` | no | - |
 | `scenarios` | Scenarios | `[]universe.Scenario` | no | nested shape: universe.Scenario |
+| `voice` | Voice | `string` | no | - |
 
 ### universe.CardInput
 

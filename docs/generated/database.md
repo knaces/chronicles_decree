@@ -149,9 +149,9 @@ No foreign keys.
 
 ## Tier: profile
 
-Schema version: 9
+Schema version: 10
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
 
 ### Tables
 
@@ -229,7 +229,6 @@ No foreign keys.
 |---|---|---|---|---|
 | id | TEXT | no | - | 1 |
 | name | TEXT | yes | '' | - |
-| type | TEXT | yes | - | - |
 | api_id | TEXT | yes | - | - |
 | model | TEXT | yes | - | - |
 | tokenizer | TEXT | yes | '' | - |
@@ -243,6 +242,7 @@ No foreign keys.
 | updated_at | INTEGER | yes | - | - |
 | revision | INTEGER | yes | 1 | - |
 | max_concurrency | INTEGER | yes | 0 | - |
+| type | TEXT | yes | 'chat' | - |
 
 | Index | Unique | Origin | Columns |
 |---|---|---|---|
@@ -564,9 +564,9 @@ No foreign keys.
 
 ## Tier: chat
 
-Schema version: 8
+Schema version: 9
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9
 
 ### Tables
 
@@ -593,6 +593,24 @@ Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8
 | idx_chat_action_state_seq | no | c | state, seq |
 | sqlite_autoindex_chat_action_1 | yes | pk | id |
 | sqlite_autoindex_chat_action_2 | yes | u | idempotency_key |
+
+No foreign keys.
+
+#### chat_audio
+
+| Column | Type | Not null | Default | PK |
+|---|---|---|---|---|
+| id | TEXT | no | - | 1 |
+| row_id | TEXT | yes | - | - |
+| key | TEXT | yes | - | - |
+| mime | TEXT | yes | - | - |
+| storage_path | TEXT | yes | - | - |
+| created_at | INTEGER | yes | - | - |
+
+| Index | Unique | Origin | Columns |
+|---|---|---|---|
+| sqlite_autoindex_chat_audio_1 | yes | pk | id |
+| sqlite_autoindex_chat_audio_2 | yes | u | row_id, key |
 
 No foreign keys.
 

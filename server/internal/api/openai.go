@@ -16,6 +16,7 @@ type openAIKind struct {
 	name            string
 	chatPath        string
 	imagesPath      string
+	speechPath      string
 	modelsPath      string
 	providerCatalog string // "" | openrouter | nanogpt
 }
@@ -25,12 +26,14 @@ var (
 		name:       ProtocolOpenAI,
 		chatPath:   "/chat/completions",
 		imagesPath: "/images/generations",
+		speechPath: "/audio/speech",
 		modelsPath: "/models",
 	}
 	openAIOpenRouter = openAIKind{
 		name:            ProtocolOpenRouter,
 		chatPath:        "/chat/completions",
 		imagesPath:      "/images/generations",
+		speechPath:      "/audio/speech",
 		modelsPath:      "/models",
 		providerCatalog: ProtocolOpenRouter,
 	}
@@ -38,6 +41,7 @@ var (
 		name:            ProtocolNanoGPT,
 		chatPath:        "/api/v1/chat/completions",
 		imagesPath:      "/api/v1/images/generations",
+		speechPath:      "/api/v1/audio/speech",
 		modelsPath:      "/api/v1/models?detailed=true",
 		providerCatalog: ProtocolNanoGPT,
 	}
@@ -59,7 +63,7 @@ func (p *openAIProtocol) ImagePath(req *Request) (string, error) {
 }
 
 func (p *openAIProtocol) Frame(req *Request) (map[string]any, error) {
-	if req != nil && strings.EqualFold(strings.TrimSpace(req.Kind), "images") {
+	if req != nil && (req.Kind == "speech" || strings.EqualFold(strings.TrimSpace(req.Kind), "images")) {
 		return map[string]any{"model": req.Model}, nil
 	}
 	messages := req.Messages

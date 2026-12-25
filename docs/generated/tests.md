@@ -750,6 +750,9 @@ No test functions.
 - TestSillyTavernRouteRegistration
 - TestSillyTavernRoutesAuthContentTypeAndErrors
 - TestSingleUserSetAndClearPasswordLoginSwitching
+- TestSpeechReadsARowAloudAndKeepsTheAudio
+- TestSpeechRefusesWhatItCannotRead
+- TestSpeechVoiceFollowsTheSpeaker
 - TestStaleConfigKeysHTTPRejectAndClear
 - TestStatusPasswordlessAdminDriftWaived
 - TestStatusRefreshCookieDriftReportsStepUp
@@ -1334,6 +1337,12 @@ No test functions.
 - TestSpaceWiresW3EntityHooks
 - TestUniverseEntityImageSpaceHooksAndHints
 - TestValidateShippedTemplatesAtStartup
+
+## internal/speech
+
+- TestSplitCutsLongTextAtSentencesAndLosesNothing
+- TestSplitSpeaksPlainText
+- TestSplitVoicesDialogueAndNarration
 
 ## internal/statichost
 

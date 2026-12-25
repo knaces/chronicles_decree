@@ -77,6 +77,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/chats/{id}` | session | Get one chat registry row |
 | PUT | `/chats/{id}` | session | Rename a chat with revision CAS |
 | POST | `/chats/{id}/actions` | session | Submit a chat owner action (202 JSON or SSE with Accept: text/event-stream) |
+| GET | `/chats/{id}/audio/{audioID}/bytes` | session | Stream one spoken part; supports Range |
 | POST | `/chats/{id}/branch` | session | Create a new chat branching rows through a row |
 | POST | `/chats/{id}/cache/intent` | session | Report one window's cache-warm activity intent for a chat |
 | POST | `/chats/{id}/commands` | session | Execute one composer slash command against committed chat data |

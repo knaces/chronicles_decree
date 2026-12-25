@@ -237,7 +237,7 @@ func TestConnectionValidationOptionsAndMerge(t *testing.T) {
 		t.Fatalf("missing api err = %v", err)
 	}
 	badType := validConnectionInput(apiRow.ID)
-	badType.Type = "tts"
+	badType.Type = "video"
 	if _, err := env.m.CreateConnection(ctx, badType); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("bad type err = %v", err)
 	}

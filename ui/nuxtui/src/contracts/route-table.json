@@ -85,6 +85,7 @@
   { "id": "chats.images.anchor", "method": "PUT", "path": "/chats/{id}/images/{imageID}/anchor", "request": "ChatImageAnchorRequestStrictSchema", "response": "ChatImageResponseSchema" },
   { "id": "chats.images.groupDelete", "method": "POST", "path": "/chats/{id}/images/{imageID}/group-delete", "request": "LibraryDeleteRequestStrictSchema", "response": "ChatImageGroupDeleteResponseSchema" },
   { "id": "chats.images.bytes", "method": "GET", "path": "/chats/{id}/images/{imageID}/bytes", "stream": true },
+  { "id": "chats.audio.bytes", "method": "GET", "path": "/chats/{id}/audio/{audioID}/bytes", "stream": true },
   { "id": "chats.lorebooks.list", "method": "GET", "path": "/chats/{id}/lorebooks", "response": "ChatLorebooksResponseSchema" },
   { "id": "chats.lorebooks.create", "method": "POST", "path": "/chats/{id}/lorebooks", "request": "ChatLorebookCreateRequestStrictSchema", "response": "ChatLorebookResponseSchema" },
   { "id": "chats.lorebooks.delete", "method": "DELETE", "path": "/chats/{id}/lorebooks/{bookID}", "request": "ChatLorebookDeleteRequestStrictSchema", "response": "EmptyResponseSchema" },

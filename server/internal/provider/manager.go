@@ -245,8 +245,8 @@ func validateAPIFields(ctx context.Context, m *Manager, a *API) error {
 
 func validateConnectionFields(ctx context.Context, m *Manager, c *Connection) error {
 	c.Type = strings.ToLower(strings.TrimSpace(c.Type))
-	if c.Type != "chat" && c.Type != "image" {
-		return apperr.Validation("invalid connection type", "type must be chat or image")
+	if err := validateConnectionType(c.Type); err != nil {
+		return err
 	}
 	c.Name = strings.TrimSpace(c.Name)
 	c.APIID = strings.TrimSpace(c.APIID)
@@ -564,8 +564,8 @@ func (m *Manager) CreateConnection(ctx context.Context, in ConnectionInput) (Con
 		MaxConcurrency: in.MaxConcurrency,
 	}
 	candidate.Type = strings.ToLower(strings.TrimSpace(candidate.Type))
-	if candidate.Type != "chat" && candidate.Type != "image" {
-		return Connection{}, apperr.Validation("invalid connection type", "type must be chat or image")
+	if err := validateConnectionType(candidate.Type); err != nil {
+		return Connection{}, err
 	}
 	options, err := parseConnectionOptions(candidate.Type, in.Options)
 	if err != nil {

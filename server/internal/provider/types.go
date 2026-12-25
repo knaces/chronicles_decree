@@ -88,6 +88,15 @@ type ImageOptions struct {
 	ExtraParams    map[string]any `json:"extra_params,omitempty"`
 }
 
+// SpeechOptions is the strict typed option schema for tts connections.
+type SpeechOptions struct {
+	Voice          *string        `json:"voice,omitempty"`
+	ResponseFormat *string        `json:"response_format,omitempty"`
+	Speed          *float64       `json:"speed,omitempty"`
+	Instructions   *string        `json:"instructions,omitempty"`
+	ExtraParams    map[string]any `json:"extra_params,omitempty"`
+}
+
 // API is one provider account row (api_config).
 type API struct {
 	ID             string            `json:"id"`

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "3ffb41f3958d541296411d1e6e4ea81a939f29071a38d3063168d640e06ce7ed",
+  "catalog_hash": "78d0d4eb5d403391924514c86514b20d7492450c872c1eba294cf016026cafc5",
   "catalogs": [
     {
       "id": "app",
@@ -397,7 +397,7 @@
     },
     {
       "id": "profile",
-      "version": "15",
+      "version": "16",
       "scope": "profile",
       "source": "configs/profile.jsonc",
       "schema": {
@@ -1034,6 +1034,25 @@
               }
             },
             "type": "object"
+          },
+          "speech": {
+            "additionalProperties": false,
+            "properties": {
+              "connection_id": {
+                "type": "string"
+              },
+              "narrator_voice": {
+                "type": "string"
+              },
+              "read": {
+                "enum": [
+                  "all",
+                  "dialogue"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
           }
         },
         "type": "object"
@@ -1221,6 +1240,11 @@
             "party_post_name": "party",
             "reactions": ""
           }
+        },
+        "speech": {
+          "connection_id": "",
+          "narrator_voice": "",
+          "read": "all"
         }
       }
     },
@@ -3029,6 +3053,25 @@
           }
         },
         "type": "object"
+      },
+      "speech": {
+        "additionalProperties": false,
+        "properties": {
+          "connection_id": {
+            "type": "string"
+          },
+          "narrator_voice": {
+            "type": "string"
+          },
+          "read": {
+            "enum": [
+              "all",
+              "dialogue"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
       }
     },
     "type": "object"
@@ -3255,12 +3298,17 @@
         "max_tokens": 0
       },
       "turn_grouping": "full_round"
+    },
+    "speech": {
+      "connection_id": "",
+      "narrator_voice": "",
+      "read": "all"
     }
   },
   "profile_units": [
     {
       "id": "chat",
-      "version": "15",
+      "version": "16",
       "values": {
         "connection_id": ""
       },
@@ -3276,7 +3324,7 @@
     },
     {
       "id": "compression",
-      "version": "15",
+      "version": "16",
       "values": {
         "engines": [
           {
@@ -3388,7 +3436,7 @@
     },
     {
       "id": "generation",
-      "version": "15",
+      "version": "16",
       "values": {
         "adaptive": {
           "enabled": true,
@@ -3467,7 +3515,7 @@
     },
     {
       "id": "guided",
-      "version": "15",
+      "version": "16",
       "values": {
         "character": {
           "schema": "",
@@ -3563,7 +3611,7 @@
     },
     {
       "id": "history",
-      "version": "15",
+      "version": "16",
       "values": {
         "main_images": 50,
         "main_turns": 200,
@@ -3595,7 +3643,7 @@
     },
     {
       "id": "image",
-      "version": "15",
+      "version": "16",
       "values": {
         "auto_every": 0,
         "cfg": 6.5,
@@ -3650,7 +3698,7 @@
     },
     {
       "id": "party",
-      "version": "15",
+      "version": "16",
       "values": {
         "role": {
           "generation_connection_id": "",
@@ -3682,7 +3730,7 @@
     },
     {
       "id": "prompting",
-      "version": "15",
+      "version": "16",
       "values": {
         "image": {
           "focus": "free",
@@ -4100,6 +4148,34 @@
               }
             },
             "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "id": "speech",
+      "version": "16",
+      "values": {
+        "connection_id": "",
+        "narrator_voice": "",
+        "read": "all"
+      },
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "connection_id": {
+            "type": "string"
+          },
+          "narrator_voice": {
+            "type": "string"
+          },
+          "read": {
+            "enum": [
+              "all",
+              "dialogue"
+            ],
+            "type": "string"
           }
         },
         "type": "object"

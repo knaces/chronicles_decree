@@ -93,6 +93,11 @@ type regeneratePayload struct {
 
 type emptyPayload struct{}
 
+// SpeechPayload is the chat speech action: read this row aloud.
+type SpeechPayload struct {
+	RowID string `json:"row_id"`
+}
+
 type cancelPayload struct {
 	ActionID *string `json:"action_id"`
 }
@@ -244,6 +249,18 @@ func analyzeChatAction(owner Owner, typ string, canonical []byte) (actionSpecInf
 		}
 		return actionSpecInfo{
 			Kind: KindImage, Priority: priorityForKind(KindImage),
+		}, nil
+	case "speech":
+		var p SpeechPayload
+		if err := decodeStrict(canonical, &p); err != nil {
+			return actionSpecInfo{}, err
+		}
+		if strings.TrimSpace(p.RowID) == "" {
+			return actionSpecInfo{}, apperr.Validation("invalid action payload", "row_id is required")
+		}
+		return actionSpecInfo{
+			Kind: KindTTS, Priority: priorityForKind(KindTTS),
+			TargetLock: TargetLock{ChatID: owner.ID, Turn: p.RowID, Type: "speech"},
 		}, nil
 	case "cancel":
 		return analyzeCancelPayload(canonical)

@@ -31,6 +31,7 @@ import (
 	"chronicles-decree/server/internal/secrets"
 	"chronicles-decree/server/internal/seed"
 	"chronicles-decree/server/internal/sharing"
+	"chronicles-decree/server/internal/speech"
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/uistate"
 	"chronicles-decree/server/internal/universe"
@@ -55,6 +56,7 @@ type Space struct {
 	QuickReplies *quickreply.Manager
 	Media        *media.Manager
 	Images       *images.Manager
+	Speech       *speech.Manager
 	Catalog      *catalog.Service
 	Sharing      *sharing.Manager
 	UIState      *uistate.Manager

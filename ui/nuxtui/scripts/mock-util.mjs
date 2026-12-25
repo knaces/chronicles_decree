@@ -686,3 +686,22 @@ export function makeSvgBuffer(title = 'Mock image', subtitle = '', hue = 210, wi
   ].join('');
   return Buffer.from(svg, 'utf8');
 }
+
+/** A tenth of a second of silence as a playable WAV file. */
+export function makeSilentWav() {
+  const samples = 800;
+  const out = Buffer.alloc(44 + samples, 0x80);
+  out.write('RIFF', 0);
+  out.writeUInt32LE(36 + samples, 4);
+  out.write('WAVEfmt ', 8);
+  out.writeUInt32LE(16, 16);
+  out.writeUInt16LE(1, 20); // PCM
+  out.writeUInt16LE(1, 22);
+  out.writeUInt32LE(8000, 24);
+  out.writeUInt32LE(8000, 28);
+  out.writeUInt16LE(1, 32);
+  out.writeUInt16LE(8, 34);
+  out.write('data', 36);
+  out.writeUInt32LE(samples, 40);
+  return out;
+}

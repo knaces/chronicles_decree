@@ -262,7 +262,7 @@ func TestUniverseEntityImageSpaceHooksAndHints(t *testing.T) {
 		t.Fatalf("missing universe owner err = %v, want not_found", err)
 	}
 	settings := imageSettingsProvider{profile: sp.Profile, defs: sp.defs, chat: sp.Chat, universes: sp.Universes}
-	hintFn := composeAdmissionHint(sp.Providers, settings, func() *guided.Manager { return sp.Guided })
+	hintFn := composeAdmissionHint(sp.Providers, settings, nil, func() *guided.Manager { return sp.Guided })
 	hint, err := hintFn(ctx, generation.AdmissionHintRequest{
 		Owner:      generation.Owner{Kind: generation.OwnerUniverse, ID: card.ID},
 		Kind:       generation.KindEntityImage,

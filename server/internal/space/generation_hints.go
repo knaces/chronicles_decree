@@ -7,6 +7,7 @@ import (
 	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/guided"
 	"chronicles-decree/server/internal/provider"
+	"chronicles-decree/server/internal/speech"
 )
 
 // composeAdmissionHint builds the per-job-kind scheduler admission hint hook.
@@ -16,7 +17,7 @@ import (
 // the guided manager's connection resolution. No provider call or config
 // re-parsing is performed; text actions return no hint and use the existing
 // ConnectionResolver CallScene path in generation.
-func composeAdmissionHint(providers *provider.Manager, imageSettings imageSettingsProvider, getGuided func() *guided.Manager) func(ctx context.Context, req generation.AdmissionHintRequest) (generation.AdmissionHint, error) {
+func composeAdmissionHint(providers *provider.Manager, imageSettings imageSettingsProvider, speechMgr *speech.Manager, getGuided func() *guided.Manager) func(ctx context.Context, req generation.AdmissionHintRequest) (generation.AdmissionHint, error) {
 	return func(ctx context.Context, req generation.AdmissionHintRequest) (generation.AdmissionHint, error) {
 		if providers == nil {
 			return generation.AdmissionHint{}, nil
@@ -32,6 +33,8 @@ func composeAdmissionHint(providers *provider.Manager, imageSettings imageSettin
 				return generation.AdmissionHint{}, err
 			}
 			return generation.SnapshotHint(snapshot), nil
+		case generation.KindTTS:
+			return speechMgr.ConnectionHint(ctx, req.Owner.ID)
 		case generation.KindGuided:
 			mgr := getGuided()
 			if mgr == nil {

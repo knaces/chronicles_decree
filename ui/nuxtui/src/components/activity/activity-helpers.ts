@@ -94,6 +94,7 @@ const ACTION_TITLES = new Map<string, string>([
   ['entity_image', 'Entity image'],
   ['card', 'Guided'],
   ['guided', 'Guided'],
+  ['speech', 'Speech'],
   ['tts', 'Speech'],
   ['cancel', 'Cancel'],
 ]);

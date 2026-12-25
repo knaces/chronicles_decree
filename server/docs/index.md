@@ -23,6 +23,7 @@ Cross-cutting: [../../docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) | [gloss
 | [streaming.md](streaming.md) | Modern HTTP streaming contract, events, resume, cancel |
 | [guided.md](guided.md) | Guided scopes, templates/schemas, validation, stepper |
 | [images-media.md](images-media.md) | Image rows, pipeline, variants, media store, galleries |
+| [speech.md](speech.md) | Reading replies aloud: connections, parts, voices, stored audio |
 | [libraries-sharing.md](libraries-sharing.md) | Entities, identity, import decision contract, bundles |
 | [defaults-seed.md](defaults-seed.md) | Shipped content, seeding, provenance, reset |
 | [http-api.md](http-api.md) | HTTP edge, routing, decode, errors, resource families |

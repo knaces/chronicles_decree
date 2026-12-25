@@ -1,6 +1,6 @@
 # Server docs
 
-Server aspect pages live here; see [index.md](index.md) for the page table (storage, configuration, security, providers, prompting*, party, actions, chat*, generation, streaming, guided, images-media, libraries-sharing, defaults-seed, http-api, static-host, ui-datastore, companion, tooling).
+Server aspect pages live here; see [index.md](index.md) for the page table (storage, configuration, security, providers, prompting*, party, actions, chat*, generation, streaming, guided, images-media, speech, libraries-sharing, defaults-seed, http-api, static-host, ui-datastore, companion, tooling).
 
 - Standards (skeleton, line budgets, ASCII, present tense): [../../docs/AGENTS.md](../../docs/AGENTS.md).
 - One page per server aspect; keep `index.md` in step with page adds/removes.

@@ -691,6 +691,7 @@ export const CardDataSchema = z.looseObject({
   post_instructions: z.array(InstructionSetSchema).optional(),
   regex: z.unknown().optional(),
   scenarios: z.array(ScenarioSchema).optional(),
+  voice: z.string().optional(),
 });
 export type CardData = z.infer<typeof CardDataSchema>;
 
@@ -704,6 +705,7 @@ export const CardDataStrictSchema = z.strictObject({
   post_instructions: z.array(InstructionSetStrictSchema).optional(),
   regex: z.unknown().optional(),
   scenarios: z.array(ScenarioStrictSchema).optional(),
+  voice: z.string().optional(),
 });
 export type CardDataStrict = z.infer<typeof CardDataStrictSchema>;
 
@@ -798,6 +800,7 @@ export const SheetDataSchema = z.looseObject({
   example: z.string().optional(),
   notes: CharacterEntrySchema,
   personality: z.string().optional(),
+  voice: z.string().optional(),
 });
 export type SheetData = z.infer<typeof SheetDataSchema>;
 
@@ -807,6 +810,7 @@ export const SheetDataStrictSchema = z.strictObject({
   example: z.string().optional(),
   notes: CharacterEntryStrictSchema,
   personality: z.string().optional(),
+  voice: z.string().optional(),
 });
 export type SheetDataStrict = z.infer<typeof SheetDataStrictSchema>;
 

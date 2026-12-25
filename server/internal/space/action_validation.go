@@ -7,13 +7,14 @@ import (
 	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/guided"
 	"chronicles-decree/server/internal/images"
+	"chronicles-decree/server/internal/speech"
 )
 
 // composeValidateAction builds the single generation ValidateAction hook:
 // guided card actions delegate to the guided manager's registry-backed
 // preflight, while chat image/entity image actions delegate to the images
 // manager (non-image action types are ignored by that manager).
-func composeValidateAction(imagesMgr *images.Manager, getGuided func() *guided.Manager) func(ctx context.Context, owner generation.Owner, typ string, payload map[string]any) error {
+func composeValidateAction(imagesMgr *images.Manager, speechMgr *speech.Manager, getGuided func() *guided.Manager) func(ctx context.Context, owner generation.Owner, typ string, payload map[string]any) error {
 	return func(ctx context.Context, owner generation.Owner, typ string, payload map[string]any) error {
 		if owner.Kind == generation.OwnerGuided && typ == "card" {
 			mgr := getGuided()
@@ -21,6 +22,9 @@ func composeValidateAction(imagesMgr *images.Manager, getGuided func() *guided.M
 				return apperr.NotConfigured("guided manager is not configured")
 			}
 			return mgr.ValidateAction(ctx, owner.Kind, typ, payload)
+		}
+		if owner.Kind == generation.OwnerChat && typ == "speech" {
+			return speechMgr.ValidateAction(ctx, owner.ID, payload)
 		}
 		if imagesMgr == nil {
 			return nil

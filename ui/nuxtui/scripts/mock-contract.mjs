@@ -895,6 +895,7 @@ export const PROFILE_CONNECTION_REFS = [
   { key: 'chat.connection_id', want: 'chat' },
   { key: 'image.connection_id', want: 'image' },
   { key: 'image.text_connection_id', want: 'chat' },
+  { key: 'speech.connection_id', want: 'tts' },
   { key: 'party.role.response_connection_id', want: 'chat' },
   { key: 'party.role.generation_connection_id', want: 'chat' },
   { key: 'guided.connection_id', want: 'chat' },
@@ -1505,6 +1506,9 @@ const IMAGE_OPTION_KEYS = new Set([
   'extra_params',
 ]);
 
+const SPEECH_OPTION_KEYS = new Set(['voice', 'response_format', 'speed', 'instructions', 'extra_params']);
+const SPEECH_FORMATS = ['mp3', 'opus', 'aac', 'flac', 'wav'];
+
 function optionPresent(value) {
   return value !== undefined && value !== null;
 }
@@ -1604,7 +1608,7 @@ export function normalizeConnectionOptions(type, raw) {
     }
     return { value: out };
   }
-  const allowed = IMAGE_OPTION_KEYS;
+  const allowed = type === 'tts' ? SPEECH_OPTION_KEYS : IMAGE_OPTION_KEYS;
   for (const key of Object.keys(raw)) {
     if (!allowed.has(key)) return { error: `options: unknown field "${key}"` };
   }
@@ -1627,7 +1631,14 @@ export function normalizeConnectionOptions(type, raw) {
     if (!Number.isInteger(raw.n) || raw.n < 1) return { error: 'n must be >= 1' };
     out.n = raw.n;
   }
-  for (const key of ['size', 'negative_prompt', 'quality', 'style', 'response_format']) {
+  if (optionPresent(raw.speed)) {
+    if (typeof raw.speed !== 'number' || raw.speed <= 0) return { error: 'speed must be > 0' };
+    out.speed = raw.speed;
+  }
+  if (type === 'tts' && optionPresent(raw.response_format) && !SPEECH_FORMATS.includes(String(raw.response_format).trim())) {
+    return { error: `response_format must be one of ${SPEECH_FORMATS.join(', ')}` };
+  }
+  for (const key of ['size', 'negative_prompt', 'quality', 'style', 'voice', 'instructions', 'response_format']) {
     if (optionPresent(raw[key])) {
       if (typeof raw[key] !== 'string') return { error: `${key} must be a string` };
       if (raw[key].trim() !== '') out[key] = raw[key].trim();
@@ -1683,6 +1694,9 @@ export const CHAT_SETTING_SPECS = new Map([
   ['party.enabled', { type: 'bool' }],
   ['party.response_connection_id', { type: 'string', ref: 'chat' }],
   ['party.generation_connection_id', { type: 'string', ref: 'chat' }],
+  ['speech.connection_id', { type: 'string', ref: 'any' }],
+  ['speech.read', { type: 'string', values: ['all', 'dialogue'] }],
+  ['speech.narrator_voice', { type: 'string' }],
   ['image.connection_id', { type: 'string', ref: 'any' }],
   ['image.text_connection_id', { type: 'string', ref: 'chat' }],
   ['image.style', { type: 'string' }],
@@ -1706,6 +1720,7 @@ export function parseChatSettingValue(key, value) {
   switch (spec.type) {
     case 'string':
       if (typeof value !== 'string') return { error: `${key}: must be a string` };
+      if (spec.values && !spec.values.includes(value.trim())) return { error: `${key}: must be ${spec.values.join(' or ')}` };
       return { value: value.trim() };
     case 'string-array':
       if (!Array.isArray(value) || value.some((v) => typeof v !== 'string')) {

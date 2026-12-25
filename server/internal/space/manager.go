@@ -35,6 +35,7 @@ import (
 	"chronicles-decree/server/internal/secrets"
 	"chronicles-decree/server/internal/seed"
 	"chronicles-decree/server/internal/sharing"
+	"chronicles-decree/server/internal/speech"
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/tokenizer"
 	"chronicles-decree/server/internal/uistate"
@@ -386,6 +387,9 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	if err := chatManager.RegisterSettingKeys(imageSettingKeys()...); err != nil {
 		return fail(fmt.Errorf("space: register image chat settings for %q: %w", accountID, err))
 	}
+	if err := chatManager.RegisterSettingKeys(speechSettingKeys()...); err != nil {
+		return fail(fmt.Errorf("space: register speech chat settings for %q: %w", accountID, err))
+	}
 	partyMgr = party.NewManager(chats, bus, m.clock, partyHooks(chatManager, prov, characters, profile, m.defs))
 	refScanner := newEntityReferenceScanner(chatManager, partyMgr, profile, universes)
 	universes.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindUniverse))
@@ -420,6 +424,15 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	if err != nil {
 		return fail(fmt.Errorf("space: build images manager for %q: %w", accountID, err))
 	}
+	speechMgr := speech.NewManager(speech.Deps{
+		Chat:              chatManager,
+		Store:             mediaStore,
+		Settings:          speechSettingsFunc(profile, m.defs, chatManager),
+		Voice:             speechVoiceFunc(chatManager, partyMgr, characters, universes),
+		ResolveConnection: imageResolveConnectionFunc(prov),
+		Generate:          prov.GenerateSpeech,
+		Clock:             m.clock,
+	})
 	commandRegistry.SetDataExecutor(chatManager)
 	commandRegistry.SetStoreExecutor(extMgr)
 	var sp *Space
@@ -436,9 +449,9 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		Providers:          prov,
 		ProfileSettings:    generationProfileSettings(profile, m.defs),
 		ConnectionResolver: connResolver.resolve,
-		AdmissionHint:      composeAdmissionHint(prov, imageSettings, func() *guided.Manager { return guidedMgr }),
+		AdmissionHint:      composeAdmissionHint(prov, imageSettings, speechMgr, func() *guided.Manager { return guidedMgr }),
 		OwnerExists:        generationOwnerExists(chatManager, characters, universes),
-		ValidateAction:     composeValidateAction(imagesMgr, func() *guided.Manager { return guidedMgr }),
+		ValidateAction:     composeValidateAction(imagesMgr, speechMgr, func() *guided.Manager { return guidedMgr }),
 		PrepareAction:      imagesMgr.PrepareAction,
 		TargetLockResolver: imagesMgr.ResolveTargetLock,
 		AfterReply: func(ctx context.Context, chatID, replyRowID string) error {
@@ -476,6 +489,9 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	if err := genManager.RegisterExecutor(generation.KindEntityImage, imagesMgr); err != nil {
 		return fail(fmt.Errorf("space: register entity image executor for %q: %w", accountID, err))
 	}
+	if err := genManager.RegisterExecutor(generation.KindTTS, speechMgr); err != nil {
+		return fail(fmt.Errorf("space: register speech executor for %q: %w", accountID, err))
+	}
 	if err := imagesMgr.Recover(ctx); err != nil {
 		return fail(fmt.Errorf("space: recover images for %q: %w", accountID, err))
 	}
@@ -503,6 +519,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		QuickReplies: quickReplies,
 		Media:        mediaMgr,
 		Images:       imagesMgr,
+		Speech:       speechMgr,
 		Catalog:      catalogSvc,
 		Sharing:      sharingMgr,
 		UIState:      uiState,

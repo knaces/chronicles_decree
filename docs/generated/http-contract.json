@@ -1210,6 +1210,23 @@
       }
     },
     {
+      "method": "GET",
+      "path": "/chats/{id}/audio/{audioID}/bytes",
+      "access": "session",
+      "summary": "Stream one spoken part; supports Range",
+      "stream": true,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "[]uint8",
+        "shape": null
+      }
+    },
+    {
       "method": "POST",
       "path": "/chats/{id}/branch",
       "access": "session",
@@ -11270,6 +11287,13 @@
           "type": "string",
           "required": false,
           "nested": []
+        },
+        {
+          "json": "voice",
+          "go": "Voice",
+          "type": "string",
+          "required": false,
+          "nested": []
         }
       ]
     },
@@ -13642,6 +13666,13 @@
           "nested": [
             "universe.Scenario"
           ]
+        },
+        {
+          "json": "voice",
+          "go": "Voice",
+          "type": "string",
+          "required": false,
+          "nested": []
         }
       ]
     },

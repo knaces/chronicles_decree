@@ -2,7 +2,7 @@
 // (provenance paths are dotted under the section id in user.config).
 {
   "id": "profile",
-  "version": "15",
+  "version": "16",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -73,6 +73,16 @@
           "height": { "type": "integer", "minimum": 1 },
           "steps": { "type": "integer", "minimum": 1 },
           "cfg": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      },
+      "speech": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          // Reading replies aloud (speech.md).
+          "connection_id": { "type": "string" },
+          "read": { "type": "string", "enum": ["all", "dialogue"] },
+          "narrator_voice": { "type": "string" }
         }
       },
       "history": {
@@ -351,6 +361,13 @@
       "height": 1024,
       "steps": 28,
       "cfg": 6.5
+    },
+    "speech": {
+      "connection_id": "",
+      // all = the whole reply; dialogue = only quoted text.
+      "read": "all",
+      // Voice for text outside quotes; empty = the speaker's voice.
+      "narrator_voice": ""
     },
     "history": {
       "main_turns": 200,

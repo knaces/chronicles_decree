@@ -310,7 +310,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if cat.Source != wantSources[i] {
 			t.Errorf("catalog[%d].Source = %q, want %q", i, cat.Source, wantSources[i])
 		}
-		wantVersion := map[string]string{"app": "9", "profile": "15", "scroll": "5", "cache": "2"}[cat.ID]
+		wantVersion := map[string]string{"app": "9", "profile": "16", "scroll": "5", "cache": "2"}[cat.ID]
 		if cat.Version != wantVersion {
 			t.Errorf("catalog[%d].Version = %q, want %s", i, cat.Version, wantVersion)
 		}
@@ -511,7 +511,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 	assertPathValue(t, app.Values, "compression.server.timeout_secs", float64(60))
 
 	units := m.ProfileUnits()
-	wantUnitIDs := []string{"chat", "compression", "generation", "guided", "history", "image", "party", "prompting", "scroll"}
+	wantUnitIDs := []string{"chat", "compression", "generation", "guided", "history", "image", "party", "prompting", "speech", "scroll"}
 	if len(units) != len(wantUnitIDs) {
 		t.Fatalf("ProfileUnits len = %d, want %d: %#v", len(units), len(wantUnitIDs), unitIDs(units))
 	}
@@ -519,7 +519,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if u.ID != wantUnitIDs[i] {
 			t.Errorf("unit[%d] = %q, want %q", i, u.ID, wantUnitIDs[i])
 		}
-		wantVersion := "15"
+		wantVersion := "16"
 		if u.ID == "scroll" {
 			wantVersion = "5"
 		}

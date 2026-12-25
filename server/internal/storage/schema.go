@@ -737,6 +737,16 @@ var tierMigrations = map[Tier][]migration{
 				`UPDATE lorebook_entry SET spec_json = json_remove(spec_json, '$.compressed', '$.compressed_at', '$.compressed_model')`,
 			},
 		},
+		{
+			// v10: tts connections.
+			version: 10,
+			statements: []string{
+				`ALTER TABLE connection RENAME COLUMN type TO type_v9`,
+				`ALTER TABLE connection ADD COLUMN type TEXT NOT NULL DEFAULT 'chat' CHECK (type IN ('chat', 'image', 'tts'))`,
+				`UPDATE connection SET type = type_v9`,
+				`ALTER TABLE connection DROP COLUMN type_v9`,
+			},
+		},
 	},
 	Chat: {
 		{
@@ -807,6 +817,21 @@ var tierMigrations = map[Tier][]migration{
 			version: 8,
 			statements: []string{
 				`ALTER TABLE chat_image ADD COLUMN reply_row_id TEXT NOT NULL DEFAULT ''`,
+			},
+		},
+		{
+			// v9: spoken parts of a row; key is the hash of what was spoken how.
+			version: 9,
+			statements: []string{
+				`CREATE TABLE chat_audio (
+    id TEXT PRIMARY KEY,
+    row_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    storage_path TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE (row_id, key)
+)`,
 			},
 		},
 	},

@@ -68,4 +68,4 @@
 
 ## Future hooks
 
-- **D-056** expressions via command/action registry; **D-005** TTS per member shares stages; **D-110** image anchors per member/turn.
+- **D-056** expressions via command/action registry; **D-110** image anchors per member/turn.

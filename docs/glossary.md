@@ -32,7 +32,7 @@
 | Stage | Generation phase in a turn: `main`, `party:<memberId>`, `party:group`, `universe:<n>`. |
 | Variant | One alternative text of a reply, stored on its row; only the selected one is the row text that prompts and search read. |
 | Main slot | The single payload slot carrying new user text (`MainText`), turn refs (`MainTurnRefs`), or continuation (`MainContinue`). |
-| Job | Server-owned async operation (reply, regenerate, continue, image, entity image, guided, future TTS) with a state and one event log. |
+| Job | Server-owned async operation (reply, regenerate, continue, image, entity image, guided, speech) with a state and one event log. |
 | Stream | SSE response attached to a job; carries ordered events with `id:` sequence numbers and exactly one terminal event. |
 | Snapshot / resync | `GET /chats/{id}/state` read plus the stream `snapshot` event replacing client job/chat state on gaps or reconnect. |
 | Idempotency key | Client-stable key on job-creating POSTs; replay attaches or replays instead of creating a duplicate job. |

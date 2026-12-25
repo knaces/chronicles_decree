@@ -47,6 +47,8 @@ type SheetData struct {
 	Entries     []LoreEntry `json:"entries,omitempty"`
 	Personality string      `json:"personality,omitempty"`
 	Example     string      `json:"example,omitempty"`
+	// Voice names the speech provider's voice for this character.
+	Voice string `json:"voice,omitempty"`
 }
 
 // Sheet is a stored character sheet.

@@ -304,7 +304,7 @@ func (s *Store) Delete(ctx context.Context, rel string) error {
 	return nil
 }
 
-// DeleteChatOwner removes the whole images/<chatID> directory (idempotent).
+// DeleteChatOwner removes the chat's image and audio directories (idempotent).
 func (s *Store) DeleteChatOwner(ctx context.Context, chatID string) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -312,7 +312,7 @@ func (s *Store) DeleteChatOwner(ctx context.Context, chatID string) error {
 	if err := validateSegment("chat id", chatID); err != nil {
 		return err
 	}
-	return s.deleteOwnerDir(ctx, "images/"+chatID)
+	return errors.Join(s.deleteOwnerDir(ctx, "images/"+chatID), s.deleteOwnerDir(ctx, "audio/"+chatID))
 }
 
 // DeleteGalleryOwner removes the whole gallery/<kind>/<entityID> directory

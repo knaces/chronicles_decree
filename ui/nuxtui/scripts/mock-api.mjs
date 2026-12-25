@@ -38,6 +38,7 @@ import {
   countTokens,
   detectImageMime,
   makePngBuffer,
+  makeSilentWav,
   stableStringify,
   slugify,
   identityDateCode,
@@ -1329,8 +1330,8 @@ function validateApiFields(api) {
 
 function validateConnectionFields(conn) {
   conn.type = String(conn.type ?? '').trim().toLowerCase();
-  if (conn.type !== 'chat' && conn.type !== 'image') {
-    throw bad('invalid connection type', 'type must be chat or image');
+  if (!['chat', 'image', 'tts'].includes(conn.type)) {
+    throw bad('invalid connection type', 'type must be chat, image, or tts');
   }
   conn.name = String(conn.name ?? '').trim();
   conn.api_id = String(conn.api_id ?? '').trim();
@@ -1368,6 +1369,7 @@ function connectionReferenced(id) {
     ['chat.connection_id', values?.chat?.connection_id],
     ['image.connection_id', values?.image?.connection_id],
     ['image.text_connection_id', values?.image?.text_connection_id],
+    ['speech.connection_id', values?.speech?.connection_id],
     ['guided.connection_id', values?.guided?.connection_id],
     ['compression.llm.connection_id', values?.compression?.llm?.connection_id],
     ['party.role.response_connection_id', values?.party?.role?.response_connection_id],
@@ -2621,7 +2623,7 @@ handlers['connections.list'] = (ctx) => {
 handlers['connections.create'] = (ctx) => {
   const b = ctx.body;
   const type = String(b.type ?? '').trim().toLowerCase();
-  const options = normalizeOptions(type === 'chat' || type === 'image' ? type : 'chat', b.options);
+  const options = normalizeOptions(['chat', 'image', 'tts'].includes(type) ? type : 'chat', b.options);
   const candidate = {
     id: allocId('conn'),
     name: b.name ?? '',
@@ -7542,6 +7544,14 @@ handlers['chats.images.bytes'] = (ctx) => {
   sendBytes(ctx.res, 200, ctx.reqId, image._bytes, image.mime || 'image/png', {
     'Cache-Control': 'private, max-age=3600',
   });
+  return undefined;
+};
+
+handlers['chats.audio.bytes'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const audio = (chat._audio ?? []).find((item) => item.id === ctx.params.audioID);
+  if (!audio || !findRow(chat, audio.row_id)) throw notFound('audio not found');
+  sendBytes(ctx.res, 200, ctx.reqId, makeSilentWav(), audio.mime, { 'Cache-Control': 'private, max-age=3600' });
   return undefined;
 };
 

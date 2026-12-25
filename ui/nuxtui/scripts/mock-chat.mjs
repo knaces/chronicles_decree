@@ -425,7 +425,7 @@ export function chatCommandResult(kind, message, data) {
 
 const TEXT_ACTION_TYPES = new Set(['send', 'regenerate', 'continue', 'party']);
 const ACTION_TYPES_BY_OWNER = {
-  chat: new Set(['send', 'regenerate', 'continue', 'party', 'cancel', 'image', 'image.regenerate']),
+  chat: new Set(['send', 'regenerate', 'continue', 'party', 'cancel', 'image', 'image.regenerate', 'speech']),
   character: new Set(['image.generate', 'cancel']),
   universe: new Set(['image.generate', 'cancel']),
   guided: new Set(['card', 'cancel']),
@@ -705,6 +705,17 @@ function analyzePayload(owner, type, payload) {
           image: fields,
         };
       }
+      case 'speech': {
+        const rowId = typeof payload.row_id === 'string' ? payload.row_id.trim() : '';
+        if (!rowId) throw badPayload('invalid action payload', 'row_id is required');
+        return {
+          kind: 'tts',
+          priority: 1,
+          textAction: false,
+          lock: { chat_id: owner.id, turn: rowId, type: 'speech' },
+          speech: { row_id: rowId },
+        };
+      }
       case 'image.regenerate': {
         rejectUnknown(payload, ['image_id', 'in_place', 'overrides'], 'invalid action payload');
         if (payload.in_place !== undefined && typeof payload.in_place !== 'boolean') {
@@ -960,6 +971,40 @@ function mergeProfileValues() {
     return out;
   };
   return merge(state.defaultsValues ?? {}, state.profile?.values ?? {});
+}
+
+/** Checks a speech action and returns what it needs, as the server does. */
+function validateSpeechAdmission(chatId, spec) {
+  const chat = requireChat(chatId);
+  const own = String(chat.settings?.values?.['speech.connection_id'] ?? '').trim();
+  const id = own || String(mergeProfileValues().speech?.connection_id ?? '').trim();
+  if (!id) throw new HttpError(400, 'not_configured', 'speech connection is not configured');
+  const conn = state.connections.find((c) => c.id === id);
+  if (!conn) throw new HttpError(404, 'not_found', 'connection not found');
+  if (conn.type !== 'tts') throw new HttpError(400, 'validation', 'invalid connection type');
+  const row = findRow(chat, spec.speech.row_id);
+  if (!row) throw new HttpError(404, 'not_found', 'chat row not found');
+  return { chat, conn, row };
+}
+
+/** Announces one part per line of the row; a repeated part keeps its id. */
+function runSpeechJob(job, action, spec) {
+  const { chat, conn, row } = validateSpeechAdmission(job.owner.id, spec);
+  const voice = String(conn.options?.voice ?? '');
+  const texts = String(row.text ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
+  scheduleStep(job, 15, () => {
+    jobEmit(job, 'start', startPayload(job, action, { operation: 'speech', stages: [] }));
+    chat._audio ??= [];
+    texts.forEach((text, part) => {
+      let audio = chat._audio.find((item) => item.row_id === row.id && item.text === text);
+      if (!audio) {
+        audio = { id: allocId('audio'), row_id: row.id, text, voice, mime: 'audio/wav' };
+        chat._audio.push(audio);
+      }
+      jobEmit(job, 'artifact', { kind: 'audio', row: { ...audio, part, parts: texts.length } });
+    });
+    jobDone(job, { row_id: row.id, parts: texts.length });
+  });
 }
 
 function validateImageAdmission(owner, type, spec) {
@@ -2233,6 +2278,9 @@ function startAction(action) {
       case 'continue':
         runTextPlan(job, action, {});
         break;
+      case 'tts':
+        runSpeechJob(job, action, spec);
+        break;
       case 'image':
         runImageJob(job, action, spec);
         break;
@@ -2596,6 +2644,7 @@ export function submitOwnerAction(ctx, owner, body) {
     }
     return { status: 202, body: actionDto(res.action) };
   }
+  if (type === 'speech') validateSpeechAdmission(owner.id, spec);
   validateImageAdmission(owner, type, spec);
 
   if (spec.textAction) checkTextGuard(owner);

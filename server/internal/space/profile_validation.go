@@ -27,6 +27,7 @@ var profileConnectionRefs = []profileConnectionRef{
 	{key: profileChatConnectionKey, wantType: "chat"},
 	{key: "image.connection_id", wantType: "image"},
 	{key: "image.text_connection_id", wantType: "chat"},
+	{key: speechSettingConnectionID, wantType: "tts"},
 	{key: "party.role.response_connection_id", wantType: "chat"},
 	{key: "party.role.generation_connection_id", wantType: "chat"},
 	{key: "guided.connection_id", wantType: "chat"},
@@ -73,10 +74,11 @@ func profileConnectionRefValidator(providers *provider.Manager) config.Validator
 				return err
 			}
 			if conn.Type != ref.wantType {
+				article := "a "
 				if ref.wantType == "image" {
-					return apperr.Validation("invalid profile config", ref.key+": must reference an image connection")
+					article = "an "
 				}
-				return apperr.Validation("invalid profile config", ref.key+": must reference a chat connection")
+				return apperr.Validation("invalid profile config", ref.key+": must reference "+article+ref.wantType+" connection")
 			}
 		}
 		// Party text role pair is written together: response and generation

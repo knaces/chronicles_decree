@@ -19,6 +19,7 @@ const ACTION_JOB_KIND_TABLE: Readonly<Record<string, string>> = {
   image: 'image',
   'image.regenerate': 'image',
   'image.generate': 'entity_image',
+  speech: 'tts',
   card: 'guided',
 };
 

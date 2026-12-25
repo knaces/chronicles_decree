@@ -8,7 +8,7 @@
 - **Two identifiers:** the message key (`Idempotency-Key`, unique per action -> dedupe/replay) and the owner/group identity plus target guards -> ordering and mutual exclusion (one active generation action per owner). Queue existence/state is observable through action/job state (`queued|running|done|cancelled|error`) and the state snapshot.
 - **Owners:** `chat:<id>`, `character:<id>`, `universe:<id>`, `guided` (profile scope). One ordered action queue per owner. Registered action routes: `/chats/{id}/actions`, `/characters/{id}/actions`, `/universes/{id}/actions`, `/guided/actions`; entity `image.generate`/`cancel` actions run on character and universe owner queues.
 - **Submit:** `POST /<owner>/actions` with required `Idempotency-Key` (the HTTP edge passes the header through unchanged; admission in `generation/manager.go` trims it and enforces non-empty <=128 bytes as a typed validation -> 400) and strict JSON `{type, payload}`; duplicate key returns/attaches same action/job (different body/owner -> 409 `idempotency_conflict`). Body hash = sha256 of canonical JSON of `{owner_kind, owner_id, type, payload}`. Dedicated convenience routes are optional sugar over the same queue, never a second path.
-  - Chat actions: `send {text}`, `regenerate {keepThrough?, stages?}`, `continue {}`, `party {}`, `image {mode: scene|focus|raw|edit, prompt?, negative?, focus?, width?, height?, seed?, steps?, cfg?, connection_id?, anchor_turn_id?, variant_of?, snapshot?}`, `image.regenerate {image_id, in_place?, overrides?, snapshot?}`, `cancel {action_id?}` (admission writes the server-resolved `snapshot`).
+  - Chat actions: `send {text}`, `regenerate {keepThrough?, stages?}`, `continue {}`, `party {}`, `speech {row_id}`, `image {mode: scene|focus|raw|edit, prompt?, negative?, focus?, width?, height?, seed?, steps?, cfg?, connection_id?, anchor_turn_id?, variant_of?, snapshot?}`, `image.regenerate {image_id, in_place?, overrides?, snapshot?}`, `cancel {action_id?}` (admission writes the server-resolved `snapshot`).
   - Entity actions: `image.generate` (character/universe owners; optional server-written admission `snapshot`), `cancel {action_id?}`. Guided actions: `card {kind, brief, template?, schema?, connection_id?, context?}`, `cancel {action_id?}`.
   - `Accept: text/event-stream` streams that action's job (or immediate result) once it starts; without it the response is `202 {action}` (`ActionResponse`: id, type, state, job id when started). Action submission only starts/steers work; no cancel route.
   - Read-only job endpoints remain: `GET /jobs/{jobID}` (`JobResponse`), `GET /jobs/{jobID}/events` (read-only attach/resume stream; `Last-Event-ID`), `GET /chats/{id}/state` (`ChatStateResponse` resync snapshot including newest image page, active/queued actions, running job views only; queued work appears in `actions`, never as empty-id job placeholders).
@@ -31,7 +31,7 @@
 | `reasoning` | stage/slot id, sequence, text | provisional raw reasoning increment (never committed/stored/prompted); per-stage sequence independent of `delta`; coalesced (~40 ms), flushed before commit/stage end/terminal |
 | `retract` | stage/slot id, runes | remove N runes from the tail of the stage's provisional text; exact count accounts for flushed deltas |
 | `stage` | stage id, state `start|done|remove|error`, error/code when applicable | stage lifecycle; every `start` ends in exactly one `done`, `remove`, or `error`; commit/stage terminal clears provisional text and reasoning |
-| `artifact` | kind + row (image row, guided result) | canonical artifact created/updated |
+| `artifact` | kind + row (image row, spoken part, guided result) | canonical artifact created/updated |
 | `snapshot` | job-local current state (stages, provisional text, reasoning map, committed rows, artifacts, last seq) | resume gap or terminal replay; client replaces job-local state; snapshots omit provisional text and reasoning for terminal stages and terminal jobs |
 | `throttled` | job id, attempt, retry-after, network flag | retry attempt before first delta; may precede `start` |
 | `job_done` | job id, outcome | terminal: completed |
@@ -76,6 +76,5 @@
 
 ## Future hooks
 
-- **D-005 TTS:** chat action type; audio jobs stream progress with the same events; bytes served by media URL.
 - **D-083 replay:** non-persisting action/job using the same stream shape.
 - **D-164/D-165** universe favorites/tags/sorts and **D-162** model metadata changes do not change the protocol; new operations reuse the owner action + stream shape.

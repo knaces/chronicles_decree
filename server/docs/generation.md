@@ -1,12 +1,12 @@
 # Generation, jobs, and streaming
 
-**Purpose.** Run provider work (text turns, party and followup stages, images, entity images, guided, future TTS) as server-owned jobs with owner action queues, concurrency limits, retries, cancellation, and resumable event streams. One action stream contract serves every async operation.
+**Purpose.** Run provider work (text turns, party and followup stages, images, entity images, guided, [speech](speech.md)) as server-owned jobs with owner action queues, concurrency limits, retries, cancellation, and resumable event streams. One action stream contract serves every async operation.
 
 ## Action queue and job model
 
-- **Actions** are submitted to the owner's FIFO queue ([streaming.md](streaming.md)): chat `send`, `regenerate`, `continue`, `party`, `image`, `image.regenerate`, `cancel`; entity `image.generate`, `cancel`; guided `card`, `cancel`. Actions are idempotent (key + body hash) and durable records keep terminal outcomes across restarts.
+- **Actions** are submitted to the owner's FIFO queue ([streaming.md](streaming.md)): chat `send`, `regenerate`, `continue`, `party`, `image`, `image.regenerate`, `speech`, `cancel`; entity `image.generate`, `cancel`; guided `card`, `cancel`. Actions are idempotent (key + body hash) and durable records keep terminal outcomes across restarts.
 - Per owner, generation actions execute one at a time in order; `cancel` is applied immediately to the action it names (`action_id`), else to the oldest live one; queued actions behind a cancel start after settlement. A guard conflict refuses the action with 409 naming the live action/job.
-- A **job** is the async work created when an action starts: id, kind, priority, state, owner, target lock, event log. Kinds: `reply`, `continue`, `regenerate` (party/followup are stages, not kinds), `image`, `entity_image`, `guided`, future `tts`.
+- A **job** is the async work created when an action starts: id, kind, priority, state, owner, target lock, event log. Kinds: `reply`, `continue`, `regenerate` (party/followup are stages, not kinds), `image`, `entity_image`, `guided`, `tts`.
 - States: `queued -> running -> done | cancelled | error`; terminal events `job_done`, `cancelled`, `error`. Queue existence/state is observable through job/action views and the state snapshot; a vanished action is no longer queued. State snapshot `jobs` carries running in-memory job views only (queued work appears in `actions`; no empty-id synthetic queued jobs).
 - Job state is in memory per profile; a restart loses queued/running jobs (interrupted image rows marked error `job_lost`); on space open (`generation.New`) non-terminal `owner_action` rows and non-terminal `chat_action` rows for registered chats become terminal `state=error` outcome `{code:"job_lost"}` (missing/locked chat files skipped without materializing; no auto-resume); clients reconcile from state snapshot/action replay. Unknown/lost job id returns 410 `job_lost` before stream headers.
 - Action payload validation: generation transport checks owner action type (`card`/`cancel`) and object payload; full type-specific validation is `Options.ValidateAction` composed in space (images/entity-image -> `images.Manager.ValidateAction`; guided card -> `guided.Manager.ValidateAction` strict payload, registry kind membership, template/schema resolution, connection, fit). It runs under `opMu` after replay resolution and before guards/insert; idempotent replays skip validation; profile reset/entity delete remove matching `owner_action` rows via generation profile-tx methods.
@@ -29,7 +29,7 @@
 - Reasoning is provisional live-only: `reasoning` events (`{stage, sequence, text}`, per-stage sequence independent of `delta`) and the snapshot `reasoning` map never enter commit rows, storage, prompts/prefix keys, transforms, search, exports, or logs; cleared on commit/stage terminal/cancel settlement, and terminal replay/snapshot carries none.
 - Snapshot omission: terminal stages and terminal jobs omit provisional text and reasoning from snapshots, mirroring the rollup clear and client reducer semantics.
 - Cancel is a `cancel` action on the owner queue (idempotent; no separate route); transport loss never cancels; resume reattaches by `Last-Event-ID` while the job lives (re-submit the same action with the same key, or any client via the read-only job events stream).
-- Idempotency: every action submission carries an idempotency key; replaying the same key attaches/replays the same action/job instead of creating another. Keys cover chat, entity, guided, and future TTS actions uniformly.
+- Idempotency: every action submission carries an idempotency key; replaying the same key attaches/replays the same action/job instead of creating another. Keys cover chat, entity, and guided actions uniformly.
 - Tail writes (deltas and reasoning) are coalesced (~40 ms) on the server stream and in the UI mirror; flush before commit, stage end, terminals, and cancel.
 
 ## Invariants
@@ -54,5 +54,4 @@
 ## Future hooks
 
 - New guided kinds (D-158) reuse the same queue, event log, idempotency, cancel.
-- TTS jobs (D-005): priority between text and image; media store; audio events on the same stream.
 - D-083 stored-request replay: resend captured provider bodies outside job persistence.

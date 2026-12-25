@@ -591,7 +591,7 @@ async function main() {
     defaults.status === 200 &&
       defaults.body.configs.map((c) => c.id).join(',') === 'app,profile,scroll,cache' &&
       defaults.body.configs.find((c) => c.id === 'app').values.compression.server.quantize === 'auto' &&
-      defaults.body.configs.find((c) => c.id === 'profile').version === '15' &&
+      defaults.body.configs.find((c) => c.id === 'profile').version === '16' &&
       defaults.body.configs.find((c) => c.id === 'cache').version === '2' &&
       defaults.body.configs.find((c) => c.id === 'cache').scope === 'reference' &&
       defaults.body.defines.length === 6 &&
@@ -6326,6 +6326,50 @@ async function main() {
   );
   assertSchema('ChatImageResponseSchema', regenReady.data.row, 'regenerate artifact');
   assertSchema('JobResponseSchema', regenJob.body, 'regenerate job');
+
+  // Speech: one job announces its parts; each part has bytes; a repeat reuses them.
+  const speechChat = await newFixtureChat('Speech Chat');
+  const speechRow = speechChat.rows[0];
+  const speak = async (key, rowId = speechRow.id) => {
+    const res = await fetchSse(`/chats/${speechChat.id}/actions`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': key },
+      body: { type: 'speech', payload: { row_id: rowId } },
+    });
+    const frames = await res.reader.all(10000);
+    return { frames, parts: frames.filter((f) => f.event === 'artifact').map((f) => f.data) };
+  };
+  const speechUnset = await request('POST', `/chats/${speechChat.id}/actions`, {
+    headers: { 'Idempotency-Key': 'smoke-speech-unset' },
+    body: { type: 'speech', payload: { row_id: speechRow.id } },
+  });
+  expectError('POST speech without a connection -> 400', speechUnset, 400, 'not_configured');
+  const speechConn = await request('POST', '/connections', {
+    body: {
+      name: 'Voices', type: 'tts', api_id: mockState.apis[0].id, model: 'kokoro', tokenizer: '',
+      context_size: 4096, options: { voice: 'af_sky', speed: 1.2 }, max_concurrency: 0,
+    },
+  });
+  check('POST /connections creates a tts connection', speechConn.status === 200 && speechConn.body.connection.options.voice === 'af_sky');
+  speechChat.settings.values['speech.connection_id'] = speechConn.body.connection.id;
+  const spoken = await speak('smoke-speech-1');
+  const spokenAgain = await speak('smoke-speech-2');
+  check(
+    'speech announces its parts in order and reuses them',
+    spoken.parts.length > 0 &&
+      spoken.parts.every((p, i) => p.kind === 'audio' && p.row.part === i && p.row.parts === spoken.parts.length && p.row.row_id === speechRow.id) &&
+      spoken.parts[0].row.id === spokenAgain.parts[0].row.id &&
+      spoken.frames[spoken.frames.length - 1].event === 'job_done',
+  );
+  const speechBytes = await request('GET', `/chats/${speechChat.id}/audio/${spoken.parts[0].row.id}/bytes`);
+  check('GET audio bytes serves WAV', speechBytes.status === 200 && String(speechBytes.headers.get('content-type')).startsWith('audio/wav'));
+  const speechMissing = await request('GET', `/chats/${speechChat.id}/audio/nope/bytes`);
+  expectError('GET unknown audio -> 404', speechMissing, 404, 'not_found');
+  delete speechChat.settings.values['speech.connection_id'];
+  const speechConnGone = await request('DELETE', `/connections/${speechConn.body.connection.id}`, {
+    body: { expected_revision: speechConn.body.connection.revision },
+  });
+  check('DELETE the tts connection', speechConnGone.status === 200);
 
   const delChat = await newFixtureChat('Image Delete Ops Chat');
   const delChatId = delChat.id;

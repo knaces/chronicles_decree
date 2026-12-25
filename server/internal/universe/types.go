@@ -109,6 +109,8 @@ type CardData struct {
 	Regex            json.RawMessage       `json:"regex,omitempty"`
 	Cast             []CastRow             `json:"cast,omitempty"`
 	Extensions       []ExtensionDefinition `json:"extensions,omitempty"`
+	// Voice names the speech provider's voice for the card's own replies.
+	Voice string `json:"voice,omitempty"`
 }
 
 // ExtensionRaws returns the declared extension definition envelopes in card
