@@ -771,6 +771,11 @@ const RESPONSE_TARGETS = new Map([
   ['to_party_response', 'response'],
   ['to_party_generation', 'response'],
 ]);
+const DISPLAY_TARGETS = new Map([
+  ['shown_user_message', 'display'],
+  ['shown_reply', 'display'],
+  ['shown_party_reply', 'display'],
+]);
 const REGEX_FLAGS_ALLOWED = new Set(['i', 'm', 's', 'U']);
 const REGEX_RULE_KEYS = new Set([
   'id',
@@ -831,14 +836,21 @@ function regexRuleError(rule, section, index) {
   let targetSection = '';
   for (const raw of targets) {
     const target = typeof raw === 'string' ? raw.trim() : '';
-    const targetSec = REQUEST_TARGETS.get(target) ?? RESPONSE_TARGETS.get(target) ?? '';
+    const targetSec = REQUEST_TARGETS.get(target) ?? RESPONSE_TARGETS.get(target) ?? DISPLAY_TARGETS.get(target) ?? '';
     if (!targetSec) return `${where}: unknown target ${JSON.stringify(raw)}`;
     if (!targetSection) targetSection = targetSec;
     else if (targetSection !== targetSec) return `${where}: targets mix request and response sections`;
   }
   if (targetSection !== section) return `${where}: wrong list section: ${targetSection} rule in ${section} list`;
   const flags = rule.flags === undefined || rule.flags === null ? '' : String(rule.flags).trim();
-  if (section === 'request') {
+  if (section === 'display') {
+    if (rule.boundary_begin || rule.boundary_end || rule.command) {
+      return `${where}: display rules have no boundaries or command`;
+    }
+    if (rule.instruction || rule.lore || rule.scenario || rule.history || (rule.older_than ?? -1) !== -1) {
+      return `${where}: block groups and older_than are request-only`;
+    }
+  } else if (section === 'request') {
     if ((rule.boundary_begin ?? '') !== '' || (rule.boundary_end ?? '') !== '') {
       return `${where}: boundaries are response-only`;
     }
@@ -874,9 +886,9 @@ function regexRuleError(rule, section, index) {
 export function validateRegexRuleSet(rules, { expectedSection = null } = {}) {
   if (!isPlainObject(rules)) return 'regex rules must be an object';
   for (const key of Object.keys(rules)) {
-    if (key !== 'request' && key !== 'response') return `regex rules: unknown section "${key}"`;
+    if (!['request', 'response', 'display'].includes(key)) return `regex rules: unknown section "${key}"`;
   }
-  for (const section of ['request', 'response']) {
+  for (const section of ['request', 'response', 'display']) {
     if (expectedSection && section !== expectedSection && rules[section] !== undefined) continue;
     const list = rules[section];
     if (list === undefined || list === null) continue;

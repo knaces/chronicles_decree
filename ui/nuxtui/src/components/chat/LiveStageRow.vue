@@ -26,8 +26,7 @@ import {
   stageBadges,
   stageDisplayName,
 } from './helpers';
-import MarkdownProse from './MarkdownProse.vue';
-import { injectViewMacros } from '@/composables/view-macros';
+import ChatProse from './ChatProse.vue';
 import { injectViewExpressions } from '@/composables/view-expressions';
 import ExpressionPortrait from './ExpressionPortrait.vue';
 import { speakerIdOf } from '@/shared/expressions';
@@ -43,7 +42,6 @@ const props = withDefaults(
 );
 
 const chat = useChatStore();
-const viewMacros = injectViewMacros();
 const rowUi = useChatRowUiStore();
 const guard = useDisposed();
 
@@ -291,9 +289,9 @@ onBeforeUnmount(() => {
           <span class="text-meta font-semibold text-highlighted">
             {{ section.character || displayName }}
           </span>
-          <MarkdownProse
+          <ChatProse
             :text="section.text"
-            :macros="viewMacros"
+            target="shown_party_reply"
             :streaming="sectionCaret(index, section.complete)"
           />
         </div>
@@ -318,10 +316,10 @@ onBeforeUnmount(() => {
             :name="feeling.name"
             :speaker="displayName"
           />
-          <MarkdownProse
+          <ChatProse
             class="flex-1"
             :text="props.stage.text"
-            :macros="viewMacros"
+            :target="props.stage.memberId ? 'shown_party_reply' : 'shown_reply'"
             :streaming="active"
           />
         </div>

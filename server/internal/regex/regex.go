@@ -42,15 +42,15 @@ func CompileMacros(rules []Rule, user, self string) (*Engine, []error) {
 	return compileExpanded(ExpandMacros(rules, user, self))
 }
 
-// CompileSet compiles both sections of a rule set in order (request first).
-// A rule in Request must target request-section messages and a rule in
-// Response must target response-section messages; misplaced rules are
-// reported and skipped. Invalid rules are skipped; valid rules keep their
+// CompileSet compiles every section of a rule set in order (request first).
+// A rule must target the messages of the section that lists it; misplaced
+// rules are reported and skipped. Invalid rules are skipped; valid rules keep their
 // relative order. Disabled rules are skipped silently.
 func CompileSet(set RuleSet, user, self string) (*Engine, []error) {
 	return compileRuleLists(
 		ExpandMacros(set.Request, user, self),
 		ExpandMacros(set.Response, user, self),
+		ExpandMacros(set.Display, user, self),
 	)
 }
 
@@ -64,10 +64,13 @@ func CompileScoped(card, profile RuleSet, user, cardSelf string) (*Engine, []err
 	resp := make([]Rule, 0, len(card.Response)+len(profile.Response))
 	resp = append(resp, ExpandMacros(card.Response, user, cardSelf)...)
 	resp = append(resp, ExpandMacros(profile.Response, user, "")...)
-	return compileRuleLists(req, resp)
+	disp := make([]Rule, 0, len(card.Display)+len(profile.Display))
+	disp = append(disp, ExpandMacros(card.Display, user, cardSelf)...)
+	disp = append(disp, ExpandMacros(profile.Display, user, "")...)
+	return compileRuleLists(req, resp, disp)
 }
 
-func compileRuleLists(requestRules, responseRules []Rule) (*Engine, []error) {
+func compileRuleLists(requestRules, responseRules, displayRules []Rule) (*Engine, []error) {
 	e := &Engine{rules: make([]compiledRule, 0, len(requestRules)+len(responseRules))}
 	var errs []error
 	compileList := func(rules []Rule, expected string, base int) {
@@ -84,6 +87,7 @@ func compileRuleLists(requestRules, responseRules []Rule) (*Engine, []error) {
 	}
 	compileList(requestRules, SectionRequest, 0)
 	compileList(responseRules, SectionResponse, len(requestRules))
+	compileList(displayRules, SectionDisplay, len(requestRules)+len(responseRules))
 	return e, errs
 }
 
@@ -145,7 +149,14 @@ func compileRule(r Rule, index int, expected string) (*compiledRule, error) {
 	if expected != "" && section != expected {
 		return nil, fmt.Errorf("regex rule %q: wrong list section: %s rule in %s list", label, section, expected)
 	}
-	if section == SectionRequest {
+	if section == SectionDisplay {
+		if r.BoundaryBegin != "" || r.BoundaryEnd != "" || r.Command != "" {
+			return nil, fmt.Errorf("regex rule %q: display rules have no boundaries or command", label)
+		}
+		if r.Instruction || r.Lore || r.Scenario || r.History || r.OlderThanValue() != DefaultOlderThan {
+			return nil, fmt.Errorf("regex rule %q: block groups and older_than are request-only", label)
+		}
+	} else if section == SectionRequest {
 		if strings.TrimSpace(r.BoundaryBegin) != "" || strings.TrimSpace(r.BoundaryEnd) != "" {
 			return nil, fmt.Errorf("regex rule %q: boundaries are request/response only", label)
 		}
@@ -286,6 +297,59 @@ func (e *Engine) CommandsRequest(text, target, group string, age int) []Command 
 // expanded against the text at that rule's step, before its replacement.
 func (e *Engine) ApplyResponse(text, target string) (string, []Command) {
 	return e.applyResponse(text, target, false)
+}
+
+// DisplayText is one message a client is about to show.
+type DisplayText struct {
+	Target string `json:"target"`
+	Text   string `json:"text"`
+}
+
+// MaxDisplayBytes bounds one displayed text. A rule whose result would be
+// larger is skipped, so a replacement that multiplies its matches cannot
+// exhaust memory. Matching itself is linear in the text (RE2).
+const MaxDisplayBytes = 1 << 20
+
+// ApplyDisplay applies matching display rules to the text a client is about to
+// show, in rule order.
+func (e *Engine) ApplyDisplay(text, target string) string {
+	if e == nil || text == "" || len(text) > MaxDisplayBytes {
+		return text
+	}
+	for _, cr := range e.rules {
+		if cr.section != SectionDisplay || !cr.rule.MatchesTarget(target) {
+			continue
+		}
+		if next, ok := cr.replaceBounded(text, MaxDisplayBytes); ok {
+			text = next
+		}
+	}
+	return text
+}
+
+// replaceBounded is replace that gives up once the result passes limit bytes.
+func (cr compiledRule) replaceBounded(text string, limit int) (string, bool) {
+	n := -1
+	if cr.rule.CaptureOnce {
+		n = 1
+	}
+	var out []byte
+	last := 0
+	for _, loc := range cr.re.FindAllStringSubmatchIndex(text, n) {
+		out = append(out, text[last:loc[0]]...)
+		// Each capture reference yields at most the whole match, so this
+		// bounds the expansion before it is built.
+		refs := strings.Count(cr.rule.Replace, "$")
+		if len(out)+len(cr.rule.Replace)+refs*(loc[1]-loc[0]) > limit {
+			return "", false
+		}
+		out = cr.re.ExpandString(out, cr.rule.Replace, text, loc)
+		last = loc[1]
+	}
+	if len(out)+len(text)-last > limit {
+		return "", false
+	}
+	return string(append(out, text[last:]...)), true
 }
 
 // ApplyResponsePartial is ApplyResponse while streaming: boundary-bearing

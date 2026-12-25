@@ -12,6 +12,7 @@ import (
 	"chronicles-decree/server/internal/httpapi"
 	"chronicles-decree/server/internal/promptscope"
 	"chronicles-decree/server/internal/provider"
+	"chronicles-decree/server/internal/regex"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/space"
 	"chronicles-decree/server/internal/universe"
@@ -505,4 +506,38 @@ func TestCommandExpressionsReadExtensionRecords(t *testing.T) {
 	// The record's schema still applies to a computed value.
 	run(`/store demo.stats stats hero set {{= with(null, "hp", -1) }}`, http.StatusBadRequest)
 	run(`/store demo.stats stats hero set {{= with(null, "mana", 1) }}`, http.StatusBadRequest)
+}
+
+func TestDefaultPromptDepsDisplayRoute(t *testing.T) {
+	fx := setupPromptProductionFixture(t)
+	resp := fx.h.jsonReq(t, fx.client, http.MethodGet, "/profile/regex", nil)
+	resp.expect(t, http.StatusOK)
+	var snap httpapi.ProfileRegexResponse
+	resp.decode(t, &snap)
+
+	rules := snap.Rules
+	rules.Display = []regex.Rule{
+		{Name: "hide notes", Targets: []string{regex.TargetShownReply}, Find: `\s*\[note:[^\]]*\]`},
+		{Name: "name", Targets: []string{regex.TargetShownUser}, Find: "me", Replace: "{{user}}"},
+	}
+	fx.h.jsonReq(t, fx.client, http.MethodPut, "/profile/regex", map[string]any{
+		"expected_revision": snap.Revision,
+		"rules":             rules,
+	}).expect(t, http.StatusOK)
+
+	resp = fx.h.jsonReq(t, fx.client, http.MethodPost, "/chats/"+fx.chatID+"/display", map[string]any{
+		"items": []regex.DisplayText{
+			{Target: regex.TargetShownReply, Text: "Hello [note: secret] there me"},
+			{Target: regex.TargetShownUser, Text: "it is me [note: kept]"},
+		},
+	})
+	resp.expect(t, http.StatusOK)
+	var out httpapi.PromptDisplayResponse
+	resp.decode(t, &out)
+	if len(out.Texts) != 2 || out.Texts[0] != "Hello there me" {
+		t.Fatalf("display texts = %q", out.Texts)
+	}
+	if strings.Contains(out.Texts[1], "it is me ") || !strings.HasSuffix(out.Texts[1], "[note: kept]") {
+		t.Fatalf("user display text = %q", out.Texts[1])
+	}
 }

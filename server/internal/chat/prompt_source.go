@@ -48,8 +48,11 @@ type PromptProfileData struct {
 // nil PartyRoster yields an empty roster and a nil ExtensionSnapshot callback
 // leaves Snapshot.Extensions nil. ResolveProfile is required.
 type PromptSourceDeps struct {
-	PartyRoster       func(ctx context.Context, tx storage.Tx) (scroll.PartyRoster, error)
-	ResolveProfile    func(ctx context.Context, settings map[string]any, roster scroll.PartyRoster) (PromptProfileData, error)
+	PartyRoster    func(ctx context.Context, tx storage.Tx) (scroll.PartyRoster, error)
+	ResolveProfile func(ctx context.Context, settings map[string]any, roster scroll.PartyRoster) (PromptProfileData, error)
+	// ResolveRules returns only the parts of ResolveProfile that regex rules
+	// need: the card and profile sets, the card name and the roster sheets.
+	ResolveRules      func(ctx context.Context, settings map[string]any, roster scroll.PartyRoster) (PromptProfileData, error)
 	ExtensionSnapshot func(ctx context.Context, tx storage.Tx, settings map[string]any) (*scroll.ExtensionSnapshot, error)
 }
 
@@ -191,6 +194,44 @@ func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snap
 		return scroll.Snapshot{}, err
 	}
 	return out, nil
+}
+
+// DisplayRules compiles the chat's effective regex rules for showing text. It
+// reads the settings row and roster, never the chat rows, so a client may call
+// it while a reply streams.
+func (s *PromptSource) DisplayRules(ctx context.Context, chatID string) (*regex.Engine, error) {
+	if s == nil || s.manager == nil || s.deps.ResolveRules == nil {
+		return nil, apperr.Internal(errors.New("chat prompt source: rule resolver is required"))
+	}
+	var engine *regex.Engine
+	err := s.manager.ReadTx(ctx, chatID, func(tx storage.Tx) error {
+		settingsRow, err := readSettingsRowTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		settings, err := decodeSettingsMap(settingsRow.dataJSON)
+		if err != nil {
+			return err
+		}
+		var roster scroll.PartyRoster
+		if s.deps.PartyRoster != nil {
+			if roster, err = s.deps.PartyRoster(ctx, tx); err != nil {
+				return err
+			}
+		}
+		data, err := s.deps.ResolveRules(ctx, settings, roster)
+		if err != nil {
+			return err
+		}
+		self := ""
+		if data.Card != nil {
+			self = data.Card.Name
+		}
+		engine, _ = regex.CompileScoped(data.CardRules, data.ProfileRules,
+			promptUserDisplayName(roster, data.Characters), self)
+		return nil
+	})
+	return engine, err
 }
 
 // promptUserDisplayName derives the user display name from the party roster's

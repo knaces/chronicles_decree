@@ -124,7 +124,7 @@ function toggleRule(ruleId: string, enabled: unknown): void {
               @update:model-value="(checked) => toggleRule(rule.id, checked)"
             />
             <UBadge
-              :label="rule.set === 'request' ? 'Request' : 'Response'"
+              :label="{ request: 'Request', response: 'Response', display: 'Display' }[rule.set]"
               color="neutral"
               variant="subtle"
               size="sm"

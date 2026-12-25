@@ -1714,6 +1714,18 @@ export const DeleteRequestStrictSchema = z.strictObject({
 });
 export type DeleteRequestStrict = z.infer<typeof DeleteRequestStrictSchema>;
 
+export const DisplayTextSchema = z.looseObject({
+  target: z.string(),
+  text: z.string(),
+});
+export type DisplayText = z.infer<typeof DisplayTextSchema>;
+
+export const DisplayTextStrictSchema = z.strictObject({
+  target: z.string(),
+  text: z.string(),
+});
+export type DisplayTextStrict = z.infer<typeof DisplayTextStrictSchema>;
+
 export const EntityMediaAssetResponseSchema = z.looseObject({
   created_at: z.number().int(),
   id: z.string(),
@@ -2284,12 +2296,14 @@ export const RuleStrictSchema = z.strictObject({
 export type RuleStrict = z.infer<typeof RuleStrictSchema>;
 
 export const RuleSetSchema = z.looseObject({
+  display: z.array(RuleSchema).optional(),
   request: z.array(RuleSchema).optional(),
   response: z.array(RuleSchema).optional(),
 });
 export type RuleSet = z.infer<typeof RuleSetSchema>;
 
 export const RuleSetStrictSchema = z.strictObject({
+  display: z.array(RuleStrictSchema).optional(),
   request: z.array(RuleStrictSchema).optional(),
   response: z.array(RuleStrictSchema).optional(),
 });
@@ -2368,6 +2382,21 @@ export const PromptContextResponseSchema = z.looseObject({
   warnings: z.array(z.string()),
 });
 export type PromptContextResponse = z.infer<typeof PromptContextResponseSchema>;
+
+export const PromptDisplayRequestSchema = z.looseObject({
+  items: z.array(DisplayTextSchema),
+});
+export type PromptDisplayRequest = z.infer<typeof PromptDisplayRequestSchema>;
+
+export const PromptDisplayRequestStrictSchema = z.strictObject({
+  items: z.array(DisplayTextStrictSchema),
+});
+export type PromptDisplayRequestStrict = z.infer<typeof PromptDisplayRequestStrictSchema>;
+
+export const PromptDisplayResponseSchema = z.looseObject({
+  texts: z.array(z.string()),
+});
+export type PromptDisplayResponse = z.infer<typeof PromptDisplayResponseSchema>;
 
 export const PromptPayloadRequestSchema = z.looseObject({
   conn_id: z.string().optional(),

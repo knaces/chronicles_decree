@@ -267,6 +267,32 @@
                     "enabled": { "type": "boolean", "optional": true }
                   }
                 }
+              },
+              "display": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": { "type": "string", "optional": true },
+                    "name": { "type": "string" },
+                    "note": { "type": "string", "optional": true },
+                    "targets": { "type": "array", "items": { "type": "string" }, "optional": true },
+                    "boundary_begin": { "type": "string", "optional": true },
+                    "boundary_end": { "type": "string", "optional": true },
+                    "find": { "type": "string" },
+                    "replace": { "type": "string", "optional": true },
+                    "flags": { "type": "string", "optional": true },
+                    "command": { "type": "string", "optional": true },
+                    "capture_once": { "type": "boolean", "optional": true },
+                    "instruction": { "type": "boolean", "optional": true },
+                    "lore": { "type": "boolean", "optional": true },
+                    "scenario": { "type": "boolean", "optional": true },
+                    "history": { "type": "boolean", "optional": true },
+                    "older_than": { "type": "integer", "optional": true },
+                    "enabled": { "type": "boolean", "optional": true }
+                  }
+                }
               }
             }
           },
@@ -494,7 +520,8 @@ Write only the summary.>>>
             "capture_once": true,
             "enabled": true
           }
-        ]
+        ],
+        "display": []
       },
       "scene": {
         // Off: the reply prompt carries no /db command instruction. The text

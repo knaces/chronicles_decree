@@ -17,6 +17,9 @@ import (
 // maxPromptTokenTexts bounds one token-count preview request.
 const maxPromptTokenTexts = 1024
 
+// maxPromptDisplayTexts bounds one display request.
+const maxPromptDisplayTexts = 256
+
 func chatIDParam(c *Call) (string, error) {
 	id := c.Params["id"]
 	if strings.TrimSpace(id) == "" {
@@ -111,6 +114,33 @@ func (h *handlers) promptTokens(c *Call, req PromptTokensRequest) (PromptTokensR
 	return PromptTokensResponse{Counts: counts, Encoding: encoding}, nil
 }
 
+func (h *handlers) promptDisplay(c *Call, req PromptDisplayRequest) (PromptDisplayResponse, error) {
+	chatID, err := chatIDParam(c)
+	if err != nil {
+		return PromptDisplayResponse{}, err
+	}
+	if len(req.Items) > maxPromptDisplayTexts {
+		return PromptDisplayResponse{}, apperr.Validation("too many texts",
+			fmt.Sprintf("at most %d texts per request", maxPromptDisplayTexts))
+	}
+	pd := h.deps.Prompt
+	if pd == nil || pd.Display == nil {
+		return PromptDisplayResponse{}, apperr.NotConfigured("display rules are not configured")
+	}
+	sp, err := promptSpace(c)
+	if err != nil {
+		return PromptDisplayResponse{}, err
+	}
+	texts, err := pd.Display(c.Context, sp, chatID, req.Items)
+	if err != nil {
+		return PromptDisplayResponse{}, err
+	}
+	if texts == nil {
+		texts = []string{}
+	}
+	return PromptDisplayResponse{Texts: texts}, nil
+}
+
 func (h *handlers) promptCommands(c *Call, req PromptCommandsRequest) (commands.Result, error) {
 	chatID, err := chatIDParam(c)
 	if err != nil {
@@ -131,7 +161,7 @@ func (h *handlers) promptCommands(c *Call, req PromptCommandsRequest) (commands.
 }
 
 func emptyRegexRuleSet() regex.RuleSet {
-	return regex.RuleSet{Request: []regex.Rule{}, Response: []regex.Rule{}}
+	return regex.RuleSet{Request: []regex.Rule{}, Response: []regex.Rule{}, Display: []regex.Rule{}}
 }
 
 func decodeProfileRegex(values map[string]any) (regex.RuleSet, error) {
@@ -152,6 +182,9 @@ func decodeProfileRegex(values map[string]any) (regex.RuleSet, error) {
 	}
 	if set.Response == nil {
 		set.Response = []regex.Rule{}
+	}
+	if set.Display == nil {
+		set.Display = []regex.Rule{}
 	}
 	return set, nil
 }
@@ -192,11 +225,16 @@ func (h *handlers) putProfileRegex(c *Call, req ProfileRegexPutRequest) (Profile
 	if err != nil {
 		return ProfileRegexResponse{}, err
 	}
+	displayRaw, err := regexSliceToAny(req.Rules.Display)
+	if err != nil {
+		return ProfileRegexResponse{}, err
+	}
 	patch := map[string]any{
 		"prompting": map[string]any{
 			"regex": map[string]any{
 				"request":  reqRaw,
 				"response": respRaw,
+				"display":  displayRaw,
 			},
 		},
 	}

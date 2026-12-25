@@ -154,6 +154,7 @@ export const RPC_METHOD_IDS = [
   'profile.seeds.apply',
   'profile.seeds.reimport',
   'profile.seeds.skip',
+  'prompting.display',
   'prompting.tokens',
   'providers.apis.create',
   'providers.apis.delete',

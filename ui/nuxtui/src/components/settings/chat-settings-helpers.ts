@@ -657,7 +657,7 @@ export function nextSettingsExpectedRevision(
 
 // --- Regex rule extraction ---------------------------------------------------
 
-export type ChatRegexRuleSetName = 'request' | 'response';
+export type ChatRegexRuleSetName = 'request' | 'response' | 'display';
 
 export interface ChatRegexRule {
   id: string;
@@ -714,10 +714,12 @@ export function extractChatRegexRules(
   if (isRecord(cardRegex)) {
     collectRuleEntries(cardRegex.request, 'request', out, seen);
     collectRuleEntries(cardRegex.response, 'response', out, seen);
+    collectRuleEntries(cardRegex.display, 'display', out, seen);
   }
   if (isRecord(profileRules)) {
     collectRuleEntries(profileRules.request, 'request', out, seen);
     collectRuleEntries(profileRules.response, 'response', out, seen);
+    collectRuleEntries(profileRules.display, 'display', out, seen);
   }
   return out;
 }

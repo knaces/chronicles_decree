@@ -178,6 +178,7 @@
   { "id": "promptbook.get", "method": "GET", "path": "/promptbook/{id}", "response": "PromptbookEntryResponseSchema" },
   { "id": "promptbook.update", "method": "PUT", "path": "/promptbook/{id}", "request": "PromptbookUpdateRequestStrictSchema", "response": "PromptbookEntryResponseSchema" },
   { "id": "promptbook.duplicate", "method": "POST", "path": "/promptbook/{id}/duplicate", "request": "EmptyRequestSchema", "response": "PromptbookEntryResponseSchema" },
+  { "id": "prompting.display", "method": "POST", "path": "/chats/{id}/display", "request": "PromptDisplayRequestStrictSchema", "response": "PromptDisplayResponseSchema" },
   { "id": "prompting.tokens", "method": "POST", "path": "/prompting/tokens", "request": "PromptTokensRequestStrictSchema", "response": "PromptTokensResponseSchema" },
   { "id": "quickReplies.list", "method": "GET", "path": "/quick-replies", "response": "QuickRepliesResponseSchema" },
   { "id": "quickReplies.create", "method": "POST", "path": "/quick-replies", "request": "QuickreplyInputStrictSchema", "response": "QuickReplyResponseSchema" },

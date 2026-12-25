@@ -45,6 +45,7 @@ import type {
   ProfileRegexResponse,
   PromptContextResponse,
   PromptPayloadResponse,
+  PromptDisplayResponse,
   PromptTokensResponse,
   LookupResponse,
   SecretDTO,
@@ -1246,6 +1247,11 @@ const rpcMethodHandlers = {
         return res;
       },
       'defaults.get': async () => readDefaults(),
+      'prompting.display': async (p) =>
+        requestRoute<PromptDisplayResponse>('prompting.display', {
+          params: { id: reqString(p, 'chatId') },
+          body: reqBody(p),
+        }),
       'prompting.tokens': async (p, ctx) => {
         return requestRoute<PromptTokensResponse>('prompting.tokens', { body: reqBody(p) });
       },

@@ -852,6 +852,84 @@
               "regex": {
                 "additionalProperties": false,
                 "properties": {
+                  "display": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "boundary_begin": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "boundary_end": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "capture_once": {
+                          "optional": true,
+                          "type": "boolean"
+                        },
+                        "command": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "enabled": {
+                          "optional": true,
+                          "type": "boolean"
+                        },
+                        "find": {
+                          "type": "string"
+                        },
+                        "flags": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "history": {
+                          "optional": true,
+                          "type": "boolean"
+                        },
+                        "id": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "instruction": {
+                          "optional": true,
+                          "type": "boolean"
+                        },
+                        "lore": {
+                          "optional": true,
+                          "type": "boolean"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "note": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "older_than": {
+                          "optional": true,
+                          "type": "integer"
+                        },
+                        "replace": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "scenario": {
+                          "optional": true,
+                          "type": "boolean"
+                        },
+                        "targets": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "optional": true,
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
                   "request": {
                     "items": {
                       "additionalProperties": false,
@@ -1384,6 +1462,7 @@
           },
           "promptbook": [],
           "regex": {
+            "display": [],
             "request": [],
             "response": [
               {
@@ -2716,6 +2795,84 @@
           "regex": {
             "additionalProperties": false,
             "properties": {
+              "display": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "boundary_begin": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "boundary_end": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "capture_once": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "command": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "find": {
+                      "type": "string"
+                    },
+                    "flags": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "history": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "instruction": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "lore": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "note": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "older_than": {
+                      "optional": true,
+                      "type": "integer"
+                    },
+                    "replace": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "scenario": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "targets": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "optional": true,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
               "request": {
                 "items": {
                   "additionalProperties": false,
@@ -3598,6 +3755,7 @@
       },
       "promptbook": [],
       "regex": {
+        "display": [],
         "request": [],
         "response": [
           {
@@ -4357,6 +4515,7 @@
         },
         "promptbook": [],
         "regex": {
+          "display": [],
           "request": [],
           "response": [
             {
@@ -4522,6 +4681,84 @@
           "regex": {
             "additionalProperties": false,
             "properties": {
+              "display": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "boundary_begin": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "boundary_end": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "capture_once": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "command": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "find": {
+                      "type": "string"
+                    },
+                    "flags": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "history": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "instruction": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "lore": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "note": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "older_than": {
+                      "optional": true,
+                      "type": "integer"
+                    },
+                    "replace": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "scenario": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "targets": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "optional": true,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
               "request": {
                 "items": {
                   "additionalProperties": false,

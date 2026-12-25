@@ -100,6 +100,7 @@ func TestPromptRouteRegistrationMetadata(t *testing.T) {
 		"POST /chats/{id}/payload",
 		"POST /scroll/shares",
 		"POST /prompting/tokens",
+		"POST /chats/{id}/display",
 		"POST /chats/{id}/commands",
 		"GET /profile/regex",
 		"PUT /profile/regex",

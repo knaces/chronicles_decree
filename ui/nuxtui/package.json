@@ -32,6 +32,7 @@
     "@vueuse/rxjs": "15.1.0",
     "dexie": "4.4.7",
     "js-tiktoken": "1.0.15",
+    "lowlight": "3.3.0",
     "pinia": "4.1.0",
     "rxjs": "7.8.2",
     "vue": "3.5.47",

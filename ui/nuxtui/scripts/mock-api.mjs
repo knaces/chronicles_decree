@@ -1514,7 +1514,8 @@ function readProfileRegex() {
   const raw = getPath(state.profile.values ?? {}, 'prompting.regex');
   const request = Array.isArray(raw?.request) ? raw.request : [];
   const response = Array.isArray(raw?.response) ? raw.response : [];
-  return { request, response };
+  const display = Array.isArray(raw?.display) ? raw.display : [];
+  return { request, response, display };
 }
 
 // --- Guided helpers -----------------------------------------------------------
@@ -2908,6 +2909,7 @@ handlers['profile.regex.put'] = (ctx) => {
   const rules = validateRuleSetOrThrow({
     request: Array.isArray(ctx.body.rules?.request) ? ctx.body.rules.request : [],
     response: Array.isArray(ctx.body.rules?.response) ? ctx.body.rules.response : [],
+    display: Array.isArray(ctx.body.rules?.display) ? ctx.body.rules.display : [],
   });
   const out = applyProfilePatch(
     ctx,
@@ -2916,7 +2918,7 @@ handlers['profile.regex.put'] = (ctx) => {
     undefined,
   );
   const stored = readProfileRegex();
-  return ok({ rules: { request: stored.request, response: stored.response }, revision: out.revision });
+  return ok({ rules: stored, revision: out.revision });
 };
 
 handlers['compression.claim'] = (ctx) => {
@@ -2959,6 +2961,25 @@ handlers['compression.release'] = (ctx) => {
     throw bad('invalid lease token', 'lease_token is required');
   }
   return noContent();
+};
+
+// Profile display rules only; card rules and macros stay with the server.
+handlers['prompting.display'] = (ctx) => {
+  const rules = readProfileRegex().display.filter((rule) => rule.enabled !== false);
+  return ok({
+    texts: ctx.body.items.map(({ target, text }) =>
+      rules
+        .filter((rule) => rule.targets?.includes(target))
+        .reduce(
+          (shown, rule) =>
+            shown.replace(
+              new RegExp(rule.find, `g${(rule.flags ?? '').replace('U', '')}`),
+              rule.replace ?? '',
+            ),
+          text,
+        ),
+    ),
+  });
 };
 
 handlers['prompting.tokens'] = (ctx) => {

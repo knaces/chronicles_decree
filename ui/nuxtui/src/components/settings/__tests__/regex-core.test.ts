@@ -71,12 +71,12 @@ describe('regex-core constants and normalization', () => {
     expect(REGEX_FLAG_CHARS).toBe('imsU');
     expect(REGEX_VIRTUALIZE_ABOVE).toBe(50);
     expect(REGEX_VIRTUAL_ROW_HEIGHT).toBe(64);
-    expect(emptyRuleSet()).toEqual({ request: [], response: [] });
+    expect(emptyRuleSet()).toEqual({ request: [], response: [], display: [] });
   });
 
   it('normalizes null/partial rule sets to two arrays with stable ids', () => {
-    expect(normalizeRuleSet(null)).toEqual({ request: [], response: [] });
-    expect(normalizeRuleSet(undefined)).toEqual({ request: [], response: [] });
+    expect(normalizeRuleSet(null)).toEqual({ request: [], response: [], display: [] });
+    expect(normalizeRuleSet(undefined)).toEqual({ request: [], response: [], display: [] });
     const raw = {
       request: [{ name: 'A', find: 'a', replace: '' }, { id: 'kept', name: 'B', find: 'b', replace: '' }],
       response: [{ id: '  ', name: 'C', find: 'c', replace: '' }],
@@ -217,7 +217,7 @@ describe('regex-core rule set mutations', () => {
   });
 
   it('adds, updates (including clearing fields), removes, and duplicates rules', () => {
-    const base = { request: [requestRule()], response: [responseRule()] };
+    const base = { request: [requestRule()], response: [responseRule()], display: [] };
 
     const added = addRuleToSet(base, 'request', createDefaultRule('request', 'r-new'));
     expect(added.request.map((rule) => rule.id)).toEqual(['req-1', 'r-new']);
@@ -355,7 +355,7 @@ describe('regex-core validation', () => {
     expect(byField('request', 1, 'targets')[0]?.message).toContain('one side only');
     expect(byField('request', 2, 'targets')[0]?.message).toContain('response side');
     expect(byField('response', 0, 'targets')[0]?.message).toBe(
-      'Targets must be known request or response targets',
+      'Targets must be known request, response or display targets',
     );
     expect(byField('response', 1, 'targets')[0]?.message).toBe(
       'At least one target is required',

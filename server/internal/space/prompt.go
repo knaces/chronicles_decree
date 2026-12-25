@@ -9,6 +9,7 @@ import (
 	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/promptscope"
+	"chronicles-decree/server/internal/regex"
 	"chronicles-decree/server/internal/scroll"
 	vals "chronicles-decree/server/internal/values"
 )
@@ -126,6 +127,23 @@ func (s *Space) PayloadPreview(ctx context.Context, chatID string, opts PromptPa
 		Preview:    true,
 	}
 	return s.Scroll.Preview(ctx, s.promptSource, req)
+}
+
+// DisplayTexts applies the chat's display rules to texts a client is about to
+// show. Nothing is stored.
+func (s *Space) DisplayTexts(ctx context.Context, chatID string, items []regex.DisplayText) ([]string, error) {
+	if s == nil || s.promptSource == nil {
+		return nil, apperr.NotConfigured("prompt source is not configured")
+	}
+	engine, err := s.promptSource.DisplayRules(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, len(items))
+	for i, item := range items {
+		out[i] = engine.ApplyDisplay(item.Text, item.Target)
+	}
+	return out, nil
 }
 
 // ContextPreview returns the read-only scene context preview for one chat plus

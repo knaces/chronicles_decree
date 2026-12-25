@@ -456,6 +456,7 @@ describe('SettingsRegexTab', () => {
           },
         ],
         response: [],
+        display: [],
       },
     });
     expect(drafts().revision).toBe(5);
@@ -568,6 +569,7 @@ describe('SettingsRegexTab', () => {
           },
         ],
         response: [],
+        display: [],
       },
     });
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('false');

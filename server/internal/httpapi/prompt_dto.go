@@ -89,6 +89,16 @@ type PromptCommandsRequest struct {
 	Text string `json:"text"`
 }
 
+// PromptDisplayRequest is POST /chats/{id}/display.
+type PromptDisplayRequest struct {
+	Items []regex.DisplayText `json:"items"`
+}
+
+// PromptDisplayResponse holds one shown text per request item, in order.
+type PromptDisplayResponse struct {
+	Texts []string `json:"texts"`
+}
+
 // ProfileRegexResponse is GET and PUT /profile/regex.
 type ProfileRegexResponse struct {
 	Rules    regex.RuleSet `json:"rules"`

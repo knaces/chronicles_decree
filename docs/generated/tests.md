@@ -679,6 +679,7 @@ No test functions.
 - TestCrossSiteGetDoesNotAutoEnter
 - TestDefaultPromptDepsCommandRoutes
 - TestDefaultPromptDepsCompressionClearPath
+- TestDefaultPromptDepsDisplayRoute
 - TestDefaultPromptDepsPreviewRoutes
 - TestDefaultPromptDepsTokensRoute
 - TestDefaultRouteModulesRegisterWithoutDuplicates
@@ -1104,6 +1105,7 @@ No test functions.
 - TestCompileSetRejectsWrongListSection
 - TestCutUnclosed
 - TestDisabledRulesSkippedSilently
+- TestDisplayRules
 - TestExplicitDefaultOlderThanAllowedWithoutHistory
 - TestFlagsAllowlistRejectsInjection
 - TestFlagsAndCaptures

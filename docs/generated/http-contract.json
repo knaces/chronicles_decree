@@ -1329,6 +1329,23 @@
       }
     },
     {
+      "method": "POST",
+      "path": "/chats/{id}/display",
+      "access": "session",
+      "summary": "Apply the chat's display regex rules to texts without storing them",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "PromptDisplayRequest",
+        "shape": "PromptDisplayRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "PromptDisplayResponse",
+        "shape": "PromptDisplayResponse"
+      }
+    },
+    {
       "method": "GET",
       "path": "/chats/{id}/expressions",
       "access": "session",
@@ -8668,6 +8685,34 @@
         }
       ]
     },
+    "PromptDisplayRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "items",
+          "go": "Items",
+          "type": "[]regex.DisplayText",
+          "required": true,
+          "nested": [
+            "regex.DisplayText"
+          ]
+        }
+      ]
+    },
+    "PromptDisplayResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "texts",
+          "go": "Texts",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "PromptLoreActivation": {
       "custom": false,
       "empty": false,
@@ -12842,6 +12887,26 @@
         }
       ]
     },
+    "regex.DisplayText": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "target",
+          "go": "Target",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "text",
+          "go": "Text",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "regex.Rule": {
       "custom": false,
       "empty": false,
@@ -12971,6 +13036,15 @@
       "custom": false,
       "empty": false,
       "fields": [
+        {
+          "json": "display",
+          "go": "Display",
+          "type": "[]regex.Rule",
+          "required": false,
+          "nested": [
+            "regex.Rule"
+          ]
+        },
         {
           "json": "request",
           "go": "Request",

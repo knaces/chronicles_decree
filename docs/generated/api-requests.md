@@ -1727,6 +1727,29 @@ Type: `PromptContextResponse`
 | `token_estimate` | TokenEstimate | `int` | yes | - |
 | `warnings` | Warnings | `[]string` | yes | - |
 
+## POST /chats/{id}/display
+
+- Access: `session`
+- Summary: Apply the chat's display regex rules to texts without storing them
+- Request type: `PromptDisplayRequest`
+- Response type: `PromptDisplayResponse`
+
+### Request
+
+Type: `PromptDisplayRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `items` | Items | `[]regex.DisplayText` | yes | nested shape: regex.DisplayText |
+
+### Response
+
+Type: `PromptDisplayResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `texts` | Texts | `[]string` | yes | - |
+
 ## GET /chats/{id}/expressions
 
 - Access: `session`
@@ -5949,6 +5972,13 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 | `version` | Version | `string` | yes | - |
 
+### regex.DisplayText
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `target` | Target | `string` | yes | - |
+| `text` | Text | `string` | yes | - |
+
 ### regex.Rule
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -5975,6 +6005,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `display` | Display | `[]regex.Rule` | no | nested shape: regex.Rule |
 | `request` | Request | `[]regex.Rule` | no | nested shape: regex.Rule |
 | `response` | Response | `[]regex.Rule` | no | nested shape: regex.Rule |
 

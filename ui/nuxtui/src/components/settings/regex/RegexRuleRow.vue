@@ -17,8 +17,7 @@ import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import type { Rule } from '@/contracts/wire.generated';
 import {
   REQUEST_BLOCK_GROUPS,
-  REQUEST_TARGET_OPTIONS,
-  RESPONSE_TARGET_OPTIONS,
+  TARGET_OPTIONS,
   regexRulePreview,
 } from '../regex-core';
 import type { RegexSection, RegexValidationIssue } from '../regex-core';
@@ -67,9 +66,7 @@ const warningText = computed(() =>
   warnings.value.map((issue) => issue.message).join('; '),
 );
 const targetChoices = computed(() =>
-  (props.section === 'request' ? REQUEST_TARGET_OPTIONS : RESPONSE_TARGET_OPTIONS).map(
-    (target) => ({ label: target, value: target }),
-  ),
+  TARGET_OPTIONS[props.section].map((target) => ({ label: target, value: target })),
 );
 const olderThanText = computed(() => {
   const value = props.rule.older_than;
@@ -355,7 +352,7 @@ function onOlderThan(value: unknown): void {
       </div>
 
       <div
-        v-else
+        v-else-if="props.section === 'response'"
         data-regex-row-response-fields
         class="flex min-w-0 flex-col gap-3"
       >

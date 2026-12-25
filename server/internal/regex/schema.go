@@ -1,10 +1,12 @@
 // Package regex owns the request/response regex rule system.
 //
-// Two sides, named by their endpoint:
+// Three sides, named by their endpoint:
 //   - request: rules patch prompt blocks after macros and before trimming;
 //     they select block groups and may filter history by age.
 //   - response: rules rewrite raw generated text before storage; they may
 //     collect commands and declare begin/end markers for the stream gate.
+//   - display: rules change only the text a client shows (ApplyDisplay); they
+//     never reach storage, the prompt or commands.
 //
 // Rules are profile config data (prompting.regex) or card data; this package
 // owns validation, compilation, ordering, and application semantics. Invalid
@@ -17,10 +19,11 @@ import (
 	"strings"
 )
 
-// Sections. A rule set stores the two sides separately.
+// Sections. A rule set stores the sides separately.
 const (
 	SectionRequest  = "request"
 	SectionResponse = "response"
+	SectionDisplay  = "display"
 )
 
 // Targets name the exact message a rule applies to. One rule may select
@@ -35,6 +38,11 @@ const (
 	TargetToUserResponse    = "to_user_response"
 	TargetToPartyResponse   = "to_party_response"
 	TargetToPartyGeneration = "to_party_generation"
+
+	// Display targets: the message a client is about to show.
+	TargetShownUser  = "shown_user_message"
+	TargetShownReply = "shown_reply"
+	TargetShownParty = "shown_party_reply"
 )
 
 // Block groups select which part of a request a request-side rule touches.
@@ -52,18 +60,20 @@ const DefaultOlderThan = -1
 type RuleSet struct {
 	Request  []Rule `json:"request,omitempty"`
 	Response []Rule `json:"response,omitempty"`
+	Display  []Rule `json:"display,omitempty"`
 }
 
-// All returns both sections in stable order (request first).
+// All returns every section in stable order (request, response, display).
 func (s RuleSet) All() []Rule {
-	out := make([]Rule, 0, len(s.Request)+len(s.Response))
+	out := make([]Rule, 0, s.Len())
 	out = append(out, s.Request...)
 	out = append(out, s.Response...)
+	out = append(out, s.Display...)
 	return out
 }
 
-// Len reports the number of rules in both sections.
-func (s RuleSet) Len() int { return len(s.Request) + len(s.Response) }
+// Len reports the number of rules in all sections.
+func (s RuleSet) Len() int { return len(s.Request) + len(s.Response) + len(s.Display) }
 
 // Merge appends rule sets in order (card first, then profile).
 func Merge(sets ...RuleSet) RuleSet {
@@ -71,6 +81,7 @@ func Merge(sets ...RuleSet) RuleSet {
 	for _, set := range sets {
 		out.Request = append(out.Request, set.Request...)
 		out.Response = append(out.Response, set.Response...)
+		out.Display = append(out.Display, set.Display...)
 	}
 	return out
 }
@@ -90,7 +101,7 @@ func (s RuleSet) WithoutDisabled(disabled []string) RuleSet {
 		}
 		return out
 	}
-	return RuleSet{Request: drop(s.Request), Response: drop(s.Response)}
+	return RuleSet{Request: drop(s.Request), Response: drop(s.Response), Display: drop(s.Display)}
 }
 
 // TargetSection reports the section a target belongs to ("" when unknown).
@@ -100,6 +111,8 @@ func TargetSection(target string) string {
 		return SectionRequest
 	case TargetToUserResponse, TargetToPartyResponse, TargetToPartyGeneration:
 		return SectionResponse
+	case TargetShownUser, TargetShownReply, TargetShownParty:
+		return SectionDisplay
 	default:
 		return ""
 	}
@@ -203,7 +216,7 @@ func RuleLabel(r Rule, index int) string {
 	return fmt.Sprintf("#%d", index)
 }
 
-// ValidateRuleSet validates both sections through the same compiler used at
+// ValidateRuleSet validates every section through the same compiler used at
 // runtime. It returns the skipped-rule errors (empty when all rules compile).
 func ValidateRuleSet(set RuleSet) []error {
 	_, errs := CompileSet(set, "", "")

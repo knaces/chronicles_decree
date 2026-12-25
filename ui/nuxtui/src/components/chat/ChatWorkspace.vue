@@ -25,6 +25,7 @@ import { modalDialogOpen } from '@/app/hotkeys';
 import { useChatPanelDrawer, restoreClosedDrawerFocus } from '@/components/chat/chat-panel-drawer';
 import { useChatWorkspacePanels } from '@/composables/chatWorkspace';
 import { useHotkeys } from '@/composables/hotkeys';
+import { provideViewDisplay } from '@/composables/view-display';
 import { provideViewExpressions } from '@/composables/view-expressions';
 import { provideViewMacros } from '@/composables/view-macros';
 import { useLiveAnnouncement } from '@/composables/use-live-announcement';
@@ -37,6 +38,7 @@ const props = defineProps<{ chatId: string }>();
 const chat = useChatStore();
 provideViewMacros();
 provideViewExpressions();
+provideViewDisplay();
 const workspace = useChatWorkspaceStore();
 const panelsApi = useChatWorkspacePanels();
 

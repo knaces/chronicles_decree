@@ -27,6 +27,7 @@ import SettingsTabPanel from './SettingsTabPanel.vue';
 import {
   PROFILE_REGEX_DRAFT_ID,
   PROFILE_REGEX_DRAFT_KIND,
+  REGEX_SECTIONS,
   REGEX_VIRTUAL_ROW_HEIGHT,
   REGEX_VIRTUALIZE_ABOVE,
   addRuleToSet,
@@ -174,6 +175,7 @@ watch(
 const tabItems = computed(() => [
   { label: `Request rules (${value.value.request.length})`, value: 'request' },
   { label: `Response rules (${value.value.response.length})`, value: 'response' },
+  { label: `Display rules (${value.value.display.length})`, value: 'display' },
 ]);
 
 const rules = computed<Rule[]>(() => value.value[section.value] ?? []);
@@ -236,6 +238,7 @@ function updateDraftSet(updater: (set: RegexRuleSet) => RegexRuleSet): void {
         ? {
             request: Array.isArray(current.request) ? current.request : [],
             response: Array.isArray(current.response) ? current.response : [],
+            display: Array.isArray(current.display) ? current.display : [],
           }
         : emptyRuleSet();
     return updater(base);
@@ -243,7 +246,7 @@ function updateDraftSet(updater: (set: RegexRuleSet) => RegexRuleSet): void {
 }
 
 function onSectionChange(nextValue: string | number): void {
-  const next: RegexSection = nextValue === 'response' ? 'response' : 'request';
+  const next = REGEX_SECTIONS.find((name) => name === nextValue) ?? 'request';
   if (next !== section.value) section.value = next;
 }
 
@@ -510,8 +513,8 @@ onBeforeUnmount(() => {
           {{ filteredRules.length }} of {{ rules.length }} rules
         </span>
         <span class="text-xs text-muted">
-          Request rules target prompt messages and block groups; response rules target generated
-          output. Saving writes the whole rule set once.
+          Request rules change the prompt, response rules change a reply before it is saved, and
+          display rules change only what you see. Saving writes the whole rule set once.
         </span>
       </div>
 

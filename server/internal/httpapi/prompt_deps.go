@@ -6,6 +6,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/commands"
+	"chronicles-decree/server/internal/regex"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/space"
 	vals "chronicles-decree/server/internal/values"
@@ -21,6 +22,7 @@ func DefaultPromptDeps() *PromptDeps {
 		ContextPreview: defaultContextPreview,
 		PayloadPreview: defaultPayloadPreview,
 		Command:        defaultPromptCommand,
+		Display:        defaultPromptDisplay,
 	}
 }
 
@@ -66,6 +68,13 @@ func defaultPayloadPreview(ctx context.Context, sp *space.Space, chatID string, 
 		return PromptPayloadResponse{}, err
 	}
 	return promptPayloadResponseFrom(payload), nil
+}
+
+func defaultPromptDisplay(ctx context.Context, sp *space.Space, chatID string, items []regex.DisplayText) ([]string, error) {
+	if sp == nil {
+		return nil, apperr.Internal(errors.New("prompt display: space is not configured"))
+	}
+	return sp.DisplayTexts(ctx, chatID, items)
 }
 
 func defaultPromptCommand(ctx context.Context, sp *space.Space, chatID, text string) (commands.Result, error) {

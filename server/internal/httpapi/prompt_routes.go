@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"chronicles-decree/server/internal/commands"
+	"chronicles-decree/server/internal/regex"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/space"
 )
@@ -19,6 +20,7 @@ type PromptDeps struct {
 	CountTexts     func(ctx context.Context, sp *space.Space, connectionID string, texts []string) (counts []int, encoding string, err error)
 	ContextPreview func(ctx context.Context, sp *space.Space, chatID string) (PromptContextResponse, error)
 	PayloadPreview func(ctx context.Context, sp *space.Space, chatID string, req PromptPayloadRequest) (PromptPayloadResponse, error)
+	Display        func(ctx context.Context, sp *space.Space, chatID string, items []regex.DisplayText) ([]string, error)
 	Command        func(ctx context.Context, sp *space.Space, chatID string, text string) (commands.Result, error)
 }
 
@@ -39,6 +41,9 @@ func RegisterPromptRoutes(reg *Registry, deps Deps) {
 
 	Register[PromptTokensRequest, PromptTokensResponse](reg, http.MethodPost, "/prompting/tokens",
 		"Count tokens for texts using a connection tokenizer", AccessSession, h.promptTokens)
+
+	Register[PromptDisplayRequest, PromptDisplayResponse](reg, http.MethodPost, "/chats/{id}/display",
+		"Apply the chat's display regex rules to texts without storing them", AccessSession, h.promptDisplay)
 
 	Register[PromptCommandsRequest, commands.Result](reg, http.MethodPost, "/chats/{id}/commands",
 		"Execute one composer slash command against committed chat data", AccessSession, h.promptCommands)

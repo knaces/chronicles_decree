@@ -613,6 +613,7 @@ vi.mock('@/stores', async () => {
     useConnectionsStore: () => connections,
     useHealthStore: () => health,
     useCollectionsStore: () => collections,
+    useSettingsStore: () => ({ profileRegex: null, ensureRegexLoaded: async () => {} }),
     useSessionStore: () => session,
     resolveWorkerBootError,
   };

@@ -44,8 +44,7 @@ import {
   speakerName,
   splitBadges,
 } from './helpers';
-import MarkdownProse from './MarkdownProse.vue';
-import { injectViewMacros } from '@/composables/view-macros';
+import ChatProse from './ChatProse.vue';
 import { injectViewExpressions } from '@/composables/view-expressions';
 import ExpressionPortrait from './ExpressionPortrait.vue';
 
@@ -87,7 +86,6 @@ const editSaveHint = formatKeyCombo(editSaveKeys, platform);
 const editCancelHint = formatKeyCombo(editCancelKeys, platform);
 
 const chatId = computed(() => chat.activeChatId ?? '');
-const viewMacros = injectViewMacros();
 const speaker = computed(() => speakerName(props.row));
 
 const expressions = injectViewExpressions();
@@ -117,6 +115,13 @@ const timestamp = computed(() => formatTimestamp(props.row.created_at));
 
 const bodyText = computed(() =>
   joinContinuation(props.row.text, props.continuation?.text ?? ''),
+);
+const displayTarget = computed(() =>
+  isUserRow.value
+    ? 'shown_user_message'
+    : props.row.origin === 'party'
+      ? 'shown_party_reply'
+      : 'shown_reply',
 );
 const saving = computed(() => chat.saving?.[`row:${props.row.id}`] === true);
 const busy = computed(() => chat.isGenerating === true);
@@ -663,10 +668,10 @@ onBeforeUnmount(() => {
             :speaker="speaker"
             :items="feelingItems"
           />
-          <MarkdownProse
+          <ChatProse
             class="flex-1"
             :text="bodyText"
-            :macros="viewMacros"
+            :target="displayTarget"
             :streaming="props.continuation !== null"
           />
         </div>

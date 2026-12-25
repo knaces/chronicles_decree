@@ -61,6 +61,53 @@ func newPromptProfileResolver(
 	}
 }
 
+// effectiveRules is the card and profile rule sets a chat actually runs, with
+// the chat's disabled ids removed.
+func effectiveRules(effective, settings map[string]any, cardRegex regex.RuleSet) (card, profile regex.RuleSet, err error) {
+	profileRegex, err := decodeProfileRegex(effective)
+	if err != nil {
+		return regex.RuleSet{}, regex.RuleSet{}, err
+	}
+	disabled := vals.NormalizeRefs(stringSliceValue(settings[chat.SettingRegexDisabled]))
+	return cardRegex.WithoutDisabled(disabled), profileRegex.WithoutDisabled(disabled), nil
+}
+
+// resolveRules is the rule part of resolve.
+func (r *promptProfileResolver) resolveRules(
+	ctx context.Context,
+	settings map[string]any,
+	roster scroll.PartyRoster,
+) (chat.PromptProfileData, error) {
+	effective, err := effectiveProfileValues(ctx, r.profile, r.defaults)
+	if err != nil {
+		return chat.PromptProfileData{}, err
+	}
+	out := chat.PromptProfileData{}
+	cardRegex := emptyRuleSet()
+	if universeID := strings.TrimSpace(stringValue(settings[chat.SettingUniverseID])); universeID != "" {
+		card, err := r.universes.Get(ctx, universeID)
+		if err != nil && !apperr.Is(err, apperr.CodeNotFound) {
+			return chat.PromptProfileData{}, err
+		}
+		if err == nil {
+			if cardRegex, err = decodeCardRegex(card.Data.Regex); err != nil {
+				return chat.PromptProfileData{}, err
+			}
+			if out.Card, err = mapCard(card, cardRegex); err != nil {
+				return chat.PromptProfileData{}, err
+			}
+		}
+	}
+	if out.Characters, err = r.characterSheets(ctx, roster); err != nil {
+		return chat.PromptProfileData{}, err
+	}
+	out.CardRules, out.ProfileRules, err = effectiveRules(effective, settings, cardRegex)
+	if err != nil {
+		return chat.PromptProfileData{}, err
+	}
+	return out, nil
+}
+
 // promptSourceDeps builds the chat.PromptSource cross-domain dependencies for
 // one open space. PartyRoster and ExtensionSnapshot run inside the chat read
 // transaction; ExtensionSnapshot always returns a snapshot when the extension
@@ -71,7 +118,7 @@ func promptSourceDeps(
 	extMgr *extensions.Manager,
 	universes *universe.Manager,
 ) chat.PromptSourceDeps {
-	deps := chat.PromptSourceDeps{ResolveProfile: resolver.resolve}
+	deps := chat.PromptSourceDeps{ResolveProfile: resolver.resolve, ResolveRules: resolver.resolveRules}
 	if partyMgr != nil {
 		deps.PartyRoster = partyMgr.PromptRoster
 	}
@@ -179,16 +226,11 @@ func (r *promptProfileResolver) resolve(
 	}
 	out.Promptbook = entries
 
-	profileRegex, err := decodeProfileRegex(effective)
+	out.CardRules, out.ProfileRules, err = effectiveRules(effective, settings, cardRegex)
 	if err != nil {
 		return chat.PromptProfileData{}, err
 	}
-	disabled := vals.NormalizeRefs(stringSliceValue(settings[chat.SettingRegexDisabled]))
-	cardRules := cardRegex.WithoutDisabled(disabled)
-	profileRules := profileRegex.WithoutDisabled(disabled)
-	out.CardRules = cardRules
-	out.ProfileRules = profileRules
-	out.RequestRuleRevision, err = requestRuleRevisionRules(cardRules, profileRules)
+	out.RequestRuleRevision, err = requestRuleRevisionRules(out.CardRules, out.ProfileRules)
 	if err != nil {
 		return chat.PromptProfileData{}, err
 	}
@@ -621,7 +663,7 @@ func pathBool(values map[string]any, path string) (bool, bool) {
 }
 
 func emptyRuleSet() regex.RuleSet {
-	return regex.RuleSet{Request: []regex.Rule{}, Response: []regex.Rule{}}
+	return regex.RuleSet{Request: []regex.Rule{}, Response: []regex.Rule{}, Display: []regex.Rule{}}
 }
 
 func decodeCardRegex(raw json.RawMessage) (regex.RuleSet, error) {
@@ -654,6 +696,9 @@ func decodeRuleSetJSON(data []byte, source string) (regex.RuleSet, error) {
 	}
 	if set.Response == nil {
 		set.Response = []regex.Rule{}
+	}
+	if set.Display == nil {
+		set.Display = []regex.Rule{}
 	}
 	return set, nil
 }

@@ -227,6 +227,32 @@ const hasContent = computed(() => (props.text ?? '').trim().length > 0);
   min-width: 0;
 }
 
+/* Highlighting: semantic text colours, which hold contrast in both themes. */
+.markdown-prose :deep(:is(.hljs-comment, .hljs-quote)) {
+  color: var(--ui-text-muted);
+  font-style: italic;
+}
+
+.markdown-prose :deep(:is(.hljs-keyword, .hljs-selector-tag, .hljs-built_in, .hljs-name)) {
+  color: var(--ui-primary);
+}
+
+.markdown-prose :deep(:is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-attribute)) {
+  color: var(--ui-success);
+}
+
+.markdown-prose :deep(:is(.hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet)) {
+  color: var(--ui-warning);
+}
+
+.markdown-prose :deep(:is(.hljs-title, .hljs-section, .hljs-type, .hljs-attr, .hljs-variable)) {
+  color: var(--ui-info);
+}
+
+.markdown-prose :deep(.hljs-deletion) {
+  color: var(--ui-error);
+}
+
 .markdown-prose :deep(.markdown-table-scroll) {
   max-width: 100%;
   overflow-x: auto;

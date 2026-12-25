@@ -119,6 +119,8 @@ import type {
   UsageDetail,
   UsageOverview,
   UsageSummaryResponse,
+  PromptDisplayRequestStrict,
+  PromptDisplayResponse,
   PromptTokensRequestStrict,
   PromptTokensResponse,
   PromptbookEntry,
@@ -1723,6 +1725,8 @@ export const sync = {
   compression: compressionApi,
   prompting: {
     tokens: promptedTokensApi,
+    display: (chatId: string, body: PromptDisplayRequestStrict): Promise<PromptDisplayResponse> =>
+      rpc('prompting.display', { chatId, body }),
     shares: (body: ShareDraftRequestStrict): Promise<ShareDraftResponse> =>
       rpc('scroll.shares', { body }),
   },
