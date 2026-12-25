@@ -59,7 +59,8 @@ const importing = ref(false);
 /** What the last imported chat refers to but this profile does not have. */
 const imported = ref<{ id: string; unresolved: string[] } | null>(null);
 
-async function onImportFile(file: File | null | undefined): Promise<void> {
+async function onImportFile(value: unknown): Promise<void> {
+  const file = value as File | null | undefined;
   if (!file || importing.value) return;
   importing.value = true;
   imported.value = null;

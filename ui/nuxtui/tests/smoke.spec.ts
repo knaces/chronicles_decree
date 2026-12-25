@@ -1687,7 +1687,7 @@ test('a chat can be exported as an archive', async ({ page }) => {
 test('an exported chat imports as a new chat and names what is missing', async ({ page }) => {
   await login(page);
   await page.goto('/');
-  await page.locator('[data-chats-import-file] input[type="file"]').setInputFiles({
+  await page.locator('[data-view="chats"] input[type="file"]').setInputFiles({
     name: 'night-watch.tar.zst',
     mimeType: 'application/zstd',
     buffer: Buffer.from('mock-chat c1'),
