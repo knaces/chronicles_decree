@@ -351,7 +351,10 @@ func (m *Manager) insertRowTx(ctx context.Context, tx storage.Tx, r Row) error {
 		variantsJSON, r.VariantIndex); err != nil {
 		return err
 	}
-	return m.insertFTS(ctx, tx, r.ID, r.Text)
+	if err := m.insertFTS(ctx, tx, r.ID, r.Text); err != nil {
+		return err
+	}
+	return m.rowAddedTx(ctx, tx, r)
 }
 
 // currentRowTx loads one row for a mutation, rejecting a stale expected
@@ -403,6 +406,7 @@ func (m *Manager) writeRowTextTx(ctx context.Context, tx storage.Tx, current Row
 		text, variantsJSON, selected, now, current.ID); err != nil {
 		return err
 	}
+	oldText := current.Text
 	marks := current.Marks[textKey(current.Text)]
 	marks.CutOff = false // the changed text is not the one the limit ended
 	if keepMark && !marks.empty() {
@@ -416,6 +420,10 @@ func (m *Manager) writeRowTextTx(ctx context.Context, tx storage.Tx, current Row
 		if _, err := tx.Exec(ctx, `UPDATE chat_row SET meta_json = ? WHERE id = ?`, metaJSON, current.ID); err != nil {
 			return err
 		}
+	}
+	// current.Text may already hold the new text after the marks moved.
+	if err := m.rowTextChangedTx(ctx, tx, current.ID, oldText, text, keepMark); err != nil {
+		return err
 	}
 	if err := m.replaceFTS(ctx, tx, current.ID, text); err != nil {
 		return err
@@ -688,7 +696,7 @@ func (m *Manager) DeleteRow(ctx context.Context, chatID, rowID string, expectedR
 			}
 			deletedIDs = append(deletedIDs, r.ID)
 		}
-		return nil
+		return m.rowsGoneTx(ctx, tx, deletedIDs)
 	})
 	if err != nil {
 		return err
@@ -764,7 +772,7 @@ func (m *Manager) DeleteRange(ctx context.Context, chatID, startRowID, endRowID 
 			}
 			deletedIDs = append(deletedIDs, r.ID)
 		}
-		return nil
+		return m.rowsGoneTx(ctx, tx, deletedIDs)
 	})
 	if err != nil {
 		return err
@@ -920,7 +928,7 @@ func (m *Manager) DeleteResponse(ctx context.Context, chatID, rowID string, expe
 			return err
 		}
 		deletedID = current.ID
-		return nil
+		return m.rowsGoneTx(ctx, tx, []string{deletedID})
 	})
 	if err != nil {
 		return err

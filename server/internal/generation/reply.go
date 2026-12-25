@@ -85,6 +85,7 @@ type replyRun struct {
 	// priorVariants are the replaced rows' texts, consumed by settlement.
 	priorVariants map[string][]string
 	priorMarks    map[string]chat.TextMarks
+	primaryRowID  string // the reply that later stages react to
 	// extendRowID is the reply a continue extends, consumed by settlement.
 	extendRowID string
 	// partyRowIDs are the party rows committed by this run, in slot order.

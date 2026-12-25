@@ -610,9 +610,9 @@ No foreign keys.
 
 ## Tier: chat
 
-Schema version: 9
+Schema version: 10
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
 
 ### Tables
 
@@ -863,6 +863,24 @@ No foreign keys.
 | Index | Unique | Origin | Columns |
 |---|---|---|---|
 | sqlite_autoindex_compression_lease_1 | yes | pk | turn_id |
+
+No foreign keys.
+
+#### extension_change
+
+| Column | Type | Not null | Default | PK |
+|---|---|---|---|---|
+| ord | INTEGER | yes | - | - |
+| row_id | TEXT | yes | - | - |
+| version | TEXT | yes | - | - |
+| ext_uid | TEXT | yes | - | - |
+| namespace | TEXT | yes | - | - |
+| entry | TEXT | yes | - | - |
+| before_json | TEXT | no | - | - |
+| after_json | TEXT | no | - | - |
+| applied | INTEGER | yes | - | - |
+
+No indexes.
 
 No foreign keys.
 

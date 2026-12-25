@@ -1,0 +1,69 @@
+package chat
+
+import (
+	"context"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/storage"
+)
+
+// ReplyValues follows the values replies store (tracked card data). Every
+// method runs in the transaction that changed the rows. A version names one
+// text of a row; a deleted row shows "".
+type ReplyValues interface {
+	SyncRowsTx(ctx context.Context, tx storage.Tx, showing map[string]string) error
+	CarryTx(ctx context.Context, tx storage.Tx, rowID, from, to string) error
+	AdoptTx(ctx context.Context, tx storage.Tx, rowID string, versions []string) error
+}
+
+// RowVersionTx names the text a row shows now, "" when the row is gone.
+func (m *Manager) RowVersionTx(ctx context.Context, tx storage.Tx, rowID string) (string, error) {
+	row, err := m.getRowTx(ctx, tx, rowID)
+	if apperr.Is(err, apperr.CodeNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return textKey(row.Text), nil
+}
+
+func (m *Manager) rowsGoneTx(ctx context.Context, tx storage.Tx, ids []string) error {
+	if m.hooks.ReplyValues == nil || len(ids) == 0 {
+		return nil
+	}
+	showing := make(map[string]string, len(ids))
+	for _, id := range ids {
+		showing[id] = ""
+	}
+	return m.hooks.ReplyValues.SyncRowsTx(ctx, tx, showing)
+}
+
+func (m *Manager) rowAddedTx(ctx context.Context, tx storage.Tx, r Row) error {
+	if m.hooks.ReplyValues == nil {
+		return nil
+	}
+	var others []string
+	for i, text := range r.Variants {
+		if i != r.VariantIndex {
+			others = append(others, textKey(text))
+		}
+	}
+	if err := m.hooks.ReplyValues.AdoptTx(ctx, tx, r.ID, others); err != nil {
+		return err
+	}
+	return m.hooks.ReplyValues.SyncRowsTx(ctx, tx, map[string]string{r.ID: textKey(r.Text)})
+}
+
+// rowTextChangedTx follows a row's new text. sameReply says it is the old text
+// changed rather than another variant.
+func (m *Manager) rowTextChangedTx(ctx context.Context, tx storage.Tx, rowID, from, to string, sameReply bool) error {
+	switch {
+	case m.hooks.ReplyValues == nil:
+		return nil
+	case sameReply:
+		return m.hooks.ReplyValues.CarryTx(ctx, tx, rowID, textKey(from), textKey(to))
+	default:
+		return m.hooks.ReplyValues.SyncRowsTx(ctx, tx, map[string]string{rowID: textKey(to)})
+	}
+}

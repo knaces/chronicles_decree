@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
@@ -84,6 +85,25 @@ func cloneRowsTx(ctx context.Context, srcTx, dstTx storage.Tx, throughPos int64,
 		ids = append(ids, r.id)
 	}
 	return ids, nil
+}
+
+func rowIDsNotIn(ctx context.Context, tx storage.Tx, keep []string) ([]string, error) {
+	rows, err := tx.Query(ctx, `SELECT id FROM chat_row ORDER BY position ASC, id ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		if !slices.Contains(keep, id) {
+			out = append(out, id)
+		}
+	}
+	return out, rows.Err()
 }
 
 func cloneLorebooksTx(ctx context.Context, srcTx, dstTx storage.Tx) error {
@@ -265,6 +285,10 @@ func (m *Manager) Branch(ctx context.Context, srcChatID, throughRowID, name stri
 				return err
 			}
 			copiedIDs = ids
+			dropped, err := rowIDsNotIn(ctx, srcTx, ids)
+			if err != nil {
+				return err
+			}
 			for _, hook := range m.hooks.CloneChat {
 				if hook == nil {
 					continue
@@ -272,6 +296,10 @@ func (m *Manager) Branch(ctx context.Context, srcChatID, throughRowID, name stri
 				if err := hook(ctx, srcTx, dstTx); err != nil {
 					return err
 				}
+			}
+			// Values stored by replies left behind go back in the copy.
+			if err := m.rowsGoneTx(ctx, dstTx, dropped); err != nil {
+				return err
 			}
 			hookIn := BranchHookTx{
 				SourceChatID:    srcChatID,

@@ -513,7 +513,7 @@ func (m *Manager) Clone(ctx context.Context, srcTx, dstTx storage.Tx) error {
 			return err
 		}
 	}
-	return nil
+	return cloneChangesTx(ctx, srcTx, dstTx)
 }
 
 // ImportTx writes exported records into a new chat. Like Clone it keeps records

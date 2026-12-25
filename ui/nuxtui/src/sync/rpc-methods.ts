@@ -770,6 +770,8 @@ const rpcMethodHandlers = {
         const chatId = reqString(p, 'chatId');
         const params = { id: chatId, rowID: reqString(p, 'rowId') };
         const res = await requestDelete('chats.rows.delete', params, reqBody(p));
+        // Values a removed reply stored go back with it.
+        await refreshExtensions(chatId);
         await rereadMirror(ctx, () => ctx.openChat(chatId, { olderRows: true }));
         return res;
       },
@@ -779,6 +781,7 @@ const rpcMethodHandlers = {
           params: { id: chatId },
           body: reqBody(p),
         });
+        await refreshExtensions(chatId);
         await rereadMirror(ctx, () => ctx.openChat(chatId, { olderRows: true }));
         return res;
       },
@@ -796,15 +799,23 @@ const rpcMethodHandlers = {
             (isRecord(current.meta) && current.meta.hidden === true) ===
               (reqBody(p) as ChatRowHiddenRequestStrict).hidden,
         ),
-      'rows.variants.select': async (p) =>
-        saveRow(
+      'rows.variants.select': async (p) => {
+        const row = await saveRow(
           'chats.rows.variants.select',
           p,
           (current) =>
             isRecord(current) &&
             current.variant_index === (reqBody(p) as ChatRowVariantRequestStrict).index,
-        ),
-      'rows.variants.remove': async (p) => saveRow('chats.rows.variants.remove', p),
+        );
+        // Each version of a reply has its own stored values.
+        await refreshExtensions(reqString(p, 'chatId'));
+        return row;
+      },
+      'rows.variants.remove': async (p) => {
+        const row = await saveRow('chats.rows.variants.remove', p);
+        await refreshExtensions(reqString(p, 'chatId'));
+        return row;
+      },
       'chats.branch': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
         const res = await requestRoute<import('../contracts/wire.generated').ChatResponse>(

@@ -307,6 +307,7 @@ func filterPresenceSelection(sel party.Selection, calls []phaseCall) party.Selec
 }
 
 func (r *replyRun) runPhaseStages(req chat.StageRunRequest, primaryRef string, mainPosition int64, hasMain bool) error {
+	r.primaryRowID = primaryRef
 	if !party.PartyEnabled(r.st.settings.Values) {
 		return nil
 	}
@@ -1168,7 +1169,9 @@ func (r *replyRun) postPhaseCommands(call phaseCall, committed []committedPhaseR
 		r.postCommit(call.stage, cr.plan.bodyText, cr.plan.out, cr.plan.memberID, false, reply)
 	}
 	for _, plan := range suppressed {
-		r.postCommit(call.stage, plan.bodyText, plan.out, plan.memberID, false, plan.reply)
+		reply := plan.reply
+		reply.AnchorRowID = r.primaryRowID
+		r.postCommit(call.stage, plan.bodyText, plan.out, plan.memberID, false, reply)
 	}
 }
 

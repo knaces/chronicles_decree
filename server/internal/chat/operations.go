@@ -482,7 +482,7 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 				return err
 			}
 		}
-		return nil
+		return m.rowsGoneTx(ctx, tx, deletedIDs)
 	})
 	if err != nil {
 		if restoreMain != nil {

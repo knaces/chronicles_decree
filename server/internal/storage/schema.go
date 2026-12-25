@@ -870,6 +870,24 @@ var tierMigrations = map[Tier][]migration{
 )`,
 			},
 		},
+		{
+			// v10: what each reply's writes to the card's stored values replaced.
+			// ord is the order of the writes; version names one text of a row.
+			version: 10,
+			statements: []string{
+				`CREATE TABLE extension_change (
+    ord INTEGER NOT NULL,
+    row_id TEXT NOT NULL,
+    version TEXT NOT NULL,
+    ext_uid TEXT NOT NULL,
+    namespace TEXT NOT NULL,
+    entry TEXT NOT NULL,
+    before_json TEXT,
+    after_json TEXT,
+    applied INTEGER NOT NULL
+)`,
+			},
+		},
 	},
 }
 

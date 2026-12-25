@@ -20,6 +20,39 @@ type StoreHooks struct {
 	ReadChat    func(ctx context.Context, chatID string, fn func(tx storage.Tx) error) error
 	WriteChat   func(ctx context.Context, chatID string, fn func(tx storage.Tx) error) error
 	Definitions func(ctx context.Context, tx storage.Tx) ([]Definition, error)
+	// RowVersion names the text a row shows now, "" when the row is gone. Nil
+	// keeps no history of a reply's writes.
+	RowVersion func(ctx context.Context, tx storage.Tx, rowID string) (string, error)
+}
+
+// replyWrite runs one write and, when a reply made it, records what it replaced.
+func (m *Manager) replyWrite(ctx context.Context, tx storage.Tx, inv commands.Invocation,
+	cmd commands.StoreCommand, write func() (Record, error)) (Record, error) {
+	rowID, version := inv.Meta.Reply.RowID, ""
+	if rowID == "" {
+		rowID = inv.Meta.Reply.AnchorRowID
+	}
+	if versionOf := m.storeHooks().RowVersion; versionOf != nil && rowID != "" &&
+		inv.Meta.Context == commands.ContextGenerated {
+		var err error
+		if version, err = versionOf(ctx, tx, rowID); err != nil {
+			return Record{}, err
+		}
+	}
+	extUID, namespace, entry := strings.TrimSpace(cmd.ExtUID), strings.TrimSpace(cmd.Namespace), strings.TrimSpace(cmd.Entry)
+	before, err := valueTx(ctx, tx, extUID, namespace, entry)
+	if err != nil {
+		return Record{}, err
+	}
+	rec, err := write()
+	if err != nil || version == "" {
+		return rec, err
+	}
+	after, err := valueTx(ctx, tx, extUID, namespace, entry)
+	if err != nil || sameValue(before, after) {
+		return rec, err
+	}
+	return rec, recordChangeTx(ctx, tx, rowID, version, extUID, namespace, entry, before, after)
 }
 
 // SetStoreHooks wires chat access and active card definition resolution for
@@ -211,7 +244,9 @@ func (m *Manager) ExecuteStore(ctx context.Context, cmd commands.StoreCommand, i
 			if err := validateDeclaredValue(defs, cmd); err != nil {
 				return err
 			}
-			rec, err = m.Set(ctx, tx, defs, cmd.ExtUID, cmd.Namespace, cmd.Entry, cmd.Value, cmd.ExpectedRevision)
+			rec, err = m.replyWrite(ctx, tx, inv, cmd, func() (Record, error) {
+				return m.Set(ctx, tx, defs, cmd.ExtUID, cmd.Namespace, cmd.Entry, cmd.Value, cmd.ExpectedRevision)
+			})
 			return err
 		})
 		if err != nil {
@@ -235,7 +270,9 @@ func (m *Manager) ExecuteStore(ctx context.Context, cmd commands.StoreCommand, i
 			if err := validateStoreTarget(defs, cmd.ExtUID, cmd.Namespace, cmd.Entry); err != nil {
 				return err
 			}
-			rec, err = m.Delete(ctx, tx, cmd.ExtUID, cmd.Namespace, cmd.Entry, cmd.ExpectedRevision)
+			rec, err = m.replyWrite(ctx, tx, inv, cmd, func() (Record, error) {
+				return m.Delete(ctx, tx, cmd.ExtUID, cmd.Namespace, cmd.Entry, cmd.ExpectedRevision)
+			})
 			return err
 		})
 		if err != nil {

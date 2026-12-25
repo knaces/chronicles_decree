@@ -1396,6 +1396,7 @@ No test functions.
 - TestProfilePartyRolePairAndImageTextRoleValidation
 - TestPromptbookRefsClearedDoesNotReinheritProfileDefault
 - TestReleaseIdempotent
+- TestReplyStoredValuesFollowRows
 - TestScanCompressionDefersToReadyBrowser
 - TestScenarioImageStyleIgnoresLegacyScopeFields
 - TestShippedTemplatesLoadAndImport

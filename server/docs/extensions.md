@@ -17,7 +17,8 @@
   - `meters`: `{"hp": {"max": 20}}` or `{"hp": {"max": "max_hp"}}` draws a number as a bar; both names are declared fields.
   - `actions`: up to 6 `{label, text}` buttons per record (40 and 500 characters). `{entry}` and `{field}` in the text stand for the record's values. A button only adds the text to the message box; the user reads and sends it.
   - Trusted renderers registered by the UI itself can replace the raw view in the Context panel. Records without a definition still show, marked as unseen by the model.
-- **Lifecycle:** chat branch copies extension records; chat delete removes them; card edits preserve records by ext_uid; card export/import carries definitions (data export optional/future); row edits/history rewrites never alter extension records.
+- **Lifecycle:** chat branch copies extension records; chat delete removes them; card edits preserve records by ext_uid; card export/import carries definitions (data export optional/future); values follow the replies that wrote them (below).
+- **Reply versions:** a write made by a reply (a generated command) records the value it replaced in `extension_change`, keyed by the row and that text of it. Selecting another version, regenerating, deleting the reply or its turn, and branching before it put the old values back, newest first, and the version then showing applies its own again. An edit keeps the reply's values; a continuation keeps them and adds its own. A value that no longer holds what the reply wrote (changed by hand or by a later reply) is left alone. Commands the user runs are not recorded. Export carries current values, not this history. The writes of a reply's hidden sections follow the reply they react to.
 
 ## Ownership
 

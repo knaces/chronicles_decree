@@ -361,6 +361,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		return partyMgr.Clone(ctx, srcTx, dstTx)
 	})
 	extInit, extClone := extensionChatHooks(extMgr, universes)
+	chatOpts.ReplyValues = extMgr
 	chatOpts.InitChat = append(chatOpts.InitChat, extInit)
 	chatOpts.CloneChat = append(chatOpts.CloneChat, extClone)
 	imgBranchHook, imgRollbackHook, imgDeleteHook := imageChatHooks(func() *images.Manager { return imagesMgr })

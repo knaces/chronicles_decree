@@ -109,6 +109,9 @@ type Hooks struct {
 	// CloneChat hooks run inside the branch destination transaction with the
 	// source read transaction and destination write transaction.
 	CloneChat []func(ctx context.Context, srcTx, dstTx storage.Tx) error
+	// ReplyValues keeps what a reply stored beside the chat in step with the
+	// text its row shows. Nil stores nothing.
+	ReplyValues ReplyValues
 	// BranchChat hooks run inside the branch destination transaction after the
 	// prefix copy and CloneChat hooks, in registration order, with both the
 	// source read transaction and destination write transaction valid.

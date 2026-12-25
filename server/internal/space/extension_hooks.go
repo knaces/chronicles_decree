@@ -78,8 +78,9 @@ func extensionStoreHooks(universes *universe.Manager, chatMgr *chat.Manager, ext
 		extMgr = extMgrs[0]
 	}
 	return extensions.StoreHooks{
-		ReadChat:  chatMgr.ReadTx,
-		WriteChat: chatMgr.WriteTx,
+		ReadChat:   chatMgr.ReadTx,
+		RowVersion: chatMgr.RowVersionTx,
+		WriteChat:  chatMgr.WriteTx,
 		Definitions: func(ctx context.Context, tx storage.Tx) ([]extensions.Definition, error) {
 			return ActiveExtensionDefinitionsTx(ctx, tx, universes, extMgr)
 		},
