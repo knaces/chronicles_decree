@@ -80,6 +80,8 @@ export type SyncConnectionState =
 export interface SearchQuery {
   q: string;
   limit?: number;
+  /** Next page of an empty-query browse. */
+  cursor?: string;
 }
 
 /** Reactive search result state (in-chat strip, per-chat browser, global). */

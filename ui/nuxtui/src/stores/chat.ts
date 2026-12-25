@@ -1410,6 +1410,8 @@ export const useChatStore = defineStore('chat', () => {
   const searchQuery = ref('');
   const searchHits = ref<ChatSearchHit[]>([]);
   const searchRequest = createLatestRequest();
+  const searchCursor = ref('');
+  const browsing = ref(false);
 
   async function searchChat(
     query: string,
@@ -1422,8 +1424,12 @@ export const useChatStore = defineStore('chat', () => {
     if (!trimmed) {
       searchHits.value = [];
       searchRequest.reset();
+      searchCursor.value = '';
+      browsing.value = false;
       return [];
     }
+    browsing.value = false;
+    searchCursor.value = '';
     const queryParams = searchQueryParams({ q: trimmed, limit: opts.limit });
     const found = await searchRequest.run(
       () => sync.chats.search(id, queryParams),
@@ -1434,10 +1440,31 @@ export const useChatStore = defineStore('chat', () => {
     return found?.hits ?? null;
   }
 
+  /** Empty query: the chat's messages newest first, one page per call. */
+  async function browseChat(): Promise<void> {
+    const id = activeChatId.value;
+    if (!id) return;
+    const cursor = browsing.value ? searchCursor.value : '';
+    if (browsing.value && (!cursor || searchRequest.loading.value)) return;
+    if (!browsing.value) searchHits.value = [];
+    browsing.value = true;
+    searchQuery.value = '';
+    await searchRequest.run(
+      () => sync.chats.search(id, searchQueryParams({ q: '', cursor })),
+      (res) => {
+        searchHits.value = cursor ? [...searchHits.value, ...res.hits] : res.hits;
+        searchCursor.value = res.next_cursor ?? '';
+      },
+      () => activeChatId.value === id && browsing.value,
+    );
+  }
+
   function clearSearch(): void {
     searchRequest.reset();
     searchQuery.value = '';
     searchHits.value = [];
+    searchCursor.value = '';
+    browsing.value = false;
   }
 
   // --- Send / stop / stop&send ----------------------------------------------
@@ -2321,6 +2348,9 @@ export const useChatStore = defineStore('chat', () => {
     moveRow,
     branchFrom,
     searchChat,
+    browseChat,
+    searchBrowsing: browsing,
+    searchHasMore: computed(() => searchCursor.value !== ''),
     clearSearch,
     // composer actions
     setDraft,

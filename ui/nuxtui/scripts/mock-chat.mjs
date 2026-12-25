@@ -358,9 +358,22 @@ function searchChatIn(chat, q, limit) {
   for (const row of deriveChatRows(chat)) {
     if (hits.length >= limit) break;
     if (!termsMatch(row.text, q)) continue;
-    hits.push({ chat_id: chat.id, row: chatRowDto(row) });
+    hits.push({ chat_id: chat.id, row: chatRowDto(row), snippet: snippetOf(row.text, q) });
   }
   return hits;
+}
+
+/** Runs of a row around the first match: `{text, match}`. */
+function snippetOf(text, q) {
+  const term = q.trim().split(/\s+/)[0] ?? '';
+  const at = String(text).toLowerCase().indexOf(term.toLowerCase());
+  if (at < 0 || !term) return [{ text: String(text).slice(0, 120), match: false }];
+  const start = Math.max(0, at - 40);
+  return [
+    { text: String(text).slice(start, at), match: false },
+    { text: String(text).slice(at, at + term.length), match: true },
+    { text: String(text).slice(at + term.length, at + term.length + 80), match: false },
+  ].filter((part) => part.text !== '');
 }
 
 /** Empty q: rows newest first, chats by updated_at; the cursor names the last row returned. */

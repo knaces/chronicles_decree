@@ -1656,3 +1656,18 @@ test('duplicate copies a library entity and a connection and opens the copy', as
   await page.locator('[data-connections-duplicate="connection"]').click();
   await expect(connections).toHaveCount(count + 1);
 });
+
+test('chat search marks the match and browses messages by page', async ({ page }) => {
+  await login(page);
+  await openChat(page, 'c3');
+  await page.getByRole('button', { name: 'Browse chat history' }).click();
+  const strip = page.locator('[data-search-strip]');
+  await strip.locator('[data-search-browse]').click();
+  const hits = strip.locator('[data-search-hit]');
+  await expect(hits.first()).toBeVisible();
+  const firstPage = await hits.count();
+  await strip.locator('[data-search-more]').click();
+  await expect.poll(() => hits.count()).toBeGreaterThan(firstPage);
+  await strip.locator('[data-search-input]').fill('the');
+  await expect(strip.locator('mark').first()).toBeVisible();
+});

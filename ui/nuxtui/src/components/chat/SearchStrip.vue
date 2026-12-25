@@ -137,6 +137,13 @@ function hitExcerpt(hit: ChatSearchHit): string {
   return text.length > 160 ? `${text.slice(0, 157)}...` : text;
 }
 
+/** The server's matched runs; without them (browsing) the start of the row. */
+function hitParts(hit: ChatSearchHit): { text: string; match: boolean }[] {
+  return hit.snippet?.length ? hit.snippet : [{ text: hitExcerpt(hit), match: false }];
+}
+
+const browsing = computed(() => !hasQuery.value && chat.searchBrowsing === true);
+
 function jumpTo(hit: ChatSearchHit): void {
   const turn = String(hit.row.turn_ordinal);
   void router.replace({
@@ -313,7 +320,7 @@ onBeforeUnmount(() => {
           />
         </template>
       </UAlert>
-      <div v-else-if="hasQuery" class="flex min-w-0 flex-col gap-1" data-search-results-wrap>
+      <div v-else-if="hasQuery || browsing" class="flex min-w-0 flex-col gap-1" data-search-results-wrap>
         <span
           v-if="!searching"
           role="status"
@@ -321,10 +328,10 @@ onBeforeUnmount(() => {
           class="text-meta text-muted"
           data-search-count
         >
-          {{ resultCountLabel }}
+          {{ browsing ? 'Messages, newest first' : resultCountLabel }}
         </span>
         <p v-if="results.length === 0 && !searching" class="text-meta text-muted" data-search-empty>
-          No matches in this chat.
+          {{ browsing ? 'No messages in this chat.' : 'No matches in this chat.' }}
         </p>
         <ul v-else-if="results.length > 0" class="flex flex-col gap-1" role="list" data-search-results>
           <li v-for="hit in results" :key="`${hit.row.id}:${hit.row.position}`">
@@ -347,16 +354,42 @@ onBeforeUnmount(() => {
                   <span v-if="hit.row.origin">{{ hit.row.origin }}</span>
                   <span v-if="hit.row.created_at">{{ formatTimestamp(hit.row.created_at) }}</span>
                 </span>
-                <span class="w-full truncate text-sm text-default">{{ hitExcerpt(hit) }}</span>
+                <span class="line-clamp-2 w-full text-sm text-default" data-search-snippet><template
+                    v-for="(part, index) in hitParts(hit)"
+                    :key="index"
+                  ><mark
+                      v-if="part.match"
+                      class="bg-primary/20 text-highlighted"
+                    >{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
               </span>
             </UButton>
           </li>
         </ul>
+        <UButton
+          v-if="browsing && chat.searchHasMore"
+          label="Older messages"
+          size="sm"
+          color="neutral"
+          variant="outline"
+          class="touch-target self-start"
+          data-search-more
+          :loading="searching"
+          @click="chat.browseChat()"
+        />
       </div>
       <div v-else class="flex min-w-0 flex-col gap-1" data-search-recent>
         <p class="text-meta text-muted">
           Type a query to search this chat, or open a recent chat.
         </p>
+        <UButton
+          label="Browse messages"
+          size="sm"
+          color="neutral"
+          variant="outline"
+          class="touch-target self-start"
+          data-search-browse
+          @click="chat.browseChat()"
+        />
         <template v-if="recentChats.length > 0">
           <h3 class="text-meta font-semibold uppercase tracking-wide text-muted">Recent chats</h3>
           <ul class="flex flex-col gap-1" role="list">

@@ -836,6 +836,7 @@ export function searchQueryParams(
     q: query.q ?? '',
   };
   if (query.limit !== undefined) out.limit = query.limit;
+  if (query.cursor) out.cursor = query.cursor;
   return out;
 }
 
