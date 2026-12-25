@@ -1084,9 +1084,18 @@ test('gallery bulk upload, tag sets, reorder, and a public link', async ({ page 
 
     await page.goto(`${origin}/library/characters/${id}`);
     await page.getByRole('tab', { name: 'Gallery' }).click();
+    await page.locator(`[data-gallery-asset-select="${before[0]}"]`).click();
     await page.locator('[data-public-link]').first().click();
     await page.locator('[data-public-link-create]').click();
-    const address = await page.getByLabel('Public link address').inputValue();
+    const link = page.getByLabel('Public link address');
+    const address = await link.inputValue();
+    // The address is shown only once: a resize keeps it and the selection.
+    for (const [width, layout] of [[500, 'narrow'], [1280, 'split']] as const) {
+      await page.setViewportSize({ width, height: 700 });
+      await expect(page.locator('[data-view="library"]')).toHaveAttribute('data-library-layout', layout);
+      await expect(link).toHaveValue(address);
+      await expect(page.locator('[data-gallery-tag-bar]')).toBeVisible();
+    }
     expect(address).toContain(`${origin}/public/media/`);
     expect((await page.request.get(address)).status()).toBe(200);
 

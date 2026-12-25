@@ -2,9 +2,10 @@
 // Lorebook 3-level editor body (library.editor for entityKind='lorebook'):
 // inner SplitPaneLayout entries ListPane (middle level) + flex entry detail
 // (EntryEditor via LorebookEntryDetail), or a single-pane entries -> entry
-// flow with Back below the container breakpoint. The narrow entries list stays
-// mounted (stacked grid cell, inert + aria-hidden while the entry detail is
-// open) so its search/filter/scroll state survives. Loads book detail + entries
+// flow with Back below the container breakpoint. Both layouts are the same
+// mounted panes (SplitPaneLayout `stacked`), so resizing keeps open dialogs,
+// edits, and scroll; the narrow list is inert + aria-hidden while the entry
+// detail covers it. Loads book detail + entries
 // through the library store (mirror filtered by book_id); book title shows in
 // the entries ListPane title; book metadata/delete live in the entries pane
 // header action -> LorebookBookDialog (draft/CAS/guard/confirm); no
@@ -250,38 +251,41 @@ async function onCancelEntry(): Promise<void> {
     :data-lorebook-layout="narrowActive ? 'narrow' : 'split'"
     class="flex min-h-0 min-w-0 flex-1 flex-col"
   >
-    <template v-if="narrowActive">
-      <div class="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-1">
-        <div
-          data-lorebook-narrow-list
-          class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col"
-          :inert="selectedEntry ? true : undefined"
-          :aria-hidden="selectedEntry ? 'true' : undefined"
-        >
-          <LorebookEntriesPane
-            :book-id="bookId"
-            :book-label="bookLabel"
-            :entries="entries"
-            :selected-entry-id="selectedEntryId"
-            :book-revision="bookRevision"
-            :loading="loading"
-            :reloading="reloading"
-            :load-error="loadError"
-            :reload-book="reloadBook"
-            :bulk-delete-cap="bulkDeleteCap"
-            full-width
-            @select="onSelectEntry"
-            @edit-book="openBookDialog"
-          />
-        </div>
+    <SplitPaneLayout
+      :panes="panes"
+      :widths="paneWidths"
+      :stacked="narrowActive ? (selectedEntry ? 1 : 0) : undefined"
+      @resize="onResize"
+    >
+      <template #pane-0>
+        <LorebookEntriesPane
+          :book-id="bookId"
+          :book-label="bookLabel"
+          :entries="entries"
+          :selected-entry-id="selectedEntryId"
+          :book-revision="bookRevision"
+          :loading="loading"
+          :reloading="reloading"
+          :load-error="loadError"
+          :reload-book="reloadBook"
+          :bulk-delete-cap="bulkDeleteCap"
+          full-width
+          @select="onSelectEntry"
+          @edit-book="openBookDialog"
+        />
+      </template>
+      <template #pane-1>
         <div
           v-if="selectedEntry"
           ref="detailEl"
-          data-lorebook-narrow-detail
-          tabindex="-1"
-          class="relative z-10 col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col bg-default"
+          :data-lorebook-narrow-detail="narrowActive ? '' : undefined"
+          :tabindex="narrowActive ? -1 : undefined"
+          class="flex min-h-0 min-w-0 flex-1 flex-col"
         >
-          <div class="flex shrink-0 items-center gap-2 border-b border-default px-2 py-1">
+          <div
+            v-if="narrowActive"
+            class="flex shrink-0 items-center gap-2 border-b border-default px-2 py-1"
+          >
             <UButton
               data-lorebook-entry-back
               :icon="icons.chevronLeft"
@@ -302,34 +306,6 @@ async function onCancelEntry(): Promise<void> {
             />
           </div>
         </div>
-      </div>
-    </template>
-    <SplitPaneLayout v-else :panes="panes" :widths="paneWidths" @resize="onResize">
-      <template #pane-0>
-        <LorebookEntriesPane
-          :book-id="bookId"
-          :book-label="bookLabel"
-          :entries="entries"
-          :selected-entry-id="selectedEntryId"
-          :book-revision="bookRevision"
-          :loading="loading"
-          :reloading="reloading"
-          :load-error="loadError"
-          :reload-book="reloadBook"
-          :bulk-delete-cap="bulkDeleteCap"
-          full-width
-          @select="onSelectEntry"
-          @edit-book="openBookDialog"
-        />
-      </template>
-      <template #pane-1>
-        <LorebookEntryDetail
-          v-if="selectedEntry"
-          :key="selectedEntry.id"
-          :book-id="bookId"
-          :entry="selectedEntry"
-          @cancel="onCancelEntry"
-        />
         <DetailEmpty v-else text="Select an entry to edit." />
       </template>
     </SplitPaneLayout>

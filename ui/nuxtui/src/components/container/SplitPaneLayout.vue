@@ -1,6 +1,10 @@
 <script setup lang="ts">
 // USplitter owns geometry, resizing and keyboard/pointer interaction. Parents
 // own desired fixed-pane widths; the flexible pane gets the remaining space.
+// `stacked` is the narrow layout: every pane fills the container, the pane at
+// that index is in front, earlier panes are covered (inert and transparent, laid out
+// so scroll survives) and later ones hidden. It only restyles the same elements,
+// so crossing a breakpoint never remounts or moves pane content.
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue';
 import { useElementSize } from '@vueuse/core';
 import USplitter from '@nuxt/ui/components/Splitter.vue';
@@ -9,7 +13,12 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import { icons } from '@/design/icons';
 import type { PaneDescriptor } from './types';
 
-const props = defineProps<{ panes: PaneDescriptor[]; widths: number[] }>();
+const props = defineProps<{
+  panes: PaneDescriptor[];
+  widths: number[];
+  /** Index of the front pane in the narrow layout; unset shows panes side by side. */
+  stacked?: number;
+}>();
 const emit = defineEmits<{
   resize: [payload: { index: number; widths: number[] }];
   collapse: [payload: { index: number; collapsed: boolean }];
@@ -163,15 +172,16 @@ watch([width, () => props.widths, () => props.panes], syncDesired, { deep: true,
 </script>
 
 <template>
-  <div ref="root" data-split-pane-layout class="flex min-h-0 min-w-0 max-w-full flex-1 overflow-hidden">
+  <div ref="root" data-split-pane-layout class="relative flex min-h-0 min-w-0 max-w-full flex-1 overflow-hidden">
     <USplitter
       :id="groupId"
       ref="splitter"
       :items="items"
+      :disabled="stacked !== undefined"
       :keyboard-resize-by="width > 0 ? 1600 / width : 2"
       :hit-area-margins="{ fine: 12, coarse: 22 }"
       class="min-h-0 min-w-0 flex-1"
-      :ui="{ root: 'min-h-0 min-w-0', handle: 'w-px shrink-0 border-s border-default focus-visible:outline-2 focus-visible:outline-primary', panel: 'min-h-0 min-w-0' }"
+      :ui="{ root: 'min-h-0 min-w-0', handle: ['w-px shrink-0 border-s border-default focus-visible:outline-2 focus-visible:outline-primary', stacked !== undefined && 'hidden'], panel: 'min-h-0 min-w-0' }"
       @layout="onLayout"
       @dragging="onDragging"
       @collapse="onCollapse($event, true)"
@@ -184,7 +194,14 @@ watch([width, () => props.widths, () => props.panes], syncDesired, { deep: true,
           :data-pane-id="pane.id"
           :data-collapsed="pane.collapsed ? 'true' : 'false'"
           :data-flex="pane.flex ? 'true' : undefined"
-          class="flex min-h-0 min-w-0 flex-1 flex-col"
+          :inert="stacked !== undefined && index < stacked ? true : undefined"
+          :aria-hidden="stacked !== undefined && index < stacked ? 'true' : undefined"
+          class="min-h-0 min-w-0 flex-1 flex-col"
+          :class="[
+            stacked !== undefined && index > stacked ? 'hidden' : 'flex',
+            stacked !== undefined && 'absolute inset-0',
+            stacked !== undefined && index < stacked && 'opacity-0',
+          ]"
         >
           <div v-if="pane.collapsed" class="flex h-full flex-col items-center justify-start gap-1 pt-1">
             <UButton

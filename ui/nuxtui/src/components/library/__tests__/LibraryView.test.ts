@@ -447,8 +447,7 @@ describe('LibraryView', () => {
     const app = mountView({ narrow: true });
     await settle();
     expect(app.find('[data-library-layout]').attributes('data-library-layout')).toBe('narrow');
-    expect(app.findAll('[data-split-pane-layout]')).toHaveLength(0);
-    const narrowList = app.find('[data-library-narrow-list]');
+    const narrowList = app.find('[data-pane-id="list"]');
     expect(narrowList.exists()).toBe(true);
     expect(narrowList.attributes('aria-hidden')).toBeUndefined();
     expect(app.find('[data-list-pane-full-width]').attributes('data-list-pane-full-width')).toBe('true');
@@ -464,10 +463,10 @@ describe('LibraryView', () => {
     rowsNode.scrollTop = 120;
 
     await clickRow(app, 'u1');
-    expect(app.find('[data-library-narrow-list]').exists()).toBe(true);
-    expect(app.find('[data-library-narrow-list]').element).toBe(narrowList.element);
-    expect(app.find('[data-library-narrow-list]').attributes('aria-hidden')).toBe('true');
-    expect(app.find('[data-library-narrow-list]').attributes('inert')).toBeDefined();
+    expect(app.find('[data-pane-id="list"]').exists()).toBe(true);
+    expect(app.find('[data-pane-id="list"]').element).toBe(narrowList.element);
+    expect(app.find('[data-pane-id="list"]').attributes('aria-hidden')).toBe('true');
+    expect(app.find('[data-pane-id="list"]').attributes('inert')).toBeDefined();
     expect(app.find('[data-library-narrow-detail]').exists()).toBe(true);
     expect(app.find('[data-surface-stub]').attributes('data-surface-entity-id')).toBe('u1');
     expect(useLibraryStore().viewFor('universes').selectedId).toBe('u1');
@@ -483,9 +482,9 @@ describe('LibraryView', () => {
     expect(mocks.push).toHaveBeenLastCalledWith(
       expect.objectContaining({ name: 'library', params: { kind: 'universes' } }),
     );
-    expect(app.find('[data-library-narrow-list]').exists()).toBe(true);
-    expect(app.find('[data-library-narrow-list]').element).toBe(narrowList.element);
-    expect(app.find('[data-library-narrow-list]').attributes('aria-hidden')).toBeUndefined();
+    expect(app.find('[data-pane-id="list"]').exists()).toBe(true);
+    expect(app.find('[data-pane-id="list"]').element).toBe(narrowList.element);
+    expect(app.find('[data-pane-id="list"]').attributes('aria-hidden')).toBeUndefined();
     expect(app.find('[data-library-narrow-detail]').exists()).toBe(false);
     expect((document.body.querySelector('[data-library-search]') as HTMLInputElement).value).toBe('a');
     expect(app.find('[data-list-pane-rows]').element).toBe(rowsNode);
@@ -504,14 +503,14 @@ describe('LibraryView', () => {
     const detail = app.find('[data-library-narrow-detail]');
     expect(detail.attributes('tabindex')).toBe('-1');
     expect(document.activeElement).toBe(detail.element);
-    expect(app.find('[data-library-narrow-list]').attributes('inert')).toBeDefined();
-    expect(app.find('[data-library-narrow-list]').attributes('aria-hidden')).toBe('true');
+    expect(app.find('[data-pane-id="list"]').attributes('inert')).toBeDefined();
+    expect(app.find('[data-pane-id="list"]').attributes('aria-hidden')).toBe('true');
 
     await app.find('[data-container-header] button[aria-label="Back"]').trigger('click');
     await settle();
     expect(app.find('[data-library-narrow-detail]').exists()).toBe(false);
-    expect(app.find('[data-library-narrow-list]').attributes('inert')).toBeUndefined();
-    expect(app.find('[data-library-narrow-list]').attributes('aria-hidden')).toBeUndefined();
+    expect(app.find('[data-pane-id="list"]').attributes('inert')).toBeUndefined();
+    expect(app.find('[data-pane-id="list"]').attributes('aria-hidden')).toBeUndefined();
     expect(document.activeElement).toBe(app.find('[data-library-row="u1"]').element);
 
     // Create -> select handoff uses the Create fallback when the new row is not rendered yet.
@@ -546,8 +545,8 @@ describe('LibraryView', () => {
     const app = mountView({ narrow: true });
     await settle();
     expect(app.find('[data-library-narrow-detail]').exists()).toBe(true);
-    expect(app.find('[data-library-narrow-list]').attributes('inert')).toBeDefined();
-    expect(app.find('[data-library-narrow-list]').attributes('aria-hidden')).toBe('true');
+    expect(app.find('[data-pane-id="list"]').attributes('inert')).toBeDefined();
+    expect(app.find('[data-pane-id="list"]').attributes('aria-hidden')).toBe('true');
     expect(document.activeElement).toBe(outside);
 
     // Closing a pre-selected (never user-activated) detail does not steal focus.

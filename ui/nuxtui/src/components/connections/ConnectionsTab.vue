@@ -4,7 +4,8 @@
 // fixed left column beside the editor (the list stack stays mounted, so filter
 // and scroll state and row focus survive). Narrow = a stacked single-pane flow
 // where the list stack stays mounted (inert + aria-hidden while detail is
-// open) and the detail pane covers it opaquely. Detail hosts the
+// open) and the detail pane covers it opaquely. Both layouts style the same two
+// elements, so resizing never remounts them. Detail hosts the
 // `connection.editor` surface body with the selection context. Selection
 // changes, create drafts, and deselect go through the shared drafts leave
 // guard.
@@ -60,6 +61,8 @@ function currentEditorDraftKey(): string | null {
   const id = current.creating ? connectionNewEntityId(current.kind) : current.id;
   return draftKey(current.kind, id);
 }
+
+const listCovered = computed(() => narrowActive.value && detailContext.value !== null);
 
 const detailEl = ref<HTMLElement | null>(null);
 let lastActivated: { kind: ConnectionEntityKind; id: string } | null = null;
@@ -124,48 +127,39 @@ async function onCreate(kind: ConnectionEntityKind): Promise<void> {
     ref="layoutEl"
     data-connections-workspace
     :data-connections-layout="narrowActive ? 'narrow' : 'split'"
-    class="flex min-h-0 min-w-0 flex-1 overflow-hidden"
+    class="min-h-0 min-w-0 flex-1 overflow-hidden"
+    :class="narrowActive ? 'grid grid-cols-1 grid-rows-1' : 'flex'"
   >
-    <template v-if="narrowActive">
-      <div class="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-1">
-        <div
-          data-connections-narrow-list
-          class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col"
-          :inert="detailContext ? true : undefined"
-          :aria-hidden="detailContext ? 'true' : undefined"
-        >
-          <ProviderListStack full-width @select="onSelect" @create="onCreate" />
-        </div>
-        <div
-          v-if="detailContext"
-          ref="detailEl"
-          data-connections-narrow-detail
-          tabindex="-1"
-          class="relative z-10 col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col bg-default"
-        >
-          <SurfaceHost surface-id="connection.editor" :context="detailContext" />
-        </div>
-      </div>
-    </template>
-    <template v-else>
-      <div
-        class="flex min-h-0 min-w-0 flex-col"
-        :class="detailContext ? 'w-80 shrink-0 border-r border-default' : 'flex-1'"
-      >
-        <ProviderListStack
-          full-width
-          :columns="!detailContext"
-          @select="onSelect"
-          @create="onCreate"
-        />
-      </div>
-      <div
-        v-if="detailContext"
-        data-connections-detail
-        class="flex min-h-0 min-w-0 flex-1 flex-col"
-      >
-        <SurfaceHost surface-id="connection.editor" :context="detailContext" />
-      </div>
-    </template>
+    <div
+      :data-connections-narrow-list="narrowActive ? '' : undefined"
+      class="flex min-h-0 min-w-0 flex-col"
+      :class="
+        narrowActive
+          ? 'col-start-1 row-start-1'
+          : detailContext
+            ? 'w-80 shrink-0 border-r border-default'
+            : 'flex-1'
+      "
+      :inert="listCovered ? true : undefined"
+      :aria-hidden="listCovered ? 'true' : undefined"
+    >
+      <ProviderListStack
+        full-width
+        :columns="!narrowActive && !detailContext"
+        @select="onSelect"
+        @create="onCreate"
+      />
+    </div>
+    <div
+      v-if="detailContext"
+      ref="detailEl"
+      :data-connections-narrow-detail="narrowActive ? '' : undefined"
+      :data-connections-detail="narrowActive ? undefined : ''"
+      :tabindex="narrowActive ? -1 : undefined"
+      class="flex min-h-0 min-w-0 flex-1 flex-col bg-default"
+      :class="narrowActive ? 'relative z-10 col-start-1 row-start-1' : ''"
+    >
+      <SurfaceHost surface-id="connection.editor" :context="detailContext" />
+    </div>
   </div>
 </template>

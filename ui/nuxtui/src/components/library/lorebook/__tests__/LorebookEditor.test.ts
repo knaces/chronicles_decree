@@ -946,8 +946,7 @@ describe('LorebookEditor', () => {
     const { app, library, drafts } = mountEditor({ narrow: true });
     await settle();
     expect(app.find('[data-lorebook-editor]').attributes('data-lorebook-layout')).toBe('narrow');
-    expect(app.findAll('[data-split-pane-layout]')).toHaveLength(0);
-    const narrowList = app.find('[data-lorebook-narrow-list]');
+    const narrowList = app.find('[data-pane-id="entries"]');
     expect(narrowList.exists()).toBe(true);
     expect(narrowList.attributes('aria-hidden')).toBeUndefined();
     expect(app.find('[data-lorebook-narrow-detail]').exists()).toBe(false);
@@ -964,10 +963,10 @@ describe('LorebookEditor', () => {
 
     await app.find('[data-lorebook-entry-select="e1"]').trigger('click');
     await settle();
-    expect(app.find('[data-lorebook-narrow-list]').exists()).toBe(true);
-    expect(app.find('[data-lorebook-narrow-list]').element).toBe(narrowList.element);
-    expect(app.find('[data-lorebook-narrow-list]').attributes('aria-hidden')).toBe('true');
-    expect(app.find('[data-lorebook-narrow-list]').attributes('inert')).toBeDefined();
+    expect(app.find('[data-pane-id="entries"]').exists()).toBe(true);
+    expect(app.find('[data-pane-id="entries"]').element).toBe(narrowList.element);
+    expect(app.find('[data-pane-id="entries"]').attributes('aria-hidden')).toBe('true');
+    expect(app.find('[data-pane-id="entries"]').attributes('inert')).toBeDefined();
     expect(app.find('[data-lorebook-narrow-detail]').exists()).toBe(true);
     expect(app.find('[data-entry-editor-stub]').attributes('data-stub-key')).toBe('Alpha');
     expect(library.viewFor('lorebooks').selectedEntryId).toBe('e1');
@@ -992,7 +991,7 @@ describe('LorebookEditor', () => {
     expect(drafts.pendingGuard).not.toBeNull();
     expect(library.viewFor('lorebooks').selectedEntryId).toBe('e1');
     expect(app.find('[data-lorebook-narrow-detail]').exists()).toBe(true);
-    expect(app.find('[data-lorebook-narrow-list]').attributes('aria-hidden')).toBe('true');
+    expect(app.find('[data-pane-id="entries"]').attributes('aria-hidden')).toBe('true');
     drafts.guardStay();
     await settle();
     expect(library.viewFor('lorebooks').selectedEntryId).toBe('e1');
@@ -1005,9 +1004,9 @@ describe('LorebookEditor', () => {
     drafts.guardDiscard();
     await settle();
     expect(library.viewFor('lorebooks').selectedEntryId).toBeNull();
-    expect(app.find('[data-lorebook-narrow-list]').exists()).toBe(true);
-    expect(app.find('[data-lorebook-narrow-list]').element).toBe(narrowList.element);
-    expect(app.find('[data-lorebook-narrow-list]').attributes('aria-hidden')).toBeUndefined();
+    expect(app.find('[data-pane-id="entries"]').exists()).toBe(true);
+    expect(app.find('[data-pane-id="entries"]').element).toBe(narrowList.element);
+    expect(app.find('[data-pane-id="entries"]').attributes('aria-hidden')).toBeUndefined();
     expect(app.find('[data-entry-editor-stub]').exists()).toBe(false);
     expect((document.body.querySelector('[data-lorebook-entry-search]') as HTMLInputElement).value).toBe('a');
     expect(app.find('[data-lorebook-entries-list] [data-list-pane-rows]').element).toBe(rowsNode);
@@ -1030,14 +1029,14 @@ describe('LorebookEditor', () => {
     const detail = app.find('[data-lorebook-narrow-detail]');
     expect(detail.attributes('tabindex')).toBe('-1');
     expect(document.activeElement).toBe(detail.element);
-    expect(app.find('[data-lorebook-narrow-list]').attributes('inert')).toBeDefined();
-    expect(app.find('[data-lorebook-narrow-list]').attributes('aria-hidden')).toBe('true');
+    expect(app.find('[data-pane-id="entries"]').attributes('inert')).toBeDefined();
+    expect(app.find('[data-pane-id="entries"]').attributes('aria-hidden')).toBe('true');
 
     await app.find('[data-lorebook-entry-back]').trigger('click');
     await settle();
     expect(app.find('[data-lorebook-narrow-detail]').exists()).toBe(false);
-    expect(app.find('[data-lorebook-narrow-list]').attributes('inert')).toBeUndefined();
-    expect(app.find('[data-lorebook-narrow-list]').attributes('aria-hidden')).toBeUndefined();
+    expect(app.find('[data-pane-id="entries"]').attributes('inert')).toBeUndefined();
+    expect(app.find('[data-pane-id="entries"]').attributes('aria-hidden')).toBeUndefined();
     expect(document.activeElement).toBe(app.find('[data-lorebook-entry-select="e1"]').element);
   });
 
@@ -1052,8 +1051,8 @@ describe('LorebookEditor', () => {
     const { app } = mountEditor({ narrow: true, preselectEntryId: 'e1' });
     await settle();
     expect(app.find('[data-lorebook-narrow-detail]').exists()).toBe(true);
-    expect(app.find('[data-lorebook-narrow-list]').attributes('inert')).toBeDefined();
-    expect(app.find('[data-lorebook-narrow-list]').attributes('aria-hidden')).toBe('true');
+    expect(app.find('[data-pane-id="entries"]').attributes('inert')).toBeDefined();
+    expect(app.find('[data-pane-id="entries"]').attributes('aria-hidden')).toBe('true');
     expect(document.activeElement).toBe(outside);
 
     await app.find('[data-lorebook-entry-back]').trigger('click');
@@ -1323,7 +1322,7 @@ describe('LorebookEditor', () => {
     const server = makeServer([entryFixture('e1', 'Alpha', 0), entryFixture('e2', 'Beta', 1)]);
     const { app } = mountEditor({ narrow: true });
     await settle();
-    const narrowList = app.find('[data-lorebook-narrow-list]');
+    const narrowList = app.find('[data-pane-id="entries"]');
     expect(app.find('[data-lorebook-book-edit]').exists()).toBe(true);
     await app.find('[data-lorebook-book-edit]').trigger('click');
     await settle();
@@ -1331,7 +1330,7 @@ describe('LorebookEditor', () => {
     app.findComponent(LorebookBookDialog).vm.$emit('update:open', false);
     await settle();
     expect(document.body.querySelector('[data-lorebook-book-dialog]')).toBeNull();
-    expect(app.find('[data-lorebook-narrow-list]').element).toBe(narrowList.element);
+    expect(app.find('[data-pane-id="entries"]').element).toBe(narrowList.element);
     expect(app.find('[data-lorebook-book-edit]').exists()).toBe(true);
     expect(server.server.book.revision).toBe(3);
   });

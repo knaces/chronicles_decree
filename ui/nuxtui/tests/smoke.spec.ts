@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { Locator } from '@playwright/test';
 import {
   FIRST_TEXT,
   LONG_ARCHIVE_GREETING,
@@ -516,7 +517,7 @@ test('library editor save + guided launch (dialog focus trap/return)', async ({ 
   await expect(guided).toHaveCount(0);
   await page.setViewportSize({ width: 320, height: 700 });
   await expect(page.locator('[data-library-narrow-detail]')).toBeVisible();
-  await expect(page.locator('[data-library-narrow-list]')).toHaveAttribute('inert', '');
+  await expect(page.locator('[data-pane-id="list"]')).toHaveAttribute('inert', '');
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.locator('[data-library-narrow-detail]')).toHaveCount(0);
   await expect(page.locator('[data-library-list]')).toBeVisible();
@@ -1301,8 +1302,99 @@ test('manual lore compression: review one entry, then the whole lorebook', async
   await expect(dialog.locator('[data-compress-result]')).not.toHaveValue('');
   await dialog.locator('[data-compress-dismiss]').click();
   await expect(dialog.locator('[data-lorebook-compress-progress]')).toContainText('Entry 2 of');
+  // A resize keeps the review where it is, with the text being reviewed.
+  await expect(dialog.locator('[data-compress-result]')).not.toHaveValue('');
+  await dialog.locator('[data-compress-result]').fill('Half-reviewed text.');
+  for (const width of [500, 1280]) {
+    await page.setViewportSize({ width, height: 700 });
+    await expect(lore).toHaveAttribute('data-lorebook-layout', width === 500 ? 'narrow' : 'split');
+    await expect(dialog.locator('[data-lorebook-compress-progress]')).toContainText('Entry 2 of');
+    await expect(dialog.locator('[data-compress-result]')).toHaveValue('Half-reviewed text.');
+  }
   await dialog.locator('[data-lorebook-compress-close]').click();
   await expect(dialog).toHaveCount(0);
+});
+
+// Crossing a layout breakpoint restyles the mounted surfaces; nothing remounts,
+// so chosen files, open menus, unsaved text, and scroll positions stay.
+test('resizing across layout breakpoints keeps open work', async ({ page }) => {
+  const wide = { width: 1440, height: 600 };
+  const narrow = { width: 500, height: 600 };
+  const scrollTop = (target: Locator) => target.evaluate((element) => element.scrollTop);
+  await page.setViewportSize(wide);
+  await login(page);
+
+  // Gallery: files picked for upload.
+  await page.goto('/library/universes/u1');
+  const library = page.locator('[data-view="library"]');
+  await page.getByRole('tab', { name: 'Gallery', exact: true }).click();
+  await page.locator('[data-entity-gallery] input[type="file"]').setInputFiles(
+    ['one', 'two'].map((name) => ({
+      name: `${name}.png`, mimeType: 'image/png', buffer: Buffer.from('png'),
+    })),
+  );
+  const chosen = await page.locator('[data-gallery-upload-file]').innerText();
+  for (const [size, layout] of [[narrow, 'narrow'], [wide, 'split']] as const) {
+    await page.setViewportSize(size);
+    await expect(library).toHaveAttribute('data-library-layout', layout);
+    await expect(page.locator('[data-gallery-upload-file]')).toHaveText(chosen);
+  }
+
+  // Lorebook entry: unsaved text and the editor's scroll position.
+  await page.goto('/library/lorebooks/lb1');
+  const lore = page.locator('[data-lorebook-editor]');
+  await lore.locator('[data-lorebook-entry-select="le1"]').click();
+  await lore.locator('[data-entry-description]').fill('Unsaved words.');
+  const entryScroll = lore.locator('[data-lorebook-entry-scroll]');
+  await entryScroll.evaluate((element) => { element.scrollTop = 200; });
+  for (const [size, layout] of [[narrow, 'narrow'], [wide, 'split']] as const) {
+    await page.setViewportSize(size);
+    await expect(lore).toHaveAttribute('data-lorebook-layout', layout);
+    await expect(lore.locator('[data-entry-description]')).toHaveValue('Unsaved words.');
+    // Scroll anchoring may shift the offset while text above reflows.
+    expect(await scrollTop(entryScroll)).toBeGreaterThan(50);
+  }
+
+  // Connections: the same editor element, still scrolled.
+  await page.goto('/connections');
+  const workspace = page.locator('[data-connections-workspace]');
+  await workspace.locator('[data-connections-row]').first().click();
+  const editorScroll = workspace.locator('[data-connections-detail] [data-container-body]').first();
+  await expect.poll(() => editorScroll.evaluate((element) => {
+    element.scrollTop = 90;
+    return element.scrollTop;
+  })).toBe(90);
+  const editorBody = await editorScroll.elementHandle();
+  for (const [size, layout] of [[narrow, 'narrow'], [wide, 'split']] as const) {
+    await page.setViewportSize(size);
+    await expect(workspace).toHaveAttribute('data-connections-layout', layout);
+    expect(await editorBody!.evaluate((element) => [element.isConnected, element.scrollTop])).toEqual([true, 90]);
+  }
+
+  // Chat: a pinned timeline stays at the bottom, and the side panel does
+  // not jump to its top when it moves between the rail and the narrow drawer.
+  await openChat(page, 'c1');
+  const log = page.locator('[data-chat-timeline-scroller]');
+  await page.locator('[data-chat-center] textarea').first().fill('Unsent draft');
+  const panel = page.locator('[data-panel-body="left"]');
+  if (!(await panel.isVisible())) {
+    await page.getByRole('button', { name: 'Expand left panel', exact: true }).click();
+  }
+  await expect.poll(() => panel.evaluate((element) => {
+    element.scrollTop = 150;
+    return element.scrollTop;
+  })).toBe(150);
+  await expectPinnedToBottom(log);
+  await page.setViewportSize(narrow);
+  await page.locator('[data-toggle-left-panel]').click();
+  await expect(page.locator('[data-panel-drawer="left"]')).toBeVisible();
+  await expect.poll(() => scrollTop(panel)).toBeGreaterThan(100);
+  await expectPinnedToBottom(log);
+  await page.setViewportSize(wide);
+  await expect(page.locator('[data-panel-drawer="left"]')).toBeHidden();
+  await expect.poll(() => scrollTop(panel)).toBeGreaterThan(100);
+  await expectPinnedToBottom(log);
+  await expect(page.locator('[data-chat-center] textarea').first()).toHaveValue('Unsent draft');
 });
 
 // S7a chat side bodies: Party/Lore(+Starred/ChatLorebooks)/Context/Activity/

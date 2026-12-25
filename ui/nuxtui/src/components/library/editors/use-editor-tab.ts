@@ -1,5 +1,5 @@
-// Selected editor tab per entity. The library remounts the editor when the
-// window crosses the narrow-layout width, so the tab outlives the component.
+// Selected editor tab per entity, kept outside the component so reopening an
+// entity returns to the tab it was left on.
 
 import { computed, reactive } from 'vue';
 import type { Ref } from 'vue';
