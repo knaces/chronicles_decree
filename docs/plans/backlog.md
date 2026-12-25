@@ -26,7 +26,6 @@
 | Editor token counters | Reuse `POST /prompting/tokens`; decide connection context for editors (lorebook/promptbook/character/universe/chat settings/quick replies/guided). |
 | Public image links: UI (D-113) | The server makes links to single pictures ([images-media](../../server/docs/images-media.md#public-links)). Needed: the administrator switch `sharing.public_links` (off by default); "Copy link" on chat and gallery pictures with an optional end date, shown only while `GET /public-links` says `allowed` (the address is returned once, as a path to put after the server's own address); a list of live links with revoke. |
 | Entity CRUD affordances | Entity reset. Backup download not offered. |
-| Party job counts (UI) | The UI does not show the `stages_committed`/`stages_total` job counts yet. |
 | Outbox full-CRUD coverage (deferred decision) | Optional result-wait contract for records/library/settings/media mutations; currently blueprint narrowed to actual split. |
 | Continue row id in snapshots | A job snapshot does not repeat `start.extend_row_id`, so a window that has only the snapshot shows the continuation as a separate message until the commit. |
 | Sidecar device choice | Low priority: the sidecar runs the int8 models on the CPU. GPU inference needs other model builds (fp16) and per-platform runtimes, one of which needs an npm install script that setup does not run. |

@@ -1205,6 +1205,18 @@ export class StreamSession {
         localUpdatedAt: now,
         updated_at: now,
       };
+      // A running job's counts are read from the server only with a snapshot, so
+      // keep them current from the stream.
+      if (event.event === 'commit' && event.stage) {
+        nextJob.stages_committed = (base.stages_committed ?? 0) + 1;
+      }
+      if (state.stages.length > 0) {
+        nextJob.stages_total = Math.max(
+          base.stages_total ?? 0,
+          nextJob.stages_committed ?? 0,
+          state.stages.length,
+        );
+      }
       if (event.event === 'start') {
         nextJob.state = 'running';
         nextJob.error = undefined;

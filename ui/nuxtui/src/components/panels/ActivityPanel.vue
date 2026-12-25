@@ -18,6 +18,7 @@ import {
   activityElapsedLabel,
   activityKindLabel,
   activityPhaseLabel,
+  activityStagesLabel,
   activityPriorityLabel,
   activityRetryLabel,
   activityStatusColor,
@@ -191,6 +192,7 @@ interface ActiveRowVM {
   statusLabel: string;
   statusColor: ActivityStatusColor;
   phaseLabel: string | null;
+  stagesLabel: string | null;
   priorityLabel: string | null;
   elapsedLabel: string;
   attemptLabel: string | null;
@@ -220,6 +222,7 @@ const activeRows = computed<ActiveRowVM[]>(() => {
       statusLabel: activityStatusLabel(item),
       statusColor: activityStatusColor(item),
       phaseLabel: activityPhaseLabel(item),
+      stagesLabel: activityStagesLabel(item),
       priorityLabel: activityPriorityLabel(item),
       elapsedLabel: activityElapsedLabel(item, nowMs.value),
       attemptLabel: retry.attemptLabel,
@@ -379,6 +382,9 @@ const completedRows = computed<CompletedRowVM[]>(() =>
                 size="sm"
                 data-activity-status
               />
+              <span v-if="row.stagesLabel" class="text-meta text-muted" data-activity-stages>
+                {{ row.stagesLabel }}
+              </span>
               <span v-if="row.phaseLabel" class="text-meta text-muted" data-activity-phase>
                 {{ row.phaseLabel }}
               </span>

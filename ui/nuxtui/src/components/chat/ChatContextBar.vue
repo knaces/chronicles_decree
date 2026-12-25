@@ -21,6 +21,13 @@ const workspace = useChatWorkspaceStore();
 
 // Chat / ChatStateResponse carry no branch metadata (Phase 2 pre-flight
 // deviation): the branch slot stays hidden until the contract exposes it.
+/** "1/3" while a party reply writes more than one stage. */
+const stages = computed(() => {
+  const job = chat.activeTextJob;
+  const total = job?.stages_total ?? 0;
+  return total > 1 ? `${job?.stages_committed ?? 0}/${total}` : '';
+});
+
 const branchLabel = computed<string | null>(() => null);
 
 // --- Context usage summary -------------------------------------------------
@@ -155,7 +162,7 @@ const status = computed<StatusPill>(() => {
   if (chat.isGenerating) {
     return {
       key: 'generating',
-      label: 'Generating',
+      label: stages.value ? `Generating ${stages.value}` : 'Generating',
       color: 'primary',
       icon: icons.loading,
       description: 'Generation in progress',

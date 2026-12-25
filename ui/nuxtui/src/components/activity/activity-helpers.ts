@@ -447,6 +447,13 @@ export function activityPhaseLabel(item: ActivityHelperItem): string | null {
   return phase ? `Phase: ${phase}` : null;
 }
 
+/** "1 of 3 replies done" for a job that writes more than one reply (party). */
+export function activityStagesLabel(item: ActivityHelperItem): string | null {
+  const job = factsFor(item).job;
+  const total = job?.stages_total ?? 0;
+  return total > 1 ? `${job?.stages_committed ?? 0} of ${total} replies done` : null;
+}
+
 export function activityStatusLabel(item: ActivityHelperItem): string {
   const state = factsFor(item).state;
   return STATUS_LABELS.get(state) ?? state;
