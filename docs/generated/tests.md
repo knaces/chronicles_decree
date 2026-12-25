@@ -87,6 +87,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestCreateAccountActorPasswordAtomicAndSessionPreserved
 - TestDeleteAccountSelfAndLastAdminGuards
 - TestDerivedAuthSummaryMatrix
+- TestEndSessionsOnUpdate
 - TestGraceZeroDisablesReplay
 - TestIPPrefix
 - TestInvitations

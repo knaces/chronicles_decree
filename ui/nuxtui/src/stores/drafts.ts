@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { cloneValue, isConflictError, jsonEqual, toUiError } from './helpers';
+import { useSessionStore } from './session';
 import type { UiError } from './types';
 
 // Shared draft controller (one draft per kind:id(:channel) in this window).
@@ -110,6 +111,26 @@ function revisionOf(current: unknown): number | null {
 
 let globalSaveSeq = 0;
 
+/** Unsaved edits carried over this tab's reload when its session ended. */
+const KEPT_EDITS_KEY = 'nuxtui:kept-edits';
+
+interface KeptEdits {
+  accountId: string;
+  drafts: Record<string, Pick<DraftState, 'baseline' | 'value' | 'revision'>>;
+}
+
+function readKeptEdits(accountId: string | undefined): KeptEdits | null {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(KEPT_EDITS_KEY) ?? 'null') as KeptEdits | null;
+    if (!kept || !accountId) return null;
+    if (kept.accountId === accountId) return kept;
+    sessionStorage.removeItem(KEPT_EDITS_KEY);
+  } catch {
+    // No session storage: nothing was kept.
+  }
+  return null;
+}
+
 export const useDraftsStore = defineStore('drafts', () => {
   const drafts = ref<Record<string, DraftState>>({});
   const saveFns = new Map<string, SaveFn>();
@@ -122,6 +143,39 @@ export const useDraftsStore = defineStore('drafts', () => {
     return !equalsFns.get(draft.key)?.(draft.value, draft.baseline);
   }
   const latestSnapshots = new Map<string, Snapshot>();
+  const session = useSessionStore();
+  /** Dirty drafts are stored, so leaving the page loses nothing. */
+  const kept = ref(false);
+
+  /**
+   * Store dirty drafts for the page that loads next in this tab; each is taken
+   * up when its editor opens for the same account. Secret values are never
+   * written to disk, so an unsaved one is lost.
+   */
+  function keepForReload(): void {
+    const accountId = session.account?.id;
+    if (!accountId || dirtyKeys.value.length === 0) return;
+    const edits: KeptEdits = { accountId, drafts: { ...readKeptEdits(accountId)?.drafts } };
+    for (const key of dirtyKeys.value) {
+      const { kind, baseline, value, revision } = drafts.value[key]!;
+      if (kind !== 'secret') edits.drafts[key] = { baseline, value, revision };
+    }
+    try {
+      sessionStorage.setItem(KEPT_EDITS_KEY, JSON.stringify(edits));
+      kept.value = true;
+    } catch {
+      // Not stored: the browser's own leave prompt still guards the edits.
+    }
+  }
+
+  function takeKept(key: string): KeptEdits['drafts'][string] | undefined {
+    const edits = readKeptEdits(session.account?.id);
+    const edit = edits?.drafts[key];
+    if (!edits || !edit) return undefined;
+    delete edits.drafts[key];
+    sessionStorage.setItem(KEPT_EDITS_KEY, JSON.stringify(edits));
+    return edit;
+  }
 
   const pendingGuard = ref<PendingGuardState | null>(null);
   let guardResolve: ((proceed: boolean) => void) | null = null;
@@ -186,7 +240,9 @@ export const useDraftsStore = defineStore('drafts', () => {
     }
     const existing = drafts.value[key];
     if (!existing) {
-      const cleanValue = cloneValue(input.value);
+      const edit = takeKept(key);
+      const cleanValue = edit ? edit.baseline : cloneValue(input.value);
+      const revision = edit ? edit.revision : input.revision;
       drafts.value = {
         ...drafts.value,
         [key]: {
@@ -195,17 +251,19 @@ export const useDraftsStore = defineStore('drafts', () => {
           id: input.id,
           channel,
           baseline: cloneValue(cleanValue),
-          value: cleanValue,
-          revision: input.revision,
-          expectedRevision: input.revision,
+          value: edit ? edit.value : cleanValue,
+          revision,
+          expectedRevision: revision,
           saving: false,
           saveSeq: 0,
           error: null,
           conflict: null,
           stale: false,
-        } satisfies DraftState<T> as DraftState,
+        } satisfies DraftState as DraftState,
       };
-      latestSnapshots.set(key, { value: cloneValue(cleanValue), revision: input.revision });
+      latestSnapshots.set(key, { value: cloneValue(cleanValue), revision });
+      // An entity that changed meanwhile marks the kept edit stale.
+      if (edit) externalSnapshot(key, input.value, input.revision);
       return key;
     }
     externalSnapshot(key, input.value, input.revision);
@@ -502,6 +560,8 @@ export const useDraftsStore = defineStore('drafts', () => {
   }
 
   return {
+    kept,
+    keepForReload,
     // state
     drafts,
     pendingGuard,

@@ -24,6 +24,7 @@ const (
 	AuditEventSessionsRevoked     = "sessions_revoked"
 	AuditEventSessionsKicked      = "sessions_kicked"
 	AuditEventKeyRotated          = "key_rotated"
+	AuditEventServerUpdated       = "server_updated"
 	AuditEventAccountCreated      = "account_created"
 	AuditEventAccountUpdated      = "account_updated"
 	AuditEventAccountDeleted      = "account_deleted"

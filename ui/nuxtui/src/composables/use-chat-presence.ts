@@ -1,6 +1,7 @@
 import { isRef, onScopeDispose, watch } from 'vue';
 import type { Ref } from 'vue';
 import { useChatStore } from '@/stores';
+import { onPageVisibility, pageVisible } from '@/shared/page-visibility';
 import type { PresenceInteractionKind } from '@/shared/presence-gate';
 
 // Chat presence detector: forwards real user interaction inside the chat
@@ -22,10 +23,6 @@ const INTERACTION_EVENTS: Array<[string, PresenceInteractionKind]> = [
   ['touchstart', 'pointer'],
 ];
 
-function documentVisible(): boolean {
-  return typeof document === 'undefined' ? true : document.visibilityState === 'visible';
-}
-
 export function useChatPresence(
   getChatId: () => string | null,
   root?: PresenceRoot,
@@ -35,7 +32,7 @@ export function useChatPresence(
 
   function recordInteraction(kind: PresenceInteractionKind): void {
     if (!getChatId()) return;
-    chat.recordChatPresenceInteraction?.(kind, { visible: documentVisible() });
+    chat.recordChatPresenceInteraction?.(kind, { visible: pageVisible() });
   }
 
   // scroll does not bubble: capture phase at the workspace root still
@@ -81,11 +78,11 @@ export function useChatPresence(
   }
 
   function onVisibilityChange(): void {
-    chat.setChatPresenceVisible?.(documentVisible());
+    chat.setChatPresenceVisible?.(pageVisible());
   }
 
   function onBlur(): void {
-    chat.clearChatPresence?.({ visible: documentVisible() });
+    chat.clearChatPresence?.({ visible: pageVisible() });
   }
 
   function onPageHide(): void {
@@ -107,9 +104,7 @@ export function useChatPresence(
     attachTo(document);
   }
 
-  if (typeof document !== 'undefined') {
-    document.addEventListener('visibilitychange', onVisibilityChange);
-  }
+  const offVisibility = onPageVisibility(onVisibilityChange);
   if (typeof window !== 'undefined') {
     window.addEventListener('blur', onBlur);
     window.addEventListener('pagehide', onPageHide);
@@ -125,9 +120,7 @@ export function useChatPresence(
 
   onScopeDispose(() => {
     detachInteractionListeners();
-    if (typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    }
+    offVisibility();
     if (typeof window !== 'undefined') {
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('pagehide', onPageHide);

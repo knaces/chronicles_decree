@@ -10,7 +10,7 @@ let unloadStore: DraftStore | null = null;
 let unloadListener: ((event: BeforeUnloadEvent) => void) | null = null;
 
 function onBeforeUnload(event: BeforeUnloadEvent): void {
-  if (!unloadStore || unloadStore.dirtyKeys.length === 0) return;
+  if (!unloadStore || unloadStore.kept || unloadStore.dirtyKeys.length === 0) return;
   event.preventDefault();
   event.returnValue = '';
 }

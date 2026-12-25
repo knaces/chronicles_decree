@@ -51,11 +51,9 @@ export const useSessionStore = defineStore('session', () => {
   /** Invalidates in-flight step-up RPC outcomes after cancel/logout. */
   let stepUpGeneration = 0;
 
-  /** Worker identity key (`epoch:protocol`); empty when status carries no epoch. */
+  /** Worker identity key; empty when status carries no epoch. */
   function workerKeyOf(status: SyncStatus | null | undefined): string {
-    const epoch = status?.epoch ?? '';
-    if (!epoch) return '';
-    return `${epoch}:${status?.protocol ?? 0}`;
+    return status?.epoch ?? '';
   }
 
   const liveWorkerKey = computed(() => workerKeyOf(liveStatus.value));
@@ -121,8 +119,6 @@ export const useSessionStore = defineStore('session', () => {
   const state = computed(() => syncStatus.value.state);
   /** Epoch of the worker instance backing the effective status ('' = unknown). */
   const workerEpoch = computed(() => syncStatus.value.epoch ?? '');
-  /** Port protocol version of the worker instance backing the effective status. */
-  const workerProtocol = computed(() => syncStatus.value.protocol ?? 0);
   const authStatus = computed<AuthStatusResponse | null>(
     () => responseAuthStatus.value ?? syncStatus.value.authStatus,
   );
@@ -230,7 +226,7 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   /**
-   * Re-bootstrap after the worker epoch/protocol changed. One in-flight task
+   * Re-bootstrap after the worker epoch changed. One in-flight task
    * loops until the connect result matches the newest live worker identity
    * (bounded, so a worker flipping identities cannot spin forever); the live
    * epoch-change watcher clears the stale boot status first.
@@ -470,6 +466,11 @@ export const useSessionStore = defineStore('session', () => {
     error.value = null;
   }
 
+  /** Called once when the session of this page ends, for whatever reason. */
+  function onEnded(listener: () => void): void {
+    sync.onSessionEnded(listener);
+  }
+
   /** Clear the step-up failure (typing in the step-up form). */
   function clearStepUpError(): void {
     stepUpError.value = null;
@@ -495,7 +496,6 @@ export const useSessionStore = defineStore('session', () => {
     state,
     workerEpoch,
     mirrorEpoch,
-    workerProtocol,
     statusError,
     loaded,
     workerError,
@@ -510,6 +510,7 @@ export const useSessionStore = defineStore('session', () => {
     stepUpPasswordRequired,
     // actions
     bootstrap,
+    onEnded,
     refreshStatus,
     login,
     logout,

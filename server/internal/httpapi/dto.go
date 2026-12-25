@@ -58,7 +58,9 @@ type AuthStatusResponse struct {
 	SetupAllowed   bool     `json:"setup_allowed"`
 	Authenticated  bool     `json:"authenticated"`
 	StepUpRequired bool     `json:"step_up_required"`
-	Account        *Account `json:"account,omitempty"`
+	// SessionID names the caller's session: another id means a new sign-in.
+	SessionID string   `json:"session_id,omitempty"`
+	Account   *Account `json:"account,omitempty"`
 }
 
 // SetupRequest is POST /auth/setup. Password is optional; empty creates a

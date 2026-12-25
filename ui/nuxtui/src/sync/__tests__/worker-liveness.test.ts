@@ -6,7 +6,6 @@ import {
   LivenessError,
   runWithDeadline,
 } from '../worker-liveness';
-import { SYNC_SCHEMA_VERSION } from '../worker-rpc';
 import type { SyncStatus } from '../worker-rpc';
 import { jsonResponse } from './fixtures';
 
@@ -103,11 +102,6 @@ beforeEach(async () => {
   vi.useRealTimers();
   dbMod = await import('../db');
   await dbMod.clearAllTables();
-  await dbMod.db.meta.put({
-    key: dbMod.META_SCHEMA_VERSION,
-    value: SYNC_SCHEMA_VERSION,
-    updatedAt: 1,
-  });
   worker = await import('../worker');
 });
 

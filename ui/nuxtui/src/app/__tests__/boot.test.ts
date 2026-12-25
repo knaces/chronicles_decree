@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   uiInit: vi.fn(),
   healthInit: vi.fn(),
   chatDeleted: vi.fn(),
+  keepForReload: vi.fn(),
 }));
 
 vi.mock('@/stores', async () => {
@@ -27,6 +28,7 @@ vi.mock('@/stores', async () => {
       session.error = null;
     }),
     bootstrap: vi.fn(async () => null as any),
+    onEnded: vi.fn(),
   });
   mocks.session = session;
   return {
@@ -37,6 +39,7 @@ vi.mock('@/stores', async () => {
     useChatsStore: () => ({ init: mocks.chatsInit }),
     useJobsStore: () => ({ init: mocks.jobsInit }),
     useCompressionStore: () => ({ init: mocks.compressionInit }),
+    useDraftsStore: () => ({ keepForReload: mocks.keepForReload }),
   };
 });
 vi.mock('@/surfaces/overlay', () => ({ closeOverlay: vi.fn() }));
@@ -123,5 +126,16 @@ describe('useAppBoot worker/boot liveness errors', () => {
     expect(boot.bootError.value).toBeNull();
     expect(mocks.chatsInit).toHaveBeenCalled();
     expect(mocks.jobsInit).toHaveBeenCalled();
+  });
+});
+
+describe('end of the session', () => {
+  it('stores unsaved edits, then reloads the page', async () => {
+    await boot.start();
+    const reload = vi.fn(() => expect(mocks.keepForReload).toHaveBeenCalledTimes(1));
+    vi.stubGlobal('window', { location: { reload } });
+    mocks.session.onEnded.mock.calls[0][0]();
+    expect(reload).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
   });
 });

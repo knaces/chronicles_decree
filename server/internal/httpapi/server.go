@@ -676,7 +676,7 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request, requestID stri
 		}
 	case AccessSession:
 		allowSignalDrift := rt.Path == stepUpPath
-		if err := s.authenticateSession(c, allowSignalDrift); err != nil {
+		if err := s.authenticate(c, allowSignalDrift); err != nil {
 			s.writeError(w, r, requestID, err)
 			return
 		}
@@ -693,7 +693,7 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request, requestID stri
 		defer release()
 		c.Space = sp
 	case AccessAdmin:
-		if err := s.authenticateSession(c, false); err != nil {
+		if err := s.authenticate(c, false); err != nil {
 			s.writeError(w, r, requestID, err)
 			return
 		}
@@ -822,30 +822,11 @@ func (s *Server) viaRefresh(c *Call) (auth.AuthContext, bool, error) {
 	return s.deps.Auth.ResolveSession(c.Context, sess.AccessToken, sess.DeviceID, c.Client)
 }
 
-// authenticateSession authenticates a session/admin request and, on an
-// unauthenticated loopback request in the sole active passwordless admin
-// state, auto-enters through a real session family and cookies. Hard
-// credential failures (forbidden device/origin, conflicts) never auto-enter.
-func (s *Server) authenticateSession(c *Call, allowSignalDrift bool) error {
-	err := s.authenticate(c, allowSignalDrift)
-	if err == nil {
-		return nil
-	}
-	if !apperr.Is(err, apperr.CodeUnauthorized) {
-		return err
-	}
-	if enterErr := s.tryAutoEnter(c); enterErr != nil {
-		return enterErr
-	}
-	if c.Authenticated {
-		return nil
-	}
-	return err
-}
-
 // tryAutoEnter asks the auth manager for an automatic loopback session for
 // the sole active passwordless admin and installs its cookies + caller
-// identity.
+// identity. GET /auth/status is its only caller: it is the sign-in step of a
+// passwordless install, so an ended session is refused everywhere else, as with
+// a password.
 func (s *Server) tryAutoEnter(c *Call) error {
 	if s.deps.Auth == nil {
 		return apperr.Internal(errors.New("httpapi: auth manager is not configured"))

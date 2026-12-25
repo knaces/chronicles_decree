@@ -10,7 +10,7 @@ import {
   META_ACCOUNT,
   META_AUTH_STATUS,
   META_CAPABILITIES,
-  META_SCHEMA_VERSION,
+  META_LAST_VIEWED,
   META_SYNC_STATUS,
   META_UI_STATE_CURSOR,
   META_UI_STATE_HYDRATED,
@@ -21,7 +21,6 @@ import {
   jobChatKey,
   jobCursorKey,
 } from '../db';
-import { SYNC_SCHEMA_VERSION } from '../worker-rpc';
 import {
   loadOlderImages,
   loadOlderRows,
@@ -339,15 +338,11 @@ describe('paging + resync', () => {
     const syncStatus = { state: 'authenticated', updatedAt: 5 };
     const heartbeat = {
       instanceId: 'worker-1',
-      protocol: 1,
-      schemaVersion: SYNC_SCHEMA_VERSION,
-      buildId: 'dev',
       lastActiveAt: 5,
-      claimedAt: 5,
     };
     await db.meta.bulkPut([
       { key: META_CAPABILITIES, value: { api_version: '1' }, updatedAt: 1 },
-      { key: META_SCHEMA_VERSION, value: SYNC_SCHEMA_VERSION, updatedAt: 1 },
+      { key: META_LAST_VIEWED, value: 6, updatedAt: 1 },
       { key: META_AUTH_STATUS, value: authStatus, updatedAt: 1 },
       { key: META_ACCOUNT, value: { id: 'acc:1' }, updatedAt: 1 },
       { key: META_SYNC_STATUS, value: syncStatus, updatedAt: 1 },
@@ -374,7 +369,7 @@ describe('paging + resync', () => {
     expect(await db.uiState.count()).toBe(0);
 
     expect((await db.meta.get(META_CAPABILITIES))?.value).toEqual({ api_version: '1' });
-    expect((await db.meta.get(META_SCHEMA_VERSION))?.value).toBe(SYNC_SCHEMA_VERSION);
+    expect((await db.meta.get(META_LAST_VIEWED))?.value).toBe(6);
     expect((await db.meta.get(META_AUTH_STATUS))?.value).toEqual(authStatus);
     expect((await db.meta.get(META_ACCOUNT))?.value).toEqual({ id: 'acc:1' });
     expect((await db.meta.get(META_SYNC_STATUS))?.value).toEqual(syncStatus);

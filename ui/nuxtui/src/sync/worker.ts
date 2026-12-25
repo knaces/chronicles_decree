@@ -1,3 +1,5 @@
+import { liveQuery } from 'dexie';
+import type { Subscription } from 'dexie';
 import type {
   Account,
   AccountResponse,
@@ -7,6 +9,7 @@ import type {
 } from '../contracts/wire.generated';
 import { errorMessage } from '../shared/errors';
 import { jobKindFor } from '../shared/jobs';
+import { INACTIVE_AFTER_MS } from '../shared/page-visibility';
 import {
   META_ACCOUNT,
   META_AUTH_STATUS,
@@ -15,10 +18,11 @@ import {
   META_UI_STATE_CURSOR,
   META_UI_STATE_HYDRATED,
   META_LAST_BOOT_ERROR,
+  META_LAST_VIEWED,
+  META_MIRROR_SESSION,
   META_WORKER_HEARTBEAT,
   db,
   deleteMeta,
-  ensureLocalSchema,
   getMeta,
   isLiveJobState,
   jobChatKey,
@@ -66,29 +70,12 @@ import {
 import type { JobReconcileInfo } from './worker-core';
 import { createRpcMethods } from './rpc-methods';
 import type { WorkerContext } from './rpc-methods';
-import {
-  BOOTING_SYNC_STATUS,
-  SYNC_SCHEMA_VERSION,
-  WORKER_NAME,
-  WORKER_PROTOCOL_VERSION,
-} from './worker-rpc';
-import { WORKER_BUILD_ID } from './build-id';
+import { BOOTING_SYNC_STATUS, WORKER_NAME } from './worker-rpc';
 import {
   HEARTBEAT_INTERVAL_MS,
   SERVER_CHECK_TIMEOUT_MS,
-  evaluateBootOwnership,
-  evaluateHeartbeatTick,
-  openBroadcastChannel,
-  parseTakeoverMessage,
   parseWorkerHeartbeat,
-  shouldYieldToTakeover,
-} from './worker-lease';
-import type {
-  HeartbeatTickOutcome,
-  SyncTakeoverMessage,
-  TakeoverChannelLike,
-  WorkerHeartbeat,
-} from './worker-lease';
+} from './worker-heartbeat';
 import {
   BOOT_FETCH_TIMEOUT_MS,
   BOOT_HARD_TIMEOUT_MS,
@@ -126,27 +113,32 @@ const ports = new Set<MessagePort>();
 const activeTokens = new Set<string>();
 /** Epoch of this worker module instance (fresh on every worker (re)start). */
 const WORKER_EPOCH = prefixedId('worker');
-/** Heartbeat/takeover instance identity (same per module instance as epoch). */
-const WORKER_INSTANCE_ID = WORKER_EPOCH;
 let bootSettled = false;
 let bootAttemptSeq = 0;
 let bootAbortController: AbortController | null = null;
 let bootFailures = 0;
 let bootRetryTimer: ReturnType<typeof setTimeout> | null = null;
 
-// Current-code ownership state: terminal shutdown flag, heartbeat claim and
-// takeover channel. No status/DB writes occur after `workerClosed` is set.
+// Terminal shutdown flag: no status/DB writes occur after it is set.
 let workerClosed = false;
 let shutdownPromise: Promise<void> | null = null;
-let claimedAt = Date.now();
-/** Last contact recorded by the previous owner, so a restart is not an outage. */
+/** Last contact recorded by the previous worker, so a restart is not an outage. */
 let inheritedSyncAt = 0;
 let beatRunning = false;
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
-let takeoverChannel: TakeoverChannelLike | null = null;
 const outboxShutdown = new AbortController();
 const activeDrainPromises = new Set<Promise<void>>();
 let feedTask: Promise<void> | null = null;
+/** Server session this worker syncs in; '' until signed in. */
+let sessionId = '';
+
+// Pause state, owned here: windows only record when one was last visible.
+let paused = false;
+/** Only a visible window starts a worker, so starting counts as a view. */
+let lastViewedAt = Date.now();
+let lastBusyAt = 0;
+let activeRequests = 0;
+let viewedWatch: Subscription | null = null;
 
 interface ActiveStreamTask {
   chatId: string | null;
@@ -1170,18 +1162,21 @@ function kickDrain(): void {
   activeDrainPromises.add(pass);
 }
 
-// --- Worker ownership: heartbeat dead-man switch + BroadcastChannel --------
+// --- Heartbeat and shutdown -------------------------------------------------
 
-function heartbeatRow(now: number): WorkerHeartbeat {
-  return {
-    instanceId: WORKER_INSTANCE_ID,
-    protocol: WORKER_PROTOCOL_VERSION,
-    schemaVersion: SYNC_SCHEMA_VERSION,
-    buildId: WORKER_BUILD_ID,
-    lastActiveAt: now,
-    claimedAt,
+/** Record that this worker lives and when the server last answered. */
+async function writeHeartbeat(): Promise<void> {
+  if (workerClosed) return;
+  await setMeta(META_WORKER_HEARTBEAT, {
+    instanceId: WORKER_EPOCH,
+    lastActiveAt: Date.now(),
     lastSyncAt: Math.max(inheritedSyncAt, lastServerContactAt()),
-  };
+    // Pages opened before the fixed worker name run a worker of their own. It
+    // closes itself once it reads a live row of another instance in this form.
+    protocol: 1,
+    schemaVersion: 3,
+    buildId: 'single-worker',
+  });
 }
 
 function stopHeartbeatTimer(): void {
@@ -1201,119 +1196,111 @@ function startHeartbeatTimer(): void {
   if (typeof unref === 'function') unref.call(heartbeatTimer);
 }
 
-function closeTakeoverChannel(): void {
-  const channel = takeoverChannel;
-  takeoverChannel = null;
-  if (!channel) return;
-  channel.onmessage = null;
-  try {
-    channel.close();
-  } catch {
-    // Channel already closed.
-  }
-}
-
-function attachTakeoverChannel(channel: TakeoverChannelLike | null): TakeoverChannelLike | null {
-  closeTakeoverChannel();
-  takeoverChannel = channel;
-  if (channel) {
-    channel.onmessage = (event) => {
-      handleTakeoverMessage(event.data);
-    };
-  }
-  return channel;
-}
-
-function ensureRuntimeTakeoverChannel(): TakeoverChannelLike | null {
-  if (takeoverChannel) return takeoverChannel;
-  if (!isWorkerRuntime()) return null;
-  return attachTakeoverChannel(openBroadcastChannel());
-}
-
-function announceTakeover(): void {
-  const channel = takeoverChannel;
-  if (!channel || workerClosed) return;
-  const message: SyncTakeoverMessage = {
-    kind: 'takeover',
-    instanceId: WORKER_INSTANCE_ID,
-    protocol: WORKER_PROTOCOL_VERSION,
-    schemaVersion: SYNC_SCHEMA_VERSION,
-    buildId: WORKER_BUILD_ID,
-    startedAt: claimedAt,
-  };
-  try {
-    channel.postMessage(message);
-  } catch {
-    // Channel closed/unavailable; heartbeat takeover remains authoritative.
-  }
-}
-
-/** Shared takeover cleanup: stop all work, close Dexie, self.close() once. */
-function shutdownForTakeover(ownerBuildId: string): Promise<void> {
+/**
+ * The session ended (update, sign-out, revoked): stop all work, close Dexie and
+ * end this worker. Windows are told last; each reloads, and the first one back
+ * starts a new worker from the server's current files.
+ */
+function retire(): Promise<void> {
   if (shutdownPromise) return shutdownPromise;
-  if (workerClosed) return Promise.resolve();
   workerClosed = true;
   shutdownPromise = (async () => {
-    console.warn(`[sync] ${WORKER_BUILD_ID} stops: ${ownerBuildId || 'another worker'} took over`);
-    stopHeartbeatTimer();
-    clearDrainTimers();
-    if (bootRetryTimer !== null) clearTimeout(bootRetryTimer);
-    closeTakeoverChannel();
-    const pending: Promise<unknown>[] = [];
+    const pending: Promise<unknown>[] = [...activeDrainPromises];
     if (feedTask) pending.push(feedTask);
     for (const task of jobTasks.values()) pending.push(task.promise);
     for (const entry of activeStreamAborts.values()) pending.push(entry.promise);
+    stopWorkerRuntime();
     stopFeed();
     stopAllJobTasks();
-    try {
-      outboxShutdown.abort();
-    } catch {
-      // Already aborted.
-    }
-    for (const pass of activeDrainPromises) pending.push(pass);
+    outboxShutdown.abort();
+    await Promise.race([Promise.allSettled(pending), abortableDelay(5_000)]);
+    db.close();
     for (const port of [...ports]) {
-      sendToPort(port, { kind: 'retired', buildId: ownerBuildId });
+      sendToPort(port, { kind: 'retired' });
       removePort(port);
     }
-    await Promise.allSettled(pending);
-    try {
-      db.close();
-    } catch {
-      // Dexie already closed.
-    }
-    try {
-      const closeSelf = (globalThis as { close?: () => void }).close;
-      if (typeof closeSelf === 'function') closeSelf();
-    } catch {
-      // Worker scope cannot close (test runtime/no-op).
-    }
+    (globalThis as { close?: () => void }).close?.();
   })();
   return shutdownPromise;
 }
 
-function setupTakeoverChannel(channel: TakeoverChannelLike | null): TakeoverChannelLike | null {
-  return attachTakeoverChannel(channel);
+// --- Pausing while nobody looks ---------------------------------------------
+
+/**
+ * Follow the `last_viewed` row every visible window renews. One timestamp for
+ * all windows: closed and crashed ones simply stop renewing it.
+ */
+function watchViewed(): void {
+  viewedWatch ??= liveQuery(() => db.meta.get(META_LAST_VIEWED)).subscribe({
+    next: (row) => {
+      if (typeof row?.value !== 'number' || row.value <= lastViewedAt) return;
+      lastViewedAt = row.value;
+      void resume().catch(() => undefined);
+    },
+    // Without the row a return cannot be seen, so the worker does not pause.
+    error: () => {
+      viewedWatch = null;
+    },
+  });
 }
 
-function handleTakeoverMessage(raw: unknown): void {
-  if (workerClosed) return;
-  const message = parseTakeoverMessage(raw);
-  if (!message) return;
-  if (!shouldYieldToTakeover(WORKER_INSTANCE_ID, claimedAt, message)) return;
-  void shutdownForTakeover(message.buildId);
+/** A reply, job, queued send, page request or start is under way. */
+function isBusy(): boolean {
+  return (
+    jobTasks.size > 0 ||
+    activeDrainPasses > 0 ||
+    retryTimer !== null ||
+    activeRequests > 0 ||
+    authRefreshFlight !== null ||
+    bootAbortController !== null
+  );
 }
 
 /**
- * One beat of the main syncer: confirm the server is there, then record both
+ * Pause once no window was visible and nothing ran for `INACTIVE_AFTER_MS`:
+ * close the update stream and stop every timer. Returns the pause state.
+ */
+function pauseIfInactive(): boolean {
+  if (paused) return true;
+  const now = Date.now();
+  if (isBusy()) {
+    lastBusyAt = now;
+    return false;
+  }
+  if (!viewedWatch || now - Math.max(lastViewedAt, lastBusyAt) < INACTIVE_AFTER_MS) return false;
+  paused = true;
+  stopHeartbeatTimer();
+  if (bootRetryTimer !== null) clearTimeout(bootRetryTimer);
+  bootRetryTimer = null;
+  stopFeed();
+  return true;
+}
+
+/** A window is viewed again or asks for something: continue from the stored cursor. */
+async function resume(): Promise<void> {
+  if (!paused || workerClosed) return;
+  paused = false;
+  if (!bootSettled) {
+    await ensureBoot({ retryNow: true });
+    return;
+  }
+  startHeartbeatTimer();
+  startFeed();
+  kickDrain();
+  await syncBeat();
+}
+
+/**
+ * One beat of the syncer: confirm the server is there, then record both
  * timestamps (worker alive, server last reached) in the heartbeat row every
  * window reads.
  */
 async function syncBeat(): Promise<void> {
-  if (workerClosed || beatRunning) return;
+  if (workerClosed || beatRunning || pauseIfInactive()) return;
   beatRunning = true;
   try {
     await checkServer();
-    await heartbeatTick();
+    await writeHeartbeat();
   } finally {
     beatRunning = false;
   }
@@ -1342,49 +1329,13 @@ async function checkServer(): Promise<void> {
   }
 }
 
-async function heartbeatTick(now = Date.now()): Promise<HeartbeatTickOutcome> {
-  if (workerClosed) return 'closed';
-  try {
-    const previous = parseWorkerHeartbeat(await getMeta<unknown>(META_WORKER_HEARTBEAT));
-    if (workerClosed) return 'closed';
-    const action = evaluateHeartbeatTick(previous, WORKER_INSTANCE_ID, now);
-    if (action === 'yield') {
-      await shutdownForTakeover(previous?.buildId ?? '');
-      return 'yield';
-    }
-    if (action === 'refresh') {
-      await setMeta(META_WORKER_HEARTBEAT, heartbeatRow(now));
-      return workerClosed ? 'closed' : 'refresh';
-    }
-    claimedAt = now;
-    await setMeta(META_WORKER_HEARTBEAT, heartbeatRow(now));
-    return workerClosed ? 'closed' : 'reclaim';
-  } catch {
-    return workerClosed ? 'closed' : 'error';
-  }
-}
-
-async function claimWorkerOwnershipAtBoot(): Promise<{ reclaimInflight: boolean } | null> {
-  if (workerClosed) return null;
-  const now = Date.now();
-  const previous = parseWorkerHeartbeat(await getMeta<unknown>(META_WORKER_HEARTBEAT));
-  if (workerClosed) return null;
-  const decision = evaluateBootOwnership(previous, WORKER_INSTANCE_ID, now);
-  claimedAt = now;
-  inheritedSyncAt = previous?.lastSyncAt ?? 0;
-  await setMeta(META_WORKER_HEARTBEAT, heartbeatRow(now));
-  if (workerClosed) return null;
-  startHeartbeatTimer();
-  if (ensureRuntimeTakeoverChannel()) announceTakeover();
-  return { reclaimInflight: decision.reclaimInflight };
-}
-
 function stopWorkerRuntime(): void {
   if (bootRetryTimer !== null) clearTimeout(bootRetryTimer);
   bootRetryTimer = null;
   stopHeartbeatTimer();
   clearDrainTimers();
-  closeTakeoverChannel();
+  viewedWatch?.unsubscribe();
+  viewedWatch = null;
 }
 
 // --- Capabilities / auth / boot --------------------------------------------
@@ -1533,12 +1484,18 @@ async function performAuthRefresh(forceResync: boolean, signal?: AbortSignal): P
     }
     if (workerClosed || signal?.aborted) return;
   }
-  await setMeta(META_AUTH_STATUS, authStatus);
-  if (workerClosed || signal?.aborted) return;
-
   const prev = status;
   const authenticated = authStatus.authenticated;
   const stepUpRequired = !authenticated && authStatus.step_up_required === true;
+  // Whatever ended the session, and whether the next sign-in is typed or (with
+  // no password) automatic: windows reload first, then a new worker signs in.
+  const nextSessionId = authenticated ? (authStatus.session_id ?? '') : '';
+  if (sessionId && !stepUpRequired && nextSessionId !== sessionId) {
+    void retire();
+    return;
+  }
+  await setMeta(META_AUTH_STATUS, authStatus);
+  if (workerClosed || signal?.aborted) return;
   // A drifted /auth/status response withholds account data and is not
   // authenticated, so /account is not fetched. Carry the last known account
   // (or a response account when one is present) into the step_up status so the
@@ -1556,19 +1513,26 @@ async function performAuthRefresh(forceResync: boolean, signal?: AbortSignal): P
   if (authenticated && statusAccount) {
     const mirrorAccount = await getMeta<Account>(META_ACCOUNT);
     if (workerClosed || signal?.aborted) return;
-    if (switchedAccount || mirrorAccount?.id !== statusAccount.id) {
+    const mirrorSession = (await getMeta<string>(META_MIRROR_SESSION)) ?? '';
+    if (workerClosed || signal?.aborted) return;
+    const otherAccount = switchedAccount || mirrorAccount?.id !== statusAccount.id;
+    if (otherAccount || mirrorSession !== nextSessionId) {
       // Pause dispatch and detach profile streams before wiping the old data.
       if (prev.state === 'authenticated') await setStatus({ state: 'booting' });
       stopFeed();
       stopAllJobTasks();
       if (workerClosed || signal?.aborted) return;
-      await resetLocalMirror();
+      await resetLocalMirror({ keepUnsent: !otherAccount });
       mirrorReset = true;
     }
     if (workerClosed || signal?.aborted) return;
   }
+  // Signed out, the row keeps naming the owner of the kept drafts and sends.
   if (statusAccount) await setMeta(META_ACCOUNT, statusAccount);
-  else await deleteMeta(META_ACCOUNT);
+  if (authenticated) {
+    sessionId = nextSessionId;
+    await setMeta(META_MIRROR_SESSION, nextSessionId);
+  }
   if (workerClosed || signal?.aborted) return;
 
   const wasAuthenticated = prev.state === 'authenticated';
@@ -1600,13 +1564,13 @@ async function performAuthRefresh(forceResync: boolean, signal?: AbortSignal): P
   });
   if (workerClosed || signal?.aborted) return;
 
-  // Unauthenticated (logout, auth expiry, step-up drift, anonymous boot):
-  // disposable mirror reset; nothing profile-scoped or queued survives.
+  // Unauthenticated (auth expiry, step-up drift, anonymous boot): the server's
+  // data goes; drafts and unsent work wait for the same account.
   if (!authenticated) {
     stopFeed();
     stopAllJobTasks();
     if (workerClosed || signal?.aborted) return;
-    await resetLocalMirror();
+    await resetLocalMirror({ keepUnsent: true });
     return;
   }
 
@@ -1727,15 +1691,12 @@ async function runBootSteps(attemptId: number, signal: AbortSignal): Promise<boo
   if (!isActiveBootAttempt(attemptId, signal)) return false;
   await openMirrorDatabase(signal);
   if (!isActiveBootAttempt(attemptId, signal)) return false;
-  await runWithDeadline(() => ensureLocalSchema(), {
-    label: 'Local mirror schema check',
-    timeoutMs: DB_OPEN_TIMEOUT_MS,
-    code: 'worker_unavailable',
-    parent: signal,
-  });
+  const previous = parseWorkerHeartbeat(await getMeta(META_WORKER_HEARTBEAT));
+  inheritedSyncAt = previous?.lastSyncAt ?? 0;
+  await writeHeartbeat();
   if (!isActiveBootAttempt(attemptId, signal)) return false;
-  const ownership = await claimWorkerOwnershipAtBoot();
-  if (!ownership || !isActiveBootAttempt(attemptId, signal)) return false;
+  startHeartbeatTimer();
+  watchViewed();
   await setStatus({
     state: 'booting',
     online: true,
@@ -1749,12 +1710,11 @@ async function runBootSteps(attemptId: number, signal: AbortSignal): Promise<boo
     needsSetup: false,
   });
   if (!isActiveBootAttempt(attemptId, signal)) return false;
-  if (ownership.reclaimInflight) {
-    try {
-      await reclaimAllInflight();
-    } catch (err) {
-      await setStatus({ error: errorToShape(err) });
-    }
+  // This is the only worker, so whatever was in flight lost its sender.
+  try {
+    await reclaimAllInflight();
+  } catch (err) {
+    await setStatus({ error: errorToShape(err) });
   }
   if (!isActiveBootAttempt(attemptId, signal)) return false;
   const compatible = await ensureCapabilities(signal);
@@ -1825,13 +1785,13 @@ async function noteBootFailure(): Promise<void> {
   const delay = Math.min(1_000 * 2 ** (bootFailures - 1), 15_000);
   if (bootRetryTimer !== null) clearTimeout(bootRetryTimer);
   bootRetryTimer = setTimeout(() => {
+    if (pauseIfInactive()) return;
     void ensureBoot({ retryNow: true }).catch(() => undefined);
   }, delay);
   const { code, message } = status.error ?? { code: 'unknown', message: 'no error recorded' };
   console.warn(`[sync] start ${bootFailures} failed (${code}: ${message}); next in ${delay}ms`);
   await setMeta(META_LAST_BOOT_ERROR, {
     at: Date.now(),
-    buildId: WORKER_BUILD_ID,
     failures: bootFailures,
     code,
     message,
@@ -1904,8 +1864,8 @@ async function handlePortMessage(port: MessagePort, raw: unknown): Promise<void>
     removePort(port);
     return;
   }
+  if (paused) void resume().catch(() => undefined);
   if (message.kind === 'reconnect') {
-    if (workerClosed) return;
     // Explicit same-instance tab reconnect: one forced auth/resync pass once
     // boot settled; a running boot is joined and a failed one retried.
     if (bootSettled) void refreshAuth({ forceResync: true }).catch(() => undefined);
@@ -1918,6 +1878,7 @@ async function handlePortMessage(port: MessagePort, raw: unknown): Promise<void>
   }
   if (message.kind !== 'rpc') return;
   const request = message as RpcRequest;
+  activeRequests++;
   try {
     // The boot handshake (a window opening, or its Retry) may retry at once.
     let ready = await ensureBoot({ retryNow: request.method === 'boot.status' });
@@ -1970,6 +1931,8 @@ async function handlePortMessage(port: MessagePort, raw: unknown): Promise<void>
       error: errorToShape(err),
     };
     sendToPort(port, response);
+  } finally {
+    activeRequests--;
   }
 }
 
@@ -1977,9 +1940,6 @@ function workerHello(): WorkerHelloMessage {
   return {
     kind: 'hello',
     epoch: WORKER_EPOCH,
-    protocol: WORKER_PROTOCOL_VERSION,
-    schemaVersion: SYNC_SCHEMA_VERSION,
-    buildId: WORKER_BUILD_ID,
   };
 }
 
@@ -1991,14 +1951,14 @@ function workerHello(): WorkerHelloMessage {
  */
 function attachPort(port: MessagePort): void {
   if (workerClosed) {
-    try {
-      port.close();
-    } catch {
-      // Port already closed.
-    }
+    // Closing: `retire` tells this window with the others.
+    ports.add(port);
     return;
   }
   ports.add(port);
+  // Only visible windows attach.
+  lastViewedAt = Date.now();
+  void resume().catch(() => undefined);
   port.onmessage = (event: MessageEvent) => {
     void handlePortMessage(port, event.data);
   };
@@ -2035,9 +1995,9 @@ function isWorkerRuntime(): boolean {
 function bootstrapWorker(): void {
   const scope = globalThis as unknown as SharedWorkerScopeLike;
   if (typeof scope.name === 'string' && scope.name !== WORKER_NAME) {
-    // A window of another build asked for its own worker and was served this
-    // script (an update replaces `assets/worker.js`). Say who we are and stay
-    // out of the way: booting would take syncing from the current windows.
+    // A page opened before the fixed name asked for a worker of its own and was
+    // served this script. The hello makes it offer a reload; booting would make
+    // a second syncer.
     scope.onconnect = (event: MessageEvent) => {
       for (const port of event.ports) port.postMessage(workerHello());
     };
@@ -2050,7 +2010,6 @@ function bootstrapWorker(): void {
     // cancels a boot other windows are waiting on.
     void ensureBoot().catch(() => undefined);
   };
-  ensureRuntimeTakeoverChannel();
 }
 
 if (isWorkerRuntime()) {
@@ -2066,13 +2025,10 @@ export {
   errorMessage as errorShapeMessage,
   executeStreamAction,
   handleChatScopeRemoved,
-  handleTakeoverMessage,
-  heartbeatTick,
   maybeReconcileDestructiveJob,
   reconciledJobChat,
   refreshAuth,
-  setupTakeoverChannel,
-  shutdownForTakeover,
+  retire,
   startJobBackground,
   stopAllJobTasks,
   stopChatJobs,

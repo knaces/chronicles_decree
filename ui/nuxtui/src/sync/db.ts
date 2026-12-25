@@ -12,17 +12,15 @@ import type {
 import type { ActionOwner } from '../contracts/wire.generated';
 import { jobKindFor } from '../shared/jobs';
 import type { OutboxRow } from './outbox';
-import { SYNC_SCHEMA_VERSION } from './worker-rpc';
 
 // The one Dexie database shared by the SharedWorker and every tab/popout.
 // Documents mirror the generated wire read shapes plus local routing/tracking
-// fields (chatId keys, pending flags, local timestamps). Disposable client
-// mirror: the DB name is versioned by `SYNC_SCHEMA_VERSION` so old-schema
-// connections/workers are abandoned and never block the current schema's
-// `open()`; boot verifies `META_SCHEMA_VERSION` and wipes/recreates current-DB
-// data tables + meta (keeping capabilities) on absent/mismatched schema.
+// fields (chatId keys, pending flags, local timestamps). The mirror is a copy of
+// the server and is read again after every sign-in; typed drafts and unsent
+// outbox rows exist only here and stay with their account.
 
-export const DB_NAME = `nuxtui-ui-v${SYNC_SCHEMA_VERSION}`;
+/** One fixed name for every build; the suffix is historical. */
+export const DB_NAME = 'nuxtui-ui-v3';
 
 export interface MetaRow {
   key: string;
@@ -163,7 +161,8 @@ export class ChroniclesDb extends Dexie {
 
   constructor() {
     super(DB_NAME);
-    this.version(SYNC_SCHEMA_VERSION).stores({
+    // Raise when a table or index changes; older open connections close themselves.
+    this.version(3).stores({
       meta: 'key',
       chats: 'id',
       rows: '[chatId+id], [chatId+position]',
@@ -182,13 +181,16 @@ export class ChroniclesDb extends Dexie {
 export const db = new ChroniclesDb();
 
 export const META_CAPABILITIES = 'capabilities';
-export const META_SCHEMA_VERSION = 'schema:version';
+/** Server session the mirror was read in; another one means reading it again. */
+export const META_MIRROR_SESSION = 'mirror:session';
 export const META_AUTH_STATUS = 'auth:status';
 export const META_ACCOUNT = 'auth:account';
 /** Single owner of the `sync:status` meta key read by the facade stream. */
 export const META_SYNC_STATUS = 'sync:status';
-/** Worker dead-man-switch heartbeat row; see `worker-lease.ts`. */
+/** Worker heartbeat row; see `worker-heartbeat.ts`. */
 export const META_WORKER_HEARTBEAT = 'worker_heartbeat';
+/** When a window was last visible (ms); written by windows, read by the worker. */
+export const META_LAST_VIEWED = 'last_viewed';
 /** Why the last worker start failed; kept after recovery for diagnosis. */
 export const META_LAST_BOOT_ERROR = 'sync:last_boot_error';
 export const META_UI_STATE_CURSOR = 'uiState:cursor';
@@ -257,42 +259,23 @@ export function mirrorTables(): Table[] {
   ];
 }
 
-/** Clear every mirror data table inside an open rw transaction (never `meta`). */
-export async function clearMirrorDataTables(): Promise<void> {
+/** Clear what the server can send again, inside an open rw transaction. */
+export async function clearServerCopy(): Promise<void> {
   await Promise.all([
     db.chats.clear(),
     db.rows.clear(),
     db.images.clear(),
     db.jobs.clear(),
     db.live.clear(),
-    db.drafts.clear(),
     db.uiState.clear(),
-    db.outbox.clear(),
     db.records.clear(),
     db.extensions.clear(),
   ]);
 }
 
-/**
- * Fail-loud schema boot check: a matching `META_SCHEMA_VERSION` keeps the
- * local mirror as-is (normal reload preserves drafts/outbox/ui-state);
- * absent/mismatched markers (earlier-phase or stale schema) wipe every table
- * and all meta except capabilities, then write the current marker.
- */
-export async function ensureLocalSchema(): Promise<void> {
-  const existing = await db.meta.get(META_SCHEMA_VERSION);
-  if (existing?.value === SYNC_SCHEMA_VERSION) return;
-  await db.transaction('rw', mirrorTables(), async () => {
-    const capabilities = await db.meta.get(META_CAPABILITIES);
-    await db.meta.clear();
-    await clearMirrorDataTables();
-    if (capabilities) await db.meta.put(capabilities);
-    await db.meta.put({
-      key: META_SCHEMA_VERSION,
-      value: SYNC_SCHEMA_VERSION,
-      updatedAt: Date.now(),
-    });
-  });
+/** Clear every mirror data table inside an open rw transaction (never `meta`). */
+export async function clearMirrorDataTables(): Promise<void> {
+  await Promise.all([clearServerCopy(), db.drafts.clear(), db.outbox.clear()]);
 }
 
 /** Clear every table and meta row (tests; profile reset uses `resetLocalMirror`). */

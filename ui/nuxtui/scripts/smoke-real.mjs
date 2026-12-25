@@ -57,13 +57,6 @@ runStep('go build', 'go', ['build', '-o', binaryPath, './cmd/chronicles'], {
 const uiEnv = { ...baseEnv, UI_BASE: '/' };
 const viteCli = join(uiDir, 'node_modules', 'vite', 'bin', 'vite.js');
 runStep('ui build', process.execPath, [viteCli, 'build'], { cwd: uiDir, env: uiEnv });
-// A second build of the same code: what a running window meets after an update.
-const nextUiDir = join(runDir, 'next-ui');
-runStep('next ui build', process.execPath, [viteCli, 'build', '--outDir', nextUiDir], {
-  cwd: uiDir,
-  env: uiEnv,
-});
-
 const playwrightCli = join(uiDir, 'node_modules', '@playwright', 'test', 'cli.js');
 const smokeEnv = {
   ...uiEnv,
@@ -72,7 +65,6 @@ const smokeEnv = {
   SMOKE_REAL_THEMES: uiDir,
   SMOKE_REAL_DEFAULT_THEME: 'dist',
   SMOKE_REAL_WORK_DIR: runDir,
-  SMOKE_REAL_NEXT_UI: nextUiDir,
 };
 const playwrightArgs = [
   playwrightCli,

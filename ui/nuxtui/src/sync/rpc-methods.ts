@@ -69,7 +69,7 @@ import {
   uploadEntityMediaRaw,
 } from './transport';
 import type { RequestOptions } from './transport';
-import { db } from './db';
+import { META_ACCOUNT, db, deleteMeta } from './db';
 import type { ExtensionDoc, ImageDoc } from './db';
 import {
   applyChatList,
@@ -630,6 +630,7 @@ const rpcMethodHandlers = {
       'auth.logout': async (p, ctx) => {
         const res = await requestRoute('auth.logout', { body: {} });
         await resetLocalMirror();
+        await deleteMeta(META_ACCOUNT);
         await ctx.refreshAuth();
         return res;
       },

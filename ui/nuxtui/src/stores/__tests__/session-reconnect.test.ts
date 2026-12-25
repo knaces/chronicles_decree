@@ -38,8 +38,6 @@ const mocks = vi.hoisted(() => {
     online: true,
     updatedAt,
     epoch,
-    protocol: 1,
-    schemaVersion: 1,
     ...overrides,
   });
   return {
@@ -243,21 +241,6 @@ describe('session store worker epoch changes', () => {
     mocks.subject?.next(mocks.makeStatus('epoch-1', Date.now() + 1_000));
     expect(session.workerError).toBeNull();
     expect(session.loaded).toBe(true);
-  });
-
-  it('re-bootstraps on a protocol change within the same epoch', async () => {
-    mocks.connect.mockResolvedValueOnce(mocks.makeStatus('epoch-1', 10));
-    const session = useSessionStore();
-    await session.bootstrap();
-    expect(session.workerProtocol).toBe(1);
-
-    mocks.connect.mockResolvedValueOnce(mocks.makeStatus('epoch-1', 20, { protocol: 2 }));
-    mocks.subject?.next(mocks.makeStatus('epoch-1', 15, { protocol: 2 }));
-    await nextTick();
-    await flushPromises();
-    await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledTimes(2));
-    expect(session.workerProtocol).toBe(2);
-    expect(session.workerEpoch).toBe('epoch-1');
   });
 
   it('reconciles a stale connect result against the newest live worker identity', async () => {

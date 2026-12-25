@@ -13,12 +13,13 @@ import {
   META_ACCOUNT,
   META_AUTH_STATUS,
   META_CAPABILITIES,
-  META_SCHEMA_VERSION,
   META_SYNC_STATUS,
   META_LAST_BOOT_ERROR,
+  META_LAST_VIEWED,
   META_WORKER_HEARTBEAT,
   chatLastSeqKey,
   clearMirrorDataTables,
+  clearServerCopy,
   db,
   isLiveJobState,
   jobChatKey,
@@ -355,31 +356,31 @@ export async function applyChatList(chats: Chat[]): Promise<void> {
 }
 
 /**
- * Runtime/meta keys preserved by a profile mirror reset: capabilities and the
- * schema marker are boot-owned; auth/sync status mirrors are written by the
+ * Runtime/meta keys preserved by a profile mirror reset: capabilities
+ * are boot-owned; auth/sync status mirrors are written by the
  * worker around the reset so liveQuery consumers see a coherent next status.
  */
 const RESET_PRESERVED_META_KEYS = new Set([
   META_CAPABILITIES,
-  META_SCHEMA_VERSION,
   META_AUTH_STATUS,
   META_ACCOUNT,
   META_SYNC_STATUS,
   META_WORKER_HEARTBEAT,
+  META_LAST_VIEWED,
   META_LAST_BOOT_ERROR,
 ]);
 
 /**
- * Single-owner local mirror reset for logoff, auth lapse, account switch and
- * profile reset: clears every profile-scoped table (chats, rows, images, jobs,
- * live, drafts, uiState, outbox, records, extensions) and every other meta key
- * (ui-state cursor/hydrated, job cursors/chat mappings, chatLastSeq, ...),
+ * Single-owner local mirror reset: clears every profile-scoped table and every
+ * other meta key (ui-state cursor/hydrated, job cursors/chat mappings, ...),
  * keeping only runtime boot/auth/status meta. Everything rebuilds from the
- * server on next auth; pending outbox rows and drafts do not survive reset.
+ * server on next auth. `keepUnsent` spares drafts and pending outbox rows, for
+ * the same account signing in again; sign-out, an account switch and a profile
+ * reset drop them.
  */
-export async function resetLocalMirror(): Promise<void> {
+export async function resetLocalMirror({ keepUnsent = false } = {}): Promise<void> {
   await db.transaction('rw', mirrorTables(), async () => {
-    await clearMirrorDataTables();
+    await (keepUnsent ? clearServerCopy() : clearMirrorDataTables());
     const metaRows = await db.meta.toArray();
     const staleKeys = metaRows
       .map((row) => row.key)

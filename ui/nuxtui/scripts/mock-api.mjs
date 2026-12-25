@@ -1612,7 +1612,10 @@ handlers['auth.status'] = (ctx) => {
     authenticated: Boolean(ctx.auth),
     step_up_required: ctx.stepUpRequired === true,
   };
-  if (ctx.auth) out.account = accountDto(ctx.auth.account);
+  if (ctx.auth) {
+    out.account = accountDto(ctx.auth.account);
+    out.session_id = ctx.auth.session.id;
+  }
   return ok(out);
 };
 

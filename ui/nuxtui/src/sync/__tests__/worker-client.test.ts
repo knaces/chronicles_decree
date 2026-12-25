@@ -1,12 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WorkerClient } from '../worker-client';
 import type { WorkerConnection } from '../worker-client';
-import { WORKER_BUILD_ID } from '../build-id';
-import {
-  SYNC_SCHEMA_VERSION,
-  WORKER_NAME,
-  WORKER_PROTOCOL_VERSION,
-} from '../worker-rpc';
+import { WORKER_NAME } from '../worker-rpc';
 import type { SyncStatus } from '../worker-rpc';
 
 class FakePort {
@@ -92,8 +87,6 @@ function workerStatus(epoch: string, updatedAt: number, state = 'authenticated')
     online: true,
     updatedAt,
     epoch,
-    protocol: WORKER_PROTOCOL_VERSION,
-    schemaVersion: SYNC_SCHEMA_VERSION,
   };
 }
 
@@ -121,16 +114,28 @@ function postedRpcId(port: FakePort, method: string): string {
   return request.id;
 }
 
-function deliverHello(
-  port: FakePort,
-  epoch: string,
-  protocol: number = WORKER_PROTOCOL_VERSION,
-  schemaVersion: number = SYNC_SCHEMA_VERSION,
-  buildId: string = WORKER_BUILD_ID,
-): void {
-  port.onmessage?.({
-    data: { kind: 'hello', epoch, protocol, schemaVersion, buildId },
-  } as MessageEvent);
+function deliverHello(port: FakePort, epoch: string): void {
+  port.onmessage?.({ data: { kind: 'hello', epoch } } as MessageEvent);
+}
+
+function retire(port: FakePort): void {
+  port.onmessage?.({ data: { kind: 'retired' } } as MessageEvent);
+}
+
+/** Stand-in document whose visibility the test sets. */
+function stubPage(visibilityState: 'visible' | 'hidden') {
+  const listeners = new Set<() => void>();
+  const page = {
+    visibilityState,
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    show(next: 'visible' | 'hidden') {
+      page.visibilityState = next;
+      for (const listener of [...listeners]) listener();
+    },
+  };
+  vi.stubGlobal('document', page);
+  return page;
 }
 
 function deliverRpcResult(port: FakePort, id: string, data: unknown): void {
@@ -144,63 +149,127 @@ function deliverStatus(port: FakePort, status: ReturnType<typeof workerStatus>):
 }
 
 describe('WorkerClient identity handshake', () => {
-  it('creates the SharedWorker under the versioned protocol/schema/build name', () => {
+  it('always asks for the worker by its one name', () => {
     vi.stubGlobal('SharedWorker', FakeSharedWorker);
     const client = new WorkerClient();
     client.connect();
-    const worker = FakeSharedWorker.instances[0];
-    expect(worker?.options.name).toBe(WORKER_NAME);
-    expect(worker?.options.name).toBe(
-      `nuxtui-sync:v${WORKER_PROTOCOL_VERSION}:s${SYNC_SCHEMA_VERSION}:${WORKER_BUILD_ID}`,
-    );
-    expect(worker?.options.type).toBe('module');
+    expect(FakeSharedWorker.instances[0]?.options).toMatchObject({
+      name: 'nuxtui-sync',
+      type: 'module',
+    });
     client.disconnect();
   });
+});
 
-  it.each([
-    ['protocol', WORKER_PROTOCOL_VERSION + 1, SYNC_SCHEMA_VERSION, WORKER_BUILD_ID],
-    ['schema', WORKER_PROTOCOL_VERSION, SYNC_SCHEMA_VERSION - 1, WORKER_BUILD_ID],
-    ['build', WORKER_PROTOCOL_VERSION, SYNC_SCHEMA_VERSION, 'other-build'],
-  ])('stops for good on a hello with another %s instead of trading the worker', async (_, protocol, schema, build) => {
+describe('WorkerClient end of session', () => {
+  it('reports a retired worker once and then stays silent until the reload', async () => {
     vi.stubGlobal('SharedWorker', FakeSharedWorker);
     const client = new WorkerClient({ requestTimeoutMs: 5000 });
-    const superseded = vi.fn();
-    client.onSuperseded(superseded);
+    const ended = vi.fn();
+    client.onSessionEnded(ended);
     client.connect();
     const port = FakeSharedWorker.instances[0]!.port;
-    const pending = client.rpc('health.ping').catch((err) => err);
-    deliverHello(port, 'epoch-1', protocol, schema, build);
-    expect(port.closed).toBe(true);
-    expect(client.epoch).toBeNull();
-    await expect(pending).resolves.toMatchObject({ code: 'worker_superseded', retryable: false });
-
-    // Neither a later call nor an explicit connect starts this build's worker again.
-    await expect(client.rpc('chats.list')).rejects.toMatchObject({ code: 'worker_superseded' });
-    expect(() => client.connect()).toThrow('different version');
+    deliverHello(port, 'epoch-1');
+    const settled = vi.fn();
+    void client.rpc('chats.list').then(settled, settled);
+    retire(port);
+    void client.rpc('health.ping').then(settled, settled);
     client.nudgeOutbox();
     client.reattach();
     await flushMicrotasks();
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(settled).not.toHaveBeenCalled();
     expect(FakeSharedWorker.instances).toHaveLength(1);
-    expect(client.superseded).toBe(true);
-    expect(superseded).toHaveBeenCalledTimes(1);
   });
 
-  it('yields to another build that retires its worker, and rejoins its own', async () => {
+  it('notices another session, or none, without the message', () => {
     vi.stubGlobal('SharedWorker', FakeSharedWorker);
-    const client = new WorkerClient({ requestTimeoutMs: 5000 });
-    client.connect();
-    const first = FakeSharedWorker.instances[0]!.port;
-    deliverHello(first, 'epoch-1');
-    first.onmessage?.({ data: { kind: 'retired', buildId: WORKER_BUILD_ID } } as MessageEvent);
-    await flushMicrotasks();
-    expect(FakeSharedWorker.instances).toHaveLength(2);
-    const second = FakeSharedWorker.instances[1]!.port;
-    deliverHello(second, 'epoch-2');
+    const status = (session: string | null, updatedAt: number, state = 'authenticated') => ({
+      ...workerStatus('epoch-1', updatedAt, state),
+      authStatus: session === null ? null : { session_id: session },
+    });
+    for (const next of [status('s2', 5), status(null, 5, 'anonymous')]) {
+      const client = new WorkerClient();
+      const ended = vi.fn();
+      client.onSessionEnded(ended);
+      client.connect();
+      const port = FakeSharedWorker.instances.at(-1)!.port;
+      deliverHello(port, 'epoch-1');
+      // Signing in on the login page is not an end, nor are a drifted browser,
+      // a worker that starts again or one that fails.
+      for (const [i, same] of [
+        status(null, 1, 'anonymous'),
+        status('s1', 2),
+        status(null, 3, 'step_up'),
+        status(null, 4, 'booting'),
+        status(null, 4, 'error'),
+        status('s1', 4),
+      ].entries()) {
+        deliverStatus(port, same as never);
+        expect(ended, String(i)).not.toHaveBeenCalled();
+      }
+      deliverStatus(port, next as never);
+      expect(ended).toHaveBeenCalledTimes(1);
+    }
+  });
 
-    second.onmessage?.({ data: { kind: 'retired', buildId: 'newer' } } as MessageEvent);
+  it('waits with the reload while hidden', () => {
+    const page = stubPage('visible');
+    vi.stubGlobal('SharedWorker', FakeSharedWorker);
+    const client = new WorkerClient();
+    const ended = vi.fn();
+    client.onSessionEnded(ended);
+    client.connect();
+    const port = FakeSharedWorker.instances[0]!.port;
+    deliverHello(port, 'epoch-1');
+    page.show('hidden');
+    retire(port);
+    expect(ended).not.toHaveBeenCalled();
+    page.show('visible');
+    expect(ended).toHaveBeenCalledTimes(1);
+  });
+
+  it('a page that met a closing worker asks its successor the same question', async () => {
+    vi.stubGlobal('SharedWorker', FakeSharedWorker);
+    const client = new WorkerClient();
+    const ended = vi.fn();
+    client.onSessionEnded(ended);
+    client.connect();
+    const asked = client.rpc('boot.status');
+    retire(FakeSharedWorker.instances[0]!.port);
+    const second = FakeSharedWorker.instances[1]!.port;
+    deliverRpcResult(second, postedRpcId(second, 'boot.status'), 'answer');
+    await expect(asked).resolves.toBe('answer');
+    expect(ended).not.toHaveBeenCalled();
+    client.disconnect();
+  });
+});
+
+describe('WorkerClient on a hidden page', () => {
+  it('neither starts nor restarts a worker until the page is visible', async () => {
+    const page = stubPage('hidden');
+    vi.stubGlobal('SharedWorker', FakeSharedWorker);
+    const client = new WorkerClient();
+    client.connect();
+    const asked = client.rpc('boot.status');
+    client.nudgeOutbox();
+    expect(FakeSharedWorker.instances).toHaveLength(0);
+
+    page.show('visible');
+    expect(FakeSharedWorker.instances).toHaveLength(1);
+    const first = FakeSharedWorker.instances[0]!;
+    deliverHello(first.port, 'epoch-1');
+    expect(postedKind(first.port, 'outbox-nudge')).toHaveLength(1);
+    deliverRpcResult(first.port, postedRpcId(first.port, 'boot.status'), 'answer');
+    await expect(asked).resolves.toBe('answer');
+
+    page.show('hidden');
+    first.onerror?.({ message: 'gone' } as ErrorEvent);
     await flushMicrotasks();
+    expect(FakeSharedWorker.instances).toHaveLength(1);
+    page.show('visible');
     expect(FakeSharedWorker.instances).toHaveLength(2);
-    expect(client.superseded).toBe(true);
+    client.disconnect();
   });
 });
 
@@ -209,7 +278,7 @@ describe('WorkerClient RPC timeout recovery', () => {
     vi.useRealTimers();
   });
 
-  it('rejects a boot.status timeout, tears down, recreates once under the versioned name, and resumes on a valid hello', async () => {
+  it('rejects a boot.status timeout, tears down, recreates once, and resumes on a valid hello', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     vi.stubGlobal('SharedWorker', FakeSharedWorker);
     const client = new WorkerClient({ requestTimeoutMs: 1000, maxTimeoutReconnects: 1 });
@@ -368,17 +437,11 @@ describe('WorkerClient epoch handshake and rehandshake', () => {
     deliverHello(firstPort!, 'epoch-1');
     expect(connections[0]).toMatchObject({
       epoch: 'epoch-1',
-      protocol: WORKER_PROTOCOL_VERSION,
-      schemaVersion: SYNC_SCHEMA_VERSION,
-      buildId: WORKER_BUILD_ID,
       generation: 1,
       epochChanged: false,
       reconnected: false,
     });
     expect(client.epoch).toBe('epoch-1');
-    expect(client.protocol).toBe(WORKER_PROTOCOL_VERSION);
-    expect(client.schemaVersion).toBe(SYNC_SCHEMA_VERSION);
-    expect(client.buildId).toBe(WORKER_BUILD_ID);
     expect(postedRpcMethods(firstPort!)).toEqual(['boot.status']);
 
     deliverRpcResult(firstPort!, postedRpcId(firstPort!, 'boot.status'), workerStatus('epoch-1', 1));

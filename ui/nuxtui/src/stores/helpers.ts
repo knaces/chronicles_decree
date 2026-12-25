@@ -160,7 +160,6 @@ const WORKER_LIVENESS_ERROR_CODES = new Set([
   'worker_unsupported',
   'worker_start_failed',
   'worker_closed',
-  'worker_superseded',
   'timeout',
 ]);
 

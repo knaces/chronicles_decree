@@ -102,10 +102,13 @@ func TestDerivedAuthStatusOptionalSetupAndLoopbackAutoEnter(t *testing.T) {
 	resp = h.jsonReq(t, fresh, http.MethodGet, "/account", nil)
 	resp.expect(t, http.StatusOK)
 
-	// Session route auto-enter also works with no cookies.
+	// Only the status route signs in; any other route refuses without a session.
 	raw := newRawClient()
 	resp = h.jsonReq(t, raw, http.MethodGet, "/account", nil)
+	resp.expect(t, http.StatusUnauthorized)
+	resp = h.jsonReq(t, raw, http.MethodGet, "/auth/status", nil)
 	resp.expect(t, http.StatusOK)
+	firstSession := resp.mapBody(t)["session_id"]
 	autoCookies := cookieValues(resp)
 	resp = h.request(t, raw, http.MethodGet, "/account", nil, "", map[string]string{
 		"Cookie": fmtCookieHeader(autoCookies),
@@ -135,7 +138,7 @@ func TestDerivedAuthStatusOptionalSetupAndLoopbackAutoEnter(t *testing.T) {
 		t.Fatalf("non-loopback passwordless login status = %d body=%s", rec.Code, rec.Body.String())
 	}
 
-	// Logout revokes the family; the next loopback request re-enters fresh.
+	// Logout revokes the family; the next status request signs in afresh.
 	resp = h.request(t, raw, http.MethodPost, "/auth/logout", []byte(`{}`), "application/json", map[string]string{
 		"Cookie": fmtCookieHeader(autoCookies),
 	})
@@ -143,7 +146,14 @@ func TestDerivedAuthStatusOptionalSetupAndLoopbackAutoEnter(t *testing.T) {
 	resp = h.request(t, raw, http.MethodGet, "/account", nil, "", map[string]string{
 		"Cookie": fmtCookieHeader(autoCookies),
 	})
+	resp.expect(t, http.StatusUnauthorized)
+	resp = h.request(t, raw, http.MethodGet, "/auth/status", nil, "", map[string]string{
+		"Cookie": fmtCookieHeader(autoCookies),
+	})
 	resp.expect(t, http.StatusOK)
+	if id := resp.mapBody(t)["session_id"]; id == "" || id == nil || id == firstSession {
+		t.Fatalf("session_id after a new sign-in = %v, before %v", id, firstSession)
+	}
 	reentered := cookieValues(resp)
 	if reentered["cd_refresh"] == "" || reentered["cd_refresh"] == autoCookies["cd_refresh"] {
 		t.Fatalf("auto-enter after logout did not issue fresh credentials: %s", rawSetCookies(resp))

@@ -38,8 +38,6 @@ const mocks = vi.hoisted(() => {
     online: true,
     updatedAt,
     epoch,
-    protocol: 1,
-    schemaVersion: 1,
     ...overrides,
   });
   return {

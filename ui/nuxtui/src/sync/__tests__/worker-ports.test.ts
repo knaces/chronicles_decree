@@ -1,7 +1,5 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SYNC_SCHEMA_VERSION, WORKER_PROTOCOL_VERSION } from '../worker-rpc';
-import { WORKER_BUILD_ID } from '../build-id';
 import type { SyncStatus } from '../worker-rpc';
 import { jsonResponse } from './fixtures';
 
@@ -144,14 +142,9 @@ describe('worker port protocol', () => {
     expect(first.posted[0]).toEqual({
       kind: 'hello',
       epoch: worker!.workerEpoch,
-      protocol: WORKER_PROTOCOL_VERSION,
-      schemaVersion: SYNC_SCHEMA_VERSION,
-      buildId: WORKER_BUILD_ID,
     });
     const firstStatus = postedOfKind(first, 'status')[0] as { status: SyncStatus };
     expect(firstStatus.status.epoch).toBe(worker!.workerEpoch);
-    expect(firstStatus.status.protocol).toBe(WORKER_PROTOCOL_VERSION);
-    expect(firstStatus.status.schemaVersion).toBe(SYNC_SCHEMA_VERSION);
     expect(firstStatus.status.state).toBe('booting');
 
     // Same-instance reattach on a second port replays hello + status with the same epoch.
@@ -161,9 +154,6 @@ describe('worker port protocol', () => {
     expect(postedOfKind(second, 'hello')[0]).toEqual({
       kind: 'hello',
       epoch: worker!.workerEpoch,
-      protocol: WORKER_PROTOCOL_VERSION,
-      schemaVersion: SYNC_SCHEMA_VERSION,
-      buildId: WORKER_BUILD_ID,
     });
     const secondStatus = postedOfKind(second, 'status')[0] as { status: SyncStatus };
     expect(secondStatus.status.epoch).toBe(firstStatus.status.epoch);

@@ -20,19 +20,6 @@ function normalizeBase(raw: string | undefined): string {
   return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
 }
 
-// Worker identity build id: package version plus a per-config-invocation
-// timestamp, or an explicit APP_BUILD_ID override. Both the app and its worker
-// bundle resolve the same value through Vite's `define` replacement.
-function resolveAppBuildId(): string {
-  const configured = (process.env.APP_BUILD_ID ?? '').trim();
-  if (configured) return configured;
-  const pkg = JSON.parse(
-    readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
-  ) as { version?: unknown };
-  const version = typeof pkg.version === 'string' && pkg.version ? pkg.version : '0.0.0';
-  return `${version}-${Date.now().toString(36)}`;
-}
-
 // Self-host the ONNX Runtime WASM binaries shipped inside
 // @huggingface/transformers (dist/ort-wasm-*): copied to `ort/` in the
 // build and served from node_modules in dev, so the compression runtime
@@ -72,12 +59,8 @@ function ortWasmPlugin(): Plugin {
 }
 
 export default defineConfig(({ command }) => {
-  const appBuildId = resolveAppBuildId();
   return {
     base: command === 'serve' ? '/' : normalizeBase(process.env.UI_BASE),
-    define: {
-      __APP_BUILD_ID__: JSON.stringify(appBuildId),
-    },
     plugins: [
       vue(),
       ui(nuxtUiOptions),

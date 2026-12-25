@@ -911,6 +911,7 @@ Type: `AuthStatusResponse`
 | `has_accounts` | HasAccounts | `bool` | yes | - |
 | `login_required` | LoginRequired | `bool` | yes | - |
 | `mode` | Mode | `string` | yes | - |
+| `session_id` | SessionID | `string` | no | - |
 | `setup_allowed` | SetupAllowed | `bool` | yes | - |
 | `step_up_required` | StepUpRequired | `bool` | yes | - |
 | `user_count` | UserCount | `int64` | yes | - |

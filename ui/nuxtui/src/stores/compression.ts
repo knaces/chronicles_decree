@@ -13,6 +13,7 @@ import type { CompressionCallResult, CompressionState } from '@/compression/clie
 import { canonicalModel, canonicalQuantize } from '@/compression/manifest';
 import type { ModelRequest, QuantizeRequest } from '@/compression/manifest';
 import { randomToken } from '@/shared/ids';
+import { INACTIVE_AFTER_MS, pageVisible } from '@/shared/page-visibility';
 import { unrefTimer } from '@/shared/timers';
 import { getByPath } from './helpers';
 import { browserEngineEnabled } from './profile-config-core';
@@ -303,8 +304,11 @@ export function createCompressionEngine(deps: CompressionEngineDeps) {
     resetCooldown();
     running.value = true;
     void pollOnce();
+    // A page nobody has looked at for long stops asking, like the sync worker.
+    let visibleAt = now();
     timer = setInterval(() => {
-      void pollOnce();
+      if (pageVisible()) visibleAt = now();
+      if (now() - visibleAt < INACTIVE_AFTER_MS) void pollOnce();
     }, pollMs);
     unrefTimer(timer);
   }

@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { spawn, spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { cpSync, createWriteStream, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, createWriteStream, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { normalizeText } from './smoke-helpers';
 import { startStubProvider } from './stub-provider';
@@ -275,21 +275,64 @@ export async function withRealEnvironment(
   }
 }
 
-/** Themes directory whose served UI can be replaced while the server runs, like an update. */
-export function replaceableTheme(): { themes: string; install(build: 'current' | 'next'): void } {
+/** Themes directory whose UI can be replaced while the server is stopped, like an update. */
+export function replaceableTheme(): { themes: string; update(): void } {
   const themes = mkdtempSync(join(requireEnv('SMOKE_REAL_WORK_DIR'), 'themes-'));
   const theme = requireEnv('SMOKE_REAL_DEFAULT_THEME');
-  const install = (build: 'current' | 'next'): void => {
-    const target = join(themes, theme);
-    rmSync(target, { recursive: true, force: true });
-    cpSync(
-      build === 'next' ? requireEnv('SMOKE_REAL_NEXT_UI') : join(requireEnv('SMOKE_REAL_THEMES'), theme),
-      target,
-      { recursive: true },
-    );
+  const target = join(themes, theme);
+  cpSync(join(requireEnv('SMOKE_REAL_THEMES'), theme), target, { recursive: true });
+  return {
+    themes,
+    update: () => {
+      const index = join(target, 'index.html');
+      writeFileSync(index, readFileSync(index, 'utf8').replace('<head>', '<head><meta name="updated">'));
+    },
   };
-  install('current');
-  return { themes, install };
+}
+
+/** Count the documents a window loads from now on. */
+export function countLoads(page: Page): () => number {
+  let loads = 0;
+  page.on('domcontentloaded', () => (loads += 1));
+  return () => loads;
+}
+
+/** Pretend the window was hidden or shown again (headless windows are always visible). */
+export async function setVisible(page: Page, visible: boolean): Promise<void> {
+  await page.evaluate((state) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, visible ? 'visible' : 'hidden');
+}
+
+/** Evaluate in every sync worker of the browser; one result per worker. */
+export async function inSyncWorkers(page: Page, expression: string): Promise<unknown[]> {
+  const cdp = await page.context().browser()!.newBrowserCDPSession();
+  const { targetInfos } = await cdp.send('Target.getTargets');
+  const results: unknown[] = [];
+  for (const { targetId } of targetInfos.filter((target) => target.type === 'shared_worker')) {
+    const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: false });
+    const answer = new Promise<unknown>((resolve) => {
+      cdp.on('Target.receivedMessageFromTarget', (event) => {
+        const message = JSON.parse(event.message) as {
+          id?: number;
+          result?: { result?: { value?: unknown } };
+        };
+        if (event.sessionId === sessionId && message.id === 1) resolve(message.result?.result?.value);
+      });
+    });
+    await cdp.send('Target.sendMessageToTarget', {
+      sessionId,
+      message: JSON.stringify({
+        id: 1,
+        method: 'Runtime.evaluate',
+        params: { expression, returnByValue: true },
+      }),
+    });
+    results.push(await answer);
+  }
+  await cdp.detach();
+  return results;
 }
 
 /** Records every full-page boot/error screen a page shows from now on. */
@@ -385,10 +428,14 @@ export async function apiExpect(
 }
 
 /** Establish the local admin session through browser-origin fetch before the app boots. */
-export async function setupAccountViaApi(page: Page, origin: string): Promise<void> {
+export async function setupAccountViaApi(
+  page: Page,
+  origin: string,
+  password: string = SMOKE_PASSWORD,
+): Promise<void> {
   await page.goto(`${origin}/healthz`, { waitUntil: 'domcontentloaded' });
   const response = await browserApi<{ account?: { username?: string } }>(page, 'POST', '/auth/setup', {
-    body: { username: SMOKE_USERNAME, password: SMOKE_PASSWORD },
+    body: { username: SMOKE_USERNAME, ...(password ? { password } : {}) },
   });
   if (response.status !== 200 || response.data?.account?.username !== SMOKE_USERNAME) {
     throw new Error(`POST /auth/setup failed -> ${response.status}: ${response.text.slice(0, 500)}`);

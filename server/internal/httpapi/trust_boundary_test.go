@@ -30,7 +30,7 @@ func TestCrossSiteGetDoesNotAutoEnter(t *testing.T) {
 	setupPasswordless(t, h, newJarClient(t), "local")
 	before, audit := tableCount(t, h, "session_family"), tableCount(t, h, "auth_audit")
 	for i := 0; i < 3; i++ {
-		r := h.jsonReq(t, newRawClient(), "GET", "/admin/backups/databases?check=true", nil, map[string]string{
+		r := h.jsonReq(t, newRawClient(), "GET", []string{"/admin/backups/databases?check=true", "/auth/status", "/account"}[i], nil, map[string]string{
 			"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "image", "Accept": "image/*"})
 		if i == 0 {
 			t.Logf("status %d body %.200s", r.Status, r.Body)

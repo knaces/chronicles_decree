@@ -8,6 +8,7 @@ import {
   resolveWorkerBootError,
   useChatsStore,
   useCompressionStore,
+  useDraftsStore,
   useHealthStore,
   useJobsStore,
   useSessionStore,
@@ -32,6 +33,7 @@ export function useAppBoot(): AppBoot {
   const chats = useChatsStore();
   const jobs = useJobsStore();
   const compression = useCompressionStore();
+  const drafts = useDraftsStore();
 
   useChatDeletedHandler();
 
@@ -73,6 +75,12 @@ export function useAppBoot(): AppBoot {
   async function start(): Promise<void> {
     ui.init();
     health.init();
+    // One full reload per ended session, before sign-in shows: the page comes
+    // back on the server's current files.
+    session.onEnded(() => {
+      drafts.keepForReload();
+      window.location.reload();
+    });
     await session.bootstrap();
     if (session.authenticated) initAuthedStores();
   }

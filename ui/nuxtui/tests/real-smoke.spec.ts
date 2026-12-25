@@ -3,11 +3,13 @@ import {
   apiExpect,
   apiOk,
   clickStop,
+  countLoads,
   createSmokeChat,
   expectCommittedRowText,
   expectLivePartial,
   getChatState,
   gotoChat,
+  inSyncWorkers,
   loginViaUI,
   normalizeText,
   openChatFromList,
@@ -17,9 +19,11 @@ import {
   seedStubWorld,
   sendChatMessage,
   setupAccountViaApi,
+  setVisible,
   setupFirstAccountViaUI,
   SMOKE_NEW_PASSWORD,
   SMOKE_PASSWORD,
+  SMOKE_USERNAME,
   snapshotFromFrames,
   STUB_MODEL,
   waitForActiveJob,
@@ -499,41 +503,117 @@ test('a server restart shows one connection bar over the open pages, then clears
   });
 });
 
-test('an update under an open window asks it to reload and leaves the new window alone', async ({
-  context,
+for (const password of [SMOKE_PASSWORD, '']) {
+  const how = password ? 'asks for the password' : 'signs in by itself without a password';
+  test(`an update reloads every open window once, ${how} and keeps typed text`, async ({
+    context,
+    page,
+  }) => {
+    const theme = replaceableTheme();
+    await withRealEnvironment(
+      async ({ stub, origin, stopServer }) => {
+        await setupAccountViaApi(page, origin, password);
+        const world = await seedStubWorld(page, stub);
+        await gotoChat(page, origin, world.chatId);
+        await page.getByRole('textbox', { name: 'Message text' }).fill('Typed before the update');
+        const other = await context.newPage();
+        await other.goto(`${origin}/library`);
+        await expect(other.locator('#app-main')).toBeVisible();
+        const windows = [page, other];
+        expect(await inSyncWorkers(page, 'self.name')).toEqual(['nuxtui-sync']);
+
+        const loads = windows.map(countLoads);
+        const startServer = await stopServer();
+        theme.update();
+        await startServer();
+        for (const window of windows) {
+          await expect(window.locator('meta[name="updated"]')).toHaveCount(1, { timeout: 40_000 });
+        }
+        if (password) {
+          for (const window of windows) await expect(window).toHaveURL(/\/login/);
+          await page.locator('input[name="username"]').fill(SMOKE_USERNAME);
+          await page.locator('input[name="password"]').fill(password);
+          await page.getByRole('button', { name: 'Log in', exact: true }).click();
+        }
+        // Every window is back where it was; one sign-in serves them all.
+        await expect(other).toHaveURL(/\/library/);
+        await expect(page).toHaveURL(new RegExp(`/chat/${world.chatId}$`));
+        await expect(page.getByRole('textbox', { name: 'Message text' })).toHaveValue(
+          'Typed before the update',
+        );
+        await sendChatMessage(page, 'After the update');
+        await waitForRows(page, world.chatId, 2);
+        expect(loads.map((count) => count())).toEqual([1, 1]);
+        expect(await inSyncWorkers(page, 'self.name')).toEqual(['nuxtui-sync']);
+      },
+      { themes: theme.themes },
+    );
+  });
+}
+
+test('syncing pauses after long inactivity, not during a reply, and resumes on return', async ({
   page,
 }) => {
-  const theme = replaceableTheme();
-  await withRealEnvironment(
-    async ({ stub, origin }) => {
-      await setupAccountViaApi(page, origin);
-      const world = await seedStubWorld(page, stub);
-      await gotoChat(page, origin, world.chatId);
-      const oldScreens = await watchForBootScreens(page);
+  await withRealEnvironment(async ({ stub, origin }) => {
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    await gotoChat(page, origin, world.chatId);
+    stub.enqueue({
+      steps: [{ kind: 'text', text: 'Slow ' }, { kind: 'hold' }, { kind: 'text', text: 'reply.' }, { kind: 'done' }],
+    });
+    await sendChatMessage(page, 'Take your time');
+    await expectLivePartial(page, 'Slow');
 
-      theme.install('next');
-      const updated = await context.newPage();
-      await gotoChat(updated, origin, world.chatId);
-      const newScreens = await watchForBootScreens(updated);
-      const bar = page.locator('[data-connection-bar]');
-      await expect(bar).toContainText('different version');
+    const elevenMinutesLater = (): Promise<unknown[]> =>
+      inSyncWorkers(page, '{ const now = Date.now; Date.now = () => now() + 11 * 60_000; } 1');
+    const beat = (): Promise<number> =>
+      page.evaluate(
+        () =>
+          new Promise<number>((resolve, reject) => {
+            const open = indexedDB.open('nuxtui-ui-v3');
+            open.onerror = () => reject(open.error);
+            open.onsuccess = () => {
+              const read = open.result.transaction('meta').objectStore('meta').get('worker_heartbeat');
+              read.onsuccess = () => {
+                open.result.close();
+                resolve(read.result.value.lastActiveAt);
+              };
+            };
+          }),
+      );
 
-      // The old window asking for data must not take syncing back.
-      await page.getByRole('link', { name: 'Library' }).first().click();
-      await sendChatMessage(updated, 'From the new window');
-      await waitForRows(updated, world.chatId, 2);
-      await expect(updated.locator('[data-connection-bar]')).toHaveCount(0);
-      expect(await oldScreens()).toEqual([]);
-      expect(await newScreens()).toEqual([]);
+    // Hidden for long, but a reply is running: the syncer keeps beating.
+    await setVisible(page, false);
+    await elevenMinutesLater();
+    const during = await beat();
+    await expect.poll(beat, { timeout: 20_000 }).toBeGreaterThan(during);
+    stub.releaseAll();
+    const rows = await waitForRows(page, world.chatId, 2);
 
-      await bar.getByRole('button', { name: 'Reload' }).click();
-      await expect(page.locator('[data-connection-bar]')).toHaveCount(0);
-      await page.goto(`${origin}/chat/${world.chatId}`);
-      await expect(page.getByText('From the new window')).toBeVisible();
-      await expect(updated.locator('[data-connection-bar]')).toHaveCount(0);
-    },
-    { themes: theme.themes },
-  );
+    // Nothing runs any more: after the same time again it stops.
+    await page.waitForTimeout(6_000);
+    await elevenMinutesLater();
+    await page.waitForTimeout(6_000);
+    const stopped = await beat();
+    await page.waitForTimeout(25_000);
+    expect(await beat()).toBe(stopped);
+
+    // Back: no bar, the syncer is awake at once, and the reply is there.
+    const seen = await page.evaluateHandle(() => {
+      const bars: number[] = [];
+      new MutationObserver(() => {
+        if (document.querySelector('[data-connection-bar]')) bars.push(1);
+      }).observe(document.body, { childList: true, subtree: true });
+      return bars;
+    });
+    const returned = Date.now();
+    await setVisible(page, true);
+    await expect.poll(beat, { intervals: [20] }).toBeGreaterThan(stopped);
+    console.log(`awake ${Date.now() - returned}ms after the return`);
+    await expectCommittedRowText(page, rows[1].id, 'Slow reply.');
+    await page.waitForTimeout(3_000);
+    expect(await seen.jsonValue()).toEqual([]);
+  });
 });
 
 test('runs over plain HTTP on another host name', async ({ page }) => {

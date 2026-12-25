@@ -1,6 +1,5 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SYNC_SCHEMA_VERSION } from '../worker-rpc';
 import type { SyncStatus } from '../worker-rpc';
 import { jsonResponse, makeChat, makeImage, makeJob, makeRow, makeSettings, sseResponse } from './fixtures';
 
@@ -173,7 +172,6 @@ async function seedProfileMirror(): Promise<void> {
     storedAt: 1,
   });
   await dbMod.db.meta.bulkPut([
-    { key: dbMod.META_SCHEMA_VERSION, value: SYNC_SCHEMA_VERSION, updatedAt: 1 },
     { key: dbMod.META_CAPABILITIES, value: CAPABILITIES, updatedAt: 1 },
     { key: dbMod.META_UI_STATE_CURSOR, value: 7, updatedAt: 1 },
     { key: dbMod.META_UI_STATE_HYDRATED, value: 7, updatedAt: 1 },
@@ -381,7 +379,7 @@ describe('worker disposable local mirror reset', () => {
     });
   }
 
-  it('wipes all profile tables/meta on unauthenticated refresh (logout/auth expiry) and keeps coherent anonymous status', async () => {
+  it('without a session drops the server copy but keeps drafts and unsent work for their account', async () => {
     let authenticated = true;
     vi.stubGlobal('fetch', authFetch({ authenticated: () => authenticated, account: () => ACCOUNT }));
     await worker!.refreshAuth();
@@ -395,7 +393,8 @@ describe('worker disposable local mirror reset', () => {
     authenticated = false;
     await worker!.refreshAuth();
 
-    expect(await profileMirrorCounts()).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    // chats, rows, images, jobs, live, drafts, uiState, outbox, records, extensions
+    expect(await profileMirrorCounts()).toEqual([0, 0, 0, 0, 0, 1, 0, 1, 0, 0]);
     for (const key of [
       dbMod.META_UI_STATE_CURSOR,
       dbMod.META_UI_STATE_HYDRATED,
@@ -406,8 +405,7 @@ describe('worker disposable local mirror reset', () => {
       expect(await dbMod.db.meta.get(key)).toBeUndefined();
     }
     expect((await dbMod.db.meta.get(dbMod.META_CAPABILITIES))?.value).toEqual(CAPABILITIES);
-    expect((await dbMod.db.meta.get(dbMod.META_SCHEMA_VERSION))?.value).toBe(SYNC_SCHEMA_VERSION);
-    expect(await dbMod.db.meta.get(dbMod.META_ACCOUNT)).toBeUndefined();
+    expect(await dbMod.getMeta(dbMod.META_ACCOUNT)).toEqual(ACCOUNT);
     const authMeta = await dbMod.db.meta.get(dbMod.META_AUTH_STATUS);
     expect(authMeta?.value).toMatchObject({ authenticated: false });
     const status = await workerStatus();
@@ -417,18 +415,8 @@ describe('worker disposable local mirror reset', () => {
 
   it('preserves drafts, pending outbox and pending uiState across an authenticated reload/refresh for the matching schema', async () => {
     vi.stubGlobal('fetch', authFetch({ authenticated: () => true, account: () => ACCOUNT }));
-    await dbMod.db.meta.put({
-      key: dbMod.META_SCHEMA_VERSION,
-      value: SYNC_SCHEMA_VERSION,
-      updatedAt: 1,
-    });
     await seedProfileMirror();
     await dbMod.setMeta(dbMod.META_ACCOUNT, ACCOUNT);
-    await dbMod.db.meta.put({
-      key: dbMod.META_SCHEMA_VERSION,
-      value: SYNC_SCHEMA_VERSION,
-      updatedAt: 1,
-    });
 
     await worker!.refreshAuth();
 
@@ -437,7 +425,6 @@ describe('worker disposable local mirror reset', () => {
     expect(await dbMod.db.outbox.count()).toBe(1);
     expect(await dbMod.db.uiState.get(['nuxtui', 'ui.prefs', 'pending', 'ui'])).toBeDefined();
     expect(await dbMod.db.records.count()).toBe(1);
-    expect((await dbMod.db.meta.get(dbMod.META_SCHEMA_VERSION))?.value).toBe(SYNC_SCHEMA_VERSION);
     expect((await dbMod.db.meta.get(dbMod.META_CAPABILITIES))?.value).toEqual(CAPABILITIES);
   });
 
@@ -466,7 +453,6 @@ describe('worker disposable local mirror reset', () => {
     await worker!.refreshAuth();
     expect((await workerStatus())?.account?.id).toBe('acc:1');
     await seedProfileMirror();
-    await dbMod.db.meta.put({ key: dbMod.META_SCHEMA_VERSION, value: SYNC_SCHEMA_VERSION, updatedAt: 1 });
 
     currentAccount = ACCOUNT_B;
     await worker!.refreshAuth();
@@ -485,7 +471,6 @@ describe('worker disposable local mirror reset', () => {
       expect.any(Number),
     );
     expect((await dbMod.db.meta.get(dbMod.META_CAPABILITIES))?.value).toEqual(CAPABILITIES);
-    expect((await dbMod.db.meta.get(dbMod.META_SCHEMA_VERSION))?.value).toBe(SYNC_SCHEMA_VERSION);
     const status = await workerStatus();
     expect(status).toMatchObject({
       state: 'authenticated',
@@ -498,7 +483,7 @@ describe('worker disposable local mirror reset', () => {
     });
   });
 
-  it('re-bootstraps the new profile from the server after a logout reset', async () => {
+  it('reads the profile from the server again after signing back in', async () => {
     let authenticated = true;
     let serverRows: unknown[] = [];
     vi.stubGlobal(
@@ -511,12 +496,11 @@ describe('worker disposable local mirror reset', () => {
     );
     await worker!.refreshAuth();
     await seedProfileMirror();
-    await dbMod.db.meta.put({ key: dbMod.META_SCHEMA_VERSION, value: SYNC_SCHEMA_VERSION, updatedAt: 1 });
 
     authenticated = false;
     await worker!.refreshAuth();
-    expect(await dbMod.db.drafts.count()).toBe(0);
-    expect(await dbMod.db.outbox.count()).toBe(0);
+    expect(await dbMod.db.drafts.count()).toBe(1);
+    expect(await dbMod.db.records.count()).toBe(0);
 
     // Normal login pass after logout: rehydrates from server rows, no reset needed.
     authenticated = true;

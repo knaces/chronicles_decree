@@ -582,3 +582,66 @@ describe('drafts store', () => {
     await expect(decision).resolves.toBe(false);
   });
 });
+
+describe('unsaved edits across the reload after a session ended', () => {
+  const save = async (next: Value, revision: number): Promise<DraftEcho<Value>> => ({
+    value: next,
+    revision: revision + 1,
+  });
+  const open = (store: ReturnType<typeof useDraftsStore>, kind: string, revision = 1) =>
+    store.open<Value>({ kind, id: 'u1', value: value(revision === 1 ? 'a' : 'b'), revision, save });
+
+  /** A page that loads for an account, after whatever came before it. */
+  async function load(accountId: string): Promise<ReturnType<typeof useDraftsStore>> {
+    setActivePinia(createPinia());
+    const { useSessionStore } = await import('../session');
+    useSessionStore().$patch({} as never);
+    vi.spyOn(useSessionStore(), 'account', 'get').mockReturnValue({ id: accountId } as never);
+    return useDraftsStore();
+  }
+
+  beforeEach(() => {
+    const stored = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, text: string) => stored.set(key, text),
+      removeItem: (key: string) => stored.delete(key),
+    });
+    return () => vi.unstubAllGlobals();
+  });
+
+  it('gives an edit back once, marks it stale when the entity changed, and never stores a secret', async () => {
+    const before = await load('acc:1');
+    for (const kind of ['universe', 'promptbook', 'secret']) {
+      before.setValue(open(before, kind), value('typed'));
+    }
+    before.keepForReload();
+    expect(before.kept).toBe(true);
+    expect(sessionStorage.getItem('nuxtui:kept-edits')).not.toContain('secret');
+
+    const after = await load('acc:1');
+    const same = open(after, 'universe');
+    expect(after.get<Value>(same)).toMatchObject({ value: value('typed'), stale: false });
+    expect(after.isDirty(same)).toBe(true);
+    const changed = open(after, 'promptbook', 2);
+    expect(after.get<Value>(changed)).toMatchObject({
+      value: value('typed'),
+      revision: 1,
+      stale: true,
+    });
+    expect(after.isDirty(open(after, 'secret'))).toBe(false);
+
+    after.close(same, { discard: true });
+    expect(after.isDirty(open(after, 'universe'))).toBe(false);
+  });
+
+  it('drops them when someone else signs in', async () => {
+    const before = await load('acc:1');
+    before.setValue(open(before, 'universe'), value('typed'));
+    before.keepForReload();
+    const other = await load('acc:2');
+    expect(other.isDirty(open(other, 'universe'))).toBe(false);
+    const back = await load('acc:1');
+    expect(back.isDirty(open(back, 'universe'))).toBe(false);
+  });
+});

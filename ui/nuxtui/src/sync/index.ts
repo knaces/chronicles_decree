@@ -44,7 +44,6 @@ export type {
   StatusPushMessage,
   WorkerHelloMessage,
 } from './worker-rpc';
-export { SYNC_SCHEMA_VERSION, WORKER_PROTOCOL_VERSION } from './worker-rpc';
 export {
   RECORD_KINDS,
   SINGLETON_RECORD_ID,

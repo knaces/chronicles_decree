@@ -4320,6 +4320,13 @@
           "nested": []
         },
         {
+          "json": "session_id",
+          "go": "SessionID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "setup_allowed",
           "go": "SetupAllowed",
           "type": "bool",

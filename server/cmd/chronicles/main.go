@@ -5,9 +5,12 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"math"
 	"net"
@@ -251,6 +254,15 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 	if err != nil {
 		return false, fmt.Errorf("open auth manager: %w", err)
 	}
+	build, err := buildID(filepath.Join(opts.themesDir, opts.defaultTheme, "index.html"))
+	if err != nil {
+		return false, err
+	}
+	if ended, err := authMgr.EndSessionsOnUpdate(ctx, build); err != nil {
+		return false, fmt.Errorf("end sessions after an update: %w", err)
+	} else if ended {
+		logger.Info("server updated: everyone signs in again", "build", build)
+	}
 
 	// System config patch validators run inside the patch transaction:
 	// http.trusted_proxies is validated before commit.
@@ -395,6 +407,32 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 		logger.Info("chronicles server shutting down")
 	}
 	return restarting, errors.Join(shutdownErrs...)
+}
+
+// buildID names what this server runs: a hash of its own executable and of the
+// UI entry page, which names the hashes of every other UI file. A missing entry
+// page is left out (the static host reports it).
+func buildID(uiEntry string) (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", fmt.Errorf("locate executable: %w", err)
+	}
+	h := sha256.New()
+	for _, path := range []string{exe, uiEntry} {
+		f, err := os.Open(path)
+		if path == uiEntry && errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", fmt.Errorf("read build: %w", err)
+		}
+		_, err = io.Copy(h, f)
+		f.Close()
+		if err != nil {
+			return "", fmt.Errorf("read build: %w", err)
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16], nil
 }
 
 // newHTTPServer builds the listener server. Request contexts derive from a base

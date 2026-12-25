@@ -20,8 +20,6 @@ const status: SyncStatus = {
   online: true,
   updatedAt: 0,
   epoch: '',
-  protocol: 1,
-  schemaVersion: 1,
 };
 
 function makeCtx(): {

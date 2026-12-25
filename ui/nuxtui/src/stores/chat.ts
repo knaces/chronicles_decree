@@ -94,6 +94,7 @@ import {
   isActivePresenceInteraction,
   presenceClearPayload,
 } from '@/shared/presence-gate';
+import { pageVisible } from '@/shared/page-visibility';
 import type { PresenceInteractionKind } from '@/shared/presence-gate';
 import { useChatsStore } from './chats';
 import { useHealthStore } from './health';
@@ -841,10 +842,6 @@ export const useChatStore = defineStore('chat', () => {
   let presenceIdleTimer: ReturnType<typeof setTimeout> | null = null;
   let presenceThrottleTimer: ReturnType<typeof setTimeout> | null = null;
 
-  function documentVisibleForPresence(): boolean {
-    return typeof document === 'undefined' ? true : document.visibilityState === 'visible';
-  }
-
   /** Fire-and-forget intent dispatch; transport failures are dropped by design. */
   function reportCacheIntent(chatId: string, payload: CacheIntentRequestStrict): void {
     try {
@@ -971,7 +968,7 @@ export const useChatStore = defineStore('chat', () => {
     const id = activeChatId.value;
     if (!id) return;
     const now = opts?.now ?? Date.now();
-    const visible = opts?.visible ?? documentVisibleForPresence();
+    const visible = opts?.visible ?? pageVisible();
     if (presenceSession && presenceSession.chatId !== id) dropPresenceSession();
     const session = ensurePresenceSession(id, visible);
     session.visible = visible;

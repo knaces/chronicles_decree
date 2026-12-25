@@ -55,11 +55,6 @@ export const useHealthStore = defineStore('health', () => {
 
   const syncState = computed(() => session.syncStatus.state);
   const syncOnline = computed(() => session.syncStatus.online);
-  const workerKey = computed(() => {
-    const epoch = session.workerEpoch;
-    if (!epoch) return '';
-    return `${epoch}:${session.workerProtocol}`;
-  });
   const isOnline = computed(() => online.value);
   const offlineForMs = computed(() =>
     online.value || offlineSince.value === null
@@ -145,7 +140,7 @@ export const useHealthStore = defineStore('health', () => {
     scheduleBlockTimer();
   }
 
-  watch(workerKey, (key, previous) => {
+  watch(() => session.workerEpoch, (key, previous) => {
     if (!key || !previous || key === previous) return;
     invalidateWorkerDiagnostics();
   });

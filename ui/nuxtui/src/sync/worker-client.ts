@@ -3,15 +3,9 @@ import {
   errorFromShape,
 } from './transport';
 import { errorMessage } from '../shared/errors';
+import { onPageVisibility, pageVisible } from '../shared/page-visibility';
 import type { RpcErrorShape } from './transport';
-import { WORKER_BUILD_ID } from './build-id';
-import {
-  BOOTING_SYNC_STATUS,
-  WORKER_NAME,
-  WORKER_PROTOCOL_VERSION,
-  SYNC_SCHEMA_VERSION,
-  helloMatchesWorkerIdentity,
-} from './worker-rpc';
+import { BOOTING_SYNC_STATUS, WORKER_NAME } from './worker-rpc';
 import type {
   ChatDeletedPushMessage,
   OutboxNudgeMessage,
@@ -22,7 +16,6 @@ import type {
   StatusPushMessage,
   SyncStatus,
   WorkerHelloMessage,
-  WorkerRetiredMessage,
   WorkerToTabMessage,
 } from './worker-rpc';
 import { toCloneSafe } from './worker-core';
@@ -30,7 +23,8 @@ import type { RpcMethodId } from './rpc-contract';
 
 // Tab-side SharedWorker connection: request/response correlation with timeout,
 // status push subscription, worker epoch/port handshake, and worker recreation
-// on transport errors.
+// on transport errors. Connecting can start a worker, so a hidden page never
+// does it: whatever needs the worker waits until the page is visible.
 
 export function isSharedWorkerSupported(): boolean {
   return typeof SharedWorker !== 'undefined';
@@ -46,16 +40,7 @@ interface PendingRequest {
   resolve: (value: unknown) => void;
   reject: (reason: unknown) => void;
   timer: ReturnType<typeof setTimeout>;
-}
-
-function supersededError(): ApiError {
-  return new ApiError({
-    status: 0,
-    code: 'worker_superseded',
-    message: 'A different version of the app is open in another window. Reload this window.',
-    retryable: false,
-    network: false,
-  });
+  request: RpcRequest;
 }
 
 export type StatusListener = (status: SyncStatus) => void;
@@ -63,9 +48,6 @@ export type StatusListener = (status: SyncStatus) => void;
 /** Worker port handshake observed on every new port bind (attach/reconnect). */
 export interface WorkerConnection {
   epoch: string;
-  protocol: number;
-  schemaVersion: number;
-  buildId: string;
   /** Monotonic port-bind generation for this client (first bind = 1). */
   generation: number;
   /** True when the epoch differs from the previously connected worker instance. */
@@ -84,9 +66,7 @@ function sameWorkerStatus(a: SyncStatus, b: SyncStatus): boolean {
     a.state === b.state &&
     a.online === b.online &&
     a.error === b.error &&
-    a.epoch === b.epoch &&
-    a.protocol === b.protocol &&
-    a.schemaVersion === b.schemaVersion
+    a.epoch === b.epoch
   );
 }
 
@@ -101,9 +81,8 @@ export class WorkerClient {
   private readonly timeoutMs: number;
   private currentStatus: SyncStatus | null = null;
   private currentEpoch: string | null = null;
-  private currentProtocol: number | null = null;
-  private currentSchemaVersion: number | null = null;
-  private currentBuildId: string | null = null;
+  /** Server session this page was loaded or signed in with. */
+  private sessionId: string | null = null;
   private generation = 0;
   private helloPort: MessagePort | null = null;
   private pendingNudge = false;
@@ -111,10 +90,14 @@ export class WorkerClient {
   private explicitlyClosed = false;
   /** Workers that never said hello in a row; spaces out the next attempts. */
   private failedStarts = 0;
-  private isSuperseded = false;
-  private readonly supersededListeners = new Set<() => void>();
+  /** The page waits for its reload; nothing is sent or received any more. */
+  private sessionEnded = false;
+  private readonly sessionEndedListeners = new Set<() => void>();
   private timeoutReconnects = 0;
   private readonly maxTimeoutReconnects: number;
+  /** Work held until this hidden page is visible. */
+  private readonly waiting = new Set<() => void>();
+  private stopWaiting: (() => void) | null = null;
 
   constructor(options: WorkerClientOptions = {}) {
     this.timeoutMs = options.requestTimeoutMs ?? 30_000;
@@ -125,8 +108,39 @@ export class WorkerClient {
   connect(): void {
     this.explicitlyClosed = false;
     this.timeoutReconnects = 0;
-    this.ensureConnected();
+    if (pageVisible()) this.ensureConnected();
+    else this.whenVisible(this.attach);
   }
+
+  /** Run once the page is visible (now, when it already is). */
+  private whenVisible(run: () => void): void {
+    if (pageVisible()) {
+      run();
+      return;
+    }
+    this.waiting.add(run);
+    this.stopWaiting ??= onPageVisibility(() => {
+      if (!pageVisible()) return;
+      const ready = [...this.waiting];
+      this.dropWaiting();
+      for (const next of ready) next();
+    });
+  }
+
+  private dropWaiting(): void {
+    this.stopWaiting?.();
+    this.stopWaiting = null;
+    this.waiting.clear();
+  }
+
+  private readonly attach = (): void => {
+    if (this.explicitlyClosed || this.port || !isSharedWorkerSupported()) return;
+    try {
+      this.ensureConnected();
+    } catch {
+      // Worker still unavailable; the next explicit RPC retries.
+    }
+  };
 
   get connected(): boolean {
     return this.port !== null;
@@ -141,24 +155,17 @@ export class WorkerClient {
     return this.currentEpoch;
   }
 
-  /** Protocol version announced by the last worker hello. */
-  get protocol(): number | null {
-    return this.currentProtocol;
-  }
-
-  /** Dexie schema version announced by the last worker hello. */
-  get schemaVersion(): number | null {
-    return this.currentSchemaVersion;
-  }
-
-  /** Build identity announced by the last worker hello. */
-  get buildId(): string | null {
-    return this.currentBuildId;
-  }
-
   private ensureConnected(): MessagePort {
     if (this.port) return this.port;
-    if (this.isSuperseded) throw supersededError();
+    if (this.sessionEnded) {
+      throw new ApiError({
+        status: 0,
+        code: 'session_ended',
+        message: 'The session ended; this page is about to reload.',
+        retryable: false,
+        network: false,
+      });
+    }
     if (!isSharedWorkerSupported()) {
       throw new ApiError({
         status: 0,
@@ -223,9 +230,8 @@ export class WorkerClient {
       return;
     }
     if (message.kind === 'retired') {
-      const { buildId } = message as WorkerRetiredMessage;
-      if (buildId === WORKER_BUILD_ID) this.handleTransportError('Sync worker was replaced');
-      else this.supersede();
+      if (this.helloPort === port) this.endSession();
+      else this.joinNextWorker();
       return;
     }
     if (message.kind === 'chat-deleted') {
@@ -253,26 +259,16 @@ export class WorkerClient {
   private handleHello(port: MessagePort, hello: WorkerHelloMessage): void {
     if (this.port !== port) return;
     if (this.helloPort === port) return;
-    if (!helloMatchesWorkerIdentity(hello)) {
-      this.supersede();
-      return;
-    }
     this.helloPort = port;
     this.failedStarts = 0;
     const previousEpoch = this.currentEpoch;
     const epochChanged = previousEpoch !== null && previousEpoch !== hello.epoch;
     this.currentEpoch = hello.epoch;
-    this.currentProtocol = hello.protocol;
-    this.currentSchemaVersion = hello.schemaVersion;
-    this.currentBuildId = hello.buildId;
     // A new port bind invalidates the previously cached status; the worker
     // replays its current status right after hello.
     this.currentStatus = null;
     const connection: WorkerConnection = {
       epoch: hello.epoch,
-      protocol: hello.protocol,
-      schemaVersion: hello.schemaVersion,
-      buildId: hello.buildId,
       generation: this.generation,
       epochChanged,
       reconnected: this.generation > 1,
@@ -303,6 +299,10 @@ export class WorkerClient {
 
   private applyStatus(status: SyncStatus): void {
     if (!status || typeof status !== 'object') return;
+    if (this.sessionIsOver(status)) {
+      this.endSession();
+      return;
+    }
     const previous = this.currentStatus;
     this.currentStatus = status;
     if (previous && sameWorkerStatus(previous, status)) return;
@@ -342,40 +342,58 @@ export class WorkerClient {
     if (this.port) this.handleTransportError('Sync worker stopped responding');
   }
 
-  /** True once another build's worker owns syncing; only a page reload clears it. */
-  get superseded(): boolean {
-    return this.isSuperseded;
+  /** Whether a status proves that this page's session is gone (missed `retired`). */
+  private sessionIsOver(status: SyncStatus): boolean {
+    const signedOut = status.state === 'anonymous' || status.state === 'needs_setup';
+    if (status.state !== 'authenticated' && !signedOut) return false;
+    const next = signedOut ? null : (status.authStatus?.session_id ?? null);
+    if (this.sessionId !== null && next !== this.sessionId) return true;
+    this.sessionId = next;
+    return false;
   }
 
-  /** Subscribe to this window losing syncing to another build. */
-  onSuperseded(listener: () => void): () => void {
-    this.supersededListeners.add(listener);
-    if (this.isSuperseded) listener();
+  /** Subscribe to the end of this page's session; called once, while visible. */
+  onSessionEnded(listener: () => void): () => void {
+    this.sessionEndedListeners.add(listener);
     return () => {
-      this.supersededListeners.delete(listener);
+      this.sessionEndedListeners.delete(listener);
     };
   }
 
   /**
-   * Another build runs in this browser. Starting this build's worker again
-   * would take syncing back and the two would trade it forever, so this window
-   * stops asking until it is reloaded.
+   * The session this page worked in is over. The page reloads instead of
+   * signing in again in place, so requests stay unanswered rather than flash
+   * errors.
    */
-  private supersede(): void {
-    if (this.isSuperseded) return;
-    this.isSuperseded = true;
+  private endSession(): void {
+    if (this.sessionEnded) return;
+    this.sessionEnded = true;
     this.teardownPort();
-    this.rejectAll(supersededError());
-    for (const listener of this.supersededListeners) listener();
+    for (const pending of this.pending.values()) clearTimeout(pending.timer);
+    this.pending.clear();
+    this.dropWaiting();
+    this.whenVisible(() => {
+      for (const listener of this.sessionEndedListeners) listener();
+    });
+  }
+
+  /** This page met a worker that was already closing: ask its successor. */
+  private joinNextWorker(): void {
+    this.teardownPort();
+    try {
+      const port = this.ensureConnected();
+      for (const pending of this.pending.values()) port.postMessage(pending.request);
+    } catch {
+      this.handleTransportError('Sync worker was replaced');
+    }
   }
 
   /**
    * An RPC timed out (including `boot.status`): never leave the tab silently
    * attached. Reject every pending request with a surfaced timeout error, tear
-   * down the port, and re-attach/recreate under the same versioned worker name
-   * within a bounded budget; once exhausted surface a persistent error status.
+   * down the port, and re-attach/recreate within a bounded budget; once exhausted surface a persistent error status.
    */
-  private handleRpcTimeout(port: MessagePort, id: string, method: RpcMethodId): void {
+  private handleRpcTimeout(port: MessagePort | null, id: string, method: RpcMethodId): void {
     const pending = this.pending.get(id);
     if (!pending) return;
     const error = new ApiError({
@@ -403,8 +421,6 @@ export class WorkerClient {
       online: false,
       updatedAt: Date.now(),
       epoch: this.currentEpoch ?? '',
-      protocol: this.currentProtocol ?? WORKER_PROTOCOL_VERSION,
-      schemaVersion: this.currentSchemaVersion ?? SYNC_SCHEMA_VERSION,
       error: new ApiError({
         status: 0,
         code: 'worker_unavailable',
@@ -427,12 +443,7 @@ export class WorkerClient {
     this.reconnectScheduled = true;
     const attempt = (): void => {
       this.reconnectScheduled = false;
-      if (this.explicitlyClosed || this.port || !isSharedWorkerSupported()) return;
-      try {
-        this.ensureConnected();
-      } catch {
-        // Worker still unavailable; the next explicit RPC retries.
-      }
+      this.whenVisible(this.attach);
     };
     if (this.failedStarts <= 1) queueMicrotask(attempt);
     else setTimeout(attempt, Math.min(1_000 * 2 ** (this.failedStarts - 2), 15_000));
@@ -491,6 +502,13 @@ export class WorkerClient {
         );
         return;
       }
+      if (this.sessionEnded) return;
+      if (!this.port && !pageVisible()) {
+        this.whenVisible(() => {
+          this.rpc<T>(method, safeParams).then(resolve, reject);
+        });
+        return;
+      }
       let port: MessagePort;
       try {
         port = this.ensureConnected();
@@ -502,14 +520,15 @@ export class WorkerClient {
       const timer = setTimeout(() => {
         const pending = this.pending.get(id);
         if (!pending) return;
-        this.handleRpcTimeout(port, id, method);
+        this.handleRpcTimeout(this.port, id, method);
       }, this.timeoutMs);
+      const request: RpcRequest = { kind: 'rpc', id, method, params: safeParams };
       this.pending.set(id, {
         resolve: resolve as (value: unknown) => void,
         reject,
         timer,
+        request,
       });
-      const request: RpcRequest = { kind: 'rpc', id, method, params: safeParams };
       try {
         port.postMessage(request);
       } catch (err) {
@@ -565,6 +584,11 @@ export class WorkerClient {
   nudgeOutbox(): void {
     if (this.explicitlyClosed) return;
     let port = this.port;
+    if (!port && !pageVisible()) {
+      this.pendingNudge = true;
+      this.whenVisible(this.attach);
+      return;
+    }
     if (!port) {
       try {
         port = this.ensureConnected();
@@ -610,6 +634,7 @@ export class WorkerClient {
   disconnect(): void {
     this.explicitlyClosed = true;
     this.pendingNudge = false;
+    this.dropWaiting();
     this.teardownPort();
     this.rejectAll(
       new ApiError({
