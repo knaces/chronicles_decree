@@ -73,6 +73,10 @@ const olderThanText = computed(() => {
   return typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
 });
 
+// Horizontal fields stay as wide as their content and give way on narrow screens.
+const FIELD_UI = { root: 'max-w-full justify-start', container: 'min-w-0' };
+const TEXT_GRID = 'grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] items-start gap-3';
+
 function textOf(value: unknown): string {
   return value === null || value === undefined ? '' : String(value);
 }
@@ -229,99 +233,102 @@ function onOlderThan(value: unknown): void {
       data-regex-row-editor
       class="flex min-w-0 flex-col gap-3 border-t border-default pt-2"
     >
-      <div class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-        <UFormField label="Name" name="name" required>
+      <!-- Short settings share lines, each label beside its control. -->
+      <div class="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3">
+        <UFormField label="Name" name="name" required orientation="horizontal" :ui="FIELD_UI">
           <UInput
             data-regex-row-name-input
             :model-value="props.rule.name"
             :disabled="props.saving"
-            class="w-full"
+            class="w-64 max-w-full"
             @update:model-value="onNameInput"
           />
         </UFormField>
-        <UFormField label="Note" name="note">
+        <UFormField label="Note" name="note" orientation="horizontal" :ui="FIELD_UI">
           <UInput
             data-regex-row-note-input
             :model-value="props.rule.note ?? ''"
             :disabled="props.saving"
-            class="w-full"
+            class="w-64 max-w-full"
             @update:model-value="onNoteInput"
+          />
+        </UFormField>
+        <USwitch
+          data-regex-row-enabled-switch
+          :label="enabled ? 'Enabled' : 'Disabled'"
+          :model-value="enabled"
+          :disabled="props.saving"
+          @update:model-value="onEnabled"
+        />
+        <UFormField label="Targets" name="targets" required orientation="horizontal" :ui="FIELD_UI">
+          <USelectMenu
+            data-regex-row-targets
+            :model-value="targets"
+            :items="targetChoices"
+            multiple
+            value-key="value"
+            label-key="label"
+            :placeholder="`Choose ${props.section} targets`"
+            :disabled="props.saving"
+            class="w-64 max-w-full"
+            :ui="{ content: 'min-w-fit' }"
+            @update:model-value="onTargets"
+          />
+        </UFormField>
+        <UFormField label="Flags" name="flags" orientation="horizontal" :ui="FIELD_UI">
+          <UInput
+            data-regex-row-flags
+            :model-value="props.rule.flags ?? ''"
+            placeholder="i, m, s, U"
+            title="Go/RE2 inline flags: i, m, s, U."
+            spellcheck="false"
+            :disabled="props.saving"
+            class="w-28"
+            @update:model-value="onFlagsInput"
           />
         </UFormField>
       </div>
 
-      <USwitch
-        data-regex-row-enabled-switch
-        :label="enabled ? 'Enabled' : 'Disabled'"
-        :model-value="enabled"
-        :disabled="props.saving"
-        @update:model-value="onEnabled"
-      />
-
-      <UFormField :label="`Targets (${props.section} side only)`" name="targets" required>
-        <USelectMenu
-          data-regex-row-targets
-          :model-value="targets"
-          :items="targetChoices"
-          multiple
-          value-key="value"
-          label-key="label"
-          placeholder="Choose targets from this side"
-          :disabled="props.saving"
-          class="w-full"
-          @update:model-value="onTargets"
-        />
-      </UFormField>
-
-      <UFormField label="Find (regular expression)" name="find" required>
-        <UTextarea
-          data-regex-row-find
-          :model-value="props.rule.find"
-          :rows="2"
-          spellcheck="false"
-          :disabled="props.saving"
-          class="w-full font-mono"
-          @update:model-value="onFindInput"
-        />
-      </UFormField>
-
-      <UFormField
-        label="Replace"
-        name="replace"
-        help="Capture groups use $1, $2, ... in the replacement text."
-      >
-        <UTextarea
-          data-regex-row-replace
-          :model-value="props.rule.replace"
-          :rows="3"
-          spellcheck="false"
-          :disabled="props.saving"
-          class="w-full font-mono"
-          @update:model-value="onReplaceInput"
-        />
-      </UFormField>
-
-      <UFormField label="Flags" name="flags" help="Go/RE2 inline flags: i, m, s, U.">
-        <UInput
-          data-regex-row-flags
-          :model-value="props.rule.flags ?? ''"
-          placeholder="i, m, s, U"
-          spellcheck="false"
-          :disabled="props.saving"
-          class="w-full sm:max-w-40"
-          @update:model-value="onFlagsInput"
-        />
-      </UFormField>
+      <div :class="TEXT_GRID">
+        <UFormField label="Find (regular expression)" name="find" required>
+          <UTextarea
+            data-regex-row-find
+            :model-value="props.rule.find"
+            :rows="3"
+            spellcheck="false"
+            :disabled="props.saving"
+            class="w-full font-mono"
+            @update:model-value="onFindInput"
+          />
+        </UFormField>
+        <UFormField
+          label="Replace"
+          name="replace"
+          help="Capture groups use $1, $2, ... in the replacement text."
+        >
+          <UTextarea
+            data-regex-row-replace
+            :model-value="props.rule.replace"
+            :rows="3"
+            spellcheck="false"
+            :disabled="props.saving"
+            class="w-full font-mono"
+            @update:model-value="onReplaceInput"
+          />
+        </UFormField>
+      </div>
 
       <div
         v-if="props.section === 'request'"
         data-regex-row-request-fields
-        class="flex min-w-0 flex-col gap-2"
+        class="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3"
       >
-        <span class="text-sm font-medium text-highlighted">
-          Block groups and history age
-        </span>
-        <div class="flex flex-wrap items-center gap-3">
+        <div
+          role="group"
+          aria-label="Block groups"
+          class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2"
+        >
+          <span class="text-sm font-medium text-highlighted">Block groups</span>
           <UCheckbox
             v-for="group in REQUEST_BLOCK_GROUPS"
             :key="group"
@@ -333,9 +340,10 @@ function onOlderThan(value: unknown): void {
           />
         </div>
         <UFormField
-          label="Older than (history cutoff, turns)"
+          label="History older than (turns)"
           name="older_than"
-          help="Only applies with the history block group; blank uses the server default (-1)."
+          orientation="horizontal"
+          :ui="FIELD_UI"
         >
           <UInput
             data-regex-row-older-than
@@ -344,8 +352,9 @@ function onOlderThan(value: unknown): void {
             min="-1"
             :model-value="olderThanText"
             placeholder="-1 = every turn"
+            title="Only applies with the history block group; blank uses the server default (-1)."
             :disabled="props.saving"
-            class="w-full sm:max-w-48"
+            class="w-36"
             @update:model-value="onOlderThan"
           />
         </UFormField>
@@ -356,35 +365,52 @@ function onOlderThan(value: unknown): void {
         data-regex-row-response-fields
         class="flex min-w-0 flex-col gap-3"
       >
-        <span class="text-sm font-medium text-highlighted">
-          Response capture and command
-        </span>
-        <div class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-          <UFormField label="Boundary begin (optional regex)" name="boundary_begin">
+        <div class="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3">
+          <UFormField
+            label="Boundary begin"
+            name="boundary_begin"
+            orientation="horizontal"
+            :ui="FIELD_UI"
+          >
             <UInput
               data-regex-row-boundary-begin
               :model-value="props.rule.boundary_begin ?? ''"
+              placeholder="optional regex"
               spellcheck="false"
               :disabled="props.saving"
-              class="w-full"
+              class="w-48 max-w-full"
               @update:model-value="onBoundaryBegin"
             />
           </UFormField>
-          <UFormField label="Boundary end (optional regex)" name="boundary_end">
+          <UFormField
+            label="Boundary end"
+            name="boundary_end"
+            orientation="horizontal"
+            :ui="FIELD_UI"
+          >
             <UInput
               data-regex-row-boundary-end
               :model-value="props.rule.boundary_end ?? ''"
+              placeholder="optional regex"
               spellcheck="false"
               :disabled="props.saving"
-              class="w-full"
+              class="w-48 max-w-full"
               @update:model-value="onBoundaryEnd"
             />
           </UFormField>
+          <UCheckbox
+            data-regex-row-capture-once
+            label="Capture once"
+            :model-value="props.rule.capture_once === true"
+            :disabled="props.saving"
+            @update:model-value="onCaptureOnce"
+          />
         </div>
         <UFormField
           label="Optional command"
           name="command"
           help="$1 or $name is a capture. {{= expression }} is computed, and /if <condition> :: /<command> runs one only when the condition holds."
+          class="max-w-3xl"
         >
           <UInput
             data-regex-row-command
@@ -395,13 +421,6 @@ function onOlderThan(value: unknown): void {
             @update:model-value="onCommand"
           />
         </UFormField>
-        <UCheckbox
-          data-regex-row-capture-once
-          label="Capture once"
-          :model-value="props.rule.capture_once === true"
-          :disabled="props.saving"
-          @update:model-value="onCaptureOnce"
-        />
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
