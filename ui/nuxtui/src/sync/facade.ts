@@ -281,6 +281,12 @@ async function queued<T = unknown>(
 /** Saves of one record share a group. */
 const saveOf = (kind: string, id: string) => ({ group: `record:${kind}:${id}` });
 
+/**
+ * Saves inside a chat share its lane, beside the one of its replies. Deleting
+ * the chat drops what is left in it, so the delete itself goes by `saveOf`.
+ */
+const inChat = (chatId: string) => ({ group: `chat:${chatId}:saves` });
+
 async function retryFailedOutbox(seq: number): Promise<boolean> {
   const row = await db.outbox.get(seq);
   if (!row) return false;
@@ -730,13 +736,13 @@ const chatLorebooksApi = {
     bookId: string,
     body: ChatLorebookUpdateRequestStrict,
   ): Promise<ChatLorebook> =>
-    rpc('chats.lorebooks.update', { chatId, bookId, body }),
+    queued('chats.lorebooks.update', { chatId, bookId, body }, inChat(chatId)),
   delete: (
     chatId: string,
     bookId: string,
     body: ChatLorebookDeleteRequestStrict,
   ): Promise<EmptyResponse> =>
-    rpc('chats.lorebooks.delete', { chatId, bookId, body }),
+    queued('chats.lorebooks.delete', { chatId, bookId, body }, inChat(chatId)),
   entries: {
     create: (
       chatId: string,
@@ -750,14 +756,14 @@ const chatLorebooksApi = {
       entryId: string,
       body: ChatLorebookEntryUpdateRequestStrict,
     ): Promise<ChatLorebookEntry> =>
-      rpc('chats.lorebooks.entries.update', { chatId, bookId, entryId, body }),
+      queued('chats.lorebooks.entries.update', { chatId, bookId, entryId, body }, inChat(chatId)),
     delete: (
       chatId: string,
       bookId: string,
       entryId: string,
       body: ChatLorebookEntryDeleteRequestStrict,
     ): Promise<EmptyResponse> =>
-      rpc('chats.lorebooks.entries.delete', { chatId, bookId, entryId, body }),
+      queued('chats.lorebooks.entries.delete', { chatId, bookId, entryId, body }, inChat(chatId)),
   },
 };
 
@@ -766,9 +772,9 @@ const chatsApi = {
   create: (body: ChatCreateRequestStrict): Promise<Chat> => rpc('chats.create', { body }),
   get: (id: string): Promise<Chat> => rpc('chats.get', { id }),
   update: (id: string, body: ChatUpdateRequestStrict): Promise<Chat> =>
-    rpc('chats.update', { id, body }),
+    queued('chats.update', { id, body }, inChat(id)),
   delete: (id: string, body: ChatDeleteRequestStrict): Promise<EmptyResponse> =>
-    rpc('chats.delete', { id, body }),
+    queued('chats.delete', { id, body }, saveOf('chat', id)),
   open: (id: string): Promise<ChatStateResponse> => rpc('chats.open', { id }),
   resync: (chatId: string): Promise<ChatStateResponse> => rpc('resync.chat', { chatId }),
   loadOlderRows: (
@@ -787,31 +793,31 @@ const chatsApi = {
     chatId: string,
     rowId: string,
     body: ChatRowEditRequestStrict,
-  ): Promise<ChatRow> => rpc('rows.update', { chatId, rowId, body }),
+  ): Promise<ChatRow> => queued('rows.update', { chatId, rowId, body }, inChat(chatId)),
   deleteRow: (
     chatId: string,
     rowId: string,
     body: ChatRowDeleteRequestStrict,
-  ): Promise<EmptyResponse> => rpc('rows.delete', { chatId, rowId, body }),
+  ): Promise<EmptyResponse> => queued('rows.delete', { chatId, rowId, body }, inChat(chatId)),
   deleteRowsRange: (
     chatId: string,
     body: ChatRowDeleteRangeRequestStrict,
-  ): Promise<EmptyResponse> => rpc('rows.deleteRange', { chatId, body }),
+  ): Promise<EmptyResponse> => queued('rows.deleteRange', { chatId, body }, inChat(chatId)),
   moveRow: (
     chatId: string,
     rowId: string,
     body: ChatRowMoveRequestStrict,
-  ): Promise<ChatRow> => rpc('rows.move', { chatId, rowId, body }),
+  ): Promise<ChatRow> => queued('rows.move', { chatId, rowId, body }, inChat(chatId)),
   selectVariant: (
     chatId: string,
     rowId: string,
     body: ChatRowVariantRequestStrict,
-  ): Promise<ChatRow> => rpc('rows.variants.select', { chatId, rowId, body }),
+  ): Promise<ChatRow> => queued('rows.variants.select', { chatId, rowId, body }, inChat(chatId)),
   removeVariant: (
     chatId: string,
     rowId: string,
     body: ChatRowVariantRequestStrict,
-  ): Promise<ChatRow> => rpc('rows.variants.remove', { chatId, rowId, body }),
+  ): Promise<ChatRow> => queued('rows.variants.remove', { chatId, rowId, body }, inChat(chatId)),
   branch: (chatId: string, body: ChatBranchRequestStrict): Promise<Chat> =>
     rpc('chats.branch', { chatId, body }),
   search: (
@@ -833,28 +839,28 @@ const chatsApi = {
     chatId: string,
     noteId: string,
     body: StarredPatchRequestStrict,
-  ): Promise<StarredNote> => rpc('chats.starred.update', { chatId, noteId, body }),
+  ): Promise<StarredNote> => queued('chats.starred.update', { chatId, noteId, body }, inChat(chatId)),
   starredDelete: (
     chatId: string,
     noteId: string,
     body: StarredDeleteRequestStrict,
-  ): Promise<EmptyResponse> => rpc('chats.starred.delete', { chatId, noteId, body }),
+  ): Promise<EmptyResponse> => queued('chats.starred.delete', { chatId, noteId, body }, inChat(chatId)),
   starredReorder: (
     chatId: string,
     body: StarredReorderRequestStrict,
-  ): Promise<StarredListResponse> => rpc('chats.starred.reorder', { chatId, body }),
+  ): Promise<StarredListResponse> => queued('chats.starred.reorder', { chatId, body }, inChat(chatId)),
   expressionsList: (chatId: string): Promise<ChatExpressionsResponse> =>
     rpc('chats.expressions.list', { chatId }),
   partyGet: (chatId: string): Promise<Party> => rpc('chats.party.get', { chatId }),
   partyUpdate: (chatId: string, body: PartyPutRequestStrict): Promise<Party> =>
-    rpc('chats.party.update', { chatId, body }),
+    queued('chats.party.update', { chatId, body }, inChat(chatId)),
   extensionsList: (chatId: string): Promise<ChatExtensionsResponse> =>
     rpc('chats.extensions.list', { chatId }),
   updateSettings: (
     chatId: string,
     body: ChatSettingsPatchRequestStrict,
   ): Promise<ChatSettings> =>
-    rpc('chats.settings.update', { chatId, body }),
+    queued('chats.settings.update', { chatId, body }, inChat(chatId)),
   contextPreview: (chatId: string): Promise<PromptContextResponse> =>
     rpc('chats.context.get', { chatId }),
   payloadPreview: (
@@ -875,28 +881,28 @@ const chatsApi = {
     chatId: string,
     imageId: string,
     body: ChatImageUpdateRequestStrict,
-  ): Promise<ChatImageResponse> => rpc('images.update', { chatId, imageId, body }),
+  ): Promise<ChatImageResponse> => queued('images.update', { chatId, imageId, body }, inChat(chatId)),
   deleteImage: (
     chatId: string,
     imageId: string,
     body: LibraryDeleteRequestStrict,
-  ): Promise<EmptyResponse> => rpc('images.delete', { chatId, imageId, body }),
+  ): Promise<EmptyResponse> => queued('images.delete', { chatId, imageId, body }, inChat(chatId)),
   deleteImageGroup: (
     chatId: string,
     imageId: string,
     body: LibraryDeleteRequestStrict,
   ): Promise<ChatImageGroupDeleteResponse> =>
-    rpc('images.groupDelete', { chatId, imageId, body }),
+    queued('images.groupDelete', { chatId, imageId, body }, inChat(chatId)),
   moveImage: (
     chatId: string,
     imageId: string,
     body: ChatImageMoveRequestStrict,
-  ): Promise<ChatImageResponse> => rpc('images.move', { chatId, imageId, body }),
+  ): Promise<ChatImageResponse> => queued('images.move', { chatId, imageId, body }, inChat(chatId)),
   reanchorImage: (
     chatId: string,
     imageId: string,
     body: ChatImageAnchorRequestStrict,
-  ): Promise<ChatImageResponse> => rpc('images.anchor', { chatId, imageId, body }),
+  ): Promise<ChatImageResponse> => queued('images.anchor', { chatId, imageId, body }, inChat(chatId)),
   lorebooks: chatLorebooksApi,
 };
 
@@ -1252,11 +1258,17 @@ const SAVED_RECORD_READS: Record<string, (id: string) => Promise<unknown>> = {
   connection: () => providersApi.connections.list(),
   profile_config: () => Promise.all([profileApi.config.get(), profileApi.effective.get()]),
   profile_regex: profileApi.regex.get,
+  chat: (id) => Promise.all([chatsApi.open(id), chatsApi.partyGet(id), chatsApi.starredList(id), readChatBooks(id)]),
 };
 
-/** Read what a discarded save was about; `group` is the row's `record:<kind>:<id>`. */
+async function readChatBooks(chatId: string): Promise<void> {
+  const books = await chatLorebooksApi.list(chatId);
+  await Promise.all(books.map((book) => chatLorebooksApi.get(chatId, book.id)));
+}
+
+/** Read what a discarded save was about; `group` is the row's `saveOf` or `inChat` one. */
 async function rereadSaved(group: string): Promise<void> {
-  const [, kind = '', id = ''] = group.split(':');
+  const [kind = '', id = ''] = group.replace(/^record:/, '').split(':');
   await SAVED_RECORD_READS[kind]?.(id);
 }
 

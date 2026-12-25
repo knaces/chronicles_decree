@@ -5,6 +5,7 @@ import type {
   AccountSessionsResponse,
   AdminAuditResponse,
   BundleImportResponse,
+  Chat,
   ChatExpressionsResponse,
   ChatExtensionsResponse,
   ChatImageGroupDeleteResponse,
@@ -16,7 +17,10 @@ import type {
   ChatLorebooksResponse,
   ChatRow,
   ChatRowResponse,
+  ChatRowVariantRequestStrict,
   ChatSearchResponse,
+  ChatSettings,
+  ChatSettingsPatchRequestStrict,
   ChatSettingsResponse,
   ChatStateResponse,
   CommandsResult,
@@ -32,6 +36,8 @@ import type {
   LorebookEntriesResponse,
   LorebookEntryResponse,
   ModelsResponse,
+  Party,
+  PartyPutRequestStrict,
   PartyResponse,
   ProfileConfigPatchRequestStrict,
   ProfileConfigResponse,
@@ -225,18 +231,38 @@ const readDefaults = () => readSingleton<DefaultsResponse>('defaults', 'defaults
 /** Connections carry a cache identity derived from their API and its secret. */
 const readConnections = () => fetchRecordList<ConnectionDTO>('connection');
 
-/** Whether the config already has the patched values (dotted keys) and not the cleared ones. */
-function holdsPatch(current: unknown, body: ProfileConfigPatchRequestStrict): boolean {
+/** A profile setting: its values are nested, and a dotted key is the path to one. */
+const nestedValue = (values: unknown, path: string): unknown =>
+  path.split('.').reduce<unknown>((node, key) => (isRecord(node) ? node[key] : undefined), values);
+
+/** A chat setting: its values are one flat map. */
+const flatValue = (values: unknown, key: string): unknown =>
+  isRecord(values) ? values[key] : undefined;
+
+/** Whether the settings already have the patched values and not the cleared ones. */
+function holdsPatch(
+  current: unknown,
+  body: { patch?: Record<string, unknown>; clear?: string[] },
+  valueAt: (values: unknown, key: string) => unknown,
+): boolean {
   if (!isRecord(current)) return false;
-  const at = (path: string) =>
-    path
-      .split('.')
-      .reduce<unknown>((node, key) => (isRecord(node) ? node[key] : undefined), current.values);
+  const at = (key: string) => valueAt(current.values, key);
   return (
     Object.entries(body.patch ?? {}).every(
       ([path, value]) => at(path) !== undefined && sameJson(at(path), value),
     ) &&
     (body.clear ?? []).every((path) => at(path) === undefined)
+  );
+}
+
+/** Whether the party already is what a roster save asked for (members carry more fields than sent). */
+function holdsParty(current: unknown, body: PartyPutRequestStrict): boolean {
+  const { members, ...rest } = body;
+  if (!holdsUpdate(current, rest)) return false;
+  const stored = (current as Party).members ?? [];
+  return (
+    stored.length === members.length &&
+    members.every((member, index) => holdsUpdate(stored[index], member))
   );
 }
 
@@ -443,16 +469,31 @@ async function refreshChatLorebookBookFromServer(chatId: string, bookId: string)
   await applyChatLorebookDetail(chatId, res);
 }
 
-async function applyVariantRoute(
-  routeId: 'chats.rows.variants.select' | 'chats.rows.variants.remove',
+/** Change one row; `stored` tells whether the current row already is what was asked. */
+async function saveRow(
+  routeId: string,
   p: Params,
+  stored: (current: unknown) => boolean = () => false,
 ): Promise<ChatRow> {
   const chatId = reqString(p, 'chatId');
-  const res = await requestRoute<ChatRowResponse>(routeId, {
-    params: { id: chatId, rowID: reqString(p, 'rowId') },
-    body: reqBody(p),
-  });
+  const res = await requestSave<ChatRowResponse>(
+    routeId,
+    { params: { id: chatId, rowID: reqString(p, 'rowId') }, body: reqBody(p) },
+    (current) => (stored(current) ? { row: current as ChatRow } : null),
+  );
   return mirrorSingleRow(res.row, chatId);
+}
+
+/** Change one picture; a picture that already is what was asked counts as saved. */
+async function saveImage(routeId: string, p: Params): Promise<ChatImageResponse> {
+  const chatId = reqString(p, 'chatId');
+  const body = reqBody(p);
+  const image = await requestSave<ChatImageResponse>(
+    routeId,
+    { params: { id: chatId, imageID: reqString(p, 'imageId') }, body },
+    (current) => (holdsUpdate(current, body) ? (current as ChatImageResponse) : null),
+  );
+  return mirrorSingleImage(image, chatId);
 }
 
 async function applySillyTavernRoute(
@@ -588,9 +629,11 @@ const rpcMethodHandlers = {
       },
       'chats.update': async (p, ctx) => {
         const id = reqString(p, 'id');
-        const res = await requestRoute<import('../contracts/wire.generated').ChatResponse>(
+        const body = reqBody(p);
+        const res = await requestSave<import('../contracts/wire.generated').ChatResponse>(
           'chats.update',
-          { params: { id }, body: reqBody(p) },
+          { params: { id }, body },
+          (current) => (holdsUpdate(current, body) ? { chat: current as Chat } : null),
         );
         await upsertChatInfo(res.chat);
         return res.chat;
@@ -625,71 +668,39 @@ const rpcMethodHandlers = {
         const chatId = reqString(p, 'chatId');
         return loadOlderImages(chatId, optNumber(p, 'beforePosition'), optNumber(p, 'limit'));
       },
-      'images.update': async (p, ctx) => {
-        const chatId = reqString(p, 'chatId');
-        const imageId = reqString(p, 'imageId');
-        const res = await requestRoute<ChatImageResponse>('chats.images.update', {
-          params: { id: chatId, imageID: imageId },
-          body: reqBody(p),
-        });
-        return mirrorSingleImage(res, chatId);
-      },
-      'images.move': async (p, ctx) => {
-        const chatId = reqString(p, 'chatId');
-        const imageId = reqString(p, 'imageId');
-        const res = await requestRoute<ChatImageResponse>('chats.images.move', {
-          params: { id: chatId, imageID: imageId },
-          body: reqBody(p),
-        });
-        return mirrorSingleImage(res, chatId);
-      },
-      'images.anchor': async (p, ctx) => {
-        const chatId = reqString(p, 'chatId');
-        const imageId = reqString(p, 'imageId');
-        const res = await requestRoute<ChatImageResponse>('chats.images.anchor', {
-          params: { id: chatId, imageID: imageId },
-          body: reqBody(p),
-        });
-        return mirrorSingleImage(res, chatId);
-      },
+      'images.update': async (p) => saveImage('chats.images.update', p),
+      'images.move': async (p) => saveImage('chats.images.move', p),
+      'images.anchor': async (p) => saveImage('chats.images.anchor', p),
       'images.delete': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
         const imageId = reqString(p, 'imageId');
-        const res = await requestRoute('chats.images.delete', {
-          params: { id: chatId, imageID: imageId },
-          body: reqBody(p),
-        });
+        const params = { id: chatId, imageID: imageId };
+        const res = await requestDelete('chats.images.delete', params, reqBody(p));
         await db.images.delete([chatId, imageId]);
         return res;
       },
       'images.groupDelete': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
         const imageId = reqString(p, 'imageId');
-        const res = await requestRoute<ChatImageGroupDeleteResponse>('chats.images.groupDelete', {
-          params: { id: chatId, imageID: imageId },
-          body: reqBody(p),
-        });
-        const keys: Array<[string, string]> = res.deleted_ids.map((id) => [chatId, id]);
-        if (keys.length > 0) await db.images.bulkDelete(keys);
-        return res;
+        const params = { id: chatId, imageID: imageId };
+        const res = (await requestDelete(
+          'chats.images.groupDelete',
+          params,
+          reqBody(p),
+        )) as Partial<ChatImageGroupDeleteResponse>;
+        // Already gone: only the picture itself is known, the snapshot tells the rest.
+        const ids = res.deleted_ids ?? [imageId];
+        await db.images.bulkDelete(ids.map((id): [string, string] => [chatId, id]));
+        if (!res.deleted_ids) await rereadMirror(ctx, () => ctx.openChat(chatId));
+        return { deleted_ids: ids };
       },
-      'rows.update': async (p, ctx) => {
-        const chatId = reqString(p, 'chatId');
-        const rowId = reqString(p, 'rowId');
-        const res = await requestRoute<ChatRowResponse>('chats.rows.update', {
-          params: { id: chatId, rowID: rowId },
-          body: reqBody(p),
-        });
-        return mirrorSingleRow(res.row, chatId);
-      },
+      'rows.update': async (p) =>
+        saveRow('chats.rows.update', p, (current) => holdsUpdate(current, reqBody(p))),
       'rows.delete': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
-        const rowId = reqString(p, 'rowId');
-        const res = await requestRoute('chats.rows.delete', {
-          params: { id: chatId, rowID: rowId },
-          body: reqBody(p),
-        });
-        await ctx.openChat(chatId);
+        const params = { id: chatId, rowID: reqString(p, 'rowId') };
+        const res = await requestDelete('chats.rows.delete', params, reqBody(p));
+        await rereadMirror(ctx, () => ctx.openChat(chatId));
         return res;
       },
       'rows.deleteRange': async (p, ctx) => {
@@ -698,20 +709,19 @@ const rpcMethodHandlers = {
           params: { id: chatId },
           body: reqBody(p),
         });
-        await ctx.openChat(chatId);
+        await rereadMirror(ctx, () => ctx.openChat(chatId));
         return res;
       },
-      'rows.move': async (p, ctx) => {
-        const chatId = reqString(p, 'chatId');
-        const rowId = reqString(p, 'rowId');
-        const res = await requestRoute<ChatRowResponse>('chats.rows.move', {
-          params: { id: chatId, rowID: rowId },
-          body: reqBody(p),
-        });
-        return mirrorSingleRow(res.row, chatId);
-      },
-      'rows.variants.select': async (p) => applyVariantRoute('chats.rows.variants.select', p),
-      'rows.variants.remove': async (p) => applyVariantRoute('chats.rows.variants.remove', p),
+      'rows.move': async (p) => saveRow('chats.rows.move', p),
+      'rows.variants.select': async (p) =>
+        saveRow(
+          'chats.rows.variants.select',
+          p,
+          (current) =>
+            isRecord(current) &&
+            current.variant_index === (reqBody(p) as ChatRowVariantRequestStrict).index,
+        ),
+      'rows.variants.remove': async (p) => saveRow('chats.rows.variants.remove', p),
       'chats.branch': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
         const res = await requestRoute<import('../contracts/wire.generated').ChatResponse>(
@@ -806,10 +816,12 @@ const rpcMethodHandlers = {
       'chats.starred.update': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
         const noteId = reqString(p, 'noteId');
-        const res = await requestRoute<StarredResponse>('chats.starred.update', {
-          params: { id: chatId, noteID: noteId },
-          body: reqBody(p),
-        });
+        const body = reqBody(p);
+        const res = await requestSave<StarredResponse>(
+          'chats.starred.update',
+          { params: { id: chatId, noteID: noteId }, body },
+          (current) => (holdsUpdate(current, body) ? { note: current as StarredNote } : null),
+        );
         await patchCachedStarredNote(chatId, res.note);
         // Chat-scope note edits mutate the underlying chat entry; refresh that
         // book's cached records when the entry's book is known.
@@ -826,10 +838,8 @@ const rpcMethodHandlers = {
       'chats.starred.delete': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
         const noteId = reqString(p, 'noteId');
-        const res = await requestRoute('chats.starred.delete', {
-          params: { id: chatId, noteID: noteId },
-          body: reqBody(p),
-        });
+        const params = { id: chatId, noteID: noteId };
+        const res = await requestDelete('chats.starred.delete', params, reqBody(p));
         await removeCachedStarredNote(chatId, noteId);
         return res;
       },
@@ -860,13 +870,17 @@ const rpcMethodHandlers = {
       },
       'chats.party.update': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
-        const res = await requestRoute<PartyResponse>('chats.party.put', {
-          params: { id: chatId },
-          body: reqBody(p),
-        });
+        const body = reqBody(p) as PartyPutRequestStrict;
+        const res = await requestSave<PartyResponse>(
+          'chats.party.put',
+          { params: { id: chatId }, body },
+          (current) => (holdsParty(current, body) ? { party: current as Party } : null),
+        );
         await putRecord('party', chatId, res.party);
         // The server renames an opening greeting that is still the only row.
-        if ((await db.rows.where({ chatId }).count()) <= 1) await ctx.openChat(chatId);
+        if ((await db.rows.where({ chatId }).count()) <= 1) {
+          await rereadMirror(ctx, () => ctx.openChat(chatId));
+        }
         return res.party;
       },
       'chats.extensions.list': async (p, ctx) => {
@@ -895,16 +909,20 @@ const rpcMethodHandlers = {
       },
       'chats.settings.update': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
-        const body = reqBody(p) as { patch?: Record<string, unknown>; clear?: string[] };
-        const res = await requestRoute<ChatSettingsResponse>('chats.settings.update', {
-          params: { id: chatId },
-          body,
-        });
+        const body = reqBody(p) as ChatSettingsPatchRequestStrict;
+        const res = await requestSave<ChatSettingsResponse>(
+          'chats.settings.update',
+          { params: { id: chatId }, body },
+          (current) =>
+            holdsPatch(current, body, flatValue) ? { settings: current as ChatSettings } : null,
+        );
         const chat = await db.chats.get(chatId);
         if (chat) await db.chats.put({ ...chat, settings: res.settings });
         // These settings rewrite or append a greeting row server-side.
         const keys = [...Object.keys(body.patch ?? {}), ...(body.clear ?? [])];
-        if (keys.some((key) => GREETING_SETTING_KEYS.has(key))) await ctx.openChat(chatId);
+        if (keys.some((key) => GREETING_SETTING_KEYS.has(key))) {
+          await rereadMirror(ctx, () => ctx.openChat(chatId));
+        }
         return res.settings;
       },
       'chats.context.get': async (p, ctx) => {
@@ -979,10 +997,12 @@ const rpcMethodHandlers = {
       'chats.lorebooks.update': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
         const bookId = reqString(p, 'bookId');
-        const res = await requestRoute<ChatLorebookResponse>('chats.lorebooks.update', {
-          params: { id: chatId, bookID: bookId },
-          body: reqBody(p),
-        });
+        const body = reqBody(p);
+        const res = await requestSave<ChatLorebookResponse>(
+          'chats.lorebooks.update',
+          { params: { id: chatId, bookID: bookId }, body },
+          (current) => (holdsUpdate(current, body) ? { book: current as ChatLorebook } : null),
+        );
         await putRecord('chat_lorebook', chatBookKey(chatId, res.book.id), res.book);
         return res.book;
       },
@@ -1012,9 +1032,11 @@ const rpcMethodHandlers = {
         const chatId = reqString(p, 'chatId');
         const bookId = reqString(p, 'bookId');
         const entryId = reqString(p, 'entryId');
-        const res = await requestRoute<ChatLorebookEntryResponse>(
+        const body = reqBody(p);
+        const res = await requestSave<ChatLorebookEntryResponse>(
           'chats.lorebooks.entries.update',
-          { params: { id: chatId, bookID: bookId, entryID: entryId }, body: reqBody(p) },
+          { params: { id: chatId, bookID: bookId, entryID: entryId }, body },
+          (current) => (holdsUpdate(current, body) ? { entry: current as ChatLorebookEntry } : null),
         );
         await putRecord(
           'chat_lorebook_entry',
@@ -1149,7 +1171,8 @@ const rpcMethodHandlers = {
         const res = await requestSave<ProfileConfigResponse>(
           'profile.config.patch',
           { body },
-          (current) => (holdsPatch(current, body) ? (current as ProfileConfigResponse) : null),
+          (current) =>
+            holdsPatch(current, body, nestedValue) ? (current as ProfileConfigResponse) : null,
         );
         await mirrorSingleton('profile_config', res);
         await rereadMirror(ctx, readEffective, readDefaults);

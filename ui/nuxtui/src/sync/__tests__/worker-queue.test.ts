@@ -490,6 +490,99 @@ describe('a save that waits for its answer', () => {
     await expect(patch({ clear: ['scroll.a'] })).rejects.toMatchObject({ status: 409 });
   });
 
+  describe('inside a chat', () => {
+    const row = {
+      id: 'r1', position: 1, parent: '', role: 'user', author: '', member_id: '', text: 'new', origin: 'send',
+      meta: {}, turn_ordinal: 1, variants: [], variant_index: 0, created_at: 1, updated_at: 2, revision: 2,
+    };
+    const conflict = (current: object) => refuse(409, { error: 'changed', code: 'conflict', current });
+    const edit = (text = 'new') => sync.chats.updateRow('c1', 'r1', { expected_revision: 1, text });
+
+    it('goes out while a reply of that chat is still streaming', async () => {
+      await generation('c1');
+      sync.nudgeOutbox();
+      await vi.waitFor(() => expect(sent).toEqual(['send /chats/c1/actions']));
+      routes['PUT /chats/c1/rows/r1'] = refuse(200, { row });
+      await expect(edit()).resolves.toMatchObject({ text: 'new' });
+      expect(await dbMod.db.rows.get(['c1', 'r1'])).toMatchObject({ text: 'new', revision: 2 });
+      expect(await dbMod.db.outbox.count()).toBe(1);
+    });
+
+    it('counts a save sent again as done when the server already has it', async () => {
+      routes['PUT /chats/c1/rows/r1'] = conflict(row);
+      await expect(edit()).resolves.toMatchObject({ revision: 2 });
+      await expect(edit('other')).rejects.toMatchObject({ status: 409 });
+
+      routes['PATCH /chats/c1/settings'] = conflict({ values: { 'image.steps': 4 }, revision: 2 });
+      const patch = (value: object) => sync.chats.updateSettings('c1', { expected_revision: 1, ...value });
+      await expect(patch({ patch: { 'image.steps': 4 }, clear: ['scenario'] })).resolves.toMatchObject({
+        revision: 2,
+      });
+      await expect(patch({ patch: { 'image.steps': 5 } })).rejects.toMatchObject({ status: 409 });
+      await expect(patch({ clear: ['image.steps'] })).rejects.toMatchObject({ status: 409 });
+
+      const member = {
+        id: 'm1', name: 'Ann', character_id: '', enabled: true, present: true, trigger_mode: 'auto',
+        triggers: [], toggles: {}, toggle_state: {}, connection_id: '', overrides: {},
+      };
+      const party = {
+        user: { name: 'Me', character_id: '' }, members: [member],
+        order: 'fixed', response_mode: 'one', universe_reaction: 'off',
+      };
+      const stored = {
+        ...party, members: [{ ...member, last_spoke_turn: 3, created_at: 1, updated_at: 1, revision: 1 }],
+        created_at: 1, updated_at: 1, revision: 2,
+      };
+      routes['PUT /chats/c1/party'] = conflict(stored);
+      routes['GET /chats/c1/state'] = refuse(503, { error: 'busy', code: 'unavailable' });
+      const put = (members: object[]) =>
+        sync.chats.partyUpdate('c1', { ...party, members, expected_revision: 1 } as never);
+      await expect(put([member])).resolves.toMatchObject({ revision: 2 });
+      await expect(put([{ ...member, name: 'Bea' }])).rejects.toMatchObject({ status: 409 });
+      await expect(put([])).rejects.toMatchObject({ status: 409 });
+    });
+
+    it('is saved even when reading the chat again fails', async () => {
+      routes['DELETE /chats/c1/rows/r1'] = refuse(404, { error: 'gone', code: 'not_found' });
+      routes['GET /chats/c1/state'] = refuse(503, { error: 'busy', code: 'unavailable' });
+      await expect(sync.chats.deleteRow('c1', 'r1', { expected_revision: 1 })).resolves.toEqual({});
+    });
+
+    it('reads the chat again after its refused save is discarded', async () => {
+      const read: string[] = [];
+      const book = { id: 'b1', name: 'Notes', created_at: 1, updated_at: 1, revision: 1 };
+      const answers = {
+        state: { error: 'busy', code: 'unavailable' },
+        party: { error: 'busy', code: 'unavailable' },
+        starred: { notes: [] },
+        lorebooks: { books: [book] },
+        'lorebooks/b1': { book, entries: [] },
+      };
+      for (const [path, body] of Object.entries(answers)) {
+        routes[`GET /chats/c1/${path}`] = () => {
+          read.push(path);
+          return Promise.resolve(jsonResponse(body, 'error' in body ? 503 : 200));
+        };
+      }
+      await expect(sync.rereadSaved('chat:c1:saves')).rejects.toMatchObject({ status: 503 });
+      await vi.waitFor(() => expect(read.sort()).toEqual(Object.keys(answers).sort()));
+    });
+
+    it('is dropped with the chat, while the delete itself still gets its answer', async () => {
+      const { queueSave } = await import('../actions');
+      let finish = (_: Response): void => undefined;
+      routes['DELETE /chats/c1'] = () => new Promise((resolve) => (finish = resolve));
+      const deleting = sync.chats.delete('c1', { expected_revision: 1 });
+      await vi.waitFor(async () => expect((await dbMod.db.outbox.toArray())[0]?.state).toBe('inflight'));
+      const params = { chatId: 'c1', rowId: 'r1', body: { expected_revision: 1, text: 'x' } };
+      await queueSave('rows.update', params, 'chat:c1:saves');
+      await queueSave('rows.update', { ...params, chatId: 'c2' }, 'chat:c2:saves');
+      finish(jsonResponse({}));
+      await expect(deleting).resolves.toEqual({});
+      expect((await dbMod.db.outbox.toArray()).map((left) => left.group)).toEqual(['chat:c2:saves']);
+    });
+  });
+
   it('sends a save the page reloaded away from once the worker is back', async () => {
     client.disconnect();
     shared.alive = false;
