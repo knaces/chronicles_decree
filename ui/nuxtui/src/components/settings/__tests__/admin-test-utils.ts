@@ -64,6 +64,7 @@ export const adminHarness = {
     delete: vi.fn(),
     restore: vi.fn(),
     pending: vi.fn(),
+    applyRestore: vi.fn(),
     cancelRestore: vi.fn(),
     databases: vi.fn(),
   },
@@ -189,6 +190,7 @@ export function resetAdminHarness(): void {
   adminHarness.backups.list.mockResolvedValue([]);
   adminHarness.backups.pending.mockResolvedValue({ pending: false });
   adminHarness.backups.cancelRestore.mockResolvedValue({});
+  adminHarness.backups.applyRestore.mockResolvedValue({ accepted: true });
   adminHarness.backups.databases.mockResolvedValue({
     bytes: 4096,
     databases: [{ tier: 'app', path: 'App_Core.db', bytes: 4096, wal_bytes: 0 }],
@@ -238,6 +240,7 @@ export function createAdminSyncModule() {
           delete: adminHarness.backups.delete,
           restore: adminHarness.backups.restore,
           pending: adminHarness.backups.pending,
+          applyRestore: adminHarness.backups.applyRestore,
           cancelRestore: adminHarness.backups.cancelRestore,
           databases: adminHarness.backups.databases,
         },

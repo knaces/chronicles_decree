@@ -37,6 +37,21 @@ function row(wrapper: { find: (selector: string) => any }, name: string) {
 }
 
 describe('AdminBackupSection loading and pending banner', () => {
+  it('applies a staged restore only after a confirmation', async () => {
+    adminHarness.backups.pending.mockResolvedValue({
+      pending: true,
+      restore: makePendingRestore({ source: 'backup-1' }),
+    });
+    const { wrapper } = await mountAdminSection(AdminBackupSection);
+    await wrapper.find('[data-backup-pending-apply]').trigger('click');
+    await flushPromises();
+    expect(adminHarness.backups.applyRestore).not.toHaveBeenCalled();
+    document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')!.click();
+    await flushPromises();
+    expect(adminHarness.backups.applyRestore).toHaveBeenCalledTimes(1);
+    expect(wrapper.find('[data-backup-feedback]').text()).toContain('sign in again');
+  });
+
   it('cancels a staged restore and checks the databases on request', async () => {
     adminHarness.backups.pending.mockResolvedValue({
       pending: true,
@@ -70,7 +85,7 @@ describe('AdminBackupSection loading and pending banner', () => {
     expect(banner.exists()).toBe(true);
     expect(banner.text()).toContain('Pending restore');
     expect(banner.text()).toContain('Restore of backup backup-1 is staged');
-    expect(banner.text()).toContain('Restart the server to apply.');
+    expect(banner.text()).toContain('Apply it now, or it is applied at the next server start.');
     expect(banner.find('[data-backup-pending-cancel]').exists()).toBe(true);
     expect(banner.find('[data-backup-pending-state]').text()).toBe('staged');
 
@@ -261,14 +276,14 @@ describe('AdminBackupSection actions and dialogs', () => {
     await settle();
     expect(bodyQuery('[role="dialog"]').textContent).toContain('Stage restore');
     expect(bodyQuery('[role="dialog"]').textContent).toContain(
-      'Stage restoring backup "backup-1"? This replaces the database with this backup when the server restarts. A staged restore can be cancelled until then.',
+      'Stage restoring backup "backup-1"? This replaces the database with this backup now or at the next server start. A staged restore can be cancelled until then.',
     );
 
     bodyQuery<HTMLButtonElement>('[data-confirm-dialog-confirm]').click();
     await settle();
     expect(adminHarness.backups.restore).toHaveBeenCalledWith('backup-1');
     expect(wrapper.find('[data-backup-feedback]').text()).toBe(
-      'Restore of backup backup-1 staged. Restart the server to apply.',
+      'Restore of backup backup-1 staged. Apply it now, or it is applied at the next server start.',
     );
     expect(wrapper.findAllComponents(ConfirmDialog)[0]!.props('open')).toBe(false);
     expect(wrapper.find('[data-backup-pending-status]').text()).toContain(

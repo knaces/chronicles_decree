@@ -53,7 +53,7 @@ export function describeRestoreStatus(pending: PendingRestore | null | undefined
   ) {
     parts.push(`created ${new Date(pending.created_at).toISOString()}`);
   }
-  return `${parts.join(', ')}. Restart the server to apply.`;
+  return `${parts.join(', ')}. Apply it now, or it is applied at the next server start.`;
 }
 
 export function restoreStageState(
@@ -109,7 +109,7 @@ export function manifestJsonText(
 }
 
 export function stageRestoreConfirmMessage(name: string): string {
-  return `Stage restoring backup "${name}"? This replaces the database with this backup when the server restarts. A staged restore can be cancelled until then.`;
+  return `Stage restoring backup "${name}"? This replaces the database with this backup now or at the next server start. A staged restore can be cancelled until then.`;
 }
 
 export function deleteBackupConfirmMessage(name: string): string {
@@ -118,7 +118,7 @@ export function deleteBackupConfirmMessage(name: string): string {
 
 export function restoreStagedFeedback(name: string, restartRequired: boolean): string {
   return restartRequired
-    ? `Restore of backup ${name} staged. Restart the server to apply.`
+    ? `Restore of backup ${name} staged. Apply it now, or it is applied at the next server start.`
     : `Restore of backup ${name} staged.`;
 }
 

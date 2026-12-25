@@ -98,10 +98,10 @@ describe('admin-core backups', () => {
   it('describes pending restore state, staged matching, and fallback copy', () => {
     expect(describeRestoreStatus(null)).toBe('No restore staged.');
     expect(describeRestoreStatus(pending())).toBe(
-      `Restore of backup backup-1 is staged, staged as restore-backup-1, created ${new Date(1760000000000).toISOString()}. Restart the server to apply.`,
+      `Restore of backup backup-1 is staged, staged as restore-backup-1, created ${new Date(1760000000000).toISOString()}. Apply it now, or it is applied at the next server start.`,
     );
     expect(describeRestoreStatus(pending({ source: '', staged: '', created_at: 0 }))).toBe(
-      'Restore of backup (unknown) is staged. Restart the server to apply.',
+      'Restore of backup (unknown) is staged. Apply it now, or it is applied at the next server start.',
     );
     expect(restoreStageState(null)).toBe('none');
     expect(restoreStageState(pending())).toBe('staged');
@@ -140,13 +140,13 @@ describe('admin-core backups', () => {
 
   it('writes exact restore/delete feedback and confirmation messages', () => {
     expect(stageRestoreConfirmMessage('backup-1')).toBe(
-      'Stage restoring backup "backup-1"? This replaces the database with this backup when the server restarts. A staged restore can be cancelled until then.',
+      'Stage restoring backup "backup-1"? This replaces the database with this backup now or at the next server start. A staged restore can be cancelled until then.',
     );
     expect(deleteBackupConfirmMessage('backup-1')).toBe(
       'Delete backup "backup-1"? This cannot be undone.',
     );
     expect(restoreStagedFeedback('backup-1', true)).toBe(
-      'Restore of backup backup-1 staged. Restart the server to apply.',
+      'Restore of backup backup-1 staged. Apply it now, or it is applied at the next server start.',
     );
     expect(restoreStagedFeedback('backup-1', false)).toBe('Restore of backup backup-1 staged.');
   });

@@ -2,7 +2,8 @@
 // Admin Backup section: store-backed pending restore banner (survives tab
 // navigation via the admin store), create/list/delete backups, details dialog
 // with manifest files + readonly JSON, and staged restore confirmations.
-// Restores apply on server restart and can be cancelled until then. The
+// A staged restore is applied now or at the next start, and can be cancelled
+// until then; a refused one is shown with the server's reason. The
 // database summary is read on demand with an optional integrity check.
 import { computed, onMounted, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
@@ -58,6 +59,27 @@ function refreshPendingRestore(): void {
 
 function refreshBackups(): void {
   void admin.loadBackups(true);
+}
+
+const applyConfirm = ref(false);
+const applying = ref(false);
+
+async function applyRestore(): Promise<void> {
+  if (applying.value) return;
+  applying.value = true;
+  feedback.value = null;
+  actionError.value = null;
+  try {
+    const result = await admin.applyRestore();
+    if (result.ok) {
+      feedback.value = 'The server is reloading with the backup. Everyone has to sign in again.';
+    } else {
+      actionError.value = result.error.message;
+    }
+    applyConfirm.value = false;
+  } finally {
+    applying.value = false;
+  }
 }
 
 const cancelling = ref(false);
@@ -243,7 +265,13 @@ async function confirmDelete(): Promise<void> {
 }
 
 onMounted(() => {
-  void Promise.all([admin.loadPendingRestore(), admin.loadBackups(), admin.loadDatabases()]);
+  void Promise.all([
+    admin.loadPendingRestore(),
+    admin.loadBackups(),
+    admin.loadDatabases(),
+    // Why the last staged restore was refused, if it was.
+    admin.loadStatus(true),
+  ]);
 });
 </script>
 
@@ -285,7 +313,28 @@ onMounted(() => {
       <p data-backup-pending-status class="text-sm text-default">
         {{ describeRestoreStatus(admin.pendingRestore) }}
       </p>
+      <UAlert
+        v-if="admin.status?.restore_error"
+        data-backup-restore-error
+        color="error"
+        variant="subtle"
+        title="The last restore was refused; the server kept its data"
+        :description="admin.status.restore_error"
+        role="alert"
+      />
       <div class="flex flex-wrap items-center gap-2">
+        <UButton
+          v-if="pendingStage === 'staged'"
+          class="min-h-11 min-w-11"
+          data-backup-pending-apply
+          type="button"
+          label="Apply now"
+          size="xs"
+          color="warning"
+          :loading="applying"
+          :disabled="applying || cancelling"
+          @click="applyConfirm = true"
+        />
         <UButton
           class="min-h-11 min-w-11"
           data-backup-pending-refresh
@@ -311,7 +360,9 @@ onMounted(() => {
           :disabled="cancelling"
           @click="cancelRestore"
         />
-        <span class="text-xs text-muted">The restore is applied when the server restarts.</span>
+        <span v-if="pendingStage === 'staged'" class="text-xs text-muted">
+          Applying reloads the server and signs everyone out.
+        </span>
       </div>
       <UAlert
         v-if="admin.pendingRestoreError"
@@ -537,6 +588,18 @@ onMounted(() => {
         </li>
       </ul>
     </div>
+
+    <ConfirmDialog
+      :open="applyConfirm"
+      title="Apply restore now"
+      message="The server reloads with the staged backup and everyone signs in again. Running replies stop."
+      confirm-label="Apply now"
+      destructive
+      :busy="applying"
+      @update:open="(open: boolean) => { if (!open) applyConfirm = false; }"
+      @confirm="applyRestore"
+      @cancel="applyConfirm = false"
+    />
 
     <DialogContainer
       mode="modal"

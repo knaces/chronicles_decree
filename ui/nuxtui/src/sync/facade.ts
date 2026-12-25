@@ -1218,6 +1218,7 @@ const adminApi = {
     restore: (name: string): Promise<RestoreStagedResponse> =>
       rpc('admin.backups.restore', { id: name }),
     pending: (): Promise<PendingBackupResponse> => rpc('admin.backups.pending.get'),
+    applyRestore: (): Promise<unknown> => rpc('admin.backups.applyRestore'),
     cancelRestore: (): Promise<EmptyResponse> => rpc('admin.backups.cancelRestore'),
     databases: (check: boolean): Promise<DatabaseSummary> =>
       rpc('admin.backups.databases', { check }),

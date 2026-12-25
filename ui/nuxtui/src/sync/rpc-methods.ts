@@ -1928,6 +1928,9 @@ const rpcMethodHandlers = {
         });
         return res;
       },
+      'admin.backups.applyRestore': async () => {
+        return requestRoute('admin.backups.pending.apply', { body: {} });
+      },
       'admin.backups.cancelRestore': async () => {
         await requestRoute('admin.backups.pending.cancel', { body: {} });
         await putRecord('backup_restore', SINGLETON_RECORD_ID, { pending: false });

@@ -244,6 +244,11 @@ export const useAdminStore = defineStore('admin', () => {
     return result;
   }
 
+  /** Apply the staged restore now: the server reloads and every session ends. */
+  function applyRestore(): Promise<StoreResult<unknown>> {
+    return runStoreMutation(() => sync.admin.backups.applyRestore());
+  }
+
   /** Drop the staged restore before the restart applies it. */
   async function cancelRestore(): Promise<StoreResult<unknown>> {
     const result = await runStoreMutation(() => sync.admin.backups.cancelRestore());
@@ -419,6 +424,7 @@ export const useAdminStore = defineStore('admin', () => {
     createBackup,
     deleteBackup,
     restoreBackup,
+    applyRestore,
     cancelRestore,
     databases,
     databasesLoading,

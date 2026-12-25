@@ -18,6 +18,7 @@ export const RPC_METHOD_IDS = [
   'admin.accounts.list',
   'admin.accounts.update',
   'admin.audit.list',
+  'admin.backups.applyRestore',
   'admin.backups.cancelRestore',
   'admin.backups.create',
   'admin.backups.databases',
