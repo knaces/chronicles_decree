@@ -703,6 +703,11 @@ test('an exported chat imports as a new chat with the same messages', async ({ p
     await sendChatMessage(page, 'Keep this');
     await waitForRows(page, world.chatId, 2);
 
+    await page.keyboard.press('Control+k');
+    await page.getByLabel('Command palette search').fill('Kept');
+    await expect(page.locator('[data-command-palette] mark')).toHaveText('Kept');
+    await page.keyboard.press('Escape');
+
     await page.locator('[data-chat-main-bar] [data-chat-menu-trigger]').click();
     const download = page.waitForEvent('download');
     await page.getByRole('menuitem', { name: 'Export chat' }).click();
@@ -1014,5 +1019,112 @@ test('shared folder: upload, export into it, import, and delete', async ({ page 
     await page.reload();
     await expect(row('changed.json')).toBeVisible();
     await expect(row('note.txt')).toHaveCount(0);
+  });
+});
+
+// A 1x1 PNG.
+const PIXEL = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test('gallery bulk upload, tag sets, reorder, and a public link', async ({ page }) => {
+  await withRealEnvironment(async ({ origin }) => {
+    await setupAccountViaApi(page, origin);
+    const created = await apiOk<{ id?: string; character?: { id: string } }>(page, 'POST', '/characters', {
+      body: { name: 'Ada' },
+    });
+    const id = created.character?.id ?? created.id!;
+    await page.goto(`${origin}/library/characters/${id}`);
+    await page.getByRole('tab', { name: 'Gallery' }).click();
+
+    await page.locator('[data-entity-gallery] input[type="file"]').setInputFiles(
+      ['one', 'two'].map((name) => ({ name: `${name}.png`, mimeType: 'image/png', buffer: PIXEL })),
+    );
+    await page.getByLabel('Upload tags').fill('cast');
+    await page.locator('[data-gallery-upload-submit]').click();
+    const assets = page.locator('[data-gallery-asset-id]');
+    await expect(assets).toHaveCount(2);
+    const order = () => assets.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-gallery-asset-id')));
+    const before = await order();
+
+    await page.locator(`[data-gallery-asset-later="${before[0]}"]`).click();
+    await expect.poll(order).toEqual([before[1], before[0]]);
+
+    await page.locator(`[data-gallery-asset-select="${before[0]}"]`).click();
+    const bar = page.locator('[data-gallery-tag-bar]');
+    await bar.getByLabel('Tags for selected pictures').fill('smile, warm');
+    await bar.getByLabel('Tag set name').fill('Mood');
+    await bar.locator('[data-tag-set-save]').click();
+    await expect(bar.locator('[data-tag-set="Mood"]')).toBeVisible();
+    await bar.locator('[data-gallery-bulk-add]').click();
+    const listed = () =>
+      apiOk<{ assets: { id: string; tags: string[] }[] }>(page, 'GET', `/characters/${id}/media`);
+    await expect
+      .poll(async () => (await listed()).assets.map((asset) => [asset.id, asset.tags]))
+      .toEqual([
+        [before[1], ['cast']],
+        [before[0], ['cast', 'smile', 'warm']],
+      ]);
+
+    // Order and the saved set survive a reload.
+    await page.reload();
+    await page.getByRole('tab', { name: 'Gallery' }).click();
+    await expect.poll(order).toEqual([before[1], before[0]]);
+    await expect(page.locator('[data-gallery-upload] [data-tag-set="Mood"]')).toBeVisible();
+
+    // No link is offered until the administrator switches them on.
+    await expect(page.locator('[data-public-link]')).toHaveCount(0);
+    await page.goto(`${origin}/settings/admin`);
+    await page.locator('[data-system-input="sharing.public_links"]').click();
+    await page.locator('[data-footer-save]').click();
+    await expect
+      .poll(async () => (await apiOk<{ allowed: boolean }>(page, 'GET', '/public-links')).allowed)
+      .toBe(true);
+
+    await page.goto(`${origin}/library/characters/${id}`);
+    await page.getByRole('tab', { name: 'Gallery' }).click();
+    await page.locator('[data-public-link]').first().click();
+    await page.locator('[data-public-link-create]').click();
+    const address = await page.getByLabel('Public link address').inputValue();
+    expect(address).toContain(`${origin}/public/media/`);
+    expect((await page.request.get(address)).status()).toBe(200);
+
+    await page.goto(`${origin}/settings/shared`);
+    await page.locator('[data-public-link-revoke]').click();
+    await expect(page.locator('[data-public-links-empty]')).toBeVisible();
+    expect((await page.request.get(address)).status()).toBe(404);
+  });
+});
+
+test('account name and note, the automatic pictures setting, and usage outside chats', async ({ page }) => {
+  await withRealEnvironment(async ({ stub, origin }) => {
+    await setupAccountViaApi(page, origin);
+    await seedStubWorld(page, stub);
+    await page.goto(`${origin}/settings/account`);
+    await page.getByLabel('Display name').fill('Ada Lovelace');
+    await page.getByLabel('Note').fill('First user');
+    await page.locator('[data-account-profile-save]').click();
+    await expect(page.locator('[data-account-profile-save]')).toHaveCount(0);
+    const account = await apiOk<{ account: { display_name?: string; note?: string } }>(page, 'GET', '/account');
+    expect(account.account).toMatchObject({ display_name: 'Ada Lovelace', note: 'First user' });
+
+    const usage = await apiOk<{ other: { calls: number; images: number } }>(page, 'GET', '/usage');
+    expect(usage.other.calls).toBe(0);
+    const other = await apiOk<{ calls: unknown[] }>(page, 'GET', '/usage/other');
+    expect(other.calls).toEqual([]);
+
+    await page.goto(`${origin}/connections/images`);
+    const every = page.locator('[data-profile-input="image.auto_every"]');
+    const input = every.locator('input').or(every.and(page.locator('input')));
+    await input.fill('3');
+    await input.blur();
+    await page.locator('[data-footer-save]').click();
+    await expect
+      .poll(async () => {
+        const config = await apiOk<{ values: { image?: { auto_every?: number } } }>(page, 'GET', '/profile/config');
+        return config.values.image?.auto_every;
+      })
+      .toBe(3);
   });
 });
