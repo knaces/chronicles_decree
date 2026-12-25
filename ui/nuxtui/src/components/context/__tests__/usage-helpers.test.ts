@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { UsageCall, UsageTotals } from '@/contracts/wire.generated';
-import { callSummary, callsCsv, sentMessages, totalsStats } from '../usage-helpers';
+import {
+  callSummary,
+  callsCsv,
+  purposeLabel,
+  sentMessages,
+  totalsStats,
+} from '../usage-helpers';
 
 const totals: UsageTotals = {
   calls: 2,
@@ -81,5 +87,11 @@ describe('usage helpers', () => {
     const lines = callsCsv([call]).split('\n');
     expect(lines).toHaveLength(2);
     expect(lines[1]).toContain('2023-11-14T22:13:20.000Z,reply,ok,m');
+  });
+});
+
+describe('purpose labels', () => {
+  it('names the compression calls of the LLM method', () => {
+    expect(purposeLabel('compression')).toBe('Compression');
   });
 });

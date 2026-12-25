@@ -43,6 +43,7 @@ describe('scroll/compression form sections', () => {
   it('orders every compression section with non-empty groups covering all compression defs', () => {
     expect(COMPRESSION_SETTING_SECTIONS).toEqual([
       'Engines',
+      'LLM method',
       'Compression defaults',
       'Server compression',
     ]);

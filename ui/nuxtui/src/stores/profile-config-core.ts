@@ -77,7 +77,7 @@ export const IMAGE_FOCUS_OPTIONS: readonly ProfileFieldOption[] = [
   { label: 'Active', value: 'active' },
 ];
 
-export const COMPRESSION_ENGINE_IDS = ['server', 'browser'] as const;
+export const COMPRESSION_ENGINE_IDS = ['server', 'browser', 'llm'] as const;
 export type CompressionEngineId = (typeof COMPRESSION_ENGINE_IDS)[number];
 
 export interface CompressionEngineEntry {
@@ -87,7 +87,7 @@ export interface CompressionEngineEntry {
 
 /**
  * Strict `compression.engines` validation mirroring server `reqEngines`:
- * an array of `{id, enabled}` objects only, ids server|browser, no
+ * an array of `{id, enabled}` objects only, ids server|browser|llm, no
  * duplicates. Returns an error message or null.
  */
 export function compressionEnginesError(value: unknown): string | null {
@@ -102,17 +102,25 @@ export function compressionEnginesError(value: unknown): string | null {
       }
     }
     const id = entry.id;
-    if (id !== 'server' && id !== 'browser') {
-      return `Compression engines[${index}].id must be one of: server, browser.`;
+    if (!(COMPRESSION_ENGINE_IDS as readonly unknown[]).includes(id)) {
+      return `Compression engines[${index}].id must be one of: ${COMPRESSION_ENGINE_IDS.join(', ')}.`;
     }
-    if (seen.has(id)) return `Compression engines[${index}].id duplicates engine ${id}.`;
-    seen.add(id);
+    const engine = id as CompressionEngineId;
+    if (seen.has(engine)) return `Compression engines[${index}].id duplicates engine ${engine}.`;
+    seen.add(engine);
     if (typeof entry.enabled !== 'boolean') {
       return `Compression engines[${index}].enabled must be true or false.`;
     }
   }
   return null;
 }
+
+export const COMPRESSION_LLM_CONNECTION_PATH = 'compression.llm.connection_id';
+
+export const COMPRESSION_LLM_MODE_OPTIONS: readonly ProfileFieldOption[] = [
+  { label: 'Trim (keeps the wording)', value: 'trim' },
+  { label: 'Summary (rewrites the turn)', value: 'summary' },
+];
 
 /** Parse a candidate engines leaf into typed entries; null when malformed. */
 export function parseCompressionEngines(value: unknown): CompressionEngineEntry[] | null {
@@ -874,6 +882,56 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     help: 'The first enabled engine compresses eligible turns; the next one is the fallback.',
   },
   {
+    path: COMPRESSION_LLM_CONNECTION_PATH,
+    tab: 'compression',
+    section: 'LLM method',
+    label: 'LLM method connection',
+    control: 'connection',
+    help: 'Its own chat connection. A cheap or local model fits best.',
+  },
+  {
+    path: 'compression.llm.mode',
+    tab: 'compression',
+    section: 'LLM method',
+    label: 'LLM method mode',
+    control: 'select',
+    options: COMPRESSION_LLM_MODE_OPTIONS,
+    help: 'Trim drops filler and reads the turn alone. Summary also reads the messages before it.',
+  },
+  {
+    path: 'compression.llm.min_chars',
+    tab: 'compression',
+    section: 'LLM method',
+    label: 'LLM method minimum chars',
+    control: 'integer',
+    min: 0,
+    help: 'Shorter turns are not sent to the model.',
+  },
+  {
+    path: 'compression.llm.context_rows',
+    tab: 'compression',
+    section: 'LLM method',
+    label: 'Context messages',
+    control: 'integer',
+    min: 0,
+    max: 50,
+    help: 'Summary mode only: how many earlier messages the model reads.',
+  },
+  {
+    path: 'compression.llm.trim_prompt',
+    tab: 'compression',
+    section: 'LLM method',
+    label: 'Trim prompt',
+    control: 'textarea',
+  },
+  {
+    path: 'compression.llm.summary_prompt',
+    tab: 'compression',
+    section: 'LLM method',
+    label: 'Summary prompt',
+    control: 'textarea',
+  },
+  {
     path: 'compression.keep_turns',
     tab: 'compression',
     section: 'Compression defaults',
@@ -1170,6 +1228,17 @@ export function validateProfileTab(
           issues.push(issue);
         }
       }
+    }
+  }
+  if (tab === 'compression' && changed.has(COMPRESSION_LLM_CONNECTION_PATH)) {
+    const leaf = presentLeaf(input.draft, COMPRESSION_LLM_CONNECTION_PATH);
+    const id = leaf.present && typeof leaf.value === 'string' ? leaf.value.trim() : '';
+    const connection = (input.connections ?? []).find((candidate) => candidate.id === id);
+    if (id && connection?.type !== 'chat') {
+      issues.push({
+        path: COMPRESSION_LLM_CONNECTION_PATH,
+        message: `${COMPRESSION_LLM_CONNECTION_PATH}: ${connection ? 'must reference a chat connection' : 'connection not found'}`,
+      });
     }
   }
   if (tab === 'scroll') {

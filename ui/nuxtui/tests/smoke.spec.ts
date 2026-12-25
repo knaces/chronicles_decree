@@ -1227,6 +1227,26 @@ test('settings scroll tab: prompt-cache billing/keepalive selects save + reload 
   expect(leaves.keepalive).toBe('off');
 });
 
+test('settings compression tab: add the LLM method, pick a connection, save + reload', async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto('/settings/compression');
+  const compressionForm = page.locator('[data-profile-form="compression"]');
+  await expect(compressionForm).toBeVisible();
+  await page.locator('[data-compression-add-llm]').click();
+  await expect(page.locator('[data-compression-llm-note]')).toBeVisible();
+  await page.locator('[data-profile-input="compression.llm.connection_id"]').click();
+  await page.getByRole('option').nth(1).click();
+  const save = compressionForm.locator('[data-footer-save]');
+  await save.click();
+  await expect(save).toBeDisabled();
+
+  await page.reload();
+  await expect(page.locator('[data-compression-engine="llm"]')).toBeVisible();
+  await expect(page.locator('[data-compression-llm-no-connection]')).toHaveCount(0);
+});
+
 // S7a chat side bodies: Party/Lore(+Starred/ChatLorebooks)/Context/Activity/
 // Media render their vendor compositions in the rails, TurnInfo opens as one
 // overlay, tab move + collapse keep the visited body, and the narrow drawer

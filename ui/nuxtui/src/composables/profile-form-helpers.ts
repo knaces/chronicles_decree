@@ -52,6 +52,7 @@ export const SCROLL_SETTING_SECTIONS = [
 
 export const COMPRESSION_SETTING_SECTIONS = [
   'Engines',
+  'LLM method',
   'Compression defaults',
   'Server compression',
 ] as const;

@@ -87,6 +87,12 @@ const listValue = computed(() => {
     : undefined;
 });
 
+const ENGINE_NAMES: Record<string, string> = {
+  server: 'Server',
+  browser: 'Browser',
+  llm: 'LLM (chat model)',
+};
+
 function engineUnavailable(id: string): boolean {
   return props.unavailableEngines?.includes(id) === true;
 }
@@ -109,7 +115,7 @@ function parseEngineRows(value: unknown): EngineRow[] | null {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
     const record = entry as Record<string, unknown>;
     if (Object.keys(record).some((key) => key !== 'id' && key !== 'enabled')) return null;
-    if (record.id !== 'server' && record.id !== 'browser') return null;
+    if (record.id !== 'server' && record.id !== 'browser' && record.id !== 'llm') return null;
     if (typeof record.enabled !== 'boolean' || seen.has(record.id)) return null;
     seen.add(record.id);
     rows.push({ id: record.id, enabled: record.enabled });
@@ -123,6 +129,15 @@ const engineRows = computed<EngineRow[]>(
 
 function onEngineToggle(id: string, enabled: boolean): void {
   onEngines(engineRows.value.map((row) => (row.id === id ? { ...row, enabled } : { ...row })));
+}
+
+// The chat-model method is not in the shipped list: it joins behind the others.
+const canAddLlm = computed(
+  () => engineRows.value.length > 0 && !engineRows.value.some((row) => row.id === 'llm'),
+);
+
+function onAddLlm(): void {
+  onEngines([...engineRows.value.map((row) => ({ ...row })), { id: 'llm', enabled: true }]);
 }
 
 function onEngineMove(index: number, direction: -1 | 1): void {
@@ -247,8 +262,8 @@ function onSelect(value: unknown): void {
           :disabled="controlDisabled || engineUnavailable(row.id)"
           @update:model-value="(value) => onEngineToggle(row.id, Boolean(value))"
         />
-        <span class="min-w-16 flex-1 text-sm font-medium capitalize text-highlighted">
-          {{ row.id }}
+        <span class="min-w-16 flex-1 text-sm font-medium text-highlighted">
+          {{ ENGINE_NAMES[row.id] ?? row.id }}
         </span>
         <span class="text-xs text-muted">{{ engineStateLabel(row) }}</span>
         <UButton
@@ -271,6 +286,23 @@ function onSelect(value: unknown): void {
           :disabled="controlDisabled || index === engineRows.length - 1"
           @click="onEngineMove(index, 1)"
         />
+      </div>
+      <div v-if="canAddLlm" class="flex min-w-0 flex-wrap items-center gap-2">
+        <UButton
+          data-compression-add-llm
+          type="button"
+          size="sm"
+          color="neutral"
+          variant="outline"
+          class="min-h-11"
+          label="Add LLM method"
+          :disabled="controlDisabled"
+          @click="onAddLlm"
+        />
+        <span class="min-w-40 flex-1 text-xs text-muted">
+          Another way to compress, beside the ones above: a chat model shortens old turns. Each
+          turn is a paid call, so a cheap model fits best.
+        </span>
       </div>
       <p v-if="engineRows.length === 0" class="m-0 text-sm text-muted">
         No engines configured.
