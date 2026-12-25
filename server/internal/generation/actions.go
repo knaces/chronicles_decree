@@ -17,7 +17,7 @@ type actionSpecInfo struct {
 	TextAction bool
 	IsCancel   bool
 	TargetLock TargetLock
-	// CancelTarget is the action a cancel names; empty means the oldest live one.
+	// CancelTarget is the action a cancel names; empty means the oldest live one, speech last.
 	CancelTarget string
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -509,6 +510,8 @@ func (m *Manager) checkTextGuard(rows []Action) error {
 		return t == "send" || t == "regenerate" || t == "continue" || t == "party"
 	}
 	var textRows []Action
+	// Speech runs in its own lane, so it is never ahead of a text action.
+	rows = slices.DeleteFunc(slices.Clone(rows), func(r Action) bool { return r.Type == "speech" })
 	for _, r := range rows {
 		if isText(r.Type) {
 			textRows = append(textRows, r)

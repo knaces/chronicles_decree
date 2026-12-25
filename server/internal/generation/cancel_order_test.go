@@ -83,3 +83,31 @@ func TestCancelTargetsNamedAction(t *testing.T) {
 		t.Fatalf("blank action_id err = %v, want validation", err)
 	}
 }
+
+// Reading aloud neither holds up a reply nor takes the Stop meant for it.
+func TestSpeechRunsBesideTheReply(t *testing.T) {
+	gate := newGateRunner(false)
+	defer gate.releaseAll()
+	env := newTestEnv(t, envConfig{textRun: gate.run})
+	if err := env.mgr.RegisterExecutor(KindTTS, funcExecutor(gate.run)); err != nil {
+		t.Fatal(err)
+	}
+	owner := chatOwner(env.newChat("aloud"))
+	submit := func(typ, payload, key string) SubmitRequest {
+		return SubmitRequest{Owner: owner, Type: typ, Payload: json.RawMessage(payload), IdempotencyKey: key}
+	}
+	speech := env.mustSubmit(submit("speech", `{"row_id":"r1"}`, "s1"))
+	reply := env.mustSubmit(submit("send", `{"text":"a"}`, "a"))
+	env.waitFor("both running", func() bool { return gate.count() == 2 })
+
+	cancel := env.mustSubmit(submit("cancel", `{}`, "c"))
+	if cancel.Action.Outcome["action_id"] != reply.Action.ID {
+		t.Fatalf("cancel outcome = %+v, want the reply %s", cancel.Action.Outcome, reply.Action.ID)
+	}
+	// Stop and send: the cancelled reply does not refuse the next message.
+	env.mustSubmit(submit("send", `{"text":"b"}`, "b"))
+	act, err := env.mgr.GetAction(context.Background(), owner, speech.Action.ID)
+	if err != nil || act.State != stateRunning {
+		t.Fatalf("speech = %+v, %v, want still running", act.State, err)
+	}
+}

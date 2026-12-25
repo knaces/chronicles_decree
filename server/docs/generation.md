@@ -5,7 +5,7 @@
 ## Action queue and job model
 
 - **Actions** are submitted to the owner's FIFO queue ([streaming.md](streaming.md)): chat `send`, `regenerate`, `continue`, `party`, `image`, `image.regenerate`, `speech`, `cancel`; entity `image.generate`, `cancel`; guided `card`, `cancel`. Actions are idempotent (key + body hash) and durable records keep terminal outcomes across restarts.
-- Per owner, generation actions execute one at a time in order; `cancel` is applied immediately to the action it names (`action_id`), else to the oldest live one; queued actions behind a cancel start after settlement. A guard conflict refuses the action with 409 naming the live action/job.
+- Per owner, generation actions execute one at a time in order; `cancel` is applied immediately to the action it names (`action_id`), else to the oldest live one, speech last; `speech` runs in a lane of its own beside the others; queued actions behind a cancel start after settlement. A guard conflict refuses the action with 409 naming the live action/job.
 - A **job** is the async work created when an action starts: id, kind, priority, state, owner, target lock, event log. Kinds: `reply`, `continue`, `regenerate` (party/followup are stages, not kinds), `image`, `entity_image`, `guided`, `tts`.
 - States: `queued -> running -> done | cancelled | error`; terminal events `job_done`, `cancelled`, `error`. Queue existence/state is observable through job/action views and the state snapshot; a vanished action is no longer queued. State snapshot `jobs` carries running in-memory job views only (queued work appears in `actions`; no empty-id synthetic queued jobs).
 - Job state is in memory per profile; a restart loses queued/running jobs (interrupted image rows marked error `job_lost`); on space open (`generation.New`) non-terminal `owner_action` rows and non-terminal `chat_action` rows for registered chats become terminal `state=error` outcome `{code:"job_lost"}` (missing/locked chat files skipped without materializing; no auto-resume); clients reconcile from state snapshot/action replay. Unknown/lost job id returns 410 `job_lost` before stream headers.
@@ -35,7 +35,7 @@
 ## Invariants
 
 - Jobs own execution lifetime; actions and streams attach to jobs, never own them.
-- One active generation action per owner; one event log per action/job; no second parallel log for the same work.
+- One active generation action per owner, plus one `speech` action; one event log per action/job; no second parallel log for the same work.
 - Provider calls never run under the per-chat lock; commit is a short locked transaction.
 - Cancel is an action, intentional and idempotent: queued cancel writes nothing; running cancel settles through the owning pipeline; queued actions behind cancel wait for settlement.
 - Stream replay is deterministic: same sequence id -> same event; snapshot and terminal events are idempotent.
