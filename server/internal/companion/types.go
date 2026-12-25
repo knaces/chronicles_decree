@@ -60,11 +60,15 @@ type Status struct {
 
 // Config is the companion supervision configuration (from app.companion.*).
 type Config struct {
-	Enabled       bool
-	Host          string
-	Port          int
-	Script        string
-	Node          string
+	Enabled bool
+	Host    string
+	Port    int
+	Script  string
+	Node    string
+	// Model residency, passed to a launched sidecar as flags.
+	AllowedModels []string
+	Preload       []string
+	MaxResident   int
 	Interval      time.Duration
 	HealthTimeout time.Duration
 	StartupGrace  time.Duration

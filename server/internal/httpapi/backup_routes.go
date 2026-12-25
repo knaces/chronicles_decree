@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"strconv"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/auth"
@@ -24,6 +25,10 @@ func RegisterBackupRoutes(reg *Registry, deps Deps) {
 	// so the literal segment wins for GET.
 	Register[NoRequest, PendingBackupResponse](reg, http.MethodGet, "/admin/backups/pending",
 		"Read the staged restore pending marker", AccessAdmin, h.getPendingBackup)
+
+	// Like pending, the literal segment wins over a backup name.
+	Register[NoRequest, backup.DatabaseSummary](reg, http.MethodGet, "/admin/backups/databases",
+		"Live database sizes; check=true adds an integrity check", AccessAdmin, h.getDatabases)
 
 	Register[NoRequest, BackupDetailResponse](reg, http.MethodGet, "/admin/backups/{name}",
 		"Get one backup summary and manifest", AccessAdmin, h.getBackup)
@@ -80,6 +85,24 @@ func (h *handlers) getPendingBackup(c *Call, _ NoRequest) (PendingBackupResponse
 		return PendingBackupResponse{Pending: false}, nil
 	}
 	return PendingBackupResponse{Pending: true, Restore: &pending}, nil
+}
+
+func (h *handlers) getDatabases(c *Call, _ NoRequest) (backup.DatabaseSummary, error) {
+	if h.deps.Backup == nil {
+		return backup.DatabaseSummary{}, apperr.Internal(errors.New("httpapi: backup manager is not configured"))
+	}
+	check := false
+	if raw := c.Request.URL.Query().Get("check"); raw != "" {
+		var err error
+		if check, err = strconv.ParseBool(raw); err != nil {
+			return backup.DatabaseSummary{}, apperr.Validation("invalid check", "check must be true or false")
+		}
+	}
+	summary, err := h.deps.Backup.Databases(c.Context, check)
+	if err != nil {
+		return backup.DatabaseSummary{}, mapBackupError(err)
+	}
+	return summary, nil
 }
 
 func (h *handlers) getBackup(c *Call, _ NoRequest) (BackupDetailResponse, error) {

@@ -16,6 +16,7 @@ function fakeBackend(overrides = {}) {
   return {
     check: async () => {},
     load: async () => {},
+    unload: async () => {},
     compress: async (tier, text, options) => `${tier}:${options.rate}:${text}`,
     ...overrides,
   };
@@ -58,6 +59,35 @@ test('the first request loads the model and answers 503 until it is ready', asyn
   const res = await api.compress({ text: 'hello', rate: 0.5 });
   assert.deepEqual(await res.json(), { text: 'base:0.5:hello', model: DEFAULT_MODEL, quantize: 'auto' });
   assert.deepEqual((await api.health()).models, [DEFAULT_MODEL]);
+});
+
+test('only allowed models are served', async (t) => {
+  const api = await serve(t, new Models(fakeBackend(), () => {}, { allowed: ['base'] }));
+  const res = await api.compress({ text: 'x', model: 'large' });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /not allowed/);
+  assert.equal((await api.compress({ text: 'x' })).status, 503);
+});
+
+test('the least recently used model is unloaded past the resident limit', async () => {
+  const unloaded = [];
+  const backend = fakeBackend({ unload: async (tier) => unloaded.push(tier) });
+  const one = new Models(backend, () => {}, { maxResident: 1 });
+  one.preload('base');
+  await tick();
+  one.preload('large');
+  await tick();
+  assert.deepEqual(one.loaded(), [LARGE_MODEL]);
+  assert.deepEqual(unloaded, ['base']);
+  await assert.rejects(one.compress('base', 'x', {}), /loading model/);
+
+  unloaded.length = 0;
+  const unlimited = new Models(backend);
+  unlimited.preload('base');
+  unlimited.preload('large');
+  await tick();
+  assert.equal(unlimited.loaded().length, 2);
+  assert.deepEqual(unloaded, []);
 });
 
 test('a failed load answers one 500 and the next request tries again', async (t) => {

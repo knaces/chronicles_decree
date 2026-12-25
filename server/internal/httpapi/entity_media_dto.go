@@ -43,3 +43,16 @@ func entityMediaAssetFrom(asset media.Asset) EntityMediaAssetResponse {
 		Revision:  asset.Revision,
 	}
 }
+
+// EntityMediaReorderRequest is POST .../media/reorder. AssetIDs must list
+// every gallery asset once.
+type EntityMediaReorderRequest struct {
+	AssetIDs []string `json:"asset_ids"`
+}
+
+// EntityMediaTagsRequest is POST .../media/tags.
+type EntityMediaTagsRequest struct {
+	AssetIDs []string `json:"asset_ids"`
+	Add      []string `json:"add,omitempty"`
+	Remove   []string `json:"remove,omitempty"`
+}

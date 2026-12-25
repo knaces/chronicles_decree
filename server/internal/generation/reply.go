@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"unicode"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/chat"
@@ -81,6 +82,8 @@ type replyRun struct {
 	st     *runState
 	// priorVariants are the replaced rows' texts, consumed by settlement.
 	priorVariants map[string][]string
+	// extendRowID is the reply a continue extends, consumed by settlement.
+	extendRowID string
 	// partyRowIDs are the party rows committed by this run, in slot order.
 	partyRowIDs []string
 }
@@ -629,7 +632,7 @@ func (m *Manager) RunStages(ctx context.Context, req chat.StageRunRequest) error
 		}
 		st = &runState{settings: settings}
 	}
-	r := &replyRun{m: m, j: j, ctx: ctx, chatID: req.ChatID, st: st, priorVariants: req.PriorVariants}
+	r := &replyRun{m: m, j: j, ctx: ctx, chatID: req.ChatID, st: st, priorVariants: req.PriorVariants, extendRowID: req.ExtendRowID}
 	return r.runStageRequest(req)
 }
 
@@ -791,6 +794,7 @@ func (r *replyRun) emitStart(req chat.StageRunRequest, positions map[string]int6
 		PrimaryPosition:  req.PrimaryPosition,
 		KeepThroughRowID: req.KeepThroughRowID,
 		TailRowID:        req.TailRowID,
+		ExtendRowID:      req.ExtendRowID,
 	})
 }
 
@@ -821,7 +825,12 @@ type mainStageOpts struct {
 	dropReservedOnAbort bool
 }
 
-func (r *replyRun) commitMainRow(o mainStageOpts, text string) (chat.Row, error) {
+// commitMainRow settles the main stage with text, the transformed form of raw.
+func (r *replyRun) commitMainRow(o mainStageOpts, raw, text string) (chat.Row, error) {
+	if r.extendRowID != "" {
+		// The transform trims; the model's own spacing joins the two parts.
+		text = raw[:len(raw)-len(strings.TrimLeftFunc(raw, unicode.IsSpace))] + text
+	}
 	plan := o.plan
 	role := strings.TrimSpace(plan.Role)
 	if role == "" {
@@ -844,6 +853,7 @@ func (r *replyRun) commitMainRow(o mainStageOpts, text string) (chat.Row, error)
 		Meta:     chat.RowMeta{Phase: phase, JobID: r.j.jobID()},
 
 		PriorVariants: r.priorVariants,
+		ExtendRowID:   r.extendRowID,
 	})
 	if err != nil {
 		return chat.Row{}, err
@@ -858,6 +868,11 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 	messages := providerMessages(o.payload, o.rules)
 	res := r.streamStageMessages(o.resolved, messages, o.payload, gate, o.onOpen,
 		provider.CallTag{Purpose: "reply", Operation: o.operation, Stage: stage})
+	if r.extendRowID != "" {
+		// The provider's chain holds the reply as two messages, the chat as
+		// one, so the next request must not continue that chain.
+		res.responseID = ""
+	}
 	mainReq := func(body string, out commands.ResponseOutput, rowID string) {
 		r.postCommit(stage, body, out, "", true, mainReplyContext(rowID))
 	}
@@ -874,7 +889,7 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 			gate.FinalSync(out.Text)
 			gate.Flush()
 			if strings.TrimSpace(out.Text) != "" {
-				row, cerr := r.commitMainRow(o, out.Text)
+				row, cerr := r.commitMainRow(o, res.raw, out.Text)
 				if cerr != nil {
 					// Canceled commit failure still settles the started main
 					// stage with exactly one error terminal and attempt error.
@@ -934,7 +949,7 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 			gate.FinalSync(out.Text)
 			gate.Flush()
 			if strings.TrimSpace(out.Text) != "" {
-				row, cerr := r.commitMainRow(o, out.Text)
+				row, cerr := r.commitMainRow(o, res.raw, out.Text)
 				if cerr != nil {
 					r.recordAttempt(stage, err)
 					r.recordAttempt(stage, cerr)
@@ -1007,7 +1022,7 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 		mainReq(res.raw, out, "")
 		return nil
 	}
-	row, err := r.commitMainRow(o, out.Text)
+	row, err := r.commitMainRow(o, res.raw, out.Text)
 	if err != nil {
 		code, msg := errorCodeMessage(err)
 		r.recordAttempt(stage, err)

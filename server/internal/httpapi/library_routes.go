@@ -99,6 +99,18 @@ func RegisterLibraryRoutes(reg *Registry, deps Deps) {
 	Register[QuickReplyReorderRequest, QuickRepliesResponse](reg, http.MethodPost, "/quick-replies/reorder",
 		"Reorder quick replies (listed first, unlisted keep relative order)", AccessSession, h.reorderQuickReplies)
 
+	// Favorites.
+	for _, f := range []struct{ path, kind string }{
+		{"/universes", bundle.KindUniverse}, {"/characters", bundle.KindCharacter},
+		{"/lorebooks", bundle.KindLorebook}, {"/promptbook", bundle.KindPromptbook},
+	} {
+		Register[FavoriteRequest, FavoriteRequest](reg, http.MethodPut, f.path+"/{id}/favorite",
+			"Mark or unmark a "+f.kind+" as a favorite", AccessSession,
+			func(c *Call, req FavoriteRequest) (FavoriteRequest, error) {
+				return req, c.Space.Catalog.SetFavorite(c.Context, f.kind, c.Params["id"], req.Favorite)
+			})
+	}
+
 	// Duplicates.
 	Register[Empty, UniverseResponse](reg, http.MethodPost, "/universes/{id}/duplicate",
 		"Duplicate a universe card and its gallery", AccessSession, h.duplicateUniverse)
@@ -214,11 +226,17 @@ func (h *handlers) importTemplates(c *Call, req TemplatesImportRequest) (Templat
 }
 
 func (h *handlers) listUniverses(c *Call, _ NoRequest) (UniversesResponse, error) {
-	cards, err := c.Space.Universes.List(c.Context)
+	items, err := c.Space.Universes.List(c.Context)
 	if err != nil {
 		return UniversesResponse{}, err
 	}
-	return UniversesResponse{Universes: cards}, nil
+	items, favorites, err := listQuery(c, bundle.KindUniverse, items, func(x universe.Card) library.ListKey {
+		return library.ListKey{ID: x.ID, Name: x.DisplayName, Tags: x.Tags, Created: x.CreatedAt, Updated: x.UpdatedAt}
+	})
+	if err != nil {
+		return UniversesResponse{}, err
+	}
+	return UniversesResponse{Universes: items, FavoriteIDs: favorites}, nil
 }
 
 func (h *handlers) createUniverse(c *Call, req universe.CardInput) (UniverseResponse, error) {
@@ -253,11 +271,17 @@ func (h *handlers) deleteUniverse(c *Call, req LibraryDeleteRequest) (Empty, err
 }
 
 func (h *handlers) listCharacters(c *Call, _ NoRequest) (CharactersResponse, error) {
-	sheets, err := c.Space.Characters.List(c.Context)
+	items, err := c.Space.Characters.List(c.Context)
 	if err != nil {
 		return CharactersResponse{}, err
 	}
-	return CharactersResponse{Characters: sheets}, nil
+	items, favorites, err := listQuery(c, bundle.KindCharacter, items, func(x character.Sheet) library.ListKey {
+		return library.ListKey{ID: x.ID, Name: x.DisplayName, Tags: x.Tags, Created: x.CreatedAt, Updated: x.UpdatedAt}
+	})
+	if err != nil {
+		return CharactersResponse{}, err
+	}
+	return CharactersResponse{Characters: items, FavoriteIDs: favorites}, nil
 }
 
 func (h *handlers) createCharacter(c *Call, req character.SheetInput) (CharacterResponse, error) {
@@ -292,11 +316,17 @@ func (h *handlers) deleteCharacter(c *Call, req LibraryDeleteRequest) (Empty, er
 }
 
 func (h *handlers) listLorebooks(c *Call, _ NoRequest) (LorebooksResponse, error) {
-	books, err := c.Space.Lorebooks.ListBooks(c.Context)
+	items, err := c.Space.Lorebooks.ListBooks(c.Context)
 	if err != nil {
 		return LorebooksResponse{}, err
 	}
-	return LorebooksResponse{Lorebooks: books}, nil
+	items, favorites, err := listQuery(c, bundle.KindLorebook, items, func(x lorebook.Book) library.ListKey {
+		return library.ListKey{ID: x.ID, Name: x.DisplayName, Tags: x.Tags, Created: x.CreatedAt, Updated: x.UpdatedAt}
+	})
+	if err != nil {
+		return LorebooksResponse{}, err
+	}
+	return LorebooksResponse{Lorebooks: items, FavoriteIDs: favorites}, nil
 }
 
 func (h *handlers) createLorebook(c *Call, req lorebook.BookInput) (LorebookResponse, error) {
@@ -412,11 +442,17 @@ func validateEntryReorder(ids []string, entries []lorebook.EntryRecord) error {
 }
 
 func (h *handlers) listPromptbook(c *Call, _ NoRequest) (PromptbookEntriesResponse, error) {
-	entries, err := c.Space.Promptbook.List(c.Context)
+	items, err := c.Space.Promptbook.List(c.Context)
 	if err != nil {
 		return PromptbookEntriesResponse{}, err
 	}
-	return PromptbookEntriesResponse{Entries: entries}, nil
+	items, favorites, err := listQuery(c, bundle.KindPromptbook, items, func(x promptbook.Entry) library.ListKey {
+		return library.ListKey{ID: x.ID, Name: x.DisplayName, Tags: x.Tags, Created: x.CreatedAt, Updated: x.UpdatedAt}
+	})
+	if err != nil {
+		return PromptbookEntriesResponse{}, err
+	}
+	return PromptbookEntriesResponse{Entries: items, FavoriteIDs: favorites}, nil
 }
 
 func (h *handlers) createPromptbook(c *Call, req promptbook.Input) (PromptbookEntryResponse, error) {
@@ -621,4 +657,18 @@ func (h *handlers) readSharedFile(c *Call, _ NoRequest) error {
 	w.WriteHeader(http.StatusOK)
 	_, err = w.Write(data)
 	return err
+}
+
+// listQuery applies the shared favorite/tag/sort query parameters.
+func listQuery[T any](c *Call, kind string, items []T, key func(T) library.ListKey) ([]T, []string, error) {
+	q, err := library.ParseListQuery(c.Request.URL.Query())
+	if err != nil {
+		return nil, nil, err
+	}
+	favorites, err := c.Space.Catalog.Favorites(c.Context, kind)
+	if err != nil {
+		return nil, nil, err
+	}
+	out, ids := library.ApplyList(items, q, favorites, key)
+	return out, ids, nil
 }

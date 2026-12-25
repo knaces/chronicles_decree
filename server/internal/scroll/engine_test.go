@@ -1154,13 +1154,8 @@ func TestApplyChangeInvalidationMapping(t *testing.T) {
 		}
 		eng.RecordResponse(key, "resp-1")
 	}
-	// Lorebook compressed/replaced are rebuild-shaped; missing chat id
-	// invalidates all entries.
-	eng.ApplyChange(ctx, Change{ChatID: "chat1", Kind: ChangeLorebook, RefID: "x", Action: LorebookCompressed})
-	got, _ := eng.Pull(ctx, src, PullRequest{Window: win, Connection: conn})
-	if !got.Rebuilt {
-		t.Fatal("lorebook compressed did not rebuild")
-	}
+	// Lorebook replaced is rebuild-shaped; missing chat id invalidates all
+	// entries.
 	eng.ApplyChange(ctx, Change{Kind: ChangeLorebook, ChatID: "chat1", Action: LorebookReplaced})
 	got2, _ := eng.Pull(ctx, src, PullRequest{Window: win, Connection: conn})
 	if !got2.Rebuilt {

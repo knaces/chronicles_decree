@@ -21,6 +21,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/admin/audit` | admin | List audit events (newest first; ?account_id=&limit=) |
 | GET | `/admin/backups` | admin | List valid backups, newest first |
 | POST | `/admin/backups` | admin | Create a new data backup snapshot |
+| GET | `/admin/backups/databases` | admin | Live database sizes; check=true adds an integrity check |
 | DELETE | `/admin/backups/pending` | admin | Cancel the staged restore |
 | GET | `/admin/backups/pending` | admin | Read the staged restore pending marker |
 | DELETE | `/admin/backups/{name}` | admin | Delete one backup directory |
@@ -61,8 +62,12 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | PUT | `/characters/{id}` | session | Update a character sheet with revision CAS |
 | POST | `/characters/{id}/actions` | session | Submit a character owner action (202 JSON or SSE with Accept: text/event-stream) |
 | POST | `/characters/{id}/duplicate` | session | Duplicate a character sheet and its gallery |
+| PUT | `/characters/{id}/favorite` | session | Mark or unmark a character as a favorite |
 | GET | `/characters/{id}/media` | session | List a character's gallery media assets |
 | POST | `/characters/{id}/media` | session | Upload a character gallery image (multipart file/image + tags/note, or raw image body + query) |
+| POST | `/characters/{id}/media/bulk` | session | Import several character gallery images at once (multipart file/image parts + shared tags/note) |
+| POST | `/characters/{id}/media/reorder` | session | Reorder a character gallery (complete asset id permutation) |
+| POST | `/characters/{id}/media/tags` | session | Add and remove tags on several character gallery assets |
 | DELETE | `/characters/{id}/media/{assetID}` | session | Delete a character gallery asset with revision CAS |
 | PUT | `/characters/{id}/media/{assetID}` | session | Update a character gallery asset's tags and note with revision CAS |
 | GET | `/characters/{id}/media/{assetID}/bytes` | session | Stream a character gallery asset's bytes with private cache headers |
@@ -81,7 +86,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | DELETE | `/chats/{id}/images/{imageID}` | session | Delete one chat image row (root-with-variants requires group delete) with revision CAS |
 | PUT | `/chats/{id}/images/{imageID}` | session | Update a chat image row's editable metadata with revision CAS |
 | PUT | `/chats/{id}/images/{imageID}/anchor` | session | Set or detach a chat image row's anchor boundary turn with revision CAS |
-| GET | `/chats/{id}/images/{imageID}/bytes` | session | Stream a chat image's bytes with private cache headers |
+| GET | `/chats/{id}/images/{imageID}/bytes` | session | Stream a chat image's bytes; cached copies revalidate by ETag |
 | POST | `/chats/{id}/images/{imageID}/group-delete` | session | Delete a chat image variant group with target revision CAS |
 | POST | `/chats/{id}/images/{imageID}/move` | session | Move a chat image row before or after a row/image neighbor with revision CAS |
 | GET | `/chats/{id}/lorebooks` | session | List chat lorebooks |
@@ -148,6 +153,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | POST | `/lorebooks/{id}/entries/reorder` | session | Reorder a lorebook's entries (complete id permutation with book revision CAS) |
 | DELETE | `/lorebooks/{id}/entries/{entryId}` | session | Delete a lorebook entry with revision CAS |
 | PUT | `/lorebooks/{id}/entries/{entryId}` | session | Update a lorebook entry with revision CAS |
+| PUT | `/lorebooks/{id}/favorite` | session | Mark or unmark a lorebook as a favorite |
 | POST | `/models/fallback/refresh` | session | Download the models.dev fallback catalog |
 | GET | `/models/lookup` | session | Look up cached model metadata |
 | GET | `/profile/config` | session | Stored profile config values and revision |
@@ -165,6 +171,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/promptbook/{id}` | session | Get a promptbook entry by id |
 | PUT | `/promptbook/{id}` | session | Update a promptbook entry with revision CAS |
 | POST | `/promptbook/{id}/duplicate` | session | Duplicate a promptbook entry |
+| PUT | `/promptbook/{id}/favorite` | session | Mark or unmark a promptbook as a favorite |
 | POST | `/prompting/tokens` | session | Count tokens for texts using a connection tokenizer |
 | GET | `/quick-replies` | session | List quick replies |
 | POST | `/quick-replies` | session | Create a quick reply |
@@ -195,8 +202,12 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | PUT | `/universes/{id}` | session | Update a universe card with revision CAS |
 | POST | `/universes/{id}/actions` | session | Submit a universe owner action (202 JSON or SSE with Accept: text/event-stream) |
 | POST | `/universes/{id}/duplicate` | session | Duplicate a universe card and its gallery |
+| PUT | `/universes/{id}/favorite` | session | Mark or unmark a universe as a favorite |
 | GET | `/universes/{id}/media` | session | List a universe's gallery media assets |
 | POST | `/universes/{id}/media` | session | Upload a universe gallery image (multipart file/image + tags/note, or raw image body + query) |
+| POST | `/universes/{id}/media/bulk` | session | Import several universe gallery images at once (multipart file/image parts + shared tags/note) |
+| POST | `/universes/{id}/media/reorder` | session | Reorder a universe gallery (complete asset id permutation) |
+| POST | `/universes/{id}/media/tags` | session | Add and remove tags on several universe gallery assets |
 | DELETE | `/universes/{id}/media/{assetID}` | session | Delete a universe gallery asset with revision CAS |
 | PUT | `/universes/{id}/media/{assetID}` | session | Update a universe gallery asset's tags and note with revision CAS |
 | GET | `/universes/{id}/media/{assetID}/bytes` | session | Stream a universe gallery asset's bytes with private cache headers |

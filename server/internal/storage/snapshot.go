@@ -87,6 +87,12 @@ func CheckCompatible(ctx context.Context, path string, tier Tier) error {
 }
 
 func openReadOnly(ctx context.Context, path string) (*sql.DB, error) {
+	return openExisting(ctx, path, "ro", "busy_timeout(5000)")
+}
+
+// openExisting opens one connection to an existing database file with the given
+// SQLite URI mode and pragmas, without migrating it.
+func openExisting(ctx context.Context, path, mode string, pragmas ...string) (*sql.DB, error) {
 	if strings.TrimSpace(path) == "" {
 		return nil, errors.New("storage: empty database path")
 	}
@@ -102,8 +108,10 @@ func openReadOnly(ctx context.Context, path string) (*sql.DB, error) {
 		slash = "/" + slash
 	}
 	q := url.Values{}
-	q.Add("mode", "ro")
-	q.Add("_pragma", "busy_timeout(5000)")
+	q.Add("mode", mode)
+	for _, pragma := range pragmas {
+		q.Add("_pragma", pragma)
+	}
 	u := url.URL{Scheme: "file", Path: slash, RawQuery: q.Encode()}
 	sqlDB, err := sql.Open("sqlite", u.String())
 	if err != nil {
@@ -113,7 +121,7 @@ func openReadOnly(ctx context.Context, path string) (*sql.DB, error) {
 	sqlDB.SetMaxIdleConns(1)
 	if err := sqlDB.PingContext(ctx); err != nil {
 		sqlDB.Close()
-		return nil, fmt.Errorf("storage: open read-only: %w", classify(err))
+		return nil, fmt.Errorf("storage: open existing (%s): %w", mode, classify(err))
 	}
 	return sqlDB, nil
 }

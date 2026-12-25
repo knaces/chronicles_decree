@@ -119,6 +119,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestApplyPendingRollbackFailureWritesFailedMarker
 - TestBackupRestoreRoundtripPreservesWALCommittedData
 - TestCheckCompatibleBehavior
+- TestCheckDuringWrite
 - TestCopyDataTreeToleratesVanishedEntries
 - TestCreateCleansUpPartialOnFailure
 - TestCreateCorruptBackupSkipped
@@ -128,6 +129,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestCreateProfileSnapshotterAndChatHook
 - TestCreateSkipsStrayDatabasesAndMediaTemps
 - TestCreateSnapshotReadableWithWAL
+- TestDatabases
 - TestPendingRejectsInvalidMarkers
 - TestSnapshotManifestJSON
 - TestStageRestoreLatestWinsAndKeepsPreviousOnFailure
@@ -255,6 +257,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestGreetingRowsExpandMacros
 - TestIdleSweepClosesAndReopensPreservingData
 - TestIdleTTLDisabledKeepsHandle
+- TestJoinContinuation
 - TestLegacySettingsRowMissing
 - TestLiveActionGuardsAndOwnerBypass
 - TestManagerAllocatorImageSourceSessionHelpersAndCollisions
@@ -351,6 +354,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestConfigFromValuesStrict
 - TestConfigFromValuesValid
 - TestEndpointNormalization
+- TestLaunchArgsCarryResidency
 - TestManagerCloseBlocksProbeAndPreventsPostCloseStatusWrites
 - TestManagerCloseGracefulAndKillTimeout
 - TestManagerConcurrentControlsLaunchOnce
@@ -638,11 +642,13 @@ No test functions.
 - TestEntityMediaUploadValidationAndOversize
 - TestExtensionRouteIntegrationFlow
 - TestExtensionRouteRegistrationMetadata
+- TestFavoritesAndBulkGalleryRoutes
 - TestGenerationE2ECancelAndFailureInvariants
 - TestGenerationE2ECancelStopAndSend
 - TestGenerationE2EContinueAndRegenerate
 - TestGenerationE2EEmptyReply
 - TestGenerationE2EExplicitRegenerateStages
+- TestGenerationE2EGroupedReactionOrderAndProgress
 - TestGenerationE2EInterruptedHiddenPlan
 - TestGenerationE2EJobsResumeStateSnapshotAndIdempotency
 - TestGenerationE2ELongChatRegenerateAndPartyCounts
@@ -656,6 +662,7 @@ No test functions.
 - TestGenerationE2ESuppressedPhaseOutputRunsCommands
 - TestGenerationE2ESuppressedReplyKeepsPreviousSummary
 - TestGenerationE2ETransformsAndCommands
+- TestGenerationE2EUncommittedMainStartsNoReactions
 - TestGenerationE2EVariantsSelectAndRemove
 - TestGuidedCardActionStreamSuccessAndDiagnostics
 - TestGuidedCardRetryBeforeDeltaAndCancel
@@ -779,6 +786,8 @@ No test functions.
 - TestReadsPagingAndOpenBytes
 - TestRecoverMarksInterruptedImagesJobLost
 - TestRefusedImageCallsAreRetried
+- TestRegenerateInPlace
+- TestRegenerateInPlaceOfRowDeletedMeanwhile
 - TestSetAnchorImageRow
 - TestTargetLockCanonicalDefaultAndExplicitAnchor
 - TestTargetLockVariantGroupRegenerateAndImage
@@ -794,6 +803,7 @@ No test functions.
 
 ## internal/library
 
+- TestApplyList
 - TestDecodeStrictJSON
 - TestParseMode
 - TestResolve
@@ -805,6 +815,8 @@ No test functions.
 - TestCadenceAndUniverseTurnIndex
 - TestCharacterDescriptionVariantDefaults
 - TestCharacterNotesVariantDefaults
+- TestCompressedTextFollowsDescription
+- TestCompressionTextSelectsEntries
 - TestCooldownWindow
 - TestDedupeTags
 - TestEnabledFalseAbsolute
@@ -1175,6 +1187,7 @@ No test functions.
 - TestChatCastSeedingFromUniverseCard
 - TestChatDeleteClearsChatScopedUIStateAndPublishesScopeRemoved
 - TestChatDeleteConflictEmitsNoScopeRemovedAndRetrySucceeds
+- TestCheckDatabase
 - TestClaimCompressionDisabledAndConflictSkip
 - TestClaimCompressionHonorsServerFirstPriority
 - TestClaimCompressionLeasesCandidatesAndWritesThroughCAS
@@ -1239,6 +1252,7 @@ No test functions.
 - TestInternalSpaceSharesCommandRegistryWithQuickReplies
 - TestJobPinBlocksDeleteAndSweep
 - TestLazyOpenMigratesAndSeeds
+- TestLoreCompressionKeepsSentPrefix
 - TestNormalChatRoleDefaultOverrideClearAndMissing
 - TestNotifyBusClose
 - TestNotifyBusConcurrentPublishSubscribe

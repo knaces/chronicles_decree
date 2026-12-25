@@ -38,6 +38,8 @@ type TemplatesImportResponse struct {
 // UniversesResponse is GET /universes.
 type UniversesResponse struct {
 	Universes []universe.Card `json:"universes"`
+	// FavoriteIDs are the favorites among the listed items.
+	FavoriteIDs []string `json:"favorite_ids,omitempty"`
 }
 
 // UniverseResponse is POST /universes and GET/PUT /universes/{id}.
@@ -54,6 +56,8 @@ type UniverseUpdateRequest struct {
 // CharactersResponse is GET /characters.
 type CharactersResponse struct {
 	Characters []character.Sheet `json:"characters"`
+	// FavoriteIDs are the favorites among the listed items.
+	FavoriteIDs []string `json:"favorite_ids,omitempty"`
 }
 
 // CharacterResponse is POST /characters and GET/PUT /characters/{id}.
@@ -75,6 +79,8 @@ type LibraryDeleteRequest struct {
 // LorebooksResponse is GET /lorebooks.
 type LorebooksResponse struct {
 	Lorebooks []lorebook.Book `json:"lorebooks"`
+	// FavoriteIDs are the favorites among the listed items.
+	FavoriteIDs []string `json:"favorite_ids,omitempty"`
 }
 
 // LorebookResponse is POST /lorebooks and PUT /lorebooks/{id}.
@@ -123,6 +129,8 @@ type LorebookEntryUpdateRequest struct {
 // PromptbookEntriesResponse is GET /promptbook.
 type PromptbookEntriesResponse struct {
 	Entries []promptbook.Entry `json:"entries"`
+	// FavoriteIDs are the favorites among the listed items.
+	FavoriteIDs []string `json:"favorite_ids,omitempty"`
 }
 
 // PromptbookEntryResponse is POST /promptbook and GET/PUT /promptbook/{id}.
@@ -189,4 +197,9 @@ type SharedExportRequest struct {
 	ID        string `json:"id"`
 	Format    string `json:"format,omitempty"`
 	Overwrite bool   `json:"overwrite,omitempty"`
+}
+
+// FavoriteRequest is PUT /{kind}/{id}/favorite and its response.
+type FavoriteRequest struct {
+	Favorite bool `json:"favorite"`
 }

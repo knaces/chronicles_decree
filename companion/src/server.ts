@@ -63,6 +63,7 @@ async function compress(models: Models, req: IncomingMessage, res: ServerRespons
   if (!text.trim()) return reply(res, 400, { error: 'text is required' });
   const tier = tierFor(body.model);
   if (!tier) return reply(res, 400, { error: `unknown model ${String(body.model)}` });
+  if (!models.allows(tier)) return reply(res, 400, { error: `model ${modelId(tier)} is not allowed` });
   const quantize = body.quantize === 'int8' || body.quantize === 'fp16' ? body.quantize : 'auto';
   if (quantize === 'fp16') {
     return reply(res, 400, { error: 'fp16 is not available on the CPU; set quantize to auto or int8' });
@@ -150,6 +151,7 @@ function workerBackend(script: string, cacheDir: string): Backend {
   return {
     check: () => call('check'),
     load: (tier) => call('load', tier),
+    unload: (tier) => call('unload', tier),
     compress: (tier, text, options) => call('compress', tier, text, options),
   };
 }
@@ -173,15 +175,26 @@ async function main(script: string): Promise<void> {
       port: { type: 'string', default: '8099' },
       preload: { type: 'string', multiple: true, default: [] },
       prepare: { type: 'boolean', default: false },
+      allow: { type: 'string', multiple: true, default: [] },
+      'max-resident': { type: 'string', default: '0' },
     },
   });
+  const allowed = values.allow.map((name) => {
+    const tier = tierFor(name);
+    if (!tier) throw new Error(`unknown model ${name}`);
+    return tier;
+  });
+  const maxResident = Number(values['max-resident']);
+  if (!Number.isInteger(maxResident) || maxResident < 0) {
+    throw new Error('--max-resident must be a whole number (0 for no limit)');
+  }
   const cacheDir = resolve(process.env.CHRONICLES_COMPANION_CACHE || join(dirname(script), '..', 'models'));
   const backend = workerBackend(script, cacheDir);
   if (values.prepare) {
     await prepare(backend, values.preload);
     process.exit(0);
   }
-  const models = new Models(backend, log);
+  const models = new Models(backend, log, { allowed, maxResident });
   const server = buildServer(models, process.env.CHRONICLES_SHUTDOWN_TOKEN ?? '', () => process.exit(0));
   const host = values.host;
   const port = Number(values.port);
@@ -196,9 +209,10 @@ async function main(script: string): Promise<void> {
     log(`listening on http://${host}:${port}`);
     void models.warm().then(() => {
       if (!models.ready) return;
-      for (const name of values.preload) {
-        const tier = tierFor(name);
-        if (tier) models.preload(tier);
+      const wanted = [...new Set(values.preload.map(tierFor))].filter((tier) => tier !== undefined);
+      // Loading more than can stay resident would only unload it again.
+      for (const tier of wanted.filter((t) => models.allows(t)).slice(0, maxResident || undefined)) {
+        models.preload(tier);
       }
     });
   });

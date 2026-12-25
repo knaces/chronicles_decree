@@ -149,9 +149,9 @@ No foreign keys.
 
 ## Tier: profile
 
-Schema version: 7
+Schema version: 8
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8
 
 ### Tables
 
@@ -253,6 +253,20 @@ No foreign keys.
 |---|---|---|---|
 | api_id | api_config(id) | NO ACTION | RESTRICT |
 
+#### entity_favorite
+
+| Column | Type | Not null | Default | PK |
+|---|---|---|---|---|
+| kind | TEXT | yes | - | 1 |
+| entity_id | TEXT | yes | - | 2 |
+| created_at | INTEGER | yes | - | - |
+
+| Index | Unique | Origin | Columns |
+|---|---|---|---|
+| sqlite_autoindex_entity_favorite_1 | yes | pk | kind, entity_id |
+
+No foreign keys.
+
 #### entity_media
 
 | Column | Type | Not null | Default | PK |
@@ -268,6 +282,7 @@ No foreign keys.
 | created_at | INTEGER | yes | - | - |
 | updated_at | INTEGER | yes | - | - |
 | revision | INTEGER | yes | 1 | - |
+| position | INTEGER | yes | 0 | - |
 
 | Index | Unique | Origin | Columns |
 |---|---|---|---|

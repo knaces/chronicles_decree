@@ -59,6 +59,11 @@ export function createEngine(cacheDir: string): Backend {
       runtimes.set(tier, runtime);
     },
 
+    async unload(tier) {
+      runtimes.get(tier)?.dispose();
+      runtimes.delete(tier);
+    },
+
     async compress(tier, text, options) {
       const runtime = runtimes.get(tier);
       if (!runtime) throw new Error(`model tier ${tier} is not loaded`);

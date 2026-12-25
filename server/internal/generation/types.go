@@ -105,13 +105,17 @@ type JobView struct {
 	Error         string         `json:"error,omitempty"`
 	Code          string         `json:"code,omitempty"`
 	AttemptErrors []AttemptError `json:"attempt_errors,omitempty"`
-	RetryAttempt  int            `json:"retry_attempt"`
-	RetryAfter    int64          `json:"retry_after"`
-	TargetLock    TargetLock     `json:"target_lock"`
-	CreatedAt     int64          `json:"created_at"`
-	StartedAt     int64          `json:"started_at"`
-	UpdatedAt     int64          `json:"updated_at"`
-	FinishedAt    int64          `json:"finished_at"`
+	// StagesTotal counts the reply stages known so far and StagesCommitted those
+	// with a committed row; silent, failed, and suppressed stages stay out.
+	StagesTotal     int        `json:"stages_total,omitempty"`
+	StagesCommitted int        `json:"stages_committed,omitempty"`
+	RetryAttempt    int        `json:"retry_attempt"`
+	RetryAfter      int64      `json:"retry_after"`
+	TargetLock      TargetLock `json:"target_lock"`
+	CreatedAt       int64      `json:"created_at"`
+	StartedAt       int64      `json:"started_at"`
+	UpdatedAt       int64      `json:"updated_at"`
+	FinishedAt      int64      `json:"finished_at"`
 }
 
 // AttemptError is one non-fatal or fatal stage attempt failure.
@@ -346,6 +350,9 @@ type StartPayload struct {
 	PrimaryPosition  int64            `json:"primary_position,omitempty"`
 	KeepThroughRowID string           `json:"keep_through_row_id,omitempty"`
 	TailRowID        string           `json:"tail_row_id,omitempty"`
+	// ExtendRowID is the committed reply a continue extends: deltas carry only
+	// the new text, and the commit replaces that row.
+	ExtendRowID string `json:"extend_row_id,omitempty"`
 }
 
 // CommitPayload is the commit event payload.

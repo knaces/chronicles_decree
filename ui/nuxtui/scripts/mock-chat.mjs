@@ -706,19 +706,25 @@ function analyzePayload(owner, type, payload) {
         };
       }
       case 'image.regenerate': {
-        rejectUnknown(payload, ['image_id', 'overrides'], 'invalid action payload');
+        rejectUnknown(payload, ['image_id', 'in_place', 'overrides'], 'invalid action payload');
+        if (payload.in_place !== undefined && typeof payload.in_place !== 'boolean') {
+          throw badPayload('invalid action payload', 'in_place must be a boolean');
+        }
         if (typeof payload.image_id !== 'string' || payload.image_id.trim() === '') {
           throw badPayload('invalid action payload', 'image_id is required');
         }
         const overrides = payload.overrides === undefined ? {} : payload.overrides;
         if (!isPlainObject(overrides)) throw badPayload('invalid action payload', 'overrides must be a JSON object');
         const fields = validateImagePayload(overrides);
+        if (payload.in_place && overrides.anchor_turn_id !== undefined) {
+          throw badPayload('invalid action payload', 'an in_place regenerate keeps the anchor; overrides.anchor_turn_id is not allowed');
+        }
         return {
           kind: 'image',
           priority: 2,
           textAction: false,
           lock: { chat_id: owner.id, member: payload.image_id.trim(), type: 'image' },
-          imageRegenerate: { image_id: payload.image_id.trim(), overrides, fields },
+          imageRegenerate: { image_id: payload.image_id.trim(), in_place: payload.in_place === true, overrides, fields },
         };
       }
       default:
@@ -1418,6 +1424,7 @@ function startPayload(job, action, fields) {
   if (fields.primary_position) out.primary_position = fields.primary_position;
   if (fields.keep_through_row_id) out.keep_through_row_id = fields.keep_through_row_id;
   if (fields.tail_row_id) out.tail_row_id = fields.tail_row_id;
+  if (fields.extend_row_id) out.extend_row_id = fields.extend_row_id;
   return out;
 }
 
@@ -1452,6 +1459,30 @@ function applyPostDeltaScripts(job, rt, stage) {
     rt.transportFailureApplied = true;
     emitTransportFailure(job);
   }
+}
+
+/** Join a reply and its continuation like chat.joinContinuation. */
+function joinContinuation(text, next) {
+  const tail = next.trimEnd();
+  const last = text.slice(-1);
+  if (/\s/.test(last)) return text + tail.trimStart();
+  if (/^\s/.test(tail)) return text + tail;
+  if (`.!?"'*_~\`)]}>\u2026\u201d\u2019\u3002\uff01\uff1f\u300d\u300f`.includes(last)) return `${text}\n\n${tail}`;
+  return /^[,.;:!?)\]}\u2026\u201d\u2019]/.test(tail) ? text + tail : `${text} ${tail}`;
+}
+
+/** The longer text becomes a new selected variant of the extended reply. */
+function extendReply(chat, row, part, jobId) {
+  const variants = row.variants?.length ? [...row.variants] : [row.text];
+  row.text = joinContinuation(row.text, part);
+  if (!variants.includes(row.text)) variants.push(row.text);
+  row.variants = variants;
+  row.variant_index = variants.indexOf(row.text);
+  row.meta = { ...row.meta, job_id: jobId };
+  row.updated_at = tick();
+  row.revision += 1;
+  chat.updated_at = row.updated_at;
+  return row;
 }
 
 function runTextPlan(job, action, initial) {
@@ -1491,7 +1522,7 @@ function runTextPlan(job, action, initial) {
     const stepDelta = () => {
       if (index >= parts.length) {
         scheduleStep(job, 15, () => {
-          const row = addChatRow(chat, {
+          const row = rt.extendRow ? extendReply(chat, rt.extendRow, text, job.id) : addChatRow(chat, {
             position: rt.primaryPosition,
             parent: rt.parent ?? '',
             role: 'assistant',
@@ -1603,7 +1634,15 @@ function runTextPlan(job, action, initial) {
       }
       const boundary = lastBoundary >= 0 ? rows[lastBoundary] : null;
       rt.parent = boundary ? boundary.id : '';
-      rt.primaryPosition = nextFreePosition(chat);
+      // A primary reply tail is extended in place; any other tail gets a new row.
+      const extends_ =
+        lastRow.role === 'assistant' &&
+        !lastRow.origin &&
+        !lastRow.member_id &&
+        ['', 'reply', 'continue'].includes(lastRow.meta?.phase ?? '') &&
+        String(lastRow.text ?? '').trim() !== '';
+      rt.extendRow = extends_ ? findRow(chat, lastRow.id) : null;
+      rt.primaryPosition = extends_ ? lastRow.position : nextFreePosition(chat);
       rt.stageStarted = true;
       job.turn_id = boundary ? boundary.id : lastRow.id;
       jobEmit(
@@ -1618,6 +1657,7 @@ function runTextPlan(job, action, initial) {
           primary_position: rt.primaryPosition,
           keep_through_row_id: lastRow.id,
           tail_row_id: lastRow.id,
+          extend_row_id: rt.extendRow?.id,
         }),
       );
       jobEmit(job, 'stage', { stage: 'main', state: 'start' });
@@ -1818,6 +1858,25 @@ function runImageJob(job, action, spec) {
     if (conn) {
       row.provider = conn.api_id ? state.apis.find((a) => a.id === conn.api_id)?.protocol || conn.type : conn.type;
       row.model = conn.model || row.model;
+    }
+    if (regen.in_place) {
+      // The row keeps its picture until the new one is ready, then switches once.
+      job.image_id = source.id;
+      job.phase = 'generating';
+      scheduleStep(job, 15, () => {
+        jobEmit(job, 'start', startPayload(job, action, { operation: 'image', stages: [] }));
+        scheduleStep(job, 100, () => {
+          const { id, position: kept, anchor_turn_id, variant_of, created_at, revision } = source;
+          Object.assign(source, row, {
+            id, position: kept, anchor_turn_id, variant_of, created_at,
+            status: 'ready', updated_at: tick(), revision: revision + 1,
+          });
+          chat.updated_at = source.updated_at;
+          jobEmit(job, 'artifact', { kind: 'image', row: chatImageDto(source) });
+          jobDone(job, { image_id: source.id, status: 'ready' });
+        });
+      });
+      return;
     }
     chat.images.push(row);
     chat.updated_at = now;
@@ -2210,7 +2269,7 @@ function settleCancelledJob(job) {
     const stage = rt.stageName ?? 'main';
     const chat = state.chats[job.owner.id];
     if (chat && String(rt.receivedText ?? '').trim() !== '') {
-      const row = addChatRow(chat, {
+      const row = rt.extendRow ? extendReply(chat, rt.extendRow, rt.receivedText, job.id) : addChatRow(chat, {
         position: rt.primaryPosition,
         parent: rt.parent ?? '',
         role: 'assistant',

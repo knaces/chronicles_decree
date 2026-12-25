@@ -483,6 +483,9 @@ func (m *Manager) UpdateLorebookEntry(ctx context.Context, chatID, bookID, entry
 		if current.Revision != expectedRevision {
 			return apperr.Conflict("chat lorebook entry revision conflict", current)
 		}
+		if spec, err = lore.CarryCompressed(current.Spec, spec); err != nil {
+			return err
+		}
 		if key != current.Key {
 			if other, gerr := m.getEntryByKeyTx(ctx, tx, book.ID, key); gerr == nil && other.ID != current.ID {
 				return apperr.Conflict(fmt.Sprintf("chat lorebook entry %q already exists", key), other)

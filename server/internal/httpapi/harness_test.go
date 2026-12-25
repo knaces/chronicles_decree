@@ -147,8 +147,9 @@ func newHarness(t *testing.T, opts harnessOptions) *testHarness {
 		logger.Info(fmt.Sprintf(format, args...))
 	})
 	backupMgr := backup.New(dataDir, sysDB, spaces, backup.Options{
-		AppVersion: "test-build",
-		Clock:      clock,
+		AppVersion:    "test-build",
+		Clock:         clock,
+		DatabaseCheck: spaces.CheckDatabase,
 	})
 	sys := syscontrol.New("test-build", "127.0.0.1:0", clock)
 	sys.SetCompanionStatus(comp.Status)

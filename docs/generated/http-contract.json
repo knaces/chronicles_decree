@@ -258,6 +258,23 @@
       }
     },
     {
+      "method": "GET",
+      "path": "/admin/backups/databases",
+      "access": "admin",
+      "summary": "Live database sizes; check=true adds an integrity check",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "backup.DatabaseSummary",
+        "shape": "backup.DatabaseSummary"
+      }
+    },
+    {
       "method": "DELETE",
       "path": "/admin/backups/pending",
       "access": "admin",
@@ -938,6 +955,23 @@
       }
     },
     {
+      "method": "PUT",
+      "path": "/characters/{id}/favorite",
+      "access": "session",
+      "summary": "Mark or unmark a character as a favorite",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "FavoriteRequest",
+        "shape": "FavoriteRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "FavoriteRequest",
+        "shape": "FavoriteRequest"
+      }
+    },
+    {
       "method": "GET",
       "path": "/characters/{id}/media",
       "access": "session",
@@ -969,6 +1003,57 @@
         "kind": "json",
         "type": "EntityMediaAssetResponse",
         "shape": "EntityMediaAssetResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/characters/{id}/media/bulk",
+      "access": "session",
+      "summary": "Import several character gallery images at once (multipart file/image parts + shared tags/note)",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "EntityMediaListResponse",
+        "shape": "EntityMediaListResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/characters/{id}/media/reorder",
+      "access": "session",
+      "summary": "Reorder a character gallery (complete asset id permutation)",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "EntityMediaReorderRequest",
+        "shape": "EntityMediaReorderRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "EntityMediaListResponse",
+        "shape": "EntityMediaListResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/characters/{id}/media/tags",
+      "access": "session",
+      "summary": "Add and remove tags on several character gallery assets",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "EntityMediaTagsRequest",
+        "shape": "EntityMediaTagsRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "EntityMediaListResponse",
+        "shape": "EntityMediaListResponse"
       }
     },
     {
@@ -1281,7 +1366,7 @@
       "method": "GET",
       "path": "/chats/{id}/images/{imageID}/bytes",
       "access": "session",
-      "summary": "Stream a chat image's bytes with private cache headers",
+      "summary": "Stream a chat image's bytes; cached copies revalidate by ETag",
       "stream": true,
       "request": {
         "kind": "none",
@@ -2417,6 +2502,23 @@
       }
     },
     {
+      "method": "PUT",
+      "path": "/lorebooks/{id}/favorite",
+      "access": "session",
+      "summary": "Mark or unmark a lorebook as a favorite",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "FavoriteRequest",
+        "shape": "FavoriteRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "FavoriteRequest",
+        "shape": "FavoriteRequest"
+      }
+    },
+    {
       "method": "POST",
       "path": "/models/fallback/refresh",
       "access": "session",
@@ -2703,6 +2805,23 @@
         "kind": "json",
         "type": "PromptbookEntryResponse",
         "shape": "PromptbookEntryResponse"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/promptbook/{id}/favorite",
+      "access": "session",
+      "summary": "Mark or unmark a promptbook as a favorite",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "FavoriteRequest",
+        "shape": "FavoriteRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "FavoriteRequest",
+        "shape": "FavoriteRequest"
       }
     },
     {
@@ -3216,6 +3335,23 @@
       }
     },
     {
+      "method": "PUT",
+      "path": "/universes/{id}/favorite",
+      "access": "session",
+      "summary": "Mark or unmark a universe as a favorite",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "FavoriteRequest",
+        "shape": "FavoriteRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "FavoriteRequest",
+        "shape": "FavoriteRequest"
+      }
+    },
+    {
       "method": "GET",
       "path": "/universes/{id}/media",
       "access": "session",
@@ -3247,6 +3383,57 @@
         "kind": "json",
         "type": "EntityMediaAssetResponse",
         "shape": "EntityMediaAssetResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/universes/{id}/media/bulk",
+      "access": "session",
+      "summary": "Import several universe gallery images at once (multipart file/image parts + shared tags/note)",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "EntityMediaListResponse",
+        "shape": "EntityMediaListResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/universes/{id}/media/reorder",
+      "access": "session",
+      "summary": "Reorder a universe gallery (complete asset id permutation)",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "EntityMediaReorderRequest",
+        "shape": "EntityMediaReorderRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "EntityMediaListResponse",
+        "shape": "EntityMediaListResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/universes/{id}/media/tags",
+      "access": "session",
+      "summary": "Add and remove tags on several universe gallery assets",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "EntityMediaTagsRequest",
+        "shape": "EntityMediaTagsRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "EntityMediaListResponse",
+        "shape": "EntityMediaListResponse"
       }
     },
     {
@@ -4393,6 +4580,13 @@
           "nested": [
             "character.Sheet"
           ]
+        },
+        {
+          "json": "favorite_ids",
+          "go": "FavoriteIDs",
+          "type": "[]string",
+          "required": false,
+          "nested": []
         }
       ]
     },
@@ -6343,6 +6537,46 @@
         }
       ]
     },
+    "EntityMediaReorderRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "asset_ids",
+          "go": "AssetIDs",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "EntityMediaTagsRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "add",
+          "go": "Add",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "asset_ids",
+          "go": "AssetIDs",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "remove",
+          "go": "Remove",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
     "EntityMediaUpdateRequest": {
       "custom": false,
       "empty": false,
@@ -6420,6 +6654,19 @@
           "json": "value",
           "go": "Value",
           "type": "json.RawMessage",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "FavoriteRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "favorite",
+          "go": "Favorite",
+          "type": "bool",
           "required": true,
           "nested": []
         }
@@ -6928,6 +7175,20 @@
           "nested": []
         },
         {
+          "json": "stages_committed",
+          "go": "StagesCommitted",
+          "type": "int",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "stages_total",
+          "go": "StagesTotal",
+          "type": "int",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "started_at",
           "go": "StartedAt",
           "type": "int64",
@@ -7305,6 +7566,13 @@
       "custom": false,
       "empty": false,
       "fields": [
+        {
+          "json": "favorite_ids",
+          "go": "FavoriteIDs",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        },
         {
           "json": "lorebooks",
           "go": "Lorebooks",
@@ -8421,6 +8689,13 @@
           "nested": [
             "promptbook.Entry"
           ]
+        },
+        {
+          "json": "favorite_ids",
+          "go": "FavoriteIDs",
+          "type": "[]string",
+          "required": false,
+          "nested": []
         }
       ]
     },
@@ -10184,6 +10459,13 @@
       "empty": false,
       "fields": [
         {
+          "json": "favorite_ids",
+          "go": "FavoriteIDs",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "universes",
           "go": "Universes",
           "type": "[]universe.Card",
@@ -10366,6 +10648,97 @@
           "go": "Name",
           "type": "string",
           "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "backup.Database": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "account_id",
+          "go": "AccountID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "bytes",
+          "go": "Bytes",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "integrity",
+          "go": "Integrity",
+          "type": "backup.Integrity",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "path",
+          "go": "Path",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "problems",
+          "go": "Problems",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "tier",
+          "go": "Tier",
+          "type": "storage.Tier",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "wal_bytes",
+          "go": "WALBytes",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "backup.DatabaseSummary": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "bytes",
+          "go": "Bytes",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "checked_at",
+          "go": "CheckedAt",
+          "type": "int64",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "databases",
+          "go": "Databases",
+          "type": "[]backup.Database",
+          "required": true,
+          "nested": [
+            "backup.Database"
+          ]
+        },
+        {
+          "json": "integrity",
+          "go": "Integrity",
+          "type": "backup.Integrity",
+          "required": false,
           "nested": []
         }
       ]

@@ -3,7 +3,7 @@
 // Runtime overrides live in system_config and flags/env, never in this file.
 {
   "id": "app",
-  "version": "7",
+  "version": "8",
   "scope": "application",
   "schema": {
     "type": "object",
@@ -112,6 +112,9 @@
           "listen": { "type": "string" },
           "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
           "node": { "type": "string" },
+          "allowed_models": { "type": "array", "items": { "type": "string", "enum": ["base", "large"] } },
+          "preload": { "type": "array", "items": { "type": "string", "enum": ["base", "large"] } },
+          "max_resident": { "type": "integer", "minimum": 0 },
           "interval_seconds": { "type": "integer", "minimum": 1 },
           "health_timeout_seconds": { "type": "integer", "minimum": 1 },
           "startup_grace_seconds": { "type": "integer", "minimum": 0 }
@@ -177,6 +180,12 @@
       "port": 8099,
       // Path of the node executable; empty finds it on PATH.
       "node": "",
+      // Sidecar models ("base", "large"): which may be used (empty = all), which
+      // load at launch, and how many stay loaded before the least recently used
+      // is unloaded (0 = no limit).
+      "allowed_models": [],
+      "preload": [],
+      "max_resident": 0,
       "interval_seconds": 15,
       "health_timeout_seconds": 5,
       "startup_grace_seconds": 120

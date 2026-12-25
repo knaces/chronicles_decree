@@ -332,6 +332,41 @@ func (s *Store) Snapshot(ctx context.Context, chatID, srcPath, destPath string) 
 	}
 }
 
+// QuickCheck checks one chat database. An open handle is only pinned against
+// the idle close, so the chat stays usable meanwhile; a closed file is checked
+// under the per-chat operation lock so an open or delete cannot race it.
+func (s *Store) QuickCheck(ctx context.Context, chatID string) ([]string, error) {
+	path, err := s.Path(chatID)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return nil, errStoreClosed
+	}
+	e := s.entries[chatID]
+	if e == nil {
+		e = &entry{chatID: chatID, sem: make(chan struct{}, 1), lastUsed: s.clock()}
+		s.entries[chatID] = e
+	}
+	e.refs++
+	s.mu.Unlock()
+	defer s.releaseRef(e)
+	if !waitSem(ctx, e) {
+		return nil, ctx.Err()
+	}
+	s.mu.Lock()
+	db := e.db
+	s.mu.Unlock()
+	if db != nil {
+		releaseSem(e)
+		return db.QuickCheck(ctx)
+	}
+	defer releaseSem(e)
+	return storage.QuickCheckFile(ctx, path)
+}
+
 // Delete waits for the per-chat operation lock, closes and removes the open
 // handle, and removes Chat_<id>.db plus its -wal/-shm sidecars. It is
 // idempotent when the files are absent.

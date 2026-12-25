@@ -17,10 +17,30 @@ func validCompanionValues() map[string]any {
 			"listen":                 "0.0.0.0",
 			"port":                   float64(8099),
 			"node":                   "",
+			"allowed_models":         []any{},
+			"preload":                []any{},
+			"max_resident":           float64(0),
 			"interval_seconds":       float64(15),
 			"health_timeout_seconds": float64(5),
 			"startup_grace_seconds":  float64(120),
 		},
+	}
+}
+
+func TestLaunchArgsCarryResidency(t *testing.T) {
+	values := validCompanionValues()
+	section := values["companion"].(map[string]any)
+	section["allowed_models"] = []any{"base"}
+	section["preload"] = []any{"base"}
+	section["max_resident"] = float64(1)
+	cfg, err := ConfigFromValues(values, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(launchArgs("s.mjs", cfg), " ")
+	want := "s.mjs --host 127.0.0.1 --port 8099 --allow base --preload base --max-resident 1"
+	if got != want {
+		t.Fatalf("args = %q, want %q", got, want)
 	}
 }
 
@@ -142,6 +162,9 @@ func TestConfigFromValuesStrict(t *testing.T) {
 		{"port zero", "port", 0},
 		{"port high", "port", 70000},
 		{"node int", "node", 3},
+		{"allowed unknown", "allowed_models", []any{"gpt2"}},
+		{"preload string", "preload", "base"},
+		{"resident negative", "max_resident", -1},
 		{"interval zero", "interval_seconds", 0},
 		{"interval float", "interval_seconds", 1.5},
 		{"health zero", "health_timeout_seconds", 0},

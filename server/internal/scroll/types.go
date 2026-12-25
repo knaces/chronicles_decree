@@ -618,11 +618,10 @@ const (
 type ChangeAction string
 
 const (
-	LorebookAdded      ChangeAction = "added"
-	LorebookUpdated    ChangeAction = "updated"
-	LorebookDeleted    ChangeAction = "deleted"
-	LorebookCompressed ChangeAction = "compressed"
-	LorebookReplaced   ChangeAction = "replaced"
+	LorebookAdded    ChangeAction = "added"
+	LorebookUpdated  ChangeAction = "updated"
+	LorebookDeleted  ChangeAction = "deleted"
+	LorebookReplaced ChangeAction = "replaced"
 )
 
 // Change is a post-commit update notification mapped to scroll invalidation.

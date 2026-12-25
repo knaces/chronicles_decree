@@ -35,6 +35,8 @@ type StagePlan struct {
 // (may be a greeting boundary for R5/continue). PriorVariants
 // carries the texts of the target turn's deleted rows by variantKey; the runner
 // passes it to every settlement so replacement rows keep earlier variants.
+// ExtendRowID names the reply a continue extends (PrimaryPosition is then that
+// row's own position); the runner passes it to the main stage's settlement.
 type StageRunRequest struct {
 	ChatID           string              `json:"chat_id"`
 	Operation        string              `json:"operation"` // "send" | "regenerate" | "continue"
@@ -45,6 +47,7 @@ type StageRunRequest struct {
 	TailRowID        string              `json:"tail_row_id"`
 	Stages           []StagePlan         `json:"stages"`
 	PriorVariants    map[string][]string `json:"prior_variants,omitempty"`
+	ExtendRowID      string              `json:"extend_row_id,omitempty"`
 }
 
 // StageRunner executes generation stages for a chat operation. Provider calls
@@ -602,12 +605,15 @@ func (m *Manager) settleReplacedRows(ctx context.Context, db *storage.DB) (strin
 	return replaced[0].ID, nil
 }
 
-// Continue appends a new assistant row after a non-empty completed tail
-// (meta.phase=continue, origin empty). Empty chats, boundary-ended chats
-// (user-ended or greeting-only tails) are refused with apperr.CodeGenerateRequired.
-// It reserves the main stage at the next allocator position (excluding overlay
-// reservations) and invokes the StageRunner outside the chat session lock; the
-// runner commits via CommitStage/SettleStage. No rows are deleted.
+// Continue generates more text after a non-empty completed tail. A primary
+// reply tail is extended in place: the main stage is reserved at the row's own
+// position and settles as a new variant of it (ExtendRowID). Any other tail
+// (party, universe, system) gets a new assistant row (meta.phase=continue,
+// origin empty) at the next allocator position (excluding overlay
+// reservations). Empty chats and boundary-ended chats (user-ended or
+// greeting-only tails) are refused with apperr.CodeGenerateRequired. The
+// StageRunner runs outside the chat session lock and commits via
+// CommitStage/SettleStage. No rows are deleted.
 func (m *Manager) Continue(ctx context.Context, chatID string) error {
 	sess, err := m.acquireExisting(ctx, chatID)
 	if err != nil {
@@ -625,6 +631,7 @@ func (m *Manager) Continue(ctx context.Context, chatID string) error {
 		boundaryID  string
 		boundaryPos int64
 		tailRowID   string
+		extendRowID string
 		primaryPos  int64
 	)
 	err = sess.DB.Read(ctx, func(tx storage.Tx) error {
@@ -653,6 +660,11 @@ func (m *Manager) Continue(ctx context.Context, chatID string) error {
 			return generateRequired("tail is user-ended")
 		}
 		tailRowID = lastRow.ID
+		if isPrimaryReplyRow(lastRow) && strings.TrimSpace(lastRow.Text) != "" {
+			extendRowID = lastRow.ID
+			primaryPos = lastRow.Position
+			return nil
+		}
 		pos, err := m.alloc.Next(ctx, tx, m.reservedPositions(chatID))
 		if err != nil {
 			return err
@@ -665,7 +677,13 @@ func (m *Manager) Continue(ctx context.Context, chatID string) error {
 	}
 	plan := defaultMainPlan("continue", "continue")
 	plans := []StagePlan{plan}
-	if _, err := m.reserveStageHeld(ctx, sess, chatID, plan.Stage, primaryPos); err != nil {
+	if extendRowID != "" {
+		// The slot is occupied by the extended row itself.
+		_, _, err = m.reserveStageSlot(chatID, plan.Stage, primaryPos)
+	} else {
+		_, err = m.reserveStageHeld(ctx, sess, chatID, plan.Stage, primaryPos)
+	}
+	if err != nil {
 		return err
 	}
 	sess.Release()
@@ -678,6 +696,7 @@ func (m *Manager) Continue(ctx context.Context, chatID string) error {
 		PrimaryPosition:  primaryPos,
 		TailRowID:        tailRowID,
 		Stages:           plans,
+		ExtendRowID:      extendRowID,
 	}
 	if err := runner.RunStages(ctx, req); err != nil {
 		m.dropPlannedStages(chatID, plans)

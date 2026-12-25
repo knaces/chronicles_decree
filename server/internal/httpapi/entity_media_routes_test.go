@@ -94,6 +94,9 @@ func TestEntityMediaRouteRegistrationMetadata(t *testing.T) {
 			{http.MethodPut, prefix + "/{id}/media/{assetID}", updateReq, assetRes, false},
 			{http.MethodDelete, prefix + "/{id}/media/{assetID}", deleteReq, empty, false},
 			{http.MethodGet, prefix + "/{id}/media/{assetID}/bytes", noReq, bytesRes, true},
+			{http.MethodPost, prefix + "/{id}/media/bulk", noReq, listRes, false},
+			{http.MethodPost, prefix + "/{id}/media/tags", reflect.TypeOf(httpapi.EntityMediaTagsRequest{}), listRes, false},
+			{http.MethodPost, prefix + "/{id}/media/reorder", reflect.TypeOf(httpapi.EntityMediaReorderRequest{}), listRes, false},
 		}
 	}
 	wants := append(kindWants("/characters"), kindWants("/universes")...)

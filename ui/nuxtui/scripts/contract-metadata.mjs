@@ -30,8 +30,9 @@ const HAND_TYPE_NAMES = [
 
 // Named Go scalar aliases that are string kinds in the server packages
 // (commands.ResultKind, promptscope.Surface, scroll.* kinds/sections/sources,
-// library.Action).
+// library.Action, backup.Integrity, storage.Tier).
 export const SCALAR_ALIASES = new Set([
+  'backup.Integrity',
   'commands.ResultKind',
   'promptscope.Surface',
   'scroll.Grouping',
@@ -39,6 +40,7 @@ export const SCALAR_ALIASES = new Set([
   'scroll.ProfileKind',
   'scroll.Section',
   'scroll.Source',
+  'storage.Tier',
   'library.Action',
 ]);
 

@@ -565,6 +565,18 @@ type migration struct {
 	statements []string
 }
 
+const createEntityFavorite = `CREATE TABLE entity_favorite (
+    kind TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (kind, entity_id)
+)`
+
+func favoriteCleanupTrigger(kind, table string) string {
+	return `CREATE TRIGGER trg_` + table + `_favorite AFTER DELETE ON ` + table + `
+BEGIN DELETE FROM entity_favorite WHERE kind = '` + kind + `' AND entity_id = OLD.id; END`
+}
+
 var tierMigrations = map[Tier][]migration{
 	System: {
 		{
@@ -703,6 +715,19 @@ var tierMigrations = map[Tier][]migration{
 				`ALTER TABLE connection ADD COLUMN max_concurrency INTEGER NOT NULL DEFAULT 0 CHECK (max_concurrency >= 0)`,
 				`UPDATE connection SET max_concurrency = max_concurrency_v6`,
 				`ALTER TABLE connection DROP COLUMN max_concurrency_v6`,
+			},
+		},
+		{
+			// v8: favorites (one table for every library kind, dropped with the
+			// entity by trigger) and gallery order.
+			version: 8,
+			statements: []string{
+				createEntityFavorite,
+				favoriteCleanupTrigger("universe", "universe"),
+				favoriteCleanupTrigger("character", "character_sheet"),
+				favoriteCleanupTrigger("lorebook", "lorebook"),
+				favoriteCleanupTrigger("promptbook", "promptbook_entry"),
+				`ALTER TABLE entity_media ADD COLUMN position INTEGER NOT NULL DEFAULT 0`,
 			},
 		},
 	},

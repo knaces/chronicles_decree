@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/promptscope"
@@ -100,6 +102,64 @@ func priorVariants(turnRows []Row) map[string][]string {
 	}
 	return out
 }
+
+// extendRowHeld appends a continuation to a committed reply: the longer text
+// becomes a new selected variant, so the text it continues stays selectable.
+// The row keeps its identity and takes the continuing job's id. The caller
+// holds the chat session.
+func (m *Manager) extendRowHeld(ctx context.Context, sess *Session, in StageCommitInput) (Row, error) {
+	var out Row
+	err := sess.DB.Write(ctx, func(tx storage.Tx) error {
+		current, err := m.getRowTx(ctx, tx, in.ExtendRowID)
+		if err != nil {
+			return err
+		}
+		prior := current.Variants
+		if len(prior) == 0 {
+			prior = []string{current.Text}
+		}
+		text := joinContinuation(current.Text, in.Text)
+		variants, selected := appendVariant(prior, text)
+		if err := m.writeRowTextTx(ctx, tx, current, text, variants, selected, m.nowMs()); err != nil {
+			return err
+		}
+		current.Meta.JobID = in.Meta.JobID
+		metaJSON, err := encodeRowMeta(current)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE chat_row SET meta_json = ? WHERE id = ?`, metaJSON, current.ID); err != nil {
+			return err
+		}
+		out, err = m.deriveRowTx(ctx, tx, current.ID)
+		return err
+	})
+	return out, err
+}
+
+// joinContinuation joins a reply and its continuation. Whitespace the model
+// wrote at the joint is kept; without any, a finished sentence is followed by a
+// new paragraph and an unfinished one by a space (none before punctuation).
+func joinContinuation(text, next string) string {
+	next = strings.TrimRightFunc(next, unicode.IsSpace)
+	last, _ := utf8.DecodeLastRuneInString(text)
+	first, _ := utf8.DecodeRuneInString(next)
+	switch {
+	case unicode.IsSpace(last):
+		return text + strings.TrimLeftFunc(next, unicode.IsSpace)
+	case unicode.IsSpace(first):
+		return text + next
+	case strings.ContainsRune(sentenceEnds, last):
+		return text + "\n\n" + next
+	case strings.ContainsRune(",.;:!?)]}\u2026\u201d\u2019", first):
+		return text + next
+	default:
+		return text + " " + next
+	}
+}
+
+// sentenceEnds are the runes that close a sentence, quote, or markup span.
+const sentenceEnds = ".!?\"'*_~`)]}>\u2026\u201d\u2019\u3002\uff01\uff1f\u300d\u300f"
 
 // SelectVariant is R1: it makes variant index the row's text, in the same write
 // path as an edit. Selecting the current variant changes nothing.

@@ -19,6 +19,7 @@ All entities carry `created_by`, a dotted content `version`, tags, timestamps, a
 
 - Standard CRUD: route validates -> owning manager applies rules -> storage transaction -> notify after commit; conditional updates use the entity's token; delete checks references and cascades explicitly.
 - Lorebook entry order: `POST /lorebooks/{id}/entries/reorder` takes `{expected_revision, entry_ids}` as a complete permutation of the book's entry ids with book-revision CAS and returns `{entries}` in the new order; unknown/duplicate/incomplete ids reject validation.
+- **Favorites and list queries (D-164/D-165):** `PUT /{universes|characters|lorebooks|promptbook}/{id}/favorite` `{favorite}` marks one entity. The mark is per profile and is not content: no version, revision, fingerprint, bundle, or duplicate carries it, and it goes with the entity. Those four list routes take `favorite=true`, `tag=` (repeatable, all must match, case-insensitive; entity tags are the only tag system), `sort=name|created|updated|favorite` (`favorite` lists favorites first, then by name), and `order=asc|desc`, and return `favorite_ids` for the listed favorites.
 - **Duplicate:** `POST /{universes|characters|lorebooks|promptbook|quick-replies}/{id}/duplicate` (no body) returns the new entity in the create response shape. The catalog duplicates universe, character, lorebook (with entries), and promptbook through the export item, the identity copy slot, and the owning manager in one transaction; galleries copy under new asset ids (the media manager replaces any imported asset id another entity holds). Content, creator, version, and tags carry over; the display name is unchanged. Quick replies duplicate in their own manager and drop the unique shortcut.
 - **One import decision contract** for every entity kind and importer: validate every item first, then classify (missing -> add; identical fingerprint -> duplicate; same creator with newer version -> update even in skip mode; otherwise skip/overwrite/copy). Writes are atomic per request: a runtime failure rolls back or reports that nothing was applied.
 - Identity allocation, fingerprinting, and version comparison live in the identity manager only. Importers produce entity shapes and delegate decisions/writes to the owning managers.
@@ -36,6 +37,7 @@ All entities carry `created_by`, a dotted content `version`, tags, timestamps, a
 |---|---|---|
 | Identity, versioning, fingerprints | identity manager | single implementation |
 | Per-entity managers (universe, character, lorebook, promptbook, quick reply) | each entity | sole writer of its tables; own validation |
+| Favorites | catalog service | one `entity_favorite` table for every kind |
 | Import decision and transactional apply | library manager | one contract for all kinds and importers |
 | Bundles/archives, shared folders | bundle/sharing manager | format validation, limits, no secrets |
 | Entity media/gallery | entity-media manager | asset normalization, entity-owned collection |
@@ -57,6 +59,3 @@ All entities carry `created_by`, a dotted content `version`, tags, timestamps, a
 - Runtime failure mid-import -> rollback or explicit nothing-applied result naming the failing item.
 - Missing reference or secret -> import proceeds with a reported unresolved reference (no silent default).
 
-## Future hooks
-
-- **D-164/D-165** universe favorites/tags/sorts: server-side list query parameters and one favorite/tag ownership model (no parallel tag systems).

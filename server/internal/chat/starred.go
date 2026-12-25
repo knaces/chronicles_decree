@@ -511,6 +511,7 @@ func (m *Manager) PatchStarred(ctx context.Context, chatID, noteID string, expec
 			entryLoaded bool
 			entry       ChatLorebookEntry
 			entrySpec   lore.Spec
+			storedSpec  json.RawMessage
 		)
 		loadEntry := func() error {
 			if entryLoaded {
@@ -524,7 +525,7 @@ func (m *Manager) PatchStarred(ctx context.Context, chatID, noteID string, expec
 			if derr != nil {
 				return apperr.Internal(fmt.Errorf("chat starred: decode entry spec: %w", derr))
 			}
-			entry, entrySpec, entryLoaded = e, spec, true
+			entry, entrySpec, storedSpec, entryLoaded = e, spec, e.Spec, true
 			return nil
 		}
 
@@ -611,6 +612,11 @@ func (m *Manager) PatchStarred(ctx context.Context, chatID, noteID string, expec
 			entryChanged = true
 		}
 		if entryChanged {
+			carried, cerr := lore.CarryCompressed(storedSpec, entry.Spec)
+			if cerr != nil {
+				return cerr
+			}
+			entry.Spec = carried
 			if entry.Key != "" {
 				if other, gerr := m.getEntryByKeyTx(ctx, tx, entry.BookID, entry.Key); gerr == nil && other.ID != entry.ID {
 					return apperr.Conflict(fmt.Sprintf("chat lorebook entry %q already exists", entry.Key), other)
