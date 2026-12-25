@@ -60,6 +60,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/sync', async () => {
   const { BOOTING_SYNC_STATUS } = await import('@/sync/worker-rpc');
   const { of } = await import('rxjs');
+  const { createMirrorMock } = await import('./mirror-mock');
+  const mirror = createMirrorMock();
   const status = {
     state: 'authenticated',
     capabilities: null,
@@ -79,11 +81,11 @@ vi.mock('@/sync', async () => {
       status$: of(status),
       auth: { stepUp: vi.fn(async () => ({ step_up: true })) },
       observeRecords: (kind: string) =>
-        kind === 'lorebook_entry' ? mocks.entries$!.asObservable() : of([]),
+        kind === 'lorebook_entry' ? mocks.entries$!.asObservable() : mirror.observeRecords(kind),
       observeJobs: () => mocks.jobs$!.asObservable(),
       characterImage: (...args: unknown[]) => mocks.characterImage(...args),
       universeImage: (...args: unknown[]) => mocks.universeImage(...args),
-      library: mocks.library,
+      library: mirror.library(mocks.library),
       media: mocks.media,
     },
   };

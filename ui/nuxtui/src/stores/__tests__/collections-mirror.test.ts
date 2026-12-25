@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { BehaviorSubject } from 'rxjs';
 
 const mocks = vi.hoisted(() => ({
+  status$: null as unknown as BehaviorSubject<unknown>,
   subjects: {} as Record<string, BehaviorSubject<unknown[]>>,
   universesList: vi.fn(),
   charactersList: vi.fn(),
@@ -14,10 +15,12 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/sync', async () => {
   const { BOOTING_SYNC_STATUS } = await import('@/sync/worker-rpc');
-  const { of } = await import('rxjs');
+  const { BehaviorSubject, of } = await import('rxjs');
+  mocks.status$ = new BehaviorSubject<unknown>({ state: 'authenticated', account: null });
   return {
     BOOTING_SYNC_STATUS,
     sync: {
+      status$: mocks.status$,
       observeRecords: (kind: string) => mocks.subjects[kind]?.asObservable() ?? of([]),
       library: {
         universes: { list: mocks.universesList },
@@ -43,6 +46,7 @@ function fixture(id: string, label: string, extra: Record<string, unknown> = {})
 beforeEach(() => {
   setActivePinia(createPinia());
   vi.resetAllMocks();
+  mocks.status$.next({ state: 'authenticated', account: null });
   mocks.subjects = {
     universe: new BehaviorSubject<unknown[]>([]),
     character: new BehaviorSubject<unknown[]>([]),
@@ -83,42 +87,28 @@ describe('collections store record mirrors', () => {
     expect(collections.loaded.universes).toBe(false);
   });
 
-  it('keeps list snapshots immediate and then reconciles with later mirror emissions', async () => {
-    const card = (id: string, label: string, revision = 1) => ({
-      id,
-      display_name: label,
-      name: id,
-      revision,
-      created_at: 1,
-      created_by: 'admin',
-      created_date: '2026-01-01',
-      data: {},
-      fingerprint: 'fp',
-      tags: [],
-      updated_at: 1,
-      version: '1.0',
+  it('is loaded only once the listed rows are visible, and never copies the response', async () => {
+    const row = doc('universe', 'u1', fixture('u1', 'Alpha'));
+    // The worker has committed the row, but the live query has not reported it.
+    mocks.universesList.mockImplementationOnce(async () => {
+      mocks.subjects.universe = new BehaviorSubject<unknown[]>([row]);
+      return [fixture('response-only', 'Response')];
     });
-    mocks.universesList.mockResolvedValueOnce([card('u1', 'Alpha')]);
     const collections = useCollectionsStore();
     await collections.ensureLoaded('universes');
-    expect(collections.universes.map((item) => item.id)).toEqual(['u1']);
     expect(collections.loaded.universes).toBe(true);
-    expect(mocks.universesList).toHaveBeenCalledTimes(1);
+    expect(collections.universes.map((item) => item.id)).toEqual(['u1']);
+  });
 
-    mocks.subjects.universe!.next([
-      doc('universe', 'u1', card('u1', 'Alpha Renamed', 2)),
-      doc('universe', 'u2', card('u2', 'Beta', 1)),
-    ]);
-    await nextTick();
-    expect(collections.universes.map((item) => item.id)).toEqual(['u1', 'u2']);
-    expect((collections.universes[0] as { revision: number }).revision).toBe(2);
-    expect(mocks.universesList).toHaveBeenCalledTimes(1);
-
-    // Refreshing still forces a list fetch (authoritative snapshot).
-    mocks.universesList.mockResolvedValueOnce([card('u2', 'Beta', 1)]);
-    await collections.refresh('universes');
-    expect(collections.universes.map((item) => item.id)).toEqual(['u2']);
-    expect(mocks.universesList).toHaveBeenCalledTimes(2);
+  it('loads again after the worker wiped the mirror with the session', async () => {
+    mocks.universesList.mockResolvedValue([]);
+    const collections = useCollectionsStore();
+    await collections.ensureLoaded('universes');
+    mocks.status$.next({ state: 'booting', account: null });
+    mocks.status$.next({ state: 'authenticated', account: null });
+    expect(collections.loaded.universes).toBe(true);
+    mocks.status$.next({ state: 'anonymous', account: null });
+    expect(collections.loaded.universes).toBe(false);
   });
 
   it('surfaces per-kind mirror errors and clears them with clearError', async () => {

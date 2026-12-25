@@ -10,8 +10,10 @@ import type {
   QuickReply,
   Sheet,
 } from '@/contracts/wire.generated';
+import type { MirrorMock } from './mirror-mock';
 
 const mocks = vi.hoisted(() => ({
+  mirror: null as unknown as MirrorMock,
   connectionsList: vi.fn(),
   effectiveGet: vi.fn(),
   profileRegexGet: vi.fn(),
@@ -26,10 +28,15 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/sync', async () => {
   const { BOOTING_SYNC_STATUS } = await import('@/sync/worker-rpc');
   const { of } = await import('rxjs');
+  const { createMirrorMock } = await import('./mirror-mock');
+  const mirror = createMirrorMock();
+  mocks.mirror = mirror;
   return {
     BOOTING_SYNC_STATUS,
     sync: {
-      observeRecords: () => of([]),
+      status$: of({ state: 'authenticated', account: null }),
+      observeRecords: mirror.observeRecords,
+      observeRecord: mirror.observeRecord,
       providers: {
         connections: { list: mocks.connectionsList },
       },
@@ -37,13 +44,13 @@ vi.mock('@/sync', async () => {
         effective: { get: mocks.effectiveGet },
         regex: { get: mocks.profileRegexGet },
       },
-      library: {
+      library: mirror.library({
         universes: { list: mocks.universesList, get: mocks.universesGet },
         characters: { list: mocks.charactersList },
         promptbook: { list: mocks.promptbookList },
         lorebooks: { list: mocks.lorebooksList },
         quickReplies: { list: mocks.quickRepliesList },
-      },
+      }),
     },
   };
 });
@@ -199,7 +206,9 @@ function regexRules(revision = 1): ProfileRegexResponse {
 beforeEach(() => {
   setActivePinia(createPinia());
   vi.clearAllMocks();
-  for (const fn of Object.values(mocks)) fn.mockReset();
+  const { mirror, ...rpcs } = mocks;
+  mirror.reset();
+  for (const fn of Object.values(rpcs)) fn.mockReset();
 });
 
 describe('settings store', () => {

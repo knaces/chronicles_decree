@@ -1,5 +1,7 @@
-import { ref } from 'vue';
-import type { Ref } from 'vue';
+import { onScopeDispose, ref, shallowRef } from 'vue';
+import type { Ref, ShallowRef } from 'vue';
+import { firstValueFrom } from 'rxjs';
+import type { Observable } from 'rxjs';
 import { toUiError } from './helpers';
 import type { UiError } from './types';
 
@@ -7,7 +9,40 @@ import type { UiError } from './types';
 // state (value/loading/loaded/error) with generation invalidation and disposal.
 // Stores keep their public state shape by supplying their own refs (or using
 // the loader-owned defaults). Keyed variant serves per-scope/per-kind loaders
-// over store-shaped state records.
+// over store-shaped state records. `useMirror` is the read side: the store's
+// view of rows the sync worker wrote to Dexie.
+
+export interface Mirror<T> {
+  readonly value: Readonly<ShallowRef<T>>;
+  /**
+   * Re-read the mirror now. An RPC resolves once the worker has written its
+   * rows, but the live query reports them slightly later, so loads and
+   * mutations pull before they settle: `loaded` never precedes the rows and a
+   * created entity can be selected at once.
+   */
+  pull(): Promise<void>;
+}
+
+export function useMirror<T>(
+  observe: () => Observable<T>,
+  initial: T,
+  onError: (error: UiError) => void,
+): Mirror<T> {
+  const value = shallowRef(initial) as ShallowRef<T>;
+  const subscription = observe().subscribe({
+    next: (next) => {
+      value.value = next;
+    },
+    error: (err: unknown) => onError(toUiError(err)),
+  });
+  onScopeDispose(() => subscription.unsubscribe());
+  return {
+    value,
+    pull: async () => {
+      value.value = await firstValueFrom(observe());
+    },
+  };
+}
 
 export interface ResourceStateRefs<T, V> {
   value: Ref<V>;

@@ -771,8 +771,8 @@ export const useLibraryStore = defineStore('library', () => {
   }
 
   /**
-   * Refresh every library collection after an import; the record mirror also
-   * updates, but list snapshots keep the catalog current immediately.
+   * Refresh every library collection after an import: import responses do not
+   * carry the created records, so the lists are read again into the mirror.
    */
   async function refreshCollectionsAfterImport(): Promise<void> {
     const collections = useCollectionsStore();
