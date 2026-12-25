@@ -651,6 +651,17 @@ func TestAdminStatusAndBackupIntegrationFlow(t *testing.T) {
 		t.Fatalf("status after stage = %+v", status)
 	}
 
+	h.jsonReq(t, bob, http.MethodDelete, "/admin/backups/pending", nil).expect(t, http.StatusForbidden)
+	h.jsonReq(t, admin, http.MethodDelete, "/admin/backups/pending", nil).expect(t, http.StatusOK)
+	h.jsonReq(t, admin, http.MethodDelete, "/admin/backups/pending", nil).expect(t, http.StatusNotFound)
+	resp = h.jsonReq(t, admin, http.MethodGet, "/admin/status", nil)
+	resp.expect(t, http.StatusOK)
+	status.RestartReasons = nil
+	resp.decode(t, &status)
+	if containsString(status.RestartReasons, "restore_pending") {
+		t.Fatalf("status after cancel = %+v", status)
+	}
+
 	resp = h.jsonReq(t, admin, http.MethodDelete, "/admin/backups/"+name, nil)
 	resp.expect(t, http.StatusOK)
 	resp = h.jsonReq(t, admin, http.MethodGet, "/admin/backups", nil)

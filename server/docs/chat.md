@@ -78,7 +78,6 @@
 - Two text jobs admitted -> 409 naming the live job; client disables or marks the affordance.
 - Delete ordering -> chat DB files remove before profile registry CAS delete; pre-CAS `DeleteChat` hooks run between them; `DeleteChatTx` hooks run inside the profile delete transaction after CAS matches (a hook error rolls back the registry row, emits no `scope_removed`, and stays retryable); registry Update/Delete serialize; profile CAS failure returns typed 409, leaves a retryable registry row (missing-files retry completes), and publishes no delete change; `ChangeDeleted` publishes only after the profile delete completes; `AfterDeleteChat` hooks are notification-only after publish.
 - Variant change racing an edit, delete, or live action -> the row revision or the live-action guard rejects it with 409.
-- Debounce flush failure is silent and non-destructive: dirty selections stay dirty and retry on the next flush path (BeginLiveAction/ReserveStage/FlushSelections/Close).
 - Provider error -> attempt event; no row marked failed; retry policy is owned by generation.
 - Process restart -> stage reservations disappear; history and variants stay.
 - Stale client snapshot -> resync replaces in-flight placeholders; never merge them.

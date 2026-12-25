@@ -335,24 +335,8 @@ func (m *Manager) CreateAPI(ctx context.Context, in APIInput) (API, error) {
 	candidate.CreatedAt = now
 	candidate.UpdatedAt = now
 	candidate.Revision = 1
-	headersJSON, err := marshalJSONObject(candidate.ExtraHeaders)
-	if err != nil {
-		return API{}, apperr.Internal(err)
-	}
-	err = m.db.Write(ctx, func(tx storage.Tx) error {
-		if err := m.checkSecretExistsTx(ctx, tx, candidate.SecretName); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, `INSERT INTO api_config
-			(id, name, protocol, base_url, endpoint_mode, fixed_host, fixed_port,
-			 auth_mode, auth_header, secret_name, extra_headers_json, max_concurrency,
-			 created_at, updated_at, revision)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			candidate.ID, candidate.Name, candidate.Protocol, candidate.BaseURL, candidate.EndpointMode,
-			candidate.FixedHost, candidate.FixedPort, candidate.AuthMode, candidate.AuthHeader,
-			candidate.SecretName, headersJSON, candidate.MaxConcurrency,
-			candidate.CreatedAt, candidate.UpdatedAt, candidate.Revision)
-		return err
+	err := m.db.Write(ctx, func(tx storage.Tx) error {
+		return m.insertAPITx(ctx, tx, candidate)
 	})
 	if err != nil {
 		if _, ok := apperr.From(err); ok {
@@ -591,7 +575,7 @@ func (m *Manager) CreateConnection(ctx context.Context, in ConnectionInput) (Con
 	if err != nil {
 		return Connection{}, err
 	}
-	scroll, scrollRaw, err := parseJSONObjectRaw(in.Scroll, "scroll")
+	scroll, _, err := parseJSONObjectRaw(in.Scroll, "scroll")
 	if err != nil {
 		return Connection{}, err
 	}
@@ -614,36 +598,8 @@ func (m *Manager) CreateConnection(ctx context.Context, in ConnectionInput) (Con
 	candidate.UpdatedAt = now
 	candidate.Revision = 1
 
-	optionsJSON, err := marshalJSONObject(options)
-	if err != nil {
-		return Connection{}, apperr.Internal(err)
-	}
-	providerConfigJSON, err := marshalJSONObject(providerConfig)
-	if err != nil {
-		return Connection{}, apperr.Internal(err)
-	}
-	headersJSON, err := marshalJSONObject(candidate.ExtraHeaders)
-	if err != nil {
-		return Connection{}, apperr.Internal(err)
-	}
-	partyRaw, err := marshalJSONObject(candidate.Party)
-	if err != nil {
-		return Connection{}, apperr.Internal(err)
-	}
 	err = m.db.Write(ctx, func(tx storage.Tx) error {
-		if err := m.checkAPIExistsTx(ctx, tx, candidate.APIID); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, `INSERT INTO connection
-			(id, name, type, api_id, model, tokenizer, context_size,
-			 options_json, provider_config_json, extra_headers_json, max_concurrency,
-			 scroll_json, party_json, created_at, updated_at, revision)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			candidate.ID, candidate.Name, candidate.Type, candidate.APIID, candidate.Model,
-			candidate.Tokenizer, candidate.ContextSize, optionsJSON, providerConfigJSON,
-			headersJSON, candidate.MaxConcurrency, scrollRaw, partyRaw,
-			candidate.CreatedAt, candidate.UpdatedAt, candidate.Revision)
-		return err
+		return m.insertConnectionTx(ctx, tx, candidate)
 	})
 	if err != nil {
 		if _, ok := apperr.From(err); ok {
@@ -653,6 +609,53 @@ func (m *Manager) CreateConnection(ctx context.Context, in ConnectionInput) (Con
 	}
 	m.publishChange(candidate.ID)
 	return candidate, nil
+}
+
+func (m *Manager) insertAPITx(ctx context.Context, tx storage.Tx, row API) error {
+	headersJSON, err := marshalJSONObject(row.ExtraHeaders)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if err := m.checkSecretExistsTx(ctx, tx, row.SecretName); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO api_config (`+apiColumns+`)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		row.ID, row.Name, row.Protocol, row.BaseURL, row.EndpointMode,
+		row.FixedHost, row.FixedPort, row.AuthMode, row.AuthHeader,
+		row.SecretName, headersJSON, row.MaxConcurrency,
+		row.CreatedAt, row.UpdatedAt, row.Revision)
+	return err
+}
+
+// connectionJSON encodes the object columns of a validated connection row.
+func connectionJSON(row Connection) (options, providerConfig, headers, scroll, party string, err error) {
+	encode := func(v any) string {
+		out, encodeErr := marshalJSONObject(v)
+		if encodeErr != nil && err == nil {
+			err = apperr.Internal(encodeErr)
+		}
+		return out
+	}
+	options, providerConfig = encode(row.Options), encode(row.ProviderConfig)
+	headers, scroll, party = encode(row.ExtraHeaders), encode(row.Scroll), encode(row.Party)
+	return
+}
+
+func (m *Manager) insertConnectionTx(ctx context.Context, tx storage.Tx, row Connection) error {
+	options, providerConfig, headers, scroll, party, err := connectionJSON(row)
+	if err != nil {
+		return err
+	}
+	if err := m.checkAPIExistsTx(ctx, tx, row.APIID); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO connection (`+connectionColumns+`)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		row.ID, row.Name, row.Type, row.APIID, row.Model, row.Tokenizer, row.ContextSize,
+		options, providerConfig, headers, row.MaxConcurrency, scroll, party,
+		row.CreatedAt, row.UpdatedAt, row.Revision)
+	return err
 }
 
 // DuplicateConnection copies one connection row. The copy points at the same

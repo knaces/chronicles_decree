@@ -317,6 +317,21 @@ Type: `BackupResponse`
 |---|---|---|---|---|
 | `backup` | Backup | `backup.Backup` | yes | nested shape: backup.Backup |
 
+## DELETE /admin/backups/pending
+
+- Access: `admin`
+- Summary: Cancel the staged restore
+- Request type: `Empty`
+- Response type: `Empty`
+
+### Request
+
+Optional empty JSON object `{}`; the request body may be omitted or `{}`.
+
+### Response
+
+Empty JSON object `{}`.
+
 ## GET /admin/backups/pending
 
 - Access: `admin`
@@ -3317,6 +3332,25 @@ Type: `LorebookEntryResponse`
 |---|---|---|---|---|
 | `entry` | Entry | `lorebook.EntryRecord` | yes | nested shape: lorebook.EntryRecord |
 
+## POST /models/fallback/refresh
+
+- Access: `session`
+- Summary: Download the models.dev fallback catalog
+- Request type: `Empty`
+- Response type: `ModelCatalogResponse`
+
+### Request
+
+Optional empty JSON object `{}`; the request body may be omitted or `{}`.
+
+### Response
+
+Type: `ModelCatalogResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `status` | Status | `modelinfo.Status` | yes | nested shape: modelinfo.Status |
+
 ## GET /models/lookup
 
 - Access: `session`
@@ -3336,6 +3370,7 @@ Type: `LookupResponse`
 |---|---|---|---|---|
 | `entry` | Entry | `*LookupEntryDTO` | no | nested shape: LookupEntryDTO |
 | `found` | Found | `bool` | yes | - |
+| `source` | Source | `string` | yes | - |
 | `warnings` | Warnings | `[]string` | yes | - |
 
 ## GET /profile/config
@@ -3970,6 +4005,33 @@ Type: `SharedFilesResponse`
 |---|---|---|---|---|
 | `files` | Files | `[]sharing.FileInfo` | yes | nested shape: sharing.FileInfo |
 
+## POST /shared-files/export
+
+- Access: `session`
+- Summary: Export one entity into a shared drop folder
+- Request type: `SharedExportRequest`
+- Response type: `SharedFileResponse`
+
+### Request
+
+Type: `SharedExportRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `format` | Format | `string` | no | - |
+| `id` | ID | `string` | yes | - |
+| `kind` | Kind | `string` | yes | - |
+| `overwrite` | Overwrite | `bool` | no | - |
+| `root` | Root | `string` | no | - |
+
+### Response
+
+Type: `SharedFileResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `file` | File | `sharing.FileInfo` | yes | nested shape: sharing.FileInfo |
+
 ## GET /shared-files/{name}
 
 - Access: `session`
@@ -3985,6 +4047,46 @@ No request body (`NoRequest`).
 
 Type: `[]uint8`
 
+
+## PUT /shared-files/{name}
+
+- Access: `session`
+- Summary: Upload a shared drop-folder file from the raw body (?root=public|profile&overwrite=)
+- Request type: `NoRequest`
+- Response type: `SharedFileResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `SharedFileResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `file` | File | `sharing.FileInfo` | yes | nested shape: sharing.FileInfo |
+
+## POST /shared-files/{name}/import
+
+- Access: `session`
+- Summary: Import a .json bundle or .tar.zst archive from a shared drop folder (?root=&mode=)
+- Request type: `Empty`
+- Response type: `BundleImportResponse`
+
+### Request
+
+Optional empty JSON object `{}`; the request body may be omitted or `{}`.
+
+### Response
+
+Type: `BundleImportResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `results` | Results | `[]catalog.Result` | yes | nested shape: catalog.Result |
+| `tally` | Tally | `library.Tally` | yes | nested shape: library.Tally |
+| `unresolved` | Unresolved | `[]string` | yes | - |
 
 ## GET /ui-state/events
 
@@ -5053,6 +5155,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `compressed` | Compressed | `string` | no | - |
 | `compressed_at` | CompressedAt | `int64` | no | - |
 | `compressed_model` | CompressedModel | `string` | no | - |
+| `cooldown` | Cooldown | `*int` | no | - |
 | `description` | Description | `string` | yes | - |
 | `enabled` | Enabled | `*bool` | no | - |
 | `ignore_budget` | IgnoreBudget | `*bool` | no | - |
@@ -5060,6 +5163,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `on_turn_count` | OnTurnCount | `*int` | no | - |
 | `priority` | Priority | `*int` | no | - |
 | `probability` | Probability | `*float64` | no | - |
+| `probability_gate` | ProbabilityGate | `*bool` | no | - |
 | `scope` | Scope | `lore.ScopeSpec` | no | nested shape: lore.ScopeSpec |
 | `surfaces` | Surfaces | `[]string` | no | - |
 | `transient` | Transient | `*bool` | no | - |
@@ -5238,6 +5342,17 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `revision` | Revision | `int64` | yes | - |
 | `spec` | Spec | `json.RawMessage` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
+
+### modelinfo.Status
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `error` | Error | `string` | no | - |
+| `fallback_error` | FallbackError | `string` | no | - |
+| `fallback_fetched_at` | FallbackFetchedAt | `int64` | no | - |
+| `fetched_at` | FetchedAt | `int64` | no | - |
+| `refreshing` | Refreshing | `bool` | yes | - |
+| `source` | Source | `string` | yes | - |
 
 ### promptbook.Entry
 

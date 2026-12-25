@@ -163,3 +163,42 @@ func TestStoreExecutorNilNotifierNoOp(t *testing.T) {
 		t.Fatalf("records after nil-notifier delete = %+v", records)
 	}
 }
+
+func TestDeclaredCommandWritesItsNamespace(t *testing.T) {
+	ctx := context.Background()
+	h := newStoreNotifyHarness(t)
+	defs := parseDefs(t, `{
+		"ext_uid": "demo.stats",
+		"namespaces": [{"name": "stats", "schema": {"type": "object", "properties": {"hp": {"type": "number"}}}}],
+		"commands": [
+			{"name": "hp", "target": "stats", "args_schema": {"type": "object", "required": ["hp"]}},
+			{"name": "hint"}
+		]
+	}`)
+	hooks := extensions.StoreHooks{
+		ReadChat: func(ctx context.Context, _ string, fn func(tx storage.Tx) error) error { return h.db.Read(ctx, fn) },
+		WriteChat: func(ctx context.Context, _ string, fn func(tx storage.Tx) error) error {
+			return h.db.Write(ctx, fn)
+		},
+		Definitions: func(context.Context, storage.Tx) ([]extensions.Definition, error) { return defs, nil },
+	}
+	h.mgr.SetStoreHooks(hooks)
+	r := commands.NewRegistry()
+	r.SetStoreExecutor(h.mgr)
+	meta := commands.RequestMeta{ChatID: "chat1", Context: commands.ContextGenerated}
+
+	res, err := r.Execute(ctx, `/hp hero set {"hp": 7}`, meta)
+	if err != nil || res.Data["ext_uid"] != "demo.stats" || res.Data["namespace"] != "stats" || res.Data["entry"] != "hero" {
+		t.Fatalf("/hp set = %+v, %v", res, err)
+	}
+	// args_schema is stricter than the namespace schema; /store ignores it.
+	if _, err := r.Execute(ctx, `/hp hero set {}`, meta); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("/hp without hp = %v; want validation", err)
+	}
+	if _, err := r.Execute(ctx, `/db ext demo.stats stats hero set {}`, meta); err != nil {
+		t.Fatalf("/db ext set: %v", err)
+	}
+	if _, err := r.Execute(ctx, "/hint hero get", meta); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("command without target = %v; want unknown command", err)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"regexp"
 	"sort"
 	"strings"
@@ -15,6 +16,9 @@ import (
 
 // regexKeyRe is SillyTavern's /pattern/flags key syntax.
 var regexKeyRe = regexp.MustCompile(`^/(\\.|[^\\/])+/[dgimsuvy]*$`)
+
+// maxCooldownMessages bounds an imported cooldown to a sane integer.
+const maxCooldownMessages = 1_000_000
 
 type loreEntryRaw struct {
 	raw    json.RawMessage
@@ -297,18 +301,13 @@ func mapLoreEntry(raw loreEntryRaw, used map[string]bool, names loreMacros, warn
 			probability, probabilitySet = probabilityRaw, true
 		}
 	}
-	// SillyTavern rolls probability only after the entry already triggered (an
-	// AND gate). Here probability is its own trigger, so it maps only where it
-	// means the same: a constant entry with a real chance.
+	// SillyTavern rolls probability only after the entry already triggered, so
+	// it maps to a probability gate; 100 gates nothing.
 	neverFires := probabilitySet && probability == 0
-	if probabilitySet && !constant && probability < 100 {
-		if neverFires {
-			warn.add("lore entries: probability 0 never triggers; entry imported disabled")
-		} else {
-			warn.add("lore entries: probability below 100 on a keyword entry not mapped; the entry fires on every keyword match")
-		}
+	if neverFires {
+		warn.add("lore entries: probability 0 never triggers; entry imported disabled")
 	}
-	if !constant || probability == 100 {
+	if neverFires || probability == 100 {
 		probabilitySet = false
 	}
 
@@ -336,8 +335,10 @@ func mapLoreEntry(raw loreEntryRaw, used map[string]bool, names loreMacros, warn
 	if reader.positive("sticky") {
 		warn.add(`ignored lore entry field "sticky"`)
 	}
-	if reader.positive("cooldown") {
-		warn.add(`ignored lore entry field "cooldown"`)
+	// SillyTavern counts cooldown in messages, two to a turn.
+	cooldown := 0
+	if value, present, valid := reader.number("cooldown"); present && valid && value > 0 {
+		cooldown = int(math.Ceil(math.Min(value, maxCooldownMessages) / 2))
 	}
 	if reader.positive("delay") {
 		warn.add(`ignored lore entry field "delay"`)
@@ -391,7 +392,11 @@ func mapLoreEntry(raw loreEntryRaw, used map[string]bool, names loreMacros, warn
 	}
 	if probabilitySet {
 		value := probability
-		spec.Probability = &value
+		gate := true
+		spec.Probability, spec.ProbabilityGate = &value, &gate
+	}
+	if cooldown > 0 {
+		spec.Cooldown = &cooldown
 	}
 	if !constant && len(keys) > 0 {
 		spec.Match = &lore.MatchSpec{Keyword: &lore.Keyword{List: keys}}

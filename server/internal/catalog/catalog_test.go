@@ -395,7 +395,7 @@ func TestImportValidationAndAtomicPreValidation(t *testing.T) {
 	if cards, _ := f.universes.List(ctx); len(cards) != 0 {
 		t.Fatalf("pre-validation failure wrote rows: %d", len(cards))
 	}
-	badKind := bundle.JSONBundle{Format: bundle.JSONFormat, Version: bundle.JSONVersion, Kind: "quick_reply", Items: []json.RawMessage{good}}
+	badKind := bundle.JSONBundle{Format: bundle.JSONFormat, Version: bundle.JSONVersion, Kind: "widget", Items: []json.RawMessage{good}}
 	if _, err := f.service.ImportBundle(ctx, badKind, library.ModeSkip); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("unknown kind = %v", err)
 	}

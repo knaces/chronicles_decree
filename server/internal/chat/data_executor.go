@@ -6,7 +6,6 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/commands"
-	"chronicles-decree/server/internal/compress"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/storage"
 )
@@ -14,14 +13,12 @@ import (
 var _ commands.DataExecutor = (*Manager)(nil)
 
 // ExecuteData implements commands.DataExecutor for committed chat-row turn
-// data commands (scope chat, target turn, fields summary and compressed_text).
+// data commands (scope chat, target turn, field summary).
 // It holds the chat session, enforces the live-action guard (owner context
 // bypass preserved), and reads committed rows
-// without ever targeting the uncommitted tail. Summary writes go
-// through the rows-owner editRowSummaryTx (revision CAS/bump, no FTS or
-// compression changes); non-empty compressed_text writes go through
-// compress.WriteCompressed so compress remains the sole non-empty compression
-// writer.
+// without ever targeting the uncommitted tail. Writes go through the rows-owner
+// editRowSummaryTx (revision CAS/bump, no FTS or compression changes).
+// Compressed text has no command: only the compression engines write it.
 func (m *Manager) ExecuteData(ctx context.Context, cmd commands.DataCommand, inv commands.Invocation) (commands.Result, error) {
 	if cmd.Scope != commands.ScopeChat {
 		return commands.Result{}, apperr.Validation("unsupported data command", "scope must be chat")
@@ -32,11 +29,8 @@ func (m *Manager) ExecuteData(ctx context.Context, cmd commands.DataCommand, inv
 	if !cmd.HasField {
 		return commands.Result{}, apperr.Validation("invalid data command", "field is required")
 	}
-	field := strings.TrimSpace(cmd.Field)
-	isSummary := field == "summary"
-	isCompressed := field == "compressed_text"
-	if !isSummary && !isCompressed {
-		return commands.Result{}, apperr.Validation("unsupported data field", "field must be summary or compressed_text")
+	if strings.TrimSpace(cmd.Field) != "summary" {
+		return commands.Result{}, apperr.Validation("unsupported data field", "field must be summary")
 	}
 
 	chatID := strings.TrimSpace(inv.Meta.ChatID)
@@ -87,52 +81,23 @@ func (m *Manager) ExecuteData(ctx context.Context, cmd commands.DataCommand, inv
 		if err != nil {
 			return err
 		}
-		if isSummary {
-			now := m.nowMs()
-			if err := sess.DB.Write(ctx, func(tx storage.Tx) error {
-				_, err := m.editRowSummaryTx(ctx, tx, selected.ID, selected.Revision, cmd.Value, now)
-				return err
-			}); err != nil {
-				return err
-			}
-			rowID := selected.ID
-			res = commands.Result{
-				Kind:    commands.ResultSummaryWrite,
-				Message: "row summary updated",
-				Data:    map[string]any{"row_id": rowID, "field": "summary"},
-			}
-			change = &scroll.Change{
-				ChatID:        chatID,
-				Kind:          scroll.ChangeSummary,
-				OldestTouched: rowID,
-				RefID:         rowID,
-			}
-			return nil
-		}
-
-		written, err := compress.WriteCompressed(ctx, sess.DB, selected.ID, selected.Text, cmd.Value, "", "", m.clock())
-		if err != nil {
+		now := m.nowMs()
+		if err := sess.DB.Write(ctx, func(tx storage.Tx) error {
+			_, err := m.editRowSummaryTx(ctx, tx, selected.ID, selected.Revision, cmd.Value, now)
+			return err
+		}); err != nil {
 			return err
 		}
-		if written {
-			rowID := selected.ID
-			res = commands.Result{
-				Kind:    commands.ResultRowChange,
-				Message: "row compressed text updated",
-				Data:    map[string]any{"row_id": rowID, "field": "compressed_text", "written": true},
-			}
-			change = &scroll.Change{
-				ChatID:        chatID,
-				Kind:          scroll.ChangeCompression,
-				OldestTouched: rowID,
-				RefID:         rowID,
-			}
-			return nil
-		}
 		res = commands.Result{
-			Kind:    commands.ResultToast,
-			Message: "compressed text not written (stale, already compressed, or leased)",
-			Data:    map[string]any{"row_id": selected.ID, "field": "compressed_text", "written": false},
+			Kind:    commands.ResultSummaryWrite,
+			Message: "row summary updated",
+			Data:    map[string]any{"row_id": selected.ID, "field": "summary"},
+		}
+		change = &scroll.Change{
+			ChatID:        chatID,
+			Kind:          scroll.ChangeSummary,
+			OldestTouched: selected.ID,
+			RefID:         selected.ID,
 		}
 		return nil
 	}()

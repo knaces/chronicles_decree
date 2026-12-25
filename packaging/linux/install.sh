@@ -65,10 +65,14 @@ done
 
 [ -n "$service_group" ] || service_group="$service_user"
 
-for value in "$install_dir" "$data_dir" "$env_file" "$unit_dir" "$service_user" "$service_group"; do
-  case "$value" in
-    *"|"*|*$'\n'*) fail "paths and names must not contain '|' or newlines: $value" ;;
-  esac
+# Paths are substituted unquoted into unit directives, where systemd gives
+# spaces, quotes, backslashes, '%' and '$' their own meaning, and '@' would
+# collide with the template placeholders. Only plain characters are accepted.
+for value in "$install_dir" "$data_dir" "$env_file" "$unit_dir"; do
+  [[ "$value" =~ ^[A-Za-z0-9._/+-]+$ ]] || fail "paths may contain only letters, digits and . _ / + - : $value"
+done
+for value in "$service_user" "$service_group"; do
+  [[ "$value" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] || fail "user and group names must start with a letter or '_' and contain only letters, digits, '_' and '-': $value"
 done
 case "$install_dir" in /*) ;; *) fail "--install-dir must be an absolute path: $install_dir" ;; esac
 case "$data_dir" in /*) ;; *) fail "--data-dir must be an absolute path: $data_dir" ;; esac
@@ -101,29 +105,13 @@ if [ "$binary_version" != "$version" ]; then
 fi
 
 render_unit() {
-  # Escape characters with special meaning in a sed replacement. In
-  # particular, an ampersand expands to the entire match and backslash can
-  # introduce replacement escapes. The delimiter and line breaks are rejected
-  # during validation above.
-  sed_replacement() {
-    local value="$1"
-    value="${value//\\/\\\\}"
-    value="${value//&/\\&}"
-    value="${value//|/\\|}"
-    printf '%s' "$value"
-  }
-  local install_replacement data_replacement user_replacement group_replacement env_replacement
-  install_replacement="$(sed_replacement "$install_dir")"
-  data_replacement="$(sed_replacement "$data_dir")"
-  user_replacement="$(sed_replacement "$service_user")"
-  group_replacement="$(sed_replacement "$service_group")"
-  env_replacement="$(sed_replacement "$env_file")"
+  # Values are restricted above, so no sed or unit escaping is needed.
   sed \
-    -e "s|@INSTALL_DIR@|$install_replacement|g" \
-    -e "s|@DATA_DIR@|$data_replacement|g" \
-    -e "s|@USER@|$user_replacement|g" \
-    -e "s|@GROUP@|$group_replacement|g" \
-    -e "s|@ENV_FILE@|$env_replacement|g" \
+    -e "s|@INSTALL_DIR@|$install_dir|g" \
+    -e "s|@DATA_DIR@|$data_dir|g" \
+    -e "s|@USER@|$service_user|g" \
+    -e "s|@GROUP@|$service_group|g" \
+    -e "s|@ENV_FILE@|$env_file|g" \
     "$script_dir/$unit_name"
 }
 

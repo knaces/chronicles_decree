@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
@@ -12,6 +13,8 @@ import (
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/promptbook"
+	"chronicles-decree/server/internal/provider"
+	"chronicles-decree/server/internal/quickreply"
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/universe"
 )
@@ -34,6 +37,8 @@ func (s *Service) targetFor(item preparedItem) importTarget {
 		return &promptbookTarget{s: s, item: item}
 	case kindLorebook:
 		return &lorebookTarget{s: s, item: item}
+	case kindQuickReply:
+		return &quickReplyTarget{s: s, item: item}
 	}
 	return nil
 }
@@ -92,12 +97,24 @@ func (s *Service) runImport(ctx context.Context, items []preparedItem, mode libr
 		return ImportResult{Tally: library.Tally{}, Results: []Result{}, Unresolved: []string{}}, nil
 	}
 	var (
-		results []Result
-		tally   library.Tally
+		results    []Result
+		tally      library.Tally
+		unresolved []string
 	)
 	err := s.db.Write(ctx, func(tx storage.Tx) error {
 		results = make([]Result, 0, len(items))
+		unresolved = []string{}
 		for _, item := range items {
+			if item.kind == kindConnection {
+				outcome, err := s.providers.ImportTx(ctx, tx, *item.conn, mode)
+				if err != nil {
+					return err
+				}
+				results = append(results, Result{Index: item.index, Action: outcome.Action, Name: outcome.Name, ID: outcome.ID})
+				unresolved = append(unresolved, outcome.Unresolved...)
+				tally.Add(outcome.Action)
+				continue
+			}
 			target := s.targetFor(item)
 			if target == nil {
 				return apperr.Validation("invalid bundle kind", item.kind)
@@ -105,6 +122,9 @@ func (s *Service) runImport(ctx context.Context, items []preparedItem, mode libr
 			result, err := applyOne(ctx, s, tx, target, item, mode)
 			if err != nil {
 				return err
+			}
+			if item.quick != nil && item.quick.dropped != "" {
+				unresolved = append(unresolved, item.quick.dropped)
 			}
 			results = append(results, result)
 			tally.Add(result.Action)
@@ -120,7 +140,7 @@ func (s *Service) runImport(ctx context.Context, items []preparedItem, mode libr
 		}
 		s.publishItem(items[i].kind, result.ID)
 	}
-	return ImportResult{Tally: tally, Results: results, Unresolved: []string{}}, nil
+	return ImportResult{Tally: tally, Results: results, Unresolved: unresolved}, nil
 }
 
 func (s *Service) publishItem(kind, id string) {
@@ -133,6 +153,10 @@ func (s *Service) publishItem(kind, id string) {
 		s.promptbook.PublishChange(id)
 	case kindLorebook:
 		s.lorebooks.PublishChange(id)
+	case kindQuickReply:
+		s.quickReplies.PublishChange(id)
+	case kindConnection:
+		s.providers.PublishChange(id)
 	}
 }
 
@@ -146,6 +170,8 @@ func targetName(item preparedItem) string {
 		return item.prompt.Input.Name
 	case kindLorebook:
 		return item.lorebook.Item.Name
+	case kindQuickReply:
+		return item.quick.Name
 	}
 	return ""
 }
@@ -547,6 +573,112 @@ func (t *lorebookTarget) replace(ctx context.Context, tx storage.Tx, id string, 
 	return book.ID, book.Name, nil
 }
 
+// --- quick reply adapter ---
+
+type quickReplyTarget struct {
+	s    *Service
+	item preparedItem
+}
+
+func (t *quickReplyTarget) kind() string { return kindQuickReply }
+
+// freeShortcut blanks a shortcut held by an entry other than excludeID.
+func (t *quickReplyTarget) freeShortcut(ctx context.Context, tx storage.Tx, excludeID string) error {
+	shortcut := t.item.quick.Shortcut
+	owner, err := t.s.quickReplies.ShortcutOwnerTx(ctx, tx, shortcut, excludeID)
+	if err != nil || owner == "" {
+		return err
+	}
+	t.item.quick.Shortcut = ""
+	t.item.quick.dropped = fmt.Sprintf("shortcut %q is already used by %q", shortcut, owner)
+	return nil
+}
+
+func (t *quickReplyTarget) findExisting(ctx context.Context, tx storage.Tx) (string, int64, string, bool, bool, bool, error) {
+	entries, err := t.s.quickReplies.ListTx(ctx, tx)
+	if err != nil {
+		return "", 0, "", false, false, false, err
+	}
+	in := t.item.quick.Input
+	all := make([]existingEntity, len(entries))
+	for i, entry := range entries {
+		all[i] = existingEntity{
+			id: entry.ID, name: entry.Name, createdBy: entry.CreatedBy, version: entry.Version,
+			revision: entry.Revision, createdAt: entry.CreatedAt,
+			matches: func() (bool, error) {
+				want := in
+				if entry.Shortcut == "" {
+					owner, err := t.s.quickReplies.ShortcutOwnerTx(ctx, tx, want.Shortcut, entry.ID)
+					if err != nil {
+						return false, err
+					}
+					if owner != "" {
+						want.Shortcut = ""
+					}
+				}
+				return entry.SameContent(want), nil
+			},
+		}
+	}
+	if t.item.plain {
+		return pickByDisplay(all, in.Name, in.CreatedBy, in.Version)
+	}
+	for _, entity := range all {
+		if entity.name == in.Name {
+			same, err := entity.matches()
+			if err != nil {
+				return "", 0, "", false, false, false, err
+			}
+			return entity.found(same, in.CreatedBy, in.Version)
+		}
+	}
+	return "", 0, "", false, false, false, nil
+}
+
+func (t *quickReplyTarget) copyCandidate(ctx context.Context, tx storage.Tx) (string, error) {
+	entries, err := t.s.quickReplies.ListTx(ctx, tx)
+	if err != nil {
+		return "", err
+	}
+	taken := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		taken[entry.Name] = true
+	}
+	name := t.item.quick.Name
+	code := identity.CodeOf(name)
+	if len(code) > 3 {
+		code = code[:3]
+	}
+	if len(code) < 3 {
+		code = identity.Prefix(t.s.now())
+	}
+	return identity.Allocate(code, identity.DisplayName(name), func(candidate string) bool { return taken[candidate] })
+}
+
+func (t *quickReplyTarget) create(ctx context.Context, tx storage.Tx, name string) (string, string, error) {
+	if err := t.freeShortcut(ctx, tx, ""); err != nil {
+		return "", "", err
+	}
+	in := t.item.quick.Input
+	in.Name = name
+	entry, err := t.s.quickReplies.CreateNamedTx(ctx, tx, in)
+	if err != nil {
+		return "", "", err
+	}
+	return entry.ID, entry.Name, nil
+}
+
+func (t *quickReplyTarget) replace(ctx context.Context, tx storage.Tx, id string, revision int64) (string, string, error) {
+	if err := t.freeShortcut(ctx, tx, id); err != nil {
+		return "", "", err
+	}
+	entry, err := t.s.quickReplies.UpdateTx(ctx, tx, id, revision, t.item.quick.Input)
+	if err != nil {
+		return "", "", err
+	}
+	return entry.ID, entry.Name, nil
+}
+
 // --- JSON bundle import/export ---
 
 func (s *Service) prepareBundleItem(kind string, index int, raw json.RawMessage) (preparedItem, error) {
@@ -596,6 +728,33 @@ func (s *Service) prepareBundleItem(kind string, index int, raw json.RawMessage)
 		}
 		item.lorebook = &prepared
 		item.plain = plainName(in.Name, "")
+	case kindQuickReply:
+		if s.quickReplies == nil {
+			return preparedItem{}, apperr.NotConfigured("quick replies are not available")
+		}
+		var in quickreply.Input
+		if err := library.DecodeStrictJSON(raw, &in); err != nil {
+			return preparedItem{}, importItemError(index, err)
+		}
+		prepared, err := s.quickReplies.PrepareImport(in)
+		if err != nil {
+			return preparedItem{}, importItemError(index, err)
+		}
+		item.quick = &preparedQuick{Input: prepared}
+		item.plain = plainName(in.Name, "")
+	case kindConnection:
+		if s.providers == nil {
+			return preparedItem{}, apperr.NotConfigured("connections are not available")
+		}
+		var in provider.PortableConnection
+		if err := library.DecodeStrictJSON(raw, &in); err != nil {
+			return preparedItem{}, importItemError(index, err)
+		}
+		prepared, err := s.providers.PrepareImport(context.Background(), in)
+		if err != nil {
+			return preparedItem{}, importItemError(index, err)
+		}
+		item.conn = &prepared
 	default:
 		return preparedItem{}, validateKind(kind)
 	}
@@ -673,6 +832,24 @@ func (s *Service) exportEntityItem(ctx context.Context, kind, id string) (any, s
 		return lorebook.BundleItem{
 			Name: book.Name, CreatedBy: book.CreatedBy, Version: book.Version, Tags: book.Tags, Entries: entries,
 		}, book.Name, nil
+	case kindQuickReply:
+		if s.quickReplies == nil {
+			return nil, "", apperr.NotConfigured("quick replies are not available")
+		}
+		entry, err := s.quickReplies.Get(ctx, id)
+		if err != nil {
+			return nil, "", err
+		}
+		return entry.Portable(), entry.Name, nil
+	case kindConnection:
+		if s.providers == nil {
+			return nil, "", apperr.NotConfigured("connections are not available")
+		}
+		conn, err := s.providers.ExportConnection(ctx, id)
+		if err != nil {
+			return nil, "", err
+		}
+		return conn, conn.Name, nil
 	}
 	return nil, "", validateKind(kind)
 }

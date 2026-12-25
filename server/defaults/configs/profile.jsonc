@@ -2,7 +2,7 @@
 // (provenance paths are dotted under the section id in user.config).
 {
   "id": "profile",
-  "version": "11",
+  "version": "12",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -403,7 +403,7 @@
 /db chat turn lastreply=true,owner=universe summary <one-line summary of the reply>
 </db>
 
-Commands: /db chat turn <selector> summary <text> where selector is a comma-separated list of turn=<id>, back=<n>, owner=universe|user|party|<memberId>, role=user|assistant|system, origin=normal|party|universe, lastreply=true, or a bare turn id or owner. /summary <turnID> <text> writes a turn summary; /lastreply <identity> <text> writes the summary of the newest committed reply for universe|party|<memberId>, or of the reply holding the command for self; /compress <turnID> <text> writes compressed text. Text must be last; whitespace is normalized.>>>,
+Commands: /db chat turn <selector> summary <text> where selector is a comma-separated list of turn=<id>, back=<n>, owner=universe|user|party|<memberId>, role=user|assistant|system, origin=normal|party|universe, lastreply=true, or a bare turn id or owner. /summary <turnID> <text> writes a turn summary; /lastreply <identity> <text> writes the summary of the newest committed reply for universe|party|<memberId>, or of the reply holding the command for self. Text must be last; whitespace is normalized.>>>,
         "image_model": "",
         "final_instruction": <<<Before writing the reply, open a <preplan> block: a brief plan of this reply that is also kept as the story record once the turn is old.
 

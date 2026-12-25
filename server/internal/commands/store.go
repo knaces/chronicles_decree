@@ -33,12 +33,59 @@ type StoreCommand struct {
 	Action           StoreAction
 	ExpectedRevision int64
 	Value            json.RawMessage
+	// Declared names the card command that bound ExtUID and Namespace; empty
+	// for /store. The executor applies that command's args_schema.
+	Declared string
+}
+
+// StoreBinding is the extension namespace a card-declared command writes to.
+type StoreBinding struct {
+	ExtUID    string
+	Namespace string
 }
 
 // StoreExecutor executes a parsed /store command against committed extension
 // records. Unset executors make /store return not_configured.
 type StoreExecutor interface {
 	ExecuteStore(ctx context.Context, cmd StoreCommand, inv Invocation) (Result, error)
+	// ResolveDeclared finds the command the chat's active card declares under
+	// name (case-insensitive). ok is false when no card command matches.
+	ResolveDeclared(ctx context.Context, chatID, name string) (binding StoreBinding, ok bool, err error)
+}
+
+func (r *Registry) executeStore(ctx context.Context, argText string, inv Invocation) (Result, error) {
+	executor := r.storeExecutor()
+	if executor == nil {
+		return Result{}, apperr.NotConfigured("/" + inv.Name + " requires a store executor")
+	}
+	cmd, err := ParseStoreCommand(argText)
+	if err != nil {
+		return Result{}, err
+	}
+	return executor.ExecuteStore(ctx, cmd, inv)
+}
+
+// executeDeclared runs "/<name> <entry> get|set|delete ..." as the /store
+// command of the namespace the active card binds name to. declared is false
+// when the card has no such command.
+func (r *Registry) executeDeclared(ctx context.Context, inv Invocation) (res Result, declared bool, err error) {
+	executor := r.storeExecutor()
+	if executor == nil || strings.TrimSpace(inv.Meta.ChatID) == "" {
+		return Result{}, false, nil
+	}
+	binding, ok, err := executor.ResolveDeclared(ctx, inv.Meta.ChatID, inv.Raw)
+	if err != nil || !ok {
+		return Result{}, false, err
+	}
+	cmd, err := ParseStoreCommand(binding.ExtUID + " " + binding.Namespace + " " + inv.ArgText)
+	if err != nil {
+		return Result{}, true, err
+	}
+	inv.Name = strings.ToLower(inv.Raw)
+	inv.Args = strings.Fields(inv.ArgText)
+	cmd.Declared = inv.Name
+	res, err = executor.ExecuteStore(ctx, cmd, inv)
+	return res, true, err
 }
 
 const storeUsage = "usage: /store <ext_uid> <namespace> <entry> get|delete | set [--rev <n>] <json>"

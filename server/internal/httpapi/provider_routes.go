@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/modelinfo"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/secrets"
 )
@@ -56,6 +57,8 @@ func RegisterProviderRoutes(reg *Registry, deps Deps) {
 
 	Register[NoRequest, LookupResponse](reg, http.MethodGet, "/models/lookup",
 		"Look up cached model metadata", AccessSession, h.lookupModel)
+	Register[Empty, ModelCatalogResponse](reg, http.MethodPost, "/models/fallback/refresh",
+		"Download the models.dev fallback catalog", AccessSession, h.refreshModelFallback)
 }
 
 func requireSecretsSpace(c *Call) error {
@@ -354,8 +357,9 @@ func (h *handlers) lookupModel(c *Call, _ NoRequest) (LookupResponse, error) {
 		model = query.Get("model")
 	}
 	entry, found := h.deps.ModelInfo.Lookup(providerName, model)
-	resp := LookupResponse{Found: found, Warnings: []string{}}
+	resp := LookupResponse{Found: found, Source: modelinfo.SourceDefault, Warnings: []string{}}
 	if found {
+		resp.Source = entry.Source
 		dto := lookupEntryDTOFrom(entry)
 		resp.Entry = &dto
 	}
@@ -363,4 +367,14 @@ func (h *handlers) lookupModel(c *Call, _ NoRequest) (LookupResponse, error) {
 		resp.Warnings = append(resp.Warnings, "model catalog: "+status.Error)
 	}
 	return resp, nil
+}
+
+// refreshModelFallback reports a failed download in the status, not as a
+// request error; the prior cache stays in use.
+func (h *handlers) refreshModelFallback(c *Call, _ Empty) (ModelCatalogResponse, error) {
+	if h.deps.ModelInfo == nil {
+		return ModelCatalogResponse{}, apperr.Internal(errors.New("httpapi: model info service is not configured"))
+	}
+	_ = h.deps.ModelInfo.RefreshFallback(c.Context)
+	return ModelCatalogResponse{Status: h.deps.ModelInfo.Status()}, nil
 }

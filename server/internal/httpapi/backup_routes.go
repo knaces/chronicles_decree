@@ -28,6 +28,9 @@ func RegisterBackupRoutes(reg *Registry, deps Deps) {
 	Register[NoRequest, BackupDetailResponse](reg, http.MethodGet, "/admin/backups/{name}",
 		"Get one backup summary and manifest", AccessAdmin, h.getBackup)
 
+	Register[Empty, Empty](reg, http.MethodDelete, "/admin/backups/pending",
+		"Cancel the staged restore", AccessAdmin, h.cancelBackupRestore)
+
 	Register[Empty, Empty](reg, http.MethodDelete, "/admin/backups/{name}",
 		"Delete one backup directory", AccessAdmin, h.deleteBackup)
 
@@ -119,6 +122,20 @@ func (h *handlers) stageBackupRestore(c *Call, _ Empty) (RestoreStagedResponse, 
 		"source": pending.Source,
 	})
 	return RestoreStagedResponse{Pending: pending, RestartRequired: true}, nil
+}
+
+func (h *handlers) cancelBackupRestore(c *Call, _ Empty) (Empty, error) {
+	if h.deps.Backup == nil {
+		return Empty{}, apperr.Internal(errors.New("httpapi: backup manager is not configured"))
+	}
+	if err := h.deps.Backup.CancelRestore(); err != nil {
+		return Empty{}, mapBackupError(err)
+	}
+	if h.deps.SysControl != nil {
+		h.deps.SysControl.ClearRestartRequired("restore_pending")
+	}
+	h.recordAdminAudit(c, auth.AuditEventRestoreCancelled, nil)
+	return Empty{}, nil
 }
 
 func mapBackupError(err error) error {

@@ -568,31 +568,15 @@ func TestTurnTextAliases(t *testing.T) {
 	data := &fakeDataExecutor{}
 	r.SetDataExecutor(data)
 
-	res, err := r.Execute(ctx, "/compress 12 hello   world", RequestMeta{ChatID: "c1", Context: ContextComposer})
-	if err != nil {
-		t.Fatalf("/compress: %v", err)
-	}
-	if res.Kind != ResultToast {
-		t.Fatalf("/compress result = %+v", res)
-	}
-	call := data.calls[len(data.calls)-1]
-	want := DataCommand{
-		Scope: ScopeChat, Target: "turn", Entry: "12",
-		Selector: RowSelector{TurnID: "12"},
-		Field:    "compressed_text", HasField: true, Value: "hello world",
-	}
-	if call.cmd != want {
-		t.Fatalf("/compress cmd = %+v; want %+v", call.cmd, want)
-	}
-	if call.inv.Name != "compress" || call.inv.Meta.ChatID != "c1" {
-		t.Fatalf("/compress invocation = %+v", call.inv)
+	if _, err := r.Execute(ctx, "/compress 12 hello", RequestMeta{ChatID: "c1", Context: ContextComposer}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("/compress = %v; want unknown command", err)
 	}
 
 	if _, err := r.Execute(ctx, "/summary 12 a b c", RequestMeta{Context: ContextGenerated}); err != nil {
 		t.Fatalf("/summary generated: %v", err)
 	}
-	call = data.calls[len(data.calls)-1]
-	want = DataCommand{
+	call := data.calls[len(data.calls)-1]
+	want := DataCommand{
 		Scope: ScopeChat, Target: "turn", Entry: "12",
 		Selector: RowSelector{TurnID: "12"},
 		Field:    "summary", HasField: true, Value: "a b c",
@@ -610,9 +594,8 @@ func TestTurnTextAliases(t *testing.T) {
 
 	before := len(data.calls)
 	for _, text := range []string{
-		"/compress 12",
+		"/summary 12",
 		"/summary",
-		"/compress 12 " + strings.Repeat("x", maxCommandTextRunes+1),
 		"/summary 12 " + strings.Repeat("x", maxCommandTextRunes+1),
 	} {
 		if _, err := r.Execute(ctx, text, RequestMeta{Context: ContextComposer}); !apperr.Is(err, apperr.CodeValidation) {
@@ -620,13 +603,10 @@ func TestTurnTextAliases(t *testing.T) {
 		}
 	}
 	if len(data.calls) != before {
-		t.Fatalf("invalid compress/summary hit executor")
+		t.Fatalf("invalid summary hit executor")
 	}
 
 	bare := NewRegistry()
-	if _, err := bare.Execute(ctx, "/compress 12 hi", RequestMeta{Context: ContextComposer}); !apperr.Is(err, apperr.CodeNotConfigured) {
-		t.Fatalf("/compress without executor = %v; want not_configured", err)
-	}
 	if _, err := bare.Execute(ctx, "/summary 12 hi", RequestMeta{Context: ContextComposer}); !apperr.Is(err, apperr.CodeNotConfigured) {
 		t.Fatalf("/summary without executor = %v; want not_configured", err)
 	}
@@ -760,7 +740,7 @@ func TestValidateShortcut(t *testing.T) {
 	}
 	for _, invalid := range []string{
 		"", "hi", " /hi", "/hi ", "/", "/bad name", "/bad!name", "/bad/name",
-		"/db", "/compress", "/summary", "/lastreply", "/image", "/img", "/party", "/search", "/roll", "/store", "/DB",
+		"/db", "/summary", "/lastreply", "/image", "/img", "/party", "/search", "/roll", "/store", "/DB",
 	} {
 		if err := r.ValidateShortcut(invalid); !apperr.Is(err, apperr.CodeValidation) {
 			t.Fatalf("registry.ValidateShortcut(%q) = %v; want validation", invalid, err)

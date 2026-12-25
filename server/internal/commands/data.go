@@ -8,24 +8,22 @@ import (
 	"chronicles-decree/server/internal/apperr"
 )
 
-// handleTurnTextField builds the handlers for /compress and /summary: both
-// sit over the same generic chat-row data command and address one turn by id.
-func (r *Registry) handleTurnTextField(field string) func(context.Context, Invocation) (Result, error) {
-	return func(ctx context.Context, inv Invocation) (Result, error) {
-		executor := r.dataExecutor()
-		if executor == nil {
-			return Result{}, apperr.NotConfigured("/" + inv.Name + " requires a data executor")
-		}
-		cmd, err := parseTurnTextCommand(inv.Args, field)
-		if err != nil {
-			return Result{}, err
-		}
-		return executor.ExecuteData(ctx, cmd, inv)
+// handleSummary is the short form of the chat-row summary command for one turn
+// id.
+func (r *Registry) handleSummary(ctx context.Context, inv Invocation) (Result, error) {
+	executor := r.dataExecutor()
+	if executor == nil {
+		return Result{}, apperr.NotConfigured("/summary requires a data executor")
 	}
+	cmd, err := parseSummaryCommand(inv.Args)
+	if err != nil {
+		return Result{}, err
+	}
+	return executor.ExecuteData(ctx, cmd, inv)
 }
 
-// parseTurnTextCommand parses "<turnID> <text>" for a chat-row text field.
-func parseTurnTextCommand(args []string, field string) (DataCommand, error) {
+// parseSummaryCommand parses "<turnID> <text>".
+func parseSummaryCommand(args []string) (DataCommand, error) {
 	if len(args) < 2 {
 		return DataCommand{}, apperr.Validation("missing command argument",
 			"usage: <turnID> <text>")
@@ -50,7 +48,7 @@ func parseTurnTextCommand(args []string, field string) (DataCommand, error) {
 		Target:   "turn",
 		Entry:    turnID,
 		Selector: RowSelector{TurnID: turnID},
-		Field:    field,
+		Field:    "summary",
 		HasField: true,
 		Value:    value,
 	}, nil

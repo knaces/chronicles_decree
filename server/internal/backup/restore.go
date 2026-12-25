@@ -177,6 +177,27 @@ func (m *Manager) StageRestore(ctx context.Context, name string) (PendingRestore
 	return pending, nil
 }
 
+// CancelRestore drops a staged restore before the startup that would apply it:
+// the pending marker first, then the staging tree. It never touches live data
+// and refuses while swap state from a started apply is present.
+func (m *Manager) CancelRestore() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.checkStageAllowed(); err != nil {
+		return err
+	}
+	if err := os.Remove(filepath.Join(m.dataDir, pendingName)); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return apperr.NotFound("no staged restore")
+		}
+		return internalErr(err)
+	}
+	if err := os.RemoveAll(filepath.Join(m.dataDir, stagingName)); err != nil {
+		return internalErr(err)
+	}
+	return nil
+}
+
 func writePendingMarker(dataDir string, pending PendingRestore) error {
 	raw, err := json.MarshalIndent(pending, "", "  ")
 	if err != nil {

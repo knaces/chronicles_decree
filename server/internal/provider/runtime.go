@@ -211,6 +211,9 @@ func (m *Manager) ListAPIModels(ctx context.Context, apiID string) (ModelsResult
 		entry, ok := m.models.Lookup(apiRow.Protocol, model.ID)
 		if !ok {
 			result.Warnings = append(result.Warnings, "model metadata unavailable: "+model.ID)
+			if model.MetadataSource == "" {
+				model.MetadataSource = modelinfo.SourceDefault
+			}
 			result.Models = append(result.Models, model)
 			continue
 		}
@@ -245,9 +248,9 @@ func (m *Manager) ListAPIModels(ctx context.Context, apiID string) (ModelsResult
 		}
 		if enriched {
 			if model.MetadataSource == "" {
-				model.MetadataSource = "litellm"
-			} else if model.MetadataSource != "litellm" {
-				model.MetadataSource += "+litellm"
+				model.MetadataSource = entry.Source
+			} else if model.MetadataSource != entry.Source {
+				model.MetadataSource += "+" + entry.Source
 			}
 		}
 		result.Models = append(result.Models, model)

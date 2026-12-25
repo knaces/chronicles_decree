@@ -22,6 +22,8 @@
 - Effective concurrency = min(API, connection), enforced at one point in the generation scheduler. Settings are snapshotted at job admission.
 - Secrets are referenced by name/account; plaintext is write-only and encrypted at rest. Deleting an API or secret is blocked while referenced.
 
+- **Export/import:** `GET /bundles/export/connection/{id}` and `POST /bundles/import` carry connection + API row + options. Secrets travel as `secret_name` references only. Credential-shaped headers, `extra_params`, and URL user info/query values are left out and listed in `omitted`. Import validates like create, reuses an identical API row, matches connections by name (`skip`/`overwrite`/`copy`; overwrite keeps stored values of omitted connection headers), leaves a secret the profile lacks unset, and reports it and every omitted value in `unresolved`.
+
 ## Options and context
 
 - Chat and image options are one typed schema each, parsed once and stored canonically (chat includes `min_p`/`top_a`/`repetition_penalty` mapped by Kobold as well as shared OpenAI fields); `max_tokens`/`max_completion_tokens` merge into one output cap; unknown keys reject. Connection scroll JSON is validated strictly on create/update and again at resolution. Cache identity = base URL + secret account + model + cache-affecting option variant; switching identity selects a new cache entry; connection row id, sampling/limits, and connection scroll never split cache ([prompting-cache.md](prompting-cache.md)); connection `scroll.cache` plus the profile scroll fallback is the single cache-lifecycle owner. Connection DTOs expose the derived `cache_identity` for UI cache grouping (empty when the API/secret reference cannot be resolved).
@@ -32,6 +34,7 @@
 
 - Tokenizer: explicit connection choice -> model-name inference -> default BPE set -> rune-count fallback. BPE tables load lazily and cache per encoding; failure degrades to rune counts. Counts are connection-specific.
 - Model catalog: one modelinfo owner; LiteLLM snapshot cached under the data cache with a 24h TTL and background refresh (fallback services are started by the space manager too); failed refresh preserves the prior cache. Upstream provider catalogs are cached per API identity key (id + protocol + base/fixed endpoint + secret account + model), single-flight concurrent misses, preserve provider name/description/availability metadata, and fall back to the prior/empty list with warnings on failure.
+- Metadata fallback chain: what the provider's own model list reports, then the LiteLLM catalog, then models.dev (also filling limits LiteLLM leaves unknown), then the explicit `default` source with limits unset. `metadata_source` and lookup `source` name the answer. models.dev is downloaded only by `POST /models/fallback/refresh` and cached without expiry; a failure keeps the prior cache and is reported in the returned status.
 - Typed cache pricing: `Entry` lifts `input_cost_per_token`, `output_cost_per_token`, `cache_read_input_token_cost`, `cache_creation_input_token_cost`, `supports_prompt_caching` from the cached LiteLLM `Raw` (presence-aware pointers; string-encoded numbers tolerated; absent/zero/malformed -> nil = unknown, never a fabricated price; `Raw` stays intact and typed fields re-derive from `Raw` on load and refresh). Persisted entry shape changes bump the modelinfo cache version so stale caches are dropped, not misread.
 - Lookup precedence: exact `provider/model`, `model`, base before suffix. `LookupHint(hint, model)` resolves the same candidate chain with a caller-supplied provider slug (a cache reference profile's `catalog_providers`) so provider-namespaced rows match when the protocol is generic. Enrichment happens at the API/model-list boundary, not inside domain calls.
 
@@ -67,8 +70,6 @@
 - **Client endpoint mode (removed):** `endpoint_mode:"client"` is rejected; request-scoped client endpoint context/identity needs an explicit client-info route and contract before reintroduction.
 - **Tool calling (optional):** tool-call finish responses currently fail typed unsupported; a future adapter maps tool calls into the command registry, never the primary mechanism.
 - **Connection duplicate:** `POST /connections/{id}/duplicate` `{name?}` copies the connection row (default name `<name> (copy)`); it keeps `api_id`, so the secret reference is shared and no secret value is read or copied.
-- **D-141:** export/import connection + API rows + options with secret references only; unresolved secrets reported; reuse library identity/validation.
-- **D-162:** model metadata fallback chain (snapshot -> litellm -> models.dev -> explicit surfaced default) with documented precedence and one owner.
 - **D-005 TTS:** add a `tts` connection type and protocol adapter behind the same registry/options/secret contract.
 - **D-083** raw captured request replay via an explicit raw-body seam; **D-153/D-134** image stage/textgen hooks; provider capabilities metadata exposes vision/reasoning today; tool-calling capability metadata/detection remains open (tool-call finishes fail typed `tool_calls`).
 

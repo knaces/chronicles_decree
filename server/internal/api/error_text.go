@@ -30,6 +30,18 @@ var (
 	errTextLong  = regexp.MustCompile(`[A-Za-z0-9]{24,}`)
 )
 
+var errSecretName = regexp.MustCompile(`(?i)(auth|cookie|api[\-_ ]?key|secret|password|credential|session|(^|[\-_])(token|key)$)`)
+
+// LooksSecret reports whether a header or parameter is credential-shaped by
+// name or value. Exports use it to leave such values out.
+func LooksSecret(name, value string) bool {
+	if errSecretName.MatchString(name) || errTextKey.MatchString(value) || errTextAuth.MatchString(value) {
+		return true
+	}
+	long := errTextLong.FindString(value)
+	return strings.ContainsAny(long, "0123456789")
+}
+
 // ProviderText returns the provider's own explanation of the failure, safe to
 // show to a user: credentials are removed (the given configured values plus
 // anything shaped like a key, token, or auth header), URLs lose user info,

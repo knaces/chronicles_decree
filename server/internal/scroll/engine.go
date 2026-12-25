@@ -46,6 +46,7 @@ type entryState struct {
 	loreAppendWarning    string
 	loreAppendNames      []string
 	loreTransientNames   []string
+	loreCooldownKeys     []string // placed transient entries that have a cooldown
 	loreTransientDropped []string
 	// Regular vs ignore_budget accounting (ignore entries stay out of the lore
 	// pool and append cap while still counting in LB/MCW).
@@ -92,8 +93,17 @@ type entryState struct {
 type ScrollEngine struct {
 	mu      sync.Mutex
 	entries map[EntryKey]*entryState
-	clock   func() time.Time
-	rand    func() float64
+	// cooldowns holds the reply count at which each entry with a cooldown was
+	// last placed. It outlives cache entries, so a rebuild keeps it.
+	cooldowns map[cooldownScope]map[string]int
+	clock     func() time.Time
+	rand      func() float64
+}
+
+// cooldownScope separates cooldown state per chat and surface.
+type cooldownScope struct {
+	chatID  string
+	surface promptscope.Surface
 }
 
 var _ Engine = (*ScrollEngine)(nil)
@@ -109,9 +119,10 @@ func NewEngine(opts EngineOptions) *ScrollEngine {
 		randFn = mathrand.Float64
 	}
 	return &ScrollEngine{
-		entries: make(map[EntryKey]*entryState),
-		clock:   clock,
-		rand:    randFn,
+		entries:   make(map[EntryKey]*entryState),
+		cooldowns: make(map[cooldownScope]map[string]int),
+		clock:     clock,
+		rand:      randFn,
 	}
 }
 
@@ -328,6 +339,8 @@ func (e *ScrollEngine) Pull(ctx context.Context, source PromptSource, req PullRe
 		e.entries[res.key] = entry
 	}
 	refreshLifecycle(entry, res.cacheCfg, res.now)
+	scope := cooldownScope{chatID: res.key.ChatID, surface: res.surface}
+	res.snap.loreLastPlaced = e.cooldowns[scope]
 	payload, err := e.pullEntry(entry, res.snap, req, res.key, res.profile, res.surface, res.grouping, res.mcw, res.count, res.cacheCfg, res.now)
 	if err != nil {
 		if !exists && !entry.built {
@@ -335,7 +348,32 @@ func (e *ScrollEngine) Pull(ctx context.Context, source PromptSource, req PullRe
 		}
 		return Payload{}, err
 	}
+	if profileIncludesLore(res.profile) {
+		e.recordCooldowns(scope, entry.loreCooldownKeys, res.snap.Rows)
+	}
 	return payload, nil
+}
+
+// recordCooldowns stores the entries one pull placed and forgets placements
+// made on turns that were deleted since.
+func (e *ScrollEngine) recordCooldowns(scope cooldownScope, placed []string, rows []Row) {
+	state := e.cooldowns[scope]
+	if len(state) == 0 && len(placed) == 0 {
+		return
+	}
+	replies := lore.UniverseReplyCount(loreTurns(rows, nil))
+	for key, last := range state {
+		if last > replies {
+			delete(state, key)
+		}
+	}
+	if state == nil {
+		state = make(map[string]int, len(placed))
+		e.cooldowns[scope] = state
+	}
+	for _, key := range placed {
+		state[key] = replies
+	}
 }
 
 // Preview computes a read-only preview payload. It never mutates stored entry
@@ -351,6 +389,7 @@ func (e *ScrollEngine) Preview(ctx context.Context, source PromptSource, req Pul
 	if existing, ok := e.entries[res.key]; ok {
 		clone = cloneEntry(existing)
 	}
+	res.snap.loreLastPlaced = vals.CloneMap(e.cooldowns[cooldownScope{chatID: res.key.ChatID, surface: res.surface}])
 	e.mu.Unlock()
 	if clone == nil {
 		clone = &entryState{key: res.key, dirty: true}
@@ -400,6 +439,7 @@ func (e *ScrollEngine) WarmSnapshot(ctx context.Context, source PromptSource, re
 	if existing, ok := e.entries[res.key]; ok {
 		clone = cloneEntry(existing)
 	}
+	res.snap.loreLastPlaced = vals.CloneMap(e.cooldowns[cooldownScope{chatID: res.key.ChatID, surface: res.surface}])
 	e.mu.Unlock()
 	if clone == nil {
 		clone = &entryState{key: res.key, dirty: true}
@@ -676,6 +716,11 @@ func (e *ScrollEngine) ForgetChat(chatID string) {
 	for key := range e.entries {
 		if key.ChatID == chatID {
 			delete(e.entries, key)
+		}
+	}
+	for scope := range e.cooldowns {
+		if scope.chatID == chatID {
+			delete(e.cooldowns, scope)
 		}
 	}
 }
@@ -1033,6 +1078,7 @@ func (e *ScrollEngine) rebuildEntry(
 	entry.loreAppendIgnore = nil
 	entry.loreBakedEntries = append([]lore.Entry(nil), sel.Baked...)
 	entry.loreTransientNames = loreEntryNames(sel.Transient)
+	entry.loreCooldownKeys = cooldownKeys(sel.Transient)
 	entry.loreTransientDropped = nil
 	entry.loreBakedTags = tagsOfLore(sel.Baked)
 	entry.loreBakedTokens = sel.BakedTokens
@@ -1133,6 +1179,16 @@ func loreEntryNames(entries []lore.Entry) []string {
 	out := make([]string, 0, len(entries))
 	for _, e := range entries {
 		out = append(out, loreEntryName(e))
+	}
+	return out
+}
+
+func cooldownKeys(entries []lore.Entry) []string {
+	var out []string
+	for _, e := range entries {
+		if e.Cooldown > 0 {
+			out = append(out, e.CooldownKey())
+		}
 	}
 	return out
 }
@@ -1447,6 +1503,7 @@ func (e *ScrollEngine) refreshTransient(
 	sel := selectTransientCandidates(candidates, count, mcw, targetCap, unbounded)
 	entry.loreRegularTransientTokens = sel.RegularTransientTokens
 	entry.loreTransientNames = loreEntryNames(sel.Transient)
+	entry.loreCooldownKeys = cooldownKeys(sel.Transient)
 	if len(sel.Dropped) > 0 {
 		entry.loreTransientDropped = append([]string(nil), sel.Dropped...)
 	} else {

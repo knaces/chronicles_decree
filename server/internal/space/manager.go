@@ -272,6 +272,8 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		Characters:    characters,
 		Lorebooks:     lorebooks,
 		Promptbook:    promptbookMgr,
+		QuickReplies:  quickReplies,
+		Providers:     prov,
 		Assets:        mediaAssetPort(mediaMgr),
 		Clock:         m.clock,
 		DefaultsRoot:  m.defs.Dirs(),

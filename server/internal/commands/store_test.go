@@ -17,6 +17,13 @@ type fakeStoreExecutor struct {
 	calls  []storeCall
 	result Result
 	err    error
+	// declared maps a card command name to its namespace.
+	declared map[string]StoreBinding
+}
+
+func (f *fakeStoreExecutor) ResolveDeclared(_ context.Context, _, name string) (StoreBinding, bool, error) {
+	binding, ok := f.declared[strings.ToLower(name)]
+	return binding, ok, nil
 }
 
 func (f *fakeStoreExecutor) ExecuteStore(_ context.Context, cmd StoreCommand, inv Invocation) (Result, error) {
@@ -182,5 +189,49 @@ func TestParseStoreCommand(t *testing.T) {
 		if _, err := ParseStoreCommand(text); !apperr.Is(err, apperr.CodeValidation) {
 			t.Fatalf("ParseStoreCommand(%q) = %v; want validation", text, err)
 		}
+	}
+}
+
+func TestStoreGrammarThroughDBExtAndDeclaredCommands(t *testing.T) {
+	ctx := context.Background()
+	r := NewRegistry()
+	store := &fakeStoreExecutor{declared: map[string]StoreBinding{
+		"hp":  {ExtUID: "demo.stats", Namespace: "stats"},
+		"img": {ExtUID: "demo.stats", Namespace: "stats"},
+	}}
+	r.SetStoreExecutor(store)
+	meta := RequestMeta{ChatID: "c1", Context: ContextGenerated}
+
+	for _, tc := range []struct{ text, declared string }{
+		{`/db ext demo.stats stats hero set --rev 2 {"note": "a  b"}`, ""},
+		{`/HP hero set --rev 2 {"note": "a  b"}`, "hp"},
+	} {
+		if _, err := r.Execute(ctx, tc.text, meta); err != nil {
+			t.Fatalf("%s: %v", tc.text, err)
+		}
+		cmd := store.calls[len(store.calls)-1].cmd
+		if cmd.ExtUID != "demo.stats" || cmd.Namespace != "stats" || cmd.Entry != "hero" ||
+			cmd.Action != StoreActionSet || cmd.ExpectedRevision != 2 ||
+			string(cmd.Value) != `{"note": "a  b"}` || cmd.Declared != tc.declared {
+			t.Fatalf("%s parsed as %+v", tc.text, cmd)
+		}
+	}
+
+	// A registered name wins, an undeclared one stays unknown, and a declared
+	// command needs a chat.
+	calls := len(store.calls)
+	if _, err := r.Execute(ctx, "/img hero get", meta); !apperr.Is(err, apperr.CodeNotConfigured) {
+		t.Fatalf("/img = %v; want the built-in image command", err)
+	}
+	for _, m := range []struct {
+		text string
+		meta RequestMeta
+	}{{"/mood hero get", meta}, {"/hp hero get", RequestMeta{Context: ContextComposer}}} {
+		if _, err := r.Execute(ctx, m.text, m.meta); !apperr.Is(err, apperr.CodeValidation) {
+			t.Fatalf("%s = %v; want validation", m.text, err)
+		}
+	}
+	if len(store.calls) != calls {
+		t.Fatal("rejected command reached the store")
 	}
 }

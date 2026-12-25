@@ -132,6 +132,7 @@ func RegisterLibraryRoutes(reg *Registry, deps Deps) {
 		"List shared drop-folder files (?root=public|profile)", AccessSession, h.listSharedFiles)
 	RegisterStream[NoRequest, []byte](reg, http.MethodGet, "/shared-files/{name}",
 		"Read a shared drop-folder file (?root=public|profile)", AccessSession, h.readSharedFile)
+	registerSharedWriteRoutes(reg, h)
 }
 
 func (h *handlers) duplicateUniverse(c *Call, _ Empty) (UniverseResponse, error) {
