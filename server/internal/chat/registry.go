@@ -319,16 +319,7 @@ func (m *Manager) Create(ctx context.Context, in CreateInput) (Chat, error) {
 		return Chat{}, writeErr
 	}
 
-	insertErr := m.profileDB.Write(ctx, func(tx storage.Tx) error {
-		_, err := tx.Exec(ctx,
-			`INSERT INTO chat (id, name, created_at, updated_at, revision) VALUES (?, ?, ?, ?, ?)`,
-			chat.ID, chat.Name, chat.CreatedAt, chat.UpdatedAt, chat.Revision)
-		return err
-	})
-	if insertErr != nil {
-		if errors.Is(insertErr, storage.ErrConstraint) {
-			insertErr = apperr.Conflict("chat id conflict", nil)
-		}
+	if insertErr := m.insertChat(ctx, chat); insertErr != nil {
 		cleanupErr := m.store.Delete(context.WithoutCancel(ctx), chatID)
 		if cleanupErr != nil {
 			return Chat{}, errors.Join(insertErr, fmt.Errorf("chat: cleanup failed create %q: %w", chatID, cleanupErr))
@@ -336,6 +327,20 @@ func (m *Manager) Create(ctx context.Context, in CreateInput) (Chat, error) {
 		return Chat{}, insertErr
 	}
 	return chat, nil
+}
+
+// insertChat registers a chat whose database is complete.
+func (m *Manager) insertChat(ctx context.Context, chat Chat) error {
+	err := m.profileDB.Write(ctx, func(tx storage.Tx) error {
+		_, err := tx.Exec(ctx,
+			`INSERT INTO chat (id, name, created_at, updated_at, revision) VALUES (?, ?, ?, ?, ?)`,
+			chat.ID, chat.Name, chat.CreatedAt, chat.UpdatedAt, chat.Revision)
+		return err
+	})
+	if errors.Is(err, storage.ErrConstraint) {
+		return apperr.Conflict("chat id conflict", nil)
+	}
+	return err
 }
 
 // Update renames a chat with revision CAS on the profile registry row.

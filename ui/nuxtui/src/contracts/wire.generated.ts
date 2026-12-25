@@ -233,6 +233,7 @@ export const AuthStatusResponseSchema = z.looseObject({
   mode: z.string(),
   session_id: z.string().optional(),
   setup_allowed: z.boolean(),
+  setup_code_required: z.boolean().optional(),
   step_up_required: z.boolean(),
   user_count: z.number().int(),
 });
@@ -2711,12 +2712,14 @@ export type SessionResponse = z.infer<typeof SessionResponseSchema>;
 
 export const SetupRequestSchema = z.looseObject({
   password: z.string().optional(),
+  setup_code: z.string().optional(),
   username: z.string(),
 });
 export type SetupRequest = z.infer<typeof SetupRequestSchema>;
 
 export const SetupRequestStrictSchema = z.strictObject({
   password: z.string().optional(),
+  setup_code: z.string().optional(),
   username: z.string(),
 });
 export type SetupRequestStrict = z.infer<typeof SetupRequestStrictSchema>;
@@ -2949,6 +2952,7 @@ export const SyscontrolStatusSchema = z.looseObject({
   pending_restore: z.unknown().optional(),
   restart_reasons: z.array(z.string()),
   restart_required: z.boolean(),
+  restore_error: z.string().optional(),
   started_at: z.number().int(),
   version: z.string(),
 });

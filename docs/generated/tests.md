@@ -651,6 +651,7 @@ No test functions.
 - TestChatImageRowDeleteAndGroupDeleteRoutes
 - TestChatImageRowMoveRoutes
 - TestChatImageRowUpdateAndAnchorRoutes
+- TestChatImport
 - TestChatLorebookRoutes
 - TestChatRouteRegistrationMetadata
 - TestChatRowsOlderTurnsPagingDefaultAndClamp
@@ -681,6 +682,7 @@ No test functions.
 - TestExtensionRouteIntegrationFlow
 - TestExtensionRouteRegistrationMetadata
 - TestFavoritesAndBulkGalleryRoutes
+- TestFirstSetupThroughContainerPort
 - TestForwardedClientCannotClaimLoopback
 - TestForwardedClientCannotDodgeThrottle
 - TestGenerationE2ECancelAndFailureInvariants
@@ -699,6 +701,7 @@ No test functions.
 - TestGenerationE2ERegenerateWithoutCommitRestoresReply
 - TestGenerationE2EResponseIDCacheHints
 - TestGenerationE2ESendFlow
+- TestGenerationE2ESilentPartySkipsReaction
 - TestGenerationE2ESuppressedPhaseOutputRunsCommands
 - TestGenerationE2ESuppressedReplyKeepsPreviousSummary
 - TestGenerationE2ETransformsAndCommands

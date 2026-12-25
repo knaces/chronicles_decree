@@ -1,5 +1,7 @@
 <script setup lang="ts">
 // Single markdown owner for prose surfaces (TurnCard, later editor previews).
+// Everything it adds (macro names, line breaks, code block chrome) is display
+// only; the text it is given is never rewritten.
 // Backed by @comark/vue; raw HTML never renders through the policy module
 // (HTML/component plugins off; security plugin on; text rendered by Vue, no
 // v-html). Table + caret behavior and prose CSS live here.
@@ -10,13 +12,16 @@ import {
   markdownParserOptions,
   markdownParserPlugins,
 } from './markdown-policy';
+import ProseCodeBlock from './ProseCodeBlock.vue';
+import { macroEffect, type ViewMacros } from './view-transforms';
 
 const props = withDefaults(
   defineProps<{
     text: string;
     streaming?: boolean;
+    macros?: ViewMacros;
   }>(),
-  { streaming: false },
+  { streaming: false, macros: undefined },
 );
 
 // Keeps native table semantics while allowing wide tables to scroll
@@ -32,7 +37,12 @@ const MarkdownTable = defineComponent({
   },
 });
 
-const markdownComponents = { table: MarkdownTable };
+const markdownComponents = { table: MarkdownTable, pre: ProseCodeBlock };
+const effects = computed(() =>
+  props.macros && props.text.includes('{{')
+    ? [macroEffect(props.macros), ...markdownEffects]
+    : markdownEffects,
+);
 const hasContent = computed(() => (props.text ?? '').trim().length > 0);
 </script>
 
@@ -50,7 +60,7 @@ const hasContent = computed(() => (props.text ?? '').trim().length > 0);
         :options="markdownParserOptions"
         :plugins="markdownParserPlugins"
         :components="markdownComponents"
-        :effects="markdownEffects"
+        :effects="effects"
       />
     </Suspense>
   </div>
@@ -211,6 +221,10 @@ const hasContent = computed(() => (props.text ?? '').trim().length > 0);
   font-family: inherit;
   font-size: inherit;
   white-space: pre;
+}
+
+.markdown-prose :deep(.markdown-code) {
+  min-width: 0;
 }
 
 .markdown-prose :deep(.markdown-table-scroll) {

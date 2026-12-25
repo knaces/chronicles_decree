@@ -644,6 +644,8 @@ func TestAdminStatusAndBackupIntegrationFlow(t *testing.T) {
 		t.Fatal("pending restore reported before staging")
 	}
 
+	h.jsonReq(t, admin, http.MethodPost, "/admin/backups/pending/apply", nil).expect(t, http.StatusConflict)
+
 	// Stage restore records pending + restart_required without swapping live data.
 	resp = h.jsonReq(t, admin, http.MethodPost, "/admin/backups/"+name+"/restore", nil)
 	resp.expect(t, http.StatusOK)

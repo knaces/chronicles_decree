@@ -45,6 +45,7 @@ import {
   splitBadges,
 } from './helpers';
 import MarkdownProse from './MarkdownProse.vue';
+import { injectViewMacros } from '@/composables/view-macros';
 
 const props = withDefaults(
   defineProps<{
@@ -83,6 +84,7 @@ const editSaveHint = formatKeyCombo(editSaveKeys, platform);
 const editCancelHint = formatKeyCombo(editCancelKeys, platform);
 
 const chatId = computed(() => chat.activeChatId ?? '');
+const viewMacros = injectViewMacros();
 const speaker = computed(() => speakerName(props.row));
 const badgeParts = computed(() => splitBadges(rowBadges(props.row)));
 const isUserRow = computed(() => props.row.role === 'user');
@@ -599,7 +601,11 @@ onBeforeUnmount(() => {
           :auto-open="false"
           :default-open="false"
         />
-        <MarkdownProse :text="bodyText" :streaming="props.continuation !== null" />
+        <MarkdownProse
+          :text="bodyText"
+          :macros="viewMacros"
+          :streaming="props.continuation !== null"
+        />
         <span v-if="props.continuation" class="text-meta text-muted" data-continuing>
           Continuing &middot; not saved yet
         </span>

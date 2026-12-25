@@ -62,6 +62,7 @@
 - Disk or handle failure -> typed error; manager state stays consistent; callers see failure, not partial success.
 - Stale schema -> startup fails loudly with a rebuild/upgrade message.
 - Interrupted restore -> journaled swap rolls back or blocks startup with a failed marker; no half-restored state is served.
+- `POST /admin/backups/pending/apply` applies a staged restore by reloading the server in the same process: the swap replaces every database, so it runs with all of them closed, as at start. When the staged files are refused or the swap is rolled back, a reload continues on the previous data and reports `restore_error` in `GET /admin/status`; a start stops with the error instead.
 
 ## Future hooks
 

@@ -334,6 +334,17 @@ func ApplyPending(ctx context.Context, dataDir string) error {
 	return cleanupRestore(dataDir, state)
 }
 
+// LiveDataIntact reports whether a failed ApplyPending left the data it found
+// in place: the staged files were refused, or the swap was rolled back.
+func LiveDataIntact(dataDir string) bool {
+	for _, path := range []string{restoreStatePath(dataDir), restoreFailedPath(dataDir)} {
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			return false
+		}
+	}
+	return true
+}
+
 func endRestoredSessions(ctx context.Context, dataDir string) error {
 	db, err := storage.Open(ctx, filepath.Join(dataDir, systemFile), storage.System)
 	if err != nil {

@@ -29,6 +29,9 @@ import {
   variantGroup,
   variantGroupSize,
   wrapIndex,
+  galleryTurnLabel,
+  galleryTurns,
+  turnLocation,
 } from '../media-helpers';
 
 const TIMESTAMP = Date.parse('2026-01-01T00:00:00.000Z');
@@ -391,5 +394,22 @@ describe('regenerate override helpers', () => {
       cfg: 'CFG must be a positive number',
     });
     expect(result.overrides).toEqual({ prompt: 'P', negative: '', focus: '' });
+  });
+});
+
+describe('galleryTurns', () => {
+  it('orders turns by their pictures, unloaded ones first and unanchored last', () => {
+    const image = (id: string, position: number, anchor: string | null) =>
+      ({ id, position, anchor_turn_id: anchor }) as never;
+    const turns = [{ key: 't5', turnOrdinal: 5, boundary: { id: 'r5' }, rows: [] }] as never;
+    const groups = galleryTurns(
+      [image('c', 9, null), image('b', 5, 'r5'), image('a', 1, 'gone')],
+      turns,
+    );
+    expect(groups.map(galleryTurnLabel)).toEqual(['Turn not loaded', 'Turn 5', 'Unanchored images']);
+    expect(turnLocation('c 1', { rowId: 'r5', turnOrdinal: 5 })).toEqual({
+      path: '/chat/c%201',
+      query: { turn: '5', row: 'r5' },
+    });
   });
 });

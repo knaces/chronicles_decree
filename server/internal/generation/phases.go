@@ -412,6 +412,14 @@ func (r *replyRun) runPhaseStages(req chat.StageRunRequest, primaryRef string, m
 		for end < len(calls) && calls[end].kind == calls[start].kind {
 			end++
 		}
+		if start > 0 && calls[start].kind == "universe" && len(r.partyRowIDs) == 0 {
+			// The whole party stayed silent, so there is nothing to react to.
+			for _, call := range calls[start:end] {
+				r.discardPlaceholder(call.stage)
+				r.j.emitStageTerminal(call.stage, "remove", "", "")
+			}
+			return nil
+		}
 		if err := r.runPhaseBatch(calls[start:end], primaryRef); err != nil {
 			return err
 		}

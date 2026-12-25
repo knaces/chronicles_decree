@@ -16,6 +16,7 @@
   { "id": "admin.backups.create", "method": "POST", "path": "/admin/backups", "request": "EmptyRequestSchema", "response": "BackupResponseSchema" },
   { "id": "admin.backups.databases", "method": "GET", "path": "/admin/backups/databases", "query": ["check"], "response": "DatabaseSummarySchema" },
   { "id": "admin.backups.pending.get", "method": "GET", "path": "/admin/backups/pending", "response": "PendingBackupResponseSchema" },
+  { "id": "admin.backups.pending.apply", "method": "POST", "path": "/admin/backups/pending/apply", "request": "EmptyRequestSchema", "response": "AdminOpsAcceptedResponseSchema" },
   { "id": "admin.backups.pending.cancel", "method": "DELETE", "path": "/admin/backups/pending", "request": "EmptyRequestSchema", "response": "EmptyResponseSchema" },
   { "id": "admin.backups.delete", "method": "DELETE", "path": "/admin/backups/{name}", "request": "EmptyRequestSchema", "response": "EmptyResponseSchema" },
   { "id": "admin.backups.get", "method": "GET", "path": "/admin/backups/{name}", "response": "BackupDetailResponseSchema" },

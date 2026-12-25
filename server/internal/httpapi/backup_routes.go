@@ -36,6 +36,9 @@ func RegisterBackupRoutes(reg *Registry, deps Deps) {
 	Register[Empty, Empty](reg, http.MethodDelete, "/admin/backups/pending",
 		"Cancel the staged restore", AccessAdmin, h.cancelBackupRestore)
 
+	Register[Empty, AdminOpsAcceptedResponse](reg, http.MethodPost, "/admin/backups/pending/apply",
+		"Apply the staged restore now: the server reloads itself and everyone signs in again", AccessAdmin, h.applyBackupRestore)
+
 	Register[Empty, Empty](reg, http.MethodDelete, "/admin/backups/{name}",
 		"Delete one backup directory", AccessAdmin, h.deleteBackup)
 
@@ -159,6 +162,24 @@ func (h *handlers) cancelBackupRestore(c *Call, _ Empty) (Empty, error) {
 	}
 	h.recordAdminAudit(c, auth.AuditEventRestoreCancelled, nil)
 	return Empty{}, nil
+}
+
+// applyBackupRestore reloads the server in place. The restore swaps every
+// database, so it runs where a start applies it: with all of them closed.
+func (h *handlers) applyBackupRestore(c *Call, _ Empty) (AdminOpsAcceptedResponse, error) {
+	if h.deps.Backup == nil || h.deps.SysControl == nil {
+		return AdminOpsAcceptedResponse{}, apperr.Internal(errors.New("httpapi: backup manager is not configured"))
+	}
+	pending, ok, err := h.deps.Backup.Pending()
+	if err != nil {
+		return AdminOpsAcceptedResponse{}, mapBackupError(err)
+	}
+	if !ok {
+		return AdminOpsAcceptedResponse{}, apperr.Conflict("no restore is staged", nil)
+	}
+	h.recordAdminAudit(c, auth.AuditEventRestartRequested, map[string]any{"reason": "apply_restore", "source": pending.Source})
+	h.deps.SysControl.RequestRestart()
+	return AdminOpsAcceptedResponse{Accepted: true}, nil
 }
 
 func mapBackupError(err error) error {

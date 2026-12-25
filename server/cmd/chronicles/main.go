@@ -124,8 +124,8 @@ func run(args []string) error {
 	if err != nil {
 		return fmt.Errorf("read executable: %w", err)
 	}
-	for {
-		restart, err := runOnce(ctx, opts, version, exeHash)
+	for reload := false; ; reload = true {
+		restart, err := runOnce(ctx, opts, version, exeHash, reload)
 		if err != nil {
 			return err
 		}
@@ -140,8 +140,9 @@ func run(args []string) error {
 
 // runOnce builds and serves one server stack. It returns restart=true after a
 // clean soft restart (the caller rebuilds from the current system config) and
-// false after an external signal; every exit path closes the opened resources.
-func runOnce(ctx context.Context, opts options, version, exeHash string) (restart bool, retErr error) {
+// false after an external signal. On a reload, a staged restore that cannot be
+// applied leaves the server running on the data it had; every exit path closes the opened resources.
+func runOnce(ctx context.Context, opts options, version, exeHash string, reload bool) (restart bool, retErr error) {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	clock := time.Now
 
@@ -163,8 +164,13 @@ func runOnce(ctx context.Context, opts options, version, exeHash string) (restar
 	if err := os.MkdirAll(opts.dataDir, 0o755); err != nil {
 		return false, fmt.Errorf("create data directory %q: %w", opts.dataDir, err)
 	}
+	restoreError := ""
 	if err := backup.ApplyPending(ctx, opts.dataDir); err != nil {
-		return false, fmt.Errorf("apply pending restore: %w", err)
+		if !reload || !backup.LiveDataIntact(opts.dataDir) {
+			return false, fmt.Errorf("apply pending restore: %w", err)
+		}
+		restoreError = err.Error()
+		logger.Error("the staged restore was not applied; the server continues with its previous data", "error", err)
 	}
 
 	var (
@@ -311,6 +317,7 @@ func runOnce(ctx context.Context, opts options, version, exeHash string) (restar
 		DatabaseCheck: spaceMgr.CheckDatabase,
 	})
 	sys := syscontrol.New(version, listenAddr, clock)
+	sys.SetRestoreError(restoreError)
 	sys.SetCompanionStatus(compMgr.Status)
 	sys.SetCompressionStatus(func() syscontrol.CompressionStatus {
 		values, err := resolver.Application(context.Background())
@@ -390,6 +397,11 @@ func runOnce(ctx context.Context, opts options, version, exeHash string) (restar
 		"themes", opts.themesDir,
 		"version", version,
 	)
+
+	if hasAccounts, err := authMgr.HasAccounts(ctx); err == nil && !hasAccounts {
+		logger.Info("no account yet: a browser on another machine, or on a container port, needs this setup code to create the first one",
+			"setup_code", authMgr.SetupCode())
+	}
 
 	var (
 		serveErr   error

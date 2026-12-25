@@ -499,3 +499,43 @@ describe('MediaLightbox viewer', () => {
     expect(mocks.media.closeLightbox).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('MediaLightbox turns', () => {
+  const turn = (ordinal: number, rowId: string) => ({
+    key: `t${ordinal}`,
+    turnOrdinal: ordinal,
+    boundary: { id: rowId },
+    rows: [],
+  });
+
+  beforeEach(() => {
+    mocks.chat.turns = [turn(1, 'r1'), turn(2, 'r2')];
+    mocks.chat.images = [
+      makeImage({ id: 'i1', position: 1, anchor_turn_id: 'r1' }),
+      makeImage({ id: 'i2', position: 2, anchor_turn_id: 'r2' }),
+      makeImage({ id: 'i3', position: 3, anchor_turn_id: 'r2' }),
+    ];
+    mocks.media.lightbox = { chatId: 'c1', imageId: 'i1' };
+  });
+
+  it('steps between turns with pictures and lists the pictures of a turn', async () => {
+    mountLightbox();
+    await flush();
+    expect(q('[data-lightbox-turn]')?.textContent?.trim()).toBe('Turn 1');
+    expect(q<HTMLButtonElement>('[data-lightbox-turn-prev]')?.disabled).toBe(true);
+    expect(q('[data-lightbox-strip]')).toBeNull();
+
+    q<HTMLButtonElement>('[data-lightbox-turn-next]')?.click();
+    await flush();
+    expect(mocks.media.openLightbox).toHaveBeenLastCalledWith('c1', 'i2');
+    expect(q('[data-lightbox-turn]')?.textContent?.trim()).toBe('Turn 2');
+    expect(q('[data-lightbox-strip]')?.querySelectorAll('li')).toHaveLength(2);
+    expect(q<HTMLButtonElement>('[data-lightbox-turn-next]')?.disabled).toBe(true);
+  });
+
+  it('offers a jump to the turn', async () => {
+    mountLightbox();
+    await flush();
+    expect(q('[data-lightbox-goto-turn]')).not.toBeNull();
+  });
+});

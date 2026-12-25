@@ -11,7 +11,12 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UPageGrid from '@nuxt/ui/components/PageGrid.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import ImageTile from '@/components/media/ImageTile.vue';
-import { groupImagesByTurn, type MediaTurnGroup } from '@/components/media/media-helpers';
+import {
+  galleryTurns,
+  groupImagesByTurn,
+  turnLocation,
+  type MediaTurnGroup,
+} from '@/components/media/media-helpers';
 import { useLiveAnnouncement } from '@/composables/use-live-announcement';
 import { icons } from '@/design/icons';
 import { useChatStore, useMediaStore } from '@/stores';
@@ -185,11 +190,7 @@ function openTurn(group: MediaTurnGroup): void {
   const chatId = resolvedChatId.value;
   const target = group.openTurn;
   if (!chatId || !target) return;
-  const query: Record<string, string> = {
-    ...(target.turnOrdinal !== undefined ? { turn: String(target.turnOrdinal) } : {}),
-    row: target.rowId,
-  };
-  void router.push({ path: `/chat/${encodeURIComponent(chatId)}`, query });
+  void router.push(turnLocation(chatId, target));
 }
 
 function openLightbox(image: ImageRow): void {
@@ -197,6 +198,12 @@ function openLightbox(image: ImageRow): void {
   if (!chatId) return;
   media.openLightbox(chatId, image.id);
 }
+
+/** The newest turn that has a picture, for the header's viewer button. */
+const latestImage = computed<ImageRow | null>(() => {
+  const anchored = galleryTurns(images.value, turns.value).filter((group) => group.openTurn);
+  return anchored[anchored.length - 1]?.images[0] ?? null;
+});
 
 async function loadOlder(): Promise<void> {
   if (!resolvedChatId.value) return;
@@ -310,6 +317,17 @@ onBeforeUnmount(() => {
       </p>
 
       <template v-else-if="!empty">
+        <UButton
+          v-if="latestImage"
+          data-media-latest
+          :icon="icons.image"
+          label="View latest turn"
+          size="sm"
+          color="neutral"
+          variant="outline"
+          class="touch-target self-start"
+          @click="openLightbox(latestImage)"
+        />
         <section
           v-for="group in groups"
           :key="group.key"

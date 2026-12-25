@@ -7,6 +7,7 @@
 // The explicit `security` plugin is defense-in-depth for AST props/URLs
 // (blocked active tags, safe protocols only, no data images).
 import type { ElementNode, MarkdownProps, Node } from '@comark/vue';
+import breaks from '@comark/vue/plugins/breaks';
 import security from '@comark/vue/plugins/security';
 
 export type MarkdownStreamEffect = NonNullable<MarkdownProps['effects']>[number];
@@ -53,6 +54,8 @@ export const markdownParserOptions: MarkdownParserOptions = {
 };
 
 export const markdownParserPlugins: NonNullable<MarkdownProps['plugins']> = [
+  // Chat text breaks lines with single newlines.
+  breaks(),
   security({
     allowedProtocols: ['http', 'https', 'mailto', 'tel'],
     allowDataImages: false,

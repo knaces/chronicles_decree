@@ -11,6 +11,7 @@ import (
 var skipDocDirs = map[string]bool{
 	".venv":          true,
 	".git":           true,
+	".claude":        true, // worktrees of other sessions
 	"node_modules":   true,
 	".worktrees":     true, // other checkouts
 	".gotmp":         true,

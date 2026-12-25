@@ -318,16 +318,7 @@ func (m *Manager) Branch(ctx context.Context, srcChatID, throughRowID, name stri
 
 	now := m.nowMs()
 	chat := Chat{ID: destID, Name: name, CreatedAt: now, UpdatedAt: now, Revision: 1}
-	insertErr := m.profileDB.Write(ctx, func(tx storage.Tx) error {
-		_, err := tx.Exec(ctx,
-			`INSERT INTO chat (id, name, created_at, updated_at, revision) VALUES (?, ?, ?, ?, ?)`,
-			chat.ID, chat.Name, chat.CreatedAt, chat.UpdatedAt, chat.Revision)
-		return err
-	})
-	if insertErr != nil {
-		if errors.Is(insertErr, storage.ErrConstraint) {
-			insertErr = apperr.Conflict("chat id conflict", nil)
-		}
+	if insertErr := m.insertChat(ctx, chat); insertErr != nil {
 		m.runBranchRollback(ctx, info)
 		return Chat{}, m.cleanupBranchFailure(ctx, destID, insertErr)
 	}

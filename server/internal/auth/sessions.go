@@ -2,7 +2,9 @@ package auth
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
+	"strings"
 	"time"
 
 	"chronicles-decree/server/internal/apperr"
@@ -130,6 +132,25 @@ func revokeFamilyTx(ctx context.Context, tx storage.Tx, f familyRow, nowMs int64
 	_, err := tx.Exec(ctx, `UPDATE session_family SET revoked_at = ?, updated_at = ?, revision = revision + 1 WHERE id = ?`,
 		nowMs, nowMs, f.ID)
 	return err
+}
+
+// SetupCode returns the one-time code for creating the first account from
+// another machine. Whoever starts the server prints it.
+func (m *Manager) SetupCode() string { return m.setupCode }
+
+// CheckSetupCode verifies the code sent with a remote first setup. Spaces,
+// dashes, and case do not matter.
+func (m *Manager) CheckSetupCode(code string, ci ClientInfo) error {
+	key := throttleKey(actionSetupCode, "", ci.IP)
+	if err := m.throttle.Allow(key); err != nil {
+		return err
+	}
+	code = strings.ToUpper(strings.NewReplacer(" ", "", "-", "").Replace(code))
+	if subtle.ConstantTimeCompare([]byte(code), []byte(m.setupCode)) != 1 {
+		return apperr.Forbidden("the setup code is not correct; it is in the server's log")
+	}
+	m.throttle.Reset(key)
+	return nil
 }
 
 // Setup creates the first (admin) account and a session. It fails with a

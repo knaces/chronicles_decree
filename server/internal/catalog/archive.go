@@ -15,13 +15,13 @@ import (
 
 func archiveKind(kind string) error {
 	if kind != kindUniverse && kind != kindCharacter {
-		return apperr.Validation("invalid archive kind", "kind must be universe|character")
+		return apperr.Validation("invalid archive kind", "kind must be universe|character|chat")
 	}
 	return nil
 }
 
 // ExportArchive builds a tar.zst archive and its shared filename for one
-// universe, character, or chat (export only; chat carries no assets). Without an asset port the archive is JSON-only; with a port,
+// universe, character, or chat (a chat carries no assets). Without an asset port the archive is JSON-only; with a port,
 // its exported files are included under the entity root.
 func (s *Service) ExportArchive(ctx context.Context, kind, id, appVersion string) ([]byte, string, error) {
 	load := func() (any, string, error) { return s.chatArchiveEntity(ctx, id) }
@@ -67,7 +67,7 @@ func (s *Service) ExportArchive(ctx context.Context, kind, id, appVersion string
 			files = append(files, bundle.File{Path: fullPath, Data: asset.Data, Mode: mode})
 		}
 	}
-	if kind != bundle.KindChat { // a chat archive is never imported
+	if kind != bundle.KindChat { // a chat exports even when it is too large to import back
 		if err := bundle.CheckLimits(files, bundle.DefaultLimits()); err != nil {
 			return nil, "", err
 		}
@@ -90,8 +90,10 @@ func (s *Service) ImportArchive(ctx context.Context, raw []byte, mode library.Mo
 	if err != nil {
 		return ImportResult{}, err
 	}
-	if err := archiveKind(manifest.Kind); err != nil {
-		return ImportResult{}, err
+	if manifest.Kind != bundle.KindChat {
+		if err := archiveKind(manifest.Kind); err != nil {
+			return ImportResult{}, err
+		}
 	}
 	mode, err = library.ParseMode(string(mode))
 	if err != nil {
@@ -126,6 +128,12 @@ func (s *Service) ImportArchive(ctx context.Context, raw []byte, mode library.Mo
 	}
 	if !entityFound {
 		return ImportResult{}, apperr.Validation("archive is missing the entity file", manifest.Kind+".json")
+	}
+	if manifest.Kind == bundle.KindChat {
+		if len(assetFiles) > 0 {
+			return ImportResult{}, apperr.Validation("a chat archive holds only chat.json", assetFiles[0].Path)
+		}
+		return s.importChat(ctx, entityData)
 	}
 	if len(assetFiles) > 0 && s.assets == nil {
 		return ImportResult{}, apperr.NotConfigured("asset-bearing archives require an entity media manager")
