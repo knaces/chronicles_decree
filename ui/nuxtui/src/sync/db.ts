@@ -189,6 +189,8 @@ export const META_ACCOUNT = 'auth:account';
 export const META_SYNC_STATUS = 'sync:status';
 /** Worker dead-man-switch heartbeat row; see `worker-lease.ts`. */
 export const META_WORKER_HEARTBEAT = 'worker_heartbeat';
+/** Why the last worker start failed; kept after recovery for diagnosis. */
+export const META_LAST_BOOT_ERROR = 'sync:last_boot_error';
 export const META_UI_STATE_CURSOR = 'uiState:cursor';
 export const META_UI_STATE_HYDRATED = 'uiState:hydrated';
 
