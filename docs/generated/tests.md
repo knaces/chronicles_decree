@@ -1448,6 +1448,7 @@ No test functions.
 - TestBusyMapping
 - TestCancelDuringBeginKeepsHandle
 - TestCancelDuringCommitReportsTheCommit
+- TestChatTrackedHistoryMigration
 - TestCheckpointAndClose
 - TestCheckpointReportsBusy
 - TestCloseWaitsForInFlightAndRejectsNewOps
