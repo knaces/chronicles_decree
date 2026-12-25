@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"net/http/httptest"
 	"reflect"
 	"strings"
@@ -197,7 +198,7 @@ func TestGuidedCatalogPreviewAndPreflightHTTP(t *testing.T) {
 	if len(cat.Scopes) != 5 || cat.Scopes[0].Kind != "universe" || cat.Scopes[4].Kind != "lorebook" {
 		t.Fatalf("catalog scopes = %+v", cat.Scopes)
 	}
-	if len(cat.Scopes[0].NextKinds) != 1 || cat.Scopes[0].NextKinds[0] != "scenario" {
+	if !slices.Equal(cat.Scopes[0].NextKinds, []string{"scenario", "lorebook", "character"}) {
 		t.Fatalf("universe next_kinds = %v", cat.Scopes[0].NextKinds)
 	}
 	if len(cat.Scopes[1].NextKinds) != 1 || cat.Scopes[1].NextKinds[0] != "greeting" {
