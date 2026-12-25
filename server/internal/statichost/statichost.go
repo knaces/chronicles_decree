@@ -14,6 +14,8 @@
 package statichost
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -24,6 +26,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Config configures a static theme host.
@@ -182,8 +185,34 @@ func serveFile(w http.ResponseWriter, r *http.Request, abs string, rel []string)
 	}
 	name := filepath.Base(abs)
 	w.Header().Set("Content-Type", contentTypeFor(name))
-	w.Header().Set("Cache-Control", cacheControl(rel))
-	http.ServeContent(w, r, name, info.ModTime(), f)
+	cache := cacheControl(rel)
+	w.Header().Set("Cache-Control", cache)
+	modTime := info.ModTime()
+	if cache == cacheNoCache {
+		// Revalidated files are compared by content, never by date: a
+		// replaced bundle (such as a rollback) may carry older or equal
+		// file dates. The zero time drops Last-Modified and ignores
+		// If-Modified-Since.
+		modTime = time.Time{}
+		tag, err := contentTag(f)
+		if _, serr := f.Seek(0, io.SeekStart); serr != nil {
+			notFound(w, r)
+			return
+		}
+		if err == nil {
+			w.Header().Set("ETag", tag)
+		}
+	}
+	http.ServeContent(w, r, name, modTime, f)
+}
+
+// contentTag returns a strong entity tag for the bytes of r.
+func contentTag(r io.Reader) (string, error) {
+	h := sha256.New()
+	if _, err := io.Copy(h, r); err != nil {
+		return "", err
+	}
+	return `"` + hex.EncodeToString(h.Sum(nil)[:16]) + `"`, nil
 }
 
 // parseSegments validates the URL path and returns its decoded path segments.

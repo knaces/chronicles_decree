@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 type fixture struct {
@@ -551,5 +552,47 @@ func TestMissingAssets404(t *testing.T) {
 		rec := do(h, http.MethodGet, target, htmlAccept)
 		expectStatus(t, rec, http.StatusNotFound)
 		expectHeader(t, rec, "Content-Type", "text/plain; charset=utf-8")
+	}
+}
+
+func TestRevalidationComparesContent(t *testing.T) {
+	fx := newFixture(t)
+	h := New(Config{Root: fx.root, Default: "default"})
+	get := func(path string, header map[string]string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		for k, v := range header {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	for _, path := range []string{"/", "/assets/worker.js"} {
+		first := get(path, nil)
+		tag := first.Header().Get("ETag")
+		if tag == "" || first.Header().Get("Last-Modified") != "" {
+			t.Fatalf("%s: ETag = %q, Last-Modified = %q", path, tag, first.Header().Get("Last-Modified"))
+		}
+		if rec := get(path, map[string]string{"If-None-Match": tag}); rec.Code != http.StatusNotModified {
+			t.Fatalf("%s: unchanged status = %d", path, rec.Code)
+		}
+	}
+
+	// A rollback: different content, same size, older file date.
+	index := filepath.Join(fx.root, "default", "index.html")
+	tag := get("/", nil).Header().Get("ETag")
+	writeFile(t, index, "<html>DEFAULT-INDEX</html>")
+	old := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(index, old, old); err != nil {
+		t.Fatal(err)
+	}
+	for _, header := range []map[string]string{
+		{"If-None-Match": tag},
+		{"If-Modified-Since": time.Now().UTC().Format(http.TimeFormat)},
+	} {
+		rec := get("/", header)
+		if rec.Code != http.StatusOK || rec.Body.String() != "<html>DEFAULT-INDEX</html>" {
+			t.Fatalf("%v: status = %d body = %q", header, rec.Code, rec.Body.String())
+		}
 	}
 }
