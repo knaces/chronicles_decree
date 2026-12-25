@@ -175,6 +175,21 @@ func TestScrollConnectionSnapshotOverrideDecode(t *testing.T) {
 	if fallback.Budget.Mode != "simple" || fallback.Cache.TTLSeconds != 86400 {
 		t.Fatalf("fallback mutated: %+v", fallback)
 	}
+
+	// Keys the override leaves out keep the fallback value; an explicit zero counts.
+	snap.Scroll = map[string]any{
+		"budget": map[string]any{"preset": "traditional", "recent_rounds": float64(0)},
+	}
+	partial, err := provider.ScrollConnectionSnapshot(snap, fallback)
+	if err != nil {
+		t.Fatalf("partial override: %v", err)
+	}
+	b = partial.Scroll.Budget
+	rounds, ok := intRefValue(b.RecentRounds)
+	if b.Preset != "traditional" || b.Mode != "simple" || !ok || rounds != 0 ||
+		partial.Scroll.Cache.TTLSeconds != 86400 {
+		t.Fatalf("partial override = %+v", partial.Scroll)
+	}
 }
 
 func TestScrollConnectionSnapshotCacheKeepaliveFields(t *testing.T) {

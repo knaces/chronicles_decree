@@ -47,8 +47,8 @@ func resolveProviderConnection(ctx context.Context, providers *provider.Manager,
 
 // effectiveScrollFallback decodes the effective profile scroll.connection.*
 // values (shipped defaults merged with stored profile overrides) into the
-// scroll connection fallback block. Connection overrides remain whole-block
-// replacements; absent/empty connection scroll uses this fallback.
+// scroll connection fallback block. A connection's scroll block is laid over
+// it key by key; absent keys keep this fallback.
 func effectiveScrollFallback(ctx context.Context, profile *config.ProfileConfig, defs *defaults.Manager) (*scroll.ConnectionScroll, error) {
 	if profile == nil || defs == nil {
 		return nil, nil

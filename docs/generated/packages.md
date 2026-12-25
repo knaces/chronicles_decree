@@ -42,7 +42,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/party` | internal/apperr, internal/chat, internal/notify, internal/promptscope, internal/scroll, internal/storage, internal/values |
 | `internal/promptbook` | internal/apperr, internal/identity, internal/library, internal/promptscope, internal/storage |
 | `internal/promptscope` | internal/apperr |
-| `internal/provider` | internal/api, internal/apperr, internal/library, internal/modelinfo, internal/scroll, internal/secrets, internal/storage, internal/tokenizer, internal/values, internal/webfetch |
+| `internal/provider` | internal/api, internal/apperr, internal/config, internal/library, internal/modelinfo, internal/scroll, internal/secrets, internal/storage, internal/tokenizer, internal/values, internal/webfetch |
 | `internal/publiclink` | internal/apperr, internal/library, internal/storage |
 | `internal/quickreply` | internal/apperr, internal/commands, internal/identity, internal/library, internal/storage |
 | `internal/regex` | internal/macros, internal/script |

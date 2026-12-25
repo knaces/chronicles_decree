@@ -80,8 +80,8 @@ func TestInternalProfileScrollConnectionOverridesAndFallback(t *testing.T) {
 		t.Fatalf("resolver scroll fallback = %+v", resolved.Scroll.Scroll)
 	}
 
-	// A non-empty connection scroll block is a whole-block replacement: profile
-	// fallback fields (ttl 123) do not leak into it, and explicit zero
+	// A connection scroll block is laid over the profile key by key: a key it
+	// leaves out keeps the profile value (ttl 123), and explicit zero
 	// recent_rounds/current_turn_percent stay zero.
 	overrideConn, err := sp.Providers.CreateConnection(ctx, provider.ConnectionInput{
 		Name: "scroll-override-conn", Type: "chat", APIID: apiID, Model: "gpt-test",
@@ -91,21 +91,21 @@ func TestInternalProfileScrollConnectionOverridesAndFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateConnection override: %v", err)
 	}
-	whole, err := sp.ScrollConnection(ctx, overrideConn.ID)
+	laid, err := sp.ScrollConnection(ctx, overrideConn.ID)
 	if err != nil {
-		t.Fatalf("ScrollConnection whole override: %v", err)
+		t.Fatalf("ScrollConnection override: %v", err)
 	}
-	if whole.Scroll == nil {
-		t.Fatal("whole override scroll nil")
+	if laid.Scroll == nil {
+		t.Fatal("override scroll nil")
 	}
-	if whole.Scroll.Budget.Mode != "advanced" || whole.Scroll.Budget.RecentRounds == nil ||
-		*whole.Scroll.Budget.RecentRounds != 0 ||
-		whole.Scroll.Budget.CurrentTurnPercent == nil || *whole.Scroll.Budget.CurrentTurnPercent != 0 ||
-		whole.Scroll.Cache.TTLSeconds != 0 || whole.Scroll.Cache.PreviousResponseID != "auto" ||
-		whole.Scroll.Cache.PromptCacheKey != "off" ||
-		whole.Scroll.Cache.BillingMode != "payg" || whole.Scroll.Cache.Keepalive != "auto" ||
-		whole.Scroll.Cache.Override == nil || whole.Scroll.Cache.Override.Profile != "mimo-hybrid" {
-		t.Fatalf("whole-block override = %+v", whole.Scroll)
+	if laid.Scroll.Budget.Mode != "advanced" || laid.Scroll.Budget.RecentRounds == nil ||
+		*laid.Scroll.Budget.RecentRounds != 0 ||
+		laid.Scroll.Budget.CurrentTurnPercent == nil || *laid.Scroll.Budget.CurrentTurnPercent != 0 ||
+		laid.Scroll.Cache.TTLSeconds != 123 || laid.Scroll.Cache.PreviousResponseID != "auto" ||
+		laid.Scroll.Cache.PromptCacheKey != "off" ||
+		laid.Scroll.Cache.BillingMode != "payg" || laid.Scroll.Cache.Keepalive != "auto" ||
+		laid.Scroll.Cache.Override == nil || laid.Scroll.Cache.Override.Profile != "mimo-hybrid" {
+		t.Fatalf("override = %+v", laid.Scroll)
 	}
 
 	// Clearing the profile override restores the shipped fallback.

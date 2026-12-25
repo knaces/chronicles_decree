@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/tokenizer"
 	vals "chronicles-decree/server/internal/values"
@@ -60,9 +61,9 @@ func outputReserve(snap ConnectionSnapshot) int {
 // ScrollConnectionSnapshot maps a resolved provider connection snapshot to the
 // scroll engine's connection view: identity (empty key -> unresolved), context
 // size, tokenizer counter (nil stays an untyped nil Tokenizer), and scroll
-// budget/cache override. An absent/empty Scroll block uses a copy of fallback
-// (nil leaves scroll engine defaults); a non-empty block decodes as the full
-// override and malformed/unknown fields error. Cache lifecycle comes solely
+// budget/cache override. The Scroll block is laid over fallback key by key, so
+// a key it leaves out keeps the fallback value (nil fallback leaves scroll
+// engine defaults); malformed/unknown fields error. Cache lifecycle comes solely
 // from the connection scroll cache block and its shipped profile fallback.
 func ScrollConnectionSnapshot(snap ConnectionSnapshot, fallback *scroll.ConnectionScroll) (scroll.ConnectionSnapshot, error) {
 	out := scroll.ConnectionSnapshot{
@@ -75,16 +76,31 @@ func ScrollConnectionSnapshot(snap ConnectionSnapshot, fallback *scroll.Connecti
 	if snap.Counter != nil {
 		out.Tokenizer = scrollCounterAdapter{counter: snap.Counter}
 	}
-	override, err := decodeConnectionScroll(snap.Scroll)
+	block := snap.Scroll
+	if fallback != nil {
+		base, err := scrollBlock(*fallback)
+		if err != nil {
+			return scroll.ConnectionSnapshot{}, err
+		}
+		block = config.Merge(base, snap.Scroll)
+	}
+	resolved, err := decodeConnectionScroll(block)
 	if err != nil {
 		return scroll.ConnectionSnapshot{}, err
 	}
-	switch {
-	case override != nil:
-		out.Scroll = override
-	case fallback != nil:
-		copied := *fallback
-		out.Scroll = &copied
+	out.Scroll = resolved
+	return out, nil
+}
+
+// scrollBlock is a connection scroll block in its stored form.
+func scrollBlock(value scroll.ConnectionScroll) (map[string]any, error) {
+	data, err := json.Marshal(map[string]any{"budget": value.Budget, "cache": value.Cache})
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(data, &out); err != nil {
+		return nil, apperr.Internal(err)
 	}
 	return out, nil
 }
