@@ -17,6 +17,7 @@ import type {
   BookInputStrict,
   BundleImportRequestStrict,
   BundleImportResponse,
+  SharedExportRequestStrict,
   Card,
   CardInputStrict,
   ChangePasswordRequestStrict,
@@ -1089,6 +1090,14 @@ const libraryApi = {
     list: async (root?: string): Promise<FileInfo[]> =>
       (await rpc<{ items: FileInfo[] }>('library.shared.list', { root })).items,
     downloadUrl: sharedFileDownloadUrl,
+    upload: (root: string, name: string, data: ArrayBuffer, overwrite: boolean): Promise<unknown> =>
+      rpc('library.shared.upload', { root, name, data, overwrite }),
+    exportEntity: (body: SharedExportRequestStrict): Promise<unknown> =>
+      rpc('library.shared.export', { body }),
+    remove: (root: string, name: string): Promise<unknown> =>
+      rpc('library.shared.delete', { root, name }),
+    importFile: (root: string, name: string, mode: string): Promise<BundleImportResponse> =>
+      rpc('library.shared.import', { root, name, mode }),
   },
   bundles: {
     importBundle: (body: BundleImportRequestStrict): Promise<BundleImportResponse> =>

@@ -1,14 +1,19 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { sync } from '@/sync';
-import type { FileInfo } from '../contracts/wire.generated';
+import type {
+  BundleImportResponse,
+  FileInfo,
+  SharedExportRequestStrict,
+} from '../contracts/wire.generated';
+import { runStoreMutation } from './mutation';
 import { createKeyedResourceLoader } from './resource';
-import type { UiError } from './types';
+import type { StoreResult, UiError } from './types';
 
-// Shared drop-folder store: read-only file lists per scope (`public` drop
-// folder and `profile` drop folder) plus download URL construction delegated
-// to the sync facade. No writes; per-scope loads are on-demand and
-// single-flight via the keyed resource loader.
+// Shared drop-folder store: file lists per scope (`public` and `profile`),
+// download URLs from the sync facade, and the writes (upload, export into a
+// folder, import, delete), each followed by a reload of that scope. Loads are
+// on-demand and single-flight via the keyed resource loader.
 
 export type SharedScope = 'public' | 'profile';
 
@@ -53,7 +58,74 @@ export const useSharedStore = defineStore('shared', () => {
     return sync.library.shared.downloadUrl(name, scope);
   }
 
+  /** A write is in flight (one at a time). */
+  const writing = ref(false);
+  const writeError = ref<UiError | null>(null);
+  const importResult = ref<BundleImportResponse | null>(null);
+
+  async function write<T>(scope: SharedScope, run: () => Promise<T>): Promise<StoreResult<T> | null> {
+    if (writing.value) return null;
+    writing.value = true;
+    writeError.value = null;
+    importResult.value = null;
+    try {
+      const result = await runStoreMutation(run, {
+        onError: (error) => {
+          writeError.value = error;
+        },
+        onConflict: (error) => {
+          writeError.value = error;
+        },
+      });
+      if (result.ok) await loader.load(scope, true);
+      return result;
+    } finally {
+      writing.value = false;
+    }
+  }
+
+  async function upload(scope: SharedScope, file: File, overwrite: boolean): Promise<boolean> {
+    const result = await write(scope, async () =>
+      sync.library.shared.upload(scope, file.name, await file.arrayBuffer(), overwrite),
+    );
+    return result?.ok === true;
+  }
+
+  async function exportEntity(
+    scope: SharedScope,
+    body: Omit<SharedExportRequestStrict, 'root'>,
+  ): Promise<boolean> {
+    const result = await write(scope, () =>
+      sync.library.shared.exportEntity({ ...body, root: scope }),
+    );
+    return result?.ok === true;
+  }
+
+  async function removeFile(scope: SharedScope, name: string): Promise<boolean> {
+    const result = await write(scope, () => sync.library.shared.remove(scope, name));
+    return result?.ok === true;
+  }
+
+  async function importFile(scope: SharedScope, name: string, mode: string): Promise<boolean> {
+    const result = await write(scope, () => sync.library.shared.importFile(scope, name, mode));
+    if (result?.ok) importResult.value = result.value;
+    return result?.ok === true;
+  }
+
+  function clearWrite(): void {
+    writeError.value = null;
+    importResult.value = null;
+  }
+
   return {
+    writing,
+    writeError,
+    importResult,
+    upload,
+    exportEntity,
+    removeFile,
+    importFile,
+    clearWrite,
     files,
     loaded,
     loading,

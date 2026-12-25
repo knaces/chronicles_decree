@@ -15,7 +15,6 @@
 
 | Item | Area / notes |
 |---|---|
-| Shared-folder UI | Server upload/export/import routes exist ([libraries-sharing](../../server/docs/libraries-sharing.md)); the UI still only lists and downloads. `DELETE /shared-files/{name}` removes one (public: administrators only). |
 | Shared label-help copy system | Unified label-help tooltips/copy across editors and settings; unscheduled. Current UI uses per-field inline help + vendor tooltips + tour/shortcut help. |
 | Live debug activity terminal | Live client activity log/debug terminal; unscheduled. Current Debug surface covers toggles, sync/health summary, and diagnostics links only. |
 | Panel-local free arrangement on side panels | Blank side panels can host freely arranged surfaces on top of them (panel-local window-style placement/z-order); unscheduled. |

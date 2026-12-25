@@ -740,6 +740,20 @@ test('settings tabs, top bar theme switch, admin sections, command palette', asy
   await expect(page).toHaveURL(/\/settings\/shared$/);
   await expect(page.locator('[data-settings-shared]')).toBeVisible();
   await expect(page.locator('[data-shared-list], [data-shared-empty]').first()).toBeVisible();
+  // Upload into the profile folder, import it, then delete it.
+  await page.locator('[data-shared-scope]').click();
+  await page.getByRole('option', { name: 'Profile' }).click();
+  await page.locator('[data-shared-add] input[type="file"]').setInputFiles({
+    name: 'smoke-note.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('# smoke'),
+  });
+  await page.locator('[data-shared-upload]').click();
+  const added = page.locator('[data-shared-row][data-shared-name="smoke-note.md"]');
+  await expect(added).toBeVisible();
+  await added.locator('[data-shared-delete]').click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(added).toHaveCount(0);
 
   await page.getByRole('tab', { name: 'Regex', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/regex$/);

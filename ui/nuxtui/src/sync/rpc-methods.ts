@@ -1696,6 +1696,43 @@ const rpcMethodHandlers = {
         );
         return { items: res.files };
       },
+      'library.shared.upload': async (p) => {
+        const data = p.data;
+        if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data)) {
+          throw new ContractError('params', 'library.shared.upload requires binary data');
+        }
+        return requestWithRawBody('shared.files.upload', {
+          params: { name: reqString(p, 'name') },
+          query: { root: reqString(p, 'root'), ...(p.overwrite === true ? { overwrite: 'true' } : {}) },
+          body: data as BodyInit,
+          contentType: 'application/octet-stream',
+        });
+      },
+      'library.shared.export': async (p) => {
+        return requestRoute('shared.files.export', { body: reqBody(p) });
+      },
+      'library.shared.delete': async (p) => {
+        return requestRoute('shared.files.delete', {
+          params: { name: reqString(p, 'name') },
+          query: { root: reqString(p, 'root') },
+          body: {},
+        });
+      },
+      'library.shared.import': async (p, ctx) => {
+        const res = await requestRoute<BundleImportResponse>('shared.files.import', {
+          params: { name: reqString(p, 'name') },
+          query: { root: reqString(p, 'root'), mode: reqString(p, 'mode') },
+          body: {},
+        });
+        // The import may have written any library entity or connection.
+        await rereadMirror(
+          ctx,
+          () => fetchRecordList('api'),
+          readConnections,
+          ...LIBRARY_ENTITY_KINDS.map((kind) => () => fetchRecordList(kind)),
+        );
+        return res;
+      },
       'media.upload': async (p, ctx) => {
         const kind = reqString(p, 'kind');
         if (kind !== 'characters' && kind !== 'universes') {

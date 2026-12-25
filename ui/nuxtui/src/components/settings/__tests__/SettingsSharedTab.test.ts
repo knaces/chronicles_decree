@@ -6,7 +6,7 @@ import UApp from '@nuxt/ui/components/App.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import { formatTimestamp } from '@/components/chat/helpers';
 
-const mocks = vi.hoisted(() => ({ shared: null as any }));
+const mocks = vi.hoisted(() => ({ shared: null as any, session: null as any }));
 
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');
@@ -18,9 +18,29 @@ vi.mock('@/stores', async () => {
     loadFiles: vi.fn(async () => undefined),
     clearError: vi.fn(),
     downloadUrl: vi.fn(),
+    writing: false,
+    writeError: null as any,
+    importResult: null as any,
+    clearWrite: vi.fn(),
+    upload: vi.fn(async () => true),
+    exportEntity: vi.fn(async () => true),
+    removeFile: vi.fn(async () => true),
+    importFile: vi.fn(async () => true),
   });
+  const session = reactive({ isAdmin: false });
+  const collections = reactive({
+    universes: [{ id: 'u1', name: 'Harbor' }],
+    ensureLoaded: vi.fn(async () => undefined),
+  });
+  const settings = reactive({ connections: [], ensureLoaded: vi.fn(async () => undefined) });
   mocks.shared = shared;
-  return { useSharedStore: () => shared };
+  mocks.session = session;
+  return {
+    useSharedStore: () => shared,
+    useSessionStore: () => session,
+    useCollectionsStore: () => collections,
+    useSettingsStore: () => settings,
+  };
 });
 
 import SettingsSharedTab from '../SettingsSharedTab.vue';
@@ -48,6 +68,13 @@ function resetMocks(): void {
   );
 }
 
+/** The folder scope select, among the tab's selects. */
+function scopeSelect(wrapper: ReturnType<typeof mountTab>): any {
+  return wrapper
+    .findAllComponents(USelect as any)
+    .find((select) => (select.props('items') as Array<{ value: string }>)[0]?.value === 'public');
+}
+
 function mountTab() {
   return mount(UApp, {
     props: { toaster: null },
@@ -72,19 +99,14 @@ afterEach(() => {
 });
 
 describe('SettingsSharedTab', () => {
-  it('renders a read-only list for the public scope with same-origin download links and no write controls', async () => {
+  it('lists the public scope with download links; only an administrator may delete there', async () => {
     const wrapper = mountTab();
     await settle();
 
     expect(mocks.shared.loadFiles).toHaveBeenCalledWith('public');
     expect(wrapper.find('[data-settings-shared]').exists()).toBe(true);
 
-    const readonly = wrapper.find('[data-shared-readonly]');
-    expect(readonly.exists()).toBe(true);
-    expect(readonly.text()).toContain('read-only');
-    expect(readonly.text()).toContain('download');
-
-    const select = wrapper.findComponent(USelect) as any;
+    const select = scopeSelect(wrapper);
     expect(select.exists()).toBe(true);
     expect(wrapper.find('[data-shared-scope]').exists()).toBe(true);
     expect(select.props('modelValue')).toBe('public');
@@ -108,15 +130,35 @@ describe('SettingsSharedTab', () => {
     expect(link.attributes('aria-label')).toBe('Download starter.json');
     expect(mocks.shared.downloadUrl).toHaveBeenCalledWith('public', 'starter.json');
 
-    // Read-only surface: only the scope selector trigger and Refresh are buttons.
-    const buttonLabels = wrapper.findAll('button').map((button) => button.text().trim());
-    expect(buttonLabels).toEqual(['Public', 'Refresh']);
-    expect(wrapper.find('form').exists()).toBe(false);
-    expect(wrapper.find('input').exists()).toBe(false);
-    expect(wrapper.find('textarea').exists()).toBe(false);
-    expect(wrapper.find('input[type="file"]').exists()).toBe(false);
-    expect(wrapper.find('[data-footer-save]').exists()).toBe(false);
-    expect(wrapper.find('[data-container-footer]').exists()).toBe(false);
+    expect(wrapper.find('[data-shared-delete]').exists()).toBe(false);
+    mocks.session.isAdmin = true;
+    await settle();
+    expect(wrapper.find('[data-shared-delete]').exists()).toBe(true);
+    mocks.session.isAdmin = false;
+  });
+
+  it('deletes after a confirmation and imports with the chosen mode', async () => {
+    const wrapper = mountTab();
+    await settle();
+    await scopeSelect(wrapper).vm.$emit('update:modelValue', 'profile');
+    await settle();
+
+    await wrapper.find('[data-shared-delete]').trigger('click');
+    await settle();
+    expect(mocks.shared.removeFile).not.toHaveBeenCalled();
+    const confirm = [...document.body.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Delete',
+    );
+    confirm!.click();
+    await settle();
+    expect(mocks.shared.removeFile).toHaveBeenCalledWith('profile', 'my file.txt');
+
+    // A text file cannot be imported; a bundle can.
+    expect(wrapper.find('[data-shared-import]').exists()).toBe(false);
+    await scopeSelect(wrapper).vm.$emit('update:modelValue', 'public');
+    await settle();
+    await wrapper.find('[data-shared-import]').trigger('click');
+    expect(mocks.shared.importFile).toHaveBeenCalledWith('public', 'starter.json', 'skip');
   });
 
   it('loads on scope change, renders profile-scope rows with encoded download URLs, and forces refresh', async () => {
@@ -124,7 +166,7 @@ describe('SettingsSharedTab', () => {
     await settle();
     mocks.shared.loadFiles.mockClear();
 
-    const select = wrapper.findComponent(USelect) as any;
+    const select = scopeSelect(wrapper);
     await select.vm.$emit('update:modelValue', 'profile');
     await settle();
 
@@ -196,7 +238,7 @@ describe('SettingsSharedTab', () => {
 
     mocks.shared.errors = { public: null, profile: null };
     mocks.shared.files = { public: [], profile: [] };
-    const emptySelect = errorWrapper.findComponent(USelect) as any;
+    const emptySelect = scopeSelect(errorWrapper);
     await emptySelect.vm.$emit('update:modelValue', 'profile');
     await settle();
     expect(errorWrapper.find('[data-shared-empty]').text()).toBe(
