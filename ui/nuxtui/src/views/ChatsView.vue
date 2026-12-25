@@ -19,6 +19,7 @@ import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTable from '@nuxt/ui/components/Table.vue';
 import type { TableColumn, TableRow } from '@nuxt/ui/components/Table.vue';
 import UEmpty from '@nuxt/ui/components/Empty.vue';
+import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
 import UPage from '@nuxt/ui/components/Page.vue';
 import UPageHeader from '@nuxt/ui/components/PageHeader.vue';
 import UPageBody from '@nuxt/ui/components/PageBody.vue';
@@ -54,15 +55,11 @@ const deleteError = ref<string | null>(null);
 
 // --- Import -----------------------------------------------------------------
 
-const importInput = ref<HTMLInputElement | null>(null);
 const importing = ref(false);
 /** What the last imported chat refers to but this profile does not have. */
 const imported = ref<{ id: string; unresolved: string[] } | null>(null);
 
-async function onImportFile(event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = '';
+async function onImportFile(file: File | null | undefined): Promise<void> {
   if (!file || importing.value) return;
   importing.value = true;
   imported.value = null;
@@ -250,25 +247,28 @@ onMounted(() => {
   <UPage data-view="chats">
     <UPageHeader title="Chats" :as="{ title: 'h1' }">
       <template #links>
-        <input
-          ref="importInput"
-          type="file"
-          accept=".zst,application/zstd"
-          class="hidden"
+        <UFileUpload
+          v-slot="{ open }"
           data-chats-import-file
-          @change="onImportFile"
-        />
-        <UButton
-          data-chats-import
-          :icon="icons.upload"
-          label="Import chat"
-          size="sm"
-          color="neutral"
-          variant="outline"
-          class="min-h-11"
-          :loading="importing"
-          @click="importInput?.click()"
-        />
+          accept=".zst,application/zstd"
+          :multiple="false"
+          :preview="false"
+          :model-value="null"
+          class="w-auto"
+          @update:model-value="onImportFile"
+        >
+          <UButton
+            data-chats-import
+            :icon="icons.upload"
+            label="Import chat"
+            size="sm"
+            color="neutral"
+            variant="outline"
+            class="min-h-11"
+            :loading="importing"
+            @click="open()"
+          />
+        </UFileUpload>
         <UButton
           :icon="icons.plus"
           label="New chat"
