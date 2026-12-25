@@ -212,6 +212,9 @@ func (m *Manager) resolveConnectionRequestBase(ctx context.Context, connectionID
 	if err := validateStoredEndpointMode(apiRow); err != nil {
 		return connectionRequestBase{}, err
 	}
+	if err := m.checkClientHost(apiRow); err != nil {
+		return connectionRequestBase{}, err
+	}
 	protocol, err := m.protocolFor(apiRow)
 	if err != nil {
 		return connectionRequestBase{}, err
@@ -228,7 +231,7 @@ func (m *Manager) finishUpstreamTarget(ctx context.Context, base connectionReque
 	}
 	return upstreamTarget{
 		connectionRequestBase: base,
-		endpoint:              endpointFor(base.apiRow),
+		endpoint:              m.endpointFor(base.apiRow),
 		auth:                  authFor(base.apiRow, secretValue),
 		headers:               mergedHeaders(base.apiRow, &base.connection),
 	}, nil

@@ -377,6 +377,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestConfigFromValuesValid
 - TestCrashAfterHealthBacksOff
 - TestEndpointNormalization
+- TestHeartbeatReportsUntilStopped
 - TestInterruptedInstallIsNotReady
 - TestLaunchArgsCarryResidency
 - TestManagerCloseBlocksProbeAndPreventsPostCloseStatusWrites
@@ -1049,6 +1050,7 @@ No test functions.
 - TestApiCRUDCASDeleteGuardsAndSecrets
 - TestAudioSeconds
 - TestCacheBreakpointGate
+- TestClientHostFollowsTheUser
 - TestConcurrentReferenceGuardsStayConsistent
 - TestConnectionPartySchemaValidation
 - TestConnectionScrollStrictWriteAndTypeSwitch

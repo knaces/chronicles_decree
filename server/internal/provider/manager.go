@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -67,6 +68,7 @@ type Manager struct {
 	notifyChange         func(connectionID string)
 	showProviderText     func(ctx context.Context) bool
 	onCall               func(context.Context, CallReport)
+	clientAddress        atomic.Pointer[string]
 }
 
 // SetCallRecorder installs the receiver of one report per tagged
@@ -1157,6 +1159,9 @@ func (m *Manager) ResolveConnection(ctx context.Context, id string) (ConnectionS
 	if err := validateStoredEndpointMode(apiRow); err != nil {
 		return ConnectionSnapshot{}, err
 	}
+	if err := m.checkClientHost(apiRow); err != nil {
+		return ConnectionSnapshot{}, err
+	}
 	account := ""
 	if apiRow.SecretName != "" {
 		if m.sec == nil {
@@ -1195,22 +1200,17 @@ func (m *Manager) ResolveConnection(ctx context.Context, id string) (ConnectionS
 		ProviderIdentityKey: ProviderIdentityKey(apiRow, conn, account),
 		Protocol:            apiRow.Protocol,
 		APIID:               apiRow.ID,
-		Endpoint: api.Endpoint{
-			Mode:    apiRow.EndpointMode,
-			BaseURL: apiRow.BaseURL,
-			Host:    apiRow.FixedHost,
-			Port:    apiRow.FixedPort,
-		},
-		SecretName:     apiRow.SecretName,
-		SecretAccount:  account,
-		ContextSize:    conn.ContextSize,
-		TokenizerName:  counter.Encoding(),
-		Counter:        counter,
-		Options:        vals.CloneMap(options),
-		ProviderConfig: conn.ProviderConfig,
-		ExtraHeaders:   extraHeaders,
-		Scroll:         scroll,
-		Party:          party,
+		Endpoint:            m.endpointFor(apiRow),
+		SecretName:          apiRow.SecretName,
+		SecretAccount:       account,
+		ContextSize:         conn.ContextSize,
+		TokenizerName:       counter.Encoding(),
+		Counter:             counter,
+		Options:             vals.CloneMap(options),
+		ProviderConfig:      conn.ProviderConfig,
+		ExtraHeaders:        extraHeaders,
+		Scroll:              scroll,
+		Party:               party,
 
 		MaxConcurrency:    conn.MaxConcurrency,
 		APIMaxConcurrency: apiRow.MaxConcurrency,

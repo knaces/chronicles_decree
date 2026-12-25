@@ -52,6 +52,12 @@ const settings = useSettingsStore();
 const connections = useConnectionsStore();
 
 const NO_SECRET = '__none__';
+// "my-computer" is the server's name for the user's own machine (providers.md).
+const LOCAL_SERVERS = [
+  { name: 'Ollama', url: 'http://my-computer:11434/v1' },
+  { name: 'LM Studio', url: 'http://my-computer:1234/v1' },
+  { name: 'KoboldCpp', url: 'http://my-computer:5001' },
+];
 const PROTOCOL_LABELS: Record<string, string> = {
   openai: 'OpenAI',
   openrouter: 'OpenRouter',
@@ -578,6 +584,16 @@ const deleteMessage = computed(() => {
                   class="w-full"
                   @update:model-value="setBaseUrl"
                 />
+                <template #help>
+                  <span class="flex flex-wrap items-center gap-2">
+                    Model on the computer you are using:
+                    <UButton v-for="local in LOCAL_SERVERS" :key="local.name" data-local-server
+                      size="xs" color="neutral" variant="outline" @click="setBaseUrl(local.url)">
+                      {{ local.name }}
+                    </UButton>
+                    <span>The server fills in your address. The program must accept network connections.</span>
+                  </span>
+                </template>
                 <template #error v-if="fieldError('base_url')">
                   <p
                     data-api-field-error="base_url"

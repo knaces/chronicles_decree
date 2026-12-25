@@ -489,7 +489,7 @@ func upstreamBaseAllowsLocalResult(apiRow API) bool {
 	if host == "" {
 		return false
 	}
-	if strings.EqualFold(host, "localhost") || strings.HasSuffix(strings.ToLower(host), ".localhost") {
+	if strings.EqualFold(host, ClientHost) || strings.EqualFold(host, "localhost") || strings.HasSuffix(strings.ToLower(host), ".localhost") {
 		return true
 	}
 	if addr, err := netip.ParseAddr(host); err == nil {

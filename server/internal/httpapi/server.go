@@ -543,6 +543,17 @@ func (s *Server) trustForwarded(r *http.Request) bool {
 	return remote != "" && s.deps.TrustedProxy(remote)
 }
 
+// noteClientAddress lets an API on the user's own computer be reached
+// (provider.ClientHost). The address comes from the connection, or from a
+// trusted proxy; an untrusted proxy hides it.
+func (s *Server) noteClientAddress(c *Call) {
+	if c.Space == nil || c.Space.Providers == nil || (hasForwardedHeaders(c.Request) && !s.trustForwarded(c.Request)) {
+		return
+	}
+	method := c.Request.Method
+	c.Space.Providers.NoteClientAddress(c.Client.IP, method != http.MethodGet && method != http.MethodHead)
+}
+
 // clientInfo captures the client IP, user agent, loopback and secure verdicts
 // used for throttling and signal binding.
 func (s *Server) clientInfo(r *http.Request) auth.ClientInfo {
@@ -695,6 +706,7 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request, requestID stri
 		}
 		defer release()
 		c.Space = sp
+		s.noteClientAddress(c)
 	case AccessAdmin:
 		if err := s.authenticate(c, false); err != nil {
 			s.writeError(w, r, requestID, err)

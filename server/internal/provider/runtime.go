@@ -21,15 +21,6 @@ func (m *Manager) protocolFor(apiRow API) (api.Protocol, error) {
 	return p, nil
 }
 
-func endpointFor(apiRow API) api.Endpoint {
-	return api.Endpoint{
-		Mode:    apiRow.EndpointMode,
-		BaseURL: apiRow.BaseURL,
-		Host:    apiRow.FixedHost,
-		Port:    apiRow.FixedPort,
-	}
-}
-
 func validateStoredEndpointMode(apiRow API) error {
 	switch strings.ToLower(strings.TrimSpace(apiRow.EndpointMode)) {
 	case "api", "fixed":
@@ -184,6 +175,9 @@ func (m *Manager) ListAPIVoices(ctx context.Context, apiID, model string) ([]api
 	if err := validateStoredEndpointMode(apiRow); err != nil {
 		return nil, err
 	}
+	if err := m.checkClientHost(apiRow); err != nil {
+		return nil, err
+	}
 	protocol, err := m.protocolFor(apiRow)
 	if err != nil {
 		return nil, err
@@ -193,7 +187,7 @@ func (m *Manager) ListAPIVoices(ctx context.Context, apiID, model string) ([]api
 		return nil, err
 	}
 	auth := authFor(apiRow, secretValue)
-	voices, err := m.client.ListVoices(ctx, protocol, endpointFor(apiRow), auth, apiRow.ExtraHeaders, strings.TrimSpace(model))
+	voices, err := m.client.ListVoices(ctx, protocol, m.endpointFor(apiRow), auth, apiRow.ExtraHeaders, strings.TrimSpace(model))
 	if err != nil {
 		return nil, m.errorReporter(auth, apiRow.ExtraHeaders).appError(ctx, err)
 	}
@@ -217,6 +211,9 @@ func (m *Manager) ListAPIModels(ctx context.Context, apiID, connectionType strin
 	if err := validateStoredEndpointMode(apiRow); err != nil {
 		return ModelsResult{}, err
 	}
+	if err := m.checkClientHost(apiRow); err != nil {
+		return ModelsResult{}, err
+	}
 	protocol, err := m.protocolFor(apiRow)
 	if err != nil {
 		return ModelsResult{}, err
@@ -226,7 +223,7 @@ func (m *Manager) ListAPIModels(ctx context.Context, apiID, connectionType strin
 		return ModelsResult{}, err
 	}
 	auth := authFor(apiRow, secretValue)
-	models, err := m.client.ListModelsFor(ctx, protocol, endpointFor(apiRow), auth, apiRow.ExtraHeaders, connectionType)
+	models, err := m.client.ListModelsFor(ctx, protocol, m.endpointFor(apiRow), auth, apiRow.ExtraHeaders, connectionType)
 	if err != nil {
 		return ModelsResult{}, m.errorReporter(auth, apiRow.ExtraHeaders).appError(ctx, err)
 	}
@@ -301,6 +298,9 @@ func (m *Manager) probeAPI(ctx context.Context, apiRow API, headers map[string]s
 	if err := validateStoredEndpointMode(apiRow); err != nil {
 		return HealthResult{OK: false, Error: err.Error()}
 	}
+	if err := m.checkClientHost(apiRow); err != nil {
+		return HealthResult{OK: false, Error: err.Error()}
+	}
 	protocol, err := m.protocolFor(apiRow)
 	if err != nil {
 		return HealthResult{OK: false, Error: err.Error()}
@@ -310,7 +310,10 @@ func (m *Manager) probeAPI(ctx context.Context, apiRow API, headers map[string]s
 		return HealthResult{OK: false, Error: err.Error()}
 	}
 	auth := authFor(apiRow, secretValue)
-	result := m.client.CheckHealth(ctx, protocol, endpointFor(apiRow), auth, headers)
+	result := m.client.CheckHealth(ctx, protocol, m.endpointFor(apiRow), auth, headers)
+	if !result.OK && !result.Reachable && usesClientHost(apiRow) {
+		result.Error += " (the model program on your computer must accept network connections)"
+	}
 	if result.Upstream != nil {
 		result.Error = m.errorReporter(auth, headers).describe(ctx, result.Error, result.Upstream)
 	}
@@ -351,6 +354,9 @@ func (m *Manager) ListAPIProviders(ctx context.Context, apiID string) ([]api.Pro
 	if err := validateStoredEndpointMode(apiRow); err != nil {
 		return nil, err
 	}
+	if err := m.checkClientHost(apiRow); err != nil {
+		return nil, err
+	}
 	protocol, err := m.protocolFor(apiRow)
 	if err != nil {
 		return nil, err
@@ -384,7 +390,7 @@ func (m *Manager) ListAPIProviders(ctx context.Context, apiID string) ([]api.Pro
 		if err != nil {
 			return nil, err
 		}
-		infos, err := m.client.ListProviders(ctx, protocol, endpointFor(apiRow), authFor(apiRow, secretValue), mergedHeaders(apiRow, nil), model)
+		infos, err := m.client.ListProviders(ctx, protocol, m.endpointFor(apiRow), authFor(apiRow, secretValue), mergedHeaders(apiRow, nil), model)
 		if err != nil {
 			return nil, err
 		}

@@ -69,10 +69,13 @@
 
 ## Future hooks
 
-- **Client endpoint mode (removed):** `endpoint_mode:"client"` is rejected; request-scoped client endpoint context/identity needs an explicit client-info route and contract before reintroduction.
 - **Tool calling (optional):** tool-call finish responses currently fail typed unsupported; a future adapter maps tool calls into the command registry, never the primary mechanism.
 - **Connection duplicate:** `POST /connections/{id}/duplicate` `{name?}` copies the connection row (default name `<name> (copy)`); it keeps `api_id`, so the secret reference is shared and no secret value is read or copied.
 - **D-083** raw captured request replay via an explicit raw-body seam; provider capabilities metadata exposes vision/reasoning today; tool-calling capability metadata/detection remains open (tool-call finishes fail typed `tool_calls`).
+
+## A model on the user's computer
+
+The host `my-computer` in an API base URL (`http://my-computer:11434/v1`) means the computer the user is using; the server calls it directly. The space's provider manager keeps the address that user last acted from: the connection's peer, or the client named by a trusted proxy. Only loopback and private addresses are used, it is held in memory, and reads do not move it between open devices. Behind an untrusted proxy or before the first request after a restart, calls fail with a message saying so. The model program must accept network connections from the server. The API editor offers the usual ports of local model programs.
 
 ## Client identity
 
