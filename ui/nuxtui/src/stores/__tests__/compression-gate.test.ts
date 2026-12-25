@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, disposePinia, setActivePinia } from 'pinia';
 import type { Pinia } from 'pinia';
-import { nextTick, reactive } from 'vue';
+import { reactive } from 'vue';
 
 const mocks = vi.hoisted(() => ({ claim: vi.fn() }));
 const stores = vi.hoisted(() => ({
@@ -10,9 +10,7 @@ const stores = vi.hoisted(() => ({
     effectiveValues: {} as Record<string, unknown>,
     serverCompressionAvailable: null as boolean | null,
     ensureLoaded: async () => undefined,
-    refreshEffective: vi.fn(),
   },
-  admin: { systemConfig: null as { values: Record<string, unknown>; revision: number } | null },
 }));
 
 vi.mock('@/sync', () => ({
@@ -20,7 +18,6 @@ vi.mock('@/sync', () => ({
 }));
 vi.mock('../session', () => ({ useSessionStore: () => state.session }));
 vi.mock('../settings', () => ({ useSettingsStore: () => state.settings }));
-vi.mock('../admin', () => ({ useAdminStore: () => state.admin }));
 
 import { useCompressionStore } from '../compression';
 
@@ -47,9 +44,7 @@ beforeEach(() => {
       effectiveValues: {},
       serverCompressionAvailable: null,
       ensureLoaded: async () => undefined,
-      refreshEffective: vi.fn(),
     },
-    admin: { systemConfig: null },
   });
   mocks.claim.mockReset().mockResolvedValue({
     enabled: false,
@@ -96,16 +91,6 @@ describe('compression store gate', () => {
     });
     useCompressionStore();
     await vi.waitFor(() => expect(mocks.claim).toHaveBeenCalledTimes(1));
-  });
-
-  it('reloads availability after an admin save in this tab', async () => {
-    useCompressionStore();
-    state.admin.systemConfig = { values: {}, revision: 1 };
-    await nextTick();
-    expect(state.settings.refreshEffective).not.toHaveBeenCalled();
-    state.admin.systemConfig = { values: {}, revision: 2 };
-    await nextTick();
-    expect(state.settings.refreshEffective).toHaveBeenCalledTimes(1);
   });
 
   it('restarts a stopped loop when the engine list changes', async () => {

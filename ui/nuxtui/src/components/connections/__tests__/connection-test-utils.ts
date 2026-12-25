@@ -4,6 +4,7 @@
 // `@/sync` with `createConnectionSyncModule()`.
 
 import { expect, vi } from 'vitest';
+import { createMirrorMock } from '@/stores/__tests__/mirror-mock';
 import { BOOTING_SYNC_STATUS } from '@/sync/worker-rpc';
 import { h, nextTick } from 'vue';
 import type { Component } from 'vue';
@@ -70,6 +71,8 @@ export const connHarness = {
   defaultsGet: vi.fn(),
 };
 
+export const mirror = createMirrorMock();
+
 let authMock = { stepUp: vi.fn(async () => ({ step_up: true })) };
 
 export function createConnectionSyncModule() {
@@ -78,17 +81,15 @@ export function createConnectionSyncModule() {
     sync: {
       status$: of(status),
       auth: authMock,
-      providers: {
-        connections: connHarness.connections,
-        apis: connHarness.apis,
-        secrets: connHarness.secrets,
-      },
-      profile: {
+      observeRecords: mirror.observeRecords,
+      observeRecord: mirror.observeRecord,
+      providers: mirror.providers(connHarness),
+      profile: mirror.profile({
         effective: { get: connHarness.profile.effectiveGet },
         config: { get: connHarness.profile.configGet, patch: connHarness.profile.configPatch },
         regex: { get: connHarness.profile.regexGet },
-      },
-      defaults: { get: connHarness.defaultsGet },
+      }),
+      defaults: mirror.defaults({ get: connHarness.defaultsGet }),
     },
   };
 }
@@ -114,6 +115,7 @@ export function resetConnectionHarness(): void {
     for (const fn of Object.values(tree)) fn.mockReset();
   }
   connHarness.defaultsGet.mockReset();
+  mirror.reset();
   authMock = { stepUp: vi.fn(async () => ({ step_up: true })) };
   connHarness.connections.list.mockResolvedValue([]);
   connHarness.apis.list.mockResolvedValue([]);

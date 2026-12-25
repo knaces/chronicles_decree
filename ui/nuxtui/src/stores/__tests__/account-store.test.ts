@@ -21,13 +21,6 @@ const mocks = vi.hoisted(() => ({
   profileReset: vi.fn(),
   authStatus: vi.fn(),
   stepUp: vi.fn(),
-  configGet: vi.fn(),
-  effectiveGet: vi.fn(),
-  defaultsGet: vi.fn(),
-  regexGet: vi.fn(),
-  connectionsList: vi.fn(),
-  secretsList: vi.fn(),
-  apisList: vi.fn(),
   statusSubject: null as null | { next: (value: any) => void },
 }));
 
@@ -63,25 +56,13 @@ vi.mock('@/sync', async () => {
           revokeOthers: mocks.sessionsRevokeOthers,
         },
       },
-      profile: {
-        reset: mocks.profileReset,
-        config: { get: mocks.configGet },
-        effective: { get: mocks.effectiveGet },
-        regex: { get: mocks.regexGet, put: vi.fn() },
-      },
-      defaults: { get: mocks.defaultsGet },
-      providers: {
-        connections: { list: mocks.connectionsList },
-        secrets: { list: mocks.secretsList },
-        apis: { list: mocks.apisList },
-      },
+      profile: { reset: mocks.profileReset },
     },
   };
 });
 
 import { useAccountStore } from '../account';
 import { useSessionStore } from '../session';
-import { useSettingsStore } from '../settings';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -493,19 +474,13 @@ describe('account store password + session actions', () => {
 });
 
 describe('account store profile reset', () => {
-  it('sends explicit keep flags and refreshes settings/account data after success', async () => {
+  it('sends explicit keep flags and re-reads the account after success', async () => {
     const resetResponse: ProfileResetResponse = {
       catalog_hash: 'hash-reset',
       revision: 9,
       values: { chat: { connection_id: '' } },
     };
     mocks.profileReset.mockResolvedValueOnce(resetResponse);
-    mocks.configGet.mockResolvedValueOnce(configResponse({ chat: { connection_id: '' } }, 9));
-    mocks.effectiveGet.mockResolvedValueOnce(effectiveResponse({ chat: { connection_id: '' } }));
-    mocks.defaultsGet.mockResolvedValueOnce(defaultsResponse());
-    mocks.connectionsList.mockResolvedValueOnce([]);
-    mocks.secretsList.mockResolvedValueOnce([]);
-    mocks.apisList.mockResolvedValueOnce([]);
     mocks.accountGet.mockResolvedValueOnce(accountFixture());
     mocks.sessionsList.mockResolvedValueOnce(sessionsResponse());
 
@@ -517,51 +492,10 @@ describe('account store profile reset', () => {
       keep_secrets: true,
     });
     expect(result).toEqual({ ok: true, value: resetResponse });
-    expect(mocks.configGet).toHaveBeenCalledTimes(1);
-    expect(mocks.effectiveGet).toHaveBeenCalledTimes(1);
-    expect(mocks.defaultsGet).toHaveBeenCalledTimes(1);
-    expect(mocks.connectionsList).toHaveBeenCalledTimes(1);
-    expect(mocks.secretsList).toHaveBeenCalledTimes(1);
-    expect(mocks.apisList).toHaveBeenCalledTimes(1);
     expect(mocks.accountGet).toHaveBeenCalledTimes(1);
     expect(mocks.sessionsList).toHaveBeenCalledTimes(1);
-    expect(mocks.regexGet).not.toHaveBeenCalled();
     expect(store.account).toEqual(accountFixture());
     expect(store.sessions.map((entry) => entry.id)).toEqual(['s1']);
-    expect(useSettingsStore().profileConfig).toEqual(
-      configResponse({ chat: { connection_id: '' } }, 9),
-    );
-  });
-
-  it('reloads profile regex after reset only when it was already loaded', async () => {
-    const resetResponse: ProfileResetResponse = {
-      catalog_hash: 'hash',
-      revision: 2,
-      values: {},
-    };
-    mocks.regexGet.mockResolvedValue({ revision: 1, rules: { request: [], response: [] } });
-    mocks.profileReset.mockResolvedValueOnce(resetResponse);
-    mocks.configGet.mockResolvedValueOnce(configResponse({}, 2));
-    mocks.effectiveGet.mockResolvedValueOnce(effectiveResponse({}));
-    mocks.defaultsGet.mockResolvedValueOnce(defaultsResponse());
-    mocks.connectionsList.mockResolvedValueOnce([]);
-    mocks.secretsList.mockResolvedValueOnce([]);
-    mocks.apisList.mockResolvedValueOnce([]);
-    mocks.accountGet.mockResolvedValueOnce(accountFixture());
-    mocks.sessionsList.mockResolvedValueOnce(sessionsResponse());
-
-    const settings = useSettingsStore();
-    await settings.loadProfileRegex();
-    expect(mocks.regexGet).toHaveBeenCalledTimes(1);
-
-    const store = useAccountStore();
-    const result = await store.resetProfile(true, true);
-    expect(mocks.profileReset).toHaveBeenCalledWith({
-      keep_connections: true,
-      keep_secrets: true,
-    });
-    expect(result.ok).toBe(true);
-    expect(mocks.regexGet).toHaveBeenCalledTimes(2);
   });
 
   it('resetProfile surfaces errors without refreshing stores', async () => {
@@ -577,7 +511,6 @@ describe('account store profile reset', () => {
     if (!result.ok) {
       expect(result.error).toMatchObject({ status: 403, code: 'forbidden' });
     }
-    expect(mocks.configGet).not.toHaveBeenCalled();
     expect(mocks.accountGet).not.toHaveBeenCalled();
     expect(mocks.sessionsList).not.toHaveBeenCalled();
   });

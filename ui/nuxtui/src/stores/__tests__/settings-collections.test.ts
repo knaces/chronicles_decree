@@ -37,13 +37,11 @@ vi.mock('@/sync', async () => {
       status$: of({ state: 'authenticated', account: null }),
       observeRecords: mirror.observeRecords,
       observeRecord: mirror.observeRecord,
-      providers: {
-        connections: { list: mocks.connectionsList },
-      },
-      profile: {
+      providers: mirror.providers({ connections: { list: mocks.connectionsList } }),
+      profile: mirror.profile({
         effective: { get: mocks.effectiveGet },
         regex: { get: mocks.profileRegexGet },
-      },
+      }),
       library: mirror.library({
         universes: { list: mocks.universesList, get: mocks.universesGet },
         characters: { list: mocks.charactersList },

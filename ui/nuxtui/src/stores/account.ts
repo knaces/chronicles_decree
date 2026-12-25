@@ -14,7 +14,6 @@ import type {
 import { runStoreMutation } from './mutation';
 import { createResourceLoader } from './resource';
 import { useSessionStore } from './session';
-import { useSettingsStore } from './settings';
 import type { StoreResult } from './types';
 
 // Account store: current account profile, session family list, password
@@ -95,7 +94,7 @@ export const useAccountStore = defineStore('account', () => {
   /**
    * Reset profile data to shipped defaults (libraries/defaults/templates/UI
    * state); explicit keep flags preserve connections/secrets when true.
-   * Refreshes settings/account data after success.
+   * The worker reloads the profile data into the mirror; account data is read here.
    */
   async function resetProfile(
     keepConnections: boolean,
@@ -107,17 +106,7 @@ export const useAccountStore = defineStore('account', () => {
     };
     const result = await runStoreMutation(() => sync.profile.reset(body));
     if (!result.ok) return result;
-    const settings = useSettingsStore();
-    const refreshes: Array<Promise<unknown>> = [
-      settings.loadProfileConfig(true),
-      settings.loadDefaults(true),
-      settings.refresh(),
-      settings.loadProviderLists(true),
-      loadAccount(true),
-      loadSessions(true),
-    ];
-    if (settings.regexLoaded) refreshes.push(settings.loadProfileRegex(true));
-    await Promise.all(refreshes);
+    await Promise.all([loadAccount(true), loadSessions(true)]);
     return result;
   }
 

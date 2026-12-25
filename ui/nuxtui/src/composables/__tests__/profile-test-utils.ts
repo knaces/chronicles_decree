@@ -78,14 +78,12 @@ export function createProfileSyncModule() {
       observeRecords: mirror.observeRecords,
       observeRecord: mirror.observeRecord,
       observeJobs: () => of([]),
-      providers: {
-        connections: { list: profileHarness.connectionsList },
-      },
-      profile: {
+      providers: mirror.providers({ connections: { list: profileHarness.connectionsList } }),
+      profile: mirror.profile({
         config: { get: profileHarness.configGet, patch: profileHarness.configPatch },
         effective: { get: profileHarness.effectiveGet },
-      },
-      defaults: { get: profileHarness.defaultsGet },
+      }),
+      defaults: mirror.defaults({ get: profileHarness.defaultsGet }),
       library: mirror.library(profileHarness.library),
     },
   };

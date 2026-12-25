@@ -78,12 +78,8 @@ vi.mock('@/sync', async () => {
         card: mocks.guidedCard,
         cancel: mocks.guidedCancel,
       },
-      providers: {
-        connections: { list: mocks.connectionsList },
-      },
-      profile: {
-        effective: { get: mocks.effectiveGet },
-      },
+      providers: mirror.providers({ connections: { list: mocks.connectionsList } }),
+      profile: mirror.profile({ effective: { get: mocks.effectiveGet } }),
       library: mirror.library({
         universes: { list: mocks.universesList },
         characters: { list: mocks.charactersList },
