@@ -90,6 +90,12 @@ const showTurns = computed(
       turnGroup.value.images.length > 1 ||
       turnGroup.value.openTurn !== null),
 );
+/** Where the shown picture sits among its turn's pictures, when there are several. */
+const pictureOfTurn = computed(() => {
+  const list = turnGroup.value?.images ?? [];
+  const at = list.findIndex((row) => row.id === currentId.value);
+  return list.length > 1 && at >= 0 ? ` - picture ${at + 1} of ${list.length}` : '';
+});
 const hasEarlierTurn = computed(() => turnIndex.value > 0 || chat.hasMoreImages === true);
 const hasLaterTurn = computed(
   () => turnIndex.value >= 0 && turnIndex.value < turnGroups.value.length - 1,
@@ -538,7 +544,7 @@ onBeforeUnmount(() => {
           data-lightbox-caption
           class="flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted"
         >
-          <span>{{ statusLabel(image.status) }} - id {{ image.id }}</span>
+          <span data-lightbox-status>{{ statusLabel(image.status) }}{{ pictureOfTurn }}</span>
           <span v-if="image.width && image.height">{{ image.width }} x {{ image.height }}</span>
           <span class="min-w-0 flex-1 truncate" data-lightbox-prompt>
             {{ image.prompt || 'No prompt' }}
