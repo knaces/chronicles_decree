@@ -39,6 +39,8 @@ type SetupEnv struct {
 	Health func(ctx context.Context, port int) (Health, error)
 	// Wait sleeps between two health checks.
 	Wait func(ctx context.Context, d time.Duration) error
+	// Heartbeat is how often a long step says it is still working.
+	Heartbeat time.Duration
 }
 
 func (e SetupEnv) withDefaults() SetupEnv {
@@ -60,6 +62,9 @@ func (e SetupEnv) withDefaults() SetupEnv {
 		e.Health = func(ctx context.Context, port int) (Health, error) {
 			return NewClient(Endpoint("", port), 3*time.Second).Probe(ctx)
 		}
+	}
+	if e.Heartbeat <= 0 {
+		e.Heartbeat = 15 * time.Second
 	}
 	if e.Wait == nil {
 		e.Wait = func(ctx context.Context, d time.Duration) error {
@@ -162,19 +167,26 @@ func RunSetupWith(ctx context.Context, script string, opts SetupOptions, out io.
 	_, buildErr := env.Probe.Stat(filepath.Join(dir, "build.mjs"))
 	source := buildErr == nil
 	// Install scripts are not needed: the native runtimes ship prebuilt.
-	install := []string{"ci", "--ignore-scripts", "--no-audit", "--no-fund"}
+	// Errors only: npm's deprecation warnings read like a failed install.
+	install := []string{"ci", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"}
 	if !source {
 		install = append(install, "--omit=dev")
 	}
+	say("This can take several minutes. Please wait until it says the companion is ready.")
 	say("==> installing packages into %s (about 400 MB)", dir)
 	// npm's own wrapper starts `node` from PATH; make sure it finds this one.
 	pathEnv := []string{"PATH=" + filepath.Dir(node.Path) + string(os.PathListSeparator) + env.Probe.Getenv("PATH")}
-	if err := env.Run(ctx, out, dir, pathEnv, npm, install...); err != nil {
+	// run is env.Run for a step that can stay silent long enough to look stuck.
+	run := func(extra []string, name string, args ...string) error {
+		defer heartbeat(env.Heartbeat, say)()
+		return env.Run(ctx, out, dir, extra, name, args...)
+	}
+	if err := run(pathEnv, npm, install...); err != nil {
 		return fmt.Errorf("npm ci failed: %w", err)
 	}
 	if source {
 		say("==> building the sidecar")
-		if err := env.Run(ctx, out, dir, pathEnv, node.Path, "build.mjs"); err != nil {
+		if err := run(pathEnv, node.Path, "build.mjs"); err != nil {
 			return fmt.Errorf("build failed: %w", err)
 		}
 	}
@@ -189,11 +201,35 @@ func RunSetupWith(ctx context.Context, script string, opts SetupOptions, out io.
 	if models := cacheDir(opts.DataDir); models != "" {
 		cache = []string{EnvCacheDir + "=" + models}
 	}
-	if err := env.Run(ctx, out, dir, cache, node.Path, script, "--prepare"); err != nil {
+	if err := run(cache, node.Path, script, "--prepare"); err != nil {
 		return fmt.Errorf("model check failed: %w", err)
 	}
 	say("\nThe companion is ready. A running server picks it up within a minute.")
 	return nil
+}
+
+// heartbeat reports the elapsed time until the returned stop is called. Stop
+// returns only after the last line is written.
+func heartbeat(every time.Duration, say func(string, ...any)) (stop func()) {
+	done, stopped := make(chan struct{}), make(chan struct{})
+	start := time.Now()
+	go func() {
+		defer close(stopped)
+		ticker := time.NewTicker(every)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ticker.C:
+				say("    still working, please wait (%s so far)", time.Since(start).Round(time.Second))
+			}
+		}
+	}()
+	return func() {
+		close(done)
+		<-stopped
+	}
 }
 
 // runningIsReady lets a companion that already runs prove the model, instead of

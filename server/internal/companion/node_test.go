@@ -127,9 +127,9 @@ func TestRunSetup(t *testing.T) {
 		if err := RunSetupWith(context.Background(), script, SetupOptions{DataDir: data}, &out, env); err != nil {
 			t.Fatalf("setup: %v", err)
 		}
-		want := []string{npm + " ci --ignore-scripts --no-audit --no-fund --omit=dev", node + " " + script + " --prepare"}
+		want := []string{npm + " ci --ignore-scripts --no-audit --no-fund --loglevel=error --omit=dev", node + " " + script + " --prepare"}
 		if checkout {
-			want = []string{npm + " ci --ignore-scripts --no-audit --no-fund", node + " build.mjs", want[1]}
+			want = []string{npm + " ci --ignore-scripts --no-audit --no-fund --loglevel=error", node + " build.mjs", want[1]}
 		}
 		if strings.Join(runs, "\n") != strings.Join(want, "\n") {
 			t.Fatalf("checkout=%v runs:\n%s", checkout, strings.Join(runs, "\n"))
@@ -185,5 +185,24 @@ func TestRunSetupWithoutNodeSaysHowToGetIt(t *testing.T) {
 		SetupEnv{Probe: machine.probe()})
 	if err == nil || !strings.Contains(out.String(), "winget install OpenJS.NodeJS.LTS") {
 		t.Fatalf("err = %v, out = %q", err, out.String())
+	}
+}
+
+func TestHeartbeatReportsUntilStopped(t *testing.T) {
+	said := make(chan string, 1)
+	stop := heartbeat(time.Millisecond, func(format string, _ ...any) {
+		select {
+		case said <- format:
+		default:
+		}
+	})
+	defer stop()
+	select {
+	case line := <-said:
+		if !strings.Contains(line, "still working") {
+			t.Fatalf("heartbeat said %q", line)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no heartbeat")
 	}
 }

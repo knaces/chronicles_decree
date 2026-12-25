@@ -17,7 +17,16 @@ import type { CompressionRuntime, TransformersShape } from '../../ui/nuxtui/src/
 import { dropPartialDownloads } from './models';
 import type { Backend } from './models';
 
+/** The library warns this for every file sent without a length; it reads like an error. */
+function hideContentLengthWarning(): void {
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => {
+    if (!String(args[0]).startsWith('Unable to determine content-length')) warn(...args);
+  };
+}
+
 export function createEngine(cacheDir: string): Backend {
+  hideContentLengthWarning();
   const runtimes = new Map<CompressionTierId, CompressionRuntime>();
   let library: Promise<TransformersShape> | null = null;
 

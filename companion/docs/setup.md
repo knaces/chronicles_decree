@@ -17,6 +17,7 @@
 | `chronicles -companion-setup-check` | Report whether the sidecar can be launched |
 | `chronicles -companion-force -companion-setup` | Reinstall the packages |
 
+- Setup can take several minutes. It says so up front and prints the elapsed time every 15 seconds during a long step.
 - Pass the same `-data` the server uses, so the model lands in its data folder. From a checkout: `go run ./cmd/chronicles -companion-setup` in `server/`.
 - Setup runs `npm ci --ignore-scripts` from the lockfile (without development packages in a bundle), so no package install script runs. On Windows it calls `npm.cmd`, which the PowerShell script policy does not affect.
 - A release bundle ships `package.json`, the lockfile, and the built `dist/compressor_server.mjs`.
