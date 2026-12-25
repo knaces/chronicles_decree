@@ -1198,10 +1198,20 @@ test('settings scroll tab: prompt-cache billing/keepalive selects save + reload 
   await keepalive.click();
   await page.getByRole('option', { name: 'Off', exact: true }).click();
 
+  await page
+    .locator('[data-profile-field="scroll.recall.max_tokens"] input')
+    .fill('1000');
   const save = scrollForm.locator('[data-footer-save]');
   await expect(save).toBeEnabled();
   await save.click();
   await expect(save).toBeDisabled();
+
+  // Recall is on: the context view names the quoted old turns.
+  const context = await page.evaluate(async () => {
+    const res = await fetch('/chats/c1/context', { credentials: 'include' });
+    return (await res.json()) as { blocks: Array<{ source: string }> };
+  });
+  expect(context.blocks.map((block) => block.source)).toContain('chat-recall');
 
   // Fresh document: the stored profile leaves survive a snapshot rebuild.
   await page.reload();

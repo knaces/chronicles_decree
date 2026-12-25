@@ -11,6 +11,7 @@ describe('scroll/compression form sections', () => {
     expect(SCROLL_SETTING_SECTIONS).toEqual([
       'Turn grouping',
       'Lore budget',
+      'Recall',
       'Connection budget',
       'Budget shares',
       'Prompt cache',

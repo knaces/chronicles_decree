@@ -99,6 +99,7 @@ const SCROLL_FIELDS = [
   'scroll.lore.append_percent',
   'scroll.lore.append_tokens',
   'scroll.lore.transient_percent',
+  'scroll.recall.max_tokens',
   'scroll.connection.budget.mode',
   'scroll.connection.budget.preset',
   'scroll.connection.budget.compression',
@@ -433,6 +434,31 @@ describe('SettingsScrollTab', () => {
     expect(profileHarness.configPatch).toHaveBeenCalledWith({
       expected_revision: 2,
       patch: { scroll: { turn_grouping: 'full_round' } },
+    });
+  });
+
+  it('edits the recall budget, offers Reset only off the shipped 0, and saves the patch', async () => {
+    setup({ config: { scroll: { recall: { max_tokens: 0 } } }, provenance: [] });
+    profileHarness.defaultsGet.mockResolvedValue({
+      ...makeDefaults(),
+      configs: [{ id: 'scroll', values: { scroll: { recall: { max_tokens: 0 } } } }],
+    } as never);
+    const { app } = mountProfileComponent(SettingsScrollTab);
+    await settleProfile();
+
+    const recall = field(app, 'scroll.recall.max_tokens');
+    expect(recall.text()).toContain('0 is off');
+    expect(recall.find('[data-profile-reset]').exists()).toBe(false);
+    await recall.find('input').setValue('1000');
+    await nextTick();
+    expect(recall.find('[data-profile-reset]').exists()).toBe(true);
+    profileHarness.configPatch.mockResolvedValueOnce(
+      makeConfig({ scroll: { recall: { max_tokens: 1000 } } }, 3),
+    );
+    await clickSave(app);
+    expect(profileHarness.configPatch).toHaveBeenCalledWith({
+      expected_revision: 2,
+      patch: { scroll: { recall: { max_tokens: 1000 } } },
     });
   });
 

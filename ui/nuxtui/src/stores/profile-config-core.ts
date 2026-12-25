@@ -678,6 +678,16 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     max: 100,
   },
   {
+    path: 'scroll.recall.max_tokens',
+    tab: 'scroll',
+    section: 'Recall',
+    label: 'Recall budget (tokens)',
+    control: 'integer',
+    min: 0,
+    max: 64000,
+    help: 'Quotes old turns that left the prompt when a new message touches on them. 0 is off; 1000 is a sensible start.',
+  },
+  {
     path: 'scroll.connection.budget.mode',
     tab: 'scroll',
     section: 'Connection budget',

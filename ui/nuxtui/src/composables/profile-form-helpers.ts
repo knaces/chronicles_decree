@@ -44,6 +44,7 @@ export const IMAGE_SETTING_SECTIONS = ['Image defaults', 'Image prompt'] as cons
 export const SCROLL_SETTING_SECTIONS = [
   'Turn grouping',
   'Lore budget',
+  'Recall',
   'Connection budget',
   'Budget shares',
   'Prompt cache',

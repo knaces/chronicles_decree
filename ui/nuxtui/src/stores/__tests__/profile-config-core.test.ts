@@ -143,6 +143,7 @@ const SCROLL_PATHS = [
   'scroll.lore.append_percent',
   'scroll.lore.append_tokens',
   'scroll.lore.transient_percent',
+  'scroll.recall.max_tokens',
   'scroll.connection.budget.mode',
   'scroll.connection.budget.preset',
   'scroll.connection.budget.compression',
@@ -189,13 +190,13 @@ describe('profile field defs', () => {
     expect(defaults).toHaveLength(41);
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(16);
-    expect(scroll).toHaveLength(28);
+    expect(scroll).toHaveLength(29);
     expect(compression).toHaveLength(6);
     expect(compression.find((def) => def.path === 'compression.engines')).toMatchObject({
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(41 + 12 + 16 + 28 + 6);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(41 + 12 + 16 + 29 + 6);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([

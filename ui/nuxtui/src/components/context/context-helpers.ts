@@ -223,16 +223,23 @@ export interface BlockVM {
   hasText: boolean;
 }
 
+// Sources whose block name is an internal tag, so the label stands in for both.
+const SOURCE_LABELS: Record<string, string> = {
+  'chat-recall': 'Recalled old turns',
+};
+
 export function blockTitle(index: number, block: Block): string {
   const name = typeof block.name === 'string' ? block.name.trim() : '';
   const source = typeof block.source === 'string' ? block.source.trim() : '';
-  return `${index + 1}. ${name || source || 'Block'}`;
+  return `${index + 1}. ${SOURCE_LABELS[source] ?? (name || source || 'Block')}`;
 }
 
 export function blockBadges(block: Block): BadgeVM[] {
   const badges: BadgeVM[] = [];
   if (block.section) badges.push({ label: block.section, color: 'secondary' });
-  if (block.source) badges.push({ label: block.source, color: 'info' });
+  if (block.source) {
+    badges.push({ label: SOURCE_LABELS[block.source] ?? block.source, color: 'info' });
+  }
   if (block.role) badges.push({ label: block.role, color: 'secondary' });
   for (const scope of stringArray(block.scope)) {
     if (scope) badges.push({ label: scope, color: 'neutral' });

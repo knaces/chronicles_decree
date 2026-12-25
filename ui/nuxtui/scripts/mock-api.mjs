@@ -7823,6 +7823,11 @@ function buildContextBlocks(chat, mainText) {
     blocks.push(block);
     lastBlock = block;
   }
+  // Recall quotes an old turn ahead of the newest message while it is on.
+  if (getPath(effectiveProfileValues(), 'scroll.recall.max_tokens') > 0 && rows.length > 2) {
+    const quote = promptBlock('volatile', 'chat-recall', 'recall:mock', 'system', `Earlier in this story (turn 1): ${rows[0].text}`);
+    blocks.splice(blocks.length - 1, 0, quote);
+  }
   let main = [];
   if (typeof mainText === 'string' && mainText !== '') {
     const block = promptBlock('scroll', 'chat-turn', 'main', 'user', mainText);
