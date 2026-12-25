@@ -225,11 +225,17 @@ func (m *Manager) ImportTx(ctx context.Context, tx storage.Tx, p PreparedConnect
 	var unresolved []string
 	secretMissing := false
 	if row.SecretName != "" {
-		if err := m.checkSecretExistsTx(ctx, tx, row.SecretName); apperr.Is(err, apperr.CodeValidation) {
-			secretMissing = true
-			unresolved = append(unresolved, "secret \""+row.SecretName+"\" for api \""+row.Name+"\"")
-		} else if err != nil {
+		err := m.checkSecretExistsTx(ctx, tx, row.SecretName)
+		if err != nil && !apperr.Is(err, apperr.CodeValidation) {
 			return ImportOutcome{}, err
+		}
+		// A bundle picks both the secret name and the address, so a stored
+		// secret is linked only where the user already sends it.
+		secretMissing = err != nil || !slices.ContainsFunc(apis, func(a API) bool {
+			return a.SecretName == row.SecretName && sameEndpoint(a, row)
+		})
+		if secretMissing {
+			unresolved = append(unresolved, "secret \""+row.SecretName+"\" for api \""+row.Name+"\"")
 		}
 	}
 	incoming, err := portable(p.conn, p.api)
@@ -297,7 +303,12 @@ func (m *Manager) ImportTx(ctx context.Context, tx storage.Tx, p PreparedConnect
 	}
 	if decision.Action == library.ActionOverwritten {
 		conn.ID, out.ID = existing.ID, existing.ID
-		err = m.overwriteConnectionTx(ctx, tx, *existing, conn, p.omitted)
+		keep := p.omitted
+		if !slices.ContainsFunc(apis, func(a API) bool { return a.ID == existing.APIID && sameEndpoint(a, row) }) {
+			// The stored header values belong to another address.
+			keep = nil
+		}
+		err = m.overwriteConnectionTx(ctx, tx, *existing, conn, keep)
 	} else {
 		conn.ID = uuid.NewString()
 		out.ID = conn.ID
@@ -314,8 +325,17 @@ func (m *Manager) ImportTx(ctx context.Context, tx storage.Tx, p PreparedConnect
 	return out, nil
 }
 
+// sameEndpoint reports whether both rows send requests to the same address.
+func sameEndpoint(a, b API) bool {
+	var omitted []string
+	return a.Protocol == b.Protocol && a.EndpointMode == b.EndpointMode &&
+		a.FixedHost == b.FixedHost && a.FixedPort == b.FixedPort &&
+		scrubURL(a.BaseURL, &omitted) == scrubURL(b.BaseURL, &omitted)
+}
+
 // importAPITx reuses an identical API row or inserts one. A secret this
-// profile lacks is left unset for the user to assign.
+// profile lacks, or does not already use at this address, is left unset for the
+// user to assign.
 func (m *Manager) importAPITx(ctx context.Context, tx storage.Tx, apis []API, row API, secretMissing bool) (string, error) {
 	if secretMissing {
 		row.SecretName = ""

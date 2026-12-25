@@ -22,7 +22,7 @@
 - Effective concurrency = min(API, connection), enforced at one point in the generation scheduler. Settings are snapshotted at job admission.
 - Secrets are referenced by name/account; plaintext is write-only and encrypted at rest. Deleting an API or secret is blocked while referenced.
 
-- **Export/import:** `GET /bundles/export/connection/{id}` and `POST /bundles/import` carry connection + API row + options. Secrets travel as `secret_name` references only. Credential-shaped headers, `extra_params`, and URL user info/query values are left out and listed in `omitted`. Import validates like create, reuses an identical API row, matches connections by name (`skip`/`overwrite`/`copy`; overwrite keeps stored values of omitted connection headers), leaves a secret the profile lacks unset, and reports it and every omitted value in `unresolved`.
+- **Export/import:** `GET /bundles/export/connection/{id}` and `POST /bundles/import` carry connection + API row + options. Secrets travel as `secret_name` references only. Credential-shaped headers, `extra_params`, and URL user info/query values are left out and listed in `omitted`. Import validates like create, reuses an identical API row, matches connections by name (`skip`/`overwrite`/`copy`; overwrite keeps stored values of omitted connection headers when the address is unchanged), links a stored secret only when an API row already uses it at the same address (otherwise it stays unset, so a bundle cannot redirect a key), and reports it and every omitted value in `unresolved`.
 
 ## Options and context
 

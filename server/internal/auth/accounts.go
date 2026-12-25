@@ -716,6 +716,10 @@ func (m *Manager) ClearPassword(ctx context.Context, ac AuthContext, currentPass
 	}
 	nowMs := m.nowMs()
 	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		// An account may have been added while the password was verified.
+		if err := checkClearPasswordTx(ctx, tx, acct); err != nil {
+			return err
+		}
 		matched, err := storage.ExecCAS(ctx, tx,
 			`UPDATE account SET password_hash = '', updated_at = ?, revision = revision + 1 WHERE id = ? AND revision = ?`,
 			nowMs, acct.ID, acct.Revision)

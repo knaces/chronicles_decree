@@ -165,7 +165,8 @@ func Read(r io.Reader, limits Limits) (Manifest, []File, error) {
 	if limits.MaxEntries <= 0 {
 		limits = DefaultLimits()
 	}
-	zr, err := zstd.NewReader(r)
+	// The window bounds what a small archive can make the decoder allocate.
+	zr, err := zstd.NewReader(r, zstd.WithDecoderMaxWindow(64<<20), zstd.WithDecoderConcurrency(1))
 	if err != nil {
 		return Manifest{}, nil, invalidArchive("zstd reader: %v", err)
 	}

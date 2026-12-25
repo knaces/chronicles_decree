@@ -545,8 +545,8 @@ func (s *Server) clientInfo(r *http.Request) auth.ClientInfo {
 	trusted := s.trustForwarded(r)
 	ip := remoteIP
 	if trusted {
-		if xff := firstHeaderToken(r.Header.Get("X-Forwarded-For")); xff != "" {
-			ip = hostOnly(xff)
+		if hops := r.Header.Values("X-Forwarded-For"); len(hops) > 0 {
+			ip = s.forwardedClientIP(hops, remoteIP)
 		} else if real := strings.TrimSpace(r.Header.Get("X-Real-IP")); real != "" {
 			ip = hostOnly(real)
 		}
@@ -566,6 +566,26 @@ func (s *Server) clientInfo(r *http.Request) auth.ClientInfo {
 		Loopback:  loopback,
 		Secure:    secure,
 	}
+}
+
+// forwardedClientIP returns the client address of a proxied request. Proxies
+// append the peer they saw, so only the entries from the right are vouched
+// for: the first one that is not a trusted proxy is the client, and anything to
+// its left is the client's own claim.
+func (s *Server) forwardedClientIP(headers []string, remoteIP string) string {
+	hops := strings.Split(strings.Join(headers, ","), ",")
+	ip := remoteIP
+	for i := len(hops) - 1; i >= 0; i-- {
+		hop := hostOnly(hops[i])
+		if hop == "" {
+			continue
+		}
+		ip = hop
+		if !s.deps.TrustedProxy(hop) {
+			break
+		}
+	}
+	return ip
 }
 
 func hostOnly(addr string) string {
@@ -824,6 +844,10 @@ func (s *Server) authenticateSession(c *Call, allowSignalDrift bool) error {
 func (s *Server) tryAutoEnter(c *Call) error {
 	if s.deps.Auth == nil {
 		return apperr.Internal(errors.New("httpapi: auth manager is not configured"))
+	}
+	if strings.EqualFold(c.Request.Header.Get("Sec-Fetch-Site"), "cross-site") {
+		// Another website is loading this URL; it must not act as the user.
+		return nil
 	}
 	sess, entered, err := s.deps.Auth.AutoEnter(c.Context, c.Client)
 	if err != nil {
