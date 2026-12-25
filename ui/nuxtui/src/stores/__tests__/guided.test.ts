@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPinia, setActivePinia } from 'pinia';
+import { createPinia, disposePinia, getActivePinia, setActivePinia } from 'pinia';
 import { nextTick } from 'vue';
 import { BehaviorSubject } from 'rxjs';
 import type { GuidedCatalogResponse, GuidedPreviewResponse } from '@/contracts/wire.generated';
@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   jobs$: null as any,
   outbox$: null as any,
   record$: null as any,
+  mirror: null as unknown as MirrorMock,
   liveSubjects: new Map<string, any>(),
   status$: null as any,
   guidedGet: vi.fn(),
@@ -27,6 +28,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/sync', async () => {
   const { BOOTING_SYNC_STATUS } = await import('@/sync/worker-rpc');
   const { BehaviorSubject, of } = await import('rxjs');
+  const { createMirrorMock } = await import('./mirror-mock');
+  const mirror = createMirrorMock();
+  mocks.mirror = mirror;
   const jobs$ = new BehaviorSubject<JobDoc[]>([]);
   const outbox$ = new BehaviorSubject<OutboxRow[]>([]);
   const record$ = new BehaviorSubject<unknown>(undefined);
@@ -63,8 +67,9 @@ vi.mock('@/sync', async () => {
       auth: { stepUp: vi.fn(async () => ({ step_up: true })) },
       observeJobs: () => jobs$.asObservable(),
       observeOutbox: () => outbox$.asObservable(),
-      observeRecord: () => record$.asObservable(),
-      observeRecords: () => of([]),
+      observeRecord: (kind: string, id: string) =>
+        kind === 'guided' ? record$.asObservable() : mirror.observeRecord(kind, id),
+      observeRecords: mirror.observeRecords,
       observeLive: mocks.observeLive,
       observeJob: mocks.observeJob,
       guided: {
@@ -73,20 +78,17 @@ vi.mock('@/sync', async () => {
         card: mocks.guidedCard,
         cancel: mocks.guidedCancel,
       },
-      providers: {
-        connections: { list: mocks.connectionsList },
-      },
-      profile: {
-        effective: { get: mocks.effectiveGet },
-      },
-      library: {
+      providers: mirror.providers({ connections: { list: mocks.connectionsList } }),
+      profile: mirror.profile({ effective: { get: mocks.effectiveGet } }),
+      library: mirror.library({
         universes: { list: mocks.universesList },
         characters: { list: mocks.charactersList },
-      },
+      }),
     },
   };
 });
 
+import type { MirrorMock } from './mirror-mock';
 import { useGuidedStore } from '../guided';
 import { useDraftsStore, draftKey } from '../drafts';
 import { useCollectionsStore } from '../collections';
@@ -418,11 +420,14 @@ beforeEach(() => {
     group: 'guided:cancel',
     idempotencyKey: 'cancel-1',
   });
+  mocks.mirror.reset();
   mocks.universesList.mockResolvedValue([]);
   mocks.charactersList.mockResolvedValue([]);
 });
 
 afterEach(() => {
+  // The mirrors outlive a test; its stores must stop reacting to them.
+  disposePinia(getActivePinia()!);
   vi.useRealTimers();
 });
 
@@ -1362,7 +1367,7 @@ describe('guided lifecycle: Next, Finish, stale host, and merges', () => {
     const drafts = useDraftsStore();
     const collections = useCollectionsStore();
     collections.loaded.universes = true;
-    collections.universes = [
+    mocks.mirror.set('universe', [
       {
         created_at: 1,
         created_by: 'author',
@@ -1377,7 +1382,7 @@ describe('guided lifecycle: Next, Finish, stale host, and merges', () => {
         updated_at: 1,
         version: '1.0',
       },
-    ];
+    ]);
     await store.openGuidedForHost({ hostKind: 'universe', hostId: 'u-entity' });
     await flush();
     store.setBrief('a city');

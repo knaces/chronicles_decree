@@ -1,4 +1,4 @@
-import type { JsonObject, JsonValue } from '../contracts/common';
+import type { JsonValue } from '../contracts/common';
 import { UI_NAMESPACES } from '../contracts/uistate';
 import { cloneValue, isRecord } from '@/shared/json';
 import type { ThemePreference } from '@/shared/theme';
@@ -68,20 +68,6 @@ export const DEFAULT_PREFS: PrefsState = {
   tourSeen: false,
 };
 
-export interface LayoutState {
-  leftRailOpen: boolean;
-  rightRailOpen: boolean;
-  leftRailSurface?: string;
-  rightRailSurface?: string;
-  dockCollapsed?: boolean;
-  workspacePrefs?: JsonObject;
-}
-
-export const DEFAULT_LAYOUT: LayoutState = {
-  leftRailOpen: true,
-  rightRailOpen: true,
-};
-
 /** Tombstone close/dock intent persisted on a closed window record. */
 export type WindowCloseIntent = 'close' | 'dock';
 
@@ -95,8 +81,6 @@ export interface WindowRecord {
   openedAt?: number;
   closeIntent?: WindowCloseIntent;
 }
-
-export const LAYOUT_ROW_KEY = 'layout';
 
 // --- Address/key generation ------------------------------------------------
 
@@ -137,16 +121,6 @@ export function makeUiKey(...parts: string[]): string {
 /** ui.windows row key: surface + sanitized instance context. */
 export function windowRecordKey(surface: string, instanceKey: string): string {
   return makeUiKey('window', surface, instanceKey);
-}
-
-/** ui.surfaces row key for a surface id. */
-export function surfaceStateKey(surfaceId: string): string {
-  return makeUiKey('surface', surfaceId);
-}
-
-/** ui.editor row key for a surface id. */
-export function editorStateKey(surfaceId: string): string {
-  return makeUiKey('editor', surfaceId);
 }
 
 /** Address scope (`ui` or `<kind>:<id>`, e.g. `chat:<id>`); empty/null resolves to `ui`. */
@@ -203,21 +177,6 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
     if (typeof next.payloadPreview !== 'boolean') next.payloadPreview = false;
     out.debug = next;
   }
-  return out;
-}
-
-/** Merge the ui.layout row value over defaults; null surface clears to unset. */
-export function mergeLayout(value: JsonValue | undefined): LayoutState {
-  const out: LayoutState = { ...DEFAULT_LAYOUT };
-  if (!isRecord(value)) return out;
-  if (typeof value.leftRailOpen === 'boolean') out.leftRailOpen = value.leftRailOpen;
-  if (typeof value.rightRailOpen === 'boolean') out.rightRailOpen = value.rightRailOpen;
-  const leftSurface = stringOrUndefined(value.leftRailSurface);
-  if (leftSurface !== undefined) out.leftRailSurface = leftSurface;
-  const rightSurface = stringOrUndefined(value.rightRailSurface);
-  if (rightSurface !== undefined) out.rightRailSurface = rightSurface;
-  if (typeof value.dockCollapsed === 'boolean') out.dockCollapsed = value.dockCollapsed;
-  if (isRecord(value.workspacePrefs)) out.workspacePrefs = cloneValue(value.workspacePrefs);
   return out;
 }
 

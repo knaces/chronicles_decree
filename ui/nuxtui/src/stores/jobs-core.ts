@@ -1,39 +1,21 @@
-import { TEXT_JOB_KINDS, isTextJobKind, jobKindFor } from '@/shared/jobs';
+import { isTextJobKind, jobKindFor } from '@/shared/jobs';
 import type { EntityOwnerKind } from '@/shared/entity-kinds';
 import type { JobDoc } from '@/sync';
 import type { ActionOwner, ActionResponse } from '../contracts/wire.generated';
 import type { JobState } from './types';
 
-// Pure job selectors, dock rules, notification grouping, queued-action
+// Pure job selectors, queued-action
 // projection, activity ownership, and toast gating.
 // Server JobResponse: numeric unix-ms timestamps, owner {kind,id}, priority,
 // phase, retry_attempt/attempt_errors; no queue_position/operation fields.
 // Chat state also mirrors active actions (`chat_actions` record: id = chatId,
 // data = ActionResponse[]) which feed the queued portion of the Activity list.
 
-export const DOCK_CAP = 3;
 export const COMPLETED_CAP = 50;
 export const TOAST_DONE_MS = 5000;
 export const TOAST_CANCELLED_MS = 5000;
 
-export type JobKind = string;
-
-export type NotificationFilter = 'all' | 'chat' | 'images' | 'guided' | 'entity';
 export type JobCategory = 'chat' | 'images' | 'guided' | 'entity' | 'other';
-export type DockWorstStatus = 'idle' | JobState;
-
-const KNOWN_STATES: ReadonlySet<string> = new Set([
-  'queued',
-  'running',
-  'done',
-  'cancelled',
-  'error',
-]);
-
-export function isJobState(value: string): value is JobState {
-  return KNOWN_STATES.has(value);
-}
-
 export function isLiveJob(job: Pick<JobDoc, 'state'>): boolean {
   return job.state === 'queued' || job.state === 'running';
 }
@@ -100,20 +82,6 @@ export function selectActiveJobs(jobs: readonly JobDoc[]): JobDoc[] {
   return jobs.filter(isLiveJob).sort(compareActive);
 }
 
-export function selectQueuedJobs(jobs: readonly JobDoc[]): JobDoc[] {
-  return jobs
-    .filter((job) => job.state === 'queued')
-    .sort((a, b) => {
-      const ap = priorityOf(a);
-      const bp = priorityOf(b);
-      if (ap !== bp) return bp - ap;
-      const ac = createdOf(a);
-      const bc = createdOf(b);
-      if (ac !== bc) return ac - bc;
-      return compareTerminalNewestFirst(a, b);
-    });
-}
-
 /** Terminal jobs newest first, capped (default 50). */
 export function selectCompletedJobs(
   jobs: readonly JobDoc[],
@@ -124,102 +92,6 @@ export function selectCompletedJobs(
     .filter((job) => isTerminalJob(job) && !(excludeIds?.has(job.id) ?? false))
     .sort(compareTerminalNewestFirst)
     .slice(0, cap);
-}
-
-/** Dock order: active first (running then queued), then recent terminal outcomes. */
-export function selectDockJobs(
-  jobs: readonly JobDoc[],
-  opts: { excludeIds?: ReadonlySet<string>; cap?: number } = {},
-): JobDoc[] {
-  const cap = opts.cap ?? DOCK_CAP;
-  const exclude = opts.excludeIds;
-  const active = selectActiveJobs(jobs).filter((job) => !(exclude?.has(job.id) ?? false));
-  const terminal = jobs
-    .filter((job) => isTerminalJob(job) && !(exclude?.has(job.id) ?? false))
-    .sort(compareTerminalNewestFirst);
-  return [...active, ...terminal].slice(0, cap);
-}
-
-const SEVERITY: Record<string, number> = {
-  error: 5,
-  running: 4,
-  queued: 3,
-  cancelled: 2,
-  done: 1,
-};
-
-/** Worst status among the given jobs (error > running > queued > cancelled > done). */
-export function dockWorstStatus(jobs: readonly JobDoc[]): DockWorstStatus {
-  let worst: DockWorstStatus = 'idle';
-  let score = 0;
-  for (const job of jobs) {
-    const value = SEVERITY[job.state] ?? 0;
-    if (value > score && isJobState(job.state)) {
-      score = value;
-      worst = job.state;
-    }
-  }
-  return worst;
-}
-
-export function filterByCategory(jobs: readonly JobDoc[], filter: NotificationFilter): JobDoc[] {
-  if (filter === 'all') return [...jobs];
-  return jobs.filter((job) => jobCategory(job) === filter);
-}
-
-export interface NotificationGroups {
-  active: JobDoc[];
-  completed: JobDoc[];
-}
-
-/** Notification panel groups: active + completed (cap 50), filtered and un-cleared. */
-export function groupNotifications(
-  jobs: readonly JobDoc[],
-  opts: {
-    filter: NotificationFilter;
-    clearedIds?: ReadonlySet<string>;
-    dismissedIds?: ReadonlySet<string>;
-    cap?: number;
-  },
-): NotificationGroups {
-  const visible = jobs.filter(
-    (job) =>
-      !(opts.dismissedIds?.has(job.id) ?? false) &&
-      !(isTerminalJob(job) && (opts.clearedIds?.has(job.id) ?? false)),
-  );
-  const filtered = filterByCategory(visible, opts.filter);
-  return {
-    active: selectActiveJobs(filtered),
-    completed: selectCompletedJobs(
-      filtered,
-      opts.cap ?? COMPLETED_CAP,
-      opts.clearedIds,
-    ),
-  };
-}
-
-export interface ToastContext {
-  /** True when the dock is expanded (cards visible). */
-  dockExpanded: boolean;
-  /** Job ids currently rendered as cards in the dock. */
-  dockJobIds: readonly string[];
-  /** Jobs already toasted/dismissed in this session. */
-  acknowledgedIds: ReadonlySet<string>;
-  /** Per-job temporary suppression (e.g. dismissed card). */
-  suppressedIds: ReadonlySet<string>;
-}
-
-/**
- * Terminal toast gate: one per job; suppressed while its card is visible in an
- * expanded dock; cancelled jobs toast only when the dock is collapsed.
- */
-export function shouldToast(job: Pick<JobDoc, 'id' | 'state'>, ctx: ToastContext): boolean {
-  if (!isTerminalJob(job)) return false;
-  if (ctx.acknowledgedIds.has(job.id)) return false;
-  if (ctx.suppressedIds.has(job.id)) return false;
-  if (job.state === 'cancelled' && ctx.dockExpanded) return false;
-  if (ctx.dockExpanded && ctx.dockJobIds.includes(job.id)) return false;
-  return true;
 }
 
 /** Toast auto-dismiss duration: done/cancelled 5s, error persistent (null). */
@@ -238,46 +110,6 @@ export function isTerminalTransition(
   if (!prevState) return false;
   if (prevState !== 'queued' && prevState !== 'running') return false;
   return isTerminalJob(job);
-}
-
-export type JobLocation =
-  | { kind: 'chat'; chatId: string; turnId: string | null; imageId: string | null }
-  | { kind: 'guided' }
-  | { kind: 'entity'; entityKind: EntityOwnerKind; entityId: string }
-  | null;
-
-/** Navigation target descriptor for "Open" on a job card (component routes it). */
-export function jobLocation(job: JobDoc): JobLocation {
-  const ownerKind = job.owner?.kind ?? '';
-  const ownerId = job.owner?.id ?? '';
-  if (job.kind === 'guided' || ownerKind === 'guided') return { kind: 'guided' };
-  const chatId = job.chatId ?? job.chat_id ?? null;
-  if (chatId) {
-    return {
-      kind: 'chat',
-      chatId,
-      turnId: job.turn_id ?? null,
-      imageId: job.image_id ?? null,
-    };
-  }
-  if (job.kind === 'entity_image') {
-    if (ownerKind === 'universe' && ownerId) {
-      return { kind: 'entity', entityKind: 'universe', entityId: ownerId };
-    }
-    if (ownerKind === 'character' && ownerId) {
-      return { kind: 'entity', entityKind: 'character', entityId: ownerId };
-    }
-  }
-  return null;
-}
-
-/** Filter label for notification chips (chat includes text kinds only). */
-export function notificationFilterKinds(filter: NotificationFilter): ReadonlyArray<JobKind> | null {
-  if (filter === 'chat') return [...TEXT_JOB_KINDS];
-  if (filter === 'images') return ['image'];
-  if (filter === 'guided') return ['guided'];
-  if (filter === 'entity') return ['entity_image'];
-  return null;
 }
 
 // --- Queued actions (chat_actions record mirrors) ---------------------------
@@ -609,12 +441,11 @@ export interface TerminalToastContext {
   /** Chat ids whose timeline is visible in this window. */
   chatVisibleIds: readonly string[];
   acknowledged: boolean;
-  suppressed: boolean;
 }
 
 /**
  * Terminal toast gate with owning-surface visibility:
- * terminal only; not acknowledged/suppressed; suppressed when Activity is
+ * terminal only; not acknowledged; suppressed when Activity is
  * visible (covers cancelled jobs and owning surface for every terminal);
  * chat text jobs are suppressed while their chat timeline is visible; chat
  * image jobs (`image`) are suppressed while the Media panel is visible.
@@ -626,7 +457,7 @@ export function shouldToastTerminal(
   ctx: TerminalToastContext,
 ): boolean {
   if (!isTerminalJob(job)) return false;
-  if (ctx.acknowledged || ctx.suppressed) return false;
+  if (ctx.acknowledged) return false;
   if (ctx.activityVisible) return false;
   if (isTextJobKind(job.kind)) {
     const chatId =

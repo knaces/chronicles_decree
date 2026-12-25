@@ -3,27 +3,20 @@ import type { JobDoc } from '@/sync';
 import type { ActionOwner, ActionResponse } from '../../contracts/wire.generated';
 import {
   activityOwnership,
-  dockWorstStatus,
-  groupNotifications,
   isActiveAction,
   isTerminalTransition,
   jobActivityOpenTarget,
   jobCategory,
-  jobLocation,
-  notificationFilterKinds,
   queuedActionKind,
   selectActiveActivity,
   selectActiveJobs,
   selectCompletedJobs,
-  selectDockJobs,
   selectQueuedActions,
-  selectQueuedJobs,
-  shouldToast,
   shouldToastTerminal,
   toQueuedActionRow,
   toastDurationMs,
 } from '../jobs-core';
-import type { QueuedActionRow, TerminalToastContext, ToastContext } from '../jobs-core';
+import type { QueuedActionRow, TerminalToastContext } from '../jobs-core';
 
 let seq = 0;
 function makeJob(
@@ -44,14 +37,6 @@ function makeJob(
     ...overrides,
   } as JobDoc;
 }
-
-const ctx = (overrides: Partial<ToastContext> = {}): ToastContext => ({
-  dockExpanded: false,
-  dockJobIds: [],
-  acknowledgedIds: new Set(),
-  suppressedIds: new Set(),
-  ...overrides,
-});
 
 describe('job selectors', () => {
   const running = makeJob({ id: 'running', state: 'running' });
@@ -79,55 +64,9 @@ describe('job selectors', () => {
     expect(selectActiveJobs(jobs).map((job) => job.id)).toEqual(['running', 'q1', 'q2']);
   });
 
-  it('queued jobs sorted by priority then created_at', () => {
-    expect(selectQueuedJobs(jobs).map((job) => job.id)).toEqual(['q1', 'q2']);
-  });
-
-  it('queued jobs honor higher priority first', () => {
-    const low = makeJob({ id: 'low', state: 'queued', priority: 0 });
-    const high = makeJob({ id: 'high', state: 'queued', priority: 5 });
-    expect(selectQueuedJobs([low, high]).map((job) => job.id)).toEqual(['high', 'low']);
-  });
-
   it('completed newest first and capped', () => {
     expect(selectCompletedJobs(jobs).map((job) => job.id)).toEqual(['done2', 'error1', 'done1']);
     expect(selectCompletedJobs(jobs, 2).map((job) => job.id)).toEqual(['done2', 'error1']);
-  });
-
-  it('dock order active first then recent terminal, max 3, exclusions respected', () => {
-    expect(selectDockJobs(jobs).map((job) => job.id)).toEqual(['running', 'q1', 'q2']);
-    const withoutQueued = selectDockJobs(jobs, { excludeIds: new Set(['q1', 'q2']) });
-    expect(withoutQueued.map((job) => job.id)).toEqual(['running', 'done2', 'error1']);
-    expect(selectDockJobs(jobs, { excludeIds: new Set(['q1', 'q2']), cap: 2 }).map((job) => job.id)).toEqual([
-      'running',
-      'done2',
-    ]);
-  });
-
-  it('worst dock status severity', () => {
-    expect(dockWorstStatus([])).toBe('idle');
-    expect(dockWorstStatus([done1, queued1])).toBe('queued');
-    expect(dockWorstStatus([queued1, running])).toBe('running');
-    expect(dockWorstStatus([running, error1])).toBe('error');
-    expect(dockWorstStatus([done1, error1])).toBe('error');
-  });
-
-  it('notification grouping filters by category and hides cleared/dismissed', () => {
-    const groups = groupNotifications(jobs, {
-      filter: 'all',
-      clearedIds: new Set(['done1']),
-      dismissedIds: new Set(['q2']),
-    });
-    expect(groups.active.map((job) => job.id)).toEqual(['running', 'q1']);
-    expect(groups.completed.map((job) => job.id)).toEqual(['done2', 'error1']);
-
-    const chats = groupNotifications(jobs, { filter: 'chat' });
-    expect(chats.active.map((job) => job.id)).toEqual(['running', 'q1', 'q2']);
-    expect(chats.completed.map((job) => job.id)).toEqual(['done2', 'error1']);
-
-    const images = groupNotifications(jobs, { filter: 'images' });
-    expect(images.active).toEqual([]);
-    expect(images.completed.map((job) => job.id)).toEqual(['done1']);
   });
 
   it('detects live -> terminal transitions only', () => {
@@ -143,76 +82,11 @@ describe('toast gating', () => {
   const done = makeJob({ id: 'done', state: 'done' });
   const error = makeJob({ id: 'error', state: 'error' });
   const cancelled = makeJob({ id: 'cancelled', state: 'cancelled' });
-  const running = makeJob({ id: 'running', state: 'running' });
 
-  it('only terminal jobs toast; durations 5s done/cancelled, persistent error', () => {
-    expect(shouldToast(running, ctx())).toBe(false);
-    expect(shouldToast(done, ctx())).toBe(true);
+  it('durations: 5s done/cancelled, persistent error', () => {
     expect(toastDurationMs(done)).toBe(5000);
     expect(toastDurationMs(error)).toBeNull();
     expect(toastDurationMs(cancelled)).toBe(5000);
-  });
-
-  it('suppressed while its card is visible in an expanded dock', () => {
-    expect(shouldToast(error, ctx({ dockExpanded: true, dockJobIds: ['error'] }))).toBe(false);
-    expect(shouldToast(error, ctx({ dockExpanded: true, dockJobIds: ['other'] }))).toBe(true);
-  });
-
-  it('cancelled toasts only when dock is collapsed', () => {
-    expect(shouldToast(cancelled, ctx({ dockExpanded: true }))).toBe(false);
-    expect(shouldToast(cancelled, ctx({ dockExpanded: false }))).toBe(true);
-  });
-
-  it('acked or suppressed ids never toast', () => {
-    expect(shouldToast(done, ctx({ acknowledgedIds: new Set(['done']) }))).toBe(false);
-    expect(shouldToast(done, ctx({ suppressedIds: new Set(['done']) }))).toBe(false);
-  });
-});
-
-describe('job location', () => {
-  it('routes chat, guided, and entity jobs by owner {kind,id}', () => {
-    expect(jobLocation(makeJob({ id: 'j1', state: 'running', chatId: 'c1', turn_id: 't1' }))).toEqual({
-      kind: 'chat',
-      chatId: 'c1',
-      turnId: 't1',
-      imageId: null,
-    });
-    expect(
-      jobLocation(
-        makeJob({
-          id: 'j2',
-          state: 'running',
-          kind: 'guided',
-          owner: { kind: 'guided', id: '' },
-          chatId: null,
-          chat_id: undefined,
-        }),
-      ),
-    ).toEqual({ kind: 'guided' });
-    expect(
-      jobLocation(
-        makeJob({
-          id: 'j3',
-          state: 'running',
-          kind: 'entity_image',
-          owner: { kind: 'universe', id: 'u1' },
-          chatId: null,
-          chat_id: undefined,
-        }),
-      ),
-    ).toEqual({ kind: 'entity', entityKind: 'universe', entityId: 'u1' });
-    expect(
-      jobLocation(
-        makeJob({
-          id: 'j4',
-          state: 'running',
-          kind: 'entity_image',
-          owner: { kind: 'character', id: 'ch1' },
-          chatId: null,
-          chat_id: undefined,
-        }),
-      ),
-    ).toEqual({ kind: 'entity', entityKind: 'character', entityId: 'ch1' });
   });
 });
 
@@ -245,12 +119,11 @@ const terminalCtx = (
   mediaVisible: false,
   chatVisibleIds: [],
   acknowledged: false,
-  suppressed: false,
   ...overrides,
 });
 
-describe('job categories and filters', () => {
-  it('maps categories and notification filter kinds', () => {
+describe('job categories', () => {
+  it('maps job kinds to categories', () => {
     expect(jobCategory({ kind: 'reply' })).toBe('chat');
     expect(jobCategory({ kind: 'continue' })).toBe('chat');
     expect(jobCategory({ kind: 'regenerate' })).toBe('chat');
@@ -258,50 +131,6 @@ describe('job categories and filters', () => {
     expect(jobCategory({ kind: 'guided' })).toBe('guided');
     expect(jobCategory({ kind: 'entity_image' })).toBe('entity');
     expect(jobCategory({ kind: 'tts' })).toBe('other');
-
-    expect(notificationFilterKinds('all')).toBeNull();
-    expect(notificationFilterKinds('chat')).toEqual(['reply', 'continue', 'regenerate']);
-    expect(notificationFilterKinds('images')).toEqual(['image']);
-    expect(notificationFilterKinds('guided')).toEqual(['guided']);
-    expect(notificationFilterKinds('entity')).toEqual(['entity_image']);
-  });
-
-  it('groups notifications under guided/entity/images/chat filters', () => {
-    const reply = makeJob({ id: 'reply', state: 'running' });
-    const image = makeJob({ id: 'image', state: 'queued', kind: 'image' });
-    const guided = makeJob({
-      id: 'guided',
-      state: 'done',
-      kind: 'guided',
-      owner: { kind: 'guided', id: '' },
-      finished_at: 10,
-    });
-    const entity = makeJob({
-      id: 'entity',
-      state: 'done',
-      kind: 'entity_image',
-      owner: { kind: 'universe', id: 'u1' },
-      finished_at: 20,
-    });
-    const other = makeJob({ id: 'tts', state: 'done', kind: 'tts', finished_at: 30 });
-    const jobs = [reply, image, guided, entity, other];
-
-    expect(groupNotifications(jobs, { filter: 'guided' }).completed.map((job) => job.id)).toEqual([
-      'guided',
-    ]);
-    expect(groupNotifications(jobs, { filter: 'guided' }).active).toEqual([]);
-    const entities = groupNotifications(jobs, { filter: 'entity' });
-    expect(entities.active).toEqual([]);
-    expect(entities.completed.map((job) => job.id)).toEqual(['entity']);
-    const images = groupNotifications(jobs, { filter: 'images' });
-    expect(images.active.map((job) => job.id)).toEqual(['image']);
-    expect(images.completed).toEqual([]);
-    // entity_image appears only under Entity, never Images.
-    const chats = groupNotifications(jobs, { filter: 'chat' });
-    expect(chats.active.map((job) => job.id)).toEqual(['reply']);
-    expect(chats.completed).toEqual([]);
-    const all = groupNotifications(jobs, { filter: 'all' });
-    expect(all.completed.map((job) => job.id)).toEqual(['tts', 'entity', 'guided']);
   });
 });
 
@@ -691,7 +520,6 @@ describe('terminal toast visibility gate', () => {
     expect(shouldToastTerminal(guidedJob, terminalCtx())).toBe(true);
 
     expect(shouldToastTerminal(doneReply, terminalCtx({ acknowledged: true }))).toBe(false);
-    expect(shouldToastTerminal(doneReply, terminalCtx({ suppressed: true }))).toBe(false);
   });
 
   it('suppresses every terminal when Activity is visible (including cancelled/image)', () => {

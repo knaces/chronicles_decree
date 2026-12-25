@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, watch } from 'vue';
 import { sync } from '@/sync';
+import type { RecordDoc } from '@/sync';
 import type { EmptyResponse } from '../contracts/common';
 import type {
   APIDTO,
@@ -20,20 +21,22 @@ import type {
   SecretDTO,
   TestConnectionResponse,
 } from '../contracts/wire.generated';
-import { toUiError } from './helpers';
 import { runStoreMutation } from './mutation';
-import { createResourceLoader } from './resource';
+import { createResourceLoader, useMirror } from './resource';
+import type { Mirror } from './resource';
+import { useSessionStore } from './session';
 import {
   readRoleConnectionId,
   resolveRoleDefault as resolveRoleDefaultCore,
 } from './settings-core';
 import type { RoleDefaultResolution, RoleKind } from './settings-core';
-import type { StoreResult, UiError } from './types';
+import type { StoreResult } from './types';
 
-// Settings store: connections + effective profile role defaults (Phase 2),
-// profile regex (Phase 4), and Phase 5 provider lists (secrets/APIs/profile
-// config/defaults) with typed StoreResult mutations. One owner for all these
-// collections; views consume store actions/state only.
+// Settings store: connections, APIs, secret metadata, and the profile documents
+// (config, effective, regex, defaults). The sync worker owns the data: every
+// read and mutation, including the re-reads a mutation makes necessary, lands
+// in the Dexie record mirror, and this store is a view of that mirror. All
+// windows therefore show the same values. Mutations return typed StoreResults.
 
 /** Profile role path for the normal chat default connection. */
 export const CHAT_CONNECTION_ROLE = 'chat.connection_id';
@@ -48,123 +51,94 @@ function sanitizeSecretMeta(secret: SecretDTO): SecretDTO {
   };
 }
 
-function upsertById<T extends { id: string }>(items: readonly T[], entity: T): T[] {
-  const index = items.findIndex((item) => item.id === entity.id);
-  if (index < 0) return [...items, entity];
-  const next = items.slice();
-  next[index] = entity;
-  return next;
+interface Created {
+  id: string;
+  created_at: number;
 }
 
-function removeById<T extends { id: string }>(items: readonly T[], id: string): T[] {
-  return items.filter((item) => item.id !== id);
-}
-
-function upsertSecret(items: readonly SecretDTO[], secret: SecretDTO): SecretDTO[] {
-  const index = items.findIndex((item) => item.name === secret.name);
-  if (index < 0) return [...items, secret];
-  const next = items.slice();
-  next[index] = secret;
-  return next;
+/** Server list order (creation time, then id). */
+function byCreation(a: Created, b: Created): number {
+  return a.created_at - b.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
 export const useSettingsStore = defineStore('settings', () => {
-  const connections = ref<ConnectionDTO[]>([]);
-  const profileEffective = ref<ProfileEffectiveResponse | null>(null);
-  const loaded = ref(false);
-  const loading = ref(false);
-  const error = ref<UiError | null>(null);
-  const profileLoader = createResourceLoader<{
-    connections: ConnectionDTO[];
-    effective: ProfileEffectiveResponse;
-  }>({
-    read: async () => {
-      const [connectionList, effective] = await Promise.all([
-        sync.providers.connections.list(),
-        sync.profile.effective.get(),
-      ]);
-      return { connections: connectionList, effective };
-    },
-    state: { loading, loaded, error },
-    onSuccess: (value) => {
-      connections.value = value.connections;
-      profileEffective.value = value.effective;
-    },
-  });
+  /** Loader that settles once its mirrors show what the worker stored. */
+  function mirrorLoader(read: () => Promise<unknown>, mirrors: () => Mirror<unknown>[]) {
+    return createResourceLoader<void>({
+      read: async () => {
+        await read();
+        await pull(...mirrors());
+      },
+    });
+  }
 
-  // Profile regex rules (GET /profile/regex; single-flight, forced reload).
-  const profileRegex = ref<ProfileRegexResponse | null>(null);
-  const regexLoaded = ref(false);
-  const regexLoading = ref(false);
-  const regexError = ref<UiError | null>(null);
-  const regexLoader = createResourceLoader<ProfileRegexResponse>({
-    read: () => sync.profile.regex.get(),
-    state: {
-      value: profileRegex,
-      loaded: regexLoaded,
-      loading: regexLoading,
-      error: regexError,
-    },
-  });
+  async function pull(...mirrors: Mirror<unknown>[]): Promise<void> {
+    await Promise.all(mirrors.map((mirror) => mirror.pull()));
+  }
 
-  // Provider lists + profile config/defaults (Phase 5 slice loaders).
-  const secrets = ref<SecretDTO[]>([]);
-  const secretsLoaded = ref(false);
-  const secretsLoading = ref(false);
-  const secretsError = ref<UiError | null>(null);
-  const secretsLoader = createResourceLoader<SecretDTO[], SecretDTO[]>({
-    read: async () => ((await sync.providers.secrets.list()) ?? []).map(sanitizeSecretMeta),
-    state: {
-      value: secrets,
-      loaded: secretsLoaded,
-      loading: secretsLoading,
-      error: secretsError,
-    },
-  });
+  const profileLoader = mirrorLoader(
+    () => Promise.all([sync.providers.connections.list(), sync.profile.effective.get()]),
+    () => [connectionDocs, effectiveDoc],
+  );
+  const secretsLoader = mirrorLoader(() => sync.providers.secrets.list(), () => [secretDocs]);
+  const apisLoader = mirrorLoader(() => sync.providers.apis.list(), () => [apiDocs]);
+  const configLoader = mirrorLoader(() => sync.profile.config.get(), () => [configDoc]);
+  const defaultsLoader = mirrorLoader(() => sync.defaults.get(), () => [defaultsDoc]);
+  const regexLoader = mirrorLoader(() => sync.profile.regex.get(), () => [regexDoc]);
+  const loaders = [
+    profileLoader,
+    secretsLoader,
+    apisLoader,
+    configLoader,
+    defaultsLoader,
+    regexLoader,
+  ];
 
-  const apis = ref<APIDTO[]>([]);
-  const apisLoaded = ref(false);
-  const apisLoading = ref(false);
-  const apisError = ref<UiError | null>(null);
-  const apisLoader = createResourceLoader<APIDTO[], APIDTO[]>({
-    read: () => sync.providers.apis.list(),
-    state: {
-      value: apis,
-      loaded: apisLoaded,
-      loading: apisLoading,
-      error: apisError,
-    },
-  });
+  type Loader = (typeof loaders)[number];
 
-  const profileConfig = ref<ProfileConfigResponse | null>(null);
-  const profileConfigLoaded = ref(false);
-  const profileConfigLoading = ref(false);
-  const profileConfigError = ref<UiError | null>(null);
-  const profileConfigLoader = createResourceLoader<ProfileConfigResponse>({
-    read: () => sync.profile.config.get(),
-    state: {
-      value: profileConfig,
-      loaded: profileConfigLoaded,
-      loading: profileConfigLoading,
-      error: profileConfigError,
-    },
-  });
+  function list<T>(kind: string, loader: Loader): Mirror<RecordDoc<T>[]> {
+    return useMirror<RecordDoc<T>[]>(() => sync.observeRecords<T>(kind), [], (error) => {
+      loader.error.value = error;
+    });
+  }
 
-  const defaults = ref<DefaultsResponse | null>(null);
-  const defaultsLoaded = ref(false);
-  const defaultsLoading = ref(false);
-  const defaultsError = ref<UiError | null>(null);
-  const defaultsLoader = createResourceLoader<DefaultsResponse>({
-    read: () => sync.defaults.get(),
-    state: {
-      value: defaults,
-      loaded: defaultsLoaded,
-      loading: defaultsLoading,
-      error: defaultsError,
-    },
-  });
+  function document<T>(kind: string, loader: Loader): Mirror<RecordDoc<T> | undefined> {
+    return useMirror<RecordDoc<T> | undefined>(
+      () => sync.observeRecord<T>(kind, 'default'),
+      undefined,
+      (error) => {
+        loader.error.value = error;
+      },
+    );
+  }
 
-  let profileFormPromise: Promise<void> | null = null;
+  const connectionDocs = list<ConnectionDTO>('connection', profileLoader);
+  const apiDocs = list<APIDTO>('api', apisLoader);
+  const secretDocs = list<SecretDTO>('secret', secretsLoader);
+  const effectiveDoc = document<ProfileEffectiveResponse>('profile_effective', profileLoader);
+  const configDoc = document<ProfileConfigResponse>('profile_config', configLoader);
+  const defaultsDoc = document<DefaultsResponse>('defaults', defaultsLoader);
+  const regexDoc = document<ProfileRegexResponse>('profile_regex', regexLoader);
+
+  const connections = computed(() =>
+    connectionDocs.value.value.map((doc) => doc.data).sort(byCreation),
+  );
+  const apis = computed(() => apiDocs.value.value.map((doc) => doc.data).sort(byCreation));
+  const secrets = computed(() => secretDocs.value.value.map((doc) => sanitizeSecretMeta(doc.data)));
+  const profileEffective = computed(() => effectiveDoc.value.value?.data ?? null);
+  const profileConfig = computed(() => configDoc.value.value?.data ?? null);
+  const defaults = computed(() => defaultsDoc.value.value?.data ?? null);
+  const profileRegex = computed(() => regexDoc.value.value?.data ?? null);
+
+  // The worker wipes the mirror with the session; load again on the next visit.
+  const session = useSessionStore();
+  watch(
+    () => session.mirrorEpoch,
+    () => {
+      for (const loader of loaders) loader.reset();
+    },
+    { flush: 'sync' },
+  );
 
   /** Chat connections only (image/other roles stay in `connections`). */
   const chatConnections = computed<ConnectionDTO[]>(() =>
@@ -252,7 +226,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
   /** Load stored profile config once unless `force`; single-flight. */
   function loadProfileConfig(force = false): Promise<void> {
-    return profileConfigLoader.load(force);
+    return configLoader.load(force);
   }
 
   /** Load shipped defaults/provenance once unless `force`; single-flight. */
@@ -260,148 +234,38 @@ export const useSettingsStore = defineStore('settings', () => {
     return defaultsLoader.load(force);
   }
 
-  // Profile form loaders stay outside the slice resource loaders: the form
-  // combines connections/effective/config/defaults with allSettled and
-  // form-specific error precedence over one shared in-flight promise.
-
-  async function loadProfileForm(): Promise<void> {
-    loading.value = true;
-    profileConfigLoading.value = true;
-    defaultsLoading.value = true;
-    error.value = null;
-    profileConfigError.value = null;
-    defaultsError.value = null;
-    try {
-      const [connectionRes, effectiveRes, configRes, defaultsRes] = await Promise.allSettled([
-        sync.providers.connections.list(),
-        sync.profile.effective.get(),
-        sync.profile.config.get(),
-        sync.defaults.get(),
-      ]);
-      let connectionsOk = false;
-      let effectiveOk = false;
-      if (connectionRes.status === 'fulfilled') {
-        connections.value = connectionRes.value;
-        connectionsOk = true;
-      } else {
-        error.value = toUiError(connectionRes.reason);
-      }
-      if (effectiveRes.status === 'fulfilled') {
-        profileEffective.value = effectiveRes.value;
-        effectiveOk = true;
-      } else if (!error.value) {
-        error.value = toUiError(effectiveRes.reason);
-      }
-      if (connectionsOk && effectiveOk) loaded.value = true;
-      if (configRes.status === 'fulfilled') {
-        profileConfig.value = configRes.value;
-        profileConfigLoaded.value = true;
-      } else {
-        profileConfigError.value = toUiError(configRes.reason);
-      }
-      if (defaultsRes.status === 'fulfilled') {
-        defaults.value = defaultsRes.value;
-        defaultsLoaded.value = true;
-      } else {
-        defaultsError.value = toUiError(defaultsRes.reason);
-      }
-    } finally {
-      loading.value = false;
-      profileConfigLoading.value = false;
-      defaultsLoading.value = false;
-    }
+  /** Everything the profile form needs; loads only what is still missing. */
+  async function ensureProfileFormLoaded(): Promise<void> {
+    await Promise.all([profileLoader.load(), configLoader.load(), defaultsLoader.load()]);
   }
 
-  /**
-   * Parallel profile form load (profile config, effective, defaults, and
-   * connections). Idempotent once all are loaded; concurrent callers share one
-   * in-flight load.
-   */
-  function ensureProfileFormLoaded(): Promise<void> {
-    if (profileConfigLoaded.value && defaultsLoaded.value && loaded.value) {
-      return Promise.resolve();
-    }
-    if (profileFormPromise) return profileFormPromise;
-    profileFormPromise = loadProfileForm().finally(() => {
-      profileFormPromise = null;
-    });
-    return profileFormPromise;
-  }
-
-  /**
-   * Reload config + effective + defaults in parallel (conflict Reload). Updates
-   * each state/error ref; returns the config snapshot or the first failure.
-   */
+  /** Re-read the profile documents (conflict Reload); the config or the first failure. */
   async function reloadProfileConfig(): Promise<StoreResult<ProfileConfigResponse>> {
-    profileConfigLoading.value = true;
-    defaultsLoading.value = true;
-    profileConfigError.value = null;
-    defaultsError.value = null;
-    error.value = null;
-    try {
-      const [configRes, effectiveRes, defaultsRes] = await Promise.allSettled([
-        sync.profile.config.get(),
-        sync.profile.effective.get(),
-        sync.defaults.get(),
-      ]);
-      let configValue: ProfileConfigResponse | null = null;
-      let firstError: UiError | null = null;
-      if (configRes.status === 'fulfilled') {
-        configValue = configRes.value;
-        profileConfig.value = configRes.value;
-        profileConfigLoaded.value = true;
-      } else {
-        const ui = toUiError(configRes.reason);
-        profileConfigError.value = ui;
-        firstError = ui;
-      }
-      if (effectiveRes.status === 'fulfilled') {
-        profileEffective.value = effectiveRes.value;
-      } else {
-        const ui = toUiError(effectiveRes.reason);
-        error.value = ui;
-        firstError = firstError ?? ui;
-      }
-      if (defaultsRes.status === 'fulfilled') {
-        defaults.value = defaultsRes.value;
-        defaultsLoaded.value = true;
-      } else {
-        const ui = toUiError(defaultsRes.reason);
-        defaultsError.value = ui;
-        firstError = firstError ?? ui;
-      }
-      if (firstError) return { ok: false, error: firstError };
-      if (!configValue) {
-        return {
-          ok: false,
-          error: { message: 'Profile config was not returned.', code: 'internal' },
-        };
-      }
-      return { ok: true, value: configValue };
-    } finally {
-      profileConfigLoading.value = false;
-      defaultsLoading.value = false;
+    await Promise.all([
+      configLoader.load(true),
+      profileLoader.load(true),
+      defaultsLoader.load(true),
+    ]);
+    const error =
+      configLoader.error.value ?? profileLoader.error.value ?? defaultsLoader.error.value;
+    if (error) return { ok: false, error };
+    if (!profileConfig.value) {
+      return {
+        ok: false,
+        error: { message: 'Profile config was not returned.', code: 'internal' },
+      };
     }
+    return { ok: true, value: profileConfig.value };
   }
 
-  // --- Refresh helpers after mutations ----------------------------------------
-
-  async function refreshConnectionsOnly(): Promise<void> {
-    try {
-      connections.value = await sync.providers.connections.list();
-      error.value = null;
-    } catch (err) {
-      error.value = toUiError(err);
-    }
-  }
-
-  async function refreshEffectiveOnly(): Promise<void> {
-    try {
-      profileEffective.value = await sync.profile.effective.get();
-      error.value = null;
-    } catch (err) {
-      error.value = toUiError(err);
-    }
+  /** Run a mutation; on success the given mirrors show it before this resolves. */
+  async function mutate<T>(
+    run: () => Promise<T>,
+    ...mirrors: Mirror<unknown>[]
+  ): Promise<StoreResult<T>> {
+    const result = await runStoreMutation(run);
+    if (result.ok) await pull(...mirrors);
+    return result;
   }
 
   // --- Connection / API / secret mutations ------------------------------------
@@ -410,52 +274,32 @@ export const useSettingsStore = defineStore('settings', () => {
     name: string,
     body: PutSecretRequestStrict,
   ): Promise<StoreResult<SecretDTO>> {
-    const result = await runStoreMutation(() => sync.providers.secrets.put(name, body));
-    if (!result.ok) return result;
-    const metadata = sanitizeSecretMeta(result.value);
-    secrets.value = upsertSecret(secrets.value, metadata);
-    secretsError.value = null;
-    await Promise.all([loadSecrets(true), refreshConnectionsOnly()]);
-    return { ok: true, value: metadata };
-  }
-
-  async function deleteSecret(name: string): Promise<StoreResult<EmptyResponse>> {
-    const result = await runStoreMutation(() => sync.providers.secrets.delete(name));
-    if (!result.ok) return result;
-    secrets.value = secrets.value.filter((secret) => secret.name !== name);
-    await Promise.all([loadSecrets(true), refreshConnectionsOnly()]);
-    return result;
-  }
-
-  async function createApi(body: APIInputStrict): Promise<StoreResult<APIDTO>> {
-    const result = await runStoreMutation(() => sync.providers.apis.create(body));
-    if (!result.ok) return result;
-    apis.value = upsertById(apis.value, result.value);
-    apisError.value = null;
-    await Promise.all([loadApis(true), refreshConnectionsOnly()]);
-    return result;
-  }
-
-  async function updateApi(
-    id: string,
-    body: APIPatchRequestStrict,
-  ): Promise<StoreResult<APIDTO>> {
-    const result = await runStoreMutation(() => sync.providers.apis.update(id, body));
-    if (!result.ok) return result;
-    apis.value = upsertById(apis.value, result.value);
-    apisError.value = null;
-    await Promise.all([loadApis(true), refreshConnectionsOnly()]);
-    return result;
-  }
-
-  async function deleteApi(id: string, expectedRevision: number): Promise<StoreResult<EmptyResponse>> {
-    const result = await runStoreMutation(() =>
-      sync.providers.apis.delete(id, { expected_revision: expectedRevision }),
+    const result = await mutate(
+      () => sync.providers.secrets.put(name, body),
+      secretDocs,
+      connectionDocs,
     );
-    if (!result.ok) return result;
-    apis.value = removeById(apis.value, id);
-    await Promise.all([loadApis(true), refreshConnectionsOnly()]);
-    return result;
+    return result.ok ? { ok: true, value: sanitizeSecretMeta(result.value) } : result;
+  }
+
+  function deleteSecret(name: string): Promise<StoreResult<EmptyResponse>> {
+    return mutate(() => sync.providers.secrets.delete(name), secretDocs, connectionDocs);
+  }
+
+  function createApi(body: APIInputStrict): Promise<StoreResult<APIDTO>> {
+    return mutate(() => sync.providers.apis.create(body), apiDocs, connectionDocs);
+  }
+
+  function updateApi(id: string, body: APIPatchRequestStrict): Promise<StoreResult<APIDTO>> {
+    return mutate(() => sync.providers.apis.update(id, body), apiDocs, connectionDocs);
+  }
+
+  function deleteApi(id: string, expectedRevision: number): Promise<StoreResult<EmptyResponse>> {
+    return mutate(
+      () => sync.providers.apis.delete(id, { expected_revision: expectedRevision }),
+      apiDocs,
+      connectionDocs,
+    );
   }
 
   function testApi(id: string): Promise<StoreResult<TestConnectionResponse>> {
@@ -467,40 +311,25 @@ export const useSettingsStore = defineStore('settings', () => {
     return runStoreMutation(() => sync.providers.apis.models(id));
   }
 
-  async function createConnection(
-    body: ConnectionInputStrict,
-  ): Promise<StoreResult<ConnectionDTO>> {
-    const result = await runStoreMutation(() => sync.providers.connections.create(body));
-    if (!result.ok) return result;
-    connections.value = upsertById(connections.value, result.value);
-    error.value = null;
-    await refreshConnectionsOnly();
-    return result;
+  function createConnection(body: ConnectionInputStrict): Promise<StoreResult<ConnectionDTO>> {
+    return mutate(() => sync.providers.connections.create(body), connectionDocs);
   }
 
-  async function updateConnection(
+  function updateConnection(
     id: string,
     body: ConnectionPatchRequestStrict,
   ): Promise<StoreResult<ConnectionDTO>> {
-    const result = await runStoreMutation(() => sync.providers.connections.update(id, body));
-    if (!result.ok) return result;
-    connections.value = upsertById(connections.value, result.value);
-    error.value = null;
-    await refreshConnectionsOnly();
-    return result;
+    return mutate(() => sync.providers.connections.update(id, body), connectionDocs);
   }
 
-  async function deleteConnection(
+  function deleteConnection(
     id: string,
     expectedRevision: number,
   ): Promise<StoreResult<EmptyResponse>> {
-    const result = await runStoreMutation(() =>
-      sync.providers.connections.delete(id, { expected_revision: expectedRevision }),
+    return mutate(
+      () => sync.providers.connections.delete(id, { expected_revision: expectedRevision }),
+      connectionDocs,
     );
-    if (!result.ok) return result;
-    connections.value = removeById(connections.value, id);
-    await refreshConnectionsOnly();
-    return result;
   }
 
   function testConnection(id: string): Promise<StoreResult<TestConnectionResponse>> {
@@ -509,24 +338,18 @@ export const useSettingsStore = defineStore('settings', () => {
 
   // --- Profile config mutation -------------------------------------------------
 
-  async function patchProfileConfig(
+  function patchProfileConfig(
     body: ProfileConfigPatchRequestStrict,
   ): Promise<StoreResult<ProfileConfigResponse>> {
-    const result = await runStoreMutation(() => sync.profile.config.patch(body));
-    if (!result.ok) return result;
-    profileConfig.value = result.value;
-    profileConfigLoaded.value = true;
-    profileConfigError.value = null;
-    await Promise.all([refreshEffectiveOnly(), loadDefaults(true)]);
-    return result;
+    return mutate(() => sync.profile.config.patch(body), configDoc, effectiveDoc, defaultsDoc);
   }
 
   /** Make a connection the profile's Normal chat default. */
   async function setDefaultChatConnection(
     id: string,
   ): Promise<StoreResult<ProfileConfigResponse>> {
-    // Read the stored revision first; a cached one may predate another window's save.
-    const current = await reloadProfileConfig();
+    // Read the stored revision first; a cached one may predate another browser's save.
+    const current = await mutate(() => sync.profile.config.get(), configDoc);
     if (!current.ok) return current;
     return patchProfileConfig({
       expected_revision: current.value.revision,
@@ -552,20 +375,11 @@ export const useSettingsStore = defineStore('settings', () => {
     regexLoader.clearError();
   }
 
-  /**
-   * Whole-set regex PUT with one CAS revision (`PUT /profile/regex`). On
-   * success adopts the server echo into `profileRegex` state and clears the
-   * regex error; 409 conflicts surface as UiError with `current`.
-   */
-  async function putProfileRegex(
+  /** Whole-set regex PUT with one CAS revision (`PUT /profile/regex`). */
+  function putProfileRegex(
     body: ProfileRegexPutRequestStrict,
   ): Promise<StoreResult<ProfileRegexResponse>> {
-    const result = await runStoreMutation(() => sync.profile.regex.put(body));
-    if (!result.ok) return result;
-    profileRegex.value = result.value;
-    regexLoaded.value = true;
-    regexError.value = null;
-    return result;
+    return mutate(() => sync.profile.regex.put(body), regexDoc);
   }
 
   return {
@@ -577,29 +391,29 @@ export const useSettingsStore = defineStore('settings', () => {
     serverCompressionAvailable,
     serverCompressionReady,
     storedProfileValues,
-    loaded,
-    loading,
-    error,
+    loaded: profileLoader.loaded,
+    loading: profileLoader.loading,
+    error: profileLoader.error,
     profileRegex,
-    regexLoaded,
-    regexLoading,
-    regexError,
+    regexLoaded: regexLoader.loaded,
+    regexLoading: regexLoader.loading,
+    regexError: regexLoader.error,
     secrets,
-    secretsLoaded,
-    secretsLoading,
-    secretsError,
+    secretsLoaded: secretsLoader.loaded,
+    secretsLoading: secretsLoader.loading,
+    secretsError: secretsLoader.error,
     apis,
-    apisLoaded,
-    apisLoading,
-    apisError,
+    apisLoaded: apisLoader.loaded,
+    apisLoading: apisLoader.loading,
+    apisError: apisLoader.error,
     profileConfig,
-    profileConfigLoaded,
-    profileConfigLoading,
-    profileConfigError,
+    profileConfigLoaded: configLoader.loaded,
+    profileConfigLoading: configLoader.loading,
+    profileConfigError: configLoader.error,
     defaults,
-    defaultsLoaded,
-    defaultsLoading,
-    defaultsError,
+    defaultsLoaded: defaultsLoader.loaded,
+    defaultsLoading: defaultsLoader.loading,
+    defaultsError: defaultsLoader.error,
     // lookups / resolver
     connectionById,
     defaultConnectionForRole,
@@ -608,7 +422,6 @@ export const useSettingsStore = defineStore('settings', () => {
     init,
     ensureLoaded,
     refresh,
-    refreshEffective: refreshEffectiveOnly,
     loadSecrets,
     loadApis,
     loadProviderLists,

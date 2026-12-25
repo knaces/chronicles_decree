@@ -13,7 +13,6 @@ import type { CompressionCallResult, CompressionState } from '@/compression/clie
 import { canonicalModel, canonicalQuantize } from '@/compression/manifest';
 import type { ModelRequest, QuantizeRequest } from '@/compression/manifest';
 import { unrefTimer } from '@/shared/timers';
-import { useAdminStore } from './admin';
 import { getByPath } from './helpers';
 import { browserEngineEnabled } from './profile-config-core';
 import { useSessionStore } from './session';
@@ -353,20 +352,11 @@ export function createCompressionEngine(deps: CompressionEngineDeps) {
 export const useCompressionStore = defineStore('compression', () => {
   const session = useSessionStore();
   const settings = useSettingsStore();
-  const admin = useAdminStore();
   const engine = createCompressionEngine({
     syncLike: sync.compression,
     createClient: () => new CompressionClient(),
   });
 
-  // The administrator's switch arrives with the effective profile, so it is
-  // readable without admin access. An admin save in this tab reloads it.
-  watch(
-    () => admin.systemConfig?.revision,
-    (revision, previous) => {
-      if (previous !== undefined && revision !== previous) void settings.refreshEffective();
-    },
-  );
   // Cheap client-side gate: authenticated session + browser engine on in the
   // effective profile config. The claim response stays authoritative: an
   // `enabled:false` claim stops the loop until the engine list changes.

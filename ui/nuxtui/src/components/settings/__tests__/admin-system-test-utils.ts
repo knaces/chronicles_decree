@@ -63,6 +63,7 @@ export function createAdminSystemSyncModule() {
     sync: {
       status$: of(testStatus()),
       observeRecords: () => of([]),
+      observeRecord: () => of(undefined),
       observeJobs: () => of([]),
       nudgeOutbox: vi.fn(),
       auth: { stepUp: adminSystemHarness.stepUp },

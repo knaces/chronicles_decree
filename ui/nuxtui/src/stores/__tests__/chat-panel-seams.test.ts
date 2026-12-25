@@ -60,6 +60,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/sync', async () => {
   const { BOOTING_SYNC_STATUS } = await import('@/sync/worker-rpc');
   const { BehaviorSubject: Subject, of } = await import('rxjs');
+  const { createMirrorMock } = await import('./mirror-mock');
+  const mirror = createMirrorMock();
   const outbox$ = new Subject<unknown[]>([]);
   const draft$ = new Subject<unknown>(undefined);
   const chat$ = new Subject<unknown>(undefined);
@@ -205,10 +207,11 @@ vi.mock('@/sync', async () => {
     observeUiState: () => of([]),
     observeUiStateHydrated: () => of(false),
     observeExtensions: (id: string) => extensionDocs$(id).asObservable(),
+    observeRecords: mirror.observeRecords,
     observeRecord: (kind: string, id: string) => {
       if (kind === 'party') return party$.asObservable();
       if (kind === 'chat_extensions') return extensionDefs$(id).asObservable();
-      return of(undefined);
+      return mirror.observeRecord(kind, id);
     },
     getDraft: mocks.getDraft,
     setDraft: mocks.setDraft,
@@ -220,12 +223,8 @@ vi.mock('@/sync', async () => {
     retryFailed: mocks.retryFailed,
     discardFailed: mocks.discardFailed,
     readUiState: mocks.readUiState,
-    providers: {
-      connections: { list: mocks.connectionsList },
-    },
-    profile: {
-      effective: { get: mocks.profileEffective },
-    },
+    providers: mirror.providers({ connections: { list: mocks.connectionsList } }),
+    profile: mirror.profile({ effective: { get: mocks.profileEffective } }),
     prompting: {
       tokens: { count: vi.fn(async () => ({ counts: [0], encoding: 'cl100k' })) },
     },

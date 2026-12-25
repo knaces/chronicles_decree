@@ -220,6 +220,13 @@ export const useSessionStore = defineStore('session', () => {
     responseAuthStatus.value = null;
   });
 
+  /**
+   * Bumped whenever the worker wipes the profile mirror (sign-out, step-up
+   * drift, account switch); stores drop their "loaded" flags on it. A worker
+   * restart for the same account keeps the mirror and does not count.
+   */
+  const mirrorEpoch = ref(0);
+
   // Leaving the authenticated/step_up session (logout, expiry, account switch)
   // cancels any pending prompt and resolves waiters false so callers never hang.
   watch(
@@ -236,6 +243,10 @@ export const useSessionStore = defineStore('session', () => {
       if (leftSession || switchedAccount) {
         cancelStepUp(true);
       }
+      const signedOut =
+        state !== previousState &&
+        (state === 'anonymous' || state === 'needs_setup' || state === 'step_up');
+      if (signedOut || switchedAccount) mirrorEpoch.value++;
     },
     { flush: 'sync' },
   );
@@ -434,6 +445,7 @@ export const useSessionStore = defineStore('session', () => {
     displayName,
     state,
     workerEpoch,
+    mirrorEpoch,
     workerProtocol,
     statusError,
     workerError,

@@ -107,7 +107,6 @@ beforeEach(() => {
         mediaVisible: ctx.mediaVisible,
         chatVisibleIds: ctx.chatVisibleIds,
         acknowledged: acked.has(job.id),
-        suppressed: false,
       }),
     ),
     consumeTerminal: vi.fn((id: string) => {

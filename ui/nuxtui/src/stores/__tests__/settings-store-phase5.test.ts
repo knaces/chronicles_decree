@@ -10,8 +10,10 @@ import type {
   ProfileRegexResponse,
   SecretDTO,
 } from '@/contracts/wire.generated';
+import type { MirrorMock } from './mirror-mock';
 
 const mocks = vi.hoisted(() => ({
+  mirror: null as unknown as MirrorMock,
   connectionsList: vi.fn(),
   connectionsCreate: vi.fn(),
   connectionsUpdate: vi.fn(),
@@ -36,6 +38,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/sync', async () => {
   const { BOOTING_SYNC_STATUS } = await import('@/sync/worker-rpc');
   const { of } = await import('rxjs');
+  const { createMirrorMock } = await import('./mirror-mock');
+  const mirror = createMirrorMock();
+  mocks.mirror = mirror;
   const status = {
     state: 'authenticated',
     capabilities: null,
@@ -54,7 +59,9 @@ vi.mock('@/sync', async () => {
     sync: {
       status$: of(status),
       auth: { stepUp: vi.fn(async () => ({ step_up: true })) },
-      providers: {
+      observeRecords: mirror.observeRecords,
+      observeRecord: mirror.observeRecord,
+      providers: mirror.providers({
         connections: {
           list: mocks.connectionsList,
           create: mocks.connectionsCreate,
@@ -74,13 +81,13 @@ vi.mock('@/sync', async () => {
           put: mocks.secretsPut,
           delete: mocks.secretsDelete,
         },
-      },
-      profile: {
+      }),
+      profile: mirror.profile({
         effective: { get: mocks.effectiveGet },
         config: { get: mocks.configGet, patch: mocks.configPatch },
         regex: { get: mocks.regexGet, put: mocks.regexPut },
-      },
-      defaults: { get: mocks.defaultsGet },
+      }),
+      defaults: mirror.defaults({ get: mocks.defaultsGet }),
     },
   };
 });
@@ -164,7 +171,9 @@ function defaultsResponse(): DefaultsResponse {
 }
 
 function resetMocks(): void {
-  for (const fn of Object.values(mocks)) fn.mockReset();
+  const { mirror, ...rpcs } = mocks;
+  mirror.reset();
+  for (const fn of Object.values(rpcs)) fn.mockReset();
 }
 
 beforeEach(() => {
@@ -421,11 +430,11 @@ describe('settings store loaders', () => {
     expect(settings.profileConfigLoaded).toBe(true);
     expect(settings.profileConfigError).toBeNull();
     expect(settings.profileConfig).toEqual(configResponse({}, 1));
-    // Retried in parallel because one domain was still unloaded.
-    expect(mocks.connectionsList).toHaveBeenCalledTimes(2);
-    expect(mocks.effectiveGet).toHaveBeenCalledTimes(2);
+    // Only the domain that was still unloaded is retried.
+    expect(mocks.connectionsList).toHaveBeenCalledTimes(1);
+    expect(mocks.effectiveGet).toHaveBeenCalledTimes(1);
     expect(mocks.configGet).toHaveBeenCalledTimes(2);
-    expect(mocks.defaultsGet).toHaveBeenCalledTimes(2);
+    expect(mocks.defaultsGet).toHaveBeenCalledTimes(1);
   });
 
   it('reloadProfileConfig fetches config/effective/defaults in parallel and reports failures', async () => {
@@ -474,10 +483,8 @@ describe('settings store loaders', () => {
 });
 
 describe('settings store mutations', () => {
-  it('putSecret is write-only, updates metadata, refreshes secrets+connections, and returns metadata', async () => {
+  it('putSecret is write-only, shows the mirrored metadata, and returns metadata', async () => {
     mocks.secretsPut.mockResolvedValue(secretDTO('Key'));
-    mocks.secretsList.mockResolvedValue([secretDTO('Key')]);
-    mocks.connectionsList.mockResolvedValue([connectionDTO('conn1')]);
 
     const settings = useSettingsStore();
     const result = await settings.putSecret('Key', { value: 'super-secret-value', account: 'work' });
@@ -491,34 +498,11 @@ describe('settings store mutations', () => {
     }
     expect(settings.secrets).toEqual([secretDTO('Key')]);
     expect(JSON.stringify(settings.secrets)).not.toContain('super-secret-value');
-    expect(mocks.secretsList).toHaveBeenCalledTimes(1);
-    expect(mocks.connectionsList).toHaveBeenCalledTimes(1);
     expect(settings.secretsError).toBeNull();
     expect(settings.error).toBeNull();
   });
 
-  it('putSecret keeps success when post-mutation list refreshes fail (captures error refs)', async () => {
-    mocks.secretsPut.mockResolvedValue(secretDTO('Key'));
-    mocks.secretsList.mockRejectedValue({ status: 503, code: 'unavailable', message: 'secrets offline' });
-    mocks.connectionsList.mockRejectedValue({ status: 503, code: 'unavailable', message: 'connections offline' });
-
-    const settings = useSettingsStore();
-    const result = await settings.putSecret('Key', { value: 'v' });
-    expect(result).toEqual({ ok: true, value: secretDTO('Key') });
-    expect(settings.secrets).toEqual([secretDTO('Key')]);
-    expect(settings.secretsError).toEqual({
-      status: 503,
-      code: 'unavailable',
-      message: 'secrets offline',
-    });
-    expect(settings.error).toEqual({
-      status: 503,
-      code: 'unavailable',
-      message: 'connections offline',
-    });
-  });
-
-  it('captures UiError including conflict current and skips refreshes on mutation failure', async () => {
+  it('captures UiError including conflict current on mutation failure', async () => {
     const current = { name: 'Key', account: 'work', revision: 2 };
     mocks.secretsPut.mockRejectedValue({
       status: 409,
@@ -539,23 +523,18 @@ describe('settings store mutations', () => {
       });
     }
     expect(settings.secrets).toEqual([]);
-    expect(mocks.secretsList).not.toHaveBeenCalled();
-    expect(mocks.connectionsList).not.toHaveBeenCalled();
   });
 
-  it('deleteSecret refreshes lists on success and passes delete guard errors through', async () => {
+  it('deleteSecret removes the entry and passes delete guard errors through', async () => {
     const settings = useSettingsStore();
-    settings.secrets = [secretDTO('Key')];
+    mocks.mirror.set('secret', [secretDTO('Key')], 'name');
+    expect(settings.secrets).toEqual([secretDTO('Key')]);
     mocks.secretsDelete.mockResolvedValueOnce({});
-    mocks.secretsList.mockResolvedValueOnce([]);
-    mocks.connectionsList.mockResolvedValueOnce([]);
 
     const ok = await settings.deleteSecret('Key');
     expect(mocks.secretsDelete).toHaveBeenCalledWith('Key');
     expect(ok).toEqual({ ok: true, value: {} });
     expect(settings.secrets).toEqual([]);
-    expect(mocks.secretsList).toHaveBeenCalledTimes(1);
-    expect(mocks.connectionsList).toHaveBeenCalledTimes(1);
 
     mocks.secretsDelete.mockRejectedValueOnce({
       status: 409,
@@ -568,16 +547,12 @@ describe('settings store mutations', () => {
       expect(blocked.error.message).toBe('secret is referenced by an API configuration');
       expect(blocked.error.status).toBe(409);
     }
-    expect(mocks.secretsList).toHaveBeenCalledTimes(1);
-    expect(mocks.connectionsList).toHaveBeenCalledTimes(1);
   });
 
-  it('API mutations upsert/remove state, refresh apis+connections, and surface conflicts', async () => {
+  it('API mutations show in the list when they resolve and surface conflicts', async () => {
     const settings = useSettingsStore();
     const created = apiDTO('api1');
     mocks.apisCreate.mockResolvedValueOnce(created);
-    mocks.apisList.mockResolvedValueOnce([created]);
-    mocks.connectionsList.mockResolvedValueOnce([connectionDTO('conn1')]);
     const createResult = await settings.createApi({
       name: 'API One',
       protocol: 'openai',
@@ -589,8 +564,6 @@ describe('settings store mutations', () => {
     expect(mocks.apisCreate).toHaveBeenCalledTimes(1);
     expect(createResult).toEqual({ ok: true, value: created });
     expect(settings.apis).toEqual([created]);
-    expect(mocks.apisList).toHaveBeenCalledTimes(1);
-    expect(mocks.connectionsList).toHaveBeenCalledTimes(1);
     expect(settings.apisError).toBeNull();
 
     const current = apiDTO('api1', { name: 'Server API', revision: 3 });
@@ -603,23 +576,16 @@ describe('settings store mutations', () => {
     const conflict = await settings.updateApi('api1', { expected_revision: 2, name: 'Mine' });
     expect(conflict.ok).toBe(false);
     if (!conflict.ok) expect(conflict.error.current).toEqual(current);
-    expect(mocks.apisList).toHaveBeenCalledTimes(1);
-    expect(mocks.connectionsList).toHaveBeenCalledTimes(1);
 
     const updated = apiDTO('api1', { name: 'Updated', revision: 4 });
     mocks.apisUpdate.mockResolvedValueOnce(updated);
-    mocks.apisList.mockResolvedValueOnce([updated]);
-    mocks.connectionsList.mockResolvedValueOnce([connectionDTO('conn1')]);
     const updateOk = await settings.updateApi('api1', { expected_revision: 3, name: 'Updated' });
     expect(updateOk).toEqual({ ok: true, value: updated });
     expect(settings.apis).toEqual([updated]);
-    expect(mocks.apisList).toHaveBeenCalledTimes(2);
-    expect(mocks.connectionsList).toHaveBeenCalledTimes(2);
 
     mocks.apisTest.mockResolvedValueOnce({ ok: true, latency_ms: 12 });
     const tested = await settings.testApi('api1');
     expect(tested).toEqual({ ok: true, value: { ok: true, latency_ms: 12 } });
-    expect(mocks.apisList).toHaveBeenCalledTimes(2);
 
     mocks.apisTest.mockRejectedValueOnce({ status: 404, code: 'not_found', message: 'api not found' });
     const testFail = await settings.testApi('missing');
@@ -627,21 +593,16 @@ describe('settings store mutations', () => {
     if (!testFail.ok) expect(testFail.error.code).toBe('not_found');
 
     mocks.apisDelete.mockResolvedValueOnce({});
-    mocks.apisList.mockResolvedValueOnce([]);
-    mocks.connectionsList.mockResolvedValueOnce([connectionDTO('conn1')]);
     const deleted = await settings.deleteApi('api1', 4);
     expect(mocks.apisDelete).toHaveBeenCalledWith('api1', { expected_revision: 4 });
     expect(deleted).toEqual({ ok: true, value: {} });
     expect(settings.apis).toEqual([]);
-    expect(mocks.apisList).toHaveBeenCalledTimes(3);
-    expect(mocks.connectionsList).toHaveBeenCalledTimes(3);
   });
 
-  it('connection mutations update connections and refresh only connections; delete guard passes through', async () => {
+  it('connection mutations show in the list when they resolve; delete guard passes through', async () => {
     const settings = useSettingsStore();
     const created = connectionDTO('conn1');
     mocks.connectionsCreate.mockResolvedValueOnce(created);
-    mocks.connectionsList.mockResolvedValueOnce([created]);
     const createResult = await settings.createConnection({
       name: 'conn1',
       api_id: 'api1',
@@ -652,17 +613,12 @@ describe('settings store mutations', () => {
     });
     expect(createResult).toEqual({ ok: true, value: created });
     expect(settings.connections).toEqual([created]);
-    expect(mocks.connectionsList).toHaveBeenCalledTimes(1);
-    expect(mocks.apisList).not.toHaveBeenCalled();
-    expect(mocks.secretsList).not.toHaveBeenCalled();
 
     const updated = connectionDTO('conn1', 'image', { revision: 2 });
     mocks.connectionsUpdate.mockResolvedValueOnce(updated);
-    mocks.connectionsList.mockResolvedValueOnce([updated]);
     const updateResult = await settings.updateConnection('conn1', { expected_revision: 1, type: 'image' });
     expect(updateResult).toEqual({ ok: true, value: updated });
     expect(settings.connections).toEqual([updated]);
-    expect(mocks.connectionsList).toHaveBeenCalledTimes(2);
 
     mocks.connectionsTest.mockResolvedValueOnce({ ok: false, error: 'denied', latency_ms: 9 });
     const tested = await settings.testConnection('conn1');
@@ -677,25 +633,17 @@ describe('settings store mutations', () => {
     expect(blocked.ok).toBe(false);
     if (!blocked.ok) expect(blocked.error.message).toBe('connection is referenced');
     expect(settings.connections).toEqual([updated]);
-    expect(mocks.connectionsList).toHaveBeenCalledTimes(2);
 
     mocks.connectionsDelete.mockResolvedValueOnce({});
-    mocks.connectionsList.mockResolvedValueOnce([]);
     const deleted = await settings.deleteConnection('conn1', 2);
     expect(mocks.connectionsDelete).toHaveBeenLastCalledWith('conn1', { expected_revision: 2 });
     expect(deleted).toEqual({ ok: true, value: {} });
     expect(settings.connections).toEqual([]);
-    expect(mocks.connectionsList).toHaveBeenCalledTimes(3);
-    expect(mocks.apisList).not.toHaveBeenCalled();
-    expect(mocks.secretsList).not.toHaveBeenCalled();
   });
 
-  it('patchProfileConfig adopts echo, refreshes effective+defaults, and surfaces conflict current', async () => {
+  it('patchProfileConfig shows the mirrored config and surfaces conflict current', async () => {
     const echo = configResponse({ chat: { connection_id: 'conn1' } }, 6);
-    const nextEffective = effectiveResponse({ chat: { connection_id: 'conn1' } });
     mocks.configPatch.mockResolvedValueOnce(echo);
-    mocks.effectiveGet.mockResolvedValueOnce(nextEffective);
-    mocks.defaultsGet.mockResolvedValueOnce(defaultsResponse());
 
     const settings = useSettingsStore();
     const body = { expected_revision: 5, patch: { chat: { connection_id: 'conn1' } } };
@@ -703,16 +651,6 @@ describe('settings store mutations', () => {
     expect(mocks.configPatch).toHaveBeenCalledWith(body);
     expect(result).toEqual({ ok: true, value: echo });
     expect(settings.profileConfig).toEqual(echo);
-    expect(settings.profileConfigLoaded).toBe(true);
-    expect(settings.profileConfigError).toBeNull();
-    expect(settings.profileEffective).toEqual(nextEffective);
-    expect(settings.defaults).toEqual(defaultsResponse());
-    expect(settings.defaultsLoaded).toBe(true);
-    expect(mocks.effectiveGet).toHaveBeenCalledTimes(1);
-    expect(mocks.defaultsGet).toHaveBeenCalledTimes(1);
-    expect(mocks.connectionsList).not.toHaveBeenCalled();
-    expect(mocks.apisList).not.toHaveBeenCalled();
-    expect(mocks.secretsList).not.toHaveBeenCalled();
 
     const current = { values: { chat: { connection_id: 'server' } }, revision: 8, updated_at: 99 };
     mocks.configPatch.mockRejectedValueOnce({
@@ -728,27 +666,9 @@ describe('settings store mutations', () => {
       expect(conflict.error.current).toEqual(current);
     }
     expect(settings.profileConfig).toEqual(echo);
-    expect(mocks.effectiveGet).toHaveBeenCalledTimes(1);
-    expect(mocks.defaultsGet).toHaveBeenCalledTimes(1);
   });
 
-  it('patchProfileConfig keeps success when effective/defaults refreshes fail', async () => {
-    mocks.configPatch.mockResolvedValueOnce(configResponse({ chat: { connection_id: 'c1' } }, 2));
-    mocks.effectiveGet.mockRejectedValueOnce({ status: 503, code: 'unavailable', message: 'eff down' });
-    mocks.defaultsGet.mockRejectedValueOnce({ status: 503, code: 'unavailable', message: 'def down' });
-    const settings = useSettingsStore();
-
-    const result = await settings.patchProfileConfig({ expected_revision: 1, patch: {} });
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.value.revision).toBe(2);
-    expect(settings.profileConfig).toEqual(configResponse({ chat: { connection_id: 'c1' } }, 2));
-    // Refresh failures are captured on the loader error refs, not the mutation result.
-    expect(settings.profileConfigError).toBeNull();
-    expect(settings.error?.message).toBe('eff down');
-    expect(settings.defaultsError?.message).toBe('def down');
-  });
-
-  it('putProfileRegex adopts the server echo, clears regex errors, and returns the response', async () => {
+  it('putProfileRegex shows the mirrored rules and returns the response', async () => {
     const body: ProfileRegexPutRequestStrict = {
       expected_revision: 1,
       rules: {
@@ -757,20 +677,13 @@ describe('settings store mutations', () => {
       },
     };
     const echo: ProfileRegexResponse = { revision: 2, rules: body.rules };
-    mocks.regexGet.mockRejectedValueOnce({ status: 503, code: 'unavailable', message: 'regex offline' });
     mocks.regexPut.mockResolvedValueOnce(echo);
 
     const settings = useSettingsStore();
-    await settings.loadProfileRegex(true);
-    expect(settings.regexError).not.toBeNull();
-    expect(settings.regexLoaded).toBe(false);
-
     const result = await settings.putProfileRegex(body);
     expect(mocks.regexPut).toHaveBeenCalledWith(body);
     expect(result).toEqual({ ok: true, value: echo });
     expect(settings.profileRegex).toEqual(echo);
-    expect(settings.regexLoaded).toBe(true);
-    expect(settings.regexError).toBeNull();
   });
 
   it('putProfileRegex surfaces 409 conflict current and keeps prior regex state', async () => {

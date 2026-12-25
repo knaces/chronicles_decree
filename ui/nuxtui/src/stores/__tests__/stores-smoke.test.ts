@@ -129,8 +129,6 @@ describe('store construction smoke', () => {
     expect(ui.prefs.theme).toBe('system');
     expect(ui.prefs.confirmStop).toBe(true);
     expect(ui.prefs.quickReplySend).toBe('send');
-    expect(ui.layout.leftRailOpen).toBe(true);
-    expect(ui.layout.rightRailOpen).toBe(true);
     expect(ui.windows).toEqual([]);
     expect(ui.getValue('ui.prefs', 'theme', 'ui', 'light')).toBe('light');
     expect(ui.getRow('ui.prefs', 'theme')).toBeUndefined();
@@ -152,13 +150,11 @@ describe('store construction smoke', () => {
     expect(health.getChatHealth('chat:1')).toBe('ok');
   });
 
-  it('jobs store starts empty with idle dock', () => {
+  it('jobs store starts empty', () => {
     const jobs = useJobsStore();
     jobs.init();
     expect(jobs.jobs).toEqual([]);
-    expect(jobs.dockJobs).toEqual([]);
-    expect(jobs.dockWorstStatus).toBe('idle');
-    expect(jobs.dockCount).toBe(0);
-    expect(jobs.notifications).toEqual({ active: [], completed: [] });
+    expect(jobs.activeItems).toEqual([]);
+    expect(jobs.completedJobs).toEqual([]);
   });
 });

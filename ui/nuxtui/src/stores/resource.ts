@@ -1,13 +1,101 @@
-import { ref } from 'vue';
-import type { Ref } from 'vue';
+import { onScopeDispose, ref, shallowRef } from 'vue';
+import type { Ref, ShallowRef } from 'vue';
+import { firstValueFrom } from 'rxjs';
+import type { Observable } from 'rxjs';
 import { toUiError } from './helpers';
+import { runStoreMutation } from './mutation';
 import type { UiError } from './types';
 
 // Shared store resource loaders: single-flight, idempotent-unless-forced load
 // state (value/loading/loaded/error) with generation invalidation and disposal.
 // Stores keep their public state shape by supplying their own refs (or using
 // the loader-owned defaults). Keyed variant serves per-scope/per-kind loaders
-// over store-shaped state records.
+// over store-shaped state records. `useMirror` is the read side: the store's
+// view of rows the sync worker wrote to Dexie.
+
+export interface Mirror<T> {
+  readonly value: Readonly<ShallowRef<T>>;
+  /**
+   * Re-read the mirror now. An RPC resolves once the worker has written its
+   * rows, but the live query reports them slightly later, so loads and
+   * mutations pull before they settle: `loaded` never precedes the rows and a
+   * created entity can be selected at once.
+   */
+  pull(): Promise<void>;
+}
+
+export function useMirror<T>(
+  observe: () => Observable<T>,
+  initial: T,
+  onError: (error: UiError) => void,
+): Mirror<T> {
+  const value = shallowRef(initial) as ShallowRef<T>;
+  const subscription = observe().subscribe({
+    next: (next) => {
+      value.value = next;
+    },
+    error: (err: unknown) => onError(toUiError(err)),
+  });
+  onScopeDispose(() => subscription.unsubscribe());
+  return {
+    value,
+    pull: async () => {
+      value.value = await firstValueFrom(observe());
+    },
+  };
+}
+
+export interface LatestRequest {
+  readonly loading: Ref<boolean>;
+  readonly error: Ref<UiError | null>;
+  /**
+   * Run a request that supersedes the previous one. `onSuccess` and `error`
+   * apply only while it is still the latest and `applies()` holds; otherwise
+   * the result is null.
+   */
+  run<T>(
+    request: () => Promise<T>,
+    onSuccess: (value: T) => void,
+    applies?: () => boolean,
+  ): Promise<T | null>;
+  /** Drop the request in flight and clear loading/error. */
+  reset(): void;
+}
+
+/** Loading/error state for a request whose newest call wins. */
+export function createLatestRequest(): LatestRequest {
+  const loading = ref(false);
+  const error = ref<UiError | null>(null);
+  let seq = 0;
+
+  return {
+    loading,
+    error,
+    async run(request, onSuccess, applies = () => true) {
+      const own = ++seq;
+      loading.value = true;
+      error.value = null;
+      const isCurrent = (): boolean => own === seq && applies();
+      const fail = (ui: UiError): void => {
+        error.value = ui;
+      };
+      const result = await runStoreMutation(request, {
+        isCurrent,
+        onSuccess,
+        onError: fail,
+        onConflict: fail,
+      });
+      const value = result.ok && isCurrent() ? result.value : null;
+      if (own === seq) loading.value = false;
+      return value;
+    },
+    reset() {
+      seq += 1;
+      loading.value = false;
+      error.value = null;
+    },
+  };
+}
 
 export interface ResourceStateRefs<T, V> {
   value: Ref<V>;
