@@ -436,12 +436,14 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestLLMLinguaCompressSuccess
 - TestLLMLinguaErrorsAndEmpty
 - TestLLMLinguaUnreachableIsUnavailable
+- TestLLMProviderChecksAnswers
 - TestLoadFailureBacksOff
 - TestNewServerProviderCarriesConfig
 - TestOutputNotShorterIsDeferred
 - TestRunnerCloseCancelsInFlightAndIdempotent
 - TestRunnerConfigAndScanErrorsLogged
 - TestRunnerEnqueueWakesLoop
+- TestRunnerLLMEngine
 - TestRunnerOverlapSkipsWhileScanRunning
 - TestRunnerPausesAndRetriesAfterFailures
 - TestRunnerScansOnlyWhileSidecarIsUp
@@ -1092,6 +1094,7 @@ No test functions.
 - TestCharacterNoteScopeIsChatOnly
 - TestCharacterSynthesisAndSelfPrefix
 - TestChatLoreAppendOrderStable
+- TestCompressibleRows
 - TestCurrentTurnOverflowAndPendingDoubleCount
 - TestDeathTTLZeroAndEviction
 - TestDerivedTextChangeRebuildsOnlyWhenPlaced
@@ -1133,8 +1136,10 @@ No test functions.
 - TestProfilePrefixStableAppendVoiceChangeAndPreview
 - TestQuickNoteTransientEditKeepsPrefix
 - TestRebuildPredicateClockRBTAndPending
+- TestRecallFollowsAnEditedMessage
 - TestRecallQuotesTurnsThatLeftThePrompt
 - TestRecallStaysOutOfTheWay
+- TestRecallStaysPlacedUntilRebuild
 - TestRenderFinalRoleAppliesAcrossMain
 - TestRenderMessagesCacheBreakOffsets
 - TestRenderMessagesContract
@@ -1288,6 +1293,7 @@ No test functions.
 - TestInternalSpaceResetProfileInvalidatesEntries
 - TestInternalSpaceSharesCommandRegistryWithQuickReplies
 - TestJobPinBlocksDeleteAndSweep
+- TestLLMCompressionWritesOnlyRowsAPromptCanUse
 - TestLazyOpenMigratesAndSeeds
 - TestNormalChatRoleDefaultOverrideClearAndMissing
 - TestNotifyBusClose

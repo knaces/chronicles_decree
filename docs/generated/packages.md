@@ -20,7 +20,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/commands` | internal/apperr, internal/library, internal/regex |
 | `internal/companion` | internal/apperr |
 | `internal/compress` | internal/apperr, internal/scroll, internal/storage |
-| `internal/compressor` | internal/apperr, internal/companion, internal/scroll |
+| `internal/compressor` | internal/apperr, internal/companion, internal/lore, internal/scroll |
 | `internal/config` | internal/apperr, internal/defaults, internal/storage, internal/values |
 | `internal/defaults` | internal/cachekeep, internal/guided/grammar, internal/identity, internal/jsonschema, internal/promptbook, internal/promptscope, internal/values |
 | `internal/extensions` | internal/apperr, internal/commands, internal/library, internal/promptscope, internal/scroll, internal/storage |

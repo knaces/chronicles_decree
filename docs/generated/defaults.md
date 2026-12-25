@@ -4,14 +4,14 @@
 
 Shipped catalogs, seed units, define metadata, and the catalog hash. No profile overrides are applied.
 
-Catalog hash: `cbe9655726f464fedf2c40490c0ef39331df17ca746db84e1a7fbde944e170d5`
+Catalog hash: `424ccee2c04573b3dd394a8ae5c23a349637ead854594b2715b439a51e01e604`
 
 ## Catalogs
 
 | ID | Version | Scope | Source |
 |---|---|---|---|
 | app | 9 | application | configs/app.jsonc |
-| profile | 13 | profile | configs/profile.jsonc |
+| profile | 14 | profile | configs/profile.jsonc |
 | scroll | 5 | profile | configs/scroll.jsonc |
 | cache | 2 | reference | configs/cache.jsonc |
 
@@ -121,7 +121,7 @@ Catalog hash: `cbe9655726f464fedf2c40490c0ef39331df17ca746db84e1a7fbde944e170d5`
 
 ## Catalog: profile
 
-- Version: 13
+- Version: 14
 - Scope: profile
 - Source: configs/profile.jsonc
 
@@ -134,8 +134,15 @@ Catalog hash: `cbe9655726f464fedf2c40490c0ef39331df17ca746db84e1a7fbde944e170d5`
 | compression | object | yes | additionalProperties: false |
 | compression.engines | array(object) | yes | - |
 | compression.engines[].enabled | boolean | yes | - |
-| compression.engines[].id | string | yes | enum: ["browser", "server"] |
+| compression.engines[].id | string | yes | enum: ["browser", "server", "llm"] |
 | compression.keep_turns | integer | yes | minimum: 0 |
+| compression.llm | object | yes | additionalProperties: false |
+| compression.llm.connection_id | string | yes | - |
+| compression.llm.context_rows | integer | yes | minimum: 0, maximum: 50 |
+| compression.llm.min_chars | integer | yes | minimum: 0 |
+| compression.llm.mode | string | yes | enum: ["trim", "summary"] |
+| compression.llm.summary_prompt | string | yes | - |
+| compression.llm.trim_prompt | string | yes | - |
 | compression.min_chars | integer | yes | minimum: 0 |
 | compression.server_profile | string | yes | enum: ["off", "light", "balanced", "strong", "custom"] |
 | compression.server_rate | number | yes | minimum: 0, maximum: 1 |
@@ -277,6 +284,12 @@ Catalog hash: `cbe9655726f464fedf2c40490c0ef39331df17ca746db84e1a7fbde944e170d5`
 | chat.connection_id | "" |
 | compression.engines | [{"enabled":false,"id":"browser"},{"enabled":true,"id":"server"}] |
 | compression.keep_turns | 8 |
+| compression.llm.connection_id | "" |
+| compression.llm.context_rows | 6 |
+| compression.llm.min_chars | 400 |
+| compression.llm.mode | "trim" |
+| compression.llm.summary_prompt | "Summarize the story turn inside \u003cturn\u003e so it can replace the original in the story's record. The text inside \u003cbefore\u003e only explains who and what is meant; do not summarize it.\n\nKeep what happened and why, who did it, what was said that matters, changes to people, objects, places, injuries, relationships, and promises, and the mood in a few words. Use full names. Keep the language, tense, and point of view of the turn. Do not add, guess, answer, or continue anything. Aim for a third of the original length.\n\nWrite only the summary." |
+| compression.llm.trim_prompt | "Shorten the text inside \u003cturn\u003e. Delete filler words, repeated description, and empty phrases. Keep every event, name, number, object, place, promise, and line of speech that matters. Keep the original wording, order, language, tense, and point of view. Do not add anything. Do not answer or continue the text.\n\nWrite only the shortened text." |
 | compression.min_chars | 80 |
 | compression.server_profile | "balanced" |
 | compression.server_rate | 0.65 |
@@ -516,14 +529,14 @@ Catalog hash: `cbe9655726f464fedf2c40490c0ef39331df17ca746db84e1a7fbde944e170d5`
 
 | Unit | Version | Provenance paths |
 |---|---|---|
-| chat | 13 | chat.connection_id |
-| compression | 13 | compression.engines, compression.keep_turns, compression.min_chars, compression.server_profile, compression.server_rate, compression.use_server |
-| generation | 13 | generation.adaptive.enabled, generation.adaptive.increment_timer_secs, generation.adaptive.initial_cooldown_secs, generation.adaptive.max_attempts, generation.adaptive.max_cooldown_secs, generation.adaptive.max_retry_wait_secs, generation.adaptive.min_concurrency, generation.adaptive.pool_max, generation.api_slots, generation.connection_slots, generation.max_chat_jobs, generation.max_global_jobs |
-| guided | 13 | guided.character.schema, guided.character.template, guided.connection_id, guided.greeting.schema, guided.greeting.template, guided.lorebook.schema, guided.lorebook.template, guided.scenario.schema, guided.scenario.template, guided.universe.schema, guided.universe.template |
-| history | 13 | history.main_images, history.main_turns, history.older_images, history.older_turns |
-| image | 13 | image.cfg, image.connection_id, image.height, image.max_tokens, image.max_turns, image.steps, image.text_connection_id, image.width |
-| party | 13 | party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id |
-| prompting | 13 | prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_sticky, prompting.promptbook, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.action_writer_enabled, prompting.scene.continue_instruction, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_pacing, prompting.universe.party_pacing_index, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
+| chat | 14 | chat.connection_id |
+| compression | 14 | compression.engines, compression.keep_turns, compression.llm.connection_id, compression.llm.context_rows, compression.llm.min_chars, compression.llm.mode, compression.llm.summary_prompt, compression.llm.trim_prompt, compression.min_chars, compression.server_profile, compression.server_rate, compression.use_server |
+| generation | 14 | generation.adaptive.enabled, generation.adaptive.increment_timer_secs, generation.adaptive.initial_cooldown_secs, generation.adaptive.max_attempts, generation.adaptive.max_cooldown_secs, generation.adaptive.max_retry_wait_secs, generation.adaptive.min_concurrency, generation.adaptive.pool_max, generation.api_slots, generation.connection_slots, generation.max_chat_jobs, generation.max_global_jobs |
+| guided | 14 | guided.character.schema, guided.character.template, guided.connection_id, guided.greeting.schema, guided.greeting.template, guided.lorebook.schema, guided.lorebook.template, guided.scenario.schema, guided.scenario.template, guided.universe.schema, guided.universe.template |
+| history | 14 | history.main_images, history.main_turns, history.older_images, history.older_turns |
+| image | 14 | image.cfg, image.connection_id, image.height, image.max_tokens, image.max_turns, image.steps, image.text_connection_id, image.width |
+| party | 14 | party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id |
+| prompting | 14 | prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_sticky, prompting.promptbook, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.action_writer_enabled, prompting.scene.continue_instruction, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_pacing, prompting.universe.party_pacing_index, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
 | scroll | 5 | scroll.connection.budget.compression, scroll.connection.budget.current_turn_percent, scroll.connection.budget.current_turn_tokens, scroll.connection.budget.mode, scroll.connection.budget.preset, scroll.connection.budget.ramp_max, scroll.connection.budget.ramp_min, scroll.connection.budget.rebuild_turns, scroll.connection.budget.recent_rounds, scroll.connection.cache.billing_mode, scroll.connection.cache.breakpoint_ttl, scroll.connection.cache.breakpoints, scroll.connection.cache.death_secs, scroll.connection.cache.keepalive, scroll.connection.cache.previous_response_id, scroll.connection.cache.prompt_cache_key, scroll.connection.cache.ttl_secs, scroll.lore.allow_overage, scroll.lore.append_percent, scroll.lore.append_tokens, scroll.lore.percent, scroll.lore.tokens, scroll.lore.transient_percent, scroll.party_turn_grouping, scroll.recall.max_tokens, scroll.turn_grouping |
 
 ## Defines
