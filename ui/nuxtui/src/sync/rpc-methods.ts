@@ -22,7 +22,6 @@ import type {
   ChatSettings,
   ChatSettingsPatchRequestStrict,
   ChatSettingsResponse,
-  ChatStateResponse,
   CommandsResult,
   ConnectionDTO,
   DefaultsResponse,
@@ -130,7 +129,7 @@ export interface WorkerContext {
    */
   refreshAuth(opts?: { forceResync?: boolean }): Promise<void>;
   /** Resync chat state and attach its running jobs. */
-  openChat(chatId: string): Promise<ChatStateResponse>;
+  openChat(chatId: string): Promise<void>;
   /** Attach a background job stream (deduped per job id). */
   attachJob(jobId: string, chatId?: string | null): Promise<void>;
   /**
@@ -654,12 +653,7 @@ const rpcMethodHandlers = {
         await runChatDeleteCleanup(ctx, id);
         return res;
       },
-      'chats.open': async (p, ctx) => {
-        return ctx.openChat(reqString(p, 'id'));
-      },
-      'resync.chat': async (p, ctx) => {
-        return ctx.openChat(reqString(p, 'chatId'));
-      },
+      'chats.open': async (p, ctx) => ctx.openChat(reqString(p, 'id')),
       'chats.loadOlderRows': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
         return loadOlderRows(chatId, optNumber(p, 'beforePosition'), optNumber(p, 'limit'));

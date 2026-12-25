@@ -5,7 +5,6 @@ import type {
   AccountResponse,
   AuthStatusResponse,
   CapabilitiesResponse,
-  ChatStateResponse,
 } from '../contracts/wire.generated';
 import { errorMessage } from '../shared/errors';
 import { jobKindFor } from '../shared/jobs';
@@ -1853,7 +1852,7 @@ const ctx: WorkerContext = {
   ready: async () => status,
   getStatus: () => status,
   refreshAuth,
-  openChat: async (chatId: string): Promise<ChatStateResponse> => {
+  openChat: async (chatId: string): Promise<void> => {
     const state = await resyncChat(chatId);
     for (const job of state.jobs) {
       if (workerClosed) break;
@@ -1866,7 +1865,6 @@ const ctx: WorkerContext = {
         startJobBackground(job.id, job.chat_id ?? chatId);
       }
     }
-    return state;
   },
   attachJob: async (jobId: string, chatId?: string | null) => {
     if (workerClosed) return;

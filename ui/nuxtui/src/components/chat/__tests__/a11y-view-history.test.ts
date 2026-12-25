@@ -747,6 +747,7 @@ function resetFakes(): void {
       has_more_images: false,
       synced_at: 3,
     },
+    stored: true,
     settings: {
       revision: 1,
       updated_at: 1,
@@ -998,7 +999,7 @@ describe('ChatView loading, error, and lifecycle', () => {
 
     // Retry/close still target the owned chat, not the mutated route.
     h_state.chat.loading = false;
-    h_state.chat.chat = null;
+    h_state.chat.stored = false;
     h_state.chat.error = { message: 'Chat not found', code: 'not_found' };
     await nextTick();
     await wrapper.find('[data-chat-retry]').trigger('click');
@@ -1034,7 +1035,7 @@ describe('ChatView loading, error, and lifecycle', () => {
 
   it('shows a busy loading region and hides the workspace while opening', async () => {
     h_state.chat.loading = true;
-    h_state.chat.chat = null;
+    h_state.chat.stored = false;
     h_state.chat.openChat = vi.fn(async () => null);
     const wrapper = mountChatView();
     await nextTick();
@@ -1055,7 +1056,7 @@ describe('ChatView loading, error, and lifecycle', () => {
 
   it('shows an inline open error with request id, Retry, and Close chat', async () => {
     h_state.chat.loading = false;
-    h_state.chat.chat = null;
+    h_state.chat.stored = false;
     h_state.chat.error = {
       message: 'Chat not found',
       code: 'not_found',
@@ -1081,7 +1082,7 @@ describe('ChatView loading, error, and lifecycle', () => {
 
   it('resolves the initial loading skeleton to error + Retry on a worker/boot liveness error', async () => {
     h_state.chat.loading = true;
-    h_state.chat.chat = null;
+    h_state.chat.stored = false;
     h_state.chat.error = null;
     h_state.chat.openChat = vi.fn(async () => null);
     h_state.session.state = 'error';
@@ -2801,7 +2802,7 @@ describe('ChatMainBar in AppTopBar #chat slot', () => {
 
   it('falls back to Chat #id when the chat doc and list entry are absent', async () => {
     h_state.chat.activeChatId = null;
-    h_state.chat.chat = null;
+    h_state.chat.stored = false;
     h_state.chats.chats = [];
     mountMainBar();
     await flushPromises();

@@ -175,7 +175,6 @@ export const RPC_METHOD_IDS = [
   'publicLinks.create',
   'publicLinks.list',
   'publicLinks.revoke',
-  'resync.chat',
   'rows.delete',
   'rows.deleteRange',
   'rows.move',

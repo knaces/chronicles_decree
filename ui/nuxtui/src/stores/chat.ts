@@ -4,7 +4,7 @@ import { useDebounceFn } from '@vueuse/core';
 import { useObservable } from '@vueuse/rxjs';
 import { BehaviorSubject, of, switchMap, startWith, map } from 'rxjs';
 import { sync } from '@/sync';
-import type { ActionSubmitResult, ChatState, OutboxRow } from '@/sync';
+import type { ActionSubmitResult, OutboxRow } from '@/sync';
 import type {
   ChatDoc,
   DraftDoc,
@@ -182,12 +182,16 @@ export const useChatStore = defineStore('chat', () => {
     chatId$.pipe(
       switchMap((id) =>
         id
-          ? sync.observeChat(id).pipe(startWith(undefined as ChatDoc | undefined))
-          : of(undefined as ChatDoc | undefined),
+          ? sync.observeChat(id).pipe(
+              map((doc) => doc ?? null),
+              startWith(undefined),
+            )
+          : of(undefined),
       ),
     ),
     {
-      initialValue: undefined as ChatDoc | undefined,
+      // Undefined until Dexie answered; null when it does not have the chat.
+      initialValue: undefined as ChatDoc | null | undefined,
       onError: (err: unknown) => {
         error.value = toUiError(err);
       },
@@ -250,6 +254,10 @@ export const useChatStore = defineStore('chat', () => {
 
   /** Active chat document (summary/info + settings snapshot) or null. */
   const chat = computed<ChatDoc | null>(() => chatDocObs.value ?? null);
+  /** Whether the chat's contents are stored here; null until Dexie answered. */
+  const stored = computed<boolean | null>(() =>
+    chatDocObs.value === undefined ? null : (chatDocObs.value?.synced_at ?? 0) > 0,
+  );
   const settings = computed<ChatSettings | null>(() => chat.value?.settings ?? null);
   const rows = computed<Row[]>(() => rowsObs.value ?? []);
   const images = computed<ImageRow[]>(() => withoutOrphanedImages(imagesObs.value ?? [], rows.value));
@@ -1082,11 +1090,15 @@ export const useChatStore = defineStore('chat', () => {
 
   // --- Open / close / resync -------------------------------------------------
 
-  let resyncPromise: Promise<ChatState | null> | null = null;
+  let resyncPromise: Promise<boolean> | null = null;
   let resyncChatId: string | null = null;
 
-  async function openChat(id: string): Promise<ChatState | null> {
-    if (!id) return null;
+  /**
+   * Show a chat: from Dexie at once when it is stored, while the server copy is
+   * read again. Resolves whether that read worked.
+   */
+  async function openChat(id: string): Promise<boolean> {
+    if (!id) return false;
     const switched = activeChatId.value !== id;
     if (switched) {
       activeChatId.value = id;
@@ -1117,7 +1129,7 @@ export const useChatStore = defineStore('chat', () => {
       onConflict: fail,
     });
     if (activeChatId.value === id) loading.value = false;
-    return result.ok ? result.value : null;
+    return result.ok;
   }
 
   function closeChat(): void {
@@ -1129,14 +1141,14 @@ export const useChatStore = defineStore('chat', () => {
   async function runResync(
     op: 'refresh' | 'resync',
     recordGenericError: boolean,
-  ): Promise<ChatState | null> {
+  ): Promise<boolean> {
     const id = activeChatId.value;
-    if (!id) return null;
+    if (!id) return false;
     if (resyncPromise && resyncChatId === id) return resyncPromise;
     resyncChatId = id;
     resyncing.value = true;
     health.markResyncing(id);
-    const run = (async (): Promise<ChatState | null> => {
+    const run = (async (): Promise<boolean> => {
       try {
         const fail = (ui: UiError): void => {
           const normalized = normalizeChatActionError(ui);
@@ -1146,7 +1158,7 @@ export const useChatStore = defineStore('chat', () => {
           resyncNeeded.value = true;
           health.setChatHealth(id, normalized.network ? 'offline' : 'stale');
         };
-        const result = await runStoreMutation(() => sync.chats.resync(id), {
+        const result = await runStoreMutation(() => sync.chats.open(id), {
           isCurrent: () => activeChatId.value === id,
           onSuccess: () => {
             outOfSync.value = false;
@@ -1160,7 +1172,7 @@ export const useChatStore = defineStore('chat', () => {
           onError: fail,
           onConflict: fail,
         });
-        return result.ok ? result.value : null;
+        return result.ok;
       } finally {
         if (resyncChatId === id) {
           resyncing.value = false;
@@ -1173,12 +1185,12 @@ export const useChatStore = defineStore('chat', () => {
     return run;
   }
 
-  async function resyncChat(): Promise<ChatState | null> {
+  async function resyncChat(): Promise<boolean> {
     return runResync('resync', true);
   }
 
   /** Snapshot refresh + party/context reload for the active chat (media-scoped error). */
-  async function refreshActive(): Promise<ChatState | null> {
+  async function refreshActive(): Promise<boolean> {
     return runResync('refresh', false);
   }
 
@@ -2238,6 +2250,7 @@ export const useChatStore = defineStore('chat', () => {
     // state
     activeChatId,
     chat,
+    stored,
     settings,
     rows,
     images,

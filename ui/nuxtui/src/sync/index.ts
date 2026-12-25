@@ -77,7 +77,6 @@ export type { ActionSubmitResult } from './actions';
 export type { OutboxRow } from './outbox';
 export type { EmptyResponse } from '../contracts/common';
 export type {
-  ChatStateResponse as ChatState,
   ChatStateResponse,
   Chat,
   ChatRow,

@@ -22,12 +22,14 @@ import {
   jobCursorKey,
 } from '../db';
 import {
+  applyChatList,
   loadOlderImages,
   loadOlderRows,
   removeChatLocal,
   replaceChatFromSnapshot,
   resyncChat,
   resetLocalMirror,
+  upsertChatInfo,
 } from '../resync';
 import {
   uiStateDeleteMessageKey,
@@ -104,6 +106,18 @@ afterEach(() => {
 });
 
 describe('replaceChatFromSnapshot', () => {
+  it('marks a chat as read only once its contents were, not from its list entry', async () => {
+    const chat = makeChat({ id: 'c1' });
+    await applyChatList([chat]);
+    await upsertChatInfo(chat);
+    expect((await db.chats.get('c1'))?.synced_at).toBe(0);
+    await replaceChatFromSnapshot(makeChatState({ chat }));
+    const read = (await db.chats.get('c1'))?.synced_at;
+    expect(read).toBeGreaterThan(0);
+    await applyChatList([chat]);
+    expect((await db.chats.get('c1'))?.synced_at).toBe(read);
+  });
+
   it('replaces chat summary/settings, newest rows/images window, jobs and actions; preserves older paged history and drops stale live docs', async () => {
     await db.chats.put(chatDoc('c1', 'Old Name'));
     await db.chats.put(chatDoc('c2', 'Other Chat'));

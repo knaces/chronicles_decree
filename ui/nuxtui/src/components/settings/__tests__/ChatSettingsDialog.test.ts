@@ -43,7 +43,7 @@ vi.mock('@/stores', async () => {
     chat: null as any,
     settings: null as any,
     error: null as any,
-    resyncChat: vi.fn(async () => null as any),
+    resyncChat: vi.fn(async () => false),
     updateSettings: vi.fn(async () => null as any),
     clearError: vi.fn(() => {
       mocks.chat.error = null;
@@ -195,7 +195,7 @@ function resetMocks(options: ResetOptions = {}) {
   mocks.chat.settings = options.chatSettings ?? null;
   mocks.chat.error = null;
   mocks.chat.resyncChat.mockReset();
-  mocks.chat.resyncChat.mockResolvedValue(null);
+  mocks.chat.resyncChat.mockResolvedValue(false);
   mocks.chat.updateSettings.mockReset();
   mocks.chat.updateSettings.mockResolvedValue(null);
   mocks.chat.clearError.mockClear();
@@ -1303,12 +1303,8 @@ describe('ChatSettingsDialog', () => {
       return [updated];
     });
     mocks.chat.resyncChat.mockImplementation(async () => {
-      const state = {
-        chat: { id: 'c1', name: 'Server name', revision: 9 },
-        settings: makeSettings(5, { 'history.main_turns': 3 }),
-      };
-      mocks.chat.settings = state.settings;
-      return state;
+      mocks.chat.settings = makeSettings(5, { 'history.main_turns': 3 });
+      return true;
     });
     await reload!.trigger('click');
     await flushPromises();

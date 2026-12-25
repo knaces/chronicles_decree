@@ -24,7 +24,6 @@ const mocks = vi.hoisted(() => ({
   extensionDocsById: new Map<string, BehaviorSubject<ExtensionDoc[]>>(),
   extensionDefsById: new Map<string, BehaviorSubject<RecordDoc<{ definitions: unknown[] }> | undefined>>(),
   open: vi.fn(),
-  resync: vi.fn(),
   contextPreview: vi.fn(),
   partyGet: vi.fn(),
   partyUpdate: vi.fn(),
@@ -143,7 +142,6 @@ vi.mock('@/sync', async () => {
     user: { character_id: '', name: 'User' },
   };
   mocks.open.mockResolvedValue(chatState);
-  mocks.resync.mockResolvedValue(chatState);
   mocks.contextPreview.mockResolvedValue(contextState);
   mocks.partyGet.mockResolvedValue(partyFixture);
   mocks.partyUpdate.mockResolvedValue(partyFixture);
@@ -230,7 +228,6 @@ vi.mock('@/sync', async () => {
     },
     chats: {
       open: mocks.open,
-      resync: mocks.resync,
       contextPreview: mocks.contextPreview,
       partyGet: mocks.partyGet,
       partyUpdate: mocks.partyUpdate,
@@ -367,7 +364,6 @@ beforeEach(async () => {
   }
   mocks.stepUp.mockResolvedValue({ step_up: true });
   mocks.open.mockResolvedValue(chatStateFor('c1'));
-  mocks.resync.mockResolvedValue(chatStateFor('c1'));
   mocks.contextPreview.mockResolvedValue({
     chat_id: 'c1',
     blocks: [],
@@ -578,7 +574,7 @@ describe('chat store image row mutations', () => {
     expect(chat.imageError?.message).toBe('bad delete');
 
     // 409 conflict triggers resyncChat and keeps the inline image error.
-    mocks.resync.mockClear();
+    mocks.open.mockClear();
     mocks.updateImage.mockRejectedValueOnce({
       status: 409,
       code: 'conflict',
@@ -587,7 +583,7 @@ describe('chat store image row mutations', () => {
     });
     await expect(chat.updateImage('img1', updateBody)).resolves.toBeNull();
     expect(chat.imageError?.code).toBe('conflict');
-    await vi.waitFor(() => expect(mocks.resync).toHaveBeenCalledWith('c1'));
+    await vi.waitFor(() => expect(mocks.open).toHaveBeenCalledWith('c1'));
     expect(chat.imageError?.code).toBe('conflict');
 
     // Switching chats resets imageError; no-active-chat writes are no-ops.
@@ -619,6 +615,7 @@ describe('chat store media error tracking and retry routing', () => {
   it('records older/refresh/resync media errors separately and dispatches the recorded op on retry', async () => {
     const chat = useChatStore();
     await chat.openChat('c1');
+    mocks.open.mockClear();
     mocks.chat$.next(chatDocWithMoreImages());
     await nextTick();
     expect(chat.hasMoreImages).toBe(true);
@@ -644,45 +641,45 @@ describe('chat store media error tracking and retry routing', () => {
     mocks.loadOlderImages.mockResolvedValueOnce({ images: [], has_more: false });
     await chat.retryMedia();
     expect(mocks.loadOlderImages).toHaveBeenCalledTimes(2);
-    expect(mocks.resync).not.toHaveBeenCalled();
+    expect(mocks.open).not.toHaveBeenCalled();
     expect(chat.lastMediaError).toBeNull();
     expect(chat.lastMediaErrorOp).toBeNull();
     expect(chat.error).toBeNull();
 
     // Refresh failure: media-scoped only; retry dispatches refreshActive.
-    mocks.resync.mockRejectedValueOnce({
+    mocks.open.mockRejectedValueOnce({
       status: 500,
       code: 'internal',
       message: 'refresh failed',
       requestId: 'req-refresh',
     });
-    await expect(chat.refreshActive()).resolves.toBeNull();
+    await expect(chat.refreshActive()).resolves.toBe(false);
     expect(chat.lastMediaError?.message).toBe('refresh failed');
     expect(chat.lastMediaErrorOp).toBe('refresh');
     expect(chat.error).toBeNull();
 
-    mocks.resync.mockResolvedValueOnce(chatStateFor('c1'));
+    mocks.open.mockResolvedValueOnce(chatStateFor('c1'));
     await chat.retryMedia();
-    expect(mocks.resync).toHaveBeenCalledTimes(2);
+    expect(mocks.open).toHaveBeenCalledTimes(2);
     expect(chat.lastMediaError).toBeNull();
     expect(chat.lastMediaErrorOp).toBeNull();
     expect(chat.error).toBeNull();
 
     // Generic resync failure keeps chat.error and records media op resync.
-    mocks.resync.mockRejectedValueOnce({
+    mocks.open.mockRejectedValueOnce({
       status: 409,
       code: 'conflict',
       message: 'resync failed',
       requestId: 'req-resync',
     });
-    await expect(chat.resyncChat()).resolves.toBeNull();
+    await expect(chat.resyncChat()).resolves.toBe(false);
     expect(chat.error?.message).toBe('resync failed');
     expect(chat.lastMediaError?.message).toBe('resync failed');
     expect(chat.lastMediaErrorOp).toBe('resync');
 
-    mocks.resync.mockResolvedValueOnce(chatStateFor('c1'));
+    mocks.open.mockResolvedValueOnce(chatStateFor('c1'));
     await chat.retryMedia();
-    expect(mocks.resync).toHaveBeenCalledTimes(4);
+    expect(mocks.open).toHaveBeenCalledTimes(4);
     expect(mocks.loadOlderImages).toHaveBeenCalledTimes(2);
     expect(chat.error).toBeNull();
     expect(chat.lastMediaError).toBeNull();
@@ -705,9 +702,10 @@ describe('chat store media error tracking and retry routing', () => {
   it('does not dispatch retryMedia without a recorded media op', async () => {
     const chat = useChatStore();
     await chat.openChat('c1');
+    mocks.open.mockClear();
     await chat.retryMedia();
     expect(mocks.loadOlderImages).not.toHaveBeenCalled();
-    expect(mocks.resync).not.toHaveBeenCalled();
+    expect(mocks.open).not.toHaveBeenCalled();
     expect(chat.lastMediaError).toBeNull();
   });
 });

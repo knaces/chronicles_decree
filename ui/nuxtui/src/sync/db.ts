@@ -33,6 +33,7 @@ export type ChatDoc = Chat & {
   settings: ChatSettings;
   has_more_rows: boolean;
   has_more_images: boolean;
+  /** When the chat's contents were last read; 0 while only its list entry is known. */
   synced_at: number;
 };
 

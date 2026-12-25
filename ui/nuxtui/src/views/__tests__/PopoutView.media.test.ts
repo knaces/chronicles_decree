@@ -116,7 +116,7 @@ beforeEach(() => {
       `/chats/${chatId ?? h.chat.activeChatId}/images/${image.id}/bytes`,
     openChat: vi.fn(async (chatId: string) => {
       h.chat.activeChatId = chatId;
-      return null;
+      return true;
     }),
     closeChat: vi.fn(() => {
       h.chat.activeChatId = null;

@@ -112,7 +112,6 @@ vi.mock('@/sync', async () => {
     },
     chats: {
       open: mocks.open,
-      resync: mocks.open,
       contextPreview: mocks.contextPreview,
       partyGet: mocks.partyGet,
       partyUpdate: vi.fn(),

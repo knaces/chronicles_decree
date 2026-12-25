@@ -184,7 +184,6 @@ vi.mock('@/sync', async () => {
     },
     chats: {
       open: mocks.open,
-      resync: mocks.open,
       contextPreview: mocks.contextPreview,
       partyGet: mocks.partyGet,
       partyUpdate: vi.fn(),
@@ -502,10 +501,22 @@ describe('pending send rehydration from outbox', () => {
     expect(chat.hasEnabledParty).toBe(true);
   });
 
+  it('knows a chat is stored before the server answered, and tells a list entry apart', async () => {
+    const chat = useChatStore();
+    mocks.open.mockImplementationOnce(() => new Promise(() => undefined));
+    expect(chat.stored).toBeNull();
+    void chat.openChat('c1');
+    expect(chat.stored).toBe(false);
+    mocks.chat$.next({ id: 'c1', name: 'Listed', synced_at: 0 } as ChatDoc);
+    expect(chat.stored).toBe(false);
+    mocks.chat$.next({ id: 'c1', name: 'Read', synced_at: 5 } as ChatDoc);
+    expect(chat.stored).toBe(true);
+    expect(chat.loading).toBe(true);
+  });
+
   it('loads party and context preview on open and keeps context errors non-blocking', async () => {
     const chat = useChatStore();
-    const state = await chat.openChat('c1');
-    expect(state?.chat.id).toBe('c1');
+    await expect(chat.openChat('c1')).resolves.toBe(true);
     await vi.waitFor(() => expect(chat.partyLoaded).toBe(true));
     expect(mocks.partyGet).toHaveBeenCalledWith('c1');
     await vi.waitFor(() => expect(chat.contextPreview?.chat_id).toBe('c1'));

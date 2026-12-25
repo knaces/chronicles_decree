@@ -340,6 +340,13 @@ function resetDraftToBaseline(): void {
   saveError.value = null;
 }
 
+/** Start the draft over from the chat as Dexie has it. */
+function adoptServerCopy(): void {
+  baseline.name = chatDoc.value?.name ?? '';
+  baseline.values = cloneSettingsValues(serverSettingsSnapshot.value);
+  resetDraftToBaseline();
+}
+
 function cancelDraft(): void {
   if (saving.value || reloading.value) return;
   resetDraftToBaseline();
@@ -357,37 +364,26 @@ watch(
     () => chatSettings.value?.revision ?? 0,
     serverSettingsSnapshot,
   ],
-  ([id, docId, name, revision, settingsRevision, values]) => {
+  ([id, docId, name, revision, settingsRevision]) => {
     if (!id || docId === null || name === null) return;
     const chatRevision = typeof revision === 'number' && Number.isFinite(revision) ? revision : 0;
     const settingsRev =
       typeof settingsRevision === 'number' && Number.isFinite(settingsRevision)
         ? settingsRevision
         : 0;
-    const snapshot = cloneSettingsValues(values as ChatSettingsValues);
     if (adoptedChatId.value !== id) {
       adoptedChatId.value = id;
       knownRevision.value = Math.max(0, chatRevision);
       knownSettingsRevision.value = Math.max(0, settingsRev);
       loadError.value = null;
-      baseline.name = name;
-      baseline.values = snapshot;
-      draft.name = name;
-      draft.values = cloneSettingsValues(snapshot);
-      editSeq.value = 0;
-      saveError.value = null;
+      adoptServerCopy();
       return;
     }
     knownRevision.value = Math.max(knownRevision.value, chatRevision);
     knownSettingsRevision.value = Math.max(knownSettingsRevision.value, settingsRev);
     if (saving.value || reloading.value) return;
     if (nameDirty.value || settingsDirty.value) return;
-    baseline.name = name;
-    baseline.values = snapshot;
-    draft.name = name;
-    draft.values = cloneSettingsValues(snapshot);
-    editSeq.value = 0;
-    saveError.value = null;
+    adoptServerCopy();
   },
   { immediate: true },
 );
@@ -486,14 +482,6 @@ async function refreshChatsBestEffort(): Promise<void> {
   }
 }
 
-function asChatSettings(value: unknown): ChatSettings | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
-  const candidate = value as { revision?: unknown; updated_at?: unknown; values?: unknown };
-  if (typeof candidate.revision !== 'number') return null;
-  if (typeof candidate.values !== 'object' || candidate.values === null) return null;
-  return value as ChatSettings;
-}
-
 async function reloadChat(): Promise<void> {
   if (saving.value || reloading.value) return;
   const id = chatId.value;
@@ -507,50 +495,20 @@ async function reloadChat(): Promise<void> {
       chats.clearError();
       return;
     }
-    const refreshed = list.find((entry) => entry.id === id) ?? chats.get(id);
-    if (!refreshed) {
+    if (!list.some((entry) => entry.id === id)) {
       saveError.value = {
         message: `Chat #${id} is no longer available.`,
         conflict: false,
       };
       return;
     }
-    let refreshedName = refreshed.name;
-    let refreshedChatRevision = refreshed.revision ?? 0;
-    const refreshedRecord = refreshed as { settings?: unknown };
-    let refreshedSettings: ChatSettings | null =
-      asChatSettings(refreshedRecord.settings) ?? chats.get(id)?.settings ?? null;
-
-    if (chat.activeChatId === id) {
-      const state = await chat.resyncChat();
-      if (state) {
-        if (state.chat && typeof state.chat.name === 'string') {
-          refreshedName = state.chat.name;
-          refreshedChatRevision = Math.max(
-            refreshedChatRevision,
-            state.chat.revision ?? 0,
-          );
-        }
-        if (state.settings) refreshedSettings = state.settings;
-      } else if (chat.error) {
-        saveError.value = failureFrom(chat.error, 'Unable to reload the chat.');
-        chat.clearError();
-        return;
-      }
+    if (chat.activeChatId === id && !(await chat.resyncChat()) && chat.error) {
+      saveError.value = failureFrom(chat.error, 'Unable to reload the chat.');
+      chat.clearError();
+      return;
     }
-
-    const values = initialSettingsDraft(refreshedSettings?.values ?? null);
-    knownRevision.value = Math.max(knownRevision.value, refreshedChatRevision);
-    knownSettingsRevision.value = Math.max(
-      knownSettingsRevision.value,
-      refreshedSettings?.revision ?? 0,
-    );
-    baseline.name = refreshedName;
-    baseline.values = cloneSettingsValues(values);
-    draft.name = refreshedName;
-    draft.values = cloneSettingsValues(values);
-    editSeq.value = 0;
-    saveError.value = null;
+    // From here the draft is clean, so it follows what Dexie shows.
+    adoptServerCopy();
   } finally {
     reloading.value = false;
   }

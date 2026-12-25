@@ -132,7 +132,7 @@ beforeEach(() => {
     activeChatId: null as string | null,
     openChat: vi.fn(async (chatId: string) => {
       h.chat.activeChatId = chatId;
-      return null;
+      return true;
     }),
     closeChat: vi.fn(() => {
       h.chat.activeChatId = null;
@@ -455,7 +455,7 @@ describe('PopoutView chat context binding', () => {
         new Promise((resolve) => {
           resolveOpen = () => {
             h.chat.activeChatId = 'c1';
-            resolve(null);
+            resolve(true);
           };
         }),
     );
@@ -515,7 +515,7 @@ describe('PopoutView chat context binding', () => {
   });
 
   it('shows the deleted notice when opening the pinned chat returns not found', async () => {
-    h.chat.openChat = vi.fn(async () => null);
+    h.chat.openChat = vi.fn(async () => false);
     h.chat.error = { message: 'Chat not found', code: 'not_found', status: 404 };
     const wrapper = mountPopout();
     await flushPromises();

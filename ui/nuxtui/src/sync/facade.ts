@@ -62,7 +62,6 @@ import type {
   ChatSearchResponse,
   ChatSettings,
   ChatSettingsPatchRequestStrict,
-  ChatStateResponse,
   ChatUpdateRequestStrict,
   CommandsResult,
   CompanionActionResponse,
@@ -775,8 +774,8 @@ const chatsApi = {
     queued('chats.update', { id, body }, inChat(id)),
   delete: (id: string, body: ChatDeleteRequestStrict): Promise<EmptyResponse> =>
     queued('chats.delete', { id, body }, saveOf('chat', id)),
-  open: (id: string): Promise<ChatStateResponse> => rpc('chats.open', { id }),
-  resync: (chatId: string): Promise<ChatStateResponse> => rpc('resync.chat', { chatId }),
+  /** Read the chat from the server into Dexie; views show it from there. */
+  open: (id: string): Promise<void> => rpc('chats.open', { id }),
   loadOlderRows: (
     chatId: string,
     beforePosition?: number,
@@ -1710,7 +1709,6 @@ export type {
   GuidedArtifactRow,
   StageState,
 } from './db';
-export type { ChatStateResponse as ChatState } from '../contracts/wire.generated';
 export type {
   Chat,
   ChatRow,

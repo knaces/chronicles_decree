@@ -329,7 +329,7 @@ export async function upsertChatInfo(chat: Chat): Promise<void> {
     settings: existing?.settings ?? emptyChatSettings(now),
     has_more_rows: existing?.has_more_rows ?? false,
     has_more_images: existing?.has_more_images ?? false,
-    synced_at: existing?.synced_at ?? now,
+    synced_at: existing?.synced_at ?? 0,
   };
   await db.chats.put(next);
 }
@@ -350,7 +350,7 @@ export async function applyChatList(chats: Chat[]): Promise<void> {
         settings: prior?.settings ?? emptyChatSettings(now),
         has_more_rows: prior?.has_more_rows ?? false,
         has_more_images: prior?.has_more_images ?? false,
-        synced_at: prior?.synced_at ?? now,
+        synced_at: prior?.synced_at ?? 0,
       };
     });
     if (docs.length > 0) await db.chats.bulkPut(docs);

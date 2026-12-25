@@ -197,9 +197,9 @@ async function reloadImage(): Promise<void> {
   reloadError.value = null;
   chat.clearImageError();
   try {
-    const state = await chat.resyncChat();
+    const read = await chat.resyncChat();
     if (resolvedChatId.value !== chatId || imageId.value !== targetImageId) return;
-    if (!state) {
+    if (!read) {
       reloadError.value = chat.lastMediaError ??
         chat.error ?? { message: 'Unable to reload image', code: 'error' };
       return;

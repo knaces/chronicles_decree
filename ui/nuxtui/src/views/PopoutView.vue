@@ -78,7 +78,7 @@ const chatDeleted = ref(false);
 async function bindOwnedChat(): Promise<void> {
   if (!definition || !ownedChatId) return;
   const generation = ++ownedChatGeneration;
-  let opened: unknown = null;
+  let opened = false;
   try {
     opened = await chat.openChat(ownedChatId);
   } catch {
@@ -86,7 +86,7 @@ async function bindOwnedChat(): Promise<void> {
     return;
   }
   if (chatDeleted.value) return;
-  if (opened === null && isChatNotFound(chat.error)) {
+  if (!opened && isChatNotFound(chat.error)) {
     markChatDeleted();
     return;
   }

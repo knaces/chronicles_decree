@@ -25,7 +25,7 @@ vi.mock('@/stores', async () => {
     deleteImage: vi.fn(async () => false),
     deleteImageGroup: vi.fn(async () => null),
     regenerateImage: vi.fn(async () => ({ ok: true, value: 'mk' })),
-    resyncChat: vi.fn(async () => null),
+    resyncChat: vi.fn(async () => false),
     clearImageError: vi.fn(),
   });
   const media = reactive({
@@ -181,7 +181,7 @@ beforeEach(() => {
   mocks.chat.deleteImage = vi.fn(async () => false);
   mocks.chat.deleteImageGroup = vi.fn(async () => null);
   mocks.chat.regenerateImage = vi.fn(async () => ({ ok: true, value: 'mk' }));
-  mocks.chat.resyncChat = vi.fn(async () => null);
+  mocks.chat.resyncChat = vi.fn(async () => false);
   mocks.chat.clearImageError = vi.fn(() => {
     mocks.chat.imageError = null;
   });
@@ -293,7 +293,7 @@ describe('MediaInspector metadata editor', () => {
     expect(reload.disabled).toBe(true);
     expect((q<HTMLTextAreaElement>('[data-inspector-prompt]')!).value).toBe('My draft');
 
-    resolveResync({ state: true });
+    resolveResync(true);
     await flush();
     expect(mocks.chat.resyncChat).toHaveBeenCalledTimes(1);
     expect(q('[data-inspector-reloading]')).toBeNull();
@@ -316,8 +316,8 @@ describe('MediaInspector metadata editor', () => {
     };
     const resyncChat = vi
       .fn()
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ state: true });
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
     mocks.chat.resyncChat = resyncChat;
     q<HTMLButtonElement>('[data-inspector-server-reload]')!.click();
     await flush();
@@ -421,7 +421,7 @@ describe('MediaInspector mutation guards and errors', () => {
     expect(mocks.chat.clearImageError).toHaveBeenCalledTimes(2);
     expect(q('[data-inspector-error]')).toBeNull();
     expect(q('[data-inspector-reloading]')).not.toBeNull();
-    resolveResync({ state: true });
+    resolveResync(true);
     await flush();
     expect(q('[data-inspector-reloading]')).toBeNull();
 

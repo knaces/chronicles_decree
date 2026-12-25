@@ -45,17 +45,17 @@ onBeforeUnmount(() => {
 });
 
 const workerError = computed<UiError | null>(() => resolveWorkerBootError(session));
-const initialLoading = computed(
-  () => Boolean(chat.loading) && !chat.chat && workerError.value === null,
-);
+// A chat stored in Dexie shows at once; opening it only reads it again.
 const openError = computed<UiError | null>(() => {
-  if (chat.chat) return null;
+  if (chat.stored) return null;
   // A worker/boot liveness error resolves the initial skeleton to an inline
   // error + Retry even while a stuck open promise leaves chat.loading true.
   if (workerError.value) return chat.error ?? workerError.value;
   if (chat.loading) return null;
   return chat.error ?? null;
 });
+/** Dexie answered and does not have the chat yet. */
+const initialLoading = computed(() => chat.stored === false && openError.value === null);
 const openErrorTitle = computed(() =>
   workerError.value && !chat.error ? 'Chat unavailable' : 'Could not open this chat',
 );
@@ -158,6 +158,6 @@ function closeChat(): void {
       </UAlert>
     </div>
 
-    <ChatWorkspace v-else :chat-id="ownedId" />
+    <ChatWorkspace v-else-if="chat.stored" :chat-id="ownedId" />
   </div>
 </template>
