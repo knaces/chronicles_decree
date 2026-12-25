@@ -1,8 +1,8 @@
 # Backlog and open decisions (authoritative index)
 
-**Purpose:** single owner for open issues, unscheduled backlog, and deferred decisions. Design pages own current behavior; this page owns what is not built yet. Keep only forward-looking state; no dropped/retracted history. Next-step recommendations must consider this page, not only [PLAN.md](PLAN.md) `Active`.
+**Purpose:** single owner for open issues, unscheduled backlog, and deferred decisions. Design pages own current behavior; this page owns what is not built yet. Keep only forward-looking state; no dropped/retracted history. Everything listed or deferred here is approved: build it when it fits technically, without waiting to be asked, unless the item says it waits on the user. Next-step recommendations must consider this page, not only [PLAN.md](PLAN.md) `Active`.
 
-## Open issues (undecided / unscheduled)
+## Open issues (not yet built)
 
 | Issue | Notes | State |
 |---|---|---|
@@ -43,7 +43,7 @@
 | TTS execution (D-005) | Connection type/protocol, chat action, executor, `audio/<chatID>/...` media path, stream events; deferred. |
 | Stored-request capture/replay (D-083) | Raw-body replay seam + bounded capture store; optional/deferred. |
 | Universe/chat export/hosted features | Await explicit server support; UI hides until routes exist. |
-| Release tag/publish | Deferred until user requests. |
+| Release tag/publish | Waits on the user: only when they ask. |
 | UI test stability (nuxtui) | `src/views/__tests__/PopoutView.media.test.ts` self-dialog `waitFor([data-media-*])` timeout widened to 5s (lazy module import); watch for repeat under CI load. Presence smoke case: chat-open pin-to-bottom can report a scroll intent that consumes the 10s presence leading edge, so the pointer report lands as the +10s trailing flush; poll widened to 16s; watch for repeat. |
 | Chat async-failure seam (debounce flush) | `chat/overlay.go` debounce-timer `flushPendingChat` failure is silent (no async-failure convention in chat; notify bus carries only scroll.Change). Non-destructive: dirty selections stay dirty and retry on the next sync flush path (BeginLiveAction/ReserveStage/FlushSelections/Close). Optional future seam: a chat diag/status hook if async failures need surfacing. |
 
