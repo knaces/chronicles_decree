@@ -54,6 +54,8 @@ let sent: string[];
 /** Status for the next save; default 200. */
 let saveStatus: () => number;
 
+/** Answers by `METHOD /path`, for the routes one test needs. */
+let routes: Record<string, (init?: RequestInit) => Promise<Response>>;
 /** Answer to a favorite toggle; default accepts it. */
 let favorite: (init?: RequestInit) => Promise<Response>;
 
@@ -76,9 +78,12 @@ beforeEach(async () => {
   await dbMod.setMeta(dbMod.META_MIRROR_SESSION, 'session-1');
   sent = [];
   saveStatus = () => 200;
+  routes = {};
   favorite = () => Promise.resolve(jsonResponse({ favorite: true }));
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    const route = routes[`${init?.method ?? 'GET'} ${url}`];
+    if (route) return route(init);
     if (url === '/capabilities') {
       return Promise.resolve(jsonResponse({ api_version: '1', build_version: 'test', features: {} }));
     }
@@ -373,6 +378,85 @@ describe('a save that waits for its answer', () => {
     expect(await firstValueFrom(sync.observeOutbox())).toMatchObject([{ seq, state: 'failed' }]);
     favorite = refuse(200, { favorite: true });
     await expect(star()).resolves.toEqual({ favorite: true });
+  });
+
+  describe('from a form', () => {
+    const answer = (body: object, status = 200) => Promise.resolve(jsonResponse(body, status));
+    const config = (theme: string, revision: number) => ({ values: { theme }, revision });
+
+    /** The profile form's draft over the real store, facade, queue and worker. */
+    async function openForm() {
+      const { createPinia, setActivePinia } = await import('pinia');
+      const { useDraftsStore } = await import('@/stores/drafts');
+      setActivePinia(createPinia());
+      const drafts = useDraftsStore();
+      drafts.open({
+        kind: 'config',
+        id: 'default',
+        value: { theme: 'a' },
+        revision: 1,
+        save: async (value, revision) => {
+          const res = await sync.profile.config.patch({ expected_revision: revision, patch: value });
+          return { value: res.values as { theme: string }, revision: res.revision };
+        },
+      });
+      drafts.setValue('config:default', { theme: 'b' });
+      return { drafts, draft: () => drafts.drafts['config:default'] };
+    }
+
+    it('keeps what was typed while the save was on its way', async () => {
+      let finish = (_: Response): void => undefined;
+      routes['PATCH /profile/config'] = () => new Promise((resolve) => (finish = resolve));
+      const { drafts, draft } = await openForm();
+      const saving = drafts.save('config:default');
+      await vi.waitFor(async () =>
+        expect((await dbMod.db.outbox.toArray())[0]?.state).toBe('inflight'),
+      );
+      drafts.setValue('config:default', { theme: 'c' });
+      finish(jsonResponse(config('b', 2)));
+      await expect(saving).resolves.toEqual({ ok: true });
+      expect(draft()).toMatchObject({ value: { theme: 'c' }, baseline: { theme: 'b' }, revision: 2 });
+      expect(drafts.isDirty('config:default')).toBe(true);
+    });
+
+    it('opens the conflict with the current values, and Overwrite saves on top of them', async () => {
+      const revisions: number[] = [];
+      routes['PATCH /profile/config'] = (init) => {
+        const { expected_revision: expected } = JSON.parse(String(init?.body));
+        revisions.push(expected);
+        return expected === 5
+          ? answer(config('b', 6))
+          : answer({ error: 'changed', code: 'conflict', current: config('x', 5) }, 409);
+      };
+      const { drafts, draft } = await openForm();
+      expect((await drafts.save('config:default')).ok).toBe(false);
+      expect(draft()).toMatchObject({
+        saving: false,
+        value: { theme: 'b' },
+        conflict: { current: config('x', 5), revision: 5 },
+      });
+      await expect(drafts.overwrite('config:default')).resolves.toEqual({ ok: true });
+      expect(revisions).toEqual([1, 5]);
+    });
+  });
+
+  it('sends a save the page reloaded away from once the worker is back', async () => {
+    client.disconnect();
+    shared.alive = false;
+    routes['PATCH /profile/config'] = () =>
+      Promise.resolve(jsonResponse({ values: { theme: 'b' }, revision: 2 }));
+    const { queueSave } = await import('../actions');
+    const body = { expected_revision: 1, patch: { theme: 'b' } };
+    const seq = await queueSave('profile.config.patch', { body }, 'record:profile_config');
+    // The old worker died with the request on its way.
+    await dbMod.db.outbox.update(seq, { state: 'inflight', leaseToken: 'gone', leaseAt: Date.now() });
+    await outbox.reclaimAllInflight();
+    shared.alive = true;
+    client = (await import('../worker-client')).connectWorkerClient();
+    await vi.waitFor(async () => expect((await dbMod.db.outbox.get(seq))?.state).toBe('done'));
+    expect((await dbMod.db.records.get(['profile_config', 'default']))?.data).toMatchObject({
+      revision: 2,
+    });
   });
 
   it('rejects when a restore empties the queue', async () => {

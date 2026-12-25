@@ -959,7 +959,7 @@ const profileApi = {
   config: {
     get: (): Promise<ProfileConfigResponse> => rpc('profile.config.get'),
     patch: (body: ProfileConfigPatchRequestStrict): Promise<ProfileConfigResponse> =>
-      rpc('profile.config.patch', { body }),
+      queued('profile.config.patch', { body }, { group: 'record:profile_config' }),
   },
   effective: {
     get: (): Promise<ProfileEffectiveResponse> => rpc('profile.effective.get'),
@@ -967,7 +967,7 @@ const profileApi = {
   regex: {
     get: (): Promise<ProfileRegexResponse> => rpc('profile.regex.get'),
     put: (body: ProfileRegexPutRequestStrict): Promise<ProfileRegexResponse> =>
-      rpc('profile.regex.put', { body }),
+      queued('profile.regex.put', { body }, { group: 'record:profile_regex' }),
   },
   reset: (body: ProfileResetRequestStrict): Promise<ProfileResetResponse> =>
     rpc('profile.reset', { body }),
@@ -1216,6 +1216,8 @@ const SAVED_RECORD_READS: Record<string, () => Promise<unknown>> = {
   character: libraryApi.characters.list,
   lorebook: libraryApi.lorebooks.list,
   promptbook: libraryApi.promptbook.list,
+  profile_config: () => Promise.all([profileApi.config.get(), profileApi.effective.get()]),
+  profile_regex: profileApi.regex.get,
 };
 
 /** Read what a discarded save was about; `group` is the row's `record:<kind>:<id>`. */

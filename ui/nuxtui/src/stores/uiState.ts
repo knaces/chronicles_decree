@@ -35,6 +35,8 @@ import type { UiError } from './types';
 /** What the user was saving, per queued RPC method. */
 const SAVE_LABELS: Record<QueuedMethodId, string> = {
   'library.favorite.set': 'Favorite mark',
+  'profile.config.patch': 'Profile settings',
+  'profile.regex.put': 'Regex rules',
 };
 
 /** A write the queue gave up on; `save` names it when it was a save of a record. */
