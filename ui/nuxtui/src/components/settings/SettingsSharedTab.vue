@@ -20,6 +20,7 @@ import { formatTimestamp } from '@/components/chat/helpers';
 import { icons } from '@/design/icons';
 import SettingsSectionCard from './SettingsSectionCard.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
+import PublicLinkList from './PublicLinkList.vue';
 import { useCollectionsStore, useSessionStore, useSettingsStore, useSharedStore } from '@/stores';
 import type { CollectionKind, SharedScope } from '@/stores';
 
@@ -399,6 +400,8 @@ async function confirmDelete(): Promise<void> {
       </ul>
       </div>
     </SettingsSectionCard>
+
+    <PublicLinkList />
 
     <ConfirmDialog
       :open="deleteName !== ''"

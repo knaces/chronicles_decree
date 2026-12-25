@@ -1057,6 +1057,15 @@ const rpcMethodHandlers = {
         requestRoute<import('../contracts/wire.generated').UsageDetail>('chats.usage.call', {
           params: { id: reqString(p, 'chatId'), call: reqString(p, 'callId') },
         }),
+      'publicLinks.list': async () =>
+        requestRoute<import('../contracts/wire.generated').PublicLinksResponse>('publicLinks.list'),
+      'publicLinks.create': async (p) =>
+        requestRoute<import('../contracts/wire.generated').PublicLinkCreatedResponse>(
+          'publicLinks.create',
+          { body: reqBody(p) },
+        ),
+      'publicLinks.revoke': async (p) =>
+        requestRoute('publicLinks.revoke', { params: { id: reqString(p, 'id') } }),
       'usage.other': async () =>
         requestRoute<import('../contracts/wire.generated').UsageOverview>('usage.other'),
       'usage.otherCall': async (p) =>

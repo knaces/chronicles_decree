@@ -90,7 +90,7 @@ describe('admin-system-catalog leaf catalogs', () => {
   it('matches the app catalog schema paths, types, bounds, enums, and shipped defaults', () => {
     expect([...systemPaths].sort()).toEqual(
       schemaLeaves
-        .filter((entry) => /^(server|http|auth)\./.test(entry.path))
+        .filter((entry) => /^(server|http|auth|sharing)\./.test(entry.path))
         .map((entry) => entry.path)
         .sort(),
     );
@@ -144,7 +144,7 @@ describe('admin-system-catalog leaf catalogs', () => {
 
   it('groups owned leaves into the section groups in order', () => {
     const systemGroups = systemSectionGroups('system');
-    expect(systemGroups.map((group) => group.label)).toEqual(['Authentication', 'Server and limits']);
+    expect(systemGroups.map((group) => group.label)).toEqual(['Authentication', 'Server and limits', 'Sharing']);
     expect(systemGroups.flatMap((group) => group.leaves.map((leaf) => leaf.path))).toHaveLength(
       systemPaths.length,
     );

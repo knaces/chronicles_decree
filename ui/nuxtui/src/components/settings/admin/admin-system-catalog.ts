@@ -18,6 +18,7 @@ export type SystemSection = 'system' | 'compression-server';
 export type SystemGroupId =
   | 'authentication'
   | 'server-limits'
+  | 'sharing'
   | 'policy'
   | 'limits'
   | 'scope'
@@ -185,6 +186,15 @@ export const SYSTEM_LEAF_DEFS: readonly SystemLeafDef[] = [
     type: 'string-array',
     trimItems: true,
     defaultValue: [],
+  },
+  {
+    path: 'sharing.public_links',
+    section: 'system',
+    group: 'sharing',
+    label: 'Public picture links',
+    help: 'Lets accounts make links that show one picture to anyone who has the address. Off stops every link.',
+    type: 'boolean',
+    defaultValue: false,
   },
 ];
 
@@ -376,6 +386,7 @@ const LEAF_BY_PATH: ReadonlyMap<string, SystemLeafDef> = new Map(
 const SYSTEM_GROUPS: readonly { id: SystemGroupId; label: string }[] = [
   { id: 'authentication', label: 'Authentication' },
   { id: 'server-limits', label: 'Server and limits' },
+  { id: 'sharing', label: 'Sharing' },
 ];
 
 const COMPRESSION_SERVER_GROUPS: readonly { id: SystemGroupId; label: string }[] = [

@@ -8,6 +8,9 @@ import { formatTimestamp } from '@/components/chat/helpers';
 
 const mocks = vi.hoisted(() => ({ shared: null as any, session: null as any }));
 
+vi.mock('@/stores/publicLinks', () => ({
+  usePublicLinksStore: () => ({ allowed: false, links: [], error: null, load: async () => {} }),
+}));
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');
   const shared = reactive({

@@ -17,6 +17,9 @@ const h = vi.hoisted(() => ({
   drafts: null as any,
 }));
 
+vi.mock('@/stores/publicLinks', () => ({
+  usePublicLinksStore: () => ({ allowed: false, links: [], error: null, load: async () => {} }),
+}));
 vi.mock('vue-router', async () => {
   const route = reactive({
     name: 'popout',

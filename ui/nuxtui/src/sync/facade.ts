@@ -23,6 +23,9 @@ import type {
   CardInputStrict,
   ChangePasswordRequestStrict,
   UpdateProfileRequestStrict,
+  PublicLinkCreateRequestStrict,
+  PublicLinkCreatedResponse,
+  PublicLinksResponse,
   CharacterUpdateRequestStrict,
   ClearPasswordRequestStrict,
   Chat,
@@ -1263,6 +1266,13 @@ const accountApi = {
   },
 };
 
+const publicLinksApi = {
+  list: (): Promise<PublicLinksResponse> => rpc('publicLinks.list', {}),
+  create: (body: PublicLinkCreateRequestStrict): Promise<PublicLinkCreatedResponse> =>
+    rpc('publicLinks.create', { body }),
+  revoke: (id: string): Promise<EmptyResponse> => rpc('publicLinks.revoke', { id }),
+};
+
 const authApi = {
   status: (): Promise<AuthStatusResponse> => rpc('auth.status'),
   login: (body: LoginRequestStrict): Promise<SessionResponse> => rpc('auth.login', { body }),
@@ -1532,6 +1542,7 @@ export const sync = {
   ...authApi,
   auth: authApi,
   account: accountApi,
+  publicLinks: publicLinksApi,
 
   // chats
   ...chatsApi,

@@ -84,6 +84,7 @@ describe('AdminSystemSection', () => {
     expect(app.findAll('[data-system-config-form] h3').map((heading) => heading.text())).toEqual([
       'Authentication',
       'Server and limits',
+      'Sharing',
     ]);
     expect(app.find('[data-system-config-revision]').text()).toContain('Revision 4');
     expect(app.find('[data-system-restart-note]').text()).toBe(

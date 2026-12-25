@@ -8,6 +8,9 @@ import type { SurfaceContext } from '@/surfaces/types';
 
 const mocks = vi.hoisted(() => ({ chat: null as any, media: null as any }));
 
+vi.mock('@/stores/publicLinks', () => ({
+  usePublicLinksStore: () => ({ allowed: false, links: [], error: null, load: async () => {} }),
+}));
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');
   const chat = reactive({

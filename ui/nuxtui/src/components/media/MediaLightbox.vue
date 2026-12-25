@@ -14,6 +14,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import { useRouter } from 'vue-router';
 import ImageTile from './ImageTile.vue';
+import PublicLinkButton from './PublicLinkButton.vue';
 import MediaSurfaceFrame from './MediaSurfaceFrame.vue';
 import { isEditableTarget, isTopmostDialog, shortcutBlocked, topmostDialog } from '@/app/hotkeys';
 import { useImageLoadState } from '@/composables/use-image-load-state';
@@ -545,6 +546,12 @@ onBeforeUnmount(() => {
           class="flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted"
         >
           <span data-lightbox-status>{{ statusLabel(image.status) }}{{ pictureOfTurn }}</span>
+          <PublicLinkButton
+            v-if="image.status === 'ready'"
+            kind="chat"
+            :owner-id="resolvedChatId"
+            :media-id="image.id"
+          />
           <span v-if="image.width && image.height">{{ image.width }} x {{ image.height }}</span>
           <span class="min-w-0 flex-1 truncate" data-lightbox-prompt>
             {{ image.prompt || 'No prompt' }}

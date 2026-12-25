@@ -26,6 +26,7 @@ import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import GalleryTagBar from '@/components/library/GalleryTagBar.vue';
 import TagSetPicker from '@/components/library/TagSetPicker.vue';
+import PublicLinkButton from '@/components/media/PublicLinkButton.vue';
 import TagListInput from '@/components/library/editors/TagListInput.vue';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { icons } from '@/design/icons';
@@ -1038,6 +1039,11 @@ function dismissError(): void {
               :disabled="!assetCanSave(asset)"
               @click="saveAsset(asset)"
              class="min-h-11 min-w-11"/>
+            <PublicLinkButton
+              :kind="entityKind"
+              :owner-id="entityId"
+              :media-id="asset.id"
+            />
             <UButton
               :data-gallery-asset-delete="asset.id"
               label="Delete"
