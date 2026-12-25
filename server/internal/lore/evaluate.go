@@ -398,14 +398,7 @@ func Evaluate(entries []Entry, ctx Context, rand func() float64) []Match {
 		if a.Priority != b.Priority {
 			return a.Priority < b.Priority
 		}
-		ga, gb := GroupID(a.Home), GroupID(b.Home)
-		if ga != gb {
-			return ga < gb
-		}
-		if a.ID != b.ID {
-			return a.ID < b.ID
-		}
-		return a.Tag() < b.Tag()
+		return ReadOrderLess(a, b)
 	})
 	return out
 }

@@ -109,6 +109,10 @@ func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snap
 		if err != nil {
 			return err
 		}
+		notes, err := s.manager.listNotesTx(ctx, tx)
+		if err != nil {
+			return err
+		}
 		var roster scroll.PartyRoster
 		if s.deps.PartyRoster != nil {
 			roster, err = s.deps.PartyRoster(ctx, tx)
@@ -167,6 +171,8 @@ func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snap
 			combined = append(combined, profileData.ProfileLore...)
 			chatLore = combined
 		}
+
+		numberNotes(chatLore, notes)
 
 		out = scroll.Snapshot{
 			Rows:                scrollRows,
@@ -260,6 +266,22 @@ func promptUserDisplayName(roster scroll.PartyRoster, characters map[string]scro
 		break
 	}
 	return macros.DefaultUserName
+}
+
+// numberNotes gives each starred entry its place among the notes, so the
+// prompt lists them in the order the user set.
+func numberNotes(entries []lore.Entry, notes []StarredNote) {
+	places := make(map[string]int, len(notes))
+	for i, n := range notes {
+		prefix := "chat:"
+		if n.BookScope == "profile" {
+			prefix = "book:"
+		}
+		places[prefix+n.EntryID] = i + 1
+	}
+	for i := range entries {
+		entries[i].Note = places[entries[i].Ref]
+	}
 }
 
 func mapChatLoreEntries(views []LoreEntryView) []lore.Entry {

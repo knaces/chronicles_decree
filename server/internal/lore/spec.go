@@ -132,6 +132,11 @@ type Entry struct {
 	ID   string
 	// Ref identifies the stored entry across reads; ID follows list order.
 	Ref string
+	// Order is the entry's place in the lists as read; it orders entries of
+	// one group and priority.
+	Order int
+	// Note is the entry's place among the starred notes, from 1; 0 is none.
+	Note int
 	// Name is the entry name/display label; Self is the owning card or
 	// character name used to expand {{self}}; Character is the character
 	// prefix name for G5 entries (empty for other homes).

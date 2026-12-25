@@ -355,6 +355,7 @@ func collectLoreEntries(snap Snapshot) []lore.Entry {
 		if e.Priority == 0 {
 			e.Priority = lore.DefaultPriority
 		}
+		e.Order = len(out)
 		out = append(out, e)
 	}
 	if len(snap.Characters) == 0 {
@@ -400,6 +401,7 @@ func collectLoreEntries(snap Snapshot) []lore.Entry {
 			if entry.Priority == 0 {
 				entry.Priority = lore.DefaultPriority
 			}
+			entry.Order = len(out)
 			out = append(out, entry)
 		}
 		if sheet.DescriptionEntry != nil {

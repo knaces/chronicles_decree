@@ -185,7 +185,7 @@ func sortAppends(items []AppendItem) []AppendItem {
 		if a.Priority != b.Priority {
 			return a.Priority < b.Priority
 		}
-		return a.Tag() < b.Tag()
+		return ReadOrderLess(a, b)
 	})
 	return ordered
 }

@@ -1407,7 +1407,7 @@ func (e *ScrollEngine) rollAppendEntry(
 		if a.Priority != b.Priority {
 			return a.Priority < b.Priority
 		}
-		return a.Tag() < b.Tag()
+		return lore.ReadOrderLess(a, b)
 	})
 	appendCap := appendCapFor(entry, settings, mcw)
 	used := entry.regularAppendTokens()

@@ -78,12 +78,17 @@ func RenderBaked(entries []Entry) string {
 }
 
 // RenderTransient renders the late transient block: entries ordered priority
-// -> tag, each with its tag line then rendered text.
+// -> read order, then the starred notes in the order the user set, each with
+// its tag line and rendered text.
 func RenderTransient(entries []Entry) string {
 	if len(entries) == 0 {
 		return ""
 	}
 	ordered := sortTransient(entries)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		a, b := ordered[i].Note, ordered[j].Note
+		return b != 0 && (a == 0 || a < b)
+	})
 	var b strings.Builder
 	b.WriteString(TransientHeader)
 	for _, e := range ordered {
@@ -154,6 +159,18 @@ func DedupeTags(lists ...[]Entry) [][]Entry {
 	return Dedupe(lists...)
 }
 
+// ReadOrderLess orders entries of equal priority: by group, then as read. Tags
+// break the remaining ties; comparing numbers as text would put R10 before R2.
+func ReadOrderLess(a, b Entry) bool {
+	if ga, gb := GroupID(a.Home), GroupID(b.Home); ga != gb {
+		return ga < gb
+	}
+	if a.Order != b.Order {
+		return a.Order < b.Order
+	}
+	return a.Tag() < b.Tag()
+}
+
 func sortBaked(entries []Entry) []Entry {
 	ordered := append([]Entry(nil), entries...)
 	sort.SliceStable(ordered, func(i, j int) bool {
@@ -164,10 +181,7 @@ func sortBaked(entries []Entry) []Entry {
 		if ordered[i].Priority != ordered[j].Priority {
 			return ordered[i].Priority < ordered[j].Priority
 		}
-		if ordered[i].ID != ordered[j].ID {
-			return ordered[i].ID < ordered[j].ID
-		}
-		return ordered[i].Tag() < ordered[j].Tag()
+		return ReadOrderLess(ordered[i], ordered[j])
 	})
 	return ordered
 }
@@ -178,7 +192,7 @@ func sortTransient(entries []Entry) []Entry {
 		if ordered[i].Priority != ordered[j].Priority {
 			return ordered[i].Priority < ordered[j].Priority
 		}
-		return ordered[i].Tag() < ordered[j].Tag()
+		return ReadOrderLess(ordered[i], ordered[j])
 	})
 	return ordered
 }
