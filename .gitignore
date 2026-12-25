@@ -17,9 +17,8 @@ secret.key
 
 # dependencies
 node_modules/
-/companion/.venv/
-__pycache__/
-*.pyc
+/companion/dist/
+/companion/models/
 
 # editor / OS
 .vscode/

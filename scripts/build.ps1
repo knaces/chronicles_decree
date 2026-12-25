@@ -72,10 +72,9 @@ $requiredDirs = @(
 $requiredFiles = @(
     (Join-Path $Root 'server/go.mod'),
     (Join-Path $Root 'ui/nuxtui/package.json'),
-    (Join-Path $CompanionDir 'compressor_server.py'),
-    (Join-Path $CompanionDir 'requirements.txt'),
-    (Join-Path $CompanionDir 'setup.sh'),
-    (Join-Path $CompanionDir 'setup-windows.ps1')
+    (Join-Path $CompanionDir 'package.json'),
+    (Join-Path $CompanionDir 'package-lock.json'),
+    (Join-Path $CompanionDir 'build.mjs')
 )
 foreach ($dir in $requiredDirs) {
     if (-not (Test-Path -LiteralPath $dir -PathType Container)) {
@@ -145,7 +144,19 @@ if ($LASTEXITCODE -ne 0 -or $hostGoos -eq '' -or $hostGoarch -eq '') {
     exit 1
 }
 
-$companionFiles = @('compressor_server.py', 'requirements.txt', 'setup.sh', 'setup-windows.ps1')
+# The bundle ships the built sidecar; `-companion-setup` installs its packages.
+Push-Location $CompanionDir
+try {
+    Write-Host '==> companion (npm ci, npm run build)'
+    & $npm.Source ci --ignore-scripts --no-audit --no-fund
+    if ($LASTEXITCODE -ne 0) { Write-Host 'companion npm ci failed' -ForegroundColor Red; exit 1 }
+    & $npm.Source run build
+    if ($LASTEXITCODE -ne 0) { Write-Host 'companion build failed' -ForegroundColor Red; exit 1 }
+}
+finally {
+    Pop-Location
+}
+$companionFiles = @('package.json', 'package-lock.json', 'dist/compressor_server.mjs')
 
 foreach ($currentTarget in $targets) {
     $parts = $currentTarget.Split('-')
@@ -234,7 +245,7 @@ foreach ($currentTarget in $targets) {
     }
     Copy-Tree -SourceDir $uiDist -DestDir (Join-Path $targetDist 'themes/nuxtui')
     $distCompanion = Join-Path $targetDist 'companion'
-    New-Item -ItemType Directory -Force -Path $distCompanion | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $distCompanion 'dist') | Out-Null
     foreach ($name in $companionFiles) {
         Copy-Item -LiteralPath (Join-Path $CompanionDir $name) -Destination (Join-Path $distCompanion $name) -Force
     }

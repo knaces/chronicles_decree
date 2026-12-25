@@ -28,7 +28,7 @@
 
 - Client -> worker: `{type:'init', quantize?, model?}` (idempotent load: download -> session -> canary; `model: 'base'|'large'` forces a tier past the adapter probe, absent/`'auto'` probes), `{type:'compress', id, text, rate?, quantize?, force_tokens?, drop_consecutive?}`, `{type:'health'}`.
 - Worker -> client: `{type:'state', state}` on every transition, `{type:'progress', file, received, total}` during download, `{type:'result', id, ok:true, text, model, quantize}` or `{type:'result', id, ok:false, kind:'not_ready'|'not_supported'|'inference', error}` (mirrors the sidecar response shape).
-- Defaults/clamping mirror `companion/compressor_server.py`: `rate` 0.65 clamped 0.1..0.95; `force_tokens` `["\n", "\"", "*", "!", "?", "I", "you", "he", "she", "they", "not", "no", "never", "Not", "No", "Never"]`; `drop_consecutive` true; `quantize` auto.
+- Defaults/clamping are shared with the sidecar, which bundles this algorithm: `rate` 0.65 clamped 0.1..0.95; `force_tokens` `["\n", "\"", "*", "!", "?", "I", "you", "he", "she", "they", "not", "no", "never", "Not", "No", "Never"]`; `drop_consecutive` true; `quantize` auto.
 
 ## Engine wiring (claim protocol)
 
@@ -53,6 +53,7 @@
 
 - 512-position windows: 510 content tokens reserved around CLS/SEP; chunks end after the last `.`/`"\n"` token inside the window, else hard-split (Python-inclusive 511-wide); boundaries never split a forced-token occurrence.
 - p(keep) = softmax(LABEL_1) per token (models carry no `id2label`), merged token->word by mean (`##` continuations for BERT, U+2581 (Metaspace marker) starts + punctuation words for XLM-RoBERTa); forced tokens get prob 1.0.
+- Line breaks: both tokenizers drop a newline as whitespace, so when `force_tokens` holds one, lines are tokenized separately and the breaks are put back as forced words.
 - Selection: `drop_consecutive` pre-pass, then keep words above the `int(100 * (1 - rate) + 1)` percentile of cl100k-weighted word probs (js-tiktoken `cl100k_base` count per merged word, mirroring Python `oai_tokenizer.encode(word)`; XLM words keep their leading U+2581), with consecutive-force dedupe at recombination.
 - Recombination mirrors HF fast-tokenizer decode per kind (`convert_tokens_to_string`): BERT WordPiece space-join with `##` removal plus Rust cleanup replacements in order (` .`->`.`, ` ,`->`,`, ` !`->`!`, ` ?`->`?`, ` 's`/` 'm`/` 're`/` 've`/` n't` attached; `:`/`;`/`'ll`/`'d` stay spaced; no trim); XLM-RoBERTa Rust Metaspace prepend-always (first token: every U+2581 removed; later tokens: U+2581->space; no trim); chunk outputs join directly.
 

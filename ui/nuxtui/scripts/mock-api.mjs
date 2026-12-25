@@ -945,7 +945,7 @@ function companionStatusDto() {
     endpoint: c.endpoint ?? '',
     liveness: c.liveness === true,
     managed: c.managed === true,
-    python: c.python ?? '',
+    runtime: c.runtime ?? '',
     ready: c.ready === true,
     restarts: c.restarts ?? 0,
     running: c.running === true,

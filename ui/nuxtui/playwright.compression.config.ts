@@ -3,8 +3,8 @@ import { defineConfig } from '@playwright/test';
 // Browser compression parity gate (C2/P3): own config, pattern of
 // `playwright.realsmoke.config.ts` + the vite `webServer` block in
 // `playwright.config.ts`. NOT part of `npm run verify`; run explicitly with
-// `npm run smoke:compression`. Regenerate golden fixtures with
-// `node scripts/record-compression-fixtures.mjs`.
+// `npm run smoke:compression`. The golden fixtures are fixed
+// (frozen outputs of the reference Python package).
 //
 // Two projects exercise BOTH manifest tiers. The worker probes
 // `navigator.gpu.requestAdapter()` once (runtime.ts) to choose the TIER;

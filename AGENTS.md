@@ -1,6 +1,6 @@
 # Chronicles Decree (ScrollCache Engine)
 
-Long-form narrative scenario chat platform: a local-first LLM roleplay/chat program akin to Sillytavern (Go API server + static UI host, optional Python compression sidecar, browser UI) with a flexible multi-window UI.
+Long-form narrative scenario chat platform: a local-first LLM roleplay/chat program akin to Sillytavern (Go API server + static UI host, optional Node.js compression sidecar, browser UI) with a flexible multi-window UI.
 
 **Purpose:** long-form LLM chat built on better cards and a first-class prompt prefix: a scope-agnostic `universe` card (composable instruction anchor, micro to macro) with selectable `scenario` overlays (each carrying its own `greetings`), scoped lorebook/prompt/regex/commands, a secondary party cast, and one shared sync layer for multi-window use. Deliberate collapses: structural prompt order instead of loose anchor tables; model/behavior settings live with the connection/profile alongside the model; one scoping vocabulary across cards, promptbook, regex, lore, and surfaces.
 
@@ -25,7 +25,7 @@ This folder is the clean-room rebuild. Design pages define purpose, ownership, a
 |---|---|---|
 | `server/` | Go API server: REST, LLM streaming, generic UI datastore, static UI host; shipped defaults in `server/defaults/` | [server/AGENTS.md](server/AGENTS.md) |
 | `ui/` | UI projects container (independent projects like companion); primary project `ui/nuxtui/` (Nuxt UI v4 + Tailwind v4 + Pinia/Dexie sync); each builds a theme folder | [ui/AGENTS.md](ui/AGENTS.md) |
-| `companion/` | Optional Python compression sidecar | [companion/AGENTS.md](companion/AGENTS.md) |
+| `companion/` | Optional Node.js compression sidecar | [companion/AGENTS.md](companion/AGENTS.md) |
 | `scripts/` | Root orchestration/release scripts (project builds live inside each project) | [scripts/AGENTS.md](scripts/AGENTS.md) |
 | `packaging/` | Installer/container/release assets | [packaging/AGENTS.md](packaging/AGENTS.md) |
 | `docs/` | Cross-cutting architecture, design rules, glossary, roadmap | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |

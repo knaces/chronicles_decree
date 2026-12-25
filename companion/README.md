@@ -1,16 +1,24 @@
 # Compression companion
 
-Optional Python LLMLingua-2 sidecar for Chronicles Decree. It serves prompt compression over a loopback HTTP API; the Go server supervises it and leaves turns uncompressed, to be compressed later, while it is absent or not ready.
+Optional LLMLingua-2 sidecar for Chronicles Decree. It serves prompt compression over a loopback HTTP API; the Go server supervises it and leaves turns uncompressed, to be compressed later, while it is absent or not ready.
 
-- Environment setup: [docs/setup.md](docs/setup.md)
+Most single-user installs do not need it: the browser engine (Settings > Compression) does the same compression with nothing to install. The sidecar is for compressing on the server, for example when the devices that open the UI are weak.
+
+It needs [Node.js](https://nodejs.org) 20 or newer. Set it up once with the server binary:
+
+```bash
+chronicles -companion-setup
+```
+
+- Setup: [docs/setup.md](docs/setup.md)
 - Run flags, ports, models, troubleshooting: [docs/operations.md](docs/operations.md)
 - Loopback protocol contract: [docs/protocol.md](docs/protocol.md)
 - Server supervision and compression service: [../server/docs/companion.md](../server/docs/companion.md)
 
-Quick start (development checkout):
+Development checkout (needs `ui/` next to this folder):
 
 ```bash
-python -m venv .venv
-pip install -r requirements.txt
-python compressor_server.py --host 127.0.0.1 --port 8099
+npm ci --ignore-scripts
+npm test
+npm start
 ```

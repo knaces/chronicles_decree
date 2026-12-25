@@ -81,7 +81,7 @@ bundle_dir="$(cd "$bundle_dir" && pwd)"
 [ -f "$script_dir/$unit_name" ] || fail "missing systemd unit template: $script_dir/$unit_name"
 
 exe="chronicles"
-for rel in "$exe" VERSION defaults themes/nuxtui companion/compressor_server.py companion/setup.sh companion/requirements.txt; do
+for rel in "$exe" VERSION defaults themes/nuxtui companion/dist/compressor_server.mjs companion/package.json companion/package-lock.json; do
   [ -e "$bundle_dir/$rel" ] || fail "missing bundle input: $bundle_dir/$rel"
 done
 [ -x "$bundle_dir/$exe" ] || fail "bundle binary is not executable: $bundle_dir/$exe"
@@ -198,4 +198,4 @@ echo "  service:  systemctl status $unit_name"
 echo "  logs:     journalctl -u $unit_name -f"
 echo "  data:     $data_dir"
 echo "  env file: $env_file (optional; overrides unit Environment=, CLI flags override env)"
-echo "  optional companion: sudo $install_dir/chronicles -companion-setup && systemctl restart $unit_name"
+echo "  optional companion (needs Node.js 20+): sudo $install_dir/chronicles -companion-setup -data $data_dir && sudo chown -R $service_user:$service_group $data_dir"

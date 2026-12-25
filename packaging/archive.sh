@@ -78,7 +78,6 @@ for target in "${targets[@]}"; do
   # Normalize executable modes so archives from checkouts without git exec bits stay runnable.
   chmod 0755 "$staged/$exe"
   [ -f "$staged/install.sh" ] && chmod 0755 "$staged/install.sh"
-  [ -f "$staged/companion/setup.sh" ] && chmod 0755 "$staged/companion/setup.sh"
 
   case "$target" in
     linux-*)

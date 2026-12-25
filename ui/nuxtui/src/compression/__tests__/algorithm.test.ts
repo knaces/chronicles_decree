@@ -5,6 +5,7 @@ import {
   compressText,
   convertTokensToString,
   findForcedOccurrences,
+  insertLineBreaks,
   isBeginOfNewWord,
   keepProbability,
   mergeTokensToWords,
@@ -82,7 +83,7 @@ describe('cl100kTokenCount (Python tiktoken cl100k_base parity)', () => {
 });
 
 describe('resolveCompressionOptions (sidecar parity)', () => {
-  it('defaults mirror compressor_server.py', () => {
+  it('defaults match the sidecar contract', () => {
     const resolved = resolveCompressionOptions();
     expect(resolved.rate).toBe(0.65);
     expect(resolved.forceTokens).toEqual(['\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they', 'not', 'no', 'never', 'Not', 'No', 'Never']);
@@ -398,5 +399,17 @@ describe('compressText (mocked logits)', () => {
       },
     };
     await expect(compressText('a', tokenizer, scorer)).rejects.toThrow(/logits/);
+  });
+});
+
+describe('forced line breaks', () => {
+  it('keeps breaks the tokenizer drops as whitespace', () => {
+    const out = insertLineBreaks(['Hi', 'there', '.', 'Bye'], [0.9, 0.2, 0.1, 0.5], [2, 8], 'bert');
+    expect(out.words).toEqual(['Hi', '\n', 'there', '.', '\n', 'Bye']);
+    expect(out.wordProbs).toEqual([0.9, 1, 0.2, 0.1, 1, 0.5]);
+  });
+
+  it('keeps a trailing break', () => {
+    expect(insertLineBreaks(['▁a'], [0.5], [1], 'xlm-roberta').words).toEqual(['▁a', '\n']);
   });
 });

@@ -44,14 +44,14 @@ Installer flags: `--bundle DIR` (default: script directory), `--install-dir DIR`
 
 Install actions:
 - create system group/user `chronicles` with a nologin shell when missing;
-- install the bundle to `/opt/chronicles` (root-owned read-only; existing `companion/.venv` is preserved on upgrade);
+- install the bundle to `/opt/chronicles` (root-owned read-only; an existing `companion/node_modules` is preserved on upgrade);
 - create the private data directory `/var/lib/chronicles` (`chmod 0700`, owned by the service user);
 - render `chronicles.service` with `Restart=on-failure`, `RestartSec=5`, `TimeoutStopSec=15`, `NoNewPrivileges=true`, `PrivateTmp=true`, `ProtectSystem=full`, `ProtectHome=true`, `UMask=0077`;
 - enable and restart the unit unless `--no-start`.
 
 Manage the service: `systemctl status chronicles`, `journalctl -u chronicles -f`, `systemctl stop chronicles`.
 
-Optional companion (Python 3.10-3.12): run `sudo /opt/chronicles/chronicles -companion-setup` once (creates `/opt/chronicles/companion/.venv`); the running server picks it up. Without it server compression is unavailable and turns stay uncompressed; boot and chat never block.
+Optional companion (Node.js 20+): run `sudo /opt/chronicles/chronicles -companion-setup -data /var/lib/chronicles` once (installs `/opt/chronicles/companion/node_modules` and downloads the model), then `sudo chown -R chronicles:chronicles /var/lib/chronicles`; the running server picks it up. Without it server compression is unavailable and turns stay uncompressed; boot and chat never block.
 
 ## Container
 
@@ -66,7 +66,7 @@ docker run -d --name chronicles -p 8080:8080 -v chronicles-data:/var/lib/chronic
 - Bind mount: make the host directory writable by uid `10001`.
 - Args after the image name are passed to the server and override env: `docker run ... chronicles:<version> -listen 0.0.0.0:9090 -static-fallback=false`.
 - `container/entrypoint.sh` verifies binary `-version` equals `VERSION`, checks the effective data directory is writable, then execs the server.
-- The image bundles companion sources without a Python runtime; without a configured sidecar server compression is unavailable (browser compression still works).
+- The image bundles the companion without Node.js; without a configured sidecar server compression is unavailable (browser compression still works).
 
 ## Env and flags precedence
 

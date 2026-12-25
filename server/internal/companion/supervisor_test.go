@@ -221,7 +221,7 @@ func newSupervisorHarness(t *testing.T, enabled bool, grace time.Duration) *supe
 		Enabled:       enabled,
 		Host:          "127.0.0.1",
 		Port:          8099,
-		Script:        "/fake/companion/compressor_server.py",
+		Script:        "/fake/companion/compressor_server.mjs",
 		Interval:      15 * time.Second,
 		HealthTimeout: 2 * time.Second,
 		StartupGrace:  grace,
@@ -244,10 +244,8 @@ func newSupervisorHarness(t *testing.T, enabled bool, grace time.Duration) *supe
 		h.tokenN++
 		return fmt.Sprintf("token-%d", h.tokenN)
 	}
-	mgr.resolveScript = func(string) string { return "/fake/companion/compressor_server.py" }
-	mgr.resolvePython = func(string, PythonConfig) PythonInterpreter {
-		return PythonInterpreter{Path: "/fake/python", Args: []string{"-3.12"}}
-	}
+	mgr.resolveScript = func(string) string { return "/fake/companion/compressor_server.mjs" }
+	mgr.resolveNode = func(string, string) NodeRuntime { return NodeRuntime{Path: "/fake/node"} }
 	mgr.shutdownGrace = 0
 	return h
 }
@@ -268,12 +266,12 @@ func TestManagerLaunchAndReady(t *testing.T) {
 		t.Fatalf("launch count = %d", h.launcher.specCount())
 	}
 	spec := h.launcher.spec(0)
-	if spec.Path != "/fake/python" || spec.Script != "/fake/companion/compressor_server.py" ||
+	if spec.Path != "/fake/node" || spec.Script != "/fake/companion/compressor_server.mjs" ||
 		spec.Host != "127.0.0.1" || spec.Port != 8099 || spec.ShutdownToken != "token-1" {
 		t.Fatalf("launch spec = %+v", spec)
 	}
 	joined := strings.Join(spec.Args, "\x00")
-	for _, want := range []string{"-3.12", "/fake/companion/compressor_server.py", "--host", "127.0.0.1", "--port", "8099"} {
+	for _, want := range []string{"/fake/companion/compressor_server.mjs", "--host", "127.0.0.1", "--port", "8099"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("launch args missing %q: %v", want, spec.Args)
 		}
@@ -286,7 +284,7 @@ func TestManagerLaunchAndReady(t *testing.T) {
 	st := h.mgr.Status()
 	if st.State != StateStarting || !st.Managed || !st.Running || st.Liveness || st.Ready ||
 		st.Restarts != 0 || st.Endpoint != "http://127.0.0.1:8099" ||
-		st.Script != "/fake/companion/compressor_server.py" || st.Python != "/fake/python" || !st.Enabled {
+		st.Script != "/fake/companion/compressor_server.mjs" || st.Runtime != "/fake/node" || !st.Enabled {
 		t.Fatalf("starting status = %+v", st)
 	}
 
@@ -334,36 +332,38 @@ func TestManagerUnreadyNeverKilled(t *testing.T) {
 	}
 }
 
-// A sidecar launched with a Python that lacks the runtime says how to set it up
-// and is replaced once the setup is done.
-func TestManagerPicksUpFinishedSetup(t *testing.T) {
+// A companion that is not set up is not a failure: nothing launches, it is
+// mentioned once, and a finished setup is picked up without a restart.
+func TestManagerWaitsQuietlyForSetup(t *testing.T) {
 	h := newSupervisorHarness(t, true, 120*time.Second)
-	py := PythonInterpreter{Path: "/fake/python", Note: "cannot import llmlingua"}
-	h.mgr.resolvePython = func(string, PythonConfig) PythonInterpreter { return py }
-	h.step()
-	h.probe.set(Health{Status: "not_ready", Error: "llmlingua is not installed"}, nil)
-	h.clock.Advance(pythonRecheckInterval)
-	h.step()
-	if st := h.mgr.Status(); !strings.Contains(st.SetupCommand, "setup") || h.launcher.specCount() != 1 {
+	node := NodeRuntime{Note: "Node.js is not installed"}
+	h.mgr.resolveNode = func(string, string) NodeRuntime { return node }
+	for range 3 {
+		h.step()
+		h.clock.Advance(setupRecheckInterval)
+	}
+	st := h.mgr.Status()
+	if st.State != StateNotSetUp || st.Error != "" || st.RuntimeNote != node.Note ||
+		!strings.Contains(st.SetupCommand, "-companion-setup") || st.BackoffUntil != 0 || h.launcher.specCount() != 0 {
 		t.Fatalf("status = %+v launches = %d", st, h.launcher.specCount())
 	}
-	if ready, reason := h.mgr.Available(context.Background(), h.mgr.endpoint); ready || reason != "llmlingua is not installed" {
+	if got := h.logs.count("not set up"); got != 1 {
+		t.Fatalf("log lines = %d: %s", got, h.logs.text())
+	}
+	if ready, reason := h.mgr.Available(context.Background(), h.mgr.endpoint); ready || !strings.Contains(reason, "not set up") {
 		t.Fatalf("Available = %v, %q", ready, reason)
 	}
-	py = PythonInterpreter{Path: "/fake/venv/python"}
+
 	h.step()
-	if h.launcher.specCount() != 1 {
-		t.Fatal("rechecked Python before the interval")
+	node = NodeRuntime{Path: "/fake/node"}
+	h.step()
+	if h.launcher.specCount() != 0 {
+		t.Fatal("looked again before the interval")
 	}
-	h.clock.Advance(pythonRecheckInterval)
+	h.clock.Advance(setupRecheckInterval)
 	h.step()
-	if h.launcher.specCount() != 2 || h.launcher.spec(1).Path != "/fake/venv/python" || !h.launcher.process(0).wasKilled() {
-		t.Fatalf("finished setup was not picked up: launches = %d", h.launcher.specCount())
-	}
-	h.probe.set(readyHealth(), nil)
-	h.step()
-	if ready, _ := h.mgr.Available(context.Background(), h.mgr.endpoint+"/compress"); !ready || h.mgr.Status().SetupCommand != "" {
-		t.Fatalf("status after setup = %+v", h.mgr.Status())
+	if st := h.mgr.Status(); h.launcher.specCount() != 1 || st.State != StateStarting || st.SetupCommand != "" || st.RuntimeNote != "" {
+		t.Fatalf("finished setup was not picked up: %+v", st)
 	}
 }
 
@@ -522,44 +522,23 @@ func TestManagerExternalSidecarNeverTouched(t *testing.T) {
 	}
 }
 
-func TestManagerMissingScriptStaysErrorWithBackoff(t *testing.T) {
+func TestManagerMissingCompanionFolderIsNotSetUp(t *testing.T) {
 	h := newSupervisorHarness(t, true, 120*time.Second)
 	h.mgr.cfg.Script = ""
 	h.mgr.resolveScript = func(string) string { return "" }
 	h.step()
+	h.clock.Advance(setupRecheckInterval)
+	h.step()
 	st := h.mgr.Status()
-	if st.State != StateError || st.Managed || !strings.Contains(st.Error, "compressor_server.py") ||
-		st.BackoffUntil != h.clock.Now().Add(2*time.Second).UnixMilli() {
-		t.Fatalf("missing script status = %+v", st)
+	if st.State != StateNotSetUp || st.RuntimeNote == "" || st.SetupCommand != "" || h.launcher.specCount() != 0 {
+		t.Fatalf("missing folder status = %+v", st)
 	}
-	if h.launcher.specCount() != 0 {
-		t.Fatal("missing script must not launch")
-	}
-	if got := h.logs.count("compressor_server.py"); got != 1 {
-		t.Fatalf("missing script log lines = %d: %s", got, h.logs.text())
-	}
-	h.clock.Advance(time.Second)
-	h.step()
-	if st := h.mgr.Status(); st.State != StateError || h.launcher.specCount() != 0 {
-		t.Fatalf("waiting error status = %+v", st)
-	}
-	if got := h.logs.count("compressor_server.py"); got != 1 {
-		t.Fatalf("duplicate error log lines = %d", got)
-	}
-	h.clock.Advance(time.Second)
-	h.step()
-	if st := h.mgr.Status(); st.State != StateError {
-		t.Fatalf("retry error status = %+v", st)
-	}
-	if st := h.mgr.Status(); st.BackoffUntil != h.clock.Now().Add(4*time.Second).UnixMilli() {
-		t.Fatalf("retry backoff = %d want %d", st.BackoffUntil, h.clock.Now().Add(4*time.Second).UnixMilli())
-	}
-	if h.launcher.specCount() != 0 {
-		t.Fatal("missing script retried launch")
+	if got := h.logs.count("not set up"); got != 1 {
+		t.Fatalf("log lines = %d: %s", got, h.logs.text())
 	}
 }
 
-func TestManagerLaunchFailureAndPythonSeams(t *testing.T) {
+func TestManagerLaunchFailureBacksOff(t *testing.T) {
 	h := newSupervisorHarness(t, true, 120*time.Second)
 	h.launcher.failRemaining = 1
 	h.step()
@@ -576,24 +555,6 @@ func TestManagerLaunchFailureAndPythonSeams(t *testing.T) {
 	st = h.mgr.Status()
 	if st.State != StateStarting || st.Restarts != 0 || h.launcher.specCount() != 2 {
 		t.Fatalf("after retry status = %+v attempts=%d", st, h.launcher.specCount())
-	}
-
-	h2 := newSupervisorHarness(t, true, 120*time.Second)
-	h2.mgr.resolvePython = func(string, PythonConfig) PythonInterpreter { return PythonInterpreter{} }
-	h2.step()
-	st = h2.mgr.Status()
-	if st.State != StateError || !strings.Contains(st.Error, "no usable Python") || h2.launcher.specCount() != 0 {
-		t.Fatalf("no python status = %+v", st)
-	}
-
-	h3 := newSupervisorHarness(t, true, 120*time.Second)
-	h3.mgr.resolvePython = func(string, PythonConfig) PythonInterpreter {
-		return PythonInterpreter{Path: "/fake/python", Note: "python 3.13 unsupported"}
-	}
-	h3.step()
-	st = h3.mgr.Status()
-	if st.State != StateStarting || st.Python != "/fake/python" || st.PythonNote != "python 3.13 unsupported" {
-		t.Fatalf("python note status = %+v", st)
 	}
 }
 
@@ -855,9 +816,7 @@ func TestManagerDefaultShutdownTokenTransport(t *testing.T) {
 	launcher := &fakeLauncher{}
 	mgr.launch = launcher.launch
 	mgr.resolveScript = func(string) string { return "/fake/script.py" }
-	mgr.resolvePython = func(string, PythonConfig) PythonInterpreter {
-		return PythonInterpreter{Path: "/fake/python"}
-	}
+	mgr.resolveNode = func(string, string) NodeRuntime { return NodeRuntime{Path: "/fake/node"} }
 	mgr.newToken = func() string { return "secret-token" }
 	mgr.shutdownGrace = 0
 	mgr.step(context.Background())

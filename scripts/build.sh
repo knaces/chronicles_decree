@@ -91,10 +91,9 @@ fi
 for req in \
   "$ROOT/server/go.mod" \
   "$ROOT/ui/nuxtui/package.json" \
-  "$COMPANION_DIR/compressor_server.py" \
-  "$COMPANION_DIR/requirements.txt" \
-  "$COMPANION_DIR/setup.sh" \
-  "$COMPANION_DIR/setup-windows.ps1"; do
+  "$COMPANION_DIR/package.json" \
+  "$COMPANION_DIR/package-lock.json" \
+  "$COMPANION_DIR/build.mjs"; do
   [ -f "$req" ] || fail_missing "$req"
 done
 
@@ -137,6 +136,10 @@ if ! grep -Eq '(src|href)="/assets/' "$UI_DIST/index.html"; then
   echo "UI build base mismatch: $UI_DIST/index.html must reference /assets/ (check UI_BASE and MSYS path conversion)" >&2
   exit 1
 fi
+
+# The bundle ships the built sidecar; `-companion-setup` installs its packages.
+echo "==> companion (npm ci, npm run build)"
+( cd "$COMPANION_DIR" && npm ci --ignore-scripts --no-audit --no-fund && npm run build )
 
 HOST_OS="$(go env GOHOSTOS)"
 HOST_ARCH="$(go env GOHOSTARCH)"
@@ -198,8 +201,8 @@ for CURRENT_TARGET in "${TARGETS[@]}"; do
     exit 1
   fi
   copy_contents "$UI_DIST" "$TARGET_DIST/themes/nuxtui"
-  mkdir -p "$TARGET_DIST/companion"
-  for name in compressor_server.py requirements.txt setup.sh setup-windows.ps1; do
+  mkdir -p "$TARGET_DIST/companion/dist"
+  for name in package.json package-lock.json dist/compressor_server.mjs; do
     cp "$COMPANION_DIR/$name" "$TARGET_DIST/companion/$name"
   done
   OVERLAY_DIR="$PACKAGING_DIR/$GOOS_TARGET"
@@ -209,6 +212,5 @@ for CURRENT_TARGET in "${TARGETS[@]}"; do
   # Ensure bundle executables keep their exec bits regardless of checkout/builder umask.
   chmod 0755 "$TARGET_DIST/$EXE"
   [ -f "$TARGET_DIST/install.sh" ] && chmod 0755 "$TARGET_DIST/install.sh"
-  [ -f "$TARGET_DIST/companion/setup.sh" ] && chmod 0755 "$TARGET_DIST/companion/setup.sh"
   echo "built $TARGET_DIST"
 done

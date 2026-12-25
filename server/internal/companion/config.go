@@ -96,11 +96,7 @@ func ConfigFromValues(values map[string]any, dataDir string) (Config, error) {
 	if port < 1 || port > 65535 {
 		return Config{}, fieldErr("companion.port", "must be between 1 and 65535")
 	}
-	python, err := readString(section, "companion", "python")
-	if err != nil {
-		return Config{}, err
-	}
-	venv, err := readString(section, "companion", "venv")
+	node, err := readString(section, "companion", "node")
 	if err != nil {
 		return Config{}, err
 	}
@@ -130,8 +126,7 @@ func ConfigFromValues(values map[string]any, dataDir string) (Config, error) {
 		Host:          normalizeHost(listen),
 		Port:          port,
 		Script:        ResolveScript(dataDir),
-		Python:        python,
-		VEnv:          venv,
+		Node:          node,
 		Interval:      time.Duration(interval) * time.Second,
 		HealthTimeout: time.Duration(healthTimeout) * time.Second,
 		StartupGrace:  time.Duration(startupGrace) * time.Second,

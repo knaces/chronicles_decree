@@ -55,6 +55,9 @@ jobs:
       - name: Install UI dependencies
         working-directory: ui/nuxtui
         run: npm ci
+      - name: Companion tests
+        working-directory: companion
+        run: npm ci --ignore-scripts && npm test
       - name: Build release bundle (linux-amd64)
         run: bash scripts/build.sh --target linux-amd64
       - name: Validate bundle (paths, VERSION/-version, installer check)

@@ -5,10 +5,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Browser compression parity gate (C2 phase P3, docs/plans/browser-compression-c2.md).
-// Golden fixtures are recorded from the LIVE companion sidecar by
-// `node scripts/record-compression-fixtures.mjs` (see that script's header for
-// how to start the sidecar from the self-contained companion venv); regenerate
-// tests/fixtures/compression-parity.json there, never by hand. This spec is a
+// The fixtures in tests/fixtures/compression-parity.json are frozen outputs of
+// the reference Python llmlingua package; never edit them by hand. This spec is a
 // gated run only: own config (playwright.compression.config.ts, vite dev server
 // on port 4179), NOT part of `npm run verify`. One recorded run per gate.
 //
@@ -461,7 +459,7 @@ test('browser worker matches sidecar goldens for the tier under test', async ({ 
   const recorded = FIXTURES.filter((fixture) => fixture.model === expectedModel && fixture.id !== 'canary');
   expect(
     recorded.length,
-    `no parity fixtures recorded for model ${expectedModel}; regenerate with scripts/record-compression-fixtures.mjs`,
+    `no parity fixtures recorded for model ${expectedModel}; the fixture file holds the recorded models only`,
   ).toBeGreaterThan(0);
 
   // Large (SwiftShader): canary + two representative fixtures only. Base:

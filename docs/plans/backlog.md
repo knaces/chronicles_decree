@@ -39,7 +39,7 @@
 | Outbox full-CRUD coverage (deferred decision) | Optional result-wait contract for records/library/settings/media mutations; currently blueprint narrowed to actual split. |
 | Staged restore apply endpoint | Restore applies on restart only. |
 | Sidecar residency/eviction policy | Companion manager allowed models/max resident/LRU/preload/device (CLI preload/device + lazy cache only today). |
-| Packaging options (D-087) | Embedded Python/venv zip/frozen exe; Docker + Windows zip CI coverage. |
+| Packaging options (D-087) | Bundled Node.js runtime; Docker + Windows zip CI coverage. |
 | TTS execution (D-005) | Connection type/protocol, chat action, executor, `audio/<chatID>/...` media path, stream events; deferred. |
 | Stored-request capture/replay (D-083) | Raw-body replay seam + bounded capture store; optional/deferred. |
 | Universe/chat export/hosted features | Await explicit server support; UI hides until routes exist. |

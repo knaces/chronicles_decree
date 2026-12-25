@@ -469,11 +469,11 @@ describe('admin-feedback, companion core, and control descriptors', () => {
       'Companion status is loading',
     );
 
-    expect(companionStateColor('ready')).toBe('success');
+    expect(companionStateColor('running')).toBe('success');
     expect(companionStateColor('starting')).toBe('info');
-    expect(companionStateColor('degraded')).toBe('warning');
+    expect(companionStateColor('unready')).toBe('warning');
     expect(companionStateColor('error')).toBe('error');
-    expect(companionStateColor('stopped')).toBe('neutral');
+    expect(companionStateColor('not_set_up')).toBe('neutral');
     expect(formatYesNo(true)).toBe('yes');
     expect(formatYesNo(false)).toBe('no');
     expect(formatYesNo(undefined)).toBe('unknown');
