@@ -6,26 +6,15 @@ import type { JobDoc, RecordDoc } from '@/sync';
 import type { ActionOwner, ActionResponse } from '../contracts/wire.generated';
 import {
   COMPLETED_CAP,
-  DOCK_CAP,
-  dockWorstStatus as dockWorstStatusOf,
-  groupNotifications,
   isTerminalTransition,
-  jobLocation,
   selectActiveActivity,
-  selectActiveJobs,
   selectCompletedJobs,
-  selectDockJobs,
   selectQueuedActions,
-  selectQueuedJobs,
-  shouldToast as shouldToastPure,
   shouldToastTerminal as shouldToastTerminalPure,
   toastDurationMs as toastDurationMsPure,
 } from './jobs-core';
 import type {
   ActivityActiveItem,
-  DockWorstStatus,
-  JobLocation,
-  NotificationFilter,
   QueuedActionRow,
 } from './jobs-core';
 import { toUiError } from './helpers';
@@ -33,7 +22,7 @@ import type { ActionResult, JobState, UiError } from './types';
 import { DEDUPE_CAP, markBounded } from '@/shared/dedupe';
 
 // Jobs store: mirrors Dexie job records + chat_actions record mirrors, derives
-// active/completed/dock lists and the Activity active list (jobs + queued
+// active/completed lists and the Activity active list (jobs + queued
 // actions), tracks terminal transitions for toasts, and routes cancel actions
 // by owner.
 
@@ -56,15 +45,11 @@ interface CancelRouteTarget {
 export const useJobsStore = defineStore('jobs', () => {
   const lastError = ref<UiError | null>(null);
   const initialized = ref(false);
-  const dockExpanded = ref(false);
-  const notificationFilter = ref<NotificationFilter>('all');
 
   /** Local session sets (never persisted). */
   const clearedCompletedIds = reactive(new Set<string>());
-  const dismissedJobIds = reactive(new Set<string>());
   const acknowledgedIds = reactive(new Set<string>());
-  const toastSuppressedJobIds = reactive(new Set<string>());
-  /** Queue of terminal transitions awaiting the shell/JobDock toast host. */
+  /** Queue of terminal transitions awaiting the shell toast host. */
   const recentTerminals = ref<JobDoc[]>([]);
 
   const jobDocs = useObservable(sync.observeJobs(), {
@@ -84,8 +69,6 @@ export const useJobsStore = defineStore('jobs', () => {
 
   const jobs = computed<JobDoc[]>(() => jobDocs.value ?? []);
 
-  const activeJobs = computed(() => selectActiveJobs(jobDocs.value ?? []));
-  const queuedJobs = computed(() => selectQueuedJobs(jobDocs.value ?? []));
   /** Active (queued/running) non-cancel actions from chat_actions mirrors, sorted createdAt/seq. */
   const queuedActions = computed<QueuedActionRow[]>(() =>
     selectQueuedActions(actionRecords.value ?? []),
@@ -95,48 +78,13 @@ export const useJobsStore = defineStore('jobs', () => {
     selectActiveActivity(jobDocs.value ?? [], queuedActions.value),
   );
 
-  const hiddenIds = computed<Set<string>>(() => {
-    const set = new Set<string>();
-    for (const id of clearedCompletedIds) set.add(id);
-    for (const id of dismissedJobIds) set.add(id);
-    return set;
-  });
-
-  /** Terminal jobs newest first (cap 50), excluding cleared/dismissed. */
+  /** Terminal jobs newest first (cap 50), excluding cleared. */
   const completedJobs = computed<JobDoc[]>(() =>
-    selectCompletedJobs(jobDocs.value ?? [], COMPLETED_CAP, hiddenIds.value),
-  );
-
-  /** Dock cards: up to 3, active first then recent terminal (cleared/dismissed hidden). */
-  const dockJobs = computed<JobDoc[]>(() =>
-    selectDockJobs(jobDocs.value ?? [], { excludeIds: hiddenIds.value, cap: DOCK_CAP }),
-  );
-  const dockWorstStatus = computed<DockWorstStatus>(() => dockWorstStatusOf(dockJobs.value));
-  const dockCount = computed<number>(() => dockJobs.value.length);
-  /** Visible jobs beyond the 3 dock cards (overflow indicator). */
-  const dockOverflowCount = computed<number>(() => {
-    const docs = jobDocs.value ?? [];
-    const visibleActive = docs.filter(
-      (job) =>
-        (job.state === 'queued' || job.state === 'running') && !hiddenIds.value.has(job.id),
-    ).length;
-    const visibleTerminal = selectCompletedJobs(docs, Number.MAX_SAFE_INTEGER, hiddenIds.value).length;
-    return Math.max(0, visibleActive + visibleTerminal - DOCK_CAP);
-  });
-
-  /** Notification panel groups (Active/Completed, filter, cap 50). */
-  const notifications = computed(() =>
-    groupNotifications(jobDocs.value ?? [], {
-      filter: notificationFilter.value,
-      clearedIds: clearedCompletedIds,
-      dismissedIds: dismissedJobIds,
-      cap: COMPLETED_CAP,
-    }),
+    selectCompletedJobs(jobDocs.value ?? [], COMPLETED_CAP, clearedCompletedIds),
   );
 
   /** Queued actions count as active queue work alongside live job docs. */
   const activeCount = computed(() => activeItems.value.length);
-  const completedCount = computed(() => completedJobs.value.length);
 
   // --- Terminal transition detection ----------------------------------------
 
@@ -146,9 +94,7 @@ export const useJobsStore = defineStore('jobs', () => {
   /** Job disappeared from the mirror: drop its bounded session dedupe entries. */
   function pruneJobDedupe(jobId: string): void {
     clearedCompletedIds.delete(jobId);
-    dismissedJobIds.delete(jobId);
     acknowledgedIds.delete(jobId);
-    toastSuppressedJobIds.delete(jobId);
     if (recentTerminals.value.some((entry) => entry.id === jobId)) {
       recentTerminals.value = recentTerminals.value.filter((entry) => entry.id !== jobId);
     }
@@ -165,7 +111,6 @@ export const useJobsStore = defineStore('jobs', () => {
         if (isTerminalTransition(prev, job)) {
           if (
             !acknowledgedIds.has(job.id) &&
-            !dismissedJobIds.has(job.id) &&
             !recentTerminals.value.some((entry) => entry.id === job.id)
           ) {
             const next = [...recentTerminals.value, job];
@@ -191,17 +136,7 @@ export const useJobsStore = defineStore('jobs', () => {
     { immediate: true },
   );
 
-  /** Pure toast gate using the store's current dock/ack/suppression state. */
-  function shouldToast(job: Pick<JobDoc, 'id' | 'state'>): boolean {
-    return shouldToastPure(job, {
-      dockExpanded: dockExpanded.value,
-      dockJobIds: dockJobs.value.map((entry) => entry.id),
-      acknowledgedIds,
-      suppressedIds: toastSuppressedJobIds,
-    });
-  }
-
-  /** Terminal toast gate gated by owning-surface visibility + session ack/suppression. */
+  /** Terminal toast gate gated by owning-surface visibility + session ack. */
   function shouldToastTerminal(
     job: Pick<JobDoc, 'id' | 'state' | 'kind'> & { chat_id?: string; chatId?: string | null },
     ctx: { activityVisible: boolean; mediaVisible: boolean; chatVisibleIds: readonly string[] },
@@ -211,7 +146,6 @@ export const useJobsStore = defineStore('jobs', () => {
       mediaVisible: ctx.mediaVisible,
       chatVisibleIds: ctx.chatVisibleIds,
       acknowledged: acknowledgedIds.has(job.id),
-      suppressed: toastSuppressedJobIds.has(job.id),
     });
   }
 
@@ -235,31 +169,6 @@ export const useJobsStore = defineStore('jobs', () => {
     return fresh;
   }
 
-  /** Suppress toast display for one job without dismissing its card. */
-  function suppressToast(jobId: string): void {
-    markBounded(toastSuppressedJobIds, jobId);
-  }
-
-  function unsuppressToast(jobId: string): void {
-    toastSuppressedJobIds.delete(jobId);
-  }
-
-  /** Drop pending toasts already acknowledged/suppressed/non-terminal. */
-  function pruneToasts(): void {
-    recentTerminals.value = recentTerminals.value.filter(
-      (job) =>
-        !acknowledgedIds.has(job.id) &&
-        !toastSuppressedJobIds.has(job.id) &&
-        !dismissedJobIds.has(job.id) &&
-        (job.state === 'done' || job.state === 'cancelled' || job.state === 'error'),
-    );
-  }
-
-  function dismissJob(jobId: string): void {
-    markBounded(dismissedJobIds, jobId);
-    consumeTerminal(jobId);
-  }
-
   function clearCompleted(): void {
     for (const job of jobDocs.value ?? []) {
       if (job.state === 'done' || job.state === 'cancelled' || job.state === 'error') {
@@ -269,18 +178,6 @@ export const useJobsStore = defineStore('jobs', () => {
     recentTerminals.value = recentTerminals.value.filter(
       (job) => job.state === 'queued' || job.state === 'running',
     );
-  }
-
-  function toggleDock(): void {
-    dockExpanded.value = !dockExpanded.value;
-  }
-
-  function setDockExpanded(expanded: boolean): void {
-    dockExpanded.value = expanded;
-  }
-
-  function setNotificationFilter(filter: NotificationFilter): void {
-    notificationFilter.value = filter;
   }
 
   // --- Job / action cancel routing -------------------------------------------
@@ -353,11 +250,6 @@ export const useJobsStore = defineStore('jobs', () => {
     return cancelQueuedAction(item.action);
   }
 
-  /** Return the navigation descriptor for "Open" on a card (component routes it). */
-  function openJob(job: JobDoc): JobLocation {
-    return jobLocation(job);
-  }
-
   /** Observable subscription is established at setup; init marks readiness. */
   function init(): void {
     initialized.value = true;
@@ -370,45 +262,24 @@ export const useJobsStore = defineStore('jobs', () => {
   return {
     // state
     jobs,
-    activeJobs,
-    queuedJobs,
     queuedActions,
     activeItems,
     completedJobs,
-    notifications,
-    dockJobs,
-    dockWorstStatus,
-    dockCount,
-    dockOverflowCount,
     activeCount,
-    completedCount,
-    dockExpanded,
-    notificationFilter,
     recentTerminals,
     clearedCompletedIds,
-    dismissedJobIds,
     acknowledgedIds,
-    toastSuppressedJobIds,
     initialized,
     lastError,
     // helpers
-    shouldToast,
     shouldToastTerminal,
     toastDurationMs,
-    openJob,
     // actions
     init,
     cancelJob,
     cancelActivityItem,
     clearCompleted,
-    dismissJob,
     consumeTerminal,
-    suppressToast,
-    unsuppressToast,
-    pruneToasts,
-    toggleDock,
-    setDockExpanded,
-    setNotificationFilter,
     clearError,
   };
 });

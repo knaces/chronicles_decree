@@ -9,7 +9,6 @@ const h = vi.hoisted(() => ({
   push: null as any,
   recordWindowOpen: null as any,
   recordWindowClosed: null as any,
-  markWindowOpen: null as any,
   uiState: null as any,
   chat: null as any,
   chats: null as any,
@@ -124,11 +123,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.recordWindowOpen = vi.fn(async () => true);
   h.recordWindowClosed = vi.fn(async () => true);
-  h.markWindowOpen = vi.fn(async () => true);
   h.uiState = {
     recordWindowOpen: h.recordWindowOpen,
     recordWindowClosed: h.recordWindowClosed,
-    markWindowOpen: h.markWindowOpen,
     openWindows: [],
   };
   h.chat = {
@@ -369,7 +366,6 @@ describe('PopoutView close/dock drafts guard and single-flight', () => {
     h.uiState = reactive({
       recordWindowOpen: h.recordWindowOpen,
       recordWindowClosed: h.recordWindowClosed,
-      markWindowOpen: h.markWindowOpen,
       openWindows: [],
       windows: [
         { surface: 'chat.party', instanceKey: 'chat:c1', host: 'window', open: true },

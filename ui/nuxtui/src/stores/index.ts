@@ -4,7 +4,6 @@
 export { useSessionStore } from './session';
 export { useHealthStore } from './health';
 export { useUiStateStore } from './uiState';
-export type { RailSide } from './uiState';
 export { useChatsStore } from './chats';
 export { useChatStore } from './chat';
 export type { ComposerPhase, JobErrorNotice, MediaErrorOp, TurnRef } from './chat';
@@ -306,28 +305,18 @@ export { isTextJobKind } from '@/shared/jobs';
 
 export {
   COMPLETED_CAP,
-  DOCK_CAP,
   TOAST_CANCELLED_MS,
   TOAST_DONE_MS,
   activityOwnership,
-  dockWorstStatus,
-  filterByCategory,
-  groupNotifications,
   isActiveAction,
   isTerminalJob,
-  isJobState,
   jobActivityOpenTarget,
   jobCategory,
-  jobLocation,
-  notificationFilterKinds,
   queuedActionKind,
   selectActiveActivity,
   selectActiveJobs,
   selectCompletedJobs,
-  selectDockJobs,
   selectQueuedActions,
-  selectQueuedJobs,
-  shouldToast,
   shouldToastTerminal,
   toastDurationMs,
 } from './jobs-core';
@@ -339,13 +328,9 @@ export type {
   ActivityOwnershipContext,
   ActivityTargetInput,
   ChatActionsRecordLike,
-  DockWorstStatus,
   JobActivityOpenTarget,
   JobActivityTargetContext,
   JobCategory,
-  JobKind,
-  JobLocation,
-  NotificationFilter,
   QueuedActionRow,
   TerminalToastContext,
 } from './jobs-core';
@@ -410,21 +395,16 @@ export type {
 } from './chat-core';
 
 export {
-  DEFAULT_LAYOUT,
   DEFAULT_PREFS,
   PREF_KEYS,
   UI_NAMESPACE_NAMES,
-  editorStateKey,
-  mergeLayout,
   mergePrefs,
-  surfaceStateKey,
   uiAddressKey,
   windowRecordKey,
 } from './uistate-core';
 export type {
   DebugPrefs,
   HistoryFilters,
-  LayoutState,
   PrefKey,
   PrefsState,
   WindowRecord,

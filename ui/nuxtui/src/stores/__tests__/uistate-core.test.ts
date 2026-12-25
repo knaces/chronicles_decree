@@ -1,20 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_LAYOUT,
   DEFAULT_PREFS,
   PREF_KEYS,
   UI_KEY_RE,
-  editorStateKey,
   isValidUiKey,
   isValidUiNamespace,
   isValidUiScope,
   makeUiKey,
-  mergeLayout,
   mergePrefs,
   normalizeScope,
   parseWindowRecord,
   sanitizeKeyPart,
-  surfaceStateKey,
   uiAddressKey,
   windowRecordKey,
 } from '../uistate-core';
@@ -31,7 +27,6 @@ describe('UI-state defaults', () => {
       lastChatId: null,
       tourSeen: false,
     });
-    expect(DEFAULT_LAYOUT).toEqual({ leftRailOpen: true, rightRailOpen: true });
     expect(PREF_KEYS).toContain('tourSeen');
     expect(PREF_KEYS as readonly string[]).not.toContain('lastConnectionId');
   });
@@ -86,25 +81,6 @@ describe('UI-state defaults', () => {
     expect(merged).toEqual(DEFAULT_PREFS);
     expect(merged.tourSeen).toBe(false);
   });
-
-  it('mergeLayout merges values and ignores null surfaces', () => {
-    expect(mergeLayout(undefined)).toEqual(DEFAULT_LAYOUT);
-    const merged = mergeLayout({
-      leftRailOpen: false,
-      rightRailSurface: 'party',
-      leftRailSurface: null,
-      dockCollapsed: true,
-      workspacePrefs: { zoom: 1 },
-    });
-    expect(merged).toEqual({
-      leftRailOpen: false,
-      rightRailOpen: true,
-      rightRailSurface: 'party',
-      dockCollapsed: true,
-      workspacePrefs: { zoom: 1 },
-    });
-    expect('leftRailSurface' in merged).toBe(false);
-  });
 });
 
 describe('key + scope generation', () => {
@@ -115,8 +91,6 @@ describe('key + scope generation', () => {
 
     const keys = [
       makeUiKey('window', 'history-search', 'chat:abc 123'),
-      surfaceStateKey('turn detail'),
-      editorStateKey('settings/general'),
       windowRecordKey('party', 'entity:character:long-id'),
     ];
     for (const key of keys) {

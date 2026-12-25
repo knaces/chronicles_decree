@@ -324,7 +324,7 @@ describe('jobs store cancelActivityItem routing', () => {
 });
 
 describe('jobs store terminal toast gate', () => {
-  it('uses session acknowledged/suppressed sets with visibility context', () => {
+  it('uses the session acknowledged set with visibility context', () => {
     const jobs = useJobsStore();
     const done = makeJob({
       id: 'd1',
@@ -355,11 +355,6 @@ describe('jobs store terminal toast gate', () => {
     expect(jobs.shouldToastTerminal(image, base)).toBe(true);
     expect(jobs.shouldToastTerminal(image, { ...base, mediaVisible: true })).toBe(false);
 
-    jobs.suppressToast('i1');
-    expect(jobs.shouldToastTerminal(image, base)).toBe(false);
-    jobs.unsuppressToast('i1');
-    expect(jobs.shouldToastTerminal(image, base)).toBe(true);
-
     const running = makeJob({ id: 'r1', state: 'running', kind: 'reply' });
     expect(jobs.shouldToastTerminal(running, base)).toBe(false);
   });
@@ -374,26 +369,20 @@ describe('jobs store terminal dedupe ownership and pruning', () => {
     expect(jobs.acknowledgedIds.has('x1')).toBe(true);
   });
 
-  it('prunes acknowledged/dismissed/suppressed/cleared ids and queued toasts on job disappearance', async () => {
+  it('prunes acknowledged/cleared ids and queued toasts on job disappearance', async () => {
     const jobs = useJobsStore();
     const done = makeJob({ id: 'p1', state: 'done', kind: 'reply', chat_id: 'c1', chatId: 'c1' });
     mocks.jobs$?.next([done]);
     await nextTick();
     jobs.clearCompleted();
     jobs.consumeTerminal('p1');
-    jobs.suppressToast('p1');
-    jobs.dismissJob('p1');
     expect(jobs.clearedCompletedIds.has('p1')).toBe(true);
     expect(jobs.acknowledgedIds.has('p1')).toBe(true);
-    expect(jobs.toastSuppressedJobIds.has('p1')).toBe(true);
-    expect(jobs.dismissedJobIds.has('p1')).toBe(true);
 
     mocks.jobs$?.next([]);
     await nextTick();
     expect(jobs.clearedCompletedIds.has('p1')).toBe(false);
     expect(jobs.acknowledgedIds.has('p1')).toBe(false);
-    expect(jobs.toastSuppressedJobIds.has('p1')).toBe(false);
-    expect(jobs.dismissedJobIds.has('p1')).toBe(false);
     expect(jobs.recentTerminals.some((entry) => entry.id === 'p1')).toBe(false);
   });
 
