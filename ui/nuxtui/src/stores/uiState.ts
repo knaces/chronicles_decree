@@ -51,6 +51,8 @@ const SAVE_LABELS: Record<QueuedMethodId, string> = {
   'library.lorebooks.entries.delete': 'Deleting a lorebook entry',
   'library.lorebooks.entries.reorder': 'Lorebook entry order',
   'library.quickReplies.reorder': 'Quick reply order',
+  'providers.connections.update': 'Connection',
+  'providers.connections.delete': 'Deleting a connection',
 };
 
 /** A write the queue gave up on; `save` names it when it was a save of a record. */

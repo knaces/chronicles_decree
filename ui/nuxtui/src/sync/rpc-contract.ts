@@ -211,6 +211,8 @@ export const QUEUED_METHOD_IDS = [
   'library.lorebooks.entries.delete',
   'library.lorebooks.entries.reorder',
   'library.quickReplies.reorder',
+  'providers.connections.update',
+  'providers.connections.delete',
 ] as const satisfies readonly RpcMethodId[];
 
 export type QueuedMethodId = (typeof QUEUED_METHOD_IDS)[number];

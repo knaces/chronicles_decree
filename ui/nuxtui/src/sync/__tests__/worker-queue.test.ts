@@ -441,6 +441,7 @@ describe('a save that waits for its answer', () => {
   });
 
   it.each([
+    ['connection', '/connections/x1', () => sync.providers.connections.delete('x1', { expected_revision: 1 })],
     ['character', '/characters/x1', () => sync.library.characters.delete('x1', { expected_revision: 1 })],
     [
       'lorebook_entry',

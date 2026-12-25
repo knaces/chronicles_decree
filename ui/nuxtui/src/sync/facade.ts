@@ -917,10 +917,15 @@ const providersApi = {
       id: string,
       body: ConnectionPatchRequestStrict,
     ): Promise<ConnectionDTO> =>
-      (await rpc<{ connection: ConnectionDTO }>('providers.connections.update', { id, body }))
-        .connection,
+      (
+        await queued<{ connection: ConnectionDTO }>(
+          'providers.connections.update',
+          { id, body },
+          saveOf('connection', id),
+        )
+      ).connection,
     delete: (id: string, body: DeleteRequestStrict): Promise<EmptyResponse> =>
-      rpc('providers.connections.delete', { id, body }),
+      queued('providers.connections.delete', { id, body }, saveOf('connection', id)),
     test: (id: string): Promise<TestConnectionResponse> =>
       rpc('providers.connections.test', { id }),
   },
@@ -1244,6 +1249,7 @@ const SAVED_RECORD_READS: Record<string, (id: string) => Promise<unknown>> = {
   lorebook: (id) => Promise.all([libraryApi.lorebooks.list(), libraryApi.lorebooks.entries.list(id)]),
   promptbook: libraryApi.promptbook.list,
   quick_reply: libraryApi.quickReplies.list,
+  connection: () => providersApi.connections.list(),
   profile_config: () => Promise.all([profileApi.config.get(), profileApi.effective.get()]),
   profile_regex: profileApi.regex.get,
 };
