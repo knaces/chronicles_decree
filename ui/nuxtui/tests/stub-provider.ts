@@ -45,7 +45,38 @@ export interface StubRequestRecord {
   httpStatus?: number;
 }
 
+export interface StubSpeechRequest {
+  model?: string;
+  input: string;
+  voice?: string;
+  speed?: number;
+  instructions?: string;
+}
+
+/** Half a second of silence. */
+function silentWav(): Buffer {
+  const samples = 4000;
+  const out = Buffer.alloc(44 + samples, 0x80);
+  out.write('RIFF', 0);
+  out.writeUInt32LE(36 + samples, 4);
+  out.write('WAVEfmt ', 8);
+  out.writeUInt32LE(16, 16);
+  out.writeUInt16LE(1, 20); // PCM
+  out.writeUInt16LE(1, 22);
+  out.writeUInt32LE(8000, 24);
+  out.writeUInt32LE(8000, 28);
+  out.writeUInt16LE(1, 32);
+  out.writeUInt16LE(8, 34);
+  out.write('data', 36);
+  out.writeUInt32LE(samples, 40);
+  return out;
+}
+
 export interface StubProvider {
+  /** Speech requests in order. */
+  readonly spoken: StubSpeechRequest[];
+  /** Answer only this many speech requests; later ones wait. */
+  limitSpeech(count: number): void;
   readonly url: string;
   readonly port: number;
   readonly requests: StubRequestRecord[];
@@ -78,6 +109,13 @@ function parseBody(raw: string): StubChatBody | null {
 }
 
 export async function startStubProvider(): Promise<StubProvider> {
+  const spoken: StubSpeechRequest[] = [];
+  let speechLimit = Number.POSITIVE_INFINITY;
+  const waitingSpeech: Array<() => void> = [];
+  const limitSpeech = (count: number): void => {
+    speechLimit = count;
+    for (const answer of waitingSpeech.splice(0)) answer();
+  };
   const scripts: StubScript[] = [];
   const requests: StubRequestRecord[] = [];
   const holdGates = new Set<() => void>();
@@ -279,6 +317,24 @@ export async function startStubProvider(): Promise<StubProvider> {
       });
       return;
     }
+    if (req.method === 'POST' && url.pathname === '/v1/audio/speech') {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        const place = spoken.push(JSON.parse(Buffer.concat(chunks).toString('utf8')) as StubSpeechRequest);
+        const answer = (): void => {
+          if (res.destroyed) return;
+          if (place > speechLimit) {
+            waitingSpeech.push(answer);
+            return;
+          }
+          res.writeHead(200, { 'Content-Type': 'audio/wav' });
+          res.end(silentWav());
+        };
+        answer();
+      });
+      return;
+    }
     res.writeHead(404, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
@@ -342,6 +398,8 @@ export async function startStubProvider(): Promise<StubProvider> {
     url: `http://127.0.0.1:${port}`,
     port,
     requests,
+    spoken,
+    limitSpeech,
     enqueue,
     releaseAll,
     waitForRequests,

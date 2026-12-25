@@ -1,5 +1,6 @@
 export { sync } from './facade';
 export type {
+  ActionProgress,
   SyncFacade,
   ConnectionState,
   ChatActionOptions,

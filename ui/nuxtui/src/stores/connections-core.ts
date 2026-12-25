@@ -56,8 +56,13 @@ export type EndpointMode = (typeof ENDPOINT_MODES)[number];
 export const AUTH_MODES = ['bearer', 'x-api-key', 'header'] as const;
 export type AuthMode = (typeof AUTH_MODES)[number];
 
-export const CONNECTION_TYPES = ['chat', 'image'] as const;
+export const CONNECTION_TYPES = ['chat', 'image', 'tts'] as const;
 export type ConnectionType = (typeof CONNECTION_TYPES)[number];
+
+/** A connection type as the user reads it. */
+export function connectionTypeWord(type: string): string {
+  return type === 'tts' ? 'speech' : type;
+}
 
 export const CONNECTION_SCROLL_CACHE_BILLING_MODES = ['payg', 'subscription'] as const;
 export type ConnectionScrollCacheBillingMode =
@@ -588,7 +593,7 @@ export function validateConnectionDraft(
   }
   const type = trimmed(draft.type).toLowerCase();
   if (!(CONNECTION_TYPES as readonly string[]).includes(type)) {
-    issues.push({ path: 'type', message: 'Type must be chat or image.' });
+    issues.push({ path: 'type', message: 'Type must be chat, image or speech.' });
   }
   if (trimmed(draft.model).length === 0) {
     issues.push({ path: 'model', message: 'Model is required.' });

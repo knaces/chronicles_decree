@@ -32,4 +32,13 @@ describe('stage progress and replaced pictures', () => {
     expect(result.state.artifacts).toEqual([]);
     expect(result.effects.map((effect) => effect.type)).toEqual(['upsert-image', 'delete-image']);
   });
+
+  it('keeps spoken parts by position, also when a repeated sentence reuses its audio', () => {
+    const part = (n: number, id: string) =>
+      ({ event: 'artifact', kind: 'audio', row: { id, row_id: 'r1', part: n, parts: 3 } }) as unknown as StreamEvent;
+    const events = [part(0, 'a'), part(1, 'b'), part(2, 'a'), part(1, 'b')];
+    const state = events.reduce((prev, event) => applyStreamEvent(prev, event).state, fresh());
+    const ids = state.artifacts.map((doc) => (doc.kind === 'audio' ? `${doc.row.part}${doc.row.id}` : ''));
+    expect(ids.sort()).toEqual(['0a', '1b', '2a']);
+  });
 });

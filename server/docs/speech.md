@@ -5,7 +5,7 @@
 ## Model
 
 - **Connection type `tts`:** the OpenAI-style speech endpoint of the `openai`, `openrouter`, and `nanogpt` protocols (`{model, input, voice, response_format}` in, audio bytes out). A local server that speaks the same API, such as Kokoro-FastAPI, is an `openai` API with its base URL. Connection options: `voice`, `response_format` (`mp3` default, `opus`, `aac`, `flac`, `wav`; raw PCM is refused because browsers cannot play it), `speed`, `instructions`, `extra_params`.
-- **Action `speech {row_id}`** on the chat queue, job kind `tts`, between text and image in priority. Its target lock is the row, so a reply never waits for it. A missing row (404) or no usable connection (400) is refused before it is queued.
+- **Action `speech {row_id}`** on the chat queue, job kind `tts`, between text and image in priority. It runs in a lane of its own beside the chat's other actions, and its target lock is the row, so neither a reply nor speech waits for the other. A missing row (404) or no usable connection (400) is refused before it is queued.
 - **Parts:** the row's selected text is cut at sentence ends into a short first part and longer following ones, spoken in order, so sound starts early without a streaming protocol. Each finished part is an `artifact` event `{kind: "audio", row: {id, row_id, part, parts, text, voice, mime}}`; bytes come from `GET /chats/{id}/audio/{audioID}/bytes` (Range supported).
 - **Text:** markup, tags, code, and pictures are dropped. `speech.read` is `all` or `dialogue` (only quoted text). A text with nothing to say ends the job with `parts: 0`.
 - **Voices:** the speaker's voice is the character sheet's `voice` for a party member or the user's persona, else the universe card's `voice`, else the connection's. When `speech.narrator_voice` is set, text outside quotes uses it.
@@ -30,7 +30,7 @@
 ## Failure modes
 
 - A failed part ends the job with its error; the parts before it stay and are reused by the next try.
-- Cancel stops before the next part. Closing the window does not stop the job.
+- Cancel stops before the next part. A cancel that names no action takes the reply first. Closing the window does not stop the job.
 - The row is deleted while it is read: the job is cancelled and keeps nothing new.
 - Voice names belong to a provider. After switching connections, voices the new one does not know are refused by it with its own message.
 

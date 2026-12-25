@@ -1894,3 +1894,34 @@ test('chat search marks the match and browses messages by page', async ({ page }
   await strip.locator('[data-search-input]').fill('the');
   await expect(strip.locator('mark').first()).toBeVisible();
 });
+
+test('a message is read aloud with a speech connection chosen for the chat', async ({ page }) => {
+  await login(page);
+  await openChat(page, 'c1');
+  await expect(page.getByRole('button', { name: 'Edit message' }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Read aloud' })).toHaveCount(0);
+  await page.evaluate(async () => {
+    const send = { method: 'POST', headers: { 'Content-Type': 'application/json' } };
+    const { apis } = await (await fetch('/apis')).json();
+    await fetch('/connections', {
+      ...send,
+      body: JSON.stringify({ name: 'Voices', type: 'tts', api_id: apis[0].id, model: 'kokoro', context_size: 4096 }),
+    });
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+
+  await page.locator('[aria-label^="Chat menu"]').click();
+  await page.getByRole('menuitem', { name: /settings/i }).click();
+  await page.getByRole('tab', { name: 'Speech' }).click();
+  await page.locator('[data-setting-input="speech.connection_id"]').click();
+  await page.getByRole('option', { name: /Voices/ }).click();
+  const save = page.getByRole('dialog').locator('[data-footer-save]');
+  await save.click();
+  await expect(save).toHaveAttribute('data-dirty', 'false');
+  await page.keyboard.press('Escape');
+
+  const button = page.getByRole('button', { name: 'Read aloud' }).last();
+  await button.click();
+  await expect(page.locator('[data-reading="playing"]')).toBeVisible();
+  await expect(page.locator('[data-reading]')).toHaveCount(0);
+});

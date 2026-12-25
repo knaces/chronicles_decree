@@ -652,12 +652,6 @@ function nonTerminalActions(owner) {
     .sort((a, b) => a.seq - b.seq);
 }
 
-function runningJobForOwner(owner) {
-  return Object.values(state.jobs).find(
-    (job) => job.state === 'running' && sameOwner(job.owner, owner),
-  );
-}
-
 function maxSeqForOwner(owner) {
   let max = 0;
   for (const action of Object.values(state.actions)) {
@@ -2249,10 +2243,12 @@ function runGuidedJob(job, action, spec) {
 }
 
 function scheduleOwner(owner) {
-  if (runningJobForOwner(owner)) return;
-  const queued = nonTerminalActions(owner).filter((a) => a.state === 'queued');
-  if (queued.length === 0) return;
-  startAction(queued[0]);
+  // Reading aloud runs beside the rest of the owner's queue.
+  for (const speech of [false, true]) {
+    const lane = nonTerminalActions(owner).filter((a) => (a.type === 'speech') === speech);
+    if (lane.some((a) => a.state === 'running')) continue;
+    if (lane.length > 0) startAction(lane[0]);
+  }
 }
 
 function startAction(action) {
@@ -2549,9 +2545,9 @@ function submitCancelLocked(owner, type, idempotencyKey, bodyHash, payload) {
       return { action: existing, replay: true };
     }
   }
-  // Named target, or the oldest live action; a finished or unknown id is a no-op.
+  // Named target, or the oldest live action (speech last); a finished or unknown id is a no-op.
   const live = nonTerminalActions(owner);
-  const head = (payload.action_id ? live.find((a) => a.id === payload.action_id) : live[0]) ?? null;
+  const head = (payload.action_id ? live.find((a) => a.id === payload.action_id) : live.find((a) => a.type !== 'speech') ?? live[0]) ?? null;
   const outcome = {};
   let headWasQueued = false;
   if (!head) {

@@ -1211,3 +1211,131 @@ test('guided lorebook and character join a universe and save to the library', as
     expect(characters.some((sheet) => sheet.name.endsWith('Mara'))).toBe(true);
   });
 });
+
+test('reading aloud: voices, parts in order, stop, and new replies only where they were sent', async ({
+  page,
+}) => {
+  await withRealEnvironment(async ({ stub, origin }) => {
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    // An API of its own: the seeded one allows a single call at a time.
+    const { api } = await apiOk<{ api: { id: string } }>(page, 'POST', '/apis', {
+      body: {
+        name: 'Voice API',
+        protocol: 'openai',
+        base_url: `${stub.url}/v1`,
+        endpoint_mode: 'api',
+        auth_mode: 'bearer',
+        secret_name: 'skprov',
+      },
+    });
+    const say = async (text: string): Promise<void> => {
+      stub.enqueue({ steps: [{ kind: 'text', text }, { kind: 'done' }] });
+      await sendChatMessage(page, 'Go on.');
+    };
+    const last = page.locator('[data-row-id][data-role="assistant"]').last();
+    const inputs = () => stub.spoken.map(({ input, voice }) => [input, voice]);
+
+    // Without a speech connection there is nothing to press.
+    await gotoChat(page, origin, world.chatId);
+    await say('Before any voice.');
+    await expect(last.getByRole('button', { name: 'Edit message' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Read aloud' })).toHaveCount(0);
+
+    // The connection, its voice, and the default role are set on screen.
+    await page.goto(`${origin}/connections/connections`);
+    await page.locator('[data-connections-create="connection"]').click();
+    const editor = page.locator('[data-connection-editor]');
+    await editor.locator('[data-connection-name]').fill('Voices');
+    await editor.locator('[data-connection-type]').click();
+    await page.getByRole('option', { name: 'Speech' }).click();
+    await expect(editor.locator('[data-connection-context-size]')).toHaveCount(0);
+    await editor.locator('[data-connection-api-id]').click();
+    await page.getByRole('option', { name: 'Voice API' }).click();
+    await editor.locator('[data-connection-model]').locator('input').or(editor.locator('input[data-connection-model]')).fill('kokoro');
+    await editor.locator('[data-connection-voice]').fill('sky');
+    const speed = editor.getByRole('spinbutton', { name: 'Speed' });
+    await speed.fill('1.25');
+    await speed.blur();
+    await page.locator('[data-footer-save]').click();
+    const speechConnection = async () =>
+      (
+        await apiOk<{ connections: { id: string; type: string; api_id: string; options: unknown }[] }>(page, 'GET', '/connections')
+      ).connections.find((entry) => entry.type === 'tts');
+    await expect.poll(speechConnection).toMatchObject({ api_id: api.id, options: { voice: 'sky', speed: 1.25 } });
+
+    await page.goto(`${origin}/connections/defaults`);
+    await page.locator('[data-profile-input="speech.connection_id"]').click();
+    await page.getByRole('option', { name: /Voices/ }).click();
+    await page.locator('[data-profile-input="speech.narrator_voice"]').fill('teller');
+    await page.locator('[data-footer-save]').click();
+    await expect
+      .poll(async () => (await apiOk<{ values: { speech?: unknown } }>(page, 'GET', '/profile/config')).values.speech)
+      .toMatchObject({ connection_id: (await speechConnection())!.id, narrator_voice: 'teller' });
+
+    // The card's own voice speaks the dialogue.
+    await page.goto(`${origin}/library/universes/${world.universeId}`);
+    await page.locator('[data-universe-voice]').fill('gull');
+    await page.locator('[data-footer-save]').click();
+    await expect(page.locator('[data-footer-save]')).toHaveAttribute('data-dirty', 'false');
+
+    await gotoChat(page, origin, world.chatId);
+    await say('She turns. "Stay close to me." Then she runs.');
+    await expect(last).toContainText('she runs');
+    expect(stub.spoken).toHaveLength(0);
+    stub.limitSpeech(1);
+    await last.getByRole('button', { name: 'Read aloud' }).click();
+    await expect(last.locator('[data-reading="playing"]')).toBeVisible();
+    // The second part is not made yet: it waits, then goes on by itself.
+    await expect(last.locator('[data-reading="loading"]')).toBeVisible();
+    stub.limitSpeech(99);
+    await expect(last.locator('[data-reading]')).toHaveCount(0);
+    expect(inputs()).toEqual([
+      ['She turns.', 'teller'],
+      ['"Stay close to me."', 'gull'],
+      ['Then she runs.', 'teller'],
+    ]);
+    expect(stub.spoken[0]).toMatchObject({ model: 'kokoro', speed: 1.25 });
+
+    // Again costs nothing.
+    await last.getByRole('button', { name: 'Read aloud' }).click();
+    await expect(last.locator('[data-reading="playing"]')).toBeVisible();
+    await expect(last.locator('[data-reading]')).toHaveCount(0);
+    expect(stub.spoken).toHaveLength(3);
+
+    // Stop ends the making of more, and a reply does not wait for speech.
+    await say('One goes first. "Two is next." Three follows. "Four ends it."');
+    await expect(last).toContainText('Four ends it');
+    stub.limitSpeech(4);
+    await last.getByRole('button', { name: 'Read aloud' }).click();
+    await expect.poll(() => stub.spoken.length).toBe(5);
+    await say('A reply in the meantime.');
+    await expect(last).toContainText('in the meantime');
+    await page.getByRole('button', { name: 'Stop reading aloud' }).click();
+    await expect(page.locator('[data-reading]')).toHaveCount(0);
+    await expect
+      .poll(async () => (await getChatState(page, world.chatId)).jobs.filter((job) => job.state === 'running').length)
+      .toBe(0);
+    stub.limitSpeech(99);
+    expect(stub.spoken).toHaveLength(5);
+
+    // New replies are read in the window that sent the message only.
+    await page.locator('[data-composer-overflow]').click();
+    await page.getByRole('menuitem', { name: 'Read new replies aloud: Off' }).click();
+    const peer = await page.context().newPage();
+    await gotoChat(peer, origin, world.chatId);
+    await peer.evaluate(() => {
+      const seen = window as unknown as { read: number };
+      seen.read = 0;
+      new MutationObserver(() => {
+        if (document.querySelector('[data-reading]')) seen.read += 1;
+      }).observe(document.body, { subtree: true, childList: true, attributes: true });
+    });
+    await say('"The gulls are back."');
+    await expect(last.locator('[data-reading="playing"]')).toBeVisible();
+    await expect(last.locator('[data-reading]')).toHaveCount(0);
+    expect(inputs().at(-1)).toEqual(['"The gulls are back."', 'gull']);
+    await expect(peer.getByText('The gulls are back.')).toBeVisible();
+    expect(await peer.evaluate(() => (window as unknown as { read: number }).read)).toBe(0);
+  });
+});

@@ -21,6 +21,7 @@ describe('UI-state defaults', () => {
     expect(DEFAULT_PREFS).toEqual({
       theme: 'system',
       confirmStop: true,
+      readReplies: false,
       historyFilters: {},
       quickReplySend: 'send',
       debug: { payloadPreview: false },

@@ -55,18 +55,27 @@ func (m *Manager) runningMetricsLocked() runningMetrics {
 	return rm
 }
 
+// laneKey names the queue an action runs in. Reading aloud has its own beside
+// the owner's, so a reply and a speech job never wait for each other.
+func laneKey(owner Owner, kind JobKind) string {
+	if kind == KindTTS {
+		return ownerKey(owner) + "|speech"
+	}
+	return ownerKey(owner)
+}
+
 func (m *Manager) scheduleCandidates() []scheduleCandidate {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	ownerRunning := make(map[string]bool)
 	for _, j := range m.jobs {
 		if j.state == stateRunning {
-			ownerRunning[ownerKey(j.ownerValue)] = true
+			ownerRunning[laneKey(j.ownerValue, j.kindValue)] = true
 		}
 	}
 	heads := make(map[string]*actionRecord)
 	for _, rec := range m.actions {
-		key := ownerKey(rec.Owner)
+		key := laneKey(rec.Owner, rec.Kind)
 		cur := heads[key]
 		if cur == nil || rec.Seq < cur.Seq || (rec.Seq == cur.Seq && rec.ID < cur.ID) {
 			heads[key] = rec

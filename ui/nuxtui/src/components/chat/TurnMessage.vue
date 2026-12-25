@@ -33,7 +33,7 @@ import {
 import { useDisposed } from '@/composables/use-disposed';
 import { icons } from '@/design/icons';
 import { openChatTurnInfo } from '@/surfaces/openers';
-import { useChatRowUiStore, useChatStore } from '@/stores';
+import { useChatRowUiStore, useChatStore, useSpeechStore } from '@/stores';
 import type { LiveStageVM, Row, RowVariants } from '@/stores';
 import { joinContinuation } from '@/shared/turns';
 import {
@@ -75,6 +75,7 @@ const emit = defineEmits<{
 
 const chat = useChatStore();
 const rowUi = useChatRowUiStore();
+const speech = useSpeechStore();
 const router = useRouter();
 const guard = useDisposed();
 const platform = detectPlatform();
@@ -157,6 +158,22 @@ const deleteDisabledReason = computed(() => {
 const branchDisabledReason = computed(() =>
   busy.value ? 'Unavailable during generation' : 'Branch chat from this message',
 );
+
+// --- Reading aloud -----------------------------------------------------------
+
+const reading = computed(() =>
+  speech.current?.rowId === props.row.id ? speech.current.status : null,
+);
+const readLabel = computed(() => {
+  if (reading.value === 'blocked') return 'Start reading';
+  return reading.value ? 'Stop reading' : 'Read aloud';
+});
+
+function toggleReading(): void {
+  if (reading.value === 'blocked') speech.resume();
+  else if (reading.value) speech.stop();
+  else speech.play(props.row.id);
+}
 
 function openRowInfo(): void {
   const id = chatId.value;
@@ -512,6 +529,21 @@ onBeforeUnmount(() => {
         <span v-if="timestamp" class="text-meta text-muted">{{ timestamp }}</span>
       </div>
       <div class="ml-auto flex shrink-0 items-center gap-1 text-muted max-md:gap-3">
+        <UTooltip v-if="speech.available || reading" :text="readLabel">
+          <UButton
+            :icon="reading && reading !== 'blocked' ? icons.stop : icons.readAloud"
+            :aria-label="readLabel"
+            :data-reading="reading ?? undefined"
+            data-focus-field="read-aloud"
+            size="xs"
+            :color="reading ? 'primary' : 'neutral'"
+            variant="ghost"
+            square
+            class="hit-target size-7 justify-center"
+            :class="reading === 'loading' ? 'animate-pulse' : ''"
+            @click="toggleReading"
+          />
+        </UTooltip>
         <UTooltip v-if="!editing" :text="editDisabledReason">
           <UButton
             :icon="icons.pencil"

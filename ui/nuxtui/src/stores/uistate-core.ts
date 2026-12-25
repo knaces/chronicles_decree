@@ -44,6 +44,8 @@ export interface TagSet {
 export interface PrefsState {
   theme: ThemePreference;
   confirmStop: boolean;
+  /** Read each new reply aloud in the window that asked for it. */
+  readReplies: boolean;
   historyFilters: HistoryFilters;
   quickReplySend: QuickReplySendPreference;
   debug: DebugPrefs;
@@ -58,6 +60,7 @@ export interface PrefsState {
 export const PREF_KEYS = [
   'theme',
   'confirmStop',
+  'readReplies',
   'historyFilters',
   'quickReplySend',
   'debug',
@@ -70,6 +73,7 @@ export type PrefKey = (typeof PREF_KEYS)[number];
 export const DEFAULT_PREFS: PrefsState = {
   theme: 'system',
   confirmStop: true,
+  readReplies: false,
   historyFilters: {},
   quickReplySend: 'send',
   debug: { payloadPreview: false },
@@ -152,6 +156,7 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
   const out: PrefsState = {
     theme: DEFAULT_PREFS.theme,
     confirmStop: DEFAULT_PREFS.confirmStop,
+    readReplies: DEFAULT_PREFS.readReplies,
     historyFilters: {},
     quickReplySend: DEFAULT_PREFS.quickReplySend,
     debug: { ...DEFAULT_PREFS.debug },
@@ -170,6 +175,7 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
   const theme = rowValues.theme;
   if (theme === 'light' || theme === 'dark' || theme === 'system') out.theme = theme;
   if (typeof rowValues.confirmStop === 'boolean') out.confirmStop = rowValues.confirmStop;
+  if (typeof rowValues.readReplies === 'boolean') out.readReplies = rowValues.readReplies;
   if (typeof rowValues.tourSeen === 'boolean') out.tourSeen = rowValues.tourSeen;
   if (rowValues.quickReplySend === 'insert' || rowValues.quickReplySend === 'send') {
     out.quickReplySend = rowValues.quickReplySend;

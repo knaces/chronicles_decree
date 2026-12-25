@@ -33,6 +33,7 @@ import {
 import type { ProfileFieldDef } from '@/stores';
 import {
   DEFAULTS_PROMPT_SECTIONS,
+  DEFAULTS_SPEECH_SECTIONS,
   GUIDED_OVERRIDE_KINDS,
   GUIDED_OVERRIDE_LABELS,
   PARTY_USER_INHERIT_VALUE,
@@ -63,6 +64,9 @@ const guidedGroups = GUIDED_OVERRIDE_KINDS.map((kind) => ({
   defs: profileFieldDefs('defaults').filter((def) => def.path.startsWith(`guided.${kind}.`)),
 }));
 
+const speechDefs = profileSectionGroups('defaults', DEFAULTS_SPEECH_SECTIONS).flatMap(
+  (group) => group.defs,
+);
 const promptGroups = profileSectionGroups('defaults', DEFAULTS_PROMPT_SECTIONS);
 
 function onRefsUpdate(path: string, value: unknown): void {
@@ -411,6 +415,27 @@ function retryCharacters(): void {
               </template>
             </UAlert>
           </div>
+        </ConfigField>
+      </SettingsSectionCard>
+
+      <!-- Reading aloud -->
+      <SettingsSectionCard
+        title="Reading aloud"
+        heading-id="defaults-speech-heading"
+        aria-labelledby="defaults-speech-heading"
+        form
+      >
+        <ConfigField
+          v-for="def in speechDefs"
+          :key="def.path"
+          :form="form"
+          :path="def.path"
+          :label="def.label"
+          :help="def.help"
+          :inline="isSimpleConfigControl(def.control)"
+          @reset="resetField(def.path)"
+        >
+          <ConfigFieldControl :form="form" :def="def" />
         </ConfigField>
       </SettingsSectionCard>
 

@@ -457,6 +457,8 @@ export function shouldToastTerminal(
   ctx: TerminalToastContext,
 ): boolean {
   if (!isTerminalJob(job)) return false;
+  // Heard, or shown on its message in the window that asked for it.
+  if (job.kind === 'tts') return false;
   if (ctx.acknowledged) return false;
   if (ctx.activityVisible) return false;
   if (isTextJobKind(job.kind)) {

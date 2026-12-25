@@ -15,6 +15,7 @@ import FormFooter from '@/components/container/FormFooter.vue';
 import ChatSettingsGeneralTab from './ChatSettingsGeneralTab.vue';
 import ChatSettingsHistoryTab from './ChatSettingsHistoryTab.vue';
 import ChatSettingsImagesTab from './ChatSettingsImagesTab.vue';
+import ChatSettingsSpeechTab from './ChatSettingsSpeechTab.vue';
 import ChatSettingsRegexTab from './ChatSettingsRegexTab.vue';
 import {
   CHAT_SETTING_TAB_LABELS,
@@ -68,9 +69,7 @@ interface SaveFailure {
 
 function initialTabFromContext(): ChatSettingsTab {
   const raw = props.context?.tab;
-  return raw === 'history' || raw === 'images' || raw === 'regex' || raw === 'general'
-    ? raw
-    : 'general';
+  return CHAT_SETTINGS_TABS.find((tab) => tab === raw) ?? 'general';
 }
 
 const activeTab = ref<ChatSettingsTab>(initialTabFromContext());
@@ -183,6 +182,10 @@ const connectionOptions = computed<SelectOption[]>(() =>
 );
 const chatConnectionOptions = computed<SelectOption[]>(() =>
   settings.chatConnections.map(connectionOption),
+);
+
+const speechConnectionOptions = computed<SelectOption[]>(() =>
+  settings.connections.filter((entry) => entry.type === 'tts').map(connectionOption),
 );
 
 function resolveChatConnection(id: string | null): ConnectionDTO | null {
@@ -517,9 +520,7 @@ async function reloadChat(): Promise<void> {
 // --- Tab data loading --------------------------------------------------------
 
 function setActiveTab(id: string | number): void {
-  if (id !== 'general' && id !== 'history' && id !== 'images' && id !== 'regex') return;
-  if (id === activeTab.value) return;
-  activeTab.value = id;
+  activeTab.value = CHAT_SETTINGS_TABS.find((tab) => tab === id) ?? activeTab.value;
 }
 
 function loadPromptbook(): void {
@@ -693,6 +694,16 @@ onMounted(() => {
               :chat-connection-options="chatConnectionOptions"
               :connections-loading="settings.loading"
               :connections-loaded="settings.loaded"
+              @set-value="setDraftValue"
+              @clear-value="clearDraftValue"
+            />
+            <ChatSettingsSpeechTab
+              v-else-if="item.value === 'speech'"
+              data-chat-settings-tab="speech"
+              :draft="draft.values"
+              :errors="settingsErrors"
+              :connection-options="speechConnectionOptions"
+              :connections-loading="settings.loading && !settings.loaded"
               @set-value="setDraftValue"
               @clear-value="clearDraftValue"
             />

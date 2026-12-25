@@ -219,4 +219,19 @@ describe('composer busy over stale outbox send rows', () => {
     await vi.waitFor(() => expect(chat.isGenerating).toBe(true));
     expect(chat.composerPhase).toBe('sending');
   });
+
+  it('ending a reading aloud does not read as stopping the reply', async () => {
+    const chat = useChatStore();
+    await chat.openChat('c1');
+    mocks.jobs$.next([
+      jobDoc(),
+      jobDoc({ id: 'j-say', kind: 'tts', action_id: 'say' }),
+    ]);
+    const cancel = (id: string) =>
+      strandedRow({ actionType: 'cancel', group: 'chat:c1:cancel', jobId: undefined, payload: { action_id: id } });
+    mocks.outbox$.next([cancel('say')]);
+    await vi.waitFor(() => expect(chat.composerPhase).toBe('running'));
+    mocks.outbox$.next([cancel('other')]);
+    await vi.waitFor(() => expect(chat.composerPhase).toBe('stopping'));
+  });
 });

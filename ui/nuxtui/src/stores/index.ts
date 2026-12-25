@@ -7,6 +7,8 @@ export { useUiStateStore } from './uiState';
 export { useChatsStore } from './chats';
 export { useUnsentDraftsStore } from './unsentDrafts';
 export { useChatStore } from './chat';
+export { useSpeechStore } from './speech';
+export type { SpeechState } from './speech';
 export type { ComposerPhase, JobErrorNotice, MediaErrorOp, TurnRef } from './chat';
 export { useChatLoreStore } from './chatLore';
 export { useMediaStore } from './media';
@@ -104,6 +106,7 @@ export {
   SCROLL_CACHE_BILLING_MODE_OPTIONS,
   SCROLL_CACHE_KEEPALIVE_OPTIONS,
   SCROLL_CACHE_MODE_OPTIONS,
+  SPEECH_READ_OPTIONS,
   SCROLL_TURN_GROUPING_OPTIONS,
   buildProfileTabPatch,
   formatEffectiveSummary,
@@ -140,6 +143,7 @@ export {
   CONNECTION_SCROLL_CACHE_BILLING_MODES,
   CONNECTION_SCROLL_CACHE_KEEPALIVE_MODES,
   CONNECTION_TYPES,
+  connectionTypeWord,
   ENDPOINT_MODES,
   apiDisplayName,
   apiDraftFromEntity,

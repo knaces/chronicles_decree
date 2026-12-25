@@ -82,6 +82,7 @@ vi.mock('@/stores', async () => {
   return {
     useChatStore: () => chat,
     useChatRowUiStore: rowUiModule.useChatRowUiStore,
+    useSpeechStore: () => ({ current: null, available: false, play: vi.fn(), resume: vi.fn(), stop: vi.fn() }),
   };
 });
 
