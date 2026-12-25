@@ -231,6 +231,7 @@ export const AuthStatusResponseSchema = z.looseObject({
   has_accounts: z.boolean(),
   login_required: z.boolean(),
   mode: z.string(),
+  restore_id: z.string().optional(),
   session_id: z.string().optional(),
   setup_allowed: z.boolean(),
   setup_code_required: z.boolean().optional(),

@@ -20,6 +20,7 @@ import {
   META_LAST_BOOT_ERROR,
   META_LAST_VIEWED,
   META_MIRROR_SESSION,
+  META_RESTORE_ID,
   META_WORKER_HEARTBEAT,
   db,
   deleteMeta,
@@ -1489,6 +1490,7 @@ async function performAuthRefresh(forceResync: boolean, signal?: AbortSignal): P
   const stepUpRequired = !authenticated && authStatus.step_up_required === true;
   // Whatever ended the session, and whether the next sign-in is typed or (with
   // no password) automatic: windows reload first, then a new worker signs in.
+  const restoreId = authStatus.restore_id ?? '';
   const nextSessionId = authenticated ? (authStatus.session_id ?? '') : '';
   if (sessionId && !stepUpRequired && nextSessionId !== sessionId) {
     void retire();
@@ -1522,7 +1524,11 @@ async function performAuthRefresh(forceResync: boolean, signal?: AbortSignal): P
       stopFeed();
       stopAllJobTasks();
       if (workerClosed || signal?.aborted) return;
-      await resetLocalMirror({ keepUnsent: !otherAccount });
+      // Before sending can start: unknown (first run) counts as not restored.
+      const knownRestore = await getMeta<string>(META_RESTORE_ID);
+      const restored = knownRestore !== undefined && knownRestore !== restoreId;
+      if (workerClosed || signal?.aborted) return;
+      await resetLocalMirror({ keepUnsent: !otherAccount, restored });
       mirrorReset = true;
     }
     if (workerClosed || signal?.aborted) return;
@@ -1532,6 +1538,7 @@ async function performAuthRefresh(forceResync: boolean, signal?: AbortSignal): P
   if (authenticated) {
     sessionId = nextSessionId;
     await setMeta(META_MIRROR_SESSION, nextSessionId);
+    await setMeta(META_RESTORE_ID, restoreId);
   }
   if (workerClosed || signal?.aborted) return;
 

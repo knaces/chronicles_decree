@@ -4473,6 +4473,13 @@
           "nested": []
         },
         {
+          "json": "restore_id",
+          "go": "RestoreID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "session_id",
           "go": "SessionID",
           "type": "string",

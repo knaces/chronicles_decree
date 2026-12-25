@@ -49,6 +49,8 @@ vi.mock('../chat-deleted', () => ({
   },
 }));
 
+vi.mock('../unsent-drafts', () => ({ useUnsentDraftsNotice: vi.fn() }));
+
 import { useAppBoot } from '../boot';
 
 const boot = useAppBoot();

@@ -5,6 +5,7 @@ export { useSessionStore } from './session';
 export { useHealthStore } from './health';
 export { useUiStateStore } from './uiState';
 export { useChatsStore } from './chats';
+export { useUnsentDraftsStore } from './unsentDrafts';
 export { useChatStore } from './chat';
 export type { ComposerPhase, JobErrorNotice, MediaErrorOp, TurnRef } from './chat';
 export { useChatLoreStore } from './chatLore';

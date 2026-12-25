@@ -56,12 +56,36 @@ func (m *Manager) EndSessionsOnUpdate(ctx context.Context, build string) (bool, 
 
 // EndRestoredSessions signs everyone out of a system database that comes from a
 // backup: it can hold sessions that were ended after the backup was made, and
-// pages hold data the restore replaced.
+// pages hold data the restore replaced. The audit row it adds identifies the
+// restore for RestoreID.
 func EndRestoredSessions(ctx context.Context, db *storage.DB, now time.Time) error {
 	return db.Write(ctx, func(tx storage.Tx) error {
-		_, err := revokeAllTx(ctx, tx, now.UnixMilli())
+		count, err := revokeAllTx(ctx, tx, now.UnixMilli())
+		if err != nil {
+			return err
+		}
+		return insertAuditRowTx(ctx, tx, "", AuditEventBackupRestored,
+			map[string]any{"sessions_ended": count}, now.UnixMilli())
+	})
+}
+
+// RestoreID names the last restore applied to this data, "" when there was
+// none. Another id than before tells a client that its data was replaced.
+func (m *Manager) RestoreID(ctx context.Context) (string, error) {
+	var id string
+	err := m.db.Read(ctx, func(tx storage.Tx) error {
+		err := tx.QueryRow(ctx,
+			`SELECT id FROM auth_audit WHERE event = ? ORDER BY rowid DESC LIMIT 1`,
+			AuditEventBackupRestored).Scan(&id)
+		if errors.Is(err, storage.ErrNoRows) {
+			return nil
+		}
 		return err
 	})
+	if err != nil {
+		return "", normalizeErr(err)
+	}
+	return id, nil
 }
 
 func revokeAllTx(ctx context.Context, tx storage.Tx, nowMs int64) (int64, error) {

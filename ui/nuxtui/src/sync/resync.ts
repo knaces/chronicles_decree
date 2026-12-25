@@ -16,6 +16,7 @@ import {
   META_SYNC_STATUS,
   META_LAST_BOOT_ERROR,
   META_LAST_VIEWED,
+  META_RESTORE_ID,
   META_WORKER_HEARTBEAT,
   chatLastSeqKey,
   clearMirrorDataTables,
@@ -27,6 +28,7 @@ import {
   mirrorTables,
 } from './db';
 import type { ChatDoc, ImageDoc, JobDoc, RowDoc } from './db';
+import { withdrawQueueWithin } from './outbox';
 import type { OutboxRow } from './outbox';
 import { chatScopePrefix } from './records';
 import { parseUiStatePath } from './ui-state';
@@ -368,6 +370,7 @@ const RESET_PRESERVED_META_KEYS = new Set([
   META_WORKER_HEARTBEAT,
   META_LAST_VIEWED,
   META_LAST_BOOT_ERROR,
+  META_RESTORE_ID,
 ]);
 
 /**
@@ -376,11 +379,16 @@ const RESET_PRESERVED_META_KEYS = new Set([
  * keeping only runtime boot/auth/status meta. Everything rebuilds from the
  * server on next auth. `keepUnsent` spares drafts and pending outbox rows, for
  * the same account signing in again; sign-out, an account switch and a profile
- * reset drop them.
+ * reset drop them. `restored` (the server's data was replaced) keeps unsent
+ * messages as drafts only.
  */
-export async function resetLocalMirror({ keepUnsent = false } = {}): Promise<void> {
+export async function resetLocalMirror({
+  keepUnsent = false,
+  restored = false,
+} = {}): Promise<void> {
   await db.transaction('rw', mirrorTables(), async () => {
     await (keepUnsent ? clearServerCopy() : clearMirrorDataTables());
+    if (keepUnsent && restored) await withdrawQueueWithin();
     const metaRows = await db.meta.toArray();
     const staleKeys = metaRows
       .map((row) => row.key)

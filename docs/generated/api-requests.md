@@ -932,6 +932,7 @@ Type: `AuthStatusResponse`
 | `has_accounts` | HasAccounts | `bool` | yes | - |
 | `login_required` | LoginRequired | `bool` | yes | - |
 | `mode` | Mode | `string` | yes | - |
+| `restore_id` | RestoreID | `string` | no | - |
 | `session_id` | SessionID | `string` | no | - |
 | `setup_allowed` | SetupAllowed | `bool` | yes | - |
 | `setup_code_required` | SetupCodeRequired | `bool` | no | - |

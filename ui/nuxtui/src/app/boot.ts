@@ -17,6 +17,7 @@ import {
 import type { UiError } from '@/stores';
 import { closeOverlay } from '@/surfaces/overlay';
 import { useChatDeletedHandler } from './chat-deleted';
+import { useUnsentDraftsNotice } from './unsent-drafts';
 
 export interface AppBoot {
   booting: ComputedRef<boolean>;
@@ -36,6 +37,7 @@ export function useAppBoot(): AppBoot {
   const drafts = useDraftsStore();
 
   useChatDeletedHandler();
+  useUnsentDraftsNotice();
 
   function initAuthedStores(): void {
     chats.init();

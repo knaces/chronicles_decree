@@ -63,6 +63,9 @@ type AuthStatusResponse struct {
 	StepUpRequired bool     `json:"step_up_required"`
 	// SessionID names the caller's session: another id means a new sign-in.
 	SessionID string   `json:"session_id,omitempty"`
+	// RestoreID names the last restored backup, for signed-in callers: another
+	// id means the data was replaced since. Absent when nothing was restored.
+	RestoreID string   `json:"restore_id,omitempty"`
 	Account   *Account `json:"account,omitempty"`
 }
 

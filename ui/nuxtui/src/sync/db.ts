@@ -110,6 +110,8 @@ export interface DraftDoc {
   chatId: string;
   text: string;
   updatedAt: number;
+  /** Holds a message a restore kept from being sent, until its chat is checked. */
+  unsent?: true;
 }
 
 export interface UiStateDoc {
@@ -184,6 +186,8 @@ export const db = new ChroniclesDb();
 export const META_CAPABILITIES = 'capabilities';
 /** Server session the mirror was read in; another one means reading it again. */
 export const META_MIRROR_SESSION = 'mirror:session';
+/** Last restore the server reported; another one means its data was replaced. */
+export const META_RESTORE_ID = 'mirror:restore';
 export const META_AUTH_STATUS = 'auth:status';
 export const META_ACCOUNT = 'auth:account';
 /** Single owner of the `sync:status` meta key read by the facade stream. */

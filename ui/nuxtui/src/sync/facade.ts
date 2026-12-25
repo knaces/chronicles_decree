@@ -504,6 +504,16 @@ async function clearDraft(chatId: string): Promise<void> {
   await db.drafts.delete(draftKey(chatId));
 }
 
+/** Drafts holding a message that a restore kept from being sent. */
+function observeUnsentDrafts(): Observable<DraftDoc[]> {
+  return fromLiveQuery(() => db.drafts.filter((doc) => doc.unsent === true).toArray());
+}
+
+/** The user can reach or has seen the unsent text: from now on a plain draft. */
+async function settleUnsentDraft(chatId: string): Promise<void> {
+  await db.drafts.update(draftKey(chatId), { unsent: undefined });
+}
+
 // --- UI-state (optimistic local + outbox nudge) -----------------------------
 
 async function readUiState(options: UiStateReadOptions = {}): Promise<UIStateReadResponse> {
@@ -1535,6 +1545,7 @@ export const sync = {
   setDraft,
   getDraft,
   clearDraft,
+  settleUnsentDraft,
 
   // observables
   observeChats,
@@ -1555,6 +1566,7 @@ export const sync = {
   observeMeta,
   observeUiStateHydrated,
   observeDraft,
+  observeUnsentDrafts,
 };
 
 export type SyncFacade = typeof sync;

@@ -34,6 +34,7 @@ const (
 	AuditEventBackupDeleted       = "backup_deleted"
 	AuditEventRestoreStaged       = "restore_staged"
 	AuditEventRestoreCancelled    = "restore_cancelled"
+	AuditEventBackupRestored      = "backup_restored"
 	AuditEventRestartRequested    = "restart_requested"
 	AuditEventRelistenRequested   = "relisten_requested"
 	AuditEventCompanionControlled = "companion_controlled"
@@ -75,13 +76,17 @@ func (m *Manager) auditTx(ctx context.Context, tx storage.Tx, accountID, event s
 }
 
 func (m *Manager) insertAuditTx(ctx context.Context, tx storage.Tx, accountID, event string, detail map[string]any) error {
+	return insertAuditRowTx(ctx, tx, accountID, event, detail, m.nowMs())
+}
+
+func insertAuditRowTx(ctx context.Context, tx storage.Tx, accountID, event string, detail map[string]any, nowMs int64) error {
 	id, err := randomHex(randomIDBytes)
 	if err != nil {
 		return err
 	}
 	_, err = tx.Exec(ctx,
 		`INSERT INTO auth_audit (id, account_id, event, detail_json, created_at) VALUES (?,?,?,?,?)`,
-		id, accountID, event, auditDetailJSON(detail), m.nowMs())
+		id, accountID, event, auditDetailJSON(detail), nowMs)
 	return err
 }
 
@@ -166,13 +171,14 @@ func (m *Manager) ListAudit(ctx context.Context, accountID string, limit int) ([
 const auditRetention = 365 * 24 * time.Hour
 
 // pruneTx drops sessions that can no longer be refreshed and old audit events.
-// It runs with each new session. The build records of EndSessionsOnUpdate stay.
+// It runs with each new session. The records that are read back stay: the
+// builds of EndSessionsOnUpdate and the restores of EndRestoredSessions.
 func pruneTx(ctx context.Context, tx storage.Tx, now time.Time) error {
 	if _, err := tx.Exec(ctx, `DELETE FROM session_family WHERE expires_at < ?`, now.UnixMilli()); err != nil {
 		return err
 	}
 	// Best effort, as all auditing: it must never keep anyone from signing in.
-	_, _ = tx.Exec(ctx, `DELETE FROM auth_audit WHERE created_at < ? AND event <> ?`,
-		now.Add(-auditRetention).UnixMilli(), AuditEventServerUpdated)
+	_, _ = tx.Exec(ctx, `DELETE FROM auth_audit WHERE created_at < ? AND event NOT IN (?, ?)`,
+		now.Add(-auditRetention).UnixMilli(), AuditEventServerUpdated, AuditEventBackupRestored)
 	return nil
 }

@@ -32,6 +32,9 @@ func TestRestoreEndsSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if id := restoreID(t, sessions); id != "" {
+		t.Errorf("restore id %q without a restore", id)
+	}
 	m := newTestManager(dataDir, db, nil, Options{})
 	created, err := m.Create(ctx)
 	if err != nil {
@@ -50,11 +53,40 @@ func TestRestoreEndsSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	db, sessions = open()
-	defer db.Close()
+	first := restoreID(t, sessions)
+	if first == "" {
+		t.Error("the restore left no id")
+	}
 	if _, _, err := sessions.ResolveSession(ctx, sess.AccessToken, sess.DeviceID, ci); err == nil {
 		t.Error("the restore brought back an ended session")
 	}
 	if _, err := sessions.Refresh(ctx, sess.RefreshToken, sess.DeviceID, ci); err == nil {
 		t.Error("the restored session was refreshed")
 	}
+
+	// Restoring the same backup again is another restore.
+	m = newTestManager(dataDir, db, nil, Options{})
+	if _, err := m.StageRestore(ctx, created.Name); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyPending(ctx, dataDir); err != nil {
+		t.Fatal(err)
+	}
+	db, sessions = open()
+	defer db.Close()
+	if again := restoreID(t, sessions); again == "" || again == first {
+		t.Errorf("second restore id %q, first %q", again, first)
+	}
+}
+
+func restoreID(t *testing.T, m *auth.Manager) string {
+	t.Helper()
+	id, err := m.RestoreID(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
 }

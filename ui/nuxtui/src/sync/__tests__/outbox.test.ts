@@ -10,6 +10,7 @@ import {
   enqueueStopIntent,
   nextRetryDelay,
   retryFailed,
+  withdrawQueueWithin,
 } from '../outbox';
 import type {
   ConflictResolution,
@@ -36,6 +37,37 @@ function successExecutor(
     execute: handler ?? (async () => ({ result: { ok: true } })),
   };
 }
+
+describe('withdrawQueueWithin', () => {
+  it.each<[string, Partial<OutboxRow>, string, string]>([
+    ['fills an empty draft', {}, '', 'hello'],
+    ['keeps a draft that still holds the message', {}, 'hello', 'hello'],
+    ['keeps text typed after it', {}, 'hello\nmore', 'hello\nmore'],
+    ['keeps both texts, also when one begins like the other', {}, 'hellos', 'hellos\n\nhello'],
+    ['takes one that was on its way', { state: 'inflight', jobId: 'j1' }, '', 'hello'],
+    ['takes one the server refused', { state: 'failed' }, '', 'hello'],
+    ['skips one that was delivered', { state: 'done' }, 'typed', 'typed'],
+    ['skips one whose reply failed', { state: 'failed', jobId: 'j1' }, 'typed', 'typed'],
+  ])('%s', async (_, row, draft, expected) => {
+    if (draft) await db.drafts.put({ key: 'chat:c1', chatId: 'c1', text: draft, updatedAt: 1 });
+    await db.outbox.add({
+      messageKey: 's1',
+      group: 'chat:c1:turn',
+      intentKind: 'action-stream',
+      actionType: 'send',
+      chatId: 'c1',
+      payload: { text: 'hello' },
+      state: 'pending',
+      attempts: 0,
+      createdAt: 1,
+      updatedAt: 1,
+      ...row,
+    });
+    await db.transaction('rw', db.outbox, db.drafts, withdrawQueueWithin);
+    expect((await db.drafts.get('chat:c1'))?.text).toBe(expected);
+    expect(await db.outbox.count()).toBe(0);
+  });
+});
 
 describe('nextRetryDelay / canClaim', () => {
   it('applies exponential backoff with jitter bounds and a cap', () => {

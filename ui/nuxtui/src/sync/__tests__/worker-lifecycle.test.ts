@@ -263,6 +263,61 @@ describe('the one sync worker', () => {
     expect(await dbMod.getMeta(dbMod.META_MIRROR_SESSION)).toBe('session-1');
   });
 
+  describe('messages waiting when the server restored a backup', () => {
+    const send = {
+      group: 'chat:c1:turn',
+      intentKind: 'action-stream' as const,
+      actionType: 'send',
+      chatId: 'c1',
+      attempts: 0,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+
+    async function bootAfter(known: string | undefined, now: string | undefined): Promise<string[]> {
+      const fetchMock = authenticatedFetch();
+      const requests: string[] = [];
+      vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+        requests.push(String(input));
+        if (String(input).startsWith('/chats/')) return pendingAbort(init?.signal);
+        return (fetchMock as unknown as typeof fetch)(input, init);
+      });
+      authStatus = { ...AUTHENTICATED, session_id: 'session-2', restore_id: now };
+      if (known !== undefined) await dbMod.setMeta(dbMod.META_RESTORE_ID, known);
+      await dbMod.db.outbox.bulkAdd([
+        { ...send, messageKey: 's1', path: '/chats/c1/actions', state: 'pending', payload: { text: 'first' } },
+        { ...send, messageKey: 's2', state: 'pending', payload: { text: 'second' } },
+        { ...send, messageKey: 'r1', group: 'chat:c2:turn', chatId: 'c2', actionType: 'regenerate', state: 'pending', path: '/chats/c2/actions', payload: {} },
+      ]);
+      await dbMod.db.drafts.put({ key: 'chat:c1', chatId: 'c1', text: 'typed', updatedAt: 1 });
+      await bootWorker(worker!);
+      return requests.filter((url) => url.startsWith('/chats/'));
+    }
+
+    it.each([
+      ['the first restore', ''],
+      ['another restore', 'restore-1'],
+    ])('keeps them as draft text and sends nothing after %s', async (_, known) => {
+      const sent = await bootAfter(known, 'restore-2');
+      expect(await dbMod.db.outbox.count()).toBe(0);
+      expect(await dbMod.db.drafts.toArray()).toEqual([
+        expect.objectContaining({ chatId: 'c1', text: 'typed\n\nfirst\n\nsecond', unsent: true }),
+      ]);
+      expect(sent).toEqual([]);
+      expect(await dbMod.getMeta(dbMod.META_RESTORE_ID)).toBe('restore-2');
+    });
+
+    it.each([
+      ['nothing was ever restored', '', undefined],
+      ['the restore is an old one', 'restore-1', 'restore-1'],
+      ['this browser never saw a restore id', undefined, 'restore-1'],
+    ])('leaves the queue to be sent when %s', async (_, known, now) => {
+      await bootAfter(known, now);
+      expect(await dbMod.db.outbox.count()).toBe(3);
+      expect((await dbMod.db.drafts.get('chat:c1'))?.text).toBe('typed');
+    });
+  });
+
   it.each([
     ['a sign-in is needed', { authenticated: false, session_id: undefined, account: undefined }],
     ['a passwordless install signed in by itself', { session_id: 'session-2' }],

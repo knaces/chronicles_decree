@@ -58,6 +58,9 @@ func (h *handlers) authStatus(c *Call, _ NoRequest) (AuthStatusResponse, error) 
 		acct := accountFromAuth(c.Auth.Account)
 		resp.Account = &acct
 		resp.SessionID = c.Auth.FamilyID
+		if resp.RestoreID, err = h.deps.Auth.RestoreID(c.Context); err != nil {
+			return AuthStatusResponse{}, err
+		}
 	}
 	return resp, nil
 }

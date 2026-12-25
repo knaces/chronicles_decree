@@ -832,6 +832,114 @@ for (const password of [SMOKE_PASSWORD, '']) {
   });
 }
 
+/** Texts of the messages in this browser's queue. */
+function waitingMessages(page: Page): Promise<unknown[]> {
+  return page.evaluate(
+    () =>
+      new Promise<unknown[]>((resolve, reject) => {
+        const open = indexedDB.open('nuxtui-ui-v3');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const read = open.result.transaction('outbox').objectStore('outbox').getAll();
+          read.onsuccess = () => {
+            open.result.close();
+            resolve(
+              read.result
+                .filter((row) => row.actionType === 'send' && row.state !== 'done')
+                .map((row) => row.payload.text),
+            );
+          };
+        };
+      }),
+  );
+}
+
+test('a message waiting during a restore becomes text again and is not sent', async ({
+  context,
+  page,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await withRealEnvironment(async ({ stub, origin, stopServer }) => {
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    stub.enqueue({ steps: [{ kind: 'text', text: 'Before the backup.' }, { kind: 'done' }] });
+    await gotoChat(page, origin, world.chatId);
+    await sendChatMessage(page, 'one');
+    await waitForRows(page, world.chatId, 2);
+    await openBackupAdmin(page, origin);
+    await page.locator('[data-backup-create]').click();
+    await expect(page.locator('[data-backup-row]')).toHaveCount(1);
+    const later = await createSmokeChat(page, world, 'Later Chat');
+    await stageNewestBackup(page);
+
+    await gotoChat(page, origin, world.chatId);
+    const peer = await context.newPage();
+    await gotoChat(peer, origin, later.id);
+    const startServer = await stopServer();
+    await sendChatMessage(page, 'waiting here');
+    await expect.poll(() => waitingMessages(page)).toContain('waiting here');
+    await page.getByRole('textbox', { name: 'Message text' }).fill('typed later');
+    await sendChatMessage(peer, 'waiting there');
+    await expect.poll(() => waitingMessages(peer)).toContain('waiting there');
+
+    // The start applies the staged backup and ends the sessions.
+    await startServer();
+    for (const window of [page, peer]) {
+      await expect(window).toHaveURL(/\/login/, { timeout: 40_000 });
+    }
+    await page.locator('input[name="username"]').fill(SMOKE_USERNAME);
+    await page.locator('input[name="password"]').fill(SMOKE_PASSWORD);
+    await page.getByRole('button', { name: 'Log in', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/chat/${world.chatId}$`));
+
+    // The chat still exists: both texts are in its composer, nothing was sent.
+    const composer = page.getByRole('textbox', { name: 'Message text' });
+    await expect(composer).toHaveValue('typed later\n\nwaiting here');
+    // The chat is gone: its text is shown to copy.
+    const notice = page.getByRole('listitem').filter({ hasText: 'waiting there' });
+    await expect(notice).toBeVisible();
+    await notice.getByRole('button', { name: 'Copy text' }).click();
+    await expect(notice).toHaveCount(0);
+    await expect(peer.getByRole('listitem').filter({ hasText: 'waiting there' })).toHaveCount(0);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('waiting there');
+    await page.reload();
+    await expect(composer).toHaveValue('typed later\n\nwaiting here');
+    await expect(notice).toHaveCount(0);
+    expect((await getChatRows(page, world.chatId)).map((row) => row.text)).toEqual([
+      'one',
+      'Before the backup.',
+    ]);
+
+    // The user sends it when ready.
+    stub.enqueue({ steps: [{ kind: 'text', text: 'Now sent.' }, { kind: 'done' }] });
+    await page.locator('[data-composer-primary]').click();
+    const rows = await waitForRows(page, world.chatId, 4);
+    expect(rows[2].text).toBe('typed later\n\nwaiting here');
+  }, { fixedPort: true });
+});
+
+test('a message waiting during an update is sent after it', async ({ page }) => {
+  const theme = replaceableTheme();
+  await withRealEnvironment(
+    async ({ stub, origin, stopServer }) => {
+      await setupAccountViaApi(page, origin, '');
+      const world = await seedStubWorld(page, stub);
+      await gotoChat(page, origin, world.chatId);
+      stub.enqueue({ steps: [{ kind: 'text', text: 'Got it.' }, { kind: 'done' }] });
+      const startServer = await stopServer();
+      await sendChatMessage(page, 'waiting');
+      await expect.poll(() => waitingMessages(page)).toContain('waiting');
+      theme.update();
+      await startServer();
+      await expect(page.locator('meta[name="updated"]')).toHaveCount(1, { timeout: 40_000 });
+      const rows = await waitForRows(page, world.chatId, 2);
+      expect(rows.map((row) => row.text)).toEqual(['waiting', 'Got it.']);
+      await expect(page.getByRole('textbox', { name: 'Message text' })).toHaveValue('');
+    },
+    { themes: theme.themes },
+  );
+});
+
 test('shared folder: upload, export into it, import, and delete', async ({ page }) => {
   await withRealEnvironment(async ({ stub, origin }) => {
     await setupAccountViaApi(page, origin);

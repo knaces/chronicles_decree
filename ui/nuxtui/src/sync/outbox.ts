@@ -1110,6 +1110,44 @@ export async function discardFailed(seq: number): Promise<boolean> {
   });
 }
 
+/** Whether the draft still holds the sent text, alone or with more typed after it. */
+function draftHolds(draft: string, text: string): boolean {
+  const start = draft.trimStart();
+  return start.startsWith(text) && /^(\s|$)/.test(start.slice(text.length));
+}
+
+/**
+ * Empty the queue after the server's data was replaced by a restore, inside the
+ * caller's transaction (`db.outbox`, `db.drafts`). A message still on its way
+ * goes to its chat's draft, after any text already there; every other action
+ * was meant for the replaced data and is dropped.
+ */
+export async function withdrawQueueWithin(): Promise<void> {
+  const rows = await db.outbox.orderBy('seq').toArray();
+  for (const row of rows) {
+    const text = row.payload?.text;
+    // A failed row with a job is a failed reply: its message was delivered.
+    const delivered = row.state === 'done' || (row.state === 'failed' && row.jobId);
+    if (row.actionType !== 'send' || delivered || !row.chatId) continue;
+    if (typeof text !== 'string' || text.trim() === '') continue;
+    const key = `chat:${row.chatId}`;
+    const draft = (await db.drafts.get(key))?.text ?? '';
+    const next = draftHolds(draft, text)
+      ? draft
+      : draft.trim() === ''
+        ? text
+        : `${draft.trimEnd()}\n\n${text}`;
+    await db.drafts.put({
+      key,
+      chatId: row.chatId,
+      text: next,
+      updatedAt: Date.now(),
+      unsent: true,
+    });
+  }
+  await db.outbox.clear();
+}
+
 export async function getOutboxRowByMessageKey(
   messageKey: string,
 ): Promise<OutboxRow | undefined> {
