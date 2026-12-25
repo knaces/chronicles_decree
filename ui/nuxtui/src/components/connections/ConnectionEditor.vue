@@ -73,7 +73,7 @@ const target = computed(() => {
   return normalized && normalized.kind === 'connection' ? normalized : null;
 });
 const creating = computed(() => target.value?.creating === true);
-const providerShortcut = useCreateProviderShortcut(target);
+const providerShortcut = useCreateProviderShortcut();
 const entityId = computed(() =>
   target.value && !target.value.creating ? target.value.entityId : '',
 );

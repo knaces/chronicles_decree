@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount } from '@vue/test-utils';
+import { defineComponent, h } from 'vue';
 import type { VueWrapper } from '@vue/test-utils';
 import UInputMenu from '@nuxt/ui/components/InputMenu.vue';
 
@@ -24,7 +25,7 @@ import {
   settle,
   setInput,
 } from './connection-test-utils';
-import { draftKey, useConnectionsStore, useDraftsStore } from '@/stores';
+import { connectionNewEntityId, draftKey, useConnectionsStore, useDraftsStore } from '@/stores';
 import type { ConnectionDraftValue } from '@/stores';
 
 enableAutoUnmount(afterEach);
@@ -138,6 +139,47 @@ describe('Connection setup shortcuts', () => {
     clickButton('[data-api-create-secret]');
     await settle();
     expect(useConnectionsStore().selection).toMatchObject({ kind: 'secret', creating: true });
+  });
+
+  it('returns to the unfinished draft with the new record chosen', async () => {
+    // The host shows the connection editor only while a connection is selected.
+    const host = defineComponent({
+      setup() {
+        const connections = useConnectionsStore();
+        return () =>
+          connections.selection?.kind === 'connection'
+            ? h(ConnectionEditor, { context: context('connection', '') })
+            : null;
+      },
+    });
+    mountInApp(host);
+    const connections = useConnectionsStore();
+    const drafts = useDraftsStore();
+    connections.selectCreated('connection');
+    await settle();
+    const key = draftKey('connection', connectionNewEntityId('connection'));
+    drafts.setValue(key, (prev: Record<string, unknown>) => ({ ...prev, name: 'Half done' }));
+    await settle();
+    clickButton('[data-connection-create-api]');
+    await settle();
+    expect(connections.selection).toMatchObject({ kind: 'api', creating: true });
+    expect(drafts.pendingGuard).toBeNull();
+
+    connections.created('api', 'api2');
+    await settle();
+    expect(connections.selection).toMatchObject({ kind: 'connection', creating: true });
+    expect(drafts.get(key)?.value).toMatchObject({ name: 'Half done', api_id: 'api2' });
+    expect(connections.prefill).toBeNull();
+  });
+
+  it('forgets the detour once something else is selected', () => {
+    const connections = useConnectionsStore();
+    connections.select('api', 'api1');
+    connections.detour('secret');
+    connections.select('api', 'api2');
+    expect(connections.detourKeys()).toEqual([]);
+    connections.created('secret', 'key');
+    expect(connections.selection).toMatchObject({ kind: 'secret', id: 'key' });
   });
 
   it('lists the accepted option keys', async () => {

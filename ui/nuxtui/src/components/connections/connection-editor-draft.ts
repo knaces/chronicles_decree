@@ -101,20 +101,16 @@ export function connectionEditorContextFor(
 
 /**
  * Open another provider kind's create draft from an editor (missing secret or
- * API), behind the drafts leave guard. Popouts host one fixed editor, so the
- * shortcut is unavailable there.
+ * API). The editor's own draft stays, and saving the new record returns to it
+ * with that record chosen. Popouts host one fixed editor, so the shortcut is
+ * unavailable there.
  */
-export function useCreateProviderShortcut(target: ComputedRef<ConnectionEditorTarget | null>) {
+export function useCreateProviderShortcut() {
   const connections = useConnectionsStore();
-  const drafts = useDraftsStore();
   const available = inject(WINDOW_CHROME_KEY, null) === null;
 
-  async function create(kind: ConnectionEntityKind): Promise<void> {
-    const current = target.value;
-    const proceed = await drafts.requestLeave(
-      current ? [draftKey(current.kind, current.draftId)] : [],
-    );
-    if (proceed) connections.selectCreated(kind);
+  function create(kind: ConnectionEntityKind): void {
+    connections.detour(kind);
   }
 
   return { available, create };
@@ -723,9 +719,20 @@ export function useConnectionEditorDraft<T, E extends { revision: number }>(
     load: loadHandler,
     create: (value) => source.create(value),
     update: (id, value, expectedRevision) => source.update(id, value, expectedRevision),
-    onCreated: (id) => connections.selectCreated(source.kind, id),
+    onCreated: (id) => connections.created(source.kind, id),
     missingTargetMessage: 'No connection record is selected.',
   });
+
+  // A record created on a detour is chosen once this draft is open again.
+  watch(
+    [() => connections.prefill, binding.key, binding.value],
+    ([prefill, key, value]) => {
+      if (!prefill || prefill.key !== key || value === null) return;
+      connections.prefill = null;
+      binding.setValue((prev) => ({ ...prev, ...prefill.patch }));
+    },
+    { immediate: true },
+  );
 
   /**
    * Reload refreshes the owning list first (`source.load()`), then adopts the
