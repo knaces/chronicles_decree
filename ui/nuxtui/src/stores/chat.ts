@@ -99,6 +99,7 @@ import { useChatsStore } from './chats';
 import { useHealthStore } from './health';
 import { conflictFromUi, runStoreMutation } from './mutation';
 import { createEchoGuard } from './persistence';
+import { createLatestRequest } from './resource';
 import { useSessionStore } from './session';
 import { useUiStateStore } from './uiState';
 import { UI_NAMESPACE_NAMES, makeUiKey } from './uistate-core';
@@ -1077,26 +1078,16 @@ export const useChatStore = defineStore('chat', () => {
     draftGuard.reset();
     reportedActionFailures.clear();
     sendFailureErrors.clear();
-    searchSeq++;
-    searchQuery.value = '';
-    searchHits.value = [];
-    searchError.value = null;
-    searching.value = false;
+    clearSearch();
     partyLoading.value = false;
     partyError.value = null;
     partyLoaded.value = false;
     imageError.value = null;
-    contextSeq++;
+    contextRequest.reset();
     contextPreview.value = null;
-    contextLoading.value = false;
-    contextError.value = null;
-    payloadSeq++;
+    payloadRequest.reset();
     payloadPreview.value = null;
-    payloadLoading.value = false;
-    payloadError.value = null;
-    extensionsSeq++;
-    extensionsLoading.value = false;
-    extensionsError.value = null;
+    extensionsRequest.reset();
     extensionsLoaded.value = false;
     resyncPromise = null;
     resyncChatId = null;
@@ -1421,9 +1412,7 @@ export const useChatStore = defineStore('chat', () => {
 
   const searchQuery = ref('');
   const searchHits = ref<ChatSearchHit[]>([]);
-  const searching = ref(false);
-  const searchError = ref<UiError | null>(null);
-  let searchSeq = 0;
+  const searchRequest = createLatestRequest();
 
   async function searchChat(
     query: string,
@@ -1433,40 +1422,25 @@ export const useChatStore = defineStore('chat', () => {
     if (!id) return null;
     const trimmed = query.trim();
     searchQuery.value = trimmed;
-    const seq = ++searchSeq;
     if (!trimmed) {
       searchHits.value = [];
-      searchError.value = null;
-      searching.value = false;
+      searchRequest.reset();
       return [];
     }
-    searching.value = true;
-    searchError.value = null;
-    const removeError = (ui: UiError): void => {
-      searchError.value = ui;
-    };
-    try {
-      const queryParams = searchQueryParams({ q: trimmed, limit: opts.limit });
-      const result = await runStoreMutation(() => sync.chats.search(id, queryParams), {
-        isCurrent: () => seq === searchSeq,
-        onSuccess: (res) => {
-          searchHits.value = res.hits;
-        },
-        onError: removeError,
-        onConflict: removeError,
-      });
-      return result.ok ? result.value.hits : null;
-    } finally {
-      if (seq === searchSeq) searching.value = false;
-    }
+    const queryParams = searchQueryParams({ q: trimmed, limit: opts.limit });
+    const found = await searchRequest.run(
+      () => sync.chats.search(id, queryParams),
+      (res) => {
+        searchHits.value = res.hits;
+      },
+    );
+    return found?.hits ?? null;
   }
 
   function clearSearch(): void {
-    searchSeq++;
+    searchRequest.reset();
     searchQuery.value = '';
     searchHits.value = [];
-    searchError.value = null;
-    searching.value = false;
   }
 
   // --- Send / stop / stop&send ----------------------------------------------
@@ -1975,35 +1949,19 @@ export const useChatStore = defineStore('chat', () => {
   // --- Context preview -------------------------------------------------------
 
   const contextPreview = ref<PromptContextResponse | null>(null);
-  const contextLoading = ref(false);
-  const contextError = ref<UiError | null>(null);
-  let contextSeq = 0;
+  const contextRequest = createLatestRequest();
 
   /** Non-blocking context usage/block preview for the active chat (ContextBar). */
   async function loadContextPreview(chatIdArg?: string): Promise<PromptContextResponse | null> {
     const id = chatIdArg ?? activeChatId.value;
     if (!id) return null;
-    const seq = ++contextSeq;
-    contextLoading.value = true;
-    contextError.value = null;
-    const current = (): boolean => seq === contextSeq && activeChatId.value === id;
-    const fail = (ui: UiError): void => {
-      contextError.value = ui;
-    };
-    try {
-      const result = await runStoreMutation(() => sync.chats.contextPreview(id), {
-        isCurrent: current,
-        onSuccess: (res) => {
-          contextPreview.value = res;
-        },
-        onError: fail,
-        onConflict: fail,
-      });
-      if (!current()) return null;
-      return result.ok ? result.value : null;
-    } finally {
-      if (current()) contextLoading.value = false;
-    }
+    return contextRequest.run(
+      () => sync.chats.contextPreview(id),
+      (res) => {
+        contextPreview.value = res;
+      },
+      () => activeChatId.value === id,
+    );
   }
 
   // The preview depends on rows, chat settings, and the effective connection;
@@ -2047,9 +2005,7 @@ export const useChatStore = defineStore('chat', () => {
   // --- Prompt payload preview ------------------------------------------------
 
   const payloadPreview = ref<PromptPayloadResponse | null>(null);
-  const payloadLoading = ref(false);
-  const payloadError = ref<UiError | null>(null);
-  let payloadSeq = 0;
+  const payloadRequest = createLatestRequest();
 
   /** Payload preview for the active chat (Context inspector, debug-gated). */
   async function loadPayloadPreview(
@@ -2057,35 +2013,18 @@ export const useChatStore = defineStore('chat', () => {
   ): Promise<PromptPayloadResponse | null> {
     const id = activeChatId.value;
     if (!id) return null;
-    const seq = ++payloadSeq;
-    payloadLoading.value = true;
-    payloadError.value = null;
-    const current = (): boolean => seq === payloadSeq && activeChatId.value === id;
-    const fail = (ui: UiError): void => {
-      payloadError.value = ui;
-    };
-    try {
-      const result = await runStoreMutation(() => sync.chats.payloadPreview(id, input), {
-        isCurrent: current,
-        onSuccess: (res) => {
-          payloadPreview.value = res;
-        },
-        onError: fail,
-        onConflict: fail,
-      });
-      if (!current()) return null;
-      return result.ok ? result.value : null;
-    } finally {
-      if (current()) payloadLoading.value = false;
-    }
+    return payloadRequest.run(
+      () => sync.chats.payloadPreview(id, input),
+      (res) => {
+        payloadPreview.value = res;
+      },
+    );
   }
 
   // --- Extension records/definitions (chat.context read-only viewer) --------
 
-  const extensionsLoading = ref(false);
-  const extensionsError = ref<UiError | null>(null);
+  const extensionsRequest = createLatestRequest();
   const extensionsLoaded = ref(false);
-  let extensionsSeq = 0;
 
   const extensionDocsObs = useObservable(
     chatId$.pipe(
@@ -2098,7 +2037,7 @@ export const useChatStore = defineStore('chat', () => {
     {
       initialValue: [] as ExtensionDoc[],
       onError: (err: unknown) => {
-        extensionsError.value = toUiError(err);
+        extensionsRequest.error.value = toUiError(err);
       },
     },
   );
@@ -2119,7 +2058,7 @@ export const useChatStore = defineStore('chat', () => {
     {
       initialValue: undefined as RecordDoc<{ definitions: unknown[] }> | undefined,
       onError: (err: unknown) => {
-        extensionsError.value = toUiError(err);
+        extensionsRequest.error.value = toUiError(err);
       },
     },
   );
@@ -2147,28 +2086,13 @@ export const useChatStore = defineStore('chat', () => {
   async function loadExtensions(chatIdArg?: string): Promise<void> {
     const id = chatIdArg ?? activeChatId.value;
     if (!id) return;
-    const seq = ++extensionsSeq;
-    if (activeChatId.value === id) {
-      extensionsLoading.value = true;
-      extensionsError.value = null;
-    }
-    const current = (): boolean => seq === extensionsSeq && activeChatId.value === id;
-    const fail = (ui: UiError): void => {
-      extensionsError.value = ui;
-    };
-    try {
-      await runStoreMutation(() => sync.chats.extensionsList(id), {
-        isCurrent: current,
-        onSuccess: () => {
-          extensionsError.value = null;
-          extensionsLoaded.value = true;
-        },
-        onError: fail,
-        onConflict: fail,
-      });
-    } finally {
-      if (current()) extensionsLoading.value = false;
-    }
+    await extensionsRequest.run(
+      () => sync.chats.extensionsList(id),
+      () => {
+        extensionsLoaded.value = true;
+      },
+      () => activeChatId.value === id,
+    );
   }
 
   // --- Commands --------------------------------------------------------------
@@ -2333,8 +2257,8 @@ export const useChatStore = defineStore('chat', () => {
     // search
     searchQuery,
     searchHits,
-    searching,
-    searchError,
+    searching: searchRequest.loading,
+    searchError: searchRequest.error,
     // party / context / media helpers
     party,
     partyLoading,
@@ -2345,17 +2269,17 @@ export const useChatStore = defineStore('chat', () => {
     updateParty,
     clearPartyError,
     contextPreview,
-    contextLoading,
-    contextError,
+    contextLoading: contextRequest.loading,
+    contextError: contextRequest.error,
     loadContextPreview,
     payloadPreview,
-    payloadLoading,
-    payloadError,
+    payloadLoading: payloadRequest.loading,
+    payloadError: payloadRequest.error,
     loadPayloadPreview,
     extensionRecords,
     extensionDefinitions,
-    extensionsLoading,
-    extensionsError,
+    extensionsLoading: extensionsRequest.loading,
+    extensionsError: extensionsRequest.error,
     extensionsLoaded,
     loadExtensions,
     imageUrl,

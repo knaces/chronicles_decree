@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
-import { createKeyedResourceLoader, createResourceLoader } from '../resource';
+import { createPinia, setActivePinia } from 'pinia';
+import { createKeyedResourceLoader, createLatestRequest, createResourceLoader } from '../resource';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -299,5 +300,39 @@ describe('createKeyedResourceLoader', () => {
     await replacement;
     expect(loading()).toBe(false);
     expect(settled).toEqual(['k', 'k']);
+  });
+});
+
+describe('createLatestRequest', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+  });
+
+  it('lets only the newest applicable call set state', async () => {
+    const latest = createLatestRequest();
+    const older = deferred<string>();
+    const newer = deferred<string>();
+    const seen: string[] = [];
+    const first = latest.run(() => older.promise, (value) => seen.push(value));
+    const second = latest.run(() => newer.promise, (value) => seen.push(value));
+    older.reject(new Error('superseded'));
+    await expect(first).resolves.toBeNull();
+    expect(latest.loading.value).toBe(true);
+    expect(latest.error.value).toBeNull();
+    newer.resolve('new');
+    await expect(second).resolves.toBe('new');
+    expect(seen).toEqual(['new']);
+    expect(latest.loading.value).toBe(false);
+
+    await expect(
+      latest.run(async () => 'elsewhere', (value) => seen.push(value), () => false),
+    ).resolves.toBeNull();
+    expect(seen).toEqual(['new']);
+    expect(latest.loading.value).toBe(false);
+
+    await latest.run(async () => Promise.reject(new Error('down')), () => undefined);
+    expect(latest.error.value?.message).toBe('down');
+    latest.reset();
+    expect(latest.error.value).toBeNull();
   });
 });

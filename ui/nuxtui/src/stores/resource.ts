@@ -3,6 +3,7 @@ import type { Ref, ShallowRef } from 'vue';
 import { firstValueFrom } from 'rxjs';
 import type { Observable } from 'rxjs';
 import { toUiError } from './helpers';
+import { runStoreMutation } from './mutation';
 import type { UiError } from './types';
 
 // Shared store resource loaders: single-flight, idempotent-unless-forced load
@@ -40,6 +41,58 @@ export function useMirror<T>(
     value,
     pull: async () => {
       value.value = await firstValueFrom(observe());
+    },
+  };
+}
+
+export interface LatestRequest {
+  readonly loading: Ref<boolean>;
+  readonly error: Ref<UiError | null>;
+  /**
+   * Run a request that supersedes the previous one. `onSuccess` and `error`
+   * apply only while it is still the latest and `applies()` holds; otherwise
+   * the result is null.
+   */
+  run<T>(
+    request: () => Promise<T>,
+    onSuccess: (value: T) => void,
+    applies?: () => boolean,
+  ): Promise<T | null>;
+  /** Drop the request in flight and clear loading/error. */
+  reset(): void;
+}
+
+/** Loading/error state for a request whose newest call wins. */
+export function createLatestRequest(): LatestRequest {
+  const loading = ref(false);
+  const error = ref<UiError | null>(null);
+  let seq = 0;
+
+  return {
+    loading,
+    error,
+    async run(request, onSuccess, applies = () => true) {
+      const own = ++seq;
+      loading.value = true;
+      error.value = null;
+      const isCurrent = (): boolean => own === seq && applies();
+      const fail = (ui: UiError): void => {
+        error.value = ui;
+      };
+      const result = await runStoreMutation(request, {
+        isCurrent,
+        onSuccess,
+        onError: fail,
+        onConflict: fail,
+      });
+      const value = result.ok && isCurrent() ? result.value : null;
+      if (own === seq) loading.value = false;
+      return value;
+    },
+    reset() {
+      seq += 1;
+      loading.value = false;
+      error.value = null;
     },
   };
 }
