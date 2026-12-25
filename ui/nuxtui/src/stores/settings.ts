@@ -4,6 +4,7 @@ import { sync } from '@/sync';
 import type { RecordDoc } from '@/sync';
 import type { EmptyResponse } from '../contracts/common';
 import type {
+  SeedsReimportResponse,
   APIDTO,
   APIInputStrict,
   APIPatchRequestStrict,
@@ -235,6 +236,11 @@ export const useSettingsStore = defineStore('settings', () => {
     return defaultsLoader.load(force);
   }
 
+  /** Put shipped defaults back for the given leaves. */
+  function reimportDefaults(leaves: string[]): Promise<StoreResult<SeedsReimportResponse>> {
+    return runStoreMutation(() => sync.profile.seeds.reimport({ leaves }));
+  }
+
   /** Everything the profile form needs; loads only what is still missing. */
   async function ensureProfileFormLoaded(): Promise<void> {
     await Promise.all([profileLoader.load(), configLoader.load(), defaultsLoader.load()]);
@@ -438,6 +444,7 @@ export const useSettingsStore = defineStore('settings', () => {
     ensureProviderListsLoaded,
     loadProfileConfig,
     loadDefaults,
+    reimportDefaults,
     ensureProfileFormLoaded,
     reloadProfileConfig,
     loadProfileRegex,

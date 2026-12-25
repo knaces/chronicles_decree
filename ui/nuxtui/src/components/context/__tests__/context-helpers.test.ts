@@ -18,6 +18,7 @@ import {
   buildPayloadRequest,
   contextMetaRows,
   isPayloadSurface,
+  partyPromptTitle,
   loreActivationGroups,
   loreActivationView,
   partyPromptSummaries,
@@ -769,5 +770,14 @@ describe('extension renderer key selection', () => {
     expect(extensionRendererKeys('demo.stats', '  ')).toEqual(['demo.stats']);
     expect(extensionRendererKeys('', 'stats')).toEqual([]);
     expect(extensionRendererKeys('   ', 'stats')).toEqual([]);
+  });
+});
+
+describe('party prompt titles', () => {
+  it('names the member or the group instead of the scope key', () => {
+    const party = { members: [{ id: 'm1', name: 'Mira' }] };
+    expect(partyPromptTitle(party, 'party:m1')).toBe('Mira');
+    expect(partyPromptTitle(party, 'party:group')).toBe('Party group');
+    expect(partyPromptTitle(null, 'party:m9')).toBe('m9');
   });
 });

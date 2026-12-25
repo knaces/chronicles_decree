@@ -307,7 +307,7 @@ const groups = computed<CommandPaletteGroup[]>(() => {
     .slice(0, 20)
     .map((chat) => ({
       id: `chat:${chat.id}`,
-      label: chat.name || `Chat #${chat.id}`,
+      label: chat.name || 'Untitled chat',
       description: `#${chat.id}`,
       keywords: `resume open conversation ${chat.id}`,
       icon: icons.messageSquare,

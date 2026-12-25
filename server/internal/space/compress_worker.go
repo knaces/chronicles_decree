@@ -421,6 +421,7 @@ func (s *Space) previewWithLLM(ctx context.Context, cfg compressor.Config, text 
 	cfg.LLM.Mode = "trim"
 	out, err := compressor.NewLLMProvider(cfg.LLM, nil, call).Compress(ctx, text, 0)
 	var typed *apperr.Error
+	var upstream *api.UpstreamError
 	switch {
 	case err == nil && len(out) < len(text):
 		return CompressionPreview{Text: out, Model: model}, nil
@@ -434,6 +435,10 @@ func (s *Space) previewWithLLM(ctx context.Context, cfg compressor.Config, text 
 		return CompressionPreview{}, apperr.NotConfigured("the LLM compression method's connection cannot be used")
 	case errors.As(err, &typed):
 		return CompressionPreview{}, err
+	case errors.As(err, &upstream):
+		// The call failed, so there is no text to judge: say what to check.
+		return CompressionPreview{}, apperr.New(apperr.CodeUpstream, "the compression connection failed: "+
+			upstream.Message+"; check its API address, endpoint mode and model", nil)
 	}
 	return CompressionPreview{}, apperr.New(apperr.CodeUpstream, "the shortened text was not usable: "+err.Error(), nil)
 }

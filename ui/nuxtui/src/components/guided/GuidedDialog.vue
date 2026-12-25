@@ -9,6 +9,7 @@
 // cancel-session when requests exist, direct close when none. The dialog owns
 // its DialogContainer; Finish only mutates the host draft via the drafts store
 // (host Save remains the only server writer).
+import TokenCount from '@/components/tokens/TokenCount.vue';
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
@@ -523,6 +524,7 @@ function onFinish(): void {
               class="w-full"
               @update:model-value="onBriefInput"
             />
+            <TokenCount :text="guided.activeInput.brief" />
           </UFormField>
 
           <UCollapsible :unmount-on-hide="false" class="flex min-w-0 flex-col gap-2">
@@ -552,6 +554,7 @@ function onFinish(): void {
                 class="w-full font-mono text-meta"
                 @update:model-value="onTemplateInput"
               />
+              <TokenCount :text="guided.activeInput.templateOverride" />
             </UFormField>
             <UFormField
               label="Schema override JSON (optional)"
@@ -566,6 +569,7 @@ function onFinish(): void {
                 class="w-full font-mono text-meta"
                 @update:model-value="onSchemaInput"
               />
+              <TokenCount :text="guided.activeInput.schemaOverride" />
             </UFormField>
               </div>
             </template>

@@ -16,9 +16,7 @@ vi.mock('@/stores', async () => {
     entries: [] as ChatLorebookEntry[],
     loading: false,
     error: null as any,
-    entriesLoading: {} as Record<string, boolean>,
-    loadBook: vi.fn(),
-    loadBooks: vi.fn(),
+    load: vi.fn(),
     createBook: vi.fn(),
     deleteBook: vi.fn(),
     createEntry: vi.fn(),
@@ -64,7 +62,6 @@ function resetLore(
     books?: ChatLorebook[];
     entries?: ChatLorebookEntry[];
     loading?: boolean;
-    entriesLoading?: Record<string, boolean>;
     error?: any;
   } = {},
 ) {
@@ -72,10 +69,8 @@ function resetLore(
   lore.books = options.books ?? [];
   lore.entries = options.entries ?? [];
   lore.loading = options.loading ?? false;
-  lore.entriesLoading = options.entriesLoading ?? {};
   lore.error = options.error ?? null;
-  lore.loadBook.mockReset().mockResolvedValue(null);
-  lore.loadBooks.mockReset().mockResolvedValue([]);
+  lore.load.mockReset().mockResolvedValue(null);
   lore.createBook.mockReset().mockResolvedValue(null);
   lore.deleteBook.mockReset().mockResolvedValue(false);
   lore.createEntry.mockReset().mockResolvedValue(null);
@@ -419,7 +414,7 @@ describe('ChatLorebooksSection', () => {
     resetLore({
       books: [makeBook({ id: 'b1' })],
       entries: [],
-      entriesLoading: { b1: true },
+      loading: true,
     });
     wrapper = mountSection();
     await flush();
@@ -445,7 +440,7 @@ describe('ChatLorebooksSection', () => {
       entries: [entry],
       error: { message: 'Lorebook conflict', code: 'conflict', status: 409, requestId: 'req-409' },
     });
-    mocks.lore.loadBook.mockResolvedValue({ book, entries: [entry] });
+    mocks.lore.load.mockResolvedValue({ starred: [], books: [{ book, entries: [entry] }] });
     const wrapper = mountSection();
     await flush();
 
@@ -457,7 +452,7 @@ describe('ChatLorebooksSection', () => {
     await wrapper.find('[data-lorebooks-error-retry]').trigger('click');
     await flush();
     expect(mocks.lore.clearError).toHaveBeenCalledTimes(1);
-    expect(mocks.lore.loadBook).toHaveBeenCalledWith('b1');
+    expect(mocks.lore.load).toHaveBeenCalledWith('c1');
     expect(wrapper.find('[data-lorebooks-error]').exists()).toBe(false);
 
     mocks.lore.error = { message: 'Another failure', code: 'internal' };
@@ -478,20 +473,20 @@ describe('ChatLorebooksSection', () => {
     await flush();
     await emptyWrapper.find('[data-lorebooks-error-retry]').trigger('click');
     await flush();
-    expect(mocks.lore.loadBooks).toHaveBeenCalledWith('c1');
+    expect(mocks.lore.load).toHaveBeenCalledWith('c1');
   });
 
   it('reloads the selected book entries with the Refresh control', async () => {
     const book = makeBook({ id: 'b1' });
     const entry = makeEntry({ id: 'e1', book_id: 'b1' });
     resetLore({ books: [book], entries: [entry] });
-    mocks.lore.loadBook.mockResolvedValue({ book, entries: [entry] });
+    mocks.lore.load.mockResolvedValue({ starred: [], books: [{ book, entries: [entry] }] });
     const wrapper = mountSection();
     await flush();
 
     await wrapper.find('[data-lorebooks-refresh]').trigger('click');
     await flush();
-    expect(mocks.lore.loadBook).toHaveBeenCalledWith('b1');
+    expect(mocks.lore.load).toHaveBeenCalledWith('c1');
   });
 
   it('emits update:editing when its EntryEditor opens and closes for edit and add', async () => {

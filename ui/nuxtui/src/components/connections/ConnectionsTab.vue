@@ -88,9 +88,11 @@ const narrowDetailFocus = useNarrowDetailFocus({
   fallback: () => fallbackRowOrCreate(),
 });
 
-async function guardSelection(next: () => void): Promise<boolean> {
-  const key = currentEditorDraftKey();
-  const proceed = await drafts.requestLeave(key ? [key] : []);
+// `to` is the draft being opened: going back to one a detour holds is no leave.
+async function guardSelection(next: () => void, to?: string): Promise<boolean> {
+  const current = currentEditorDraftKey();
+  const keys = [...(current ? [current] : []), ...connections.detourKeys()];
+  const proceed = await drafts.requestLeave(keys.filter((key) => key !== to));
   if (!proceed) return false;
   next();
   return true;
@@ -108,7 +110,7 @@ async function onSelect(kind: ConnectionEntityKind, id: string): Promise<void> {
   const changed = await guardSelection(() => {
     lastActivated = { kind, id };
     connections.select(kind, id);
-  });
+  }, draftKey(kind, id));
   if (!changed) narrowDetailFocus.cancelPending();
 }
 
@@ -117,7 +119,7 @@ async function onCreate(kind: ConnectionEntityKind): Promise<void> {
   const changed = await guardSelection(() => {
     lastActivated = { kind, id: connectionNewEntityId(kind) };
     connections.selectCreated(kind);
-  });
+  }, draftKey(kind, connectionNewEntityId(kind)));
   if (!changed) narrowDetailFocus.cancelPending();
 }
 </script>

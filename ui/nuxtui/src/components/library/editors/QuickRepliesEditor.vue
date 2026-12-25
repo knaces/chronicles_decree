@@ -5,6 +5,7 @@
 // reservation/normalization rules; duplicate name/shortcut conflicts map to
 // inline field errors instead of Reload/Overwrite. List reorder lives in the
 // quick-replies collection list pane (complete `{ids}` permutation, no CAS).
+import TokenCount from '@/components/tokens/TokenCount.vue';
 import { computed, ref, watch } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
@@ -373,6 +374,7 @@ function requestDelete(): void {
             class="w-full"
             @update:model-value="setText"
           />
+          <TokenCount :text="value.text" />
         </UFormField>
         <p
           v-if="fieldError('text')"

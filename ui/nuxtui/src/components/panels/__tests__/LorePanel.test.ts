@@ -28,11 +28,7 @@ vi.mock('@/stores', async () => {
     books: [] as ChatLorebook[],
     loading: false,
     error: null as any,
-    entriesLoading: {} as Record<string, boolean>,
-    refreshAll: vi.fn(),
-    loadStarred: vi.fn(),
-    loadBooks: vi.fn(),
-    loadBook: vi.fn(),
+    load: vi.fn(),
     createStarred: vi.fn(),
     updateStarred: vi.fn(),
     deleteStarred: vi.fn(),
@@ -116,11 +112,7 @@ function resetMocks(
   lore.books = options.books ?? [];
   lore.loading = options.loading ?? false;
   lore.error = options.error ?? null;
-  lore.entriesLoading = {};
-  lore.refreshAll.mockReset().mockResolvedValue(undefined);
-  lore.loadStarred.mockReset().mockResolvedValue([]);
-  lore.loadBooks.mockReset().mockResolvedValue([]);
-  lore.loadBook.mockReset().mockResolvedValue(null);
+  lore.load.mockReset().mockResolvedValue(null);
   lore.createStarred.mockReset().mockResolvedValue(null);
   lore.updateStarred.mockReset().mockResolvedValue(null);
   lore.deleteStarred.mockReset().mockResolvedValue(false);
@@ -156,24 +148,24 @@ beforeEach(() => {
 });
 
 describe('LorePanel', () => {
-  it('calls refreshAll on mount, on chat switch, and when a pinned context chat is provided', async () => {
+  it('calls load on mount, on chat switch, and when a pinned context chat is provided', async () => {
     resetMocks({ activeChatId: 'c1' });
     const wrapper = mountPanel();
     await flush();
-    expect(mocks.lore.refreshAll).toHaveBeenCalledTimes(1);
-    expect(mocks.lore.refreshAll).toHaveBeenCalledWith('c1');
+    expect(mocks.lore.load).toHaveBeenCalledTimes(1);
+    expect(mocks.lore.load).toHaveBeenCalledWith('c1');
 
     mocks.chat.activeChatId = 'c2';
     await flush();
-    expect(mocks.lore.refreshAll).toHaveBeenCalledTimes(2);
-    expect(mocks.lore.refreshAll).toHaveBeenLastCalledWith('c2');
+    expect(mocks.lore.load).toHaveBeenCalledTimes(2);
+    expect(mocks.lore.load).toHaveBeenLastCalledWith('c2');
     wrapper.unmount();
 
     resetMocks({ activeChatId: 'c1' });
     const pinned = mountPanel({ surfaceId: 'chat.lore', chatId: 'ctx-chat' });
     await flush();
-    expect(mocks.lore.refreshAll).toHaveBeenCalledTimes(1);
-    expect(mocks.lore.refreshAll).toHaveBeenCalledWith('ctx-chat');
+    expect(mocks.lore.load).toHaveBeenCalledTimes(1);
+    expect(mocks.lore.load).toHaveBeenCalledWith('ctx-chat');
     expect(pinned.find('[data-lore-unavailable]').exists()).toBe(false);
   });
 
@@ -286,7 +278,7 @@ describe('LorePanel', () => {
     expect(wrapper.find('[data-lorebooks-section]').exists()).toBe(true);
   });
 
-  it('shows an error alert with Retry calling refreshAll + clearError and Dismiss', async () => {
+  it('shows an error alert with Retry calling load + clearError and Dismiss', async () => {
     resetMocks({
       activeChatId: 'c1',
       error: { message: 'Lore load failed', code: 'internal', requestId: 'req-500' },
@@ -302,8 +294,8 @@ describe('LorePanel', () => {
     await wrapper.find('[data-lore-error-retry]').trigger('click');
     await flush();
     expect(mocks.lore.clearError).toHaveBeenCalledTimes(1);
-    expect(mocks.lore.refreshAll).toHaveBeenCalledTimes(2);
-    expect(mocks.lore.refreshAll).toHaveBeenLastCalledWith('c1');
+    expect(mocks.lore.load).toHaveBeenCalledTimes(2);
+    expect(mocks.lore.load).toHaveBeenLastCalledWith('c1');
     expect(wrapper.find('[data-lore-error]').exists()).toBe(false);
 
     mocks.lore.error = { message: 'Second failure', code: 'internal' };
@@ -323,14 +315,14 @@ describe('LorePanel', () => {
     const alert = wrapper.find('[data-lore-unavailable]');
     expect(alert.exists()).toBe(true);
     expect(alert.text()).toContain('No chat selected');
-    expect(mocks.lore.refreshAll).not.toHaveBeenCalled();
+    expect(mocks.lore.load).not.toHaveBeenCalled();
     expect(wrapper.find('[data-starred-section]').exists()).toBe(false);
     expect(wrapper.find('[data-lorebooks-section]').exists()).toBe(false);
 
     mocks.chat.activeChatId = 'c9';
     await flush();
-    expect(mocks.lore.refreshAll).toHaveBeenCalledTimes(1);
-    expect(mocks.lore.refreshAll).toHaveBeenCalledWith('c9');
+    expect(mocks.lore.load).toHaveBeenCalledTimes(1);
+    expect(mocks.lore.load).toHaveBeenCalledWith('c9');
     expect(wrapper.find('[data-lore-unavailable]').exists()).toBe(false);
     expect(wrapper.find('[data-starred-section]').exists()).toBe(true);
     expect(wrapper.find('[data-lorebooks-section]').exists()).toBe(true);

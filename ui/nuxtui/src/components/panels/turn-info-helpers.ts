@@ -65,14 +65,27 @@ export function turnGroupingLabel(turn: Pick<TurnVM, 'orphan' | 'boundary'>): st
 }
 
 /** Overview key/value rows: turn ordinal/key, grouping, boundary, tail, counts. */
+/** Names for the ids rows carry; an unknown id is shown as it is. */
+export interface TurnInfoNames {
+  chat?: string;
+  member?: (id: string) => string;
+}
+
+/** A row by who said it and where it stands; the id only when it is elsewhere. */
+function rowLabel(rows: readonly Row[], id: string): string {
+  const found = rows.find((row) => row.id === id);
+  return found ? `${speakerName(found)}, position ${found.position}` : id;
+}
+
 export function turnOverviewRows(
   turn: TurnVM,
   chatId?: string | null,
   anchorRowId?: string | null,
+  names: TurnInfoNames = {},
 ): KeyValueRow[] {
   const rows: KeyValueRow[] = [];
   const id = typeof chatId === 'string' ? chatId.trim() : '';
-  if (id) rows.push({ key: 'chat', label: 'Chat', value: id, mono: true, copyable: true });
+  if (id) rows.push({ key: 'chat', label: 'Chat', value: names.chat || 'Untitled chat' });
   rows.push(
     { key: 'ordinal', label: 'Turn ordinal', value: String(turn.turnOrdinal) },
     { key: 'key', label: 'Turn key', value: turn.key, mono: true, copyable: true },
@@ -80,7 +93,9 @@ export function turnOverviewRows(
     {
       key: 'boundary',
       label: 'Boundary',
-      value: turn.boundary ? `${turn.boundary.id} (${speakerName(turn.boundary)})` : 'None',
+      value: turn.boundary
+        ? `${speakerName(turn.boundary)}, position ${turn.boundary.position}`
+        : 'None',
     },
     { key: 'tail', label: 'Tail', value: turn.isTail ? 'Current tail' : 'History' },
     {
@@ -101,13 +116,17 @@ export function turnOverviewRows(
   }
   const anchor = typeof anchorRowId === 'string' ? anchorRowId.trim() : '';
   if (anchor && turn.rows.some((row) => row.id === anchor)) {
-    rows.push({ key: 'anchored', label: 'Anchored row', value: anchor, mono: true, copyable: true });
+    rows.push({ key: 'anchored', label: 'Anchored row', value: rowLabel(turn.rows, anchor) });
   }
   return rows;
 }
 
 /** Metadata rows for one row (all fields exposed by the row contract). */
-export function turnRowMetaRows(row: Row): KeyValueRow[] {
+export function turnRowMetaRows(
+  row: Row,
+  siblings: readonly Row[] = [],
+  names: TurnInfoNames = {},
+): KeyValueRow[] {
   const rows: KeyValueRow[] = [
     { key: 'id', label: 'Row id', value: row.id, mono: true, copyable: true },
     { key: 'author', label: 'Author', value: row.author || 'none' },
@@ -115,10 +134,11 @@ export function turnRowMetaRows(row: Row): KeyValueRow[] {
     { key: 'origin', label: 'Origin', value: row.origin || 'none' },
   ];
   if (row.member_id) {
-    rows.push({ key: 'member', label: 'Member', value: row.member_id, mono: true, copyable: true });
+    const member = names.member?.(row.member_id) ?? row.member_id;
+    rows.push({ key: 'member', label: 'Member', value: member });
   }
   if (row.parent) {
-    rows.push({ key: 'parent', label: 'Parent row', value: row.parent, mono: true, copyable: true });
+    rows.push({ key: 'parent', label: 'Parent row', value: rowLabel(siblings, row.parent) });
   }
   const jobId = row.meta?.job_id ?? '';
   rows.push(
@@ -139,7 +159,11 @@ export function turnRowMetaRows(row: Row): KeyValueRow[] {
 }
 
 /** Row metadata views in canonical projection order, with anchor + variant info. */
-export function turnRowViewModels(turn: TurnVM, anchorRowId?: string | null): TurnRowView[] {
+export function turnRowViewModels(
+  turn: TurnVM,
+  anchorRowId?: string | null,
+  names: TurnInfoNames = {},
+): TurnRowView[] {
   const anchor = typeof anchorRowId === 'string' ? anchorRowId.trim() : '';
   const boundaryId = turn.boundary?.id ?? '';
   return turn.rows.map((row) => {
@@ -151,7 +175,7 @@ export function turnRowViewModels(turn: TurnVM, anchorRowId?: string | null): Tu
       boundary: boundaryId.length > 0 && row.id === boundaryId,
       anchored: anchor.length > 0 && row.id === anchor,
       variant: info.total > 1 ? { selected: info.index + 1, total: info.total } : null,
-      metaRows: turnRowMetaRows(row),
+      metaRows: turnRowMetaRows(row, turn.rows, names),
     };
   });
 }

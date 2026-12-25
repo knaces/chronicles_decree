@@ -63,11 +63,7 @@ const selectedBook = computed<ChatLorebook | null>(() => {
 const bookEntries = computed<ChatLorebookEntry[]>(() =>
   selectedBook.value ? sortBookEntries(lore.entries ?? [], selectedBook.value.id) : [],
 );
-const entriesBusy = computed<boolean>(() => {
-  const book = selectedBook.value;
-  if (!book) return false;
-  return lore.entriesLoading?.[book.id] === true;
-});
+const entriesBusy = computed<boolean>(() => selectedBook.value !== null && lore.loading === true);
 
 async function exportBook(book: ChatLorebook): Promise<void> {
   const bundle = await lore.exportBook(book.id);
@@ -194,7 +190,7 @@ async function refreshSelectedBook(): Promise<void> {
   localError.value = null;
   refreshing.value = true;
   try {
-    const res = await lore.loadBook(book.id);
+    const res = await lore.load(props.chatId);
     if (!res && !lore.error) localError.value = 'Failed to reload lorebook entries';
   } finally {
     refreshing.value = false;
@@ -416,16 +412,10 @@ async function saveEntry(output: EntryEditorOutput): Promise<void> {
 async function retry(): Promise<void> {
   localError.value = null;
   lore.clearError();
-  const book = selectedBook.value;
   refreshing.value = true;
   try {
-    if (!book) {
-      const loaded = await lore.loadBooks(props.chatId);
-      if (!loaded && !lore.error) localError.value = 'Failed to load chat lorebooks';
-      return;
-    }
-    const res = await lore.loadBook(book.id);
-    if (!res && !lore.error) localError.value = 'Failed to reload lorebook entries';
+    const res = await lore.load(props.chatId);
+    if (!res && !lore.error) localError.value = 'Failed to load chat lorebooks';
   } finally {
     refreshing.value = false;
   }

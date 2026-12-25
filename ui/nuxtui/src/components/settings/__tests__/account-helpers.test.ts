@@ -83,12 +83,12 @@ describe('account session helpers', () => {
   });
 
   it('labels sessions by device id and falls back to the family id', () => {
-    expect(sessionLabel({ id: 's1', device_id: 'dev-abc' })).toBe('Device dev-abc');
-    expect(sessionLabel({ id: 's1', device_id: '' })).toBe('s1');
-    expect(buildRevokeSessionMessage({ id: 's1', device_id: 'dev-abc' })).toBe(
-      'Revoke session "Device dev-abc"? That device is signed out immediately and must authenticate again.',
+    const at = new Date(2026, 0, 2, 3, 4).getTime();
+    expect(sessionLabel({ created_at: at })).toMatch(/^Signed in .*2.*04/);
+    expect(sessionLabel({ created_at: 0 })).toBe('Signed-in device');
+    expect(buildRevokeSessionMessage({ created_at: 0 })).toBe(
+      'Revoke session "Signed-in device"? That device is signed out immediately and must authenticate again.',
     );
-    expect(buildRevokeSessionMessage({ id: 's1', device_id: '' })).toContain('Revoke session "s1"?');
   });
 
   it('counts other sessions and pluralizes revoke-others copy', () => {

@@ -32,6 +32,7 @@ import {
 } from '@/stores';
 import type { ProfileFieldDef } from '@/stores';
 import {
+  DEFAULTS_EXPRESSION_SECTIONS,
   DEFAULTS_PROMPT_SECTIONS,
   DEFAULTS_SPEECH_SECTIONS,
   GUIDED_OVERRIDE_KINDS,
@@ -66,6 +67,9 @@ const guidedGroups = GUIDED_OVERRIDE_KINDS.map((kind) => ({
 }));
 
 const speechDefs = profileSectionGroups('defaults', DEFAULTS_SPEECH_SECTIONS).flatMap(
+  (group) => group.defs,
+);
+const expressionDefs = profileSectionGroups('defaults', DEFAULTS_EXPRESSION_SECTIONS).flatMap(
   (group) => group.defs,
 );
 const promptGroups = profileSectionGroups('defaults', DEFAULTS_PROMPT_SECTIONS);
@@ -456,6 +460,27 @@ function retryCharacters(): void {
             @update:model-value="(value) => form.setField(def.path, value || undefined)"
           />
           <ConfigFieldControl v-else :form="form" :def="def" />
+        </ConfigField>
+      </SettingsSectionCard>
+
+      <!-- Expressions -->
+      <SettingsSectionCard
+        title="Expressions"
+        heading-id="defaults-expressions-heading"
+        aria-labelledby="defaults-expressions-heading"
+        form
+      >
+        <ConfigField
+          v-for="def in expressionDefs"
+          :key="def.path"
+          :form="form"
+          :path="def.path"
+          :label="def.label"
+          :help="def.help"
+          :inline="isSimpleConfigControl(def.control)"
+          @reset="resetField(def.path)"
+        >
+          <ConfigFieldControl :form="form" :def="def" />
         </ConfigField>
       </SettingsSectionCard>
 

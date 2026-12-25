@@ -80,7 +80,7 @@ async function onTab(id: string): Promise<void> {
 async function onBack(): Promise<void> {
   if (!hasSelection.value) return;
   const key = currentEditorDraftKey();
-  const proceed = await drafts.requestLeave(key ? [key] : []);
+  const proceed = await drafts.requestLeave([...(key ? [key] : []), ...connections.detourKeys()]);
   if (!proceed) return;
   connections.clearSelection();
 }

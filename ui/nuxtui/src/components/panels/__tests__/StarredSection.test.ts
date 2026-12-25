@@ -16,9 +16,7 @@ vi.mock('@/stores', async () => {
     entries: [] as ChatLorebookEntry[],
     loading: false,
     error: null as any,
-    entriesLoading: {} as Record<string, boolean>,
-    loadStarred: vi.fn(),
-    loadBook: vi.fn(),
+    load: vi.fn(),
     createStarred: vi.fn(),
     updateStarred: vi.fn(),
     deleteStarred: vi.fn(),
@@ -82,9 +80,7 @@ function resetLore(
   lore.entries = options.entries ?? [];
   lore.loading = options.loading ?? false;
   lore.error = options.error ?? null;
-  lore.entriesLoading = {};
-  lore.loadStarred.mockReset().mockResolvedValue([]);
-  lore.loadBook.mockReset().mockResolvedValue(null);
+  lore.load.mockReset().mockResolvedValue(null);
   lore.createStarred.mockReset().mockResolvedValue(null);
   lore.updateStarred.mockReset().mockResolvedValue(null);
   lore.deleteStarred.mockReset().mockResolvedValue(false);
@@ -376,10 +372,9 @@ describe('StarredSection', () => {
       revision: 4,
     });
     resetLore({ starred: [note], entries: [] });
-    mocks.lore.loadBook.mockImplementation(async (bookId: string) => {
-      if (bookId !== 'b1') return null;
+    mocks.lore.load.mockImplementation(async () => {
       mocks.lore.entries = [entry];
-      return { book: { id: 'b1', name: 'Notes' }, entries: [entry] };
+      return { starred: [], books: [{ book: { id: 'b1', name: 'Notes' }, entries: [entry] }] };
     });
     mocks.lore.updateEntry.mockResolvedValue(entry);
     const wrapper = mountSection();
@@ -387,7 +382,7 @@ describe('StarredSection', () => {
 
     await wrapper.find('[data-starred-note="n1"] [data-starred-edit]').trigger('click');
     await flush();
-    expect(mocks.lore.loadBook).toHaveBeenCalledWith('b1');
+    expect(mocks.lore.load).toHaveBeenCalledWith('c1');
     expect(wrapper.find('[data-starred-editor] [data-entry-editor]').exists()).toBe(true);
     expect((wrapper.find('[data-entry-key]').element as HTMLInputElement).value).toBe('Note 1');
     expect((wrapper.find('[data-entry-description]').element as HTMLTextAreaElement).value).toBe(
@@ -427,7 +422,7 @@ describe('StarredSection', () => {
 
     await wrapper.find('[data-starred-note="n1"] [data-starred-edit]').trigger('click');
     await flush();
-    expect(mocks.lore.loadBook).not.toHaveBeenCalled();
+    expect(mocks.lore.load).not.toHaveBeenCalled();
     expect(wrapper.find('[data-starred-editor] [data-entry-editor]').exists()).toBe(true);
 
     await wrapper.find('[data-footer-cancel]').trigger('click');
@@ -441,13 +436,13 @@ describe('StarredSection', () => {
       starred: [makeNote({ id: 'n1', entry_id: 'e1', lorebook_id: 'b1', book_scope: 'chat' })],
       entries: [],
     });
-    mocks.lore.loadBook.mockResolvedValue(null);
+    mocks.lore.load.mockResolvedValue(null);
     const wrapper = mountSection();
     await flush();
 
     await wrapper.find('[data-starred-note="n1"] [data-starred-edit]').trigger('click');
     await flush();
-    expect(mocks.lore.loadBook).toHaveBeenCalledWith('b1');
+    expect(mocks.lore.load).toHaveBeenCalledWith('c1');
     const alert = wrapper.find('[data-starred-editor-error]');
     expect(alert.exists()).toBe(true);
     expect(alert.text()).toContain('Underlying chat lorebook entry is unavailable');
@@ -488,14 +483,13 @@ describe('StarredSection', () => {
     expect(wrapper.find('[data-starred-comment-form]').exists()).toBe(false);
   });
 
-  it('shows store errors inline with Retry (reloading starred and needed books) and Dismiss', async () => {
+  it('shows store errors inline with Retry (reloading the chat lore) and Dismiss', async () => {
     const note = makeNote({ id: 'n1', book_scope: 'chat', lorebook_id: 'b1', entry_id: 'e1' });
     resetLore({
       starred: [note],
       entries: [makeEntry()],
       error: { message: 'Starred load failed', code: 'internal', requestId: 'req-1' },
     });
-    mocks.lore.loadStarred.mockResolvedValue([note]);
     const wrapper = mountSection();
     await flush();
 
@@ -507,8 +501,7 @@ describe('StarredSection', () => {
     await wrapper.find('[data-starred-error-retry]').trigger('click');
     await flush();
     expect(mocks.lore.clearError).toHaveBeenCalledTimes(1);
-    expect(mocks.lore.loadStarred).toHaveBeenCalledWith('c1');
-    expect(mocks.lore.loadBook).toHaveBeenCalledWith('b1');
+    expect(mocks.lore.load).toHaveBeenCalledWith('c1');
 
     mocks.lore.error = { message: 'Another failure', code: 'internal' };
     await flush();

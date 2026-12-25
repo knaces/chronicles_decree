@@ -1050,7 +1050,9 @@ const profileApi = {
     apply: () => rpc('profile.seeds.apply'),
     skip: () => rpc('profile.seeds.skip'),
     reimport: (body: import('../contracts/wire.generated').SeedsReimportRequestStrict) =>
-      rpc('profile.seeds.reimport', { body }),
+      rpc<import('../contracts/wire.generated').SeedsReimportResponse>('profile.seeds.reimport', {
+        body,
+      }),
   },
 };
 

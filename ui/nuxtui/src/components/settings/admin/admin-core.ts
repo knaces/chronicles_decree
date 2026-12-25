@@ -307,8 +307,18 @@ export function buildCreateAccountBody(
 
 export interface EditAccountForm {
   username: string;
+  display_name: string;
+  note: string;
   is_admin: boolean;
   active: boolean;
+}
+
+/** A person's name for lists: the account behind an id, else the id itself. */
+export function accountName(
+  accounts: readonly Pick<Account, 'id' | 'username'>[] | null | undefined,
+  id: string,
+): string {
+  return accounts?.find((account) => account.id === id)?.username ?? id;
 }
 
 export function validateEditAccount(form: EditAccountForm): string | null {
@@ -317,7 +327,7 @@ export function validateEditAccount(form: EditAccountForm): string | null {
 }
 
 /**
- * CAS PATCH payload: changed username only; non-self also carries changed
+ * CAS PATCH payload: changed names and note only; non-self also carries changed
  * role/active flags; self always omits is_admin/active.
  */
 export function buildUpdateAccountBody(
@@ -328,6 +338,10 @@ export function buildUpdateAccountBody(
   const body: UpdateAccountRequestStrict = { expected_revision: target.revision };
   const username = form.username.trim();
   if (username !== target.username) body.username = username;
+  const displayName = form.display_name.trim();
+  if (displayName !== (target.display_name ?? '')) body.display_name = displayName;
+  const note = form.note.trim();
+  if (note !== (target.note ?? '')) body.note = note;
   if (!self) {
     if (form.is_admin !== target.is_admin) body.is_admin = form.is_admin;
     if (form.active !== target.active) body.active = form.active;
@@ -390,9 +404,9 @@ export function buildClearPasswordBody(
 }
 
 export function clearPasswordConfirmMessage(
-  account: Pick<Account, 'id' | 'username'>,
+  account: Pick<Account, 'username'>,
 ): string {
-  return `Clear the password for "${account.username}" (${account.id})? Allowed only while it is the only account; the current session stays signed in and this machine then signs in automatically with sign out hidden.`;
+  return `Clear the password for "${account.username}"? Allowed only while it is the only account; the current session stays signed in and this machine then signs in automatically with sign out hidden.`;
 }
 
 export function clearPasswordFeedback(username: string): string {

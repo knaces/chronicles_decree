@@ -4,6 +4,7 @@
 // artifact draft before Accept with inline JSON parse errors, per-state
 // actions (Accept/Dismiss/Retry/Cancel) with visible disabled reasons, inline
 // guided_invalid diagnostics, and inline human errors with copyable ids.
+import TokenCount from '@/components/tokens/TokenCount.vue';
 import { computed, onBeforeUnmount, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
@@ -331,6 +332,7 @@ onBeforeUnmount(() => {
               class="w-full font-mono text-meta"
               @update:model-value="onDraftInput"
             />
+            <TokenCount :text="props.request.draftJson" />
           </UFormField>
         </template>
       </UCollapsible>

@@ -1033,13 +1033,6 @@ export const useChatStore = defineStore('chat', () => {
     rowErrors.value = {};
   }
 
-  function resetTokenMeter(): void {
-    tokenSeq++;
-    tokenCount.value = null;
-    tokenCounting.value = false;
-    tokenError.value = null;
-  }
-
   function clearMediaError(): void {
     lastMediaError.value = null;
     lastMediaErrorOp.value = null;
@@ -1085,7 +1078,6 @@ export const useChatStore = defineStore('chat', () => {
     extensionsLoaded.value = false;
     resyncPromise = null;
     resyncChatId = null;
-    resetTokenMeter();
   }
 
   function recordChatError(err: unknown): UiError {
@@ -2025,6 +2017,8 @@ export const useChatStore = defineStore('chat', () => {
   async function loadContextPreview(chatIdArg?: string): Promise<PromptContextResponse | null> {
     const id = chatIdArg ?? activeChatId.value;
     if (!id) return null;
+    // The preview's panels name party members from the roster.
+    if (!partyLoaded.value && id === activeChatId.value) void loadParty(id);
     return contextRequest.run(
       () => sync.chats.contextPreview(id),
       (res) => {
@@ -2198,55 +2192,6 @@ export const useChatStore = defineStore('chat', () => {
     return result.ok ? result.value : null;
   }
 
-  // --- Token meter (debounced, sequence-guarded, no fabricated denominator) --
-
-  const tokenCount = ref<number | null>(null);
-  const tokenCounting = ref(false);
-  const tokenError = ref<UiError | null>(null);
-  let tokenSeq = 0;
-
-  const runTokenCount = useDebounceFn(
-    async (seq: number, text: string, connectionId: string | null) => {
-      if (seq !== tokenSeq) return;
-      const body: { texts: string[]; connection_id?: string } = { texts: [text] };
-      if (connectionId) body.connection_id = connectionId;
-      const fail = (ui: UiError): void => {
-        tokenCount.value = null;
-        tokenError.value = ui;
-        tokenCounting.value = false;
-      };
-      await runStoreMutation(() => sync.prompting.tokens.count(body), {
-        isCurrent: () => seq === tokenSeq,
-        onSuccess: (res) => {
-          tokenCount.value = res.counts[0] ?? 0;
-          tokenError.value = null;
-          tokenCounting.value = false;
-        },
-        onError: fail,
-        onConflict: fail,
-      });
-    },
-    300,
-  );
-
-  /** Debounced token count for the composer text; empty text clears the meter. */
-  function countTokens(text: string, connectionId?: string | null): void {
-    const seq = ++tokenSeq;
-    if (text.trim().length === 0) {
-      tokenCount.value = null;
-      tokenError.value = null;
-      tokenCounting.value = false;
-      return;
-    }
-    const conn = connectionId === undefined ? selectedConnectionId.value : connectionId;
-    tokenCounting.value = true;
-    void runTokenCount(seq, text, conn ?? null);
-  }
-
-  function clearTokenMeter(): void {
-    resetTokenMeter();
-  }
-
   // --- Errors / misc clears --------------------------------------------------
 
   function clearError(): void {
@@ -2366,9 +2311,6 @@ export const useChatStore = defineStore('chat', () => {
     reanchorImage,
     commandResult,
     // tokens
-    tokenCount,
-    tokenCounting,
-    tokenError,
     // presence intent (ephemeral per-window keepalive reporting)
     recordChatPresenceInteraction,
     setChatPresenceVisible,
@@ -2419,8 +2361,6 @@ export const useChatStore = defineStore('chat', () => {
     stepGreeting,
     setConnection,
     runCommand,
-    countTokens,
-    clearTokenMeter,
     // error clears
     clearError,
     clearActionError,

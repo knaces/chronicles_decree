@@ -16,6 +16,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    setupFiles: ['./vitest.setup.ts'],
     include: ['src/**/*.{test,spec}.ts'],
     exclude: ['scripts/**', 'node_modules/**', 'dist/**'],
     // Heavy happy-dom mounts run under full-suite parallel load; keep headroom

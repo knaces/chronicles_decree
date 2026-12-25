@@ -6,6 +6,7 @@
 import type { ChangePasswordRequestStrict, SessionInfo } from '@/contracts/wire.generated';
 import type { UiError } from '@/stores/types';
 import { passwordLengthError } from '@/stores/auth-modes';
+import { formatTimestamp } from '@/components/chat/helpers';
 
 export const INITIAL_PASSWORD_FEEDBACK =
   'Initial password set. All session families were revoked; sign in with the new password.';
@@ -104,9 +105,10 @@ export function isCurrentSession(
   );
 }
 
-/** Human label for a session row; falls back to the family id. */
-export function sessionLabel(entry: Pick<SessionInfo, 'id' | 'device_id'>): string {
-  return entry.device_id ? `Device ${entry.device_id}` : entry.id;
+/** A session has no name of its own, so it is told apart by when it signed in. */
+export function sessionLabel(entry: Pick<SessionInfo, 'created_at'>): string {
+  const at = formatTimestamp(entry.created_at);
+  return at ? `Signed in ${at}` : 'Signed-in device';
 }
 
 /** Count of other session families (everything except the current session). */
@@ -118,7 +120,7 @@ export function otherSessionsCount(
 }
 
 export function buildRevokeSessionMessage(
-  entry: Pick<SessionInfo, 'id' | 'device_id'>,
+  entry: Pick<SessionInfo, 'created_at'>,
 ): string {
   return `Revoke session "${sessionLabel(entry)}"? That device is signed out immediately and must authenticate again.`;
 }
@@ -161,4 +163,17 @@ export function buildResetProfileMessage(
     `${keptLine}\n` +
     'Account credentials are unaffected (username, password, and account sessions).'
   );
+}
+
+/** Readable name of one shipped default: a setting, prompt book entry, or template. */
+export function seedLabel(
+  path: string,
+  field: { label: string; section: string } | undefined,
+): string {
+  if (field) return `${field.section}: ${field.label}`;
+  const words = (part: string): string => part.replace(/[_-]+/g, ' ');
+  const [unit = '', ...rest] = path.split('.');
+  if (unit === 'promptbook') return `Promptbook: ${words(rest.join(' '))}`;
+  if (unit === 'templates') return `Template: ${rest.map(words).join(', ')}`;
+  return [unit, ...rest].map(words).join(', ');
 }
