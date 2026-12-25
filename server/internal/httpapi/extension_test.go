@@ -29,8 +29,8 @@ func TestExtensionRouteRegistrationMetadata(t *testing.T) {
 	httpapi.RegisterRoutes(baseReg, httpapi.Deps{Modules: []httpapi.RouteModule{}})
 	baseCount := len(baseReg.Routes())
 	httpapi.RegisterExtensionRoutes(baseReg, httpapi.Deps{})
-	if got := len(baseReg.Routes()) - baseCount; got != 1 {
-		t.Fatalf("extension routes = %d, want 1", got)
+	if got := len(baseReg.Routes()) - baseCount; got != 2 {
+		t.Fatalf("extension routes = %d, want 2", got)
 	}
 	rt := baseReg.Routes()[baseCount]
 	if rt.Method != want.method || rt.Path != want.path || rt.Access != httpapi.AccessSession ||

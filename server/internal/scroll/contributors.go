@@ -3,6 +3,7 @@ package scroll
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
@@ -285,15 +286,38 @@ func buildPostBlocks(snap Snapshot, surface promptscope.Surface, count func(stri
 	return cardPost, scenarioPost, promptbookPost
 }
 
-func buildActionWriter(snap Snapshot, count func(string) int) []Block {
-	text := strings.TrimSpace(snap.ActionWriter)
-	if text == "" {
-		return nil
+func buildActionWriter(snap Snapshot, surface promptscope.Surface, count func(string) int) []Block {
+	var out []Block
+	add := func(name, text string) {
+		if text = strings.TrimSpace(text); text != "" {
+			out = append(out, Block{
+				Section: SectionVolatile, Source: SourceActionWriter, Name: name,
+				Role: "system", Text: text, Tokens: countText(count, text),
+			})
+		}
 	}
-	return []Block{{
-		Section: SectionVolatile, Source: SourceActionWriter, Name: "action-writer",
-		Role: "system", Text: text, Tokens: countText(count, text),
-	}}
+	add("action-writer", snap.ActionWriter)
+	add("expression-writer", expressionWriter(snap, surface))
+	return out
+}
+
+// expressionWriter lists the feelings of the speakers this call writes for. A
+// call whose speakers have no pictures gets no text.
+func expressionWriter(snap Snapshot, surface promptscope.Surface) string {
+	speakers := []string{""}
+	if surface == promptscope.Party {
+		speakers = snap.PartyPrompts.Speakers
+	}
+	var lines []string
+	for _, set := range snap.Expressions {
+		if len(set.Names) > 0 && slices.Contains(speakers, set.MemberID) {
+			lines = append(lines, set.Speaker+": "+strings.Join(set.Names, ", "))
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return strings.ReplaceAll(snap.ExpressionWriter, "{{expressions}}", strings.Join(lines, "\n"))
 }
 
 // ---------------------------------------------------------------------------
@@ -886,7 +910,7 @@ func profileTailBlocks(snap Snapshot, profile ProfileKind, surface promptscope.S
 		universeProfileBlocks(snap, surface, count)
 	cardPost, scenarioPost, pbPost := buildPostBlocks(snap, surface, count)
 	postInstructions := append(append([]Block(nil), cardPost...), scenarioPost...)
-	action := buildActionWriter(snap, count)
+	action := buildActionWriter(snap, surface, count)
 
 	var plan ProfilePlan
 	switch profile.Normalized() {

@@ -1,0 +1,34 @@
+package commands
+
+import "testing"
+
+func TestInlineTagLeftOpen(t *testing.T) {
+	r := NewActionRegistry()
+	for _, tag := range []ActionTag{{Tag: "db", Commands: true}, {Tag: "expression", Commands: true, Command: "expression", Inline: true}} {
+		if err := r.Register(tag); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for in, want := range map[string]string{
+		"a <expression>joy</expression> b":         "a  b",
+		"a <expression>joy":                        "a",
+		"a\n<expression>joy\nb":                    "a\n\nb",
+		"<expression>x</expression>a <expression>": "a",
+	} {
+		if got, _, _ := r.Extract(in); got != want {
+			t.Errorf("Extract(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got, _ := r.StreamGate("a\n<expression>joy\nb"); got != "a\n\nb" {
+		t.Errorf("StreamGate = %q", got)
+	}
+	for in, want := range map[string]string{"a <expres": "a ", "a <b": "a <b", "a <": "a ", "a <i>x": "a <i>x"} {
+		if got := r.WithholdPartial(in); got != want {
+			t.Errorf("WithholdPartial(%q) = %q, want %q", in, got, want)
+		}
+	}
+	out := TransformResponse(ResponseTransform{Actions: r}, ResponseInput{Text: "x <expression>joy</expression>", Final: true})
+	if out.Text != "x" || len(out.Commands) != 1 || out.Commands[0] != "/expression joy" {
+		t.Errorf("transform = %+v", out)
+	}
+}

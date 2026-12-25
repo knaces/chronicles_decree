@@ -44,5 +44,5 @@
 ## Future hooks
 
 - Profile/entity-scoped extension storage reuses the compound-key store envelope; richer declarative display (columns, formats, sorting/grouping); card export/import with data; scenario-defined extensions.
-- **D-052** scripting maps into the same command/store registry; **D-119/D-031** retrieval may query extension data; **D-056** expressions can read/write through the same commands.
+- **D-052** scripting maps into the same command/store registry; **D-119/D-031** retrieval may query extension data.
 - Physical per-extension tables (`ext_<uid>`) are not used by default; revisit only with a measured need after the generic table exists.

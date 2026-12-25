@@ -20,6 +20,7 @@ import (
 	"chronicles-decree/server/internal/compressor"
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/defaults"
+	"chronicles-decree/server/internal/expression"
 	"chronicles-decree/server/internal/extensions"
 	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/guided"
@@ -256,6 +257,9 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	if err := actionTags.Register(commands.ActionTag{Tag: "db", Commands: true}); err != nil {
 		return fail(fmt.Errorf("space: register action tags for %q: %w", accountID, err))
 	}
+	if err := actionTags.Register(commands.ActionTag{Tag: "expression", Commands: true, Command: "expression", Inline: true}); err != nil {
+		return fail(fmt.Errorf("space: register action tags for %q: %w", accountID, err))
+	}
 	quickReplies := quickreply.New(db, m.clock, quickreplyHooks(commandRegistry))
 	mediaStore := media.NewStore(MediaDir(m.dataDir, accountID))
 	mediaMgr := media.NewManager(db, mediaStore, m.clock, mediaHooks(characters, universes))
@@ -390,6 +394,9 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	if err := chatManager.RegisterSettingKeys(imageSettingKeys()...); err != nil {
 		return fail(fmt.Errorf("space: register image chat settings for %q: %w", accountID, err))
 	}
+	if err := chatManager.RegisterSettingKeys(expressionSettingKeys()...); err != nil {
+		return fail(fmt.Errorf("space: register expression settings for %q: %w", accountID, err))
+	}
 	if err := chatManager.RegisterSettingKeys(speechSettingKeys()...); err != nil {
 		return fail(fmt.Errorf("space: register speech chat settings for %q: %w", accountID, err))
 	}
@@ -403,7 +410,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	catalogSvc.SetChatPort(chatExportPort{chat: chatManager, party: partyMgr, extensions: extMgr})
 
 	scrollEngine := scroll.NewEngine(scroll.EngineOptions{Clock: m.clock})
-	resolver := newPromptProfileResolver(profile, m.defs, universes, characters, lorebooks, promptbookMgr)
+	resolver := newPromptProfileResolver(profile, m.defs, universes, characters, lorebooks, promptbookMgr, mediaMgr)
 	promptSource := chat.NewPromptSource(chatManager, promptSourceDeps(resolver, partyMgr, extMgr, universes))
 	connResolver := newConnectionResolver(prov, chatManager, partyMgr, profile, m.defs)
 	imageSettings := imageSettingsProvider{profile: profile, defs: m.defs, chat: chatManager, universes: universes}
@@ -438,6 +445,11 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	})
 	commandRegistry.SetDataExecutor(chatManager)
 	commandRegistry.SetStoreExecutor(extMgr)
+	expressionMgr := expression.NewManager(expression.Deps{
+		Chat: chatManager, Party: partyMgr, Media: mediaMgr,
+		Settings: expressionSettingsFunc(profile, m.defs, chatManager),
+	})
+	commandRegistry.SetExpressionExecutor(expressionMgr)
 	var sp *Space
 	genManager, err = generation.New(generation.Options{
 		Clock:              m.clock,
@@ -457,6 +469,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		ValidateAction:     composeValidateAction(imagesMgr, speechMgr, func() *guided.Manager { return guidedMgr }),
 		PrepareAction:      imagesMgr.PrepareAction,
 		TargetLockResolver: imagesMgr.ResolveTargetLock,
+		FollowExpression:   expressionMgr.Follow,
 		AfterReply: func(ctx context.Context, chatID, replyRowID string) error {
 			payload, err := imagesMgr.AutoImage(ctx, chatID, replyRowID)
 			if err != nil || payload == nil {
@@ -523,6 +536,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		Media:        mediaMgr,
 		Images:       imagesMgr,
 		Speech:       speechMgr,
+		Expressions:  expressionMgr,
 		Catalog:      catalogSvc,
 		Sharing:      sharingMgr,
 		UIState:      uiState,

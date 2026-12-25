@@ -32,8 +32,9 @@ type StageCommitInput struct {
 	Origin   string
 	Meta     RowMeta
 
-	PriorVariants map[string][]string
-	ExtendRowID   string
+	PriorVariants    map[string][]string
+	PriorExpressions map[string]string
+	ExtendRowID      string
 }
 
 // LiveAction identifies the generation action currently registered on a chat
@@ -418,6 +419,7 @@ func (m *Manager) SettleStage(ctx context.Context, chatID, stage string, in Stag
 	}
 	key := variantKey(row)
 	row.Variants, row.VariantIndex = appendVariant(in.PriorVariants[key], row.Text)
+	row.Expressions = keepExpressions(in.PriorExpressions, row)
 	var out Row
 	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
 		if err := m.insertRowTx(ctx, tx, row); err != nil {

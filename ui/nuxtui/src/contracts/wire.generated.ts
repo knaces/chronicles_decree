@@ -921,6 +921,25 @@ export const ChatDeleteRequestStrictSchema = z.strictObject({
 });
 export type ChatDeleteRequestStrict = z.infer<typeof ChatDeleteRequestStrictSchema>;
 
+export const PictureSchema = z.looseObject({
+  media_id: z.string(),
+  name: z.string(),
+});
+export type Picture = z.infer<typeof PictureSchema>;
+
+export const SpeakerSchema = z.looseObject({
+  entity_id: z.string(),
+  entity_kind: z.string(),
+  member_id: z.string(),
+  pictures: z.array(PictureSchema),
+});
+export type Speaker = z.infer<typeof SpeakerSchema>;
+
+export const ChatExpressionsResponseSchema = z.looseObject({
+  speakers: z.array(SpeakerSchema),
+});
+export type ChatExpressionsResponse = z.infer<typeof ChatExpressionsResponseSchema>;
+
 export const ExtensionRecordViewSchema = z.looseObject({
   created_at: z.number().int(),
   entry: z.string(),

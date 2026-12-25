@@ -51,26 +51,12 @@ func (g *streamGate) desired(raw string) string {
 	}
 	if g.actions != nil {
 		text, _ = g.actions.StreamGate(text)
-		text = g.withholdPartialActionTag(text)
+		text = g.actions.WithholdPartial(text)
 	}
 	if g.engine != nil {
 		text, _ = g.engine.ResponseStream(text, g.target)
 	}
 	return strings.TrimSpace(text)
-}
-
-func (g *streamGate) withholdPartialActionTag(text string) string {
-	idx := strings.LastIndex(text, "<")
-	if idx < 0 || idx < strings.LastIndex(text, ">") {
-		return text
-	}
-	suffix := strings.ToLower(text[idx:])
-	for _, tag := range g.actions.Tags() {
-		if strings.HasPrefix("<"+tag+">", suffix) {
-			return text[:idx]
-		}
-	}
-	return text
 }
 
 // Update recomputes the desired visible text for the current raw text and

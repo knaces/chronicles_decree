@@ -276,6 +276,10 @@ func DecorateUniversePrompts(snap scroll.Snapshot, members []party.Member) scrol
 // mutates shared slices; the returned value is assigned to the call snapshot.
 func decoratePartyPrompts(snap scroll.Snapshot, members []party.Member, grouped bool, sticky bool, piggyback bool) scroll.PartyPrompts {
 	pp := snap.PartyPrompts
+	pp.Speakers = make([]string, 0, len(members))
+	for _, member := range members {
+		pp.Speakers = append(pp.Speakers, member.ID)
+	}
 	basePre := pp.Pre
 	if grouped {
 		if sticky && strings.TrimSpace(pp.GroupSticky) != "" {

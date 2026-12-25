@@ -17,6 +17,7 @@ import (
 	"chronicles-decree/server/internal/compressor"
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/defaults"
+	"chronicles-decree/server/internal/expression"
 	"chronicles-decree/server/internal/extensions"
 	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/guided"
@@ -57,6 +58,7 @@ type Space struct {
 	Media        *media.Manager
 	Images       *images.Manager
 	Speech       *speech.Manager
+	Expressions  *expression.Manager
 	Catalog      *catalog.Service
 	Sharing      *sharing.Manager
 	UIState      *uistate.Manager

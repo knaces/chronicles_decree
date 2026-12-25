@@ -591,7 +591,7 @@ async function main() {
     defaults.status === 200 &&
       defaults.body.configs.map((c) => c.id).join(',') === 'app,profile,scroll,cache' &&
       defaults.body.configs.find((c) => c.id === 'app').values.compression.server.quantize === 'auto' &&
-      defaults.body.configs.find((c) => c.id === 'profile').version === '16' &&
+      defaults.body.configs.find((c) => c.id === 'profile').version === '17' &&
       defaults.body.configs.find((c) => c.id === 'cache').version === '2' &&
       defaults.body.configs.find((c) => c.id === 'cache').scope === 'reference' &&
       defaults.body.defines.length === 6 &&
@@ -4405,6 +4405,12 @@ async function main() {
   assertSchema('StarredListResponseSchema', lsReorder.body, 'fresh reorder');
 
   // 8. Commands ---------------------------------------------------------------
+  const speakers = await request('GET', '/chats/c1/expressions');
+  check('GET /chats/{id}/expressions lists speakers', speakers.status === 200 && Array.isArray(speakers.body.speakers));
+  const unknownExpression = await request('POST', '/chats/c1/commands', { body: { text: '/expression nosuch' } });
+  check('/expression refuses a feeling without a picture', unknownExpression.status === 400);
+  const clearedExpression = await request('POST', '/chats/c1/commands', { body: { text: '/expression none' } });
+  check('/expression none answers row_change', clearedExpression.status === 200 && clearedExpression.body.kind === 'row_change');
   const storeGet = await request('POST', '/chats/c1/commands', { body: { text: '/store demo.stats stats hero get' } });
   check(
     '/store get returns seeded record',

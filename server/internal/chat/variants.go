@@ -120,7 +120,7 @@ func (m *Manager) extendRowHeld(ctx context.Context, sess *Session, in StageComm
 		}
 		text := joinContinuation(current.Text, in.Text)
 		variants, selected := appendVariant(prior, text)
-		if err := m.writeRowTextTx(ctx, tx, current, text, variants, selected, m.nowMs()); err != nil {
+		if err := m.writeRowTextTx(ctx, tx, current, text, variants, selected, m.nowMs(), true); err != nil {
 			return err
 		}
 		current.Meta.JobID = in.Meta.JobID
@@ -212,7 +212,7 @@ func (m *Manager) changeVariants(ctx context.Context, chatID, rowID string, expe
 		variants, selected = keepAlternatives(variants, selected)
 		switch {
 		case textChanged:
-			if err := m.writeRowTextTx(ctx, tx, current, text, variants, selected, now); err != nil {
+			if err := m.writeRowTextTx(ctx, tx, current, text, variants, selected, now, false); err != nil {
 				return err
 			}
 		case selected != current.VariantIndex || len(variants) != len(current.Variants):
