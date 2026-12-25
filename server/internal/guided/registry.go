@@ -158,7 +158,7 @@ func builtinKindSpecs() []KindSpec {
 			Kind:        "universe",
 			Label:       "Universe",
 			Description: "Generate one universe card from a short brief",
-			NextKinds:   []string{"scenario"},
+			NextKinds:   []string{"scenario", "lorebook", "character"},
 			Validate:    validateUniverseArtifact,
 		},
 		{

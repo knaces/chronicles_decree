@@ -5571,7 +5571,9 @@
         "label": "Universe",
         "description": "Generate one universe card from a short brief",
         "next_kinds": [
-          "scenario"
+          "scenario",
+          "lorebook",
+          "character"
         ]
       },
       {

@@ -135,7 +135,7 @@ func TestShippedCatalogAndPreview(t *testing.T) {
 	}
 	order := []string{"universe", "scenario", "greeting", "character", "lorebook"}
 	wantNext := map[string][]string{
-		"universe":  {"scenario"},
+		"universe":  {"scenario", "lorebook", "character"},
 		"scenario":  {"greeting"},
 		"greeting":  nil,
 		"character": nil,
