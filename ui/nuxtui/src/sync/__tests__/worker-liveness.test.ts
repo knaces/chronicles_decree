@@ -235,6 +235,57 @@ describe('worker boot deadline and recovery', () => {
     });
   });
 
+  it('page requests never restart a failed start; it retries on its own, spaced out, and records why', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let broken = true;
+    let authCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/capabilities') return Promise.resolve(jsonResponse(CAPABILITIES));
+        if (url === '/healthz') return Promise.reject(new TypeError('no check in this test'));
+        if (url !== '/auth/status') throw new Error(`unexpected fetch ${url}`);
+        authCalls++;
+        if (broken) {
+          return Promise.resolve(
+            jsonResponse({ error: { code: 'internal', message: 'broken' } }, 500),
+          );
+        }
+        return Promise.resolve(jsonResponse(ANONYMOUS));
+      }),
+    );
+    const port = mountPort();
+    port.send({ kind: 'rpc', id: 'boot-1', method: 'boot.status' });
+    await waitForFlag(() => rpcResults(port).length === 1);
+    const attempts = authCalls;
+
+    for (let i = 0; i < 20; i++) {
+      port.send({ kind: 'rpc', id: `page-${i}`, method: 'chats.open', params: { chatId: 'c' } });
+      port.send({ kind: 'reconnect' });
+    }
+    await waitForFlag(() => rpcResults(port).length === 21);
+    expect(authCalls).toBe(attempts);
+    expect(rpcResults(port).at(-1)).toMatchObject({ ok: false });
+    expect((await dbMod.db.meta.get(dbMod.META_LAST_BOOT_ERROR))?.value).toMatchObject({
+      failures: 1,
+      code: expect.any(String),
+    });
+    expect(warn).toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    await waitForFlag(() => authCalls === attempts * 2);
+    await settleAsync(10);
+    broken = false;
+    await vi.advanceTimersByTimeAsync(1_500);
+    await settleAsync(10);
+    expect(authCalls).toBe(attempts * 2);
+    await vi.advanceTimersByTimeAsync(500);
+    await waitForFlag(() => statusPushes(port).at(-1)?.state === 'anonymous');
+    warn.mockRestore();
+  });
+
   it('joins a running boot on reconnect instead of cancelling it for the other windows', async () => {
     let authCalls = 0;
     let answer!: (response: Response) => void;

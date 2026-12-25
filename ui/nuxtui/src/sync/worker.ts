@@ -14,6 +14,7 @@ import {
   META_SYNC_STATUS,
   META_UI_STATE_CURSOR,
   META_UI_STATE_HYDRATED,
+  META_LAST_BOOT_ERROR,
   META_WORKER_HEARTBEAT,
   db,
   deleteMeta,
@@ -130,6 +131,8 @@ const WORKER_INSTANCE_ID = WORKER_EPOCH;
 let bootSettled = false;
 let bootAttemptSeq = 0;
 let bootAbortController: AbortController | null = null;
+let bootFailures = 0;
+let bootRetryTimer: ReturnType<typeof setTimeout> | null = null;
 
 // Current-code ownership state: terminal shutdown flag, heartbeat claim and
 // takeover channel. No status/DB writes occur after `workerClosed` is set.
@@ -1251,8 +1254,10 @@ function shutdownForTakeover(ownerBuildId: string): Promise<void> {
   if (workerClosed) return Promise.resolve();
   workerClosed = true;
   shutdownPromise = (async () => {
+    console.warn(`[sync] ${WORKER_BUILD_ID} stops: ${ownerBuildId || 'another worker'} took over`);
     stopHeartbeatTimer();
     clearDrainTimers();
+    if (bootRetryTimer !== null) clearTimeout(bootRetryTimer);
     closeTakeoverChannel();
     const pending: Promise<unknown>[] = [];
     if (feedTask) pending.push(feedTask);
@@ -1333,7 +1338,7 @@ async function checkServer(): Promise<void> {
     await setStatus({ online: true, error: null });
     kickDrain();
   } else {
-    void ensureBoot().catch(() => undefined);
+    void ensureBoot({ retryNow: true }).catch(() => undefined);
   }
 }
 
@@ -1375,6 +1380,8 @@ async function claimWorkerOwnershipAtBoot(): Promise<{ reclaimInflight: boolean 
 }
 
 function stopWorkerRuntime(): void {
+  if (bootRetryTimer !== null) clearTimeout(bootRetryTimer);
+  bootRetryTimer = null;
   stopHeartbeatTimer();
   clearDrainTimers();
   closeTakeoverChannel();
@@ -1713,6 +1720,7 @@ async function handleBootHardTimeout(): Promise<void> {
     error: error.toShape(),
     online: status.online,
   }).catch(() => undefined);
+  await noteBootFailure();
 }
 
 async function runBootSteps(attemptId: number, signal: AbortSignal): Promise<boolean> {
@@ -1787,8 +1795,13 @@ async function runBoot(): Promise<boolean> {
 }
 
 async function runBootWithStatus(): Promise<boolean> {
+  const attemptId = bootAttemptSeq + 1;
   try {
-    return await runBoot();
+    const ok = await runBoot();
+    if (workerClosed || attemptId !== bootAttemptSeq) return ok;
+    if (ok) bootFailures = 0;
+    else await noteBootFailure();
+    return ok;
   } catch (err) {
     if (workerClosed) return false;
     await setStatus({
@@ -1796,12 +1809,43 @@ async function runBootWithStatus(): Promise<boolean> {
       error: errorToShape(err),
       online: err instanceof ApiError ? !err.network : status.online,
     });
+    await noteBootFailure();
     return false;
   }
 }
 
-function ensureBoot(): Promise<boolean> {
-  return boot.ensure();
+/**
+ * Record why a start failed (console and `sync:last_boot_error`) and schedule
+ * the next one 1s, 2s, 4s, 8s, then 15s later. Until then callers get the
+ * recorded failure, so page requests never drive restarts.
+ */
+async function noteBootFailure(): Promise<void> {
+  if (workerClosed) return;
+  bootFailures += 1;
+  const delay = Math.min(1_000 * 2 ** (bootFailures - 1), 15_000);
+  if (bootRetryTimer !== null) clearTimeout(bootRetryTimer);
+  bootRetryTimer = setTimeout(() => {
+    void ensureBoot({ retryNow: true }).catch(() => undefined);
+  }, delay);
+  const { code, message } = status.error ?? { code: 'unknown', message: 'no error recorded' };
+  console.warn(`[sync] start ${bootFailures} failed (${code}: ${message}); next in ${delay}ms`);
+  await setMeta(META_LAST_BOOT_ERROR, {
+    at: Date.now(),
+    buildId: WORKER_BUILD_ID,
+    failures: bootFailures,
+    code,
+    message,
+  }).catch(() => undefined);
+}
+
+/** Join the running or finished start; a failed one waits for its retry time. */
+function ensureBoot({ retryNow = false } = {}): Promise<boolean> {
+  if (bootRetryTimer !== null) {
+    if (!retryNow) return Promise.resolve(false);
+    clearTimeout(bootRetryTimer);
+    bootRetryTimer = null;
+  }
+  return workerClosed ? Promise.resolve(false) : boot.ensure();
 }
 
 onSessionExpired(() => {
@@ -1875,7 +1919,8 @@ async function handlePortMessage(port: MessagePort, raw: unknown): Promise<void>
   if (message.kind !== 'rpc') return;
   const request = message as RpcRequest;
   try {
-    let ready = await ensureBoot();
+    // The boot handshake (a window opening, or its Retry) may retry at once.
+    let ready = await ensureBoot({ retryNow: request.method === 'boot.status' });
     if (workerClosed) return;
     if (ready && request.method === 'boot.status' && status.state === 'error') {
       // Explicit boot handshake against a settled-but-errored worker retries
@@ -1883,7 +1928,7 @@ async function handlePortMessage(port: MessagePort, raw: unknown): Promise<void>
       bootSettled = false;
       abortActiveBootAttempt();
       boot.reset();
-      ready = await ensureBoot();
+      ready = await ensureBoot({ retryNow: true });
       if (workerClosed) return;
     }
     if (!ready) {
