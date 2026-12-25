@@ -78,6 +78,8 @@ import type {
   DeleteRequestStrict,
   EntityMediaAssetResponse,
   EntityMediaUpdateRequestStrict,
+  EntityMediaTagsRequestStrict,
+  EntityMediaReorderRequestStrict,
   EntryInputStrict,
   EntryRecord,
   FileInfo,
@@ -1334,6 +1336,30 @@ const mediaApi = {
       note: input.note,
     });
   },
+  bulkUpload: async (
+    kind: EntityMediaKind,
+    id: string,
+    input: { files: readonly File[]; tags?: string[]; note?: string },
+  ): Promise<EntityMediaAssetResponse[]> => {
+    const files = await Promise.all(
+      input.files.map(async (file) => ({
+        bytes: await file.arrayBuffer(),
+        mime: file.type,
+        filename: file.name,
+      })),
+    );
+    return rpc('media.bulk', { kind, id, files, tags: input.tags, note: input.note });
+  },
+  tags: (
+    kind: EntityMediaKind,
+    id: string,
+    body: EntityMediaTagsRequestStrict,
+  ): Promise<EntityMediaAssetResponse[]> => rpc('media.tags', { kind, id, body }),
+  reorder: (
+    kind: EntityMediaKind,
+    id: string,
+    body: EntityMediaReorderRequestStrict,
+  ): Promise<EntityMediaAssetResponse[]> => rpc('media.reorder', { kind, id, body }),
   update: (
     kind: EntityMediaKind,
     id: string,

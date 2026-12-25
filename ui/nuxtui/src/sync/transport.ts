@@ -3,7 +3,7 @@ import { ErrorEnvelopeSchema } from '../contracts/common';
 import type { HttpMethod } from '../contracts/common';
 import { ROUTE_LIST, getRoute, routePath } from '../contracts/endpoints';
 import type { RouteDescriptor } from '../contracts/endpoints';
-import type { ActionResponse, EntityMediaAssetResponse } from '../contracts/wire.generated';
+import type { ActionResponse, EntityMediaAssetResponse, EntityMediaListResponse } from '../contracts/wire.generated';
 import { errorMessage } from '../shared/errors';
 import type { MediaKind } from '../shared/entity-kinds';
 import { parseSseStream } from './sse';
@@ -794,6 +794,24 @@ export function uploadEntityMedia(
   if (input.tags && input.tags.length > 0) form.append('tags', input.tags.join(','));
   if (input.note !== undefined) form.append('note', input.note);
   return requestWithRawBody<EntityMediaAssetResponse>(routeId, {
+    params: { id },
+    body: form,
+    signal,
+  });
+}
+
+/** Upload several gallery images in one transaction with shared tags and note. */
+export function uploadEntityMediaBulk(
+  kind: EntityMediaKind,
+  id: string,
+  input: { files: readonly { file: Blob; filename?: string }[]; tags?: string[]; note?: string },
+  signal?: AbortSignal,
+): Promise<EntityMediaListResponse> {
+  const form = new FormData();
+  for (const item of input.files) form.append('file', item.file, item.filename ?? 'image');
+  if (input.tags && input.tags.length > 0) form.append('tags', input.tags.join(','));
+  if (input.note !== undefined) form.append('note', input.note);
+  return requestWithRawBody<EntityMediaListResponse>(`${kind}.media.bulk`, {
     params: { id },
     body: form,
     signal,

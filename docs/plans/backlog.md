@@ -25,7 +25,6 @@
 | View transform: display rules (D-112) | Macro names, line breaks, tables and code blocks are built ([functional spec](../../ui/nuxtui/docs/functional-spec.md)). Not built: user-written display-only regex rules, syntax highlighting. |
 | Provider ecosystem | Optional tool-calling adapter; tool capability metadata. |
 | Editor token counters | Reuse `POST /prompting/tokens`; decide connection context for editors (lorebook/promptbook/character/universe/chat settings/quick replies/guided). |
-| Gallery UX (D-088) | UI for bulk import, bulk tags, and reorder. Tag presets: saved tag sets to apply to gallery pictures. |
 | Public image links: UI (D-113) | The server makes links to single pictures ([images-media](../../server/docs/images-media.md#public-links)). Needed: the administrator switch `sharing.public_links` (off by default); "Copy link" on chat and gallery pictures with an optional end date, shown only while `GET /public-links` says `allowed` (the address is returned once, as a path to put after the server's own address); a list of live links with revoke. |
 | Entity CRUD affordances | Entity reset. Backup download not offered. |
 | Party job counts (UI) | The UI does not show the `stages_committed`/`stages_total` job counts yet. |

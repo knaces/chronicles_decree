@@ -67,6 +67,7 @@ import {
   requestRoute,
   requestWithRawBody,
   uploadEntityMedia,
+  uploadEntityMediaBulk,
   uploadEntityMediaRaw,
 } from './transport';
 import type { RequestOptions } from './transport';
@@ -1787,6 +1788,41 @@ const rpcMethodHandlers = {
           note,
           field,
         });
+      },
+      'media.bulk': async (p) => {
+        const kind = reqString(p, 'kind');
+        if (kind !== 'characters' && kind !== 'universes') {
+          throw new ContractError('params', `Unknown media entity kind "${kind}"`);
+        }
+        const id = reqString(p, 'id');
+        const files = Array.isArray(p.files) ? p.files : [];
+        if (files.length === 0) throw new ContractError('params', 'media.bulk requires files');
+        const res = await uploadEntityMediaBulk(kind, id, {
+          files: files.map((entry) => {
+            const item = entry as { bytes: ArrayBuffer; mime?: string; filename?: string };
+            return {
+              file: new Blob([item.bytes], { type: item.mime || 'application/octet-stream' }),
+              filename: item.filename,
+            };
+          }),
+          tags: Array.isArray(p.tags) ? p.tags.map(String) : undefined,
+          note: optString(p, 'note'),
+        });
+        return res.assets;
+      },
+      'media.tags': async (p) => {
+        const res = await requestRoute<EntityMediaListResponse>(`${reqString(p, 'kind')}.media.tags`, {
+          params: { id: reqString(p, 'id') },
+          body: reqBody(p),
+        });
+        return res.assets;
+      },
+      'media.reorder': async (p) => {
+        const res = await requestRoute<EntityMediaListResponse>(
+          `${reqString(p, 'kind')}.media.reorder`,
+          { params: { id: reqString(p, 'id') }, body: reqBody(p) },
+        );
+        return res.assets;
       },
       'media.update': async (p, ctx) => {
         const kind = reqString(p, 'kind');

@@ -11,6 +11,7 @@ import { runeLength } from './editors/editor-helpers';
 
 export const GALLERY_MAX_FILE_BYTES = 8 * 1024 * 1024;
 export const GALLERY_MAX_TAGS = 32;
+export const GALLERY_MAX_BULK_FILES = 256;
 export const GALLERY_MAX_TAG_RUNES = 64;
 export const GALLERY_MAX_NOTE_RUNES = 500;
 export const GALLERY_ACCEPTED_MIMES: readonly string[] = [
@@ -54,6 +55,20 @@ export function galleryFileError(file: {
   const mime = (file.type ?? '').trim().toLowerCase();
   if (!GALLERY_ACCEPTED_MIMES.includes(mime)) {
     return `Unsupported image type. Use ${GALLERY_ACCEPTED_LABEL}.`;
+  }
+  return null;
+}
+
+/** First problem with a set of files to upload at once, naming the file when there are several. */
+export function galleryFilesError(
+  files: readonly { type?: string; size?: number; name?: string }[],
+): string | null {
+  if (files.length > GALLERY_MAX_BULK_FILES) {
+    return `At most ${GALLERY_MAX_BULK_FILES} images can be uploaded at once.`;
+  }
+  for (const file of files) {
+    const error = galleryFileError(file);
+    if (error) return files.length > 1 ? `${file.name ?? 'File'}: ${error}` : error;
   }
   return null;
 }

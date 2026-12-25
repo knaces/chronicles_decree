@@ -17,12 +17,15 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
+import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
+import GalleryTagBar from '@/components/library/GalleryTagBar.vue';
+import TagSetPicker from '@/components/library/TagSetPicker.vue';
 import TagListInput from '@/components/library/editors/TagListInput.vue';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { icons } from '@/design/icons';
@@ -36,7 +39,7 @@ import {
   formatGalleryBytes,
   galleryAssetLabel,
   galleryEntityLabel,
-  galleryFileError,
+  galleryFilesError,
   galleryJobErrorText,
   galleryJobStateLabel,
   galleryNoteError,
@@ -102,7 +105,10 @@ watch(
 
 // --- Draft-backed asset edits + upload form ---------------------------------
 
-const uploadFile = ref<File | null>(null);
+const uploadFiles = ref<File[]>([]);
+/** Pictures ticked for bulk tagging. */
+const selected = ref<string[]>([]);
+const bulkBusy = ref(false);
 const uploadRejected = ref<string | null>(null);
 const seenJobStates = new Map<string, string>();
 let jobsInitialized = false;
@@ -111,9 +117,9 @@ const galleryDrafts = useGalleryDrafts({
   mediaKind,
   entityId: computed(() => props.entityId),
   assets,
-  getUploadFile: () => uploadFile.value,
+  getUploadFiles: () => uploadFiles.value,
   onUploadSaved: () => {
-    uploadFile.value = null;
+    uploadFiles.value = [];
     uploadRejected.value = null;
   },
 });
@@ -162,8 +168,9 @@ watch(
     if (old) {
       const [oldKind, oldId] = old as [GalleryMediaKind, string];
       if (oldKind !== kind || oldId !== id) {
-        uploadFile.value = null;
+        uploadFiles.value = [];
         uploadRejected.value = null;
+        selected.value = [];
       }
     }
     avatarFailed.value = false;
@@ -182,7 +189,7 @@ watch(
 
 watch(uploadState, (next) => {
   if (!next) {
-    uploadFile.value = null;
+    uploadFiles.value = [];
     uploadRejected.value = null;
   }
 });
@@ -190,14 +197,20 @@ watch(uploadState, (next) => {
 const uploadTags = computed(() => uploadValue.value.tags);
 const uploadNote = computed(() => uploadValue.value.note);
 const uploadFileError = computed(() =>
-  uploadFile.value ? galleryFileError(uploadFile.value) : null,
+  uploadFiles.value.length > 0 ? galleryFilesError(uploadFiles.value) : null,
 );
+const uploadSummary = computed(() => {
+  const files = uploadFiles.value;
+  if (files.length === 0) return '';
+  const bytes = formatGalleryBytes(files.reduce((sum, file) => sum + file.size, 0));
+  return files.length === 1 ? `${files[0]!.name} - ${bytes}` : `${files.length} images - ${bytes}`;
+});
 const uploadTagError = computed(() => galleryTagsError(uploadTags.value));
 const uploadNoteError = computed(() => galleryNoteError(uploadNote.value));
 const uploading = computed(() => uploadState.value?.saving === true);
 const uploadValid = computed(
   () =>
-    uploadFile.value !== null &&
+    uploadFiles.value.length > 0 &&
     uploadFileError.value === null &&
     uploadTagError.value === null &&
     uploadNoteError.value === null,
@@ -216,14 +229,10 @@ function updateUploadDraft(
 
 function onUploadFile(value: unknown): void {
   uploadRejected.value = null;
-  if (value === null || value === undefined) {
-    uploadFile.value = null;
-    updateUploadDraft((prev) => ({ ...prev, fileKey: '' }));
-    return;
-  }
-  const file = value as File;
-  uploadFile.value = file;
-  updateUploadDraft((prev) => ({ ...prev, fileKey: galleryUploadFileKey(file) }));
+  const files = (Array.isArray(value) ? value : value ? [value] : []) as File[];
+  uploadFiles.value = files;
+  const fileKey = files.map((file) => galleryUploadFileKey(file)).join('|');
+  updateUploadDraft((prev) => ({ ...prev, fileKey }));
 }
 
 function onUploadReject(files: File[]): void {
@@ -231,7 +240,7 @@ function onUploadReject(files: File[]): void {
   uploadRejected.value = names.length > 0
     ? `Unsupported image file: ${names.join(', ')}. Use ${GALLERY_ACCEPTED_LABEL}.`
     : `Unsupported image type. Use ${GALLERY_ACCEPTED_LABEL}.`;
-  uploadFile.value = null;
+  uploadFiles.value = [];
   updateUploadDraft((prev) => ({ ...prev, fileKey: '' }));
 }
 
@@ -246,7 +255,7 @@ function setUploadNote(value: unknown): void {
 }
 
 async function submitUpload(): Promise<void> {
-  if (!uploadCanSubmit.value || !uploadFile.value) return;
+  if (!uploadCanSubmit.value) return;
   await galleryDrafts.upload.save();
 }
 
@@ -440,6 +449,46 @@ const deleteMessage = computed(() =>
 function requestDeleteAsset(asset: EntityMediaAssetResponse): void {
   if (activeAssetId.value !== null || deleting.value || assetSaving(asset)) return;
   requestDeleteConfirm({ assetId: asset.id, sourceRevision: asset.revision });
+}
+
+// --- Selection, bulk tags, and order ----------------------------------------
+
+function toggleSelected(assetId: string): void {
+  selected.value = selected.value.includes(assetId)
+    ? selected.value.filter((id) => id !== assetId)
+    : [...selected.value, assetId];
+}
+
+watch(assets, (list) => {
+  const present = new Set(list.map((asset) => asset.id));
+  if (selected.value.some((id) => !present.has(id))) {
+    selected.value = selected.value.filter((id) => present.has(id));
+  }
+});
+
+async function applyBulkTags(change: { add?: string[]; remove?: string[] }): Promise<boolean> {
+  bulkBusy.value = true;
+  try {
+    return await library.tagEntityMedia(mediaKind.value, props.entityId, {
+      asset_ids: [...selected.value],
+      ...change,
+    });
+  } finally {
+    bulkBusy.value = false;
+  }
+}
+
+async function moveAsset(index: number, step: 1 | -1): Promise<void> {
+  const ids = assets.value.map((asset) => asset.id);
+  const to = index + step;
+  if (bulkBusy.value || to < 0 || to >= ids.length) return;
+  [ids[index], ids[to]] = [ids[to]!, ids[index]!];
+  bulkBusy.value = true;
+  try {
+    await library.reorderEntityMedia(mediaKind.value, props.entityId, ids);
+  } finally {
+    bulkBusy.value = false;
+  }
 }
 
 // --- Entity image job indicator + regenerate -------------------------------
@@ -664,15 +713,15 @@ function dismissError(): void {
       novalidate
       @submit.prevent="submitUpload"
     >
-      <h3 class="text-sm font-semibold text-highlighted">Upload image</h3>
+      <h3 class="text-sm font-semibold text-highlighted">Upload images</h3>
       <UFileUpload
         data-gallery-upload-input
-        :model-value="uploadFile"
+        :model-value="uploadFiles"
         :accept="GALLERY_ACCEPT_ATTR"
-        :multiple="false"
+        multiple
         :preview="false"
         variant="button"
-        :label="`Choose image (${GALLERY_ACCEPTED_LABEL}, max 8 MiB)`"
+        :label="`Choose images (${GALLERY_ACCEPTED_LABEL}, max 8 MiB each)`"
         :disabled="uploading"
         @update:model-value="onUploadFile"
         @reject="onUploadReject"
@@ -693,8 +742,8 @@ function dismissError(): void {
       >
         {{ uploadFileError }}
       </p>
-      <p v-if="uploadFile" data-gallery-upload-file class="text-xs text-muted">
-        {{ uploadFile.name }} - {{ formatGalleryBytes(uploadFile.size) }}
+      <p v-if="uploadSummary" data-gallery-upload-file class="text-xs text-muted">
+        {{ uploadSummary }}
       </p>
       <TagListInput
         data-gallery-upload-tags
@@ -730,6 +779,7 @@ function dismissError(): void {
       >
         {{ uploadNoteError }}
       </p>
+      <TagSetPicker :tags="uploadTags" :disabled="uploading" @apply="setUploadTags" />
       <div class="flex flex-wrap items-center justify-end gap-2">
         <UButton
           data-gallery-upload-submit
@@ -774,9 +824,19 @@ function dismissError(): void {
         No gallery images yet. Upload a PNG, JPEG, WebP, or GIF image.
       </p>
 
+      <GalleryTagBar
+        v-if="selected.length > 0"
+        :selected="selected.length"
+        :total="assets.length"
+        :busy="bulkBusy"
+        :apply="applyBulkTags"
+        @select-all="selected = assets.map((asset) => asset.id)"
+        @clear="selected = []"
+      />
+
       <UCard
         as="article"
-        v-for="asset in assets"
+        v-for="(asset, index) in assets"
         :key="asset.id"
         :data-gallery-asset="asset.id"
         :data-gallery-asset-id="asset.id"
@@ -814,6 +874,35 @@ function dismissError(): void {
         />
         <div class="flex min-w-0 flex-1 flex-col gap-2">
           <div class="flex flex-wrap items-center gap-2">
+            <UCheckbox
+              :data-gallery-asset-select="asset.id"
+              :model-value="selected.includes(asset.id)"
+              label="Select"
+              :aria-label="`Select asset ${asset.id}`"
+              @update:model-value="toggleSelected(asset.id)"
+            />
+            <UButton
+              :data-gallery-asset-earlier="asset.id"
+              :icon="icons.chevronUp"
+              :aria-label="`Move asset ${asset.id} earlier`"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              :disabled="index === 0 || bulkBusy"
+              class="min-h-11 min-w-11"
+              @click="moveAsset(index, -1)"
+            />
+            <UButton
+              :data-gallery-asset-later="asset.id"
+              :icon="icons.chevronDown"
+              :aria-label="`Move asset ${asset.id} later`"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              :disabled="index === assets.length - 1 || bulkBusy"
+              class="min-h-11 min-w-11"
+              @click="moveAsset(index, 1)"
+            />
             <UBadge :label="asset.mime" color="neutral" variant="subtle" size="sm" />
             <span data-gallery-asset-size class="text-xs text-muted">
               {{ formatGalleryBytes(asset.size_bytes) }}

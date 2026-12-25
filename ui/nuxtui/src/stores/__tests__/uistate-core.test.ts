@@ -26,6 +26,7 @@ describe('UI-state defaults', () => {
       debug: { payloadPreview: false },
       lastChatId: null,
       tourSeen: false,
+      galleryTagSets: [],
     });
     expect(PREF_KEYS).toContain('tourSeen');
     expect(PREF_KEYS as readonly string[]).not.toContain('lastConnectionId');

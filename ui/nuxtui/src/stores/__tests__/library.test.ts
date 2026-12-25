@@ -572,7 +572,7 @@ describe('library store entity galleries, image jobs, and exports', () => {
   it('loads/uploads/updates/deletes entity media with per-entity state and conflict CAS', async () => {
     const store = useLibraryStore();
     const a1 = galleryAsset('a1', 1, { tags: ['old'], note: 'first' });
-    mocks.media.list.mockResolvedValueOnce([galleryAsset('a2', 1, { created_at: 2 }), a1]);
+    mocks.media.list.mockResolvedValueOnce([a1, galleryAsset('a2', 1, { created_at: 2 })]);
 
     await expect(store.loadEntityMedia('characters', 'ch1')).resolves.toEqual([
       expect.objectContaining({ id: 'a1' }),

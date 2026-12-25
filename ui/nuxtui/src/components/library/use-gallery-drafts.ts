@@ -25,7 +25,7 @@ import {
   galleryAssetDraftChannel,
   galleryAssetDraftKey,
   galleryAssetDraftValueFromAsset,
-  galleryFileError,
+  galleryFilesError,
   galleryNoteError,
   galleryTagsError,
 } from './gallery-helpers';
@@ -44,8 +44,8 @@ export interface GalleryDraftsOptions {
   mediaKind: ComputedRef<GalleryMediaKind>;
   entityId: ComputedRef<string>;
   assets: ComputedRef<readonly EntityMediaAssetResponse[]>;
-  /** Current selected upload file (session-local; validation uses it). */
-  getUploadFile: () => File | null;
+  /** Current selected upload files (session-local; validation uses them). */
+  getUploadFiles: () => File[];
   /** Clears session-local upload selection after a successful upload save. */
   onUploadSaved: () => void;
 }
@@ -115,11 +115,12 @@ export function useGalleryDrafts(options: GalleryDraftsOptions): GalleryDrafts {
   ): Promise<DraftEcho<GalleryUploadDraftValue>> {
     const kind = options.mediaKind.value;
     const entityId = options.entityId.value;
-    const file = options.getUploadFile();
+    const files = options.getUploadFiles();
+    const [file] = files;
     if (!file) {
       throw { message: 'Choose an image file to upload.', code: 'validation' };
     }
-    const fileError = galleryFileError(file);
+    const fileError = galleryFilesError(files);
     if (fileError) throw { message: fileError, code: 'validation' };
     const tags = [...value.tags];
     const tagError = galleryTagsError(tags);
@@ -127,13 +128,16 @@ export function useGalleryDrafts(options: GalleryDraftsOptions): GalleryDrafts {
     const note = value.note.trim();
     const noteError = galleryNoteError(note);
     if (noteError) throw { message: noteError, code: 'validation' };
-    const asset = await library.uploadEntityMedia(kind, entityId, {
-      file,
-      filename: file.name,
-      mime: file.type,
-      tags,
-      note,
-    });
+    const asset =
+      files.length > 1
+        ? await library.bulkUploadEntityMedia(kind, entityId, { files, tags, note })
+        : await library.uploadEntityMedia(kind, entityId, {
+            file,
+            filename: file.name,
+            mime: file.type,
+            tags,
+            note,
+          });
     if (!asset) {
       const galleryState = library.galleryFor(kind, entityId);
       const conflictState = galleryState.conflict;

@@ -87,7 +87,12 @@ export const harness = {
     uploadRaw: vi.fn(),
     update: vi.fn(),
     delete: vi.fn(),
+    bulkUpload: vi.fn(),
+    tags: vi.fn(),
+    reorder: vi.fn(),
   },
+  writeUiStateValue: vi.fn(),
+  uiState$: new BehaviorSubject<unknown[]>([]),
   characterImage: vi.fn(),
   universeImage: vi.fn(),
 };
@@ -114,6 +119,10 @@ export function createSyncModule() {
       universeImage: (...args: unknown[]) => harness.universeImage(...args),
       library: mirror.library(harness.library),
       media: harness.media,
+      observeUiState: () => harness.uiState$.asObservable(),
+      observeOutbox: () => of([]),
+      observeUiStateHydrated: () => of(true),
+      writeUiStateValue: (...args: unknown[]) => harness.writeUiStateValue(...args),
     },
   };
 }
@@ -139,6 +148,8 @@ export function resetSyncHarness(): void {
   harness.jobs$ = new BehaviorSubject<unknown[]>([]);
   resetMockTree(harness.library);
   resetMockTree(harness.media);
+  harness.writeUiStateValue.mockReset();
+  harness.uiState$ = new BehaviorSubject<unknown[]>([]);
   resetMockTree({ characterImage: harness.characterImage, universeImage: harness.universeImage });
   harness.media.assetBytesUrl.mockImplementation(
     (kind: 'characters' | 'universes', entityId: string, assetId: string) =>

@@ -21,6 +21,7 @@ import type {
   CharacterUpdateRequestStrict,
   EntityMediaAssetResponse,
   EntityMediaUpdateRequestStrict,
+  EntityMediaTagsRequestStrict,
   EntryInputStrict,
   EntryRecord,
   JSONBundle,
@@ -223,13 +224,6 @@ const ENTITY_IMAGE_PAYLOAD_KEYS: readonly (keyof EntityImagePayload)[] = [
   'anchor_turn_id',
   'variant_of',
 ];
-
-function sortGalleryAssets(assets: readonly EntityMediaAssetResponse[]): EntityMediaAssetResponse[] {
-  return [...assets].sort((a, b) => {
-    if (a.created_at !== b.created_at) return a.created_at - b.created_at;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-  });
-}
 
 function emptyGalleryState(): EntityGalleryState {
   return {
@@ -580,9 +574,12 @@ export const useLibraryStore = defineStore('library', () => {
     id: string,
     asset: EntityMediaAssetResponse,
   ): void {
-    const assets = galleryFor(kind, id).assets.filter((item) => item.id !== asset.id);
-    assets.push(asset);
-    patchGallery(kind, id, { assets: sortGalleryAssets(assets) });
+    // The list keeps the server's gallery order: replace in place, append new.
+    const assets = [...galleryFor(kind, id).assets];
+    const at = assets.findIndex((item) => item.id === asset.id);
+    if (at < 0) assets.push(asset);
+    else assets[at] = asset;
+    patchGallery(kind, id, { assets });
   }
 
   async function runGalleryMutation<T>(
@@ -629,7 +626,7 @@ export const useLibraryStore = defineStore('library', () => {
       });
     };
     const result = await runStoreMutation(
-      async () => sortGalleryAssets(await sync.media.list(kind, id)),
+      async () => [...(await sync.media.list(kind, id))],
       {
         onSuccess: (assets) => {
           patchGallery(kind, id, {
@@ -712,6 +709,44 @@ export const useLibraryStore = defineStore('library', () => {
       return true;
     }
     return false;
+  }
+
+  /** All-or-nothing upload of several images with shared tags and note. */
+  async function bulkUploadEntityMedia(
+    kind: EntityMediaKind,
+    id: string,
+    input: { files: readonly File[]; tags?: string[]; note?: string },
+  ): Promise<EntityMediaAssetResponse[] | null> {
+    const added = await runGalleryMutation(kind, id, 'upload', undefined, () =>
+      sync.media.bulkUpload(kind, id, input),
+    );
+    for (const asset of added ?? []) replaceAsset(kind, id, asset);
+    return added;
+  }
+
+  /** Add and remove tags on several assets; the server answers with their new revisions. */
+  async function tagEntityMedia(
+    kind: EntityMediaKind,
+    id: string,
+    body: EntityMediaTagsRequestStrict,
+  ): Promise<boolean> {
+    const changed = await runGalleryMutation(kind, id, 'update', undefined, () =>
+      sync.media.tags(kind, id, body),
+    );
+    for (const asset of changed ?? []) replaceAsset(kind, id, asset);
+    return changed !== null;
+  }
+
+  async function reorderEntityMedia(
+    kind: EntityMediaKind,
+    id: string,
+    assetIds: string[],
+  ): Promise<boolean> {
+    const assets = await runGalleryMutation(kind, id, 'update', undefined, () =>
+      sync.media.reorder(kind, id, { asset_ids: assetIds }),
+    );
+    if (assets) patchGallery(kind, id, { assets });
+    return assets !== null;
   }
 
   /** Origin-root byte URL for one gallery asset (accessor around sync.media). */
@@ -1028,6 +1063,9 @@ export const useLibraryStore = defineStore('library', () => {
     loadEntityMedia,
     uploadEntityMedia,
     uploadEntityMediaRaw,
+    bulkUploadEntityMedia,
+    tagEntityMedia,
+    reorderEntityMedia,
     updateEntityMedia,
     deleteEntityMedia,
     entityMediaBytesUrl,

@@ -35,6 +35,12 @@ export interface DebugPrefs {
   [key: string]: JsonValue;
 }
 
+/** A named set of tags the user applies to gallery pictures. */
+export interface TagSet {
+  name: string;
+  tags: string[];
+}
+
 export interface PrefsState {
   theme: ThemePreference;
   confirmStop: boolean;
@@ -45,6 +51,8 @@ export interface PrefsState {
   lastChatId: string | null;
   /** First-launch guided tour dismissed or finished. */
   tourSeen: boolean;
+  /** Saved tag sets for gallery pictures. */
+  galleryTagSets: TagSet[];
 }
 
 export const PREF_KEYS = [
@@ -55,6 +63,7 @@ export const PREF_KEYS = [
   'debug',
   'lastChatId',
   'tourSeen',
+  'galleryTagSets',
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 
@@ -66,6 +75,7 @@ export const DEFAULT_PREFS: PrefsState = {
   debug: { payloadPreview: false },
   lastChatId: null,
   tourSeen: false,
+  galleryTagSets: [],
 };
 
 /** Tombstone close/dock intent persisted on a closed window record. */
@@ -147,7 +157,16 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
     debug: { ...DEFAULT_PREFS.debug },
     lastChatId: null,
     tourSeen: DEFAULT_PREFS.tourSeen,
+    galleryTagSets: [],
   };
+  const tagSets = rowValues.galleryTagSets;
+  if (Array.isArray(tagSets)) {
+    for (const item of tagSets) {
+      if (!isRecord(item) || typeof item.name !== 'string' || !Array.isArray(item.tags)) continue;
+      const tags = item.tags.filter((tag): tag is string => typeof tag === 'string');
+      if (item.name.trim() && tags.length > 0) out.galleryTagSets.push({ name: item.name, tags });
+    }
+  }
   const theme = rowValues.theme;
   if (theme === 'light' || theme === 'dark' || theme === 'system') out.theme = theme;
   if (typeof rowValues.confirmStop === 'boolean') out.confirmStop = rowValues.confirmStop;

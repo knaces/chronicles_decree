@@ -971,3 +971,78 @@ describe('EntityGallery', () => {
     await checkLabel({ entityId: 'ch1', entityLabel: '', entity: null }, 'ch1', 'CH');
   });
 });
+
+describe('EntityGallery bulk actions', () => {
+  beforeEach(() => resetSyncHarness());
+
+  it('uploads several pictures in one call with shared tags', async () => {
+    harness.media.list.mockResolvedValue([]);
+    const app = mountGallery();
+    await settle();
+    const files = [
+      new File(['a'], 'a.png', { type: 'image/png' }),
+      new File(['b'], 'b.png', { type: 'image/png' }),
+    ];
+    app.findComponent(UFileUpload).vm.$emit('update:modelValue', files);
+    await settle();
+    expect(q('[data-gallery-upload-file]').textContent).toContain('2 images');
+    setInput('[data-gallery-upload-tags]', 'cast');
+    harness.media.bulkUpload.mockResolvedValueOnce([assetFixture('a1'), assetFixture('a2')]);
+    await settle();
+    q<HTMLButtonElement>('[data-gallery-upload-submit]').click();
+    await settle();
+    expect(harness.media.bulkUpload).toHaveBeenCalledWith('characters', 'ch1', {
+      files,
+      tags: ['cast'],
+      note: '',
+    });
+    expect(harness.media.upload).not.toHaveBeenCalled();
+    expect(q('[data-gallery-asset="a2"]')).not.toBeNull();
+  });
+
+  it('tags selected pictures, saves a tag set, and reorders', async () => {
+    harness.media.list.mockResolvedValue([assetFixture('a1'), assetFixture('a2')]);
+    const app = mountGallery();
+    await settle();
+    expect(document.body.querySelector('[data-gallery-tag-bar]')).toBeNull();
+
+    q<HTMLButtonElement>('[data-gallery-asset-select="a2"]').click();
+    await settle();
+    setInput('[data-gallery-bulk-tags]', 'smile');
+    harness.media.tags.mockResolvedValueOnce([
+      assetFixture('a2', { tags: ['hero', 'smile'], revision: 2 }),
+    ]);
+    await settle();
+    q<HTMLButtonElement>('[data-gallery-bulk-add]').click();
+    await settle();
+    expect(harness.media.tags).toHaveBeenCalledWith('characters', 'ch1', {
+      asset_ids: ['a2'],
+      add: ['smile'],
+    });
+
+    setInput('[data-gallery-bulk-tags]', 'x, y');
+    const name = document.body.querySelector<HTMLInputElement>(
+      '[data-gallery-tag-bar] [data-tag-set-name] input, [data-gallery-tag-bar] input[data-tag-set-name]',
+    )!;
+    name.value = 'Pair';
+    name.dispatchEvent(new Event('input'));
+    await settle();
+    q<HTMLButtonElement>('[data-gallery-tag-bar] [data-tag-set-save]').click();
+    await settle();
+    expect(harness.writeUiStateValue.mock.calls[0]?.[1]).toEqual([
+      { name: 'Pair', tags: ['x', 'y'] },
+    ]);
+
+    harness.media.reorder.mockResolvedValueOnce([assetFixture('a2'), assetFixture('a1')]);
+    q<HTMLButtonElement>('[data-gallery-asset-later="a1"]').click();
+    await settle();
+    expect(harness.media.reorder).toHaveBeenCalledWith('characters', 'ch1', {
+      asset_ids: ['a2', 'a1'],
+    });
+    const order = [...document.body.querySelectorAll('[data-gallery-asset-id]')].map((node) =>
+      node.getAttribute('data-gallery-asset-id'),
+    );
+    expect(order).toEqual(['a2', 'a1']);
+    app.unmount();
+  });
+});
