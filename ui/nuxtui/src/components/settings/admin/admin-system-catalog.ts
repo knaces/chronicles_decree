@@ -7,6 +7,12 @@ import { cloneValue, getByPath, jsonEqual, setByPath } from '@/stores/helpers';
 // `admin-system-modules.test.ts` fails loud on any drift. No Vue or store
 // runtime imports so unit tests run in Node.
 
+const FORCE_TOKENS = [
+  '\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they', 'not', 'no', 'never', 'nor',
+  'neither', 'none', 'nobody', 'nothing', 'without', 'Not', 'No', 'Never', 'Nor', 'Neither',
+  'None', 'Nobody', 'Nothing', 'Without', 'NOT', 'NO', 'NEVER',
+];
+
 export type SystemSection = 'system' | 'compression-server';
 
 export type SystemGroupId =
@@ -251,7 +257,7 @@ export const COMPRESSION_SERVER_LEAF_DEFS: readonly SystemLeafDef[] = [
     label: 'Force tokens (JSON array of strings)',
     help: 'Words and marks compression never removes. Matched exactly, including case; at most 100.',
     type: 'string-array',
-    defaultValue: ['\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they', 'not', 'no', 'never', 'Not', 'No', 'Never'],
+    defaultValue: [...FORCE_TOKENS],
   },
   {
     path: 'compression.server.limits.max_keep_turns',
@@ -341,7 +347,7 @@ export const COMPRESSION_BROWSER_LEAF_DEFS: readonly SystemLeafDef[] = [
     label: 'Browser force tokens (JSON array of strings)',
     help: 'Words and marks browser compression never removes. Matched exactly, including case.',
     type: 'string-array',
-    defaultValue: ['\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they', 'not', 'no', 'never', 'Not', 'No', 'Never'],
+    defaultValue: [...FORCE_TOKENS],
   },
   {
     path: 'compression.browser.drop_consecutive',
