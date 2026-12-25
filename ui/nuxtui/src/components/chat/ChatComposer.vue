@@ -23,6 +23,7 @@ import {
   shortcutBlocked,
   shortcutKeys,
 } from '@/app/hotkeys';
+import { useDictation } from '@/composables/use-dictation';
 import { useDisposed } from '@/composables/use-disposed';
 import { icons } from '@/design/icons';
 import {
@@ -234,6 +235,47 @@ function onCompositionEnd(): void {
   composing.value = false;
   void nextTick(syncCaret);
 }
+
+// --- Dictation ---------------------------------------------------------------
+
+const DICTATION_NOTE = 'Your browser may send the sound to an online service.';
+const dictation = useDictation(addDictated);
+const dictating = dictation.listening;
+const dictationError = dictation.error;
+
+/** Recognized text joins the draft at the caret; sending stays with the user. */
+function addDictated(text: string): void {
+  const draft = chat.draftText;
+  const at = draftCaretEnd();
+  const before = at > 0 && !/\s/.test(draft[at - 1]!) ? ' ' : '';
+  const after = at < draft.length && !/\s/.test(draft[at]!) ? ' ' : '';
+  const applied = insertAtCaret(draft, at, at, `${before}${text}${after}`);
+  chat.setDraft(applied.text);
+  caret.value = applied.caret;
+  selectionEnd.value = applied.caret;
+  // The focus stays where it is.
+  void nextTick(() => {
+    selectRangeAt(applied.caret);
+    syncCaret();
+  });
+}
+
+function toggleDictation(): void {
+  if (dictating.value) {
+    dictation.finish();
+    return;
+  }
+  // The microphone would hear it.
+  speech.stop();
+  dictation.start();
+}
+
+watch(
+  () => speech.current !== null,
+  (reading) => {
+    if (reading) dictation.finish();
+  },
+);
 
 // --- Draft restore chip -----------------------------------------------------
 
@@ -637,6 +679,7 @@ async function doSend(): Promise<void> {
 async function doStopAndSend(): Promise<void> {
   if (submitting.value || stopAndSendDisabled.value) return;
   if (!hasValidConnection()) return;
+  dictation.cancel();
   submitting.value = true;
   clearComposerError();
   composerInfo.value = '';
@@ -899,6 +942,8 @@ async function handleSlashSubmission(parsed: ParsedSlash): Promise<void> {
 
 async function submitDraft(): Promise<void> {
   if (submitting.value) return;
+  // What is not recognized yet would land in the next message.
+  dictation.cancel();
   clearComposerError();
   composerInfo.value = '';
   const parsed = parseSlashInput(chat.draftText);
@@ -1084,6 +1129,7 @@ watch(
   () => {
     slashDismissed.value = false;
     commandsPaletteOpen.value = false;
+    dictation.cancel();
     clearComposerError();
     composerInfo.value = '';
     confirmStopOpen.value = false;
@@ -1290,6 +1336,26 @@ onMounted(() => {
             />
           </UTooltip>
 
+          <UTooltip
+            v-if="dictation.supported"
+            :text="dictating ? 'Stop dictating' : `Dictate. ${DICTATION_NOTE}`"
+          >
+            <UButton
+              type="button"
+              :icon="icons.dictate"
+              :color="dictating ? 'primary' : 'neutral'"
+              variant="ghost"
+              size="sm"
+              square
+              class="touch-target touch-square"
+              :class="dictating ? 'animate-pulse' : ''"
+              :aria-label="dictating ? 'Stop dictating' : 'Dictate'"
+              :aria-pressed="dictating"
+              data-composer-dictate
+              @click="toggleDictation"
+            />
+          </UTooltip>
+
           <span class="inline-flex shrink-0 items-center" data-composer-token>
             <TokenCount
               compact
@@ -1383,6 +1449,16 @@ onMounted(() => {
         role="status"
         data-composer-info
       />
+
+      <p
+        v-if="dictating || dictationError"
+        class="text-meta"
+        :class="dictationError ? 'text-error' : 'text-muted'"
+        role="status"
+        data-composer-dictation
+      >
+        {{ dictationError || `Listening. ${DICTATION_NOTE}` }}
+      </p>
 
       <p
         v-if="statusReason"

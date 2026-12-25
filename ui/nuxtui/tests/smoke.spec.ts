@@ -1,4 +1,4 @@
-import { saidByBrowser, stubBrowserVoices } from './browser-speech-stub';
+import { saidByBrowser, stubBrowserVoices, stubRecognition } from './browser-speech-stub';
 import { expect, test } from '@playwright/test';
 import type { Locator } from '@playwright/test';
 import {
@@ -1963,6 +1963,20 @@ test('without a speech connection the voices of the browser read, picked per car
   await expect(page.locator('[data-reading]')).toHaveCount(0);
   expect(await saidByBrowser(page)).toHaveLength(1);
   expect(asked).toEqual([]);
+});
+
+test('dictation adds to the message box and leaves sending to the user', async ({ page }) => {
+  await stubRecognition(page, 'and a lantern');
+  await login(page);
+  await openChat(page, 'c1');
+  const box = page.locator('[data-composer-textarea]');
+  await box.fill('I take the rope');
+  await page.getByRole('button', { name: 'Dictate', exact: true }).click();
+  await expect(box).toHaveValue('I take the rope and a lantern');
+  await expect(page.locator('[data-composer-dictation]')).toContainText('online service');
+  await page.getByRole('button', { name: 'Stop dictating' }).click();
+  await expect(page.locator('[data-composer-dictation]')).toHaveCount(0);
+  await expect(box).toHaveValue('I take the rope and a lantern');
 });
 
 test('a voice is picked from the list and heard, and a typed name stays', async ({ page }) => {

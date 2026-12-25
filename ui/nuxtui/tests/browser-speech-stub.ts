@@ -43,3 +43,22 @@ export async function stubBrowserVoices(page: Page): Promise<void> {
 export function saidByBrowser(page: Page): Promise<Array<[string, string]>> {
   return page.evaluate(() => (window as unknown as { __said: Array<[string, string]> }).__said);
 }
+
+/** Recognition that hears one phrase each time it is started. */
+export async function stubRecognition(page: Page, phrase: string): Promise<void> {
+  await page.addInitScript((transcript) => {
+    class Recognition {
+      onresult?: (event: unknown) => void;
+      onend?: () => void;
+      start(): void {
+        const result = { isFinal: true, 0: { transcript } };
+        window.setTimeout(() => this.onresult?.({ resultIndex: 0, results: [result] }), 100);
+      }
+      stop(): void {
+        this.onend?.();
+      }
+      abort(): void {}
+    }
+    Object.defineProperty(window, 'SpeechRecognition', { value: Recognition });
+  }, phrase);
+}

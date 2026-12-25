@@ -633,6 +633,9 @@ test('runs over plain HTTP on another host name', async ({ page }) => {
     await waitForRows(page, world.chatId, 2);
     await page.getByRole('button', { name: 'Read aloud' }).first().click();
     await expect.poll(() => saidByBrowser(page)).not.toHaveLength(0);
+    // The microphone needs a secure page: dictation is not offered here.
+    expect(await page.evaluate(() => 'webkitSpeechRecognition' in window)).toBe(true);
+    await expect(page.getByRole('button', { name: 'Dictate', exact: true })).toHaveCount(0);
   });
 });
 
