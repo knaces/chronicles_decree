@@ -554,9 +554,6 @@ export const ScopeSpecStrictSchema = z.strictObject({
 export type ScopeSpecStrict = z.infer<typeof ScopeSpecStrictSchema>;
 
 export const CharacterEntrySchema = z.looseObject({
-  compressed: z.string().optional(),
-  compressed_at: z.number().int().optional(),
-  compressed_model: z.string().optional(),
   cooldown: z.number().int().nullable().optional(),
   description: z.string(),
   enabled: z.boolean().nullable().optional(),
@@ -574,9 +571,6 @@ export const CharacterEntrySchema = z.looseObject({
 export type CharacterEntry = z.infer<typeof CharacterEntrySchema>;
 
 export const CharacterEntryStrictSchema = z.strictObject({
-  compressed: z.string().optional(),
-  compressed_at: z.number().int().optional(),
-  compressed_model: z.string().optional(),
   cooldown: z.number().int().nullable().optional(),
   description: z.string(),
   enabled: z.boolean().nullable().optional(),
@@ -1430,6 +1424,22 @@ export const CompressionEngineStatusSchema = z.looseObject({
   ready: z.boolean(),
 });
 export type CompressionEngineStatus = z.infer<typeof CompressionEngineStatusSchema>;
+
+export const CompressionPreviewRequestSchema = z.looseObject({
+  text: z.string(),
+});
+export type CompressionPreviewRequest = z.infer<typeof CompressionPreviewRequestSchema>;
+
+export const CompressionPreviewRequestStrictSchema = z.strictObject({
+  text: z.string(),
+});
+export type CompressionPreviewRequestStrict = z.infer<typeof CompressionPreviewRequestStrictSchema>;
+
+export const CompressionPreviewResponseSchema = z.looseObject({
+  model: z.string(),
+  text: z.string(),
+});
+export type CompressionPreviewResponse = z.infer<typeof CompressionPreviewResponseSchema>;
 
 export const CompressionReleaseRequestSchema = z.looseObject({
   chat_id: z.string(),

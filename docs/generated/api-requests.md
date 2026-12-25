@@ -2648,6 +2648,30 @@ Type: `space.CompressionClaimResult`
 | `enabled` | Enabled | `bool` | yes | - |
 | `settings` | Settings | `space.CompressionBrowserSettings` | yes | nested shape: space.CompressionBrowserSettings |
 
+## POST /compression/preview
+
+- Access: `session`
+- Summary: Compress a text for review without storing it
+- Request type: `CompressionPreviewRequest`
+- Response type: `CompressionPreviewResponse`
+
+### Request
+
+Type: `CompressionPreviewRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `text` | Text | `string` | yes | - |
+
+### Response
+
+Type: `CompressionPreviewResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `model` | Model | `string` | yes | - |
+| `text` | Text | `string` | yes | - |
+
 ## POST /compression/release
 
 - Access: `session`
@@ -5420,9 +5444,6 @@ Nested struct shapes referenced by route request and response field tables.
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
-| `compressed` | Compressed | `string` | no | - |
-| `compressed_at` | CompressedAt | `int64` | no | - |
-| `compressed_model` | CompressedModel | `string` | no | - |
 | `cooldown` | Cooldown | `*int` | no | - |
 | `description` | Description | `string` | yes | - |
 | `enabled` | Enabled | `*bool` | no | - |
