@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -224,12 +225,30 @@ func (c *Client) getList(ctx context.Context, protocol Protocol, ep Endpoint, au
 	return body, nil
 }
 
+// TypedModelsProtocol is the optional protocol capability for providers that
+// list image or speech models apart from the rest. The path is empty when the
+// ordinary list has them.
+type TypedModelsProtocol interface {
+	TypedModelsPath(connectionType string) string
+}
+
 // ListModels fetches and parses the provider model list.
 func (c *Client) ListModels(ctx context.Context, protocol Protocol, ep Endpoint, auth Auth, headers map[string]string) ([]Model, error) {
+	return c.ListModelsFor(ctx, protocol, ep, auth, headers, "")
+}
+
+// ListModelsFor lists the models for one connection type (chat, image, tts).
+func (c *Client) ListModelsFor(ctx context.Context, protocol Protocol, ep Endpoint, auth Auth, headers map[string]string, connectionType string) ([]Model, error) {
 	if protocol == nil {
 		return nil, &UpstreamError{Message: "protocol is not registered"}
 	}
-	body, err := c.getList(ctx, protocol, ep, auth, headers, protocol.ModelsPath())
+	path, typed := protocol.ModelsPath(), false
+	if lister, ok := protocol.(TypedModelsProtocol); ok {
+		if own := lister.TypedModelsPath(connectionType); own != "" {
+			path, typed = own, true
+		}
+	}
+	body, err := c.getList(ctx, protocol, ep, auth, headers, path)
 	if err != nil {
 		return nil, err
 	}
@@ -239,6 +258,10 @@ func (c *Client) ListModels(ctx context.Context, protocol Protocol, ep Endpoint,
 			return nil, ue
 		}
 		return nil, &UpstreamError{Message: "provider model list could not be decoded", Type: "parse"}
+	}
+	if typed && connectionType == "tts" {
+		// NanoGPT's audio list also has music and sound effects.
+		models = slices.DeleteFunc(models, func(m Model) bool { return m.Mode != ModeSpeech })
 	}
 	if models == nil {
 		models = []Model{}

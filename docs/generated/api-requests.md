@@ -763,7 +763,7 @@ Type: `ConnectionsResponse`
 ## GET /apis/{id}/models
 
 - Access: `session`
-- Summary: List provider models enriched with model metadata
+- Summary: List provider models enriched with model metadata (query: type chat|image|tts)
 - Request type: `NoRequest`
 - Response type: `ModelsResponse`
 

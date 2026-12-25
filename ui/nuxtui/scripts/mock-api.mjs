@@ -2589,6 +2589,10 @@ handlers['apis.voices.list'] = (ctx) => {
 handlers['apis.models.list'] = (ctx) => {
   const api = state.apis.find((a) => a.id === ctx.params.id);
   if (!api) throw notFound('api not found');
+  const type = ctx.query.get('type') || '';
+  if (!['', 'chat', 'image', 'tts'].includes(type)) throw new HttpError(400, 'validation', 'invalid model type');
+  if (type === 'tts') return ok({ models: [{ id: 'kokoro', mode: 'audio_speech', metadata_source: 'provider' }], warnings: [] });
+  if (type === 'image') return ok({ models: [{ id: 'mock-image', mode: 'image_generation', metadata_source: 'provider' }], warnings: [] });
   const models = state.models
     .filter((m) => m.provider === api.protocol)
     .map((m) => ({

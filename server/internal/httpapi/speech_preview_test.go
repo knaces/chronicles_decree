@@ -131,6 +131,42 @@ func TestVoicePreview(t *testing.T) {
 	f.h.jsonReq(t, f.client, http.MethodGet, "/speech/previews/nope/bytes", nil).expect(t, http.StatusNotFound)
 }
 
+func TestModelListFollowsTheConnectionType(t *testing.T) {
+	f := newE2EFixture(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, map[string]string{
+			"/r/models":                          `{"data":[{"id":"chat"}]}`,
+			"/r/models?output_modalities=image":  `{"data":[{"id":"picture","architecture":{"output_modalities":["image"]}}]}`,
+			"/r/models?output_modalities=speech": `{"data":[{"id":"voice","architecture":{"output_modalities":["speech"]},"pricing":{"prompt":"0.000001"}}]}`,
+			"/n/api/v1/models?detailed=true":     `{"data":[{"id":"chat"}]}`,
+			"/n/api/v1/image-models":             `{"data":[{"id":"picture","category":"image","pricing":{"per_image":{"1k":0.1}}}]}`,
+			"/n/api/v1/audio-models?type=tts":    `{"data":[{"id":"song","category":"audio_music"},{"id":"voice","category":"audio_tts","capabilities":{"text_to_speech":true}}]}`,
+			"/o/models":                          `{"data":[{"id":"kokoro"}]}`,
+		}[r.URL.RequestURI()])
+	}))
+	t.Cleanup(server.Close)
+	for base, protocol := range map[string]string{"/r": "openrouter", "/n": "nanogpt", "/o": "openai"} {
+		api, err := f.sp.Providers.CreateAPI(f.ctx, provider.APIInput{Name: "m" + protocol, Protocol: protocol, BaseURL: server.URL + base, EndpointMode: "api", AuthMode: "bearer"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for typ, want := range map[string]string{"": "chat", "chat": "chat", "image": "picture", "tts": "voice"} {
+			if protocol == "openai" {
+				want = "kokoro"
+			}
+			resp := f.h.jsonReq(t, f.client, http.MethodGet, "/apis/"+api.ID+"/models?type="+typ, nil)
+			resp.expect(t, http.StatusOK)
+			var got httpapi.ModelsResponse
+			resp.decode(t, &got)
+			if len(got.Models) != 1 || got.Models[0].ID != want || got.Models[0].InputCostPerMillion != 0 ||
+				(want == "voice") != (got.Models[0].Mode == "audio_speech") {
+				t.Fatalf("%s %q models = %+v, want %s", protocol, typ, got.Models, want)
+			}
+		}
+		f.h.jsonReq(t, f.client, http.MethodGet, "/apis/"+api.ID+"/models?type=video", nil).expect(t, http.StatusBadRequest)
+	}
+}
+
 func TestVoiceListReadsEveryProviderShape(t *testing.T) {
 	f := newE2EFixture(t)
 	status, body, asked := http.StatusOK, "", ""

@@ -41,7 +41,9 @@ func SupportsSpeech(p Protocol) bool {
 func (p *openAIProtocol) SpeechPath() string { return p.kind.speechPath }
 
 // VoicesPath returns the kind's voice listing path.
-func (p *openAIProtocol) VoicesPath() string { return p.kind.voicesPath }
+func (p *openAIProtocol) VoicesPath() string {
+	return firstNonEmpty(p.kind.voicesPath, p.kind.speechModelsPath)
+}
 
 // ListVoices fetches the voices of one speech model. A server without a voice
 // list gives none; that is not an error, because the endpoint is an extra.

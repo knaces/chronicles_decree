@@ -13,13 +13,16 @@ import (
 )
 
 type openAIKind struct {
-	name            string
-	chatPath        string
-	imagesPath      string
-	speechPath      string
-	voicesPath      string
-	modelsPath      string
-	providerCatalog string // "" | openrouter | nanogpt
+	name       string
+	chatPath   string
+	imagesPath string
+	speechPath string
+	voicesPath string
+	modelsPath string
+	// Lists that leave out other models have one of their own per connection type.
+	imageModelsPath  string
+	speechModelsPath string
+	providerCatalog  string // "" | openrouter | nanogpt
 }
 
 var (
@@ -32,22 +35,24 @@ var (
 		modelsPath: "/models",
 	}
 	openAIOpenRouter = openAIKind{
-		name:            ProtocolOpenRouter,
-		chatPath:        "/chat/completions",
-		imagesPath:      "/images/generations",
-		speechPath:      "/audio/speech",
-		voicesPath:      "/models?output_modalities=speech",
-		modelsPath:      "/models",
-		providerCatalog: ProtocolOpenRouter,
+		name:             ProtocolOpenRouter,
+		chatPath:         "/chat/completions",
+		imagesPath:       "/images/generations",
+		speechPath:       "/audio/speech",
+		modelsPath:       "/models",
+		imageModelsPath:  "/models?output_modalities=image",
+		speechModelsPath: "/models?output_modalities=speech",
+		providerCatalog:  ProtocolOpenRouter,
 	}
 	openAINanoGPT = openAIKind{
-		name:            ProtocolNanoGPT,
-		chatPath:        "/api/v1/chat/completions",
-		imagesPath:      "/api/v1/images/generations",
-		speechPath:      "/api/v1/audio/speech",
-		voicesPath:      "/api/v1/audio-models?type=tts",
-		modelsPath:      "/api/v1/models?detailed=true",
-		providerCatalog: ProtocolNanoGPT,
+		name:             ProtocolNanoGPT,
+		chatPath:         "/api/v1/chat/completions",
+		imagesPath:       "/api/v1/images/generations",
+		speechPath:       "/api/v1/audio/speech",
+		modelsPath:       "/api/v1/models?detailed=true",
+		imageModelsPath:  "/api/v1/image-models",
+		speechModelsPath: "/api/v1/audio-models?type=tts",
+		providerCatalog:  ProtocolNanoGPT,
 	}
 )
 
@@ -123,6 +128,17 @@ func (p *openAIProtocol) MapRouting(routing map[string]any) (string, any, bool) 
 }
 
 func (p *openAIProtocol) ModelsPath() string { return p.kind.modelsPath }
+
+// TypedModelsPath implements TypedModelsProtocol.
+func (p *openAIProtocol) TypedModelsPath(connectionType string) string {
+	switch connectionType {
+	case "image":
+		return p.kind.imageModelsPath
+	case "tts":
+		return p.kind.speechModelsPath
+	}
+	return ""
+}
 
 func (p *openAIProtocol) HealthPath() string { return p.kind.modelsPath }
 
@@ -735,6 +751,7 @@ type providerModel struct {
 	Capabilities struct {
 		Vision    bool `json:"vision"`
 		Reasoning bool `json:"reasoning"`
+		Speech    bool `json:"text_to_speech"`
 	} `json:"capabilities"`
 	Architecture struct {
 		OutputModalities []string `json:"output_modalities"`
@@ -756,13 +773,18 @@ func modelsFromProvider(rows []providerModel) []Model {
 		if model.MaxOutputTokens == 0 {
 			model.MaxOutputTokens = int64(row.TopProvider.MaxCompletionTokens)
 		}
+		model.Mode = providerModelMode(row.Category, row.Architecture.OutputModalities)
+		if row.Capabilities.Speech {
+			model.Mode = ModeSpeech
+		}
 		scale := 1.0
 		if !strings.EqualFold(strings.TrimSpace(row.Pricing.Unit), "per_million_tokens") {
 			scale = 1_000_000
 		}
-		model.InputCostPerMillion = float64(row.Pricing.Prompt) * scale
-		model.OutputCostPerMillion = float64(row.Pricing.Completion) * scale
-		model.Mode = providerModelMode(row.Category, row.Architecture.OutputModalities)
+		if model.Mode != ModeSpeech { // speech is not priced by tokens
+			model.InputCostPerMillion = float64(row.Pricing.Prompt) * scale
+			model.OutputCostPerMillion = float64(row.Pricing.Completion) * scale
+		}
 		if model.ContextWindow > 0 || model.MaxOutputTokens > 0 ||
 			model.InputCostPerMillion > 0 || model.OutputCostPerMillion > 0 ||
 			model.Mode != "" || model.SupportsVision || model.SupportsReasoning {
@@ -773,6 +795,9 @@ func modelsFromProvider(rows []providerModel) []Model {
 	return out
 }
 
+// ModeSpeech is the mode of a text-to-speech model.
+const ModeSpeech = "audio_speech"
+
 func providerModelMode(category string, outputs []string) string {
 	hasImage, hasText := false, false
 	for _, modality := range outputs {
@@ -781,6 +806,8 @@ func providerModelMode(category string, outputs []string) string {
 			hasImage = true
 		case "text":
 			hasText = true
+		case "speech":
+			return ModeSpeech
 		}
 	}
 	switch {

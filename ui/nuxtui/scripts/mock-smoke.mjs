@@ -6371,6 +6371,9 @@ async function main() {
   check('GET audio bytes serves WAV', speechBytes.status === 200 && String(speechBytes.headers.get('content-type')).startsWith('audio/wav'));
   const speechMissing = await request('GET', `/chats/${speechChat.id}/audio/nope/bytes`);
   expectError('GET unknown audio -> 404', speechMissing, 404, 'not_found');
+  const speechModels = await request('GET', `/apis/${mockState.apis[0].id}/models?type=tts`);
+  check('GET api models by type lists speech models', speechModels.status === 200 && speechModels.body.models.every((m) => m.mode === 'audio_speech') && speechModels.body.models.length > 0);
+  expectError('GET api models of an unknown type -> 400', await request('GET', `/apis/${mockState.apis[0].id}/models?type=video`), 400, 'validation');
   const voiceList = await request('GET', `/apis/${mockState.apis[0].id}/voices?model=kokoro`);
   check('GET api voices lists ids', voiceList.status === 200 && voiceList.body.voices.length > 0 && typeof voiceList.body.voices[0].id === 'string');
   const speakPreview = async (key, payload) => {

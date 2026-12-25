@@ -744,7 +744,7 @@ func TestListAPIModelsEnrichmentWarningsAndErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)
 	}
-	result, err := env.m.ListAPIModels(ctx, apiRow.ID)
+	result, err := env.m.ListAPIModels(ctx, apiRow.ID, "")
 	if err != nil {
 		t.Fatalf("ListAPIModels: %v", err)
 	}
@@ -789,7 +789,7 @@ func TestListAPIModelsEnrichmentWarningsAndErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAPI bad: %v", err)
 	}
-	_, err = env.m.ListAPIModels(ctx, badAPI.ID)
+	_, err = env.m.ListAPIModels(ctx, badAPI.ID, "")
 	if !apperr.Is(err, apperr.CodeUpstream) {
 		t.Fatalf("upstream list models err = %v, want upstream", err)
 	}

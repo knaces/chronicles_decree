@@ -35,7 +35,7 @@
   { "id": "apis.get", "method": "GET", "path": "/apis/{id}", "response": "APIResponseSchema" },
   { "id": "apis.update", "method": "PATCH", "path": "/apis/{id}", "request": "APIPatchRequestStrictSchema", "response": "APIResponseSchema" },
   { "id": "apis.connections.list", "method": "GET", "path": "/apis/{id}/connections", "response": "ConnectionsResponseSchema" },
-  { "id": "apis.models.list", "method": "GET", "path": "/apis/{id}/models", "response": "ModelsResponseSchema" },
+  { "id": "apis.models.list", "method": "GET", "path": "/apis/{id}/models", "query": ["type"], "response": "ModelsResponseSchema" },
   { "id": "apis.providers.list", "method": "GET", "path": "/apis/{id}/providers", "response": "ProvidersResponseSchema" },
   { "id": "apis.voices.list", "method": "GET", "path": "/apis/{id}/voices", "query": ["model"], "response": "VoicesResponseSchema" },
   { "id": "apis.test", "method": "POST", "path": "/apis/{id}/test", "request": "EmptyRequestSchema", "response": "TestConnectionResponseSchema" },

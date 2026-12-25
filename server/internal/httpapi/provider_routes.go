@@ -34,7 +34,7 @@ func RegisterProviderRoutes(reg *Registry, deps Deps) {
 	Register[NoRequest, ConnectionsResponse](reg, http.MethodGet, "/apis/{id}/connections",
 		"List connections belonging to an API", AccessSession, h.listAPIConnections)
 	Register[NoRequest, ModelsResponse](reg, http.MethodGet, "/apis/{id}/models",
-		"List provider models enriched with model metadata", AccessSession, h.listAPIModels)
+		"List provider models enriched with model metadata (query: type chat|image|tts)", AccessSession, h.listAPIModels)
 	Register[NoRequest, ProvidersResponse](reg, http.MethodGet, "/apis/{id}/providers",
 		"List upstream providers for an aggregate router", AccessSession, h.listAPIProviders)
 	Register[NoRequest, VoicesResponse](reg, http.MethodGet, "/apis/{id}/voices",
@@ -194,7 +194,7 @@ func (h *handlers) listAPIModels(c *Call, _ NoRequest) (ModelsResponse, error) {
 	if err := requireProvidersSpace(c); err != nil {
 		return ModelsResponse{}, err
 	}
-	result, err := c.Space.Providers.ListAPIModels(c.Context, c.Params["id"])
+	result, err := c.Space.Providers.ListAPIModels(c.Context, c.Params["id"], c.Request.URL.Query().Get("type"))
 	if err != nil {
 		return ModelsResponse{}, err
 	}

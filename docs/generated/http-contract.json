@@ -618,7 +618,7 @@
       "method": "GET",
       "path": "/apis/{id}/models",
       "access": "session",
-      "summary": "List provider models enriched with model metadata",
+      "summary": "List provider models enriched with model metadata (query: type chat|image|tts)",
       "stream": false,
       "request": {
         "kind": "none",

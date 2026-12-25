@@ -738,6 +738,7 @@ No test functions.
 - TestLoopbackRequiresLocalHost
 - TestLorebookEntriesReorderHTTP
 - TestMethodNotAllowedJSONWithAllow
+- TestModelListFollowsTheConnectionType
 - TestNoStaticHostReturnsJSON404
 - TestOriginCheck
 - TestPartyRouteRegistrationMetadata

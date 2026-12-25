@@ -201,8 +201,15 @@ func (m *Manager) ListAPIVoices(ctx context.Context, apiID, model string) ([]api
 }
 
 // ListAPIModels lists the API's provider models, enriches them from modelinfo,
-// and collects warnings for unrecognized metadata.
-func (m *Manager) ListAPIModels(ctx context.Context, apiID string) (ModelsResult, error) {
+// and collects warnings for unrecognized metadata. A connection type (chat,
+// image, tts) asks for the models of that type where the provider lists them
+// apart; empty is the provider's ordinary list.
+func (m *Manager) ListAPIModels(ctx context.Context, apiID, connectionType string) (ModelsResult, error) {
+	switch connectionType {
+	case "", "chat", "image", "tts":
+	default:
+		return ModelsResult{}, apperr.Validation("invalid model type", "type must be chat, image, or tts")
+	}
 	apiRow, err := m.GetAPI(ctx, apiID)
 	if err != nil {
 		return ModelsResult{}, err
@@ -219,7 +226,7 @@ func (m *Manager) ListAPIModels(ctx context.Context, apiID string) (ModelsResult
 		return ModelsResult{}, err
 	}
 	auth := authFor(apiRow, secretValue)
-	models, err := m.client.ListModels(ctx, protocol, endpointFor(apiRow), auth, apiRow.ExtraHeaders)
+	models, err := m.client.ListModelsFor(ctx, protocol, endpointFor(apiRow), auth, apiRow.ExtraHeaders, connectionType)
 	if err != nil {
 		return ModelsResult{}, m.errorReporter(auth, apiRow.ExtraHeaders).appError(ctx, err)
 	}
@@ -236,7 +243,9 @@ func (m *Manager) ListAPIModels(ctx context.Context, apiID string) (ModelsResult
 		}
 		entry, ok := m.models.Lookup(apiRow.Protocol, model.ID)
 		if !ok {
-			result.Warnings = append(result.Warnings, "model metadata unavailable: "+model.ID)
+			if connectionType != "image" && connectionType != "tts" { // these need no context limits
+				result.Warnings = append(result.Warnings, "model metadata unavailable: "+model.ID)
+			}
 			if model.MetadataSource == "" {
 				model.MetadataSource = modelinfo.SourceDefault
 			}

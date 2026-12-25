@@ -42,7 +42,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/apis/{id}` | session | Get an API configuration |
 | PATCH | `/apis/{id}` | session | Patch an API configuration with revision CAS |
 | GET | `/apis/{id}/connections` | session | List connections belonging to an API |
-| GET | `/apis/{id}/models` | session | List provider models enriched with model metadata |
+| GET | `/apis/{id}/models` | session | List provider models enriched with model metadata (query: type chat\|image\|tts) |
 | GET | `/apis/{id}/providers` | session | List upstream providers for an aggregate router |
 | POST | `/apis/{id}/test` | session | Probe a stored API configuration |
 | GET | `/apis/{id}/voices` | session | List the voices of a speech model (query: model); empty when the provider has no list |
