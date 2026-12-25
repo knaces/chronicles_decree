@@ -343,8 +343,10 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestActionRegistryProcess
 - TestActionRegistryRegisterExtract
 - TestActionRegistryStreamGate
+- TestCapturesAreValues
 - TestDBCommandExecute
 - TestExecuteContextsGatesAndUIOnly
+- TestExpressionsInCommands
 - TestGeneratedDBRelativeSelectorsNeedReplyRow
 - TestInlineTagLeftOpen
 - TestLastReplyAlias
@@ -667,6 +669,7 @@ No test functions.
 - TestChatStarredRoutes
 - TestChatStateImagesActionsJobsAndHistoryLimit
 - TestChatStrictDecodeAndErrorEnvelopes
+- TestCommandExpressionsReadExtensionRecords
 - TestCompressionClaimWriteReleaseHTTP
 - TestCompressionPreviewWithAChatModelIsInUsage
 - TestCompressionRouteRegistration
@@ -1116,6 +1119,12 @@ No test functions.
 ## internal/safefs
 
 No test functions.
+
+## internal/script
+
+- TestEval
+- TestEvalErrors
+- TestEvalPrefix
 
 ## internal/scroll
 

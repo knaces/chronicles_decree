@@ -26,7 +26,7 @@
 | Lore/extension UI | The server accepts `probability_gate` and `cooldown` on lore entries and runs card-declared commands ([lore](../../server/docs/prompting-lore.md), [extensions](../../server/docs/extensions.md)); the entry editor has no fields for the first two and the slash menu does not offer declared commands. |
 | Continue into the same reply: UI (D-116) | The server extends the tail reply as a new variant and names it in `start.extend_row_id`; the UI and mock still show the streamed text as a separate message until the commit. |
 | View transform: display rules (D-112) | Macro names, line breaks, tables and code blocks are built ([functional spec](../../ui/nuxtui/docs/functional-spec.md)). Not built: user-written display-only regex rules, syntax highlighting. |
-| Scripting (D-052) | Extends the regex/command system with what SillyTavern scripts add: math and conditional comparison. A small, safe expression language, never arbitrary code, because imported cards can carry it. |
+| Expressions in commands (D-052): UI | The server evaluates them ([command expressions](../../server/docs/command-expressions.md)) and the composer already runs them. Needed: `/if`, `/calc`, `/store`, `/summary`, and `/expression` in the slash menu and help, and a short hint beside the command field of a regex rule. |
 | Provider ecosystem | Optional tool-calling adapter; tool capability metadata. |
 | Editor token counters | Reuse `POST /prompting/tokens`; decide connection context for editors (lorebook/promptbook/character/universe/chat settings/quick replies/guided). |
 | Search UI | Render `snippet` runs and page empty-query browse via `next_cursor` (server: [chat](../../server/docs/chat.md)). |
