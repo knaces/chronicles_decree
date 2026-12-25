@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/library"
@@ -96,6 +97,18 @@ type emptyPayload struct{}
 // SpeechPayload is the chat speech action: read this row aloud.
 type SpeechPayload struct {
 	RowID string `json:"row_id"`
+}
+
+// maxPreviewChars keeps a voice preview a short, cheap call.
+const maxPreviewChars = 300
+
+// SpeechPreviewPayload is the profile-wide speech.preview action: let one tts
+// connection say a short text. Empty voice and text use its own voice and a
+// sample sentence.
+type SpeechPreviewPayload struct {
+	ConnectionID string `json:"connection_id"`
+	Voice        string `json:"voice"`
+	Text         string `json:"text"`
 }
 
 type cancelPayload struct {
@@ -296,6 +309,18 @@ func analyzeGuidedAction(typ string, canonical []byte) (actionSpecInfo, error) {
 			Kind: KindGuided, Priority: priorityForKind(KindGuided),
 			TargetLock: TargetLock{Type: "guided"},
 		}, nil
+	case "speech.preview":
+		var p SpeechPreviewPayload
+		if err := decodeStrict(canonical, &p); err != nil {
+			return actionSpecInfo{}, err
+		}
+		if strings.TrimSpace(p.ConnectionID) == "" {
+			return actionSpecInfo{}, apperr.Validation("invalid action payload", "connection_id is required")
+		}
+		if utf8.RuneCountInString(p.Text) > maxPreviewChars {
+			return actionSpecInfo{}, apperr.Validation("invalid action payload", fmt.Sprintf("text must be at most %d characters", maxPreviewChars))
+		}
+		return actionSpecInfo{Kind: KindTTS, Priority: priorityForKind(KindTTS)}, nil
 	case "cancel":
 		return analyzeCancelPayload(canonical)
 	default:

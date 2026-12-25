@@ -37,6 +37,8 @@ func RegisterProviderRoutes(reg *Registry, deps Deps) {
 		"List provider models enriched with model metadata", AccessSession, h.listAPIModels)
 	Register[NoRequest, ProvidersResponse](reg, http.MethodGet, "/apis/{id}/providers",
 		"List upstream providers for an aggregate router", AccessSession, h.listAPIProviders)
+	Register[NoRequest, VoicesResponse](reg, http.MethodGet, "/apis/{id}/voices",
+		"List the voices of a speech model (query: model); empty when the provider has no list", AccessSession, h.listAPIVoices)
 	Register[Empty, TestConnectionResponse](reg, http.MethodPost, "/apis/{id}/test",
 		"Probe a stored API configuration", AccessSession, h.testAPI)
 
@@ -220,6 +222,21 @@ func (h *handlers) listAPIProviders(c *Call, _ NoRequest) (ProvidersResponse, er
 		out = append(out, providerInfoDTOFrom(row))
 	}
 	return ProvidersResponse{Providers: out}, nil
+}
+
+func (h *handlers) listAPIVoices(c *Call, _ NoRequest) (VoicesResponse, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return VoicesResponse{}, err
+	}
+	voices, err := c.Space.Providers.ListAPIVoices(c.Context, c.Params["id"], c.Request.URL.Query().Get("model"))
+	if err != nil {
+		return VoicesResponse{}, err
+	}
+	out := make([]VoiceDTO, 0, len(voices))
+	for _, voice := range voices {
+		out = append(out, VoiceDTO(voice))
+	}
+	return VoicesResponse{Voices: out}, nil
 }
 
 func (h *handlers) listConnections(c *Call, _ NoRequest) (ConnectionsResponse, error) {

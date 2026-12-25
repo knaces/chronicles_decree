@@ -23,8 +23,8 @@ func composeValidateAction(imagesMgr *images.Manager, speechMgr *speech.Manager,
 			}
 			return mgr.ValidateAction(ctx, owner.Kind, typ, payload)
 		}
-		if owner.Kind == generation.OwnerChat && typ == "speech" {
-			return speechMgr.ValidateAction(ctx, owner.ID, payload)
+		if typ == "speech" || typ == "speech.preview" {
+			return speechMgr.ValidateAction(ctx, owner, payload)
 		}
 		if imagesMgr == nil {
 			return nil

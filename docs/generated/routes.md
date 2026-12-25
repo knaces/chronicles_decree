@@ -45,6 +45,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/apis/{id}/models` | session | List provider models enriched with model metadata |
 | GET | `/apis/{id}/providers` | session | List upstream providers for an aggregate router |
 | POST | `/apis/{id}/test` | session | Probe a stored API configuration |
+| GET | `/apis/{id}/voices` | session | List the voices of a speech model (query: model); empty when the provider has no list |
 | POST | `/auth/login` | public | Log in with username and password |
 | POST | `/auth/logout` | public | Revoke the session and clear cookies |
 | POST | `/auth/refresh` | public | Rotate the session using the refresh cookie |
@@ -198,6 +199,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/shared-files/{name}` | session | Read a shared drop-folder file (?root=public\|profile) |
 | PUT | `/shared-files/{name}` | session | Upload a shared drop-folder file from the raw body (?root=public\|profile&overwrite=) |
 | POST | `/shared-files/{name}/import` | session | Import a .json bundle or .tar.zst archive from a shared drop folder (?root=&mode=) |
+| GET | `/speech/previews/{audioID}/bytes` | session | Stream one recent voice preview; supports Range |
 | GET | `/ui-state/events` | session | UI-state change feed (SSE stream of events after a cursor) |
 | POST | `/ui-state/read` | session | Batch-read UI-state rows selected by scopes and namespaces |
 | DELETE | `/ui-state/{ui}/{namespace}` | session | Delete every key in one UI-state namespace scope |

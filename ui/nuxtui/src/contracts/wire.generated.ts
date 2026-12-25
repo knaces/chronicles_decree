@@ -3293,3 +3293,14 @@ export const UsageSummaryResponseSchema = z.looseObject({
   totals: UsageTotalsSchema,
 });
 export type UsageSummaryResponse = z.infer<typeof UsageSummaryResponseSchema>;
+
+export const VoiceDTOSchema = z.looseObject({
+  id: z.string(),
+  name: z.string().optional(),
+});
+export type VoiceDTO = z.infer<typeof VoiceDTOSchema>;
+
+export const VoicesResponseSchema = z.looseObject({
+  voices: z.array(VoiceDTOSchema),
+});
+export type VoicesResponse = z.infer<typeof VoicesResponseSchema>;

@@ -116,6 +116,7 @@ import {
   addChatRow,
   touchChat,
   findRow,
+  findSpeechPreview,
   searchChat,
   searchProfile,
   chatCommandResult,
@@ -2578,6 +2579,11 @@ handlers['apis.connections.list'] = (ctx) => {
   return ok({
     connections: state.connections.filter((c) => c.api_id === api.id).map(connectionDto),
   });
+};
+
+handlers['apis.voices.list'] = (ctx) => {
+  if (!state.apis.some((a) => a.id === ctx.params.id)) throw notFound('api not found');
+  return ok({ voices: [{ id: 'af_bella', name: 'Bella' }, { id: 'af_sky' }, { id: 'bm_george' }] });
 };
 
 handlers['apis.models.list'] = (ctx) => {
@@ -7658,6 +7664,12 @@ handlers['chats.images.bytes'] = (ctx) => {
     'Cache-Control': 'private, max-age=3600',
   });
   return undefined;
+};
+
+handlers['speech.previews.bytes'] = (ctx) => {
+  const preview = findSpeechPreview(ctx.params.audioID);
+  if (!preview) throw notFound('voice preview not found');
+  sendBytes(ctx.res, 200, ctx.reqId, makeSilentWav(), preview.mime, { 'Cache-Control': 'no-store' });
 };
 
 handlers['chats.audio.bytes'] = (ctx) => {

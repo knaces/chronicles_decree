@@ -444,7 +444,7 @@ const ACTION_TYPES_BY_OWNER = {
   chat: new Set(['send', 'regenerate', 'continue', 'party', 'cancel', 'image', 'image.regenerate', 'speech']),
   character: new Set(['image.generate', 'cancel']),
   universe: new Set(['image.generate', 'cancel']),
-  guided: new Set(['card', 'cancel']),
+  guided: new Set(['card', 'speech.preview', 'cancel']),
 };
 const IMAGE_MODES = new Set(['scene', 'focus', 'raw', 'edit']);
 const STAGE_ROLES = new Set(['user', 'assistant', 'system']);
@@ -779,6 +779,18 @@ function analyzePayload(owner, type, payload) {
       });
       return { kind: 'guided', priority: 1, textAction: false, lock: { type: 'guided' }, guided: cloneJson(payload) };
     }
+    if (type === 'speech.preview') {
+      rejectUnknown(payload, ['connection_id', 'voice', 'text'], 'invalid action payload');
+      const text = (key) => {
+        if (payload[key] !== undefined && typeof payload[key] !== 'string') throw badPayload('invalid action payload', `${key} must be a string`);
+        return String(payload[key] ?? '').trim();
+      };
+      const preview = { connection_id: text('connection_id'), voice: text('voice'), text: text('text') };
+      if (!preview.connection_id) throw badPayload('invalid action payload', 'connection_id is required');
+      if ([...String(payload.text ?? '')].length > 300) throw badPayload('invalid action payload', 'text must be at most 300 characters');
+      requireSpeechConnection(preview.connection_id);
+      return { kind: 'tts', priority: 1, textAction: false, preview };
+    }
     throw badPayload('unknown action type', `action type "${type}" is not allowed for owner "guided"`);
   }
   throw badPayload('invalid owner', `owner kind "${owner.kind}" is not allowed`);
@@ -1004,15 +1016,43 @@ function mergeProfileValues() {
   return merge(state.defaultsValues ?? {}, state.profile?.values ?? {});
 }
 
+function requireSpeechConnection(id) {
+  const conn = state.connections.find((c) => c.id === id);
+  if (!conn) throw new HttpError(404, 'not_found', 'connection not found');
+  if (conn.type !== 'tts') throw new HttpError(400, 'validation', 'invalid connection type');
+  return conn;
+}
+
+const recentPreviews = [];
+
+export function findSpeechPreview(id) {
+  return recentPreviews.find((item) => item.id === id);
+}
+
+/** Says one short text; every preview is a call of its own. */
+function runSpeechPreviewJob(job, action, spec) {
+  scheduleStep(job, 15, () => {
+    jobEmit(job, 'start', startPayload(job, action, { operation: 'tts', stages: [] }));
+    const row = {
+      id: allocId('preview'),
+      ...spec.preview,
+      text: spec.preview.text || 'Hello. This is how I sound when I read your story aloud.',
+      mime: 'audio/wav',
+    };
+    recentPreviews.push(row);
+    recentPreviews.splice(0, recentPreviews.length - 8);
+    jobEmit(job, 'artifact', { kind: 'audio_preview', row });
+    jobDone(job, { audio_id: row.id });
+  });
+}
+
 /** Checks a speech action and returns what it needs, as the server does. */
 function validateSpeechAdmission(chatId, spec) {
   const chat = requireChat(chatId);
   const own = String(chat.settings?.values?.['speech.connection_id'] ?? '').trim();
   const id = own || String(mergeProfileValues().speech?.connection_id ?? '').trim();
   if (!id) throw new HttpError(400, 'not_configured', 'speech connection is not configured');
-  const conn = state.connections.find((c) => c.id === id);
-  if (!conn) throw new HttpError(404, 'not_found', 'connection not found');
-  if (conn.type !== 'tts') throw new HttpError(400, 'validation', 'invalid connection type');
+  const conn = requireSpeechConnection(id);
   const row = findRow(chat, spec.speech.row_id);
   if (!row) throw new HttpError(404, 'not_found', 'chat row not found');
   return { chat, conn, row };
@@ -2242,10 +2282,12 @@ function runGuidedJob(job, action, spec) {
   });
 }
 
+const isSpeech = (action) => action.type === 'speech' || action.type === 'speech.preview';
+
 function scheduleOwner(owner) {
   // Reading aloud runs beside the rest of the owner's queue.
   for (const speech of [false, true]) {
-    const lane = nonTerminalActions(owner).filter((a) => (a.type === 'speech') === speech);
+    const lane = nonTerminalActions(owner).filter((a) => isSpeech(a) === speech);
     if (lane.some((a) => a.state === 'running')) continue;
     if (lane.length > 0) startAction(lane[0]);
   }
@@ -2314,7 +2356,8 @@ function startAction(action) {
         runTextPlan(job, action, {});
         break;
       case 'tts':
-        runSpeechJob(job, action, spec);
+        if (spec.preview) runSpeechPreviewJob(job, action, spec);
+        else runSpeechJob(job, action, spec);
         break;
       case 'image':
         runImageJob(job, action, spec);
@@ -2547,7 +2590,7 @@ function submitCancelLocked(owner, type, idempotencyKey, bodyHash, payload) {
   }
   // Named target, or the oldest live action (speech last); a finished or unknown id is a no-op.
   const live = nonTerminalActions(owner);
-  const head = (payload.action_id ? live.find((a) => a.id === payload.action_id) : live.find((a) => a.type !== 'speech') ?? live[0]) ?? null;
+  const head = (payload.action_id ? live.find((a) => a.id === payload.action_id) : live.find((a) => !isSpeech(a)) ?? live[0]) ?? null;
   const outcome = {};
   let headWasQueued = false;
   if (!head) {

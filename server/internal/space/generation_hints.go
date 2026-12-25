@@ -34,7 +34,7 @@ func composeAdmissionHint(providers *provider.Manager, imageSettings imageSettin
 			}
 			return generation.SnapshotHint(snapshot), nil
 		case generation.KindTTS:
-			return speechMgr.ConnectionHint(ctx, req.Owner.ID)
+			return speechMgr.ConnectionHint(ctx, req.Owner, req.Payload)
 		case generation.KindGuided:
 			mgr := getGuided()
 			if mgr == nil {

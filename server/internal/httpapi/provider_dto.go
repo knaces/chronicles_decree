@@ -224,6 +224,17 @@ type ProvidersResponse struct {
 	Providers []ProviderInfoDTO `json:"providers"`
 }
 
+// VoiceDTO is one voice a provider lists; id is the name to send.
+type VoiceDTO struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+}
+
+// VoicesResponse is GET /apis/{id}/voices.
+type VoicesResponse struct {
+	Voices []VoiceDTO `json:"voices"`
+}
+
 // TestConnectionResponse is POST /connections/{id}/test and
 // POST /apis/{id}/test.
 type TestConnectionResponse struct {

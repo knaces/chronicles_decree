@@ -1170,6 +1170,9 @@ func (m *Manager) persistTerminalAction(owner Owner, actionID string, revision i
 			}
 			return !m.actionRowExistsNonTerminal(owner, actionID)
 		}
+		if apperr.Is(lastErr, apperr.CodeNotFound) {
+			return true // the chat was deleted, and its actions with it
+		}
 	}
 	log.Printf("generation: persist terminal action %s after %d attempts: %v", actionID, attempts, lastErr)
 	return false

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -55,10 +56,28 @@ type Deps struct {
 }
 
 // Manager owns chat_audio and runs speech jobs.
-type Manager struct{ deps Deps }
+type Manager struct {
+	deps     Deps
+	mu       sync.Mutex
+	previews []preview // newest last
+}
 
 // NewManager builds a speech manager.
 func NewManager(deps Deps) *Manager { return &Manager{deps: deps} }
+
+// jobConnection resolves the connection an action speaks with: a preview names
+// its own, a chat has settings.
+func (m *Manager) jobConnection(ctx context.Context, owner generation.Owner, payload map[string]any) (Settings, provider.ConnectionSnapshot, error) {
+	if owner.Kind == generation.OwnerChat {
+		return m.connection(ctx, owner.ID)
+	}
+	id, _ := payload["connection_id"].(string)
+	conn, err := m.deps.ResolveConnection(ctx, strings.TrimSpace(id))
+	if err == nil {
+		err = provider.CheckSpeechConnection(conn)
+	}
+	return Settings{}, conn, err
+}
 
 // connection resolves the connection a chat speaks with.
 func (m *Manager) connection(ctx context.Context, chatID string) (Settings, provider.ConnectionSnapshot, error) {
@@ -77,8 +96,8 @@ func (m *Manager) connection(ctx context.Context, chatID string) (Settings, prov
 }
 
 // ConnectionHint gives the scheduler the connection a speech job will use.
-func (m *Manager) ConnectionHint(ctx context.Context, chatID string) (generation.AdmissionHint, error) {
-	_, conn, err := m.connection(ctx, chatID)
+func (m *Manager) ConnectionHint(ctx context.Context, owner generation.Owner, payload map[string]any) (generation.AdmissionHint, error) {
+	_, conn, err := m.jobConnection(ctx, owner, payload)
 	if err != nil {
 		return generation.AdmissionHint{}, err
 	}
@@ -87,12 +106,12 @@ func (m *Manager) ConnectionHint(ctx context.Context, chatID string) (generation
 
 // ValidateAction rejects a speech action for a missing row or without a usable
 // connection before it is queued.
-func (m *Manager) ValidateAction(ctx context.Context, chatID string, payload map[string]any) error {
-	if _, _, err := m.connection(ctx, chatID); err != nil {
+func (m *Manager) ValidateAction(ctx context.Context, owner generation.Owner, payload map[string]any) error {
+	if _, _, err := m.jobConnection(ctx, owner, payload); err != nil || owner.Kind != generation.OwnerChat {
 		return err
 	}
 	rowID, _ := payload["row_id"].(string)
-	_, err := m.deps.Chat.GetRow(ctx, chatID, rowID)
+	_, err := m.deps.Chat.GetRow(ctx, owner.ID, rowID)
 	return err
 }
 
@@ -100,6 +119,9 @@ func (m *Manager) ValidateAction(ctx context.Context, chatID string, payload map
 // part, announcing each as it is ready. A part already spoken the same way is
 // announced without a provider call.
 func (m *Manager) Run(ctx context.Context, job *generation.JobHandle) (map[string]any, error) {
+	if job.Owner().Kind != generation.OwnerChat {
+		return m.runPreview(ctx, job)
+	}
 	chatID := job.Owner().ID
 	rowID, _ := job.Payload()["row_id"].(string)
 	settings, conn, err := m.connection(ctx, chatID)
@@ -150,21 +172,9 @@ func (m *Manager) speak(ctx context.Context, job *generation.JobHandle, chatID, 
 	if err == nil || !errors.Is(err, storage.ErrNoRows) {
 		return out, err
 	}
-	var data []byte
-	err = job.ProviderCall(ctx, conn.ProviderIdentityKey, func(ctx context.Context) error {
-		var err error
-		data, err = m.deps.Generate(ctx, provider.SpeechRequest{
-			ConnectionID: conn.ID, Text: part.Text, Voice: part.Voice,
-			Tag: provider.CallTag{ChatID: chatID, JobID: job.ID(), Purpose: "speech"},
-		})
-		return err
-	})
+	data, mime, ext, err := m.generate(ctx, job, conn, part)
 	if err != nil {
 		return out, err
-	}
-	mime, ext, ok := media.DetectAudioMIME(data)
-	if !ok {
-		return out, apperr.New(apperr.CodeUpstream, "speech provider returned an unsupported audio type", nil)
 	}
 	out.ID, out.MIME = uuid.NewString(), mime
 	path, err := media.ChatAudioRelPath(chatID, out.ID, ext)
@@ -192,14 +202,35 @@ func (m *Manager) speak(ctx context.Context, job *generation.JobHandle, chatID, 
 	return out, nil
 }
 
+// generate makes one speech call under the job's shared provider limits.
+func (m *Manager) generate(ctx context.Context, job *generation.JobHandle, conn provider.ConnectionSnapshot, part Part) (data []byte, mime, ext string, err error) {
+	err = job.ProviderCall(ctx, conn.ProviderIdentityKey, func(ctx context.Context) error {
+		var err error
+		data, err = m.deps.Generate(ctx, provider.SpeechRequest{
+			ConnectionID: conn.ID, Text: part.Text, Voice: part.Voice,
+			Tag: provider.CallTag{ChatID: job.ChatID(), JobID: job.ID(), Purpose: "speech"},
+		})
+		return err
+	})
+	if err != nil {
+		return nil, "", "", err
+	}
+	mime, ext, ok := media.DetectAudioMIME(data)
+	if !ok {
+		return nil, "", "", apperr.New(apperr.CodeUpstream, "speech provider returned an unsupported audio type", nil)
+	}
+	return data, mime, ext, nil
+}
+
 // dropStale removes this row's audio that no longer matches any of its texts,
-// and the audio of rows that are gone from the chat.
+// and the audio of rows that are gone from the chat. Rows a running regenerate
+// may still put back (replaced_row) keep theirs.
 func (m *Manager) dropStale(ctx context.Context, chatID, rowID string, keep map[string]bool) error {
 	var paths []string
 	err := m.deps.Chat.WriteTx(ctx, chatID, func(tx storage.Tx) error {
 		paths = nil
 		rows, err := tx.Query(ctx, `SELECT id, key, storage_path FROM chat_audio
-			WHERE row_id = ? OR row_id NOT IN (SELECT id FROM chat_row)`, rowID)
+			WHERE row_id = ? OR row_id NOT IN (SELECT id FROM chat_row UNION ALL SELECT id FROM replaced_row)`, rowID)
 		if err != nil {
 			return err
 		}

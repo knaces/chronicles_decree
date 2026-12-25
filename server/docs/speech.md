@@ -9,21 +9,23 @@
 - **Parts:** the row's selected text is cut at sentence ends into a short first part and longer following ones, spoken in order, so sound starts early without a streaming protocol. Each finished part is an `artifact` event `{kind: "audio", row: {id, row_id, part, parts, text, voice, mime}}`; bytes come from `GET /chats/{id}/audio/{audioID}/bytes` (Range supported).
 - **Text:** markup, tags, code, and pictures are dropped. `speech.read` is `all` or `dialogue` (only quoted text). A text with nothing to say ends the job with `parts: 0`.
 - **Voices:** the speaker's voice is the character sheet's `voice` for a party member or the user's persona, else the universe card's `voice`, else the connection's. When `speech.narrator_voice` is set, text outside quotes uses it.
+- **Voice list:** `GET /apis/{id}/voices?model=` gives `{voices: [{id, name?}]}` for a speech model: `/audio/voices` of a local server (Kokoro-FastAPI), `supported_voices` of OpenRouter's speech models, `supported_parameters.voices` of NanoGPT's. A provider without a list (404, 405, 501) or a model that names none gives an empty list. The list is a help for picking; any typed name is sent as it is.
+- **Preview `speech.preview {connection_id, voice?, text?}`** on the profile-wide queue (`POST /guided/actions`), job kind `tts`: a tts connection says one short text (at most 300 characters; a sample sentence when empty). The job announces `{kind: "audio_preview", row: {id, connection_id, text, voice, mime}}` and its outcome is `{audio_id}`; bytes come from `GET /speech/previews/{audioID}/bytes`. Each preview is a new provider call, so it also proves that the connection works. The newest few stay in memory only.
 - **Settings:** `speech.connection_id`, `speech.read`, `speech.narrator_voice` in the profile, each with a chat override, read when the job runs.
 
 ## Storage
 
 - `chat_audio` holds one line per spoken part, keyed by the hash of connection, model, options, voice, and text. Playing a row again, or after swiping back to an earlier variant, asks the provider for nothing.
 - Bytes are at `audio/<chatID>/<audioID>.<ext>` in the media store; the type is sniffed from the bytes and anything that is not playable audio is a provider error.
-- Audio of a deleted row is not served from that moment. Its file goes with the next speech job of the chat or with the chat itself, as does audio of a row whose text, voice, or connection changed.
+- Audio of a deleted row is not served from that moment. Its file goes with the next speech job of the chat or with the chat itself (audio of rows a running regenerate may put back stays), as does audio of a row whose text, voice, or connection changed.
 - A branch starts without audio; exports carry none.
 
 ## Ownership
 
 | Concern | Owner |
 |---|---|
-| `chat_audio`, parts, voices per part, the job | `internal/speech` |
-| Provider call and options | `internal/provider`, `internal/api` |
+| `chat_audio`, parts, voices per part, previews, the job | `internal/speech` |
+| Provider call, options, voice list | `internal/provider`, `internal/api` |
 | Settings and the speaker's voice | `internal/space` (`speech_hooks.go`) |
 | Files and audio types | `internal/media` |
 
@@ -31,6 +33,7 @@
 
 - A failed part ends the job with its error; the parts before it stay and are reused by the next try.
 - Cancel stops before the next part. A cancel that names no action takes the reply first. Closing the window does not stop the job.
+- The chat is deleted while it is read: the provider call stops and the job is cancelled.
 - The row is deleted while it is read: the job is cancelled and keeps nothing new.
 - Voice names belong to a provider. After switching connections, voices the new one does not know are refused by it with its own message.
 

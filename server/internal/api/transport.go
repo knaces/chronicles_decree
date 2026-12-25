@@ -203,14 +203,11 @@ func (c *Client) Chat(ctx context.Context, protocol Protocol, ep Endpoint, auth 
 	return accumulated.String(), nil
 }
 
-// ListModels fetches and parses the provider model list.
-func (c *Client) ListModels(ctx context.Context, protocol Protocol, ep Endpoint, auth Auth, headers map[string]string) ([]Model, error) {
-	if protocol == nil {
-		return nil, &UpstreamError{Message: "protocol is not registered"}
-	}
+// getList fetches one JSON catalog (models, providers, voices).
+func (c *Client) getList(ctx context.Context, protocol Protocol, ep Endpoint, auth Auth, headers map[string]string, path string) ([]byte, error) {
 	reqCtx, cancel := c.requestContext(ctx)
 	defer cancel()
-	res, err := c.do(reqCtx, protocol, ep, auth, headers, http.MethodGet, protocol.ModelsPath(), nil, "application/json")
+	res, err := c.do(reqCtx, protocol, ep, auth, headers, http.MethodGet, path, nil, "application/json")
 	if err != nil {
 		return nil, err
 	}
@@ -223,6 +220,18 @@ func (c *Client) ListModels(ctx context.Context, protocol Protocol, ep Endpoint,
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return nil, upstreamStatusErrorWithHeader(res.StatusCode, string(body), res.Header)
+	}
+	return body, nil
+}
+
+// ListModels fetches and parses the provider model list.
+func (c *Client) ListModels(ctx context.Context, protocol Protocol, ep Endpoint, auth Auth, headers map[string]string) ([]Model, error) {
+	if protocol == nil {
+		return nil, &UpstreamError{Message: "protocol is not registered"}
+	}
+	body, err := c.getList(ctx, protocol, ep, auth, headers, protocol.ModelsPath())
+	if err != nil {
+		return nil, err
 	}
 	models, parseErr := protocol.ParseModels(body)
 	if parseErr != nil {
@@ -382,21 +391,9 @@ func (c *Client) ListProviders(ctx context.Context, protocol Protocol, ep Endpoi
 	if !ok || strings.TrimSpace(path) == "" {
 		return []ProviderInfo{}, nil
 	}
-	reqCtx, cancel := c.requestContext(ctx)
-	defer cancel()
-	res, err := c.do(reqCtx, protocol, ep, auth, headers, http.MethodGet, path, nil, "application/json")
+	body, err := c.getList(ctx, protocol, ep, auth, headers, path)
 	if err != nil {
 		return nil, err
-	}
-	defer func() { _ = res.Body.Close() }()
-	bodyReader := newIdleReader(res.Body, c.idleTimeout(res))
-	defer func() { _ = bodyReader.Close() }()
-	body, readErr := io.ReadAll(io.LimitReader(bodyReader, 4<<20))
-	if readErr != nil {
-		return nil, timeoutError(reqCtx, readErr)
-	}
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return nil, upstreamStatusErrorWithHeader(res.StatusCode, string(body), res.Header)
 	}
 	providers, parseErr := protocol.ParseProviders(body)
 	if parseErr != nil {

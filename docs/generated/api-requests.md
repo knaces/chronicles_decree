@@ -820,6 +820,25 @@ Type: `TestConnectionResponse`
 | `latency_ms` | LatencyMS | `int64` | yes | - |
 | `ok` | OK | `bool` | yes | - |
 
+## GET /apis/{id}/voices
+
+- Access: `session`
+- Summary: List the voices of a speech model (query: model); empty when the provider has no list
+- Request type: `NoRequest`
+- Response type: `VoicesResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `VoicesResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `voices` | Voices | `[]VoiceDTO` | yes | nested shape: VoiceDTO |
+
 ## POST /auth/login
 
 - Access: `public`
@@ -4430,6 +4449,22 @@ Type: `BundleImportResponse`
 | `tally` | Tally | `library.Tally` | yes | nested shape: library.Tally |
 | `unresolved` | Unresolved | `[]string` | yes | - |
 
+## GET /speech/previews/{audioID}/bytes
+
+- Access: `session`
+- Summary: Stream one recent voice preview; supports Range
+- Request type: `NoRequest`
+- Response type: `[]uint8`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `[]uint8`
+
+
 ## GET /ui-state/events
 
 - Access: `session`
@@ -5576,6 +5611,13 @@ Nested struct shapes referenced by route request and response field tables.
 | `chat_id` | ChatID | `string` | yes | - |
 | `name` | Name | `string` | yes | - |
 | `totals` | Totals | `usage.UsageTotals` | yes | nested shape: usage.UsageTotals |
+
+### VoiceDTO
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `id` | ID | `string` | yes | - |
+| `name` | Name | `string` | no | - |
 
 ### backup.Backup
 

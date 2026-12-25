@@ -585,6 +585,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestSchedulerPriorityAndFIFO
 - TestSchedulerRunsWhenItsTimerFires
 - TestSnapshotOmitsProvisionalForTerminalStagesAndJobs
+- TestSpeechRunsBesideTheReply
 - TestStageNameValidation
 - TestStickyPresenceFollowsCommittedPartyRows
 - TestStreamGateDeltaRetractRuneExact
@@ -682,6 +683,7 @@ No test functions.
 - TestDefaultPromptDepsTokensRoute
 - TestDefaultRouteModulesRegisterWithoutDuplicates
 - TestDeletingAChatStopsItsImageCall
+- TestDeletingAChatStopsItsSpeech
 - TestDerivedAuthStatusOptionalSetupAndLoopbackAutoEnter
 - TestDuplicateAndAccountProfileRoutes
 - TestEmptyBodyOptionalRoutes
@@ -777,6 +779,7 @@ No test functions.
 - TestSillyTavernRouteRegistration
 - TestSillyTavernRoutesAuthContentTypeAndErrors
 - TestSingleUserSetAndClearPasswordLoginSwitching
+- TestSpeechKeepsAudioOfARowBeingRegenerated
 - TestSpeechReadsARowAloudAndKeepsTheAudio
 - TestSpeechRefusesWhatItCannotRead
 - TestSpeechVoiceFollowsTheSpeaker
@@ -798,6 +801,8 @@ No test functions.
 - TestUnknownAPIPathJSON404AndStaticFallback
 - TestValidateCacheIntent
 - TestValidateCompressionRequests
+- TestVoiceListReadsEveryProviderShape
+- TestVoicePreview
 - TestWriteErrorSanitizesAndBoundsLoggedCause
 - TestWriteErrorUpstreamLogKeepsStatusDiagnosticsNoBody
 

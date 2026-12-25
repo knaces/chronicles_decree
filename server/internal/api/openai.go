@@ -17,6 +17,7 @@ type openAIKind struct {
 	chatPath        string
 	imagesPath      string
 	speechPath      string
+	voicesPath      string
 	modelsPath      string
 	providerCatalog string // "" | openrouter | nanogpt
 }
@@ -27,6 +28,7 @@ var (
 		chatPath:   "/chat/completions",
 		imagesPath: "/images/generations",
 		speechPath: "/audio/speech",
+		voicesPath: "/audio/voices",
 		modelsPath: "/models",
 	}
 	openAIOpenRouter = openAIKind{
@@ -34,6 +36,7 @@ var (
 		chatPath:        "/chat/completions",
 		imagesPath:      "/images/generations",
 		speechPath:      "/audio/speech",
+		voicesPath:      "/models?output_modalities=speech",
 		modelsPath:      "/models",
 		providerCatalog: ProtocolOpenRouter,
 	}
@@ -42,6 +45,7 @@ var (
 		chatPath:        "/api/v1/chat/completions",
 		imagesPath:      "/api/v1/images/generations",
 		speechPath:      "/api/v1/audio/speech",
+		voicesPath:      "/api/v1/audio-models?type=tts",
 		modelsPath:      "/api/v1/models?detailed=true",
 		providerCatalog: ProtocolNanoGPT,
 	}

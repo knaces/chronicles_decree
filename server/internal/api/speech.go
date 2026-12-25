@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -19,6 +20,15 @@ const maxSpeechBytes = 64 << 20
 // answers with the audio bytes.
 type SpeechProtocol interface {
 	SpeechPath() string
+	// VoicesPath is where the voice names are listed: a list of voices, or of
+	// speech models that each name theirs.
+	VoicesPath() string
+}
+
+// Voice is one voice a provider lists. ID is what a request sends.
+type Voice struct {
+	ID   string
+	Name string // empty when the provider only gives an id
 }
 
 // SupportsSpeech reports whether p implements the text-to-speech capability.
@@ -29,6 +39,79 @@ func SupportsSpeech(p Protocol) bool {
 
 // SpeechPath returns the OpenAI-style speech endpoint path.
 func (p *openAIProtocol) SpeechPath() string { return p.kind.speechPath }
+
+// VoicesPath returns the kind's voice listing path.
+func (p *openAIProtocol) VoicesPath() string { return p.kind.voicesPath }
+
+// ListVoices fetches the voices of one speech model. A server without a voice
+// list gives none; that is not an error, because the endpoint is an extra.
+func (c *Client) ListVoices(ctx context.Context, protocol Protocol, ep Endpoint, auth Auth, headers map[string]string, model string) ([]Voice, error) {
+	speech, ok := protocol.(SpeechProtocol)
+	if !ok {
+		return nil, apperr.NotConfigured("this API's protocol does not support speech")
+	}
+	body, err := c.getList(ctx, protocol, ep, auth, headers, speech.VoicesPath())
+	var upstream *UpstreamError
+	if errors.As(err, &upstream) && (upstream.Status == http.StatusNotFound || upstream.Status == http.StatusMethodNotAllowed || upstream.Status == http.StatusNotImplemented) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return parseVoices(body, model)
+}
+
+// parseVoices reads {"voices": [...]} (local servers) or {"data": [models]}
+// (OpenRouter names them supported_voices, NanoGPT supported_parameters.voices).
+func parseVoices(body []byte, model string) ([]Voice, error) {
+	var list struct {
+		Voices []json.RawMessage `json:"voices"`
+		Data   []struct {
+			ID         string            `json:"id"`
+			Voices     []json.RawMessage `json:"supported_voices"`
+			Parameters json.RawMessage   `json:"supported_parameters"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &list); err != nil {
+		return nil, &UpstreamError{Message: "provider voice list could not be decoded", Type: "parse"}
+	}
+	raw := list.Voices
+	for _, entry := range list.Data {
+		if entry.ID != model {
+			continue
+		}
+		raw = entry.Voices
+		var params struct {
+			Voices []json.RawMessage `json:"voices"`
+		}
+		// OpenRouter sends a list of names here, which holds no voices.
+		if json.Unmarshal(entry.Parameters, &params) == nil && len(raw) == 0 {
+			raw = params.Voices
+		}
+		break
+	}
+	out := make([]Voice, 0, len(raw))
+	seen := map[string]bool{}
+	for _, item := range raw {
+		var voice struct{ ID, Name string }
+		if json.Unmarshal(item, &voice.ID) != nil && json.Unmarshal(item, &voice) != nil {
+			continue
+		}
+		voice.ID, voice.Name = strings.TrimSpace(voice.ID), strings.TrimSpace(voice.Name)
+		if voice.ID == "" {
+			voice.ID = voice.Name
+		}
+		if voice.ID == "" || seen[voice.ID] {
+			continue
+		}
+		if voice.Name == voice.ID {
+			voice.Name = ""
+		}
+		seen[voice.ID] = true
+		out = append(out, Voice(voice))
+	}
+	return out, nil
+}
 
 // GenerateSpeech performs one speech request and returns the audio bytes and the
 // provider's id for the call when a header names one. An

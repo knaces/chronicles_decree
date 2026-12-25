@@ -6371,6 +6371,20 @@ async function main() {
   check('GET audio bytes serves WAV', speechBytes.status === 200 && String(speechBytes.headers.get('content-type')).startsWith('audio/wav'));
   const speechMissing = await request('GET', `/chats/${speechChat.id}/audio/nope/bytes`);
   expectError('GET unknown audio -> 404', speechMissing, 404, 'not_found');
+  const voiceList = await request('GET', `/apis/${mockState.apis[0].id}/voices?model=kokoro`);
+  check('GET api voices lists ids', voiceList.status === 200 && voiceList.body.voices.length > 0 && typeof voiceList.body.voices[0].id === 'string');
+  const speakPreview = async (key, payload) => {
+    const res = await fetchSse('/guided/actions', { method: 'POST', headers: { 'Idempotency-Key': key }, body: { type: 'speech.preview', payload } });
+    return (await res.reader.all(10000)).find((f) => f.event === 'artifact')?.data;
+  };
+  const voicePreview = await speakPreview('smoke-preview-1', { connection_id: speechConn.body.connection.id, voice: 'af_bella' });
+  check('speech.preview announces one sound', voicePreview?.kind === 'audio_preview' && voicePreview.row.voice === 'af_bella' && voicePreview.row.text.length > 0);
+  const previewBytes = await request('GET', `/speech/previews/${voicePreview.row.id}/bytes`);
+  check('GET preview bytes serves WAV', previewBytes.status === 200 && String(previewBytes.headers.get('content-type')).startsWith('audio/wav'));
+  expectError('GET unknown preview -> 404', await request('GET', '/speech/previews/nope/bytes'), 404, 'not_found');
+  expectError('speech.preview without a connection -> 400', await request('POST', '/guided/actions', {
+    headers: { 'Idempotency-Key': 'smoke-preview-2' }, body: { type: 'speech.preview', payload: {} },
+  }), 400, 'validation');
   delete speechChat.settings.values['speech.connection_id'];
   const speechConnGone = await request('DELETE', `/connections/${speechConn.body.connection.id}`, {
     body: { expected_revision: speechConn.body.connection.revision },

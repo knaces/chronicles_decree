@@ -666,6 +666,23 @@
       }
     },
     {
+      "method": "GET",
+      "path": "/apis/{id}/voices",
+      "access": "session",
+      "summary": "List the voices of a speech model (query: model); empty when the provider has no list",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "VoicesResponse",
+        "shape": "VoicesResponse"
+      }
+    },
+    {
       "method": "POST",
       "path": "/auth/login",
       "access": "public",
@@ -3264,6 +3281,23 @@
         "kind": "json",
         "type": "BundleImportResponse",
         "shape": "BundleImportResponse"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/speech/previews/{audioID}/bytes",
+      "access": "session",
+      "summary": "Stream one recent voice preview; supports Range",
+      "stream": true,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "[]uint8",
+        "shape": null
       }
     },
     {
@@ -11026,6 +11060,41 @@
           "required": true,
           "nested": [
             "usage.UsageTotals"
+          ]
+        }
+      ]
+    },
+    "VoiceDTO": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "id",
+          "go": "ID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
+    "VoicesResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "voices",
+          "go": "Voices",
+          "type": "[]VoiceDTO",
+          "required": true,
+          "nested": [
+            "VoiceDTO"
           ]
         }
       ]

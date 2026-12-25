@@ -174,6 +174,32 @@ func retryAfterFromDetails(details map[string]any) time.Duration {
 	return 0
 }
 
+// ListAPIVoices lists the voices the API's provider offers for a speech model.
+// It is empty when the provider lists none; voice names can always be typed.
+func (m *Manager) ListAPIVoices(ctx context.Context, apiID, model string) ([]api.Voice, error) {
+	apiRow, err := m.GetAPI(ctx, apiID)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateStoredEndpointMode(apiRow); err != nil {
+		return nil, err
+	}
+	protocol, err := m.protocolFor(apiRow)
+	if err != nil {
+		return nil, err
+	}
+	secretValue, err := m.decryptSecret(ctx, apiRow)
+	if err != nil {
+		return nil, err
+	}
+	auth := authFor(apiRow, secretValue)
+	voices, err := m.client.ListVoices(ctx, protocol, endpointFor(apiRow), auth, apiRow.ExtraHeaders, strings.TrimSpace(model))
+	if err != nil {
+		return nil, m.errorReporter(auth, apiRow.ExtraHeaders).appError(ctx, err)
+	}
+	return voices, nil
+}
+
 // ListAPIModels lists the API's provider models, enriches them from modelinfo,
 // and collects warnings for unrecognized metadata.
 func (m *Manager) ListAPIModels(ctx context.Context, apiID string) (ModelsResult, error) {
