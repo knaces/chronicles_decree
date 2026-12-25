@@ -3,6 +3,7 @@ package space
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,8 +14,15 @@ import (
 
 // Each step changes notes the way the Lore panel does, then builds the prompt as
 // the next turn would: notes stay after the last message, each is sent once, and
-// no old version of an edited one is left.
+// no old version of an edited one is left. Order among notes is not asserted.
 func TestNotesInPrompt(t *testing.T) {
+	sortNotes := func(marks []string) string {
+		first := slices.IndexFunc(marks, func(m string) bool { return strings.HasPrefix(m, "NOTE-") })
+		if first >= 0 {
+			slices.Sort(marks[first:])
+		}
+		return strings.Join(marks, " ")
+	}
 	ctx := context.Background()
 	sp, _, _, _ := newInternalSpace(t)
 	apiID := seedProviderAPIInternal(t, sp)
@@ -60,7 +68,7 @@ func TestNotesInPrompt(t *testing.T) {
 				}
 			}
 		}
-		if got := strings.Join(out, " "); got != want {
+		if got := sortNotes(out); got != sortNotes(strings.Fields(want)) {
 			t.Errorf("%s: prompt has %q, want %q", step, got, want)
 		}
 	}

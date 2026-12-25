@@ -1234,6 +1234,7 @@ No test functions.
 - TestScenarioAppliesToEverySurfaceWithoutScope
 - TestScenePayloadCacheBreaks
 - TestSearchTerms
+- TestSentLoreEditsAndRemovals
 - TestSentMessageUsesHistoryRules
 - TestShortAndImageHashBoundaries
 - TestTouchCacheWarmOnlyOnMatchingHash
