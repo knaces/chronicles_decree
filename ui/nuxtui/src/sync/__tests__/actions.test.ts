@@ -56,6 +56,32 @@ beforeEach(async () => {
   await clearAllTables();
 });
 
+describe('reading aloud', () => {
+  it('waits in a lane of its own', async () => {
+    const { group } = await sync.speakRow('c1', 'r1');
+    expect(group).toBe('chat:c1:speech');
+    expect(await db.outbox.toArray()).toMatchObject([
+      { actionType: 'speech', chatId: 'c1', payload: { row_id: 'r1' } },
+    ]);
+  });
+
+  it('withdraws what was never sent, and cancels by name what was', async () => {
+    const first = await sync.speakRow('c1', 'r1');
+    await sync.stopSpeaking('c1', first.messageKey);
+    expect(await db.outbox.count()).toBe(0);
+
+    const { messageKey } = await sync.speakRow('c1', 'r1');
+    const row = (await db.outbox.where('messageKey').equals(messageKey).first())!;
+    await db.outbox.update(row.seq!, { state: 'inflight', dispatched: true });
+    const stopped = sync.stopSpeaking('c1', messageKey);
+    await db.jobs.put({ id: 'j1', action_id: 'act1', kind: 'tts', state: 'running', chatId: 'c1' } as never);
+    await db.outbox.update(row.seq!, { jobId: 'j1' });
+    await stopped;
+    const cancel = (await db.outbox.toArray()).find((entry) => entry.actionType === 'cancel');
+    expect(cancel?.payload).toEqual({ action_id: 'act1' });
+  });
+});
+
 describe('actions queued by the window', () => {
   it('stores a send with its key, path and lane, and wakes nobody when there is no worker', async () => {
     const result = await sync.sendChat('c1', { text: 'hi' }, { idempotencyKey: 'chat:c1:send:1' });

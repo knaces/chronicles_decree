@@ -16,6 +16,7 @@ import {
   jobKindForOperation,
 } from './db';
 import type {
+  AudioPartRow,
   GuidedArtifactRow,
   ImageDoc,
   JobDoc,
@@ -174,6 +175,13 @@ const ErrorEventSchema = z.looseObject({
 const GuidedArtifactRowSchema = z.looseObject({
   kind: z.string(),
   artifact: z.unknown(),
+});
+
+const AudioPartRowSchema = z.looseObject({
+  id: z.string(),
+  row_id: z.string(),
+  part: z.number().int(),
+  parts: z.number().int(),
 });
 
 export interface StartStageSpec {
@@ -354,6 +362,11 @@ function parsePayload<T>(schema: z.ZodType<T>, name: string, json: unknown): T {
 function validateArtifactRow(kind: string, row: unknown, name: string): unknown {
   if (kind === 'image') {
     const parsed = ChatImageResponseSchema.safeParse(row);
+    if (!parsed.success) throw payloadError(name, parsed.error);
+    return parsed.data;
+  }
+  if (kind === 'audio') {
+    const parsed = AudioPartRowSchema.safeParse(row);
     if (!parsed.success) throw payloadError(name, parsed.error);
     return parsed.data;
   }
@@ -603,6 +616,10 @@ function artifactFromSnapshot(artifact: ArtifactSnapshot): LiveArtifactDoc | nul
     if (!artifact.row || typeof artifact.row !== 'object') return null;
     return { kind: 'image', row: { ...(artifact.row as ChatImageResponse) } };
   }
+  if (artifact.kind === 'audio') {
+    if (!artifact.row || typeof artifact.row !== 'object') return null;
+    return { kind: 'audio', row: { ...(artifact.row as AudioPartRow) } };
+  }
   if (artifact.kind === 'guided') {
     if (!artifact.row || typeof artifact.row !== 'object') return null;
     return { kind: 'guided', row: { ...(artifact.row as GuidedArtifactRow) } };
@@ -777,6 +794,13 @@ export function applyStreamEvent(
         else next.artifacts.push(doc);
       } else if (event.kind === 'image_deleted') {
         removeImageArtifact(next, effects, event.row);
+      } else if (event.kind === 'audio') {
+        const row = { ...(event.row as AudioPartRow) };
+        // By part, not id: a repeated sentence is the same audio twice.
+        next.artifacts = next.artifacts.filter(
+          (artifact) => artifact.kind !== 'audio' || artifact.row.part !== row.part,
+        );
+        next.artifacts.push({ kind: 'audio', row });
       } else if (event.kind === 'guided') {
         const guided = { ...(event.row as GuidedArtifactRow) };
         const index = next.artifacts.findIndex((artifact) => artifact.kind === 'guided');

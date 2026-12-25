@@ -34,13 +34,15 @@ export interface QueuedActionInput {
 
 /**
  * One queue lane per owner. A cancel has a lane of its own: it never waits
- * behind the generation it cancels.
+ * behind the generation it cancels. So has reading aloud: it neither waits for
+ * a reply nor holds one up.
  */
 function actionGroup({ routeId, routeParams, type, chatId }: QueuedActionInput): string {
   const cancel = type === 'cancel';
   const id = String(routeParams?.id ?? '');
   switch (routeId) {
     case 'chats.actions.submit':
+      if (type === 'speech') return `chat:${chatId ?? id}:speech`;
       return `chat:${chatId ?? id}:${cancel ? 'cancel' : 'turn'}`;
     case 'guided.actions.submit':
       return cancel ? 'guided:cancel' : 'guided:actions';

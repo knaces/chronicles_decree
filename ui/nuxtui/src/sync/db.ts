@@ -70,8 +70,17 @@ export interface GuidedArtifactRow {
   artifact: unknown;
 }
 
+/** One spoken part of a row; `part` counts from 0 of `parts`. */
+export interface AudioPartRow {
+  id: string;
+  row_id: string;
+  part: number;
+  parts: number;
+}
+
 export type LiveArtifactDoc =
   | { kind: 'image'; row: ChatImageResponse }
+  | { kind: 'audio'; row: AudioPartRow }
   | { kind: 'guided'; row: GuidedArtifactRow };
 
 /** Materialized live turn document for one active job stream. */

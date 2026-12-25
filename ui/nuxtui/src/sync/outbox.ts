@@ -12,7 +12,7 @@ import type { ApiErrorShape, RpcErrorShape } from './transport';
 // Outbox state machine: unique semantic messageKey (dedupe/idempotency) plus
 // group lock (one inflight row per group, lowest seq first) over Dexie.
 // IndexedDB transactions serialize claims across tabs/popouts.
-// Group vocabulary: `chat:<id>:turn`, `chat:<id>:cancel`, `chat:<id>:saves`,
+// Group vocabulary: `chat:<id>:turn`, `chat:<id>:cancel`, `chat:<id>:speech`, `chat:<id>:saves`,
 // `ui:<namespace>`, `record:<kind>:<id>`; guided/character/universe actions use
 // `<owner>:actions` and `<owner>:cancel`.
 // A permanent 4xx/failed row pauses its group until retryFailed/discardFailed
@@ -243,7 +243,7 @@ export async function enqueueStopIntent(input: StopIntentInput): Promise<OutboxR
       (await db.jobs
         .where('chatId')
         .equals(input.chatId)
-        .filter((job) => job.state === 'queued' || job.state === 'running')
+        .filter((job) => job.kind !== 'tts' && (job.state === 'queued' || job.state === 'running'))
         .count()) > 0;
     const remaining: OutboxRow[] = [];
     let withdrawn = false;
@@ -1144,6 +1144,16 @@ export async function discardFailed(seq: number): Promise<boolean> {
     const row = await db.outbox.get(seq);
     if (!row || row.state !== 'failed') return false;
     await db.outbox.delete(seq);
+    return true;
+  });
+}
+
+/** Remove an action that was never sent. False: the server may know it. */
+export async function withdrawUnsent(messageKey: string): Promise<boolean> {
+  return db.transaction('rw', db.outbox, async () => {
+    const row = await db.outbox.where('messageKey').equals(messageKey).first();
+    if (!row || row.state !== 'pending' || row.dispatched) return false;
+    await db.outbox.delete(row.seq!);
     return true;
   });
 }

@@ -1,5 +1,5 @@
 import { liveQuery } from 'dexie';
-import { BehaviorSubject, Observable, combineLatest, distinctUntilChanged, map } from 'rxjs';
+import { BehaviorSubject, Observable, combineLatest, distinctUntilChanged, filter, firstValueFrom, map } from 'rxjs';
 import { randomToken } from '../shared/ids';
 import { UI_OWNER_ID } from '../contracts/uistate';
 import type { EmptyResponse, JsonObject, JsonValue } from '../contracts/common';
@@ -198,7 +198,9 @@ import {
   discardFailed as outboxDiscardFailed,
   isSaveRow,
   retryFailed as outboxRetryFailed,
+  withdrawUnsent,
 } from './outbox';
+import type { OutboxRow } from './outbox';
 import {
   connectWorkerClient,
   getWorkerClient,
@@ -637,6 +639,39 @@ function imageRegenerateChat(
   options: ChatActionOptions = {},
 ) {
   return submitChatAction(chatId, 'image.regenerate', payload, options);
+}
+
+/** What became of a queued action: its queue row and, once it started, its job. */
+export interface ActionProgress {
+  row?: OutboxRow;
+  job?: JobDoc;
+}
+
+function observeAction(messageKey: string): Observable<ActionProgress> {
+  return fromLiveQuery(async () => {
+    const row = await db.outbox.where('messageKey').equals(messageKey).first();
+    return { row, job: row?.jobId ? await db.jobs.get(row.jobId) : undefined };
+  });
+}
+
+/** Read one message aloud; the parts arrive as `audio` artifacts of the job. */
+function speakRow(chatId: string, rowId: string): Promise<ActionSubmitResult> {
+  return submitChatAction(chatId, 'speech', { row_id: rowId });
+}
+
+/**
+ * Stop making the audio of `speakRow`. The cancel must name its action, or the
+ * server would stop the reply instead, so it waits until the action is known.
+ */
+async function stopSpeaking(chatId: string, messageKey: string): Promise<void> {
+  if (await withdrawUnsent(messageKey)) return;
+  const { row, job } = await firstValueFrom(
+    observeAction(messageKey).pipe(
+      filter(({ row, job }) => !row || row.state === 'done' || row.state === 'failed' || !!job?.action_id),
+    ),
+  );
+  if (!row || row.state === 'done' || row.state === 'failed') return;
+  await submitChatAction(chatId, 'cancel', { action_id: job!.action_id });
 }
 
 /** `actionId` names the action to cancel; without it the server takes the oldest live one. */
@@ -1636,6 +1671,8 @@ export const sync = {
   continueChat,
   partyChat,
   imageChat,
+  speakRow,
+  stopSpeaking,
   imageRegenerateChat,
   characterImage,
   universeImage,
@@ -1682,6 +1719,7 @@ export const sync = {
   observeChatJobs,
   observeJob,
   observeOutbox,
+  observeAction,
   observeUiState,
   observeUiStateRow,
   observeRecords,
@@ -1708,6 +1746,7 @@ export type {
   ExtensionDoc,
   LiveStageDoc,
   LiveArtifactDoc,
+  AudioPartRow,
   GuidedArtifactRow,
   StageState,
 } from './db';
