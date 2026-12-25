@@ -712,6 +712,7 @@ No test functions.
 - TestGenerationE2EResponseIDCacheHints
 - TestGenerationE2ESendFlow
 - TestGenerationE2ESilentPartySkipsReaction
+- TestGenerationE2EStageProgressInStream
 - TestGenerationE2ESuppressedPhaseOutputRunsCommands
 - TestGenerationE2ESuppressedReplyKeepsPreviousSummary
 - TestGenerationE2ETransformsAndCommands

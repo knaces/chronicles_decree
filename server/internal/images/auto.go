@@ -16,7 +16,8 @@ import (
 // pictures of the replies this one replaced, then returns the payload of the
 // image action the chat's rule asks for, or nil when none is due. The rule
 // counts main replies, so replacing a pictured reply asks for a new picture.
-func (m *Manager) AutoImage(ctx context.Context, chatID, replyRowID string) (json.RawMessage, error) {
+func (m *Manager) AutoImage(ctx context.Context, job *generation.JobHandle, replyRowID string) (json.RawMessage, error) {
+	chatID := job.ChatID()
 	if err := requireChat(m); err != nil {
 		return nil, err
 	}
@@ -39,7 +40,7 @@ func (m *Manager) AutoImage(ctx context.Context, chatID, replyRowID string) (jso
 	if turnID == "" {
 		return nil, nil
 	}
-	if err := m.dropStaleImages(ctx, chatID, &turnID); err != nil {
+	if err := m.dropStaleImages(ctx, job, &turnID); err != nil {
 		return nil, err
 	}
 	settings, err := m.effectiveSettings(ctx, chatID)
@@ -50,8 +51,10 @@ func (m *Manager) AutoImage(ctx context.Context, chatID, replyRowID string) (jso
 }
 
 // dropStaleImages deletes the turn's automatic pictures whose reply is gone. A
-// picture still being made, or one the user made variants of, stays.
-func (m *Manager) dropStaleImages(ctx context.Context, chatID string, turnID *string) error {
+// picture still being made, or one the user made variants of, stays. The job's
+// stream names each deleted picture.
+func (m *Manager) dropStaleImages(ctx context.Context, job *generation.JobHandle, turnID *string) error {
+	chatID := job.ChatID()
 	if turnID == nil || requireStore(m) != nil {
 		return nil
 	}
@@ -75,7 +78,11 @@ func (m *Manager) dropStaleImages(ctx context.Context, chatID string, turnID *st
 		return rows.Err()
 	})
 	for _, img := range images {
-		err = errors.Join(err, m.Delete(ctx, chatID, img.ID, img.Revision))
+		if derr := m.Delete(ctx, chatID, img.ID, img.Revision); derr != nil {
+			err = errors.Join(err, derr)
+			continue
+		}
+		job.EmitArtifact("image_deleted", map[string]any{"id": img.ID})
 	}
 	return err
 }

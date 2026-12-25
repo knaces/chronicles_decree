@@ -119,7 +119,7 @@ func (m *Manager) runReplyJob(j *job, rec actionRecord) jobResult {
 	r := &replyRun{m: m, j: j, ctx: actxCtx, chatID: chatID, st: st}
 	res := r.dispatch(rec)
 	if m.opts.AfterReply != nil && res.Err == nil && !res.Canceled && st.mainCommitted && st.mainErr == nil && st.mainRowID != "" {
-		if err := m.opts.AfterReply(r.settleCtx(), chatID, st.mainRowID); err != nil {
+		if err := m.opts.AfterReply(r.settleCtx(), j.handle, st.mainRowID); err != nil {
 			r.recordAttempt("", err)
 		}
 	}

@@ -140,6 +140,7 @@ type job struct {
 	wait                  chan struct{}
 	stageMap              map[string]*stageRollup
 	stageOrder            []string
+	sentProgress          StageProgress
 	extendRowID           string   // the committed reply a continue extends
 	plannedStages         []string // reserved stages, some of them not announced yet
 	committedMap          map[string]EventRow
@@ -515,7 +516,41 @@ func (m *Manager) appendEventLocked(j *job, event string, data []byte, applyRoll
 		m.applyRollupLocked(j, event, cp)
 	}
 	m.notifyJobWaitLocked(j)
+	switch event {
+	case "start", "stage", "commit":
+		m.publishProgressLocked(j, now)
+	}
 	return seq
+}
+
+func (j *job) progressLocked() StageProgress {
+	p := StageProgress{StagesTotal: len(j.stageOrder)}
+	for _, stage := range j.plannedStages {
+		if j.stageMap[stage] == nil {
+			p.StagesTotal++
+		}
+	}
+	for _, st := range j.stageMap {
+		if st.committed {
+			p.StagesCommitted++
+		}
+	}
+	return p
+}
+
+// publishProgressLocked streams the stage counts when they changed. A job with
+// one reply has no progress to show.
+func (m *Manager) publishProgressLocked(j *job, now int64) {
+	p := j.progressLocked()
+	if p.StagesTotal < 2 || p == j.sentProgress {
+		return
+	}
+	data, err := json.Marshal(p)
+	if err != nil {
+		return
+	}
+	j.sentProgress = p
+	m.appendEventLocked(j, "progress", data, false, now)
 }
 
 func (m *Manager) flushDeltasLocked(j *job, now int64) {
@@ -806,7 +841,10 @@ func (j *job) planStages(stages []string) {
 		return
 	}
 	j.plannedStages = stages
-	j.updatedAt = j.m.nowMs()
+	now := j.m.nowMs()
+	j.updatedAt = now
+	j.m.flushDeltasLocked(j, now)
+	j.m.publishProgressLocked(j, now)
 }
 
 func (j *job) addAttemptError(stage, code, message string) {
@@ -829,7 +867,8 @@ func (m *Manager) buildSnapshotLocked(j *job) SnapshotPayload {
 		LastSeq: j.lastSeq,
 		Stages:  make([]StageSnapshot, 0, len(j.stageOrder)),
 
-		ExtendRowID: j.extendRowID,
+		StageProgress: j.progressLocked(),
+		ExtendRowID:   j.extendRowID,
 	}
 	for _, name := range j.stageOrder {
 		st := j.stageMap[name]
@@ -907,17 +946,7 @@ func (m *Manager) jobViewLocked(j *job) JobView {
 		UpdatedAt:    j.updatedAt,
 		FinishedAt:   j.finishedAt,
 	}
-	v.StagesTotal = len(j.stageOrder)
-	for _, stage := range j.plannedStages {
-		if j.stageMap[stage] == nil {
-			v.StagesTotal++
-		}
-	}
-	for _, st := range j.stageMap {
-		if st.committed {
-			v.StagesCommitted++
-		}
-	}
+	v.StageProgress = j.progressLocked()
 	if len(j.attemptErrors) > 0 {
 		v.AttemptErrors = append([]AttemptError(nil), j.attemptErrors...)
 	}

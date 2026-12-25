@@ -326,9 +326,9 @@ func TestReasoningRollupCoalesceFlushAndClear(t *testing.T) {
 	j.emitReasoning("s2", "scratch")
 	j.emitCommit("s2", nil)
 	log = env.jobLog(jobID)
-	lastTwo := log[len(log)-2:]
-	if lastTwo[0].event != "reasoning" || lastTwo[1].event != "commit" {
-		t.Fatalf("commit ordering = %+v", lastTwo)
+	lastThree := log[len(log)-3:] // a second stage also starts the progress counts
+	if lastThree[0].event != "reasoning" || lastThree[1].event != "commit" || lastThree[2].event != "progress" {
+		t.Fatalf("commit ordering = %+v", lastThree)
 	}
 	env.mgr.mu.Lock()
 	snap = env.mgr.buildSnapshotLocked(j)

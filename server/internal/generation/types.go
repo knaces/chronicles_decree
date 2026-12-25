@@ -105,17 +105,22 @@ type JobView struct {
 	Error         string         `json:"error,omitempty"`
 	Code          string         `json:"code,omitempty"`
 	AttemptErrors []AttemptError `json:"attempt_errors,omitempty"`
-	// StagesTotal counts the reply stages known so far and StagesCommitted those
-	// with a committed row; silent, failed, and suppressed stages stay out.
-	StagesTotal     int        `json:"stages_total,omitempty"`
-	StagesCommitted int        `json:"stages_committed,omitempty"`
-	RetryAttempt    int        `json:"retry_attempt"`
-	RetryAfter      int64      `json:"retry_after"`
-	TargetLock      TargetLock `json:"target_lock"`
-	CreatedAt       int64      `json:"created_at"`
-	StartedAt       int64      `json:"started_at"`
-	UpdatedAt       int64      `json:"updated_at"`
-	FinishedAt      int64      `json:"finished_at"`
+	StageProgress
+	RetryAttempt int        `json:"retry_attempt"`
+	RetryAfter   int64      `json:"retry_after"`
+	TargetLock   TargetLock `json:"target_lock"`
+	CreatedAt    int64      `json:"created_at"`
+	StartedAt    int64      `json:"started_at"`
+	UpdatedAt    int64      `json:"updated_at"`
+	FinishedAt   int64      `json:"finished_at"`
+}
+
+// StageProgress counts a job's reply stages. It is also the payload of the
+// progress event. StagesTotal counts the stages known so far, StagesCommitted
+// those with a committed row; silent, failed, and suppressed stages stay out.
+type StageProgress struct {
+	StagesTotal     int `json:"stages_total,omitempty"`
+	StagesCommitted int `json:"stages_committed,omitempty"`
 }
 
 // AttemptError is one non-fatal or fatal stage attempt failure.
@@ -263,7 +268,7 @@ type Options struct {
 	FollowExpression func(ctx context.Context, chatID, rowID string) error
 	// AfterReply runs once a reply action committed its main reply without an
 	// error. Its own error is noted on the job and never fails the reply.
-	AfterReply func(ctx context.Context, chatID, replyRowID string) error
+	AfterReply func(ctx context.Context, job *JobHandle, replyRowID string) error
 	// AuxCall is a test seam for the auxiliary lane's provider call; nil uses
 	// the provider manager's non-stream call.
 	AuxCall func(ctx context.Context, req provider.OpenChatRequest) (provider.ChatResult, error)
@@ -430,6 +435,7 @@ type SnapshotPayload struct {
 	State   string          `json:"state"`
 	LastSeq int64           `json:"last_seq"`
 	Stages  []StageSnapshot `json:"stages"`
+	StageProgress
 	// ExtendRowID repeats StartPayload.ExtendRowID: provisional text continues
 	// that committed row.
 	ExtendRowID   string             `json:"extend_row_id,omitempty"`

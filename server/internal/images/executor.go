@@ -283,7 +283,7 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 			// Do not pay for a picture of a reply that was replaced meanwhile.
 			if stale, err := m.replyGone(ctx, chatID, row.ReplyRowID); err == nil && stale {
 				cancelled := cancel()
-				return nil, errors.Join(cancelled, m.dropStaleImages(context.WithoutCancel(ctx), chatID, row.AnchorTurnID))
+				return nil, errors.Join(cancelled, m.dropStaleImages(context.WithoutCancel(ctx), job, row.AnchorTurnID))
 			}
 		}
 	}

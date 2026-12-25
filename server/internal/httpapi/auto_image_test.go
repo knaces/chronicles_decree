@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/httpapi"
 	"chronicles-decree/server/internal/provider"
 )
@@ -123,7 +124,18 @@ func TestAutomaticPictureFollowsEveryNthReply(t *testing.T) {
 	}
 
 	// A new reply takes the old one's picture away and gets its own.
-	f.partyFlowJob(t, chatID, "regenerate", map[string]any{}, "r1")
+	resp, _ := f.openActionSSE(t, chatID, "regenerate", map[string]any{}, "r1")
+	var deleted []string
+	for _, fr := range readE2EFrames(t, resp, nil) {
+		if fr.Event == "artifact" {
+			if p := e2eFrameData[generation.ArtifactPayload](t, fr); p.Kind == "image_deleted" {
+				deleted = append(deleted, p.Row.(map[string]any)["id"].(string))
+			}
+		}
+	}
+	if len(deleted) != 1 || deleted[0] != first.ID {
+		t.Fatalf("pictures named as deleted = %v, want %s", deleted, first.ID)
+	}
 	e2eWaitFor(t, 5*time.Second, "the new picture", func() bool {
 		images := f.httpState(t, chatID).Images
 		return len(images) == 1 && images[0].ID != first.ID && images[0].Status == "ready"

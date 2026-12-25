@@ -470,13 +470,13 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		PrepareAction:      imagesMgr.PrepareAction,
 		TargetLockResolver: imagesMgr.ResolveTargetLock,
 		FollowExpression:   expressionMgr.Follow,
-		AfterReply: func(ctx context.Context, chatID, replyRowID string) error {
-			payload, err := imagesMgr.AutoImage(ctx, chatID, replyRowID)
+		AfterReply: func(ctx context.Context, job *generation.JobHandle, replyRowID string) error {
+			payload, err := imagesMgr.AutoImage(ctx, job, replyRowID)
 			if err != nil || payload == nil {
 				return err
 			}
 			_, err = genManager.Submit(ctx, generation.SubmitRequest{
-				Owner: generation.Owner{Kind: generation.OwnerChat, ID: chatID}, Type: "image",
+				Owner: generation.Owner{Kind: generation.OwnerChat, ID: job.ChatID()}, Type: "image",
 				Payload: payload, IdempotencyKey: "auto-image-" + replyRowID,
 			})
 			return err

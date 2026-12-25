@@ -2,10 +2,12 @@ package httpapi_test
 
 import (
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/httpapi"
 )
 
@@ -38,6 +40,41 @@ func TestGenerationE2EGroupedReactionOrderAndProgress(t *testing.T) {
 			t.Fatalf("%q is missing or out of order in the reaction prompt:\n%s", want, text)
 		}
 		last = at
+	}
+}
+
+// The stream counts replies as the job view does: the total is known before the
+// first party call, and a grouped reply with several rows is one stage.
+func TestGenerationE2EStageProgressInStream(t *testing.T) {
+	f := newE2EFixture(t)
+	chatID, _ := f.newMarkedParty(t, "Progress", "grouped", "Alice", "Bob")
+	progress := func(typ string, payload map[string]any) (got []generation.StageProgress, names []string) {
+		resp, _ := f.openActionSSE(t, chatID, typ, payload, "progress-"+payload["text"].(string))
+		frames := readE2EFrames(t, resp, nil)
+		for _, fr := range frames {
+			if fr.Event == "progress" {
+				got = append(got, e2eFrameData[generation.StageProgress](t, fr))
+			}
+		}
+		return got, e2eEventNames(frames)
+	}
+	for _, text := range []string{"main", "alice speaks", "OFFSTAGE", "the world stirs"} {
+		f.fake.Queue(e2eReply{Events: []e2eEvent{{Kind: "text", Text: text}}})
+	}
+	got, names := progress("send", map[string]any{"text": "next"})
+	want := []generation.StageProgress{{StagesTotal: 4, StagesCommitted: 1}, {StagesTotal: 4, StagesCommitted: 2}, {StagesTotal: 4, StagesCommitted: 3}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("progress = %+v, want %+v in %v", got, want, names)
+	}
+
+	f.putParty(t, chatID, "grouped", "off", []map[string]any{
+		e2ePartyMember("Alice", "", true, []string{"always"}), e2ePartyMember("Bob", "", true, []string{"always"})})
+	f.fake.Queue(e2eReply{Events: []e2eEvent{{Kind: "text", Text: "again"}}})
+	f.fake.Queue(e2eReply{Events: []e2eEvent{{Kind: "text", Text: `<turn character="Alice">One.</turn><turn character="Bob">Two.</turn>`}}})
+	got, names = progress("send", map[string]any{"text": "once more"})
+	want = []generation.StageProgress{{StagesTotal: 2, StagesCommitted: 1}, {StagesTotal: 2, StagesCommitted: 2}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("grouped progress = %+v, want %+v in %v", got, want, names)
 	}
 }
 
