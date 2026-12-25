@@ -328,7 +328,7 @@ onMounted(() => {
         :columns="columns"
         :on-select="onRowSelect"
         caption="Chat list"
-        :ui="{ root: 'shrink-0', td: 'whitespace-normal' }"
+        :ui="{ root: 'isolate shrink-0', td: 'whitespace-normal' }"
       >
         <template #name-cell="{ row }">
           <span class="flex min-w-0 flex-col gap-0.5">

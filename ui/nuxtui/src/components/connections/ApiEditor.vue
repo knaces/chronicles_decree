@@ -458,7 +458,7 @@ const deleteMessage = computed(() => {
           <UCard
             as="section"
             class="min-w-0 shrink-0"
-            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'flex min-w-0 flex-col gap-3 p-3 sm:p-4' }"
+            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] items-start gap-x-6 gap-y-3 p-3 sm:p-4' }"
           >
             <template #header>
               <h3 class="m-0 text-sm font-semibold text-highlighted">API configuration</h3>
@@ -569,7 +569,7 @@ const deleteMessage = computed(() => {
               </UFormField>
               </template>
             <template v-else>
-              <UFormField label="Base URL" name="base_url" required
+              <UFormField class="col-span-full" label="Base URL" name="base_url" required
                 :error="fieldError('base_url') || undefined">
                 <UInput
                   data-api-base-url
@@ -668,7 +668,7 @@ const deleteMessage = computed(() => {
               @click="providerShortcut.create('secret')"
             />
             <UFormField
-              label="Extra headers (JSON)"
+              class="col-span-full" label="Extra headers (JSON)"
               name="extra_headers"
               help="JSON object mapping header names to string values."
               :error="fieldError('extra_headers') || undefined">
@@ -689,7 +689,7 @@ const deleteMessage = computed(() => {
                 </p>
               </template>
             </UFormField>
-            <div data-api-advanced class="flex min-w-0 flex-col gap-1">
+            <div data-api-advanced class="col-span-full flex min-w-0 flex-col gap-1">
               <UCollapsible
                 :open="advancedOpen"
                 @update:open="advancedOpen = $event"
