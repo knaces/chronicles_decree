@@ -8,6 +8,5 @@
 ## Designed, in build order
 
 1. [retrieval.md](retrieval.md) - recall old turns by keyword first, then vectors, lore by meaning, web search. Phase 1 is on the server; vectors are a low-priority option.
-2. [public-images.md](public-images.md) - revocable links to single pictures; last, needs a reachable server.
 
 Open issues and unscheduled backlog: [backlog.md](backlog.md) -- authoritative list; evaluate with Active plans for next-work recommendations.

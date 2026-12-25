@@ -33,7 +33,7 @@
 | Search UI | Render `snippet` runs and page empty-query browse via `next_cursor` (server: [chat](../../server/docs/chat.md)). |
 | Favorites/tags/sorts (D-164/D-165) | UI for favorites and the list filter/sort parameters (server: [libraries-sharing](../../server/docs/libraries-sharing.md)). |
 | Gallery UX (D-088) | UI for bulk import, bulk tags, and reorder. Waits on the user: "presets" (saved tag sets, or settings applied to a batch?) and "history" (which changes are recorded, and whether they can be undone) are undefined. |
-| Public image links (D-113) | Designed: [public-images.md](public-images.md). |
+| Public image links: UI (D-113) | The server makes links to single pictures ([images-media](../../server/docs/images-media.md#public-links)). Needed: the administrator switch `sharing.public_links` (off by default); "Copy link" on chat and gallery pictures with an optional end date, shown only while `GET /public-links` says `allowed` (the address is returned once, as a path to put after the server's own address); a list of live links with revoke. |
 | Image regenerate-in-place: UI (D-110) | The server accepts `image.regenerate {in_place: true}` ([images-media](../../server/docs/images-media.md)); the UI only offers variants. It should warn that the old picture is lost. |
 | Entity CRUD affordances | Entity reset; UI for admin restore cancel (`DELETE /admin/backups/pending`). UI for the database summary (`GET /admin/backups/databases`, `?check=true` adds integrity). Backup download not offered. |
 | Party reaction to silence | Waits on the user: whether a universe reaction runs when every selected party member stayed silent ([party](../../server/docs/party.md), flow 7). The UI does not show the `stages_committed`/`stages_total` job counts yet. |

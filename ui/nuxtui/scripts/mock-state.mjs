@@ -1108,6 +1108,7 @@ function makeSeedState({ emptyAccounts = false } = {}) {
     invitations: [],
     audit,
     systemConfig: { values: {}, revision: 0, updated_at: ts() },
+    publicLinks: [],
     syscontrol,
     pendingRestore: null,
     favorites: {},

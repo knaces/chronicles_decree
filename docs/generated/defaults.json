@@ -5,7 +5,7 @@
   "catalogs": [
     {
       "id": "app",
-      "version": "9",
+      "version": "10",
       "scope": "application",
       "source": "configs/app.jsonc",
       "schema": {
@@ -260,6 +260,15 @@
               }
             },
             "type": "object"
+          },
+          "sharing": {
+            "additionalProperties": false,
+            "properties": {
+              "public_links": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
           }
         },
         "type": "object"
@@ -392,6 +401,9 @@
         },
         "server": {
           "listen": "127.0.0.1:8080"
+        },
+        "sharing": {
+          "public_links": false
         }
       }
     },
@@ -5533,6 +5545,9 @@
     },
     "server": {
       "listen": "127.0.0.1:8080"
+    },
+    "sharing": {
+      "public_links": false
     }
   }
 }

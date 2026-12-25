@@ -200,6 +200,9 @@ type Manager struct {
 	keysRotateMu sync.Mutex
 
 	throttle *throttle
+	// linkMisses is kept apart so public traffic cannot push sign-in lockouts
+	// out of the bounded map.
+	linkMisses *throttle
 }
 
 // Open constructs a Manager over the system database and ensures an active
@@ -217,6 +220,8 @@ func Open(db *storage.DB, policy Policy, clock func() time.Time) (*Manager, erro
 		policy:   policy,
 		now:      clock,
 		throttle: newThrottle(policy.Throttle, clock),
+
+		linkMisses: newThrottle(policy.Throttle, clock),
 	}
 	if err := m.loadOrCreateSigningKey(context.Background()); err != nil {
 		return nil, err

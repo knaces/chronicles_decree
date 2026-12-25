@@ -29,6 +29,7 @@ import (
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/httpapi"
 	"chronicles-decree/server/internal/modelinfo"
+	"chronicles-decree/server/internal/publiclink"
 	"chronicles-decree/server/internal/space"
 	"chronicles-decree/server/internal/statichost"
 	"chronicles-decree/server/internal/storage"
@@ -334,6 +335,7 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 		Static:        staticHost,
 		ModelInfo:     modelInfo,
 		Backup:        backupMgr,
+		Links:         publiclink.New(sysDB, clock),
 		SysControl:    sys,
 		Companion:     compMgr,
 		Prompt:        httpapi.DefaultPromptDeps(),

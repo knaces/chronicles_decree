@@ -13,7 +13,7 @@
 // generation/grace replay + reuse revocation, validations, audit details, and
 // admin/account ordering (origin check precedes dispatch).
 
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
 import { crc32, inflateSync } from 'node:zlib';
 import { state, tick, allocId, resetMockState } from './mock-state.mjs';
@@ -367,6 +367,7 @@ const PUBLIC_ROUTES = new Set([
   'auth.refresh',
   'auth.logout',
   'invitations.accept',
+  'public.media',
 ]);
 
 function routeAccess(route) {
@@ -7552,6 +7553,64 @@ handlers['chats.audio.bytes'] = (ctx) => {
   const audio = (chat._audio ?? []).find((item) => item.id === ctx.params.audioID);
   if (!audio || !findRow(chat, audio.row_id)) throw notFound('audio not found');
   sendBytes(ctx.res, 200, ctx.reqId, makeSilentWav(), audio.mime, { 'Cache-Control': 'private, max-age=3600' });
+  return undefined;
+};
+
+// --- Public picture links (D-113) -------------------------------------------------
+
+function publicLinksAllowed() {
+  return getPath(applicationConfigValues(state.systemConfig.values), 'sharing.public_links') === true;
+}
+
+/** The picture a link names, or null. Its bytes object is the picture's identity. */
+function linkedPicture({ kind, owner_id, media_id }) {
+  const from = kind === 'chat'
+    ? state.chats[owner_id]?.images
+    : entityExists(kind, owner_id) && state.media[kind][owner_id];
+  const picture = (from || []).find((p) => p.id === media_id);
+  return picture?._bytes ? picture : null;
+}
+
+const publicLinkLives = (link) =>
+  (link.dto.expires_at === 0 || link.dto.expires_at > Date.now()) && linkedPicture(link.dto)?._bytes === link.bytes;
+
+handlers['publicLinks.list'] = (ctx) => {
+  state.publicLinks = state.publicLinks.filter(publicLinkLives);
+  const own = state.publicLinks.filter((l) => l.account_id === ctx.auth.account.id);
+  return ok({ allowed: publicLinksAllowed(), links: own.map((l) => ({ ...l.dto })).reverse() });
+};
+
+handlers['publicLinks.create'] = (ctx) => {
+  if (!publicLinksAllowed()) throw forbidden('public links are turned off on this server');
+  const { kind, owner_id, media_id, expires_at = 0 } = ctx.body;
+  if (!['chat', 'character', 'universe'].includes(kind)) {
+    throw bad('invalid kind', 'kind must be chat, character, or universe');
+  }
+  const picture = linkedPicture(ctx.body);
+  if (!picture) throw notFound('picture not found');
+  if (expires_at !== 0 && expires_at <= Date.now()) {
+    throw bad('invalid expires_at', 'expires_at must be in the future, or 0 for no end');
+  }
+  const token = randomBytes(32).toString('base64url');
+  const dto = { id: randomBytes(16).toString('hex'), kind, owner_id, media_id, created_at: Date.now(), expires_at };
+  state.publicLinks.push({ dto, token, account_id: ctx.auth.account.id, bytes: picture._bytes });
+  return ok({ link: { ...dto }, path: `/public/media/${token}` });
+};
+
+handlers['publicLinks.revoke'] = (ctx) => {
+  const i = state.publicLinks.findIndex((l) => l.dto.id === ctx.params.id && l.account_id === ctx.auth.account.id);
+  if (i < 0) throw notFound('link not found');
+  state.publicLinks.splice(i, 1);
+  return ok({});
+};
+
+handlers['public.media'] = (ctx) => {
+  const link = publicLinksAllowed() && state.publicLinks.find((l) => l.token === ctx.params.token);
+  if (!link || !publicLinkLives(link)) throw notFound('not found');
+  sendBytes(ctx.res, 200, ctx.reqId, link.bytes, linkedPicture(link.dto).mime || 'image/png', {
+    'Cache-Control': 'public, max-age=60',
+    'X-Robots-Tag': 'noindex',
+  });
   return undefined;
 };
 
