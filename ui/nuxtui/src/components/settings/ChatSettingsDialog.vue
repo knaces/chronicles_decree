@@ -651,7 +651,7 @@ onMounted(() => {
             variant="outline"
             :loading="retryingChats"
             @click="refreshChatsBestEffort"
-           class="min-h-11 min-w-11"/>
+           class="touch-target touch-square"/>
         </template>
       </UAlert>
     </template>
@@ -685,7 +685,7 @@ onMounted(() => {
               :loading="reloading"
               :disabled="saving || reloading"
               @click="reloadChat"
-             class="min-h-11 min-w-11"/>
+             class="touch-target touch-square"/>
           </template>
         </UAlert>
 

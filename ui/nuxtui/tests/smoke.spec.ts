@@ -242,12 +242,13 @@ test('panels, popout + restore focus/content + dock, image flow', async ({ page,
   const composer = page.getByRole('textbox', { name: 'Message text' });
   await expect(composer).toBeVisible();
 
-  // Left panel defaults to Party (seeded chat has LLM members).
+  // Left panel starts as a rail and defaults to Party (seeded chat has LLM members).
   const leftPanel = page.locator('[data-panel-side="left"]');
+  await page.getByRole('button', { name: 'Expand left panel', exact: true }).click();
   await expect(leftPanel.locator('[data-party-panel]')).toBeVisible();
 
   // Right panel toggle reveals the Context panel.
-  await page.locator('[data-toggle-right-panel]').click();
+  await page.getByRole('button', { name: 'Expand right panel', exact: true }).click();
   const rightPanel = page.locator('[data-panel-side="right"]');
   await expect(rightPanel.locator('[data-context-panel]')).toBeVisible();
   await expect(rightPanel.locator('[data-context-refresh]')).toBeVisible();
@@ -1076,7 +1077,7 @@ test('virtualized >=60-turn seed (list semantics, scroll/pin, no crash)', async 
     .toBe(true);
 
   // Jump to latest re-pins the bottom and restores the tail turn rows.
-  await page.locator('[data-header-jump]').click();
+  await page.locator('[data-jump-latest]').click();
   await expectPinnedToBottom(log);
   await expect(virtual.locator('[role="listitem"][aria-posinset="62"]')).toBeVisible();
   await expect(log.getByText(LONG_ARCHIVE_LAST_ASK, { exact: true })).toBeVisible();
@@ -1228,6 +1229,8 @@ test('S7a side panels: bodies render, move/collapse survival, narrow drawer', as
   const left = page.locator('[data-panel-side="left"]');
   const right = page.locator('[data-panel-side="right"]');
 
+  await page.getByRole('button', { name: 'Expand left panel', exact: true }).click();
+
   // Party is the default left body: compact member cards, one FormFooter
   // save in the host target, and an independently scrolling panel body.
   await expect(left.locator('[data-party-panel]')).toBeVisible();
@@ -1241,7 +1244,7 @@ test('S7a side panels: bodies render, move/collapse survival, narrow drawer', as
   expect(scrolled).toBeGreaterThan(0);
 
   // Right rail defaults to Context with refresh + loaded summary/empty state.
-  await page.locator('[data-toggle-right-panel]').click();
+  await page.getByRole('button', { name: 'Expand right panel', exact: true }).click();
   await expect(right.locator('[data-context-panel]')).toBeVisible();
   await expect(right.locator('[data-context-refresh]')).toBeVisible();
   await expect
@@ -1280,7 +1283,7 @@ test('S7a side panels: bodies render, move/collapse survival, narrow drawer', as
   // Turn info opens as a single-header overlay from the last turn actions.
   const log = page.getByRole('log', { name: 'Chat history' });
   await log
-    .locator('button[aria-label="Turn actions menu"], button[aria-label="More turn actions"]')
+    .locator('button[aria-label="More turn actions"]')
     .last()
     .click();
   await page.getByRole('menuitem', { name: 'Turn info', exact: true }).click();

@@ -31,7 +31,7 @@ async function copyRequest(id: string): Promise<void> {
 </script>
 
 <template>
-  <ul class="m-0 flex min-w-0 list-none flex-col gap-1 p-0" data-usage-calls>
+  <ul class="m-0 list-none p-0 grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-1" data-usage-calls>
     <li
       v-for="call in calls"
       :key="call.id"

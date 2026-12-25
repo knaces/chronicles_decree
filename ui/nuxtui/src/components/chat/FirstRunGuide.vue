@@ -60,7 +60,7 @@ onMounted(() => {
           data-first-run-connection
           label="Add connection"
           size="sm"
-          class="min-h-11 self-start"
+          class="touch-target self-start"
           @click="addConnection"
         />
       </li>
@@ -83,7 +83,7 @@ onMounted(() => {
             data-first-run-universe
             label="Create universe"
             size="sm"
-            class="min-h-11"
+            class="touch-target"
             @click="createOpen = true"
           />
           <UButton
@@ -92,7 +92,7 @@ onMounted(() => {
             size="sm"
             color="neutral"
             variant="outline"
-            class="min-h-11"
+            class="touch-target"
             @click="openLibraryImport('import')"
           />
           <UButton
@@ -101,7 +101,7 @@ onMounted(() => {
             size="sm"
             color="neutral"
             variant="outline"
-            class="min-h-11"
+            class="touch-target"
             @click="openLibraryImport('sillytavern')"
           />
           <UButton
@@ -110,7 +110,7 @@ onMounted(() => {
             size="sm"
             color="neutral"
             variant="outline"
-            class="min-h-11"
+            class="touch-target"
             @click="openLibraryImport('templates')"
           />
         </div>
@@ -125,7 +125,7 @@ onMounted(() => {
           data-first-run-chat
           label="Start chat"
           size="sm"
-          class="min-h-11 self-start"
+          class="touch-target self-start"
           :disabled="!ready"
           @click="openNewChat"
         />

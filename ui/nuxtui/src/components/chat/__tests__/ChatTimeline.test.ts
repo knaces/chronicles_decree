@@ -222,6 +222,11 @@ function jumpButton(child: ReturnType<typeof mountTimeline>['child']) {
   return child.find('button[aria-label^="Jump to latest messages"]');
 }
 
+/** Scrolled away from the tail with nothing new below: a plain jump, no count. */
+function expectNothingNew(child: ReturnType<typeof mountTimeline>['child']): void {
+  expect(jumpButton(child).attributes('aria-label')).toBe('Jump to latest messages');
+}
+
 function renderedImageCount(root: HTMLElement): number {
   return Array.from(root.querySelectorAll('[data-card-images]')).reduce(
     (sum, node) => sum + Number(node.textContent ?? '0'),
@@ -683,14 +688,14 @@ describe('ChatTimeline scroll owner', () => {
       scrollTop: 100,
     });
     await scroller.trigger('scroll');
-    expect(jumpButton(child).exists()).toBe(false);
+    expectNothingNew(child);
 
     // Older history page prepended (position below the previous minimum):
     // anchor preserved and never counted as new below.
     const olderImage = makeImage({ id: 'img-old', position: 2, anchor_turn_id: 'row-1' });
     mocks.chat.images = [olderImage, tailImage];
     await settle();
-    expect(jumpButton(child).exists()).toBe(false);
+    expectNothingNew(child);
     expect(el.scrollTop).toBe(200);
 
     // New tail image after the prepend counts as one new-below item while unpinned.
@@ -744,7 +749,7 @@ describe('ChatTimeline scroll owner', () => {
     const scroller = child.find('[role="log"]');
     defineScroller(scroller.element, { scrollHeight: 1000, clientHeight: 300, scrollTop: 100 });
     await scroller.trigger('scroll');
-    expect(jumpButton(child).exists()).toBe(false);
+    expectNothingNew(child);
 
     const row2 = makeRow({ id: 'row-2', position: 2 });
     mocks.chat.rows = [row1, row2];
@@ -783,7 +788,7 @@ describe('ChatTimeline scroll owner', () => {
     await setStage('streamed reply');
     expect(child.find('button[aria-label="Jump to latest messages (1 new)"]').exists()).toBe(true);
     await setStage('stream');
-    expect(jumpButton(child).exists()).toBe(false);
+    expectNothingNew(child);
     await setStage('stream retry');
     await setStage('stream retry grows');
     expect(child.find('button[aria-label="Jump to latest messages (1 new)"]').exists()).toBe(true);
@@ -801,7 +806,7 @@ describe('ChatTimeline scroll owner', () => {
     defineScroller(scroller.element, { scrollHeight: 1000, clientHeight: 300, scrollTop: 100 });
     await scroller.trigger('scroll');
     await nextTick();
-    expect(jumpButton(child).exists()).toBe(false);
+    expectNothingNew(child);
 
     // Unpinned live growth raises the pill with one provisional item.
     const stage = { id: 'stage-1', jobId: 'job-1', state: 'streaming', text: 'streamed reply' } as never;
@@ -892,7 +897,7 @@ describe('ChatTimeline scroll owner', () => {
     view.setScrollTop(40);
     await settle();
     expect(scrollerEl.scrollTop).toBe(40);
-    expect(jumpButton(child).exists()).toBe(false);
+    expectNothingNew(child);
 
     // Unpinned content growth counts below and raises the pill.
     const row2 = makeRow({ id: 'row-2', position: 2 });
@@ -939,12 +944,12 @@ describe('ChatTimeline scroll owner', () => {
     // re-pin it or move the offset.
     view.setScrollTop(40);
     await settle();
-    expect(jumpButton(child).exists()).toBe(false);
+    expectNothingNew(child);
     scrollHeight = 500;
     triggerResizeObservers();
     await settle();
     expect(scrollerEl.scrollTop).toBe(40);
-    expect(jumpButton(child).exists()).toBe(false);
+    expectNothingNew(child);
   });
 
   it('announces a missing route target with a load-older action and clears when present', async () => {
@@ -1038,7 +1043,7 @@ describe('ChatTimeline scroll owner', () => {
     ];
     await nextTick();
     await nextTick();
-    expect(jumpButton(child).exists()).toBe(false);
+    expectNothingNew(child);
 
     const row2 = makeRow({ id: 'row-2', position: 3 });
     mocks.chat.rows = [older, row1, row2];
@@ -1224,7 +1229,7 @@ describe('ChatTimeline long-history virtualization', () => {
     const afterHeight = view.scrollHeight();
     expect(afterHeight).toBeGreaterThan(beforeHeight);
     expect(scrollerEl.scrollTop).toBe(500 + (afterHeight - beforeHeight));
-    expect(jumpButton(child).exists()).toBe(false);
+    expectNothingNew(child);
 
     // Appended tail content after a prepend counts as one item, not the prepend.
     const tail = makeManyTurns(1, { startOrdinal: 75 });
@@ -1357,7 +1362,7 @@ describe('ChatTimeline prepends, options, and cleanup', () => {
       .find((button) => button.text().trim() === 'Load older messages');
     await loadButton!.trigger('click');
     await nextTick();
-    expect(jumpButton(child).exists()).toBe(false);
+    expectNothingNew(child);
 
     // Concurrent image prepend + tail image + appended tail row in one flush.
     const olderImage = makeImage({ id: 'img-old', position: 2, anchor_turn_id: 'row-1' });
@@ -1372,7 +1377,7 @@ describe('ChatTimeline prepends, options, and cleanup', () => {
     await settle();
     // Image op settled out of order while loadOlder is still pending: gate stays
     // active, so neither the prepended images nor the tail row raise the pill.
-    expect(jumpButton(child).exists()).toBe(false);
+    expectNothingNew(child);
     expect(el.scrollTop).toBe(400);
 
     pendingLoad.resolve();
@@ -1402,12 +1407,12 @@ describe('ChatTimeline prepends, options, and cleanup', () => {
       scrollTop: 100,
     });
     await scroller.trigger('scroll');
-    expect(jumpButton(child).exists()).toBe(false);
+    expectNothingNew(child);
 
     const neutral = makeImage({ id: 'img-neutral', position: 10, anchor_turn_id: 'row-1' });
     mocks.chat.images = [tailImage, neutral];
     await settle();
-    expect(jumpButton(child).exists()).toBe(false);
+    expectNothingNew(child);
     expect(el.scrollTop).toBe(100);
 
     const newerImage = makeImage({ id: 'img-new', position: 20, anchor_turn_id: 'row-1' });
@@ -1816,7 +1821,7 @@ describe('ChatTimeline virtualization threshold crossings', () => {
     const { child, scrollerEl } = mounted;
     mounted.view.setScrollTop(200);
     await settle();
-    expect(jumpButton(child).exists()).toBe(false);
+    expectNothingNew(child);
 
     const extra = makeManyTurns(1, { startOrdinal: VIRTUALIZE_THRESHOLD + 1 });
     mocks.chat.rows = [...mounted.rows, ...extra.rows];
@@ -1848,7 +1853,7 @@ describe('ChatTimeline virtualization threshold crossings', () => {
       return null;
     });
     const beforeTop = scrollerEl.scrollTop;
-    expect(jumpButton(child).exists()).toBe(false);
+    expectNothingNew(child);
 
     mocks.chat.rows = mounted.rows.slice(0, -1);
     mocks.chat.turns = mounted.turns.slice(0, -1);

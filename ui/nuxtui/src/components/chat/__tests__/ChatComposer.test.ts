@@ -249,30 +249,8 @@ function primaryButton(): HTMLButtonElement {
   return button;
 }
 
-function plainStopButton(): HTMLButtonElement {
-  const button = query<HTMLButtonElement>('[data-composer-stop]');
-  if (!button) throw new Error('composer stop slot button missing');
-  return button;
-}
-
-function stopSlotHidden(button: HTMLButtonElement): boolean {
-  return (
-    button.classList.contains('invisible') &&
-    button.classList.contains('pointer-events-none') &&
-    button.hasAttribute('inert') &&
-    button.getAttribute('aria-hidden') === 'true' &&
-    button.getAttribute('tabindex') === '-1' &&
-    button.disabled
-  );
-}
-
-function stopSlotVisible(button: HTMLButtonElement): boolean {
-  return (
-    !button.classList.contains('invisible') &&
-    !button.hasAttribute('inert') &&
-    !button.hasAttribute('aria-hidden') &&
-    button.getAttribute('tabindex') === null
-  );
+function plainStopButton(): HTMLButtonElement | null {
+  return query<HTMLButtonElement>('[data-composer-stop]');
 }
 
 function mountSkeleton() {
@@ -364,13 +342,8 @@ describe('ChatComposer send states', () => {
 
     expect(primaryButton().textContent).toContain('Stop');
     expect(primaryButton().disabled).toBe(false);
-    // The plain Stop slot is always rendered and reserved; here it is hidden,
-    // inert, disabled, not focusable, and hidden from assistive tech.
-    const reservedStop = plainStopButton();
-    expect(stopSlotHidden(reservedStop)).toBe(true);
-    reservedStop.click();
-    await settle();
-    expect(mocks.chat.stop).not.toHaveBeenCalled();
+    // The primary is the only Stop here; the plain Stop joins it with a draft.
+    expect(plainStopButton()).toBeNull();
 
     const enter = pressKey('Enter');
     await settle();
@@ -406,7 +379,6 @@ describe('ChatComposer send states', () => {
     const plainStop = query<HTMLButtonElement>('[data-composer-stop]');
     expect(plainStop).not.toBeNull();
     expect(plainStop?.textContent).toContain('Stop');
-    expect(stopSlotVisible(plainStop!)).toBe(true);
     expect(plainStop?.disabled).toBe(false);
 
     primaryButton().click();
@@ -461,9 +433,8 @@ describe('ChatComposer send states', () => {
     expect(query('[data-composer-status]')?.textContent).toContain('Message queued');
     expect(primaryButton().textContent).toContain('Send');
     expect(primaryButton().disabled).toBe(true);
-    const queuedStop = plainStopButton();
+    const queuedStop = plainStopButton()!;
     expect(queuedStop.textContent).toContain('Stop');
-    expect(stopSlotVisible(queuedStop)).toBe(true);
     expect(queuedStop.disabled).toBe(false);
     queuedStop.click();
     await settle();
@@ -478,8 +449,7 @@ describe('ChatComposer send states', () => {
     expect(query('[data-composer-status]')?.textContent).toContain('You are offline');
     expect(primaryButton().textContent).toContain('Send');
     expect(primaryButton().disabled).toBe(true);
-    const offlineStop = plainStopButton();
-    expect(stopSlotVisible(offlineStop)).toBe(true);
+    const offlineStop = plainStopButton()!;
     expect(offlineStop.disabled).toBe(false);
     offlineStop.click();
     await settle();
@@ -491,7 +461,7 @@ describe('ChatComposer send states', () => {
     await settle();
     expect(primaryButton().textContent).toContain('Send');
     expect(primaryButton().disabled).toBe(true);
-    expect(stopSlotHidden(plainStopButton())).toBe(true);
+    expect(plainStopButton()).toBeNull();
     expect(query('[data-composer-status]')?.textContent).toContain('You are offline');
     expect(textarea().value).toBe('queued text');
   });
@@ -616,7 +586,7 @@ describe('ChatComposer send states', () => {
 
     expect(primaryButton().textContent).toContain('Stopping...');
     expect(primaryButton().disabled).toBe(true);
-    expect(stopSlotHidden(plainStopButton())).toBe(true);
+    expect(plainStopButton()).toBeNull();
     primaryButton().click();
     await settle();
     expect(mocks.chat.stopAndSend).not.toHaveBeenCalled();
@@ -631,7 +601,7 @@ describe('ChatComposer send states', () => {
     await settle();
     expect(primaryButton().textContent).toContain('Queued...');
     expect(primaryButton().disabled).toBe(true);
-    expect(stopSlotHidden(plainStopButton())).toBe(true);
+    expect(plainStopButton()).toBeNull();
     primaryButton().click();
     await settle();
     const ctrlQueued = pressKey('Enter', { ctrlKey: true });
@@ -1077,117 +1047,46 @@ function precedes(first: Element | null, second: Element | null): boolean {
   return Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
 }
 
-describe('ChatComposer zero-shift geometry and canonical layout', () => {
-  it('keeps the action cluster, sizer labels, and reserved Stop slot stable across states and phases', async () => {
+describe('ChatComposer layout', () => {
+  it('keeps the primary button node and shows a plain Stop only when it adds a choice', async () => {
     mountComposer();
     await settle();
-
-    const cluster = query('[data-composer-actions]');
-    const stopSlot = query('[data-composer-stop-slot]');
-    const stopEl = plainStopButton();
-    const primarySlot = query('[data-composer-primary-slot]');
     const primaryEl = primaryButton();
-    expect(cluster).not.toBeNull();
-    expect(stopSlot).not.toBeNull();
-    expect(primarySlot).not.toBeNull();
-
-    // Longest-label sizer covers every primary label so width never jumps.
-    const sizerLabels = Array.from(
-      cluster!.querySelectorAll('[data-composer-primary-sizer]'),
-    ).map((el) => el.getAttribute('data-sizer-label'));
-    expect(sizerLabels).toEqual(
-      expect.arrayContaining(['Stop & Send', 'Stopping...', 'Queued...', 'Stop', 'Send']),
-    );
-    for (const sizer of Array.from(cluster!.querySelectorAll('[data-composer-primary-sizer]'))) {
-      expect(sizer.getAttribute('aria-hidden')).toBe('true');
-      expect(sizer.getAttribute('tabindex')).toBe('-1');
-      expect((sizer as HTMLButtonElement).disabled).toBe(true);
-      expect(sizer.hasAttribute('inert')).toBe(true);
-      expect(sizer.classList.contains('invisible')).toBe(true);
+    const chat = mocks.chat;
+    const cases: Array<[Record<string, unknown>, string, boolean, boolean]> = [
+      [{}, 'Send', true, false],
+      [{ draftText: 'hello', sendState: 'text', canSend: true }, 'Send', false, false],
+      [
+        {
+          draftText: '',
+          sendState: 'running',
+          canSend: false,
+          isGenerating: true,
+          canStop: true,
+          composerPhase: 'running',
+        },
+        'Stop',
+        false,
+        false,
+      ],
+      [{ draftText: 'typed', sendState: 'running_with_text' }, 'Stop & Send', false, true],
+      [{ composerPhase: 'stopping' }, 'Stopping...', true, false],
+      [{ composerPhase: 'stop_and_send_pending' }, 'Queued...', true, false],
+      [{ composerPhase: 'sending', sendState: 'queued' }, 'Send', true, true],
+      [{ sendState: 'offline' }, 'Send', true, true],
+      [{ isGenerating: false, canStop: false }, 'Send', true, false],
+    ];
+    for (const [change, label, disabled, plainStop] of cases) {
+      Object.assign(chat, change);
+      await settle();
+      expect(primaryEl.textContent, JSON.stringify(change)).toContain(label);
+      expect(primaryEl.disabled, JSON.stringify(change)).toBe(disabled);
+      expect(plainStopButton() !== null, JSON.stringify(change)).toBe(plainStop);
     }
-
-    // idle/empty: Send disabled, reserved Stop hidden/inert.
-    expect(primaryEl.textContent).toContain('Send');
-    expect(primaryEl.disabled).toBe(true);
-    expect(stopSlotHidden(stopEl)).toBe(true);
-
-    // idle/text: Send enabled.
-    mocks.chat.draftText = 'hello';
-    mocks.chat.sendState = 'text';
-    mocks.chat.canSend = true;
-    await settle();
-    expect(primaryEl.textContent).toContain('Send');
-    expect(primaryEl.disabled).toBe(false);
-    expect(stopSlotHidden(stopEl)).toBe(true);
-
-    // running/empty: Stop primary; plain Stop slot remains reserved and hidden.
-    mocks.chat.draftText = '';
-    mocks.chat.sendState = 'running';
-    mocks.chat.canSend = false;
-    mocks.chat.isGenerating = true;
-    mocks.chat.canStop = true;
-    mocks.chat.composerPhase = 'running';
-    await settle();
-    expect(primaryEl.textContent).toContain('Stop');
-    expect(primaryEl.disabled).toBe(false);
-    expect(stopSlotHidden(stopEl)).toBe(true);
-
-    // typing while running: Stop & Send + visible plain Stop, no node replacement.
-    mocks.chat.draftText = 'typed';
-    mocks.chat.sendState = 'running_with_text';
-    await settle();
-    expect(primaryEl.textContent).toContain('Stop & Send');
-    expect(stopSlotVisible(stopEl)).toBe(true);
-    expect(stopEl.disabled).toBe(false);
-    expect(query('[data-composer-prompt-row] [data-token-meter]')).not.toBeNull();
-
-    // stopping / queued stop-and-send phases switch labels in the same slot.
-    mocks.chat.composerPhase = 'stopping';
-    await settle();
-    expect(primaryEl.textContent).toContain('Stopping...');
-    expect(primaryEl.disabled).toBe(true);
-    expect(stopSlotHidden(stopEl)).toBe(true);
-
-    mocks.chat.composerPhase = 'stop_and_send_pending';
-    await settle();
-    expect(primaryEl.textContent).toContain('Queued...');
-    expect(primaryEl.disabled).toBe(true);
-    expect(stopSlotHidden(stopEl)).toBe(true);
-
-    // queued state: Send disabled + Stop slot allowed.
-    mocks.chat.composerPhase = 'sending';
-    mocks.chat.sendState = 'queued';
-    mocks.chat.isGenerating = true;
-    mocks.chat.canStop = true;
-    await settle();
-    expect(primaryEl.textContent).toContain('Send');
-    expect(primaryEl.disabled).toBe(true);
-    expect(stopSlotVisible(stopEl)).toBe(true);
-
-    // offline while busy: Send disabled + Stop slot allowed.
-    mocks.chat.sendState = 'offline';
-    await settle();
-    expect(primaryEl.textContent).toContain('Send');
-    expect(primaryEl.disabled).toBe(true);
-    expect(stopSlotVisible(stopEl)).toBe(true);
-
-    // offline idle: Send disabled, reserved Stop hidden/inert again.
-    mocks.chat.isGenerating = false;
-    mocks.chat.canStop = false;
-    await settle();
-    expect(primaryEl.textContent).toContain('Send');
-    expect(primaryEl.disabled).toBe(true);
-    expect(stopSlotHidden(stopEl)).toBe(true);
-
-    // Every transition mutated props only; the cluster DOM stayed identical.
-    expect(query('[data-composer-actions]')).toBe(cluster);
-    expect(query('[data-composer-stop-slot]')).toBe(stopSlot);
-    expect(plainStopButton()).toBe(stopEl);
-    expect(query('[data-composer-primary-slot]')).toBe(primarySlot);
     expect(primaryButton()).toBe(primaryEl);
   });
 
-  it('renders canonical prompt row and footer row order with tokens near submit', async () => {
+  it('orders quick replies, the full-width textarea, then one control row ending in the primary', async () => {
     mocks.collections.quickReplies = [nodReply];
     mocks.chat.draftText = 'Hello there';
     mocks.chat.sendState = 'text';
@@ -1196,73 +1095,31 @@ describe('ChatComposer zero-shift geometry and canonical layout', () => {
     await settle();
 
     expect(mounted.app.findComponent(UChatPrompt).props('submitOnEnter')).toBe(false);
-
-    const promptRow = query('[data-composer-prompt-row]');
-    const footerRow = query('[data-composer-footer-row]');
-    expect(promptRow).not.toBeNull();
-    expect(footerRow).not.toBeNull();
-    expect(precedes(promptRow, footerRow)).toBe(true);
-
-    const textareaEl = promptRow!.querySelector('[data-composer-textarea]');
-    const tokenWrap = promptRow!.querySelector('[data-composer-token]');
-    const actions = promptRow!.querySelector('[data-composer-actions]');
-    expect(textareaEl).not.toBeNull();
-    expect(tokenWrap).not.toBeNull();
-    expect(actions).not.toBeNull();
-    expect(tokenWrap!.querySelector('[data-token-meter]')).not.toBeNull();
     expect(textarea().getAttribute('placeholder')).toBe('Write a message... (/ for commands)');
-    expect(precedes(textareaEl, tokenWrap)).toBe(true);
-    expect(precedes(tokenWrap, actions)).toBe(true);
-
-    // Prompt row owns textarea/token/actions; footer owns overflow/commands/
-    // Connection Select/quick replies in canonical order.
-    expect(footerRow!.querySelector('[data-composer-textarea]')).toBeNull();
-    expect(footerRow!.querySelector('[data-token-meter]')).toBeNull();
-    expect(footerRow!.querySelector('[data-composer-actions]')).toBeNull();
-    expect(promptRow!.querySelector('[data-composer-footer-row]')).toBeNull();
-
-    const overflow = footerRow!.querySelector('[data-composer-overflow]');
-    const commands = footerRow!.querySelector('[data-composer-commands]');
-    const picker = footerRow!.querySelector('[data-connection-picker]');
-    const quickReplies = footerRow!.querySelector('[data-quick-replies]');
-    expect(overflow).not.toBeNull();
-    expect(commands).not.toBeNull();
-    expect(picker).not.toBeNull();
-    expect(quickReplies).not.toBeNull();
-    expect(precedes(overflow, commands)).toBe(true);
-    expect(precedes(commands, picker)).toBe(true);
-    expect(precedes(picker, quickReplies)).toBe(true);
-
-    // No separate row3/pre-textarea chip row: quick replies live in the footer.
-    expect(promptRow!.querySelector('[data-quick-replies]')).toBeNull();
+    const order = [
+      '[data-quick-replies]',
+      '[data-composer-prompt-row] [data-composer-textarea]',
+      '[data-composer-footer-row] [data-composer-overflow]',
+      '[data-composer-footer-row] [data-composer-commands]',
+      '[data-composer-footer-row] [data-connection-picker]',
+      '[data-composer-footer-row] [data-token-meter]',
+      '[data-composer-footer-row] [data-composer-primary]',
+    ].map((selector) => query(selector));
+    for (const [index, element] of order.entries()) {
+      expect(element, `item ${index}`).not.toBeNull();
+      if (index > 0) expect(precedes(order[index - 1]!, element), `item ${index}`).toBe(true);
+    }
     expect(query('[data-composer-hint]')?.textContent).toContain('Enter sends');
+    expect(textarea().getAttribute('aria-describedby')).toBe(query('[data-composer-hint]')?.id);
   });
 
-  it('keeps the prompt row single-line at narrow widths and wraps footer items', async () => {
+  it('uses the short placeholder and folds quick replies into the menu when narrow', async () => {
     mocks.narrow = true;
     mocks.collections.quickReplies = [nodReply];
     mountComposer();
     await settle();
-
-    const ta = textarea();
-    expect(ta.getAttribute('rows')).toBe('1');
-    // Narrow placeholder stays within the narrow textarea's single line; the
-    // vendor autoresize grows rows only when the placeholder wraps.
-    expect(ta.getAttribute('placeholder')).toBe('Write...');
-    const promptRow = query('[data-composer-prompt-row]')!;
-    expect(promptRow.classList.contains('flex-nowrap')).toBe(true);
-    expect(promptRow.classList.contains('min-w-0')).toBe(true);
-    const textareaColumn = promptRow.firstElementChild;
-    expect(textareaColumn?.classList.contains('flex-1')).toBe(true);
-    expect(textareaColumn?.classList.contains('min-w-0')).toBe(true);
-    expect(query('[data-composer-actions]')?.classList.contains('shrink-0')).toBe(true);
-    expect(plainStopButton().classList.contains('min-w-16')).toBe(true);
-    expect(primaryButton().classList.contains('min-w-28')).toBe(true);
-
-    const footerRow = query('[data-composer-footer-row]')!;
-    expect(footerRow.classList.contains('flex-wrap')).toBe(true);
-    expect(footerRow.classList.contains('min-w-0')).toBe(true);
-    // Narrow: quick actions move into the overflow menu, not a separate row.
+    expect(textarea().getAttribute('rows')).toBe('1');
+    expect(textarea().getAttribute('placeholder')).toBe('Write a message...');
     expect(query('[data-quick-replies]')).toBeNull();
     expect(query('[data-quick-reply="qr1"]')).toBeNull();
   });
@@ -1297,83 +1154,14 @@ describe('ChatComposer zero-shift geometry and canonical layout', () => {
   });
 });
 
-describe('ChatComposer skeleton parity', () => {
-  it('mirrors real composer prompt/footer geometry and order without an h-20 textarea or pre-textarea chip row', async () => {
-    mocks.collections.quickReplies = [nodReply];
-    mocks.chat.draftText = 'Hello there';
-    mocks.chat.sendState = 'text';
-    mocks.chat.canSend = true;
-    const { app } = mountComposer();
-    await settle();
+describe('ChatComposer skeleton', () => {
+  it('mirrors the composer: textarea row then one control row', async () => {
     const { skeleton } = mountSkeleton();
     await settle();
-
-    const realPrompt = app.find('[data-composer-prompt-row]');
-    const realFooter = app.find('[data-composer-footer-row]');
-    const realActions = app.find('[data-composer-actions]');
-    const realStopSlot = app.find('[data-composer-stop-slot]');
-    const realPrimarySlot = app.find('[data-composer-primary-slot]');
-    const skPrompt = skeleton.find('[data-chat-loading-composer-prompt]');
-    const skFooter = skeleton.find('[data-chat-loading-composer-footer]');
-    const skActions = skeleton.find('[data-chat-loading-composer-actions]');
-
-    // Shared row/action geometry classes line up between skeleton and real.
-    expect(skPrompt.attributes('class')).toBe(realPrompt.attributes('class'));
-    expect(skFooter.attributes('class')).toBe(realFooter.attributes('class'));
-    expect(skActions.attributes('class')).toBe(realActions.attributes('class'));
-
-    // Shell order mirrors UChatPrompt: prompt row then footer row.
     const shell = skeleton.find('[data-chat-loading-composer-shell]');
-    expect(shell.element.children[0]).toBe(skPrompt.element);
-    expect(shell.element.children[1]).toBe(skFooter.element);
-    expect(precedes(skPrompt.element, skFooter.element)).toBe(true);
-    expect(precedes(realPrompt.element, realFooter.element)).toBe(true);
-
-    // Prompt row internal order: textarea, token count, actions cluster.
-    const skTextarea = skPrompt.find('[data-chat-loading-composer-textarea]');
-    const skTokens = skPrompt.find('[data-chat-loading-composer-tokens]');
-    const skStop = skActions.find('[data-chat-loading-composer-stop]');
-    const skPrimary = skActions.find('[data-chat-loading-composer-primary]');
-    expect(skTextarea.exists()).toBe(true);
-    expect(skTokens.exists()).toBe(true);
-    expect(skStop.exists()).toBe(true);
-    expect(skPrimary.exists()).toBe(true);
-    expect(precedes(skTextarea.element, skTokens.element)).toBe(true);
-    expect(precedes(skTokens.element, skActions.element)).toBe(true);
-    expect(precedes(skStop.element, skPrimary.element)).toBe(true);
-
-    const realTextarea = realPrompt.find('[data-composer-textarea]');
-    const realToken = realPrompt.find('[data-composer-token]');
-    expect(precedes(realTextarea.element, realToken.element)).toBe(true);
-    expect(precedes(realToken.element, realActions.element)).toBe(true);
-    expect(precedes(realStopSlot.element, realPrimarySlot.element)).toBe(true);
-
-    // Single-line textarea placeholder (not h-20), no pre-textarea chip row.
-    expect(skeleton.findAll('.h-20')).toHaveLength(0);
-    expect(skTextarea.classes()).not.toContain('h-20');
-    expect(skTextarea.classes()).toContain('flex-1');
-    expect(skTextarea.classes()).toContain('min-w-0');
-    expect(skeleton.find('[data-quick-replies]').exists()).toBe(false);
-
-    // Footer placeholders follow the canonical order; quick actions stay in the
-    // footer and hide at narrow widths where real quick actions overflow.
-    const skOverflow = skFooter.find('[data-chat-loading-composer-overflow]');
-    const skCommands = skFooter.find('[data-chat-loading-composer-commands]');
-    const skConnection = skFooter.find('[data-chat-loading-composer-connection]');
-    const skQuick = skFooter.find('[data-chat-loading-composer-quick-replies]');
-    for (const item of [skOverflow, skCommands, skConnection, skQuick]) {
-      expect(item.exists()).toBe(true);
-    }
-    expect(precedes(skOverflow.element, skCommands.element)).toBe(true);
-    expect(precedes(skCommands.element, skConnection.element)).toBe(true);
-    expect(precedes(skConnection.element, skQuick.element)).toBe(true);
-    expect(skQuick.classes()).toEqual(expect.arrayContaining(['hidden', 'md:flex']));
-
-    // Reserved slot/primary widths match the real cluster minimums.
-    expect(skStop.classes()).toContain('min-w-16');
-    expect(app.find('[data-composer-stop]').classes()).toContain('min-w-16');
-    expect(skPrimary.classes()).toContain('min-w-28');
-    expect(app.find('[data-composer-primary]').classes()).toContain('min-w-28');
+    expect(shell.element.children).toHaveLength(2);
+    expect(shell.element.children[0]?.hasAttribute('data-chat-loading-composer-textarea')).toBe(true);
+    expect(shell.element.children[1]?.hasAttribute('data-chat-loading-composer-footer')).toBe(true);
   });
 });
 

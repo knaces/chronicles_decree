@@ -336,7 +336,7 @@ onMounted(() => {
   <UForm
     id="new-chat-form"
     data-new-chat-form
-    class="flex min-w-0 flex-col gap-4"
+    class="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] items-start gap-4"
     @submit="submit"
   >
     <UFormField label="Universe" name="universe">
@@ -392,7 +392,12 @@ onMounted(() => {
       </p>
     </UFormField>
 
-    <UFormField v-if="showGreetingPicker" label="Opening greeting" name="greeting">
+    <UFormField
+      v-if="showGreetingPicker"
+      label="Opening greeting"
+      name="greeting"
+      class="col-span-full"
+    >
       <USelect
         v-model="greetingIndex"
         :items="greetingOptions"
@@ -404,7 +409,7 @@ onMounted(() => {
       v-if="greetingText"
       data-new-chat-greeting
       aria-label="Opening greeting text"
-      class="whitespace-pre-wrap break-words rounded-md border border-default p-3 text-sm text-default"
+      class="col-span-full whitespace-pre-wrap break-words rounded-md border border-default p-3 text-sm text-default"
     >{{ greetingText }}</section>
 
     <UFormField label="Name" name="name" :help="nameHelp">
@@ -535,6 +540,7 @@ onMounted(() => {
 
     <UAlert
       v-if="createError"
+      class="col-span-full"
       color="error"
       variant="subtle"
       :title="createError"

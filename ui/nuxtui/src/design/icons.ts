@@ -58,6 +58,9 @@ export const icons = {
   chevronsDown: 'i-lucide-chevrons-down',
   chevronsUp: 'i-lucide-chevrons-up',
   eye: 'i-lucide-eye',
+  image: 'i-lucide-image',
+  book: 'i-lucide-book-open',
+  users: 'i-lucide-users',
   info: 'i-lucide-info',
   warning: 'i-lucide-triangle-alert',
 } as const;

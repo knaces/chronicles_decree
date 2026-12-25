@@ -186,16 +186,18 @@ watch([width, () => props.widths, () => props.panes], syncDesired, { deep: true,
           :data-flex="pane.flex ? 'true' : undefined"
           class="flex min-h-0 min-w-0 flex-1 flex-col"
         >
-          <div v-if="pane.collapsed" class="flex h-full flex-col items-center justify-start pt-1">
+          <div v-if="pane.collapsed" class="flex h-full flex-col items-center justify-start gap-1 pt-1">
             <UButton
-              :icon="icons.chevronRight"
+              :icon="index === 0 ? icons.panelLeftOpen : icons.panelRightOpen"
               color="neutral"
               variant="ghost"
               square
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square justify-center text-muted"
               :aria-label="`Expand ${pane.title ?? pane.id}`"
+              :title="`Expand ${pane.title ?? pane.id}`"
               @click="emit('collapse', { index, collapsed: false })"
             />
+            <slot :name="`rail-${index}`" :pane="pane" />
           </div>
           <div v-show="!pane.collapsed" class="flex min-h-0 min-w-0 flex-1 flex-col">
             <slot

@@ -457,7 +457,7 @@ function dismissError(): void {
           variant="outline"
           :disabled="busy"
           @click="retry"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
         <UButton
           data-lorebooks-error-dismiss
           label="Dismiss"
@@ -465,7 +465,7 @@ function dismissError(): void {
           color="neutral"
           variant="ghost"
           @click="dismissError"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
       </template>
     </UAlert>
 
@@ -501,7 +501,7 @@ function dismissError(): void {
         :disabled="mutationLocked"
         :loading="creatingBook"
         @click="createBook"
-       class="min-h-11 min-w-11"/>
+       class="touch-target touch-square"/>
     </form>
 
     <div
@@ -529,7 +529,7 @@ function dismissError(): void {
           :disabled="!selectedBook || interactionLocked"
           :loading="refreshing"
           @click="refreshSelectedBook"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
       </div>
 
       <ul data-lorebooks-books class="flex min-w-0 flex-col gap-1">
@@ -546,7 +546,7 @@ function dismissError(): void {
             size="sm"
             :color="selectedBook?.id === book.id ? 'primary' : 'neutral'"
             :variant="selectedBook?.id === book.id ? 'soft' : 'ghost'"
-            class="min-h-11 min-w-0 flex-1 justify-start"
+            class="touch-target min-w-0 flex-1 justify-start"
             :disabled="interactionLocked"
             :aria-pressed="selectedBook?.id === book.id ? 'true' : 'false'"
             @click="selectBook(book.id)"
@@ -561,7 +561,7 @@ function dismissError(): void {
             square
             :disabled="mutationLocked"
             @click="requestDeleteBook(book)"
-           class="min-h-11 min-w-11"/>
+           class="touch-target touch-square"/>
         </li>
       </ul>
 
@@ -581,7 +581,7 @@ function dismissError(): void {
             size="xs"
             :disabled="mutationLocked || entriesBusy"
             @click="openAddEntry"
-           class="min-h-11 min-w-11"/>
+           class="touch-target touch-square"/>
         </div>
 
         <UCard
@@ -685,7 +685,7 @@ function dismissError(): void {
                 variant="outline"
                 :disabled="mutationLocked"
                 @click="openEditEntry(entry)"
-               class="min-h-11 min-w-11"/>
+               class="touch-target touch-square"/>
               <UButton
                 :data-entry-delete="entry.id"
                 :icon="icons.trash"
@@ -695,7 +695,7 @@ function dismissError(): void {
                 variant="ghost"
                 :disabled="mutationLocked"
                 @click="requestDeleteEntry(entry)"
-               class="min-h-11 min-w-11"/>
+               class="touch-target touch-square"/>
             </div>
             </UCard>
           </li>

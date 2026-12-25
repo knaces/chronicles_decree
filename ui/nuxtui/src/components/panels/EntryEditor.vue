@@ -883,7 +883,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
                   square
                   :disabled="isReadonly"
                   @click="removeKeyword(keyword)"
-                 class="min-h-11 min-w-11"/>
+                 class="touch-target touch-square"/>
               </li>
             </ul>
             <UFieldGroup class="flex w-full flex-wrap items-center gap-2">
@@ -903,7 +903,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
                 variant="outline"
                 :disabled="isReadonly || keywordInput.trim().length === 0"
                 @click="addKeywordFromInput"
-               class="min-h-11 min-w-11"/>
+               class="touch-target touch-square"/>
             </UFieldGroup>
             <p class="text-xs text-muted">{{ KEYWORD_HELP }}</p>
             <p v-if="err('match.keyword.list')" class="text-xs text-error" role="alert">
@@ -972,7 +972,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
                 color="neutral"
                 variant="ghost"
                 size="sm"
-                class="min-h-11 max-w-full justify-start whitespace-normal text-left"
+                class="touch-target max-w-full justify-start whitespace-normal text-left"
               >
                 <span class="min-w-0 whitespace-normal">Score match fallback (BM25) - {{ bm25Summary }}</span>
               </UButton>
@@ -1150,7 +1150,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
               size="sm"
               :disabled="!canSave"
               @click="requestSave"
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
             />
             <UButton
               data-entry-guard-discard
@@ -1159,7 +1159,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
               color="neutral"
               variant="outline"
               @click="discardFromGuard"
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
             />
             <UButton
               data-entry-guard-stay
@@ -1168,7 +1168,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
               color="neutral"
               variant="ghost"
               @click="stayInEditor"
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
             />
           </template>
         </UAlert>

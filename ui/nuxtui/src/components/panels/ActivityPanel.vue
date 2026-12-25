@@ -356,7 +356,7 @@ const completedRows = computed<CompletedRowVM[]>(() =>
         No active jobs
       </p>
 
-      <ul v-else class="flex min-w-0 flex-col gap-2">
+      <ul v-else class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-2">
         <li
           v-for="(row, rowIndex) in activeRows"
           :key="row.key"
@@ -523,7 +523,7 @@ const completedRows = computed<CompletedRowVM[]>(() =>
         {{ hasCompleted ? 'No completed jobs match this filter' : 'No completed jobs' }}
       </p>
 
-      <ul v-else class="flex min-w-0 flex-col gap-2">
+      <ul v-else class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-2">
         <li
           v-for="(row, rowIndex) in completedRows"
           :key="row.key"
@@ -534,7 +534,7 @@ const completedRows = computed<CompletedRowVM[]>(() =>
           :ui="{ body: 'flex min-w-0 flex-col gap-2 p-2 sm:p-2' }"
           class="min-w-0"
         >
-          <div class="flex flex-wrap items-start justify-between gap-2">
+          <div class="flex items-start justify-between gap-2">
             <div class="flex min-w-0 items-center gap-2">
               <template v-if="row.thumbnail">
                 <img
@@ -569,10 +569,10 @@ const completedRows = computed<CompletedRowVM[]>(() =>
                     data-activity-status
                   />
                 </div>
-                <span class="text-meta text-muted" data-activity-target>{{ row.targetLabel }}</span>
+                <span class="truncate text-meta text-muted" :title="row.targetLabel" data-activity-target>{{ row.targetLabel }}</span>
               </div>
             </div>
-            <div class="flex flex-col items-end gap-1 text-meta text-muted">
+            <div class="flex shrink-0 flex-col items-end gap-1 text-meta text-muted">
               <span class="tabular-nums" data-activity-elapsed>{{ row.elapsedLabel }}</span>
               <span v-if="row.finishedLabel" data-activity-finished>{{ row.finishedLabel }}</span>
             </div>

@@ -38,7 +38,7 @@ function setOpen(index: number, open: boolean): void {
     <p v-if="viewModels.length === 0" class="m-0 text-meta text-muted" data-blocks-empty>
       {{ props.emptyText }}
     </p>
-    <ol v-else class="m-0 flex list-none flex-col gap-2 p-0">
+    <ol v-else class="m-0 list-none p-0 grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-2">
       <li
         v-for="(block, index) in viewModels"
         :key="block.key"

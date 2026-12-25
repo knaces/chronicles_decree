@@ -1043,10 +1043,9 @@ describe('ChatView loading, error, and lifecycle', () => {
     expect(loading.find('[data-chat-loading-timeline]').exists()).toBe(true);
     const composerSkeleton = loading.find('[data-chat-loading-composer]');
     expect(composerSkeleton.exists()).toBe(true);
-    expect(composerSkeleton.find('[data-chat-loading-composer-prompt]').exists()).toBe(true);
+    expect(composerSkeleton.find('[data-chat-loading-composer-textarea]').exists()).toBe(true);
     expect(composerSkeleton.find('[data-chat-loading-composer-footer]').exists()).toBe(true);
     expect(composerSkeleton.find('.h-20').exists()).toBe(false);
-    expect(loading.find('[data-chat-loading-context]').exists()).toBe(true);
     expect(loading.find('[data-chat-loading-header]').exists()).toBe(true);
     // Single scroll owner: the loading skeleton never nests its own scroll.
     expect(loading.find('[class*="overflow-y-auto"]').exists()).toBe(false);
@@ -1417,7 +1416,7 @@ describe('ChatWorkspace context bar and status pill', () => {
     };
     await nextTick();
     const usage = document.body.querySelector<HTMLButtonElement>('[data-context-usage]');
-    expect(usage?.textContent).toContain('Context: ~120 / 8192 tokens');
+    expect(usage?.textContent).toContain('Context: ~120 / 8,192 tokens');
     usage?.click();
     await nextTick();
     expect(h_state.workspace.openPanelSurface).toHaveBeenCalledWith('c1', 'chat.context');
@@ -1450,14 +1449,11 @@ describe('ChatWorkspace context bar and status pill', () => {
     ).toBe(before + 1);
   });
 
-  it('renders exactly one read-only status pill across generating/stopping/queued/sync states', async () => {
+  it('shows one read-only status pill only while the chat is not simply synced', async () => {
     mountWorkspace();
     await flushPromises();
     const pill = () => document.body.querySelector<HTMLElement>('[data-chat-status]');
-    expect(document.body.querySelectorAll('[data-chat-status]').length).toBe(1);
-    expect(pill()?.getAttribute('data-status')).toBe('synced');
-    expect(pill()?.textContent).toContain('Synced');
-    expect(pill()?.getAttribute('aria-label')).toBe('Chat status: Synced');
+    expect(pill()).toBeNull();
 
     h_state.chat.isGenerating = true;
     await nextTick();
@@ -1503,7 +1499,7 @@ describe('ChatWorkspace context bar and status pill', () => {
 });
 
 describe('ChatWorkspace history header, search replacement, and stale banner', () => {
-  it('shows truthful turns count, wires Browse/Search replacement, Jump, and Older', async () => {
+  it('shows truthful turns count, wires Browse/Search replacement', async () => {
     const row1 = makeRow({ id: 'row-1', position: 1 });
     const row2 = makeRow({ id: 'row-2', position: 2 });
     h_state.chat.rows = [row1, row2];
@@ -1516,13 +1512,7 @@ describe('ChatWorkspace history header, search replacement, and stale banner', (
     expect(header.exists()).toBe(true);
     expect(header.text()).toContain('Chat History');
     expect(header.find('[data-turns-count]').text()).toBe('2 turns+');
-    expect(wrapper.find('[data-header-actions]').exists()).toBe(true);
     expect(wrapper.find('[data-selection-bar]').exists()).toBe(false);
-
-    await header.find('[data-header-jump]').trigger('click');
-    expect(h_state.timeline.jumpToLatest).toHaveBeenCalledTimes(1);
-    await header.find('[data-header-older]').trigger('click');
-    expect(h_state.timeline.loadOlder).toHaveBeenCalledTimes(1);
 
     await header.find('[data-header-browse]').trigger('click');
     expect(h_state.workspace.openSearch).toHaveBeenCalledWith('c1');
@@ -1537,7 +1527,7 @@ describe('ChatWorkspace history header, search replacement, and stale banner', (
     expect(wrapper.find('[data-chat-context-bar]').exists()).toBe(true);
   });
 
-  it('singularizes the turns count and disables Older/Jump when unavailable', async () => {
+  it('singularizes the turns count and ignores live-only turns', async () => {
     const row = makeRow({ id: 'row-1', position: 1 });
     h_state.chat.rows = [row];
     h_state.chat.turns = [makeTurn('turn-1', [row])];
@@ -1545,20 +1535,15 @@ describe('ChatWorkspace history header, search replacement, and stale banner', (
     const wrapper = mountWorkspace();
     await flushPromises();
     expect(wrapper.find('[data-turns-count]').text()).toBe('1 turn');
-    const older = wrapper.find<HTMLButtonElement>('[data-header-older]');
-    expect(older.element.disabled).toBe(true);
-    expect(wrapper.find<HTMLButtonElement>('[data-header-jump]').element.disabled).toBe(false);
 
     h_state.chat.turns = [];
     await nextTick();
     expect(wrapper.find('[data-turns-count]').text()).toBe('0 turns');
-    expect(wrapper.find<HTMLButtonElement>('[data-header-jump]').element.disabled).toBe(true);
 
     // A synthetic live-only turn is not a loaded canonical turn.
     h_state.chat.turns = [makeTurn('live', [], { isTail: true, hasLive: true })];
     await nextTick();
     expect(wrapper.find('[data-turns-count]').text()).toBe('0 turns');
-    expect(wrapper.find<HTMLButtonElement>('[data-header-jump]').element.disabled).toBe(true);
   });
 
   it('shows a stale banner with precedence messages and Refresh -> resyncChat', async () => {
@@ -2193,7 +2178,7 @@ describe('ChatWorkspace responsive drawers below md', () => {
     expect(focusSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('skips focus restoration on side switch and chat switch, restores on resize-wide', async () => {
+  it('skips focus restoration on side switch, chat switch, and resize-wide', async () => {
     setViewportWidth(375);
     const props = reactive({ chatId: 'c1' });
     mount(UApp, {
@@ -2239,7 +2224,7 @@ describe('ChatWorkspace responsive drawers below md', () => {
         ?.getAttribute('data-state'),
     ).toBe('open');
 
-    // In-place resize to wide closes the drawer and restores the saved trigger.
+    // Resize to wide closes the drawer; its narrow-only trigger is gone.
     setViewportWidth(375);
     await nextTick();
     setViewportWidth(1024);
@@ -2247,8 +2232,7 @@ describe('ChatWorkspace responsive drawers below md', () => {
     await flushPromises();
     expect(document.body.querySelector('[role="dialog"][data-state="open"]')).toBeNull();
     expect(getChatPanelDrawerSide()).toBeNull();
-    expect(document.activeElement).toBe(right);
-    expect(rightFocus).toHaveBeenCalledTimes(1);
+    expect(document.body.querySelector('[data-toggle-right-panel]')).toBeNull();
 
     // Chat switch closes without restoring the previous chat's trigger.
     setViewportWidth(375);
@@ -2333,8 +2317,7 @@ describe('ChatWorkspace responsive drawers below md', () => {
     expect(document.body.querySelector('[data-chat-center]')).toBe(center);
     expect(document.body.querySelectorAll('[data-surface-id="chat.party"]')).toHaveLength(1);
 
-    expect(leftToggle()?.getAttribute('aria-label')).toBe('Hide left panel');
-    expect(leftToggle()?.getAttribute('aria-pressed')).toBe('true');
+    expect(leftToggle()).toBeNull();
     expect(h_state.workspace.togglePanel).not.toHaveBeenCalled();
     expect(h_state.panels.left.collapsed).toBe(false);
     expect(h_state.panels.right.collapsed).toBe(true);
@@ -2370,13 +2353,11 @@ describe('ChatWorkspace responsive drawers below md', () => {
 
     const bar = document.body.querySelector<HTMLElement>('[data-chat-main-bar]');
     expect(bar).not.toBeNull();
-    expect(bar!.classList.contains('max-md:flex-wrap')).toBe(true);
 
     const menu = document.body.querySelector<HTMLButtonElement>('[data-chat-menu-trigger]');
-    expect(menu?.getAttribute('aria-label')).toBe('Chat menu');
-    expect(menu?.textContent?.trim()).toBe('');
-    expect(menu?.classList.contains('min-h-11')).toBe(true);
-    expect(menu?.classList.contains('min-w-11')).toBe(true);
+    expect(menu?.getAttribute('aria-label')).toMatch(/^Chat menu: /);
+    expect(menu?.querySelector('[data-chat-name]')).not.toBeNull();
+    expect(menu?.classList.contains('touch-target')).toBe(true);
     // Chat actions stay reachable through the existing overflow dropdown.
     document.body.querySelector<HTMLButtonElement>('[data-menu-item="Search"]')?.click();
     expect(h_state.workspace.openSearch).toHaveBeenCalledWith('c1');
@@ -2384,8 +2365,8 @@ describe('ChatWorkspace responsive drawers below md', () => {
     const close = document.body.querySelector<HTMLButtonElement>('[data-close-chat]');
     expect(close?.getAttribute('aria-label')).toBe('Close chat');
     expect(close?.textContent?.trim()).toBe('');
-    expect(close?.classList.contains('min-h-11')).toBe(true);
-    expect(close?.classList.contains('min-w-11')).toBe(true);
+    expect(close?.classList.contains('touch-target')).toBe(true);
+    expect(close?.classList.contains('touch-square')).toBe(true);
     close?.click();
     expect(h_state.push).toHaveBeenCalledWith('/');
 
@@ -2397,8 +2378,8 @@ describe('ChatWorkspace responsive drawers below md', () => {
     expect(toggles).toHaveLength(2);
     for (const toggle of toggles) {
       expect(toggle.getAttribute('aria-label')).toBeTruthy();
-      expect(toggle.classList.contains('min-h-11')).toBe(true);
-      expect(toggle.classList.contains('min-w-11')).toBe(true);
+      expect(toggle.classList.contains('touch-target')).toBe(true);
+      expect(toggle.classList.contains('touch-square')).toBe(true);
     }
 
     // Narrow toggles drive the ephemeral drawer, not persisted panel state.
@@ -2809,31 +2790,10 @@ describe('ChatMainBar in AppTopBar #chat slot', () => {
     expect(h_state.push).not.toHaveBeenCalled();
   });
 
-  it('toggles panels from persisted panel state and closes chat directly', async () => {
+  it('leaves panel controls to the rails on wide screens and closes chat directly', async () => {
     mountMainBar();
     await flushPromises();
-    const left = () =>
-      document.body.querySelector<HTMLButtonElement>('[data-toggle-left-panel]');
-    const right = () =>
-      document.body.querySelector<HTMLButtonElement>('[data-toggle-right-panel]');
-    expect(left()?.getAttribute('aria-label')).toBe('Hide left panel');
-    expect(left()?.getAttribute('aria-pressed')).toBe('true');
-    expect(right()?.getAttribute('aria-label')).toBe('Show right panel');
-    expect(right()?.getAttribute('aria-pressed')).toBe('false');
-
-    left()?.click();
-    expect(h_state.workspace.togglePanel).toHaveBeenCalledWith('c1', 'left');
-    await nextTick();
-    expect(getChatPanelDrawerSide()).toBeNull();
-    expect(left()?.getAttribute('aria-label')).toBe('Show left panel');
-    expect(left()?.getAttribute('aria-pressed')).toBe('false');
-
-    right()?.click();
-    expect(h_state.workspace.togglePanel).toHaveBeenCalledWith('c1', 'right');
-    await nextTick();
-    expect(right()?.getAttribute('aria-label')).toBe('Hide right panel');
-    expect(right()?.getAttribute('aria-pressed')).toBe('true');
-
+    expect(document.body.querySelector('[data-chat-panel-toggles]')).toBeNull();
     document.body.querySelector<HTMLButtonElement>('[data-close-chat]')?.click();
     expect(h_state.push).toHaveBeenCalledWith('/');
   });

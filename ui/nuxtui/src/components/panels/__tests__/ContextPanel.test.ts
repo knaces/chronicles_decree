@@ -276,9 +276,7 @@ describe('ContextPanel context inspector', () => {
 
     const summary = app.find('[data-context-summary]');
     expect(summary.exists()).toBe(true);
-    expect(summary.find('table').exists()).toBe(true);
-    expect(summary.find('thead').text()).toContain('Field');
-    expect(summary.find('thead').text()).toContain('Value');
+    expect(summary.find('dl[data-meta-list]').exists()).toBe(true);
     expect(summary.text()).toContain('Chat');
     expect(summary.text()).toContain('c1');
     expect(summary.text()).toContain('~321 tokens');

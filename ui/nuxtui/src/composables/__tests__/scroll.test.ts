@@ -19,7 +19,6 @@ import {
   resolvePrependScrollTop,
   settlePrependBaseline,
   shouldVirtualizeTurns,
-  showJumpToLatest,
   snapshotBelowTracker,
   snapshotRowIds,
   tailContentKey,
@@ -358,7 +357,6 @@ describe('new-below tracker', () => {
       liveMerged: false,
       count: 1,
     });
-    expect(showJumpToLatest(false, retreated.count)).toBe(true);
 
     // Same split when live growth was never observed before the rows update.
     const unobserved = trackNewBelow(snapshotBelowTracker(2, 0, 4), {
@@ -375,7 +373,6 @@ describe('new-below tracker', () => {
       liveLength: 0,
     });
     expect(unobservedRetreat.count).toBe(1);
-    expect(showJumpToLatest(false, unobservedRetreat.count)).toBe(true);
 
     // Live-first ordering transiently resets, then the rows update restores 1.
     const liveFirst = trackNewBelow(live, { rows: 2, images: 0, liveLength: 0 });
@@ -529,12 +526,6 @@ describe('new-below tracker', () => {
     const liveRemovedWithRow = trackNewBelow(live, { rows: 1, images: 0, liveLength: 0 });
     expect(liveRemovedWithRow.count).toBe(1);
     expect(liveRemovedWithRow.count).toBeGreaterThanOrEqual(0);
-  });
-
-  it('shows jump-to-latest only when unpinned with new content', () => {
-    expect(showJumpToLatest(true, 3)).toBe(false);
-    expect(showJumpToLatest(false, 0)).toBe(false);
-    expect(showJumpToLatest(false, 2)).toBe(true);
   });
 });
 

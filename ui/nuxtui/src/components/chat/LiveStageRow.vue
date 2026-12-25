@@ -32,7 +32,7 @@ const props = withDefaults(
   defineProps<{
     stage: LiveStageVM;
     turnKey?: string | null;
-    /** Optional avatar image source supplied by the host; initials when absent. */
+    /** Optional avatar image source supplied by the host; no avatar when absent. */
     avatarSrc?: string | null;
   }>(),
   { turnKey: null, avatarSrc: null },
@@ -154,19 +154,19 @@ onBeforeUnmount(() => {
     :id="props.stage.id"
     :role="stageRole"
     :parts="EMPTY_MESSAGE_PARTS"
-    :avatar="{ src: avatar.src ?? undefined, text: avatar.initials, alt: avatar.alt }"
+    :avatar="avatar"
     variant="naked"
     color="neutral"
     side="left"
     compact
-    class="live-row border-b border-default py-2 last:border-b-0"
+    class="live-row"
     :data-stage-id="props.stage.id"
     :aria-busy="active ? 'true' : 'false'"
     :aria-label="`Live stage from ${displayName}`"
-    :ui="{ body: 'min-w-0 flex-1', content: 'space-y-1', leadingAvatarSize: 'sm' }"
+    :ui="{ header: 'mb-0.5 items-start gap-2', container: 'gap-2 pb-0', body: 'min-w-0 flex-1', content: 'space-y-1', leadingAvatarSize: 'md' }"
   >
     <template #header>
-      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+      <div class="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-x-2">
         <span class="text-control font-semibold text-highlighted">{{ displayName }}</span>
         <UBadge
           v-for="badge in badgeParts.visible"
@@ -182,7 +182,7 @@ onBeforeUnmount(() => {
             size="xs"
             color="neutral"
             variant="ghost"
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-focus-field="stage-badges"
             :aria-label="`Show ${badgeParts.hidden.length} more badges`"
           />
@@ -205,7 +205,7 @@ onBeforeUnmount(() => {
           <template v-else>not saved yet</template>
         </span>
       </div>
-      <div class="ml-auto flex shrink-0 items-center gap-1">
+      <div class="ml-auto flex shrink-0 items-center gap-1 text-muted max-md:gap-3">
         <UPopover @update:open="onDetailsOpen">
           <UButton
             :icon="icons.info"
@@ -213,7 +213,7 @@ onBeforeUnmount(() => {
             variant="ghost"
             size="xs"
             square
-            class="min-h-11 min-w-11"
+            class="hit-target size-7 justify-center"
             aria-label="Stage details"
             data-focus-field="stage-details"
           />
@@ -239,7 +239,7 @@ onBeforeUnmount(() => {
             variant="ghost"
             size="xs"
             square
-            class="min-h-11 min-w-11"
+            class="hit-target size-7 justify-center"
             aria-label="More stage actions"
             data-focus-field="stage-overflow"
           />

@@ -153,10 +153,10 @@ describe('surface registry', () => {
 
   it('assigns panel surface definitions their lucide icon (single registry icon owner)', () => {
     const expected = new Map<string, string>([
-      ['chat.party', icons.user],
-      ['chat.lore', icons.messageSquare],
+      ['chat.party', icons.users],
+      ['chat.lore', icons.book],
       ['chat.activity', icons.activity],
-      ['chat.media', icons.eye],
+      ['chat.media', icons.image],
       ['chat.context', icons.list],
     ]);
     for (const def of panelSurfaces()) {

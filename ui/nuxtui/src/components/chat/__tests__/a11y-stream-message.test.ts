@@ -440,7 +440,7 @@ describe('TurnMessage accessibility', () => {
     expect(h_mocks.push).not.toHaveBeenCalled();
   });
 
-  it('promotes Edit and Info as direct icon buttons and condenses secondary actions into overflow', async () => {
+  it('promotes Edit as a direct icon button and condenses secondary actions into overflow', async () => {
     const row = makeRow({ id: 'row-actions', position: 1, author: 'Aria' });
     const { child } = mountInAppReactive(TurnMessage, { row });
     await flushPromises();
@@ -448,10 +448,6 @@ describe('TurnMessage accessibility', () => {
     const edit = child.find('button[aria-label="Edit message"]');
     expect(edit.exists()).toBe(true);
     expect(edit.text().trim()).toBe('');
-    const info = child.find('button[aria-label="Message info"]');
-    expect(info.exists()).toBe(true);
-    expect(info.text().trim()).toBe('');
-    expect(info.attributes('data-focus-field')).toBe('info');
     for (const label of [
       'Copy message text',
       'Branch chat from this message',
@@ -464,6 +460,7 @@ describe('TurnMessage accessibility', () => {
     await openMessageOverflow(child);
     const labels = menuItems().map((item) => (item.textContent ?? '').trim());
     for (const label of [
+      'Message info',
       'Copy message text',
       'Copy row id',
       'Copy details',
@@ -475,14 +472,12 @@ describe('TurnMessage accessibility', () => {
     }
   });
 
-  it('opens the turn info surface anchored to the row from the Info button', async () => {
+  it('opens the turn info surface anchored to the row from Message info', async () => {
     const row = makeRow({ id: 'row-info', position: 2, author: 'Aria', turn_ordinal: 2 });
     const { child } = mountInAppReactive(TurnMessage, { row });
     await flushPromises();
 
-    const info = child.find('button[aria-label="Message info"]');
-    expect(info.exists()).toBe(true);
-    await info.trigger('click');
+    await clickMessageAction(child, 'Message info');
     expect(overlayState.value).toEqual({
       surfaceId: 'chat.turn-info',
       context: {
@@ -503,15 +498,14 @@ describe('TurnMessage accessibility', () => {
 
     const timestamp = formatTimestamp(TIMESTAMP);
     expect(timestamp).not.toBe('');
-    for (const [mounted, speaker, initialsText] of [
-      [user, 'Reader', 'RE'],
-      [assistant, 'Aria', 'AR'],
+    for (const [mounted, speaker] of [
+      [user, 'Reader'],
+      [assistant, 'Aria'],
     ] as const) {
       const article = mounted.child.find('article');
       expect(article.text()).toContain(speaker);
-      expect(article.text()).toContain(initialsText);
+      expect(article.find('img').exists()).toBe(false);
       expect(article.text()).toContain(timestamp);
-      expect(article.find('button[aria-label="Message info"]').exists()).toBe(true);
       expect(article.find('button[aria-label="More message actions"]').exists()).toBe(true);
       expect(article.find('button[aria-label="Edit message"]').exists()).toBe(true);
     }
@@ -526,7 +520,7 @@ describe('TurnMessage accessibility', () => {
     );
   });
 
-  it('gives live stage rows the same avatar, badges, Info, and overflow header affordances', async () => {
+  it('gives live stage rows the same badges, Info, and overflow header affordances', async () => {
     const stage = mountInAppReactive(LiveStageRow, {
       stage: makeStage({
         id: 's-header',
@@ -540,7 +534,6 @@ describe('TurnMessage accessibility', () => {
     await flushPromises();
     const article = stage.child.find('article');
     expect(article.text()).toContain('Aria');
-    expect(article.text()).toContain('AR');
     expect(article.text()).toContain('Party');
     expect(article.find('button[aria-label="Stage details"]').exists()).toBe(true);
     expect(article.find('button[aria-label="More stage actions"]').exists()).toBe(true);
@@ -561,7 +554,6 @@ describe('TurnMessage accessibility', () => {
     await flushPromises();
     const row = child.find('[data-row-id="greet-row"]');
     expect(row.exists()).toBe(true);
-    expect(row.find('button[aria-label="Message info"]').exists()).toBe(true);
     expect(row.find('button[aria-label="More message actions"]').exists()).toBe(true);
     expect(row.find('button[aria-label="Edit message"]').exists()).toBe(true);
   });

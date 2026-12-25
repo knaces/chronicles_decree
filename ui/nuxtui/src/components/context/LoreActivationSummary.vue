@@ -51,34 +51,36 @@ const view = computed(() => loreActivationView(props.activation ?? null));
           </ul>
         </template>
       </UAlert>
-      <div
-        v-for="group in view.groups"
-        :key="group.key"
-        class="flex min-w-0 flex-col gap-1 rounded-md border border-default p-2"
-        :data-lore-group="group.key"
-      >
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="text-meta font-semibold text-muted">{{ group.label }}</span>
-          <UBadge :label="String(group.items.length)" color="secondary" variant="subtle" size="sm" />
-        </div>
-        <div v-if="group.items.length > 0" class="flex min-w-0 flex-wrap items-center gap-1">
-          <UBadge
-            v-for="(item, index) in group.items"
-            :key="`${group.key}:${index}:${item}`"
-            :label="item"
-            color="secondary"
-            variant="subtle"
-            size="sm"
-            class="max-w-full break-all"
-          />
-        </div>
-        <p
-          v-else
-          class="m-0 text-meta text-muted"
-          :data-lore-group-empty="group.key"
+      <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] items-start gap-2">
+        <div
+          v-for="group in view.groups"
+          :key="group.key"
+          class="flex min-w-0 flex-col gap-1 rounded-md border border-default p-2"
+          :data-lore-group="group.key"
         >
-          None.
-        </p>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-meta font-semibold text-muted">{{ group.label }}</span>
+            <UBadge :label="String(group.items.length)" color="secondary" variant="subtle" size="sm" />
+          </div>
+          <div v-if="group.items.length > 0" class="flex min-w-0 flex-wrap items-center gap-1">
+            <UBadge
+              v-for="(item, index) in group.items"
+              :key="`${group.key}:${index}:${item}`"
+              :label="item"
+              color="secondary"
+              variant="subtle"
+              size="sm"
+              class="max-w-full break-all"
+            />
+          </div>
+          <p
+            v-else
+            class="m-0 text-meta text-muted"
+            :data-lore-group-empty="group.key"
+          >
+            None.
+          </p>
+        </div>
       </div>
     </template>
   </div>

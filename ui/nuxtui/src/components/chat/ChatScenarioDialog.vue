@@ -148,7 +148,7 @@ async function apply(): Promise<void> {
           label="Cancel"
           color="neutral"
           variant="ghost"
-          class="min-h-11 min-w-11"
+          class="touch-target touch-square"
           :disabled="busy"
           @click="onOpen(false)"
         />
@@ -157,7 +157,7 @@ async function apply(): Promise<void> {
           form="chat-scenario-form"
           type="submit"
           label="Change scenario"
-          class="min-h-11 min-w-11"
+          class="touch-target touch-square"
           :loading="busy"
           :disabled="!canApply"
         />
