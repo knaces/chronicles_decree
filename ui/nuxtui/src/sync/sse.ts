@@ -111,6 +111,7 @@ function createFrameAccumulator(): {
 export async function* parseSseStream(
   body: ReadableStream<Uint8Array>,
   signal?: AbortSignal,
+  onChunk?: () => void,
 ): AsyncGenerator<SseFrame, void, void> {
   if (signal?.aborted) throw abortReason(signal);
   const reader = body.getReader();
@@ -134,6 +135,7 @@ export async function* parseSseStream(
         throw err;
       }
       if (chunk.done) break;
+      onChunk?.();
       const text = decoder.decode(chunk.value, { stream: true });
       if (text.length === 0) continue;
       buffer += text;

@@ -32,7 +32,6 @@ beforeEach(() => {
       opened.push(record);
       return true;
     }),
-    markWindowOpen: vi.fn(async () => true),
     recordWindowClosed: vi.fn(async () => true),
     openWindows: [] as WindowRecord[],
   };

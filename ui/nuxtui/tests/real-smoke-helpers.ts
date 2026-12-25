@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { spawn, spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { createWriteStream, mkdtempSync } from 'node:fs';
+import { cpSync, createWriteStream, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { normalizeText } from './smoke-helpers';
 import { startStubProvider } from './stub-provider';
@@ -42,6 +42,15 @@ export interface RealEnvironment {
   stub: StubProvider;
   server: RealServer;
   origin: string;
+  /** Stop the server; the returned call starts it again on the same port and data. */
+  stopServer(): Promise<() => Promise<void>>;
+}
+
+export interface RealServerOptions {
+  /** Reuse a stopped server's port and data directory. */
+  previous?: RealServer;
+  /** Theme parent directory (default: the built UI project). */
+  themes?: string;
 }
 
 export interface BrowserApiResponse<T> {
@@ -154,14 +163,14 @@ async function waitForHealth(origin: string, logPath: string): Promise<void> {
   throw new Error(`real server health check failed at ${origin} (${lastError}); see ${logPath}`);
 }
 
-export async function startRealServer(): Promise<RealServer> {
+export async function startRealServer(options: RealServerOptions = {}): Promise<RealServer> {
   const bin = requireEnv('SMOKE_REAL_SERVER_BIN');
   const defaults = requireEnv('SMOKE_REAL_DEFAULTS');
-  const themes = requireEnv('SMOKE_REAL_THEMES');
+  const themes = options.themes ?? requireEnv('SMOKE_REAL_THEMES');
   const defaultTheme = requireEnv('SMOKE_REAL_DEFAULT_THEME');
   const workDir = requireEnv('SMOKE_REAL_WORK_DIR');
   const dir = mkdtempSync(join(workDir, 'srv-'));
-  const dataDir = join(dir, 'data');
+  const dataDir = options.previous?.dataDir ?? join(dir, 'data');
   const logPath = join(dir, 'server.log');
   const log = createWriteStream(logPath, { flags: 'a' });
   const child = spawn(
@@ -176,7 +185,7 @@ export async function startRealServer(): Promise<RealServer> {
       '-default-theme',
       defaultTheme,
       '-listen',
-      '127.0.0.1:0',
+      `127.0.0.1:${options.previous?.port ?? 0}`,
     ],
     {
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -244,16 +253,60 @@ export async function startRealServer(): Promise<RealServer> {
   }
 }
 
-export async function withRealEnvironment(run: (env: RealEnvironment) => Promise<void>): Promise<void> {
+export async function withRealEnvironment(
+  run: (env: RealEnvironment) => Promise<void>,
+  options: RealServerOptions = {},
+): Promise<void> {
   const stub = await startStubProvider();
   let server: RealServer | null = null;
+  const stopServer = async (): Promise<() => Promise<void>> => {
+    const previous = server!;
+    await previous.stop();
+    return async () => {
+      server = await startRealServer({ ...options, previous });
+    };
+  };
   try {
-    server = await startRealServer();
-    await run({ stub, server, origin: server.origin });
+    server = await startRealServer(options);
+    await run({ stub, server, origin: server.origin, stopServer });
   } finally {
     if (server) await server.stop();
     await stub.close();
   }
+}
+
+/** Themes directory whose served UI can be replaced while the server runs, like an update. */
+export function replaceableTheme(): { themes: string; install(build: 'current' | 'next'): void } {
+  const themes = mkdtempSync(join(requireEnv('SMOKE_REAL_WORK_DIR'), 'themes-'));
+  const theme = requireEnv('SMOKE_REAL_DEFAULT_THEME');
+  const install = (build: 'current' | 'next'): void => {
+    const target = join(themes, theme);
+    rmSync(target, { recursive: true, force: true });
+    cpSync(
+      build === 'next' ? requireEnv('SMOKE_REAL_NEXT_UI') : join(requireEnv('SMOKE_REAL_THEMES'), theme),
+      target,
+      { recursive: true },
+    );
+  };
+  install('current');
+  return { themes, install };
+}
+
+/** Records every full-page boot/error screen a page shows from now on. */
+export async function watchForBootScreens(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { __bootScreens: string[] }).__bootScreens = seen;
+    const look = (): void => {
+      const text = document.body.innerText;
+      for (const screen of ['Connecting to your local library', 'Unable to start', 'Redirecting to sign in']) {
+        if (text.includes(screen)) seen.push(screen);
+      }
+    };
+    new MutationObserver(look).observe(document.body, { childList: true, subtree: true });
+  });
+  return () =>
+    page.evaluate(() => (window as unknown as { __bootScreens: string[] }).__bootScreens);
 }
 
 export async function browserApi<T = unknown>(

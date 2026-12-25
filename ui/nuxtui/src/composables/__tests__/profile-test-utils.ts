@@ -4,12 +4,13 @@
 // minimal library list mocks used by collections. Use through
 // `vi.mock('@/sync', async () => (await import('@/composables/__tests__/profile-test-utils')).createProfileSyncModule())`.
 import { vi } from 'vitest';
+import { createMirrorMock } from '@/stores/__tests__/mirror-mock';
 import { BOOTING_SYNC_STATUS } from '@/sync/worker-rpc';
 import { h, nextTick } from 'vue';
 import type { Component } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { BehaviorSubject, of } from 'rxjs';
+import { of } from 'rxjs';
 import UApp from '@nuxt/ui/components/App.vue';
 import type {
   Book,
@@ -22,17 +23,7 @@ import type {
   Sheet,
 } from '@/contracts/wire.generated';
 
-function makeSubjects(): Record<string, BehaviorSubject<unknown[]>> {
-  return {
-    universe: new BehaviorSubject<unknown[]>([]),
-    character: new BehaviorSubject<unknown[]>([]),
-    promptbook: new BehaviorSubject<unknown[]>([]),
-    lorebook: new BehaviorSubject<unknown[]>([]),
-    quick_reply: new BehaviorSubject<unknown[]>([]),
-    lorebook_entry: new BehaviorSubject<unknown[]>([]),
-    guided: new BehaviorSubject<unknown[]>([]),
-  };
-}
+const mirror = createMirrorMock();
 
 function makeLibraryMocks() {
   return {
@@ -68,7 +59,6 @@ function profileTestStatus() {
 }
 
 export const profileHarness = {
-  subjects: makeSubjects(),
   connectionsList: vi.fn(),
   configGet: vi.fn(),
   configPatch: vi.fn(),
@@ -79,27 +69,22 @@ export const profileHarness = {
 
 export const profileTestStatus$ = of(profileTestStatus());
 
-function observeRecords(kind: string) {
-  return profileHarness.subjects[kind]?.asObservable() ?? of([]);
-}
-
 export function createProfileSyncModule() {
   return {
     BOOTING_SYNC_STATUS,
     sync: {
       status$: profileTestStatus$,
       auth: { stepUp: vi.fn(async () => ({ step_up: true })) },
-      observeRecords,
+      observeRecords: mirror.observeRecords,
+      observeRecord: mirror.observeRecord,
       observeJobs: () => of([]),
-      providers: {
-        connections: { list: profileHarness.connectionsList },
-      },
-      profile: {
+      providers: mirror.providers({ connections: { list: profileHarness.connectionsList } }),
+      profile: mirror.profile({
         config: { get: profileHarness.configGet, patch: profileHarness.configPatch },
         effective: { get: profileHarness.effectiveGet },
-      },
-      defaults: { get: profileHarness.defaultsGet },
-      library: profileHarness.library,
+      }),
+      defaults: mirror.defaults({ get: profileHarness.defaultsGet }),
+      library: mirror.library(profileHarness.library),
     },
   };
 }
@@ -237,7 +222,7 @@ export function makeLorebook(id: string, displayName: string): Book {
 }
 
 export function resetProfileHarness(): void {
-  profileHarness.subjects = makeSubjects();
+  mirror.reset();
   resetMockTree(profileHarness.library as unknown as Record<string, unknown>);
   profileHarness.connectionsList.mockReset();
   profileHarness.configGet.mockReset();
@@ -261,9 +246,7 @@ export function emitProfileRecords(
   kind: string,
   items: Array<{ id: string; data: unknown }>,
 ): void {
-  const subject = profileHarness.subjects[kind];
-  if (!subject) throw new Error(`No harness subject for kind ${kind}`);
-  subject.next(items.map((item) => ({ kind, id: item.id, data: item.data, updatedAt: 1 })));
+  mirror.replace(kind, items);
 }
 
 export function mountProfileComponent(component: Component, pinia = createPinia()) {

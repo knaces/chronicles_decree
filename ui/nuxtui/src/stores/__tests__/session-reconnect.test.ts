@@ -168,8 +168,9 @@ describe('session store worker epoch changes', () => {
     await flushPromises();
     await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledTimes(2));
     expect(session.workerEpoch).toBe('epoch-2');
-    expect(session.state).toBe('booting');
-    expect(session.authenticated).toBe(false);
+    // A page that is up keeps its last answer while the new worker starts.
+    expect(session.state).toBe('authenticated');
+    expect(session.authenticated).toBe(true);
 
     releaseConnect(mocks.makeStatus('epoch-2', 20));
     await flushPromises();
@@ -183,6 +184,65 @@ describe('session store worker epoch changes', () => {
     await nextTick();
     await flushPromises();
     expect(mocks.connect).toHaveBeenCalledTimes(2);
+  });
+
+  it('never reports a boot screen state for a loaded window, only online/error', async () => {
+    const session = useSessionStore();
+    await session.bootstrap();
+    expect(session.loaded).toBe(true);
+    const seen: string[] = [];
+    const outage = {
+      name: 'ApiError',
+      status: 0,
+      code: 'boot_timeout',
+      message: 'Sync worker boot timed out',
+      retryable: true,
+      network: true,
+    };
+    for (let i = 0; i < 5; i++) {
+      const at = 100 + i * 2;
+      mocks.subject?.next(
+        mocks.makeStatus('epoch-1', at, { state: 'booting', account: null, authStatus: null }),
+      );
+      seen.push(session.state);
+      mocks.subject?.next(
+        mocks.makeStatus('epoch-1', at + 1, { state: 'error', online: false, error: outage }),
+      );
+      seen.push(session.state);
+    }
+    expect(new Set(seen)).toEqual(new Set(['authenticated']));
+    expect(session.account?.id).toBe('acc:1');
+    expect(session.syncStatus.online).toBe(false);
+    expect(session.workerError).toBeNull();
+
+    // A real answer still applies: signed out elsewhere.
+    mocks.subject?.next(
+      mocks.makeStatus('epoch-1', 200, { state: 'anonymous', account: null, authStatus: null }),
+    );
+    expect(session.state).toBe('anonymous');
+  });
+
+  it('still reports a server this build cannot talk to after loading', async () => {
+    const session = useSessionStore();
+    await session.bootstrap();
+    mocks.subject?.next(
+      mocks.makeStatus('epoch-1', 50, {
+        state: 'error',
+        error: { name: 'Error', code: 'api_incompatible', message: 'Server API version 2' },
+      }),
+    );
+    expect(session.state).toBe('error');
+    expect(session.workerError).toMatchObject({ code: 'api_incompatible' });
+  });
+
+  it('leaves the first-load error screen when the worker recovers by itself', async () => {
+    mocks.connect.mockRejectedValueOnce({ message: 'timed out', code: 'timeout' });
+    const session = useSessionStore();
+    await session.bootstrap();
+    expect(session.workerError).toMatchObject({ code: 'timeout' });
+    mocks.subject?.next(mocks.makeStatus('epoch-1', Date.now() + 1_000));
+    expect(session.workerError).toBeNull();
+    expect(session.loaded).toBe(true);
   });
 
   it('re-bootstraps on a protocol change within the same epoch', async () => {

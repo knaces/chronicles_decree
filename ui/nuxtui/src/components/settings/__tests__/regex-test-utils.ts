@@ -3,6 +3,7 @@
 // step-up wrapper) and a UApp + Pinia mount helper. Use through
 // `vi.mock('@/sync', async () => (await import('./regex-test-utils')).createRegexSyncModule())`.
 import { vi } from 'vitest';
+import { createMirrorMock } from '@/stores/__tests__/mirror-mock';
 import { BOOTING_SYNC_STATUS } from '@/sync/worker-rpc';
 import { h, nextTick } from 'vue';
 import type { Component } from 'vue';
@@ -33,6 +34,8 @@ export const regexHarness = {
   put: vi.fn(),
 };
 
+const mirror = createMirrorMock();
+
 export const regexTestStatus$ = of(regexTestStatus());
 
 export function createRegexSyncModule() {
@@ -41,19 +44,21 @@ export function createRegexSyncModule() {
     sync: {
       status$: regexTestStatus$,
       auth: { stepUp: vi.fn(async () => ({ step_up: true })) },
-      observeRecords: () => of([]),
+      observeRecords: mirror.observeRecords,
+      observeRecord: mirror.observeRecord,
       observeJobs: () => of([]),
-      profile: {
-        regex: {
-          get: regexHarness.get,
-          put: regexHarness.put,
-        },
-      },
+      profile: mirror.profile({ regex: { get: regexHarness.get, put: regexHarness.put } }),
     },
   };
 }
 
+/** Rules arriving in the mirror without a call from this window. */
+export function emitProfileRegex(response: ProfileRegexResponse): void {
+  mirror.put('profile_regex', 'default', response);
+}
+
 export function resetRegexHarness(response?: ProfileRegexResponse): void {
+  mirror.reset();
   regexHarness.get.mockReset();
   regexHarness.put.mockReset();
   regexHarness.get.mockResolvedValue({

@@ -52,6 +52,12 @@
 | Speech (D-005) | Designed: [speech.md](speech.md). |
 | Stored-request capture/replay (D-083) | Raw-body replay seam + bounded capture store; optional/deferred. |
 | Universe/chat export/hosted features | Await explicit server support; UI hides until routes exist. |
+| UI data layer: chat lore loading | `stores/chatLore.ts` loads books, attachments, entries, and starred notes through separate scope-token loaders; load a chat's lore as one unit and drop the local loader variant. |
+| UI data layer: guided request status | `stores/guided.ts` copies outbox, action, and job progress onto its request cards; derive the status from the mirrored rows instead. |
+| UI data layer: panel layout writes | `stores/chatWorkspace.ts` keeps its own optimistic copy of the per-chat panel layout with an echo guard; write optimistically to the UI-state mirror and read it back. |
+| UI data layer: party panel drafts | `PartyPanel.vue` holds its own roster/member edit copies; move them to the shared draft store. |
+| UI data layer: gallery and admin mirroring | Entity gallery media and admin lists (accounts, audit, backups, status) are fetched per window into store or component refs; mirror them like the other records. |
+| UI data layer: pending sends | Pending/failed send display is assembled in `stores/chat.ts` from outbox rows and store-local error maps; derive it from the outbox alone. |
 | Release tag/publish | Waits on the user: only when they ask. |
 | UI test stability (nuxtui) | `src/views/__tests__/PopoutView.media.test.ts` self-dialog `waitFor([data-media-*])` timeout widened to 5s (lazy module import); watch for repeat under CI load. Presence smoke case: chat-open pin-to-bottom can report a scroll intent that consumes the 10s presence leading edge, so the pointer report lands as the +10s trailing flush; poll widened to 16s; watch for repeat. |
 

@@ -1,22 +1,21 @@
 import { defineStore } from 'pinia';
-import { ref, watch } from 'vue';
-import { useObservable } from '@vueuse/rxjs';
+import { computed, ref, watch } from 'vue';
 import { sync } from '@/sync';
 import type { RecordDoc } from '@/sync';
 import { COLLECTION_KINDS, entityKindForCollectionKind } from '@/shared/entity-kinds';
 import type { CollectionKind } from '@/shared/entity-kinds';
 import type { Book, Card, PromptbookEntry, QuickReply, Sheet } from '../contracts/wire.generated';
 import { toUiError } from './helpers';
-import { createKeyedResourceLoader } from './resource';
+import { createKeyedResourceLoader, useMirror } from './resource';
+import { useSessionStore } from './session';
 import type { UiError } from './types';
 
 // Shared read catalog store: universes, characters, promptbook entries,
 // lorebooks, and quick replies for chats.new, composer, and chat party/settings
-// pickers. Arrays are driven by the record mirrors (`sync.observeRecords` kinds
-// universe/character/promptbook/lorebook/quick_reply) that sync writes after
-// each list/detail/mutation; list fetches also apply their returned snapshot
-// immediately. Per-kind loads are on-demand and single-flight. This store is
-// the single owner of the catalog arrays; library.ts owns mutations and view
+// pickers. Arrays are computed from the record mirrors that sync writes after
+// each list/detail/mutation. Per-kind loads are on-demand and single-flight.
+// This store is the single owner of the catalog arrays; library.ts owns
+// mutations and view
 // state, never a duplicate array.
 
 export { COLLECTION_KINDS };
@@ -51,108 +50,44 @@ function sortQuickReplies(items: readonly QuickReply[]): QuickReply[] {
 }
 
 export const useCollectionsStore = defineStore('collections', () => {
-  const universes = ref<Card[]>([]);
-  const characters = ref<Sheet[]>([]);
-  const promptbookEntries = ref<PromptbookEntry[]>([]);
-  const lorebooks = ref<Book[]>([]);
-  const quickReplies = ref<QuickReply[]>([]);
-
   const loaded = ref<Record<CollectionKind, boolean>>(recordForKind(() => false));
   const loading = ref<Record<CollectionKind, boolean>>(recordForKind(() => false));
   const errors = ref<Record<CollectionKind, UiError | null>>(recordForKind(() => null));
 
-  function reportMirrorError(kind: CollectionKind, err: unknown): void {
-    errors.value = { ...errors.value, [kind]: toUiError(err) };
+  function mirror<T>(kind: CollectionKind) {
+    return useMirror<RecordDoc<T>[]>(
+      () => sync.observeRecords<T>(entityKindForCollectionKind(kind)),
+      [],
+      (error) => {
+        errors.value = { ...errors.value, [kind]: error };
+      },
+    );
   }
 
-  // Record-mirror subscriptions: every sync list/detail/mutation response
-  // updates the mirror, so catalog arrays react without a manual refresh.
-  const universeDocs = useObservable(sync.observeRecords<Card>(entityKindForCollectionKind('universes')), {
-    initialValue: [] as RecordDoc<Card>[],
-    onError: (err: unknown) => reportMirrorError('universes', err),
-  });
-  const characterDocs = useObservable(sync.observeRecords<Sheet>(entityKindForCollectionKind('characters')), {
-    initialValue: [] as RecordDoc<Sheet>[],
-    onError: (err: unknown) => reportMirrorError('characters', err),
-  });
-  const promptbookDocs = useObservable(sync.observeRecords<PromptbookEntry>(entityKindForCollectionKind('promptbook')), {
-    initialValue: [] as RecordDoc<PromptbookEntry>[],
-    onError: (err: unknown) => reportMirrorError('promptbook', err),
-  });
-  const lorebookDocs = useObservable(sync.observeRecords<Book>(entityKindForCollectionKind('lorebooks')), {
-    initialValue: [] as RecordDoc<Book>[],
-    onError: (err: unknown) => reportMirrorError('lorebooks', err),
-  });
-  const quickReplyDocs = useObservable(sync.observeRecords<QuickReply>(entityKindForCollectionKind('quickReplies')), {
-    initialValue: [] as RecordDoc<QuickReply>[],
-    onError: (err: unknown) => reportMirrorError('quickReplies', err),
-  });
+  const mirrors = {
+    universes: mirror<Card>('universes'),
+    characters: mirror<Sheet>('characters'),
+    promptbook: mirror<PromptbookEntry>('promptbook'),
+    lorebooks: mirror<Book>('lorebooks'),
+    quickReplies: mirror<QuickReply>('quickReplies'),
+  };
 
-  watch(
-    universeDocs,
-    (docs) => {
-      universes.value = sortNamed((docs ?? []).map((doc) => doc.data));
-    },
-    { immediate: true },
+  const universes = computed(() => sortNamed(mirrors.universes.value.value.map((doc) => doc.data)));
+  const characters = computed(() =>
+    sortNamed(mirrors.characters.value.value.map((doc) => doc.data)),
   );
-  watch(
-    characterDocs,
-    (docs) => {
-      characters.value = sortNamed((docs ?? []).map((doc) => doc.data));
-    },
-    { immediate: true },
+  const promptbookEntries = computed(() =>
+    sortNamed(mirrors.promptbook.value.value.map((doc) => doc.data)),
   );
-  watch(
-    promptbookDocs,
-    (docs) => {
-      promptbookEntries.value = sortNamed((docs ?? []).map((doc) => doc.data));
-    },
-    { immediate: true },
-  );
-  watch(
-    lorebookDocs,
-    (docs) => {
-      lorebooks.value = sortNamed((docs ?? []).map((doc) => doc.data));
-    },
-    { immediate: true },
-  );
-  watch(
-    quickReplyDocs,
-    (docs) => {
-      quickReplies.value = sortQuickReplies((docs ?? []).map((doc) => doc.data));
-    },
-    { immediate: true },
+  const lorebooks = computed(() => sortNamed(mirrors.lorebooks.value.value.map((doc) => doc.data)));
+  const quickReplies = computed(() =>
+    sortQuickReplies(mirrors.quickReplies.value.value.map((doc) => doc.data)),
   );
 
   const loader = createKeyedResourceLoader<CollectionKind, void>({
     read: async (kind) => {
-      switch (kind) {
-        case 'universes': {
-          const items = await sync.library.universes.list();
-          universes.value = sortNamed(items);
-          break;
-        }
-        case 'characters': {
-          const items = await sync.library.characters.list();
-          characters.value = sortNamed(items);
-          break;
-        }
-        case 'promptbook': {
-          const items = await sync.library.promptbook.list();
-          promptbookEntries.value = sortNamed(items);
-          break;
-        }
-        case 'lorebooks': {
-          const items = await sync.library.lorebooks.list();
-          lorebooks.value = sortNamed(items);
-          break;
-        }
-        case 'quickReplies': {
-          const items = await sync.library.quickReplies.list();
-          quickReplies.value = sortQuickReplies(items);
-          break;
-        }
-      }
+      await sync.library[kind].list();
+      await mirrors[kind].pull();
     },
     isReady: (kind) => loaded.value[kind] === true,
     onStart: (kind) => {
@@ -171,6 +106,17 @@ export const useCollectionsStore = defineStore('collections', () => {
     },
   });
 
+  // The worker wipes the mirror with the session; load again on the next visit.
+  const session = useSessionStore();
+  watch(
+    () => session.mirrorEpoch,
+    () => {
+      for (const kind of COLLECTION_KINDS) loader.invalidate(kind);
+      loaded.value = recordForKind(() => false);
+    },
+    { flush: 'sync' },
+  );
+
   /** Load a kind once; concurrent callers share a single in-flight load. */
   function ensureLoaded(kind: CollectionKind): Promise<void> {
     return loader.load(kind, false);
@@ -181,22 +127,12 @@ export const useCollectionsStore = defineStore('collections', () => {
     return loader.load(kind, true);
   }
 
-  /**
-   * Fetch a universe card detail via `library.universes.get` and keep the
-   * cached list entry in sync (used by chats.new when selections need data).
-   */
+  /** Fetch one universe card into the mirror (chats.new and chat settings). */
   async function loadUniverse(id: string): Promise<Card | null> {
     errors.value = { ...errors.value, universes: null };
     try {
       const card = await sync.library.universes.get(id);
-      const index = universes.value.findIndex((universe) => universe.id === id);
-      if (index >= 0) {
-        const next = universes.value.slice();
-        next[index] = card;
-        universes.value = next;
-      } else {
-        universes.value = sortNamed([...universes.value, card]);
-      }
+      await mirrors.universes.pull();
       return card;
     } catch (err) {
       errors.value = { ...errors.value, universes: toUiError(err) };

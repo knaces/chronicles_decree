@@ -16,6 +16,7 @@ import {
   connHarness,
   connectionFixture,
   effectiveResponse,
+  mirror,
   mountInApp,
   query,
   queryAll,
@@ -108,7 +109,8 @@ describe('Connection setup shortcuts', () => {
     connHarness.profile.configGet.mockResolvedValue(configResponse({}, 7));
     connHarness.profile.configPatch.mockImplementation(async () => {
       const values = { chat: { connection_id: 'conn1' } };
-      connHarness.profile.effectiveGet.mockResolvedValue(effectiveResponse(values));
+      // The worker re-reads the effective profile before the patch resolves.
+      mirror.put('profile_effective', 'default', effectiveResponse(values));
       return configResponse(values, 8);
     });
     mountInApp(ConnectionEditor, { context: context('connection', 'conn1') });

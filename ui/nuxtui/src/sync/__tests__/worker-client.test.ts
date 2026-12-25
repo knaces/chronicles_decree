@@ -157,65 +157,50 @@ describe('WorkerClient identity handshake', () => {
     client.disconnect();
   });
 
-  it('rejects a hello with a mismatched protocol, schema or build, tears down and recreates boundedly', async () => {
-    vi.stubGlobal('SharedWorker', FakeSharedWorker);
-    const client = new WorkerClient({ requestTimeoutMs: 5000, maxMismatchReconnects: 1 });
-    client.connect();
-    const firstWorker = FakeSharedWorker.instances[0];
-    const firstPort = firstWorker?.port;
-    const pending = client.rpc('health.ping').catch((err) => err);
-    // Wrong build id is rejected and never bound as the connected worker.
-    deliverHello(firstPort!, 'epoch-1', WORKER_PROTOCOL_VERSION, SYNC_SCHEMA_VERSION, 'other-build');
-    // Teardown happens synchronously; the bounded recreate is deferred to a microtask.
-    expect(firstPort?.closed).toBe(true);
-    expect(client.connected).toBe(false);
-    expect(client.epoch).toBeNull();
-    expect(client.latestStatus).toBeNull();
-    const error = await pending;
-    expect(error).toMatchObject({ code: 'worker_error', retryable: true, network: true });
-    expect((error as Error).message).toContain('identity mismatch');
-
-    await flushMicrotasks();
-    expect(FakeSharedWorker.instances).toHaveLength(2);
-    const secondPort = FakeSharedWorker.instances[1]?.port;
-    expect(FakeSharedWorker.instances[1]?.options.name).toBe(WORKER_NAME);
-    // Wrong schema is rejected too; the bounded retry budget is now exhausted.
-    deliverHello(secondPort!, 'epoch-2', WORKER_PROTOCOL_VERSION, SYNC_SCHEMA_VERSION - 1, WORKER_BUILD_ID);
-    expect(secondPort?.closed).toBe(true);
-    await flushMicrotasks();
-    expect(FakeSharedWorker.instances).toHaveLength(2);
-    expect(client.connected).toBe(false);
-
-    // A distinct client with a valid handshake still connects normally.
-    const healthy = new WorkerClient({ requestTimeoutMs: 5000 });
-    healthy.connect();
-    const thirdWorker = FakeSharedWorker.instances[2];
-    const thirdPort = thirdWorker?.port;
-    deliverHello(thirdPort!, 'epoch-3');
-    expect(healthy.epoch).toBe('epoch-3');
-    expect(healthy.buildId).toBe(WORKER_BUILD_ID);
-    healthy.disconnect();
-    client.disconnect();
-  });
-
-  it('rejects a mismatched protocol on the first hello and re-requests boot.status only after a valid hello', async () => {
+  it.each([
+    ['protocol', WORKER_PROTOCOL_VERSION + 1, SYNC_SCHEMA_VERSION, WORKER_BUILD_ID],
+    ['schema', WORKER_PROTOCOL_VERSION, SYNC_SCHEMA_VERSION - 1, WORKER_BUILD_ID],
+    ['build', WORKER_PROTOCOL_VERSION, SYNC_SCHEMA_VERSION, 'other-build'],
+  ])('stops for good on a hello with another %s instead of trading the worker', async (_, protocol, schema, build) => {
     vi.stubGlobal('SharedWorker', FakeSharedWorker);
     const client = new WorkerClient({ requestTimeoutMs: 5000 });
-    const connections: WorkerConnection[] = [];
-    client.onConnection((connection) => connections.push(connection));
+    const superseded = vi.fn();
+    client.onSuperseded(superseded);
     client.connect();
-    const firstPort = FakeSharedWorker.instances[0]?.port;
-    deliverHello(firstPort!, 'epoch-bad', WORKER_PROTOCOL_VERSION + 1);
-    expect(firstPort?.closed).toBe(true);
-    expect(connections).toHaveLength(0);
-    expect(client.connected).toBe(false);
+    const port = FakeSharedWorker.instances[0]!.port;
+    const pending = client.rpc('health.ping').catch((err) => err);
+    deliverHello(port, 'epoch-1', protocol, schema, build);
+    expect(port.closed).toBe(true);
+    expect(client.epoch).toBeNull();
+    await expect(pending).resolves.toMatchObject({ code: 'worker_superseded', retryable: false });
+
+    // Neither a later call nor an explicit connect starts this build's worker again.
+    await expect(client.rpc('chats.list')).rejects.toMatchObject({ code: 'worker_superseded' });
+    expect(() => client.connect()).toThrow('different version');
+    client.nudgeOutbox();
+    client.reattach();
+    await flushMicrotasks();
+    expect(FakeSharedWorker.instances).toHaveLength(1);
+    expect(client.superseded).toBe(true);
+    expect(superseded).toHaveBeenCalledTimes(1);
+  });
+
+  it('yields to another build that retires its worker, and rejoins its own', async () => {
+    vi.stubGlobal('SharedWorker', FakeSharedWorker);
+    const client = new WorkerClient({ requestTimeoutMs: 5000 });
+    client.connect();
+    const first = FakeSharedWorker.instances[0]!.port;
+    deliverHello(first, 'epoch-1');
+    first.onmessage?.({ data: { kind: 'retired', buildId: WORKER_BUILD_ID } } as MessageEvent);
     await flushMicrotasks();
     expect(FakeSharedWorker.instances).toHaveLength(2);
-    const secondPort = FakeSharedWorker.instances[1]?.port;
-    deliverHello(secondPort!, 'epoch-good');
-    expect(connections).toHaveLength(1);
-    expect(postedRpcMethods(secondPort!)).toEqual(['boot.status']);
-    client.disconnect();
+    const second = FakeSharedWorker.instances[1]!.port;
+    deliverHello(second, 'epoch-2');
+
+    second.onmessage?.({ data: { kind: 'retired', buildId: 'newer' } } as MessageEvent);
+    await flushMicrotasks();
+    expect(FakeSharedWorker.instances).toHaveLength(2);
+    expect(client.superseded).toBe(true);
   });
 });
 
@@ -321,6 +306,31 @@ describe('WorkerClient transport errors', () => {
     expect(FakeSharedWorker.instances).toHaveLength(2);
     expect(client.connected).toBe(true);
     client.disconnect();
+  });
+
+  it('spaces out restarts of a worker that keeps failing to start', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      vi.stubGlobal('SharedWorker', FakeSharedWorker);
+      const client = new WorkerClient();
+      client.connect();
+      const failLatest = async (): Promise<void> => {
+        FakeSharedWorker.instances.at(-1)?.onerror?.({ message: 'load failed' } as ErrorEvent);
+        await flushMicrotasks();
+      };
+      await failLatest();
+      expect(FakeSharedWorker.instances).toHaveLength(2);
+      for (const [index, wait] of [1_000, 2_000, 4_000, 8_000, 15_000, 15_000].entries()) {
+        await failLatest();
+        await vi.advanceTimersByTimeAsync(wait - 1);
+        expect(FakeSharedWorker.instances).toHaveLength(2 + index);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(FakeSharedWorker.instances).toHaveLength(3 + index);
+      }
+      client.disconnect();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not auto-reconnect after an explicit disconnect and rejects pending calls', async () => {

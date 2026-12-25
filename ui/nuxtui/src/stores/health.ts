@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { sync } from '@/sync';
+import type { ConnectionState } from '@/sync';
 import { errorMessage } from '@/shared/errors';
 import { unrefTimer } from '@/shared/timers';
 import { computeSendBlockReason, isOfflineBlocked, OFFLINE_BLOCK_MS } from './health-core';
@@ -25,6 +26,10 @@ export const useHealthStore = defineStore('health', () => {
   const initialized = ref(false);
 
   const session = useSessionStore();
+
+  /** Whether windows still get fresh data; drives the connection bar. */
+  const connection = ref<ConnectionState>('ok');
+  let stopConnection: (() => void) | null = null;
 
   let blockTimer: ReturnType<typeof setTimeout> | null = null;
   let listenersAttached = false;
@@ -107,10 +112,14 @@ export const useHealthStore = defineStore('health', () => {
     markOffline();
   }
 
-  /** Attach window online/offline listeners once (guarded for tests/SSR). */
+  /** Attach window online/offline listeners and the connection watch once. */
   function init(): void {
     if (initialized.value) return;
     initialized.value = true;
+    const watching = sync.connection$.subscribe((next) => {
+      connection.value = next;
+    });
+    stopConnection = () => watching.unsubscribe();
     if (typeof navigator !== 'undefined') {
       if (navigator.onLine === false && online.value) markOffline();
       else if (navigator.onLine !== false && !online.value) markOnline();
@@ -148,6 +157,7 @@ export const useHealthStore = defineStore('health', () => {
       listenersAttached = false;
     }
     clearBlockTimer();
+    stopConnection?.();
   });
 
   function getChatHealth(chatId: string | null | undefined): ChatHealth {
@@ -203,6 +213,7 @@ export const useHealthStore = defineStore('health', () => {
     lastError,
     requestId,
     initialized,
+    connection,
     // getters
     isOnline,
     syncState,

@@ -51,8 +51,8 @@ import { useConnectionsStore, useDraftsStore, useSettingsStore } from '@/stores'
 enableAutoUnmount(afterEach);
 
 const secrets: SecretDTO[] = [
-  secretFixture('OpenAI Key', { account: 'Work' }),
   secretFixture('Local Key', { account: '' }),
+  secretFixture('OpenAI Key', { account: 'Work' }),
 ];
 const apis: APIDTO[] = [
   apiFixture('a1', { name: 'OpenAI Primary', base_url: 'https://api.openai.com/v1', protocol: 'openai' }),
@@ -139,14 +139,14 @@ describe('ConnectionsTab panes and selection', () => {
     // Secrets metadata is name/account/updated only; values never appear.
     const secretRows = app.findAll('[data-connections-row="secret"]');
     expect(secretRows.map((row) => row.attributes('data-connections-row-id'))).toEqual([
-      'OpenAI Key',
       'Local Key',
+      'OpenAI Key',
     ]);
-    expect(secretRows[0]!.text()).toContain('OpenAI Key');
-    expect(secretRows[0]!.text()).toContain('Account: Work');
-    expect(secretRows[1]!.text()).toContain('No account');
-    expect(secretRows[0]!.attributes('aria-label')).toContain('Secret: OpenAI Key');
-    expect(secretRows[0]!.attributes('data-connections-selected')).toBe('false');
+    expect(secretRows[1]!.text()).toContain('OpenAI Key');
+    expect(secretRows[1]!.text()).toContain('Account: Work');
+    expect(secretRows[0]!.text()).toContain('No account');
+    expect(secretRows[1]!.attributes('aria-label')).toContain('Secret: OpenAI Key');
+    expect(secretRows[1]!.attributes('data-connections-selected')).toBe('false');
 
     const apiRows = app.findAll('[data-connections-row="api"]');
     expect(apiRows.map((row) => row.attributes('data-connections-row-id'))).toEqual(['a1', 'a2']);

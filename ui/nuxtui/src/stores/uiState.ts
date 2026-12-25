@@ -1,30 +1,24 @@
 import { defineStore } from 'pinia';
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useObservable } from '@vueuse/rxjs';
 import { sync } from '@/sync';
 import type { OutboxRow, UiStateAddress, UiStateDoc } from '@/sync';
 import type { JsonObject, JsonValue } from '../contracts/common';
 import { applyColorMode } from '@/app/color-mode';
-import { isConflictError, toJsonValue, toUiError } from './helpers';
+import { toJsonValue, toUiError } from './helpers';
 import { withStepUp } from './step-up';
 import {
-  DEFAULT_LAYOUT,
-  LAYOUT_ROW_KEY,
   UI_NAMESPACE_NAMES,
-  editorStateKey,
   isValidUiKey,
   isValidUiNamespace,
   isValidUiScope,
-  mergeLayout,
   mergePrefs,
   normalizeScope,
   parseWindowRecord,
-  surfaceStateKey,
   uiAddressKey,
   windowRecordKey,
 } from './uistate-core';
 import type {
-  LayoutState,
   PrefsState,
   WindowCloseIntent,
   WindowRecord,
@@ -32,23 +26,16 @@ import type {
 import type { UiError } from './types';
 
 // Generic UI-state store over the sync facade: observes all UI-state rows for
-// this project's UI owner (`nuxtui`), exposes typed defaults (prefs/layout/
-// windows/surfaces/editor) and optimistic writers. Reads never create rows;
+// this project's UI owner (`nuxtui`), exposes typed defaults (prefs/
+// windows) and optimistic writers. Reads never create rows;
 // defaults are merged in memory. Writes go through the sync client
 // (revision/patch/outbox owned by sync/ui-state). The synced ui.prefs.theme
 // row is applied to Nuxt UI's @vueuse color mode through the color-mode bridge.
 
-export type RailSide = 'left' | 'right';
-
 export const useUiStateStore = defineStore('uiState', () => {
   const initialized = ref(false);
-  /** Pending optimistic writes keyed by address (namespace|key|scope). */
-  const pendingKeys = reactive(new Set<string>());
-  const pendingCounts = new Map<string, number>();
   /** Last write error for each address (keyed namespace|key|scope). */
   const errors = ref<Record<string, UiError>>({});
-  /** Subset of `errors` that are revision conflicts (409). */
-  const conflictErrors = ref<Record<string, UiError>>({});
 
   const docs = useObservable(sync.observeUiState(), {
     initialValue: [] as UiStateDoc[],
@@ -124,16 +111,6 @@ export const useUiStateStore = defineStore('uiState', () => {
     return row.value as unknown as T;
   }
 
-  /** Reactive reader for one address (computed over the observed rows). */
-  function observeRow<T>(
-    namespace: string,
-    key: string,
-    scope = 'ui',
-    defaultValue?: T,
-  ) {
-    return computed<T | undefined>(() => getValue<T>(namespace, key, scope, defaultValue));
-  }
-
   // --- Typed namespaces ------------------------------------------------------
 
   const prefRowValues = computed<Record<string, JsonValue | undefined>>(() => {
@@ -163,13 +140,6 @@ export const useUiStateStore = defineStore('uiState', () => {
     { immediate: true },
   );
 
-  const layoutRow = computed<UiStateDoc | undefined>(() =>
-    getRow(UI_NAMESPACE_NAMES.layout, LAYOUT_ROW_KEY, 'ui'),
-  );
-
-  /** Layout state merged over defaults. */
-  const layout = computed<LayoutState>(() => mergeLayout(layoutRow.value?.value));
-
   /** Persisted window/instance records from ui.windows. */
   const windows = computed<WindowRecord[]>(() => {
     const out: WindowRecord[] = [];
@@ -182,32 +152,6 @@ export const useUiStateStore = defineStore('uiState', () => {
   });
 
   const openWindows = computed<WindowRecord[]>(() => windows.value.filter((record) => record.open));
-
-  function getSurfaceState<T>(
-    surfaceId: string,
-    contextScope = 'ui',
-    defaultValue?: T,
-  ): T | undefined {
-    return getValue<T>(
-      UI_NAMESPACE_NAMES.surfaces,
-      surfaceStateKey(surfaceId),
-      normalizeScope(contextScope),
-      defaultValue,
-    );
-  }
-
-  function getEditorState<T>(
-    surfaceId: string,
-    contextScope = 'ui',
-    defaultValue?: T,
-  ): T | undefined {
-    return getValue<T>(
-      UI_NAMESPACE_NAMES.editor,
-      editorStateKey(surfaceId),
-      normalizeScope(contextScope),
-      defaultValue,
-    );
-  }
 
   // --- Generic writers -------------------------------------------------------
 
@@ -230,9 +174,6 @@ export const useUiStateStore = defineStore('uiState', () => {
 
   function recordError(address: string, error: UiError): void {
     errors.value = { ...errors.value, [address]: error };
-    if (isConflictError(error)) {
-      conflictErrors.value = { ...conflictErrors.value, [address]: error };
-    }
   }
 
   function clearAddressError(address: string): void {
@@ -241,17 +182,9 @@ export const useUiStateStore = defineStore('uiState', () => {
       delete next[address];
       errors.value = next;
     }
-    if (address in conflictErrors.value) {
-      const next = { ...conflictErrors.value };
-      delete next[address];
-      conflictErrors.value = next;
-    }
   }
 
   async function runWrite(address: string, op: () => Promise<unknown>): Promise<boolean> {
-    const count = pendingCounts.get(address) ?? 0;
-    pendingCounts.set(address, count + 1);
-    pendingKeys.add(address);
     try {
       await op();
       clearAddressError(address);
@@ -259,14 +192,6 @@ export const useUiStateStore = defineStore('uiState', () => {
     } catch (err) {
       recordError(address, toUiError(err));
       return false;
-    } finally {
-      const remaining = (pendingCounts.get(address) ?? 1) - 1;
-      if (remaining <= 0) {
-        pendingCounts.delete(address);
-        pendingKeys.delete(address);
-      } else {
-        pendingCounts.set(address, remaining);
-      }
     }
   }
 
@@ -317,96 +242,13 @@ export const useUiStateStore = defineStore('uiState', () => {
     return runWrite(addressKey, () => sync.writeUiStatePatch(address, patch));
   }
 
-  /** Delete one UI-state row. */
-  async function removeRow(namespace: string, key: string, scope = 'ui'): Promise<boolean> {
-    const normalizedScope = normalizeScope(scope);
-    const invalid = addressError(namespace, key, normalizedScope);
-    if (invalid) {
-      recordError(uiAddressKey(namespace, key, normalizedScope), invalid);
-      return false;
-    }
-    const address: UiStateAddress = { namespace, key, scope: normalizedScope };
-    const addressKey = uiAddressKey(namespace, key, normalizedScope);
-    return runWrite(addressKey, () => sync.deleteUiStateRow(address));
-  }
-
   // --- Prefs -----------------------------------------------------------------
 
   function setPref(key: keyof PrefsState, value: unknown): Promise<boolean> {
     return setValue(UI_NAMESPACE_NAMES.prefs, String(key), 'ui', value);
   }
 
-  /** Set several prefs (per-key rows); resolves true only when all writes accept. */
-  async function setPrefs(patch: Partial<PrefsState>): Promise<boolean> {
-    const entries = Object.entries(patch).filter(([, value]) => value !== undefined);
-    if (entries.length === 0) return true;
-    const results = await Promise.all(
-      entries.map(([key, value]) => setPref(key as keyof PrefsState, value)),
-    );
-    return results.every(Boolean);
-  }
-
-  // --- Layout ----------------------------------------------------------------
-
-  async function patchLayout(patch: JsonObject): Promise<boolean> {
-    return patchValue(UI_NAMESPACE_NAMES.layout, LAYOUT_ROW_KEY, 'ui', patch);
-  }
-
-  function toggleRail(side: RailSide): Promise<boolean> {
-    const current = layout.value;
-    const open = side === 'left' ? current.leftRailOpen : current.rightRailOpen;
-    return setRailOpen(side, !open);
-  }
-
-  function setRailOpen(side: RailSide, open: boolean): Promise<boolean> {
-    return patchLayout(side === 'left' ? { leftRailOpen: open } : { rightRailOpen: open });
-  }
-
-  /** Set (or clear with null) the surface shown in a rail. */
-  function setRailSurface(side: RailSide, surfaceId: string | null): Promise<boolean> {
-    return patchLayout(
-      side === 'left'
-        ? { leftRailSurface: surfaceId }
-        : { rightRailSurface: surfaceId },
-    );
-  }
-
-  function setDockCollapsed(collapsed: boolean): Promise<boolean> {
-    return patchLayout({ dockCollapsed: collapsed });
-  }
-
-  /** Merge a workspace preference key into layout.workspacePrefs (null deletes). */
-  function setWorkspacePref(key: string, value: JsonValue): Promise<boolean> {
-    return patchLayout({ workspacePrefs: { [key]: value } });
-  }
-
-  // --- Surfaces / windows / editor -------------------------------------------
-
-  function setSurfaceState(
-    surfaceId: string,
-    contextScope: string,
-    value: unknown,
-  ): Promise<boolean> {
-    return setValue(
-      UI_NAMESPACE_NAMES.surfaces,
-      surfaceStateKey(surfaceId),
-      normalizeScope(contextScope),
-      value,
-    );
-  }
-
-  function patchSurfaceState(
-    surfaceId: string,
-    contextScope: string,
-    patch: JsonObject,
-  ): Promise<boolean> {
-    return patchValue(
-      UI_NAMESPACE_NAMES.surfaces,
-      surfaceStateKey(surfaceId),
-      normalizeScope(contextScope),
-      patch,
-    );
-  }
+  // --- Windows ----------------------------------------------------------------
 
   /**
    * Ensure a window record exists open. A missing row is created complete with
@@ -439,41 +281,6 @@ export const useUiStateStore = defineStore('uiState', () => {
   }
 
   /**
-   * Patch an existing window record; when absent the patch must include a host
-   * so a complete record can be created.
-   */
-  async function updateWindow(
-    surface: string,
-    instanceKey: string,
-    patch: Partial<WindowRecord>,
-  ): Promise<boolean> {
-    const key = windowRecordKey(surface, instanceKey);
-    const existing = getRow(UI_NAMESPACE_NAMES.windows, key, 'ui');
-    if (existing) {
-      const cleanPatch: JsonObject = {};
-      for (const [patchKey, patchValue] of Object.entries(patch)) {
-        if (patchValue !== undefined) cleanPatch[patchKey] = patchValue as JsonValue;
-      }
-      return patchValue(UI_NAMESPACE_NAMES.windows, key, 'ui', cleanPatch);
-    }
-    if (typeof patch.host !== 'string' || patch.host.length === 0) {
-      recordError(
-        uiAddressKey(UI_NAMESPACE_NAMES.windows, key, 'ui'),
-        { message: 'Window record requires a host to be created', code: 'validation' },
-      );
-      return false;
-    }
-    return recordWindowOpen({
-      surface,
-      instanceKey,
-      host: patch.host,
-      context: patch.context,
-      open: patch.open ?? true,
-      openedAt: patch.openedAt,
-    });
-  }
-
-  /**
    * Idempotent tombstone close: absent rows are a no-op success; existing
    * rows stay in place with `open:false` (and optional close/dock intent) so
    * peers restore/hydrate skip them without a delete/NotFound race.
@@ -484,33 +291,12 @@ export const useUiStateStore = defineStore('uiState', () => {
     closeIntent?: WindowCloseIntent,
   ): Promise<boolean> {
     const key = windowRecordKey(surface, instanceKey);
-    const existing = getRow(UI_NAMESPACE_NAMES.windows, key, 'ui');
-    if (!existing) return true;
-    return updateWindow(
-      surface,
-      instanceKey,
+    if (!getRow(UI_NAMESPACE_NAMES.windows, key, 'ui')) return true;
+    return patchValue(
+      UI_NAMESPACE_NAMES.windows,
+      key,
+      'ui',
       closeIntent === undefined ? { open: false } : { open: false, closeIntent },
-    );
-  }
-
-  function markWindowOpen(
-    surface: string,
-    instanceKey: string,
-    open = true,
-  ): Promise<boolean> {
-    return updateWindow(surface, instanceKey, { open });
-  }
-
-  function recordEditorState(
-    surfaceId: string,
-    value: unknown,
-    contextScope = 'ui',
-  ): Promise<boolean> {
-    return setValue(
-      UI_NAMESPACE_NAMES.editor,
-      editorStateKey(surfaceId),
-      normalizeScope(contextScope),
-      value,
     );
   }
 
@@ -524,7 +310,6 @@ export const useUiStateStore = defineStore('uiState', () => {
   function clearError(key?: string): void {
     if (key === undefined) {
       errors.value = {};
-      conflictErrors.value = {};
       return;
     }
     clearAddressError(key);
@@ -539,50 +324,30 @@ export const useUiStateStore = defineStore('uiState', () => {
     // state
     initialized,
     hydrated,
-    pendingKeys,
     errors,
-    conflictErrors,
     // typed views
     rows,
     prefs,
-    layout,
     windows,
     openWindows,
-    rowMap,
     failedOutboxRows,
     // readers
     getRow,
     getValue,
-    observeRow,
-    getSurfaceState,
-    getEditorState,
     errorFor,
     // generic writers
     init,
     setValue,
     patchValue,
-    removeRow,
     clearError,
     retryFailedWrite,
     discardFailedWrite,
-    // prefs/layout
+    // prefs
     setPref,
-    setPrefs,
-    toggleRail,
-    setRailOpen,
-    setRailSurface,
-    setDockCollapsed,
-    setWorkspacePref,
-    // surfaces/windows/editor
-    setSurfaceState,
-    patchSurfaceState,
+    // windows
     recordWindowOpen,
-    updateWindow,
     recordWindowClosed,
-    markWindowOpen,
-    recordEditorState,
   };
 });
 
-export type { LayoutState, PrefsState, WindowRecord };
-export { DEFAULT_LAYOUT };
+export type { PrefsState, WindowRecord };

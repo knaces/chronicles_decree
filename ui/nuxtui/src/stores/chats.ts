@@ -70,7 +70,6 @@ export const useChatsStore = defineStore('chats', () => {
 
   /** All known chat summaries sorted by last activity desc. */
   const chats = computed<ChatDoc[]>(() => sortByActivity(chatDocs.value ?? []));
-  const sortedChats = computed<ChatDoc[]>(() => chats.value);
 
   const byId = computed(() => {
     const map = new Map<string, ChatDoc>();
@@ -87,11 +86,6 @@ export const useChatsStore = defineStore('chats', () => {
     const stored = uiState.prefs.lastChatId;
     if (!stored) return null;
     return byId.value.has(stored) ? stored : null;
-  });
-
-  const lastChat = computed<ChatDoc | null>(() => {
-    const id = lastChatId.value;
-    return id ? byId.value.get(id) ?? null : null;
   });
 
   // One-shot actions over the shared mutation wrapper (errors capture into
@@ -256,13 +250,11 @@ export const useChatsStore = defineStore('chats', () => {
   return {
     // state
     chats,
-    sortedChats,
     loading,
     error,
     initialized,
     lastDeletion,
     lastChatId,
-    lastChat,
     // lookups
     byId,
     get,

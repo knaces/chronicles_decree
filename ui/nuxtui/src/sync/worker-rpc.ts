@@ -141,11 +141,19 @@ export interface ChatDeletedPushMessage {
   chatId: string;
 }
 
+/** Sent by the worker as it gives up ownership to another worker. */
+export interface WorkerRetiredMessage {
+  kind: 'retired';
+  /** Build that owns syncing now. */
+  buildId: string;
+}
+
 export type WorkerToTabMessage =
   | RpcResponse
   | StatusPushMessage
   | WorkerHelloMessage
-  | ChatDeletedPushMessage;
+  | ChatDeletedPushMessage
+  | WorkerRetiredMessage;
 
 /** Single owner of the initial/booting sync status shared by worker, facade, stores. */
 export const BOOTING_SYNC_STATUS: SyncStatus = {

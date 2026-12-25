@@ -11,6 +11,7 @@ import type { ProfileRegexResponse, Rule } from '@/contracts/wire.generated';
 import { toRuleSetPayload } from '../regex-core';
 import SettingsRegexTab from '../SettingsRegexTab.vue';
 import {
+  emitProfileRegex,
   mountRegexComponent,
   regexHarness,
   resetRegexHarness,
@@ -705,10 +706,11 @@ describe('SettingsRegexTab', () => {
     await settleRegex();
     expect(row(app, 'req-1').find('[data-regex-row-name]').text()).toBe('Alpha');
 
-    const settings = useSettingsStore();
-    settings.profileRegex = makeResponse(
-      { request: [makeRequestRule('req-1', { name: 'External', find: 'ext' })], response: [] },
+    emitProfileRegex(
+      makeResponse(
+        { request: [makeRequestRule('req-1', { name: 'External', find: 'ext' })], response: [] },
       3,
+      ),
     );
     await settleRegex();
     expect(drafts().revision).toBe(3);
@@ -721,9 +723,11 @@ describe('SettingsRegexTab', () => {
     await settleRegex();
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
 
-    settings.profileRegex = makeResponse(
-      { request: [makeRequestRule('req-1', { name: 'External 2', find: 'ext2' })], response: [] },
+    emitProfileRegex(
+      makeResponse(
+        { request: [makeRequestRule('req-1', { name: 'External 2', find: 'ext2' })], response: [] },
       4,
+      ),
     );
     await settleRegex();
     expect(row(app, 'req-1').find('[data-regex-row-name]').text()).toBe('Local');

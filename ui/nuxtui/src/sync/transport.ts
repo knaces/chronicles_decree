@@ -381,9 +381,28 @@ function buildHeaders(
   return headers;
 }
 
+let serverContactAt = 0;
+
+function noteServerContact(): void {
+  serverContactAt = Date.now();
+}
+
+/**
+ * When the server last answered anything: a response, or bytes on an open
+ * stream (keepalives included). 0 = not yet.
+ */
+export function lastServerContactAt(): number {
+  return serverContactAt;
+}
+
+/** A gateway answering for a server it cannot reach is not contact. */
+const GATEWAY_STATUSES = new Set([502, 503, 504]);
+
 async function doFetch(url: string, init: RequestInit): Promise<Response> {
   try {
-    return await fetch(url, init);
+    const response = await fetch(url, init);
+    if (!GATEWAY_STATUSES.has(response.status)) noteServerContact();
+    return response;
   } catch (err) {
     const signal = init.signal;
     if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
@@ -870,7 +889,7 @@ async function openSseConnection(
     signal?.removeEventListener('abort', onOuterAbort);
     throw new ContractError('response', 'Stream response has no body');
   }
-  const inner = parseSseStream(response.body, controller.signal);
+  const inner = parseSseStream(response.body, controller.signal, noteServerContact);
   async function* frames(): AsyncGenerator<SseFrame, void, void> {
     try {
       yield* inner;
@@ -898,7 +917,7 @@ async function openSseFromResponse(
     if (signal.aborted) controller.abort();
     else signal.addEventListener('abort', onOuterAbort, { once: true });
   }
-  const inner = parseSseStream(response.body, controller.signal);
+  const inner = parseSseStream(response.body, controller.signal, noteServerContact);
   async function* frames(): AsyncGenerator<SseFrame, void, void> {
     try {
       yield* inner;

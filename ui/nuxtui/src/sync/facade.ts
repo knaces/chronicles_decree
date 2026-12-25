@@ -163,7 +163,7 @@ import type {
   RowDoc,
   UiStateDoc,
 } from './db';
-import { db, META_SYNC_STATUS, META_UI_STATE_HYDRATED } from './db';
+import { db, META_SYNC_STATUS, META_UI_STATE_HYDRATED, META_WORKER_HEARTBEAT } from './db';
 import {
   deleteUiStateRow as localDeleteUiStateRow,
   retryFailedUiStateRow,
@@ -187,6 +187,8 @@ import {
 } from './worker-client';
 import type { WorkerClient } from './worker-client';
 import type { ActionSubmitResult } from './rpc-methods';
+import { CONNECTION_TICK_MS, createConnectionWatch, parseWorkerHeartbeat } from './worker-lease';
+import type { WorkerHeartbeat } from './worker-lease';
 import { normalizeSyncStatus } from './worker-rpc';
 import type { RpcRequest, SyncStatus } from './worker-rpc';
 import type { RecordKind } from './records';
@@ -1348,6 +1350,44 @@ const status$: Observable<SyncStatus> = combineLatest([
   distinctUntilChanged(sameSyncStatus),
 );
 
+/** What a window should tell the user about syncing. */
+export type ConnectionState = 'ok' | 'stale' | 'superseded';
+
+/**
+ * Reads the main syncer's heartbeat row once a second: an old server contact is
+ * `stale`, and a syncer that stopped beating is replaced.
+ */
+const connection$: Observable<ConnectionState> = new Observable<ConnectionState>((subscriber) => {
+  if (!isSharedWorkerSupported()) return undefined;
+  let client: WorkerClient;
+  try {
+    client = bridgeWorkerClient(getWorkerClient());
+  } catch {
+    return undefined; // Boot reports a worker that cannot start.
+  }
+  const read = createConnectionWatch();
+  let heartbeat: WorkerHeartbeat | null = null;
+  const row = fromLiveQuery(() => db.meta.get(META_WORKER_HEARTBEAT)).subscribe({
+    next: (value) => {
+      heartbeat = parseWorkerHeartbeat(value?.value);
+    },
+    // A mirror that cannot be read stops updating, which reads as stale.
+    error: () => undefined,
+  });
+  const timer = setInterval(() => {
+    if (client.superseded) return;
+    const { stale, workerLost } = read(heartbeat, Date.now());
+    subscriber.next(stale ? 'stale' : 'ok');
+    if (workerLost) client.reattach();
+  }, CONNECTION_TICK_MS);
+  const offSuperseded = client.onSuperseded(() => subscriber.next('superseded'));
+  return () => {
+    row.unsubscribe();
+    clearInterval(timer);
+    offSuperseded();
+  };
+}).pipe(distinctUntilChanged());
+
 async function connect(): Promise<SyncStatus> {
   const client = connectWorkerClient();
   return bridgeWorkerClient(client).rpc<SyncStatus>('boot.status');
@@ -1376,6 +1416,7 @@ const chatDeleted$: Observable<string> = new Observable<string>((subscriber) => 
 export const sync = {
   connect,
   status$,
+  connection$,
   chatDeleted$,
   nudgeOutbox,
   isSupported: isSharedWorkerSupported,

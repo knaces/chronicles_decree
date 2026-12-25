@@ -19,6 +19,8 @@ import type {
   ChatSettingsResponse,
   ChatStateResponse,
   CommandsResult,
+  ConnectionDTO,
+  DefaultsResponse,
   EntityMediaAssetResponse,
   EntityMediaListResponse,
   EntryRecord,
@@ -30,6 +32,9 @@ import type {
   LorebookEntryResponse,
   ModelsResponse,
   PartyResponse,
+  ProfileConfigResponse,
+  ProfileEffectiveResponse,
+  ProfileRegexResponse,
   PromptContextResponse,
   PromptPayloadResponse,
   PromptTokensResponse,
@@ -51,6 +56,7 @@ import type {
 } from '../contracts/wire.generated';
 import { getRoute, routePath } from '../contracts/endpoints';
 import type { JsonObject, JsonValue } from '../contracts/common';
+import { LIBRARY_ENTITY_KINDS } from '../shared/entity-kinds';
 import { prefixedId } from '../shared/ids';
 import { isPlainJsonObject } from '../shared/json';
 import {
@@ -124,7 +130,7 @@ export interface WorkerContext {
   onChatDeleted(chatId: string): Promise<void>;
   /** Announce a deleted chat to every peer UI port after cleanup attempts. */
   notifyChatDeleted(chatId: string): void;
-  /** Record a non-fatal post-delete cleanup failure without rejecting the RPC. */
+  /** Record a failed follow-up (cleanup, mirror re-read) without rejecting the RPC. */
   reportCleanupError(error: unknown): Promise<void> | void;
 }
 
@@ -212,6 +218,43 @@ function zodIssuesToContract(error: {
 
 async function mirrorSingleton(kind: string, data: unknown, id = SINGLETON_RECORD_ID): Promise<void> {
   await putRecord(kind, id, data);
+}
+
+/** Fetch one singleton document into the mirror. */
+async function readSingleton<T>(kind: string, routeId: string): Promise<T> {
+  const res = await requestRoute<T>(routeId);
+  await mirrorSingleton(kind, res);
+  return res;
+}
+
+async function readSecrets(): Promise<SecretDTO[]> {
+  const res = await requestRoute<SecretsResponse>('secrets.list');
+  await replaceRecords(
+    'secret',
+    res.secrets.map((secret) => ({ id: secret.name, data: secret })),
+  );
+  return res.secrets;
+}
+
+const readConfig = () => readSingleton<ProfileConfigResponse>('profile_config', 'profile.config.get');
+const readEffective = () =>
+  readSingleton<ProfileEffectiveResponse>('profile_effective', 'profile.effective.get');
+const readRegex = () => readSingleton<ProfileRegexResponse>('profile_regex', 'profile.regex.get');
+const readDefaults = () => readSingleton<DefaultsResponse>('defaults', 'defaults.get');
+/** Connections carry a cache identity derived from their API and its secret. */
+const readConnections = () => fetchRecordList<ConnectionDTO>('connection');
+
+/**
+ * Re-read documents that a mutation changed on the server besides its own
+ * response. The mutation already succeeded, so a failed read is only recorded.
+ */
+async function rereadMirror(
+  ctx: WorkerContext,
+  ...reads: Array<() => Promise<unknown>>
+): Promise<void> {
+  for (const result of await Promise.allSettled(reads.map((read) => read()))) {
+    if (result.status === 'rejected') await ctx.reportCleanupError(result.reason);
+  }
 }
 
 // --- Action submission helpers ---------------------------------------------
@@ -1252,13 +1295,19 @@ const rpcMethodHandlers = {
         return fetchRecord('api', reqString(p, 'id'));
       },
       'providers.apis.create': async (p, ctx) => {
-        return createRecord('api', reqBody(p));
+        const res = await createRecord('api', reqBody(p));
+        await rereadMirror(ctx, readConnections);
+        return res;
       },
       'providers.apis.update': async (p, ctx) => {
-        return updateRecord('api', reqString(p, 'id'), reqBody(p));
+        const res = await updateRecord('api', reqString(p, 'id'), reqBody(p));
+        await rereadMirror(ctx, readConnections);
+        return res;
       },
       'providers.apis.delete': async (p, ctx) => {
-        return deleteRecord('api', reqString(p, 'id'), reqBody(p));
+        const res = await deleteRecord('api', reqString(p, 'id'), reqBody(p));
+        await rereadMirror(ctx, readConnections);
+        return res;
       },
       'providers.apis.test': async (p, ctx) => {
         const id = reqString(p, 'id');
@@ -1275,13 +1324,8 @@ const rpcMethodHandlers = {
         await mirrorSingleton('models', res, apiId);
         return res;
       },
-      'providers.secrets.list': async (p, ctx) => {
-        const res = await requestRoute<SecretsResponse>('secrets.list');
-        await replaceRecords(
-          'secret',
-          res.secrets.map((secret: SecretDTO) => ({ id: secret.name, data: secret })),
-        );
-        return { items: res.secrets };
+      'providers.secrets.list': async () => {
+        return { items: await readSecrets() };
       },
       'providers.secrets.put': async (p, ctx) => {
         const name = reqString(p, 'name');
@@ -1290,6 +1334,7 @@ const rpcMethodHandlers = {
           body: reqBody(p),
         });
         await putRecord('secret', res.secret.name, res.secret);
+        await rereadMirror(ctx, readConnections);
         return res.secret;
       },
       'providers.secrets.delete': async (p, ctx) => {
@@ -1299,6 +1344,7 @@ const rpcMethodHandlers = {
           body: {},
         });
         await removeRecord('secret', name);
+        await rereadMirror(ctx, readConnections);
         return res;
       },
       'providers.models.lookup': async (p, ctx) => {
@@ -1307,37 +1353,19 @@ const rpcMethodHandlers = {
           query: query as RequestOptions['query'],
         });
       },
-      'profile.config.get': async (p, ctx) => {
-        const res = await requestRoute<import('../contracts/wire.generated').ProfileConfigResponse>(
-          'profile.config.get',
-        );
-        await mirrorSingleton('profile_config', res);
-        return res;
-      },
+      'profile.config.get': async () => readConfig(),
       'profile.config.patch': async (p, ctx) => {
-        const res = await requestRoute<import('../contracts/wire.generated').ProfileConfigResponse>(
-          'profile.config.patch',
-          { body: reqBody(p) },
-        );
+        const res = await requestRoute<ProfileConfigResponse>('profile.config.patch', {
+          body: reqBody(p),
+        });
         await mirrorSingleton('profile_config', res);
+        await rereadMirror(ctx, readEffective, readDefaults);
         return res;
       },
-      'profile.effective.get': async (p, ctx) => {
-        const res = await requestRoute<import('../contracts/wire.generated').ProfileEffectiveResponse>(
-          'profile.effective.get',
-        );
-        await mirrorSingleton('profile_effective', res);
-        return res;
-      },
-      'profile.regex.get': async (p, ctx) => {
-        const res = await requestRoute<import('../contracts/wire.generated').ProfileRegexResponse>(
-          'profile.regex.get',
-        );
-        await mirrorSingleton('profile_regex', res);
-        return res;
-      },
+      'profile.effective.get': async () => readEffective(),
+      'profile.regex.get': async () => readRegex(),
       'profile.regex.put': async (p, ctx) => {
-        const res = await requestRoute<import('../contracts/wire.generated').ProfileRegexResponse>(
+        const res = await requestRoute<ProfileRegexResponse>(
           'profile.regex.put',
           { body: reqBody(p) },
         );
@@ -1348,6 +1376,18 @@ const rpcMethodHandlers = {
         const res = await requestRoute('profile.reset', { body: reqBody(p) });
         await resetLocalMirror();
         await ctx.refreshAuth({ forceResync: true });
+        // Every open window is showing records of the wiped mirror.
+        await rereadMirror(
+          ctx,
+          readConfig,
+          readEffective,
+          readRegex,
+          readDefaults,
+          readSecrets,
+          readConnections,
+          () => fetchRecordList('api'),
+          ...LIBRARY_ENTITY_KINDS.map((kind) => () => fetchRecordList(kind)),
+        );
         return res;
       },
       'profile.seeds.apply': async (p, ctx) => {
@@ -1369,13 +1409,7 @@ const rpcMethodHandlers = {
         });
         return res;
       },
-      'defaults.get': async (p, ctx) => {
-        const res = await requestRoute<import('../contracts/wire.generated').DefaultsResponse>(
-          'defaults.get',
-        );
-        await mirrorSingleton('defaults', res);
-        return res;
-      },
+      'defaults.get': async () => readDefaults(),
       'prompting.tokens': async (p, ctx) => {
         return requestRoute<PromptTokensResponse>('prompting.tokens', { body: reqBody(p) });
       },
@@ -1766,6 +1800,8 @@ const rpcMethodHandlers = {
           { body: reqBody(p) },
         );
         await mirrorSingleton('system_config', res);
+        // The effective profile carries the server compression switch.
+        await rereadMirror(ctx, readEffective);
         return res;
       },
       'admin.status.get': async (p, ctx) => {

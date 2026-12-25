@@ -20,6 +20,7 @@ import { useWindowIntentHandler } from '@/app/window-intents';
 import AppTopBar from '@/components/container/AppTopBar.vue';
 import ChatMainBar from '@/components/chat/ChatMainBar.vue';
 import { useChatPanelToggle } from '@/components/chat/chat-panel-drawer';
+import ConnectionBar from '@/components/shell/ConnectionBar.vue';
 import DraftGuardHost from '@/components/shell/DraftGuardHost.vue';
 import OverlayHost from '@/components/shell/OverlayHost.vue';
 import SelfDialogHost from '@/components/shell/SelfDialogHost.vue';
@@ -231,6 +232,7 @@ watch(showShell, (visible) => {
         Skip to main content
       </a>
 
+      <ConnectionBar />
       <AppTopBar :nav-items="navItems" :mobile-menu-items="mobileMenuItems" brand-to="/">
         <template v-if="route.name === 'chat'" #chat><ChatMainBar /></template>
         <template #theme><ThemeToggle /></template>
@@ -259,9 +261,12 @@ watch(showShell, (visible) => {
       <p class="text-sm text-muted">Redirecting to sign in...</p>
     </UMain>
 
-    <RouterView v-else v-slot="{ Component, route: viewRoute }">
-      <component :is="Component" :key="viewKey(viewRoute)" />
-    </RouterView>
+    <div v-else class="flex h-dvh min-h-0 flex-col">
+      <ConnectionBar />
+      <RouterView v-slot="{ Component, route: viewRoute }">
+        <component :is="Component" :key="viewKey(viewRoute)" />
+      </RouterView>
+    </div>
 
     <OverlayHost />
     <SelfDialogHost />

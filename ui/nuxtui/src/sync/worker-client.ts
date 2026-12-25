@@ -22,6 +22,7 @@ import type {
   StatusPushMessage,
   SyncStatus,
   WorkerHelloMessage,
+  WorkerRetiredMessage,
   WorkerToTabMessage,
 } from './worker-rpc';
 import { toCloneSafe } from './worker-core';
@@ -37,8 +38,6 @@ export function isSharedWorkerSupported(): boolean {
 
 export interface WorkerClientOptions {
   requestTimeoutMs?: number;
-  /** Bounded automatic recreates after a mismatched worker hello. */
-  maxMismatchReconnects?: number;
   /** Bounded automatic re-attaches after RPC timeouts before surfacing an error status. */
   maxTimeoutReconnects?: number;
 }
@@ -47,6 +46,16 @@ interface PendingRequest {
   resolve: (value: unknown) => void;
   reject: (reason: unknown) => void;
   timer: ReturnType<typeof setTimeout>;
+}
+
+function supersededError(): ApiError {
+  return new ApiError({
+    status: 0,
+    code: 'worker_superseded',
+    message: 'A different version of the app is open in another window. Reload this window.',
+    retryable: false,
+    network: false,
+  });
 }
 
 export type StatusListener = (status: SyncStatus) => void;
@@ -100,21 +109,21 @@ export class WorkerClient {
   private pendingNudge = false;
   private reconnectScheduled = false;
   private explicitlyClosed = false;
-  private mismatchReconnects = 0;
+  /** Workers that never said hello in a row; spaces out the next attempts. */
+  private failedStarts = 0;
+  private isSuperseded = false;
+  private readonly supersededListeners = new Set<() => void>();
   private timeoutReconnects = 0;
-  private readonly maxMismatchReconnects: number;
   private readonly maxTimeoutReconnects: number;
 
   constructor(options: WorkerClientOptions = {}) {
     this.timeoutMs = options.requestTimeoutMs ?? 30_000;
-    this.maxMismatchReconnects = options.maxMismatchReconnects ?? 3;
     this.maxTimeoutReconnects = options.maxTimeoutReconnects ?? 2;
   }
 
   /** Lazily create the SharedWorker and start the port. */
   connect(): void {
     this.explicitlyClosed = false;
-    this.mismatchReconnects = 0;
     this.timeoutReconnects = 0;
     this.ensureConnected();
   }
@@ -149,6 +158,7 @@ export class WorkerClient {
 
   private ensureConnected(): MessagePort {
     if (this.port) return this.port;
+    if (this.isSuperseded) throw supersededError();
     if (!isSharedWorkerSupported()) {
       throw new ApiError({
         status: 0,
@@ -212,6 +222,12 @@ export class WorkerClient {
       this.applyStatus(push.status);
       return;
     }
+    if (message.kind === 'retired') {
+      const { buildId } = message as WorkerRetiredMessage;
+      if (buildId === WORKER_BUILD_ID) this.handleTransportError('Sync worker was replaced');
+      else this.supersede();
+      return;
+    }
     if (message.kind === 'chat-deleted') {
       const push = message as ChatDeletedPushMessage;
       if (typeof push.chatId !== 'string' || push.chatId.length === 0) return;
@@ -238,11 +254,11 @@ export class WorkerClient {
     if (this.port !== port) return;
     if (this.helloPort === port) return;
     if (!helloMatchesWorkerIdentity(hello)) {
-      this.handleIdentityMismatch(port, hello);
+      this.supersede();
       return;
     }
     this.helloPort = port;
-    this.mismatchReconnects = 0;
+    this.failedStarts = 0;
     const previousEpoch = this.currentEpoch;
     const epochChanged = previousEpoch !== null && previousEpoch !== hello.epoch;
     this.currentEpoch = hello.epoch;
@@ -315,9 +331,42 @@ export class WorkerClient {
       retryable: true,
       network: true,
     });
+    if (this.helloPort === null) this.failedStarts += 1;
     this.teardownPort();
     this.rejectAll(error);
     this.scheduleRehandshake();
+  }
+
+  /** Replace a worker that stopped beating; joins it instead if it still runs. */
+  reattach(): void {
+    if (this.port) this.handleTransportError('Sync worker stopped responding');
+  }
+
+  /** True once another build's worker owns syncing; only a page reload clears it. */
+  get superseded(): boolean {
+    return this.isSuperseded;
+  }
+
+  /** Subscribe to this window losing syncing to another build. */
+  onSuperseded(listener: () => void): () => void {
+    this.supersededListeners.add(listener);
+    if (this.isSuperseded) listener();
+    return () => {
+      this.supersededListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Another build runs in this browser. Starting this build's worker again
+   * would take syncing back and the two would trade it forever, so this window
+   * stops asking until it is reloaded.
+   */
+  private supersede(): void {
+    if (this.isSuperseded) return;
+    this.isSuperseded = true;
+    this.teardownPort();
+    this.rejectAll(supersededError());
+    for (const listener of this.supersededListeners) listener();
   }
 
   /**
@@ -368,40 +417,15 @@ export class WorkerClient {
   }
 
   /**
-   * Never bind to a worker announcing a different protocol/schema/build:
-   * tear the port down, reject pending RPCs with a worker_error, and recreate
-   * with the current versioned worker name under a bounded retry budget.
-   */
-  private handleIdentityMismatch(port: MessagePort, hello: WorkerHelloMessage): void {
-    if (this.port !== port) return;
-    const detail =
-      `Sync worker identity mismatch: expected protocol ${WORKER_PROTOCOL_VERSION}, ` +
-      `schema ${SYNC_SCHEMA_VERSION}, build "${WORKER_BUILD_ID}"; got protocol ` +
-      `${String(hello.protocol)}, schema ${String(hello.schemaVersion)}, build ` +
-      `"${String(hello.buildId)}"`;
-    const error = new ApiError({
-      status: 0,
-      code: 'worker_error',
-      message: detail,
-      retryable: true,
-      network: true,
-    });
-    this.teardownPort();
-    this.rejectAll(error);
-    this.mismatchReconnects += 1;
-    if (this.mismatchReconnects <= this.maxMismatchReconnects) {
-      this.scheduleRehandshake();
-    }
-  }
-
-  /**
-   * Attach a fresh port immediately after a worker transport error so status
-   * pushes and the boot handshake resume without waiting for the next RPC.
+   * Attach a fresh port after a worker transport error so status pushes and the
+   * boot handshake resume without waiting for the next RPC. The first attempt
+   * is immediate; a worker that keeps failing to start is retried 1s, 2s, 4s...
+   * apart, up to 15s.
    */
   private scheduleRehandshake(): void {
     if (this.explicitlyClosed || this.reconnectScheduled) return;
     this.reconnectScheduled = true;
-    queueMicrotask(() => {
+    const attempt = (): void => {
       this.reconnectScheduled = false;
       if (this.explicitlyClosed || this.port || !isSharedWorkerSupported()) return;
       try {
@@ -409,7 +433,9 @@ export class WorkerClient {
       } catch {
         // Worker still unavailable; the next explicit RPC retries.
       }
-    });
+    };
+    if (this.failedStarts <= 1) queueMicrotask(attempt);
+    else setTimeout(attempt, Math.min(1_000 * 2 ** (this.failedStarts - 2), 15_000));
   }
 
   private teardownPort(): void {

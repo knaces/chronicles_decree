@@ -7,7 +7,7 @@ import { vi } from 'vitest';
 import { BOOTING_SYNC_STATUS } from '@/sync/worker-rpc';
 import { h, nextTick } from 'vue';
 import type { Component } from 'vue';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { createPinia, setActivePinia } from 'pinia';
 import type { Pinia } from 'pinia';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -205,6 +205,8 @@ export function createAdminSyncModule() {
     sync: {
       status$: statusSubject.asObservable(),
       nudgeOutbox: vi.fn(),
+      observeRecords: () => of([]),
+      observeRecord: () => of(undefined),
       auth: {
         status: adminHarness.authStatus,
         stepUp: adminHarness.authStepUp,

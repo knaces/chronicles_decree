@@ -68,7 +68,7 @@ vi.mock('@/sync', async () => {
 });
 
 import { useUiStateStore } from '../uiState';
-import { LAYOUT_ROW_KEY, windowRecordKey } from '../uistate-core';
+import { windowRecordKey } from '../uistate-core';
 
 function makeRow(overrides: Partial<OutboxRow> = {}): OutboxRow {
   return {
@@ -208,17 +208,6 @@ describe('uiState store single patch writer', () => {
     expect(mocks.writeUiStatePatch).toHaveBeenCalledWith(
       { namespace: 'ui.prefs', key: 'theme', scope: 'ui' },
       { mode: 'dark' },
-    );
-    expect(mocks.writeUiStateValue).not.toHaveBeenCalled();
-  });
-
-  it('routes layout patches on a missing layout row through writeUiStatePatch', async () => {
-    const ui = useUiStateStore();
-    mocks.writeUiStatePatch.mockResolvedValueOnce({ row: {}, outbox: {} });
-    await expect(ui.setDockCollapsed(true)).resolves.toBe(true);
-    expect(mocks.writeUiStatePatch).toHaveBeenCalledWith(
-      { namespace: 'ui.layout', key: LAYOUT_ROW_KEY, scope: 'ui' },
-      { dockCollapsed: true },
     );
     expect(mocks.writeUiStateValue).not.toHaveBeenCalled();
   });
@@ -462,12 +451,10 @@ describe('uiState store write errors', () => {
     });
     await expect(ui.setValue('ui.prefs', 'theme', 'ui', 'dark')).resolves.toBe(false);
     expect(ui.errorFor('ui.prefs', 'theme', 'ui')).toMatchObject({ code: 'conflict', status: 409 });
-    expect(ui.conflictErrors['ui.prefs|theme|ui']).toMatchObject({ code: 'conflict' });
 
     mocks.writeUiStateValue.mockResolvedValueOnce({ row: {}, outbox: {} });
     await expect(ui.setValue('ui.prefs', 'theme', 'ui', 'dark')).resolves.toBe(true);
     expect(ui.errorFor('ui.prefs', 'theme', 'ui')).toBeNull();
-    expect(ui.conflictErrors['ui.prefs|theme|ui']).toBeUndefined();
   });
 
   it('rejects invalid addresses locally without calling sync', async () => {

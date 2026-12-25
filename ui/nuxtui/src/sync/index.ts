@@ -1,6 +1,7 @@
 export { sync } from './facade';
 export type {
   SyncFacade,
+  ConnectionState,
   ChatActionOptions,
   GuidedCardPayload,
   MediaUploadRequest,

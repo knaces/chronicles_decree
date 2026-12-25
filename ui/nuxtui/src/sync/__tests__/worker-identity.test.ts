@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   HEARTBEAT_TTL_MS,
+  createConnectionWatch,
   evaluateBootOwnership,
   evaluateHeartbeatTick,
   openBroadcastChannel,
@@ -113,6 +114,7 @@ function heartbeat(overrides: Partial<WorkerHeartbeat> = {}): WorkerHeartbeat {
     buildId: WORKER_BUILD_ID,
     lastActiveAt: now,
     claimedAt: now,
+    lastSyncAt: now,
     ...overrides,
   };
 }
@@ -246,6 +248,69 @@ describe('worker ownership helpers', () => {
   });
 });
 
+describe('window reading of the heartbeat', () => {
+  /** Tick once a second and return when the reading changed. */
+  function run(
+    seconds: number,
+    row: (second: number) => Partial<WorkerHeartbeat> | null,
+    skip: (second: number) => boolean = () => false,
+  ): { changes: Array<[number, boolean]>; lost: number[] } {
+    const read = createConnectionWatch();
+    const changes: Array<[number, boolean]> = [];
+    const lost: number[] = [];
+    let last = false;
+    for (let s = 100; s < 100 + seconds; s++) {
+      if (skip(s - 100)) continue;
+      const next = row(s - 100);
+      const reading = read(
+        next
+          ? heartbeat({ lastActiveAt: s * 1000, lastSyncAt: s * 1000, ...next })
+          : null,
+        s * 1000,
+      );
+      if (reading.stale !== last) changes.push([s - 100, (last = reading.stale)]);
+      if (reading.workerLost) lost.push(s - 100);
+    }
+    return { changes, lost };
+  }
+  const at = (second: number): number => (100 + second) * 1000;
+
+  it('ignores a slow server that answers at every check (interval + timeout apart)', () => {
+    expect(run(300, (s) => ({ lastSyncAt: at(s - (s % 16)) })).changes).toEqual([]);
+  });
+
+  it('shows one outage once, and only drops it after contact has held', () => {
+    const { changes } = run(120, (s) => ({ lastSyncAt: s < 20 ? at(s) : s < 60 ? at(20) : at(s) }));
+    expect(changes).toEqual([
+      [38, true],
+      [63, false],
+    ]);
+  });
+
+  it('does not blink on a link that flaps every few seconds', () => {
+    // 21s down / 1s up: every change stays on screen for whole seconds.
+    const { changes } = run(200, (s) => ({ lastSyncAt: at(s - (s % 22)) }));
+    expect(changes.length).toBeGreaterThan(4);
+    for (let i = 1; i < changes.length; i++) {
+      expect(changes[i]![0] - changes[i - 1]![0]).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('restarts the clock after sleep or a throttled background tab', () => {
+    const asleep = (s: number): boolean => s >= 10 && s < 100;
+    const row = (s: number) => ({
+      lastSyncAt: at(s < 104 ? 9 : s),
+      lastActiveAt: at(s < 104 ? 9 : s),
+    });
+    expect(run(140, row, asleep)).toEqual({ changes: [], lost: [] });
+  });
+
+  it('reports a dead worker once per interval, also when there never was one', () => {
+    expect(run(50, () => ({ lastActiveAt: at(0) })).lost).toEqual([20, 40]);
+    expect(run(30, () => null).lost).toEqual([20]);
+  });
+});
+
 describe('worker heartbeat dead-man switch', () => {
   it('writes the heartbeat row at boot and refreshes lastActiveAt on tick while keeping the claim', async () => {
     vi.stubGlobal('fetch', authenticatedFetch());
@@ -285,7 +350,42 @@ describe('worker heartbeat dead-man switch', () => {
     expect(refreshed).toEqual({
       ...first,
       lastActiveAt: tickAt,
+      lastSyncAt: expect.any(Number),
     });
+    // The server answered during boot, so the row says when.
+    expect(refreshed?.lastSyncAt).toBeGreaterThan(0);
+  });
+
+  it('tells its windows which build took over before closing', async () => {
+    vi.stubGlobal('fetch', authenticatedFetch());
+    const channel = new FakeTakeoverChannel();
+    worker!.setupTakeoverChannel(channel);
+    const port = await bootWorker(worker!);
+    channel.deliver({
+      kind: 'takeover',
+      instanceId: 'worker-new',
+      protocol: WORKER_PROTOCOL_VERSION,
+      schemaVersion: SYNC_SCHEMA_VERSION,
+      buildId: 'newer',
+      startedAt: Date.now() + 1_000,
+    });
+    expect(port.posted.at(-1)).toEqual({ kind: 'retired', buildId: 'newer' });
+    expect(port.closed).toBe(true);
+  });
+
+  it('only says hello when another build asked for its worker and got this script', async () => {
+    const fetchMock = authenticatedFetch();
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('name', 'nuxtui-sync:v1:s3:older');
+    vi.stubGlobal('onconnect', null);
+    worker!.bootstrapWorker();
+    const port = new FakePort();
+    const connect = (globalThis as unknown as { onconnect: (event: unknown) => void }).onconnect;
+    connect({ ports: [port] });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(port.posted).toEqual([expect.objectContaining({ kind: 'hello', buildId: WORKER_BUILD_ID })]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await readHeartbeat()).toBeUndefined();
   });
 
   it('claims over a stale orphan heartbeat and reclaims inflight outbox rows on boot', async () => {
