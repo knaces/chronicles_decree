@@ -77,10 +77,17 @@ describe('display rules view', () => {
       items: [{ target: 'shown_reply', text: 'a secret door' }],
     });
 
+    // Hold the next answer, so what shows meanwhile does not depend on timing.
+    let release = (): void => {};
+    display.mockImplementationOnce(async (_chatId, body) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return { texts: body.items.map((item) => item.text.replace('secret ', '')) };
+    });
     props.streaming = true;
     props.text = 'a secret door, open';
-    await flushPromises();
+    await settle();
     expect(wrapper.text()).toBe('a door');
+    release();
     await settle();
     expect(wrapper.text()).toBe('a door, open');
 
