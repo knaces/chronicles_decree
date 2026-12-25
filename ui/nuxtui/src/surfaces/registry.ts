@@ -89,7 +89,7 @@ const SURFACE_LIST: SurfaceDefinition[] = [
     hosts: ['panel', 'window', 'overlay'],
     defaultHost: 'panel',
     instanceKey: chatInstanceKey,
-    icon: icons.user,
+    icon: icons.users,
     load: chatPartyPanel,
   },
   {
@@ -99,7 +99,7 @@ const SURFACE_LIST: SurfaceDefinition[] = [
     hosts: ['panel', 'window', 'overlay'],
     defaultHost: 'panel',
     instanceKey: chatInstanceKey,
-    icon: icons.messageSquare,
+    icon: icons.book,
     load: chatLorePanel,
   },
   {
@@ -119,7 +119,7 @@ const SURFACE_LIST: SurfaceDefinition[] = [
     hosts: ['panel', 'window'],
     defaultHost: 'panel',
     instanceKey: chatInstanceKey,
-    icon: icons.eye,
+    icon: icons.image,
     load: chatMediaPanel,
   },
   {

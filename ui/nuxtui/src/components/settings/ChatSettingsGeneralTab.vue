@@ -107,7 +107,6 @@ function overrideFor(key: string): boolean {
       label="Chat name"
       name="name"
       :error="props.nameError || undefined"
-      hint="Up to 200 characters"
     >
       <UInput
         data-chat-settings-name
@@ -121,7 +120,7 @@ function overrideFor(key: string): boolean {
 
     <section aria-labelledby="chat-settings-connection-heading" class="flex flex-col gap-2">
       <h3 id="chat-settings-connection-heading" class="text-sm font-semibold text-highlighted">
-        Connection override
+        Connection
       </h3>
       <div class="flex flex-wrap items-center gap-2">
         <UBadge
@@ -151,10 +150,7 @@ function overrideFor(key: string): boolean {
       <p class="text-xs text-muted">Change the connection in the chat composer.</p>
     </section>
 
-    <section aria-labelledby="chat-settings-promptbook-heading" class="flex flex-col gap-3">
-      <h3 id="chat-settings-promptbook-heading" class="text-sm font-semibold text-highlighted">
-        Promptbook
-      </h3>
+    <section aria-label="Promptbook" class="flex flex-col gap-3">
       <ChatSettingsField
         :def="promptbookDef"
         :override="overrideFor(promptbookDef.key)"
@@ -193,7 +189,7 @@ function overrideFor(key: string): boolean {
                 variant="outline"
                 :loading="props.promptbookLoading"
                 @click="emit('retry-promptbook')"
-               class="min-h-11 min-w-11"/>
+               class="touch-target touch-square"/>
             </template>
           </UAlert>
         </div>
@@ -211,7 +207,7 @@ function overrideFor(key: string): boolean {
       <h3 id="chat-settings-context-heading" class="text-sm font-semibold text-highlighted">
         Context limits
       </h3>
-      <div class="grid gap-4 sm:grid-cols-2">
+      <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] items-start gap-x-4 gap-y-3">
         <ChatSettingsNumberField
           v-for="def in contextDefs"
           :key="def.key"
@@ -261,7 +257,7 @@ function overrideFor(key: string): boolean {
             @update:model-value="(value) => setValue(def.key, Boolean(value))"
           />
           <span class="text-xs text-muted">
-            {{ props.draft[def.key] === true ? 'Enabled override' : 'No enabled override' }}
+            {{ overrideFor(def.key) ? (props.draft[def.key] === true ? 'On for this chat' : 'Off for this chat') : 'Inherited' }}
           </span>
         </div>
       </ChatSettingsField>

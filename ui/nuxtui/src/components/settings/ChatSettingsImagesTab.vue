@@ -99,46 +99,45 @@ const connectionsDisabled = (): boolean => props.connectionsLoading && !props.co
       <h3 id="chat-settings-image-connections-heading" class="text-sm font-semibold text-highlighted">
         Image connections
       </h3>
-      <ChatSettingsField
-        :def="connectionDef"
-        :override="hasOverride(connectionDef.key, props.draft)"
-        :error="props.errors[connectionDef.key]"
-        @clear="emit('clear-value', connectionDef.key)"
-      >
-        <USelect
-          :data-setting-input="connectionDef.key"
-          :model-value="selectValue(connectionDef.key)"
-          :items="optionsFor(connectionDef)"
-          :placeholder="connectionsPlaceholder()"
-          :loading="props.connectionsLoading"
-          :disabled="connectionsDisabled()"
-          class="w-full"
-          @update:model-value="(value) => onConnectionSelect(connectionDef.key, value)"
-        />
-      </ChatSettingsField>
-      <ChatSettingsField
-        :def="textConnectionDef"
-        :override="hasOverride(textConnectionDef.key, props.draft)"
-        :error="props.errors[textConnectionDef.key]"
-        @clear="emit('clear-value', textConnectionDef.key)"
-      >
-        <USelect
-          :data-setting-input="textConnectionDef.key"
-          :model-value="selectValue(textConnectionDef.key)"
-          :items="optionsFor(textConnectionDef)"
-          :placeholder="connectionsPlaceholder()"
-          :loading="props.connectionsLoading"
-          :disabled="connectionsDisabled()"
-          class="w-full"
-          @update:model-value="(value) => onConnectionSelect(textConnectionDef.key, value)"
-        />
-      </ChatSettingsField>
+      <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] items-start gap-x-4 gap-y-3">
+        <ChatSettingsField
+          :def="connectionDef"
+          :override="hasOverride(connectionDef.key, props.draft)"
+          :error="props.errors[connectionDef.key]"
+          @clear="emit('clear-value', connectionDef.key)"
+        >
+          <USelect
+            :data-setting-input="connectionDef.key"
+            :model-value="selectValue(connectionDef.key)"
+            :items="optionsFor(connectionDef)"
+            :placeholder="connectionsPlaceholder()"
+            :loading="props.connectionsLoading"
+            :disabled="connectionsDisabled()"
+            class="w-full"
+            @update:model-value="(value) => onConnectionSelect(connectionDef.key, value)"
+          />
+        </ChatSettingsField>
+        <ChatSettingsField
+          :def="textConnectionDef"
+          :override="hasOverride(textConnectionDef.key, props.draft)"
+          :error="props.errors[textConnectionDef.key]"
+          @clear="emit('clear-value', textConnectionDef.key)"
+        >
+          <USelect
+            :data-setting-input="textConnectionDef.key"
+            :model-value="selectValue(textConnectionDef.key)"
+            :items="optionsFor(textConnectionDef)"
+            :placeholder="connectionsPlaceholder()"
+            :loading="props.connectionsLoading"
+            :disabled="connectionsDisabled()"
+            class="w-full"
+            @update:model-value="(value) => onConnectionSelect(textConnectionDef.key, value)"
+          />
+        </ChatSettingsField>
+      </div>
     </section>
 
-    <section aria-labelledby="chat-settings-image-style-heading" class="flex flex-col gap-3">
-      <h3 id="chat-settings-image-style-heading" class="text-sm font-semibold text-highlighted">
-        Image style
-      </h3>
+    <section aria-label="Image style" class="flex flex-col gap-3">
       <ChatSettingsField
         :def="styleDef"
         :override="hasOverride(styleDef.key, props.draft)"
@@ -160,7 +159,7 @@ const connectionsDisabled = (): boolean => props.connectionsLoading && !props.co
       <h3 id="chat-settings-image-defaults-heading" class="text-sm font-semibold text-highlighted">
         Generation defaults
       </h3>
-      <div class="grid gap-4 sm:grid-cols-2">
+      <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] items-start gap-x-4 gap-y-3">
         <ChatSettingsNumberField
           v-for="def in numericDefs"
           :key="def.key"

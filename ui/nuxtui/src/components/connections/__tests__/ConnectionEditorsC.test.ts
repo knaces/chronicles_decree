@@ -168,6 +168,15 @@ describe('SecretEditor', () => {
     expect(JSON.stringify(useDraftsStore().drafts)).not.toContain('another-value');
     expect(document.body.textContent).not.toContain('another-value');
     app.unmount();
+
+    // Reopening the just-created secret shows it as saved, not as needing a key.
+    connHarness.secrets.list.mockResolvedValue([created]);
+    const reopened = mountInApp(SecretEditor, { context: secretContext('New Key') });
+    await settle();
+    expect(query('[data-secret-stored]').textContent).toContain('Key saved');
+    expect(document.body.querySelector('[data-secret-value]')).toBeNull();
+    expect(document.body.querySelector('[data-secret-field-error="value"]')).toBeNull();
+    reopened.app.unmount();
   });
 
   it('deletes only on edit, keeps the confirm open with an inline error while the draft survives, then clears selection on success', async () => {

@@ -85,39 +85,28 @@ function closeChat(): void {
       data-chat-loading
     >
       <span class="sr-only">Loading chat...</span>
-      <div
-        data-chat-loading-context
-        class="flex min-w-0 items-center gap-2 border-b border-default px-3 py-2.5 sm:px-4"
-      >
-        <USkeleton class="h-8 w-24 shrink-0 rounded-md" />
-        <USkeleton class="h-4 w-32 max-w-full" />
-        <span class="grow" />
-        <USkeleton class="hidden h-8 w-20 shrink-0 rounded-md sm:block" />
-      </div>
-      <div
-        data-chat-loading-header
-        class="flex min-w-0 items-center gap-2 border-b border-default px-3 py-2 sm:px-4"
-      >
-        <USkeleton class="h-4 w-28 max-w-full" />
-        <span class="grow" />
-        <USkeleton class="h-8 w-8 shrink-0 rounded-md" />
-        <USkeleton class="h-8 w-8 shrink-0 rounded-md" />
+      <div data-chat-loading-header class="shrink-0 border-b border-default px-3 md:px-6">
+        <div class="mx-auto flex min-h-9 w-full max-w-3xl items-center gap-2">
+          <USkeleton class="h-4 w-12 shrink-0" />
+          <USkeleton class="h-4 w-40 max-w-full" />
+          <span class="grow" />
+          <USkeleton class="size-6 shrink-0 rounded-md" />
+        </div>
       </div>
       <div
         data-chat-loading-timeline
-        class="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-hidden p-3 sm:p-4"
+        class="flex min-h-0 min-w-0 flex-1 flex-col justify-end overflow-hidden px-3 py-3 md:px-6"
       >
-        <div class="flex min-w-0 justify-end">
-          <USkeleton class="h-12 w-2/3 rounded-lg sm:w-1/2" />
-        </div>
-        <div class="flex min-w-0 justify-start">
-          <USkeleton class="h-24 w-5/6 rounded-lg sm:w-3/4" />
-        </div>
-        <div class="flex min-w-0 justify-end">
-          <USkeleton class="h-10 w-1/2 rounded-lg sm:w-2/5" />
-        </div>
-        <div class="flex min-w-0 justify-start">
-          <USkeleton class="h-28 w-4/5 rounded-lg sm:w-2/3" />
+        <div class="mx-auto flex w-full max-w-3xl flex-col gap-4">
+          <template v-for="turn in 2" :key="turn">
+            <USkeleton class="h-14 w-full rounded-lg" />
+            <div class="flex flex-col gap-2">
+              <USkeleton class="h-4 w-32" />
+              <USkeleton class="h-4 w-full" />
+              <USkeleton class="h-4 w-11/12" />
+              <USkeleton class="h-4 w-3/4" />
+            </div>
+          </template>
         </div>
       </div>
       <ChatComposerSkeleton />

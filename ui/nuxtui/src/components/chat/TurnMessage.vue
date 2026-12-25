@@ -1,10 +1,12 @@
 <script setup lang="ts">
 // Canonical row presentation built on the vendor UChatMessage shell. One
 // left-aligned layout for every role (naked/left, never a role-specific side
-// bubble): leading avatar/initials, header owns selection/speaker/badges/
-// timestamp/Info/overflow; content owns the single markdown owner, inline
-// edit, guarded row actions (Edit direct, secondary actions in overflow),
-// variant controls, and inline errors. Inline edit/move/delete confirm/copy
+// bubble; user rows sit on a muted surface): a portrait renders only when the
+// host supplies one; header owns selection/speaker/badges/timestamp and row
+// actions (Edit direct, the rest in overflow); content owns the single markdown
+// owner, inline edit, variant controls, and inline errors. The variant pager
+// appears only once there is more than one variant; before that the newest reply
+// offers "New variant". Inline edit/move/delete confirm/copy
 // feedback live in the chatRowUi Pinia store keyed (chatId,rowId) so virtual
 // unmounts keep drafts, errors, and dialog state; confirm dialogs are hosted
 // once by ChatRowUiHost. Never owns a vertical scroll.
@@ -48,7 +50,7 @@ const props = withDefaults(
     selectionMode?: boolean;
     selected?: boolean;
     variantInfo?: RowVariants | null;
-    /** Optional avatar image source supplied by the host; initials when absent. */
+    /** Optional portrait source supplied by the host; no avatar when absent. */
     avatarSrc?: string | null;
   }>(),
   {
@@ -126,9 +128,6 @@ const deleteDisabledReason = computed(() => {
 const branchDisabledReason = computed(() =>
   busy.value ? 'Unavailable during generation' : 'Branch chat from this message',
 );
-const infoReason = computed(() =>
-  chatId.value ? 'Message info' : 'Open a chat to inspect message info',
-);
 
 function openRowInfo(): void {
   const id = chatId.value;
@@ -188,6 +187,13 @@ async function copyDetails(): Promise<void> {
 }
 
 const overflowItems = computed<DropdownMenuItem[]>(() => [
+  {
+    label: 'Message info',
+    icon: icons.info,
+    disabled: !chatId.value,
+    onSelect: () => openRowInfo(),
+  },
+  { type: 'separator' },
   { label: 'Copy message text', icon: icons.copy, onSelect: () => void copyText() },
   { label: 'Copy row id', icon: icons.copy, onSelect: () => void copyRowId() },
   { label: 'Copy details', icon: icons.info, onSelect: () => void copyDetails() },
@@ -418,19 +424,20 @@ onBeforeUnmount(() => {
     :id="props.row.id"
     :role="presentationRole"
     :parts="EMPTY_MESSAGE_PARTS"
-    :avatar="{ src: avatar.src ?? undefined, text: avatar.initials, alt: avatar.alt }"
+    :avatar="avatar"
     variant="naked"
     color="neutral"
     side="left"
     compact
-    class="turn-message border-b border-default py-2 last:border-b-0"
+    class="turn-message rounded-lg"
+    :class="isUserRow ? '-mx-3 w-auto bg-muted px-3 py-2 max-md:rounded-none' : ''"
     :data-row-id="props.row.id"
     :data-selected="props.selected ? 'true' : undefined"
     :aria-label="`Message from ${speaker}`"
-    :ui="{ body: 'min-w-0 flex-1', content: 'space-y-1', leadingAvatarSize: 'sm' }"
+    :ui="{ header: 'mb-0.5 items-start gap-2', container: 'gap-2 pb-0', body: 'min-w-0 flex-1', content: 'space-y-1', leadingAvatarSize: 'md' }"
   >
     <template #header>
-      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+      <div class="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-x-2">
         <UCheckbox
           v-if="props.selectionMode"
           :model-value="props.selected === true"
@@ -453,7 +460,7 @@ onBeforeUnmount(() => {
             size="xs"
             color="neutral"
             variant="ghost"
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-focus-field="badges"
             :aria-label="`Show ${badgeParts.hidden.length} more badges`"
           />
@@ -472,19 +479,19 @@ onBeforeUnmount(() => {
         </UPopover>
         <span v-if="timestamp" class="text-meta text-muted">{{ timestamp }}</span>
       </div>
-      <div class="ml-auto flex shrink-0 items-center gap-1">
-        <UTooltip :text="infoReason">
+      <div class="ml-auto flex shrink-0 items-center gap-1 text-muted max-md:gap-3">
+        <UTooltip v-if="!editing" :text="editDisabledReason">
           <UButton
-            :icon="icons.info"
+            :icon="icons.pencil"
+            aria-label="Edit message"
+            data-focus-field="edit-open"
+            size="xs"
             color="neutral"
             variant="ghost"
-            size="xs"
             square
-            class="min-h-11 min-w-11"
-            aria-label="Message info"
-            data-focus-field="info"
-            :disabled="!chatId"
-            @click="openRowInfo"
+            class="hit-target size-7 justify-center"
+            :disabled="editDisabled"
+            @click="startEdit"
           />
         </UTooltip>
         <UDropdownMenu :items="overflowItems" @update:open="onActionsOpen">
@@ -494,7 +501,7 @@ onBeforeUnmount(() => {
             variant="ghost"
             size="xs"
             square
-            class="min-h-11 min-w-11"
+            class="hit-target size-7 justify-center"
             aria-label="More message actions"
             data-focus-field="overflow"
           />
@@ -521,7 +528,7 @@ onBeforeUnmount(() => {
           <UButton
             label="Save"
             size="xs"
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-focus-field="edit-save"
             :loading="saving"
             :disabled="editDisabled || editConflict"
@@ -532,7 +539,7 @@ onBeforeUnmount(() => {
             size="xs"
             color="neutral"
             variant="ghost"
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-focus-field="edit-cancel"
             :disabled="saving"
             @click="cancelEdit"
@@ -552,7 +559,7 @@ onBeforeUnmount(() => {
             <UButton
               label="Keep my text"
               size="xs"
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               data-focus-field="edit-rebase"
               @click="keepEditText"
             />
@@ -561,7 +568,7 @@ onBeforeUnmount(() => {
               size="xs"
               color="neutral"
               variant="outline"
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               data-focus-field="edit-discard"
               @click="cancelEdit"
             />
@@ -579,49 +586,35 @@ onBeforeUnmount(() => {
       <template v-else>
         <MarkdownProse :text="props.row.text" :streaming="false" />
 
-        <div class="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Message actions">
-          <UTooltip :text="editDisabledReason">
-            <UButton
-              :icon="icons.pencil"
-              aria-label="Edit message"
-              data-focus-field="edit-open"
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              class="min-h-11 min-w-11"
-              :disabled="editDisabled"
-              @click="startEdit"
-            />
-          </UTooltip>
-
-          <div
-            v-if="props.variantInfo && (props.variantInfo.total > 1 || canSwipe)"
-            class="flex items-center gap-1"
-            role="group"
-            aria-label="Message variants"
-          >
+        <div
+          v-if="props.variantInfo && (props.variantInfo.total > 1 || canSwipe)"
+          class="flex flex-wrap items-center gap-1 text-muted max-md:gap-3"
+          role="group"
+          aria-label="Message variants"
+        >
+          <template v-if="props.variantInfo.total > 1">
             <UButton
               :icon="icons.chevronLeft"
               size="xs"
               color="neutral"
               variant="ghost"
               square
-              class="min-h-11 min-w-11"
+              class="hit-target size-7 justify-center"
               aria-label="Previous variant"
               data-focus-field="variant-prev"
               :disabled="props.variantInfo.index <= 0 || variantBusy"
               @click="stepVariant(-1)"
             />
-            <span class="text-meta text-muted tabular-nums">
+            <span class="text-meta tabular-nums">
               {{ props.variantInfo.index + 1 }} / {{ props.variantInfo.total }}
             </span>
             <UButton
-              :icon="icons.chevronRight"
+              :icon="canSwipe ? icons.plus : icons.chevronRight"
               size="xs"
               color="neutral"
               variant="ghost"
               square
-              class="min-h-11 min-w-11"
+              class="hit-target size-7 justify-center"
               :aria-label="nextVariantLabel"
               :title="nextVariantLabel"
               data-focus-field="variant-next"
@@ -629,19 +622,34 @@ onBeforeUnmount(() => {
               @click="stepVariant(1)"
             />
             <UButton
-              v-if="props.variantInfo.total > 1"
               :icon="icons.trash"
               size="xs"
               color="neutral"
               variant="ghost"
               square
-              class="min-h-11 min-w-11"
+              class="hit-target size-7 justify-center"
               aria-label="Remove variant"
+              title="Remove this variant"
               data-focus-field="variant-remove"
               :disabled="variantBusy"
               @click="removeVariant"
             />
-          </div>
+          </template>
+          <!-- A single reply has nothing to page: offer only the next variant. -->
+          <UButton
+            v-else
+            :icon="icons.plus"
+            label="New variant"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            class="touch-target touch-square -ml-2"
+            :aria-label="nextVariantLabel"
+            title="Generate another version of this reply and keep this one"
+            data-focus-field="variant-next"
+            :disabled="variantBusy"
+            @click="stepVariant(1)"
+          />
         </div>
 
         <UAlert

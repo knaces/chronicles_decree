@@ -92,7 +92,7 @@ async function save(): Promise<void> {
           label="Cancel"
           color="neutral"
           variant="ghost"
-          class="min-h-11 min-w-11"
+          class="touch-target touch-square"
           :disabled="busy"
           @click="onOpen(false)"
         />
@@ -101,7 +101,7 @@ async function save(): Promise<void> {
           form="chat-rename-form"
           type="submit"
           label="Rename"
-          class="min-h-11 min-w-11"
+          class="touch-target touch-square"
           :loading="busy"
           :disabled="!canSave"
         />

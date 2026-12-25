@@ -55,8 +55,8 @@ describe('AppTopBar', () => {
     expect(brand.exists()).toBe(true);
     expect(brand.text()).toContain('Chronicles Decree');
     expect(brand.find('.sr-only').text()).toBe('Chronicles Decree');
-    expect(brand.findAll('.sm\\:inline').length).toBeGreaterThan(0);
-    expect(brand.find('.sm\\:hidden').exists()).toBe(true);
+    expect(brand.findAll('.lg\\:inline').length).toBeGreaterThan(0);
+    expect(brand.find('.lg\\:hidden').exists()).toBe(true);
 
     // Brand is a link button with visible affordance, never a menu trigger.
     const brandLink = brand.find('[data-app-top-bar-brand-link]');

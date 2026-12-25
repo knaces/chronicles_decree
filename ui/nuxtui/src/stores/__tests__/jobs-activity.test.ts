@@ -212,12 +212,12 @@ describe('jobs store cancelActivityItem routing', () => {
     await nextTick();
     const jobItem = jobs.activeItems[0] as ActivityActiveItem;
     await expect(jobs.cancelActivityItem(jobItem)).resolves.toEqual({ ok: true });
-    expect(mocks.stopChat).toHaveBeenCalledWith('c1', { group: 'chat:c1:cancel' });
+    expect(mocks.stopChat).toHaveBeenCalledWith('c1', { group: 'chat:c1:cancel', actionId: 'act:j-img' });
 
     mocks.stopChat.mockClear();
     const item = actionItem('c1', makeAction({ id: 'a-q', type: 'send', state: 'queued' }));
     await expect(jobs.cancelActivityItem(item)).resolves.toEqual({ ok: true });
-    expect(mocks.stopChat).toHaveBeenCalledWith('c1', { group: 'chat:c1:cancel' });
+    expect(mocks.stopChat).toHaveBeenCalledWith('c1', { group: 'chat:c1:cancel', actionId: 'a-q' });
     expect(mocks.guidedCancel).not.toHaveBeenCalled();
   });
 
@@ -235,7 +235,7 @@ describe('jobs store cancelActivityItem routing', () => {
     mocks.jobs$?.next([guidedJob]);
     await nextTick();
     await expect(jobs.cancelActivityItem(jobs.activeItems[0]!)).resolves.toEqual({ ok: true });
-    expect(mocks.guidedCancel).toHaveBeenCalledWith({ group: 'guided:cancel' });
+    expect(mocks.guidedCancel).toHaveBeenCalledWith({ group: 'guided:cancel', actionId: 'act:j-guided' });
 
     mocks.guidedCancel.mockClear();
     const guidedAction = actionItem(
@@ -243,7 +243,7 @@ describe('jobs store cancelActivityItem routing', () => {
       makeAction({ id: 'a-card', type: 'card', owner: { kind: 'guided', id: '' } }),
     );
     await expect(jobs.cancelActivityItem(guidedAction)).resolves.toEqual({ ok: true });
-    expect(mocks.guidedCancel).toHaveBeenCalledWith({ group: 'guided:cancel' });
+    expect(mocks.guidedCancel).toHaveBeenCalledWith({ group: 'guided:cancel', actionId: 'a-card' });
 
     mocks.submitAction.mockClear();
     const universeJob = makeJob({
@@ -260,7 +260,7 @@ describe('jobs store cancelActivityItem routing', () => {
     expect(mocks.submitAction).toHaveBeenCalledWith(
       'universes.actions.submit',
       { id: 'u1' },
-      { type: 'cancel', payload: {} },
+      { type: 'cancel', payload: { action_id: 'act:j-universe' } },
       { group: 'universe:u1:actions' },
     );
 
@@ -277,7 +277,7 @@ describe('jobs store cancelActivityItem routing', () => {
     expect(mocks.submitAction).toHaveBeenCalledWith(
       'characters.actions.submit',
       { id: 'ch1' },
-      { type: 'cancel', payload: {} },
+      { type: 'cancel', payload: { action_id: 'a-char' } },
       { group: 'character:ch1:actions' },
     );
     expect(mocks.stopChat).not.toHaveBeenCalled();

@@ -259,6 +259,10 @@ interface ParsedActionEnvelope {
   payload: JsonObject;
 }
 
+function cancelPayload(actionId: string | undefined): JsonObject {
+  return actionId ? { action_id: actionId } : {};
+}
+
 function parseEnvelope(value: unknown): ParsedActionEnvelope {
   const parsed = ActionRequestStrictSchema.safeParse(value);
   if (!parsed.success) {
@@ -1142,7 +1146,7 @@ const rpcMethodHandlers = {
             method: 'POST',
             path: routePath('chats.actions.submit', { id: chatId }),
             actionType: 'cancel',
-            payload: {},
+            payload: cancelPayload(optString(p, 'actionId')),
             chatId,
           },
         });
@@ -1172,7 +1176,7 @@ const rpcMethodHandlers = {
             method: 'POST',
             path,
             actionType: 'cancel',
-            payload: {},
+            payload: cancelPayload(optString(p, 'actionId')),
             chatId,
           });
           const send = await enqueueIntentWithin({
@@ -1405,7 +1409,7 @@ const rpcMethodHandlers = {
         return submitActionIntent(ctx, {
           routeId: 'guided.actions.submit',
           routeParams: {},
-          envelope: { type: 'cancel', payload: {} },
+          envelope: { type: 'cancel', payload: cancelPayload(optString(p, 'actionId')) },
           messageKey,
           group: optString(p, 'group') ?? 'guided:cancel',
         });

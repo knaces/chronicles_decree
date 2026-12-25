@@ -439,8 +439,8 @@ describe('MediaPanel tiles and paging', () => {
     );
     const retry = alert.find<HTMLButtonElement>('[data-media-retry]');
     expect(retry.exists()).toBe(true);
-    expect(retry.classes()).toContain('min-h-11');
-    expect(retry.classes()).toContain('min-w-11');
+    expect(retry.classes()).toContain('touch-target');
+    expect(retry.classes()).toContain('touch-square');
 
     retry.element.click();
     await flush();

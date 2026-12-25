@@ -365,7 +365,7 @@ test('chat delete: idle peer/popout eviction and active-action cancel-then-delet
     await pageB.goto(`${origin}/chat/${world.chatId}`, { waitUntil: 'domcontentloaded' });
     await expect(pageB.getByRole('log', { name: 'Chat history' })).toBeVisible();
 
-    await page.locator('[data-toggle-right-panel]').click();
+    await page.getByRole('button', { name: 'Expand right panel', exact: true }).click();
     const rightPanel = page.locator('[data-panel-side="right"]');
     await expect(rightPanel.locator('[data-context-panel]')).toBeVisible();
     const popupPromise = context.waitForEvent('page');
@@ -378,7 +378,7 @@ test('chat delete: idle peer/popout eviction and active-action cancel-then-delet
     await expect(popup.locator('[data-popout-chat-deleted]')).toHaveCount(0);
 
     const dialog = await openDeleteChatDialog(page);
-    await expect(dialog).toContainText(`Delete chat #${world.chatId}`);
+    await expect(dialog).toContainText('Delete "Smoke Chat"');
     await dialog.locator('[data-confirm-dialog-confirm]').click();
     await expect(page).toHaveURL(/\/$/, { timeout: 20_000 });
     await expect(page.getByRole('heading', { name: 'Chats', exact: true })).toBeVisible();

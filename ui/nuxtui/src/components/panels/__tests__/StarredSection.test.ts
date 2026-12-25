@@ -178,6 +178,8 @@ describe('StarredSection', () => {
     const wrapper = mountSection();
     await flush();
 
+    await wrapper.find('[data-starred-create-open]').trigger('click');
+    await flush();
     await wrapper.find('[data-starred-create]').trigger('click');
     await flush();
     expect(wrapper.find('[data-starred-create-error]').text()).toContain('Title is required');
@@ -206,9 +208,12 @@ describe('StarredSection', () => {
       enabled: true,
     });
     expect(wrapper.find('[data-starred-create-error]').exists()).toBe(false);
+    // Success closes the form; reopening starts blank.
+    expect(wrapper.find('[data-starred-create-form]').exists()).toBe(false);
+    await wrapper.find('[data-starred-create-open]').trigger('click');
+    await flush();
     expect((wrapper.find('[data-starred-new-title]').element as HTMLInputElement).value).toBe('');
     expect((wrapper.find('[data-starred-new-text]').element as HTMLTextAreaElement).value).toBe('');
-    expect((wrapper.find('[data-starred-new-comment]').element as HTMLInputElement).value).toBe('');
   });
 
   it('toggles enabled with the note revision CAS and disables row actions while saving', async () => {
@@ -563,7 +568,7 @@ describe('StarredSection', () => {
     expect(row.find('[data-starred-comment-edit]').attributes('disabled')).toBeDefined();
     expect(row.find('[data-starred-move-down]').attributes('disabled')).toBeDefined();
     expect(row.find('[data-starred-remove]').attributes('disabled')).toBeDefined();
-    expect(wrapper.find('[data-starred-create]').attributes('disabled')).toBeUndefined();
+    expect(wrapper.find('[data-starred-create-open]').attributes('disabled')).toBeUndefined();
 
     await wrapper.find('[data-footer-cancel]').trigger('click');
     await flush();
@@ -592,6 +597,8 @@ describe('StarredSection', () => {
     });
     await flush();
 
+    await wrapper.find('[data-starred-create-open]').trigger('click');
+    await flush();
     await wrapper.find('[data-starred-note="n1"] [data-starred-comment-edit]').trigger('click');
     await flush();
     expect(wrapper.find('[data-starred-comment-form]').exists()).toBe(true);

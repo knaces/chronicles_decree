@@ -3,7 +3,8 @@
 // metadata exists in the contract), truthful context usage summary (from
 // GET /chats/{id}/context via chat.contextPreview; click opens the
 // `chat.context` panel), and one read-only chat sync/activity status pill.
-// The Search strip replaces this row while active.
+// Rendered inside the single Chat History toolbar, never as its own bar. The
+// pill stays hidden while the chat is simply in sync.
 import { computed, onMounted } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -58,8 +59,8 @@ const contextLabel = computed(() => {
   }
   const windowSize = contextWindow.value;
   return windowSize !== null
-    ? `Context: ~${estimate} / ${windowSize} tokens`
-    : `Context: ~${estimate} tokens`;
+    ? `Context: ~${estimate.toLocaleString()} / ${windowSize.toLocaleString()} tokens`
+    : `Context: ~${estimate.toLocaleString()} tokens`;
 });
 
 const contextTooltip = computed(() => {
@@ -187,7 +188,7 @@ onMounted(() => {
     data-chat-context-bar
     role="group"
     aria-label="Chat context"
-    class="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-default bg-default px-3 py-1"
+    class="flex min-w-0 flex-1 items-center gap-1"
   >
     <span
       v-if="branchLabel"
@@ -205,12 +206,11 @@ onMounted(() => {
     />
     <UButton
       v-else
-      :icon="icons.list"
       :label="contextLabel"
       color="neutral"
       variant="ghost"
-      size="sm"
-      class="min-h-11 max-w-full"
+      size="xs"
+      class="touch-target min-w-0 text-muted"
       :aria-label="`${contextLabel}. Open context panel`"
       :title="contextTooltip"
       data-context-usage
@@ -223,7 +223,7 @@ onMounted(() => {
       variant="ghost"
       square
       size="sm"
-      class="min-h-11 min-w-11"
+      class="touch-target touch-square"
       aria-label="Retry context summary"
       :title="contextTooltip"
       data-context-retry
@@ -233,6 +233,7 @@ onMounted(() => {
     <span class="min-w-0 flex-1" aria-hidden="true" />
 
     <UBadge
+      v-if="status.key !== 'synced'"
       :label="status.label"
       :icon="status.icon"
       :color="status.color"

@@ -193,8 +193,8 @@ describe('SearchStrip touch targets', () => {
 
     const close = document.body.querySelector<HTMLButtonElement>('[data-search-close]');
     expect(close).not.toBeNull();
-    expect(close!.classList.contains('min-h-11')).toBe(true);
-    expect(close!.classList.contains('min-w-11')).toBe(true);
+    expect(close!.classList.contains('touch-target')).toBe(true);
+    expect(close!.classList.contains('touch-square')).toBe(true);
 
     close!.click();
     await nextTick();

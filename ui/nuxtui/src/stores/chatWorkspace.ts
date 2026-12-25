@@ -93,12 +93,23 @@ function defaultLeftSurface(hasPartyMembers: boolean): string {
   return hasPartyMembers ? DEFAULT_LEFT_SURFACE_PARTY : DEFAULT_LEFT_SURFACE_NO_PARTY;
 }
 
+/**
+ * Panels start open only where the center keeps a full reading column beside
+ * them; below that they start as rails so the story gets the room. Applies
+ * until the user changes the layout, which then persists.
+ */
+const PANELS_OPEN_MEDIA_QUERY = '(min-width: 1600px)';
+
+function panelsOpenByDefault(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia?.(PANELS_OPEN_MEDIA_QUERY).matches === true;
+}
+
 function defaultSideLayout(side: ChatPanelSide, hasPartyMembers: boolean): PanelLayout {
   const surfaceId = side === 'left' ? defaultLeftSurface(hasPartyMembers) : DEFAULT_RIGHT_SURFACE;
   return {
     tabs: [surfaceId],
     active: surfaceId,
-    collapsed: side === 'right',
+    collapsed: side === 'right' || !panelsOpenByDefault(),
     width: PANEL_DEFAULT_WIDTH,
   };
 }

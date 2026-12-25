@@ -43,9 +43,11 @@ export interface CancelableJob {
   owner?: ActionOwner | null;
   chat_id?: string | null;
   chatId?: string | null;
+  action_id?: string | null;
 }
 
 interface CancelRouteTarget {
+  actionId?: string;
   chatId: string | null;
   ownerKind: string;
   ownerId: string;
@@ -291,11 +293,14 @@ export const useJobsStore = defineStore('jobs', () => {
       if (target.chatId) {
         // Cancel runs in its own outbox group so the active stream's group
         // lock cannot hold it until the generation naturally ends.
-        await sync.stopChat(target.chatId, { group: `chat:${target.chatId}:cancel` });
+        await sync.stopChat(target.chatId, {
+          group: `chat:${target.chatId}:cancel`,
+          actionId: target.actionId,
+        });
         return { ok: true };
       }
       if (target.kind === 'guided' || target.ownerKind === 'guided') {
-        await sync.guidedCancel({ group: 'guided:cancel' });
+        await sync.guidedCancel({ group: 'guided:cancel', actionId: target.actionId });
         return { ok: true };
       }
       if ((target.ownerKind === 'character' || target.ownerKind === 'universe') && target.ownerId) {
@@ -306,7 +311,7 @@ export const useJobsStore = defineStore('jobs', () => {
         await sync.submitAction(
           routeId,
           { id: target.ownerId },
-          { type: 'cancel', payload: {} },
+          { type: 'cancel', payload: target.actionId ? { action_id: target.actionId } : {} },
           { group: `${target.ownerKind}:${target.ownerId}:actions` },
         );
         return { ok: true };
@@ -322,6 +327,7 @@ export const useJobsStore = defineStore('jobs', () => {
   /** Route cancel by job owner: chat -> cancel action; guided/character/universe -> owner actions. */
   async function cancelJob(job: CancelableJob): Promise<ActionResult> {
     return runCancelRoute({
+      actionId: job.action_id ?? undefined,
       chatId: job.chatId ?? job.chat_id ?? null,
       ownerKind: job.owner?.kind ?? '',
       ownerId: job.owner?.id ?? '',
@@ -339,6 +345,7 @@ export const useJobsStore = defineStore('jobs', () => {
         ? action.chatId || ownerId || null
         : null;
     return runCancelRoute({
+      actionId: action.id,
       chatId,
       ownerKind,
       ownerId,

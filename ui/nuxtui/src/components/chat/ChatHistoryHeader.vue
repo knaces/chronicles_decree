@@ -1,22 +1,19 @@
 <script setup lang="ts">
-// Center Chat History header: title, loaded turns count, Browse/Search
-// trigger, Jump to latest, and Older pager buttons. While selection mode is
-// active the action group is replaced by the selection toolbar (count, Delete
+// The one toolbar above the timeline: loaded turns count, context usage and
+// status (ChatContextBar), and the Search trigger. Older history loads from the
+// timeline top and Jump to latest floats over it, so neither repeats here.
+// Selection mode swaps the contents for the selection toolbar (count, Delete
 // selected with a live-count confirm, Clear, Exit selection).
 import { computed, ref } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { icons } from '@/design/icons';
+import ChatContextBar from './ChatContextBar.vue';
 import { selectionInfo } from './helpers';
 import { useChatStore, useChatWorkspaceStore } from '@/stores';
 
 const props = defineProps<{ chatId: string }>();
-
-const emit = defineEmits<{
-  'jump-latest': [];
-  'load-older': [];
-}>();
 
 const chat = useChatStore();
 const workspace = useChatWorkspaceStore();
@@ -40,29 +37,6 @@ const turnsTitle = computed(() =>
 function browse(): void {
   if (!props.chatId) return;
   workspace.openSearch(props.chatId);
-}
-
-const jumpDisabled = computed(() => turnsCount.value === 0);
-const jumpTitle = computed(() =>
-  jumpDisabled.value ? 'No turns to jump to' : 'Jump to latest messages',
-);
-
-function jumpLatest(): void {
-  if (jumpDisabled.value) return;
-  emit('jump-latest');
-}
-
-const olderDisabled = computed(() => !chat.hasMoreRows || Boolean(chat.olderRowsLoading));
-const olderLabel = computed(() => (chat.olderRowsLoading ? 'Loading older...' : 'Older'));
-const olderTitle = computed(() => {
-  if (chat.olderRowsLoading) return 'Loading older messages';
-  if (!chat.hasMoreRows) return 'No older messages to load';
-  return 'Load older messages';
-});
-
-function loadOlder(): void {
-  if (olderDisabled.value) return;
-  emit('load-older');
 }
 
 // --- Selection toolbar -----------------------------------------------------
@@ -157,69 +131,35 @@ async function confirmDelete(): Promise<void> {
   <section
     data-chat-history-header
     aria-label="Chat history header"
-    class="shrink-0 border-b border-default bg-default"
+    class="shrink-0 border-b border-default bg-default px-3 md:px-6"
   >
-    <div class="flex min-h-11 shrink-0 flex-wrap items-center gap-2 px-3 py-1">
-      <h2 class="shrink-0 text-sm font-semibold text-highlighted">Chat History</h2>
-      <span
-        data-turns-count
-        class="shrink-0 text-meta text-muted"
-        :title="turnsTitle"
-      >
-        {{ turnsLabel }}
-      </span>
+    <div class="mx-auto flex min-h-9 w-full max-w-3xl items-center gap-2">
+      <h2 class="sr-only">Chat History</h2>
 
-      <div
-        v-if="!workspace.selectionMode"
-        class="ms-auto flex flex-wrap items-center gap-1"
-        role="group"
-        aria-label="Chat history actions"
-        data-header-actions
-      >
+      <template v-if="!workspace.selectionMode">
+        <span data-turns-count class="shrink-0 text-meta text-muted" :title="turnsTitle">
+          {{ turnsLabel }}
+        </span>
+        <ChatContextBar :chat-id="chatId" />
         <UButton
           :icon="icons.search"
-          label="Browse"
           color="neutral"
           variant="ghost"
-          size="sm"
-          class="min-h-11"
+          size="xs"
+          square
+          class="touch-target touch-square justify-center text-muted"
           aria-label="Browse chat history"
-          title="Browse chat history"
+          title="Search this chat"
           data-header-browse
           @click="browse"
         />
-        <UButton
-          :icon="icons.chevronsDown"
-          label="Jump to latest"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          class="min-h-11"
-          :disabled="jumpDisabled"
-          :title="jumpTitle"
-          data-header-jump
-          @click="jumpLatest"
-        />
-        <UButton
-          :icon="icons.chevronsUp"
-          :label="olderLabel"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          class="min-h-11"
-          :loading="Boolean(chat.olderRowsLoading)"
-          :disabled="olderDisabled"
-          :title="olderTitle"
-          data-header-older
-          @click="loadOlder"
-        />
-      </div>
+      </template>
 
       <div
         v-else
         role="toolbar"
         aria-label="Selection actions"
-        class="ms-auto flex min-w-0 flex-1 flex-wrap items-center gap-2"
+        class="flex min-w-0 flex-1 flex-wrap items-center gap-2 py-1"
         data-selection-bar
       >
         <span
@@ -239,7 +179,7 @@ async function confirmDelete(): Promise<void> {
                 color="error"
                 variant="solid"
                 size="sm"
-                class="min-h-11"
+                class="touch-target"
                 :disabled="deleteDisabled"
                 data-selection-delete
                 @click="openDelete"
@@ -251,7 +191,7 @@ async function confirmDelete(): Promise<void> {
             color="neutral"
             variant="ghost"
             size="sm"
-            class="min-h-11"
+            class="touch-target"
             :disabled="selectedCount === 0"
             data-selection-clear
             @click="workspace.clearSelection()"
@@ -261,7 +201,7 @@ async function confirmDelete(): Promise<void> {
             color="neutral"
             variant="ghost"
             size="sm"
-            class="min-h-11"
+            class="touch-target"
             data-selection-exit
             @click="workspace.exitSelection()"
           />

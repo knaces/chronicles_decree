@@ -5,7 +5,6 @@
 import type { ImageRow, Row } from '@/stores/types';
 import type { LiveStageVM, RowOrigin, RowRole, TurnVM } from '@/stores/chat-core';
 import { jsonEqual } from '@/stores/helpers';
-import { initials } from '@/shared/initials';
 
 /**
  * Module-stable empty parts list for the vendor UChatMessage `:parts` required
@@ -31,26 +30,15 @@ export function speakerName(row: Pick<Row, 'author' | 'role' | 'member_id'>): st
   return 'Assistant';
 }
 
-// Initials owner lives in `@/shared/initials`; re-exported so chat row/stage
-// call sites keep their import path stable.
-export { initials } from '@/shared/initials';
-
 export interface AvatarVM {
-  initials: string;
-  /** Optional image source when the data owner supplies one. */
-  src: string | null;
+  src: string;
   alt: string;
 }
 
-/** Shared row-header avatar: initials fallback, optional image when supplied. */
-export function avatarFor(name: string, src?: string | null): AvatarVM {
-  const label = (name ?? '').trim() || '?';
+/** Row portrait; undefined without an image (the header already names the speaker). */
+export function avatarFor(name: string, src?: string | null): AvatarVM | undefined {
   const url = typeof src === 'string' ? src.trim() : '';
-  return {
-    initials: initials(label),
-    src: url.length > 0 ? url : null,
-    alt: label,
-  };
+  return url.length > 0 ? { src: url, alt: name.trim() } : undefined;
 }
 
 export function formatTimestamp(ms: number | null | undefined): string {
@@ -87,7 +75,8 @@ export function rowBadges(row: Row): BadgeVM[] {
   const origin = originBadge(row.origin);
   if (origin) badges.push(origin);
   const role = roleBadge(row.role);
-  if (role) badges.push(role);
+  // The fallback speaker name already says "User".
+  if (role && speakerName(row) !== role.label) badges.push(role);
   if (row.meta?.phase === 'continue') badges.push({ label: 'Follow-up', severity: 'secondary' });
   return badges;
 }

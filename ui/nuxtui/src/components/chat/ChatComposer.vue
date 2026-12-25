@@ -1,13 +1,12 @@
 <script setup lang="ts">
 // Chat composer surface: vendor UChatPrompt form/footer shell wrapping our own
-// IME-safe UTextarea. Canonical geometry: prompt row (single-line textarea,
-// subtle draft token count near submit, fixed-width primary action cluster with
-// longest-label sizer and an always-reserved hidden/inert Stop slot) + footer
-// row (overflow menu, commands trigger, Connection Select, programmable quick
-// actions that overflow into the menu when narrow). Slash caret menu + trigger
+// IME-safe UTextarea. Canonical geometry: optional quick-reply chips above the
+// shell (they overflow into the menu when narrow), full-width autosizing
+// textarea, then one footer row (overflow menu, commands trigger, Connection
+// Select, draft token count, optional secondary Stop, primary action). Slash caret menu + trigger
 // palette from one buildSlashItems source, draft restore chip above the prompt,
 // and commands help / image job dialogs.
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, useId, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useMediaQuery } from '@vueuse/core';
 import UAlert from '@nuxt/ui/components/Alert.vue';
@@ -63,10 +62,9 @@ const emit = defineEmits<{
 }>();
 
 const WIDE_PLACEHOLDER = 'Write a message... (/ for commands)';
-// Narrow viewports (320px) leave the prompt-row textarea ~76px wide; the
-// vendor UTextarea autoresize grows `rows` when the placeholder wraps, so the
-// narrow placeholder stays on one line (full hint text remains below).
-const NARROW_PLACEHOLDER = 'Write...';
+// Vendor UTextarea autoresize grows `rows` when the placeholder wraps, so the
+// narrow placeholder stays short enough for one line at 320px.
+const NARROW_PLACEHOLDER = 'Write a message...';
 const NO_CONNECTION_SEND_ERROR =
   'No valid chat connection is selected. Pick a connection or configure the Normal chat role.';
 const STOP_AND_SEND_CONFIRM_MESSAGE =
@@ -86,13 +84,6 @@ const PRIMARY_LABELS = {
   queued: 'Queued...',
   stopAndSend: 'Stop & Send',
 } as const;
-const PRIMARY_SIZER_LABELS = [
-  PRIMARY_LABELS.stopAndSend,
-  PRIMARY_LABELS.stopping,
-  PRIMARY_LABELS.queued,
-  PRIMARY_LABELS.stop,
-  PRIMARY_LABELS.send,
-] as const;
 
 const chat = useChatStore();
 const settings = useSettingsStore();
@@ -110,6 +101,7 @@ const sendKeys = shortcutKeys('composer.send');
 const newlineKeys = shortcutKeys('composer.newline');
 const forceSendKeys = shortcutKeys('composer.forceSend');
 const escapeKeys = shortcutKeys('composer.escape');
+const hintId = useId();
 const HINT_TEXT = `${formatKeyCombo(sendKeys, platform)} sends, ${formatKeyCombo(
   newlineKeys,
   platform,
@@ -543,10 +535,9 @@ const primaryDisabled = computed(() => {
 
 const primaryLoading = computed(() => submitting.value);
 
-// The plain Stop slot is always rendered (fixed-width reserved slot) and is
-// active whenever Stop is a secondary action beside the visible primary button:
+// Stop appears as a secondary action beside the visible primary button when:
 // running with text, and queued/offline/blocked states while a job is active.
-const showStopSlot = computed(() => {
+const showSecondaryStop = computed(() => {
   if (!chat.canStop) return false;
   if (chat.composerPhase === 'stopping' || chat.composerPhase === 'stop_and_send_pending') {
     return false;
@@ -555,11 +546,6 @@ const showStopSlot = computed(() => {
   if (primaryAction.value === 'send') return chat.isGenerating;
   return false;
 });
-
-const primarySizers = PRIMARY_SIZER_LABELS.map((label) => ({
-  label,
-  icon: label === PRIMARY_LABELS.send ? icons.send : icons.stop,
-}));
 
 // Says why the wait is long while the server backs off from the provider.
 const providerWait = computed(() => {
@@ -1108,7 +1094,7 @@ onMounted(() => {
 
 <template>
   <section
-    class="flex min-w-0 flex-col gap-2 border-t border-default bg-default p-3"
+    class="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-2 bg-default pb-3 pt-1"
     aria-label="Message composer"
     data-chat-composer
   >
@@ -1134,7 +1120,7 @@ onMounted(() => {
             size="xs"
             color="neutral"
             variant="ghost"
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-restore-insert
             @click="restoreInsert"
           />
@@ -1144,7 +1130,7 @@ onMounted(() => {
             size="xs"
             color="neutral"
             variant="ghost"
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-restore-replace
             @click="restoreReplace"
           />
@@ -1155,7 +1141,7 @@ onMounted(() => {
             color="neutral"
             variant="ghost"
             square
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             aria-label="Dismiss restore suggestion"
             data-restore-dismiss
             @click="restoreDismiss"
@@ -1164,17 +1150,39 @@ onMounted(() => {
       </template>
     </UAlert>
 
+    <div
+      v-if="showInlineQuickReplies"
+      class="flex min-w-0 flex-wrap items-center gap-1.5"
+      role="group"
+      aria-label="Quick replies"
+      data-quick-replies
+    >
+      <UTooltip
+        v-for="reply in quickReplyList"
+        :key="reply.id"
+        :text="quickReplyTooltip(reply)"
+      >
+        <UButton
+          type="button"
+          :label="quickReplyName(reply)"
+          size="xs"
+          color="neutral"
+          variant="outline"
+          class="touch-target rounded-full"
+          :aria-label="quickReplyAriaLabel(reply)"
+          :data-quick-reply="reply.id"
+          @click="onQuickReplyChip(reply)"
+        />
+      </UTooltip>
+    </div>
+
     <!-- UChatPrompt presentation shell (form + footer); custom body owns
-         IME/slash-aware Enter handling, vendor Enter/queue/status are disabled.
-         Prompt row: textarea + draft token count near submit + fixed-width
-         primary action cluster (longest-label sizer + reserved Stop slot).
-         Footer row: overflow menu, commands trigger, Connection Select,
-         programmable quick actions (narrow: quick actions overflow into menu). -->
+         IME/slash-aware Enter handling, vendor Enter/queue/status are disabled. -->
     <UChatPrompt class="w-full" :placeholder="placeholder" :submit-on-enter="false">
       <template #body="{ placeholder: bodyPlaceholder }">
         <div
           data-composer-prompt-row
-          class="flex w-full min-w-0 flex-nowrap items-end gap-1.5"
+          class="flex w-full min-w-0"
         >
           <div ref="textareaAnchor" class="min-w-0 flex-1">
             <UTextarea
@@ -1186,8 +1194,9 @@ onMounted(() => {
               autoresize
               fixed
               variant="none"
-              :ui="{ root: 'w-full min-w-0', base: 'rounded-none px-0' }"
+              :ui="{ root: 'w-full min-w-0', base: 'rounded-none px-1 py-1 text-body' }"
               aria-label="Message text"
+              :aria-describedby="hintId"
               :aria-controls="slashOpen ? 'composer-slash-menu' : undefined"
               :aria-expanded="slashOpen ? 'true' : 'false'"
               aria-autocomplete="list"
@@ -1202,71 +1211,13 @@ onMounted(() => {
               @compositionend="onCompositionEnd"
             />
           </div>
-
-          <span class="inline-flex shrink-0 items-center" data-composer-token>
-            <TokenMeter :text="chat.draftText" :connection-id="chat.selectedConnectionId" />
-          </span>
-
-          <div class="flex shrink-0 items-center gap-1.5" data-composer-actions>
-            <span class="inline-flex shrink-0" data-composer-stop-slot>
-              <UButton
-                type="button"
-                data-composer-stop
-                label="Stop"
-                aria-label="Stop generation without sending"
-                size="sm"
-                color="neutral"
-                variant="outline"
-                class="min-h-11 min-w-16 justify-center whitespace-nowrap"
-                :class="showStopSlot ? '' : 'pointer-events-none invisible'"
-                :inert="!showStopSlot"
-                :aria-hidden="showStopSlot ? undefined : 'true'"
-                :tabindex="showStopSlot ? undefined : -1"
-                :disabled="!showStopSlot || stopDisabled"
-                @click="onStopClick"
-              />
-            </span>
-
-            <span class="inline-grid shrink-0" data-composer-primary-slot>
-              <UButton
-                v-for="sizer in primarySizers"
-                :key="sizer.label"
-                type="button"
-                data-composer-primary-sizer
-                :data-sizer-label="sizer.label"
-                :label="sizer.label"
-                :icon="sizer.icon"
-                size="sm"
-                color="neutral"
-                variant="outline"
-                class="invisible pointer-events-none col-start-1 row-start-1 min-h-11 min-w-28 justify-center whitespace-nowrap"
-                aria-hidden="true"
-                tabindex="-1"
-                disabled
-                inert
-              />
-              <UButton
-                type="button"
-                data-composer-primary
-                :label="primaryLabel"
-                :icon="primaryAction === 'send' ? icons.send : icons.stop"
-                :color="primaryAction === 'send' ? 'primary' : primaryAction === 'stop' ? 'neutral' : 'primary'"
-                :variant="primaryAction === 'send' ? 'solid' : primaryAction === 'stop' ? 'outline' : 'solid'"
-                :loading="primaryLoading"
-                :disabled="primaryDisabled"
-                size="sm"
-                class="col-start-1 row-start-1 min-h-11 w-full min-w-28 justify-center whitespace-nowrap"
-                @click="onPrimaryClick"
-              />
-            </span>
-          </div>
         </div>
       </template>
 
       <template #footer>
         <div
           data-composer-footer-row
-          class="flex w-full min-w-0 flex-wrap items-center gap-1.5"
+          class="flex w-full min-w-0 items-center gap-1"
         >
           <UDropdownMenu :items="overflowItems" :content="{ align: 'start' }">
             <UButton
@@ -1276,7 +1227,7 @@ onMounted(() => {
               variant="ghost"
               size="sm"
               square
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               aria-label="More composer actions"
               aria-haspopup="menu"
               data-composer-overflow
@@ -1291,7 +1242,7 @@ onMounted(() => {
               variant="ghost"
               size="sm"
               square
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               aria-label="Commands and quick replies"
               :aria-expanded="commandsPaletteOpen ? 'true' : 'false'"
               :aria-controls="commandsPaletteOpen ? 'composer-commands-palette' : undefined"
@@ -1302,38 +1253,47 @@ onMounted(() => {
 
           <ConnectionPicker compact />
 
-          <template v-if="showInlineQuickReplies">
-            <span class="min-w-0 flex-1" />
-            <div
-              class="flex min-w-0 flex-wrap items-center gap-1.5"
-              role="group"
-              aria-label="Quick replies"
-              data-quick-replies
-            >
-              <UTooltip
-                v-for="reply in quickReplyList"
-                :key="reply.id"
-                :text="quickReplyTooltip(reply)"
-              >
-                <UButton
-                  type="button"
-                  :label="quickReplyName(reply)"
-                  size="xs"
-                  color="neutral"
-                  variant="outline"
-                  class="min-h-11 min-w-11 rounded-full"
-                  :aria-label="quickReplyAriaLabel(reply)"
-                  :data-quick-reply="reply.id"
-                  @click="onQuickReplyChip(reply)"
-                />
-              </UTooltip>
-            </div>
-          </template>
+          <span class="min-w-0 flex-1" aria-hidden="true" />
+
+          <span class="inline-flex shrink-0 items-center" data-composer-token>
+            <TokenMeter :text="chat.draftText" :connection-id="chat.selectedConnectionId" />
+          </span>
+
+          <div class="flex shrink-0 items-center gap-1.5" data-composer-actions>
+            <UButton
+              v-if="showSecondaryStop"
+              type="button"
+              data-composer-stop
+              label="Stop"
+              aria-label="Stop generation without sending"
+              size="sm"
+              color="neutral"
+              variant="outline"
+              class="touch-target touch-square justify-center whitespace-nowrap"
+              :disabled="stopDisabled"
+              @click="onStopClick"
+            />
+            <span :title="HINT_TEXT">
+              <UButton
+                type="button"
+                data-composer-primary
+                :label="primaryLabel"
+                :icon="primaryAction === 'send' ? icons.send : icons.stop"
+                :color="primaryAction === 'stop' ? 'neutral' : 'primary'"
+                :variant="primaryAction === 'stop' ? 'outline' : 'solid'"
+                :loading="primaryLoading"
+                :disabled="primaryDisabled"
+                size="sm"
+                class="touch-target touch-square justify-center whitespace-nowrap"
+                @click="onPrimaryClick"
+              />
+            </span>
+          </div>
         </div>
       </template>
     </UChatPrompt>
 
-    <div class="flex min-w-0 flex-col gap-1.5">
+    <div class="flex min-w-0 flex-col gap-1.5 empty:hidden">
       <UAlert
         v-if="displayedError"
         color="error"
@@ -1356,7 +1316,7 @@ onMounted(() => {
               color="neutral"
               variant="ghost"
               square
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               :aria-label="requestIdCopied ? 'Request ID copied' : 'Copy request ID'"
               @click="copyRequestId"
             />
@@ -1367,7 +1327,7 @@ onMounted(() => {
               color="neutral"
               variant="ghost"
               square
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               aria-label="Dismiss error"
               data-composer-error-dismiss
               @click="dismissError"
@@ -1394,7 +1354,7 @@ onMounted(() => {
         {{ statusReason }}
       </p>
 
-      <p class="text-meta text-muted" data-composer-hint>
+      <p :id="hintId" class="sr-only" data-composer-hint>
         {{ HINT_TEXT }}
       </p>
     </div>

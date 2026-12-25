@@ -26,9 +26,9 @@ const mobileItems = computed<TopBarMenuItem[]>(() => props.mobileMenuItems ?? []
     :toggle="false"
     :ui="{
       root: 'static z-auto h-auto min-h-12 w-full min-w-0 shrink-0 bg-default backdrop-blur-none',
-      container: 'h-auto min-h-12 w-full max-w-none flex-wrap items-center gap-x-1 gap-y-0 px-2 sm:gap-x-2 sm:px-3 lg:px-3 md:flex-nowrap md:gap-3 md:h-auto',
+      container: 'h-auto min-h-12 w-full max-w-none flex-wrap items-center gap-x-1 gap-y-0 px-2 sm:gap-x-2 sm:px-3 lg:px-3 md:flex-nowrap md:gap-2 md:h-auto lg:gap-3',
       left: 'min-w-0 shrink-0 gap-1 lg:flex-none',
-      center: 'contents md:flex md:min-w-0 md:flex-1 md:items-center md:gap-2 md:max-lg:flex-wrap',
+      center: 'contents md:flex md:min-w-0 md:flex-1 md:items-center md:gap-2',
       right: 'ms-auto shrink-0 gap-1 justify-end md:ms-0 lg:flex-none',
     }"
   >
@@ -40,26 +40,26 @@ const mobileItems = computed<TopBarMenuItem[]>(() => props.mobileMenuItems ?? []
             :to="brandTo"
             data-app-top-bar-brand-link
             color="neutral"
-            variant="subtle"
+            variant="soft"
             class="min-h-11 min-w-11 max-w-full justify-start px-2"
             aria-label="Chronicles Decree"
           >
             <span
-              class="hidden min-w-0 truncate text-sm font-semibold text-highlighted sm:inline"
+              class="hidden min-w-0 truncate text-sm font-semibold text-highlighted lg:inline"
               aria-hidden="true"
             >Chronicles Decree</span>
             <span
-              class="text-sm font-semibold text-highlighted sm:hidden"
+              class="text-sm font-semibold text-highlighted lg:hidden"
               aria-hidden="true"
             >CD</span>
             <span class="sr-only">Chronicles Decree</span>
           </UButton>
           <span v-else class="flex min-h-11 min-w-11 items-center px-2">
             <span
-              class="hidden min-w-0 truncate text-sm font-semibold text-highlighted sm:inline"
+              class="hidden min-w-0 truncate text-sm font-semibold text-highlighted lg:inline"
               aria-hidden="true"
             >Chronicles Decree</span>
-            <span class="text-sm font-semibold text-highlighted sm:hidden" aria-hidden="true">
+            <span class="text-sm font-semibold text-highlighted lg:hidden" aria-hidden="true">
               CD
             </span>
             <span class="sr-only">Chronicles Decree</span>
@@ -84,7 +84,7 @@ const mobileItems = computed<TopBarMenuItem[]>(() => props.mobileMenuItems ?? []
             data-app-nav-item
             :data-app-nav-id="item.id"
             :color="item.active ? 'primary' : 'neutral'"
-            :variant="item.active ? 'subtle' : 'outline'"
+            :variant="item.active ? 'subtle' : 'soft'"
             :active="item.active"
             :aria-current="item.active ? 'page' : undefined"
             class="min-h-11 px-3"
@@ -99,7 +99,7 @@ const mobileItems = computed<TopBarMenuItem[]>(() => props.mobileMenuItems ?? []
             <UButton
               :icon="icons.menu"
               color="neutral"
-              variant="outline"
+              variant="soft"
               square
               class="min-h-11 min-w-11"
               aria-label="Menu"
@@ -112,7 +112,7 @@ const mobileItems = computed<TopBarMenuItem[]>(() => props.mobileMenuItems ?? []
       <div
         v-if="$slots.chat"
         data-app-top-bar-chat
-        class="order-last flex min-h-0 min-w-0 basis-full items-center gap-2 md:order-none md:flex-1 md:basis-auto md:max-lg:basis-full"
+        class="order-last flex min-h-0 min-w-0 basis-full items-center gap-2 md:order-none md:flex-1 md:basis-auto"
       >
         <slot name="chat" />
       </div>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// Per-turn action bar: icon-first and collapsible (primary actions as icon
-// buttons; secondary actions in overflow; Hide/Show toggle collapses the
-// cluster into one all-actions menu), server-supported operations only, live
+// Per-turn action bar. The newest turn shows its one applicable next step
+// (Continue, or Generate reply on a user-ended tail) plus Regenerate as labeled
+// buttons; every other turn keeps the same operations inside the single
+// overflow menu so history stays quiet. Server-supported operations only, live
 // counts in menu labels, greeting guards, confirm dialogs recomputed against
 // live turn counts on confirm, inline/aria-live feedback only (no global
 // toasts), and branch navigation on success.
@@ -111,35 +112,28 @@ const canContinue = computed(
 );
 
 const continueReason = computed(() => {
-  if (!props.turn.isTail) return 'Continue is only available on the last turn';
   if (busy.value) return 'Generation in progress';
   if (chat.canContinue !== true) return 'Nothing to continue';
   return 'Continue the last reply';
 });
 
-const showGenerateReply = computed(
-  () => !greetingTurn.value && props.turn.isTail && props.turn.boundary !== null,
+// Continue and Generate reply are mutually exclusive next steps for the tail.
+const showGenerateReply = structuralGenerateReply;
+const showContinue = computed(
+  () =>
+    props.turn.isTail &&
+    !showGenerateReply.value &&
+    (busy.value || chat.canContinue === true),
 );
 const generateReason = computed(() => {
   if (busy.value) return 'Generation in progress';
-  if (!canGenerateReplyTurn(props.turn)) {
-    return 'Generate reply is only available on an empty user-ended tail';
-  }
   if (chat.canGenerateReply !== true) {
     return 'Generate reply is only available on an empty user-ended tail';
   }
   return 'Generate reply';
 });
 
-const showRegenMenu = computed(
-  () =>
-    !greetingTurn.value &&
-    (structuralPrimary.value ||
-      structuralParty.value ||
-      structuralTurn.value ||
-      structuralDeleteResponse.value),
-);
-const regenTriggerDisabled = computed(() => busy.value || regenItems.value.length === 0);
+const showRegenMenu = computed(() => props.turn.isTail && regenItems.value.length > 0);
 const regenReason = computed(() =>
   busy.value ? 'Generation in progress' : 'Regenerate options',
 );
@@ -157,12 +151,6 @@ const deleteTurnReason = computed(() => {
 const copyReason = computed(() =>
   props.turn.rows.length === 0 ? 'This turn has no text to copy' : 'Copy turn text',
 );
-
-const collapsed = ref(false);
-
-function toggleCollapsed(): void {
-  collapsed.value = !collapsed.value;
-}
 
 // --- Inline feedback (durable store state keyed chatId+turnKey) --------------
 
@@ -319,30 +307,7 @@ const regenItems = computed<DropdownMenuItem[]>(() => {
   return items;
 });
 
-// --- Icon-first action menus --------------------------------------------------
-
-const primaryItems = computed<DropdownMenuItem[]>(() => {
-  const items: DropdownMenuItem[] = [
-    {
-      label: 'Continue the last reply',
-      icon: icons.play,
-      disabled: !canContinue.value,
-      description: !canContinue.value ? continueReason.value : undefined,
-      onSelect: () => void continueTail(),
-    },
-  ];
-  if (showGenerateReply.value) {
-    items.push({
-      label: 'Generate a reply for this turn',
-      icon: icons.play,
-      disabled: !canGenerateReply.value,
-      description: !canGenerateReply.value ? generateReason.value : undefined,
-      onSelect: () => void generateReply(),
-    });
-  }
-  if (showRegenMenu.value) items.push(...regenItems.value);
-  return items;
-});
+// --- Overflow menu ------------------------------------------------------------
 
 const secondaryItems = computed<DropdownMenuItem[]>(() => [
   {
@@ -383,11 +348,11 @@ const secondaryItems = computed<DropdownMenuItem[]>(() => [
   },
 ]);
 
-const collapsedItems = computed<DropdownMenuItem[]>(() => {
-  const items: DropdownMenuItem[] = [...primaryItems.value];
-  const secondary = secondaryItems.value;
-  if (secondary.length > 0) items.push({ type: 'separator' }, ...secondary);
-  return items;
+// Older turns fold the regenerate/delete-response operations into the overflow.
+const overflowItems = computed<DropdownMenuItem[]>(() => {
+  if (props.turn.isTail || regenItems.value.length === 0) return secondaryItems.value;
+  const regen = regenItems.value.map((item) => ({ ...item, disabled: busy.value }));
+  return [...regen, { type: 'separator' }, ...secondaryItems.value];
 });
 
 const confirmState = ref<ConfirmState | null>(null);
@@ -618,94 +583,71 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Turn actions">
-    <template v-if="!collapsed">
-      <UTooltip :text="continueReason">
-        <UButton
-          :icon="icons.play"
-          aria-label="Continue the last reply"
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          class="min-h-11 min-w-11"
-          :disabled="!canContinue"
-          @click="continueTail"
-        />
-      </UTooltip>
-
-      <UTooltip v-if="showGenerateReply" :text="generateReason">
-        <UButton
-          :icon="icons.play"
-          aria-label="Generate a reply for this turn"
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          class="min-h-11 min-w-11"
-          :disabled="!canGenerateReply"
-          @click="generateReply"
-        />
-      </UTooltip>
-
-      <UDropdownMenu
-        v-if="showRegenMenu"
-        :items="regenItems"
-        :disabled="regenTriggerDisabled"
-        @update:open="onRegenOpen"
-      >
-        <UButton
-          :icon="icons.rotateCcw"
-          :trailing-icon="icons.chevronDown"
-          aria-label="Regenerate options"
-          :title="regenReason"
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          class="min-h-11 min-w-11"
-          :disabled="regenTriggerDisabled"
-        />
-      </UDropdownMenu>
-
-      <UDropdownMenu :items="secondaryItems" @update:open="onActionsOpen">
-        <UButton
-          :icon="icons.ellipsis"
-          aria-label="More turn actions"
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          square
-          class="min-h-11 min-w-11"
-          data-focus-field="overflow"
-        />
-      </UDropdownMenu>
-    </template>
-
-    <UDropdownMenu v-else :items="collapsedItems" @update:open="onActionsOpen">
+  <div
+    class="flex flex-wrap items-center justify-end gap-1 text-muted"
+    role="group"
+    aria-label="Turn actions"
+  >
+    <UTooltip v-if="showContinue" :text="continueReason">
       <UButton
-        :icon="icons.ellipsis"
-        aria-label="Turn actions menu"
+        :icon="icons.play"
+        label="Continue"
+        aria-label="Continue the last reply"
         size="xs"
         color="neutral"
         variant="ghost"
-        square
-        class="min-h-11 min-w-11"
-        data-focus-field="overflow"
+        class="touch-target"
+        :disabled="!canContinue"
+        @click="continueTail"
+      />
+    </UTooltip>
+
+    <UTooltip v-if="showGenerateReply" :text="generateReason">
+      <UButton
+        :icon="icons.messageSquare"
+        label="Generate reply"
+        aria-label="Generate a reply for this turn"
+        size="xs"
+        color="neutral"
+        variant="ghost"
+        class="touch-target"
+        :disabled="!canGenerateReply"
+        @click="generateReply"
+      />
+    </UTooltip>
+
+    <UDropdownMenu
+      v-if="showRegenMenu"
+      :items="regenItems"
+      :disabled="busy"
+      @update:open="onRegenOpen"
+    >
+      <UButton
+        :icon="icons.rotateCcw"
+        :trailing-icon="icons.chevronDown"
+        label="Regenerate"
+        aria-label="Regenerate options"
+        :title="regenReason"
+        size="xs"
+        color="neutral"
+        variant="ghost"
+        class="touch-target"
+        :disabled="busy"
       />
     </UDropdownMenu>
 
-    <UTooltip :text="collapsed ? 'Show turn actions' : 'Hide turn actions'">
+    <UDropdownMenu :items="overflowItems" @update:open="onActionsOpen">
       <UButton
-        :icon="collapsed ? icons.chevronDown : icons.chevronUp"
-        :aria-label="collapsed ? 'Show turn actions' : 'Hide turn actions'"
-        :aria-expanded="!collapsed"
+        :icon="icons.ellipsis"
+        aria-label="More turn actions"
         size="xs"
         color="neutral"
         variant="ghost"
         square
-        class="min-h-11 min-w-11"
-        data-focus-field="collapse"
-        @click="toggleCollapsed"
+        class="hit-target size-7 justify-center"
+        data-focus-field="overflow"
       />
-    </UTooltip>
+    </UDropdownMenu>
 
     <span v-if="actionFeedback" role="status" aria-live="polite" class="text-meta text-muted">
       {{ actionFeedback }}

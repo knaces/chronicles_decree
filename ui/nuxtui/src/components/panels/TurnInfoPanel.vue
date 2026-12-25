@@ -202,19 +202,6 @@ watch(
     />
 
     <template v-else>
-      <div class="flex flex-wrap items-center justify-end gap-2" data-turn-info-toolbar>
-        <UButton
-          :icon="icons.refreshCw"
-          label="Refresh"
-          size="xs"
-          color="neutral"
-          variant="outline"
-          :loading="contextLoading"
-          data-turn-info-refresh
-          @click="refreshContext"
-        />
-      </div>
-
       <UAlert
         v-if="!turn"
         color="info"
@@ -222,7 +209,20 @@ watch(
         :title="turnMissingTitle"
         description="This turn is not in the loaded chat history."
         data-turn-info-turn-missing
-      />
+      >
+        <template #actions>
+          <UButton
+            :icon="icons.refreshCw"
+            label="Refresh"
+            size="xs"
+            color="neutral"
+            variant="outline"
+            :loading="contextLoading"
+            data-turn-info-refresh
+            @click="refreshContext"
+          />
+        </template>
+      </UAlert>
 
       <template v-else>
         <section
@@ -230,7 +230,19 @@ watch(
           class="flex min-w-0 flex-col gap-2"
           aria-label="Turn overview"
         >
-          <h3 class="m-0 text-compact font-semibold text-highlighted">Overview</h3>
+          <div class="flex items-center justify-between gap-2" data-turn-info-toolbar>
+            <h3 class="m-0 text-compact font-semibold text-highlighted">Overview</h3>
+            <UButton
+              :icon="icons.refreshCw"
+              label="Refresh"
+              size="xs"
+              color="neutral"
+              variant="outline"
+              :loading="contextLoading"
+              data-turn-info-refresh
+              @click="refreshContext"
+            />
+          </div>
           <MetaList :rows="overviewRows" />
         </section>
 

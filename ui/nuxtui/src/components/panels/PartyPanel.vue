@@ -939,8 +939,8 @@ onMounted(() => {
           </template>
         </UAlert>
 
-        <section :aria-labelledby="`${uid}-roster`" class="flex min-w-0 flex-col gap-3">
-          <h3 :id="`${uid}-roster`" class="text-sm font-semibold text-highlighted">Roster</h3>
+        <section :aria-labelledby="`${uid}-roster`" class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-3">
+          <h3 :id="`${uid}-roster`" class="col-span-full text-sm font-semibold text-highlighted">Roster</h3>
 
           <!-- User / persona row -->
           <UCard
@@ -1175,7 +1175,7 @@ onMounted(() => {
                       variant="ghost"
                       square
                       size="sm"
-                      class="min-h-11 min-w-11"
+                      class="touch-target touch-square"
                       :aria-label="`Remove trigger ${triggerIndex + 1} for ${memberDisplayLabel(member)}`"
                       @click="removeTrigger(member, triggerIndex)"
                     />
@@ -1412,7 +1412,7 @@ onMounted(() => {
                     variant="ghost"
                     square
                     size="sm"
-                    class="min-h-11 min-w-11"
+                    class="touch-target touch-square"
                     :aria-label="`Remove toggle ${toggle.name.trim() || 'unnamed'}`"
                     @click="removeToggle(member, toggle)"
                   />
@@ -1486,7 +1486,7 @@ onMounted(() => {
             </div>
           </UCard>
 
-          <p v-if="draftParty.members.length === 0" data-party-empty class="text-meta text-muted">
+          <p v-if="draftParty.members.length === 0" data-party-empty class="order-last col-span-full text-meta text-muted">
             No party members yet. Add a character from the library.
           </p>
 
@@ -1553,13 +1553,13 @@ onMounted(() => {
         <section
           :aria-labelledby="`${uid}-settings`"
           data-party-settings
-          class="flex min-w-0 flex-col gap-3"
+          class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] items-start gap-3"
         >
-          <h3 :id="`${uid}-settings`" class="text-sm font-semibold text-highlighted">
+          <h3 :id="`${uid}-settings`" class="col-span-full text-sm font-semibold text-highlighted">
             Party settings
           </h3>
 
-          <div class="flex flex-col gap-1">
+          <div class="col-span-full flex flex-col gap-1">
             <USwitch
               data-party-settings-enabled
               label="Party enabled"
@@ -1608,10 +1608,10 @@ onMounted(() => {
 
           <UCard
             data-party-settings-connections
-            :ui="{ body: 'flex min-w-0 flex-col gap-3 p-3 sm:p-3' }"
-            class="min-w-0"
+            :ui="{ body: 'grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] items-start gap-3 p-3 sm:p-3' }"
+            class="col-span-full min-w-0"
           >
-            <h4 class="text-sm font-medium text-highlighted">Party connections</h4>
+            <h4 class="col-span-full text-sm font-medium text-highlighted">Party connections</h4>
             <UAlert
               v-if="settings.error"
               data-party-connections-error

@@ -45,7 +45,13 @@ function makeRow(id: string, position: number): Pick<Row, 'id' | 'position'> {
   return { id, position };
 }
 
+/** The left panel opens by default only at the wide breakpoint. */
+function stubWideWindow(wide: boolean): void {
+  vi.stubGlobal('matchMedia', () => ({ matches: wide }));
+}
+
 beforeEach(() => {
+  stubWideWindow(true);
   setActivePinia(createPinia());
   vi.clearAllMocks();
   const stored: Record<string, unknown> = {};
@@ -244,6 +250,14 @@ describe('chat workspace panel defaults', () => {
       width: PANEL_DEFAULT_WIDTH,
     });
     expect(workspace.panelsFor('c1').right.active).toBe('chat.context');
+  });
+
+  it('collapses both default panels below the wide breakpoint', () => {
+    stubWideWindow(false);
+    const workspace = useChatWorkspaceStore();
+    workspace.bindChat('c1');
+    expect(workspace.panelsFor('c1').left.collapsed).toBe(true);
+    expect(workspace.panelsFor('c1').right.collapsed).toBe(true);
   });
 
   it('merges persisted layout over defaults, filters unknown ids, and clamps widths', () => {

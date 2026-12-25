@@ -576,10 +576,6 @@ describe('ChatTimeline real row UI survival', () => {
     const mounted = await mountRealTimeline({ count: 70 });
     const { child, view, rowUi } = mounted;
 
-    // The row Info trigger opens the turn-info overlay (no in-row popover).
-    const infoTrigger = child.find('[data-row-id="row-70"] button[aria-label="Message info"]');
-    expect(infoTrigger.exists()).toBe(true);
-
     // Dropdown open markers pin the row through the store contract.
     const dropdowns = child.findAllComponents({ name: 'DropdownMenu' });
     const rowDropdown = dropdowns.find((component) =>

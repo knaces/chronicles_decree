@@ -8,7 +8,6 @@ import {
   countImagesInRange,
   extendContiguousSelection,
   groupImagesByTurn,
-  initials,
   rangeBetween,
   rowBadges,
   selectionInfo,
@@ -97,24 +96,13 @@ describe('badges and display helpers', () => {
     expect(split.hidden.map((b) => b.label)).toEqual(['Follow-up']);
   });
 
-  it('derives speaker initials with fallbacks', () => {
-    expect(initials('Ada Lovelace')).toBe('AL');
-    expect(initials('Narrator')).toBe('NA');
-    expect(initials('   ')).toBe('?');
-  });
-
-  it('resolves row header avatars to an optional image or initials fallback', () => {
-    expect(avatarFor('Ada Lovelace')).toEqual({
-      initials: 'AL',
-      src: null,
-      alt: 'Ada Lovelace',
-    });
+  it('resolves a row portrait only when an image is supplied', () => {
+    expect(avatarFor('Ada Lovelace')).toBeUndefined();
+    expect(avatarFor('Ada Lovelace', '   ')).toBeUndefined();
     expect(avatarFor('Ada Lovelace', 'https://example.test/ada.png')).toEqual({
-      initials: 'AL',
       src: 'https://example.test/ada.png',
       alt: 'Ada Lovelace',
     });
-    expect(avatarFor('   ', '   ')).toEqual({ initials: '?', src: null, alt: '?' });
   });
 
   it('uses roster member names for party stages', () => {

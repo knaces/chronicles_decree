@@ -1,9 +1,11 @@
 <script setup lang="ts">
 // Chat-level controls rendered inside the single AppTopBar `#chat` slot (the
-// top bar IS the Main Bar on `/chat/:id`): chat menu (New chat, Rename, Search, Branch, Change
-// scenario, Chat settings, Context/Inspect, Delete), panel toggles, Close chat, and the chat
-// name + Universe / Scenario label. No own bar, brand, global menu, or
-// duplicate chat header.
+// top bar IS the Main Bar on `/chat/:id`): the chat name + Universe / Scenario
+// label is the chat menu trigger (New chat, Rename, Search, Branch, Change
+// scenario, Chat settings, Context/Inspect, Delete), then Close chat. Panel
+// toggles render only below md, where panels are drawers; at md+ the workspace
+// rails own expand/collapse. No own bar, brand, global menu, or duplicate chat
+// header.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -88,15 +90,9 @@ const contextLabel = computed(() =>
 
 // --- Panels ---------------------------------------------------------------
 
-const panels = computed(() => workspace.panelsFor(chatId.value));
-// Wide viewports reflect the persisted collapsed state; narrow viewports drive
-// the ephemeral overlay drawer (persisted layout untouched).
-const leftOpen = computed(() =>
-  isNarrow.value ? drawerSide.value === 'left' : !panels.value.left.collapsed,
-);
-const rightOpen = computed(() =>
-  isNarrow.value ? drawerSide.value === 'right' : !panels.value.right.collapsed,
-);
+// Toggles exist only below md, where they drive the ephemeral overlay drawers.
+const leftOpen = computed(() => drawerSide.value === 'left');
+const rightOpen = computed(() => drawerSide.value === 'right');
 const leftPanelLabel = computed(() => (leftOpen.value ? 'Hide left panel' : 'Show left panel'));
 const rightPanelLabel = computed(() => (rightOpen.value ? 'Hide right panel' : 'Show right panel'));
 
@@ -195,7 +191,7 @@ function waitForChatIdle(id: string, timeoutMs = DELETE_CANCEL_SETTLE_TIMEOUT_MS
 
 const deleteMessage = computed(() => {
   if (!chatId.value) return '';
-  const base = `Delete chat #${chatId.value} "${deleteLabel.value}"? This removes its rows, images, and notes and cannot be undone.`;
+  const base = `Delete "${deleteLabel.value}"? This removes its rows, images, and notes and cannot be undone.`;
   if (deleteLive.value) {
     return `${base}\n\nGeneration is in progress. Deleting will stop the generation first.`;
   }
@@ -353,38 +349,44 @@ onBeforeUnmount(() => {
 <template>
   <div
     data-chat-main-bar
-    class="flex min-h-0 min-w-0 flex-1 items-center gap-1.5 max-md:flex-wrap max-md:gap-x-1 max-md:gap-y-1"
+    class="flex min-h-0 min-w-0 flex-1 items-center gap-1 md:border-l md:border-default md:pl-2"
   >
     <UDropdownMenu :items="chatMenuItems" :content="{ align: 'start' }">
       <UButton
-        :label="isNarrow ? undefined : 'Chat'"
-        :icon="icons.messagesSquare"
-        :trailing-icon="isNarrow ? undefined : icons.chevronDown"
-        :square="isNarrow"
+        :trailing-icon="icons.chevronDown"
         color="neutral"
         variant="ghost"
         size="sm"
-        class="min-h-11 min-w-11 shrink-0 justify-center max-md:order-1"
-        :ui="{ label: 'max-md:hidden', trailingIcon: 'max-md:hidden' }"
-        aria-label="Chat menu"
+        class="touch-target min-w-0 max-w-96"
+        :aria-label="`Chat menu: ${chatName}`"
         aria-haspopup="menu"
-        title="Chat menu"
+        :title="contextLabel ? `${chatName} (${contextLabel})` : chatName"
         data-chat-menu-trigger
-      />
+      >
+        <span class="flex min-w-0 flex-col items-start text-left" data-chat-label>
+          <span class="max-w-full truncate font-semibold text-highlighted" data-chat-name>
+            {{ chatName }}
+          </span>
+          <span
+            v-if="contextLabel"
+            class="max-w-full truncate text-meta font-normal text-muted max-md:hidden"
+            data-chat-context-label
+          >
+            {{ contextLabel }}
+          </span>
+        </span>
+      </UButton>
     </UDropdownMenu>
 
-    <span class="min-w-0 flex-1 max-md:hidden" aria-hidden="true" />
+    <span class="min-w-0 flex-1" aria-hidden="true" />
 
-    <div
-      class="flex shrink-0 items-center gap-1 max-md:order-3 max-md:min-w-0 max-md:shrink max-md:flex-wrap"
-      data-chat-panel-toggles
-    >
+    <div v-if="isNarrow" class="flex shrink-0 items-center gap-1" data-chat-panel-toggles>
       <UButton
         :icon="leftOpen ? icons.panelLeftClose : icons.panelLeftOpen"
         color="neutral"
         variant="ghost"
         square
-        class="min-h-11 min-w-11 max-md:justify-center"
+        class="touch-target touch-square justify-center"
         :aria-label="leftPanelLabel"
         :aria-pressed="leftOpen ? 'true' : 'false'"
         :title="leftPanelLabel"
@@ -396,49 +398,27 @@ onBeforeUnmount(() => {
         color="neutral"
         variant="ghost"
         square
-        class="min-h-11 min-w-11 max-md:justify-center"
+        class="touch-target touch-square justify-center"
         :aria-label="rightPanelLabel"
         :aria-pressed="rightOpen ? 'true' : 'false'"
         :title="rightPanelLabel"
         data-toggle-right-panel
         @click="togglePanelSide('right', $event)"
       />
-      <UButton
-        :icon="icons.close"
-        :label="isNarrow ? undefined : 'Close chat'"
-        :square="isNarrow"
-        color="neutral"
-        variant="ghost"
-        size="sm"
-        class="min-h-11 min-w-11 justify-center whitespace-nowrap"
-        :ui="{ label: 'max-md:hidden' }"
-        aria-label="Close chat"
-        title="Close chat"
-        data-close-chat
-        @click="closeChat"
-      />
     </div>
 
-    <div
-      class="flex min-w-0 max-w-44 flex-col items-start max-md:order-2 max-md:min-w-16 max-md:max-w-full max-md:flex-1"
-      data-chat-label
-    >
-      <span
-        class="min-w-0 max-w-full truncate text-sm font-semibold text-highlighted"
-        :title="chatName"
-        data-chat-name
-      >
-        {{ chatName }}
-      </span>
-      <span
-        v-if="contextLabel"
-        class="max-w-full truncate text-meta text-muted max-md:hidden"
-        :title="contextLabel"
-        data-chat-context-label
-      >
-        {{ contextLabel }}
-      </span>
-    </div>
+    <UButton
+      :icon="icons.close"
+      color="neutral"
+      variant="ghost"
+      size="sm"
+      square
+      class="touch-target touch-square shrink-0 justify-center"
+      aria-label="Close chat"
+      title="Close chat"
+      data-close-chat
+      @click="closeChat"
+    />
 
     <ChatRenameDialog
       v-model:open="renameOpen"

@@ -188,7 +188,7 @@ describe('PanelRegion', () => {
 
   });
 
-  it('gives each tab an accessible context menu that emits move-tab and close-tab', async () => {
+  it('gives the active tab an accessible context menu that emits move-tab and close-tab', async () => {
     const wrapper = mountInApp(PanelRegion, {
       props: {
         side: 'left',
@@ -209,8 +209,7 @@ describe('PanelRegion', () => {
     expect(wrapper.emitted('close-tab')?.[0]).toEqual(['party']);
 
     const loreTab = wrapper.find('[data-panel-tab-id="lore"]');
-    await loreTab.find('[data-menu-item="Close"]').trigger('click');
-    expect(wrapper.emitted('close-tab')?.[1]).toEqual(['lore']);
+    expect(loreTab.find('[data-tab-menu]').exists()).toBe(false);
   });
 
   it('keeps header, tabs, and actions visible while the active tab is popped, with body hidden/inert', async () => {

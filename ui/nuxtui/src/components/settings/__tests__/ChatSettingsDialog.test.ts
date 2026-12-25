@@ -398,7 +398,7 @@ describe('ChatSettingsDialog', () => {
     expect(mocks.chats.init).toHaveBeenCalled();
   });
 
-  it('renders a stable field header (state strip + label/hint) above the control for every setting field', async () => {
+  it('shows label, control, and help per field, and marks only overridden fields', async () => {
     resetMocks({
       settingsValues: {
         'context.settings.max_tokens': 512,
@@ -409,38 +409,25 @@ describe('ChatSettingsDialog', () => {
     await flushPromises();
 
     for (const def of CHAT_SETTING_DEFS) {
-      // The regex tab renders its own rule list/custom shell; field shells own
-      // every other registered setting.
+      // The regex tab renders its own rule list; field shells own every other
+      // registered setting.
       if (def.key === 'regex.disabled') continue;
       const node = setting(wrapper, def.key);
       expect(node.exists(), `field ${def.key}`).toBe(true);
       const overridden = node.attributes('data-setting-override') === 'true';
-
-      const state = node.find('[data-setting-state]');
-      expect(state.exists(), `state strip ${def.key}`).toBe(true);
-      expect(state.text()).toContain(overridden ? 'Chat override' : 'Inherited');
-      expect(state.find('[data-setting-clear]').exists(), `clear ${def.key}`).toBe(overridden);
-
-      const header = node.find('[data-slot="labelWrapper"]');
-      expect(header.exists(), `label wrapper ${def.key}`).toBe(true);
-      expect(header.find('[data-slot="label"]').text()).toBe(def.label);
-      const hint = header.find('[data-slot="hint"]');
-      expect(hint.exists(), `hint ${def.key}`).toBe(true);
-      expect(hint.text()).toBe(def.hint);
-
-      // Promptbook extras renders USelectMenu (no data-setting-input hook);
-      // every other field exposes its control through data-setting-input.
+      expect(node.find('[data-setting-state]').exists(), `state ${def.key}`).toBe(overridden);
+      expect(node.find('[data-setting-clear]').exists(), `clear ${def.key}`).toBe(overridden);
+      expect(node.find('[data-slot="label"]').text()).toBe(def.label);
+      expect(node.find('[data-slot="help"]').text()).toBe(def.hint);
       const control =
         def.key === 'promptbook.refs'
           ? node.findComponent(USelectMenu)
           : node.find('[data-setting-input]');
       expect(control.exists(), `control ${def.key}`).toBe(true);
-      expect(state.element.contains(control.element)).toBe(false);
-      expect(header.element.contains(control.element)).toBe(false);
     }
   });
 
-  it('keeps the two-column context grid fields on one resolved header structure and label/hint wiring', async () => {
+  it('wires label and help to the control and drops the marker on clear', async () => {
     resetMocks({
       settingsValues: { 'context.settings.max_tokens': 512 },
     });
@@ -448,47 +435,20 @@ describe('ChatSettingsDialog', () => {
     await flushPromises();
 
     const maxTokens = setting(wrapper, 'context.settings.max_tokens');
-    const rebuildTurns = setting(wrapper, 'context.settings.rebuild_turns');
-    // Both numeric fields share the same two-column grid container.
-    expect(maxTokens.element.parentElement).toBe(rebuildTurns.element.parentElement);
-
-    const overridden = maxTokens.find('[data-setting-state]');
-    const inherited = rebuildTurns.find('[data-setting-state]');
-    expect(overridden.text()).toContain('Chat override');
-    expect(overridden.find('[data-setting-clear]').text()).toBe('Clear override');
-    expect(inherited.text()).toContain('Inherited');
-    expect(inherited.find('[data-setting-clear]').exists()).toBe(false);
-
-    for (const node of [maxTokens, rebuildTurns]) {
-      const labelWrapper = node.find('[data-slot="labelWrapper"]');
-      expect(labelWrapper.exists()).toBe(true);
-      expect(labelWrapper.findAll('[data-slot="label"]')).toHaveLength(1);
-      expect(labelWrapper.findAll('[data-slot="hint"]')).toHaveLength(1);
-      const input = node.find('[data-setting-input]');
-      expect(input.exists()).toBe(true);
-      expect(labelWrapper.element.contains(input.element)).toBe(false);
-      expect(node.find('[data-setting-state]').element.contains(input.element)).toBe(false);
-    }
-
     const input = maxTokens.find('[data-setting-input]');
-    const label = maxTokens.find('[data-slot="labelWrapper"] [data-slot="label"]');
-    const hint = maxTokens.find('[data-slot="labelWrapper"] [data-slot="hint"]');
-    expect(label.attributes('for')).toBe(input.attributes('id'));
+    expect(maxTokens.find('[data-setting-state]').text()).toContain('Chat override');
+    expect(maxTokens.find('[data-setting-clear]').attributes('aria-label')).toBe(
+      'Clear Max tokens override',
+    );
+    expect(maxTokens.find('[data-slot="label"]').attributes('for')).toBe(input.attributes('id'));
     expect((input.attributes('aria-describedby') ?? '').split(/\s+/)).toContain(
-      hint.attributes('id'),
+      maxTokens.find('[data-slot="help"]').attributes('id'),
     );
 
     await clickClear(wrapper, 'context.settings.max_tokens');
     expect(maxTokens.attributes('data-setting-override')).toBe('false');
-    const afterClear = maxTokens.find('[data-setting-state]');
-    expect(afterClear.text()).toContain('Inherited');
-    expect(afterClear.find('[data-setting-clear]').exists()).toBe(false);
-    expect(maxTokens.find('[data-slot="labelWrapper"]').findAll('[data-slot="hint"]')).toHaveLength(
-      1,
-    );
-    expect(
-      afterClear.element.contains(maxTokens.find('[data-setting-input]').element),
-    ).toBe(false);
+    expect(maxTokens.find('[data-setting-state]').exists()).toBe(false);
+    expect(maxTokens.find('[data-setting-input]').attributes('placeholder')).toBe('Inherit');
   });
 
   it('uses the context tab when valid and falls back to General otherwise', async () => {

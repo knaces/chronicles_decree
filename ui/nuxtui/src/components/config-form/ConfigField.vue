@@ -3,7 +3,7 @@
 // label, control, help and error, stacked so label and control never drift
 // apart. `inline` marks a simple single-value option (see
 // isSimpleConfigControl) that takes one cell of the card's field grid; other
-// fields take two cells. A quiet Reset link sits beside the label only
+// fields take two cells while the grid is narrow. A quiet Reset link sits beside the label only
 // when the value differs from its default. Stored/seed/effective state is
 // exposed as data-profile-stored/-seed/-effective attributes on the root, not
 // as visible text; unset controls show the default as their placeholder.
@@ -79,7 +79,7 @@ const resolvedError = computed(() => {
     :error="resolvedError || undefined"
     :ui="{ wrapper: 'min-w-0 wrap-anywhere', container: 'min-w-0 wrap-anywhere', help: 'mt-1 text-xs' }"
     class="min-w-0"
-    :class="props.inline ? 'max-w-sm' : '@lg:col-span-2'"
+    :class="props.inline ? 'max-w-sm' : '@lg:col-span-2 @3xl:col-span-1'"
   >
     <template v-if="showReset" #hint>
       <UButton
