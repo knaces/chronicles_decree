@@ -388,14 +388,14 @@ onBeforeUnmount(() => {
                 variant="outline"
                 block
                 class="touch-target w-full justify-start whitespace-normal text-left"
-                :aria-label="`Open chat ${recent.name || recent.id}`"
+                :aria-label="`Open chat ${recent.name || 'Untitled chat'}`"
                 data-recent-chat
                 :data-chat-id="recent.id"
                 @click="openRecent(recent.id)"
               >
                 <span class="flex min-w-0 flex-1 items-center justify-between gap-2">
                   <span class="min-w-0 truncate text-sm font-medium text-highlighted">
-                    {{ recent.name || `Chat #${recent.id}` }}
+                    {{ recent.name || 'Untitled chat' }}
                   </span>
                   <span class="shrink-0 text-meta text-muted">
                     {{ formatTimestamp(recent.updated_at) }}
