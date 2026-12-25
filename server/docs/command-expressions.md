@@ -1,0 +1,62 @@
+# Expressions in commands
+
+**Purpose.** Give commands arithmetic, comparison, and conditions, so a rule or quick reply can say "take the damage off the hit points" or "only if the door is open". It is an expression language, not a script: imported cards can carry commands, so there are no loops, no assignments, and no way to reach files, the network, or settings. Changes are made only by the commands themselves.
+
+## Where
+
+- **`{{= expression }}`** in the arguments of any command stands for its result: `/store demo.stats stats hero set {{= with(stats.hero, "hp", stats.hero.hp - 5) }}`.
+- **`/if <condition> :: /<command> [:: /<other command>]`** runs the first or the second command. The second may be another `/if`; at most 32 in one command. With neither, the result says "condition not met". A `::` between commands stands between spaces and before a `/`.
+- **`/calc <expression>`** shows a result, in the composer only.
+- Expressions work wherever commands run: composer, quick replies, response regex rules, and command tags. They are evaluated when the command runs, after the reply is stored, so a later command of the same reply sees what an earlier one changed.
+
+## Values
+
+- Numbers, `"text"` or `'text'`, `true`, `false`, `null`.
+- **Extension records** of the chat ([extensions.md](extensions.md)): `namespace.entry.field` for the active card, or `store["ext_uid"].namespace.entry.field`. Names with spaces or signs go in brackets: `stats["old man"].hp`; lists count from 0. Anything missing is `null`. Records are also where a rule keeps its own variables.
+- **Captures** of a response regex rule: `$1`, `$name`. Inside an expression a capture is a value (a number when it reads as one, else a text, `null` when the group matched nothing), with or without quotes around it.
+- Macros such as `{{user}}` are filled in as plain text before the command runs; put them in quotes.
+
+## Operators and functions
+
+| Kind | Available |
+|---|---|
+| Arithmetic | `+ - * / %`; `+` joins when a side is a text |
+| Comparison | `== != < <= > >=`; a text that reads as a number equals that number |
+| Logic | `&& \|\| !`, `condition ? a : b`; null, false, 0, and empty count as false |
+| Numbers | `abs floor ceil round(n, digits) min max clamp(n, low, high) number` |
+| Texts and lists | `len lower upper trim contains(where, what)` (ignores case in texts) |
+| Values | `default(value, fallback)`, `with(object, name, value, ...)` (a changed copy), `json(value)` |
+| Chance | `random(from, to)`, `roll("2d6+1")` |
+
+A text result goes into the command as it is; use `json()` where the command expects JSON.
+
+## Example
+
+A rule that finds `(\d+) damage` in a reply, with this command, lowers the hit points and stops at 0:
+
+    /if stats.hero.hp > 0 :: /store demo.stats stats hero set {{= with(stats.hero, "hp", max(0, stats.hero.hp - $1)) }}
+
+## Ownership
+
+| Concern | Owner |
+|---|---|
+| Language, limits, command template syntax | `internal/script` |
+| `/if`, `/calc`, when arguments are evaluated | `internal/commands` (`script.go`) |
+| Record values | `internal/extensions` (`StoreValues`) |
+| Captures as values | `internal/regex` (`commandText`) |
+
+## Invariants
+
+- One pass: a result is never evaluated again and never becomes a command name or another command.
+- Text written by the model cannot change an expression, start one, or add a branch to an `/if`.
+- A computed value meets the same schema, size, and permission checks as a typed one.
+- Cost is bounded: 4096 bytes per expression, 64 levels, 64 KiB per text, 1 MiB per command.
+
+## Failure modes
+
+- A wrong expression, a division by zero, or arithmetic on `null` is a validation error that names the problem; the command does not run and the reply stays. Use `default(value, 0)` for records that may be missing.
+- Reading a record and writing it back are two steps. Commands of one reply run in order; a write from another window in between is lost unless the command passes `--rev`.
+
+## Future hooks
+
+- More names to read, such as the turn number or the present party members; expressions in prompt text would need a cache rule first, because they change every turn.

@@ -119,6 +119,10 @@ func TestGenerationE2EExpressions(t *testing.T) {
 		command(t, "/expression bored", http.StatusBadRequest)
 		command(t, "/expression", http.StatusBadRequest)
 	})
+	t.Run("a command tag can calculate and decide", func(t *testing.T) {
+		row, _, _ := send(t, "send", `Quiet. <db>/if 2 * 3 > 5 :: /expression {{= lower("JOY") }} :: /expression anger</db>`)
+		want(t, row, "Quiet.", "joy")
+	})
 	t.Run("modes", func(t *testing.T) {
 		f.patchSettings(t, chatID, map[string]any{"expressions.mode": "keywords"})
 		row, prompt, _ := send(t, "send", "She smiles.")

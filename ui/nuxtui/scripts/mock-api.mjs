@@ -151,6 +151,8 @@ const RESERVED_SHORTCUTS = new Set([
   'lastreply',
   'store',
   'expression',
+  'if',
+  'calc',
 ]);
 
 // --- Error + response helpers -----------------------------------------------

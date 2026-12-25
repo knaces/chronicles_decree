@@ -17,7 +17,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/catalog` | internal/apperr, internal/bundle, internal/character, internal/identity, internal/library, internal/lorebook, internal/media, internal/promptbook, internal/provider, internal/quickreply, internal/sillytavern, internal/storage, internal/universe |
 | `internal/character` | internal/apperr, internal/identity, internal/library, internal/lore, internal/storage |
 | `internal/chat` | internal/apperr, internal/commands, internal/compress, internal/library, internal/lore, internal/macros, internal/notify, internal/promptscope, internal/regex, internal/scroll, internal/storage, internal/values |
-| `internal/commands` | internal/apperr, internal/library, internal/regex |
+| `internal/commands` | internal/apperr, internal/library, internal/regex, internal/script |
 | `internal/companion` | internal/apperr |
 | `internal/compress` | internal/apperr, internal/scroll, internal/storage |
 | `internal/compressor` | internal/apperr, internal/companion, internal/lore, internal/scroll |
@@ -45,8 +45,9 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/provider` | internal/api, internal/apperr, internal/library, internal/modelinfo, internal/scroll, internal/secrets, internal/storage, internal/tokenizer, internal/values |
 | `internal/publiclink` | internal/apperr, internal/library, internal/storage |
 | `internal/quickreply` | internal/apperr, internal/commands, internal/identity, internal/library, internal/storage |
-| `internal/regex` | internal/macros |
+| `internal/regex` | internal/macros, internal/script |
 | `internal/safefs` | - |
+| `internal/script` | internal/apperr |
 | `internal/scroll` | internal/apperr, internal/cachekeep, internal/lore, internal/macros, internal/promptscope, internal/regex, internal/values |
 | `internal/secrets` | internal/apperr, internal/storage |
 | `internal/seed` | internal/apperr, internal/config, internal/defaults, internal/promptbook, internal/storage, internal/values |

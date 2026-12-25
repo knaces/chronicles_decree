@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/internal/macros"
+	"chronicles-decree/server/internal/script"
 )
 
 // compiledRule is a validated rule with its compiled patterns.
@@ -460,11 +461,34 @@ func (cr compiledRule) commands(text string) []Command {
 	for _, match := range matches {
 		out = append(out, Command{
 			Rule:  cr.label,
-			Text:  string(cr.re.ExpandString(nil, cr.rule.Command, text, match)),
+			Text:  cr.commandText(text, match),
 			Match: text[match[0]:match[1]],
 		})
 	}
 	return out
+}
+
+// commandText fills the captures of one match into the rule's command. Inside
+// an expression a capture is a value, so generated text cannot change what the
+// expression or the command does.
+func (cr compiledRule) commandText(text string, match []int) string {
+	conditional := script.IsConditional(cr.rule.Command)
+	var out []byte
+	for _, piece := range script.Split(cr.rule.Command) {
+		var filled strings.Builder
+		index := make([]int, len(match))
+		for i := 0; i < len(match); i += 2 {
+			matched, captured := match[i] >= 0, ""
+			if matched {
+				captured = text[match[i]:match[i+1]]
+			}
+			index[i] = filled.Len()
+			filled.WriteString(script.Fill(captured, matched, piece.Slot, conditional))
+			index[i+1] = filled.Len()
+		}
+		out = cr.re.ExpandString(out, piece.Text, filled.String(), index)
+	}
+	return string(out)
 }
 
 // ResponseGate is one response rule with a stream boundary. The gate uses
