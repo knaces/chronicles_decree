@@ -23,7 +23,7 @@ const defs = chatTabDefs('history');
     <p class="text-xs text-muted">
       Branch creation starts from a turn in the timeline; there are no chat-level branch settings.
     </p>
-    <div class="grid gap-4 sm:grid-cols-2">
+    <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] items-start gap-x-4 gap-y-3">
       <ChatSettingsNumberField
         v-for="def in defs"
         :key="def.key"

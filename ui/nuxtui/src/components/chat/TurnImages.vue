@@ -303,7 +303,7 @@ function stripGlyph(status: string): string {
           size="xs"
           color="neutral"
           variant="ghost"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
       </template>
 
       <template #content>
@@ -339,7 +339,7 @@ function stripGlyph(status: string): string {
                 square
                 aria-label="Previous variant"
                 @click="stepVariant(card.rootId, -1)"
-               class="min-h-11 min-w-11"/>
+               class="touch-target touch-square"/>
               <span data-turn-image-count class="text-meta text-muted tabular-nums">
                 {{ card.index + 1 }}/{{ card.total }}
               </span>
@@ -352,7 +352,7 @@ function stripGlyph(status: string): string {
                 square
                 aria-label="Next variant"
                 @click="stepVariant(card.rootId, 1)"
-               class="min-h-11 min-w-11"/>
+               class="touch-target touch-square"/>
             </div>
 
             <div class="flex flex-wrap items-center gap-1">
@@ -372,7 +372,7 @@ function stripGlyph(status: string): string {
                   :aria-describedby="
                     isImageActive(card.active) ? `${uid}-hint-${cardIndex}` : undefined
                   "
-                 class="min-h-11 min-w-11"/>
+                 class="touch-target touch-square"/>
               </UDropdownMenu>
             </div>
 

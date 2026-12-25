@@ -76,7 +76,7 @@ function setLorebooksEditing(open: boolean): void {
 </script>
 
 <template>
-  <div data-lore-panel class="flex min-w-0 flex-col gap-4">
+  <div data-lore-panel class="flex min-w-0 flex-col gap-4 p-3">
     <UAlert
       v-if="!chatId"
       data-lore-unavailable
@@ -130,18 +130,22 @@ function setLorebooksEditing(open: boolean): void {
         <div v-if="loading" data-lore-loading aria-busy="true" class="flex flex-col gap-1">
           <USkeleton class="h-3 w-28" />
         </div>
-        <StarredSection
-          :chat-id="chatId"
-          :show-error="false"
-          :locked="lorebooksEditing"
-          @update:editing="setStarredEditing"
-        />
-        <ChatLorebooksSection
-          :chat-id="chatId"
-          :show-error="false"
-          :locked="starredEditing"
-          @update:editing="setLorebooksEditing"
-        />
+        <div class="flex min-w-0 flex-wrap items-start gap-x-8 gap-y-6">
+          <StarredSection
+            class="max-w-2xl flex-1 basis-72"
+            :chat-id="chatId"
+            :show-error="false"
+            :locked="lorebooksEditing"
+            @update:editing="setStarredEditing"
+          />
+          <ChatLorebooksSection
+            class="max-w-2xl flex-1 basis-72"
+            :chat-id="chatId"
+            :show-error="false"
+            :locked="starredEditing"
+            @update:editing="setLorebooksEditing"
+          />
+        </div>
       </template>
     </template>
   </div>

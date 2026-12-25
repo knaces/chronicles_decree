@@ -112,11 +112,17 @@ onMounted(() => {
       :placeholder="placeholder"
       :aria-label="props.compact ? 'Chat connection quick switch' : 'Chat connection'"
       :title="resolution.lockReason ?? 'Chat connection override (saved for this chat)'"
-      :class="props.compact ? 'min-w-0 max-w-64 sm:min-w-40' : 'w-full'"
+      :size="props.compact ? 'sm' : 'md'"
+      :variant="props.compact ? 'ghost' : 'outline'"
+      :class="props.compact ? 'touch-target min-w-0 max-w-64' : 'w-full'"
       @update:model-value="onSelect"
     />
 
-    <p v-if="resolution.locked" class="text-meta text-muted" role="status">
+    <p
+      v-if="resolution.locked"
+      :class="props.compact ? 'sr-only' : 'text-meta text-muted'"
+      role="status"
+    >
       {{ resolution.lockReason }}
     </p>
 

@@ -184,8 +184,8 @@ export function liveStages(page: Page): Locator {
 }
 
 /**
- * Click the active Stop control: the reserved plain Stop slot when it is
- * enabled (Stop & Send / running-with-text) or the primary button when its
+ * Click the active Stop control: the plain Stop when it is
+ * offered (Stop & Send / running-with-text) or the primary button when its
  * label is Stop (running with an empty draft).
  */
 export async function clickStop(page: Page): Promise<'plain' | 'primary'> {

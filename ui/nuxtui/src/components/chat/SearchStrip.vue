@@ -239,150 +239,152 @@ onBeforeUnmount(() => {
   <section
     data-search-strip
     aria-label="Search this chat"
-    class="flex shrink-0 flex-col gap-2 border-b border-default bg-default px-3 py-2"
+    class="min-h-0 overflow-y-auto border-b border-default bg-default px-3 pb-2 md:px-6"
   >
-    <div class="flex flex-wrap items-center gap-2">
-      <UInput
-        ref="inputRef"
-        :model-value="query"
-        :icon="icons.search"
-        placeholder="Search this chat..."
-        aria-label="Search chat history"
-        :ui="{ base: 'touch-target' }"
-        class="min-w-0 flex-1 basis-48"
-        data-search-input
-        @update:model-value="onInput"
-        @keydown="onKeydown"
-      />
-      <UButton
-        :icon="icons.close"
-        color="neutral"
-        variant="ghost"
-        square
-        class="min-h-11 min-w-11"
-        aria-label="Close search"
-        title="Close search"
-        data-search-close
-        @click="close"
-      />
-    </div>
+    <div class="mx-auto flex w-full max-w-3xl flex-col gap-2">
+      <div class="sticky top-0 z-10 flex items-center gap-2 bg-default pt-2">
+        <UInput
+          ref="inputRef"
+          :model-value="query"
+          :icon="icons.search"
+          placeholder="Search this chat..."
+          aria-label="Search chat history"
+          :ui="{ base: 'touch-target' }"
+          class="min-w-0 flex-1 basis-48"
+          data-search-input
+          @update:model-value="onInput"
+          @keydown="onKeydown"
+        />
+        <UButton
+          :icon="icons.close"
+          color="neutral"
+          variant="ghost"
+          square
+          class="touch-target touch-square"
+          aria-label="Close search"
+          title="Close search"
+          data-search-close
+          @click="close"
+        />
+      </div>
 
-    <p
-      v-if="searching && results.length === 0"
-      role="status"
-      class="text-meta text-muted"
-      data-search-loading
-    >
-      Searching...
-    </p>
-    <UAlert
-      v-else-if="searchError"
-      color="error"
-      variant="subtle"
-      role="alert"
-      :title="searchError.message"
-      data-search-error
-    >
-      <template v-if="searchError.requestId" #description>
-        <span class="flex flex-wrap items-center gap-2">
-          <span>Request ID: {{ searchError.requestId }}</span>
+      <p
+        v-if="searching && results.length === 0"
+        role="status"
+        class="text-meta text-muted"
+        data-search-loading
+      >
+        Searching...
+      </p>
+      <UAlert
+        v-else-if="searchError"
+        color="error"
+        variant="subtle"
+        role="alert"
+        :title="searchError.message"
+        data-search-error
+      >
+        <template v-if="searchError.requestId" #description>
+          <span class="flex flex-wrap items-center gap-2">
+            <span>Request ID: {{ searchError.requestId }}</span>
+            <UButton
+              :icon="copiedRequestId ? icons.check : icons.copy"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              square
+              class="hit-target"
+              :aria-label="copiedRequestId ? 'Request ID copied' : 'Copy request ID'"
+              data-search-copy-request-id
+              @click="copyRequestId"
+            />
+          </span>
+        </template>
+        <template #actions>
           <UButton
-            :icon="copiedRequestId ? icons.check : icons.copy"
+            label="Retry"
             size="xs"
             color="neutral"
-            variant="ghost"
-            square
-            class="hit-target"
-            :aria-label="copiedRequestId ? 'Request ID copied' : 'Copy request ID'"
-            data-search-copy-request-id
-            @click="copyRequestId"
-          />
-        </span>
-      </template>
-      <template #actions>
-        <UButton
-          label="Retry"
-          size="xs"
-          color="neutral"
-          variant="outline"
-          class="touch-target"
-          :loading="searching"
-          data-search-retry
-          @click="retrySearch"
-        />
-      </template>
-    </UAlert>
-    <div v-else-if="hasQuery" class="flex min-w-0 flex-col gap-1" data-search-results-wrap>
-      <span
-        v-if="!searching"
-        role="status"
-        aria-live="polite"
-        class="text-meta text-muted"
-        data-search-count
-      >
-        {{ resultCountLabel }}
-      </span>
-      <p v-if="results.length === 0 && !searching" class="text-meta text-muted" data-search-empty>
-        No matches in this chat.
-      </p>
-      <ul v-else-if="results.length > 0" class="flex flex-col gap-1" role="list" data-search-results>
-        <li v-for="hit in results" :key="`${hit.row.id}:${hit.row.position}`">
-          <UButton
-            type="button"
-            color="neutral"
             variant="outline"
-            block
-            class="min-h-11 w-full justify-start whitespace-normal text-left"
-            :aria-label="`Jump to turn ${hit.row.turn_ordinal}, ${speakerName(hit.row)}`"
-            data-search-hit
-            :data-row-id="hit.row.id"
-            @click="jumpTo(hit)"
-          >
-            <span class="flex min-w-0 flex-1 flex-col items-start gap-0.5 py-0.5">
-              <span class="flex flex-wrap items-center gap-2 text-meta text-muted">
-                <span class="font-semibold text-highlighted">Turn {{ hit.row.turn_ordinal }}</span>
-                <span>{{ speakerName(hit.row) }}</span>
-                <span v-if="hit.row.role">{{ hit.row.role }}</span>
-                <span v-if="hit.row.origin">{{ hit.row.origin }}</span>
-                <span v-if="hit.row.created_at">{{ formatTimestamp(hit.row.created_at) }}</span>
-              </span>
-              <span class="w-full truncate text-sm text-default">{{ hitExcerpt(hit) }}</span>
-            </span>
-          </UButton>
-        </li>
-      </ul>
-    </div>
-    <div v-else class="flex min-w-0 flex-col gap-1" data-search-recent>
-      <p class="text-meta text-muted">
-        Type a query to search this chat, or open a recent chat.
-      </p>
-      <template v-if="recentChats.length > 0">
-        <h3 class="text-meta font-semibold uppercase tracking-wide text-muted">Recent chats</h3>
-        <ul class="flex flex-col gap-1" role="list">
-          <li v-for="recent in recentChats" :key="recent.id">
+            class="touch-target"
+            :loading="searching"
+            data-search-retry
+            @click="retrySearch"
+          />
+        </template>
+      </UAlert>
+      <div v-else-if="hasQuery" class="flex min-w-0 flex-col gap-1" data-search-results-wrap>
+        <span
+          v-if="!searching"
+          role="status"
+          aria-live="polite"
+          class="text-meta text-muted"
+          data-search-count
+        >
+          {{ resultCountLabel }}
+        </span>
+        <p v-if="results.length === 0 && !searching" class="text-meta text-muted" data-search-empty>
+          No matches in this chat.
+        </p>
+        <ul v-else-if="results.length > 0" class="flex flex-col gap-1" role="list" data-search-results>
+          <li v-for="hit in results" :key="`${hit.row.id}:${hit.row.position}`">
             <UButton
               type="button"
               color="neutral"
               variant="outline"
               block
-              class="min-h-11 w-full justify-start whitespace-normal text-left"
-              :aria-label="`Open chat ${recent.name || recent.id}`"
-              data-recent-chat
-              :data-chat-id="recent.id"
-              @click="openRecent(recent.id)"
+              class="touch-target w-full justify-start whitespace-normal text-left"
+              :aria-label="`Jump to turn ${hit.row.turn_ordinal}, ${speakerName(hit.row)}`"
+              data-search-hit
+              :data-row-id="hit.row.id"
+              @click="jumpTo(hit)"
             >
-              <span class="flex min-w-0 flex-1 items-center justify-between gap-2">
-                <span class="min-w-0 truncate text-sm font-medium text-highlighted">
-                  {{ recent.name || `Chat #${recent.id}` }}
+              <span class="flex min-w-0 flex-1 flex-col items-start gap-0.5 py-0.5">
+                <span class="flex flex-wrap items-center gap-2 text-meta text-muted">
+                  <span class="font-semibold text-highlighted">Turn {{ hit.row.turn_ordinal }}</span>
+                  <span>{{ speakerName(hit.row) }}</span>
+                  <span v-if="hit.row.role">{{ hit.row.role }}</span>
+                  <span v-if="hit.row.origin">{{ hit.row.origin }}</span>
+                  <span v-if="hit.row.created_at">{{ formatTimestamp(hit.row.created_at) }}</span>
                 </span>
-                <span class="shrink-0 text-meta text-muted">
-                  {{ formatTimestamp(recent.updated_at) }}
-                </span>
+                <span class="w-full truncate text-sm text-default">{{ hitExcerpt(hit) }}</span>
               </span>
             </UButton>
           </li>
         </ul>
-      </template>
+      </div>
+      <div v-else class="flex min-w-0 flex-col gap-1" data-search-recent>
+        <p class="text-meta text-muted">
+          Type a query to search this chat, or open a recent chat.
+        </p>
+        <template v-if="recentChats.length > 0">
+          <h3 class="text-meta font-semibold uppercase tracking-wide text-muted">Recent chats</h3>
+          <ul class="flex flex-col gap-1" role="list">
+            <li v-for="recent in recentChats" :key="recent.id">
+              <UButton
+                type="button"
+                color="neutral"
+                variant="outline"
+                block
+                class="touch-target w-full justify-start whitespace-normal text-left"
+                :aria-label="`Open chat ${recent.name || recent.id}`"
+                data-recent-chat
+                :data-chat-id="recent.id"
+                @click="openRecent(recent.id)"
+              >
+                <span class="flex min-w-0 flex-1 items-center justify-between gap-2">
+                  <span class="min-w-0 truncate text-sm font-medium text-highlighted">
+                    {{ recent.name || `Chat #${recent.id}` }}
+                  </span>
+                  <span class="shrink-0 text-meta text-muted">
+                    {{ formatTimestamp(recent.updated_at) }}
+                  </span>
+                </span>
+              </UButton>
+            </li>
+          </ul>
+        </template>
+      </div>
     </div>
   </section>
 </template>

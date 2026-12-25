@@ -2,19 +2,20 @@
 // Chat workspace frame (/chat/:id): symmetric left/right PanelRegions over the
 // single surface registry (tab bodies are the registered surfaces, lazily
 // mounted per visited tab and kept alive across tab switch/collapse/popout so
-// dock restores state), center column (Context Bar or Search strip -> Stale
-// banner -> Chat History header -> single-scroll ChatTimeline -> ChatComposer),
+// dock restores state), center column (Chat History toolbar or Search strip ->
+// Stale banner -> single-scroll ChatTimeline -> ChatComposer),
 // deduped live-region announcements for generation start/finish/fail, and
 // chat timeline hotkeys dispatched from the shared shortcut registry.
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
+import UButton from '@nuxt/ui/components/Button.vue';
 import USlideover from '@nuxt/ui/components/Slideover.vue';
+import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import PanelRegion from '@/components/container/PanelRegion.vue';
 import SplitPaneLayout from '@/components/container/SplitPaneLayout.vue';
 import type { PaneDescriptor, SurfaceTab } from '@/components/container/types';
 import ChatPanelBody from '@/components/chat/ChatPanelBody.vue';
 import ChatComposer from '@/components/chat/ChatComposer.vue';
-import ChatContextBar from '@/components/chat/ChatContextBar.vue';
 import ChatHistoryHeader from '@/components/chat/ChatHistoryHeader.vue';
 import ChatTimeline from '@/components/chat/ChatTimeline.vue';
 import SearchStrip from '@/components/chat/SearchStrip.vue';
@@ -46,7 +47,6 @@ interface TimelineHandle {
   jumpToLatest?: () => void;
   stepTurn?: (delta: -1 | 1) => void;
   stepVariant?: (delta: -1 | 1) => void;
-  loadOlder?: () => void | Promise<void>;
   /** Capability exposed by ChatTimeline so navigation shortcuts stay inert. */
   hasTurns?: boolean;
   canStepVariant?: (delta: -1 | 1) => boolean;
@@ -206,6 +206,10 @@ function onPanelWidth(side: ChatPanelSide, width: number): void {
 function onTogglePanel(side: ChatPanelSide): void {
   workspace.togglePanel(props.chatId, side);
 }
+function onRailOpen(side: ChatPanelSide, surfaceId: string): void {
+  workspace.setPanelActive(props.chatId, side, surfaceId);
+  onTogglePanel(side);
+}
 function onPopout(side: ChatPanelSide): void {
   panelsApi.popoutPanel(props.chatId, side);
 }
@@ -234,17 +238,6 @@ const selectedIds = computed<string[]>(() => workspace.selectedIds ?? []);
 
 function setSelectionMode(value: boolean): void {
   workspace.setSelectionMode(value);
-}
-
-// --- Timeline wiring ------------------------------------------------------
-
-function onJumpLatest(): void {
-  timelineRef.value?.jumpToLatest?.();
-}
-
-function onLoadOlder(): void {
-  // ChatTimeline owns older-history loading (prepend gate + anchor).
-  void timelineRef.value?.loadOlder?.();
 }
 
 // --- Live-region announcements (per-job settled outcomes; never per token) --
@@ -732,15 +725,9 @@ onBeforeUnmount(() => {
             :initial-query="searchInitialQuery"
             @close="closeSearch"
           />
-          <ChatContextBar v-else :chat-id="chatId" />
+          <ChatHistoryHeader v-if="!searchOpen || selectionMode" :chat-id="chatId" />
 
           <StaleBanner />
-
-          <ChatHistoryHeader
-            :chat-id="chatId"
-            @jump-latest="onJumpLatest"
-            @load-older="onLoadOlder"
-          />
 
           <ChatTimeline
             ref="timelineRef"
@@ -749,11 +736,13 @@ onBeforeUnmount(() => {
             @toggle-select="workspace.toggleRow"
           />
 
-          <ChatComposer
-            :selection-mode="selectionMode"
-            @update:selection-mode="setSelectionMode"
-            @open-search="onComposerSearch"
-          />
+          <div class="shrink-0 px-3 md:px-6">
+            <ChatComposer
+              :selection-mode="selectionMode"
+              @update:selection-mode="setSelectionMode"
+              @open-search="onComposerSearch"
+            />
+          </div>
         </div>
       </Teleport>
 
@@ -802,6 +791,25 @@ onBeforeUnmount(() => {
       @resize="onSplitResize"
       @collapse="onSplitCollapse"
     >
+      <template v-for="(side, slot) in { 0: 'left', 2: 'right' } as const" :key="side" #[`rail-${slot}`]>
+        <UTooltip
+          v-for="tab in drawerTabsFor(side)"
+          :key="tab.id"
+          :text="tab.label"
+          :content="{ side: side === 'left' ? 'right' : 'left' }"
+        >
+          <UButton
+            :icon="tab.icon"
+            color="neutral"
+            variant="ghost"
+            square
+            class="touch-target touch-square justify-center text-muted"
+            :aria-label="`Open ${tab.label}`"
+            :data-rail-tab="tab.id"
+            @click="onRailOpen(side, tab.id)"
+          />
+        </UTooltip>
+      </template>
       <template #pane-0>
         <div :ref="(el) => desktopTargets.left = elementTarget(el)" class="flex min-h-0 min-w-0 flex-1 flex-col" />
       </template>

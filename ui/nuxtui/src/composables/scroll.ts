@@ -309,11 +309,6 @@ export function trackNewBelow(prev: BelowTracker, input: BelowTrackerInput): Bel
   return { seenRows, seenImages, seenLiveLength, liveCounted, liveMerged, count };
 }
 
-/** Jump-to-latest pill visibility: unpinned with at least one new item below. */
-export function showJumpToLatest(pinned: boolean, count: number): boolean {
-  return !pinned && count > 0;
-}
-
 // --- Concurrent prepend operations -------------------------------------------
 
 export interface PrependGateState {

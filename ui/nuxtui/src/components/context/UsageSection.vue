@@ -104,7 +104,7 @@ watch(comparing, (on) => {
     </p>
 
     <template v-else-if="overview">
-      <dl class="m-0 grid grid-cols-2 gap-2" data-usage-totals>
+      <dl class="m-0 grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-2" data-usage-totals>
         <div v-for="stat in stats" :key="stat.key" class="min-w-0 rounded-md border border-default p-2" :data-usage-stat="stat.key">
           <dt class="text-meta text-muted">{{ stat.label }}</dt>
           <dd class="m-0 break-words font-semibold text-highlighted">{{ stat.value }}</dd>

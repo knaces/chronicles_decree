@@ -63,15 +63,14 @@ function toggleRule(ruleId: string, enabled: unknown): void {
       :data-regex-inherit="regexOverride ? 'false' : 'true'"
       class="flex flex-col gap-3"
     >
-      <div class="flex flex-wrap items-center gap-2">
+      <div v-if="regexOverride" class="flex flex-wrap items-center gap-2">
         <UBadge
-          :label="regexOverride ? 'Chat override' : 'Inherited'"
-          :color="regexOverride ? 'primary' : 'neutral'"
+          label="Chat override"
+          color="primary"
           variant="subtle"
           size="sm"
         />
         <UButton
-          v-if="regexOverride"
           data-setting-clear="regex.disabled"
           type="button"
           label="Clear override"
@@ -79,7 +78,7 @@ function toggleRule(ruleId: string, enabled: unknown): void {
           color="neutral"
           variant="outline"
           @click="emit('clear-value', regexKey)"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
       </div>
 
       <div v-if="props.loading" data-regex-loading class="flex flex-col gap-2" aria-busy="true">
@@ -104,13 +103,13 @@ function toggleRule(ruleId: string, enabled: unknown): void {
             color="neutral"
             variant="outline"
             @click="emit('retry')"
-           class="min-h-11 min-w-11"/>
+           class="touch-target touch-square"/>
         </template>
       </UAlert>
       <p v-else-if="props.rules.length === 0" data-regex-empty class="text-sm text-muted">
         No profile or universe-card regex rules are active.
       </p>
-      <ul v-else class="flex flex-col gap-2">
+      <ul v-else class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-2">
         <li
           v-for="rule in props.rules"
           :key="rule.id"

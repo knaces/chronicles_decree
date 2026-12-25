@@ -36,7 +36,6 @@ import {
   resolvePrependScrollTop,
   settlePrependBaseline,
   shouldVirtualizeTurns,
-  showJumpToLatest,
   snapshotBelowTracker,
   snapshotRowIds,
   tailContentKey,
@@ -549,7 +548,7 @@ watch(
   { flush: 'post' },
 );
 
-const showJump = computed(() => showJumpToLatest(pinned.value, newBelowCount.value));
+const showJump = computed(() => turns.value.length > 0 && !pinned.value);
 
 const contentKey = computed(() =>
   tailContentKey({
@@ -1739,7 +1738,7 @@ onBeforeUnmount(() => {
     <div
       ref="scroller"
       data-chat-timeline-scroller
-      class="chat-timeline__scroller relative flex flex-1 min-h-0 flex-col overflow-y-auto px-3 pb-6 pt-2"
+      class="chat-timeline__scroller relative flex flex-1 min-h-0 flex-col overflow-y-auto px-3 pb-3 pt-3 md:px-6"
       role="log"
       aria-label="Chat history"
       aria-live="off"
@@ -1800,7 +1799,7 @@ onBeforeUnmount(() => {
         role="list"
         aria-label="Turns"
         data-chat-timeline-list="virtual"
-        class="relative mx-auto mt-auto w-full shrink-0"
+        class="relative mx-auto mt-auto w-full max-w-3xl shrink-0"
         :style="{ height: `${totalVirtualSize}px` }"
       >
         <div
@@ -1829,7 +1828,7 @@ onBeforeUnmount(() => {
         role="list"
         aria-label="Turns"
         data-chat-timeline-list="plain"
-        class="mx-auto mt-auto flex w-full shrink-0 flex-col gap-3"
+        class="mx-auto mt-auto flex w-full max-w-3xl shrink-0 flex-col gap-4"
       >
         <div
           v-for="(turn, index) in stableTurns"
@@ -1859,16 +1858,17 @@ onBeforeUnmount(() => {
       class="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2"
     >
       <UButton
-        color="primary"
-        variant="solid"
+        color="neutral"
+        variant="outline"
         size="sm"
-        class="pointer-events-auto min-h-11 rounded-full"
-        :aria-label="`Jump to latest messages (${newBelowCount} new)`"
+        class="pointer-events-auto touch-target rounded-full shadow-md"
+        :aria-label="newBelowCount > 0 ? `Jump to latest messages (${newBelowCount} new)` : 'Jump to latest messages'"
+        data-jump-latest
         @click="jumpToLatest"
       >
         <UIcon :name="icons.chevronsDown" aria-hidden="true" />
         <span>Jump to latest</span>
-        <span class="text-meta tabular-nums" aria-hidden="true">{{ newBelowCount }}</span>
+        <span v-if="newBelowCount > 0" class="text-meta tabular-nums text-primary" aria-hidden="true">{{ newBelowCount }} new</span>
       </UButton>
     </div>
   </div>

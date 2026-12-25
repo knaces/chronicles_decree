@@ -197,6 +197,9 @@ describe('LorePanel', () => {
     ]);
 
     // Single Starred owner: one quick-create form, no composer/global duplicates.
+    expect(wrapper.find('[data-starred-create-form]').exists()).toBe(false);
+    await wrapper.find('[data-starred-create-open]').trigger('click');
+    await flush();
     expect(wrapper.findAll('[data-starred-create]')).toHaveLength(1);
     expect(wrapper.find('[data-starred-create-form]').exists()).toBe(true);
     expect(wrapper.find('[data-composer]').exists()).toBe(false);
@@ -216,6 +219,8 @@ describe('LorePanel', () => {
     const wrapper = mountPanel();
     await flush();
 
+    await wrapper.find('[data-starred-create-open]').trigger('click');
+    await flush();
     expect(wrapper.find('[data-entry-edit="e1"]').attributes('disabled')).toBeUndefined();
     await wrapper.find('[data-starred-note="n1"] [data-starred-edit]').trigger('click');
     await flush();

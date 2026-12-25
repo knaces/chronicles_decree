@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Per-turn container variant (committed, current/live, greeting carousel,
-// media, user boundary): header owns the turn label, greeting swipe, and
-// TurnActions; body renders boundary + tail rows through TurnMessage, anchored
-// images, and the live overlay. Greeting error/pending markers live in the
+// media, user boundary): body renders boundary + tail rows through TurnMessage,
+// anchored images, and the live overlay; one closing rule line carries the turn
+// label, greeting swipe, and TurnActions and doubles as the turn separator. Greeting error/pending markers live in the
 // chatRowUi store keyed (chatId,turnKey) so they survive virtual unmounts.
 // Never owns an internal vertical scroll.
 import { computed } from 'vue';
@@ -111,7 +111,7 @@ function onToggleSelect(rowId: string): void {
 
 <template>
   <div
-    class="turn-card flex flex-col gap-2"
+    class="turn-card flex flex-col gap-3"
     role="group"
     :data-turn-key="props.turn.key"
     :data-turn-ordinal="String(props.turn.turnOrdinal)"
@@ -122,55 +122,6 @@ function onToggleSelect(rowId: string): void {
     :data-user-boundary="isUserBoundary ? 'true' : undefined"
     :aria-label="turnLabel"
   >
-    <div class="flex flex-wrap items-center gap-2">
-      <span class="text-meta font-semibold uppercase tracking-wide text-muted">
-        {{ turnLabel }}
-      </span>
-
-      <div
-        v-if="greetingTurn && greetingTotal > 1"
-        class="flex items-center gap-1"
-        role="group"
-        aria-label="Greeting variants"
-      >
-        <UTooltip :text="chat.isGenerating ? 'Unavailable during generation' : 'Previous greeting'">
-          <UButton
-            :icon="icons.chevronLeft"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            square
-            class="min-h-11 min-w-11"
-            aria-label="Previous greeting variant"
-            data-focus-field="greeting-prev"
-            :disabled="chat.isGenerating || chat.loading"
-            @click="stepGreeting(-1)"
-          />
-        </UTooltip>
-        <span class="text-meta text-muted tabular-nums">
-          {{ greetingIndex + 1 }} / {{ greetingTotal }}
-        </span>
-        <UTooltip :text="chat.isGenerating ? 'Unavailable during generation' : 'Next greeting'">
-          <UButton
-            :icon="icons.chevronRight"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            square
-            class="min-h-11 min-w-11"
-            aria-label="Next greeting variant"
-            data-focus-field="greeting-next"
-            :disabled="chat.isGenerating || chat.loading"
-            @click="stepGreeting(1)"
-          />
-        </UTooltip>
-      </div>
-
-      <span class="grow" />
-
-      <TurnActions :turn="props.turn" :images="props.images" />
-    </div>
-
     <UAlert
       v-if="greetingError"
       color="error"
@@ -205,5 +156,54 @@ function onToggleSelect(rowId: string): void {
       :pending="showPendingTail"
       :turn-key="props.turn.key"
     />
+
+    <div class="flex min-h-7 items-center gap-2" data-turn-footer>
+      <span class="shrink-0 text-meta text-muted">
+        {{ turnLabel }}
+      </span>
+
+      <div
+        v-if="greetingTurn && greetingTotal > 1"
+        class="flex shrink-0 items-center gap-1 max-md:gap-3"
+        role="group"
+        aria-label="Greeting variants"
+      >
+        <UTooltip :text="chat.isGenerating ? 'Unavailable during generation' : 'Previous greeting'">
+          <UButton
+            :icon="icons.chevronLeft"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            square
+            class="hit-target size-7 justify-center"
+            aria-label="Previous greeting variant"
+            data-focus-field="greeting-prev"
+            :disabled="chat.isGenerating || chat.loading"
+            @click="stepGreeting(-1)"
+          />
+        </UTooltip>
+        <span class="text-meta text-muted tabular-nums">
+          {{ greetingIndex + 1 }} / {{ greetingTotal }}
+        </span>
+        <UTooltip :text="chat.isGenerating ? 'Unavailable during generation' : 'Next greeting'">
+          <UButton
+            :icon="icons.chevronRight"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            square
+            class="hit-target size-7 justify-center"
+            aria-label="Next greeting variant"
+            data-focus-field="greeting-next"
+            :disabled="chat.isGenerating || chat.loading"
+            @click="stepGreeting(1)"
+          />
+        </UTooltip>
+      </div>
+
+      <span class="h-px min-w-2 flex-1 bg-border" aria-hidden="true" />
+
+      <TurnActions :turn="props.turn" :images="props.images" />
+    </div>
   </div>
 </template>

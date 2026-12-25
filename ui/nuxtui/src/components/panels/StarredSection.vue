@@ -7,7 +7,7 @@
 // (fed from the underlying chat lorebook entry record; saves via chat entry
 // PUT). Profile-scope pins allow enabled toggle + comment edit only; missing
 // pins are remove-only. No global/composer Starred controls exist elsewhere.
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -69,6 +69,14 @@ const newText = ref('');
 const newComment = ref('');
 const createError = ref<string | null>(null);
 const creating = ref(false);
+const createOpen = ref(false);
+const titleInput = ref<{ inputRef?: HTMLInputElement | null } | null>(null);
+
+async function openCreate(): Promise<void> {
+  createOpen.value = true;
+  await nextTick();
+  titleInput.value?.inputRef?.focus();
+}
 
 function toText(value: unknown): string {
   return value === null || value === undefined ? '' : String(value);
@@ -112,6 +120,7 @@ async function createNote(): Promise<void> {
     newTitle.value = '';
     newText.value = '';
     newComment.value = '';
+    createOpen.value = false;
   } finally {
     creating.value = false;
   }
@@ -469,7 +478,96 @@ function dismissError(): void {
     class="flex min-w-0 flex-col gap-3"
     aria-label="Starred notes"
   >
-    <h2 class="text-sm font-semibold text-highlighted">Starred notes</h2>
+    <div class="flex min-h-7 items-center justify-between gap-2">
+      <h2 class="text-sm font-semibold text-highlighted">Starred notes</h2>
+      <UButton
+        v-if="!createOpen"
+        data-starred-create-open
+        :icon="icons.plus"
+        label="Add note"
+        size="xs"
+        color="neutral"
+        variant="outline"
+        class="touch-target"
+        :disabled="formLocked"
+        @click="openCreate"
+      />
+    </div>
+
+    <UCard
+      v-if="createOpen"
+      as="form"
+      data-starred-create-form
+      :ui="{ body: 'flex min-w-0 flex-col gap-3 p-3 sm:p-3' }"
+      class="min-w-0"
+      novalidate
+      @submit.prevent="createNote"
+    >
+      <h3 class="text-sm font-semibold text-highlighted">Add quick note</h3>
+      <UAlert
+        v-if="createError"
+        data-starred-create-error
+        color="error"
+        variant="subtle"
+        :title="createError"
+        role="alert"
+      />
+      <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3">
+      <UFormField label="Title" name="title">
+        <UInput
+          ref="titleInput"
+          data-starred-new-title
+          :model-value="newTitle"
+          :disabled="formLocked"
+          placeholder="Quick note title"
+          class="w-full"
+          @update:model-value="setNewTitle"
+        />
+      </UFormField>
+      <UFormField label="Comment" name="comment">
+        <UInput
+          data-starred-new-comment
+          :model-value="newComment"
+          :disabled="formLocked"
+          placeholder="Optional"
+          class="w-full"
+          @update:model-value="setNewComment"
+        />
+      </UFormField>
+      </div>
+      <UFormField label="Text" name="text">
+        <UTextarea
+          data-starred-new-text
+          :model-value="newText"
+          :rows="3"
+          :disabled="formLocked"
+          placeholder="Note text"
+          class="w-full"
+          @update:model-value="setNewText"
+        />
+      </UFormField>
+      <div class="flex flex-wrap items-center gap-2">
+        <UButton
+          data-starred-create
+          label="Add note"
+          size="sm"
+          class="touch-target touch-square"
+          :disabled="formLocked"
+          :loading="creating"
+          @click="createNote"
+        />
+        <UButton
+          data-starred-create-cancel
+          label="Cancel"
+          size="sm"
+          color="neutral"
+          variant="ghost"
+          class="touch-target touch-square"
+          :disabled="creating"
+          @click="createOpen = false"
+        />
+      </div>
+    </UCard>
 
     <UAlert
       v-if="displayError"
@@ -489,7 +587,7 @@ function dismissError(): void {
           variant="outline"
           :disabled="busy"
           @click="retry"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
         <UButton
           data-starred-error-dismiss
           label="Dismiss"
@@ -497,7 +595,7 @@ function dismissError(): void {
           color="neutral"
           variant="ghost"
           @click="dismissError"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
       </template>
     </UAlert>
 
@@ -511,8 +609,8 @@ function dismissError(): void {
       <USkeleton class="h-16 w-full" />
     </div>
     <p v-else-if="notes.length === 0" data-starred-empty class="text-sm text-muted">
-      No starred notes yet. Quick notes are transient, ignore-budget, always-on tail lore entries
-      attached to this chat; promote them to normal lore to clear those overrides.
+      Short notes the model sees on every turn of this chat, outside the lore budget. Promote one
+      to turn it into a normal lorebook entry.
     </p>
     <ul v-else class="flex min-w-0 flex-col gap-2">
       <li
@@ -591,7 +689,7 @@ function dismissError(): void {
             size="xs"
             :disabled="commentSaving"
             @click="saveComment(note)"
-           class="min-h-11 min-w-11"/>
+           class="touch-target touch-square"/>
           <UButton
             data-starred-comment-cancel
             label="Cancel"
@@ -600,7 +698,7 @@ function dismissError(): void {
             variant="ghost"
             :disabled="commentSaving"
             @click="cancelCommentEdit"
-           class="min-h-11 min-w-11"/>
+           class="touch-target touch-square"/>
         </div>
 
         <div v-if="!note.missing" class="flex flex-wrap items-center gap-1">
@@ -614,7 +712,7 @@ function dismissError(): void {
             :disabled="mutationLocked"
             :aria-label="`Promote ${noteLabel(note)} to normal lore`"
             @click="promoteNote(note)"
-           class="min-h-11 min-w-11"/>
+           class="touch-target touch-square"/>
           <UButton
             v-if="note.book_scope === 'chat'"
             data-starred-edit
@@ -625,7 +723,7 @@ function dismissError(): void {
             :disabled="mutationLocked"
             :aria-label="`Edit ${noteLabel(note)}`"
             @click="openEditor(note)"
-           class="min-h-11 min-w-11"/>
+           class="touch-target touch-square"/>
           <UButton
             data-starred-comment-edit
             label="Comment"
@@ -635,7 +733,7 @@ function dismissError(): void {
             :disabled="mutationLocked"
             :aria-label="`Edit comment for ${noteLabel(note)}`"
             @click="startCommentEdit(note)"
-           class="min-h-11 min-w-11"/>
+           class="touch-target touch-square"/>
           <UButton
             data-starred-move-up
             label="Move up"
@@ -645,7 +743,7 @@ function dismissError(): void {
             :disabled="mutationLocked || index === 0"
             :aria-label="`Move ${noteLabel(note)} up`"
             @click="moveNote(note, 'up')"
-           class="min-h-11 min-w-11"/>
+           class="touch-target touch-square"/>
           <UButton
             data-starred-move-down
             label="Move down"
@@ -655,7 +753,7 @@ function dismissError(): void {
             :disabled="mutationLocked || index === notes.length - 1"
             :aria-label="`Move ${noteLabel(note)} down`"
             @click="moveNote(note, 'down')"
-           class="min-h-11 min-w-11"/>
+           class="touch-target touch-square"/>
           <UButton
             data-starred-remove
             label="Remove"
@@ -665,7 +763,7 @@ function dismissError(): void {
             :disabled="mutationLocked"
             :aria-label="`Remove ${noteLabel(note)}`"
             @click="requestRemove(note)"
-           class="min-h-11 min-w-11"/>
+           class="touch-target touch-square"/>
         </div>
         <div v-else class="flex flex-wrap items-center gap-1">
           <UButton
@@ -677,7 +775,7 @@ function dismissError(): void {
             :disabled="mutationLocked"
             :aria-label="`Remove ${noteLabel(note)}`"
             @click="requestRemove(note)"
-           class="min-h-11 min-w-11"/>
+           class="touch-target touch-square"/>
         </div>
         </UCard>
       </li>
@@ -710,7 +808,7 @@ function dismissError(): void {
             variant="outline"
             :disabled="editorSaving"
             @click="closeEditor"
-           class="min-h-11 min-w-11"/>
+           class="touch-target touch-square"/>
         </template>
       </UAlert>
       <div
@@ -731,70 +829,6 @@ function dismissError(): void {
         @change="leaveGuard.change"
         @cancel="closeEditor"
       />
-    </UCard>
-
-    <UCard
-      as="form"
-      data-starred-create-form
-      :ui="{ body: 'flex min-w-0 flex-col gap-2 p-3 sm:p-3' }"
-      class="min-w-0"
-      novalidate
-      @submit.prevent="createNote"
-    >
-      <h3 class="text-sm font-semibold text-highlighted">Add quick note</h3>
-      <UAlert
-        v-if="createError"
-        data-starred-create-error
-        color="error"
-        variant="subtle"
-        :title="createError"
-        role="alert"
-      />
-      <UFormField label="Title" name="title">
-        <UInput
-          data-starred-new-title
-          :model-value="newTitle"
-          :disabled="formLocked"
-          placeholder="Quick note title"
-          class="w-full"
-          @update:model-value="setNewTitle"
-        />
-      </UFormField>
-      <UFormField label="Text" name="text">
-        <UTextarea
-          data-starred-new-text
-          :model-value="newText"
-          :rows="3"
-          :disabled="formLocked"
-          placeholder="Note text"
-          class="w-full"
-          @update:model-value="setNewText"
-        />
-      </UFormField>
-      <UFormField label="Comment" name="comment">
-        <UInput
-          data-starred-new-comment
-          :model-value="newComment"
-          :disabled="formLocked"
-          placeholder="Optional comment"
-          class="w-full"
-          @update:model-value="setNewComment"
-        />
-      </UFormField>
-      <div class="flex flex-wrap items-center gap-2">
-        <UButton
-          data-starred-create
-          label="Add note"
-          size="sm"
-          :disabled="formLocked"
-          :loading="creating"
-          @click="createNote"
-         class="min-h-11 min-w-11"/>
-      </div>
-      <p class="text-xs text-muted">
-        New notes create a transient, ignore-budget, always-on tail entry in this chat's Notes
-        lorebook. Promote to normal lore to clear the transient/ignore-budget overrides.
-      </p>
     </UCard>
 
     <ConfirmDialog

@@ -188,13 +188,19 @@ describe('P0/P1 touch target coverage', () => {
   );
 
   it.each(DUAL_DIMENSION_BUTTON_FILES)(
-    '%s compact square/icon buttons keep both min-h-11 and min-w-11',
+    '%s compact square/icon buttons cover both touch dimensions',
     (file) => {
       const tags = buttonTags(file);
       expect(tags.length).toBeGreaterThan(0);
       for (const tag of tags) {
-        expect(tokenPresent(tag.raw, 'min-h-11'), `${file}:${tag.line} min-h-11`).toBe(true);
-        expect(tokenPresent(tag.raw, 'min-w-11'), `${file}:${tag.line} min-w-11`).toBe(true);
+        const both = (height: TargetToken, width: TargetToken) =>
+          tokenPresent(tag.raw, height) && tokenPresent(tag.raw, width);
+        expect(
+          tokenPresent(tag.raw, 'hit-target') ||
+            both('touch-target', 'touch-square') ||
+            both('min-h-11', 'min-w-11'),
+          `${file}:${tag.line}`,
+        ).toBe(true);
       }
     },
   );

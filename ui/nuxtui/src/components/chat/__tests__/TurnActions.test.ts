@@ -315,9 +315,13 @@ describe('TurnActions later-turn deletion', () => {
   async function openRegenerate(turn: TurnVM) {
     const { child } = mountActions(turn);
     await flushPromises();
-    await child.find('button[aria-label="Regenerate options"]').trigger('click');
-    await flushPromises();
-    menuItem('Regenerate primary reply').click();
+    if (turn.isTail) {
+      await child.find('button[aria-label="Regenerate options"]').trigger('click');
+      await flushPromises();
+      menuItem('Regenerate primary reply').click();
+    } else {
+      await clickOverflowItem(child, 'Regenerate primary reply');
+    }
     await flushPromises();
     await nextTick();
   }
@@ -443,18 +447,16 @@ describe('TurnActions live confirm counts', () => {
   });
 });
 
-describe('TurnActions icon-first collapsible cluster', () => {
-  it('renders primary actions as icon-only buttons and condenses secondary actions into overflow', async () => {
+describe('TurnActions tail and overflow actions', () => {
+  it('labels the tail turn actions and condenses secondary actions into overflow', async () => {
     const turn = actionTurn();
     mocks.chat.turns = [turn];
     const { child } = mountActions(turn);
     await flushPromises();
 
-    for (const label of ['Continue the last reply', 'Regenerate options']) {
-      const button = child.find(`button[aria-label="${label}"]`);
-      expect(button.exists()).toBe(true);
-      expect(button.text().trim()).toBe('');
-    }
+    expect(child.find('button[aria-label="Continue the last reply"]').text()).toBe('Continue');
+    expect(child.find('button[aria-label="Regenerate options"]').text()).toBe('Regenerate');
+    expect(child.find('button[aria-label="Generate reply"]').exists()).toBe(false);
     for (const label of [
       'Copy turn text',
       'Copy turn details',
@@ -463,7 +465,6 @@ describe('TurnActions icon-first collapsible cluster', () => {
     ]) {
       expect(child.find(`button[aria-label="${label}"]`).exists()).toBe(false);
     }
-    expect(child.findAll('button').every((button) => button.text().trim() === '')).toBe(true);
 
     await openTurnOverflow(child);
     const labels = menuLabels();
@@ -487,39 +488,13 @@ describe('TurnActions icon-first collapsible cluster', () => {
     });
   });
 
-  it('collapses the cluster into one icon-triggered menu and expands back', async () => {
-    const turn = actionTurn();
+  it('folds regenerate into the overflow on earlier turns', async () => {
+    const turn = { ...actionTurn(), isTail: false };
     mocks.chat.turns = [turn];
     const { child } = mountActions(turn);
     await flushPromises();
-
-    const hide = child.find('button[aria-label="Hide turn actions"]');
-    expect(hide.exists()).toBe(true);
-    expect(hide.attributes('aria-expanded')).toBe('true');
-    await hide.trigger('click');
-    await flushPromises();
-
-    expect(child.find('button[aria-label="Continue the last reply"]').exists()).toBe(false);
-    expect(child.find('button[aria-label="Regenerate options"]').exists()).toBe(false);
-    expect(child.find('button[aria-label="More turn actions"]').exists()).toBe(false);
-    const show = child.find('button[aria-label="Show turn actions"]');
-    expect(show.exists()).toBe(true);
-    expect(show.attributes('aria-expanded')).toBe('false');
-
-    await openTurnOverflow(child, 'Turn actions menu');
-    const labels = menuLabels();
-    expect(labels.some((label) => label.includes('Continue the last reply'))).toBe(true);
-    expect(labels.some((label) => label.includes('Regenerate primary reply (1)'))).toBe(true);
-    expect(labels.some((label) => label.includes('Copy turn text'))).toBe(true);
-    expect(labels.some((label) => label.includes('Turn info'))).toBe(true);
-    expect(labels.some((label) => label.includes('Delete turn'))).toBe(true);
-
-    await openTurnOverflow(child, 'Turn actions menu');
-    await show.trigger('click');
-    await flushPromises();
-    expect(child.find('button[aria-label="Continue the last reply"]').exists()).toBe(true);
-    expect(child.find('button[aria-label="Regenerate options"]').exists()).toBe(true);
-    expect(child.find('button[aria-label="Show turn actions"]').exists()).toBe(false);
-    expect(child.find('button[aria-label="Hide turn actions"]').exists()).toBe(true);
+    expect(child.findAll('button')).toHaveLength(1);
+    await openTurnOverflow(child);
+    expect(menuLabels().some((label) => label.includes('Regenerate primary reply'))).toBe(true);
   });
 });

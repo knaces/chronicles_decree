@@ -257,7 +257,7 @@ defineExpose({ footerTarget: panelFooterTarget });
                 :aria-current="tab.id === activeId ? 'page' : undefined"
                 @click="emit('update:activeId', tab.id)"
               />
-              <UDropdownMenu v-if="!compactChrome" :items="tabContextItems(tab)">
+              <UDropdownMenu v-if="!compactChrome && tab.id === activeId" :items="tabContextItems(tab)">
                 <UButton
                   :icon="icons.ellipsis"
                   color="neutral"

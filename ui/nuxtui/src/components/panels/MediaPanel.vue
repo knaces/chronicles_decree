@@ -282,7 +282,7 @@ onBeforeUnmount(() => {
             size="xs"
             color="neutral"
             variant="outline"
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             :loading="retrying"
             :disabled="retrying"
             @click="retryMedia"
@@ -327,7 +327,7 @@ onBeforeUnmount(() => {
               size="xs"
               color="neutral"
               variant="ghost"
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               @click="toggleGroup(group.key)"
             />
             <span data-media-group-count class="text-meta text-muted tabular-nums">
@@ -341,7 +341,7 @@ onBeforeUnmount(() => {
               size="xs"
               color="neutral"
               variant="outline"
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               @click="openTurn(group)"
             />
           </header>
