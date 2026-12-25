@@ -12,7 +12,7 @@ import type { ApiErrorShape, RpcErrorShape } from './transport';
 // Outbox state machine: unique semantic messageKey (dedupe/idempotency) plus
 // group lock (one inflight row per group, lowest seq first) over Dexie.
 // IndexedDB transactions serialize claims across tabs/popouts.
-// Group vocabulary: `chat:<id>:turn`, `chat:<id>:cancel`, `chat:<id>:meta`,
+// Group vocabulary: `chat:<id>:turn`, `chat:<id>:cancel`, `chat:<id>:saves`,
 // `ui:<namespace>`, `record:<kind>:<id>`; guided/character/universe actions use
 // `<owner>:actions` and `<owner>:cancel`.
 // A permanent 4xx/failed row pauses its group until retryFailed/discardFailed

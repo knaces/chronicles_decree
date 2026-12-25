@@ -230,9 +230,12 @@ import type { EntityMediaKind, QueryValue } from './transport';
 import type { ActionRouteId } from './transport';
 import type { DirectMethodId, QueuedMethodId } from './rpc-contract';
 
-// Facade consumed by Pinia stores: typed RPC intents, local optimistic drafts /
-// UI-state writes + outbox nudges, and cold/lazy RxJS observables over Dexie
-// liveQuery. Never imports stores/views/components/design.
+// Facade consumed by Pinia stores. What a window shows comes from Dexie
+// (`observe*`, RxJS over liveQuery); what it changes goes into the outbox in
+// Dexie (`queued`, actions, UI state), which the worker sends. `rpc` asks the
+// worker directly: refreshes that fill Dexie, and what must not be stored or
+// sent later (reasons in docs/blueprint.md section 3). Never imports
+// stores/views/components/design.
 
 let bridgedWorkerClient: WorkerClient | null = null;
 const clientStatusSubject = new BehaviorSubject<SyncStatus | null>(null);
@@ -265,9 +268,8 @@ async function nudged<T>(stored: Promise<T>): Promise<T> {
 }
 
 /**
- * Save through the outbox and wait for the answer: actions, UI state and the
- * `QUEUED_METHOD_IDS` go this way, everything else is a direct RPC (reasons in
- * docs/blueprint.md section 3). `group` names the record: its saves run in order.
+ * Save one of the `QUEUED_METHOD_IDS` through the outbox and wait for the
+ * answer. `group` names the lane: saves in it run in order.
  */
 async function queued<T = unknown>(
   method: QueuedMethodId,
