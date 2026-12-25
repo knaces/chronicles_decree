@@ -248,7 +248,7 @@ describe('UniverseEditor', () => {
     setInput('[data-universe-cast-tags="1"]', 'a\nb');
     setInput('[data-object-json="universe-cast-1"]', '{"mode":"x"}');
     await settle();
-    clickButton('[data-embedded-lore-prefix="universe-cast-1"] [data-embedded-lore-add]');
+    clickButton('[data-embedded-lore-add="cast-1"]');
     await settle();
     const castStub = query('[data-universe-cast-row="1"] [data-entry-editor-stub]');
     expect(castStub.getAttribute('data-stub-variant')).toBe('lorebook');
@@ -270,11 +270,11 @@ describe('UniverseEditor', () => {
 
     // Lorebook tab: add entry, save through EntryEditor stub; position preserved.
     await clickTab('Lorebook');
-    clickButton('[data-embedded-lore-prefix="universe-lorebook"] [data-embedded-lore-add]');
+    clickButton('[data-embedded-lore-add="universe"]');
     await settle();
     expect(draftOf()?.value.data.lorebook).toHaveLength(2);
     expect(draftOf()!.value.data.lorebook![1]!).toMatchObject({ key: 'Entry 2', position: 1 });
-    const loreStubs = queryAll('[data-embedded-lore-prefix="universe-lorebook"] [data-entry-editor-stub]');
+    const loreStubs = queryAll('[data-universe-tab="lorebook"] [data-entry-editor-stub]');
     expect(loreStubs.length).toBe(2);
     expect(loreStubs[1]!.getAttribute('data-stub-variant')).toBe('lorebook');
     loreStubs[1]!.querySelector<HTMLButtonElement>('[data-stub-edit]')!.click();
@@ -619,51 +619,21 @@ describe('UniverseEditor', () => {
     app.unmount();
   });
 
-  it('launches guided generation from the single header action for the selected universe', async () => {
+  it('starts a guided add from the list it adds to', async () => {
     harness.library.universes.list.mockResolvedValueOnce([cardFixture()]);
     const { app } = mountEditor(UniverseEditor, context());
     await settle();
+    await clickTab('Scenarios');
+    const added = (index: number) => guidedMock.openGuidedForHost.mock.calls[index];
+    const host = { hostKind: 'universe', hostId: 'u1' };
 
-    // Single contextual action in the EditorShell header actions slot.
-    expect(queryAll('[data-universe-guided]').length).toBe(1);
-    const button = query<HTMLButtonElement>('[data-universe-guided]');
-    expect(button.textContent).toContain('Guided');
-    expect(button.getAttribute('aria-label')).toContain('Guided');
-    expect(button.disabled).toBe(false);
-    button.click();
-    await settle();
-    expect(guidedMock.openGuidedForHost).toHaveBeenCalledTimes(1);
-    expect(guidedMock.openGuidedForHost).toHaveBeenCalledWith({
-      hostKind: 'universe',
-      hostId: 'u1',
-    });
-
-    // A dirty draft stays launchable: guided projects the current host draft.
-    setInput('[data-universe-name]', 'Dirty Name');
-    await settle();
-    expect(useDraftsStore().isDirty('universe:u1')).toBe(true);
-    const dirtyButton = query<HTMLButtonElement>('[data-universe-guided]');
-    expect(dirtyButton.disabled).toBe(false);
-    dirtyButton.click();
-    await settle();
-    expect(guidedMock.openGuidedForHost).toHaveBeenCalledTimes(2);
-
-    // While a save is in flight the launch action is disabled with a visible reason.
-    const pending = deferred<Card>();
-    harness.library.universes.update.mockReturnValueOnce(pending.promise);
-    clickOuterFooter('[data-footer-save]');
-    await nextTick();
-    const savingButton = query<HTMLButtonElement>('[data-universe-guided]');
-    expect(savingButton.disabled).toBe(true);
-    const reason = query('[data-universe-guided-reason]');
-    expect(reason.textContent).toContain('Wait for the current save to finish');
-    savingButton.click();
-    await settle();
-    expect(guidedMock.openGuidedForHost).toHaveBeenCalledTimes(2);
-    pending.resolve(cardFixture({ revision: 2, display_name: 'Dirty Name', name: '20260101_Dirty Name' }));
-    await settle();
-    expect(query<HTMLButtonElement>('[data-universe-guided]').disabled).toBe(false);
-    expect(document.body.querySelector('[data-universe-guided-reason]')).toBeNull();
+    clickButton('[data-universe-scenario-guided]');
+    expect(added(0)).toEqual([host, { kind: 'scenario', scenario: undefined }]);
+    clickButton('[data-universe-greeting-guided]');
+    expect(added(1)).toEqual([host, { kind: 'greeting', scenario: 'Tavern' }]);
+    await clickTab('Cast');
+    clickButton('[data-universe-cast-guided]');
+    expect(added(2)).toEqual([host, { kind: 'character', scenario: undefined }]);
     app.unmount();
   });
 
@@ -674,18 +644,9 @@ describe('UniverseEditor', () => {
     const { app } = mountEditor(UniverseEditor, context());
     await settle();
     expect(query('[data-editor-missing]').textContent).toContain('was not found');
-    const missingGuided = query<HTMLButtonElement>('[data-universe-guided]');
-    expect(missingGuided.disabled).toBe(true);
-    expect(query('[data-universe-guided-reason]').textContent).toContain(
-      'unavailable until this universe is loaded',
-    );
-    missingGuided.click();
-    await settle();
-    expect(guidedMock.openGuidedForHost).not.toHaveBeenCalled();
     clickButton('[data-editor-missing-retry]');
     await settle();
     expect(query('[data-universe-editor]')).not.toBeNull();
-    expect(query<HTMLButtonElement>('[data-universe-guided]').disabled).toBe(false);
 
     // Dirty cancel opens the shared leave guard; Stay keeps the edit.
     setInput('[data-universe-name]', 'Dirty Name');

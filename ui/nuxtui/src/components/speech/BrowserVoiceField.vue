@@ -4,7 +4,7 @@
 // it is no part of the form around it. The class sizes the field.
 import { computed, onBeforeUnmount, ref, useAttrs, watch } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import { icons } from '@/design/icons';
@@ -68,7 +68,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <UFormField
+  <FormField
     :label="props.label"
     :help="error ? undefined : props.help"
     :error="error || undefined"
@@ -85,7 +85,7 @@ onBeforeUnmount(() => {
         size="xs"
         color="neutral"
         variant="link"
-        class="-my-3 min-h-11 min-w-11 justify-center"
+        class="-my-3 touch-target touch-square justify-center"
         data-browser-voice-reset
         @click="browserVoices.pick(props.owner, '')"
       />
@@ -97,7 +97,6 @@ onBeforeUnmount(() => {
         :items="items"
         value-key="value"
         :filter-fields="['label', 'description']"
-        :virtualize="items.length > 100"
         :placeholder="props.placeholder"
         class="min-w-0 flex-1"
         @update:model-value="(id) => browserVoices.pick(props.owner, id ?? '')"
@@ -117,5 +116,5 @@ onBeforeUnmount(() => {
         />
       </UTooltip>
     </div>
-  </UFormField>
+  </FormField>
 </template>

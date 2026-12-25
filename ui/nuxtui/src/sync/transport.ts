@@ -51,6 +51,11 @@ export interface UnknownErrorShape {
 
 export type RpcErrorShape = ApiErrorShape | ContractErrorShape | UnknownErrorShape;
 
+/** The request never reached the server, or no answer came back. */
+export function isNetworkFailure(error: RpcErrorShape | undefined): boolean {
+  return error?.name === 'ApiError' && (error as ApiErrorShape).network;
+}
+
 export interface ApiErrorInit {
   status: number;
   code: string;

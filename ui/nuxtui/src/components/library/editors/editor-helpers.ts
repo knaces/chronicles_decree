@@ -32,8 +32,35 @@ import { errorMessage } from '@/shared/errors';
 export const LONG_TEXT_PROPS = {
   autoresize: true,
   maxrows: 16,
+  // Lines past this length are hard to read; wide screens add columns instead.
+  class: 'max-w-[52rem]',
   ui: { base: 'field-sizing-content min-h-20 max-h-96' },
 } as const;
+
+// --- Lists of big items -----------------------------------------------------
+
+/** The first line with text, without markdown marks, for a one-line preview. */
+export function firstLine(text: string): string {
+  for (const line of text.split('\n')) {
+    const plain = line.replace(/^[\s#>*_-]+/, '').replace(/[*_`]+/g, '').trim();
+    if (plain) return plain;
+  }
+  return '';
+}
+
+/** `list` with a copy of an item after it; the named text fields stay unique. */
+export function duplicateArrayItem<T>(list: readonly T[], index: number, ...unique: string[]): T[] {
+  const item = list[index];
+  if (item === undefined) return [...list];
+  const copy = cloneValue(item) as T;
+  if (isRecord(copy)) {
+    for (const field of unique) {
+      const taken = list.map((other) => String((other as Record<string, unknown>)[field] ?? ''));
+      (copy as Record<string, unknown>)[field] = uniqueName(`${String(copy[field] ?? '')} copy`, taken);
+    }
+  }
+  return [...list.slice(0, index + 1), copy, ...list.slice(index + 1)];
+}
 
 // --- Surface context -------------------------------------------------------
 
@@ -57,14 +84,6 @@ export function parseTagsText(text: string | null | undefined): string[] {
     out.push(tag);
   }
   return out;
-}
-
-export function formatTagsText(tags: readonly string[]): string {
-  return tags.filter((tag) => typeof tag === 'string' && tag.trim().length > 0).join(', ');
-}
-
-export function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
 /** Unicode code-point (rune) length used by server caps/messages. */
@@ -303,6 +322,15 @@ export function buildCharacterUpdateBody(
 }
 
 export const PROMPT_SCOPES: readonly string[] = ['user', 'party', 'universe'] as const;
+export const PROMPT_SCOPE_ITEMS = [
+  { label: 'Reply to you', value: 'user' },
+  { label: 'Party members', value: 'party' },
+  { label: 'Universe reactions', value: 'universe' },
+];
+export const PROMPTBOOK_PLACEMENT_ITEMS: { label: string; value: PromptbookPlacement }[] = [
+  { label: 'Start of the prompt', value: 'instruction' },
+  { label: 'After the messages', value: 'post' },
+];
 
 export function canonicalPromptScope(scope: readonly string[]): string[] {
   const selected = new Set(scope.map((item) => item.trim()));

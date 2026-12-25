@@ -149,8 +149,8 @@ describe('AuthView rendering', () => {
     expect(app.find('[data-auth-different-account]').exists()).toBe(true);
     expect(app.find('[data-auth-different-account]').text()).toBe('Use a different account');
     // 44px touch targets on auth actions.
-    expect(button(app, 'Verify session')?.classes()).toContain('min-h-11');
-    expect(app.find('[data-auth-different-account]').classes()).toContain('min-h-11');
+    expect(button(app, 'Verify session')?.classes()).toContain('touch-target');
+    expect(app.find('[data-auth-different-account]').classes()).toContain('touch-target');
   });
 });
 

@@ -12,11 +12,13 @@
 // place with stable turn/image props.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
-import { NavigationFailureType, isNavigationFailure, useRoute, useRouter } from 'vue-router';
+import { NavigationFailureType, isNavigationFailure, useRouter } from 'vue-router';
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual';
 import type { Range } from '@tanstack/vue-virtual';
+import { useChatRoute } from '@/app/chat-route';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
+import ReadingWidthHandles from './ReadingWidthHandles.vue';
 import { icons } from '@/design/icons';
 import { useChatRowUiStore, useChatStore } from '@/stores';
 import { rowVariants } from '@/stores/chat-core';
@@ -79,7 +81,7 @@ const emit = defineEmits<{
 
 const chat = useChatStore();
 const rowUi = useChatRowUiStore();
-const route = useRoute();
+const { chatRoute } = useChatRoute();
 const router = useRouter();
 
 const chatId = computed(() => chat.activeChatId ?? '');
@@ -955,7 +957,7 @@ function resolveActiveTurn(): TurnVM | null {
   return resolved;
 }
 
-/** The active turn's first reply with variants, and its index one step away. */
+/** The last turn's first reply with versions, and its index one step away. */
 function variantTargetForTurn(
   turn: TurnVM,
   delta: -1 | 1,
@@ -968,9 +970,9 @@ function variantTargetForTurn(
 
 const hasTurns = computed(() => turns.value.length > 0);
 
-/** True when the active turn has a variant in `delta`'s direction. */
+/** True when the last turn has a version in `delta`'s direction. */
 function canStepVariant(delta: -1 | 1): boolean {
-  const turn = activeTurnForStep();
+  const turn = turns.value.at(-1);
   if (!turn) return false;
   return variantTargetForTurn(turn, delta) !== null || swipeRowId(turn, delta) !== null;
 }
@@ -994,7 +996,7 @@ async function stepTurn(delta: -1 | 1): Promise<void> {
 }
 
 async function stepVariant(delta: -1 | 1): Promise<void> {
-  const turn = resolveActiveTurn();
+  const turn = turns.value.at(-1);
   if (!turn) return;
   const target = variantTargetForTurn(turn, delta);
   if (!target) {
@@ -1195,7 +1197,7 @@ function toggleRow(rowId: string): void {
 // --- Route targets (turn/row) -------------------------------------------------
 
 const targetKey = computed(() => {
-  const query = route.query ?? {};
+  const query = chatRoute.value?.query ?? {};
   const turn = typeof query.turn === 'string' ? query.turn : '';
   const row = typeof query.row === 'string' ? query.row : '';
   return { turn, row, key: `${turn}|${row}` };
@@ -1806,7 +1808,7 @@ onBeforeUnmount(() => {
         role="list"
         aria-label="Turns"
         data-chat-timeline-list="virtual"
-        class="relative mx-auto mt-auto w-full max-w-3xl shrink-0"
+        class="chat-column relative mt-auto shrink-0"
         :style="{ height: `${totalVirtualSize}px` }"
       >
         <div
@@ -1835,7 +1837,7 @@ onBeforeUnmount(() => {
         role="list"
         aria-label="Turns"
         data-chat-timeline-list="plain"
-        class="mx-auto mt-auto flex w-full max-w-3xl shrink-0 flex-col gap-4"
+        class="chat-column mt-auto flex shrink-0 flex-col gap-4"
       >
         <div
           v-for="(turn, index) in stableTurns"
@@ -1858,6 +1860,7 @@ onBeforeUnmount(() => {
       <TurnErrorNotice />
     </div>
 
+    <ReadingWidthHandles />
     <ChatRowUiHost />
 
     <div

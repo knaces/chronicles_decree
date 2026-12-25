@@ -5,7 +5,7 @@
 import { computed } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
-import UAlert from '@nuxt/ui/components/Alert.vue';
+import NoticeList from '@/components/container/NoticeList.vue';
 import type { CatalogResult, Tally } from '@/contracts/wire.generated';
 import {
   catalogActionColor,
@@ -100,34 +100,18 @@ function resultAttrs(result: CatalogResult): Record<string, string> {
       </ul>
     </div>
 
-    <div v-if="unresolved.length > 0" v-bind="hook('unresolved')" class="flex flex-col gap-1">
-      <h3 class="text-sm font-semibold text-highlighted">Unresolved</h3>
-      <ul class="flex flex-col gap-1">
-        <UAlert
-          as="li"
-          v-for="(item, index) in unresolved"
-          :key="`${index}-${item}`"
-          v-bind="hook('unresolved-item')"
-          :title="item"
-          color="warning"
-          variant="subtle"
-        />
-      </ul>
-    </div>
+    <NoticeList
+      v-bind="hook('unresolved')"
+      title="Not found in this profile"
+      :items="unresolved"
+      :item-hook="`data-${prefix}-unresolved-item`"
+    />
 
-    <div v-if="warnings.length > 0" v-bind="hook('warnings')" class="flex flex-col gap-1">
-      <h3 class="text-sm font-semibold text-highlighted">Warnings</h3>
-      <ul class="flex flex-col gap-1">
-        <UAlert
-          as="li"
-          v-for="(warning, index) in warnings"
-          :key="`${index}-${warning}`"
-          v-bind="hook('warning')"
-          :title="warning"
-          color="warning"
-          variant="subtle"
-        />
-      </ul>
-    </div>
+    <NoticeList
+      v-bind="hook('warnings')"
+      title="Warnings"
+      :items="warnings"
+      :item-hook="`data-${prefix}-warning`"
+    />
   </section>
 </template>

@@ -21,14 +21,14 @@ export const RESET_PROFILE_FEEDBACK =
 export const CURRENT_SESSION_REVOKE_REASON = 'Use Sign out to end the current session';
 export const REMOVE_PASSWORD_HINT = 'Remove all other users first';
 export const REMOVE_PASSWORD_AVAILABLE_HINT =
-  'Only available while this is the sole account; auto-login resumes on this machine.';
+  'This computer then signs in by itself again.';
 export const SIGN_OUT_HIDDEN_NOTE =
-  'Auto-login is active while this is the only account and it has no password; sign out is hidden.';
+  'No sign out: the only account has no password, so this computer signs in by itself.';
 
 export const PASSWORD_HELP_PASSWORDLESS =
-  'This account has no password yet. Setting an initial password requires no current password; it revokes every session family and makes password sign-in required.';
+  'This account has no password yet. Once you set one, every device has to sign in with it.';
 export const PASSWORD_HELP_PASSWORDED =
-  'Passwords are write-only and never shown after saving. Both the current password and the new password are required. A successful change revokes every session family, including this one, so sign in again afterward.';
+  'Changing it signs out every device, this one too.';
 
 export const CLEAR_PASSWORD_WARNING =
   "Remove this account's password? This is only allowed while no other users exist. Your current session stays signed in; this machine then signs in automatically and sign out is hidden.";

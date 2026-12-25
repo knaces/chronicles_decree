@@ -1,0 +1,194 @@
+<script setup lang="ts" generic="T">
+// A list of big items inside a card: scenarios, the greetings of a scenario,
+// instruction sets, cast members, lore entries. Framed and counted; every item
+// is a collapsed row with its number, name, first line and size, and carries
+// its own move, duplicate and delete. The owner holds the items and answers the
+// events. `name` prefixes the data hooks, `listKey` tells lists of one name apart.
+import { ref, watch } from 'vue';
+import UBadge from '@nuxt/ui/components/Badge.vue';
+import UButton from '@nuxt/ui/components/Button.vue';
+import FormSection from '@/components/container/FormSection.vue';
+import SectionGroup from '@/components/container/SectionGroup.vue';
+import SectionToggles from '@/components/container/SectionToggles.vue';
+import GuidedAddButton from '@/components/guided/GuidedAddButton.vue';
+import TokenCount from '@/components/tokens/TokenCount.vue';
+import { icons } from '@/design/icons';
+
+const props = withDefaults(
+  defineProps<{
+    items: readonly T[];
+    title: string;
+    name: string;
+    /** One item in words: "greeting". */
+    noun: string;
+    listKey?: string;
+    hint?: string;
+    empty?: string;
+    disabled?: boolean;
+    /** Offer to have the AI draft one. */
+    guided?: boolean;
+    titleOf: (item: T, index: number) => string;
+    summaryOf?: (item: T, index: number) => string;
+    /** The texts of an item that reach the model, for its size. */
+    textOf?: (item: T) => string;
+  }>(),
+  { listKey: '', hint: '', empty: '', summaryOf: undefined, textOf: undefined },
+);
+const emit = defineEmits<{
+  add: [];
+  guided: [];
+  move: [index: number, direction: 'up' | 'down'];
+  duplicate: [index: number];
+  remove: [index: number];
+}>();
+defineSlots<{
+  default?: (scope: { item: T; index: number }) => unknown;
+  /** Beside an item's title, before its size. */
+  status?: (scope: { item: T; index: number }) => unknown;
+}>();
+
+// Items have no identity of their own; rows keep theirs through moves and edits.
+let lastId = 0;
+const ids = ref<number[]>([]);
+/** An item just added is there to be filled in. */
+const opened = ref<number | null>(null);
+watch(
+  () => props.items.length,
+  (length) => {
+    while (ids.value.length < length) ids.value.push(++lastId);
+    ids.value.length = length;
+  },
+  { immediate: true, flush: 'sync' },
+);
+
+const itemKey = (index: number): string => (props.listKey ? `${props.listKey}:${index}` : `${index}`);
+const hook = (part: string, value: string): Record<string, string> => ({
+  [`data-${props.name}-${part}`]: value,
+});
+
+function add(): void {
+  opened.value = ++lastId;
+  ids.value.push(lastId);
+  emit('add');
+}
+function move(index: number, direction: 'up' | 'down'): void {
+  const target = direction === 'up' ? index - 1 : index + 1;
+  [ids.value[index], ids.value[target]] = [ids.value[target]!, ids.value[index]!];
+  emit('move', index, direction);
+}
+function duplicate(index: number): void {
+  opened.value = ++lastId;
+  ids.value.splice(index + 1, 0, lastId);
+  emit('duplicate', index);
+}
+function remove(index: number): void {
+  ids.value.splice(index, 1);
+  emit('remove', index);
+}
+</script>
+
+<template>
+  <SectionGroup :id="props.name">
+    <div class="flex min-w-0 flex-col gap-2 rounded-lg border border-default bg-elevated/30 p-2 sm:p-3" data-nested-list>
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
+        <span class="text-sm font-semibold text-highlighted">{{ props.title }}</span>
+        <UBadge :label="String(props.items.length)" color="neutral" variant="soft" size="sm" data-nested-list-count />
+        <span class="flex-1" />
+        <SectionToggles />
+      </div>
+      <p v-if="props.hint" class="m-0 text-xs text-muted">{{ props.hint }}</p>
+      <p v-if="props.items.length === 0" v-bind="hook('empty', props.listKey)" class="m-0 text-sm text-muted">
+        {{ props.empty || `No ${props.title.toLowerCase()} yet.` }}
+      </p>
+      <FormSection
+        v-for="(item, index) in props.items"
+        :key="ids[index]"
+        row
+        v-bind="hook('row', itemKey(index))"
+        :closed="props.items.length > 1 && ids[index] !== opened"
+        :title="`${index + 1}. ${props.titleOf(item, index)}`"
+        :summary="props.summaryOf?.(item, index)"
+        body-class="flex min-w-0 flex-col gap-3"
+      >
+        <template #actions>
+          <slot name="status" :item="item" :index="index" />
+          <span v-if="props.textOf?.(item).trim()" class="flex whitespace-nowrap text-meta text-muted max-sm:hidden">
+            <TokenCount compact :text="props.textOf(item)" />&nbsp;tokens
+          </span>
+          <UButton
+            v-bind="hook('move-up', itemKey(index))"
+            :icon="icons.chevronUp"
+            :aria-label="`Move ${props.noun} ${index + 1} up`"
+            title="Move up"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            square
+            :disabled="props.disabled || index === 0"
+            class="hit-target"
+            @click="move(index, 'up')"
+          />
+          <UButton
+            v-bind="hook('move-down', itemKey(index))"
+            :icon="icons.chevronDown"
+            :aria-label="`Move ${props.noun} ${index + 1} down`"
+            title="Move down"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            square
+            :disabled="props.disabled || index >= props.items.length - 1"
+            class="hit-target"
+            @click="move(index, 'down')"
+          />
+          <UButton
+            v-bind="hook('duplicate', itemKey(index))"
+            :icon="icons.copy"
+            :aria-label="`Duplicate ${props.noun} ${index + 1}`"
+            title="Duplicate"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            square
+            :disabled="props.disabled"
+            class="hit-target"
+            @click="duplicate(index)"
+          />
+          <UButton
+            v-bind="hook('remove', itemKey(index))"
+            :icon="icons.trash"
+            :aria-label="`Delete ${props.noun} ${index + 1}`"
+            title="Delete"
+            size="xs"
+            color="error"
+            variant="ghost"
+            square
+            :disabled="props.disabled"
+            class="hit-target"
+            @click="remove(index)"
+          />
+        </template>
+        <slot :item="item" :index="index" />
+      </FormSection>
+      <div class="flex flex-wrap items-center gap-2">
+        <UButton
+          v-bind="hook('add', props.listKey)"
+          :icon="icons.plus"
+          :label="`Add ${props.noun}`"
+          size="sm"
+          color="neutral"
+          variant="outline"
+          class="touch-target self-start"
+          :disabled="props.disabled"
+          @click="add"
+        />
+        <GuidedAddButton
+          v-if="props.guided"
+          v-bind="hook('guided', props.listKey)"
+          :disabled="props.disabled"
+          @click="emit('guided')"
+        />
+      </div>
+    </div>
+  </SectionGroup>
+</template>

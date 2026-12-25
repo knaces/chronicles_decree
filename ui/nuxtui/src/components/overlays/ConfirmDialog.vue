@@ -104,13 +104,13 @@ function confirm(): void {
           variant="ghost"
           :disabled="busy"
           @click="requestCancel"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
         <UButton
           data-confirm-dialog-confirm
           :color="destructive ? 'error' : 'primary'"
           :disabled="busy || confirmDisabled"
           :aria-busy="busy ? 'true' : undefined"
-          class="min-h-11 min-w-11 whitespace-nowrap"
+          class="touch-target touch-square whitespace-nowrap"
           @click="confirm"
         >
           <span class="relative inline-flex items-center justify-center">

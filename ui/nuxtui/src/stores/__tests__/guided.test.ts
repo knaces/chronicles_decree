@@ -553,7 +553,7 @@ describe('guided connection resolution and preview suppression', () => {
     const store = useGuidedStore();
     await openBoundUniverse(store);
     expect(store.activeConnectionId).toBe('');
-    expect(store.connectionWarning).toContain('No valid Guided default connection');
+    expect(store.connectionWarning).toContain('Choose the connection');
     store.setBrief('a city');
     await flush();
     await advancePreview();
@@ -562,7 +562,7 @@ describe('guided connection resolution and preview suppression', () => {
 
     store.setConnectionId('chat-2');
     await flush();
-    expect(store.connectionWarning).toContain('No valid Guided default connection');
+    expect(store.connectionWarning).toContain('Choose the connection');
     await advancePreview();
     expect(mocks.guidedPreview).toHaveBeenCalledTimes(1);
     expect((mocks.guidedPreview.mock.calls[0]![0] as { connection_id?: string }).connection_id).toBe(
@@ -868,7 +868,7 @@ describe('guided Generate disabled reasons through store state', () => {
     await flush();
     expect(store.generateBlockReason?.code).toBe('context');
     const blocked = await store.generateCard();
-    expect(blocked.reason).toContain('Host context');
+    expect(blocked.reason).toContain('still loading');
     expect(mocks.guidedCard).not.toHaveBeenCalled();
   });
 
@@ -883,7 +883,6 @@ describe('guided Generate disabled reasons through store state', () => {
         host: { hostKind: 'universe', hostId: 'u1' },
         stepIndex: 0,
         targetScenario: null,
-        mode: 'append',
         artifact: UNIVERSE_ARTIFACT,
         draftJson: JSON.stringify(UNIVERSE_ARTIFACT),
       },
@@ -893,14 +892,11 @@ describe('guided Generate disabled reasons through store state', () => {
         host: { hostKind: 'universe', hostId: 'u1' },
         stepIndex: 1,
         targetScenario: null,
-        mode: 'append',
         artifact: SCENARIO_ARTIFACT,
         draftJson: JSON.stringify(SCENARIO_ARTIFACT),
       },
     ] as GuidedAcceptedArtifact[];
-    store.selectStep('universe');
-    store.next();
-    store.next();
+    store.selectStep('greeting');
     await flush();
     expect(store.activeKind).toBe('greeting');
     store.setBrief('openings');
@@ -922,7 +918,7 @@ describe('guided Generate disabled reasons through store state', () => {
     await flush();
     expect(store.hasLiveRequest).toBe(true);
     expect(store.generateBlockReason?.code).toBe('live');
-    expect((await store.generateCard()).reason).toContain('already in progress');
+    expect((await store.generateCard()).reason).toContain('being written');
     expect(mocks.guidedCard).toHaveBeenCalledTimes(1);
   });
 });
@@ -1180,7 +1176,7 @@ describe('guided request correlation, live docs, terminals, and diagnostics', ()
     // A live retry blocks another retry.
     const blocked = await store.retryRequest(first.id);
     expect(blocked).toMatchObject({ ok: false });
-    expect(blocked.reason).toContain('already in progress');
+    expect(blocked.reason).toContain('being written');
   });
 
   it('cancels the live card through guided.cancel and marks queued/running requests cancelled', async () => {
@@ -1307,7 +1303,7 @@ describe('guided Accept, draft JSON editing, and no host writes', () => {
     const live = store.requests[0]!;
     const liveResult = store.acceptRequest(live.id);
     expect(liveResult.ok).toBe(false);
-    expect(liveResult.reason).toContain('completed results');
+    expect(liveResult.reason).toContain('finished draft');
 
     // Unbound recovered job: artifact read-only, Accept and Finish refused.
     mocks.jobs$?.next([
@@ -1326,7 +1322,7 @@ describe('guided Accept, draft JSON editing, and no host writes', () => {
     expect(recovered.host).toBeNull();
     expect(store.boundHost).toBeNull();
     expect(recovered.draftJson).toBe(JSON.stringify(UNIVERSE_ARTIFACT, null, 2));
-    expect(store.acceptRequest(recovered.id).reason).toContain('read-only');
+    expect(store.acceptRequest(recovered.id).reason).toContain('only be read');
     expect(store.finishBlockReason?.code).toBe('no_host');
     store.setBrief('a city');
     await flush();
@@ -1342,7 +1338,7 @@ describe('guided lifecycle: Next, Finish, stale host, and merges', () => {
     await flush();
     const universeRequestId = await completeLatestRequest(store, UNIVERSE_ARTIFACT, 'universe');
     expect(store.acceptRequest(universeRequestId).ok).toBe(true);
-    store.next();
+    store.selectStep('scenario');
     await flush();
     expect(store.activeKind).toBe('scenario');
 
@@ -1355,21 +1351,20 @@ describe('guided lifecycle: Next, Finish, stale host, and merges', () => {
     await flush();
     const scenarioRequestId = await completeLatestRequest(store, SCENARIO_ARTIFACT, 'scenario');
     expect(store.acceptRequest(scenarioRequestId).ok).toBe(true);
-    store.next();
+    store.selectStep('greeting');
     await flush();
     expect(store.activeKind).toBe('greeting');
-    expect(store.greetingScenarioOptions).toEqual(['Harbor']);
+    expect(store.greetingScenarioOptions).toEqual(['Harbor', 'Depths']);
 
     // Back returns to the scenario; Next goes to the greeting again.
     store.back();
     expect(store.activeKind).toBe('scenario');
-    store.next();
+    store.selectStep('greeting');
     expect(store.activeKind).toBe('greeting');
 
     // Greeting step requires a target scenario and accepts append/replace mode.
     store.setBrief('write openings');
     store.setGreetingTarget('Harbor');
-    store.setGreetingMode('replace');
     await flush();
     await advancePreview();
     await store.generateCard();
@@ -1377,18 +1372,15 @@ describe('guided lifecycle: Next, Finish, stale host, and merges', () => {
     const greetingRequestId = await completeLatestRequest(store, GREETING_ARTIFACT, 'greeting');
     const greetingRequest = store.requests.find((request) => request.id === greetingRequestId)!;
     expect(greetingRequest.greetingTargetScenario).toBe('Harbor');
-    expect(greetingRequest.greetingMode).toBe('replace');
     expect(store.acceptRequest(greetingRequestId).ok).toBe(true);
     expect(store.currentHostAccepted).toHaveLength(3);
     expect(store.finishBlockReason).toBeNull();
-    expect(store.needsUniverseConfirm).toBe(true);
-    expect(store.hostExistingScenarios).toEqual(['Harbor']);
 
     const drafts = useDraftsStore();
     const before = JSON.parse(
       JSON.stringify(drafts.get(draftKey('universe', 'u1'))!.value),
     ) as UniverseDraftValue;
-    const finish = store.finishGuided();
+    const finish = await store.finishGuided();
     expect(finish).toEqual({ ok: true });
     expect(store.open).toBe(false);
     const draft = drafts.get(draftKey('universe', 'u1'))!;
@@ -1401,7 +1393,7 @@ describe('guided lifecycle: Next, Finish, stale host, and merges', () => {
     expect(merged.data.example).toBe('new example');
     expect(merged.data.instructions).toEqual(UNIVERSE_ARTIFACT.instructions);
     expect(merged.data.post_instructions).toEqual(UNIVERSE_ARTIFACT.post_instructions);
-    // Existing content preserved, accepted scenario appended, greeting replaced.
+    // Existing content preserved, accepted scenario appended, greeting appended.
     expect(merged.data.lorebook).toEqual(before.data.lorebook);
     expect(merged.data.cast).toEqual(before.data.cast);
     expect(merged.data.regex).toEqual(before.data.regex);
@@ -1410,7 +1402,7 @@ describe('guided lifecycle: Next, Finish, stale host, and merges', () => {
     expect(merged.data.scenarios?.[0]).toMatchObject({
       name: 'Harbor',
       instruction: 'harbor instruction',
-      greetings: ['Hello {{user}}.', 'Welcome.'],
+      greetings: ['Greeting A', 'Hello {{user}}.', 'Welcome.'],
     });
     expect(merged.data.scenarios?.[1]).toMatchObject({
       name: 'Depths',
@@ -1446,9 +1438,9 @@ describe('guided lifecycle: Next, Finish, stale host, and merges', () => {
     await flush();
     expect(store.staleHost).toBe(true);
     expect(store.finishBlockReason?.code).toBe('stale_host');
-    const result = store.finishGuided();
+    const result = await store.finishGuided();
     expect(result.ok).toBe(false);
-    expect(result.reason).toContain('host draft changed');
+    expect(result.reason).toContain('was edited');
     expect((drafts.get(draftKey('universe', 'u1'))!.value as UniverseDraftValue).name).toBe(
       'Changed Outside Guided',
     );
@@ -1496,9 +1488,9 @@ describe('guided lifecycle: Next, Finish, stale host, and merges', () => {
     const requestId = await completeLatestRequest(store, UNIVERSE_ARTIFACT);
     expect(store.acceptRequest(requestId).ok).toBe(true);
     expect(store.finishBlockReason?.code).toBe('no_draft');
-    const result = store.finishGuided();
+    const result = await store.finishGuided();
     expect(result.ok).toBe(false);
-    expect(result.reason).toContain('host draft is not open');
+    expect(result.reason).toContain('Open the record in its editor');
     expect(drafts.get(draftKey('universe', 'u-entity'))).toBeUndefined();
   });
 
@@ -1514,12 +1506,11 @@ describe('guided lifecycle: Next, Finish, stale host, and merges', () => {
         host: { hostKind: 'universe', hostId: 'u1' },
         stepIndex: 0,
         targetScenario: null,
-        mode: 'append',
         artifact: UNIVERSE_ARTIFACT,
         draftJson: JSON.stringify(UNIVERSE_ARTIFACT),
       },
     ] as GuidedAcceptedArtifact[];
-    store.next();
+    store.selectStep('scenario');
     await flush();
     expect(store.activeKind).toBe('scenario');
     store.setBrief('add a scenario');
@@ -1535,7 +1526,7 @@ describe('guided lifecycle: Next, Finish, stale host, and merges', () => {
     expect(store.acceptRequest(requestId).ok).toBe(true);
     expect(store.mergeIssues[0]?.message).toContain('already exists');
     expect(store.finishBlockReason?.code).toBe('merge_invalid');
-    const refused = store.finishGuided();
+    const refused = await store.finishGuided();
     expect(refused.ok).toBe(false);
     expect((drafts.get(draftKey('universe', 'u1'))!.value as UniverseDraftValue).name).toBe(
       'Old Ember',
@@ -1547,7 +1538,7 @@ describe('guided lifecycle: Next, Finish, stale host, and merges', () => {
     );
     expect(store.acceptRequest(requestId).ok).toBe(true);
     expect(store.finishBlockReason).toBeNull();
-    const finish = store.finishGuided();
+    const finish = await store.finishGuided();
     expect(finish.ok).toBe(true);
     const merged = drafts.get(draftKey('universe', 'u1'))!.value as UniverseDraftValue;
     expect(merged.name).toBe('New Ember');
@@ -1568,7 +1559,7 @@ describe('guided lifecycle: Next, Finish, stale host, and merges', () => {
     const requestId = await completeLatestRequest(store, CHARACTER_ARTIFACT, 'character');
     expect(store.acceptRequest(requestId).ok).toBe(true);
     expect(store.finishBlockReason).toBeNull();
-    expect(store.finishGuided().ok).toBe(true);
+    expect((await store.finishGuided()).ok).toBe(true);
     const merged = drafts.get(draftKey('character', 'c1'))!.value as CharacterDraftValue;
     expect(merged.name).toBe('New Mara');
     expect(merged.created_by).toBe('guided');
@@ -1691,7 +1682,7 @@ describe('guided job recovery', () => {
     expect(failed.error?.requestId).toBe('req-ext');
     const retry = await store.retryRequest(failed.id);
     expect(retry.ok).toBe(false);
-    expect(retry.reason).toContain('original request body is unavailable');
+    expect(retry.reason).toContain('no longer known');
     expect(mocks.guidedCard).toHaveBeenCalledTimes(0);
   });
 
@@ -1810,7 +1801,7 @@ describe('guided lorebook and character results', () => {
     expect(JSON.parse(store.activeContext).host.lorebook).toContain('Guild');
     const personId = await generate(store, 'character', PERSON);
     expect(store.acceptRequest(personId).ok).toBe(true);
-    expect(store.finishGuided()).toEqual({ ok: true });
+    expect(await store.finishGuided()).toEqual({ ok: true });
     const merged = useDraftsStore().get(draftKey('universe', 'u1'))!.value as UniverseDraftValue;
     expect(merged.data.lorebook?.at(-1)).toMatchObject({ key: 'Guild', spec: LORE.entries[0]!.spec });
     expect(merged.data.cast?.at(-1)).toMatchObject({
@@ -1826,7 +1817,7 @@ describe('guided lorebook and character results', () => {
   it('saves a reviewed result to the library once', async () => {
     const store = useGuidedStore();
     await prepareReady(store);
-    mocks.importBundle.mockResolvedValue({ tally: {}, results: [], unresolved: [] });
+    mocks.importBundle.mockResolvedValue({ tally: {}, results: [{ id: 'b1' }], unresolved: [] });
     mocks.charactersCreate.mockResolvedValue({ id: 'c9', name: 'Mara' });
     const loreId = await generate(store, 'lorebook', LORE);
     expect((await store.saveToLibrary(loreId)).ok).toBe(true);

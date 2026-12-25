@@ -524,42 +524,4 @@ describe('useConfigForm', () => {
     plain.wrapper.unmount();
     wrapper.unmount();
   });
-
-  it('announces saved once on clean save settlement and never on failure or conflict', async () => {
-    const harness = makeHarness();
-    const { form, wrapper } = mountForm(harness.source);
-    expect(form.savedMessage.value).toBe('');
-
-    form.setField('name', 'Saved');
-    await form.save();
-    await nextTick();
-    await nextTick();
-    expect(form.savedMessage.value).toBe('Saved');
-
-    form.setField('name', 'Validation fail');
-    harness.save.mockRejectedValueOnce({ message: 'Rejected', code: 'validation' });
-    await form.save();
-    await nextTick();
-    await nextTick();
-    expect(form.savedMessage.value).toBe('');
-
-    form.setField('name', 'Retry');
-    await form.save();
-    await nextTick();
-    await nextTick();
-    expect(form.savedMessage.value).toBe('Saved');
-
-    form.setField('name', 'Conflict');
-    harness.save.mockRejectedValueOnce({
-      status: 409,
-      code: 'conflict',
-      message: 'Conflict',
-      current: { name: 'Server', revision: 9 },
-    });
-    await form.save();
-    await nextTick();
-    await nextTick();
-    expect(form.savedMessage.value).toBe('');
-    wrapper.unmount();
-  });
 });

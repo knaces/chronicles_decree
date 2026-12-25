@@ -322,7 +322,7 @@ describe('confirm count snapshots', () => {
     const shown = { rows: 2, images: 1 };
     expect(compareConfirmCounts(shown, { rows: 2, images: 1 })).toBeNull();
     const message = compareConfirmCounts(shown, { rows: 3, images: 1 });
-    expect(message).toMatch(/rows 2 -> 3/);
+    expect(message).toMatch(/2 -> 3/);
     expect(compareConfirmCounts({ rows: 2 }, { rows: 2 }, ['rows'])).toBeNull();
   });
 });

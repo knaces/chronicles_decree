@@ -134,6 +134,22 @@ function onCollapse(index: number, collapsed: boolean): void {
   emit('collapse', { index, collapsed });
 }
 
+/** How near a divider a double-click counts as on it (the line is 1px wide). */
+const DIVIDER_REACH = 6;
+
+function onDoubleClick(event: MouseEvent): void {
+  if (props.stacked !== undefined) return;
+  const handle = props.panes.findIndex((_, i) => {
+    const box = document.getElementById(`${groupId}-handle-${i}`)?.getBoundingClientRect();
+    return box !== undefined && Math.abs(event.clientX - (box.left + box.width / 2)) <= DIVIDER_REACH;
+  });
+  const index = handle < 0 ? -1 : fixedPaneForHandle(handle);
+  if (index < 0 || !items.value[index]?.collapsible) return;
+  event.preventDefault();
+  window.getSelection()?.removeAllRanges();
+  emit('collapse', { index, collapsed: !props.panes[index]?.collapsed });
+}
+
 function syncDesired(): void {
   if (layout.length !== props.panes.length || dragIndex !== null || keyboardIndex !== null) return;
   syncing = true;
@@ -163,6 +179,9 @@ function labelHandles(): void {
     const fixed = props.panes[fixedPaneForHandle(index)] ?? pane;
     handle?.setAttribute('aria-label', `Resize ${fixed.title ?? fixed.id}`);
     handle?.setAttribute('aria-orientation', 'vertical');
+    if (items.value[fixedPaneForHandle(index)]?.collapsible) {
+      handle?.setAttribute('title', 'Drag to resize, double-click to hide or show');
+    }
   });
 }
 
@@ -172,7 +191,7 @@ watch([width, () => props.widths, () => props.panes], syncDesired, { deep: true,
 </script>
 
 <template>
-  <div ref="root" data-split-pane-layout class="relative flex min-h-0 min-w-0 max-w-full flex-1 overflow-hidden">
+  <div ref="root" data-split-pane-layout @dblclick="onDoubleClick" class="relative flex min-h-0 min-w-0 max-w-full flex-1 overflow-hidden">
     <USplitter
       :id="groupId"
       ref="splitter"
@@ -203,7 +222,7 @@ watch([width, () => props.widths, () => props.panes], syncDesired, { deep: true,
             stacked !== undefined && index < stacked && 'opacity-0',
           ]"
         >
-          <div v-if="pane.collapsed" class="flex h-full flex-col items-center justify-start gap-1 pt-1">
+          <div v-if="pane.collapsed" class="relative flex h-full flex-col items-center justify-start gap-1 pt-1">
             <UButton
               :icon="index === 0 ? icons.panelLeftOpen : icons.panelRightOpen"
               color="neutral"

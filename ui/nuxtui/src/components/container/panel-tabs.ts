@@ -1,40 +1,33 @@
-/**
- * Pure overflow arithmetic for PanelRegion's tab strip (no DOM, deterministic).
- * PanelRegion feeds the measured tab-strip width and per-tab widths; unmeasured
- * (zero/non-finite) inputs fall back to showing every tab so controls are never
- * hidden before layout. Gap units match the strip's `gap-1` (4px).
- */
-export const PANEL_MORE_BUTTON_WIDTH = 32;
-export const PANEL_TAB_GAP = 4;
-/** Below this panel width the header uses compact chrome (actions overflow). */
-export const PANEL_HEADER_COMPACT_WIDTH = 360;
+import { ref } from 'vue';
+
+/** The panel tab being dragged in this window; its id is what a drop places. */
+export const draggedTab = ref<string | null>(null);
+
+export function startTabDrag(event: DragEvent, id: string): void {
+  if (!event.dataTransfer) return;
+  event.dataTransfer.effectAllowed = 'move';
+  event.dataTransfer.setData('text/plain', id);
+  // Browsers cancel a drag whose page changes while it starts.
+  setTimeout(() => {
+    draggedTab.value = id;
+  });
+}
+
+export function endTabDrag(): void {
+  setTimeout(() => {
+    draggedTab.value = null;
+  });
+}
+
+/** Gap between tabs in PanelRegion's strip (`gap-1`). */
+const TAB_GAP = 4;
 
 /**
- * Number of leading tabs that fit in `availableWidth` alongside the "More tabs"
- * trigger. Returns all tabs when widths are unmeasured or everything fits.
+ * True when every tab fits the strip with its label. Before the first layout
+ * the widths are 0 and the labels show.
  */
-export function computeTabOverflow(
-  tabWidths: number[],
-  availableWidth: number,
-  moreButtonWidth: number,
-): number {
-  const count = tabWidths.length;
-  if (count === 0) return 0;
-  const measurable = (value: number): boolean => Number.isFinite(value) && value > 0;
-  if (!measurable(availableWidth) || !tabWidths.every(measurable)) return count;
-  const gap = PANEL_TAB_GAP;
-  let total = gap * (count - 1);
-  for (const width of tabWidths) total += width;
-  if (total <= availableWidth) return count;
-  const more = measurable(moreButtonWidth) ? moreButtonWidth : PANEL_MORE_BUTTON_WIDTH;
-  let used = 0;
-  let visible = 0;
-  for (let index = 0; index < count - 1; index += 1) {
-    const next = used + (visible > 0 ? gap : 0) + (tabWidths[index] ?? 0);
-    const neededWithMore = next + gap + more;
-    if (neededWithMore > availableWidth) break;
-    used = next;
-    visible = index + 1;
-  }
-  return visible;
+export function tabLabelsFit(tabWidths: readonly number[], available: number): boolean {
+  if (available <= 0 || tabWidths.some((width) => width <= 0)) return true;
+  const total = tabWidths.reduce((sum, width) => sum + width, TAB_GAP * (tabWidths.length - 1));
+  return total <= available + 0.5;
 }

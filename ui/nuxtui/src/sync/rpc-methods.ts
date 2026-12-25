@@ -63,7 +63,7 @@ import type {
   TemplatesImportResponse,
   TemplatesResponse,
 } from '../contracts/wire.generated';
-import type { JsonValue } from '../contracts/common';
+import type { JsonObject, JsonValue } from '../contracts/common';
 import { LIBRARY_ENTITY_KINDS } from '../shared/entity-kinds';
 import { isPlainJsonObject, isRecord, sameJson } from '../shared/json';
 import {
@@ -405,6 +405,83 @@ function sortStarredNotes(notes: StarredNote[]): StarredNote[] {
   return [...notes].sort(
     (a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
+}
+
+async function cachedStarredNote(chatId: string, noteId: string): Promise<StarredNote | undefined> {
+  const doc = await getRecordDoc<StarredListResponse>('starred', chatId);
+  return doc?.data?.notes?.find((note) => note.id === noteId);
+}
+
+/**
+ * Later saves of a note in the same lane know the revision the earlier ones made,
+ * which the window that queued them could not.
+ */
+function noteBody(input: unknown, cached: StarredNote | undefined): JsonObject {
+  const body = input as JsonObject;
+  const expected = Number(body.expected_revision ?? 0);
+  return { ...body, expected_revision: Math.max(expected, cached?.revision ?? 0) };
+}
+
+/** Mirror a note and, for one of the chat's own, the lorebook its entry is in. */
+async function mirrorNote(chatId: string, note: StarredNote, from?: string): Promise<void> {
+  await patchCachedStarredNote(chatId, note);
+  if (note.book_scope !== 'chat' || !note.lorebook_id) return;
+  try {
+    await refreshChatLorebookBookFromServer(chatId, note.lorebook_id);
+    // A quick note that moved to a lorebook left its old book.
+    if (from && from !== note.lorebook_id) await refreshChatLorebookBookFromServer(chatId, from);
+  } catch {
+    // Secondary chat-lorebook refresh: keep prior book cache; the
+    // starred note write already committed.
+  }
+}
+
+/**
+ * Save the typed text of a note, creating the note when it is new. The user is
+ * the author of both sides, so the newest typing wins over another change.
+ */
+async function writeNoteText(params: JsonObject): Promise<StarredNote> {
+  const chatId = reqString(params, 'chatId');
+  const noteId = reqString(params, 'noteId');
+  const typed: JsonObject = {};
+  for (const field of ['title', 'text'] as const) {
+    if (typeof params[field] === 'string' && params[field].trim()) typed[field] = params[field].trim();
+  }
+  const noteOf = (err: unknown): StarredNote => {
+    const current = err instanceof ApiError && err.status === 409 ? err.current : undefined;
+    if (isPlainJsonObject(current) && current.id === noteId) return current as unknown as StarredNote;
+    throw err;
+  };
+  let note = await cachedStarredNote(chatId, noteId);
+  if (!note && params.create === true) {
+    try {
+      const res = await requestRoute<StarredResponse>('chats.starred.create', {
+        params: { id: chatId },
+        body: { id: noteId, entry_id: '', lorebook_id: '', book_scope: '', title: '', text: '', comment: '', ...typed },
+      });
+      await refreshChatLorebooksFromServer(chatId).catch(() => undefined);
+      await mirrorNote(chatId, res.note);
+      return res.note;
+    } catch (err) {
+      note = noteOf(err); // sent before, and only the answer was lost
+    }
+  }
+  if (!note) {
+    const res = await requestRoute<StarredListResponse>('chats.starred.list', { params: { id: chatId } });
+    note = (res.notes ?? []).find((item) => item.id === noteId);
+    if (!note) throw new ApiError({ status: 404, code: 'not_found', message: 'This note was deleted.' });
+  }
+  const save = async (current: StarredNote): Promise<StarredNote> => {
+    if (holdsUpdate(current, typed)) return current;
+    const res = await requestRoute<StarredResponse>('chats.starred.update', {
+      params: { id: chatId, noteID: noteId },
+      body: { ...typed, expected_revision: current.revision },
+    });
+    return res.note;
+  };
+  const saved = await save(note).catch((err: unknown) => save(noteOf(err)));
+  await mirrorNote(chatId, saved);
+  return saved;
 }
 
 /** Patch (or initialize from a list fetch) the cached starred list for one chat. */
@@ -824,31 +901,32 @@ const rpcMethodHandlers = {
       'chats.starred.update': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
         const noteId = reqString(p, 'noteId');
-        const body = reqBody(p);
+        const before = await cachedStarredNote(chatId, noteId);
+        const body = noteBody(reqBody(p), before);
         const res = await requestSave<StarredResponse>(
           'chats.starred.update',
           { params: { id: chatId, noteID: noteId }, body },
           (current) => (holdsUpdate(current, body) ? { note: current as StarredNote } : null),
         );
-        await patchCachedStarredNote(chatId, res.note);
-        // Chat-scope note edits mutate the underlying chat entry; refresh that
-        // book's cached records when the entry's book is known.
-        if (res.note.book_scope === 'chat' && res.note.lorebook_id) {
-          try {
-            await refreshChatLorebookBookFromServer(chatId, res.note.lorebook_id);
-          } catch {
-            // Secondary chat-lorebook refresh: keep prior book cache; the
-            // starred note write already committed.
-          }
-        }
+        await mirrorNote(chatId, res.note, before?.lorebook_id);
         return res.note;
       },
+      'chats.starred.write': (p) => writeNoteText(p as JsonObject),
       'chats.starred.delete': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
         const noteId = reqString(p, 'noteId');
         const params = { id: chatId, noteID: noteId };
-        const res = await requestDelete('chats.starred.delete', params, reqBody(p));
+        const before = await cachedStarredNote(chatId, noteId);
+        const res = await requestDelete('chats.starred.delete', params, noteBody(reqBody(p), before));
         await removeCachedStarredNote(chatId, noteId);
+        // Deleting a quick note deletes its entry too.
+        if (before?.book_scope === 'chat') {
+          try {
+            await refreshChatLorebookBookFromServer(chatId, before.lorebook_id);
+          } catch {
+            // Secondary chat-lorebook refresh: the delete already committed.
+          }
+        }
         return res;
       },
       'chats.starred.reorder': async (p, ctx) => {

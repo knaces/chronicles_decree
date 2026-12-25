@@ -7,6 +7,7 @@ import UApp from '@nuxt/ui/components/App.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import EntryEditor from '../EntryEditor.vue';
 import { previewCompression } from '@/stores/compressPreview';
+import { setTags, tagsOf } from '@/components/library/editors/__tests__/tag-field';
 import { variantDefaults } from '@/composables/entry-form';
 import type { EntryEditorOutput, EntryEditorValue, EntryVariant } from '@/composables/entry-form';
 
@@ -121,25 +122,20 @@ describe('EntryEditor', () => {
     footerTarget.remove();
   });
 
-  it('renders the key, General/Triggers/Recursion sections, priority as the only order field, and display-only hard-insert info', async () => {
+  it('renders the name, the three folded sections, and priority as the only order field', async () => {
     const { editor } = mountEditor();
     await flush();
 
     expect(editor.find('[data-entry-editor]').exists()).toBe(true);
-    const headings = editor.findAll('h3').map((heading) => heading.text());
-    expect(headings).toEqual(['General', 'Triggers', 'Recursion']);
+    const sections = editor.findAll('[data-form-section]').map((section) => section.attributes('data-form-section'));
+    expect(sections).toEqual(['entry-triggers', 'entry-place', 'entry-recursion']);
 
     const key = editor.find('[data-entry-key]');
     expect((key.element as HTMLInputElement).value).toBe('Entry');
     const priority = editor.find('[data-entry-priority]');
     expect((priority.element as HTMLInputElement).value).toBe('1000');
     const text = editor.text();
-    expect(text).toContain('lower numbers run earlier');
     expect(text).not.toContain('Position');
-    expect(text).toContain('Exempt from lore pool, append cap, and lore trimming; always counted in LB/MCW; display only, server enforces');
-    const badge = editor.find('[data-entry-ignore-budget-badge]');
-    expect(badge.exists()).toBe(true);
-    expect(badge.text()).toContain('Hard insert');
 
     // Surfaces, scope, and transient controls are reachable in Form mode.
     expect(editor.find('[data-entry-surface="user"]').exists()).toBe(true);
@@ -153,13 +149,13 @@ describe('EntryEditor', () => {
 
     // Trigger groups and recursion fields are all reachable.
     expect(editor.find('[data-entry-turn-type]').exists()).toBe(true);
-    expect(editor.find('[data-entry-turn-cadence-toggle]').exists()).toBe(true);
-    expect(editor.find('[data-entry-keyword-input]').exists()).toBe(true);
+    expect(editor.find('[data-entry-on-turn-count]').exists()).toBe(true);
+    expect(editor.find('[data-entry-keywords]').exists()).toBe(true);
     expect(editor.find('[data-entry-fuzzy]').exists()).toBe(true);
     expect(editor.find('[data-entry-match-turns]').exists()).toBe(true);
     expect(editor.find('[data-entry-match-token-window]').exists()).toBe(true);
-    expect(editor.find('[data-entry-bm25-toggle]').exists()).toBe(true);
-    expect(editor.find('[data-entry-probability-toggle]').exists()).toBe(true);
+    expect(editor.find('[data-entry-bm25-enable]').exists()).toBe(true);
+    expect(editor.find('[data-entry-probability]').exists()).toBe(true);
     expect(editor.find('[data-entry-recursion-max]').exists()).toBe(true);
     expect(editor.find('[data-entry-recursion-only]').exists()).toBe(true);
 
@@ -176,14 +172,11 @@ describe('EntryEditor', () => {
       value: { key: 'notes', spec: { description: 'Secret' } },
     });
     await flush();
-    expect(notes.editor.text()).toContain('Block content');
     expect(notes.editor.find('[data-entry-transient]').attributes('aria-checked')).toBe('true');
     expect(notes.editor.find('[data-entry-surface="user"]').attributes('aria-checked')).toBe('true');
     expect(notes.editor.find('[data-entry-surface="party"]').attributes('aria-checked')).toBe('false');
     expect(notes.editor.find('[data-entry-surface="universe"]').attributes('aria-checked')).toBe('false');
-    expect(notes.editor.findAll('[data-entry-keyword-token]').map((item) => item.text())).toEqual([
-      '{{self}}',
-    ]);
+    expect(tagsOf('[data-entry-keywords]')).toEqual(['{{self}}']);
     expect(notes.editor.find('[data-entry-scope="active_party"]').attributes('aria-checked')).toBe(
       'false',
     );
@@ -196,7 +189,6 @@ describe('EntryEditor', () => {
     await flush();
     expect(starred.editor.find('[data-entry-transient]').attributes('aria-checked')).toBe('true');
     expect(starred.editor.find('[data-entry-ignore-budget]').attributes('aria-checked')).toBe('true');
-    expect(starred.editor.find('[data-entry-ignore-budget-badge]').text()).toContain('Hard insert');
   });
 
   it('switches Form/JSON, serializes current form state, preserves unknown keys, and blocks invalid JSON', async () => {
@@ -254,7 +246,7 @@ describe('EntryEditor', () => {
     // JSON spec validation errors are inline too and block Form switch.
     await setValue(editor, '[data-entry-json]', JSON.stringify({ description: 'x', probability: 150 }));
     expect(editor.find('[data-entry-json-errors]').text()).toContain(
-      'probability: Probability must be a number between 0 and 100',
+      'probability: Chance must be a number between 0 and 100',
     );
     await switchMode(editor, 'Form');
     expect(editor.find('[data-entry-json]').exists()).toBe(true);
@@ -280,7 +272,7 @@ describe('EntryEditor', () => {
     expect(payload.spec.future_flag).toBe(true);
   });
 
-  it('configures Turn/Keyword/BM25/Probability trigger groups and saves the configured methods', async () => {
+  it('configures every way an entry joins and saves what was set', async () => {
     const { editor } = mountEditor();
     await flush();
 
@@ -289,54 +281,26 @@ describe('EntryEditor', () => {
     expect(turnSelect.exists()).toBe(true);
     turnSelect.vm.$emit('update:modelValue', 'universe');
     await flush();
-    await toggle(editor, '[data-entry-turn-cadence-toggle]');
-    let cadence = editor.find('[data-entry-on-turn-count]');
-    expect((cadence.element as HTMLInputElement).disabled).toBe(false);
-    expect((cadence.element as HTMLInputElement).value).toBe('1');
     await setValue(editor, '[data-entry-on-turn-count]', '3');
 
-    // Keyword tokens: add comma/newline separated, remove one.
-    await setValue(editor, '[data-entry-keyword-input]', 'alpha, beta, gamma');
-    await editor.find('[data-entry-keyword-add]').trigger('click');
+    setTags('[data-entry-keywords]', 'alpha, gamma');
     await flush();
-    expect(editor.findAll('[data-entry-keyword-token]').map((item) => item.text())).toEqual([
-      'alpha',
-      'beta',
-      'gamma',
-    ]);
-    await editor.find('[data-entry-keyword-remove="beta"]').trigger('click');
-    await flush();
-    expect(editor.findAll('[data-entry-keyword-token]').map((item) => item.text())).toEqual([
-      'alpha',
-      'gamma',
-    ]);
+    expect(tagsOf('[data-entry-keywords]')).toEqual(['alpha', 'gamma']);
     await toggle(editor, '[data-entry-fuzzy]');
     await setValue(editor, '[data-entry-match-turns]', '6');
     await setValue(editor, '[data-entry-match-token-window]', '1500');
 
-    // BM25 collapsible starts collapsed; enabling exposes k/b/tk.
-    expect(editor.find('[data-entry-bm25]').exists()).toBe(false);
-    await toggle(editor, '[data-entry-bm25-toggle]');
-    expect(editor.find('[data-entry-bm25]').exists()).toBe(true);
-    const bm25K = editor.find('[data-entry-bm25-k]');
-    expect((bm25K.element as HTMLInputElement).disabled).toBe(true);
+    // Its numbers show only once similar wording counts.
+    expect(editor.find('[data-entry-bm25-k]').exists()).toBe(false);
     await toggle(editor, '[data-entry-bm25-enable]');
-    expect((editor.find('[data-entry-bm25-k]').element as HTMLInputElement).disabled).toBe(false);
     await setValue(editor, '[data-entry-bm25-k]', '1.5');
     await setValue(editor, '[data-entry-bm25-b]', '0.75');
     await setValue(editor, '[data-entry-bm25-tk]', '5');
 
-    // Probability enable sets a value; explicit 0 stays configured and shows the hint.
-    await toggle(editor, '[data-entry-probability-toggle]');
-    let probability = editor.find('[data-entry-probability]');
-    expect((probability.element as HTMLInputElement).disabled).toBe(false);
-    expect((probability.element as HTMLInputElement).value).toBe('50');
-    await setValue(editor, '[data-entry-probability]', '0');
-    expect(editor.find('[data-entry-probability-zero]').exists()).toBe(true);
-    expect(editor.text()).toContain('Probability 0 explicitly disables');
-
+    // "Chance decides first" means nothing without a chance.
+    expect(editor.find('[data-entry-probability-gate]').attributes('disabled')).toBeDefined();
     await setValue(editor, '[data-entry-probability]', '25');
-    expect(editor.find('[data-entry-probability-zero]').exists()).toBe(false);
+    expect(editor.find('[data-entry-probability-gate]').attributes('disabled')).toBeUndefined();
 
     const save = editor.find('[data-footer-save]');
     expect(save.attributes('data-dirty')).toBe('true');
@@ -357,9 +321,9 @@ describe('EntryEditor', () => {
     });
     expect(payload.spec.probability).toBe(25);
 
-    // Disabling cadence/probability clears their configured keys.
-    await toggle(editor, '[data-entry-turn-cadence-toggle]');
-    await toggle(editor, '[data-entry-probability-toggle]');
+    // Emptying a field takes its key away.
+    await setValue(editor, '[data-entry-on-turn-count]', '');
+    await setValue(editor, '[data-entry-probability]', '');
     await toggle(editor, '[data-entry-bm25-enable]');
     await editor.find('[data-footer-save]').trigger('click');
     await flush();
@@ -411,37 +375,34 @@ describe('EntryEditor', () => {
     const { editor } = mountEditor();
     await flush();
 
-    const recursionSection = editor.findAll('section').find((section) =>
-      section.text().includes('Recursion only'),
-    );
-    expect(recursionSection).toBeDefined();
-    expect(recursionSection!.text()).toContain('Recursion max');
+    const section = editor.find('[data-form-section="entry-recursion"]');
+    expect(section.find('[data-entry-recursion-only]').exists()).toBe(true);
+    expect(section.find('[data-entry-recursion-max]').exists()).toBe(true);
 
     // recursion_only 2 with default recursion_max 1 errors inline and blocks save.
     await setValue(editor, '[data-entry-recursion-only]', '2');
-    expect(editor.text()).toContain('Recursion only cannot exceed recursion max');
+    expect(editor.text()).toContain('This step is more than the steps allowed');
     expect(editor.find('[data-footer-save]').attributes('disabled')).toBeDefined();
 
     // Raising recursion_max clears the bound error but recursion_only still needs keywords.
     await setValue(editor, '[data-entry-recursion-max]', '2');
-    expect(editor.text()).not.toContain('Recursion only cannot exceed recursion max');
-    expect(editor.text()).toContain('Recursion-only entries require at least one keyword');
+    expect(editor.text()).not.toContain('This step is more than the steps allowed');
+    expect(editor.text()).toContain('An entry that joins only through others needs a keyword');
     expect(editor.find('[data-footer-save]').attributes('disabled')).toBeDefined();
 
-    await setValue(editor, '[data-entry-keyword-input]', '{{self}}');
-    await editor.find('[data-entry-keyword-add]').trigger('click');
+    setTags('[data-entry-keywords]', '{{self}}');
     await flush();
-    expect(editor.text()).not.toContain('Recursion-only entries require at least one keyword');
+    expect(editor.text()).not.toContain('An entry that joins only through others needs a keyword');
 
     // Adding probability forbids recursion_only.
-    await toggle(editor, '[data-entry-probability-toggle]');
+    await setValue(editor, '[data-entry-probability]', '50');
     expect(editor.text()).toContain(
-      'Recursion-only entries cannot combine with probability (including 0)',
+      'An entry that joins only through others cannot use chance',
     );
     expect(editor.find('[data-footer-save]').attributes('disabled')).toBeDefined();
-    await toggle(editor, '[data-entry-probability-toggle]');
+    await setValue(editor, '[data-entry-probability]', '');
     expect(editor.text()).not.toContain(
-      'Recursion-only entries cannot combine with probability (including 0)',
+      'An entry that joins only through others cannot use chance',
     );
 
     const save = editor.find('[data-footer-save]');
@@ -523,7 +484,7 @@ describe('EntryEditor', () => {
     });
     await flush();
 
-    expect(editor.text()).toContain('Entry key is required');
+    expect(editor.text()).toContain('Give the entry a name');
     expect(editor.text()).toContain('Description is required');
     const save = editor.find('[data-footer-save]');
     expect(save.attributes('disabled')).toBeDefined();
@@ -533,7 +494,7 @@ describe('EntryEditor', () => {
 
     await setValue(editor, '[data-entry-key]', 'Entry');
     await setValue(editor, '[data-entry-description]', 'Body');
-    expect(editor.text()).not.toContain('Entry key is required');
+    expect(editor.text()).not.toContain('Give the entry a name');
     expect(editor.text()).not.toContain('Description is required');
     expect(editor.find('[data-footer-save]').attributes('disabled')).toBeUndefined();
 
@@ -601,7 +562,7 @@ describe('EntryEditor', () => {
     expect(discard.editor.find('[data-entry-guard]').exists()).toBe(false);
   });
 
-  it('handles registry save/escape keys with IME guards and an IME-guarded keyword Enter', async () => {
+  it('handles registry save/escape keys with IME guards ', async () => {
     const { editor } = mountEditor();
     await flush();
     await setValue(editor, '[data-entry-description]', 'Changed');
@@ -673,29 +634,6 @@ describe('EntryEditor', () => {
     await flush();
     expect(guardEsc.defaultPrevented).toBe(true);
     expect(editor.find('[data-entry-guard]').exists()).toBe(false);
-
-    await setValue(editor, '[data-entry-keyword-input]', 'hero, king');
-    const keywordInput = editor.find('[data-entry-keyword-input]').element as HTMLInputElement;
-    const imeEnter = new KeyboardEvent('keydown', {
-      key: 'Enter',
-      bubbles: true,
-      cancelable: true,
-      isComposing: true,
-    });
-    keywordInput.dispatchEvent(imeEnter);
-    await flush();
-    expect(imeEnter.defaultPrevented).toBe(false);
-    expect(editor.findAll('[data-entry-keyword-token]')).toHaveLength(0);
-
-    const enter = new KeyboardEvent('keydown', {
-      key: 'Enter',
-      bubbles: true,
-      cancelable: true,
-    });
-    keywordInput.dispatchEvent(enter);
-    await flush();
-    expect(enter.defaultPrevented).toBe(true);
-    expect(editor.findAll('[data-entry-keyword-token]')).toHaveLength(2);
   });
 
   it('stops propagation only for handled Escape and leaves unhandled, modified, prevented, and IME Escape bubbling', async () => {
@@ -783,74 +721,6 @@ describe('EntryEditor', () => {
     }
   });
 
-  it('guards keyword Enter with modifiers, IME, prevented events, and empty input', async () => {
-    const { editor } = mountEditor();
-    await flush();
-    await setValue(editor, '[data-entry-keyword-input]', 'hero, king');
-    const input = editor.find('[data-entry-keyword-input]').element as HTMLInputElement;
-    const keydown = (init: KeyboardEventInit): KeyboardEvent => {
-      const event = new KeyboardEvent('keydown', {
-        bubbles: true,
-        cancelable: true,
-        ...init,
-      });
-      input.dispatchEvent(event);
-      return event;
-    };
-
-    for (const init of [
-      { key: 'Enter', ctrlKey: true },
-      { key: 'Enter', metaKey: true },
-      { key: 'Enter', altKey: true },
-      { key: 'Enter', shiftKey: true },
-      { key: 'Enter', isComposing: true },
-    ]) {
-      const event = keydown(init);
-      await flush();
-      expect(event.defaultPrevented).toBe(false);
-      expect(editor.findAll('[data-entry-keyword-token]')).toHaveLength(0);
-    }
-
-    const legacy = new KeyboardEvent('keydown', {
-      key: 'Enter',
-      bubbles: true,
-      cancelable: true,
-    });
-    Object.defineProperty(legacy, 'keyCode', { value: 229 });
-    input.dispatchEvent(legacy);
-    await flush();
-    expect(legacy.defaultPrevented).toBe(false);
-
-    const prevented = new KeyboardEvent('keydown', {
-      key: 'Enter',
-      bubbles: true,
-      cancelable: true,
-    });
-    prevented.preventDefault();
-    input.dispatchEvent(prevented);
-    await flush();
-    expect(prevented.defaultPrevented).toBe(true);
-    expect(editor.findAll('[data-entry-keyword-token]')).toHaveLength(0);
-
-    const escape = keydown({ key: 'Escape' });
-    await flush();
-    expect(escape.defaultPrevented).toBe(false);
-    expect(editor.findAll('[data-entry-keyword-token]')).toHaveLength(0);
-
-    // Empty input Enter is a no-op and stays unhandled.
-    await setValue(editor, '[data-entry-keyword-input]', '   ');
-    const empty = keydown({ key: 'Enter' });
-    await flush();
-    expect(empty.defaultPrevented).toBe(false);
-    expect(editor.findAll('[data-entry-keyword-token]')).toHaveLength(0);
-
-    await setValue(editor, '[data-entry-keyword-input]', 'hero, king');
-    const enter = keydown({ key: 'Enter' });
-    await flush();
-    expect(enter.defaultPrevented).toBe(true);
-    expect(editor.findAll('[data-entry-keyword-token]')).toHaveLength(2);
-  });
-
   it('treats Mod+S as Meta+S on macOS', async () => {
     const original = Object.getOwnPropertyDescriptor(window.navigator, 'platform');
     Object.defineProperty(window.navigator, 'platform', {
@@ -902,8 +772,7 @@ describe('EntryEditor', () => {
     expect(editor.find('[data-entry-transient]').attributes('disabled')).toBeDefined();
     expect(editor.find('[data-entry-ignore-budget]').attributes('disabled')).toBeDefined();
     expect(editor.find('[data-entry-surface="user"]').attributes('disabled')).toBeDefined();
-    expect(editor.find('[data-entry-keyword-input]').attributes('disabled')).toBeDefined();
-    expect(editor.find('[data-entry-keyword-add]').attributes('disabled')).toBeDefined();
+    expect(editor.find('input[data-entry-keywords]').attributes('disabled')).toBeDefined();
     expect(editor.find('[data-footer-save]').exists()).toBe(false);
     expect(editor.find('[data-footer-cancel]').exists()).toBe(false);
 

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toastText } from '@/composables/__tests__/toast-text';
 import { enableAutoUnmount } from '@vue/test-utils';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
@@ -153,7 +154,7 @@ describe('AdminCompanionSection', () => {
     await settleAdminSystem();
     expect(adminSystemHarness.companion).toHaveBeenLastCalledWith('stop');
     expect(adminSystemHarness.statusGet).toHaveBeenCalledTimes(2);
-    expect(app.find('[data-companion-feedback]').text()).toBe(
+    expect(toastText()).toContain(
       'Stop completed: state is now stopped.',
     );
     expect(controlButton(app, 'start').attributes('disabled')).toBeUndefined();
@@ -173,7 +174,7 @@ describe('AdminCompanionSection', () => {
     await settleAdminSystem();
     expect(adminSystemHarness.companion).toHaveBeenLastCalledWith('start');
     expect(adminSystemHarness.statusGet).toHaveBeenCalledTimes(3);
-    expect(app.find('[data-companion-feedback]').text()).toBe(
+    expect(toastText()).toContain(
       'Start completed: state is now ready.',
     );
     expect(controlButton(app, 'start').attributes('disabled')).toBeDefined();
@@ -191,7 +192,7 @@ describe('AdminCompanionSection', () => {
     await settleAdminSystem();
     expect(adminSystemHarness.companion).toHaveBeenLastCalledWith('restart');
     expect(adminSystemHarness.statusGet).toHaveBeenCalledTimes(4);
-    expect(app.find('[data-companion-feedback]').text()).toBe(
+    expect(toastText()).toContain(
       'Restart completed: state is now ready.',
     );
 
@@ -240,7 +241,7 @@ describe('AdminCompanionSection', () => {
     });
     await settleAdminSystem();
 
-    expect(app.find('[data-companion-feedback]').text()).toBe(
+    expect(toastText()).toContain(
       'Stop completed: state is now stopped.',
     );
     expect(controlButton(app, 'start').attributes('disabled')).toBeUndefined();

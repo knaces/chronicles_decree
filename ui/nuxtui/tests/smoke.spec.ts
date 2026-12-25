@@ -13,6 +13,7 @@ import {
   SECOND_TEXT,
   THIRD_TEXT,
   assertRenderedContrast,
+  expandSections,
   expectLivePartial,
   expectPinnedToBottom,
   type RenderedContrastProbe,
@@ -55,8 +56,8 @@ test('happy path: login, held stop keeps partial, unpin pill, held reload resume
   // --- Login against the seeded mock accounts ---------------------------------
   await login(page);
   await expect(page.locator('[data-chats-body]')).toBeVisible();
-  await expect(page.getByRole('table', { name: 'Chat list' })).toBeVisible();
-  await expect(page.getByText('The Tavern Meeting', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-chats-list]')).toBeVisible();
+  await expect(page.locator('[data-chats-list]').getByText('The Tavern Meeting', { exact: true })).toBeVisible();
 
   // --- Open the seeded chat ---------------------------------------------------
   await openChat(page, 'c1');
@@ -251,11 +252,12 @@ test('panels, popout + restore focus/content + dock, image flow', async ({ page,
   await page.getByRole('button', { name: 'Expand left panel', exact: true }).click();
   await expect(leftPanel.locator('[data-party-panel]')).toBeVisible();
 
-  // Right panel toggle reveals the Context panel.
+  // The right panel opens on Activity; Context is a tab beside it.
   await page.getByRole('button', { name: 'Expand right panel', exact: true }).click();
   const rightPanel = page.locator('[data-panel-side="right"]');
+  await expect(rightPanel.locator('[data-activity-panel]')).toBeVisible();
+  await openPanelTab(page, 'right', 'chat.context', 'Context');
   await expect(rightPanel.locator('[data-context-panel]')).toBeVisible();
-  await expect(rightPanel.locator('[data-context-refresh]')).toBeVisible();
 
   // The two rails leave the center's minimum width intact. The vendor
   // separator exposes its public value range and controls the adjacent pane.
@@ -312,12 +314,10 @@ test('panels, popout + restore focus/content + dock, image flow', async ({ page,
   await expect.poll(async () => Math.abs((await rightPanel.boundingBox())!.width - rightDesiredWidth)).toBeLessThanOrEqual(2);
 
 
-  // Pop the left panel out to a real browser window: compact panel chrome
-  // keeps Pop out inside the More-tabs menu; the panel shows a placeholder
-  // and the popup renders the pinned surface content.
+  // Pop the left panel out to a real browser window: the panel shows a
+  // placeholder and the popup renders the pinned surface content.
   const popupPromise = context.waitForEvent('page');
-  await leftPanel.locator('[data-panel-more]').click();
-  await page.getByRole('menuitem', { name: 'Pop out', exact: true }).click();
+  await leftPanel.locator('[data-panel-popout]').click();
   const popup = await popupPromise;
   await popup.waitForLoadState('domcontentloaded');
   await expect(popup).toHaveURL(/\/popout\/chat\.party/);
@@ -374,8 +374,7 @@ test('panels, popout + restore focus/content + dock, image flow', async ({ page,
   await expect(page.locator('[data-party-panel]:visible')).toHaveCount(1);
 
   // Chat settings uses a named slideover and a footer outside its body.
-  await page.locator('[data-chat-menu-trigger]').click();
-  await page.getByRole('menuitem', { name: 'Chat settings' }).click();
+  await page.locator('[data-chat-tool="settings"]').click();
   const chatSettings = page.getByRole('dialog', { name: 'Chat settings' });
   await expect(chatSettings.getByRole('heading', { name: 'Chat settings' })).toBeVisible();
   await expect(chatSettings.locator('[data-overlay-dialog-footer] [data-footer-save]')).toBeVisible();
@@ -421,7 +420,8 @@ test('panels, popout + restore focus/content + dock, image flow', async ({ page,
 // persistence, then contextual guided launch opens and closes.
 test('library editor save + guided launch (dialog focus trap/return)', async ({ page }) => {
   await login(page);
-  await page.goto('/library/universes');
+  // The list has the whole page until a record is open beside it.
+  await page.goto('/library/universes/u1');
   await expect(page.locator('[data-view="library"]')).toBeVisible();
   await expect(page.locator('[data-library-list]')).toBeVisible();
   const split = page.locator('[data-view="library"] [data-split-pane-layout]').first();
@@ -491,6 +491,8 @@ test('library editor save + guided launch (dialog focus trap/return)', async ({ 
     { label: 'create dialog' },
   );
   await page.locator('[data-library-create-submit]').click();
+  await expect(createDialog).toHaveCount(0);
+  await expect(page).not.toHaveURL(/\/u1$/);
 
   const editor = page.locator('[data-universe-editor]');
   await expect(editor).toBeVisible();
@@ -507,7 +509,8 @@ test('library editor save + guided launch (dialog focus trap/return)', async ({ 
   await expect(page.locator('[data-universe-editor]')).toBeVisible();
   await expect(page.locator('[data-universe-name]')).toHaveValue('Smoke Universe Renamed');
 
-  await page.locator('[data-universe-guided]').click();
+  await page.getByRole('tab', { name: /^Scenarios/ }).click();
+  await page.locator('[data-universe-scenario-guided]').click();
   const guided = page.locator('[data-guided-dialog]');
   await expect(guided).toBeVisible();
   await expect(page.locator('[data-guided-host-label]')).toBeVisible();
@@ -521,11 +524,9 @@ test('library editor save + guided launch (dialog focus trap/return)', async ({ 
   await page.setViewportSize({ width: 320, height: 700 });
   await expect(page.locator('[data-library-narrow-detail]')).toBeVisible();
   await expect(page.locator('[data-pane-id="list"]')).toHaveAttribute('inert', '');
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.locator('[data-editor-close]').click();
   await expect(page.locator('[data-library-narrow-detail]')).toHaveCount(0);
   await expect(page.locator('[data-library-list]')).toBeVisible();
-  await page.setViewportSize({ width: 1280, height: 480 });
-  await expect(separator).toBeVisible();
 
   // Exercise the nested real editor at a width that permits both split groups.
   await page.setViewportSize({ width: 1440, height: 800 });
@@ -588,9 +589,7 @@ test('connections container editor + defaults/queue/images', async ({ page }) =>
   await expect(page.locator('[data-connection-editor-host]')).toBeVisible();
   const editor = page.locator('[data-connection-editor]');
   await expect(editor).toBeVisible();
-  const advanced = editor.locator('[data-connection-advanced-toggle]');
-  await expect(advanced).toBeVisible();
-  if (await advanced.getAttribute('aria-expanded') === 'false') await advanced.click();
+  await expandSections(editor);
   await expect(page.locator('[data-connection-effective-concurrency]')).toBeVisible();
   await expect(page.locator('[data-connection-cache-identity]')).toBeVisible();
   await expect(page.locator('[data-connection-role-stars]')).toBeVisible();
@@ -601,6 +600,7 @@ test('connections container editor + defaults/queue/images', async ({ page }) =>
   const defaultsForm = page.locator('[data-profile-form="defaults"]');
   await expect(defaultsForm).toBeVisible();
   await expect(page.locator('[data-role-default="chat"]')).toBeVisible();
+  await expandSections(defaultsForm);
   const writer = page.locator('[data-profile-input="prompting.scene.action_writer"]');
   await expect(writer).toBeVisible();
   await writer.fill('Playwright smoke writer');
@@ -657,6 +657,7 @@ test('leaving while a save is in flight', async ({ page, request }) => {
       const entry = page.locator('[data-lorebook-entry-select="le1"]');
       if (path.includes('lorebooks')) await entry.click();
       const input = page.locator(field).first();
+      if (path.endsWith('defaults') && !(await input.isVisible())) await expandSections(page.locator(form));
       await input.fill(`Saved while leaving ${fail}`);
       await holdSaves(request);
       const save = page.locator(form).locator('[data-footer-save]').first();
@@ -688,7 +689,7 @@ test('settings tabs, top bar theme switch, admin sections, command palette', asy
   await expect(page.getByRole('main')).toHaveCount(1);
   await expect(page.getByRole('heading', { name: 'Chats', level: 1 })).toBeVisible();
   await expect(page.getByRole('button', { name: 'New chat', exact: true })).toHaveCount(1);
-  await expect(page.getByRole('table', { name: 'Chat list' })).toBeVisible();
+  await expect(page.locator('[data-chats-list]')).toBeVisible();
   const chatsFit = await page.locator('[data-chats-body]').evaluate((body) => {
     const main = body.closest('main')!;
     return body.getBoundingClientRect().bottom <= main.getBoundingClientRect().bottom + 1
@@ -734,8 +735,8 @@ test('settings tabs, top bar theme switch, admin sections, command palette', asy
   const settingsProbes: RenderedContrastProbe[] = [
     { name: 'settings main surface', selector: '[data-view="settings"]' },
     { name: 'top bar surface', selector: '[data-app-top-bar]' },
-    { name: 'card heading', selector: '[data-profile-body] h2' },
-    { name: 'muted help text', selector: '[data-profile-body] [data-slot="help"]' },
+    { name: 'card heading', selector: '[data-profile-body] h3' },
+    { name: 'muted section summary', selector: '[data-profile-body] [data-section-summary]' },
     { name: 'theme toggle', selector: '[data-theme-toggle]' },
     { name: 'active primary tab', selector: '[data-container-tabs] [role="tab"][data-state="active"]' },
   ];
@@ -1004,20 +1005,20 @@ test('narrow drawer at 375px + 320px reflow (no overflow, composer overflow menu
   await expect(page.locator('[data-chat-workspace] > [data-panel-side]')).toHaveCount(0);
   await composer.fill('Draft');
 
-  const toggleLeft = page.locator('[data-toggle-left-panel]');
-  const leftDrawer = page.locator('[data-panel-drawer="left"]');
-  await expect(toggleLeft).toBeVisible();
-  await toggleLeft.click();
+  const tools = page.locator('[data-chat-tools-menu]');
+  const leftDrawer = page.locator('[data-panel-side="left"]');
+  await tools.click();
+  await page.getByRole('menuitem', { name: 'Party', exact: true }).click();
   await expect(leftDrawer).toBeVisible();
   await expect(leftDrawer.locator('[data-party-panel]')).toBeVisible();
   await expect(leftDrawer.locator('[data-party-member]')).toHaveCount(2);
 
-  // Escape closes the drawer and returns focus to the Main Bar toggle trigger.
+  // Escape closes the drawer and returns focus to the button it came from.
   await page.keyboard.press('Escape');
   await expect(leftDrawer).toBeHidden();
   await expect
     .poll(() =>
-      page.evaluate(() => document.activeElement?.hasAttribute('data-toggle-left-panel') ?? false),
+      page.evaluate(() => document.activeElement?.hasAttribute('data-chat-tools-menu') ?? false),
     )
     .toBe(true);
 
@@ -1101,7 +1102,6 @@ test('virtualized >=60-turn seed (list semantics, scroll/pin, no crash)', async 
   await expect(virtual).toBeVisible();
   await expect(virtual).toHaveAttribute('role', 'list');
   await expect(virtual).toHaveAttribute('aria-label', 'Turns');
-  await expect(page.locator('[data-turns-count]')).toHaveText(`${LONG_ARCHIVE_TOTAL_TURNS} turns`);
 
   const items = virtual.locator('[role="listitem"]');
   await expect.poll(async () => items.count()).toBeGreaterThan(0);
@@ -1258,6 +1258,7 @@ test('settings scroll tab: prompt-cache billing/keepalive selects save + reload 
   const scrollForm = page.locator('[data-profile-form="scroll"]');
   await expect(scrollForm).toBeVisible();
 
+  await expandSections(scrollForm);
   const billing = page.locator('[data-profile-input="scroll.connection.cache.billing_mode"]');
   const keepalive = page.locator('[data-profile-input="scroll.connection.cache.keepalive"]');
   await expect(billing).toBeVisible();
@@ -1441,12 +1442,12 @@ test('resizing across layout breakpoints keeps open work', async ({ page }) => {
   })).toBe(150);
   await expectPinnedToBottom(log);
   await page.setViewportSize(narrow);
-  await page.locator('[data-toggle-left-panel]').click();
-  await expect(page.locator('[data-panel-drawer="left"]')).toBeVisible();
+  await page.locator('[data-chat-tools-menu]').click();
+  await page.getByRole('menuitem', { name: 'Party', exact: true }).click();
+  await expect(panel).toBeVisible();
   await expect.poll(() => scrollTop(panel)).toBeGreaterThan(100);
   await expectPinnedToBottom(log);
   await page.setViewportSize(wide);
-  await expect(page.locator('[data-panel-drawer="left"]')).toBeHidden();
   await expect.poll(() => scrollTop(panel)).toBeGreaterThan(100);
   await expectPinnedToBottom(log);
   await expect(page.locator('[data-chat-center] textarea').first()).toHaveValue('Unsent draft');
@@ -1478,38 +1479,35 @@ test('S7a side panels: bodies render, move/collapse survival, narrow drawer', as
   });
   expect(scrolled).toBeGreaterThan(0);
 
-  // Right rail defaults to Context with refresh + loaded summary/empty state.
+  // The right side opens on Activity; Context loads its summary by itself.
   await page.getByRole('button', { name: 'Expand right panel', exact: true }).click();
+  await expect(right.locator('[data-activity-panel]')).toBeVisible();
+  await expect(right.locator('[data-activity-active-empty]')).toContainText('Nothing is running');
+  await openPanelTab(page, 'right', 'chat.context', 'Context');
   await expect(right.locator('[data-context-panel]')).toBeVisible();
-  await expect(right.locator('[data-context-refresh]')).toBeVisible();
   await expect
     .poll(async () => right.locator('[data-context-summary], [data-context-empty]').count())
     .toBeGreaterThan(0);
 
-  // Lore adds Starred + ChatLorebooks sections from the seeded chat data.
+  // Lore shows the notes and the chat's own lorebooks from the seeded chat.
   await openPanelTab(page, 'left', 'chat.lore', 'Lore');
   await expect(left.locator('[data-lore-panel]')).toBeVisible();
-  await expect(left.locator('[data-starred-section]')).toBeVisible();
+  await expect(left.locator('[data-notes-section]')).toBeVisible();
   await expect(left.locator('[data-starred-note="sn1"]')).toBeVisible();
-  await expect(left.locator('[data-starred-note="sn1"]')).toContainText('Enabled');
   await expect(left.locator('[data-lorebooks-section]')).toBeVisible();
+  await left.locator('[data-lorebooks-select]').first().click();
   await expect(left.locator('[data-lorebook-entry="cen1"]')).toBeVisible();
+  await left.getByRole('button', { name: /back/i }).first().click();
   await expect(left.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
 
   // Move the visited Lore body to the other side: content survives in place.
-  // Compact chrome (320px rail) exposes tab actions only as More-menu
-  // submenus; hover opens the Lore submenu carrying "Move to other side".
-  await left.locator('[data-panel-more]').click();
-  await page.getByRole('menuitem', { name: 'Lore', exact: true }).hover();
+  await left.locator('[data-tab-menu]').click();
   await page.getByRole('menuitem', { name: 'Move to other side', exact: true }).click();
   await expect(right.locator('[data-starred-note="sn1"]')).toBeVisible();
   await expect(left.locator('[data-panel-tab-id="chat.lore"]')).toHaveCount(0);
 
-  // Activity (seeded empty outcome) and Media join the right rail.
-  await openPanelTab(page, 'right', 'chat.activity', 'Activity');
-  await expect(right.locator('[data-activity-panel]')).toBeVisible();
-  await expect(right.locator('[data-activity-active-empty]')).toContainText('No active jobs');
-  await openPanelTab(page, 'right', 'chat.media', 'Media');
+  // The gallery joins the right side.
+  await openPanelTab(page, 'right', 'chat.media', 'Gallery');
   await expect(right.locator('[data-media-panel]')).toBeVisible();
   await expect(right.locator('[data-media-group]').first()).toBeVisible();
   await expect(right.locator('[data-media-tile="img1"]')).toBeVisible();
@@ -1540,8 +1538,9 @@ test('S7a side panels: bodies render, move/collapse survival, narrow drawer', as
 
   // Narrow drawer spot-check: Party body with exactly one Close panel button.
   await page.setViewportSize({ width: 375, height: 667 });
-  const drawer = page.locator('[data-panel-drawer="left"]');
-  await page.locator('[data-toggle-left-panel]').click();
+  const drawer = page.locator('[data-panel-side="left"]');
+  await page.locator('[data-chat-tools-menu]').click();
+  await page.getByRole('menuitem', { name: 'Party', exact: true }).click();
   await expect(drawer).toBeVisible();
   await expect(drawer.locator('[data-party-panel]')).toBeVisible();
   await expect(drawer.getByRole('button', { name: 'Close panel', exact: true })).toHaveCount(1);
@@ -1570,30 +1569,23 @@ test('S7b workflows: new chat form, guided stepper, import accept', async ({ pag
   // Guided from the seeded universe editor: stepper + validation reasons.
   await page.goto('/library/universes/u1');
   await expect(page.locator('[data-universe-editor]')).toBeVisible();
-  await page.locator('[data-universe-guided]').click();
+  await page.getByRole('tab', { name: /^Scenarios/ }).click();
+  await page.locator('[data-universe-scenario-guided]').click();
   const guided = page.locator('[data-guided-dialog]');
   await expect(guided).toBeVisible();
-  await expect(page.locator('[data-guided-host-label]')).toContainText('Universe:');
+  await expect(page.locator('[data-guided-host-label]')).toBeVisible();
   const stepper = page.locator('[aria-label="Guided steps"]');
   await expect(stepper).toBeVisible();
   const steps = stepper.locator('[data-slot="item"]');
   await expect.poll(async () => steps.count()).toBeGreaterThan(0);
   await expect(page.locator('[data-guided-footer]')).toHaveCount(1);
-  await expect(page.locator('[data-guided-back]')).toBeDisabled();
-  await expect(page.locator('[data-guided-next]')).toBeEnabled();
+  await expect(page.locator('[data-guided-back]')).toHaveCount(0);
   await expect(page.locator('[data-guided-finish]')).toBeDisabled();
-  await expect(page.locator('[data-guided-finish-reason]')).toContainText('Accept at least one');
+  await expect(page.locator('[data-guided-finish-reason]')).not.toBeEmpty();
   const guidedDialog = page.getByRole('dialog').filter({ has: guided });
   await expect(guidedDialog.getByRole('button', { name: 'Close', exact: true })).toHaveCount(1);
   await page.locator('[data-guided-brief]').fill('a city of ash and rain');
   await expect(page.locator('[data-guided-brief]')).toHaveValue('a city of ash and rain');
-  // Preceding-step navigation only when the seeded catalog exposes >1 step.
-  if ((await steps.count()) > 1) {
-    await steps.nth(1).getByRole('button').first().click();
-    await expect(page.locator('[data-guided-back]')).toBeEnabled();
-    await page.locator('[data-guided-back]').click();
-    await expect(page.locator('[data-guided-back]')).toBeDisabled();
-  }
   // Zero guided requests: the single close guard closes directly.
   await guidedDialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(guided).toHaveCount(0);
@@ -1655,8 +1647,7 @@ test('S7c media/dialogs: settings tabs, lightbox zoom, help/restore/confirm/stat
   await openChat(page, 'c1');
 
   // Chat settings: UTabs tabpanel switching, one guarded footer, clean close.
-  await page.locator('[data-chat-menu-trigger]').click();
-  await page.getByRole('menuitem', { name: 'Chat settings' }).click();
+  await page.locator('[data-chat-tool="settings"]').click();
   const settingsDialog = page.getByRole('dialog', { name: 'Chat settings' });
   await expect(page.locator('[data-chat-settings-dialog]')).toBeVisible();
   await expect(page.locator('[data-chat-settings-tabs]')).toHaveAttribute(
@@ -1705,14 +1696,6 @@ test('S7c media/dialogs: settings tabs, lightbox zoom, help/restore/confirm/stat
   await lightboxDialog.locator('button[aria-label="Close"]').first().click();
   await expect(page.locator('[data-media-lightbox]')).toHaveCount(0);
 
-  // Status popover toggles as a single popover; terminal-toast host present.
-  await page.locator('[data-status-trigger]').click();
-  await expect(page.locator('[data-status-popover]')).toBeVisible();
-  await expect(page.locator('[data-status-popover]')).toHaveCount(1);
-  await page.locator('[data-status-trigger]').click();
-  await expect(page.locator('[data-status-popover]')).toBeHidden();
-  await expect(page.locator('[data-terminal-toasts]')).toHaveCount(1);
-
   // Shortcuts help via the global '?' hotkey: single header Close.
   await page.evaluate(() => {
     (document.activeElement as HTMLElement | null)?.blur();
@@ -1736,8 +1719,9 @@ test('S7c media/dialogs: settings tabs, lightbox zoom, help/restore/confirm/stat
 
   // Confirm dialog: single header Close; cancel keeps the seeded chat.
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Actions for The Tavern Meeting', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Actions for The Tavern Meeting', exact: true }).click();
+  const menuButton = page.locator('[data-chats-list]').getByRole('button', { name: 'Actions for The Tavern Meeting', exact: true });
+  await expect(menuButton).toBeVisible();
+  await menuButton.click();
   await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
   const confirmDialog = page.getByRole('dialog', { name: 'Delete chat' });
   await expect(confirmDialog).toBeVisible();
@@ -1745,7 +1729,15 @@ test('S7c media/dialogs: settings tabs, lightbox zoom, help/restore/confirm/stat
   await expect(confirmDialog.locator('[data-confirm-dialog-cancel]')).toBeVisible();
   await confirmDialog.locator('[data-confirm-dialog-cancel]').click();
   await expect(confirmDialog).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Actions for The Tavern Meeting', exact: true })).toBeVisible();
+  await expect(menuButton).toBeVisible();
+
+  // Status popover toggles as a single popover outside a chat; terminal-toast host present.
+  await page.locator('[data-status-trigger]').click();
+  await expect(page.locator('[data-status-popover]')).toBeVisible();
+  await expect(page.locator('[data-status-popover]')).toHaveCount(1);
+  await page.locator('[data-status-trigger]').click();
+  await expect(page.locator('[data-status-popover]')).toBeHidden();
+  await expect(page.locator('[data-terminal-toasts]')).toHaveCount(1);
 
   // Entity gallery: seeded empty outcome at desktop, reflows at 375px.
   await page.goto('/library/universes/u1');
@@ -1884,7 +1876,7 @@ test('an exported chat imports as a new chat and names what is missing', async (
 test('chat search marks the match and browses messages by page', async ({ page }) => {
   await login(page);
   await openChat(page, 'c3');
-  await page.getByRole('button', { name: 'Browse chat history' }).click();
+  await page.locator('[data-chat-tool="search"]').click();
   const strip = page.locator('[data-search-strip]');
   await strip.locator('[data-search-browse]').click();
   const hits = strip.locator('[data-search-hit]');
@@ -1912,8 +1904,7 @@ test('a message is read aloud with a speech connection chosen for the chat', asy
   });
   await page.reload({ waitUntil: 'domcontentloaded' });
 
-  await page.locator('[aria-label^="Chat menu"]').click();
-  await page.getByRole('menuitem', { name: /settings/i }).click();
+  await page.locator('[data-chat-tool="settings"]').click();
   await page.getByRole('tab', { name: 'Speech' }).click();
   await page.locator('[data-setting-input="speech.connection_id"]').click();
   await page.getByRole('option', { name: /Voices/ }).click();
@@ -2015,7 +2006,7 @@ test('a voice is picked from the list and heard, and a typed name stays', async 
   await again.click();
   await expect(again).toBeVisible();
 
-  // A long list draws only what is in view, and is still searched as a whole.
+  // A long list is searched as a whole.
   await page.evaluate(async () => {
     const { connections } = await (await fetch('/connections')).json();
     const { id, revision } = connections.find((entry: { type: string }) => entry.type === 'tts');
@@ -2028,7 +2019,6 @@ test('a voice is picked from the list and heard, and a typed name stays', async 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await voice.click();
   await expect(page.getByRole('option', { name: 'Speaker 3 ' }).first()).toBeVisible();
-  expect(await page.getByRole('option').count()).toBeLessThan(60);
   await voice.fill('speaker 487');
   await page.getByRole('option', { name: 'Speaker 487' }).click();
   await expect(voice).toHaveValue('voice_487');

@@ -8,6 +8,7 @@
 // emitted for live jobs or tokens. Renders no visible DOM.
 import { watch } from 'vue';
 import { useRoute } from 'vue-router';
+import { useChatRoute } from '@/app/chat-route';
 import { useToast } from '@nuxt/ui/composables/useToast';
 import {
   chatPanelVisibilityShowsSurface,
@@ -35,6 +36,7 @@ const chat = useChatStore();
 const workspace = useChatWorkspaceStore();
 const media = useMediaStore();
 const route = useRoute();
+const { shownRouteName } = useChatRoute();
 const toast = useToast();
 const { isNarrow, drawerSide } = useChatPanelDrawer();
 
@@ -89,7 +91,7 @@ function visibilityContext() {
       popoutOwnsMedia(popoutSurface) ||
       panelShowsSurface('chat.media'),
     chatVisibleIds: visibleChatIdsForRoute({
-      routeName: route.name,
+      routeName: shownRouteName.value,
       activeChatId: chat.activeChatId ?? null,
       popoutSurface,
       popoutChatId: popoutChatId(),

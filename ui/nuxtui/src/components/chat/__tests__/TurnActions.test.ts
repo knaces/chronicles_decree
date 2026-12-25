@@ -23,7 +23,7 @@ vi.mock('vue-router', async () => {
     },
   });
   return {
-    useRouter: () => ({ push: mocks.push }),
+    useRouter: () => ({ currentRoute: { value: { query: {} } }, push: mocks.push }),
     useRoute: () => ({ query: {} }),
     RouterLink,
   };
@@ -251,16 +251,13 @@ describe('TurnActions eligibility and labels', () => {
     const { child } = mountActions(turn);
     await flushPromises();
 
-    const trigger = child.find('button[aria-label="Regenerate options"]');
-    expect(trigger.exists()).toBe(true);
-    await trigger.trigger('click');
-    await flushPromises();
+    await openTurnOverflow(child);
 
     const text = document.body.textContent ?? '';
-    expect(text).toContain('Regenerate primary reply (1)');
-    expect(text).toContain('Regenerate party block (2)');
-    expect(text).toContain('Regenerate whole turn (3)');
-    expect(text).toContain('Delete response (3)');
+    expect(text).toContain('New version with a direction');
+    expect(text).toContain('Regenerate party replies (2)');
+    expect(text).toContain('Regenerate everything after your message (3)');
+    expect(text).toContain('Delete replies (3)');
   });
 
   it('opens a regenerate confirm with live counts and sends the live turn key', async () => {
@@ -278,24 +275,15 @@ describe('TurnActions eligibility and labels', () => {
     const { child } = mountActions(turn);
     await flushPromises();
 
-    await child.find('button[aria-label="Regenerate options"]').trigger('click');
-    await flushPromises();
-    const menuItems = Array.from(document.body.querySelectorAll('[role="menuitem"]'));
-    const primaryItem = menuItems.find((item) =>
-      (item.textContent ?? '').includes('Regenerate primary reply (1)'),
-    );
-    expect(primaryItem).toBeDefined();
-    (primaryItem as HTMLElement).click();
-    await flushPromises();
-    await nextTick();
+    await clickOverflowItem(child, 'New version with a direction');
 
     const dialog = document.body.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
-      'Regenerate primary reply (Turn 1)',
+      'Write a new version (Turn 1)',
     );
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
-      '3 rows will be replaced (1 primary row, 2 party rows).',
+      'keeps the current one as another version',
     );
 
     const confirm = document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]');
@@ -320,13 +308,7 @@ describe('TurnActions later-turn deletion', () => {
   async function openRegenerate(turn: TurnVM) {
     const { child } = mountActions(turn);
     await flushPromises();
-    if (turn.isTail) {
-      await child.find('button[aria-label="Regenerate options"]').trigger('click');
-      await flushPromises();
-      menuItem('Regenerate primary reply').click();
-    } else {
-      await clickOverflowItem(child, 'Regenerate primary reply');
-    }
+    await clickOverflowItem(child, turn.isTail ? 'New version with a direction' : 'Regenerate reply');
     await flushPromises();
     await nextTick();
   }
@@ -386,7 +368,7 @@ describe('TurnActions live confirm counts', () => {
       'Delete turn (Turn 1)',
     );
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
-      'Delete this entire turn: 2 rows and 0 images. This cannot be undone.',
+      'Delete this whole turn: 2 messages. This cannot be undone.',
     );
 
     // The live turn grew before the user confirmed: counts are recomputed and
@@ -411,10 +393,10 @@ describe('TurnActions live confirm counts', () => {
     const alertText = document.body.querySelector('[role="alert"]')?.textContent ?? '';
     expect(alertText).toContain('The turn changed since this dialog opened');
     expect(alertText).toContain('Nothing was sent');
-    expect(alertText).toContain('rows 2 -> 3');
+    expect(alertText).toContain('2 -> 3');
     expect(mocks.chat.deleteRowsRange).not.toHaveBeenCalled();
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
-      'Delete this entire turn: 3 rows and 0 images. This cannot be undone.',
+      'Delete this whole turn: 3 messages. This cannot be undone.',
     );
 
     const secondConfirm = document.body.querySelector<HTMLButtonElement>(
@@ -447,7 +429,7 @@ describe('TurnActions live confirm counts', () => {
     await clickOverflowItem(child, 'Delete turn');
     await nextTick();
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
-      'Delete this entire turn: 2 rows and 1 image.',
+      'Delete this whole turn: 2 messages and 1 image.',
     );
   });
 });
@@ -460,7 +442,6 @@ describe('TurnActions tail and overflow actions', () => {
     await flushPromises();
 
     expect(child.find('button[aria-label="Continue the last reply"]').text()).toBe('Continue');
-    expect(child.find('button[aria-label="Regenerate options"]').text()).toBe('Regenerate');
     expect(child.find('button[aria-label="Generate reply"]').exists()).toBe(false);
     for (const label of [
       'Copy turn text',
@@ -493,13 +474,13 @@ describe('TurnActions tail and overflow actions', () => {
     });
   });
 
-  it('folds regenerate into the overflow on earlier turns', async () => {
+  it('offers regenerate in the overflow on earlier turns', async () => {
     const turn = { ...actionTurn(), isTail: false };
     mocks.chat.turns = [turn];
     const { child } = mountActions(turn);
     await flushPromises();
     expect(child.findAll('button')).toHaveLength(1);
     await openTurnOverflow(child);
-    expect(menuLabels().some((label) => label.includes('Regenerate primary reply'))).toBe(true);
+    expect(menuLabels().some((label) => label.includes('Regenerate reply'))).toBe(true);
   });
 });

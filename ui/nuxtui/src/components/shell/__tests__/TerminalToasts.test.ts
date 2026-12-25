@@ -26,6 +26,7 @@ vi.mock('@nuxt/ui/composables/useToast', () => ({
 
 vi.mock('vue-router', () => ({
   useRoute: () => mocks.route,
+  useRouter: () => ({ currentRoute: { get value() { return mocks.route; } } }),
 }));
 
 vi.mock('@/stores', () => ({

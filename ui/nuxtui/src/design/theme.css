@@ -150,6 +150,21 @@
    get >=44px (2.75rem) targets; desktop fine pointers keep compact layout
    with >=24px (1.5rem) hit areas. Feature code applies these semantic classes
    to listed controls instead of globally inflating xs buttons. */
+/* The column messages, composer and chat bars share; the reading width sets it. */
+.chat-column {
+  width: 100%;
+  max-width: var(--chat-column, 48rem);
+  margin-inline: auto;
+}
+
+/* Long text fields side by side while each keeps a readable line. */
+.long-text-grid {
+  display: grid;
+  min-width: 0;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 52rem));
+}
+
 .touch-target {
   min-height: 1.5rem;
 }
@@ -190,4 +205,14 @@
   }
 
 
+}
+
+/* Room kept free on a meter: hatched, so it reads as neither used nor unused. */
+.meter-reserved {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--ui-text-dimmed) 0 2px,
+    transparent 2px 5px
+  );
+  background-color: transparent;
 }

@@ -5,7 +5,7 @@
 import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import ContainerFooter from '@/components/container/ContainerFooter.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
@@ -67,6 +67,7 @@ async function save(): Promise<void> {
     title="Rename chat"
     :closable="!busy"
     :dismissible="!busy"
+    :unsaved="trimmed !== props.name.trim()"
     @update:open="onOpen"
   >
     <template #body>
@@ -76,7 +77,7 @@ async function save(): Promise<void> {
         class="flex flex-col gap-3 p-3"
         @submit.prevent="save"
       >
-        <UFormField label="Name" name="name">
+        <FormField label="Name" name="name">
           <UInput
             v-model="draft"
             data-chat-rename-input
@@ -86,11 +87,11 @@ async function save(): Promise<void> {
             :ui="{ base: 'touch-target' }"
             class="w-full"
           />
-        </UFormField>
+        </FormField>
         <UAlert v-if="error" color="error" variant="subtle" :title="error" role="alert" />
       </form>
     </template>
-    <template #footer>
+    <template #footer="{ close }">
       <ContainerFooter>
         <UButton
           label="Cancel"
@@ -98,7 +99,7 @@ async function save(): Promise<void> {
           variant="ghost"
           class="touch-target touch-square"
           :disabled="busy"
-          @click="onOpen(false)"
+          @click="close"
         />
         <UButton
           data-chat-rename-save

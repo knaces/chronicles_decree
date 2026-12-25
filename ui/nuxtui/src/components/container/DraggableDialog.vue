@@ -18,12 +18,15 @@ const props = withDefaults(
     title?: string;
     closable?: boolean;
     dismissible?: boolean;
+    /** Vendor content options (see DialogContainer). */
+    content?: object;
   }>(),
   {
     open: false,
     title: '',
     closable: true,
     dismissible: true,
+    content: undefined,
   },
 );
 
@@ -124,6 +127,7 @@ const dialogStyle = computed(() => ({
     :open="open"
     :title="title"
     :dismissible="dismissible"
+    :content="content"
     :class="NEUTRAL_CONTENT_CLASS"
     @update:open="(value: boolean) => emit('update:open', value)"
   >

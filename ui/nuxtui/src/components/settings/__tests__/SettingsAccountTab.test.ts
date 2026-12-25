@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toastText } from '@/composables/__tests__/toast-text';
 import { h, nextTick } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
@@ -422,7 +423,7 @@ describe('SettingsAccountTab password form', () => {
     expect(inputByHook('[data-account-current-password]').value).toBe('');
     expect(inputByHook('[data-account-new-password]').value).toBe('');
     expect(inputByHook('[data-account-confirm-password]').value).toBe('');
-    expect(wrapper.find('[data-account-password-feedback]').text()).toContain(
+    expect(toastText()).toContain(
       'Password updated. All session families were revoked; sign in again with the new password.',
     );
   });
@@ -508,7 +509,7 @@ describe('SettingsAccountTab password form', () => {
     resolveChange({ ok: true, value: true });
     await settle();
     expect(buttonByHook('[data-account-password-submit]').disabled).toBe(false);
-    expect(wrapper.find('[data-account-password-feedback]').exists()).toBe(true);
+    expect(toastText()).not.toBe('');
   });
 
   it('sets an initial password for a passwordless account with an empty current_password', async () => {
@@ -520,7 +521,7 @@ describe('SettingsAccountTab password form', () => {
 
     const card = wrapper.find('[data-account-password-form]');
     expect(card.text()).toContain('Set password');
-    expect(card.text()).toContain('requires no current password');
+    expect(card.text()).toContain('This account has no password yet.');
     expect(wrapper.find('[data-account-current-password]').exists()).toBe(false);
     expect(wrapper.find('[data-account-password-remove]').exists()).toBe(false);
     expect(card.find('[data-account-password-submit]').text()).toContain('Set password');
@@ -540,7 +541,7 @@ describe('SettingsAccountTab password form', () => {
     });
     expect(inputByHook('[data-account-new-password]').value).toBe('');
     expect(inputByHook('[data-account-confirm-password]').value).toBe('');
-    expect(wrapper.find('[data-account-password-feedback]').text()).toContain(
+    expect(toastText()).toContain(
       'Initial password set. All session families were revoked; sign in with the new password.',
     );
   });
@@ -579,7 +580,7 @@ describe('SettingsAccountTab remove password', () => {
     await settle();
     expect(buttonByHook('[data-account-password-remove]').disabled).toBe(false);
     expect(wrapper.find('[data-account-password-form]').text()).toContain(
-      'Only available while this is the sole account',
+      'Changing it signs out every device',
     );
 
     await click('[data-account-password-remove]');
@@ -606,7 +607,7 @@ describe('SettingsAccountTab remove password', () => {
     expect(mocks.account.clearPassword).toHaveBeenCalledTimes(1);
     expect(mocks.account.clearPassword).toHaveBeenCalledWith({ current_password: 'oldpass1' });
     expect(dialog()).toBeNull();
-    expect(wrapper.find('[data-account-password-feedback]').text()).toContain(
+    expect(toastText()).toContain(
       'Password removed. This machine signs in automatically while this is the only account; sign out is hidden.',
     );
   });
@@ -676,11 +677,10 @@ describe('SettingsAccountTab sessions', () => {
     expect(currentRow.attributes('data-current')).toBe('true');
     expect(currentRow.text()).toContain('Signed in ');
     expect(currentRow.find('[data-account-session-current]').text()).toContain('Current');
-    expect(currentRow.text()).toContain('generation 2');
-    expect(currentRow.text()).toContain('IP prefix 127.0.0.0/24');
-    expect(currentRow.text()).toContain('UA hash abcdef123456');
-    expect(currentRow.text()).toContain('Created');
-    expect(currentRow.text()).toContain('issued');
+    expect(currentRow.text()).toContain('From 127.0.0.0/24');
+    expect(currentRow.text()).toContain('127.0.0.0/24');
+    expect(currentRow.text()).toContain('browser abcdef123456');
+    expect(currentRow.text()).toContain('Last used');
     expect(currentRow.text()).toContain('expires');
 
     const currentButton = currentRow.find('[data-account-session-revoke]');
@@ -768,7 +768,7 @@ describe('SettingsAccountTab sessions', () => {
     await click('[data-confirm-dialog-confirm]');
     expect(mocks.account.revokeSession).toHaveBeenCalledTimes(2);
     expect(dialogOpen()).toBe(false);
-    expect(wrapper.find('[data-account-sessions-feedback]').text()).toContain('Session revoked.');
+    expect(toastText()).toContain('Session revoked.');
   });
 
   it('cancels revoke confirmation without calling the store', async () => {
@@ -806,7 +806,7 @@ describe('SettingsAccountTab sessions', () => {
     expect(mocks.account.revokeOtherSessions).toHaveBeenCalledTimes(1);
     expect(mocks.account.revokeOtherSessions).toHaveBeenCalledWith();
     expect(dialogOpen()).toBe(false);
-    expect(wrapper.find('[data-account-sessions-feedback]').text()).toContain(
+    expect(toastText()).toContain(
       'Revoked 2 other sessions.',
     );
   });
@@ -863,7 +863,7 @@ describe('SettingsAccountTab sign out', () => {
 
     expect(document.body.querySelector('[data-account-signout]')).toBeNull();
     expect(wrapper.find('[data-account-signout-hidden]').text()).toContain(
-      'Auto-login is active while this is the only account and it has no password; sign out is hidden.',
+      'No sign out: the only account has no password, so this computer signs in by itself.',
     );
     expect(detailValue(wrapper, 'Auth')).toBe('Single user - auto-login on this machine');
     expect(detailValue(wrapper, 'Password')).toBe('not set (auto-login local account)');
@@ -939,7 +939,7 @@ describe('SettingsAccountTab profile reset', () => {
     expect(mocks.account.resetProfile).toHaveBeenCalledTimes(1);
     expect(mocks.account.resetProfile).toHaveBeenCalledWith(true, true);
     expect(dialogOpen()).toBe(false);
-    expect(wrapper.find('[data-account-reset-feedback]').text()).toContain(
+    expect(toastText()).toContain(
       'Profile reset complete. Defaults were reapplied; this window refreshed its data.',
     );
   });

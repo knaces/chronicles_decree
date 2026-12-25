@@ -1,6 +1,7 @@
 // Pure helpers for the New chat (`chats.new`) and Change scenario dialogs:
 // scenario/greeting extraction and options, the scenario switch effect, greeting index clamping, connection preselection,
 // and the strict create payload with the client default name.
+import { scenarioLabel } from '@/stores/chat-list-core';
 import type { ChatCreateRequestStrict } from '@/contracts/wire.generated';
 
 export const DEFAULT_CHAT_NAME = 'Untitled chat';
@@ -10,7 +11,6 @@ export interface SelectOption<Value extends string | number = string> {
   value: Value;
 }
 
-export type GreetingOption = SelectOption<number>;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -46,7 +46,7 @@ export const NO_SCENARIO_VALUE = '__no_scenario__';
 export function buildScenarioOptions(scenarios: unknown): SelectOption[] {
   return [
     { label: 'No scenario', value: NO_SCENARIO_VALUE },
-    ...uniqueScenarioNames(scenarios).map((name) => ({ label: name, value: name })),
+    ...uniqueScenarioNames(scenarios).map((name) => ({ label: scenarioLabel(name), value: name })),
   ];
 }
 
@@ -72,22 +72,6 @@ export function scenarioSwitchEffect(
   return tail.origin === 'greeting' ? 'replace' : 'append';
 }
 
-function greetingPreview(text: string): string {
-  const flat = text.replace(/\s+/g, ' ').trim();
-  return flat.length > 48 ? `${flat.slice(0, 45)}...` : flat;
-}
-
-/** Build select options for a scenario's greetings (1-based labels). */
-export function buildGreetingOptions(greetings: readonly string[]): GreetingOption[] {
-  return greetings.map((text, index) => {
-    const preview = greetingPreview(text);
-    return {
-      label: preview.length > 0 ? `Greeting ${index + 1}: ${preview}` : `Greeting ${index + 1}`,
-      value: index,
-    };
-  });
-}
-
 /**
  * Clamp a chosen greeting index into `[0, count - 1]`. Non-integer/invalid
  * inputs and empty lists resolve to `0`; out-of-range integers clamp to the
@@ -99,30 +83,6 @@ export function clampGreetingIndex(index: number | null | undefined, count: numb
   if (index < 0) return 0;
   if (index >= count) return count - 1;
   return index;
-}
-
-export interface NewChatConnectionInput {
-  id: string;
-  type?: string;
-}
-
-export interface PreselectConnectionInput {
-  connections: readonly NewChatConnectionInput[];
-  profileDefaultId?: string | null;
-}
-
-/**
- * New-chat connection preselection: the trimmed profile Normal chat role
- * default only when it names a loaded chat connection. Empty when missing,
- * invalid, or non-chat; never falls back to a first/single connection.
- */
-export function preselectConnection(input: PreselectConnectionInput): string {
-  const id = typeof input.profileDefaultId === 'string' ? input.profileDefaultId.trim() : '';
-  if (id.length === 0) return '';
-  const match = input.connections.find((connection) => connection.id === id);
-  if (!match) return '';
-  if (match.type !== undefined && match.type !== 'chat') return '';
-  return id;
 }
 
 export interface NewChatPayloadInput {

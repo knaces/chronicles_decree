@@ -47,7 +47,7 @@ const KNOWN_PANEL_SURFACES = new Set([
   'chat.state',
   'chat.context',
 ]);
-const DEFAULT_RIGHT_SURFACE = 'chat.context';
+const DEFAULT_RIGHT_SURFACE = 'chat.activity';
 const DEFAULT_LEFT_SURFACE_NO_PARTY = 'chat.lore';
 const DEFAULT_LEFT_SURFACE_PARTY = 'chat.party';
 
@@ -113,7 +113,7 @@ function defaultSideLayout(side: ChatPanelSide, hasPartyMembers: boolean): Panel
   return {
     tabs: [surfaceId],
     active: surfaceId,
-    collapsed: side === 'right' || !panelsOpenByDefault(),
+    collapsed: !panelsOpenByDefault(),
     width: PANEL_DEFAULT_WIDTH,
   };
 }
@@ -414,10 +414,17 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
     if (!chatId) return;
     const layout = panelsFor(chatId)[side];
     if (layout.collapsed && layout.tabs.length === 0) {
-      const fallback =
+      // Its usual tab, unless that is open on the other side: then the side
+      // opens empty and offers its + menu.
+      const usual =
         side === 'left' ? defaultLeftSurface(chatHasPartyMembers(chatId)) : DEFAULT_RIGHT_SURFACE;
+      const taken = panelsFor(chatId)[side === 'left' ? 'right' : 'left'].tabs.includes(usual);
       mutatePanels(chatId, (current) =>
-        withSide(current, side, addTabToSide(layout, fallback, true)),
+        withSide(
+          current,
+          side,
+          taken ? { ...layout, collapsed: false } : addTabToSide(layout, usual, true),
+        ),
       );
       return;
     }
@@ -431,41 +438,6 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
       const layout = current[side];
       if (!layout.tabs.includes(valid) || layout.active === valid) return null;
       return withSide(current, side, { ...cloneLayout(layout), active: valid });
-    });
-  }
-
-  function addPanelTab(
-    chatId: string,
-    side: ChatPanelSide,
-    surfaceId: string,
-    opts: { activate?: boolean } = {},
-  ): void {
-    const valid = validSurfaceId(surfaceId);
-    if (!chatId || !valid) return;
-    const activate = opts.activate !== false;
-    mutatePanels(chatId, (current) => {
-      const other: ChatPanelSide = side === 'left' ? 'right' : 'left';
-      const inSide = current[side].tabs.includes(valid);
-      const inOther = current[other].tabs.includes(valid);
-      if (inSide && !inOther) {
-        const layout = current[side];
-        const nextActive = activate
-          ? valid
-          : layout.active !== null && layout.tabs.includes(layout.active)
-            ? layout.active
-            : valid;
-        if (layout.active === nextActive && !layout.collapsed) return null;
-        return withSide(current, side, {
-          ...cloneLayout(layout),
-          active: nextActive,
-          collapsed: false,
-        });
-      }
-      let base = current;
-      if (inOther) {
-        base = withSide(base, other, removeTabFromSide(current[other], valid));
-      }
-      return withSide(base, side, addTabToSide(base[side], valid, activate));
     });
   }
 
@@ -486,6 +458,30 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
       const base = withSide(current, side, removeTabFromSide(current[side], valid));
       return withSide(base, other, addTabToSide(base[other], valid, true));
     });
+  }
+
+  /** Put a surface on a side, in front of `before` or at the end, and show it. */
+  function placePanelTab(
+    chatId: string,
+    side: ChatPanelSide,
+    surfaceId: string,
+    before: string | null = null,
+  ): void {
+    const valid = validSurfaceId(surfaceId);
+    if (!chatId || !valid || before === valid) return;
+    mutatePanels(chatId, (current) => {
+      const other: ChatPanelSide = side === 'left' ? 'right' : 'left';
+      const base = withSide(current, other, removeTabFromSide(current[other], valid));
+      const tabs = base[side].tabs.filter((id) => id !== valid);
+      const at = before === null ? -1 : tabs.indexOf(before);
+      tabs.splice(at < 0 ? tabs.length : at, 0, valid);
+      return withSide(base, side, { ...base[side], tabs, active: valid, collapsed: false });
+    });
+  }
+
+  /** Back to the layout a new chat starts with. */
+  function resetPanels(chatId: string): void {
+    mutatePanels(chatId, () => defaultPanelsState(chatHasPartyMembers(chatId)));
   }
 
   function setPanelWidth(chatId: string, side: ChatPanelSide, width: number): void {
@@ -616,9 +612,10 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
     panelsFor,
     togglePanel,
     setPanelActive,
-    addPanelTab,
     closePanelTab,
     movePanelTab,
+    placePanelTab,
+    resetPanels,
     setPanelWidth,
     openPanelSurface,
     flushPendingWidths,

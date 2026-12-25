@@ -1,43 +1,41 @@
 <script setup lang="ts">
-// Chat-level controls rendered inside the single AppTopBar `#chat` slot (the
-// top bar IS the Main Bar on `/chat/:id`): the chat name + Universe / Scenario
-// label is the chat menu trigger (New chat, Rename, Search, Branch, Change
-// scenario, Chat settings, Context/Inspect, Delete), then Close chat. Panel
-// toggles render only below md, where panels are drawers; at md+ the workspace
-// rails own expand/collapse. No own bar, brand, global menu, or duplicate chat
-// header.
+// The chat's own top bar: name and scenario (the menu with what is done to the
+// chat as a whole), how full the context is, and the tools used while playing.
+// A tool opens a panel, or a page beside the chat; the chat itself stays open.
+// On a phone the tools fold into one menu.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
+import UTooltip from '@nuxt/ui/components/Tooltip.vue';
+import { useChatRoute } from '@/app/chat-route';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { useChatPanelToggle } from '@/components/chat/chat-panel-drawer';
 import { icons } from '@/design/icons';
+import type { IconRef } from '@/design/icons';
+import ChatContextBar from '@/components/chat/ChatContextBar.vue';
 import { downloadBlob, safeExportSlug } from '@/components/library/editors/download';
 import ChatRenameDialog from '@/components/chat/ChatRenameDialog.vue';
 import ChatScenarioDialog from '@/components/chat/ChatScenarioDialog.vue';
-import { openChatSettings, openNewChat } from '@/surfaces';
+import { openChatSettings } from '@/surfaces';
 import {
   useChatStore,
   useChatWorkspaceStore,
   useChatsStore,
   useCollectionsStore,
+  useConnectionsStore,
+  scenarioLabel,
 } from '@/stores';
 
-const route = useRoute();
 const router = useRouter();
 const chat = useChatStore();
 const chats = useChatsStore();
 const collections = useCollectionsStore();
 const workspace = useChatWorkspaceStore();
-const { isNarrow, drawerSide, closeDrawer, togglePanel } = useChatPanelToggle();
-
-const chatId = computed(() => {
-  const raw = route.params?.id;
-  const value = Array.isArray(raw) ? raw[0] : raw;
-  return typeof value === 'string' ? value : '';
-});
+const connections = useConnectionsStore();
+const { isNarrow, closeDrawer, togglePanel, showPanel } = useChatPanelToggle();
+const { chatRoute, chatId, pageOpen } = useChatRoute();
 
 const activeChatDoc = computed(() => {
   if (!chatId.value || chat.activeChatId !== chatId.value) return null;
@@ -78,30 +76,148 @@ const universeLabel = computed(() => {
   }
   return universeId.value;
 });
-const scenarioLabel = computed(() => {
+const scenarioName = computed(() => {
   const scenario = scenarioValue.value;
   if (!scenario) return '';
   const scenarios = universeCard.value?.data?.scenarios ?? [];
   const match = scenarios.find((entry) => entry.name === scenario);
-  return match?.name || scenario;
+  return scenarioLabel(match?.name || scenario);
 });
 const contextLabel = computed(() =>
-  [universeLabel.value, scenarioLabel.value].filter((part) => part.length > 0).join(' / '),
+  [universeLabel.value, scenarioName.value].filter((part) => part.length > 0).join(' / '),
 );
 
-// --- Panels ---------------------------------------------------------------
+// --- Tools ------------------------------------------------------------------
 
-// Toggles exist only below md, where they drive the ephemeral overlay drawers.
-const leftOpen = computed(() => drawerSide.value === 'left');
-const rightOpen = computed(() => drawerSide.value === 'right');
-const leftPanelLabel = computed(() => (leftOpen.value ? 'Hide left panel' : 'Show left panel'));
-const rightPanelLabel = computed(() => (rightOpen.value ? 'Hide right panel' : 'Show right panel'));
+interface ChatTool {
+  id: string;
+  label: string;
+  hint: string;
+  icon: IconRef;
+  active: boolean;
+  run: (trigger: HTMLElement | null) => void;
+}
 
-function togglePanelSide(side: 'left' | 'right', event?: Event): void {
-  if (!chatId.value) return;
-  const target = event?.currentTarget;
-  const triggerEl = target instanceof HTMLElement ? target : null;
-  togglePanel(chatId.value, side, triggerEl);
+function openPage(path: string): void {
+  void router.push(path).catch(() => undefined);
+}
+
+function panelOpen(surfaceId: string): boolean {
+  if (isNarrow.value || pageOpen.value) return false;
+  const { left, right } = workspace.panelsFor(chatId.value);
+  return [left, right].some((side) => !side.collapsed && side.active === surfaceId);
+}
+
+async function runPanel(surfaceId: string, trigger: HTMLElement | null): Promise<void> {
+  const id = chatId.value;
+  if (panelOpen(surfaceId)) {
+    togglePanel(id, workspace.panelsFor(id).left.active === surfaceId ? 'left' : 'right');
+    return;
+  }
+  // A page beside the chat takes the place of its panels.
+  if (pageOpen.value && (await router.push(chatRoute.value?.fullPath ?? '/').catch(() => true))) return;
+  showPanel(id, surfaceId, trigger);
+}
+
+// What the card tracks decides whether State is offered at all.
+watch(
+  () => chat.activeChatId,
+  (id) => {
+    if (id) void chat.loadExtensions?.(id);
+  },
+  { immediate: true },
+);
+
+function panelTool(surfaceId: string, label: string, hint: string, icon: IconRef): ChatTool {
+  return {
+    id: surfaceId,
+    label,
+    hint,
+    icon,
+    active: panelOpen(surfaceId),
+    run: (trigger) => void runPanel(surfaceId, trigger),
+  };
+}
+
+function openConnection(): void {
+  const id = chat.selectedConnectionId;
+  if (id) connections.select('connection', id);
+  openPage('/connections/connections');
+}
+
+const tools = computed<ChatTool[]>(() => {
+  if (!chatId.value) return [];
+  const card = universeCard.value;
+  return [
+    ...(card
+      ? [
+          {
+            id: 'card',
+            label: 'Card',
+            hint: `Edit ${universeLabel.value}`,
+            icon: icons.globe,
+            active: false,
+            run: () => openPage(`/library/universes/${encodeURIComponent(card.id)}`),
+          },
+        ]
+      : []),
+    panelTool('chat.party', 'Party', 'You and the characters who speak beside the story', icons.users),
+    panelTool('chat.lore', 'Lore', "This chat's own lore and pinned notes", icons.book),
+    panelTool('chat.media', 'Gallery', 'Pictures made in this chat', icons.image),
+    // Cards that track nothing have nothing to show there.
+    ...((chat.extensionDefinitions?.length ?? 0) > 0
+      ? [panelTool('chat.state', 'State', 'What the card keeps track of', icons.info)]
+      : []),
+    panelTool('chat.activity', 'Activity', 'What is being written or waits', icons.activity),
+    {
+      id: 'prompts',
+      label: 'Prompts',
+      hint: 'Prompts and instructions that shape the replies',
+      icon: icons.list,
+      active: false,
+      run: () => openPage('/library/promptbook'),
+    },
+    {
+      id: 'connection',
+      label: 'Connection',
+      hint: 'The connection and model this chat uses',
+      icon: icons.plug,
+      active: false,
+      run: openConnection,
+    },
+    {
+      id: 'settings',
+      label: 'Chat settings',
+      hint: 'Settings for this chat only',
+      icon: icons.settings,
+      active: false,
+      run: () => openChatSettings(chatId.value),
+    },
+    {
+      id: 'search',
+      label: 'Search',
+      hint: 'Search this chat',
+      icon: icons.search,
+      active: false,
+      run: () => workspace.openSearch(chatId.value),
+    },
+  ];
+});
+
+const toolsButton = ref<{ $el?: unknown } | null>(null);
+const toolMenuItems = computed<DropdownMenuItem[]>(() =>
+  tools.value.map((tool) => ({
+    label: tool.label,
+    icon: tool.icon,
+    onSelect: () => {
+      const trigger = toolsButton.value?.$el;
+      tool.run(trigger instanceof HTMLElement ? trigger : null);
+    },
+  })),
+);
+
+function runTool(tool: ChatTool, event: Event): void {
+  tool.run(event.currentTarget instanceof HTMLElement ? event.currentTarget : null);
 }
 
 // --- Chat menu actions -----------------------------------------------------
@@ -192,9 +308,9 @@ function waitForChatIdle(id: string, timeoutMs = DELETE_CANCEL_SETTLE_TIMEOUT_MS
 
 const deleteMessage = computed(() => {
   if (!chatId.value) return '';
-  const base = `Delete "${deleteLabel.value}"? This removes its rows, images, and notes and cannot be undone.`;
+  const base = `Delete "${deleteLabel.value}"? Its messages, pictures and notes go with it. This cannot be undone.`;
   if (deleteLive.value) {
-    return `${base}\n\nGeneration is in progress. Deleting will stop the generation first.`;
+    return `${base}\n\nA reply is being written. Deleting stops it first.`;
   }
   return base;
 });
@@ -203,9 +319,9 @@ function deleteErrorText(failure: typeof chats.error, id: string): string {
   const base = failure?.message ?? `Unable to delete chat #${id}`;
   let message = base;
   if (failure?.status === 409 && failure.current !== undefined) {
-    message = `${base}. The chat was updated and its revision refreshed; retry Delete chat.`;
+    message = `${base}. The chat changed in the meantime; try again.`;
   } else if (failure?.status === 409) {
-    message = `${base}. Stop the generation and retry.`;
+    message = `${base}. Stop the reply and try again.`;
   }
   return failure?.requestId ? `${message} (Request ID: ${failure.requestId})` : message;
 }
@@ -271,21 +387,10 @@ async function exportChat(id: string): Promise<void> {
   chats.clearError();
 }
 
-function closeChat(): void {
-  void router.push('/');
-}
-
 const chatMenuItems = computed<DropdownMenuItem[]>(() => {
   const id = chatId.value;
   const branchReason = branchDisabledReason.value;
   return [
-    {
-      label: 'New chat',
-      icon: icons.plus,
-      onSelect: () => {
-        openNewChat();
-      },
-    },
     {
       label: 'Rename',
       icon: icons.pencil,
@@ -295,14 +400,6 @@ const chatMenuItems = computed<DropdownMenuItem[]>(() => {
       },
     },
     { type: 'separator' },
-    {
-      label: 'Search',
-      icon: icons.search,
-      disabled: !id,
-      onSelect: () => {
-        if (id) workspace.openSearch(id);
-      },
-    },
     {
       label: 'Branch',
       icon: icons.branch,
@@ -319,32 +416,6 @@ const chatMenuItems = computed<DropdownMenuItem[]>(() => {
       ...(universeCard.value ? {} : { description: 'This chat has no universe card' }),
       onSelect: () => {
         scenarioOpen.value = true;
-      },
-    },
-    {
-      label: 'Chat settings',
-      icon: icons.settings,
-      disabled: !id,
-      onSelect: () => {
-        if (id) openChatSettings(id);
-      },
-    },
-    // Cards that track nothing have nothing to show there.
-    ...(id && (chat.extensionDefinitions?.length ?? 0) > 0
-      ? [
-          {
-            label: 'State',
-            icon: icons.info,
-            onSelect: () => workspace.openPanelSurface(id, 'chat.state'),
-          },
-        ]
-      : []),
-    {
-      label: 'Context/Inspect',
-      icon: icons.list,
-      disabled: !id,
-      onSelect: () => {
-        if (id) workspace.openPanelSurface(id, 'chat.context');
       },
     },
     {
@@ -379,7 +450,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     data-chat-main-bar
-    class="flex min-h-0 min-w-0 flex-1 items-center gap-1 md:border-l md:border-default md:pl-2"
+    class="flex min-h-0 min-w-0 flex-1 items-center gap-1 md:gap-2"
   >
     <UDropdownMenu :items="chatMenuItems" :content="{ align: 'start' }">
       <UButton
@@ -408,47 +479,39 @@ onBeforeUnmount(() => {
       </UButton>
     </UDropdownMenu>
 
+    <ChatContextBar v-if="chatId && chat.activeChatId === chatId" :key="chatId" :chat-id="chatId" />
+
     <span class="min-w-0 flex-1" aria-hidden="true" />
 
-    <div v-if="isNarrow" class="flex shrink-0 items-center gap-1" data-chat-panel-toggles>
+    <UDropdownMenu v-if="isNarrow" :items="toolMenuItems" :content="{ align: 'end' }">
       <UButton
-        :icon="leftOpen ? icons.panelLeftClose : icons.panelLeftOpen"
+        ref="toolsButton"
+        :icon="icons.tools"
+        label="Tools"
         color="neutral"
-        variant="ghost"
-        square
-        class="touch-target touch-square justify-center"
-        :aria-label="leftPanelLabel"
-        :aria-pressed="leftOpen ? 'true' : 'false'"
-        :title="leftPanelLabel"
-        data-toggle-left-panel
-        @click="togglePanelSide('left', $event)"
+        variant="soft"
+        size="sm"
+        class="touch-target shrink-0"
+        data-chat-tools-menu
       />
-      <UButton
-        :icon="rightOpen ? icons.panelRightClose : icons.panelRightOpen"
-        color="neutral"
-        variant="ghost"
-        square
-        class="touch-target touch-square justify-center"
-        :aria-label="rightPanelLabel"
-        :aria-pressed="rightOpen ? 'true' : 'false'"
-        :title="rightPanelLabel"
-        data-toggle-right-panel
-        @click="togglePanelSide('right', $event)"
-      />
+    </UDropdownMenu>
+    <div v-else class="flex shrink-0 items-center gap-0.5" role="toolbar" aria-label="Chat tools" data-chat-tools>
+      <UTooltip v-for="tool in tools" :key="tool.id" :text="tool.active ? `Hide ${tool.label}` : tool.hint">
+        <UButton
+          :icon="tool.icon"
+          :color="tool.active ? 'primary' : 'neutral'"
+          :variant="tool.active ? 'soft' : 'ghost'"
+          size="sm"
+          class="touch-target touch-square justify-center"
+          :aria-label="tool.label"
+          :aria-pressed="tool.active ? 'true' : undefined"
+          :data-chat-tool="tool.id"
+          @click="runTool(tool, $event)"
+        >
+          <span class="hidden 2xl:inline">{{ tool.label }}</span>
+        </UButton>
+      </UTooltip>
     </div>
-
-    <UButton
-      :icon="icons.close"
-      color="neutral"
-      variant="ghost"
-      size="sm"
-      square
-      class="touch-target touch-square shrink-0 justify-center"
-      aria-label="Close chat"
-      title="Close chat"
-      data-close-chat
-      @click="closeChat"
-    />
 
     <ChatRenameDialog
       v-model:open="renameOpen"

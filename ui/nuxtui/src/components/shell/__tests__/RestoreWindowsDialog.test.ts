@@ -52,7 +52,12 @@ function mountDialogWithFooterTarget() {
   const target = ref<HTMLElement | null>(null);
   const Host = defineComponent({
     setup() {
-      provide(OVERLAY_DIALOG_FOOTER_KEY, { target, busy: ref(false) });
+      provide(OVERLAY_DIALOG_FOOTER_KEY, {
+        target,
+        busy: ref(false),
+        unsaved: ref(false),
+        close: () => undefined,
+      });
       return () =>
         h('div', [
           h(RestoreWindowsDialog, { context: { surfaceId: 'app.restore-windows' } }),

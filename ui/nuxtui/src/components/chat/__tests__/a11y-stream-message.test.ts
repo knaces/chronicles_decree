@@ -22,7 +22,7 @@ const h_mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: h_mocks.push }),
+  useRouter: () => ({ currentRoute: { value: { query: {} } }, push: h_mocks.push }),
   useRoute: () => ({ query: {} }),
 }));
 
@@ -858,11 +858,11 @@ describe('TurnCard wrapper landmarks', () => {
         boundary: greetingBoundary,
         rows: [greetingBoundary],
         tailRows: [],
-        isTail: false,
+        isTail: true,
       }),
     });
     await flushPromises();
-    await child.find('button[aria-label="Next greeting variant"]').trigger('click');
+    await child.find('button[aria-label="Next greeting"]').trigger('click');
     await flushPromises();
     expect(child.find('[role="alert"]').text()).toContain('Greeting not found');
   });
@@ -883,7 +883,7 @@ describe('TurnMessage variant swipe', () => {
     h_mocks.chat.swipeVariant = vi.fn(async () => ({ ok: false, reason: 'Server busy' }));
     const { child } = mountInAppReactive(TurnMessage, { row, variantInfo: info });
     await flushPromises();
-    await child.find('button[aria-label="Generate new variant"]').trigger('click');
+    await child.find('button[aria-label="Write a new version"]').trigger('click');
     await flushPromises();
     expect(h_mocks.chat.swipeVariant).toHaveBeenCalledWith('row-swipe');
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
@@ -894,7 +894,7 @@ describe('TurnMessage variant swipe', () => {
     h_mocks.chat.canSwipeVariant = () => false;
     const { child } = mountInAppReactive(TurnMessage, { row, variantInfo: info });
     await flushPromises();
-    const next = child.find('button[aria-label="Next variant"]');
+    const next = child.find('button[aria-label="Next version"]');
     expect(next.attributes('disabled')).toBeDefined();
   });
 });

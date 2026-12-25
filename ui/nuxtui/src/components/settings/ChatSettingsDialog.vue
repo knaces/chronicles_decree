@@ -25,6 +25,7 @@ import {
   dirtySettingKeys,
   extractChatRegexRules,
   hasOverride,
+  instructionToggles,
   initialSettingsDraft,
   nextSettingsExpectedRevision,
   normalizeChatName,
@@ -115,15 +116,20 @@ const adoptedChatId = ref('');
 const knownRevision = ref(0);
 const knownSettingsRevision = ref(0);
 const saveError = ref<SaveFailure | null>(null);
+const saveErrorText = computed(() => {
+  const failure = saveError.value;
+  if (!failure) return '';
+  return failure.requestId ? `${failure.message} (Request ID: ${failure.requestId})` : failure.message;
+});
 const loadError = ref<string | null>(null);
 const universeLoading = ref(false);
-const { target: footerTarget } = useOverlayDialogFooter(saving);
 const retryingChats = ref(false);
 
 const trimmedDraftName = computed(() => normalizeChatName(draft.name));
 const nameDirty = computed(() => trimmedDraftName.value !== baseline.name);
 const settingsDirty = computed(() => dirtySettingKeys(baseline.values, draft.values).length > 0);
 const dirty = computed(() => nameDirty.value || settingsDirty.value);
+const { target: footerTarget } = useOverlayDialogFooter(saving, dirty);
 const nameError = computed(() =>
   nameDirty.value ? validateChatName(draft.name) : null,
 );
@@ -244,7 +250,7 @@ const connectionSummary = computed<ConnectionSummary>(() => {
   const roleId = roleDefaultConnectionId.value;
   if (!roleId) {
     return {
-      text: 'Inherited from profile Normal chat role (not configured).',
+      text: 'No connection is chosen for Normal chat in Settings.',
       source: 'inherited',
       warning: false,
       loading: false,
@@ -253,14 +259,14 @@ const connectionSummary = computed<ConnectionSummary>(() => {
   const connection = resolveChatConnection(roleId);
   if (!connection) {
     return {
-      text: `Inherited from profile Normal chat role, but connection "${roleId}" is not available.`,
+      text: `The connection chosen for Normal chat in Settings is not available: ${roleId}.`,
       source: 'inherited',
       warning: true,
       loading: false,
     };
   }
   return {
-    text: `Inherited from profile Normal chat role: "${formatConnectionLabel(connection)}".`,
+    text: `This chat uses the Normal chat connection from Settings: "${formatConnectionLabel(connection)}".`,
     source: 'inherited',
     warning: false,
     loading: false,
@@ -295,6 +301,12 @@ const universeId = computed(() => {
 });
 const universeCard = computed(
   () => collections.universes.find((universe) => universe.id === universeId.value) ?? null,
+);
+const instructionSets = computed(() =>
+  instructionToggles([
+    ...(universeCard.value?.data?.instructions ?? []),
+    ...(universeCard.value?.data?.post_instructions ?? []),
+  ]),
 );
 const regexRules = computed(() =>
   extractChatRegexRules(settings.profileRegex?.rules ?? null, universeCard.value?.data?.regex),
@@ -625,29 +637,6 @@ onMounted(() => {
         data-chat-settings-body
         class="flex min-h-0 min-w-0 flex-1 flex-col gap-4"
       >
-        <UAlert
-          v-if="saveError"
-          data-chat-settings-error
-          color="error"
-          variant="subtle"
-          :title="saveError.message"
-          :description="saveError.requestId ? `Request ID: ${saveError.requestId}` : undefined"
-          role="alert"
-        >
-          <template v-if="saveError.conflict" #actions>
-            <UButton
-              type="button"
-              label="Reload"
-              size="xs"
-              color="neutral"
-              variant="outline"
-              :loading="reloading"
-              :disabled="saving || reloading"
-              @click="reloadChat"
-             class="touch-target touch-square"/>
-          </template>
-        </UAlert>
-
         <UTabs
           data-chat-settings-tabs
           :data-active-tab="activeTab"
@@ -656,7 +645,7 @@ onMounted(() => {
           :unmount-on-hide="false"
           variant="link"
           size="sm"
-          :ui="{ root: 'min-w-0 items-stretch gap-3', list: 'min-w-0 overflow-x-auto', trigger: 'min-h-11 shrink-0', content: 'min-w-0' }"
+          :ui="{ root: 'min-w-0 items-stretch gap-3', list: 'min-w-0 flex-wrap', trigger: 'touch-target shrink-0', content: 'min-w-0' }"
           @update:model-value="setActiveTab"
         >
           <template #content="{ item }">
@@ -668,6 +657,7 @@ onMounted(() => {
               :draft="draft.values"
               :errors="settingsErrors"
               :connection-summary="connectionSummary"
+              :instructions="instructionSets"
               :promptbook-options="promptbookOptions"
               :promptbook-loading="promptbookLoading"
               :promptbook-loaded="promptbookLoaded"
@@ -730,9 +720,24 @@ onMounted(() => {
           :dirty="dirty"
           :saving="saving"
           :save-disabled="saveDisabled"
+          :error="saveErrorText"
           @save="save"
           @cancel="cancelDraft"
-        />
+        >
+          <template v-if="saveError?.conflict" #actions>
+            <UButton
+              data-chat-settings-reload
+              type="button"
+              label="Reload"
+              color="neutral"
+              variant="outline"
+              class="touch-target"
+              :loading="reloading"
+              :disabled="saving || reloading"
+              @click="reloadChat"
+            />
+          </template>
+        </FormFooter>
       </Teleport>
     </UForm>
   </div>

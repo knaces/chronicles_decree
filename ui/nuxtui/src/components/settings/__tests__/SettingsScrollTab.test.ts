@@ -223,7 +223,7 @@ describe('SettingsScrollTab', () => {
 
     const hint = app.find('[data-scroll-shares-hint]');
     expect(hint.exists()).toBe(true);
-    expect(hint.text()).toContain('advanced budget mode');
+    expect(hint.text()).toContain('Shares apply only when Context split');
 
     const sharePaths = [
       'scroll.connection.budget.shares.reserved',
@@ -236,8 +236,8 @@ describe('SettingsScrollTab', () => {
       expect(fieldEl.attributes('data-profile-disabled')).toBe('true');
       const reset = fieldEl.find('[data-profile-reset]');
       expect(reset.attributes('disabled')).toBeDefined();
-      expect(reset.classes()).toContain('min-h-11');
-      expect(reset.classes()).toContain('min-w-11');
+      expect(reset.classes()).toContain('touch-target');
+      expect(reset.classes()).toContain('touch-square');
       const input = fieldEl.find('input');
       expect(input.exists(), `${path} input`).toBe(true);
       expect(input.attributes('disabled')).toBeDefined();
@@ -260,8 +260,9 @@ describe('SettingsScrollTab', () => {
     expect(field(app, 'scroll.connection.budget.shares.reserved').attributes('data-profile-stored')).toBe('true');
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
 
-    const modeSelect = field(app, 'scroll.connection.budget.mode').findComponent(USelect) as any;
-    await modeSelect.vm.$emit('update:modelValue', 'advanced');
+    await field(app, 'scroll.connection.budget.mode')
+      .find('[data-profile-option="advanced"]')
+      .trigger('click');
     await nextTick();
 
     expect(app.find('[data-scroll-shares-hint]').exists()).toBe(false);
@@ -468,9 +469,6 @@ describe('SettingsScrollTab', () => {
     await settleProfile();
 
     const billing = field(app, 'scroll.connection.cache.billing_mode');
-    expect(billing.text()).toContain(
-      'Subscription/credit plans that bill cached tokens as full input disable keepalive/probes.',
-    );
     expect(billing.attributes('data-profile-stored')).toBe('true');
 
     const billingSelect = billing.findComponent(USelect) as any;

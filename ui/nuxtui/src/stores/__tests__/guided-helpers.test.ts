@@ -22,7 +22,6 @@ import {
   guidedConnectionWarning,
   guidedGreetingScenarioOptions,
   guidedHostDraftKey,
-  guidedHostScenarioNames,
   guidedInvalidReasonLabel,
   guidedKindAppliesToHost,
   guidedNextKinds,
@@ -43,7 +42,6 @@ import {
   parseGuidedArtifactDraft,
   parseGuidedFitError,
   parseGuidedInvalidDetails,
-  resolveGuidedDefaultConnection,
   resolveGuidedHostState,
   snapshotGuidedHost,
   universeValueFromCard,
@@ -158,7 +156,6 @@ function accepted(
     host: overrides.host ?? { hostKind: 'universe', hostId: 'u1' },
     stepIndex: overrides.stepIndex ?? 0,
     targetScenario: overrides.targetScenario ?? null,
-    mode: overrides.mode ?? 'append',
     artifact: overrides.artifact,
     draftJson: overrides.draftJson ?? JSON.stringify(overrides.artifact),
   };
@@ -437,7 +434,7 @@ describe('guided host context projection', () => {
       path: ['universe', 'scenario', 'greeting'],
       target_scenario: 'Harbor',
     });
-    expect(greetingParsed.host.scenarios).toEqual([{ name: 'Harbor', greetings: ['Greeting A'] }]);
+    expect(greetingParsed.host.scenarios).toMatchObject([{ name: 'Harbor', greetings: ['Greeting A'] }]);
   });
 
   it('projects character fields relevant to character generation', () => {
@@ -548,14 +545,6 @@ describe('guided connection resolution and warnings', () => {
     { id: 'img-1', name: 'Painter', model: 'img', type: 'image' },
   ];
 
-  it('resolves only existing chat connections and never falls back', () => {
-    expect(resolveGuidedDefaultConnection(connections, 'chat-1')).toBe('chat-1');
-    expect(resolveGuidedDefaultConnection(connections, ' chat-2 ')).toBe('chat-2');
-    expect(resolveGuidedDefaultConnection(connections, '')).toBe('');
-    expect(resolveGuidedDefaultConnection(connections, 'ghost')).toBe('');
-    expect(resolveGuidedDefaultConnection(connections, 'img-1')).toBe('');
-  });
-
   it('lists chat connections and warns on missing connection or unresolved default', () => {
     expect(guidedConnectionOptions(connections)).toEqual([
       { label: 'Chatty (gpt-x)', value: 'chat-1' },
@@ -563,7 +552,7 @@ describe('guided connection resolution and warnings', () => {
     ]);
     expect(guidedConnectionWarning(false, [], '')).toBeNull();
     expect(guidedConnectionWarning(true, [], '')).toContain('No chat connection');
-    expect(guidedConnectionWarning(true, connections, '')).toContain('No valid Guided default');
+    expect(guidedConnectionWarning(true, connections, '')).toContain('Choose the connection');
     expect(guidedConnectionWarning(true, connections, 'chat-1')).toBeNull();
   });
 });
@@ -717,7 +706,7 @@ describe('guided generate disabled reason order', () => {
         catalogLoaded: false,
         catalogLoading: true,
       }),
-    ).toMatchObject({ code: 'kind', message: 'Loading guided catalog...' });
+    ).toMatchObject({ code: 'kind', message: 'Loading...' });
 
     const greeting = { ...base, kind: 'greeting', isGreetingStep: true };
     expect(
@@ -889,14 +878,14 @@ describe('guided merge validation', () => {
       computeGuidedMergeIssues('universe', host, [
         accepted({ kind: 'scenario', artifact: { ...VALID_SCENARIO_ARTIFACT, name: ' Harbor ' } }),
       ])[0]?.message,
-    ).toContain('already exists in the host draft');
+    ).toContain('already exists');
 
     // Duplicate against instruction/post-instruction names (server shared namespace).
     expect(
       computeGuidedMergeIssues('universe', host, [
         accepted({ kind: 'scenario', artifact: { ...VALID_SCENARIO_ARTIFACT, name: 'core' } }),
       ])[0]?.message,
-    ).toContain('already exists in the host draft');
+    ).toContain('already exists');
 
     // Duplicate between accepted scenarios.
     expect(
@@ -922,7 +911,7 @@ describe('guided merge validation', () => {
           targetScenario: 'Ghost',
         }),
       ])[0]?.message,
-    ).toContain('not in the host draft');
+    ).toContain('is not on this c');
     expect(
       computeGuidedMergeIssues('universe', host, [
         accepted({
@@ -1015,13 +1004,12 @@ describe('guided merges', () => {
     expect(host.data.scenarios).toHaveLength(1);
   });
 
-  it('greeting appends in order or replaces the whole array of the target scenario', () => {
+  it('greeting appends in order to the target scenario', () => {
     const host = universeDraft();
     const appended = mergeGreetingsIntoUniverse(
       host,
       VALID_GREETING_ARTIFACT,
       'Harbor',
-      'append',
     );
     expect(appended.data.scenarios?.[0]?.greetings).toEqual([
       'Greeting A',
@@ -1029,19 +1017,11 @@ describe('guided merges', () => {
       'Welcome.',
     ]);
     expect(appended.data.scenarios?.[0]?.instruction).toBe('harbor instruction');
-    const replaced = mergeGreetingsIntoUniverse(
-      host,
-      VALID_GREETING_ARTIFACT,
-      'Harbor',
-      'replace',
-    );
-    expect(replaced.data.scenarios?.[0]?.greetings).toEqual(['Hello {{user}}.', 'Welcome.']);
     expect(host.data.scenarios?.[0]?.greetings).toEqual(['Greeting A']);
     const missing = mergeGreetingsIntoUniverse(
       host,
       VALID_GREETING_ARTIFACT,
       'Ghost',
-      'append',
     );
     expect(missing.data.scenarios?.[0]?.greetings).toEqual(['Greeting A']);
   });
@@ -1086,7 +1066,6 @@ describe('guided merges', () => {
         stepIndex: 2,
         targetScenario: 'Harbor',
         artifact: VALID_GREETING_ARTIFACT,
-        mode: 'replace',
       }),
       accepted({
         requestId: 's',
@@ -1103,7 +1082,7 @@ describe('guided merges', () => {
     ]) as UniverseDraftValue;
     expect(merged.name).toBe('New Ember');
     expect(merged.data.scenarios).toHaveLength(2);
-    expect(merged.data.scenarios?.[0]?.greetings).toEqual(['Hello {{user}}.', 'Welcome.']);
+    expect(merged.data.scenarios?.[0]?.greetings).toEqual(['Greeting A', 'Hello {{user}}.', 'Welcome.']);
     expect(merged.data.scenarios?.[1]?.name).toBe('Depths');
     expect(merged.data.lorebook).toHaveLength(1);
   });
@@ -1124,7 +1103,7 @@ describe('guided merges', () => {
 });
 
 describe('guided host scenario helpers', () => {
-  it('extracts unique trimmed host scenario names and greeting target options', () => {
+  it('offers each host scenario once as a greeting target', () => {
     const draft = universeDraft();
     draft.data.scenarios = [
       { name: ' Harbor ', greetings: [] },
@@ -1132,7 +1111,6 @@ describe('guided host scenario helpers', () => {
       { name: '' },
       { name: 'Depths' },
     ];
-    expect(guidedHostScenarioNames(draft)).toEqual(['Harbor', 'Depths']);
     expect(guidedGreetingScenarioOptions('universe', draft)).toEqual(['Harbor', 'Depths']);
     expect(guidedGreetingScenarioOptions('character', draft)).toEqual([]);
     expect(guidedGreetingScenarioOptions('universe', null)).toEqual([]);

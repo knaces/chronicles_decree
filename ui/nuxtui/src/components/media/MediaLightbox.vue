@@ -319,8 +319,9 @@ onBeforeUnmount(() => {
               color="neutral"
               variant="ghost"
               square
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               aria-label="Previous variant"
+              title="Previous variant"
               @click="stepImage(-1)"
             />
             <span data-lightbox-count class="text-meta text-muted tabular-nums">
@@ -333,8 +334,9 @@ onBeforeUnmount(() => {
               color="neutral"
               variant="ghost"
               square
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               aria-label="Next variant"
+              title="Next variant"
               @click="stepImage(1)"
             />
           </template>
@@ -351,7 +353,7 @@ onBeforeUnmount(() => {
             size="sm"
             color="neutral"
             variant="ghost"
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             :disabled="zoom <= 1"
             @click="zoomBy(-1)"
           />
@@ -362,7 +364,7 @@ onBeforeUnmount(() => {
             size="sm"
             color="neutral"
             variant="ghost"
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             @click="zoomBy(1)"
           />
           <UButton
@@ -372,7 +374,7 @@ onBeforeUnmount(() => {
             size="sm"
             color="neutral"
             variant="ghost"
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             @click="resetTransform"
           />
           <UButton
@@ -382,7 +384,7 @@ onBeforeUnmount(() => {
             size="sm"
             color="neutral"
             variant="outline"
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             @click="openInspector"
           />
         </div>
@@ -399,7 +401,7 @@ onBeforeUnmount(() => {
             size="sm"
             color="neutral"
             variant="ghost"
-            class="min-h-11"
+            class="touch-target"
             :disabled="!hasEarlierTurn"
             :loading="loadingTurns"
             @click="stepTurn(-1)"
@@ -413,7 +415,7 @@ onBeforeUnmount(() => {
             size="sm"
             color="neutral"
             variant="ghost"
-            class="min-h-11"
+            class="touch-target"
             :disabled="!hasLaterTurn"
             @click="stepTurn(1)"
           />
@@ -425,7 +427,7 @@ onBeforeUnmount(() => {
             size="sm"
             color="neutral"
             variant="outline"
-            class="min-h-11"
+            class="touch-target"
             @click="goToTurn"
           />
         </nav>
@@ -473,7 +475,7 @@ onBeforeUnmount(() => {
                   size="sm"
                   color="neutral"
                   variant="outline"
-                  class="min-h-11 min-w-11"
+                  class="touch-target touch-square"
                   @click="retryLoad"
                 />
               </div>

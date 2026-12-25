@@ -12,6 +12,7 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import ListPane from '@/components/container/ListPane.vue';
 import { useListLoadState } from '@/composables/list-load-state';
 import { icons } from '@/design/icons';
@@ -49,6 +50,7 @@ const selected = computed(
 );
 const duplicating = ref(false);
 const duplicateError = ref('');
+useOutcomeToasts({ failed: () => duplicateError.value });
 
 async function duplicateSelected(): Promise<void> {
   const source = selected.value;
@@ -255,6 +257,8 @@ function retry(): void {
     :row-height="64"
     :row-key="rowKey"
     :scroll-reset-key="scrollResetKey"
+    :column-width="320"
+    :spans-all="(item) => rowType(item) === 'group'"
     :full-width="props.fullWidth"
   >
     <template #actions>
@@ -262,12 +266,13 @@ function retry(): void {
         v-if="selected"
         data-connections-duplicate="connection"
         :icon="icons.copy"
-        label="Duplicate"
+        square
+        title="Duplicate"
         size="sm"
         color="neutral"
         variant="outline"
         aria-label="Duplicate selected connection"
-        class="min-h-11 min-w-11"
+        class="touch-target touch-square"
         :loading="duplicating"
         @click="duplicateSelected"
       />
@@ -275,12 +280,13 @@ function retry(): void {
         v-if="selected"
         data-connections-export="connection"
         :icon="icons.download"
-        label="Export"
+        square
+        title="Export"
         size="sm"
         color="neutral"
         variant="outline"
         aria-label="Export selected connection"
-        class="min-h-11 min-w-11"
+        class="touch-target touch-square"
         @click="exportSelected"
       />
       <UButton
@@ -290,7 +296,7 @@ function retry(): void {
         size="sm"
         aria-label="Create connection"
         @click="emit('create')"
-       class="min-h-11 min-w-11"/>
+       class="touch-target touch-square"/>
     </template>
 
     <template #search>
@@ -312,7 +318,7 @@ function retry(): void {
               variant="outline"
               :loading="loading"
               @click="retry"
-             class="min-h-11 min-w-11"/>
+             class="touch-target touch-square"/>
           </template>
         </UAlert>
         <UAlert
@@ -339,7 +345,7 @@ function retry(): void {
             placeholder="Search connections"
             aria-label="Search connections"
             class="min-w-0 flex-1 basis-32"
-            :ui="{ base: 'min-h-11' }"
+            :ui="{ base: 'touch-target' }"
             @update:model-value="onSearch"
           />
           <USelect
@@ -347,23 +353,22 @@ function retry(): void {
             :items="filterItems"
             :model-value="filterModel"
             aria-label="Filter connections by type"
-            size="xs"
-            class="min-h-11 min-w-0 flex-1 basis-24"
+            class="touch-target min-w-0 flex-1 basis-24"
             @update:model-value="onFilter"
           />
           <div
             data-connections-cache-toggle
             class="flex shrink-0 items-center gap-1.5"
-            title="Separate by Cache Group"
+            title="Lists connections that share one prompt cache together"
           >
             <USwitch
               :model-value="cacheGrouping"
               aria-label="Separate by Cache Group"
-              class="min-h-11 shrink-0"
+              class="touch-target shrink-0"
               @update:model-value="onCacheToggle"
             />
             <span class="whitespace-nowrap text-xs text-muted">
-              Cache (<span data-connections-cache-count>{{ cacheCount }}</span>)
+              Group by cache (<span data-connections-cache-count>{{ cacheCount }}</span>)
             </span>
           </div>
         </div>
@@ -420,7 +425,7 @@ function retry(): void {
         :variant="rowSelected(item) ? 'soft' : 'ghost'"
         block
         size="sm"
-        class="h-full min-h-11 min-w-0 flex-1 justify-start text-left"
+        class="h-full touch-target min-w-0 flex-1 justify-start text-left"
         @click="emit('select', rowId(item))"
       >
         <span class="flex min-w-0 flex-col items-start gap-0.5">

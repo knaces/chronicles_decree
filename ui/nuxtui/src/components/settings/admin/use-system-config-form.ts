@@ -18,7 +18,7 @@ import type {
   SystemSection,
   SystemSelectOption,
 } from './admin-system-catalog';
-import { buildRestartBanner, systemSavedFeedback } from './admin-feedback';
+import { buildRestartBanner } from './admin-feedback';
 import type { RestartBannerState } from './admin-feedback';
 import { useAdminStore } from '@/stores';
 import type { DraftEcho, FieldIssue, UiError } from '@/stores';
@@ -28,7 +28,7 @@ import { isRecord } from '@/stores/helpers';
 // thin domain adapter over the shared config-form controller (draft/CAS/
 // conflict/local-error scaffold). Owns the disjoint owned leaf subsets of the
 // CAS system-config document (kind `system_config`, id = section), flat leaf
-// addressing, save feedback, and the restart banner driven by the save
+// addressing, and the restart banner driven by the save
 // response plus `/admin/status`; the Admin store remains the single owner of
 // systemConfig + status.
 
@@ -52,7 +52,6 @@ export interface SystemConfigFormController {
   readonly saveDisabled: boolean;
   readonly hasLocalErrors: boolean;
   readonly syncToken: number;
-  readonly savedFeedback: string;
   readonly lastSavedRestartRequired: boolean;
   readonly restartBanner: RestartBannerState;
   retryLoad(): Promise<void>;
@@ -79,14 +78,12 @@ export function useSystemConfigForm(section: SystemSection): SystemConfigFormCon
   });
 
   const lastSavedRestartRequired = ref(false);
-  const savedFeedback = ref('');
   const restartBanner = computed<RestartBannerState>(() =>
     buildRestartBanner(lastSavedRestartRequired.value, admin.status),
   );
 
   function resetSavedState(): void {
     lastSavedRestartRequired.value = false;
-    savedFeedback.value = '';
   }
 
   const form = useConfigForm<SystemDraft>({
@@ -148,20 +145,15 @@ export function useSystemConfigForm(section: SystemSection): SystemConfigFormCon
     beforeSave: resetSavedState,
     afterSave: async (result) => {
       if (!result.ok) return;
-      savedFeedback.value = systemSavedFeedback(section, lastSavedRestartRequired.value);
       await admin.loadStatus(true);
     },
     beforeOverwrite: resetSavedState,
     afterOverwrite: async (result) => {
       if (!result.ok) return;
-      savedFeedback.value = systemSavedFeedback(section, lastSavedRestartRequired.value);
       await admin.loadStatus(true);
     },
     afterReload: (result) => {
       if (result.ok) resetSavedState();
-    },
-    afterCancel: () => {
-      savedFeedback.value = '';
     },
   });
 
@@ -191,7 +183,6 @@ export function useSystemConfigForm(section: SystemSection): SystemConfigFormCon
     saveDisabled: form.saveDisabled,
     hasLocalErrors: form.hasLocalErrors,
     syncToken: form.syncToken,
-    savedFeedback,
     lastSavedRestartRequired,
     restartBanner,
     retryLoad: form.retryLoad,

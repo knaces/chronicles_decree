@@ -33,7 +33,7 @@ const selectValue = computed(() =>
 
 const options = computed<Array<{ label: string; value: string }>>(() => {
   const items: Array<{ label: string; value: string }> = [
-    { label: 'Inherit', value: ROLE_INHERIT_VALUE },
+    { label: 'Not set', value: ROLE_INHERIT_VALUE },
   ];
   const seen = new Set(items.map((item) => item.value));
   const assigned = storedId.value.length > 0 ? storedId.value : resolution.value.value;
@@ -102,7 +102,7 @@ function onSelect(value: unknown): void {
           :data-profile-input="props.def.key"
           :model-value="selectValue"
           :items="options"
-          placeholder="Inherit"
+          placeholder="Not set"
           :disabled="props.form.saving"
           class="w-full"
           @update:model-value="onSelect"

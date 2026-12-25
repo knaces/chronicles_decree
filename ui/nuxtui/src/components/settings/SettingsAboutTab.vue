@@ -4,7 +4,7 @@
 // during boot, which renders an explicit absent state instead of guesses.
 import { computed } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
-import SettingsSectionCard from './SettingsSectionCard.vue';
+import FormSection from '@/components/container/FormSection.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
 import { APP_NAME } from '@/app/menus';
 import { useSessionStore } from '@/stores';
@@ -29,8 +29,8 @@ const featureRows = computed(() => {
 </script>
 
 <template>
-  <SettingsTabPanel data-settings-about>
-    <SettingsSectionCard title="Application" data-about-application>
+  <SettingsTabPanel sections="about" data-settings-about>
+    <FormSection title="Application" data-about-application>
       <dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
         <dt class="text-muted">Application</dt>
         <dd data-about-app-name class="m-0 break-words text-default">{{ APP_NAME }}</dd>
@@ -43,12 +43,12 @@ const featureRows = computed(() => {
           {{ capabilities?.api_version ?? 'n/a' }}
         </dd>
       </dl>
-    </SettingsSectionCard>
+    </FormSection>
 
-    <SettingsSectionCard title="Capabilities" data-about-capabilities>
+    <FormSection title="Capabilities" data-about-capabilities>
       <div class="flex flex-col gap-2">
         <p v-if="!capabilities" data-about-unavailable class="m-0 text-sm text-muted">
-          Capabilities have not been reported by the server yet.
+          Waiting for the server.
         </p>
         <ul v-else data-about-features class="m-0 flex list-none flex-col gap-2 p-0 text-sm">
           <li
@@ -67,6 +67,6 @@ const featureRows = computed(() => {
           </li>
         </ul>
       </div>
-    </SettingsSectionCard>
+    </FormSection>
   </SettingsTabPanel>
 </template>

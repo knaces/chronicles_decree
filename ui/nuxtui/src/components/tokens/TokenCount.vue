@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// The one token counter for text fields. It counts with the profile's default
-// writing connection unless the caller names another, and says which one. With
-// no usable connection the number is labelled as an estimate.
+// The one token counter for text fields. It counts with the connection chats use
+// unless the caller names another, and says which one. With no usable connection
+// the number is an estimate, and the tooltip says why.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useDebounceFn } from '@vueuse/core';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
@@ -22,7 +22,7 @@ const counts = useTokenCountsStore();
 const connection = computed(() => {
   const id =
     props.connectionId === undefined
-      ? settings.defaultConnectionForRole(CHAT_CONNECTION_ROLE)
+      ? settings.chatConnectionFor(CHAT_CONNECTION_ROLE)
       : props.connectionId;
   const found = settings.connectionById(id);
   return found && (found.type ?? 'chat') === 'chat' ? found : null;
@@ -88,13 +88,13 @@ const display = computed(() => {
   if (props.compact) return `~${value}`;
   const amount = `${estimate.value ? '~' : ''}${value} tokens`;
   if (connection.value) return `${amount} - ${connection.value.name}`;
-  return `${amount} (estimate, no writing connection)`;
+  return amount;
 });
 
 const tooltip = computed(() => {
   if (failed.value) return 'Token count unavailable';
   if (!result.value) return 'Counting tokens...';
-  if (!connection.value) return 'Estimated: no writing connection is set.';
+  if (!connection.value) return 'An estimate: tokens are counted exactly once a default chat connection is set.';
   return estimate.value
     ? `Estimated by characters for ${connection.value.name}.`
     : `Counted with the tokenizer of ${connection.value.name}.`;

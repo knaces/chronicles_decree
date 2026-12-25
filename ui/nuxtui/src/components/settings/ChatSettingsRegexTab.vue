@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Chat settings Regex tab: read-only list of active universe-card and profile
 // regex rules with per-chat enable/disable toggles (regex.disabled). Rule
-// authoring stays in Settings > Regex or the universe card editor.
+// authoring stays in Settings > Regex or in the universe card.
 import { computed } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
@@ -52,10 +52,9 @@ function toggleRule(ruleId: string, enabled: unknown): void {
 <template>
   <section aria-label="Chat regex rules" class="flex flex-col gap-3">
     <p class="text-xs text-muted">
-      Per-chat switches for the active universe card and profile regex rules. Rule authoring stays
-      in
+      Switch rules on or off for this chat only. Write and change them in
       <ULink to="/settings/regex" :active="true" class="underline">Settings &gt; Regex</ULink>
-      or the universe card editor.
+      or in the universe card.
     </p>
     <div
       data-setting="regex.disabled"
@@ -65,7 +64,7 @@ function toggleRule(ruleId: string, enabled: unknown): void {
     >
       <div v-if="regexOverride" class="flex flex-wrap items-center gap-2">
         <UBadge
-          label="Chat override"
+          label="Set for this chat"
           color="primary"
           variant="subtle"
           size="sm"

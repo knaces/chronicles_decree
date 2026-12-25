@@ -10,6 +10,7 @@ import UPage from '@nuxt/ui/components/Page.vue';
 import UPageBody from '@nuxt/ui/components/PageBody.vue';
 import UPageHeader from '@nuxt/ui/components/PageHeader.vue';
 import ContainerTabs from './ContainerTabs.vue';
+import { useTitle } from '@vueuse/core';
 import { WINDOW_CHROME_KEY } from './window-chrome';
 import type { ContainerVariant, SurfaceTab } from './types';
 
@@ -56,6 +57,9 @@ const resolvedClosable = computed<boolean | undefined>(() =>
   chrome ? (chrome.closable ?? true) : props.closable,
 );
 
+// The browser window is named after the record it shows.
+if (hasWindowChrome.value) useTitle(() => props.title);
+
 function onClose(): void {
   if (chrome?.close) chrome.close();
   else emit('close');
@@ -96,7 +100,7 @@ function onClose(): void {
           aria-label="Close"
           color="neutral"
           variant="ghost"
-          class="min-h-11"
+          class="touch-target"
           @click="onClose"
         />
       </template>

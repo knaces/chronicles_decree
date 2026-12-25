@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toastText } from '@/composables/__tests__/toast-text';
 import { enableAutoUnmount } from '@vue/test-utils';
 import type { APIDTO, ConnectionDTO } from '@/contracts/wire.generated';
 
@@ -81,7 +82,7 @@ function defaultEffective(): void {
 }
 
 async function openConnectionAdvanced(): Promise<void> {
-  clickButton('[data-connection-advanced-toggle]');
+  clickButton('[data-connection-advanced] [data-section-toggle]');
   await settle();
 }
 
@@ -89,6 +90,7 @@ beforeEach(() => {
   document.body.innerHTML = '';
   resetConnectionHarness();
   connHarness.apis.list.mockResolvedValue([api1, api2]);
+  connHarness.apis.models.mockResolvedValue({ models: [], warnings: [] });
   defaultEffective();
 });
 
@@ -108,9 +110,8 @@ describe('ConnectionEditor', () => {
     expect(query<HTMLInputElement>('[data-connection-model]').value).toBe('gpt-4o-mini');
     expect(query<HTMLInputElement>('[data-connection-context-size]').value).toBe('8192');
     // Max concurrency (and its effective display) live in Advanced, not Basics.
-    expect(document.body.querySelector('[data-connection-max-concurrency]')).toBeNull();
-    expect(document.body.querySelector('[data-connection-effective-concurrency]')).toBeNull();
-    expect(query('[data-connection-advanced-toggle]').textContent).toContain('Advanced');
+    expect(query('[data-connection-advanced] [data-section-toggle]').getAttribute('aria-expanded')).toBe('false');
+    expect(query('[data-connection-advanced] [data-section-toggle]').textContent).toContain('Advanced');
     await openConnectionAdvanced();
     expect(query<HTMLInputElement>('[data-connection-max-concurrency]').value).toBe('2');
 
@@ -125,8 +126,8 @@ describe('ConnectionEditor', () => {
     expect(cacheEl.textContent).toContain('cache-xyz-123');
     expect(cacheEl.querySelector('input, select, textarea')).toBeNull();
     const rolesEl = query('[data-connection-role-stars]');
-    expect(rolesEl.textContent).toContain('Normal chat');
-    expect(rolesEl.textContent).toContain('Party response + generation');
+    expect(rolesEl.textContent).toContain('Chat');
+    expect(rolesEl.textContent).toContain('Party');
     expect(rolesEl.querySelector('select, input, button')).toBeNull();
 
     // Effective concurrency = min(API max, live draft connection max).
@@ -272,7 +273,7 @@ describe('ConnectionEditor', () => {
     clickButton('[data-editor-test]');
     await settle();
     expect(connHarness.connections.test).toHaveBeenCalledWith('conn1');
-    expect(query('[data-editor-test-result]').textContent).toContain('Connection succeeded in 9 ms');
+    expect(toastText()).toContain('9 ms');
   });
 
   it('auto-opens Advanced once when a max_concurrency error appears from closed, keeps a manual close while errored, and badges the toggle', async () => {
@@ -285,52 +286,51 @@ describe('ConnectionEditor', () => {
     expect(query('[data-connection-field-error="max_concurrency"]').textContent).toContain(
       'whole number',
     );
-    expect(query('[data-connection-advanced-toggle]').getAttribute('aria-expanded')).toBe('true');
-    expect(query('[data-connection-advanced-error-badge]').textContent).toContain('Error');
+    expect(query('[data-connection-advanced] [data-section-toggle]').getAttribute('aria-expanded')).toBe('true');
+    expect(query('[data-connection-advanced] [data-section-toggle]').textContent).toContain('Check this');
 
     // (b) Manual close while errored sticks: no forced re-open.
-    clickButton('[data-connection-advanced-toggle]');
+    clickButton('[data-connection-advanced] [data-section-toggle]');
     await settle();
-    expect(document.body.querySelector('[data-connection-max-concurrency]')).toBeNull();
-    expect(document.body.querySelector('[data-connection-effective-concurrency]')).toBeNull();
-    expect(query('[data-connection-advanced-toggle]').getAttribute('aria-expanded')).toBe(
+    expect(query('[data-connection-advanced] [data-section-toggle]').getAttribute('aria-expanded')).toBe('false');
+    expect(query('[data-connection-advanced] [data-section-toggle]').getAttribute('aria-expanded')).toBe(
       'false',
     );
 
     // (c) Collapsed + errored: the toggle itself carries the error badge
     // and Save stays blocked.
-    expect(query('[data-connection-advanced-error-badge]').textContent).toContain('Error');
-    expect(query('[data-connection-advanced-toggle]').textContent).toContain('Advanced');
-    expect(query('[data-connection-advanced-toggle]').textContent).toContain('Error');
+    expect(query('[data-connection-advanced] [data-section-toggle]').textContent).toContain('Check this');
+    expect(query('[data-connection-advanced] [data-section-toggle]').textContent).toContain('Advanced');
+    expect(query('[data-connection-advanced] [data-section-toggle]').textContent).toContain('Check this');
     expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
 
     // Fixing the value clears the error and the badge; effective display
     // follows the corrected draft value.
-    clickButton('[data-connection-advanced-toggle]');
+    clickButton('[data-connection-advanced] [data-section-toggle]');
     await settle();
     setInput('[data-connection-max-concurrency]', '3');
     await settle();
     expect(queryAll('[data-connection-field-error="max_concurrency"]')).toHaveLength(0);
-    expect(queryAll('[data-connection-advanced-error-badge]')).toHaveLength(0);
+    expect(query('[data-connection-advanced] [data-section-toggle]').textContent).not.toContain('Check this');
     expect(query('[data-connection-effective-concurrency]').getAttribute('data-value')).toBe('3');
-    clickButton('[data-connection-advanced-toggle]');
+    clickButton('[data-connection-advanced] [data-section-toggle]');
     await settle();
-    expect(document.body.querySelector('[data-connection-max-concurrency]')).toBeNull();
+    expect(query('[data-connection-advanced] [data-section-toggle]').getAttribute('aria-expanded')).toBe('false');
 
     // Entering an invalid value again surfaces the error in the open
     // disclosure, and closing afterwards still sticks with the badge shown.
-    clickButton('[data-connection-advanced-toggle]');
+    clickButton('[data-connection-advanced] [data-section-toggle]');
     await settle();
     setInput('[data-connection-max-concurrency]', '-1');
     await settle();
     expect(query('[data-connection-field-error="max_concurrency"]').textContent).toContain(
       'whole number',
     );
-    expect(query('[data-connection-advanced-toggle]').getAttribute('aria-expanded')).toBe('true');
-    clickButton('[data-connection-advanced-toggle]');
+    expect(query('[data-connection-advanced] [data-section-toggle]').getAttribute('aria-expanded')).toBe('true');
+    clickButton('[data-connection-advanced] [data-section-toggle]');
     await settle();
-    expect(document.body.querySelector('[data-connection-max-concurrency]')).toBeNull();
-    expect(query('[data-connection-advanced-error-badge]').textContent).toContain('Error');
+    expect(query('[data-connection-advanced] [data-section-toggle]').getAttribute('aria-expanded')).toBe('false');
+    expect(query('[data-connection-advanced] [data-section-toggle]').textContent).toContain('Check this');
     app.unmount();
   });
 
@@ -387,8 +387,6 @@ describe('ConnectionEditor', () => {
 
     expect(query('[data-connection-billing-mode]')).toBeTruthy();
     expect(query('[data-connection-keepalive]')).toBeTruthy();
-    expect(document.body.textContent).toContain('Per connection/plan');
-    expect(document.body.textContent).toContain('cache.override');
 
     // A bad enum typed into the raw Scroll JSON blocks Save inline.
     setInput(
@@ -442,8 +440,6 @@ describe('ConnectionEditor', () => {
       'Save the connection before testing',
     );
     expect(queryAll('[data-footer-destructive-action]')).toHaveLength(0);
-    // Creation drafts carry the shared default; no required field in Basics.
-    expect(document.body.querySelector('[data-connection-max-concurrency]')).toBeNull();
     await openConnectionAdvanced();
     expect(query<HTMLInputElement>('[data-connection-max-concurrency]').value).toBe('');
     expect(query('[data-connection-effective-concurrency]').getAttribute('data-value')).toBe('');

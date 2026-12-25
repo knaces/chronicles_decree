@@ -93,7 +93,7 @@ function setText(key: string, value: unknown): void {
         :data-setting-input="voiceDef.key"
         :connection-id="text(connectionDef.key) || undefined"
         :model-value="formatTextInput(props.draft[voiceDef.key])"
-        placeholder="Inherited"
+        placeholder="From Settings"
         @update:model-value="(value) => setText(voiceDef.key, value)"
       />
     </ChatSettingsField>
@@ -102,7 +102,7 @@ function setText(key: string, value: unknown): void {
       :owner="`chat:${props.chatId}`"
       label="Browser narrator voice"
       help="Voice for text outside quotes. Applies at once, kept in this browser."
-      placeholder="Inherited"
+      placeholder="From Settings"
     />
   </div>
 </template>

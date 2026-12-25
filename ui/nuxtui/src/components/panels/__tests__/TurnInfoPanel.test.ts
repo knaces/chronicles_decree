@@ -395,7 +395,6 @@ describe('TurnInfoPanel context contribution', () => {
     expect(warnings.text()).toContain('Context warning');
 
     const summary = app.find('[data-turn-info-context-summary]');
-    expect(summary.text()).toContain('Chat');
     expect(summary.find('[data-meta-value="token_estimate"]').text()).toBe('~500 tokens');
     expect(summary.find('[data-meta-value="prefix_hash"]').text()).toBe('prefix-abc');
 
@@ -437,7 +436,7 @@ describe('TurnInfoPanel context contribution', () => {
     expect(main.text()).toContain('Main reply');
     expect(main.text()).not.toContain('Other main');
 
-    expect(app.find('[data-turn-info-readonly-note]').text()).toContain('Read-only preview');
+    expect(app.find('[data-turn-info-readonly-note]').text()).toContain('What the next call would send');
   });
 
   it('shows loading, error, empty states and a single Refresh control with real feedback', async () => {

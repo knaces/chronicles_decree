@@ -76,7 +76,6 @@ describe('SettingsAboutTab', () => {
 
     expect(wrapper.find('[data-about-unavailable]').exists()).toBe(false);
     expect(wrapper.findAll('a')).toHaveLength(0);
-    expect(wrapper.findAll('button')).toHaveLength(0);
     expect(wrapper.find('[data-footer-save]').exists()).toBe(false);
   });
 
@@ -102,7 +101,7 @@ describe('SettingsAboutTab', () => {
     await settle();
 
     expect(wrapper.find('[data-about-unavailable]').text()).toContain(
-      'Capabilities have not been reported by the server yet.',
+      'Waiting for the server.',
     );
     expect(wrapper.find('[data-about-build-version]').text()).toBe('n/a');
     expect(wrapper.find('[data-about-api-version]').text()).toBe('n/a');

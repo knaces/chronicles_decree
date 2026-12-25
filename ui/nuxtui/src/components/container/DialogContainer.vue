@@ -1,7 +1,10 @@
 <script setup lang="ts">
 // Dialog skeleton wrapping UModal or USlideover. Mounted through useOverlay at
 // usage sites (this component never imports the overlay stack): `open` is
-// controlled by the parent and closed via `update:open`. `draggable` delegates
+// controlled by the parent and closed via `update:open`. A dialog is for working
+// in unless marked `informational`: a click beside it does not close it, and
+// with `unsaved` input its close button, Escape and the slots' `close` ask
+// before anything typed is lost. `draggable` delegates
 // to DraggableDialog (modal only; slideovers are edge-anchored); `fullscreen`
 // passes through to UModal (modal only). Below md, modal content fills the
 // viewport (full width/height, no floating margin) through responsive classes
@@ -10,9 +13,10 @@
 // button. The draggable exception retains DialogSurface for coordinate
 // placement. Slots: title | actions | body | footer (body/footer scopes
 // carry `close`).
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import UModal from '@nuxt/ui/components/Modal.vue';
 import USlideover from '@nuxt/ui/components/Slideover.vue';
+import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import DraggableDialog from './DraggableDialog.vue';
 import { MODAL_RESPONSIVE_CLASS } from './dialog-responsive';
 
@@ -25,7 +29,7 @@ const dialogUi = {
   title: 'truncate text-sm font-semibold',
   body: 'flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-0 sm:p-0',
   footer: 'block min-w-0 shrink-0 p-0 sm:px-0',
-  close: 'static min-h-11 min-w-11 shrink-0 justify-center',
+  close: 'static touch-target touch-square shrink-0 justify-center',
 };
 
 const props = withDefaults(
@@ -35,7 +39,12 @@ const props = withDefaults(
     title?: string;
     draggable?: boolean;
     fullscreen?: boolean;
+    /** Closable now; false while a request runs. */
     dismissible?: boolean;
+    /** Only shows something: a click beside it closes it too. */
+    informational?: boolean;
+    /** Holds input that closing would throw away. */
+    unsaved?: boolean;
     closable?: boolean;
     side?: 'left' | 'right';
   }>(),
@@ -46,6 +55,8 @@ const props = withDefaults(
     draggable: false,
     fullscreen: false,
     dismissible: true,
+    informational: false,
+    unsaved: false,
     closable: true,
     side: 'right',
   },
@@ -74,38 +85,61 @@ if (props.fullscreen && props.mode === 'slideover') {
 const useDraggableModal = computed(() => props.mode === 'modal' && props.draggable);
 const frameComponent = computed(() => (props.mode === 'slideover' ? USlideover : UModal));
 
+const asking = ref(false);
+
 function updateOpen(open: boolean) {
-  emit('update:open', open);
+  if (!open && props.unsaved) asking.value = true;
+  else emit('update:open', open);
 }
+
+function requestClose() {
+  if (props.dismissible) updateOpen(false);
+}
+
+defineExpose({ requestClose });
+
+function discard() {
+  asking.value = false;
+  emit('update:open', false);
+}
+
+// Escape and the close button still go through `update:open`.
+const content = computed(() =>
+  props.informational ? undefined : { onInteractOutside: (event: Event) => event.preventDefault() },
+);
 </script>
 
 <template>
   <DraggableDialog
     v-if="useDraggableModal"
+    v-bind="$attrs"
     :open="open"
     :title="title"
     :closable="closable"
     :dismissible="dismissible"
+    :content="content"
     @update:open="updateOpen"
   >
     <template v-if="$slots.title" #title><slot name="title" /></template>
     <template v-if="$slots.actions" #actions><slot name="actions" /></template>
-    <template v-if="$slots.body" #body="scope">
-      <slot name="body" v-bind="scope" />
+    <template v-if="$slots.body" #body>
+      <slot name="body" :close="requestClose" />
     </template>
-    <template v-if="$slots.footer" #footer="scope">
-      <slot name="footer" v-bind="scope" />
+    <template v-if="$slots.footer" #footer>
+      <slot name="footer" :close="requestClose" />
     </template>
   </DraggableDialog>
 
   <component
     :is="frameComponent"
     v-else
+    v-bind="$attrs"
     :open="open"
     :title="title"
     :close="closable"
     :ui="dialogUi"
     :dismissible="dismissible"
+    :content="content"
     :fullscreen="mode === 'modal' ? fullscreen : undefined"
     :side="mode === 'slideover' ? side : undefined"
     :class="mode === 'modal' ? MODAL_RESPONSIVE_CLASS : undefined"
@@ -113,11 +147,23 @@ function updateOpen(open: boolean) {
   >
     <template v-if="$slots.title" #title><slot name="title" /></template>
     <template v-if="$slots.actions" #actions><slot name="actions" /></template>
-    <template v-if="$slots.body" #body="scope">
-      <slot name="body" v-bind="scope" />
+    <template v-if="$slots.body" #body>
+      <slot name="body" :close="requestClose" />
     </template>
-    <template v-if="$slots.footer" #footer="scope">
-      <slot name="footer" v-bind="scope" />
+    <template v-if="$slots.footer" #footer>
+      <slot name="footer" :close="requestClose" />
     </template>
   </component>
+
+  <ConfirmDialog
+    v-if="asking"
+    open
+    title="Close without saving?"
+    message="What you entered here is lost."
+    confirm-label="Discard"
+    cancel-label="Keep editing"
+    destructive
+    @confirm="discard"
+    @cancel="asking = false"
+  />
 </template>

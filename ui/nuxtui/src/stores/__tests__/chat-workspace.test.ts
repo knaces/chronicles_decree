@@ -224,7 +224,7 @@ describe('chat workspace transient state', () => {
 });
 
 describe('chat workspace panel defaults', () => {
-  it('serves new-shape defaults (Lore left expanded, Context right collapsed) and derives Party when enabled members exist', () => {
+  it('serves new-shape defaults (Lore left, Activity right, both open) and derives Party when enabled members exist', () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
 
@@ -236,9 +236,9 @@ describe('chat workspace panel defaults', () => {
         width: PANEL_DEFAULT_WIDTH,
       },
       right: {
-        tabs: ['chat.context'],
-        active: 'chat.context',
-        collapsed: true,
+        tabs: ['chat.activity'],
+        active: 'chat.activity',
+        collapsed: false,
         width: PANEL_DEFAULT_WIDTH,
       },
     });
@@ -251,7 +251,7 @@ describe('chat workspace panel defaults', () => {
       collapsed: false,
       width: PANEL_DEFAULT_WIDTH,
     });
-    expect(workspace.panelsFor('c1').right.active).toBe('chat.context');
+    expect(workspace.panelsFor('c1').right.active).toBe('chat.activity');
   });
 
   it('collapses both default panels below the wide breakpoint', () => {
@@ -378,8 +378,8 @@ describe('chat workspace panel mutations + persistence', () => {
     );
 
     workspace.togglePanel('c1', 'right');
-    expect(workspace.panelsFor('c1').right.collapsed).toBe(false);
-    expect(workspace.panelsFor('c1').right.active).toBe('chat.context');
+    expect(workspace.panelsFor('c1').right.collapsed).toBe(true);
+    expect(workspace.panelsFor('c1').right.active).toBe('chat.activity');
   });
 
   it('expanding an emptied side repopulates the side default surface and activates it', () => {
@@ -408,7 +408,7 @@ describe('chat workspace panel mutations + persistence', () => {
     workspace.bindChat('c1');
     enableParty();
 
-    workspace.addPanelTab('c1', 'left', 'chat.lore');
+    workspace.placePanelTab('c1', 'left', 'chat.lore');
     expect(workspace.panelsFor('c1').left).toEqual({
       tabs: ['chat.party', 'chat.lore'],
       active: 'chat.lore',
@@ -425,15 +425,15 @@ describe('chat workspace panel mutations + persistence', () => {
     expect(mocks.ui.patchValue).toHaveBeenCalledTimes(writesBefore);
 
     // Adding to the other side moves the tab (one placement per workspace).
-    workspace.addPanelTab('c1', 'right', 'chat.media');
+    workspace.placePanelTab('c1', 'right', 'chat.media');
     expect(workspace.panelsFor('c1').right).toEqual({
-      tabs: ['chat.context', 'chat.media'],
+      tabs: ['chat.activity', 'chat.media'],
       active: 'chat.media',
       collapsed: false,
       width: PANEL_DEFAULT_WIDTH,
     });
 
-    workspace.addPanelTab('c1', 'left', 'chat.media');
+    workspace.placePanelTab('c1', 'left', 'chat.media');
     expect(workspace.panelsFor('c1').left).toEqual({
       tabs: ['chat.party', 'chat.lore', 'chat.media'],
       active: 'chat.media',
@@ -441,19 +441,14 @@ describe('chat workspace panel mutations + persistence', () => {
       width: PANEL_DEFAULT_WIDTH,
     });
     expect(workspace.panelsFor('c1').right).toEqual({
-      tabs: ['chat.context'],
-      active: 'chat.context',
+      tabs: ['chat.activity'],
+      active: 'chat.activity',
       collapsed: false,
       width: PANEL_DEFAULT_WIDTH,
     });
 
-    // add-and-activate on the same side is idempotent.
-    const writesBeforeIdempotent = mocks.ui.patchValue.mock.calls.length;
-    workspace.addPanelTab('c1', 'left', 'chat.media');
-    expect(mocks.ui.patchValue).toHaveBeenCalledTimes(writesBeforeIdempotent);
-
-    // add with activate:false keeps the active tab and still expands the side.
-    workspace.addPanelTab('c1', 'right', 'chat.activity', { activate: false });
+    // Placing in front of another tab keeps the rest in order.
+    workspace.placePanelTab('c1', 'right', 'chat.context', 'chat.activity');
     expect(workspace.panelsFor('c1').right).toEqual({
       tabs: ['chat.context', 'chat.activity'],
       active: 'chat.context',
@@ -536,14 +531,14 @@ describe('chat workspace panel mutations + persistence', () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
     workspace.openPanelSurface('c1', 'chat.media');
-    workspace.openPanelSurface('c1', 'chat.activity');
+    workspace.openPanelSurface('c1', 'chat.context');
     await nextTick();
     touchRows();
     await nextTick();
     expect(workspace.panelsFor('c1').right.tabs).toEqual([
-      'chat.context',
-      'chat.media',
       'chat.activity',
+      'chat.media',
+      'chat.context',
     ]);
   });
 
@@ -608,17 +603,19 @@ describe('chat workspace openPanelSurface side rules', () => {
     workspace.bindChat('c1');
     mocks.ui.patchValue.mockClear();
 
-    // Context is already the default right active tab but collapsed -> uncollapse.
-    workspace.openPanelSurface('c1', 'chat.context');
+    // Activity is the default right active tab: opening it brings the side back.
+    workspace.togglePanel('c1', 'right');
+    mocks.ui.patchValue.mockClear();
+    workspace.openPanelSurface('c1', 'chat.activity');
     expect(workspace.panelsFor('c1').right).toEqual({
-      tabs: ['chat.context'],
-      active: 'chat.context',
+      tabs: ['chat.activity'],
+      active: 'chat.activity',
       collapsed: false,
       width: PANEL_DEFAULT_WIDTH,
     });
     expect(mocks.ui.patchValue).toHaveBeenCalledTimes(1);
     // Idempotent re-open does not write again.
-    workspace.openPanelSurface('c1', 'chat.context');
+    workspace.openPanelSurface('c1', 'chat.activity');
     expect(mocks.ui.patchValue).toHaveBeenCalledTimes(1);
 
     // Party/Lore map to left; context/media/activity map to right.
@@ -630,25 +627,25 @@ describe('chat workspace openPanelSurface side rules', () => {
       width: PANEL_DEFAULT_WIDTH,
     });
 
-    workspace.openPanelSurface('c1', 'chat.activity');
+    workspace.openPanelSurface('c1', 'chat.context');
     expect(workspace.panelsFor('c1').right).toEqual({
-      tabs: ['chat.context', 'chat.activity'],
-      active: 'chat.activity',
+      tabs: ['chat.activity', 'chat.context'],
+      active: 'chat.context',
       collapsed: false,
       width: PANEL_DEFAULT_WIDTH,
     });
 
     // Explicit side moves an already placed surface (one placement per workspace).
-    workspace.openPanelSurface('c1', 'chat.activity', { side: 'left' });
+    workspace.openPanelSurface('c1', 'chat.context', { side: 'left' });
     expect(workspace.panelsFor('c1').left).toEqual({
-      tabs: ['chat.lore', 'chat.party', 'chat.activity'],
-      active: 'chat.activity',
+      tabs: ['chat.lore', 'chat.party', 'chat.context'],
+      active: 'chat.context',
       collapsed: false,
       width: PANEL_DEFAULT_WIDTH,
     });
     expect(workspace.panelsFor('c1').right).toEqual({
-      tabs: ['chat.context'],
-      active: 'chat.context',
+      tabs: ['chat.activity'],
+      active: 'chat.activity',
       collapsed: false,
       width: PANEL_DEFAULT_WIDTH,
     });
@@ -658,8 +655,8 @@ describe('chat workspace openPanelSurface side rules', () => {
       'panels',
       'chat:c1',
       expect.objectContaining({
-        left: expect.objectContaining({ active: 'chat.activity' }),
-        right: { tabs: ['chat.context'], active: 'chat.context', collapsed: false, width: 320 },
+        left: expect.objectContaining({ active: 'chat.context' }),
+        right: { tabs: ['chat.activity'], active: 'chat.activity', collapsed: false, width: 320 },
       }),
     );
   });
@@ -669,17 +666,17 @@ describe('chat workspace openPanelSurface side rules', () => {
     workspace.bindChat('c1');
     enableParty();
 
-    workspace.addPanelTab('c1', 'left', 'chat.activity');
+    workspace.placePanelTab('c1', 'left', 'chat.context');
     workspace.togglePanel('c1', 'left');
     expect(workspace.panelsFor('c1').left.collapsed).toBe(true);
     workspace.togglePanel('c1', 'left');
-    workspace.setPanelActive('c1', 'left', 'chat.activity');
+    workspace.setPanelActive('c1', 'left', 'chat.context');
 
-    // Opening activity finds it in left (not its mapped right side).
-    workspace.openPanelSurface('c1', 'chat.activity');
-    expect(workspace.panelsFor('c1').left.active).toBe('chat.activity');
+    // Opening context finds it in left (not its mapped right side).
+    workspace.openPanelSurface('c1', 'chat.context');
+    expect(workspace.panelsFor('c1').left.active).toBe('chat.context');
     expect(workspace.panelsFor('c1').left.collapsed).toBe(false);
-    expect(workspace.panelsFor('c1').right.tabs).toEqual(['chat.context']);
+    expect(workspace.panelsFor('c1').right.tabs).toEqual(['chat.activity']);
   });
 
   it('ignores unknown surface ids in adds and opens without writing', () => {
@@ -688,7 +685,7 @@ describe('chat workspace openPanelSurface side rules', () => {
     mocks.ui.patchValue.mockClear();
 
     workspace.openPanelSurface('c1', 'chat.bogus');
-    workspace.addPanelTab('c1', 'left', 'chat.bogus');
+    workspace.placePanelTab('c1', 'left', 'chat.bogus');
     workspace.movePanelTab('c1', 'left', 'chat.bogus');
     expect(mocks.ui.patchValue).not.toHaveBeenCalled();
     expect(workspace.panelsFor('c1').left.tabs).toEqual(['chat.lore']);
@@ -752,7 +749,7 @@ describe('chat workspace default-left party loading race', () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
 
-    workspace.addPanelTab('c1', 'left', 'chat.activity');
+    workspace.placePanelTab('c1', 'left', 'chat.activity');
     expect(mocks.ui.patchValue).toHaveBeenCalledTimes(1);
 
     enableParty();
@@ -777,7 +774,7 @@ describe('chat workspace default-left party loading race', () => {
     enableParty();
     await nextTick();
     expect(workspace.panelsFor('c1').left.tabs).toEqual(['chat.party']);
-    expect(workspace.panelsFor('c1').right.collapsed).toBe(false);
+    expect(workspace.panelsFor('c1').right.collapsed).toBe(true);
     expect(mocks.ui.patchValue).toHaveBeenCalledTimes(1);
   });
 
@@ -851,25 +848,25 @@ describe('chat workspace popped placeholder derivation', () => {
 
     // Unknown active tab only counts when it is the active surface.
     mocks.openWindowsRef.value = [
-      { surface: 'chat.context', instanceKey: 'chat:c1', host: 'window', open: true },
+      { surface: 'chat.activity', instanceKey: 'chat:c1', host: 'window', open: true },
     ];
     expect(workspace.leftPopped).toBe(false);
     expect(workspace.rightPopped).toBe(true);
 
     // A different chat's instance does not mark this chat's panel popped.
     mocks.openWindowsRef.value = [
-      { surface: 'chat.context', instanceKey: 'chat:c2', host: 'window', open: true },
+      { surface: 'chat.activity', instanceKey: 'chat:c2', host: 'window', open: true },
     ];
     expect(workspace.rightPopped).toBe(false);
 
     // Closed records (open:false) do not mark the panel popped.
     mocks.openWindowsRef.value = [
-      { surface: 'chat.context', instanceKey: 'chat:c1', host: 'window', open: false },
+      { surface: 'chat.activity', instanceKey: 'chat:c1', host: 'window', open: false },
     ];
     expect(workspace.rightPopped).toBe(false);
 
     // Placeholder is for the popped active tab only, not any open tab.
-    workspace.addPanelTab('c1', 'left', 'chat.lore');
+    workspace.placePanelTab('c1', 'left', 'chat.lore');
     expect(workspace.panelsFor('c1').left.active).toBe('chat.lore');
     mocks.openWindowsRef.value = [
       { surface: 'chat.party', instanceKey: 'chat:c1', host: 'window', open: true },

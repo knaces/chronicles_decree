@@ -6,7 +6,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
@@ -18,7 +18,7 @@ import { entityDisplayName } from '@/shared/entities';
 import { formatBytes } from '@/components/settings/admin/admin-core';
 import { formatTimestamp } from '@/components/chat/helpers';
 import { icons } from '@/design/icons';
-import SettingsSectionCard from './SettingsSectionCard.vue';
+import FormSection from '@/components/container/FormSection.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
 import PublicLinkList from './PublicLinkList.vue';
 import { useCollectionsStore, useSessionStore, useSettingsStore, useSharedStore } from '@/stores';
@@ -164,8 +164,8 @@ async function confirmDelete(): Promise<void> {
 </script>
 
 <template>
-  <SettingsTabPanel data-settings-shared>
-    <SettingsSectionCard
+  <SettingsTabPanel sections="shared" data-settings-shared>
+    <FormSection
       title="Add to this folder"
       heading-id="shared-add-heading"
       data-shared-add
@@ -187,7 +187,7 @@ async function confirmDelete(): Promise<void> {
               size="sm"
               color="neutral"
               variant="outline"
-              class="min-h-11"
+              class="touch-target"
               :disabled="shared.writing"
               @click="open()"
             />
@@ -198,7 +198,7 @@ async function confirmDelete(): Promise<void> {
             label="Upload"
             :icon="icons.upload"
             size="sm"
-            class="min-h-11"
+            class="touch-target"
             :loading="shared.writing"
             :disabled="!uploadFile || shared.writing"
             @click="upload"
@@ -211,23 +211,23 @@ async function confirmDelete(): Promise<void> {
           />
         </div>
         <div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-          <UFormField label="Export" orientation="horizontal">
+          <FormField label="Export" help="What to put into the file." orientation="horizontal">
             <USelect
               v-model="exportKind"
               data-shared-export-kind
               :items="EXPORT_KINDS"
-              class="min-h-11 w-44"
+              class="touch-target w-44"
             />
-          </UFormField>
+          </FormField>
           <USelect
             v-model="exportId"
             data-shared-export-item
             :items="exportItems"
             placeholder="Choose one"
             aria-label="Item to export"
-            class="min-h-11 w-56"
+            class="touch-target w-56"
           />
-          <UFormField v-if="archivable" label="Format" orientation="horizontal">
+          <FormField v-if="archivable" label="Format" help="JSON can be read and edited. An archive also holds the pictures." orientation="horizontal">
             <USelect
               v-model="exportFormat"
               data-shared-export-format
@@ -235,16 +235,16 @@ async function confirmDelete(): Promise<void> {
                 { label: 'JSON', value: 'json' },
                 { label: 'Archive with images', value: 'archive' },
               ]"
-              class="min-h-11 w-48"
+              class="touch-target w-48"
             />
-          </UFormField>
+          </FormField>
           <UButton
             data-shared-export
             label="Export to folder"
             size="sm"
             color="neutral"
             variant="outline"
-            class="min-h-11"
+            class="touch-target"
             :disabled="!exportId || shared.writing"
             @click="exportEntity"
           />
@@ -265,17 +265,17 @@ async function confirmDelete(): Promise<void> {
           :unresolved="shared.importResult.unresolved"
         />
       </div>
-    </SettingsSectionCard>
+    </FormSection>
 
-    <SettingsSectionCard
+    <FormSection
       title="Shared files"
       heading-id="shared-files-heading"
       data-shared-files
     >
       <div class="flex min-w-0 flex-col gap-3">
       <div class="flex min-w-0 flex-wrap items-center gap-2">
-        <UFormField
-          label="Folder scope"
+        <FormField
+          label="Folder scope" help="Whose folder: your own, or the one every account on this server sees."
           name="shared-scope"
           orientation="horizontal"
           class="min-w-0"
@@ -286,12 +286,12 @@ async function confirmDelete(): Promise<void> {
             :items="SCOPE_OPTIONS"
             :disabled="loading"
             aria-label="Shared folder scope"
-            class="min-h-11 w-44"
+            class="touch-target w-44"
             @update:model-value="onScopeChange"
           />
-        </UFormField>
+        </FormField>
         <UButton
-          class="min-h-11 min-w-11"
+          class="touch-target touch-square"
           data-shared-refresh
           type="button"
           label="Refresh"
@@ -303,15 +303,15 @@ async function confirmDelete(): Promise<void> {
           :disabled="loading"
           @click="load(true)"
         />
-        <UFormField label="On import, if it exists" orientation="horizontal">
+        <FormField label="On import, if it exists" orientation="horizontal">
           <USelect
             data-shared-import-mode
             :model-value="importMode"
             :items="IMPORT_MODE_OPTIONS"
-            class="min-h-11 w-44"
+            class="touch-target w-44"
             @update:model-value="importMode = normalizeImportMode($event)"
           />
-        </UFormField>
+        </FormField>
       </div>
 
       <UAlert
@@ -325,7 +325,7 @@ async function confirmDelete(): Promise<void> {
       >
         <template #actions>
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-shared-retry
             type="button"
             label="Retry"
@@ -376,7 +376,7 @@ async function confirmDelete(): Promise<void> {
             download
             data-shared-download
             :aria-label="`Download ${file.name}`"
-            class="inline-flex min-h-11 min-w-11 items-center rounded-md border border-default px-2 py-1 text-xs font-medium text-default hover:bg-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            class="inline-flex touch-target touch-square items-center rounded-md border border-default px-2 py-1 text-xs font-medium text-default hover:bg-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             Download
           </a>
@@ -387,7 +387,7 @@ async function confirmDelete(): Promise<void> {
             size="xs"
             color="neutral"
             variant="outline"
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             :aria-label="`Import ${file.name}`"
             :disabled="shared.writing"
             @click="shared.importFile(scope, file.name, importMode)"
@@ -400,15 +400,16 @@ async function confirmDelete(): Promise<void> {
             color="error"
             variant="ghost"
             square
-            class="min-h-11 min-w-11 justify-center"
+            class="touch-target touch-square justify-center"
             :aria-label="`Delete ${file.name}`"
+            :title="`Delete ${file.name}`"
             :disabled="shared.writing"
             @click="deleteName = file.name"
           />
         </li>
       </ul>
       </div>
-    </SettingsSectionCard>
+    </FormSection>
 
     <PublicLinkList />
 

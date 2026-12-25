@@ -6,7 +6,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import { formatTimestamp } from '@/components/chat/helpers';
 import { usePublicLinksStore } from '@/stores/publicLinks';
 import type { PublicLinkResponse } from '@/contracts/wire.generated';
-import SettingsSectionCard from './SettingsSectionCard.vue';
+import FormSection from '@/components/container/FormSection.vue';
 
 const store = usePublicLinksStore();
 onMounted(() => void store.load());
@@ -24,7 +24,7 @@ function describe(link: PublicLinkResponse): string {
 </script>
 
 <template>
-  <SettingsSectionCard title="Picture links" data-public-links>
+  <FormSection title="Picture links" data-public-links>
     <div class="flex min-w-0 flex-col gap-2">
       <p class="m-0 text-xs text-muted">
         {{
@@ -50,12 +50,12 @@ function describe(link: PublicLinkResponse): string {
             size="xs"
             color="error"
             variant="outline"
-            class="min-h-11"
+            class="touch-target"
             :data-public-link-revoke="link.id"
             @click="store.revoke(link.id)"
           />
         </li>
       </ul>
     </div>
-  </SettingsSectionCard>
+  </FormSection>
 </template>

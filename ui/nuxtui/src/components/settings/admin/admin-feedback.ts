@@ -7,12 +7,6 @@ import type { SystemSection } from './admin-system-catalog';
 export const RESTART_BANNER_TEXT =
   'Restart required: saved system changes are not active until the server restarts.';
 
-export function systemSavedFeedback(section: SystemSection, restartRequired: boolean): string {
-  const base =
-    section === 'system' ? 'System configuration saved.' : 'Compression server policy saved.';
-  return restartRequired ? `${base} Restart the server to apply.` : base;
-}
-
 export function kickAllFeedback(revoked: number): string {
   return `Revoked ${revoked} session${revoked === 1 ? '' : 's'}.`;
 }

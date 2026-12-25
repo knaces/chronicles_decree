@@ -137,6 +137,35 @@ export function totalsStats(totals: UsageTotals): UsageStat[] {
   ];
 }
 
+/** One line for a group of calls. A figure that says nothing is left out. */
+export function totalsLine(totals: UsageTotals): string {
+  const parts = [`${formatCount(totals.calls)} ${totals.calls === 1 ? 'call' : 'calls'}`];
+  const ended = totals.errors + totals.canceled;
+  if (totals.errors > 0) {
+    parts.push(totals.errors === totals.calls ? 'failed' : `${formatCount(totals.errors)} failed`);
+  }
+  if (totals.canceled > 0) {
+    parts.push(totals.canceled === totals.calls ? 'stopped' : `${formatCount(totals.canceled)} stopped`);
+  }
+  const media = mediaParts(totals);
+  parts.push(...media);
+  const answered = totals.calls > ended;
+  if (totals.prompt_tokens > 0 || totals.completion_tokens > 0) {
+    parts.push(`${formatCount(totals.prompt_tokens)} in`, `${formatCount(totals.completion_tokens)} out`);
+    parts.push(
+      totals.cache_prompt_tokens > 0
+        ? `${cacheHitRate(totals.cache_read_tokens, totals.cache_prompt_tokens)} cached`
+        : 'cache not reported',
+    );
+  } else if (answered && media.length === 0) {
+    parts.push('tokens not reported');
+  }
+  if (totals.cost_calls > 0) parts.push(formatUsd(totals.cost_usd));
+  else if (totals.priced_calls > 0) parts.push(`~${formatUsd(totals.est_cost_usd)}`);
+  else if (answered) parts.push('no price');
+  return parts.join(' \u00b7 ');
+}
+
 const PURPOSE_LABELS: Record<string, string> = {
   reply: 'Reply',
   draft: 'Message draft',

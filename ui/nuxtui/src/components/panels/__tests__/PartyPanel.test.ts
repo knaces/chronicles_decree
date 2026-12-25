@@ -967,9 +967,8 @@ describe('PartyPanel', () => {
     expect(mocks.chat.updateSettings).toHaveBeenCalledTimes(1);
     // Party part adopted and clean; settings part stays dirty with its own alert.
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
-    expect(wrapper.find('[data-party-error]').exists()).toBe(false);
-    expect(wrapper.find('[data-party-settings-error]').text()).toContain('Party settings rejected');
-    expect(wrapper.find('[data-party-settings-error]').text()).toContain(
+    expect(wrapper.find('[data-footer-error]').text()).toContain('Party settings rejected');
+    expect(wrapper.find('[data-footer-error]').text()).toContain(
       'Request ID: req-settings-only',
     );
 
@@ -1062,13 +1061,13 @@ describe('PartyPanel', () => {
     await setInput(wrapper, '[data-party-user-name]', 'Alexis');
     await clickSave(wrapper);
 
-    const alert = wrapper.find('[data-party-error]');
+    const alert = wrapper.find('[data-footer-error]');
     expect(alert.exists()).toBe(true);
     expect(alert.attributes('role')).toBe('alert');
     expect(alert.text()).toContain('Party changed elsewhere');
     expect(alert.text()).toContain('Request ID: req-409');
     expect(alert.text()).toContain('Code: conflict');
-    expect(alert.findAll('button').some((button) => button.text() === 'Reload')).toBe(true);
+    expect(wrapper.find('[data-party-reload]').exists()).toBe(true);
     // Draft holds while the conflict error is visible.
     expect((wrapper.find('[data-party-user-name]').element as HTMLInputElement).value).toBe(
       'Alexis',
@@ -1085,14 +1084,14 @@ describe('PartyPanel', () => {
       mocks.chat.settings = makeSettings({}, 12);
       return null;
     });
-    const reloadButton = alert.findAll('button').find((button) => button.text() === 'Reload');
-    await reloadButton!.trigger('click');
+    const reloadButton = wrapper.find('[data-party-reload]');
+    await reloadButton.trigger('click');
     await flush();
 
     expect(mocks.chat.loadParty).toHaveBeenCalledTimes(2);
     expect(mocks.chat.loadParty).toHaveBeenLastCalledWith('c1');
     expect(mocks.chat.resyncChat).toHaveBeenCalledTimes(1);
-    expect(wrapper.find('[data-party-error]').exists()).toBe(false);
+    expect(wrapper.find('[data-footer-error]').exists()).toBe(false);
     expect((wrapper.find('[data-party-user-name]').element as HTMLInputElement).value).toBe(
       'Server Alex',
     );
@@ -1120,13 +1119,13 @@ describe('PartyPanel', () => {
 
     expect(mocks.chat.updateParty).not.toHaveBeenCalled();
     expect(mocks.chat.clearError).toHaveBeenCalled();
-    const alert = wrapper.find('[data-party-settings-error]');
+    const alert = wrapper.find('[data-footer-error]');
     expect(alert.exists()).toBe(true);
     expect(alert.text()).toContain('Party settings conflict');
     expect(alert.text()).toContain('Request ID: req-settings');
     expect(alert.text()).toContain('Code: conflict');
-    const reload = alert.findAll('button').find((button) => button.text() === 'Reload');
-    expect(reload).toBeDefined();
+    const reload = wrapper.find('[data-party-reload]');
+    expect(reload.exists()).toBe(true);
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
 
     mocks.chat.resyncChat.mockImplementation(async () => {
@@ -1137,11 +1136,11 @@ describe('PartyPanel', () => {
       mocks.chat.error = null;
       return null;
     });
-    await reload!.trigger('click');
+    await reload.trigger('click');
     await flush();
 
     expect(mocks.chat.resyncChat).toHaveBeenCalledTimes(1);
-    expect(wrapper.find('[data-party-settings-error]').exists()).toBe(false);
+    expect(wrapper.find('[data-footer-error]').exists()).toBe(false);
     expect(switchState(wrapper, 'data-party-settings-enabled')).toBe(false);
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
   });
@@ -1173,16 +1172,9 @@ describe('PartyPanel', () => {
     await click(wrapper, '[data-party-settings-enabled]');
     await clickSave(wrapper);
 
-    const partyAlert = wrapper.find('[data-party-error]');
-    const settingsAlert = wrapper.find('[data-party-settings-error]');
-    expect(partyAlert.exists()).toBe(true);
-    expect(partyAlert.text()).toContain('Party rejected');
-    expect(settingsAlert.exists()).toBe(true);
-    expect(settingsAlert.text()).toContain('Settings rejected');
-    expect(partyAlert.findAll('button').some((button) => button.text() === 'Reload')).toBe(true);
-    expect(
-      settingsAlert.findAll('button').some((button) => button.text() === 'Reload'),
-    ).toBe(false);
+    const alert = wrapper.find('[data-footer-error]');
+    expect(alert.text()).toContain('Party rejected');
+    expect(alert.text()).toContain('Settings rejected');
     const reloadButtons = wrapper
       .findAll('[data-party-panel] button')
       .filter((button) => button.text().trim() === 'Reload');
@@ -1205,7 +1197,7 @@ describe('PartyPanel', () => {
     wrapper = mountPanel();
     await flush();
     expect(wrapper.find('[data-party-empty]').exists()).toBe(true);
-    expect(wrapper.find('[data-party-empty]').text()).toContain('No party members yet');
+    expect(wrapper.find('[data-party-empty]').text()).toContain('Nobody has joined yet');
     expect(memberCards(wrapper)).toHaveLength(0);
     expect(wrapper.find('[data-party-user]').exists()).toBe(true);
     expect(wrapper.find('[data-party-settings]').exists()).toBe(true);

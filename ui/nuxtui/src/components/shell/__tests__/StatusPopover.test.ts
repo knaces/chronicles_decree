@@ -41,6 +41,7 @@ vi.mock('@/stores', async () => {
 
 vi.mock('vue-router', () => ({
   useRoute: () => mocks.route,
+  useRouter: () => ({ currentRoute: { get value() { return mocks.route; } } }),
 }));
 
 vi.mock('@/surfaces/overlay', () => ({
@@ -202,11 +203,11 @@ describe('StatusPopover failed-write recovery', () => {
     expect(popover!.textContent).toContain('A long conflict message');
     for (const label of ['Retry', 'Discard']) {
       const button = buttonWithText(label);
-      expect(button.className).toContain('min-h-11');
-      expect(button.className).toContain('min-w-11');
+      expect(button.className).toContain('touch-target');
+      expect(button.className).toContain('touch-square');
     }
     const activity = buttonWithText('Activity');
-    expect(activity.className).toContain('min-h-11');
+    expect(activity.className).toContain('touch-target');
   });
 });
 

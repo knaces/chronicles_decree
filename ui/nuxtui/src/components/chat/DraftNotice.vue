@@ -74,6 +74,7 @@ const view = computed(() => {
           square
           class="touch-target touch-square"
           aria-label="Dismiss"
+          title="Dismiss"
           data-draft-dismiss
           @click="draft.dropOther()"
         />

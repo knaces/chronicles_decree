@@ -15,6 +15,7 @@ import type {
   GuidedSource,
   Sheet,
   SheetData,
+  CardInputStrict,
   JSONBundleStrict,
   SheetInputStrict,
 } from '../contracts/wire.generated';
@@ -43,7 +44,6 @@ export interface GuidedStepInput {
   templateOverride: string;
   schemaOverride: string;
   greetingTargetScenario: string;
-  greetingMode: GuidedGreetingMode;
   /** Material for the brief, in the order it was added. */
   sources: GuidedSourceInput[];
   webSearch: boolean;
@@ -214,6 +214,40 @@ export interface GuidedHostState {
  * collection entity supplies the base. `hasDraft` reports whether a real draft
  * exists (Finish never creates a synthetic draft).
  */
+/** Host ids of records that do not exist yet: finishing creates them. */
+const GUIDED_NEW_PREFIX = 'new:';
+
+export function guidedNewHostId(kind: string): string {
+  return `${GUIDED_NEW_PREFIX}${kind}`;
+}
+
+export function isGuidedNewHost(host: GuidedHostBinding | null | undefined): boolean {
+  return host?.hostId.startsWith(GUIDED_NEW_PREFIX) === true;
+}
+
+/** What a record starts from when guided add creates it. */
+export function blankGuidedHostValue(hostKind: GuidedHostKind): GuidedHostValue {
+  const identity = { name: '', created_by: '', created_date: '', version: '', tags: [] };
+  if (hostKind === 'universe') return { ...identity, data: {} };
+  return {
+    ...identity,
+    persona: false,
+    data: { description: { description: '' }, notes: { description: '' } },
+  };
+}
+
+/** Universe draft value -> create body; blank identity fields stay out. */
+export function guidedUniverseInput(value: UniverseDraftValue): CardInputStrict {
+  const body: CardInputStrict = {
+    name: value.name.trim(),
+    tags: [...value.tags],
+    data: cloneValue(value.data) as unknown as CardInputStrict['data'],
+  };
+  if (value.created_by) body.created_by = value.created_by;
+  if (value.version) body.version = value.version;
+  return body;
+}
+
 export function resolveGuidedHostState(
   binding: GuidedHostBinding,
   draft: GuidedHostDraftLike | null | undefined,
@@ -347,9 +381,10 @@ function entryKeys(value: unknown): string[] {
  * `{host_kind, host:{id,kind,name,created_by,version,tags, ...kind fields},
  * step:{kind,path,target_scenario}}`.
  * Universe hosts carry note/example/scenario names+greetings/instruction names/
- * post-instruction names/cast names; the lorebook and character steps also need
- * what the world says, so they carry instruction, scenario, and cast text plus
- * the lore entry names already there; character hosts carry persona/description
+ * post-instruction names/cast names; every step below the universe itself also
+ * needs what the world says, so it carries instruction, scenario, and cast text
+ * plus the lore entry names already there, and the greeting step the openings
+ * its scenario already has; character hosts carry persona/description
  * content/notes content/personality/example/entry keys. Empty string when no
  * host value is available (store blocks generation with `context`).
  */
@@ -375,13 +410,18 @@ export function buildGuidedHostContext(
     host.instructions = instructionNames(data.instructions);
     host.post_instructions = instructionNames(data.post_instructions);
     host.cast = castNames(data.cast);
-    if (isGuidedUniverseContentKind(step.kind)) {
+    if (step.kind !== 'universe') {
       host.instructions = textSummaries(data.instructions, 'instructions');
       host.post_instructions = textSummaries(data.post_instructions, 'instructions');
       host.scenarios = scenarioList(data.scenarios).map((entry) => ({
         name: stringValue(entry.name),
         note: stringValue(entry.note),
         instruction: stringValue(entry.instruction),
+        // An opening is written not to repeat the ones its scenario has.
+        ...(step.kind === GUIDED_GREETING_KIND &&
+        stringValue(entry.name).trim() === (step.targetScenario ?? '').trim()
+          ? { greetings: stringArrayValue(entry.greetings) }
+          : {}),
       }));
       host.cast = scenarioList(data.cast).map((entry) => ({
         name: stringValue(entry.name),
@@ -454,14 +494,15 @@ export function guidedNextKinds(
 }
 
 /**
- * Kinds reachable from the host start kind by following catalog `next_kinds`
+ * Kinds reachable from the entry kind (else the host start kind) by following catalog `next_kinds`
  * (never a hardcoded chain). Used for kind applicability and stepper labels.
  */
 export function guidedReachableKinds(
   catalog: GuidedCatalogResponse | null | undefined,
   hostKind: GuidedHostKind | null,
+  entry = '',
 ): string[] {
-  const start = guidedStartKind(catalog, hostKind);
+  const start = guidedScopeForKind(catalog, entry)?.kind ?? guidedStartKind(catalog, hostKind);
   if (!start) return [];
   const order: string[] = [];
   const seen = new Set<string>();
@@ -502,22 +543,6 @@ export interface GuidedConnectionLike {
   type?: string | null;
 }
 
-/**
- * Resolve the Guided profile role default only when it names a loaded chat
- * connection; empty otherwise (never a silent fallback to a first connection).
- */
-export function resolveGuidedDefaultConnection(
-  connections: readonly GuidedConnectionLike[],
-  profileDefaultId: string | null | undefined,
-): string {
-  const id = typeof profileDefaultId === 'string' ? profileDefaultId.trim() : '';
-  if (id.length === 0) return '';
-  const match = connections.find((connection) => connection.id === id);
-  if (!match) return '';
-  if (match.type !== undefined && match.type !== null && match.type !== 'chat') return '';
-  return id;
-}
-
 export interface GuidedConnectionOption {
   label: string;
   value: string;
@@ -539,7 +564,7 @@ export function guidedConnectionOptions(
     });
 }
 
-/** Visible connection warning: no chat connection, or unresolved Guided role default. */
+/** Visible connection warning: no chat connection, or several and no default. */
 export function guidedConnectionWarning(
   settingsLoaded: boolean,
   connections: readonly GuidedConnectionLike[],
@@ -550,7 +575,7 @@ export function guidedConnectionWarning(
     return 'No chat connection is configured. Add a chat connection before generating.';
   }
   if (!resolvedDefaultId) {
-    return 'No valid Guided default connection is set. Select a chat connection to continue.';
+    return 'Choose the connection that writes this. Settings > Connections > Defaults saves the choice.';
   }
   return null;
 }
@@ -878,7 +903,7 @@ export function computeGuidedGenerateBlockReason(
   if (!input.catalogLoaded) {
     return {
       code: 'kind',
-      message: input.catalogLoading ? 'Loading guided catalog...' : 'Guided catalog is not loaded.',
+      message: input.catalogLoading ? 'Loading...' : 'Guided add is not loaded.',
     };
   }
   if (!input.kind || !input.kindAvailable) {
@@ -888,7 +913,7 @@ export function computeGuidedGenerateBlockReason(
     return { code: 'connection', message: 'Choose a chat connection to generate.' };
   }
   if (input.brief.trim().length === 0) {
-    return { code: 'brief', message: 'Enter a brief before generating.' };
+    return { code: 'brief', message: 'Describe what you want first.' };
   }
   if (input.schemaError) {
     return { code: 'schema', message: input.schemaError };
@@ -896,11 +921,11 @@ export function computeGuidedGenerateBlockReason(
   if (!input.hasBoundHost) {
     return {
       code: 'context',
-      message: 'Open guided generation from a universe or character editor to provide host context.',
+      message: 'Open guided add from the record this belongs to.',
     };
   }
   if (!input.hasHostValue || !input.hasContext) {
-    return { code: 'context', message: 'Host context is unavailable for this host draft.' };
+    return { code: 'context', message: 'The record is still loading.' };
   }
   if (input.isGreetingStep) {
     if (input.hostKind !== 'universe') {
@@ -912,14 +937,14 @@ export function computeGuidedGenerateBlockReason(
     if (input.greetingScenarioOptions.length === 0) {
       return {
         code: 'target',
-        message: 'Add a scenario to the host draft before generating greetings.',
+        message: 'Add a scenario first: a greeting belongs to one.',
       };
     }
     if (!input.greetingTarget) {
-      return { code: 'target', message: 'Select a target scenario for the greetings.' };
+      return { code: 'target', message: 'Choose the scenario the greeting belongs to.' };
     }
     if (!input.greetingScenarioOptions.includes(input.greetingTarget)) {
-      return { code: 'target', message: 'Select an existing scenario to receive the greetings.' };
+      return { code: 'target', message: 'Choose a scenario of this card.' };
     }
   }
   if (input.fitBlockMessage) {
@@ -931,7 +956,7 @@ export function computeGuidedGenerateBlockReason(
   if (input.liveCard) {
     return {
       code: 'live',
-      message: 'A guided card is already in progress. Cancel it or wait for it to finish.',
+      message: 'A draft is being written. Stop it or wait for it to finish.',
     };
   }
   return null;
@@ -953,14 +978,14 @@ export function computeGuidedAcceptBlockReason(
   if (!ctx.hasBoundHost || !request.host) {
     return {
       code: 'unbound',
-      message: 'This result has no bound host in this window and is read-only.',
+      message: 'The record this draft belongs to is not open, so it can only be read.',
     };
   }
   if (!ctx.hostMatches) {
-    return { code: 'other_host', message: 'This result belongs to another host.' };
+    return { code: 'other_host', message: 'This draft belongs to another record.' };
   }
   if (request.state !== 'done') {
-    return { code: 'not_done', message: 'Only completed results can be accepted.' };
+    return { code: 'not_done', message: 'Only a finished draft can be kept.' };
   }
   if (request.draftError) {
     return { code: 'invalid_json', message: request.draftError };
@@ -981,13 +1006,13 @@ export function computeGuidedRetryBlockReason(
   if (!request.frozenBody) {
     return {
       code: 'no_body',
-      message: 'The original request body is unavailable for this recovered job.',
+      message: 'The original request is no longer known here, so it cannot be repeated.',
     };
   }
   if (hasLiveCard) {
     return {
       code: 'live',
-      message: 'A guided card is already in progress. Cancel it or wait for it to finish.',
+      message: 'A draft is being written. Stop it or wait for it to finish.',
     };
   }
   return null;
@@ -1010,26 +1035,26 @@ export function computeGuidedFinishBlockReason(
     return {
       code: 'no_host',
       message:
-        'This dialog is not bound to a host, so results are read-only. Open guided generation from an editor to apply results.',
+        'The record these drafts belong to is not open, so they can only be read.',
     };
   }
   if (input.acceptedCount === 0) {
-    return { code: 'no_accepted', message: 'Accept at least one generated result before finishing.' };
+    return { code: 'no_accepted', message: 'Generate a result first.' };
   }
   if (!input.hasHostDraft) {
     return {
       code: 'no_draft',
-      message: 'The host draft is not open. Open the host in its editor before finishing.',
+      message: 'Open the record in its editor before finishing.',
     };
   }
   if (!input.hostValueAvailable) {
-    return { code: 'host_unavailable', message: 'The host draft value is unavailable.' };
+    return { code: 'host_unavailable', message: 'The record is still loading.' };
   }
   if (input.staleHost) {
     return {
       code: 'stale_host',
       message:
-        'The host draft changed after this guided session began. Dismiss accepted results and reopen guided generation.',
+        'The record was edited after guided add opened. Discard the kept drafts and open guided add again.',
     };
   }
   if (input.mergeIssues.length > 0) {
@@ -1040,15 +1065,12 @@ export function computeGuidedFinishBlockReason(
 
 // --- Accepted artifacts, validation, and merges -----------------------------
 
-export type GuidedGreetingMode = 'append' | 'replace';
-
 export interface GuidedAcceptedArtifact {
   requestId: string;
   kind: string;
   host: GuidedHostBinding;
   stepIndex: number;
   targetScenario: string | null;
-  mode: GuidedGreetingMode;
   artifact: Record<string, unknown>;
   draftJson: string;
 }
@@ -1135,7 +1157,7 @@ export function computeGuidedMergeIssues(
       {
         requestId: accepted[0]!.requestId,
         kind: accepted[0]!.kind,
-        message: 'The host draft value is unavailable.',
+        message: 'The record is still loading.',
       },
     ];
   }
@@ -1165,7 +1187,7 @@ export function computeGuidedMergeIssues(
           issues.push({
             requestId: item.requestId,
             kind: item.kind,
-            message: `Scenario name "${name}" already exists in the host draft.`,
+            message: `Scenario name "${name}" already exists on this card.`,
           });
         } else if (scenarioNames.has(name)) {
           issues.push({
@@ -1178,13 +1200,13 @@ export function computeGuidedMergeIssues(
         }
       } else if (item.kind === GUIDED_GREETING_KIND) {
         const target = (item.targetScenario ?? '').trim();
-        if (!target || !draftScenarioNames(universe).has(target)) {
+        if (!target || !(draftScenarioNames(universe).has(target) || scenarioNames.has(target))) {
           issues.push({
             requestId: item.requestId,
             kind: item.kind,
             message: target
-              ? `Greeting target scenario "${target}" is not in the host draft.`
-              : 'Greeting results need a target scenario from the host draft.',
+              ? `The scenario "${target}" is not on this card.`
+              : 'Choose the scenario the greeting belongs to.',
           });
           continue;
         }
@@ -1307,14 +1329,13 @@ export function mergeScenarioIntoUniverse(
 }
 
 /**
- * Greeting artifact merge: append in order or replace the greeting array of
- * the selected target scenario. Missing targets leave the host unchanged.
+ * Greeting artifact merge: append in order to the greetings of the
+ * target scenario. Missing targets leave the host unchanged.
  */
 export function mergeGreetingsIntoUniverse(
   host: UniverseDraftValue,
   artifact: Record<string, unknown>,
   targetScenario: string,
-  mode: GuidedGreetingMode,
 ): UniverseDraftValue {
   const greetings = Array.isArray(artifact.greetings)
     ? artifact.greetings.filter((entry): entry is string => typeof entry === 'string')
@@ -1332,7 +1353,7 @@ export function mergeGreetingsIntoUniverse(
     : [];
   scenarios[index] = {
     ...existing,
-    greetings: mode === 'replace' ? [...greetings] : [...existingGreetings, ...greetings],
+    greetings: [...existingGreetings, ...greetings],
   };
   return {
     ...host,
@@ -1493,7 +1514,6 @@ export function applyGuidedMerges(
           current,
           item.artifact,
           item.targetScenario ?? '',
-          item.mode,
         );
       }
     }
@@ -1506,29 +1526,13 @@ export function applyGuidedMerges(
   return current;
 }
 
-/** Existing unique scenario names in the host draft (confirm text for universe shell replace). */
-export function guidedHostScenarioNames(hostValue: GuidedHostValue | null | undefined): string[] {
-  if (!hostValue) return [];
-  const data = isRecord(hostValue.data) ? (hostValue.data as unknown as Record<string, unknown>) : {};
-  const names: string[] = [];
-  const seen = new Set<string>();
-  for (const entry of scenarioList(data.scenarios)) {
-    if (typeof entry.name !== 'string') continue;
-    const name = entry.name.trim();
-    if (name.length === 0 || seen.has(name)) continue;
-    seen.add(name);
-    names.push(name);
-  }
-  return names;
-}
-
-/** Scenario names offered as greeting targets from the host draft scenarios. */
+/** The scenarios a greeting can be written for. */
 export function guidedGreetingScenarioOptions(
   hostKind: GuidedHostKind | null | undefined,
   hostValue: GuidedHostValue | null | undefined,
 ): string[] {
   if (hostKind !== 'universe' || !hostValue) return [];
-  return guidedHostScenarioNames(hostValue);
+  return [...draftScenarioNames(hostValue as UniverseDraftValue)];
 }
 
 /** True when the preview response fits (server success always fits; legacy 200 fits:false handled). */

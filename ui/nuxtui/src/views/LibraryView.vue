@@ -1,25 +1,23 @@
 <script setup lang="ts">
-// Library container (/library/:kind?/:id?): header title/kind tabs and
-// a visible Import button plus the overflow actions menu (per-kind applicable
-// Export / Templates / SillyTavern import -> library.import overlay flows); body =
-// SplitPaneLayout list -> flex detail, or a responsive single-pane list/detail
-// flow with a header Back action below the container breakpoint. Both layouts
+// Library container (/library/:kind?/:id?): header title and kind tabs; body =
+// SplitPaneLayout: with no record open the list fills the page as cards; with one
+// it is a rail (with the kind's New, Guided add and Import) -> flex
+// detail, or a responsive single-pane list/detail flow below the container
+// breakpoint, where the open record carries Close. Both layouts
 // are the same mounted panes (SplitPaneLayout `stacked`), so resizing keeps
 // editors, dialogs, and scroll; the narrow list is inert + aria-hidden while
 // the detail pane covers it. Route
 // selection is guarded by the shared drafts leave prompt; per-kind
 // search/filter/sort/selection state lives in the library store view state.
 // Detail renders the `library.editor` surface body via SurfaceHost.
-import { computed, ref, watch } from 'vue';
+import { computed, provide, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import UButton from '@nuxt/ui/components/Button.vue';
-import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
-import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
+import { pageDraftKeys } from '@/app/chat-route';
 import UPage from '@nuxt/ui/components/Page.vue';
 import UPageHeader from '@nuxt/ui/components/PageHeader.vue';
 import UPageBody from '@nuxt/ui/components/PageBody.vue';
 import ContainerTabs from '@/components/container/ContainerTabs.vue';
-import DetailEmpty from '@/components/container/DetailEmpty.vue';
+import { EDITOR_CLOSE_KEY } from '@/components/container/editor-host';
 import SplitPaneLayout from '@/components/container/SplitPaneLayout.vue';
 import type { PaneDescriptor, SurfaceTab } from '@/components/container/types';
 import { useContainerWidth } from '@/composables/use-container-width';
@@ -27,11 +25,6 @@ import {
   findElementByAttributes,
   useNarrowDetailFocus,
 } from '@/composables/use-narrow-detail-focus';
-import { icons } from '@/design/icons';
-import { openLibraryImport } from '@/surfaces/openers';
-import type { LibraryImportContext } from '@/surfaces/openers';
-import { libraryImportFlowTitle } from '@/surfaces/library-import';
-import type { LibraryImportFlow } from '@/surfaces/library-import';
 import SurfaceHost from '@/surfaces/SurfaceHost.vue';
 import { DEFAULT_LIBRARY_KIND, LIBRARY_KINDS, normalizeLibraryKind } from '@/app/guards';
 import type { LibraryKind } from '@/app/guards';
@@ -43,19 +36,10 @@ import {
   findLibraryEntity,
   libraryEditorContext,
   libraryEntitiesForKind,
-  libraryKindImports,
 } from '@/components/library/library-helpers';
 import type { LibraryRouteKind } from '@/components/library/library-helpers';
 
 const props = withDefaults(defineProps<{ narrow?: boolean }>(), { narrow: undefined });
-
-const OVERFLOW_FLOWS: Record<LibraryRouteKind, readonly LibraryImportFlow[]> = {
-  universes: ['export', 'templates', 'sillytavern'],
-  characters: ['export', 'templates'],
-  lorebooks: ['export', 'sillytavern'],
-  promptbook: ['export'],
-  'quick-replies': ['export'],
-};
 
 const KIND_LABELS: Record<LibraryKind, string> = LIBRARY_KIND_LABELS;
 
@@ -116,20 +100,6 @@ const panes = computed<PaneDescriptor[]>(() => [
 ]);
 const paneWidths = ref<number[]>([320, 800]);
 
-const exportContext = computed<LibraryImportContext>(() => ({
-  entityKind: adapter.value.entityKind,
-  ...(recordId.value ? { entityId: recordId.value } : {}),
-}));
-
-const overflowItems = computed<DropdownMenuItem[]>(() =>
-  OVERFLOW_FLOWS[activeKind.value].map((flow) => ({
-    label: libraryImportFlowTitle(flow),
-    onSelect: () => {
-      openLibraryImport(flow, flow === 'export' ? exportContext.value : undefined);
-    },
-  })),
-);
-
 watch(
   [activeKind, recordId],
   ([kind, id]) => {
@@ -143,7 +113,7 @@ function onResize(payload: { index: number; widths: number[] }): void {
 }
 
 async function navigateLibrary(kind: LibraryRouteKind, id: string | null): Promise<boolean> {
-  const proceed = await drafts.requestLeave();
+  const proceed = await drafts.requestLeave(pageDraftKeys(drafts.dirtyKeys));
   if (!proceed) return false;
   try {
     await router.push({
@@ -186,6 +156,12 @@ async function onBack(): Promise<void> {
   if (recordId.value.length === 0) return;
   await navigateLibrary(activeKind.value, null);
 }
+
+// Beside the list, picking another row is enough; on top of it, it needs a way back.
+provide(
+  EDITOR_CLOSE_KEY,
+  computed(() => (narrowActive.value ? () => void onBack() : null)),
+);
 </script>
 
 <template>
@@ -198,40 +174,6 @@ async function onBack(): Promise<void> {
       <template #title>
         <span data-container-title>Library</span>
       </template>
-      <template #links>
-        <UButton
-          v-if="narrowActive && recordId.length > 0"
-          :icon="icons.chevronLeft"
-          color="neutral"
-          variant="ghost"
-          square
-          class="min-h-11 min-w-11"
-          aria-label="Back"
-          @click="onBack"
-        />
-        <UButton
-          v-if="libraryKindImports(activeKind)"
-          data-library-import-open
-          :icon="icons.upload"
-          label="Import"
-          size="sm"
-          color="neutral"
-          variant="outline"
-          class="min-h-11 min-w-11"
-          @click="openLibraryImport('import')"
-        />
-        <UDropdownMenu v-if="overflowItems.length > 0" :items="overflowItems">
-          <UButton
-            data-library-overflow-trigger
-            :icon="icons.ellipsis"
-            color="neutral"
-            variant="ghost"
-            square
-            class="min-h-11 min-w-11"
-            aria-label="Library import and export actions"
-          />
-        </UDropdownMenu>
-      </template>
     </UPageHeader>
     <ContainerTabs :tabs="tabs" :active-id="activeKind" @update:active-id="onTab" />
     <UPageBody data-library-body class="overflow-hidden">
@@ -239,7 +181,7 @@ async function onBack(): Promise<void> {
         <SplitPaneLayout
           :panes="panes"
           :widths="paneWidths"
-          :stacked="narrowActive ? (recordId.length > 0 ? 1 : 0) : undefined"
+          :stacked="recordId.length === 0 ? 0 : narrowActive ? 1 : undefined"
           @resize="onResize"
         >
           <template #pane-0>
@@ -247,6 +189,8 @@ async function onBack(): Promise<void> {
               :kind="activeKind"
               :selected-id="recordId.length > 0 ? recordId : null"
               full-width
+              :beside-record="!narrowActive && recordId.length > 0"
+              @show-all="onBack"
               @select="onSelect"
             />
           </template>
@@ -260,7 +204,6 @@ async function onBack(): Promise<void> {
             >
               <SurfaceHost surface-id="library.editor" :context="detailContext" />
             </div>
-            <DetailEmpty v-else :text="`Select a ${adapter.singularLabel} to open its editor.`" />
           </template>
         </SplitPaneLayout>
       </div>

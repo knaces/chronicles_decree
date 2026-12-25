@@ -6,15 +6,16 @@
 import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import ContainerFooter from '@/components/container/ContainerFooter.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
+import GreetingPreview from './GreetingPreview.vue';
+import VariantPager from './VariantPager.vue';
 import type { Card } from '@/contracts/wire.generated';
 import { useChatStore } from '@/stores';
 import {
   NO_SCENARIO_VALUE,
-  buildGreetingOptions,
   buildScenarioOptions,
   scenarioGreetings,
   scenarioSwitchEffect,
@@ -43,7 +44,6 @@ const scenarioOptions = computed(() => buildScenarioOptions(scenarios.value));
 const selected = computed(() => scenarios.value.find((entry) => entry.name === pickedName.value));
 const note = computed(() => selected.value?.note?.trim() ?? '');
 const greetings = computed(() => scenarioGreetings(selected.value));
-const greetingOptions = computed(() => buildGreetingOptions(greetings.value));
 const greetingText = computed(() => greetings.value[greetingIndex.value]?.trim() ?? '');
 const changed = computed(() => pickedName.value !== props.scenario);
 const effect = computed(() => scenarioSwitchEffect(chat.rows ?? [], greetings.value.length > 0));
@@ -91,6 +91,7 @@ async function apply(): Promise<void> {
     title="Change scenario"
     :closable="!busy"
     :dismissible="!busy"
+    :unsaved="changed"
     @update:open="onOpen"
   >
     <template #body>
@@ -100,7 +101,7 @@ async function apply(): Promise<void> {
         class="flex min-w-0 flex-col gap-4 p-3"
         @submit.prevent="apply"
       >
-        <UFormField label="Scenario" name="scenario">
+        <FormField label="Scenario" name="scenario">
           <USelect
             v-model="picked"
             :items="scenarioOptions"
@@ -109,30 +110,29 @@ async function apply(): Promise<void> {
             class="w-full"
           />
           <p v-if="note" class="mt-2 whitespace-pre-wrap break-words text-sm text-muted">{{ note }}</p>
-        </UFormField>
+        </FormField>
 
         <template v-if="changed">
-          <UFormField v-if="greetings.length > 1" label="Greeting" name="greeting">
-            <USelect
-              v-model="greetingIndex"
-              :items="greetingOptions"
-              :disabled="busy"
-              data-chat-scenario-greeting-select
-              class="w-full"
-            />
-          </UFormField>
           <div data-chat-scenario-effect role="status" class="flex flex-col gap-1 text-sm text-default">
             <p>{{ EFFECT_TEXT[effect] }}</p>
             <p class="text-muted">
               Replies from now on follow {{ pickedName ? 'the new scenario' : 'the universe card alone' }}.
             </p>
           </div>
-          <section
+          <GreetingPreview
             v-if="greetingText"
             data-chat-scenario-greeting
-            aria-label="Greeting text"
-            class="whitespace-pre-wrap break-words rounded-md border border-default p-3 text-sm text-default"
-          >{{ greetingText }}</section>
+            :text="greetingText"
+            :universe="props.universe"
+          />
+          <VariantPager
+            v-if="greetings.length > 1"
+            noun="greeting"
+            :index="greetingIndex"
+            :total="greetings.length"
+            :busy="busy"
+            @step="greetingIndex += $event"
+          />
         </template>
         <p v-else class="text-sm text-muted" role="status">This scenario is already active.</p>
 
@@ -142,7 +142,7 @@ async function apply(): Promise<void> {
         <UAlert v-if="error" color="error" variant="subtle" :title="error" role="alert" />
       </form>
     </template>
-    <template #footer>
+    <template #footer="{ close }">
       <ContainerFooter>
         <UButton
           label="Cancel"
@@ -150,7 +150,7 @@ async function apply(): Promise<void> {
           variant="ghost"
           class="touch-target touch-square"
           :disabled="busy"
-          @click="onOpen(false)"
+          @click="close"
         />
         <UButton
           data-chat-scenario-apply

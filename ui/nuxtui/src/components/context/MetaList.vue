@@ -33,6 +33,7 @@ async function copyRow(row: KeyValueRow): Promise<void> {
           v-if="row.copyable && row.value"
           :icon="copiedKey === row.key ? icons.check : icons.copy"
           :aria-label="copiedKey === row.key ? `${row.label} copied` : `Copy ${row.label}`"
+          :title="copiedKey === row.key ? `${row.label} copied` : `Copy ${row.label}`"
           size="xs"
           color="neutral"
           variant="ghost"

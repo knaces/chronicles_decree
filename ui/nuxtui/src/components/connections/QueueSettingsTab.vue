@@ -8,7 +8,7 @@ import ConfigFieldControl from '@/components/config-form/ConfigFieldControl.vue'
 import ConfigFormShell from '@/components/config-form/ConfigFormShell.vue';
 import { isSimpleConfigControl } from '@/components/config-form/config-form-helpers';
 import FormFooter from '@/components/container/FormFooter.vue';
-import SettingsSectionCard from '@/components/settings/SettingsSectionCard.vue';
+import FormSection from '@/components/container/FormSection.vue';
 import SettingsTabPanel from '@/components/settings/SettingsTabPanel.vue';
 import { QUEUE_SETTING_SECTIONS, profileSectionGroups } from '@/composables/profile-form-helpers';
 import { useProfileConfigForm } from '@/composables/use-profile-config-form';
@@ -25,12 +25,11 @@ const groups = profileSectionGroups('global-queue', QUEUE_SETTING_SECTIONS);
     :refreshing="form.refreshing"
     :stale="form.stale"
     :refresh-error="form.refreshError"
-    :saved-message="form.savedMessage"
     @refresh="form.refresh()"
     @retry="form.retryLoad()"
   >
     <SettingsTabPanel data-profile-body>
-      <SettingsSectionCard
+      <FormSection
         v-for="group in groups"
         :key="group.section"
         form
@@ -51,7 +50,7 @@ const groups = profileSectionGroups('global-queue', QUEUE_SETTING_SECTIONS);
           >
             <ConfigFieldControl :form="form" :def="def" :min="def.min" :max="def.max" />
           </ConfigField>
-      </SettingsSectionCard>
+      </FormSection>
     </SettingsTabPanel>
 
     <template #footer>

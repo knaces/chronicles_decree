@@ -3,9 +3,9 @@
 // payload preview: used/budget badge, warnings, and the five activation groups
 // (baked/transient/appends/deferred/dropped) with empty -> "None.".
 import { computed } from 'vue';
-import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UProgress from '@nuxt/ui/components/Progress.vue';
+import NoticeList from '@/components/container/NoticeList.vue';
 import { loreActivationView } from './context-helpers';
 import type { PromptLoreActivation } from '@/contracts/wire.generated';
 
@@ -32,25 +32,7 @@ const view = computed(() => loreActivationView(props.activation ?? null));
         :get-value-text="() => view?.usage ?? ''"
         size="sm"
       />
-      <UAlert
-        v-if="view.warnings.length > 0"
-        color="warning"
-        variant="subtle"
-        title="Lore warnings"
-        data-lore-warnings
-      >
-        <template #description>
-          <ul class="m-0 list-disc pl-4 text-meta">
-            <li
-              v-for="(warning, index) in view.warnings"
-              :key="index"
-              class="break-words"
-            >
-              {{ warning }}
-            </li>
-          </ul>
-        </template>
-      </UAlert>
+      <NoticeList title="Lore warnings" :items="view.warnings" data-lore-warnings />
       <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] items-start gap-2">
         <div
           v-for="group in view.groups"

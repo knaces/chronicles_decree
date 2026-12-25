@@ -8,7 +8,7 @@
 import { computed } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
@@ -128,7 +128,7 @@ async function confirmDelete(): Promise<void> {
   >
     <template #body>
       <div v-if="moveTarget" class="flex flex-col gap-3 p-3">
-        <UFormField label="Destination" name="destination">
+        <FormField label="Destination" name="destination">
           <USelect
             :model-value="moveTarget.state.destination"
             :items="moveDestinationOptionsList"
@@ -137,7 +137,7 @@ async function confirmDelete(): Promise<void> {
             class="w-full"
             @update:model-value="onMoveDestination"
           />
-        </UFormField>
+        </FormField>
         <UAlert
           v-if="moveTarget.state.error"
           color="error"

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { h, nextTick, reactive } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
+import UModal from '@nuxt/ui/components/Modal.vue';
 import DialogContainer from '../DialogContainer.vue';
 import { MODAL_RESPONSIVE_CLASS } from '../dialog-responsive';
 import { mountInApp } from './mount';
@@ -371,5 +372,18 @@ describe('DialogContainer', () => {
     ).toThrow(/fullscreen cannot be combined with draggable/);
     warn.mockRestore();
     error.mockRestore();
+  });
+});
+
+describe('DialogContainer in the overlay stack', () => {
+  it('tells its owner when it has left, so the closed dialog is unmounted', async () => {
+    const left = vi.fn();
+    const wrapper = mount(UApp, {
+      attachTo: document.body,
+      slots: { default: () => h(DialogContainer, { open: true, title: 'A', 'onAfter:leave': left }) },
+    });
+    await settleDialog();
+    wrapper.findComponent(UModal).vm.$emit('after:leave');
+    expect(left).toHaveBeenCalledOnce();
   });
 });

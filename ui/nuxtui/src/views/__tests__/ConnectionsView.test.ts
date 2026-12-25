@@ -31,7 +31,7 @@ vi.mock('vue-router', async () => {
   mocks.push = push;
   return {
     useRoute: () => route,
-    useRouter: () => ({ push, replace: vi.fn(async () => undefined) }),
+    useRouter: () => ({ currentRoute: { value: route }, push, replace: vi.fn(async () => undefined) }),
   };
 });
 

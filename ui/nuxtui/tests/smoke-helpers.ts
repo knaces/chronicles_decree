@@ -528,9 +528,7 @@ export async function assertRenderedContrast(
 
 /**
  * Open a chat side-panel surface: click its rendered tab when present,
- * otherwise add it. Wide chrome uses the direct-add menu; compact chrome
- * (rail < 360px, which includes the 320px default) puts `Add <label>`
- * items in the More-tabs menu (PanelRegion contract).
+ * otherwise add it from the + menu.
  */
 export async function openPanelTab(
   page: Page,
@@ -546,13 +544,13 @@ export async function openPanelTab(
     await tabButton.click();
     return;
   }
-  const directAdd = region.locator('[data-panel-add-tab]');
-  if (await directAdd.isVisible()) {
-    await directAdd.click();
-    await page.getByRole('menuitem', { name: label, exact: true }).click();
-    return;
-  }
-  await region.locator('[data-panel-more]').click();
-  await page.getByRole('menuitem', { name: `Add ${label}`, exact: true }).click();
+  await region.locator('[data-panel-add-tab]').click();
+  // The entry also says where the tab is open now.
+  await page.getByRole('menuitem', { name: new RegExp(`^${label}\\b`) }).click();
+}
+
+/** Open every section of a form, so its fields can be reached. */
+export async function expandSections(scope: Locator): Promise<void> {
+  await scope.locator('[data-sections-expand]').first().click();
 }
 

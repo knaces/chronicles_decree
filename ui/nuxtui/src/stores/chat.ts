@@ -315,7 +315,7 @@ export const useChatStore = defineStore('chat', () => {
     return result.ok;
   }
 
-  /** R1: make another variant the reply's text, on any turn. */
+  /** R1: make another variant the reply's text, on the last turn. */
   function selectVariant(rowId: string, index: number): Promise<boolean> {
     return changeRow(rowId, (id, expected_revision) =>
       sync.chats.selectVariant(id, rowId, { expected_revision, index }),
@@ -457,6 +457,7 @@ export const useChatStore = defineStore('chat', () => {
     return outboxRows.value.filter(
       (row) =>
         row.state === 'failed' &&
+        row.intentKind === 'action-stream' &&
         (row.chatId === id ||
           row.group === `chat:${id}:turn` ||
           row.group === `chat:${id}:cancel`) &&
@@ -1292,6 +1293,35 @@ export const useChatStore = defineStore('chat', () => {
     return result.ok ? result.value : null;
   }
 
+  /**
+   * A new chat that ends at `row` and uses its version `index` there. The copy
+   * keeps row ids, the settings, and every revision.
+   */
+  async function branchWithVersion(row: Row, index: number): Promise<Chat | null> {
+    const greeting = row.origin === 'greeting';
+    const revision = settings.value?.revision ?? 0;
+    const current = greeting ? greetingIndex.value : row.variant_index;
+    const created = await branchFrom(row.id, `${chat.value?.name || 'Chat'} (version ${index + 1})`);
+    if (!created || index === current) return created;
+    const fail = (ui: UiError): void => {
+      recordChatError(ui);
+    };
+    await runStoreMutation<unknown>(
+      () =>
+        greeting
+          ? sync.chats.updateSettings(created.id, {
+              expected_revision: revision,
+              patch: { greeting_index: index },
+            })
+          : sync.chats.selectVariant(created.id, row.id, {
+              expected_revision: row.revision,
+              index,
+            }),
+      { isCurrent: () => true, onError: fail, onConflict: fail },
+    );
+    return created;
+  }
+
   // --- Search ----------------------------------------------------------------
 
   const searchQuery = ref('');
@@ -1554,7 +1584,7 @@ export const useChatStore = defineStore('chat', () => {
   async function swipeVariant(rowId: string): Promise<ActionResult<string>> {
     const turn = turns.value[turns.value.length - 1];
     if (!turn || !canSwipeVariant(rowId)) {
-      return { ok: false, reason: 'A new variant cannot be generated here; use Regenerate' };
+      return { ok: false, reason: 'A new version cannot be written here' };
     }
     swipePending.value = true;
     try {
@@ -2263,6 +2293,7 @@ export const useChatStore = defineStore('chat', () => {
     // settings / greeting / connection / commands / tokens
     updateSettings,
     setGreetingIndex,
+    branchWithVersion,
     stepGreeting,
     setConnection,
     runCommand,

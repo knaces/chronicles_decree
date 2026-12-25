@@ -11,11 +11,12 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import DialogContainer from '@/components/container/DialogContainer.vue';
 import { copyToClipboard } from '@/components/context/context-helpers';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
@@ -79,6 +80,7 @@ const loadingAccounts = computed(() => admin.accountsLoading && accounts.value.l
 
 const actionFeedback = ref<string | null>(null);
 const actionError = ref<string | null>(null);
+useOutcomeToasts({ done: () => actionFeedback.value, failed: () => actionError.value });
 
 function clearFeedback(): void {
   actionFeedback.value = null;
@@ -279,6 +281,22 @@ const editForm = reactive<EditAccountForm>({
   active: true,
 });
 const editError = computed(() => editLocalError.value ?? editServerError.value);
+const createEntered = computed(() =>
+  [createForm.username, createForm.password].some(
+    (text) => (text ?? '').trim() !== '',
+  ),
+);
+const editChanged = computed(() => {
+  const account = editTarget.value;
+  return (
+    account !== null &&
+    (editForm.username !== account.username ||
+      editForm.display_name !== (account.display_name ?? '') ||
+      editForm.note !== (account.note ?? '') ||
+      editForm.is_admin !== account.is_admin ||
+      editForm.active !== account.active)
+  );
+});
 const editIsSelf = computed(() => isSelfAccount(editTarget.value, currentAccountId.value));
 
 function clearEditErrors(): void {
@@ -568,14 +586,6 @@ async function confirmDelete(): Promise<void> {
 <template>
   <section data-admin-section="users" class="flex min-w-0 flex-col gap-3">
     <UAlert
-      v-if="actionFeedback"
-      data-user-feedback
-      color="success"
-      variant="subtle"
-      :title="actionFeedback"
-      role="status"
-    />
-    <UAlert
       v-if="actionError"
       data-user-feedback-error
       color="error"
@@ -595,7 +605,7 @@ async function confirmDelete(): Promise<void> {
         />
         <div class="ml-auto flex flex-wrap items-center gap-2">
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-user-create
             type="button"
             label="New account"
@@ -603,7 +613,7 @@ async function confirmDelete(): Promise<void> {
             @click="openCreate"
           />
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-user-refresh
             type="button"
             label="Refresh"
@@ -633,7 +643,7 @@ async function confirmDelete(): Promise<void> {
       >
         <template #actions>
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-user-retry
             type="button"
             label="Retry"
@@ -706,7 +716,7 @@ async function confirmDelete(): Promise<void> {
             </div>
             <div class="flex flex-wrap items-center gap-1">
               <UButton
-                class="min-h-11 min-w-11"
+                class="touch-target touch-square"
                 data-user-edit-action
                 type="button"
                 label="Edit"
@@ -717,7 +727,7 @@ async function confirmDelete(): Promise<void> {
                 @click="openEdit(account)"
               />
               <UButton
-                class="min-h-11 min-w-11"
+                class="touch-target touch-square"
                 data-user-reset-action
                 type="button"
                 label="Reset password"
@@ -731,7 +741,7 @@ async function confirmDelete(): Promise<void> {
                 @click="openReset(account)"
               />
               <UButton
-                class="min-h-11 min-w-11"
+                class="touch-target touch-square"
                 data-user-clear-action
                 type="button"
                 label="Clear password"
@@ -744,7 +754,7 @@ async function confirmDelete(): Promise<void> {
                 @click="openClearConfirm(account)"
               />
               <UButton
-                class="min-h-11 min-w-11"
+                class="touch-target touch-square"
                 data-user-invite
                 type="button"
                 label="Issue invite"
@@ -757,7 +767,7 @@ async function confirmDelete(): Promise<void> {
                 @click="openInviteConfirm(account)"
               />
               <UButton
-                class="min-h-11 min-w-11"
+                class="touch-target touch-square"
                 data-user-delete
                 type="button"
                 label="Delete"
@@ -808,6 +818,7 @@ async function confirmDelete(): Promise<void> {
       title="New account"
       :closable="!createBusy"
       :dismissible="!createBusy"
+      :unsaved="createEntered"
       @update:open="onCreateOpen"
     >
       <template #body>
@@ -820,7 +831,7 @@ async function confirmDelete(): Promise<void> {
             :title="createError"
             role="alert"
           />
-          <UFormField label="Username" name="username">
+          <FormField label="Username" name="username">
             <UInput
               data-user-create-username
               :model-value="createForm.username"
@@ -829,7 +840,7 @@ async function confirmDelete(): Promise<void> {
               class="w-full"
               @update:model-value="onUsernameInput"
             />
-          </UFormField>
+          </FormField>
           <UCheckbox
             data-user-create-is-admin
             label="Administrator"
@@ -844,7 +855,7 @@ async function confirmDelete(): Promise<void> {
             :disabled="createBusy"
             @update:model-value="onCreateInvite"
           />
-          <UFormField label="Password" name="password">
+          <FormField label="Password" name="password">
             <UInput
               data-user-create-password
               type="password"
@@ -856,7 +867,7 @@ async function confirmDelete(): Promise<void> {
               class="w-full"
               @update:model-value="onPasswordInput"
             />
-          </UFormField>
+          </FormField>
           <p
             v-if="createForm.invite"
             data-user-create-invite-note
@@ -868,7 +879,7 @@ async function confirmDelete(): Promise<void> {
             Required for an active account; at least {{ PASSWORD_MIN_LENGTH }} characters.
           </p>
           <div v-if="actorPasswordVisible" class="flex flex-col gap-1">
-            <UFormField label="Your admin password" name="actor_password">
+            <FormField label="Your admin password" name="actor_password">
               <UInput
                 data-user-create-actor-password
                 type="password"
@@ -878,27 +889,27 @@ async function confirmDelete(): Promise<void> {
                 class="w-full"
                 @update:model-value="onActorPasswordInput"
               />
-            </UFormField>
+            </FormField>
             <p data-user-create-actor-note class="text-xs text-muted">
               {{ actorPasswordHelp(actorNeedsPassword) }}
             </p>
           </div>
         </div>
       </template>
-      <template #footer>
+      <template #footer="{ close }">
         <div class="flex flex-wrap justify-end gap-2 border-t border-default p-2">
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-user-create-cancel
             type="button"
             label="Cancel"
             color="neutral"
             variant="ghost"
             :disabled="createBusy"
-            @click="closeCreate"
+            @click="close"
           />
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-user-create-submit
             type="button"
             label="Create account"
@@ -917,6 +928,7 @@ async function confirmDelete(): Promise<void> {
       title="Edit account"
       :closable="!editBusy"
       :dismissible="!editBusy"
+      :unsaved="editChanged"
       @update:open="onEditOpen"
     >
       <template #body>
@@ -929,7 +941,7 @@ async function confirmDelete(): Promise<void> {
             :title="editError"
             role="alert"
           />
-          <UFormField label="Username" name="edit-username">
+          <FormField label="Username" name="edit-username">
             <UInput
               data-user-edit-username
               :model-value="editForm.username"
@@ -937,8 +949,8 @@ async function confirmDelete(): Promise<void> {
               class="w-full"
               @update:model-value="onEditUsername"
             />
-          </UFormField>
-          <UFormField label="Display name" name="edit-display-name">
+          </FormField>
+          <FormField label="Display name" help="Shown in the app instead of the username." name="edit-display-name">
             <UInput
               data-user-edit-display-name
               :model-value="editForm.display_name"
@@ -947,8 +959,8 @@ async function confirmDelete(): Promise<void> {
               class="w-full max-w-64"
               @update:model-value="(value) => onEditText('display_name', value)"
             />
-          </UFormField>
-          <UFormField label="Note" name="edit-note">
+          </FormField>
+          <FormField label="Note" help="For administrators. The account does not see it." name="edit-note">
             <UTextarea
               data-user-edit-note
               :model-value="editForm.note"
@@ -959,7 +971,7 @@ async function confirmDelete(): Promise<void> {
               class="w-full"
               @update:model-value="(value) => onEditText('note', value)"
             />
-          </UFormField>
+          </FormField>
           <USwitch
             data-user-edit-is-admin
             label="Administrator"
@@ -991,20 +1003,20 @@ async function confirmDelete(): Promise<void> {
           <p class="text-xs text-muted">{{ EDIT_GUARD_HINT }}</p>
         </div>
       </template>
-      <template #footer>
+      <template #footer="{ close }">
         <div class="flex flex-wrap justify-end gap-2 border-t border-default p-2">
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-user-edit-cancel
             type="button"
             label="Cancel"
             color="neutral"
             variant="ghost"
             :disabled="editBusy"
-            @click="closeEdit"
+            @click="close"
           />
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-user-edit-submit
             type="button"
             label="Save account"
@@ -1023,6 +1035,7 @@ async function confirmDelete(): Promise<void> {
       :title="resetTitle"
       :closable="!resetBusy"
       :dismissible="!resetBusy"
+      :unsaved="resetPassword !== ''"
       @update:open="onResetOpen"
     >
       <template #body>
@@ -1035,7 +1048,7 @@ async function confirmDelete(): Promise<void> {
             :title="resetError"
             role="alert"
           />
-          <UFormField label="New password" name="reset-password">
+          <FormField label="New password" name="reset-password">
             <UInput
               data-user-reset-password
               type="password"
@@ -1045,28 +1058,28 @@ async function confirmDelete(): Promise<void> {
               class="w-full"
               @update:model-value="onResetPasswordInput"
             />
-          </UFormField>
+          </FormField>
           <p class="text-xs text-muted">
             Write-only; the existing password is never displayed. At least
-            {{ PASSWORD_MIN_LENGTH }} characters. Resetting revokes every session family for the
+            {{ PASSWORD_MIN_LENGTH }} characters. Resetting signs out every device of the
             account and drops pending invitations.
           </p>
         </div>
       </template>
-      <template #footer>
+      <template #footer="{ close }">
         <div class="flex flex-wrap justify-end gap-2 border-t border-default p-2">
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-user-reset-cancel
             type="button"
             label="Cancel"
             color="neutral"
             variant="ghost"
             :disabled="resetBusy"
-            @click="closeReset"
+            @click="close"
           />
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-user-reset-submit
             type="button"
             label="Reset password"
@@ -1112,7 +1125,7 @@ async function confirmDelete(): Promise<void> {
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <UButton
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               data-invite-copy
               type="button"
               label="Copy link"
@@ -1133,7 +1146,7 @@ async function confirmDelete(): Promise<void> {
       <template #footer>
         <div class="flex flex-wrap justify-end gap-2 border-t border-default p-2">
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-invite-close
             type="button"
             label="Close"

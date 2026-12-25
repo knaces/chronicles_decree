@@ -13,6 +13,7 @@
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import UButton from '@nuxt/ui/components/Button.vue';
+import EditorFrame from '@/components/container/EditorFrame.vue';
 import DetailEmpty from '@/components/container/DetailEmpty.vue';
 import SplitPaneLayout from '@/components/container/SplitPaneLayout.vue';
 import type { PaneDescriptor } from '@/components/container/types';
@@ -82,6 +83,10 @@ const selectedEntry = computed<EntryRecord | null>(() => {
   if (!id) return null;
   return entries.value.find((entry) => entry.id === id) ?? null;
 });
+
+const entryDirty = computed(
+  () => selectedEntry.value !== null && drafts.isDirty(entryDraftKey(selectedEntry.value.id)),
+);
 
 const panes = computed<PaneDescriptor[]>(() => [
   { id: 'entries', title: 'Entries', minWidth: 300, maxWidth: 420 },
@@ -249,8 +254,24 @@ async function onCancelEntry(): Promise<void> {
     data-lorebook-editor
     :data-lorebook-id="bookId"
     :data-lorebook-layout="narrowActive ? 'narrow' : 'split'"
-    class="flex min-h-0 min-w-0 flex-1 flex-col"
+    class="flex h-full min-h-0 min-w-0 flex-1 flex-col"
   >
+    <EditorFrame :title="bookLabel" :dirty="entryDirty" split>
+      <template #actions>
+        <UButton
+          data-lorebook-book-edit
+          :icon="icons.pencil"
+          label="Details"
+          title="Name, scope and tags of this lorebook, and delete"
+          size="sm"
+          color="neutral"
+          variant="outline"
+          class="touch-target"
+          :disabled="loading"
+          @click="openBookDialog"
+        />
+      </template>
+      <template #body>
     <SplitPaneLayout
       :panes="panes"
       :widths="paneWidths"
@@ -271,7 +292,6 @@ async function onCancelEntry(): Promise<void> {
           :bulk-delete-cap="bulkDeleteCap"
           full-width
           @select="onSelectEntry"
-          @edit-book="openBookDialog"
         />
       </template>
       <template #pane-1>
@@ -293,7 +313,7 @@ async function onCancelEntry(): Promise<void> {
               color="neutral"
               variant="ghost"
               size="sm"
-              class="min-h-11"
+              class="touch-target"
               @click="onCancelEntry"
             />
           </div>
@@ -309,6 +329,8 @@ async function onCancelEntry(): Promise<void> {
         <DetailEmpty v-else text="Select an entry to edit." />
       </template>
     </SplitPaneLayout>
+      </template>
+    </EditorFrame>
   </div>
 
   <LorebookBookDialog

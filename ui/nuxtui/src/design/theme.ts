@@ -39,6 +39,21 @@ export const chatReasoningUi = {
 } as const;
 
 /**
+ * Lists of choices are as wide as their longest name, from the width of the
+ * control up to the screen; a name that still does not fit wraps. `text-clip`
+ * displaces the vendor `truncate`. Virtualized lists cannot do this (their rows
+ * are positioned at estimated heights), so choice lists are not virtualized.
+ */
+const wrappedItem = {
+  itemLabel: 'text-clip whitespace-normal wrap-anywhere',
+  itemDescription: 'text-clip whitespace-normal wrap-anywhere',
+} as const;
+const selectContent =
+  'w-auto min-w-(--reka-select-trigger-width) max-w-(--reka-select-content-available-width)';
+const comboboxContent =
+  'w-auto min-w-(--reka-combobox-trigger-width) max-w-(--reka-combobox-content-available-width)';
+
+/**
  * `theme` plugin option: color aliases exposed to components and the default
  * variant applied to components whose own default is primary/md.
  */
@@ -91,6 +106,15 @@ export const appConfigUi: AppConfigUI = {
     base: 'flex min-h-0 min-w-0 flex-1 flex-col mt-0 pb-0 space-y-0',
   },
   chatReasoning: chatReasoningUi,
+  select: { slots: { content: selectContent, ...wrappedItem } },
+  selectMenu: { slots: { content: comboboxContent, ...wrappedItem } },
+  inputMenu: { slots: { content: comboboxContent, ...wrappedItem } },
+  dropdownMenu: {
+    slots: { content: 'max-w-(--reka-dropdown-menu-content-available-width)', ...wrappedItem },
+  },
+  // A touch-sized switch or checkbox keeps its control level with its label.
+  switch: { slots: { root: 'items-center' } },
+  checkbox: { slots: { root: 'items-center' } },
 };
 
 /** Options passed to `ui()` from `@nuxt/ui/vite` in vite.config.ts. */

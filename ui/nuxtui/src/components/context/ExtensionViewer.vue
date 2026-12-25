@@ -308,6 +308,11 @@ async function copyRecord(record: ExtensionRecordView): Promise<void> {
                         ? 'Record JSON copied'
                         : `Copy JSON for ${record.entry}`
                     "
+                    :title="
+                      copiedKey === extensionRecordKey(record)
+                        ? 'Record JSON copied'
+                        : `Copy JSON for ${record.entry}`
+                    "
                     size="xs"
                     color="neutral"
                     variant="ghost"

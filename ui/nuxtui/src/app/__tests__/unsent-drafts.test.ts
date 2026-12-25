@@ -10,7 +10,8 @@ const h = vi.hoisted(() => ({
   drafts: null as any,
 }));
 
-vi.mock('vue-router', () => ({ useRoute: () => h.route }));
+vi.mock('vue-router', () => ({ useRoute: () => h.route,
+  useRouter: () => ({ currentRoute: { get value() { return h.route; } } }) }));
 vi.mock('@nuxt/ui/composables/useToast', () => ({
   useToast: () => ({ add: h.add, update: h.update, remove: h.remove }),
 }));

@@ -8,12 +8,12 @@
 // footer Test action (secondary slot, disabled with visible reason while
 // creating/dirty/saving), and ConfirmDialog delete with inline failure errors.
 import { computed, ref, watch } from 'vue';
-import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
-import UCard from '@nuxt/ui/components/Card.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import SectionGroup from '@/components/container/SectionGroup.vue';
+import SectionToggles from '@/components/container/SectionToggles.vue';
+import FormSection from '@/components/container/FormSection.vue';
+import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import UInputNumber from '@nuxt/ui/components/InputNumber.vue';
 import UInputMenu from '@nuxt/ui/components/InputMenu.vue';
@@ -21,12 +21,16 @@ import USelect from '@nuxt/ui/components/Select.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ObjectJsonField from '@/components/library/editors/ObjectJsonField.vue';
+import NumberPicks from '@/components/config-form/NumberPicks.vue';
+import ScrollBudgetFields from '@/components/settings/ScrollBudgetFields.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
 import EntityEditorShell from '@/components/library/editors/EntityEditorShell.vue';
+import TestAction from './TestAction.vue';
 import { icons } from '@/design/icons';
 import type { SurfaceContext } from '@/surfaces/types';
 import {
   CHAT_CONNECTION_ROLE,
+  DEFAULT_CONTEXT_SIZE,
   CONNECTION_SCROLL_CACHE_BILLING_MODES,
   CONNECTION_SCROLL_CACHE_KEEPALIVE_MODES,
   apiDisplayName,
@@ -37,6 +41,7 @@ import {
   connectionScrollCacheValue,
   effectiveConcurrency,
   emptyConnectionDraft,
+  replyReserve,
   setConnectionScrollCacheValue,
   useConnectionsStore,
   useSettingsStore,
@@ -45,6 +50,7 @@ import {
 } from '@/stores';
 import type { ConnectionDraftValue, StoreResult } from '@/stores';
 import type { ConnectionDTO, ModelInfoDTO, TestConnectionResponse } from '@/contracts/wire.generated';
+import { CONTEXT_SIZE_PICKS, REPLY_SIZE_PICKS, picksWithin } from '@/shared/number-picks';
 import {
   adoptConnectionDraft,
   connectionEchoFromConnection,
@@ -52,6 +58,7 @@ import {
   normalizeConnectionEditorContext,
   useCreateProviderShortcut,
   useConnectionDeleteAction,
+  useConnectionBudgetForm,
   useConnectionEditorDraft,
   useConnectionNumberField,
   useConnectionTestAction,
@@ -85,6 +92,15 @@ const entity = computed<ConnectionDTO | null>(() => {
   if (!id) return null;
   return settings.connectionById(id) ?? null;
 });
+
+watch(
+  () => target.value?.draftId ?? '',
+  () => {
+    contextSizeTyped = false;
+    contextSizeFilled = null;
+  },
+  { flush: 'sync' },
+);
 
 watch(
   () => target.value?.kind ?? '',
@@ -168,12 +184,18 @@ const title = computed(() => {
 
 // --- Fields -----------------------------------------------------------------
 
+// A size set here by hand is never replaced by the one of a picked model.
+let contextSizeTyped = false;
+let contextSizeFilled: number | null = null;
+/** What happened to the size on its own; gone once it is set by hand. */
+const contextNote = ref('');
 const contextSizeField = useConnectionNumberField({
   value: () => value.value?.context_size ?? null,
   set: (next) => {
     if (!value.value) return;
-    draft.clearError();
-    draft.update((prev) => ({ ...prev, context_size: next }));
+    contextSizeTyped = true;
+    contextNote.value = '';
+    updateDraft((prev) => ({ ...prev, context_size: next }));
   },
 });
 const maxConcurrencyField = useConnectionNumberField({
@@ -184,14 +206,16 @@ const maxConcurrencyField = useConnectionNumberField({
     draft.update((prev) => ({ ...prev, max_concurrency: next }));
   },
 });
-// Advanced disclosure for max concurrency + its derived effective display:
-// creation drafts start at the shared default (see emptyConnectionDraft), so
-// untouched drafts send it as-is. The disclosure auto-opens once when a
-// max_concurrency error appears (see the watcher below); a manual close
-// while errored sticks and the error badge on the toggle surfaces the
-// hidden error instead.
-const advancedOpen = ref(false);
-
+const budget = useConnectionBudgetForm({
+  scroll: () => value.value?.scroll,
+  update: (mutator) => updateDraft((prev) => ({ ...prev, scroll: mutator(prev.scroll) })),
+  saving: () => draft.saving.value,
+});
+const budgetSource = computed(() => {
+  const count = budget.form.ownPaths.length;
+  if (count === 0) return 'The split follows Settings > Scroll.';
+  return `${count} ${count === 1 ? 'value is' : 'values are'} set here and override Settings > Scroll.`;
+});
 const jsonValidation = useObjectJsonValidation<ConnectionJsonField>({
   options: 'Options',
   scroll: 'Scroll',
@@ -213,6 +237,7 @@ function setName(next: unknown): void {
   updateDraft((prev) => ({ ...prev, name: asText(next) }));
 }
 function setApiId(next: unknown): void {
+  modelsWanted = true;
   updateDraft((prev) => ({ ...prev, api_id: asText(next) }));
 }
 function setType(next: unknown): void {
@@ -221,12 +246,11 @@ function setType(next: unknown): void {
     ...prev,
     type,
     // Speech has no context window, but every connection stores a size.
-    context_size: type === 'tts' ? prev.context_size || SPEECH_CONTEXT_SIZE : prev.context_size,
+    context_size: type === 'tts' ? prev.context_size || DEFAULT_CONTEXT_SIZE : prev.context_size,
   }));
 }
 
-// Typed speech options write into `options`; emptying one takes its key out.
-const SPEECH_CONTEXT_SIZE = 4096;
+// Typed options write into `options`; emptying one takes its key out.
 const AUDIO_FORMAT_ITEMS = ['mp3', 'opus', 'aac', 'flac', 'wav'].map((format) => ({
   label: format === 'mp3' ? 'MP3 (default)' : format.toUpperCase(),
   value: format,
@@ -240,8 +264,8 @@ function speechOption(key: 'voice' | 'response_format' | 'instructions'): string
   return asText(value.value?.options[key]);
 }
 
-function setSpeechOption(
-  key: 'voice' | 'response_format' | 'speed' | 'instructions',
+function setOption(
+  key: 'voice' | 'response_format' | 'speed' | 'instructions' | 'max_tokens',
   next: string | number | null,
 ): void {
   if (!value.value) return;
@@ -250,8 +274,16 @@ function setSpeechOption(
     return { ...prev, options: next === null || next === '' ? options : { ...options, [key]: next } };
   });
 }
+const replyLimit = computed(() => {
+  const limit = value.value?.options.max_tokens;
+  return typeof limit === 'number' ? limit : null;
+});
 function setModel(next: unknown): void {
-  updateDraft((prev) => ({ ...prev, model: asText(next) }));
+  const model = asText(next);
+  const previous = value.value?.model ?? '';
+  modelSearch.value = model;
+  updateDraft((prev) => ({ ...prev, model }));
+  if (model !== previous) fillContextSize(model, previous);
 }
 
 // --- Model discovery ---------------------------------------------------------
@@ -260,18 +292,71 @@ const models = ref<ModelInfoDTO[]>([]);
 const modelsLoading = ref(false);
 const modelsStatus = ref('');
 const modelsError = ref('');
+// Typed since the list opened: opening shows every model again, so another one
+// can be picked. Each typed word must occur somewhere in the id.
+const modelSearch = ref('');
 let modelsRequest = 0;
 
-const modelItems = computed(() =>
-  models.value.map((model) => ({
-    label: model.id,
-    value: model.id,
-    description: model.context_window
-      ? `Context ${model.context_window.toLocaleString('en-US')}`
-      : undefined,
-    onSelect: () => applyModelInfo(model),
-  })),
+const modelItems = computed(() => {
+  const words = modelSearch.value.toLowerCase().split(/\s+/).filter(Boolean);
+  return models.value
+    .filter(({ id }) => words.every((word) => id.toLowerCase().includes(word)))
+    .map((model) => ({
+      label: model.id,
+      value: model.id,
+      description: model.context_window
+        ? `Context ${model.context_window.toLocaleString('en-US')}`
+        : 'Context size not known',
+    }));
+});
+function listedModel(id: string): ModelInfoDTO | undefined {
+  return models.value.find((model) => model.id === id.trim());
+}
+const chosenModel = computed(() => listedModel(value.value?.model ?? ''));
+// What the model takes and answers with: from the list once it is loaded, else
+// what the server knows of the model the connection was saved with.
+const modelLimits = computed(() => {
+  const saved = entity.value?.model === value.value?.model ? entity.value : null;
+  return {
+    window: chosenModel.value?.context_window || saved?.model_context_window || 0,
+    maxOutput: chosenModel.value?.max_output_tokens || saved?.model_max_output || 0,
+  };
+});
+const contextIsAuto = computed(
+  () => modelLimits.value.window > 0 && value.value?.context_size === modelLimits.value.window,
 );
+const contextSizePicks = computed(() => {
+  const limit = modelLimits.value.window;
+  return limit > 0 ? CONTEXT_SIZE_PICKS.filter((pick) => (pick.value ?? 0) < limit) : CONTEXT_SIZE_PICKS;
+});
+const replyPicks = computed(() => [
+  { label: 'Auto', value: null },
+  ...picksWithin(REPLY_SIZE_PICKS, modelLimits.value.maxOutput, 'Model max'),
+]);
+const contextSize = computed(() => value.value?.context_size ?? 0);
+const replyRoom = computed(() =>
+  Math.min(
+    replyLimit.value ?? replyReserve(contextSize.value, modelLimits.value.maxOutput),
+    Math.floor(contextSize.value / 2),
+  ),
+);
+const promptTokens = computed(() => Math.max(0, contextSize.value - replyRoom.value));
+const replyHelp = computed(() => {
+  const room = `${replyRoom.value.toLocaleString('en-US')} tokens of the context`;
+  if (replyLimit.value === null) {
+    return `Auto sets no limit. It keeps ${room} free for the reply, and more once a chat has longer replies.`;
+  }
+  return replyLimit.value > contextSize.value / 2
+    ? `A reply stops at this size. That is over half of the context, so only ${room} are kept free.`
+    : 'A reply stops at this size, and this much of the context is kept free for it.';
+});
+const modelsEmptyText = computed(() => {
+  if (!value.value?.api_id.trim()) return 'Choose an API to list its models.';
+  if (modelsLoading.value) return 'Loading models...';
+  return models.value.length > 0
+    ? 'No match; the typed id is used.'
+    : 'No list to pick from; type the model id.';
+});
 
 function resetModels(): void {
   modelsRequest += 1;
@@ -281,19 +366,31 @@ function resetModels(): void {
   modelsError.value = '';
 }
 
-// Some services list each kind of model apart: a list on screen is read again.
+// Models are listed once the field is opened or an API is picked here. Some
+// services list each kind of model apart: a wanted list is then read again.
+let modelsWanted = false;
 watch(
   () => [value.value?.api_id ?? '', value.value?.type ?? ''].join('\n'),
   () => {
-    const listed = modelsLoading.value || modelsStatus.value !== '' || modelsError.value !== '';
     resetModels();
-    if (listed) void fetchModels();
+    if (modelsWanted) void fetchModels();
   },
+  { flush: 'sync' },
 );
+
+function onModelMenuOpen(open: boolean): void {
+  if (!open) {
+    modelSearch.value = '';
+    return;
+  }
+  const asked = modelsStatus.value !== '' || modelsError.value !== '';
+  if (!asked && models.value.length === 0) void fetchModels();
+}
 
 async function fetchModels(): Promise<void> {
   const apiId = value.value?.api_id.trim() ?? '';
   if (!apiId || modelsLoading.value) return;
+  modelsWanted = true;
   resetModels();
   const request = modelsRequest;
   modelsLoading.value = true;
@@ -315,11 +412,54 @@ async function fetchModels(): Promise<void> {
   ].join(' ');
 }
 
-function applyModelInfo(model: ModelInfoDTO): void {
-  const size = model.context_window ?? 0;
-  if (size <= 0 || isSpeech.value) return;
+/**
+ * Fills the context size of a newly picked model, unless the size there now was
+ * set by hand: typed here, or saved as something other than the size of the
+ * model before.
+ */
+function fillContextSize(modelId: string, previousId: string): void {
+  const model = listedModel(modelId);
+  if (!model || isSpeech.value) return;
+  const known = model.context_window ?? 0;
+  const current = value.value?.context_size ?? null;
+  const own =
+    !contextSizeTyped &&
+    (current === null ||
+      current === DEFAULT_CONTEXT_SIZE ||
+      current === contextSizeFilled ||
+      current === (listedModel(previousId)?.context_window ||
+        (entity.value?.model === previousId && entity.value.model_context_window)));
+  if (!own) {
+    contextNote.value =
+      known > 0 && current !== known
+        ? `${model.id} takes up to ${known.toLocaleString('en-US')} tokens; your context size is kept.`
+        : '';
+    return;
+  }
+  const size = known > 0 ? known : DEFAULT_CONTEXT_SIZE;
+  applyContextSize(size);
+  contextNote.value =
+    known > 0
+      ? `Set to the ${size.toLocaleString('en-US')} tokens ${model.id} takes.`
+      : `The context size of ${model.id} is not known; ${size.toLocaleString('en-US')} is a guess to check.`;
+}
+
+/** Auto: the size of the chosen model, now and for the next one picked here. */
+async function useModelContext(): Promise<void> {
+  if (modelLimits.value.window === 0 && models.value.length === 0) await fetchModels();
+  contextSizeTyped = false;
+  const { window } = modelLimits.value;
+  if (window > 0) {
+    applyContextSize(window);
+    contextNote.value = '';
+  } else {
+    contextNote.value = 'The service does not say how much this model takes; set the size by hand.';
+  }
+}
+
+function applyContextSize(size: number): void {
+  contextSizeFilled = size;
   updateDraft((prev) => ({ ...prev, context_size: size }));
-  modelsStatus.value = `Context size set to ${size.toLocaleString('en-US')} from ${model.id}.`;
 }
 
 function setTokenizer(next: unknown): void {
@@ -328,11 +468,11 @@ function setTokenizer(next: unknown): void {
 
 // Typed prompt-cache modes write inside the scroll override at
 // `scroll.cache.billing_mode` / `scroll.cache.keepalive`; the unset sentinel
-// maps to the empty string in the draft, so the server default (payg/auto)
+// maps to the empty string in the draft, so the Settings > Scroll value
 // applies and no key is sent.
 const SCROLL_CACHE_UNSET_VALUE = '__unset__';
 const billingModeItems = [
-  { label: 'Not set (server default)', value: SCROLL_CACHE_UNSET_VALUE },
+  { label: 'Same as Settings', value: SCROLL_CACHE_UNSET_VALUE },
   ...CONNECTION_SCROLL_CACHE_BILLING_MODES.map((mode) => ({
     label:
       mode === 'subscription'
@@ -342,7 +482,7 @@ const billingModeItems = [
   })),
 ];
 const keepaliveItems = [
-  { label: 'Not set (server default)', value: SCROLL_CACHE_UNSET_VALUE },
+  { label: 'Same as Settings', value: SCROLL_CACHE_UNSET_VALUE },
   ...CONNECTION_SCROLL_CACHE_KEEPALIVE_MODES.map((mode) => ({
     label: mode === 'off' ? 'Off' : 'Auto',
     value: mode,
@@ -406,6 +546,12 @@ const apiItems = computed(() => {
   return items;
 });
 const apisEmpty = computed(() => settings.apisLoaded && settings.apis.length === 0);
+const apiHelp = computed(() => {
+  if (!apisEmpty.value) return undefined;
+  return providerShortcut.available
+    ? 'An API is the service address and its key. Create one; you come back here with it chosen.'
+    : 'No APIs exist yet. Create one in the main window.';
+});
 const typeItems = [
   { label: 'Chat', value: 'chat' },
   { label: 'Image', value: 'image' },
@@ -504,22 +650,16 @@ const duplicateDraftError = computed(() =>
 );
 
 function fieldError(field: string): string {
+  // An untouched new form asks for nothing yet.
+  if (creating.value && !draft.dirty.value) return '';
   const duplicate = field === 'name' ? (duplicateDraftError.value?.message ?? '') : '';
   return duplicate || activeNumericErrors.value[field] || coreFieldErrors.value[field] || '';
 }
 
-// Auto-open Advanced exactly once per error appearance (empty -> message);
-// a manual close while the same error persists is never overridden.
-watch(
-  () => fieldError('max_concurrency'),
-  (next, previous) => {
-    if (next && !previous) advancedOpen.value = true;
-  },
-);
-
 const saveDisabled = computed(
   () =>
     issues.value.length > 0 ||
+    budget.form.invalid ||
     jsonValidation.invalid.value ||
     hasNumericError.value ||
     duplicateDraftError.value !== null ||
@@ -607,6 +747,7 @@ const deletion = useConnectionDeleteAction({
   clearSelection: () => {
     connections.clearSelection();
   },
+  doneMessage: 'Connection deleted',
   fallbackMessage: 'Failed to delete connection',
 });
 const {
@@ -653,26 +794,14 @@ const deleteMessage = computed(() => {
     @retry-load="retryLoad"
   >
     <template #footer-actions>
-      <div data-editor-test-group class="flex min-w-0 flex-wrap items-center gap-2">
-        <span
-          v-if="testNote"
-          data-editor-test-reason
-          class="min-w-0 text-xs text-muted"
-          role="status"
-        >
-          {{ testNote }}
-        </span>
-        <UButton
-          data-editor-test
-          :label="isSpeech ? 'Test (paid call)' : 'Test'"
-          color="neutral"
-          variant="subtle"
-          size="sm"
-          :loading="testing"
-          :disabled="testDisabled"
-          @click="runTest"
-         class="min-h-11 min-w-11"/>
-      </div>
+      <TestAction
+        :label="isSpeech ? 'Test (paid call)' : 'Test'"
+        :testing="testing"
+        :disabled="testDisabled"
+        :note="testNote"
+        :failure="resultOk === false ? resultText : ''"
+        @run="runTest"
+      />
     </template>
 
     <template v-slot:default>
@@ -682,27 +811,15 @@ const deleteMessage = computed(() => {
         :data-connection-id="entityId"
         class="flex min-w-0 flex-col gap-4"
       >
-        <UAlert
-          v-if="resultText"
-          data-editor-test-result
-          :data-test-outcome="resultOk === true ? 'success' : 'failure'"
-          :color="resultOk === true ? 'success' : 'error'"
-          variant="subtle"
-          :title="resultText"
-          :role="resultOk === true ? 'status' : 'alert'"
-        />
-
         <form class="flex min-w-0 flex-col gap-4" novalidate @submit.prevent="handleSave">
-          <UCard
-            as="section"
-            class="min-w-0 shrink-0"
-            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] items-start gap-x-6 gap-y-3 p-3 sm:p-4' }"
+          <SectionGroup id="connection">
+          <SectionToggles class="-mb-2 justify-end" />
+          <FormSection
+            title="Basics"
+            body-class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] items-start gap-x-6 gap-y-3"
           >
-            <template #header>
-              <h3 class="m-0 text-sm font-semibold text-highlighted">Basics</h3>
-            </template>
 
-            <UFormField label="Name" name="name" required
+            <FormField label="Name" help="Shown wherever a connection is picked." name="name" required
               :error="fieldError('name') || undefined">
               <UInput
                 data-connection-name
@@ -720,22 +837,36 @@ const deleteMessage = computed(() => {
                   {{ fieldError('name') }}
                 </p>
               </template>
-            </UFormField>
-            <UFormField
+            </FormField>
+            <FormField
               label="API endpoint"
               name="api_id"
               required
-              :help="apisEmpty ? 'No APIs exist yet. Create an API before configuring a connection.' : 'Bind this connection to a configured API endpoint.'"
+              :help="apiHelp"
               :error="fieldError('api_id') || undefined">
-              <USelect
-                data-connection-api-id
-                :items="apiItems"
-                :model-value="value.api_id"
-                placeholder="Select an API"
-                aria-label="API endpoint"
-                class="w-full max-w-80"
-                @update:model-value="setApiId"
-              />
+              <div class="flex min-w-0 items-center gap-2">
+                <USelect
+                  data-connection-api-id
+                  :items="apiItems"
+                  :model-value="value.api_id"
+                  :disabled="apisEmpty"
+                  :placeholder="apisEmpty ? 'No APIs yet' : 'Select an API'"
+                  aria-label="API endpoint"
+                  class="min-w-0 flex-1"
+                  @update:model-value="setApiId"
+                />
+                <UButton
+                  v-if="providerShortcut.available"
+                  data-connection-create-api
+                  type="button"
+                  label="Create API"
+                  :icon="icons.plus"
+                  :color="apisEmpty ? 'primary' : 'neutral'"
+                  :variant="apisEmpty ? 'solid' : 'outline'"
+                  class="touch-target shrink-0"
+                  @click="providerShortcut.create('api')"
+                />
+              </div>
               <template #error v-if="fieldError('api_id')">
                 <p
                   data-connection-field-error="api_id"
@@ -745,27 +876,12 @@ const deleteMessage = computed(() => {
                   {{ fieldError('api_id') }}
                 </p>
               </template>
-            </UFormField>
-            <p v-if="apisEmpty" data-connection-apis-empty class="text-xs text-warning">
-              No APIs exist yet. Create an API first.
-            </p>
-            <UButton
-              v-if="providerShortcut.available"
-              data-connection-create-api
-              type="button"
-              label="Create API"
-              :icon="icons.plus"
-              size="sm"
-              color="neutral"
-              variant="outline"
-              class="min-h-11 self-start"
-              @click="providerShortcut.create('api')"
-            />
-            <UFormField
+            </FormField>
+            <FormField
               label="Type"
               name="type"
               required
-              help="Changing type requires options compatible with the new type; options are sent on every update."
+              :help="creating ? undefined : 'The options below must fit the type.'"
               :error="fieldError('type') || undefined">
               <USelect
                 data-connection-type
@@ -784,35 +900,36 @@ const deleteMessage = computed(() => {
                   {{ fieldError('type') }}
                 </p>
               </template>
-            </UFormField>
-            <UFormField label="Model" name="model" required
+            </FormField>
+            <FormField label="Model" help="The model's id at the service. The list comes from the service; you can also type an id." name="model" required
               :error="fieldError('model') || undefined">
-              <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <div class="flex min-w-0 items-center gap-2">
                 <UInputMenu
                   data-connection-model
                   mode="autocomplete"
                   :model-value="value.model"
                   :items="modelItems"
                   value-key="value"
-                  :open-on-focus="modelItems.length > 0"
-                  :virtualize="modelItems.length > 100"
-                  placeholder="Model id"
-                  class="min-w-0 flex-1 basis-48"
+                  ignore-filter
+                  open-on-click
+                  :loading="modelsLoading"
+                  placeholder="Search or type a model id"
+                  class="min-w-0 flex-1"
+                  @update:open="onModelMenuOpen"
                   @update:model-value="setModel"
                 >
-                  <template #empty>
-                    {{ modelItems.length > 0 ? 'No match; the typed id is used.' : 'Fetch models to list them, or type an id.' }}
-                  </template>
+                  <template #empty>{{ modelsEmptyText }}</template>
                 </UInputMenu>
                 <UButton
                   data-connection-fetch-models
                   type="button"
-                  label="Fetch models"
                   :icon="icons.refreshCw"
-                  size="sm"
+                  aria-label="Fetch models"
+                  title="Read the model list again"
                   color="neutral"
                   variant="outline"
-                  class="min-h-11 min-w-11"
+                  square
+                  class="touch-target touch-square shrink-0 justify-center"
                   :loading="modelsLoading"
                   :disabled="!value.api_id.trim()"
                   @click="fetchModels"
@@ -843,66 +960,139 @@ const deleteMessage = computed(() => {
                   {{ fieldError('model') }}
                 </p>
               </template>
-            </UFormField>
-            <UFormField
-              v-if="!isSpeech"
+            </FormField>
+          </FormSection>
+
+          <FormSection
+            v-if="!isSpeech"
+            title="Context and replies"
+            data-connection-context
+            body-class="@container grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] items-start gap-x-6 gap-y-3"
+          >
+            <FormField
+              label="Context size"
+              name="context_size"
+              required
+              :help="contextNote || 'How many tokens the prompt and the reply share. Auto is all the model takes.'"
+              :error="fieldError('context_size') || undefined"
+            >
+              <UInput
+                data-connection-context-size
+                type="text"
+                inputmode="numeric"
+                :model-value="contextSizeField.text.value"
+                class="w-full max-w-40"
+                @update:model-value="contextSizeField.onInput"
+              />
+              <NumberPicks
+                label="Context size"
+                :model-value="contextIsAuto ? undefined : value.context_size"
+                :picks="contextSizePicks"
+                class="mt-1.5"
+                @update:model-value="contextSizeField.onInput"
+              >
+                <UButton
+                  type="button"
+                  data-connection-context-auto
+                  label="Auto"
+                  title="What the chosen model takes"
+                  :aria-pressed="contextIsAuto ? 'true' : 'false'"
+                  size="xs"
+                  :color="contextIsAuto ? 'primary' : 'neutral'"
+                  :variant="contextIsAuto ? 'soft' : 'outline'"
+                  class="touch-target touch-square justify-center px-1.5"
+                  :loading="modelsLoading"
+                  :disabled="!value.model.trim()"
+                  @click="useModelContext"
+                />
+              </NumberPicks>
+              <template #error v-if="fieldError('context_size')">
+                <p data-connection-field-error="context_size" class="m-0 text-xs text-error" role="alert">
+                  {{ fieldError('context_size') }}
+                </p>
+              </template>
+            </FormField>
+            <FormField
+              v-if="value.type === 'chat'"
+              label="Response size"
+              name="max_tokens"
+              :help="replyHelp"
+            >
+              <UInputNumber
+                data-connection-max-tokens
+                :model-value="replyLimit"
+                :min="1"
+                :step="256"
+                :step-snapping="false"
+                placeholder="Auto"
+                aria-label="Response size"
+                class="w-full max-w-40"
+                @update:model-value="(next) => setOption('max_tokens', next ?? null)"
+              />
+              <NumberPicks
+                label="Response size"
+                :model-value="replyLimit"
+                :picks="replyPicks"
+                class="mt-1.5"
+                @update:model-value="(next) => setOption('max_tokens', next)"
+              />
+            </FormField>
+            <FormField
               label="Tokenizer"
               name="tokenizer"
-              help="Optional tokenizer name (letters, digits, _, -, .; max 64 characters)."
-              :error="fieldError('tokenizer') || undefined">
+              help="Counts tokens for the budget. Blank picks one for the model."
+              :error="fieldError('tokenizer') || undefined"
+            >
               <UInput
                 data-connection-tokenizer
                 :model-value="value.tokenizer"
-                placeholder="Optional tokenizer"
+                placeholder="Automatic"
                 class="w-full max-w-64"
                 @update:model-value="setTokenizer"
               />
               <template #error v-if="fieldError('tokenizer')">
-                <p
-                  data-connection-field-error="tokenizer"
-                  class="m-0 text-xs text-error"
-                  role="alert"
-                >
+                <p data-connection-field-error="tokenizer" class="m-0 text-xs text-error" role="alert">
                   {{ fieldError('tokenizer') }}
                 </p>
               </template>
-            </UFormField>
-            <div v-if="!isSpeech" class="flex min-w-0 flex-col gap-1">
-              <UFormField label="Context size" name="context_size" required
-                :error="fieldError('context_size') || undefined">
-                <UInput
-                  data-connection-context-size
-                  type="text"
-                  inputmode="numeric"
-                  :model-value="contextSizeField.text.value"
-                  placeholder="8192"
-                  class="w-full max-w-40"
-                  @update:model-value="contextSizeField.onInput"
+            </FormField>
+            <template v-if="value.type === 'chat'">
+              <ScrollBudgetFields
+                :form="budget.form"
+                :defs="budget.defs"
+                :window-tokens="promptTokens"
+                drilldown
+                inherits-from="Settings"
+                @reset="budget.form.resetField"
+              />
+              <div
+                data-connection-budget-source
+                class="col-span-full flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted"
+              >
+                <span>{{ budgetSource }}</span>
+                <UButton
+                  v-if="budget.form.ownPaths.length > 0"
+                  data-connection-budget-clear
+                  type="button"
+                  label="Use Settings instead"
+                  size="xs"
+                  color="neutral"
+                  variant="outline"
+                  class="touch-target"
+                  @click="budget.form.clearAll()"
                 />
-                <template #error v-if="fieldError('context_size')">
-                  <p
-                    data-connection-field-error="context_size"
-                    class="m-0 text-xs text-error"
-                    role="alert"
-                  >
-                    {{ fieldError('context_size') }}
-                  </p>
-                </template>
-              </UFormField>
+                <span>Lore and recall sizes are the same for every connection: Settings &gt; Scroll.</span>
               </div>
-          </UCard>
-
-          <UCard
-            v-if="isSpeech"
-            as="section"
-            data-connection-speech
-            class="min-w-0 shrink-0"
-            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'flex min-w-0 flex-wrap items-start gap-x-6 gap-y-3 p-3 sm:p-4' }"
-          >
-            <template #header>
-              <h3 class="m-0 text-sm font-semibold text-highlighted">Voice</h3>
             </template>
-            <UFormField label="Voice" name="voice" help="Name from the speech service.">
+          </FormSection>
+
+          <FormSection
+            v-if="isSpeech"
+            title="Voice"
+            data-connection-speech
+            body-class="flex min-w-0 flex-wrap items-start gap-x-6 gap-y-3"
+          >
+            <FormField label="Voice" name="voice" help="Name from the speech service.">
               <VoiceField
                 data-connection-voice
                 class="w-60"
@@ -913,10 +1103,10 @@ const deleteMessage = computed(() => {
                 :text="testSentence"
                 :unavailable="hearBlocked"
                 placeholder="Voice name"
-                @update:model-value="(next) => setSpeechOption('voice', next.trim())"
+                @update:model-value="(next) => setOption('voice', next.trim())"
               />
-            </UFormField>
-            <UFormField label="Test sentence" name="test_sentence" help="Said by Test; not saved.">
+            </FormField>
+            <FormField label="Test sentence" name="test_sentence" help="Said by Test; not saved.">
               <UInput
                 v-model="testSentence"
                 data-connection-test-sentence
@@ -924,8 +1114,8 @@ const deleteMessage = computed(() => {
                 placeholder="A short sample"
                 class="w-60"
               />
-            </UFormField>
-            <UFormField label="Speed" name="speed">
+            </FormField>
+            <FormField label="Speed" help="1 is normal, 2 twice as fast." name="speed">
               <UInputNumber
                 data-connection-speed
                 :model-value="speechSpeed"
@@ -936,20 +1126,20 @@ const deleteMessage = computed(() => {
                 placeholder="1"
                 aria-label="Speed"
                 class="w-32"
-                @update:model-value="(next) => setSpeechOption('speed', next ?? null)"
+                @update:model-value="(next) => setOption('speed', next ?? null)"
               />
-            </UFormField>
-            <UFormField label="Audio format" name="response_format">
+            </FormField>
+            <FormField label="Audio format" help="mp3 plays everywhere. Change it only when the service does not offer it." name="response_format">
               <USelect
                 data-connection-audio-format
                 :items="AUDIO_FORMAT_ITEMS"
                 :model-value="speechOption('response_format') || 'mp3'"
                 aria-label="Audio format"
                 class="w-40"
-                @update:model-value="(next) => setSpeechOption('response_format', next === 'mp3' ? null : next)"
+                @update:model-value="(next) => setOption('response_format', next === 'mp3' ? null : next)"
               />
-            </UFormField>
-            <UFormField
+            </FormField>
+            <FormField
               label="Instructions"
               name="instructions"
               help="How to speak, for models that take directions."
@@ -962,96 +1152,241 @@ const deleteMessage = computed(() => {
                 autoresize
                 placeholder="Calm, a little tired"
                 class="w-full"
-                @update:model-value="(next) => setSpeechOption('instructions', asText(next))"
+                @update:model-value="(next) => setOption('instructions', asText(next))"
               />
-            </UFormField>
-          </UCard>
+            </FormField>
+          </FormSection>
 
-          <div data-connection-advanced class="flex min-w-0 flex-col gap-1">
-            <UCollapsible
-              :open="advancedOpen"
-              @update:open="advancedOpen = $event"
-            >
-              <template v-slot:default="{ open }">
-                <UButton
-                  data-connection-advanced-toggle
-                  data-connection-max-concurrency-toggle
-                  type="button"
-                  :icon="open ? icons.chevronDown : icons.chevronRight"
-                  label="Advanced"
-                  :aria-expanded="open"
-                  color="neutral"
-                  variant="ghost"
-                  size="sm"
-                  class="min-h-11 self-start"
-                >
-                  <template #trailing>
-                    <UBadge
-                      v-if="fieldError('max_concurrency')"
-                      data-connection-advanced-error-badge
-                      color="error"
-                      variant="subtle"
-                      size="sm"
-                      label="Error"
-                    />
-                  </template>
-                </UButton>
-              </template>
-              <template #content>
-                <div class="flex min-w-0 flex-col gap-3 pt-1">
-                  <div class="flex min-w-0 flex-col gap-1">
-                    <UFormField
-                      label="Max concurrency"
-                      name="max_concurrency"
-                      help="Most requests at once. Leave empty to let the queue back off when the provider throttles."
-                      :error="fieldError('max_concurrency') || undefined">
-                      <UInput
-                        data-connection-max-concurrency
-                        type="text"
-                        inputmode="numeric"
-                        :model-value="maxConcurrencyField.text.value"
-                        placeholder="No limit"
-                        class="w-full max-w-40"
-                        @update:model-value="maxConcurrencyField.onInput"
-                      />
-                      <template #error v-if="fieldError('max_concurrency')">
-                        <p
-                          data-connection-field-error="max_concurrency"
-                          class="m-0 text-xs text-error"
-                          role="alert"
-                        >
-                          {{ fieldError('max_concurrency') }}
-                        </p>
-                      </template>
-                    </UFormField>
-                    </div>
-                  <div class="flex min-w-0 flex-col gap-1">
-                    <span class="text-sm font-medium text-highlighted">Effective concurrency</span>
-                    <p
-                      data-connection-effective-concurrency
-                      :data-value="effectiveValue"
-                      :data-source="effectiveConf.source"
-                      class="text-sm text-default"
-                    >
-                      {{ effectiveConf.label }}
-                    </p>
-                    <p class="text-xs text-muted">
-                      Derived display only: min(API max, connection max); the server enforces concurrency.
-                    </p>
-                  </div>
-                </div>
-              </template>
-            </UCollapsible>
-          </div>
-
-          <UCard
-            as="section"
-            class="min-w-0 shrink-0"
-            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'flex min-w-0 flex-col gap-3 p-3 sm:p-4' }"
+          <FormSection
+            title="Advanced"
+            data-connection-advanced
+            closed
+            summary="Billing, parallel requests, provider options, headers"
+            body-class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] items-start gap-x-6 gap-y-3"
           >
-            <template #header>
-              <h3 class="m-0 text-sm font-semibold text-highlighted">Derived</h3>
-            </template>
+            <FormField
+              label="Requests at once"
+              name="max_concurrency"
+              help="The most requests sent at the same time on this connection. Empty sets no limit: the app slows down by itself when the service refuses."
+              :error="fieldError('max_concurrency') || undefined">
+              <UInput
+                data-connection-max-concurrency
+                type="text"
+                inputmode="numeric"
+                :model-value="maxConcurrencyField.text.value"
+                placeholder="No limit"
+                class="w-full max-w-40"
+                @update:model-value="maxConcurrencyField.onInput"
+              />
+              <template #error v-if="fieldError('max_concurrency')">
+                <p
+                  data-connection-field-error="max_concurrency"
+                  class="m-0 text-xs text-error"
+                  role="alert"
+                >
+                  {{ fieldError('max_concurrency') }}
+                </p>
+              </template>
+            </FormField>
+            <div class="flex min-w-0 flex-col gap-1">
+              <span class="text-sm font-medium text-highlighted">Effective concurrency</span>
+              <p
+                data-connection-effective-concurrency
+                :data-value="effectiveValue"
+                :data-source="effectiveConf.source"
+                class="text-sm text-default"
+              >
+                {{ effectiveConf.label }}
+              </p>
+              <p class="text-xs text-muted">
+                The lower of this limit and the one of the API.
+              </p>
+            </div>
+            <div class="flex min-w-0 flex-col gap-1">
+              <FormField
+                :label="optionsLabel"
+                name="options"
+                :help="optionsHelp"
+                :error="fieldError('options') || undefined">
+                <ObjectJsonField
+                  field-key="options"
+                  :aria-label="optionsLabel"
+                  :model-value="value.options"
+                  @update:model-value="(next) => setJsonField('options', next)"
+                  @update:invalid="(errors) => onJsonInvalid('options', errors)"
+                />
+                <template #error v-if="fieldError('options')">
+                  <p
+                    data-connection-field-error="options"
+                    class="m-0 text-xs text-error"
+                    role="alert"
+                  >
+                    {{ fieldError('options') }}
+                  </p>
+                </template>
+              </FormField>
+              </div>
+
+            <div v-if="!isSpeech" class="contents">
+              <div class="flex min-w-0 flex-1 basis-48 flex-col gap-1">
+                <FormField
+                  label="Billing mode"
+                  name="scroll.cache.billing_mode"
+                  help="How this plan charges. A subscription or credit plan that counts cached tokens in full gains nothing from keeping the cache alive, so that is turned off."
+                  :error="fieldError('scroll.cache.billing_mode') || undefined">
+                  <USelect
+                    data-connection-billing-mode
+                    :items="billingModeItems"
+                    :model-value="billingMode"
+                    aria-label="Connection billing mode"
+                    class="w-full max-w-64"
+                    @update:model-value="setBillingMode"
+                  />
+                  <template #error v-if="fieldError('scroll.cache.billing_mode')">
+                    <p
+                      data-connection-field-error="scroll.cache.billing_mode"
+                      class="m-0 text-xs text-error"
+                      role="alert"
+                    >
+                      {{ fieldError('scroll.cache.billing_mode') }}
+                    </p>
+                  </template>
+                </FormField>
+                </div>
+              <div class="flex min-w-0 flex-1 basis-48 flex-col gap-1">
+                <FormField
+                  label="Cache keepalive"
+                  name="scroll.cache.keepalive"
+                  help="Auto sends small calls that keep the provider's cache from expiring while you write. Off sends none."
+                  :error="fieldError('scroll.cache.keepalive') || undefined">
+                  <USelect
+                    data-connection-keepalive
+                    :items="keepaliveItems"
+                    :model-value="keepaliveMode"
+                    aria-label="Connection cache keepalive"
+                    class="w-full max-w-64"
+                    @update:model-value="setKeepaliveMode"
+                  />
+                  <template #error v-if="fieldError('scroll.cache.keepalive')">
+                    <p
+                      data-connection-field-error="scroll.cache.keepalive"
+                      class="m-0 text-xs text-error"
+                      role="alert"
+                    >
+                      {{ fieldError('scroll.cache.keepalive') }}
+                    </p>
+                  </template>
+                </FormField>
+                </div>
+            </div>
+
+            <div v-if="!isSpeech" class="flex min-w-0 flex-col gap-1">
+              <FormField
+                label="Scroll (JSON)"
+                name="scroll"
+                help="What this connection sets differently from Settings > Scroll, as stored. The fields above write here; cache.override (bands, capabilities, pricing) is only editable here."
+                :error="fieldError('scroll') || undefined">
+                <ObjectJsonField
+                  field-key="scroll"
+                  aria-label="Scroll JSON"
+                  :model-value="value.scroll"
+                  @update:model-value="(next) => setJsonField('scroll', next)"
+                  @update:invalid="(errors) => onJsonInvalid('scroll', errors)"
+                />
+                <template #error v-if="fieldError('scroll')">
+                  <p
+                    data-connection-field-error="scroll"
+                    class="m-0 text-xs text-error"
+                    role="alert"
+                  >
+                    {{ fieldError('scroll') }}
+                  </p>
+                </template>
+              </FormField>
+              </div>
+
+            <div v-if="!isSpeech" class="flex min-w-0 flex-col gap-1">
+              <FormField
+                label="Party (JSON)"
+                name="party"
+                help="Extra options for party replies, as stored."
+                :error="fieldError('party') || undefined">
+                <ObjectJsonField
+                  field-key="party"
+                  aria-label="Party JSON"
+                  :model-value="value.party"
+                  @update:model-value="(next) => setJsonField('party', next)"
+                  @update:invalid="(errors) => onJsonInvalid('party', errors)"
+                />
+                <template #error v-if="fieldError('party')">
+                  <p
+                    data-connection-field-error="party"
+                    class="m-0 text-xs text-error"
+                    role="alert"
+                  >
+                    {{ fieldError('party') }}
+                  </p>
+                </template>
+              </FormField>
+              </div>
+
+            <div class="flex min-w-0 flex-col gap-1">
+              <FormField
+                label="Provider routing (JSON)"
+                name="provider_config"
+                help="Which upstream providers a routing service such as OpenRouter may use."
+                :error="fieldError('provider_config') || undefined">
+                <ObjectJsonField
+                  field-key="provider_config"
+                  aria-label="Provider routing JSON"
+                  :model-value="value.provider_config"
+                  @update:model-value="(next) => setJsonField('provider_config', next)"
+                  @update:invalid="(errors) => onJsonInvalid('provider_config', errors)"
+                />
+                <template #error v-if="fieldError('provider_config')">
+                  <p
+                    data-connection-field-error="provider_config"
+                    class="m-0 text-xs text-error"
+                    role="alert"
+                  >
+                    {{ fieldError('provider_config') }}
+                  </p>
+                </template>
+              </FormField>
+              </div>
+
+            <div class="flex min-w-0 flex-col gap-1">
+              <FormField
+                label="Extra headers (JSON)"
+                name="extra_headers"
+                help="JSON object mapping header names to string values."
+                :error="fieldError('extra_headers') || undefined">
+                <ObjectJsonField
+                  field-key="extra_headers"
+                  aria-label="Connection extra headers JSON"
+                  :model-value="value.extra_headers"
+                  @update:model-value="setExtraHeaders"
+                  @update:invalid="(errors) => onJsonInvalid('extra_headers', errors)"
+                />
+                <template #error v-if="fieldError('extra_headers')">
+                  <p
+                    data-connection-field-error="extra_headers"
+                    class="m-0 text-xs text-error"
+                    role="alert"
+                  >
+                    {{ fieldError('extra_headers') }}
+                  </p>
+                </template>
+              </FormField>
+              </div>
+          </FormSection>
+
+          <FormSection
+            title="Use and status"
+            closed
+            :summary="roleStarLabels.length > 0 ? `Default for ${roleStarLabels.join(', ')}` : 'Not a default'"
+            body-class="flex min-w-0 flex-col gap-3"
+          >
             <div class="flex min-w-0 flex-col gap-1">
               <span class="text-sm font-medium text-highlighted">Cache identity</span>
               <p
@@ -1060,7 +1395,7 @@ const deleteMessage = computed(() => {
               >
                 {{ cacheIdentityText }}
               </p>
-              <p class="text-xs text-muted">Server-computed and read-only; never editable or sent.</p>
+              <p class="text-xs text-muted">Connections with the same identity share the provider's prompt cache.</p>
             </div>
             <div data-connection-role-stars class="flex min-w-0 flex-col gap-1">
               <span class="text-sm font-medium text-highlighted">Default roles</span>
@@ -1090,7 +1425,7 @@ const deleteMessage = computed(() => {
                 size="sm"
                 color="neutral"
                 variant="outline"
-                class="min-h-11 self-start"
+                class="touch-target self-start"
                 :loading="defaultBusy"
                 @click="setAsDefault"
               />
@@ -1098,195 +1433,8 @@ const deleteMessage = computed(() => {
                 {{ defaultError }}
               </p>
             </div>
-          </UCard>
-
-          <UCard
-            as="section"
-            class="min-w-0 shrink-0"
-            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] items-start gap-x-6 gap-y-3 p-3 sm:p-4' }"
-          >
-            <template #header>
-              <h3 class="m-0 text-sm font-semibold text-highlighted">Configuration JSON</h3>
-            </template>
-
-            <div class="flex min-w-0 flex-col gap-1">
-              <UFormField
-                :label="optionsLabel"
-                name="options"
-                :help="optionsHelp"
-                :error="fieldError('options') || undefined">
-                <ObjectJsonField
-                  field-key="options"
-                  :aria-label="optionsLabel"
-                  :model-value="value.options"
-                  @update:model-value="(next) => setJsonField('options', next)"
-                  @update:invalid="(errors) => onJsonInvalid('options', errors)"
-                />
-                <template #error v-if="fieldError('options')">
-                  <p
-                    data-connection-field-error="options"
-                    class="m-0 text-xs text-error"
-                    role="alert"
-                  >
-                    {{ fieldError('options') }}
-                  </p>
-                </template>
-              </UFormField>
-              </div>
-
-            <div v-if="!isSpeech" class="contents">
-              <div class="flex min-w-0 flex-1 basis-48 flex-col gap-1">
-                <UFormField
-                  label="Billing mode"
-                  name="scroll.cache.billing_mode"
-                  help="Per connection/plan. Subscription/credit plans that bill cached tokens as full input disable keepalive/probes; unset uses the server default (payg)."
-                  :error="fieldError('scroll.cache.billing_mode') || undefined">
-                  <USelect
-                    data-connection-billing-mode
-                    :items="billingModeItems"
-                    :model-value="billingMode"
-                    aria-label="Connection billing mode"
-                    class="w-full max-w-64"
-                    @update:model-value="setBillingMode"
-                  />
-                  <template #error v-if="fieldError('scroll.cache.billing_mode')">
-                    <p
-                      data-connection-field-error="scroll.cache.billing_mode"
-                      class="m-0 text-xs text-error"
-                      role="alert"
-                    >
-                      {{ fieldError('scroll.cache.billing_mode') }}
-                    </p>
-                  </template>
-                </UFormField>
-                </div>
-              <div class="flex min-w-0 flex-1 basis-48 flex-col gap-1">
-                <UFormField
-                  label="Cache keepalive"
-                  name="scroll.cache.keepalive"
-                  help="Unset uses the server default (auto). Off sends no probe/refresh keepalive calls for this connection."
-                  :error="fieldError('scroll.cache.keepalive') || undefined">
-                  <USelect
-                    data-connection-keepalive
-                    :items="keepaliveItems"
-                    :model-value="keepaliveMode"
-                    aria-label="Connection cache keepalive"
-                    class="w-full max-w-64"
-                    @update:model-value="setKeepaliveMode"
-                  />
-                  <template #error v-if="fieldError('scroll.cache.keepalive')">
-                    <p
-                      data-connection-field-error="scroll.cache.keepalive"
-                      class="m-0 text-xs text-error"
-                      role="alert"
-                    >
-                      {{ fieldError('scroll.cache.keepalive') }}
-                    </p>
-                  </template>
-                </UFormField>
-                </div>
-            </div>
-
-            <div v-if="!isSpeech" class="flex min-w-0 flex-col gap-1">
-              <UFormField
-                label="Scroll (JSON)"
-                name="scroll"
-                help="Scroll profile overrides object. The typed billing/keepalive controls above write cache.billing_mode/cache.keepalive; the advanced cache override (profile, bands, capabilities, pricing, economics) stays editable here under cache.override."
-                :error="fieldError('scroll') || undefined">
-                <ObjectJsonField
-                  field-key="scroll"
-                  aria-label="Scroll JSON"
-                  :model-value="value.scroll"
-                  @update:model-value="(next) => setJsonField('scroll', next)"
-                  @update:invalid="(errors) => onJsonInvalid('scroll', errors)"
-                />
-                <template #error v-if="fieldError('scroll')">
-                  <p
-                    data-connection-field-error="scroll"
-                    class="m-0 text-xs text-error"
-                    role="alert"
-                  >
-                    {{ fieldError('scroll') }}
-                  </p>
-                </template>
-              </UFormField>
-              </div>
-
-            <div v-if="!isSpeech" class="flex min-w-0 flex-col gap-1">
-              <UFormField
-                label="Party (JSON)"
-                name="party"
-                help="Party configuration object."
-                :error="fieldError('party') || undefined">
-                <ObjectJsonField
-                  field-key="party"
-                  aria-label="Party JSON"
-                  :model-value="value.party"
-                  @update:model-value="(next) => setJsonField('party', next)"
-                  @update:invalid="(errors) => onJsonInvalid('party', errors)"
-                />
-                <template #error v-if="fieldError('party')">
-                  <p
-                    data-connection-field-error="party"
-                    class="m-0 text-xs text-error"
-                    role="alert"
-                  >
-                    {{ fieldError('party') }}
-                  </p>
-                </template>
-              </UFormField>
-              </div>
-
-            <div class="flex min-w-0 flex-col gap-1">
-              <UFormField
-                label="Provider routing (JSON)"
-                name="provider_config"
-                help="Provider routing configuration object."
-                :error="fieldError('provider_config') || undefined">
-                <ObjectJsonField
-                  field-key="provider_config"
-                  aria-label="Provider routing JSON"
-                  :model-value="value.provider_config"
-                  @update:model-value="(next) => setJsonField('provider_config', next)"
-                  @update:invalid="(errors) => onJsonInvalid('provider_config', errors)"
-                />
-                <template #error v-if="fieldError('provider_config')">
-                  <p
-                    data-connection-field-error="provider_config"
-                    class="m-0 text-xs text-error"
-                    role="alert"
-                  >
-                    {{ fieldError('provider_config') }}
-                  </p>
-                </template>
-              </UFormField>
-              </div>
-
-            <div class="flex min-w-0 flex-col gap-1">
-              <UFormField
-                label="Extra headers (JSON)"
-                name="extra_headers"
-                help="JSON object mapping header names to string values."
-                :error="fieldError('extra_headers') || undefined">
-                <ObjectJsonField
-                  field-key="extra_headers"
-                  aria-label="Connection extra headers JSON"
-                  :model-value="value.extra_headers"
-                  @update:model-value="setExtraHeaders"
-                  @update:invalid="(errors) => onJsonInvalid('extra_headers', errors)"
-                />
-                <template #error v-if="fieldError('extra_headers')">
-                  <p
-                    data-connection-field-error="extra_headers"
-                    class="m-0 text-xs text-error"
-                    role="alert"
-                  >
-                    {{ fieldError('extra_headers') }}
-                  </p>
-                </template>
-              </UFormField>
-              </div>
-          </UCard>
+          </FormSection>
+          </SectionGroup>
         </form>
       </div>
     </template>

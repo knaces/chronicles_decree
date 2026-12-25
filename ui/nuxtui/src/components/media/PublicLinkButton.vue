@@ -64,7 +64,7 @@ async function create(): Promise<void> {
       size="xs"
       color="neutral"
       variant="outline"
-      class="min-h-11"
+      class="touch-target"
     />
     <template #content>
       <div data-public-link-form class="flex w-72 max-w-[90vw] flex-col gap-2 p-3">
@@ -81,7 +81,7 @@ async function create(): Promise<void> {
           size="sm"
           :loading="busy"
           :disabled="past"
-          class="min-h-11 self-start"
+          class="touch-target self-start"
           @click="create"
         />
         <template v-if="address">

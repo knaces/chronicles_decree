@@ -38,6 +38,15 @@ vi.mock('@/app/window-intents', () => ({
   releaseOwnWindowIntent: (...args: unknown[]) => h.releaseOwnWindowIntent(...args),
 }));
 
+const failureNotice = vi.hoisted(() => (
+  failure: { reason: string },
+  label?: string,
+) => ({
+  title: failure.reason === 'blocked' ? 'Popup blocked' : 'Window unavailable',
+  description: `${label ?? 'This window'} (${failure.reason})`,
+  color: failure.reason === 'blocked' ? 'warning' : 'error',
+}));
+
 vi.mock('@/surfaces', () => ({
   chatInstanceKey: (ctx?: { chatId?: string }) =>
     ctx?.chatId ? `chat:${ctx.chatId}` : 'profile',
@@ -46,16 +55,17 @@ vi.mock('@/surfaces', () => ({
   getSurface: (...args: unknown[]) => h.getSurface(...args),
   isRestorableWindowRecord: (record: { open?: boolean; host?: string } | null | undefined) =>
     record?.open === true && record?.host === 'window',
-  openSurfaceWindow: (...args: unknown[]) => h.openSurfaceWindow(...args),
   panelSurfaces: () => h.panelList,
-  windowOpenFailureNotice: (
-    failure: { reason: string },
-    label?: string,
-  ) => ({
-    title: failure.reason === 'blocked' ? 'Popup blocked' : 'Window unavailable',
-    description: `${label ?? 'This window'} (${failure.reason})`,
-    color: failure.reason === 'blocked' ? 'warning' : 'error',
-  }),
+  windowOpenFailureNotice: failureNotice,
+}));
+
+vi.mock('@/surfaces/registry', () => ({
+  getSurface: (...args: unknown[]) => h.getSurface(...args),
+}));
+
+vi.mock('@/surfaces/windows', () => ({
+  openSurfaceWindow: (...args: unknown[]) => h.openSurfaceWindow(...args),
+  windowOpenFailureNotice: failureNotice,
 }));
 
 vi.mock('@/stores', () => ({
@@ -105,6 +115,7 @@ beforeEach(() => {
   h.ui = reactive({
     openWindows: [] as unknown[],
     recordWindowClosed: vi.fn(async () => true),
+    recordWindowOpen: vi.fn(async () => true),
   });
   h.connections = { select: vi.fn() };
   h.dockRuntime = {
@@ -308,7 +319,7 @@ describe('chat workspace panel focus, reopen, and dock', () => {
 
   it('pops the active panel surface to a window and surfaces blocked results as a toast', () => {
     const api = useChatWorkspacePanels();
-    const success = api.popoutPanel('c1', 'left');
+    const success = api.popoutPanel('c1', 'chat.party');
     expect(success).toEqual({ ok: true, window: expect.any(Object) });
     expect(h.openSurfaceWindow).toHaveBeenCalledWith('chat.party', {
       surfaceId: 'chat.party',
@@ -317,7 +328,7 @@ describe('chat workspace panel focus, reopen, and dock', () => {
     expect(h.toastAdd).not.toHaveBeenCalled();
 
     h.openSurfaceWindow.mockReturnValueOnce({ ok: false, reason: 'blocked' });
-    const blocked = api.popoutPanel('c1', 'left');
+    const blocked = api.popoutPanel('c1', 'chat.party');
     expect(blocked).toEqual({ ok: false, reason: 'blocked' });
     expect(h.toastAdd).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -333,8 +344,8 @@ describe('chat workspace panel focus, reopen, and dock', () => {
     const panels = h.workspace.panelsFor('c1');
     panels.right.active = null;
 
-    expect(api.popoutPanel('', 'left')).toBeNull();
-    expect(api.popoutPanel('c1', 'right')).toBeNull();
+    expect(api.popoutPanel('', 'chat.party')).toBeNull();
+    expect(api.popoutPanel('c1', '')).toBeNull();
     api.focusPanel('', 'left');
     api.dockPanel('', 'left');
     api.focusPanel('c1', 'right');

@@ -9,7 +9,7 @@ import TokenCount from '@/components/tokens/TokenCount.vue';
 import { computed, ref, watch } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
@@ -234,6 +234,7 @@ const deleteMessage = computed(
 );
 
 const deletion = useConfirmDelete<void>({
+  doneMessage: 'Quick reply deleted',
   fallbackMessage: 'Failed to delete quick reply',
   revision: () => draft.revision.value,
   precondition: () =>
@@ -304,7 +305,7 @@ function requestDelete(): void {
           variant="outline"
           :disabled="draft.saving.value || saveDisabled"
           @click="handleSave"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
       </div>
     </template>
 
@@ -319,7 +320,7 @@ function requestDelete(): void {
         novalidate
         @submit.prevent="handleSave"
       >
-        <UFormField label="Name" name="name" required>
+        <FormField label="Name" help="Shown on the button in the composer." name="name" required>
           <UInput
             data-quickreply-name
             :model-value="value.name"
@@ -328,7 +329,7 @@ function requestDelete(): void {
             class="w-full"
             @update:model-value="setName"
           />
-        </UFormField>
+        </FormField>
         <p
           v-if="fieldError('name')"
           data-quickreply-field-error="name"
@@ -338,7 +339,7 @@ function requestDelete(): void {
           {{ fieldError('name') }}
         </p>
 
-        <UFormField label="Shortcut" name="shortcut">
+        <FormField label="Shortcut" help="Type this in the composer to insert the text. Names of built-in commands cannot be used." name="shortcut">
           <UInput
             data-quickreply-shortcut
             :model-value="value.shortcut"
@@ -347,13 +348,9 @@ function requestDelete(): void {
             class="w-full max-w-64"
             @update:model-value="setShortcut"
           />
-        </UFormField>
-        <p class="text-xs text-muted">
-          Optional. Normalized to a leading slash and lowercase; reserved command names are
-          rejected.
-          <span v-if="shortcutPreview" data-quickreply-shortcut-preview class="font-mono">
-            Saved as {{ shortcutPreview }}
-          </span>
+        </FormField>
+        <p v-if="shortcutPreview" class="m-0 text-xs text-muted">
+          Saved as <span data-quickreply-shortcut-preview class="font-mono">{{ shortcutPreview }}</span>
         </p>
         <p
           v-if="fieldError('shortcut')"
@@ -364,7 +361,7 @@ function requestDelete(): void {
           {{ fieldError('shortcut') }}
         </p>
 
-        <UFormField label="Text" name="text" required>
+        <FormField label="Text" help="Put into the composer when you pick it. A line that starts with / runs as a command." name="text" required>
           <UTextarea
             data-quickreply-text
             :model-value="value.text"
@@ -375,7 +372,7 @@ function requestDelete(): void {
             @update:model-value="setText"
           />
           <TokenCount :text="value.text" />
-        </UFormField>
+        </FormField>
         <p
           v-if="fieldError('text')"
           data-quickreply-field-error="text"
@@ -385,7 +382,7 @@ function requestDelete(): void {
           {{ fieldError('text') }}
         </p>
 
-        <UFormField label="Category" name="category">
+        <FormField label="Category" help="Groups the replies in the list." name="category">
           <UInput
             data-quickreply-category
             :model-value="value.category"
@@ -394,9 +391,9 @@ function requestDelete(): void {
             class="w-full max-w-64"
             @update:model-value="setCategory"
           />
-        </UFormField>
+        </FormField>
 
-        <UFormField label="Tags" name="tags">
+        <FormField label="Tags" help="Words to find it by in the library. Never sent to the AI." name="tags">
           <TagListInput
             data-quickreply-tags
             :model-value="value.tags"
@@ -404,10 +401,10 @@ function requestDelete(): void {
             aria-label="Quick reply tags"
             @update:model-value="setTags"
           />
-        </UFormField>
+        </FormField>
 
         <div class="flex flex-wrap gap-3">
-          <UFormField label="Created by" name="created_by">
+          <FormField label="Created by" help="Shown with the card and in exports. Never sent to the AI." name="created_by">
             <UInput
               data-quickreply-created-by
               :model-value="value.created_by"
@@ -415,8 +412,8 @@ function requestDelete(): void {
               class="w-full max-w-48"
               @update:model-value="setCreatedBy"
             />
-          </UFormField>
-          <UFormField label="Version" name="version">
+          </FormField>
+          <FormField label="Version" help="Your own version note, such as 1.2. Never sent to the AI." name="version">
             <UInput
               data-quickreply-version
               :model-value="value.version"
@@ -424,7 +421,7 @@ function requestDelete(): void {
               class="w-full max-w-36"
               @update:model-value="setVersion"
             />
-          </UFormField>
+          </FormField>
         </div>
       </UCard>
     </template>

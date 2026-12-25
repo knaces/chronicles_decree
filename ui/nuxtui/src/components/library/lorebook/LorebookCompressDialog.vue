@@ -106,7 +106,7 @@ function onOpen(open: boolean): void {
           v-else-if="!done"
           data-lorebook-compress-gone
           label="This entry was removed. Next"
-          class="min-h-11 self-start"
+          class="touch-target self-start"
           @click="skip"
         />
         <p v-else data-lorebook-compress-summary class="m-0 text-sm text-highlighted" role="status">
@@ -119,7 +119,7 @@ function onOpen(open: boolean): void {
           :label="done ? 'Close' : 'Stop'"
           color="neutral"
           variant="outline"
-          class="min-h-11 self-start"
+          class="touch-target self-start"
           :disabled="saving"
           @click="emit('close')"
         />

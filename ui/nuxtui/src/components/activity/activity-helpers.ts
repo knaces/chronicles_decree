@@ -3,6 +3,7 @@
 // visible-chat route resolution, and terminal toast text/color. No store/DOM
 // access so tests cover every rule in Node.
 
+import type { LiveDoc } from '@/stores';
 import { jobCategory } from '@/stores/jobs-core';
 import type {
   ActivityActionItem,
@@ -32,7 +33,7 @@ export const ACTIVITY_FILTER_TABS: readonly ActivityFilterOption[] = [
   { value: 'chat', label: 'Chat' },
   { value: 'images', label: 'Images' },
   { value: 'guided', label: 'Guided' },
-  { value: 'entity', label: 'Entity' },
+  { value: 'entity', label: 'Library' },
 ];
 
 export interface ActivityRetryLabels {
@@ -105,8 +106,8 @@ const ACTION_TITLES = new Map<string, string>([
 
 const STATUS_LABELS = new Map<string, string>([
   ['queued', 'Queued'],
-  ['running', 'Running'],
-  ['done', 'Completed'],
+  ['running', 'Working'],
+  ['done', 'Done'],
   ['cancelled', 'Cancelled'],
   ['error', 'Failed'],
 ]);
@@ -442,14 +443,43 @@ export function activityRetryLabel(item: ActivityHelperItem, nowMs: number): Act
   return { attemptLabel, retryLabel, errorSummary };
 }
 
-export function activityPriorityLabel(item: ActivityHelperItem): string | null {
-  const facts = factsFor(item);
-  return facts.priority > 0 ? `Priority ${Math.floor(facts.priority)}` : null;
+export type ActivityLive = Pick<LiveDoc, 'stages' | 'throttled'>;
+
+export interface ActivityStageLine {
+  id: string;
+  /** Who writes it, when it is a party member. */
+  memberId: string | null;
+  author: string;
+  label: string;
+  tone: 'waiting' | 'writing' | 'done' | 'failed';
 }
 
-export function activityPhaseLabel(item: ActivityHelperItem): string | null {
-  const phase = factsFor(item).phase;
-  return phase ? `Phase: ${phase}` : null;
+/** What a running reply does right now, one line for each speaker. */
+export function activityStageLines(live: ActivityLive | undefined): ActivityStageLine[] {
+  return (live?.stages ?? [])
+    .filter((stage) => stage.state !== 'remove')
+    .map((stage) => ({
+      id: stage.id,
+      memberId: stage.member_id || null,
+      author: stage.author ?? '',
+      ...stageProgress(stage),
+    }));
+}
+
+function stageProgress(stage: LiveDoc['stages'][number]): Pick<ActivityStageLine, 'label' | 'tone'> {
+  const words = wordCount(stage.text);
+  const amount = `${words} ${words === 1 ? 'word' : 'words'}`;
+  if (stage.state === 'error') return { label: cleanText(stage.error) ?? 'Failed', tone: 'failed' };
+  if (stage.state === 'done') return { label: `Done, ${amount}`, tone: 'done' };
+  if (words > 0) return { label: `Writing, ${amount}`, tone: 'writing' };
+  if (stage.reasoning) {
+    return { label: `Thinking, ${wordCount(stage.reasoning)} words`, tone: 'writing' };
+  }
+  return { label: 'Waiting for the first words', tone: 'waiting' };
+}
+
+function wordCount(text: string): number {
+  return text.match(/\S+/g)?.length ?? 0;
 }
 
 /** "1 of 3 replies done" for a job that writes more than one reply (party). */

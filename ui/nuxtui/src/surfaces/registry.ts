@@ -115,7 +115,7 @@ const SURFACE_LIST: SurfaceDefinition[] = [
   },
   {
     id: 'chat.media',
-    title: () => 'Media',
+    title: () => 'Gallery',
     contexts: ['chat'],
     hosts: ['panel', 'window'],
     defaultHost: 'panel',
@@ -177,7 +177,7 @@ const SURFACE_LIST: SurfaceDefinition[] = [
   },
   {
     id: 'guided.dialog',
-    title: () => 'Guided generation',
+    title: () => 'Guided add',
     contexts: ['host-bound'],
     hosts: ['overlay'],
     defaultHost: 'overlay',
@@ -228,6 +228,7 @@ const SURFACE_LIST: SurfaceDefinition[] = [
     contexts: ['profile'],
     hosts: ['overlay'],
     defaultHost: 'overlay',
+    informational: true,
     instanceKey: () => profileInstanceKey(),
     load: shortcutsDialog,
   },
@@ -237,6 +238,7 @@ const SURFACE_LIST: SurfaceDefinition[] = [
     contexts: ['profile'],
     hosts: ['overlay'],
     defaultHost: 'overlay',
+    informational: true,
     instanceKey: () => profileInstanceKey(),
     load: restoreWindowsDialog,
   },

@@ -3,21 +3,25 @@
 // metadata exists in the contract), truthful context usage summary (from
 // GET /chats/{id}/context via chat.contextPreview; click opens the
 // `chat.context` panel), and one read-only chat sync/activity status pill.
-// Rendered inside the single Chat History toolbar, never as its own bar. The
+// Rendered inside the chat's top bar, never as its own bar. The
 // pill stays hidden while the chat is simply in sync.
 import { computed, onMounted } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UPopover from '@nuxt/ui/components/Popover.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import ContextMeter from '@/components/context/ContextMeter.vue';
+import { contextUsage } from '@/components/context/context-helpers';
+import { useChatPanelToggle } from '@/components/chat/chat-panel-drawer';
 import { icons } from '@/design/icons';
 import type { IconRef } from '@/design/icons';
-import { useChatStore, useChatWorkspaceStore, useHealthStore } from '@/stores';
+import { useChatStore, useHealthStore } from '@/stores';
 
 const props = defineProps<{ chatId: string }>();
 
 const chat = useChatStore();
 const health = useHealthStore();
-const workspace = useChatWorkspaceStore();
+const { showPanel } = useChatPanelToggle();
 
 // Chat / ChatStateResponse carry no branch metadata (Phase 2 pre-flight
 // deviation): the branch slot stays hidden until the contract exposes it.
@@ -30,44 +34,32 @@ const stages = computed(() => {
 
 const branchLabel = computed<string | null>(() => null);
 
+/** The count on a phone, where the bar and the name take the room. */
+const COMPACT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+
 // --- Context usage summary -------------------------------------------------
 
 const preview = computed(() => chat.contextPreview ?? null);
 const contextLoading = computed(() => Boolean(chat.contextLoading));
 const contextError = computed(() => chat.contextError ?? null);
 
-const contextEstimate = computed<number | null>(() => {
-  const value = preview.value?.token_estimate;
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
-});
-
-const contextWindow = computed<number | null>(() => {
-  const budget = preview.value?.budget;
-  if (!budget) return null;
-  if (typeof budget.mcw === 'number' && Number.isFinite(budget.mcw) && budget.mcw > 0) {
-    return budget.mcw;
-  }
-  if (
-    typeof budget.available === 'number' &&
-    Number.isFinite(budget.available) &&
-    budget.available > 0
-  ) {
-    return budget.available;
-  }
-  return null;
-});
+const usage = computed(() => contextUsage(preview.value));
 
 const contextLabel = computed(() => {
-  const estimate = contextEstimate.value;
-  if (estimate === null) {
-    if (contextError.value && !contextLoading.value) return 'Context unavailable';
-    if (contextLoading.value) return 'Context: loading...';
-    return 'Context: -';
-  }
-  const windowSize = contextWindow.value;
-  return windowSize !== null
-    ? `Context: ~${estimate.toLocaleString()} / ${windowSize.toLocaleString()} tokens`
-    : `Context: ~${estimate.toLocaleString()} tokens`;
+  const now = usage.value;
+  if (now) return `${now.used.toLocaleString('en-US')} / ${now.size.toLocaleString('en-US')}`;
+  if (contextError.value && !contextLoading.value) return 'Context unavailable';
+  return contextLoading.value ? 'Context: loading...' : 'Context: -';
+});
+
+// A short word on the bar; the reason and the way out are in the breakdown.
+const stateLabel = computed(() => {
+  if (usage.value?.state === 'full') return 'Context full';
+  return usage.value?.state === 'tight' ? 'Context tight' : '';
+});
+const stateClass = computed(() => {
+  if (usage.value?.state === 'full') return 'text-error';
+  return usage.value?.state === 'tight' ? 'text-warning' : 'text-muted';
 });
 
 const contextTooltip = computed(() => {
@@ -77,16 +69,15 @@ const contextTooltip = computed(() => {
       ? `${failure.message} (Request ID: ${failure.requestId})`
       : failure.message;
   }
-  if (contextEstimate.value === null) return 'Prompt context summary';
-  return 'Prompt context usage; click to open the context panel';
+  return 'Prompt context summary';
 });
 
 const showContextSkeleton = computed(() => contextLoading.value && preview.value === null);
 const showContextRetry = computed(() => contextError.value !== null && preview.value === null);
 
-function openContext(): void {
-  if (!props.chatId) return;
-  workspace.openPanelSurface(props.chatId, 'chat.context');
+function openContext(event: Event): void {
+  const trigger = event.currentTarget;
+  showPanel(props.chatId, 'chat.context', trigger instanceof HTMLElement ? trigger : null);
 }
 
 function retryContext(): void {
@@ -195,7 +186,7 @@ onMounted(() => {
     data-chat-context-bar
     role="group"
     aria-label="Chat context"
-    class="flex min-w-0 flex-1 items-center gap-1"
+    class="flex min-w-0 items-center gap-1"
   >
     <span
       v-if="branchLabel"
@@ -211,18 +202,40 @@ onMounted(() => {
       aria-hidden="true"
       data-context-skeleton
     />
-    <UButton
-      v-else
-      :label="contextLabel"
-      color="neutral"
-      variant="ghost"
-      size="xs"
-      class="touch-target min-w-0 text-muted"
-      :aria-label="`${contextLabel}. Open context panel`"
-      :title="contextTooltip"
-      data-context-usage
-      @click="openContext"
-    />
+    <UPopover v-else mode="hover" :open-delay="200" :disabled="!usage">
+      <UButton
+        color="neutral"
+        variant="ghost"
+        size="xs"
+        class="touch-target min-w-0 gap-2"
+        :class="stateClass"
+        :aria-label="`Context: ${contextLabel} tokens. ${stateLabel} Open context panel`"
+        :title="usage ? undefined : contextTooltip"
+        :icon="stateLabel ? icons.warning : undefined"
+        :data-context-state="usage?.state"
+        data-context-usage
+        @click="openContext"
+      >
+        <span v-if="stateLabel" data-context-state-label class="shrink-0 font-medium">{{ stateLabel }}</span>
+        <ContextMeter v-if="usage" :usage="usage" class="w-20 min-w-8 shrink sm:w-40" />
+        <span class="shrink-0 tabular-nums">
+          <template v-if="usage">
+            <span class="md:hidden">{{ COMPACT.format(usage.used) }}</span>
+            <span class="max-md:hidden">{{ usage.used.toLocaleString('en-US') }} / {{ usage.size.toLocaleString('en-US') }}</span>
+          </template>
+          <template v-else>{{ contextLabel }}</template>
+        </span>
+      </UButton>
+      <template v-if="usage" #content>
+        <div class="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 p-3 text-sm">
+          <p class="m-0 text-xs text-muted">
+            About {{ usage.used.toLocaleString('en-US') }} of
+            {{ usage.size.toLocaleString('en-US') }} tokens. Click for the whole prompt.
+          </p>
+          <ContextMeter :usage="usage" detailed />
+        </div>
+      </template>
+    </UPopover>
     <UButton
       v-if="showContextRetry"
       :icon="icons.refreshCw"
@@ -236,8 +249,6 @@ onMounted(() => {
       data-context-retry
       @click="retryContext"
     />
-
-    <span class="min-w-0 flex-1" aria-hidden="true" />
 
     <UBadge
       v-if="status.key !== 'synced'"

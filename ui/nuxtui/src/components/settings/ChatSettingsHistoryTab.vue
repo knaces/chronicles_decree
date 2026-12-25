@@ -1,6 +1,5 @@
 <script setup lang="ts">
-// Chat settings History tab: context history limits. Branch creation starts
-// from a turn in the timeline; there are no chat-level branch settings rows.
+// Chat settings History tab: context history limits.
 import ChatSettingsNumberField from './ChatSettingsNumberField.vue';
 import { chatTabDefs, hasOverride } from './chat-settings-helpers';
 import type { ChatSettingsValues } from './chat-settings-helpers';
@@ -20,9 +19,6 @@ const defs = chatTabDefs('history');
 
 <template>
   <section aria-label="History settings" class="flex flex-col gap-4">
-    <p class="text-xs text-muted">
-      Branch creation starts from a turn in the timeline; there are no chat-level branch settings.
-    </p>
     <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] items-start gap-x-4 gap-y-3">
       <ChatSettingsNumberField
         v-for="def in defs"

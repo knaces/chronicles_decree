@@ -6,7 +6,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import { previewCompression, useManualCompression } from '@/stores';
 import type { UiError } from '@/stores';
@@ -100,10 +100,10 @@ function onResult(value: unknown): void {
         role="status"
       />
       <div class="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-3">
-        <UFormField :label="`Original (${sent.length} characters)`">
+        <FormField :label="`Original (${sent.length} characters)`">
           <UTextarea data-compress-original :model-value="sent" :rows="8" readonly class="w-full" />
-        </UFormField>
-        <UFormField :label="`Compressed, editable (${result.length} characters)`">
+        </FormField>
+        <FormField :label="`Compressed, editable (${result.length} characters)`">
           <UTextarea
             data-compress-result
             :model-value="result"
@@ -112,7 +112,7 @@ function onResult(value: unknown): void {
             class="w-full"
             @update:model-value="onResult"
           />
-        </UFormField>
+        </FormField>
       </div>
       <p data-compress-notice class="m-0 text-xs text-warning">
         Using the compressed text replaces the original. Entries have no version history, so the
@@ -136,7 +136,7 @@ function onResult(value: unknown): void {
         :label="applyLabel"
         :loading="busy"
         :disabled="!canApply"
-        class="min-h-11"
+        class="touch-target"
         @click="emit('apply', result)"
       />
       <UButton
@@ -146,7 +146,7 @@ function onResult(value: unknown): void {
         label="Compress again"
         color="neutral"
         variant="outline"
-        class="min-h-11"
+        class="touch-target"
         @click="run"
       />
       <UButton
@@ -155,7 +155,7 @@ function onResult(value: unknown): void {
         :label="dismissLabel"
         color="neutral"
         variant="ghost"
-        class="min-h-11"
+        class="touch-target"
         :disabled="busy"
         @click="emit('dismiss')"
       />

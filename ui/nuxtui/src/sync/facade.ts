@@ -216,13 +216,16 @@ import type { WorkerClient } from './worker-client';
 import {
   cancelPayload,
   enqueueInSession,
+  dropNoteText,
+  noteEdits,
   queueAction,
+  queueNoteText,
   queueSave,
   queueStop,
   queueStopAndSend,
   saveResult,
 } from './actions';
-import type { ActionSubmitResult } from './actions';
+import type { ActionSubmitResult, NoteEdit, NoteText } from './actions';
 import {
   CONNECTION_TICK_MS,
   VIEWED_REFRESH_MS,
@@ -390,6 +393,10 @@ function observeChatRows(chatId: string): Observable<RowDoc[]> {
       .toArray();
     return rows.sort(compareRowDocs);
   });
+}
+
+function observeNoteEdits(chatId: string): Observable<NoteEdit[]> {
+  return fromLiveQuery(() => noteEdits(chatId));
 }
 
 function observeChatImages(chatId: string): Observable<ImageDoc[]> {
@@ -914,6 +921,10 @@ const chatsApi = {
     noteId: string,
     body: StarredPatchRequestStrict,
   ): Promise<StarredNote> => queued('chats.starred.update', { chatId, noteId, body }, inChat(chatId)),
+  /** Keep a note's typed text; it is sent once the typing pauses. */
+  starredWrite: (chatId: string, noteId: string, typed: NoteText & { create: boolean }): Promise<void> =>
+    nudged(queueNoteText(chatId, noteId, typed)),
+  starredForget: dropNoteText,
   starredDelete: (
     chatId: string,
     noteId: string,
@@ -1763,6 +1774,7 @@ export const sync = {
   observeChats,
   observeChat,
   observeChatRows,
+  observeNoteEdits,
   observeChatImages,
   observeLive,
   observeLiveForChat,
@@ -1784,6 +1796,7 @@ export const sync = {
 
 export type SyncFacade = typeof sync;
 
+export type { NoteEdit, NoteText } from './actions';
 // Re-export store-facing domain types without importing contracts.
 export type {
   ChatDoc,

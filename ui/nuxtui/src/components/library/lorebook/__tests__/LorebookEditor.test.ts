@@ -110,6 +110,8 @@ import DialogContainer from '@/components/container/DialogContainer.vue';
 import { harness, emitRecords, resetSyncHarness } from '../../__tests__/sync-harness';
 import { sortEntryRecords, useDraftsStore, useLibraryStore } from '@/stores';
 import { entryDraftKey } from '../lorebook-helpers';
+import { toastText } from '@/composables/__tests__/toast-text';
+import { setTags } from '@/components/library/editors/__tests__/tag-field';
 
 enableAutoUnmount(afterEach);
 
@@ -447,6 +449,7 @@ function bodyButton(selector: string): HTMLButtonElement {
 }
 
 function setInput(selector: string, value: string): void {
+  if (setTags(selector, value)) return;
   const element = document.body.querySelector<HTMLInputElement>(selector);
   expect(element, selector).not.toBeNull();
   element!.value = value;
@@ -486,7 +489,7 @@ describe('LorebookEditor', () => {
     expect(harness.library.lorebooks.get).toHaveBeenCalledWith('b1');
     expect(harness.library.lorebooks.entries.list).toHaveBeenCalledWith('b1');
     expect(app.find('[data-lorebook-editor]').attributes('data-lorebook-id')).toBe('b1');
-    expect(app.find('[data-list-pane-header] h2').text()).toContain('Lore One');
+    expect(app.find('[data-editor-bar] h2').text()).toContain('Lore One');
     expect(
       app.findAll('[data-lorebook-entry-select]').map((node) => node.attributes('data-lorebook-entry-select')),
     ).toEqual(['e1', 'e2', 'e3']);
@@ -1080,12 +1083,7 @@ describe('LorebookEditor', () => {
     setInput('[data-lorebook-book-name]', 'Renamed Lore');
     setInput('[data-lorebook-book-created-by]', 'editor');
     setInput('[data-lorebook-book-version]', '2.0');
-    const tags = document.body.querySelector<HTMLTextAreaElement>(
-      '[data-lorebook-book-tags] textarea, textarea[data-lorebook-book-tags]',
-    );
-    expect(tags, 'tags input').not.toBeNull();
-    tags!.value = 'alpha, beta';
-    tags!.dispatchEvent(new Event('input', { bubbles: true }));
+    setInput('[data-lorebook-book-tags]', 'alpha, beta');
     await settle();
 
     const save = bodyButton('[data-footer-save]');
@@ -1118,12 +1116,9 @@ describe('LorebookEditor', () => {
     expect(server.server.book.revision).toBe(4);
     expect(harness.library.lorebooks.list).toHaveBeenCalled();
     expect(drafts.isDirty('lorebook:b1')).toBe(false);
-    const saved = document.body.querySelector('[data-lorebook-book-saved]');
-    expect(saved?.getAttribute('role')).toBe('status');
-    expect(saved?.getAttribute('aria-live')).toBe('polite');
-    expect(saved?.textContent).toBe('Saved');
-    // Entries pane header adopts the server echo label.
-    expect(app.find('[data-list-pane-header] h2').text()).toContain('Renamed Lore');
+    expect(toastText()).toContain('Saved');
+    // The bar's name adopts the server echo label.
+    expect(app.find('[data-editor-bar] h2').text()).toContain('Renamed Lore');
     expect(server.server.book.revision).toBe(4);
 
     app.findComponent(LorebookBookDialog).vm.$emit('update:open', false);
@@ -1171,7 +1166,6 @@ describe('LorebookEditor', () => {
     expect(document.body.querySelector('[data-footer-reload]')).not.toBeNull();
     expect(document.body.querySelector('[data-footer-overwrite]')).not.toBeNull();
     expect(drafts.isDirty('lorebook:b1')).toBe(true);
-    expect(document.body.querySelector('[data-lorebook-book-saved]')).toBeNull();
 
     // Reload adopts the conflict current snapshot and clears local edits.
     server.server.book = clone(conflictCurrent);
@@ -1207,7 +1201,7 @@ describe('LorebookEditor', () => {
     expect(lastCall[1].name).toBe('Overwrite Name');
     expect(document.body.querySelector('[data-footer-conflict]')).toBeNull();
     expect(drafts.isDirty('lorebook:b1')).toBe(false);
-    expect(document.body.querySelector('[data-lorebook-book-saved]')?.textContent).toBe('Saved');
+    expect(toastText()).toContain('Saved');
 
     // Duplicate-name conflicts map to the name field (no Reload/Overwrite).
     const other = bookFixture('b-other', 'Taken Name', 1);
@@ -1223,7 +1217,6 @@ describe('LorebookEditor', () => {
     expect(document.body.querySelector('[data-footer-overwrite]')).toBeNull();
     expect(bodyButton('[data-footer-save]').disabled).toBe(true);
     expect(drafts.isDirty('lorebook:b1')).toBe(true);
-    expect(document.body.querySelector('[data-lorebook-book-saved]')).toBeNull();
 
     // Discard closes the dialog through the shared guard.
     bodyButton('[data-footer-cancel]').click();
@@ -1349,7 +1342,6 @@ describe('LorebookEditor', () => {
     await settle();
     expect(clean.defaultPrevented).toBe(true);
     expect(harness.library.lorebooks.update).not.toHaveBeenCalled();
-    expect(document.body.querySelector('[data-lorebook-book-saved]')).toBeNull();
 
     // Dirty draft: wrong-platform modifier and IME composition stay inert.
     setInput('[data-lorebook-book-name]', 'Hotkey Name');
@@ -1375,7 +1367,6 @@ describe('LorebookEditor', () => {
       document.body.querySelector('[data-lorebook-book-error]')?.textContent,
     ).toContain('save offline');
     expect(document.body.querySelector('[data-lorebook-book-error-retry]')).not.toBeNull();
-    expect(document.body.querySelector('[data-lorebook-book-saved]')).toBeNull();
     expect(drafts.isDirty('lorebook:b1')).toBe(true);
 
     // Successful retry via Mod+S saves once and announces Saved.
@@ -1393,11 +1384,7 @@ describe('LorebookEditor', () => {
     expect(server.server.book.display_name).toBe('Hotkey Name');
     expect(drafts.isDirty('lorebook:b1')).toBe(false);
     expect(document.body.querySelector('[data-lorebook-book-error]')).toBeNull();
-    const announced = document.body.querySelector('[data-lorebook-book-saved]');
-    expect(announced?.getAttribute('role')).toBe('status');
-    expect(announced?.getAttribute('aria-live')).toBe('polite');
-    expect(announced?.getAttribute('aria-atomic')).toBe('true');
-    expect(announced?.textContent).toBe('Saved');
+    expect(toastText()).toContain('Saved');
 
     // Validation-disabled dirty draft: Mod+S is consumed but save is blocked.
     setInput('[data-lorebook-book-name]', '   ');
@@ -1501,7 +1488,7 @@ describe('LorebookEditor', () => {
     };
     const { app } = mountEditor();
     await settle();
-    const header = app.find('[data-list-pane-header] h2');
+    const header = app.find('[data-editor-bar] h2');
     expect(header.text()).toContain('Canonical Lore');
     expect(header.text()).not.toContain('7L7_');
     await app.find('[data-lorebook-book-edit]').trigger('click');

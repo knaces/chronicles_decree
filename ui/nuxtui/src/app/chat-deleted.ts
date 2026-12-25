@@ -6,6 +6,7 @@
 import { watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useToast } from '@nuxt/ui/composables/useToast';
+import { useChatRoute } from './chat-route';
 import {
   useChatRowUiStore,
   useChatStore,
@@ -13,15 +14,10 @@ import {
   useChatsStore,
 } from '@/stores';
 
-function routeChatId(params: Record<string, unknown> | undefined): string | null {
-  const raw = params?.id;
-  const value = Array.isArray(raw) ? raw[0] : raw;
-  return typeof value === 'string' && value.length > 0 ? value : null;
-}
-
 /** Install the chat-deleted watcher once at app root. */
 export function useChatDeletedHandler(): void {
   const route = useRoute();
+  const { chatId: openChatId } = useChatRoute();
   const router = useRouter();
   const toast = useToast();
   const chats = useChatsStore();
@@ -38,7 +34,7 @@ export function useChatDeletedHandler(): void {
       workspace.evictChat(chatId);
       if (chat.activeChatId === chatId) chat.closeChat();
       if (route.name === 'popout') return;
-      if (route.name !== 'chat' || routeChatId(route.params) !== chatId) return;
+      if (openChatId.value !== chatId) return;
       toast.add({
         title: 'Chat deleted',
         description: `Chat #${chatId} was deleted.`,

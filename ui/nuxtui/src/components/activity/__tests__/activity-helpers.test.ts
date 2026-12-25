@@ -5,8 +5,6 @@ import {
   actionTitle,
   activityElapsedLabel,
   activityKindLabel,
-  activityPhaseLabel,
-  activityPriorityLabel,
   activityRetryLabel,
   activityStatusColor,
   activityStatusLabel,
@@ -413,20 +411,11 @@ describe('activity retry/attempt labels', () => {
   });
 });
 
-describe('activity priority, phase, and status labels', () => {
-  it('labels priority only when positive and phase only when present', () => {
-    expect(activityPriorityLabel(jobItem(makeJob({ priority: 5 })))).toBe('Priority 5');
-    expect(activityPriorityLabel(jobItem(makeJob({ priority: 0 })))).toBeNull();
-    expect(activityPriorityLabel(actionItem(makeActionRow()))).toBeNull();
-    expect(activityPhaseLabel(jobItem(makeJob({ phase: 'streaming' })))).toBe('Phase: streaming');
-    expect(activityPhaseLabel(jobItem(makeJob({ phase: undefined })))).toBeNull();
-    expect(activityPhaseLabel(actionItem(makeActionRow()))).toBeNull();
-  });
-
+describe('activity status labels', () => {
   it('maps states to human labels and badge colors', () => {
-    expect(activityStatusLabel(jobItem(makeJob({ state: 'running' })))).toBe('Running');
+    expect(activityStatusLabel(jobItem(makeJob({ state: 'running' })))).toBe('Working');
     expect(activityStatusLabel(jobItem(makeJob({ state: 'queued' })))).toBe('Queued');
-    expect(activityStatusLabel(makeJob({ state: 'done' }))).toBe('Completed');
+    expect(activityStatusLabel(makeJob({ state: 'done' }))).toBe('Done');
     expect(activityStatusLabel(makeJob({ state: 'cancelled' }))).toBe('Cancelled');
     expect(activityStatusLabel(makeJob({ state: 'error' }))).toBe('Failed');
     expect(activityStatusLabel(makeJob({ state: 'weird' }))).toBe('weird');

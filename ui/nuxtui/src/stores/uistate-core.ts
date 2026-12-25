@@ -51,6 +51,8 @@ export interface PrefsState {
   debug: DebugPrefs;
   /** Last opened chat id (landing resume card). */
   lastChatId: string | null;
+  /** Chats kept at the top of the chat list. */
+  pinnedChatIds: string[];
   /** First-launch guided tour dismissed or finished. */
   tourSeen: boolean;
   /** Saved tag sets for gallery pictures. */
@@ -65,6 +67,7 @@ export const PREF_KEYS = [
   'quickReplySend',
   'debug',
   'lastChatId',
+  'pinnedChatIds',
   'tourSeen',
   'galleryTagSets',
 ] as const;
@@ -78,6 +81,7 @@ export const DEFAULT_PREFS: PrefsState = {
   quickReplySend: 'send',
   debug: { payloadPreview: false },
   lastChatId: null,
+  pinnedChatIds: [],
   tourSeen: false,
   galleryTagSets: [],
 };
@@ -161,6 +165,7 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
     quickReplySend: DEFAULT_PREFS.quickReplySend,
     debug: { ...DEFAULT_PREFS.debug },
     lastChatId: null,
+    pinnedChatIds: [],
     tourSeen: DEFAULT_PREFS.tourSeen,
     galleryTagSets: [],
   };
@@ -183,6 +188,9 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
   if (rowValues.lastChatId === null) out.lastChatId = null;
   else if (typeof rowValues.lastChatId === 'string' && rowValues.lastChatId.length > 0) {
     out.lastChatId = rowValues.lastChatId;
+  }
+  if (Array.isArray(rowValues.pinnedChatIds)) {
+    out.pinnedChatIds = rowValues.pinnedChatIds.filter((id): id is string => typeof id === 'string');
   }
   const filters = rowValues.historyFilters;
   if (isRecord(filters)) {

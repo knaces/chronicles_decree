@@ -9,10 +9,11 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { formatTimestamp } from '@/components/chat/helpers';
 import DialogContainer from '@/components/container/DialogContainer.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
@@ -25,7 +26,7 @@ import {
   logoutAvailable,
   PASSWORD_MIN_LENGTH,
 } from '@/stores/auth-modes';
-import SettingsSectionCard from './SettingsSectionCard.vue';
+import FormSection from '@/components/container/FormSection.vue';
 import AccountProfileForm from './account/AccountProfileForm.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
 import { useAccountStore, useSessionStore } from '@/stores';
@@ -320,6 +321,9 @@ const resetOpen = ref(false);
 const resetBusy = ref(false);
 const resetError = ref<UiError | null>(null);
 const resetFeedback = ref<string | null>(null);
+useOutcomeToasts({ done: () => passwordFeedback.value, failed: () => passwordError.value?.message });
+useOutcomeToasts({ done: () => sessionsFeedback.value, failed: () => signOutError.value?.message });
+useOutcomeToasts({ done: () => resetFeedback.value });
 const resetMessage = computed(() =>
   buildResetProfileMessage(keepConnections.value, keepSecrets.value),
 );
@@ -362,16 +366,16 @@ onMounted(() => {
 </script>
 
 <template>
-  <SettingsTabPanel data-settings-account>
+  <SettingsTabPanel sections="account" data-settings-account>
     <!-- Account details -->
-    <SettingsSectionCard title="Account details" :fields="1" data-account-details data-account-tab>
+    <FormSection title="Account details" :fields="1" data-account-details data-account-tab>
       <template #actions>
           <div class="flex flex-wrap items-center gap-2">
             <span v-if="row" class="text-xs text-muted">
               Updated {{ formatTimestamp(row.updated_at) || 'n/a' }}
             </span>
             <UButton
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               data-account-refresh
               type="button"
               label="Refresh account"
@@ -402,7 +406,7 @@ onMounted(() => {
         >
           <template #actions>
             <UButton
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               data-account-details-retry
               type="button"
               label="Retry"
@@ -472,10 +476,10 @@ onMounted(() => {
           Account details have not loaded yet.
         </p>
       </div>
-    </SettingsSectionCard>
+    </FormSection>
 
     <!-- Password -->
-    <SettingsSectionCard
+    <FormSection
       form
       :title="row ? (passwordless ? 'Set password' : 'Change password') : 'Password'"
       :fields="2"
@@ -487,17 +491,9 @@ onMounted(() => {
         <p class="m-0 text-sm text-muted">
           {{ passwordless ? PASSWORD_HELP_PASSWORDLESS : PASSWORD_HELP_PASSWORDED }}
         </p>
-        <UAlert
-          v-if="passwordFeedback"
-          data-account-password-feedback
-          color="success"
-          variant="subtle"
-          :title="passwordFeedback"
-          role="status"
-        />
         <form class="flex flex-col gap-3" novalidate @submit.prevent="submitPassword">
-          <div class="grid gap-3 sm:grid-cols-2">
-            <UFormField
+          <div class="grid max-w-3xl gap-3 sm:grid-cols-2">
+            <FormField
               v-if="!passwordless"
               label="Current password"
               name="account-current-password"
@@ -514,12 +510,11 @@ onMounted(() => {
                 :disabled="passwordBusy"
                 class="w-full"
               />
-            </UFormField>
-            <UFormField
+            </FormField>
+            <FormField
               label="New password"
               name="account-new-password"
               required
-              :description="`At least ${PASSWORD_MIN_LENGTH} characters.`"
             >
               <UInput
                 v-model="newPassword"
@@ -527,12 +522,12 @@ onMounted(() => {
                 type="password"
                 name="new_password"
                 autocomplete="new-password"
-                placeholder="Write-only new password"
+                :placeholder="`At least ${PASSWORD_MIN_LENGTH} characters`"
                 :disabled="passwordBusy"
                 class="w-full"
               />
-            </UFormField>
-            <UFormField label="Confirm new password" name="account-confirm-password" required>
+            </FormField>
+            <FormField label="Confirm new password" name="account-confirm-password" required>
               <UInput
                 v-model="confirmPassword"
                 data-account-confirm-password
@@ -543,7 +538,7 @@ onMounted(() => {
                 :disabled="passwordBusy"
                 class="w-full"
               />
-            </UFormField>
+            </FormField>
           </div>
 
           <UAlert
@@ -560,7 +555,7 @@ onMounted(() => {
 
           <div class="flex flex-wrap items-center gap-2">
             <UButton
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               data-account-password-submit
               type="submit"
               :label="passwordless ? 'Set password' : 'Change password'"
@@ -569,7 +564,7 @@ onMounted(() => {
             />
             <template v-if="hasPassword">
               <UButton
-                class="min-h-11 min-w-11"
+                class="touch-target touch-square"
                 data-account-password-remove
                 type="button"
                 label="Remove password (auto-login)"
@@ -604,14 +599,14 @@ onMounted(() => {
       <p v-else data-account-password-empty class="m-0 text-sm text-muted">
         Account details have not loaded yet.
       </p>
-    </SettingsSectionCard>
+    </FormSection>
 
     <!-- Sessions -->
-    <SettingsSectionCard title="Sessions" data-account-sessions data-account-tab>
+    <FormSection title="Sessions" data-account-sessions data-account-tab>
       <template #actions>
           <div class="flex flex-wrap items-center gap-2">
             <UButton
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               data-account-sessions-refresh
               type="button"
               label="Refresh sessions"
@@ -624,7 +619,7 @@ onMounted(() => {
               @click="refreshSessions"
             />
             <UButton
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               data-account-revoke-others
               type="button"
               label="Revoke other sessions"
@@ -636,7 +631,7 @@ onMounted(() => {
               @click="openRevokeOthers"
             />
             <UButton
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               v-if="canSignOut"
               data-account-signout
               type="button"
@@ -681,7 +676,7 @@ onMounted(() => {
         >
           <template #actions>
             <UButton
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               data-account-sessions-retry
               type="button"
               label="Retry"
@@ -693,14 +688,6 @@ onMounted(() => {
             />
           </template>
         </UAlert>
-        <UAlert
-          v-if="sessionsFeedback"
-          data-account-sessions-feedback
-          color="success"
-          variant="subtle"
-          :title="sessionsFeedback"
-          role="status"
-        />
 
         <div
           v-if="account.sessionsLoading && sessions.length === 0"
@@ -743,29 +730,22 @@ onMounted(() => {
                   variant="subtle"
                   size="sm"
                 />
-                <UBadge
-                  :label="`generation ${entry.generation}`"
-                  color="neutral"
-                  variant="subtle"
-                  size="sm"
-                />
               </div>
               <span
                 v-if="entry.bound_ip_prefix || entry.bound_user_agent_hash"
                 class="break-words text-xs text-muted"
               >
-                <template v-if="entry.bound_ip_prefix">IP prefix {{ entry.bound_ip_prefix }}</template>
+                <template v-if="entry.bound_ip_prefix">From {{ entry.bound_ip_prefix }}</template>
                 <template v-if="entry.bound_ip_prefix && entry.bound_user_agent_hash"> - </template>
                 <template v-if="entry.bound_user_agent_hash">
                   <span :title="entry.bound_user_agent_hash">
-                    UA hash {{ entry.bound_user_agent_hash.slice(0, 12) }}
+                    browser {{ entry.bound_user_agent_hash.slice(0, 12) }}
                   </span>
                 </template>
               </span>
               <span class="break-words text-xs text-muted">
-                Created {{ formatTimestamp(entry.created_at) || 'n/a' }}
                 <template v-if="entry.issued_at">
-                  - issued {{ formatTimestamp(entry.issued_at) || 'n/a' }}
+                  Last used {{ formatTimestamp(entry.issued_at) || 'n/a' }}
                 </template>
                 <template v-if="entry.expires_at">
                   - expires {{ formatTimestamp(entry.expires_at) || 'n/a' }}
@@ -780,7 +760,7 @@ onMounted(() => {
               "
             >
               <UButton
-                class="min-h-11 min-w-11"
+                class="touch-target touch-square"
                 data-account-session-revoke
                 type="button"
                 label="Revoke"
@@ -801,12 +781,12 @@ onMounted(() => {
           </li>
         </ul>
       </div>
-    </SettingsSectionCard>
+    </FormSection>
 
     <ShippedDefaultsCard />
 
     <!-- Reset profile -->
-    <SettingsSectionCard form title="Reset profile" data-account-reset-profile data-account-tab>
+    <FormSection form title="Reset profile" closed data-account-reset-profile data-account-tab>
 
       <div class="flex flex-col gap-3">
         <p data-account-reset-description class="m-0 text-sm text-muted">
@@ -828,17 +808,9 @@ onMounted(() => {
             @update:model-value="(value) => { keepSecrets = value === true; }"
           />
         </div>
-        <UAlert
-          v-if="resetFeedback"
-          data-account-reset-feedback
-          color="success"
-          variant="subtle"
-          :title="resetFeedback"
-          role="status"
-        />
         <div class="flex flex-wrap items-center gap-2">
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-account-reset-open
             type="button"
             label="Reset profile..."
@@ -853,7 +825,7 @@ onMounted(() => {
           </span>
         </div>
       </div>
-    </SettingsSectionCard>
+    </FormSection>
 
     <!-- Remove password confirmation -->
     <DialogContainer
@@ -873,7 +845,7 @@ onMounted(() => {
             :description="CLEAR_PASSWORD_WARNING"
           />
           <form class="flex flex-col gap-3" novalidate @submit.prevent="submitClearPassword">
-            <UFormField label="Current password" name="account-clear-current-password" required>
+            <FormField label="Current password" name="account-clear-current-password" required>
               <UInput
                 v-model="clearCurrentPassword"
                 data-account-clear-current-password
@@ -884,7 +856,7 @@ onMounted(() => {
                 :disabled="clearBusy"
                 class="w-full"
               />
-            </UFormField>
+            </FormField>
             <UAlert
               v-if="clearError"
               data-account-clear-error
@@ -902,7 +874,7 @@ onMounted(() => {
       <template #footer>
         <div class="flex flex-wrap justify-end gap-2 border-t border-default p-2">
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-account-clear-cancel
             type="button"
             label="Cancel"
@@ -912,7 +884,7 @@ onMounted(() => {
             @click="closeClearPassword"
           />
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-account-clear-submit
             type="button"
             label="Remove password"
@@ -956,7 +928,7 @@ onMounted(() => {
     <!-- Reset profile confirmation -->
     <ConfirmDialog
       :open="resetOpen"
-      title="Reset profile"
+      title="Reset profile" closed
       :message="resetMessage"
       confirm-label="Reset profile"
       cancel-label="Cancel"

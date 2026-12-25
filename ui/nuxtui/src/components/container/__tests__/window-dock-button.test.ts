@@ -25,7 +25,7 @@ describe('WindowDockButton', () => {
     expect(button.exists()).toBe(true);
     expect(button.attributes('aria-label')).toBe('Dock Image back into the app');
     expect(button.text()).toContain('Dock');
-    expect(button.classes()).toContain('min-h-11');
+    expect(button.classes()).toContain('touch-target');
 
     await button.trigger('click');
     expect(onClick).toHaveBeenCalledTimes(1);
@@ -44,7 +44,7 @@ describe('WindowDockButton', () => {
 
     const button = wrapper.find<HTMLButtonElement>('[data-window-dock]');
     expect(button.attributes('aria-label')).toBe('Dock');
-    expect(button.classes()).toContain('min-h-11');
+    expect(button.classes()).toContain('touch-target');
     await button.trigger('click');
     expect(onClick).toHaveBeenCalledTimes(1);
   });

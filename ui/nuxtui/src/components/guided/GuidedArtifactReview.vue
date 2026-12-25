@@ -1,6 +1,5 @@
 <script setup lang="ts">
-// Readable view of a lorebook or character result, so it can be checked
-// before it is added or saved. Read-only; the JSON below it stays the editor.
+// Readable view of a guided result, so it can be checked before it is kept. Read-only; the JSON below it stays the editor.
 import { computed } from 'vue';
 import { guidedLoreEntries, parseGuidedArtifactDraft } from '@/stores/guided-helpers';
 
@@ -20,19 +19,58 @@ function words(value: unknown): string {
   return Array.isArray(value) ? value.filter((item) => typeof item === 'string').join(', ') : '';
 }
 
+function loreNote(keywords: string): string {
+  return keywords ? `Keywords: ${keywords}` : 'Always in the prompt';
+}
+
+/** The rules of a universe: named instruction sets, and the late ones. */
+const rules = computed(() => {
+  if (props.kind !== 'universe' || !artifact.value) return [];
+  return [artifact.value.instructions, artifact.value.post_instructions].flatMap((list, late) =>
+    (Array.isArray(list) ? list : []).map((entry) => ({
+      key: text(record(entry).name),
+      text: text(record(entry).instructions),
+      note: late ? 'Near the end of the prompt' : 'At the start of the prompt',
+    })),
+  );
+});
+const greetings = computed(() => {
+  const list = props.kind === 'greeting' ? artifact.value?.greetings : null;
+  return (Array.isArray(list) ? list : []).map((entry, index) => ({
+    key: `Greeting ${index + 1}`,
+    text: text(entry),
+    note: '',
+  }));
+});
+
 const entries = computed(() =>
   props.kind === 'lorebook' && artifact.value
     ? guidedLoreEntries(artifact.value).map((entry) => ({
         key: entry.key,
         text: text(entry.spec.description),
-        keywords: words(record(record(entry.spec.match).keyword).list),
+        note: loreNote(words(record(record(entry.spec.match).keyword).list)),
       }))
-    : [],
+    : [...rules.value, ...greetings.value],
 );
 
 const fields = computed(() => {
   const value = artifact.value;
-  if (props.kind !== 'character' || !value) return [];
+  if (!value) return [];
+  if (props.kind === 'universe') {
+    return [
+      { label: 'Note', text: text(value.note) },
+      { label: 'Example', text: text(value.example) },
+    ].filter((field) => field.text);
+  }
+  if (props.kind === 'scenario') {
+    return [
+      { label: 'Note', text: text(value.note) },
+      { label: 'Rules', text: text(value.instruction) },
+      { label: 'Late rules', text: text(value.post_instruction) },
+      { label: 'Image style', text: text(value.image_style) },
+    ].filter((field) => field.text);
+  }
+  if (props.kind !== 'character') return [];
   return [
     { label: 'Note', text: text(value.note) },
     { label: 'Played by', text: value.persona === true ? 'You (persona)' : 'The model' },
@@ -58,9 +96,7 @@ const fields = computed(() => {
         class="rounded-md border border-default p-2"
       >
         <p class="m-0 text-meta font-semibold text-highlighted">{{ entry.key }}</p>
-        <p class="m-0 text-meta text-muted">
-          {{ entry.keywords ? `Keywords: ${entry.keywords}` : 'Always in the prompt' }}
-        </p>
+        <p v-if="entry.note" class="m-0 text-meta text-muted">{{ entry.note }}</p>
         <p class="m-0 mt-1 whitespace-pre-wrap text-meta text-toned">{{ entry.text }}</p>
       </li>
     </ul>

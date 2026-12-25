@@ -32,7 +32,7 @@ vi.mock('vue-router', async () => {
   h.push = push;
   return {
     useRoute: () => route,
-    useRouter: () => ({ push, replace: vi.fn(async () => undefined) }),
+    useRouter: () => ({ currentRoute: { value: route }, push, replace: vi.fn(async () => undefined) }),
   };
 });
 
@@ -105,7 +105,7 @@ beforeEach(() => {
   document.body.innerHTML = '';
   h.recordWindowOpen = vi.fn(async () => true);
   h.recordWindowClosed = vi.fn(async () => true);
-  h.chats = reactive({ lastDeletion: null as { chatId: string; seq: number } | null });
+  h.chats = reactive({ chats: [], init: vi.fn(), lastDeletion: null as { chatId: string; seq: number } | null });
   h.chat = reactive({
     activeChatId: null as string | null,
     images: [makeImage({ id: 'i1' })],

@@ -2,14 +2,11 @@
 // Per-turn container variant (committed, current/live, greeting carousel,
 // media, user boundary): body renders boundary + tail rows through TurnMessage,
 // anchored images, and the live overlay; one closing rule line carries the turn
-// label, greeting swipe, and TurnActions and doubles as the turn separator. Greeting error/pending markers live in the
+// label and TurnActions and doubles as the turn separator. Greeting error/pending markers live in the
 // chatRowUi store keyed (chatId,turnKey) so they survive virtual unmounts.
 // Never owns an internal vertical scroll.
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
-import UButton from '@nuxt/ui/components/Button.vue';
-import UTooltip from '@nuxt/ui/components/Tooltip.vue';
-import { icons } from '@/design/icons';
 import { useDisposed } from '@/composables/use-disposed';
 import { useChatRowUiStore, useChatStore } from '@/stores';
 import type { ImageRow, LiveStageVM, TurnVM } from '@/stores';
@@ -19,6 +16,7 @@ import TurnActions from './TurnActions.vue';
 import TurnChoices from './TurnChoices.vue';
 import TurnImages from './TurnImages.vue';
 import TurnMessage from './TurnMessage.vue';
+import VariantPager from './VariantPager.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -73,15 +71,21 @@ const separateStages = computed(() =>
 );
 const showLive = computed(() => separateStages.value.length > 0 || showPendingTail.value);
 
+// Versions are switched on the last turn only: anything earlier has been built
+// on. Its first reply always shows the pager, because "next" writes a new one.
+const mainReplyId = computed(
+  () =>
+    props.turn.tailRows.find((row) => row.origin === '' && row.meta.phase !== 'continue')?.id ?? '',
+);
 const tailItems = computed(() =>
   props.turn.tailRows.map((row) => {
     const info = rowVariants(row);
-    return {
-      row,
-      variantInfo: info.total > 1 || chat.canSwipeVariant?.(row.id) ? info : null,
-    };
+    const pages =
+      props.turn.isTail && !greetingTurn.value && (info.total > 1 || row.id === mainReplyId.value);
+    return { row, variantInfo: pages ? info : null };
   }),
 );
+const actions = useTemplateRef('actions');
 
 const turnLabel = computed(() => {
   if (props.turn.orphan) return 'Ungrouped messages';
@@ -91,6 +95,10 @@ const turnLabel = computed(() => {
 
 const greetingError = computed(
   () => rowUi.turnEntry(chatId.value, props.turn.key)?.greetingError ?? '',
+);
+
+const greetingPages = computed(
+  () => greetingTurn.value && greetingTotal.value > 1 && props.turn.isTail,
 );
 
 async function stepGreeting(delta: -1 | 1): Promise<void> {
@@ -153,7 +161,17 @@ function onToggleSelect(rowId: string): void {
       :selection-mode="props.selectionMode"
       :selected="selectedSet.has(props.turn.boundary.id)"
       @toggle-select="onToggleSelect"
-    />
+    >
+      <template v-if="greetingPages" #pager>
+        <VariantPager
+          noun="greeting"
+          :index="greetingIndex"
+          :total="greetingTotal"
+          :busy="chat.isGenerating || chat.loading"
+          @step="stepGreeting"
+        />
+      </template>
+    </TurnMessage>
 
     <TurnMessage
       v-for="item in tailItems"
@@ -164,6 +182,7 @@ function onToggleSelect(rowId: string): void {
       :variant-info="item.variantInfo"
       :continuation="continuations.get(item.row.id) ?? null"
       @toggle-select="onToggleSelect"
+      @regenerate="actions?.askRegenerateTurn()"
     />
 
     <TurnImages v-if="props.images.length > 0" :images="props.images" />
@@ -182,48 +201,9 @@ function onToggleSelect(rowId: string): void {
         {{ turnLabel }}
       </span>
 
-      <div
-        v-if="greetingTurn && greetingTotal > 1"
-        class="flex shrink-0 items-center gap-1 max-md:gap-3"
-        role="group"
-        aria-label="Greeting variants"
-      >
-        <UTooltip :text="chat.isGenerating ? 'Unavailable during generation' : 'Previous greeting'">
-          <UButton
-            :icon="icons.chevronLeft"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            square
-            class="hit-target size-7 justify-center"
-            aria-label="Previous greeting variant"
-            data-focus-field="greeting-prev"
-            :disabled="chat.isGenerating || chat.loading"
-            @click="stepGreeting(-1)"
-          />
-        </UTooltip>
-        <span class="text-meta text-muted tabular-nums">
-          {{ greetingIndex + 1 }} / {{ greetingTotal }}
-        </span>
-        <UTooltip :text="chat.isGenerating ? 'Unavailable during generation' : 'Next greeting'">
-          <UButton
-            :icon="icons.chevronRight"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            square
-            class="hit-target size-7 justify-center"
-            aria-label="Next greeting variant"
-            data-focus-field="greeting-next"
-            :disabled="chat.isGenerating || chat.loading"
-            @click="stepGreeting(1)"
-          />
-        </UTooltip>
-      </div>
-
       <span class="h-px min-w-2 flex-1 bg-border" aria-hidden="true" />
 
-      <TurnActions :turn="props.turn" :images="props.images" />
+      <TurnActions ref="actions" :turn="props.turn" :images="props.images" />
     </div>
   </div>
 </template>

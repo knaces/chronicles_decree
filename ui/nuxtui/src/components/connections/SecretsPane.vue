@@ -145,6 +145,7 @@ function retry(): void {
     :row-height="64"
     :row-key="rowKey"
     :scroll-reset-key="scrollResetKey"
+    :column-width="320"
     :full-width="props.fullWidth"
   >
     <template #actions>
@@ -155,7 +156,7 @@ function retry(): void {
         size="sm"
         aria-label="Create secret"
         @click="emit('create')"
-       class="min-h-11 min-w-11"/>
+       class="touch-target touch-square"/>
     </template>
 
     <template #search>
@@ -177,7 +178,7 @@ function retry(): void {
               variant="outline"
               :loading="loading"
               @click="retry"
-             class="min-h-11 min-w-11"/>
+             class="touch-target touch-square"/>
           </template>
         </UAlert>
         <div class="flex min-w-0 items-center gap-2">
@@ -188,7 +189,7 @@ function retry(): void {
             placeholder="Search secrets"
             aria-label="Search secrets"
             class="min-w-0 flex-1"
-            :ui="{ base: 'min-h-11' }"
+            :ui="{ base: 'touch-target' }"
             @update:model-value="onSearch"
           />
           <USelect
@@ -196,8 +197,7 @@ function retry(): void {
             :items="filterItems"
             :model-value="filterModel"
             aria-label="Filter secrets by account"
-            size="xs"
-            class="min-h-11 w-32 shrink-0"
+            class="touch-target w-32 shrink-0"
             @update:model-value="onFilter"
           />
         </div>
@@ -245,7 +245,7 @@ function retry(): void {
         :variant="rowSelected(item) ? 'soft' : 'ghost'"
         block
         size="sm"
-        class="h-full min-h-11 min-w-0 flex-1 justify-start text-left"
+        class="h-full touch-target min-w-0 flex-1 justify-start text-left"
         @click="emit('select', rowId(item))"
       >
         <span class="flex min-w-0 flex-col items-start gap-0.5">

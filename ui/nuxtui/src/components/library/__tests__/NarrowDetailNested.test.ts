@@ -42,7 +42,7 @@ vi.mock('vue-router', async () => {
   mocks.push = push;
   return {
     useRoute: () => route,
-    useRouter: () => ({ push, replace: vi.fn(async () => undefined) }),
+    useRouter: () => ({ currentRoute: { value: route }, push, replace: vi.fn(async () => undefined) }),
   };
 });
 
@@ -305,7 +305,7 @@ describe('Narrow nested Lorebook-in-Library detail focus', () => {
     await settle();
     expect(document.activeElement).toBe(app.find('[data-lorebook-narrow-detail]').element);
 
-    await app.find('[data-container-header] button[aria-label="Back"]').trigger('click');
+    await app.find('[data-editor-close]').trigger('click');
     await settle();
     expect(app.find('[data-library-narrow-detail]').exists()).toBe(false);
     expect(app.find('[data-lorebook-editor]').exists()).toBe(false);

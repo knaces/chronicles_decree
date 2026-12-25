@@ -269,7 +269,12 @@ function mountDialog(context: SurfaceContext = { surfaceId: 'chat.settings', cha
   });
   const ChatSettingsTestHost = defineComponent({
     setup() {
-      provide(OVERLAY_DIALOG_FOOTER_KEY, { target: footerTarget, busy: ref(false) });
+      provide(OVERLAY_DIALOG_FOOTER_KEY, {
+        target: footerTarget,
+        busy: ref(false),
+        unsaved: ref(false),
+        close: () => undefined,
+      });
       return () =>
         h('div', [
           h(ChatSettingsDialog, { context }),
@@ -331,6 +336,9 @@ function footerSave(wrapper: ReturnType<typeof mountDialog>) {
   return wrapper.find('[data-chat-settings-footer-target] [data-footer-save]');
 }
 
+/** Without a universe card there are no instruction sets to switch. */
+const shownDefs = CHAT_SETTING_DEFS.filter((def) => def.key !== 'toggles.instructions');
+
 describe('ChatSettingsDialog', () => {
   it('renders every settings tab, registered fields only, and a clean footer', async () => {
     const values = {
@@ -367,7 +375,7 @@ describe('ChatSettingsDialog', () => {
     expect(wrapper.find('[data-chat-settings-tab="images"]').exists()).toBe(true);
     expect(wrapper.find('[data-chat-settings-tab="regex"]').exists()).toBe(true);
 
-    for (const def of CHAT_SETTING_DEFS) {
+    for (const def of shownDefs) {
       expect(setting(wrapper, def.key).exists(), `setting ${def.key}`).toBe(true);
     }
     for (const hidden of [
@@ -389,7 +397,7 @@ describe('ChatSettingsDialog', () => {
     );
     expect(nameInput(wrapper).attributes('maxlength')).toBe('200');
     expect(wrapper.text()).toContain('This chat uses connection "Override chat (model-b)".');
-    expect(wrapper.text()).toContain('Change the connection in the chat composer.');
+    expect(wrapper.text()).toContain('Change it below the message box.');
 
     const save = footerSave(wrapper);
     expect(save.attributes('data-dirty')).toBe('false');
@@ -410,7 +418,7 @@ describe('ChatSettingsDialog', () => {
     const wrapper = mountDialog();
     await flushPromises();
 
-    for (const def of CHAT_SETTING_DEFS) {
+    for (const def of shownDefs) {
       // The regex tab renders its own rule list; field shells own every other
       // registered setting.
       if (def.key === 'regex.disabled') continue;
@@ -438,9 +446,9 @@ describe('ChatSettingsDialog', () => {
 
     const maxTokens = setting(wrapper, 'context.settings.max_tokens');
     const input = maxTokens.find('[data-setting-input]');
-    expect(maxTokens.find('[data-setting-state]').text()).toContain('Chat override');
+    expect(maxTokens.find('[data-setting-state]').text()).toContain('Set for this chat');
     expect(maxTokens.find('[data-setting-clear]').attributes('aria-label')).toBe(
-      'Clear Max tokens override',
+      'Clear Context size for this chat override',
     );
     expect(maxTokens.find('[data-slot="label"]').attributes('for')).toBe(input.attributes('id'));
     expect((input.attributes('aria-describedby') ?? '').split(/\s+/)).toContain(
@@ -450,7 +458,7 @@ describe('ChatSettingsDialog', () => {
     await clickClear(wrapper, 'context.settings.max_tokens');
     expect(maxTokens.attributes('data-setting-override')).toBe('false');
     expect(maxTokens.find('[data-setting-state]').exists()).toBe(false);
-    expect(maxTokens.find('[data-setting-input]').attributes('placeholder')).toBe('Inherit');
+    expect(maxTokens.find('[data-setting-input]').attributes('placeholder')).toBe('From Settings');
   });
 
   it('uses the context tab when valid and falls back to General otherwise', async () => {
@@ -678,11 +686,10 @@ describe('ChatSettingsDialog', () => {
       mocks.chat.updateSettings.mock.invocationCallOrder[0],
     );
 
-    const alert = wrapper.find('[data-chat-settings-error]');
-    expect(alert.exists()).toBe(true);
+    const alert = wrapper.find('[data-footer-error]');
     expect(alert.text()).toContain('Settings failed');
     expect(alert.text()).toContain('Request ID: req-s');
-    expect(alert.findAll('button').some((button) => button.text() === 'Reload')).toBe(false);
+    expect(wrapper.find('[data-chat-settings-reload]').exists()).toBe(false);
     expect(mocks.chat.clearError).toHaveBeenCalledTimes(1);
     expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
     expect((nameInput(wrapper).element as HTMLInputElement).value).toBe('New name');
@@ -697,7 +704,7 @@ describe('ChatSettingsDialog', () => {
       { 'history.main_turns': 6 },
       { clear: [], expectedRevision: 2 },
     );
-    expect(wrapper.find('[data-chat-settings-error]').exists()).toBe(false);
+    expect(wrapper.find('[data-footer-error]').exists()).toBe(false);
     expect(footerSave(wrapper).attributes('data-dirty')).toBe('false');
   });
 
@@ -755,14 +762,9 @@ describe('ChatSettingsDialog', () => {
 
     await settingInput(wrapper, 'image.cfg').setValue('-1');
     expect(setting(wrapper, 'image.cfg').text()).toContain('greater than 0');
-    await settingInput(wrapper, 'toggles.instructions').setValue('{"a":');
-    expect(setting(wrapper, 'toggles.instructions').text()).toContain(
-      'JSON object mapping names to true or false',
-    );
 
     await settingInput(wrapper, 'history.main_turns').setValue('8');
     await settingInput(wrapper, 'image.cfg').setValue('7.5');
-    await settingInput(wrapper, 'toggles.instructions').setValue('{"a": false}');
     expect(footerSave(wrapper).attributes('disabled')).toBeUndefined();
   });
 
@@ -773,14 +775,16 @@ describe('ChatSettingsDialog', () => {
         'toggles.instructions': { a: true },
         'actions.toggles.db': false,
       },
+      promptbookEntries: [{ id: 'p1', name: 'Core', display_name: 'Core' }],
     });
     const wrapper = mountDialog();
     await flushPromises();
 
     await settingInput(wrapper, 'context.settings.max_tokens').setValue('1024');
     await settingInput(wrapper, 'context.settings.rebuild_turns').setValue('2');
-    await settingInput(wrapper, 'toggles.instructions').setValue('{"a": false, "b": true}');
-    await settingInput(wrapper, 'toggles.promptbook').setValue('{"p1": true}');
+    await (wrapper.findAllComponents(USelectMenu) as any[])
+      .find((menu) => menu.vm.$attrs['data-setting-input'] === 'toggles.promptbook')
+      .vm.$emit('update:modelValue', ['p1']);
     const toggle = wrapper.findComponent(USwitch) as any;
     expect(toggle.props('modelValue')).toBe(false);
     await toggle.vm.$emit('update:modelValue', true);
@@ -789,8 +793,7 @@ describe('ChatSettingsDialog', () => {
     const expectedValues: Record<string, unknown> = {
       'context.settings.max_tokens': 1024,
       'context.settings.rebuild_turns': 2,
-      'toggles.instructions': { a: false, b: true },
-      'toggles.promptbook': { p1: true },
+      'toggles.promptbook': { p1: false },
       'actions.toggles.db': true,
     };
     mocks.chat.updateSettings.mockResolvedValueOnce(makeSettings(3, expectedValues));
@@ -805,7 +808,7 @@ describe('ChatSettingsDialog', () => {
     expect(setting(wrapper, 'actions.toggles.db').attributes('data-setting-override')).toBe(
       'false',
     );
-    expect(setting(wrapper, 'actions.toggles.db').text()).toContain('Inherited');
+    expect(setting(wrapper, 'actions.toggles.db').text()).toContain('From Settings');
     const clearedValues: Record<string, unknown> = { ...expectedValues };
     delete clearedValues['actions.toggles.db'];
     mocks.chat.updateSettings.mockResolvedValueOnce(makeSettings(4, clearedValues));
@@ -890,9 +893,6 @@ describe('ChatSettingsDialog', () => {
     await flushPromises();
     await selectTab(wrapper, 'History');
     expect(wrapper.find('[data-chat-settings-tabs]').attributes('data-active-tab')).toBe('history');
-    expect(wrapper.find('[data-chat-settings-tab="history"]').text()).toContain(
-      'Branch creation starts from a turn in the timeline',
-    );
 
     await settingInput(wrapper, 'history.main_turns').setValue('6');
     await settingInput(wrapper, 'history.older_turns').setValue('3');
@@ -1161,9 +1161,9 @@ describe('ChatSettingsDialog', () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain(
-      'Inherited from profile Normal chat role: "Default chat (model-a)".',
+      'This chat uses the Normal chat connection from Settings: "Default chat (model-a)".',
     );
-    expect(wrapper.text()).toContain('Change the connection in the chat composer.');
+    expect(wrapper.text()).toContain('Change it below the message box.');
     expect(wrapper.find('[data-connection-summary]').text()).toContain('Default chat');
     const section = wrapper.find('#chat-settings-connection-heading').element.parentElement;
     expect(section?.querySelector('select, [role="combobox"]')).toBeNull();
@@ -1172,18 +1172,18 @@ describe('ChatSettingsDialog', () => {
     mocks.chat.settings = makeSettings(1, { connection_id: 'conn-2' });
     await nextTick();
     expect(wrapper.text()).toContain('This chat uses connection "Override chat (model-b)".');
-    expect(wrapper.text()).toContain('Override');
+    expect(wrapper.text()).toContain('Set for this chat');
     expect(wrapper.find('[data-connection-summary]').text()).toContain('Override chat');
 
     mocks.chat.settings = makeSettings(2, { connection_id: 'ghost' });
     await nextTick();
     expect(wrapper.text()).toContain('Connection override "ghost" is not available.');
-    expect(wrapper.text()).toContain('Change the connection in the chat composer.');
+    expect(wrapper.text()).toContain('Change it below the message box.');
 
     mocks.chat.settings = makeSettings(3, {});
     mocks.settings.roleDefault = '';
     await nextTick();
-    expect(wrapper.text()).toContain('Inherited from profile Normal chat role (not configured).');
+    expect(wrapper.text()).toContain('No connection is chosen for Normal chat in Settings.');
 
     // Popout/non-active chat window: settings come from the chat document.
     mocks.chat.activeChatId = 'another-chat';
@@ -1260,12 +1260,11 @@ describe('ChatSettingsDialog', () => {
     await nameInput(wrapper).setValue('Renamed');
     await clickSave(wrapper);
 
-    const alert = wrapper.find('[data-chat-settings-error]');
-    expect(alert.exists()).toBe(true);
+    const alert = wrapper.find('[data-footer-error]');
     expect(alert.attributes('role')).toBe('alert');
     expect(alert.text()).toContain('Chat rename failed');
     expect(alert.text()).toContain('Request ID: req-500');
-    expect(alert.findAll('button').some((button) => button.text() === 'Reload')).toBe(false);
+    expect(wrapper.find('[data-chat-settings-reload]').exists()).toBe(false);
     expect(mocks.chats.clearError).toHaveBeenCalledTimes(1);
     expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
   });
@@ -1288,12 +1287,12 @@ describe('ChatSettingsDialog', () => {
     await settingInput(wrapper, 'history.main_turns').setValue('6');
     await clickSave(wrapper);
 
-    const alert = wrapper.find('[data-chat-settings-error]');
+    const alert = wrapper.find('[data-footer-error]');
     expect(alert.text()).toContain('Chat changed elsewhere');
     expect(alert.text()).toContain('Request ID: req-409');
     expect(mocks.chat.updateSettings).not.toHaveBeenCalled();
-    const reload = alert.findAll('button').find((button) => button.text() === 'Reload');
-    expect(reload).toBeDefined();
+    const reload = wrapper.find('[data-chat-settings-reload]');
+    expect(reload.exists()).toBe(true);
 
     mocks.chats.refresh.mockImplementation(async () => {
       const updated = makeChatDoc({
@@ -1308,7 +1307,7 @@ describe('ChatSettingsDialog', () => {
       mocks.chat.settings = makeSettings(5, { 'history.main_turns': 3 });
       return true;
     });
-    await reload!.trigger('click');
+    await reload.trigger('click');
     await flushPromises();
 
     expect(mocks.chats.refresh).toHaveBeenCalledTimes(1);
@@ -1317,7 +1316,7 @@ describe('ChatSettingsDialog', () => {
     expect((settingInput(wrapper, 'history.main_turns').element as HTMLInputElement).value).toBe(
       '3',
     );
-    expect(wrapper.find('[data-chat-settings-error]').exists()).toBe(false);
+    expect(wrapper.find('[data-footer-error]').exists()).toBe(false);
     expect(footerSave(wrapper).attributes('data-dirty')).toBe('false');
 
     mocks.chats.update.mockResolvedValueOnce({ id: 'c1', name: 'After reload', revision: 10 });

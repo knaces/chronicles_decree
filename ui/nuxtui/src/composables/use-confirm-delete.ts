@@ -11,6 +11,7 @@
 import { computed, shallowRef } from 'vue';
 import type { ComputedRef } from 'vue';
 import { toUiError } from '@/stores/helpers';
+import { useOutcomeToasts } from './use-outcome-toasts';
 
 export interface ConfirmDeleteErrorInfo {
   message: string;
@@ -35,6 +36,8 @@ export interface ConfirmDeleteOptions<P> {
   revision?: (payload: P) => number;
   /** Non-empty reason disables confirm and explains why. */
   precondition?: (payload: P) => string;
+  /** Toast after success; left out where a job or another notice reports it. */
+  doneMessage?: string;
   /** Fallback inline error when a failure carries no message/reason. */
   fallbackMessage: string;
 }
@@ -90,6 +93,8 @@ export function useConfirmDelete<P = void>(
   const busyState = shallowRef(false);
   const errorState = shallowRef<ConfirmDeleteErrorInfo | null>(null);
 
+  const toasts = useOutcomeToasts();
+
   const open = computed<boolean>(() => pending.value !== null);
   const payload = computed<P | null>(() =>
     pending.value ? pending.value.payload : null,
@@ -136,6 +141,7 @@ export function useConfirmDelete<P = void>(
 
   function setFailure(errorValue: unknown, fallback: string): void {
     errorState.value = normalizeConfirmDeleteError(errorValue, fallback);
+    toasts.failed(errorState.value.message);
   }
 
   async function confirm(): Promise<boolean> {
@@ -162,6 +168,7 @@ export function useConfirmDelete<P = void>(
     }
     pending.value = null;
     errorState.value = null;
+    if (options.doneMessage) toasts.done(options.doneMessage);
     try {
       await options.onSuccess?.(current.payload, revision);
     } finally {

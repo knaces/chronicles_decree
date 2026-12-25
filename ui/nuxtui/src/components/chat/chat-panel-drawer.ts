@@ -9,7 +9,7 @@
 // element). The kept-mounted vendor USlideover has no DialogTrigger, so Reka
 // captures `triggerElement` as undefined at mount and its close path focuses
 // nothing; closing therefore restores the saved connected trigger, else the
-// side's `[data-toggle-left/right-panel]` fallback. Re-apply the restore on the
+// chat's Tools menu. Re-apply the restore on the
 // slideover `after:leave` hook (kept-mounted content can otherwise run a
 // delayed vendor close auto-focus onto a stale trigger). Side switches replace
 // the frame without restoring the closed side; chat switch/unmount pass
@@ -53,16 +53,15 @@ function activeTriggerElement(): HTMLElement | null {
   return active;
 }
 
-function toggleSelectorFor(side: ChatPanelSide): string {
-  return side === 'left' ? '[data-toggle-left-panel]' : '[data-toggle-right-panel]';
-}
+/** The phone menu that opens panels. */
+const TOOLS_MENU_SELECTOR = '[data-chat-tools-menu]';
 
 function restoreTargetFor(
   state: ChatPanelDrawerState,
 ): HTMLElement | null {
   if (isElement(state.triggerEl) && state.triggerEl.isConnected) return state.triggerEl;
   if (typeof document === 'undefined') return null;
-  const fallback = document.querySelector<HTMLElement>(toggleSelectorFor(state.side));
+  const fallback = document.querySelector<HTMLElement>(TOOLS_MENU_SELECTOR);
   return isElement(fallback) && fallback.isConnected ? fallback : null;
 }
 
@@ -163,7 +162,7 @@ export function restoreClosedDrawerFocus(side?: ChatPanelSide): void {
  */
 export function useChatPanelToggle() {
   const workspace = useChatWorkspaceStore();
-  const { isNarrow, drawerSide, closeDrawer, toggleDrawer } = useChatPanelDrawer();
+  const { isNarrow, drawerSide, openDrawer, closeDrawer, toggleDrawer } = useChatPanelDrawer();
 
   function togglePanel(chatId: string, side: ChatPanelSide, triggerEl?: HTMLElement | null): boolean {
     if (!chatId) return false;
@@ -175,7 +174,16 @@ export function useChatPanelToggle() {
     return true;
   }
 
-  return { isNarrow, drawerSide, closeDrawer, togglePanel };
+  /** Show a surface in its panel; on a phone that is the drawer of its side. */
+  function showPanel(chatId: string, surfaceId: string, triggerEl?: HTMLElement | null): void {
+    if (!chatId) return;
+    workspace.openPanelSurface(chatId, surfaceId);
+    if (!isNarrow.value) return;
+    const onLeft = workspace.panelsFor(chatId).left.tabs.includes(surfaceId);
+    openDrawer(onLeft ? 'left' : 'right', triggerEl);
+  }
+
+  return { isNarrow, drawerSide, closeDrawer, togglePanel, showPanel };
 }
 
 /** Read the module-level ephemeral drawer side (tests/diagnostics). */

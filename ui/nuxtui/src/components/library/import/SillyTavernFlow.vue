@@ -12,10 +12,11 @@ import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
 import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
+import NoticeList from '@/components/container/NoticeList.vue';
 import { icons } from '@/design/icons';
 import { useLibraryStore } from '@/stores';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
@@ -246,7 +247,7 @@ async function submitImport(): Promise<void> {
 
 <template>
   <div data-st-flow class="flex min-w-0 flex-col gap-4">
-    <UFormField
+    <FormField
       label="SillyTavern file"
       name="file"
       help="PNG character card or JSON card/world-info (max 16 MiB)."
@@ -263,7 +264,7 @@ async function submitImport(): Promise<void> {
         @update:model-value="onFile"
         @reject="onReject"
       />
-    </UFormField>
+    </FormField>
     <p v-if="fileError" data-st-file-error class="text-xs text-error" role="alert">
       {{ fileError }}
     </p>
@@ -272,7 +273,7 @@ async function submitImport(): Promise<void> {
       {{ contentType === 'image/png' ? 'PNG' : contentType === 'application/json' ? 'JSON' : 'Unknown' }}
     </p>
 
-    <UFormField label="Name hint" name="name" help="Optional. Used when the file has no usable name.">
+    <FormField label="Name hint" name="name" help="Optional. Used when the file has no usable name.">
       <UInput
         data-st-name
         :model-value="nameHint"
@@ -281,9 +282,9 @@ async function submitImport(): Promise<void> {
         class="w-full"
         @update:model-value="setNameHint"
       />
-    </UFormField>
+    </FormField>
 
-    <UFormField label="If the entity already exists" name="mode">
+    <FormField label="If the entity already exists" name="mode">
       <USelect
         data-st-mode
         :items="IMPORT_MODE_OPTIONS"
@@ -292,9 +293,9 @@ async function submitImport(): Promise<void> {
         class="w-full"
         @update:model-value="setMode"
       />
-    </UFormField>
+    </FormField>
 
-    <UFormField label="Card lorebook target" name="lorebook">
+    <FormField label="Card lorebook target" name="lorebook">
       <USelect
         data-st-lorebook-target
         :items="ST_LOREBOOK_TARGET_OPTIONS"
@@ -303,7 +304,7 @@ async function submitImport(): Promise<void> {
         class="w-full"
         @update:model-value="setLorebookTarget"
       />
-    </UFormField>
+    </FormField>
     <p data-st-lorebook-note class="text-xs text-muted">{{ ST_LOREBOOK_NOTE }}</p>
 
     <UAlert
@@ -325,7 +326,7 @@ async function submitImport(): Promise<void> {
           :loading="reading || previewLoading"
           :disabled="!canPreview && !previewLoading"
           @click="runPreview"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
       </template>
     </UAlert>
 
@@ -542,35 +543,19 @@ async function submitImport(): Promise<void> {
       </UCard>
       <p v-else data-st-no-lorebook class="text-xs text-muted">No lorebook in this file.</p>
 
-      <div v-if="previewResult.warnings.length > 0" data-st-preview-warnings class="flex flex-col gap-1">
-        <p class="text-sm font-semibold text-highlighted">Warnings</p>
-        <ul class="flex flex-col gap-1">
-          <UAlert
-            as="li"
-            v-for="(warning, index) in previewResult.warnings"
-            :key="`${index}-${warning}`"
-            data-st-preview-warning
-            :title="warning"
-            color="warning"
-            variant="subtle"
-          />
-        </ul>
-      </div>
+      <NoticeList
+        data-st-preview-warnings
+        title="Warnings"
+        :items="previewResult.warnings"
+        item-hook="data-st-preview-warning"
+      />
 
-      <div v-if="previewResult.unresolved.length > 0" data-st-preview-unresolved class="flex flex-col gap-1">
-        <p class="text-sm font-semibold text-highlighted">Unresolved</p>
-        <ul class="flex flex-col gap-1">
-          <UAlert
-            as="li"
-            v-for="(item, index) in previewResult.unresolved"
-            :key="`${index}-${item}`"
-            data-st-preview-unresolved-item
-            :title="item"
-            color="warning"
-            variant="subtle"
-          />
-        </ul>
-      </div>
+      <NoticeList
+        data-st-preview-unresolved
+        title="Not found in this profile"
+        :items="previewResult.unresolved"
+        item-hook="data-st-preview-unresolved-item"
+      />
 
       <div data-st-existing class="flex min-w-0 flex-col gap-1">
         <p class="text-sm font-semibold text-highlighted">
@@ -617,7 +602,7 @@ async function submitImport(): Promise<void> {
             color="neutral"
             variant="ghost"
             size="xs"
-            class="min-h-11 min-w-11 self-start"
+            class="touch-target touch-square self-start"
           />
         </template>
         <template #content>
@@ -648,7 +633,7 @@ async function submitImport(): Promise<void> {
           :loading="importLoading"
           :disabled="!canImport"
           @click="submitImport"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
       </template>
     </UAlert>
 
@@ -679,7 +664,7 @@ async function submitImport(): Promise<void> {
           :loading="reading || previewLoading"
           :disabled="!canPreview"
           :aria-busy="reading || previewLoading ? 'true' : undefined"
-          class="min-h-11"
+          class="touch-target"
           @click="runPreview"
         />
         <UButton
@@ -690,7 +675,7 @@ async function submitImport(): Promise<void> {
           :loading="importLoading"
           :disabled="!canImport"
           :aria-busy="importLoading ? 'true' : undefined"
-          class="min-h-11"
+          class="touch-target"
           @click="submitImport"
         />
       </div>

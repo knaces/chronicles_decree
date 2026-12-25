@@ -9,28 +9,32 @@ import ConfigFieldControl from '@/components/config-form/ConfigFieldControl.vue'
 import ConfigFormShell from '@/components/config-form/ConfigFormShell.vue';
 import { isSimpleConfigControl } from '@/components/config-form/config-form-helpers';
 import FormFooter from '@/components/container/FormFooter.vue';
-import SettingsSectionCard from './SettingsSectionCard.vue';
+import ScrollBudgetFields from './ScrollBudgetFields.vue';
+import FormSection from '@/components/container/FormSection.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
 import { SCROLL_SETTING_SECTIONS, profileSectionGroups } from '@/composables/profile-form-helpers';
 import { useProfileConfigForm } from '@/composables/use-profile-config-form';
-import { BUDGET_SHARE_PATHS } from '@/stores';
 
 const BUDGET_MODE_PATH = 'scroll.connection.budget.mode';
 
 const form = useProfileConfigForm('scroll');
 const groups = profileSectionGroups('scroll', SCROLL_SETTING_SECTIONS);
 
-// Shares only apply in advanced budget mode; read the prospective mode so
-// switching Budget mode to Advanced enables them in the same draft.
+// Shares only apply in the advanced split; read the prospective mode so
+// switching to Advanced enables them in the same draft.
 const budgetMode = computed(() => {
   const value = form.effectiveValue(BUDGET_MODE_PATH);
   return typeof value === 'string' && value.length > 0 ? value : 'simple';
 });
 const sharesDisabled = computed(() => budgetMode.value === 'simple');
 
-function isSharePath(path: string): boolean {
-  return (BUDGET_SHARE_PATHS as readonly string[]).includes(path);
-}
+// Set once, if ever; the lore budget and the context split are what people change.
+const CLOSED = new Set(['Turn grouping', 'Budget shares', 'Prompt cache']);
+const SUMMARY: Record<string, string> = {
+  'Turn grouping': 'What counts as one turn',
+  'Budget shares': 'For the Advanced context split',
+  'Prompt cache': 'How the provider cache is used and kept',
+};
 </script>
 
 <template>
@@ -41,16 +45,17 @@ function isSharePath(path: string): boolean {
     :refreshing="form.refreshing"
     :stale="form.stale"
     :refresh-error="form.refreshError"
-    :saved-message="form.savedMessage"
     @refresh="form.refresh()"
     @retry="form.retryLoad()"
   >
     <SettingsTabPanel data-profile-body>
-      <SettingsSectionCard
+      <FormSection
         v-for="(group, index) in groups"
         :key="group.section"
         :title="group.section"
         :fields="group.defs.length"
+        :closed="CLOSED.has(group.section)"
+        :summary="SUMMARY[group.section]"
         :heading-id="`scroll-section-${index}`"
         :aria-labelledby="`scroll-section-${index}`"
         form
@@ -60,29 +65,34 @@ function isSharePath(path: string): boolean {
           data-scroll-shares-hint
           class="m-0 text-xs text-muted"
         >
-          Budget shares apply only in advanced budget mode. Set Budget mode to Advanced to edit
-          them; totals must stay at or under 100.
+          Shares apply only when Context split is Advanced. Their total stays at or under 100.
         </p>
-        <ConfigField
-          v-for="def in group.defs"
-          :key="def.path"
+        <ScrollBudgetFields
+          v-if="group.section === 'Connection budget' || group.section === 'Budget shares'"
           :form="form"
-          :path="def.path"
-          :label="def.label"
-          :help="def.help"
-          :inline="isSimpleConfigControl(def.control)"
-          :disabled="isSharePath(def.path) && sharesDisabled"
-          @reset="form.resetField(def.path)"
-        >
-          <ConfigFieldControl
+          :defs="group.defs"
+          @reset="form.resetField"
+        />
+        <template v-else>
+          <ConfigField
+            v-for="def in group.defs"
+            :key="def.path"
             :form="form"
-            :def="def"
-            :min="def.min"
-            :max="def.max"
-            :disabled="isSharePath(def.path) && sharesDisabled"
-          />
-        </ConfigField>
-      </SettingsSectionCard>
+            :path="def.path"
+            :label="def.label"
+            :help="def.help"
+            :inline="isSimpleConfigControl(def.control)"
+            @reset="form.resetField(def.path)"
+          >
+            <ConfigFieldControl
+              :form="form"
+              :def="def"
+              :min="def.min"
+              :max="def.max"
+            />
+          </ConfigField>
+        </template>
+      </FormSection>
     </SettingsTabPanel>
 
     <template #footer>

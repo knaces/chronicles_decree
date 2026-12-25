@@ -5,8 +5,9 @@ import { computed, onMounted, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
-import SettingsSectionCard from '../SettingsSectionCard.vue';
+import FormSection from '@/components/container/FormSection.vue';
 import { seedLabel } from './account-helpers';
 import { profileFieldDef } from '@/composables/profile-form-helpers';
 import { useSettingsStore } from '@/stores';
@@ -18,6 +19,7 @@ const confirmOpen = ref(false);
 const busy = ref(false);
 const failure = ref<UiError | null>(null);
 const feedback = ref<string | null>(null);
+useOutcomeToasts({ done: () => feedback.value });
 
 onMounted(() => {
   void settings.loadDefaults(true);
@@ -78,7 +80,7 @@ function onOpen(open: boolean): void {
 </script>
 
 <template>
-  <SettingsSectionCard title="Shipped defaults" data-account-shipped-defaults data-account-tab>
+  <FormSection title="Shipped defaults" closed data-account-shipped-defaults data-account-tab>
     <div class="flex min-w-0 flex-col gap-3">
       <p class="m-0 text-sm text-muted">
         Prompts and settings you changed or removed from what the app ships with. Restore the ones
@@ -102,17 +104,16 @@ function onOpen(open: boolean): void {
       <ul v-if="changed.length > 0" class="m-0 flex list-none flex-wrap gap-x-6 gap-y-1 p-0">
         <li v-for="entry in changed" :key="entry.path" :data-shipped-entry="entry.path">
           <UCheckbox
-            class="min-h-11 items-center"
+            class="touch-target items-center"
             :model-value="picked.includes(entry.path)"
             :label="`${entry.label} (${entry.note.toLowerCase()})`"
             @update:model-value="(value) => toggle(entry.path, value)"
           />
         </li>
       </ul>
-      <UAlert v-if="feedback" color="success" variant="subtle" :title="feedback" role="status" />
       <div v-if="changed.length > 0" class="flex flex-wrap items-center gap-2">
         <UButton
-          class="min-h-11"
+          class="touch-target"
           data-shipped-restore
           type="button"
           label="Restore selected..."
@@ -122,7 +123,7 @@ function onOpen(open: boolean): void {
           @click="confirmOpen = true"
         />
         <UButton
-          class="min-h-11"
+          class="touch-target"
           data-shipped-all
           type="button"
           size="sm"
@@ -145,5 +146,5 @@ function onOpen(open: boolean): void {
       @update:open="onOpen"
       @confirm="restore"
     />
-  </SettingsSectionCard>
+  </FormSection>
 </template>

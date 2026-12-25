@@ -8,7 +8,7 @@ import { computed } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
@@ -223,7 +223,7 @@ function onOlderThan(value: unknown): void {
           props.expanded ? `Collapse details for ${name}` : `Expand details for ${name}`
         "
         :disabled="props.saving"
-        class="shrink-0 min-h-11 min-w-11"
+        class="shrink-0 touch-target touch-square"
         @click="emit('toggle-expand')"
       />
     </div>
@@ -235,7 +235,7 @@ function onOlderThan(value: unknown): void {
     >
       <!-- Short settings share lines, each label beside its control. -->
       <div class="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3">
-        <UFormField label="Name" name="name" required orientation="horizontal" :ui="FIELD_UI">
+        <FormField label="Name" help="Shown in the list of rules." name="name" required orientation="horizontal" :ui="FIELD_UI">
           <UInput
             data-regex-row-name-input
             :model-value="props.rule.name"
@@ -243,8 +243,8 @@ function onOlderThan(value: unknown): void {
             class="w-64 max-w-full"
             @update:model-value="onNameInput"
           />
-        </UFormField>
-        <UFormField label="Note" name="note" orientation="horizontal" :ui="FIELD_UI">
+        </FormField>
+        <FormField label="Note" help="For yourself. Never sent to the AI." name="note" orientation="horizontal" :ui="FIELD_UI">
           <UInput
             data-regex-row-note-input
             :model-value="props.rule.note ?? ''"
@@ -252,7 +252,7 @@ function onOlderThan(value: unknown): void {
             class="w-64 max-w-full"
             @update:model-value="onNoteInput"
           />
-        </UFormField>
+        </FormField>
         <USwitch
           data-regex-row-enabled-switch
           :label="enabled ? 'Enabled' : 'Disabled'"
@@ -260,7 +260,7 @@ function onOlderThan(value: unknown): void {
           :disabled="props.saving"
           @update:model-value="onEnabled"
         />
-        <UFormField label="Targets" name="targets" required orientation="horizontal" :ui="FIELD_UI">
+        <FormField label="Applies to" help="Which calls the rule runs in: your chat, party members, reactions and so on." name="targets" required orientation="horizontal" :ui="FIELD_UI">
           <USelectMenu
             data-regex-row-targets
             :model-value="targets"
@@ -271,11 +271,10 @@ function onOlderThan(value: unknown): void {
             :placeholder="`Choose ${props.section} targets`"
             :disabled="props.saving"
             class="w-64 max-w-full"
-            :ui="{ content: 'min-w-fit' }"
             @update:model-value="onTargets"
           />
-        </UFormField>
-        <UFormField label="Flags" name="flags" orientation="horizontal" :ui="FIELD_UI">
+        </FormField>
+        <FormField label="Flags" help="i ignores capitals, m lets ^ and $ match each line, s lets . match a line break, U matches as little as possible." name="flags" orientation="horizontal" :ui="FIELD_UI">
           <UInput
             data-regex-row-flags
             :model-value="props.rule.flags ?? ''"
@@ -286,11 +285,11 @@ function onOlderThan(value: unknown): void {
             class="w-28"
             @update:model-value="onFlagsInput"
           />
-        </UFormField>
+        </FormField>
       </div>
 
       <div :class="TEXT_GRID">
-        <UFormField label="Find (regular expression)" name="find" required>
+        <FormField label="Find (regular expression)" help="The text to look for, as a Go regular expression. Lookahead and lookbehind are not supported." name="find" required>
           <UTextarea
             data-regex-row-find
             :model-value="props.rule.find"
@@ -300,8 +299,8 @@ function onOlderThan(value: unknown): void {
             class="w-full font-mono"
             @update:model-value="onFindInput"
           />
-        </UFormField>
-        <UFormField
+        </FormField>
+        <FormField
           label="Replace"
           name="replace"
           help="Capture groups use $1, $2, ... in the replacement text."
@@ -315,7 +314,7 @@ function onOlderThan(value: unknown): void {
             class="w-full font-mono"
             @update:model-value="onReplaceInput"
           />
-        </UFormField>
+        </FormField>
       </div>
 
       <div
@@ -339,8 +338,8 @@ function onOlderThan(value: unknown): void {
             @update:model-value="(checked) => toggleBlockGroup(group, checked)"
           />
         </div>
-        <UFormField
-          label="History older than (turns)"
+        <FormField
+          label="Only turns older than" help="Leaves this many newest turns alone. Empty covers every turn."
           name="older_than"
           orientation="horizontal"
           :ui="FIELD_UI"
@@ -357,7 +356,7 @@ function onOlderThan(value: unknown): void {
             class="w-36"
             @update:model-value="onOlderThan"
           />
-        </UFormField>
+        </FormField>
       </div>
 
       <div
@@ -366,8 +365,8 @@ function onOlderThan(value: unknown): void {
         class="flex min-w-0 flex-col gap-3"
       >
         <div class="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3">
-          <UFormField
-            label="Boundary begin"
+          <FormField
+            label="Starts at" help="Limits the rule to the text between this pattern and the next. Set both or neither."
             name="boundary_begin"
             orientation="horizontal"
             :ui="FIELD_UI"
@@ -381,9 +380,9 @@ function onOlderThan(value: unknown): void {
               class="w-48 max-w-full"
               @update:model-value="onBoundaryBegin"
             />
-          </UFormField>
-          <UFormField
-            label="Boundary end"
+          </FormField>
+          <FormField
+            label="Ends at" help="The pattern that closes the part the rule works on."
             name="boundary_end"
             orientation="horizontal"
             :ui="FIELD_UI"
@@ -397,7 +396,7 @@ function onOlderThan(value: unknown): void {
               class="w-48 max-w-full"
               @update:model-value="onBoundaryEnd"
             />
-          </UFormField>
+          </FormField>
           <UCheckbox
             data-regex-row-capture-once
             label="Capture once"
@@ -406,7 +405,7 @@ function onOlderThan(value: unknown): void {
             @update:model-value="onCaptureOnce"
           />
         </div>
-        <UFormField
+        <FormField
           label="Optional command"
           name="command"
           help="$1 or $name is a capture. {{= expression }} is computed, and /if <condition> :: /<command> runs one only when the condition holds."
@@ -420,12 +419,12 @@ function onOlderThan(value: unknown): void {
             class="w-full"
             @update:model-value="onCommand"
           />
-        </UFormField>
+        </FormField>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
         <UButton
-          class="min-h-11 min-w-11"
+          class="touch-target touch-square"
           data-regex-row-duplicate
           type="button"
           label="Duplicate"
@@ -436,7 +435,7 @@ function onOlderThan(value: unknown): void {
           @click="emit('duplicate')"
         />
         <UButton
-          class="min-h-11 min-w-11"
+          class="touch-target touch-square"
           data-regex-row-delete
           type="button"
           label="Delete"

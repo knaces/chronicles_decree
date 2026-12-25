@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toastText } from '@/composables/__tests__/toast-text';
 import { enableAutoUnmount } from '@vue/test-utils';
 
 vi.mock('@/sync', async () => (await import('./admin-test-utils')).createAdminSyncModule());
@@ -198,7 +199,7 @@ describe('AdminUsersSection create account', () => {
       is_admin: false,
       password: 'bobpass123',
     });
-    expect(wrapper.find('[data-user-feedback]').text()).toBe('Account bob created with a password.');
+    expect(toastText()).toContain('Account bob created with a password.');
     expect(dialog(wrapper, 0).props('open')).toBe(false);
     // Actor already has a password: no refresh path triggered.
     expect(adminHarness.authStatus).not.toHaveBeenCalled();
@@ -249,7 +250,7 @@ describe('AdminUsersSection create account', () => {
     });
     expect(adminHarness.authStatus).toHaveBeenCalledTimes(1);
     expect(adminHarness.accountGet).toHaveBeenCalledTimes(1);
-    expect(wrapper.find('[data-user-feedback]').text()).toBe('Account bob created with a password.');
+    expect(toastText()).toContain('Account bob created with a password.');
     expect(dialog(wrapper, 0).props('open')).toBe(false);
   });
 
@@ -280,7 +281,7 @@ describe('AdminUsersSection create account', () => {
     // Empty actor_password is omitted and triggers no actor refresh.
     expect(adminHarness.authStatus).not.toHaveBeenCalled();
     expect(adminHarness.accountGet).not.toHaveBeenCalled();
-    expect(wrapper.find('[data-user-feedback]').text()).toBe('Account bob created with a password.');
+    expect(toastText()).toContain('Account bob created with a password.');
   });
 
   it('sends a non-empty actor_password for an unknown actor and refreshes session/account', async () => {
@@ -342,7 +343,7 @@ describe('AdminUsersSection create account', () => {
       invite: true,
     });
     expect(adminHarness.accounts.invite).toHaveBeenCalledWith('acc-new');
-    expect(wrapper.find('[data-user-feedback]').text()).toBe(
+    expect(toastText()).toContain(
       'Account carol created; invitation link issued.',
     );
 
@@ -423,7 +424,7 @@ describe('AdminUsersSection edit, reset, invite, and delete', () => {
       expected_revision: 1,
       username: 'root',
     });
-    expect(wrapper.find('[data-user-feedback]').text()).toBe('Account root updated.');
+    expect(toastText()).toContain('Account root updated.');
     expect(dialog(wrapper, 1).props('open')).toBe(false);
   });
 
@@ -479,7 +480,7 @@ describe('AdminUsersSection edit, reset, invite, and delete', () => {
       is_admin: true,
       active: false,
     });
-    expect(wrapper.find('[data-user-feedback]').text()).toBe('Account bobby updated.');
+    expect(toastText()).toContain('Account bobby updated.');
     expect(dialog(wrapper, 1).props('open')).toBe(false);
   });
 
@@ -519,7 +520,7 @@ describe('AdminUsersSection edit, reset, invite, and delete', () => {
       expected_revision: 4,
       password: 'newpass123',
     });
-    expect(wrapper.find('[data-user-feedback]').text()).toBe(
+    expect(toastText()).toContain(
       'Password reset for carol; all sessions for that account were revoked.',
     );
     expect(dialog(wrapper, 2).props('open')).toBe(false);
@@ -554,7 +555,7 @@ describe('AdminUsersSection edit, reset, invite, and delete', () => {
       clear_password: true,
     });
     expect(adminHarness.accounts.list).toHaveBeenCalledTimes(2);
-    expect(wrapper.find('[data-user-feedback]').text()).toBe(
+    expect(toastText()).toContain(
       'Password cleared for admin; this machine signs in automatically while it is the sole account and sign out is hidden.',
     );
     expect(confirm(wrapper, 2).props('open')).toBe(false);
@@ -602,7 +603,7 @@ describe('AdminUsersSection edit, reset, invite, and delete', () => {
     bodyQuery<HTMLButtonElement>('[data-confirm-dialog-confirm]').click();
     await settle();
     expect(adminHarness.accounts.invite).toHaveBeenCalledWith('acc-bob');
-    expect(wrapper.find('[data-user-feedback]').text()).toBe('Invitation issued for bob.');
+    expect(toastText()).toContain('Invitation issued for bob.');
     expect(confirm(wrapper, 0).props('open')).toBe(false);
     expect(dialog(wrapper, 3).props('open')).toBe(true);
     const reveal = bodyQuery('[data-invite-token]');
@@ -647,7 +648,7 @@ describe('AdminUsersSection edit, reset, invite, and delete', () => {
     expect(adminHarness.accounts.delete).toHaveBeenCalledWith('acc-carol', {
       expected_revision: CAROL_ACTIVE.revision,
     });
-    expect(wrapper.find('[data-user-feedback]').text()).toBe('Account carol deleted.');
+    expect(toastText()).toContain('Account carol deleted.');
     expect(confirm(wrapper, 1).props('open')).toBe(false);
     expect(wrapper.findAll('[data-user-row]')).toHaveLength(1);
 

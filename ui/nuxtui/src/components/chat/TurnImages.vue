@@ -227,6 +227,7 @@ function findImage(imageId: string): ImageRow | null {
 }
 
 const deletion = useConfirmDelete<DeleteRequest>({
+  doneMessage: 'Image deleted',
   fallbackMessage: 'Delete image failed',
   revision: (request) => findImage(request.imageId)?.revision ?? 0,
   precondition: (request) => {
@@ -375,6 +376,7 @@ function stripGlyph(status: string): string {
                 variant="ghost"
                 square
                 aria-label="Previous variant"
+                title="Previous variant"
                 @click="stepVariant(card.rootId, -1)"
                class="touch-target touch-square"/>
               <span data-turn-image-count class="text-meta text-muted tabular-nums">
@@ -388,6 +390,7 @@ function stripGlyph(status: string): string {
                 variant="ghost"
                 square
                 aria-label="Next variant"
+                title="Next variant"
                 @click="stepVariant(card.rootId, 1)"
                class="touch-target touch-square"/>
             </div>

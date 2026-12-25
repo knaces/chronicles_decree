@@ -22,11 +22,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('vue-router', async () => {
   const { reactive: makeReactive } = await import('vue');
-  const route = makeReactive({ query: {} as Record<string, unknown> });
+  const route = makeReactive({ name: 'chat', query: {} as Record<string, unknown> });
   mocks.route = route;
   return {
     useRoute: () => route,
-    useRouter: () => ({
+    useRouter: () => ({ currentRoute: { value: route },
       push: vi.fn(async () => undefined),
       afterEach: (guard: typeof mocks.afterEach) => {
         mocks.afterEach = guard;
@@ -673,7 +673,7 @@ describe('ChatTimeline real row UI survival', () => {
 
       // Greeting error persists in the store even when the turn unmounts.
       await child
-        .find('[data-turn-key="turn-70"] button[aria-label="Next greeting variant"]')
+        .find('[data-turn-key="turn-70"] button[aria-label="Next greeting"]')
         .trigger('click');
       await settle();
       expect(rowUi.turnEntry('c1', 'turn-70')?.greetingError).toBe('Greeting not found');

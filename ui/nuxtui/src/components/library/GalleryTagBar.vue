@@ -3,7 +3,7 @@
 // removed from every selected picture in one server transaction.
 import { computed, ref } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import TagListInput from '@/components/library/editors/TagListInput.vue';
 import TagSetPicker from './TagSetPicker.vue';
 import { galleryTagsError } from './gallery-helpers';
@@ -41,7 +41,7 @@ async function run(mode: 'add' | 'remove'): Promise<void> {
         color="neutral"
         variant="ghost"
         :disabled="selected === total"
-        class="min-h-11"
+        class="touch-target"
         @click="emit('selectAll')"
       />
       <UButton
@@ -50,18 +50,18 @@ async function run(mode: 'add' | 'remove'): Promise<void> {
         size="xs"
         color="neutral"
         variant="ghost"
-        class="min-h-11"
+        class="touch-target"
         @click="emit('clear')"
       />
     </div>
-    <UFormField label="Tags to add or remove" class="min-w-0 max-w-md">
+    <FormField label="Tags to add or remove" class="min-w-0 max-w-md">
       <TagListInput
         v-model="tags"
         data-gallery-bulk-tags
         aria-label="Tags for selected pictures"
         :disabled="busy"
       />
-    </UFormField>
+    </FormField>
     <p v-if="error" class="text-xs text-error" role="alert">{{ error }}</p>
     <TagSetPicker :tags="tags" :disabled="busy" @apply="tags = $event" />
     <div class="flex flex-wrap items-center gap-2">
@@ -71,7 +71,7 @@ async function run(mode: 'add' | 'remove'): Promise<void> {
         size="sm"
         :loading="busy"
         :disabled="!ready"
-        class="min-h-11"
+        class="touch-target"
         @click="run('add')"
       />
       <UButton
@@ -81,7 +81,7 @@ async function run(mode: 'add' | 'remove'): Promise<void> {
         color="neutral"
         variant="outline"
         :disabled="!ready"
-        class="min-h-11"
+        class="touch-target"
         @click="run('remove')"
       />
     </div>

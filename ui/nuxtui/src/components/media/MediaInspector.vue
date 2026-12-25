@@ -16,7 +16,7 @@ import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
@@ -105,6 +105,7 @@ const image = computed<ImageRow | null>(
 // --- Delete confirmation (single image vs variant group) --------------------------------
 
 const deletion = useConfirmDelete<DeleteMode>({
+  doneMessage: 'Image deleted',
   fallbackMessage: 'Failed to delete image',
   revision: () => image.value?.revision ?? 0,
   precondition: () => {
@@ -709,7 +710,7 @@ onBeforeUnmount(() => {
             >
               Server changed. Reload discards local draft.
             </p>
-            <UFormField label="Prompt" name="meta-prompt">
+            <FormField label="Prompt" name="meta-prompt">
               <UTextarea
                 data-inspector-prompt
                 :model-value="draftPrompt"
@@ -720,8 +721,8 @@ onBeforeUnmount(() => {
                 class="w-full"
                 @update:model-value="setDraftPrompt"
               />
-            </UFormField>
-            <UFormField label="Negative prompt" name="meta-negative">
+            </FormField>
+            <FormField label="Negative prompt" help="What the picture should not show. Not every model reads it." name="meta-negative">
               <UTextarea
                 data-inspector-negative
                 :model-value="draftNegative"
@@ -732,8 +733,8 @@ onBeforeUnmount(() => {
                 class="w-full"
                 @update:model-value="setDraftNegative"
               />
-            </UFormField>
-            <UFormField label="Focus" name="meta-focus">
+            </FormField>
+            <FormField label="Focus" help="What the picture centres on." name="meta-focus">
               <UTextarea
                 data-inspector-focus
                 :model-value="draftFocus"
@@ -744,7 +745,7 @@ onBeforeUnmount(() => {
                 class="w-full"
                 @update:model-value="setDraftFocus"
               />
-            </UFormField>
+            </FormField>
             <div class="flex justify-end">
               <UButton
                 data-inspector-metadata-save
@@ -769,7 +770,7 @@ onBeforeUnmount(() => {
               </span>
             </p>
             <div class="flex flex-wrap items-end gap-2">
-              <UFormField label="Turn anchor" name="anchor" class="min-w-0 flex-1">
+              <FormField label="Belongs to turn" help="The turn the picture is shown with." name="anchor" class="min-w-0 flex-1">
                 <USelect
                   data-inspector-anchor-select
                   :items="anchorItems"
@@ -780,7 +781,7 @@ onBeforeUnmount(() => {
                   class="w-full"
                   @update:model-value="setSelectedAnchor"
                 />
-              </UFormField>
+              </FormField>
               <UButton
                 data-inspector-anchor-apply
                 label="Apply anchor"
@@ -818,7 +819,7 @@ onBeforeUnmount(() => {
           <section class="flex min-w-0 flex-col gap-2" aria-labelledby="inspector-move-heading">
             <h3 id="inspector-move-heading" class="text-sm font-semibold text-highlighted">Move</h3>
             <div class="flex flex-wrap items-end gap-2">
-              <UFormField label="Neighbor" name="move-neighbor" class="min-w-0 flex-1">
+              <FormField label="Next to" help="The message or picture to move it to." name="move-neighbor" class="min-w-0 flex-1">
                 <USelect
                   data-inspector-move-neighbor
                   :items="neighborItems"
@@ -830,8 +831,8 @@ onBeforeUnmount(() => {
                   class="w-full"
                   @update:model-value="setMoveNeighbor"
                 />
-              </UFormField>
-              <UFormField label="Position" name="move-position">
+              </FormField>
+              <FormField label="Position" help="Before or after the one picked." name="move-position">
                 <USelect
                   data-inspector-move-position
                   :items="movePositionItems"
@@ -841,7 +842,7 @@ onBeforeUnmount(() => {
                   class="w-32"
                   @update:model-value="setMovePosition"
                 />
-              </UFormField>
+              </FormField>
               <UButton
                 data-inspector-move
                 label="Move"
@@ -904,10 +905,9 @@ onBeforeUnmount(() => {
               Regenerate
             </h3>
             <p class="text-xs text-muted">
-              Queues a new variant of this picture; this one stays unchanged.
-              Empty numeric fields inherit the current settings.
+              Numbers left empty come from the current settings.
             </p>
-            <UFormField label="Prompt" name="regen-prompt">
+            <FormField label="Prompt" name="regen-prompt">
               <UTextarea
                 data-inspector-regenerate-prompt
                 :model-value="regenDraft.prompt"
@@ -918,8 +918,8 @@ onBeforeUnmount(() => {
                 class="w-full"
                 @update:model-value="setRegenField('prompt', $event)"
               />
-            </UFormField>
-            <UFormField label="Negative prompt" name="regen-negative">
+            </FormField>
+            <FormField label="Negative prompt" help="What the picture should not show. Not every model reads it." name="regen-negative">
               <UTextarea
                 data-inspector-regenerate-negative
                 :model-value="regenDraft.negative"
@@ -930,8 +930,8 @@ onBeforeUnmount(() => {
                 class="w-full"
                 @update:model-value="setRegenField('negative', $event)"
               />
-            </UFormField>
-            <UFormField label="Focus" name="regen-focus">
+            </FormField>
+            <FormField label="Focus" help="What the picture centres on." name="regen-focus">
               <UTextarea
                 data-inspector-regenerate-focus
                 :model-value="regenDraft.focus"
@@ -942,14 +942,14 @@ onBeforeUnmount(() => {
                 class="w-full"
                 @update:model-value="setRegenField('focus', $event)"
               />
-            </UFormField>
+            </FormField>
             <div class="flex flex-wrap gap-3">
-              <UFormField label="Width" name="regen-width" :error="regenErrors.width">
+              <FormField label="Width" help="In pixels. The model may round it." name="regen-width" :error="regenErrors.width">
                 <UInput
                   data-inspector-regenerate-width
                   type="number"
                   min="1"
-                  placeholder="Inherit"
+                  placeholder="As before"
                   :model-value="regenDraft.width"
                   :disabled="mutationsDisabled"
                   :title="mutationsDisabled ? disabledReason : undefined"
@@ -957,13 +957,13 @@ onBeforeUnmount(() => {
                   class="w-28"
                   @update:model-value="setRegenField('width', $event)"
                 />
-              </UFormField>
-              <UFormField label="Height" name="regen-height" :error="regenErrors.height">
+              </FormField>
+              <FormField label="Height" help="In pixels. The model may round it." name="regen-height" :error="regenErrors.height">
                 <UInput
                   data-inspector-regenerate-height
                   type="number"
                   min="1"
-                  placeholder="Inherit"
+                  placeholder="As before"
                   :model-value="regenDraft.height"
                   :disabled="mutationsDisabled"
                   :title="mutationsDisabled ? disabledReason : undefined"
@@ -971,13 +971,13 @@ onBeforeUnmount(() => {
                   class="w-28"
                   @update:model-value="setRegenField('height', $event)"
                 />
-              </UFormField>
-              <UFormField label="Seed" name="regen-seed" :error="regenErrors.seed">
+              </FormField>
+              <FormField label="Seed" help="The same seed and prompt give the same picture again. Empty picks one at random." name="regen-seed" :error="regenErrors.seed">
                 <UInput
                   data-inspector-regenerate-seed
                   type="number"
                   min="0"
-                  placeholder="Inherit"
+                  placeholder="As before"
                   :model-value="regenDraft.seed"
                   :disabled="mutationsDisabled"
                   :title="mutationsDisabled ? disabledReason : undefined"
@@ -985,13 +985,13 @@ onBeforeUnmount(() => {
                   class="w-28"
                   @update:model-value="setRegenField('seed', $event)"
                 />
-              </UFormField>
-              <UFormField label="Steps" name="regen-steps" :error="regenErrors.steps">
+              </FormField>
+              <FormField label="Steps" help="More steps take longer and add detail, up to a point." name="regen-steps" :error="regenErrors.steps">
                 <UInput
                   data-inspector-regenerate-steps
                   type="number"
                   min="1"
-                  placeholder="Inherit"
+                  placeholder="As before"
                   :model-value="regenDraft.steps"
                   :disabled="mutationsDisabled"
                   :title="mutationsDisabled ? disabledReason : undefined"
@@ -999,13 +999,13 @@ onBeforeUnmount(() => {
                   class="w-28"
                   @update:model-value="setRegenField('steps', $event)"
                 />
-              </UFormField>
-              <UFormField label="CFG" name="regen-cfg" :error="regenErrors.cfg">
+              </FormField>
+              <FormField label="CFG" help="How closely the picture follows the prompt. Higher is stricter and can look harsh." name="regen-cfg" :error="regenErrors.cfg">
                 <UInput
                   data-inspector-regenerate-cfg
                   type="number"
                   step="0.1"
-                  placeholder="Inherit"
+                  placeholder="As before"
                   :model-value="regenDraft.cfg"
                   :disabled="mutationsDisabled"
                   :title="mutationsDisabled ? disabledReason : undefined"
@@ -1013,7 +1013,7 @@ onBeforeUnmount(() => {
                   class="w-28"
                   @update:model-value="setRegenField('cfg', $event)"
                 />
-              </UFormField>
+              </FormField>
             </div>
             <UAlert
               v-if="regenError"

@@ -7,27 +7,14 @@ import type {
   ChatLorebookEntry,
   ChatLorebookEntryCreateRequestStrict,
   ChatLorebookEntryUpdateRequestStrict,
-  StarredCreateRequestStrict,
   StarredNote,
   StarredPatchRequestStrict,
 } from '@/contracts/wire.generated';
 import { normalizeLoreSpec } from '@/composables/entry-form';
 import type { EntryEditorOutput } from '@/composables/entry-form';
 
-export type LoreBadgeKind =
-  | 'missing'
-  | 'enabled'
-  | 'disabled'
-  | 'scope-chat'
-  | 'scope-profile'
-  | 'scope-other'
-  | 'transient'
-  | 'ignore-budget';
-
-export interface LoreBadge {
-  kind: LoreBadgeKind;
-  label: string;
-}
+/** The chat lorebook the server keeps quick notes in; it is storage, not a book to browse. */
+export const NOTES_BOOK_NAME = 'Notes';
 
 export interface EntrySpecFlags {
   transient: boolean;
@@ -35,15 +22,9 @@ export interface EntrySpecFlags {
   enabled: boolean;
 }
 
-export interface StarredDraft {
-  title: string;
-  text: string;
-}
-
-export interface StarredCreateDraft extends StarredDraft {
-  comment?: string;
-  enabled?: boolean;
-}
+/** Shown when an entry that is not transient gets a star, and on its note. */
+export const NOT_TRANSIENT_HINT =
+  "This entry isn't transient. Each change adds an updated copy to the chat's prompt, and many copies can confuse the model. Best for text you rarely change.";
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -68,17 +49,6 @@ export function sortBookEntries(
     .sort((a, b) => a.position - b.position || compareIds(a, b));
 }
 
-/** Keep the selected book while it still exists; otherwise fall back to the first. */
-export function selectBookId(
-  books: readonly ChatLorebook[],
-  currentId: string | null | undefined,
-): string | null {
-  if (typeof currentId === 'string' && books.some((book) => book.id === currentId)) {
-    return currentId;
-  }
-  return books.length > 0 ? books[0]!.id : null;
-}
-
 /** Next append position for a book: max existing position + 1, or 0 when empty. */
 export function nextEntryPosition(entries: readonly ChatLorebookEntry[]): number {
   let max = -1;
@@ -88,26 +58,6 @@ export function nextEntryPosition(entries: readonly ChatLorebookEntry[]): number
   return max + 1;
 }
 
-/** Quick-create UX validation (server requires non-blank title and text). */
-export function validateStarredDraft(draft: StarredDraft): string | null {
-  if (draft.title.trim().length === 0) return 'Title is required';
-  if (draft.text.trim().length === 0) return 'Text is required';
-  return null;
-}
-
-/** Starred quick-note create body (`entry_id:''` makes the server reuse the Notes book). */
-export function buildStarredCreatePayload(draft: StarredCreateDraft): StarredCreateRequestStrict {
-  return {
-    entry_id: '',
-    lorebook_id: '',
-    book_scope: '',
-    title: draft.title.trim(),
-    text: draft.text.trim(),
-    comment: (draft.comment ?? '').trim(),
-    enabled: draft.enabled ?? true,
-  };
-}
-
 export function buildStarredEnabledPatch(
   note: StarredNote,
   enabled: boolean,
@@ -115,7 +65,7 @@ export function buildStarredEnabledPatch(
   return { expected_revision: note.revision, enabled };
 }
 
-export function buildStarredPromotePatch(note: StarredNote, bookId: string): StarredPatchRequestStrict {
+export function buildStarredMovePatch(note: StarredNote, bookId: string): StarredPatchRequestStrict {
   return { expected_revision: note.revision, to_lorebook: bookId };
 }
 
@@ -126,25 +76,19 @@ export function buildStarredCommentPatch(
   return { expected_revision: note.revision, comment: comment.trim() };
 }
 
-/**
- * Full ordered id list with `noteId` swapped one slot up/down; null when the
- * note is unknown or already at the end in that direction.
- */
-export function starredReorderIds(
+/** Full id list with `noteId` placed before `beforeId` (null = last); null when that changes nothing. */
+export function noteIdsAfterMove(
   notes: readonly StarredNote[],
   noteId: string,
-  direction: 'up' | 'down',
+  beforeId: string | null,
 ): string[] | null {
-  const ordered = sortStarredNotes(notes);
-  const index = ordered.findIndex((note) => note.id === noteId);
-  if (index < 0) return null;
-  const target = direction === 'up' ? index - 1 : index + 1;
-  if (target < 0 || target >= ordered.length) return null;
-  const ids = ordered.map((note) => note.id);
-  const moved = ids[index]!;
-  ids[index] = ids[target]!;
-  ids[target] = moved;
-  return ids;
+  const ids = sortStarredNotes(notes).map((note) => note.id);
+  if (!ids.includes(noteId) || noteId === beforeId) return null;
+  const moved = ids.filter((id) => id !== noteId);
+  const at = beforeId === null ? moved.length : moved.indexOf(beforeId);
+  if (at < 0) return null;
+  moved.splice(at, 0, noteId);
+  return moved.every((id, index) => id === ids[index]) ? null : moved;
 }
 
 /** Safely read spec flags from unknown JSON (server defaults: enabled true). */
@@ -179,16 +123,51 @@ export function findChatEntryForNote(
   return findEntry(entries, note.lorebook_id, note.entry_id);
 }
 
-/** Promote applies only to chat-scope pins whose entry still has transient/ignore-budget set. */
-export function canPromoteStarredNote(
-  note: StarredNote,
+/** A quick note's entry lives only among the notes; any other note is a starred entry. */
+export function isQuickNote(note: StarredNote, books: readonly ChatLorebook[]): boolean {
+  return (
+    note.book_scope === 'chat' &&
+    books.some((book) => book.id === note.lorebook_id && book.name === NOTES_BOOK_NAME)
+  );
+}
+
+export function starredNoteFor(
+  entry: ChatLorebookEntry,
+  notes: readonly StarredNote[],
+): StarredNote | undefined {
+  return notes.find(
+    (note) =>
+      note.book_scope === 'chat' &&
+      note.lorebook_id === entry.book_id &&
+      note.entry_id === entry.id,
+  );
+}
+
+/** Lorebooks to browse. The storage of quick notes shows only if something in it lost its note. */
+export function browsableBooks(
+  books: readonly ChatLorebook[],
   entries: readonly ChatLorebookEntry[],
-): boolean {
-  if (note.missing || note.book_scope !== 'chat') return false;
-  const entry = findChatEntryForNote(note, entries);
-  if (!entry) return false;
-  const flags = entrySpecFlags(entry);
-  return flags.transient || flags.ignoreBudget;
+  notes: readonly StarredNote[],
+): ChatLorebook[] {
+  return books.filter(
+    (book) =>
+      book.name !== NOTES_BOOK_NAME ||
+      entries.some((entry) => entry.book_id === book.id && !starredNoteFor(entry, notes)),
+  );
+}
+
+export function filterBookEntries(
+  entries: readonly ChatLorebookEntry[],
+  search: string,
+): ChatLorebookEntry[] {
+  const query = search.trim().toLowerCase();
+  if (!query) return [...entries];
+  return entries.filter((entry) => {
+    const { keyword } = normalizeLoreSpec(entry.spec, 'lorebook', entry.key).match;
+    return [entry.key, entryDescription(entry), ...keyword.list].some((text) =>
+      text.toLowerCase().includes(query),
+    );
+  });
 }
 
 /**
@@ -208,6 +187,14 @@ export function buildEntryToggleUpdateBody(
     position: entry.position,
     spec,
   };
+}
+
+/** Entry save body that makes the entry transient and keeps everything else. */
+export function buildEntryTransientBody(
+  entry: ChatLorebookEntry,
+): ChatLorebookEntryUpdateRequestStrict {
+  const body = buildEntryToggleUpdateBody(entry, entrySpecFlags(entry).enabled);
+  return { ...body, spec: { ...(body.spec as object), transient: true } };
 }
 
 /** Shown when an entry changed while its editor was open; the next save replaces it. */
@@ -249,36 +236,32 @@ export function entryDescription(entry: ChatLorebookEntry): string {
   return spec.description;
 }
 
-/** Deterministic badge list for a starred note row (missing first, then state/scope/spec). */
-export function starredNoteBadges(
-  note: StarredNote,
-  entry?: ChatLorebookEntry | null,
-): LoreBadge[] {
-  const badges: LoreBadge[] = [];
-  if (note.missing) badges.push({ kind: 'missing', label: 'Missing' });
-  badges.push(
-    note.enabled ? { kind: 'enabled', label: 'Enabled' } : { kind: 'disabled', label: 'Disabled' },
-  );
-  if (note.book_scope === 'chat') {
-    badges.push({ kind: 'scope-chat', label: 'Chat' });
-  } else if (note.book_scope === 'profile') {
-    badges.push({ kind: 'scope-profile', label: 'Profile' });
-  } else {
-    badges.push({ kind: 'scope-other', label: note.book_scope || 'Note' });
-  }
-  if (entry && !note.missing) {
-    const flags = entrySpecFlags(entry);
-    if (flags.transient) badges.push({ kind: 'transient', label: 'Transient' });
-    if (flags.ignoreBudget) badges.push({ kind: 'ignore-budget', label: 'Ignore budget' });
-  }
-  return badges;
+/** What decides that an entry joins the prompt; empty when it is always in. */
+function entryTriggers(entry: ChatLorebookEntry): string[] {
+  const spec = normalizeLoreSpec(entry.spec, 'lorebook', entry.key);
+  const labels: string[] = [];
+  if (spec.match.keyword.list.length > 0) labels.push('Keyword');
+  if (spec.match.score_match?.enabled) labels.push('Similar wording');
+  if (spec.on_turn_count !== undefined) labels.push(`Every ${spec.on_turn_count} turns`);
+  if (spec.probability !== undefined) labels.push(`${spec.probability}% chance`);
+  return labels;
 }
 
-/** Spec badges for a chat lorebook entry row (enabled state is the toggle itself). */
-export function entryBadges(entry: ChatLorebookEntry): LoreBadge[] {
+/** How a starred entry differs from what "Add note" creates; empty for a plain note. */
+export function noteDifferences(entry: ChatLorebookEntry): string[] {
   const flags = entrySpecFlags(entry);
-  const badges: LoreBadge[] = [];
-  if (flags.transient) badges.push({ kind: 'transient', label: 'Transient' });
-  if (flags.ignoreBudget) badges.push({ kind: 'ignore-budget', label: 'Ignore budget' });
-  return badges;
+  return [
+    ...entryTriggers(entry),
+    ...(flags.ignoreBudget ? [] : ['Counts toward budget']),
+  ];
+}
+
+/** Labels of a lorebook entry row; an ordinary always-on entry has none. */
+export function entryLabels(entry: ChatLorebookEntry): string[] {
+  const flags = entrySpecFlags(entry);
+  return [
+    ...entryTriggers(entry),
+    ...(flags.ignoreBudget ? ['Ignores budget'] : []),
+    ...(flags.transient ? ['At the end'] : []),
+  ];
 }

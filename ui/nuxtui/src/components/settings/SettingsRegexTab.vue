@@ -431,7 +431,7 @@ onBeforeUnmount(() => {
       >
         <template #actions>
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-regex-retry
             type="button"
             label="Retry"
@@ -445,7 +445,7 @@ onBeforeUnmount(() => {
       </UAlert>
     </div>
     <template v-else>
-      <div data-regex-tabs class="min-w-0 max-w-full shrink-0 overflow-x-auto overflow-y-hidden px-3 pt-2">
+      <div data-regex-tabs class="min-w-0 max-w-full shrink-0 px-3 pt-2">
         <UTabs
           :items="tabItems"
           :model-value="section"
@@ -453,7 +453,7 @@ onBeforeUnmount(() => {
           variant="link"
           color="primary"
           size="sm"
-          :ui="{ list: 'w-max min-w-full', trigger: 'min-h-11 shrink-0' }"
+          :ui="{ list: 'flex-wrap', trigger: 'touch-target shrink-0' }"
           @update:model-value="onSectionChange"
         />
       </div>
@@ -465,12 +465,12 @@ onBeforeUnmount(() => {
           placeholder="Search rules"
           aria-label="Search rules"
           size="sm"
-          class="min-h-11 min-w-0 flex-1 basis-40 sm:max-w-72"
-          :ui="{ base: 'min-h-11' }"
+          class="touch-target min-w-0 flex-1 basis-40 sm:max-w-72"
+          :ui="{ base: 'touch-target' }"
           @update:model-value="onSearchInput"
         />
         <UButton
-          class="min-h-11 min-w-11"
+          class="touch-target touch-square"
           v-if="search.trim().length > 0"
           data-regex-clear-search
           type="button"
@@ -486,11 +486,11 @@ onBeforeUnmount(() => {
           :items="SORT_OPTIONS"
           aria-label="Sort rules"
           size="sm"
-          class="min-h-11 min-w-0 flex-1 basis-32 sm:flex-none sm:basis-auto"
+          class="touch-target min-w-0 flex-1 basis-32 sm:flex-none sm:basis-auto"
           @update:model-value="onSortChange"
         />
         <UButton
-          class="min-h-11 min-w-11"
+          class="touch-target touch-square"
           data-regex-add
           type="button"
           label="Add rule"
@@ -540,7 +540,7 @@ onBeforeUnmount(() => {
           <p class="m-0 text-xs text-muted">No {{ section }} rules match the search.</p>
           <div>
             <UButton
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               data-regex-no-matches-clear
               type="button"
               label="Clear search"

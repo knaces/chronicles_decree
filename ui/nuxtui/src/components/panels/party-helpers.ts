@@ -34,30 +34,30 @@ export const NO_CHARACTER_VALUE = '__no_character__';
 export const MAX_PARTY_TRIGGERS = 64;
 
 export const PARTY_ORDER_OPTIONS: PartySelectOption<PartyOrderMode>[] = [
-  { label: 'Roster order', value: 'roster' },
-  { label: 'Random order', value: 'random' },
+  { label: 'As listed', value: 'roster' },
+  { label: 'Shuffled', value: 'random' },
 ];
 
 export const PARTY_RESPONSE_MODE_OPTIONS: PartySelectOption<PartyResponseMode>[] = [
-  { label: 'Individual (one call per member)', value: 'individual' },
-  { label: 'Individual turn (one member per turn)', value: 'individual-turn' },
-  { label: 'Grouped (one call for the party)', value: 'grouped' },
+  { label: 'One call each', value: 'individual' },
+  { label: 'One member a turn', value: 'individual-turn' },
+  { label: 'One call for all', value: 'grouped' },
 ];
 
 export const PARTY_UNIVERSE_REACTION_OPTIONS: PartySelectOption<PartyUniverseReaction>[] = [
   { label: 'Off', value: 'off' },
-  { label: 'User (deferred notice)', value: 'user' },
-  { label: 'Grouped', value: 'grouped' },
-  { label: 'Individual', value: 'individual' },
+  { label: 'With your next message', value: 'user' },
+  { label: 'Once for all', value: 'grouped' },
+  { label: 'To each', value: 'individual' },
 ];
 
 export const PARTY_TRIGGER_MODE_OPTIONS: PartySelectOption<PartyTriggerMode>[] = [
-  { label: 'Normal (triggers and toggles)', value: 'normal' },
-  { label: 'Sticky (stays while present)', value: 'sticky' },
+  { label: 'When a trigger matches', value: 'normal' },
+  { label: 'Stays in the scene', value: 'sticky' },
 ];
 
 export const PARTY_TRIGGER_TURN_BASIS_OPTIONS: PartySelectOption<PartyTriggerTurnBasis>[] = [
-  { label: 'Universe turns', value: 'universe' },
+  { label: 'Replies', value: 'universe' },
   { label: 'Rounds', value: 'round' },
   { label: 'Any turns', value: 'any' },
 ];

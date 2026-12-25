@@ -4,9 +4,8 @@
 // bubble; user rows sit on a muted surface): a portrait renders only when the
 // host supplies one; header owns selection/speaker/badges/timestamp and row
 // actions (Edit direct, the rest in overflow); content owns the single markdown
-// owner, inline edit, variant controls, and inline errors. The variant pager
-// appears only once there is more than one variant; before that the newest reply
-// offers "New variant". Inline edit/move/delete confirm/copy
+// owner, inline edit, the version pager, and inline errors. The host passes
+// `variantInfo` where versions can be switched (last turn). Inline edit/move/delete confirm/copy
 // feedback live in the chatRowUi Pinia store keyed (chatId,rowId) so virtual
 // unmounts keep drafts, errors, and dialog state; confirm dialogs are hosted
 // once by ChatRowUiHost. Never owns a vertical scroll.
@@ -48,6 +47,7 @@ import ChatProse from './ChatProse.vue';
 import { injectViewExpressions } from '@/composables/view-expressions';
 import { injectViewMacros } from '@/composables/view-macros';
 import ExpressionPortrait from './ExpressionPortrait.vue';
+import VariantPager from './VariantPager.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -71,6 +71,8 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'toggle-select': [rowId: string];
+  /** A new version here also rewrites the replies after it; the turn asks. */
+  regenerate: [];
 }>();
 
 const chat = useChatStore();
@@ -118,6 +120,23 @@ const timestamp = computed(() => formatTimestamp(props.row.created_at));
 const bodyText = computed(() =>
   joinContinuation(props.row.text, props.continuation?.text ?? ''),
 );
+/** The model stopped at a length limit, not where it wanted to. */
+const cutOff = computed(() => props.row.meta?.cut_off === true && props.continuation === null);
+const cutOffText = computed(() =>
+  props.row.text.trim() === ''
+    ? 'The model used up its length limit on thinking and wrote no reply. A larger response size gives it room.'
+    : 'This reply was cut off by a length limit.',
+);
+const canContinueHere = computed(
+  () => chat.canContinue && chat.rows.at(-1)?.id === props.row.id && props.row.text.trim() !== '',
+);
+
+async function continueReply(): Promise<void> {
+  const result = await chat.continueTail();
+  if (result.ok || guard.disposed) return;
+  rowUi.setInlineError(chatId.value, props.row.id, result.reason ?? 'Could not continue the reply');
+}
+
 const displayTarget = computed(() =>
   isUserRow.value
     ? 'shown_user_message'
@@ -446,15 +465,27 @@ async function branchFromRow(): Promise<void> {
 // --- Variant controls -----------------------------------------------------
 
 const variantBusy = ref(false);
-// At the last variant of the newest reply, "next" generates a new variant.
+// At the last version of the newest reply, "next" writes a new one. With other
+// replies after it, those are written again too, so the turn asks first.
 const canSwipe = computed(() => chat.canSwipeVariant?.(props.row.id) === true);
-const nextVariantLabel = computed(() => (canSwipe.value ? 'Generate new variant' : 'Next variant'));
+const asksFirst = computed(
+  () =>
+    !canSwipe.value &&
+    !chat.isGenerating &&
+    props.row.origin === '' &&
+    chat.turns.at(-1)?.tailRows[0]?.id === props.row.id &&
+    (chat.turns.at(-1)?.tailRows.length ?? 0) > 1,
+);
 
 async function stepVariant(delta: -1 | 1): Promise<void> {
   const info = props.variantInfo;
   if (!info || variantBusy.value) return;
   const id = chatId.value;
   const rowId = props.row.id;
+  if (delta === 1 && asksFirst.value && info.index === info.total - 1) {
+    emit('regenerate');
+    return;
+  }
   if (delta === 1 && canSwipe.value) {
     variantBusy.value = true;
     rowUi.clearInlineError(id, rowId);
@@ -462,7 +493,7 @@ async function stepVariant(delta: -1 | 1): Promise<void> {
     if (guard.disposed) return;
     variantBusy.value = false;
     if (!res.ok) {
-      rowUi.setInlineError(id, rowId, res.reason ?? res.error?.message ?? 'Could not generate a variant');
+      rowUi.setInlineError(id, rowId, res.reason ?? res.error?.message ?? 'Could not write a new version');
     }
     return;
   }
@@ -473,7 +504,7 @@ async function stepVariant(delta: -1 | 1): Promise<void> {
   const ok = await chat.selectVariant(rowId, next);
   if (guard.disposed) return;
   variantBusy.value = false;
-  if (!ok) rowUi.setInlineError(id, rowId, chat.actionError?.message ?? 'Could not switch variant');
+  if (!ok) rowUi.setInlineError(id, rowId, chat.actionError?.message ?? 'Could not switch version');
 }
 
 async function removeVariant(): Promise<void> {
@@ -486,7 +517,7 @@ async function removeVariant(): Promise<void> {
   const ok = await chat.removeVariant(rowId, info.index);
   if (guard.disposed) return;
   variantBusy.value = false;
-  if (!ok) rowUi.setInlineError(id, rowId, chat.actionError?.message ?? 'Could not remove variant');
+  if (!ok) rowUi.setInlineError(id, rowId, chat.actionError?.message ?? 'Could not delete this version');
 }
 
 onBeforeUnmount(() => {
@@ -599,6 +630,7 @@ onBeforeUnmount(() => {
             square
             class="hit-target size-7 justify-center"
             aria-label="More message actions"
+            title="More message actions"
             data-focus-field="overflow"
           />
         </UDropdownMenu>
@@ -711,71 +743,50 @@ onBeforeUnmount(() => {
         </span>
 
         <div
-          v-if="props.variantInfo && (props.variantInfo.total > 1 || canSwipe)"
-          class="flex flex-wrap items-center gap-1 text-muted max-md:gap-3"
-          role="group"
-          aria-label="Message variants"
+          v-if="cutOff"
+          data-cut-off
+          role="status"
+          class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-warning"
         >
-          <template v-if="props.variantInfo.total > 1">
-            <UButton
-              :icon="icons.chevronLeft"
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              square
-              class="hit-target size-7 justify-center"
-              aria-label="Previous variant"
-              data-focus-field="variant-prev"
-              :disabled="props.variantInfo.index <= 0 || variantBusy"
-              @click="stepVariant(-1)"
-            />
-            <span class="text-meta tabular-nums">
-              {{ props.variantInfo.index + 1 }} / {{ props.variantInfo.total }}
-            </span>
-            <UButton
-              :icon="canSwipe ? icons.plus : icons.chevronRight"
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              square
-              class="hit-target size-7 justify-center"
-              :aria-label="nextVariantLabel"
-              :title="nextVariantLabel"
-              data-focus-field="variant-next"
-              :disabled="(!canSwipe && props.variantInfo.index >= props.variantInfo.total - 1) || variantBusy"
-              @click="stepVariant(1)"
-            />
-            <UButton
-              :icon="icons.trash"
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              square
-              class="hit-target size-7 justify-center"
-              aria-label="Remove variant"
-              title="Remove this variant"
-              data-focus-field="variant-remove"
-              :disabled="variantBusy"
-              @click="removeVariant"
-            />
-          </template>
-          <!-- A single reply has nothing to page: offer only the next variant. -->
+          <span class="min-w-0">{{ cutOffText }}</span>
           <UButton
-            v-else
-            :icon="icons.plus"
-            label="New variant"
+            v-if="canContinueHere"
+            data-cut-off-continue
+            :icon="icons.play"
+            label="Continue"
             size="xs"
-            color="neutral"
-            variant="ghost"
-            class="touch-target touch-square -ml-2"
-            :aria-label="nextVariantLabel"
-            title="Generate another version of this reply and keep this one"
-            data-focus-field="variant-next"
-            :disabled="variantBusy"
-            @click="stepVariant(1)"
+            color="warning"
+            variant="soft"
+            class="touch-target"
+            @click="continueReply"
           />
         </div>
 
+        <slot name="pager" />
+        <VariantPager
+          v-if="props.variantInfo"
+          noun="version"
+          :index="props.variantInfo.index"
+          :total="props.variantInfo.total"
+          :busy="variantBusy"
+          :more="canSwipe || asksFirst"
+          @step="stepVariant"
+        >
+          <UButton
+            v-if="props.variantInfo.total > 1"
+            :icon="icons.trash"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            square
+            class="hit-target size-7 justify-center"
+            aria-label="Delete this version"
+            title="Delete this version"
+            data-focus-field="variant-remove"
+            :disabled="variantBusy"
+            @click="removeVariant"
+          />
+        </VariantPager>
         <UAlert
           v-if="rowError"
           color="error"

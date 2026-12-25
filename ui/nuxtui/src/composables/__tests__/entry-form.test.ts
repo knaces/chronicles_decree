@@ -292,7 +292,7 @@ describe('validateEntryForm', () => {
 
   it('requires a non-blank key and description (character blocks allow blank content)', () => {
     const blankKey = validateEntryForm({ key: '   ', spec: { description: 'Text' } }, 'lorebook');
-    expect(blankKey.key).toBe('Entry key is required');
+    expect(blankKey.key).toBe('Give the entry a name');
 
     expect(
       validateEntryForm({ key: 'Entry', spec: { description: '   ' } }, 'lorebook').description,
@@ -319,7 +319,7 @@ describe('validateEntryForm', () => {
           { key: 'e', spec: { description: 'x', probability } },
           'lorebook',
         ).probability,
-      ).toBe('Probability must be a number between 0 and 100');
+      ).toBe('Chance must be a number between 0 and 100');
     }
     expect(
       validateEntryForm({ key: 'e', spec: { description: 'x', probability: 0 } }, 'lorebook'),
@@ -333,13 +333,13 @@ describe('validateEntryForm', () => {
         { key: 'e', spec: { description: 'x', on_turn_count: -1 } },
         'lorebook',
       ).on_turn_count,
-    ).toBe('On-turn count must be a whole number (0 or more)');
+    ).toBe('Every so many turns must be a whole number (0 or more)');
     expect(
       validateEntryForm(
         { key: 'e', spec: { description: 'x', on_turn_count: 1.5 } },
         'lorebook',
       ).on_turn_count,
-    ).toBe('On-turn count must be a whole number (0 or more)');
+    ).toBe('Every so many turns must be a whole number (0 or more)');
     expect(
       validateEntryForm({ key: 'e', spec: { description: 'x', on_turn_count: 0 } }, 'lorebook'),
     ).toEqual({});
@@ -381,13 +381,13 @@ describe('validateEntryForm', () => {
       },
       'lorebook',
     );
-    expect(errors['match.match_turns']).toBe('Match turns must be a whole number (0 or more)');
+    expect(errors['match.match_turns']).toBe('Recent turns searched must be a whole number (0 or more)');
     expect(errors['match.match_token_window']).toBe(
-      'Match token window must be a whole number (0 or more)',
+      'Tokens searched must be a whole number (0 or more)',
     );
     expect(errors['match.keyword.fuzzy']).toBe('Fuzzy matching must be true or false');
-    expect(errors['match.score_match.BM25.k']).toBe('BM25 k must be a number');
-    expect(errors['match.score_match.BM25.tk']).toBe('BM25 top-k must be a whole number');
+    expect(errors['match.score_match.BM25.k']).toBe('The weight of repeats must be a number');
+    expect(errors['match.score_match.BM25.tk']).toBe('Closest entries taken must be a whole number');
     expect(errors['match.score_match.BM25.b']).toBeUndefined();
   });
 
@@ -397,13 +397,13 @@ describe('validateEntryForm', () => {
         { key: 'e', spec: { description: 'x', scope: { recursion_max: -1 } } },
         'lorebook',
       )['scope.recursion_max'],
-    ).toBe('Recursion max must be a whole number (0 or more)');
+    ).toBe('Steps must be a whole number (0 or more)');
     expect(
       validateEntryForm(
         { key: 'e', spec: { description: 'x', scope: { recursion_only: -1 } } },
         'lorebook',
       )['scope.recursion_only'],
-    ).toBe('Recursion only must be a whole number (0 or more)');
+    ).toBe('The step must be a whole number (0 or more)');
     expect(
       validateEntryForm(
         {
@@ -416,7 +416,7 @@ describe('validateEntryForm', () => {
         },
         'lorebook',
       )['scope.recursion_only'],
-    ).toBe('Recursion only cannot exceed recursion max');
+    ).toBe('This step is more than the steps allowed');
     // Omitted recursion_max defaults to 1 on the server.
     expect(
       validateEntryForm(
@@ -426,7 +426,7 @@ describe('validateEntryForm', () => {
         },
         'lorebook',
       )['scope.recursion_only'],
-    ).toBe('Recursion only cannot exceed recursion max');
+    ).toBe('This step is more than the steps allowed');
 
     const missingKeywords = validateEntryForm(
       {
@@ -436,7 +436,7 @@ describe('validateEntryForm', () => {
       'lorebook',
     );
     expect(missingKeywords['match.keyword.list']).toBe(
-      'Recursion-only entries require at least one keyword',
+      'An entry that joins only through others needs a keyword',
     );
 
     const withProbability = validateEntryForm(
@@ -452,7 +452,7 @@ describe('validateEntryForm', () => {
       'lorebook',
     );
     expect(withProbability.probability).toBe(
-      'Recursion-only entries cannot combine with probability (including 0)',
+      'An entry that joins only through others cannot use chance',
     );
 
     const withCadence = validateEntryForm(
@@ -468,7 +468,7 @@ describe('validateEntryForm', () => {
       'lorebook',
     );
     expect(withCadence.on_turn_count).toBe(
-      'Recursion-only entries cannot combine with an on-turn count',
+      'An entry that joins only through others cannot join every so many turns',
     );
 
     // recursion_only with keywords, no probability, and zero cadence is valid.
@@ -548,10 +548,10 @@ describe('specToJson and parseSpecJson', () => {
     expect(invalid.ok).toBe(false);
     if (!invalid.ok) {
       expect(invalid.errors).toContain('priority: Priority must be a whole number');
-      expect(invalid.errors).toContain('probability: Probability must be a number between 0 and 100');
-      expect(invalid.errors).toContain('scope.recursion_only: Recursion only cannot exceed recursion max');
+      expect(invalid.errors).toContain('probability: Chance must be a number between 0 and 100');
+      expect(invalid.errors).toContain('scope.recursion_only: This step is more than the steps allowed');
       expect(invalid.errors).toContain(
-        'match.keyword.list: Recursion-only entries require at least one keyword',
+        'match.keyword.list: An entry that joins only through others needs a keyword',
       );
     }
   });
@@ -660,7 +660,7 @@ describe('probability gate and cooldown', () => {
 
     const spec = { description: 'd', probability_gate: true, cooldown: -1 };
     const errors = validateEntryForm({ key: 'k', spec } as never, 'lorebook');
-    expect(errors.probability_gate).toBe('A probability gate needs a probability');
+    expect(errors.probability_gate).toBe('"Chance decides first" needs a chance');
     expect(errors.cooldown).toContain('0 or more');
   });
 });

@@ -16,7 +16,8 @@ export { useSoundStore } from './sound';
 export { useBrowserVoicesStore } from './browserVoices';
 export type { VoiceOwner } from './browserVoices';
 export type { ComposerPhase, JobErrorNotice, MediaErrorOp, TurnRef } from './chat';
-export { useChatLoreStore } from './chatLore';
+export { newNote, useChatLoreStore } from './chatLore';
+export type { ChatNote } from './chatLore';
 export { useMediaStore } from './media';
 export type { MediaDialogTarget } from './media';
 export { useChatRowUiStore, COPY_FEEDBACK_MS } from './chatRowUi';
@@ -120,6 +121,7 @@ export {
   normalizeAdvancedProfileJson,
   profileDraftFromConflictCurrent,
   profileFieldDefs,
+  validateLeafValue,
   profileProspectiveValues,
   profileSnapshotFromCurrent,
   profileTabDraftFromValues,
@@ -142,6 +144,7 @@ export type {
   ProfileTabValidationInput,
 } from './profile-config-core';
 export {
+  DEFAULT_CONTEXT_SIZE,
   API_PROTOCOLS,
   AUTH_MODES,
   CONNECTION_ENTITY_KINDS,
@@ -252,7 +255,6 @@ export {
   guidedConnectionWarning,
   guidedGreetingScenarioOptions,
   guidedHostDraftKey,
-  guidedHostScenarioNames,
   guidedInvalidReasonLabel,
   guidedKindAppliesToHost,
   guidedNextKinds,
@@ -274,7 +276,6 @@ export {
   parseGuidedArtifactDraft,
   parseGuidedFitError,
   parseGuidedInvalidDetails,
-  resolveGuidedDefaultConnection,
   resolveGuidedHostState,
   snapshotGuidedHost,
   universeValueFromCard,
@@ -289,7 +290,6 @@ export type {
   GuidedFinishGateInput,
   GuidedFitError,
   GuidedGenerateGateInput,
-  GuidedGreetingMode,
   GuidedHostBinding,
   GuidedHostKind,
   GuidedHostSnapshot,
@@ -430,3 +430,10 @@ export {
   toUiError,
 } from './helpers';
 export type { UiErrorMeta, UiErrorMetaInput, WorkerBootErrorSource } from './helpers';
+
+export { budgetSplit, replyReserve } from './scroll-budget-core';
+export type { BudgetSplit } from './scroll-budget-core';
+
+export type { LiveDoc } from '@/sync';
+export { filterChatList, scenarioLabel, sortChatList, whoKey } from './chat-list-core';
+export type { ChatListItem, ChatSort } from './chat-list-core';

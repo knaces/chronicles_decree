@@ -101,20 +101,4 @@ describe('ConfigFormShell', () => {
     expect(clean.find('[data-profile-refresh-error]').exists()).toBe(false);
     expect(clean.find('[data-shell-body]').exists()).toBe(true);
   });
-
-  it('renders the saved status as a polite sr-only status region only when present', async () => {
-    const saved = mountShell({ savedMessage: 'Saved' });
-    await saved.vm.$nextTick();
-    const status = saved.find('[data-profile-saved]');
-    expect(status.exists()).toBe(true);
-    expect(status.attributes('role')).toBe('status');
-    expect(status.attributes('aria-live')).toBe('polite');
-    expect(status.attributes('aria-atomic')).toBe('true');
-    expect(status.classes()).toContain('sr-only');
-    expect(status.text()).toBe('Saved');
-
-    const none = mountShell({ savedMessage: '' });
-    await none.vm.$nextTick();
-    expect(none.find('[data-profile-saved]').exists()).toBe(false);
-  });
 });

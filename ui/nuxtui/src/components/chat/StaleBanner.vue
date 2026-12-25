@@ -49,7 +49,7 @@ function refresh(): void {
     role="status"
     aria-live="polite"
     aria-label="Chat sync status"
-    class="mx-auto w-full max-w-3xl shrink-0 px-3 py-1"
+    class="chat-column shrink-0 px-3 py-1"
   >
     <UAlert color="warning" variant="subtle" :icon="icons.warning">
       <template #title>{{ message }}</template>

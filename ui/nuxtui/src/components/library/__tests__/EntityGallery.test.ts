@@ -17,6 +17,7 @@ import type { GalleryAssetDraftValue } from '../gallery-helpers';
 import { harness, resetSyncHarness } from '../__tests__/sync-harness';
 import { entityDisplayName } from '@/shared/entities';
 import { useDraftsStore, useLibraryStore } from '@/stores';
+import { setTags, tagsOf } from '@/components/library/editors/__tests__/tag-field';
 
 enableAutoUnmount(afterEach);
 
@@ -121,6 +122,7 @@ function q<T extends Element = HTMLElement>(selector: string): T {
 }
 
 function setInput(selector: string, value: string): void {
+  if (setTags(selector, value)) return;
   const el = q<HTMLInputElement | HTMLTextAreaElement>(selector);
   el.value = value;
   el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -252,9 +254,7 @@ describe('EntityGallery', () => {
     q<HTMLButtonElement>('[data-gallery-asset-conflict-reload="a1"]').click();
     await settle();
     expect(document.body.querySelector('[data-gallery-asset-conflict="a1"]')).toBeNull();
-    expect((q<HTMLTextAreaElement>('[data-gallery-asset-tags="a1"]') as HTMLTextAreaElement).value).toBe(
-      'server',
-    );
+    expect(tagsOf('[data-gallery-asset-tags="a1"]')).toEqual(['server']);
     expect((q<HTMLTextAreaElement>('[data-gallery-asset-note="a1"]') as HTMLTextAreaElement).value).toBe(
       'server note',
     );
@@ -273,9 +273,7 @@ describe('EntityGallery', () => {
       tags: ['saved'],
       note: 'server note',
     });
-    expect((q<HTMLButtonElement>('[data-gallery-asset-tags="a1"]') as HTMLButtonElement).value).toBe(
-      'saved',
-    );
+    expect(tagsOf('[data-gallery-asset-tags="a1"]')).toEqual(['saved']);
     expect(q('[data-gallery-asset-revision]').getAttribute('data-gallery-asset-revision')).toBe('4');
 
     // Delete conflict surfaces inline error in the open confirm and keeps the asset.
@@ -343,9 +341,7 @@ describe('EntityGallery', () => {
     ]);
     await useLibraryStore().loadEntityMedia('characters', 'ch1');
     await settle();
-    expect((q<HTMLTextAreaElement>('[data-gallery-asset-tags="a1"]') as HTMLTextAreaElement).value).toBe(
-      'local',
-    );
+    expect(tagsOf('[data-gallery-asset-tags="a1"]')).toEqual(['local']);
     expect(q('[data-gallery-asset-stale="a1"]')).not.toBeNull();
     expect(q('[data-gallery-asset-revision]').getAttribute('data-gallery-asset-revision')).toBe('2');
 
@@ -419,9 +415,7 @@ describe('EntityGallery', () => {
     drafts.guardStay();
     await expect(staying).resolves.toBe(false);
     await settle();
-    expect((q<HTMLTextAreaElement>('[data-gallery-upload-tags]') as HTMLTextAreaElement).value).toBe(
-      'draft tags',
-    );
+    expect(tagsOf('[data-gallery-upload-tags]')).toEqual(['draft tags']);
     expect(q('[data-gallery-upload-file]').textContent).toContain('hero.png');
 
     const discarding = drafts.requestLeave();
@@ -430,7 +424,7 @@ describe('EntityGallery', () => {
     await expect(discarding).resolves.toBe(true);
     await settle();
     expect(drafts.drafts[uploadKey]).toBeUndefined();
-    expect((q<HTMLTextAreaElement>('[data-gallery-upload-tags]') as HTMLTextAreaElement).value).toBe('');
+    expect(tagsOf('[data-gallery-upload-tags]')).toEqual([]);
     expect(document.body.querySelector('[data-gallery-upload-file]')).toBeNull();
     app.unmount();
   });
@@ -574,8 +568,8 @@ describe('EntityGallery', () => {
     expect(drafts.get(uniAsset)).toMatchObject({ channel: 'universes:ch1', revision: 1 });
     expect(drafts.isDirty(uniAsset)).toBe(false);
     expect(q('[data-gallery-asset="u1"]')).not.toBeNull();
-    expect((q<HTMLTextAreaElement>('[data-gallery-asset-tags="u1"]')).value).toBe('u1-old');
-    expect((q<HTMLTextAreaElement>('[data-gallery-upload-tags]')).value).toBe('');
+    expect(tagsOf('[data-gallery-asset-tags="u1"]')).toEqual(['u1-old']);
+    expect(tagsOf('[data-gallery-upload-tags]')).toEqual([]);
     expect(document.body.querySelector('[data-gallery-upload-file]')).toBeNull();
 
     app.unmount();
@@ -608,7 +602,7 @@ describe('EntityGallery', () => {
       baseline: { tags: ['v3'], note: 'v3 note' },
       value: { tags: ['v3'], note: 'v3 note' },
     });
-    expect((q<HTMLTextAreaElement>('[data-gallery-asset-tags="a1"]')).value).toBe('v3');
+    expect(tagsOf('[data-gallery-asset-tags="a1"]')).toEqual(['v3']);
 
     // A dirty draft ignores an older mirror without marking stale.
     setInput('[data-gallery-asset-tags="a1"]', 'local edits');
@@ -621,7 +615,7 @@ describe('EntityGallery', () => {
     expect(drafts.get(key)?.revision).toBe(3);
     expect(drafts.get(key)?.stale).toBe(false);
     expect(drafts.isDirty(key)).toBe(true);
-    expect((q<HTMLTextAreaElement>('[data-gallery-asset-tags="a1"]')).value).toBe('local edits');
+    expect(tagsOf('[data-gallery-asset-tags="a1"]')).toEqual(['local edits']);
     expect(document.body.querySelector('[data-gallery-asset-stale="a1"]')).toBeNull();
 
     // A newer mirror marks the dirty draft stale while keeping local edits.
@@ -632,7 +626,7 @@ describe('EntityGallery', () => {
     await settle();
     expect(drafts.get(key)?.revision).toBe(3);
     expect(drafts.get(key)?.stale).toBe(true);
-    expect((q<HTMLTextAreaElement>('[data-gallery-asset-tags="a1"]')).value).toBe('local edits');
+    expect(tagsOf('[data-gallery-asset-tags="a1"]')).toEqual(['local edits']);
     expect(q('[data-gallery-asset-stale="a1"]')).not.toBeNull();
     app.unmount();
   });
@@ -743,7 +737,7 @@ describe('EntityGallery', () => {
     await useLibraryStore().loadEntityMedia('characters', 'ch1');
     await settle();
     expect(useDraftsStore().get(assetKey)?.revision).toBe(2);
-    expect((q<HTMLTextAreaElement>('[data-gallery-asset-tags="a1"]')).value).toBe('server');
+    expect(tagsOf('[data-gallery-asset-tags="a1"]')).toEqual(['server']);
 
     q<HTMLButtonElement>('[data-gallery-asset-delete="a1"]').click();
     await settle();
@@ -833,7 +827,7 @@ describe('EntityGallery', () => {
     expect(dialogAlert?.textContent).toContain('delete exploded');
     expect(dialogAlert?.textContent).toContain('req-7');
     expect(q('[data-gallery-asset="a1"]')).not.toBeNull();
-    expect((q<HTMLTextAreaElement>('[data-gallery-asset-tags="a1"]')).value).toBe('local');
+    expect(tagsOf('[data-gallery-asset-tags="a1"]')).toEqual(['local']);
     expect(drafts.drafts[assetKey]).toBeDefined();
     expect(drafts.isDirty(assetKey)).toBe(true);
     expect(q('[data-gallery-error]').textContent).toContain('delete exploded');
@@ -893,7 +887,7 @@ describe('EntityGallery', () => {
     expect(q('[data-gallery-upload-tags]').getAttribute('aria-label')).toBe('Upload tags');
     const assetTags = q<HTMLTextAreaElement>('[data-gallery-asset-tags="a1"]');
     expect(assetTags.getAttribute('aria-label')).toBe('Tags for picture 1');
-    expect(assetTags.value).toBe('hero');
+    expect(tagsOf('[data-gallery-asset-tags="a1"]')).toEqual(['hero']);
 
     setInput('[data-gallery-asset-tags="a1"]', 'alpha, beta\nALPHA, alpha, ');
     await settle();

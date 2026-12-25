@@ -48,7 +48,7 @@ describe('ThemeToggle', () => {
 
     const trigger = app.find('[data-theme-toggle]');
     expect(trigger.exists()).toBe(true);
-    expect(trigger.attributes('aria-label')).toBe('Appearance');
+    expect(trigger.attributes('aria-label')).toBe('Display');
     const button = app.findComponent(UButton as never) as any;
     expect(button.props('icon')).toBe(icons.moon);
 
@@ -67,7 +67,8 @@ describe('ThemeToggle', () => {
     await flushPromises();
 
     const menu = app.findComponent(UDropdownMenu as never) as any;
-    const items = menu.props('items') as Array<{ label?: string; onSelect?: () => void }>;
+    const [group] = menu.props('items') as Array<Array<{ label?: string; onSelect?: () => void }>>;
+    const items = group!.slice(1);
     expect(items.map((item) => item.label)).toEqual(['Light', 'Dark', 'System']);
 
     items[0]!.onSelect?.();

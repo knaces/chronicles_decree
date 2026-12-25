@@ -7,12 +7,27 @@ import type { ViewMacros } from '@/components/chat/view-transforms';
 import { useChatStore, useCollectionsStore } from '@/stores';
 
 const USER_MEMBER_ID = 'user';
+const NO_COMPANION = 'a companion';
 const VIEW_MACROS: InjectionKey<ComputedRef<ViewMacros>> = Symbol('view-macros');
 
 /** Macro values for a message row; undefined outside a chat workspace. */
 export function injectViewMacros(): ComputedRef<ViewMacros | undefined> {
   const provided = inject(VIEW_MACROS, undefined);
   return computed(() => provided?.value);
+}
+
+/**
+ * Macro values before there is a chat: the names a new one starts with. The
+ * fallbacks are those of a chat without companions.
+ */
+export function startingViewMacros(universe: string, user: string): ViewMacros {
+  const name = user.trim() || 'User';
+  return {
+    ...(universe.trim() ? { universe: universe.trim() } : {}),
+    user: name,
+    allparty: name,
+    allnotuser: NO_COMPANION,
+  };
 }
 
 export function provideViewMacros(): void {
@@ -46,7 +61,7 @@ export function provideViewMacros(): void {
       .map(nameOf)
       .filter(Boolean);
     values.allparty = (user ? [values.user, ...others] : others).join(', ');
-    values.allnotuser = others.join(', ') || 'a companion';
+    values.allnotuser = others.join(', ') || NO_COMPANION;
     if (others[0]) values.firstnotuser = others[0];
     return values;
   });

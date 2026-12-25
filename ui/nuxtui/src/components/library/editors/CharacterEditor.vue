@@ -10,7 +10,8 @@ import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
+import FormSection from '@/components/container/FormSection.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
@@ -25,7 +26,6 @@ import VoiceField from '@/components/speech/VoiceField.vue';
 import { icons } from '@/design/icons';
 import {
   useCollectionsStore,
-  useGuidedStore,
   useLibraryStore,
 } from '@/stores';
 import type {
@@ -46,6 +46,7 @@ import {
   characterDraftValueFromSheet,
   characterEchoFromSheet,
   editorEntityId,
+  firstLine,
 } from './editor-helpers';
 import { entityDisplayName, isForeignConflict } from '@/shared/entities';
 import type { CharacterDraftValue } from './editor-helpers';
@@ -57,7 +58,6 @@ const props = defineProps<{ context?: SurfaceContext }>();
 
 const collections = useCollectionsStore();
 const library = useLibraryStore();
-const guided = useGuidedStore();
 const { byBrowser, hasService } = useVoiceSource();
 
 type CharacterTab = 'overview' | 'sheet' | 'gallery' | 'advanced';
@@ -222,8 +222,6 @@ function setPersona(checked: unknown): void {
 
 // --- Sheet blocks -----------------------------------------------------------
 
-const descriptionOpen = ref(true);
-const notesOpen = ref(false);
 
 function descriptionBlock(): CharacterEntry {
   return value.value?.data.description ?? { description: '' };
@@ -276,32 +274,6 @@ function onJsonInput(next: unknown): void {
   json.setText(asText(next));
 }
 
-// --- Guided launch ----------------------------------------------------------
-
-const guidedOpening = ref(false);
-const guidedUnavailableReason = computed(() => {
-  if (loadState.value !== 'ready' || !entityId.value) {
-    return 'Guided generation is unavailable until this character is loaded.';
-  }
-  if (draft.saving.value) return 'Wait for the current save to finish.';
-  return '';
-});
-const guidedDisabled = computed(
-  () => guidedUnavailableReason.value.length > 0 || guidedOpening.value,
-);
-
-async function openGuided(): Promise<void> {
-  if (guidedDisabled.value) return;
-  const id = entityId.value;
-  if (!id) return;
-  guidedOpening.value = true;
-  try {
-    await guided.openGuidedForHost({ hostKind: 'character', hostId: id });
-  } finally {
-    guidedOpening.value = false;
-  }
-}
-
 // --- Footer actions ---------------------------------------------------------
 
 async function handleSave(): Promise<void> {
@@ -331,6 +303,7 @@ const deleteMessage = computed(
 );
 
 const deletion = useConfirmDelete<void>({
+  doneMessage: 'Character deleted',
   fallbackMessage: 'Failed to delete character',
   revision: () => draft.revision.value,
   precondition: () =>
@@ -394,32 +367,6 @@ function requestDelete(): void {
     @destructive="requestDelete"
     @retry-load="retryLoad"
   >
-    <template #actions>
-      <div class="flex min-w-0 items-center gap-2">
-        <span
-          v-if="guidedUnavailableReason"
-          data-character-guided-reason
-          class="min-w-0 truncate text-xs text-muted"
-          role="status"
-        >
-          {{ guidedUnavailableReason }}
-        </span>
-        <UButton
-          data-character-guided
-          :icon="icons.command"
-          label="Guided"
-          aria-label="Launch Guided generation"
-          size="sm"
-          color="primary"
-          variant="soft"
-          :loading="guidedOpening"
-          :disabled="guidedDisabled"
-          :title="guidedUnavailableReason || 'Launch guided generation for this character'"
-          @click="openGuided"
-        />
-      </div>
-    </template>
-
     <template #status>
       <div v-if="genericError" class="flex items-center gap-2">
         <UButton
@@ -450,10 +397,10 @@ function requestDelete(): void {
           :ui="{ body: '@container flex min-w-0 flex-col gap-3' }"
         >
           <div class="flex min-w-0 flex-wrap items-start gap-3">
-          <UFormField
-            label="Display name"
+          <FormField
+            label="Name"
             name="name"
-            help="The server derives the internal name."
+            help="What the AI and the chat call this character."
             class="w-full max-w-80"
             required
           >
@@ -465,7 +412,7 @@ function requestDelete(): void {
               class="w-full"
               @update:model-value="setName"
             />
-          </UFormField>
+          </FormField>
           <p
             v-if="nameFieldError"
             data-character-field-error="name"
@@ -475,10 +422,10 @@ function requestDelete(): void {
             {{ nameFieldError }}
           </p>
 
-          <UFormField
+          <FormField
             label="Created date"
             name="created_date"
-            help="UTC. Blank keeps the stored date."
+            help="Part of the name used in exports. Empty keeps the current date."
           >
             <UInput
               data-character-created-date
@@ -490,9 +437,9 @@ function requestDelete(): void {
               class="w-52"
               @update:model-value="setCreatedDate"
             />
-          </UFormField>
+          </FormField>
 
-            <UFormField label="Created by" name="created_by">
+            <FormField label="Created by" help="Shown with the card and in exports. Never sent to the AI." name="created_by">
               <UInput
                 data-character-created-by
                 :model-value="value.created_by"
@@ -500,8 +447,8 @@ function requestDelete(): void {
                 class="w-48"
                 @update:model-value="setCreatedBy"
               />
-            </UFormField>
-            <UFormField label="Version" name="version">
+            </FormField>
+            <FormField label="Version" help="Your own version note, such as 1.2. Never sent to the AI." name="version">
               <UInput
                 data-character-version
                 :model-value="value.version"
@@ -509,23 +456,23 @@ function requestDelete(): void {
                 class="w-28"
                 @update:model-value="setVersion"
               />
-            </UFormField>
-            <UFormField label="Note" name="note" help="Never sent to the model.">
+            </FormField>
+            <FormField label="Note" name="note" help="For yourself. Never sent to the AI.">
               <UInput
                 data-character-note
                 class="w-full max-w-64"
                 :model-value="value.data.note ?? ''"
                 @update:model-value="setNote"
               />
-            </UFormField>
-            <UFormField v-if="hasService || value.data.voice" label="Voice" name="voice" help="Reads this character aloud.">
+            </FormField>
+            <FormField v-if="hasService || value.data.voice" label="Voice" name="voice" help="Reads this character aloud.">
               <VoiceField
                 data-character-voice
                 class="w-56"
                 :model-value="value.data.voice ?? ''"
                 @update:model-value="setVoice"
               />
-            </UFormField>
+            </FormField>
             <BrowserVoiceField
               v-if="byBrowser"
               class="w-56"
@@ -545,7 +492,7 @@ function requestDelete(): void {
           />
           </div>
 
-          <UFormField label="Tags" name="tags">
+          <FormField label="Tags" help="Words to find it by in the library. Never sent to the AI." name="tags">
             <TagListInput
               data-character-tags
               :model-value="value.tags"
@@ -553,7 +500,7 @@ function requestDelete(): void {
               aria-label="Character tags"
               @update:model-value="setTags"
             />
-          </UFormField>
+          </FormField>
         </UCard>
 
         <!-- Sheet -->
@@ -562,119 +509,78 @@ function requestDelete(): void {
           data-character-tab="sheet"
           class="flex min-w-0 flex-col gap-4"
         >
-          <div
+          <FormSection
+            title="Description"
             data-character-block="description"
-            class="flex min-w-0 flex-col gap-2 rounded-md border border-default p-3"
+            :summary="firstLine(descriptionBlock().description)"
           >
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <UButton
-                data-character-block-toggle="description"
-                :icon="descriptionOpen ? icons.chevronDown : icons.chevronRight"
-                label="Description block"
-                :aria-expanded="descriptionOpen"
-                color="neutral"
-                variant="ghost"
-                size="sm"
-                class="min-h-11 min-w-0 flex-1 justify-start text-left"
-                @click="descriptionOpen = !descriptionOpen"
-              />
-              <span class="shrink-0 font-mono text-xs text-muted">key: description</span>
-            </div>
-            <p class="text-xs text-muted">
-              Fixed block key `description`. Edits apply to the character draft; Save the
-              character from the footer.
-            </p>
-            <div v-show="descriptionOpen" data-character-block-editor="description" class="min-w-0">
-              <EntryEditor
-                :value="{ key: 'description', spec: descriptionBlock() }"
-                variant="character-block"
-                embedded
-                @change="handleBlockChange('description', $event)"
-              />
-            </div>
-          </div>
+            <p class="m-0 mb-3 text-xs text-muted">What everyone can know about this character.</p>
+            <EntryEditor
+              :value="{ key: 'description', spec: descriptionBlock() }"
+              variant="character-block"
+              embedded
+              unnamed
+              @change="handleBlockChange('description', $event)"
+            />
+          </FormSection>
 
-          <div
+          <FormSection
+            title="Notes"
             data-character-block="notes"
-            class="flex min-w-0 flex-col gap-2 rounded-md border border-default p-3"
+            :summary="firstLine(notesBlock().description)"
+            closed
           >
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <UButton
-                data-character-block-toggle="notes"
-                :icon="notesOpen ? icons.chevronDown : icons.chevronRight"
-                label="Notes block"
-                :aria-expanded="notesOpen"
-                color="neutral"
-                variant="ghost"
-                size="sm"
-                class="min-h-11 min-w-0 flex-1 justify-start text-left"
-                @click="notesOpen = !notesOpen"
-              />
-              <span class="shrink-0 font-mono text-xs text-muted">key: notes</span>
-            </div>
-            <p class="text-xs text-muted">
-              Fixed block key `notes` with notes variant defaults (transient, fuzzy `self` match,
-              chat-only). Edits apply to the character draft.
-            </p>
-            <div v-show="notesOpen" data-character-block-editor="notes" class="min-w-0">
-              <EntryEditor
-                :value="{ key: 'notes', spec: notesBlock() }"
-                variant="character-block"
-                embedded
-                @change="handleBlockChange('notes', $event)"
-              />
-            </div>
-          </div>
+            <p class="m-0 mb-3 text-xs text-muted">Reminders the AI gets only when the character is involved.</p>
+            <EntryEditor
+              :value="{ key: 'notes', spec: notesBlock() }"
+              variant="character-block"
+              embedded
+              unnamed
+              @change="handleBlockChange('notes', $event)"
+            />
+          </FormSection>
 
-          <div class="flex flex-wrap gap-3">
-            <UFormField
+          <div class="long-text-grid">
+            <FormField
               label="Personality"
               name="personality"
-              help="Party-generation-only prompt block."
+              help="How they think and act. Used when the AI plays them as a party member."
             >
               <UTextarea
                 data-character-personality
                 :model-value="value.data.personality ?? ''"
                 :rows="3"
                 v-bind="LONG_TEXT_PROPS"
-                class="w-full max-w-80"
+                class="w-full"
                 @update:model-value="setOptionalDataText('personality', $event)"
               />
               <TokenCount :text="value.data.personality ?? ''" />
-            </UFormField>
-            <UFormField
-              label="Example"
+            </FormField>
+            <FormField
+              label="Example dialogue"
               name="example"
-              help="Party-generation-only prompt block."
+              help="A few lines in their voice. Used when the AI plays them as a party member."
             >
               <UTextarea
                 data-character-example
                 :model-value="value.data.example ?? ''"
                 :rows="3"
                 v-bind="LONG_TEXT_PROPS"
-                class="w-full max-w-80"
+                class="w-full"
                 @update:model-value="setOptionalDataText('example', $event)"
               />
               <TokenCount :text="value.data.example ?? ''" />
-            </UFormField>
+            </FormField>
           </div>
 
-          <div class="flex min-w-0 flex-col gap-2">
-            <h3 class="text-sm font-semibold text-highlighted">Extra entries</h3>
-            <p class="text-xs text-muted">
-              Extra lore entries (`{key, position, spec}`) use the shared entry editor and lore
-              pipeline. Edits apply to the character draft.
-            </p>
-            <EmbeddedLoreEntries
-              data-character-entries
-              :model-value="extraEntries"
-              variant="character-block"
-              data-prefix="character-entries"
-              add-label="Add entry"
-              empty-text="No extra entries yet."
-              @update:model-value="setExtraEntries"
-            />
-          </div>
+          <EmbeddedLoreEntries
+            :model-value="extraEntries"
+            variant="character-block"
+            list-key="character"
+            title="Extra entries"
+            hint="More facts about this character, each with its own rules for when it joins the prompt."
+            @update:model-value="setExtraEntries"
+          />
         </section>
 
         <!-- Gallery -->
@@ -699,11 +605,9 @@ function requestDelete(): void {
           class="flex min-w-0 flex-col gap-3"
           :ui="{ body: 'flex min-w-0 flex-col gap-3' }"
         >
-          <h3 class="text-sm font-semibold text-highlighted">Advanced JSON</h3>
+          <h3 class="text-sm font-semibold text-highlighted">The card as JSON</h3>
           <p class="text-xs text-muted">
-            Structured JSON for the full character draft value
-            `{name, persona, created_by, created_date, version, tags, data}`. Valid edits apply
-            to the draft; unknown data keys are preserved.
+            The whole card as it is stored. Valid edits go into the form; Save keeps them.
           </p>
           <UAlert
             v-if="json.invalid.value"

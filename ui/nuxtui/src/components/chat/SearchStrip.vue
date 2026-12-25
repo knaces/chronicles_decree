@@ -7,7 +7,8 @@
 import SearchSnippet from './SearchSnippet.vue';
 import { searchHitParts } from '@/shared/search';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
+import { useChatRoute } from '@/app/chat-route';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
@@ -40,17 +41,12 @@ const emit = defineEmits<{
 
 const SEARCH_DEBOUNCE_MS = 250;
 
-const route = useRoute();
+const { chatRoute, chatId: routeChatId } = useChatRoute();
 const router = useRouter();
 const chat = useChatStore();
 const chats = useChatsStore();
 const names = injectViewMacros();
 
-const routeChatId = computed(() => {
-  const raw = route.params?.id;
-  const value = Array.isArray(raw) ? raw[0] : raw;
-  return typeof value === 'string' ? value : '';
-});
 const effectiveChatId = computed(
   () => props.chatId || props.context?.chatId || routeChatId.value || '',
 );
@@ -141,8 +137,8 @@ const browsing = computed(() => !hasQuery.value && chat.searchBrowsing === true)
 function jumpTo(hit: ChatSearchHit): void {
   const turn = String(hit.row.turn_ordinal);
   void router.replace({
-    path: route.path,
-    query: { ...route.query, turn, row: hit.row.id },
+    path: chatRoute.value?.path,
+    query: { ...chatRoute.value?.query, turn, row: hit.row.id },
   });
   emit('jump', hit);
 }
@@ -242,7 +238,7 @@ onBeforeUnmount(() => {
     aria-label="Search this chat"
     class="min-h-0 overflow-y-auto border-b border-default bg-default px-3 pb-2 md:px-6"
   >
-    <div class="mx-auto flex w-full max-w-3xl flex-col gap-2">
+    <div class="chat-column flex flex-col gap-2">
       <div class="sticky top-0 z-10 flex items-center gap-2 bg-default pt-2">
         <UInput
           ref="inputRef"
@@ -296,6 +292,7 @@ onBeforeUnmount(() => {
               square
               class="hit-target"
               :aria-label="copiedRequestId ? 'Request ID copied' : 'Copy request ID'"
+              :title="copiedRequestId ? 'Request ID copied' : 'Copy request ID'"
               data-search-copy-request-id
               @click="copyRequestId"
             />

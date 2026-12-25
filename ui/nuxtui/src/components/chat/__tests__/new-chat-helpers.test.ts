@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_CHAT_NAME,
-  buildGreetingOptions,
   buildNewChatPayload,
   clampGreetingIndex,
-  preselectConnection,
   scenarioGreetings,
   scenarioSwitchEffect,
   uniqueScenarioNames,
@@ -21,7 +19,7 @@ describe('new chat scenario/greeting helpers', () => {
     expect(scenarioSwitchEffect([{ ...opener, position: 3 }, reply], true)).toBe('replace');
   });
 
-  it('extracts scenario greetings and builds labeled options', () => {
+  it('reads the greeting texts of a scenario', () => {
     expect(scenarioGreetings({ greetings: ['Hello there', 2, 'Welcome'] })).toEqual([
       'Hello there',
       '',
@@ -31,12 +29,6 @@ describe('new chat scenario/greeting helpers', () => {
     expect(scenarioGreetings({})).toEqual([]);
     expect(scenarioGreetings('nope')).toEqual([]);
 
-    const options = buildGreetingOptions(['Hello there', '', 'A'.repeat(80)]);
-    expect(options[0]).toEqual({ label: 'Greeting 1: Hello there', value: 0 });
-    expect(options[1]).toEqual({ label: 'Greeting 2', value: 1 });
-    expect(options[2]?.label.startsWith('Greeting 3: ')).toBe(true);
-    expect(options[2]?.label.endsWith('...')).toBe(true);
-    expect(options[2]?.label.length).toBeLessThanOrEqual('Greeting 3: '.length + 48);
   });
 
   it('dedupes and filters scenario names while preserving card order', () => {
@@ -65,36 +57,6 @@ describe('new chat scenario/greeting helpers', () => {
     expect(clampGreetingIndex(1.5, 3)).toBe(0);
     expect(clampGreetingIndex(1, 0)).toBe(0);
     expect(clampGreetingIndex(0, 1)).toBe(0);
-  });
-});
-
-describe('new chat connection preselection', () => {
-  it('preselects only a valid loaded chat profile default and never falls back', () => {
-    const many = [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }];
-    expect(preselectConnection({ connections: many, profileDefaultId: 'c2' })).toBe('c2');
-    expect(preselectConnection({ connections: many, profileDefaultId: '  c3  ' })).toBe('c3');
-    expect(preselectConnection({ connections: many, profileDefaultId: 'missing' })).toBe('');
-    expect(preselectConnection({ connections: many, profileDefaultId: null })).toBe('');
-    expect(preselectConnection({ connections: many, profileDefaultId: '   ' })).toBe('');
-    expect(preselectConnection({ connections: many })).toBe('');
-    expect(preselectConnection({ connections: [{ id: 'only' }] })).toBe('');
-    expect(
-      preselectConnection({ connections: [{ id: 'only' }], profileDefaultId: 'only' }),
-    ).toBe('only');
-    expect(
-      preselectConnection({ connections: [{ id: 'only' }], profileDefaultId: 'other' }),
-    ).toBe('');
-    expect(preselectConnection({ connections: [], profileDefaultId: 'c1' })).toBe('');
-    expect(preselectConnection({ connections: [] })).toBe('');
-  });
-
-  it('rejects a profile default that names a non-chat connection', () => {
-    const connections = [
-      { id: 'chat-1', type: 'chat' },
-      { id: 'image-1', type: 'image' },
-    ];
-    expect(preselectConnection({ connections, profileDefaultId: 'image-1' })).toBe('');
-    expect(preselectConnection({ connections, profileDefaultId: 'chat-1' })).toBe('chat-1');
   });
 });
 

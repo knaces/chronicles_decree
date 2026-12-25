@@ -26,6 +26,7 @@ describe('UI-state defaults', () => {
       quickReplySend: 'send',
       debug: { payloadPreview: false },
       lastChatId: null,
+      pinnedChatIds: [],
       tourSeen: false,
       galleryTagSets: [],
     });

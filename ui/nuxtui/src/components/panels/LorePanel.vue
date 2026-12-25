@@ -1,16 +1,15 @@
 <script setup lang="ts">
-// `chat.lore` panel body (Phase 3, sub-scope 3.5): host-agnostic body with no
-// page header/footer chrome. Loads starred notes + chat lorebooks + per-book
-// entries via `chatLore.refreshAll` on mount and whenever the bound chat
-// changes, then composes StarredSection followed by ChatLorebooksSection.
-// Starred lives only here (no composer or global menu Starred control) and
-// profile lorebook entries are not edited here.
+// `chat.lore` panel body: loads the open chat's notes, lorebooks and entries,
+// then shows Notes above the list of lorebooks, or one open lorebook in their
+// place. Library lorebooks are not edited here.
 import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
-import StarredSection from './StarredSection.vue';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
+import ChatLorebookView from './ChatLorebookView.vue';
 import ChatLorebooksSection from './ChatLorebooksSection.vue';
+import NotesSection from './NotesSection.vue';
 import { useChatLoreStore, useChatStore } from '@/stores';
 import type { SurfaceContext } from '@/surfaces/types';
 
@@ -24,10 +23,14 @@ const chatId = computed<string | null>(() => {
   return typeof raw === 'string' && raw.length > 0 ? raw : null;
 });
 
+const openBookId = ref<string | null>(null);
+
 watch(
   chatId,
   (id, previous) => {
-    if (!id || id === previous) return;
+    if (id === previous) return;
+    openBookId.value = null;
+    if (!id) return;
     void lore.load(id);
   },
   { immediate: true },
@@ -61,29 +64,22 @@ function dismissError(): void {
   lore.clearError();
 }
 
-// One EntryEditor at a time across Starred and Chat lorebooks: each section
-// reports when its own EntryEditor toggles; the other section is locked.
-const starredEditing = ref(false);
-const lorebooksEditing = ref(false);
+useOutcomeToasts({ failed: () => errorInfo.value?.title });
 
-function setStarredEditing(open: boolean): void {
-  starredEditing.value = open;
-}
-
-function setLorebooksEditing(open: boolean): void {
-  lorebooksEditing.value = open;
-}
+const noteEditing = ref(false);
+const openBook = computed(() => lore.books.find((book) => book.id === openBookId.value) ?? null);
 </script>
 
 <template>
-  <div data-lore-panel class="flex min-w-0 flex-col gap-4 p-3">
+  <ChatLorebookView v-if="openBook" :key="openBook.id" :book="openBook" @back="openBookId = null" />
+  <div v-else data-lore-panel class="flex min-w-0 flex-col gap-4 p-3">
     <UAlert
       v-if="!chatId"
       data-lore-unavailable
       color="info"
       variant="subtle"
       title="No chat selected"
-      description="Open a chat to manage starred notes and chat lorebooks."
+      description="Open a chat to see its notes and lorebooks."
       role="status"
     />
     <template v-else>
@@ -131,19 +127,11 @@ function setLorebooksEditing(open: boolean): void {
           <USkeleton class="h-3 w-28" />
         </div>
         <div class="flex min-w-0 flex-wrap items-start gap-x-8 gap-y-6">
-          <StarredSection
-            class="max-w-2xl flex-1 basis-72"
-            :chat-id="chatId"
-            :show-error="false"
-            :locked="lorebooksEditing"
-            @update:editing="setStarredEditing"
-          />
+          <NotesSection class="max-w-2xl flex-1 basis-72" @update:editing="noteEditing = $event" />
           <ChatLorebooksSection
             class="max-w-2xl flex-1 basis-72"
-            :chat-id="chatId"
-            :show-error="false"
-            :locked="starredEditing"
-            @update:editing="setLorebooksEditing"
+            :locked="noteEditing"
+            @open="openBookId = $event"
           />
         </div>
       </template>

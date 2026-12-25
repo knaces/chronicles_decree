@@ -55,18 +55,19 @@ function remove(setName: string): void {
         color="neutral"
         variant="outline"
         :disabled="disabled"
-        class="min-h-11"
+        class="touch-target"
         @click="apply(set.tags)"
       />
       <UButton
         :data-tag-set-delete="set.name"
         :icon="icons.close"
         :aria-label="`Delete tag set ${set.name}`"
+        :title="`Delete tag set ${set.name}`"
         size="xs"
         color="neutral"
         variant="ghost"
         :disabled="disabled"
-        class="min-h-11"
+        class="touch-target"
         @click="remove(set.name)"
       />
     </span>
@@ -87,7 +88,7 @@ function remove(setName: string): void {
       color="neutral"
       variant="soft"
       :disabled="disabled || !canSave"
-      class="min-h-11"
+      class="touch-target"
       @click="save"
     />
   </div>

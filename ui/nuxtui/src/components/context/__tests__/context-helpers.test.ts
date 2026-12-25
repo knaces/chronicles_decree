@@ -43,7 +43,6 @@ import {
   extensionValueJson,
   formatExtensionCell,
   groupExtensionRecords,
-  humanizeFieldName,
   namespaceForDefinition,
   parseExtensionDefinitions,
   rawExtensionRecord,
@@ -83,7 +82,7 @@ function baseBudget(overrides: Partial<BudgetReport> = {}): BudgetReport {
     hard_error: 'over mcw',
     lore_dropped: ['LoreDropA', 'LoreDropB'],
     summary_on: true,
-    at: 1_700_000_000_000,
+    at: 6000,
     warnings: ['budget-warn-1'],
     ...overrides,
   };
@@ -189,27 +188,27 @@ describe('budget helpers', () => {
   it('formats hard/used/targets sections with labels and values', () => {
     const sections = budgetSections(baseBudget());
     expect(sections.map((section) => [section.key, section.label])).toEqual([
-      ['hard', 'Hard limits'],
+      ['hard', 'Has to fit'],
       ['used', 'Used'],
-      ['targets', 'Targets'],
+      ['targets', 'Shares aimed for'],
     ]);
     expect(sections[0]?.rows).toEqual([
-      { key: 'current_turn', label: 'Current turn', value: '100' },
+      { key: 'current_turn', label: 'Your message', value: '100' },
       { key: 'instructions', label: 'Instructions', value: '200' },
       { key: 'lore', label: 'Lore', value: '300' },
-      { key: 'recent_rounds', label: 'Recent rounds', value: '400' },
+      { key: 'recent_rounds', label: 'Latest turns', value: '400' },
     ]);
     expect(sections[1]?.rows).toEqual([
       { key: 'compression', label: 'Compression', value: '10' },
       { key: 'lore', label: 'Lore', value: '50' },
       { key: 'summary', label: 'Summary', value: '20' },
-      { key: 'verbatim', label: 'Verbatim', value: '1000' },
+      { key: 'verbatim', label: 'Turns, word for word', value: '1000' },
     ]);
     expect(sections[2]?.rows).toEqual([
       { key: 'compression', label: 'Compression', value: '100' },
-      { key: 'reserved', label: 'Reserved', value: '200' },
+      { key: 'reserved', label: 'Kept for the reply', value: '200' },
       { key: 'summary', label: 'Summary', value: '300' },
-      { key: 'verbatim', label: 'Verbatim', value: '400' },
+      { key: 'verbatim', label: 'Turns, word for word', value: '400' },
     ]);
   });
 
@@ -230,11 +229,11 @@ describe('lore activation helpers', () => {
 
     const groups = loreActivationGroups(baseActivation());
     expect(groups.map((group) => [group.key, group.label])).toEqual([
-      ['baked', 'Baked'],
-      ['transient', 'Transient'],
-      ['appends', 'Appends'],
-      ['deferred', 'Deferred'],
-      ['dropped', 'Dropped'],
+      ['baked', 'In a fixed place'],
+      ['transient', 'At the end'],
+      ['appends', 'Added since the last rebuild'],
+      ['deferred', 'Waiting for the next rebuild'],
+      ['dropped', 'Left out, no room'],
     ]);
     expect(groups[0]?.items).toEqual(['The Silver Key']);
     expect(groups[4]?.items).toEqual(['Dropped One']);
@@ -334,18 +333,16 @@ describe('context and payload metadata rows', () => {
     expect(contextMetaRows(null)).toEqual([]);
     const rows = contextMetaRows(contextResponse);
     expect(rows.map((row) => row.key)).toEqual([
-      'chat_id',
       'token_estimate',
       'prefix_hash',
       'prompt_cache_key',
       'previous_response_id',
     ]);
-    expect(rows[0]).toEqual({ key: 'chat_id', label: 'Chat', value: 'c1' });
-    expect(rows[1]?.value).toBe('~120 tokens');
+    expect(rows[0]?.value).toBe('~120 tokens');
     const prefix = rows.find((row) => row.key === 'prefix_hash');
     expect(prefix).toEqual({
       key: 'prefix_hash',
-      label: 'Prefix hash',
+      label: 'Prefix fingerprint',
       value: 'ph-1',
       mono: true,
       copyable: true,
@@ -358,7 +355,7 @@ describe('context and payload metadata rows', () => {
       prompt_cache_key: '',
       previous_response_id: '',
     });
-    expect(sparse.map((row) => row.key)).toEqual(['chat_id', 'token_estimate']);
+    expect(sparse.map((row) => row.key)).toEqual(['token_estimate']);
   });
 
   it('builds payload meta rows and badges', () => {
@@ -388,7 +385,7 @@ describe('context and payload metadata rows', () => {
 
     expect(payloadMetaRows(null)).toEqual([]);
     expect(payloadMetaRows(payload)).toEqual([
-      { key: 'prefix_hash', label: 'Prefix hash', value: 'ph-p', mono: true, copyable: true },
+      { key: 'prefix_hash', label: 'Prefix fingerprint', value: 'ph-p', mono: true, copyable: true },
       {
         key: 'prompt_cache_key',
         label: 'Prompt cache key',
@@ -644,7 +641,6 @@ describe('extension records, columns, cells and raw fallback', () => {
       { key: 'hit_points', label: 'Hit points' },
       { key: 'max-hp', label: 'Max hp' },
     ]);
-    expect(humanizeFieldName('')).toBe('');
   });
 
   it('stringifies cells safely: primitives text, objects compact JSON, missing dash', () => {

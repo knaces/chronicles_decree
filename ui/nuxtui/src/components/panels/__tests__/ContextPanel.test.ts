@@ -239,7 +239,7 @@ describe('ContextPanel loading and chat binding', () => {
     expect(app.find('[data-context-summary]').exists()).toBe(false);
   });
 
-  it('shows the open-chat hint and still renders diagnostics when no chat resolves', async () => {
+  it('shows only the open-chat hint when no chat resolves', async () => {
     const { app } = mountPanel({ activeChatId: null });
     await flush();
     expect(app.find('[data-context-no-chat]').text()).toContain(
@@ -248,7 +248,7 @@ describe('ContextPanel loading and chat binding', () => {
     expect(app.find('[data-context-inspector]').exists()).toBe(false);
     expect(app.find('[data-payload-preview]').exists()).toBe(false);
     expect(app.find('[data-extension-viewer]').exists()).toBe(false);
-    expect(app.find('[data-context-diagnostics]').exists()).toBe(true);
+    expect(app.find('[data-context-technical]').exists()).toBe(false);
     expect(mocks.chat.loadContextPreview).not.toHaveBeenCalled();
     expect(mocks.chat.loadExtensions).not.toHaveBeenCalled();
   });
@@ -276,9 +276,6 @@ describe('ContextPanel context inspector', () => {
 
     const summary = app.find('[data-context-summary]');
     expect(summary.exists()).toBe(true);
-    expect(summary.find('dl[data-meta-list]').exists()).toBe(true);
-    expect(summary.text()).toContain('Chat');
-    expect(summary.text()).toContain('c1');
     expect(summary.text()).toContain('~321 tokens');
     expect(summary.text()).toContain('prefix-hash-value');
     expect(summary.text()).toContain('cache-key-value');
@@ -291,26 +288,26 @@ describe('ContextPanel context inspector', () => {
     const budget = app.find('[data-context-budget]');
     expect(budget.exists()).toBe(true);
     for (const text of [
-      'MCW',
+      'Usable context',
       '8192',
       'balanced',
       'default',
-      'Scale',
+      'Scaled by',
       '1.25',
-      'Lore ceiling',
+      'Most for lore',
       '512',
-      'Hard limits',
-      'Current turn',
+      'Has to fit',
+      'Your message',
       '100',
       'Instructions',
       '200',
-      'Recent rounds',
+      'Latest turns',
       '400',
       'Used',
-      'Verbatim',
+      'Turns, word for word',
       '1000',
-      'Targets',
-      'Reserved',
+      'Shares aimed for',
+      'Kept for the reply',
       'over mcw',
       'Budget warnings',
       'budget-warn-1',
@@ -328,15 +325,15 @@ describe('ContextPanel context inspector', () => {
     expect(progress.attributes('aria-valuetext')).toBe('120 / 500 tokens');
     for (const text of [
       '120 / 500 tokens',
-      'Baked',
+      'In a fixed place',
       'The Silver Key',
-      'Transient',
+      'At the end',
       'Mood',
-      'Appends',
+      'Added since the last rebuild',
       'Lore App',
-      'Deferred',
+      'Waiting for the next rebuild',
       'Deferred One',
-      'Dropped',
+      'Left out, no room',
       'Dropped One',
       'lore-warn-1',
     ]) {
@@ -346,7 +343,7 @@ describe('ContextPanel context inspector', () => {
     const blocks = app.find('[data-context-blocks]');
     const effective = app.find('[data-context-effective-blocks]');
     const main = app.find('[data-context-main-blocks]');
-    expect(effective.text()).toContain('Effective blocks (1)');
+    expect(effective.text()).toContain('Everything, in order (1)');
     expect(effective.text()).toContain('1. Setting');
     for (const badge of [
       'instructions',
@@ -360,7 +357,7 @@ describe('ContextPanel context inspector', () => {
     ]) {
       expect(effective.text(), badge).toContain(badge);
     }
-    expect(main.text()).toContain('Main blocks (1)');
+    expect(main.text()).toContain('Shared by everyone (1)');
     expect(main.text()).toContain('1. Main Block');
     expect(main.text()).not.toContain('Compressed');
     // Block text is collapsed by default and appears on toggle.
@@ -370,7 +367,6 @@ describe('ContextPanel context inspector', () => {
     expect(effective.find('[data-block-text]').text()).toBe(
       'You narrate a cozy fantasy tavern story.',
     );
-    expect(app.find('[data-context-readonly-note]').text()).toContain('Read-only preview');
 
     const party = app.find('[data-context-party-prompts]');
     expect(party.exists()).toBe(true);
@@ -413,57 +409,23 @@ describe('ContextPanel context inspector', () => {
     expect(app.find('[data-context-warnings]').exists()).toBe(false);
   });
 
-  it('calls loadContextPreview on explicit Refresh with a single header control', async () => {
-    mocks.chat.contextPreview = makeContextPreview();
-    const { app } = mountPanel();
-    await flush();
-    expect(mocks.chat.loadContextPreview).toHaveBeenCalledTimes(1);
-    expect(app.findAll('[data-context-refresh]')).toHaveLength(1);
-
-    await app.find('[data-context-refresh]').trigger('click');
-    await flush();
-    expect(mocks.chat.loadContextPreview).toHaveBeenCalledTimes(2);
-    expect(mocks.chat.loadContextPreview).toHaveBeenLastCalledWith('c1');
-  });
-
-  it('shows an error alert with code/request id, no duplicate Retry, and retries via header Refresh', async () => {
-    mocks.chat.contextError = {
-      message: 'Context failed',
-      code: 'internal',
-      requestId: 'req-c',
-    };
+  it('shows an error alert with code and request id, and Retry loads again', async () => {
+    mocks.chat.contextError = { message: 'Context failed', code: 'internal', requestId: 'req-c' };
     const { app } = mountPanel();
     await flush();
     const alert = app.find('[data-context-error]');
-    expect(alert.exists()).toBe(true);
     expect(alert.attributes('role')).toBe('alert');
     expect(alert.text()).toContain('Context failed');
-    expect(alert.text()).toContain('Code: internal');
-    expect(alert.text()).toContain('Request ID: req-c');
     expect(alert.text()).toContain('Code: internal - Request ID: req-c');
-    expect(alert.text()).toContain('Use Refresh to retry.');
-    expect(alert.findAll('button')).toHaveLength(0);
-    expect(app.find('[data-context-retry]').exists()).toBe(false);
     expect(app.find('[data-context-summary]').exists()).toBe(false);
 
-    await app.find('[data-context-refresh]').trigger('click');
+    await alert.find('[data-context-retry]').trigger('click');
     await flush();
     expect(mocks.chat.loadContextPreview).toHaveBeenCalledTimes(2);
     expect(mocks.chat.loadContextPreview).toHaveBeenLastCalledWith('c1');
   });
 
-  it('omits absent code/request id error meta while keeping the recovery hint', async () => {
-    mocks.chat.contextError = { message: 'Context message only' };
-    const { app } = mountPanel();
-    await flush();
-    const alert = app.find('[data-context-error]');
-    expect(alert.text()).toContain('Context message only');
-    expect(alert.text()).toContain('Use Refresh to retry.');
-    expect(alert.text()).not.toContain('Code:');
-    expect(alert.text()).not.toContain('Request ID:');
-  });
-
-  it('shows a loading skeleton, then an empty state without a duplicate Refresh control', async () => {
+  it('shows a loading skeleton, then an empty state', async () => {
     mocks.chat.contextLoading = true;
     const { app } = mountPanel();
     await flush();
@@ -472,14 +434,7 @@ describe('ContextPanel context inspector', () => {
 
     mocks.chat.contextLoading = false;
     await flush();
-    const empty = app.find('[data-context-empty]');
-    expect(empty.exists()).toBe(true);
-    expect(empty.text()).toContain('No context preview data yet.');
-    expect(empty.findAll('button')).toHaveLength(0);
-    expect(app.find('[data-context-empty-refresh]').exists()).toBe(false);
-    await app.find('[data-context-refresh]').trigger('click');
-    await flush();
-    expect(mocks.chat.loadContextPreview).toHaveBeenCalledTimes(2);
+    expect(app.find('[data-context-empty]').text()).toContain('what the next prompt is made of');
   });
 
   it('stays read-only with no Lore/Party editing controls and no raw form elements', async () => {
@@ -499,11 +454,7 @@ describe('ContextPanel context inspector', () => {
     expect(panel.find('input').exists()).toBe(false);
     expect(panel.find('textarea').exists()).toBe(false);
     expect(panel.find('select').exists()).toBe(false);
-    // Allowed controls: one header Refresh, block text toggle, party JSON toggle, extension Refresh.
-    expect(panel.findAll('[data-context-refresh]')).toHaveLength(1);
-    expect(panel.find('[data-context-refresh]').exists()).toBe(true);
     expect(panel.find('[data-context-retry]').exists()).toBe(false);
-    expect(panel.find('[data-context-empty-refresh]').exists()).toBe(false);
     expect(panel.find('[data-block-toggle]').exists()).toBe(true);
     expect(panel.find('[data-party-prompt-toggle]').exists()).toBe(true);
     expect(panel.find('[data-extension-refresh]').exists()).toBe(true);
@@ -621,7 +572,7 @@ describe('ContextPanel payload preview (debug-gated)', () => {
 
     const budget = result.find('[data-payload-budget]');
     expect(budget.text()).toContain('4096');
-    expect(budget.text()).toContain('Hard limits');
+    expect(budget.text()).toContain('Has to fit');
     const lore = result.find('[data-payload-lore-activation]');
     expect(lore.text()).toContain('299 / 500 tokens');
     expect(lore.text()).toContain('payload lore warning');
@@ -644,7 +595,7 @@ describe('ContextPanel payload preview (debug-gated)', () => {
     const empty = mountPanel();
     await flush();
     expect(empty.app.find('[data-payload-empty]').text()).toBe(
-      'No payload preview loaded yet. Choose a surface and load the preview.',
+      'Pick who the prompt is for and load it to see the full text.',
     );
     empty.app.unmount();
 
@@ -664,14 +615,12 @@ describe('ContextPanel payload preview (debug-gated)', () => {
 });
 
 describe('ContextPanel diagnostics and extension viewer integration', () => {
-  it('links to /settings/debug labeled Diagnostics & debug settings', async () => {
+  it('links to the debug settings under Technical details', async () => {
     const { app } = mountPanel();
     await flush();
-    const diagnostics = app.find('[data-context-diagnostics]');
-    expect(diagnostics.exists()).toBe(true);
-    const link = diagnostics.find('a[href="/settings/debug"]');
+    const link = app.find('[data-context-technical]').find('a[href="/settings/debug"]');
     expect(link.exists()).toBe(true);
-    expect(link.text().trim()).toBe('Diagnostics & debug settings');
+    expect(link.text().trim()).toBe('Debug settings');
   });
 
   it('renders the extension viewer section inside the panel', async () => {

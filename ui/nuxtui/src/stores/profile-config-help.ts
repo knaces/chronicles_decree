@@ -1,0 +1,198 @@
+// What each profile setting does and what a higher or lower value changes, for the
+// (?) beside its label. Every field of profile-config-core has one.
+export const PROFILE_HELP: Record<string, string> = {
+  'prompting.promptbook':
+    'Promptbook entries that every new chat starts with. Existing chats keep theirs.',
+  'prompting.lorebook':
+    'Lorebooks that every new chat starts with. Existing chats keep theirs.',
+  'party.user_character_id':
+    'The character you play in new chats. The AI gets their name and description.',
+  'prompting.scene.action_writer_enabled':
+    'Adds the text below to every reply, so the AI can write turn summaries with /db commands. Off by default; it costs tokens every turn.',
+  'prompting.scene.action_writer':
+    'Only sent while the switch above is on.',
+  'prompting.scene.image_model':
+    'Fills in {{image_model}} where a prompt uses it. It does not choose the model that makes pictures.',
+  'prompting.scene.final_instruction':
+    'The last thing the AI reads before it writes, so it weighs the most. Keep it short.',
+  'prompting.scene.final_role':
+    'Who the final instruction seems to come from. System suits most models; try User when a model ignores it.',
+  'prompting.scene.continue_instruction':
+    'Sent as your message when you continue a reply.',
+  'prompting.scene.draft_instruction':
+    'Asks the model for "Draft my next message" in the composer.',
+  'prompting.scene.expression_writer':
+    'Added when a speaker has expression pictures. {{expressions}} lists what each one can show.',
+  'speech.read':
+    'Everything, or only the text in quotes.',
+  'speech.narrator_voice':
+    'Voice for text outside quotes. Empty: the speaker reads everything.',
+  'expressions.mode':
+    'How the picture beside a reply is chosen. The pictures come from the gallery of a character or universe card, tagged with a feeling.',
+  'expressions.keywords':
+    'One feeling per line: "joy: smile*, grin". A trailing * matches the start of a word.',
+  'prompting.universe.reactions':
+    'Sent when the world answers what the party did.',
+  'prompting.universe.party_header':
+    'Marks for the AI where the party replies of this turn begin.',
+  'prompting.universe.party_footer':
+    'Marks for the AI where the party replies of this turn end.',
+  'prompting.universe.party_post':
+    'Asks the world to answer the party.',
+  'prompting.universe.party_post_name':
+    'The name the AI sees above it.',
+  'prompting.universe.party_final':
+    'The last thing the AI reads before it writes a reaction.',
+  'prompting.universe.party_final_name':
+    'The name the AI sees above it.',
+  'prompting.universe.party_pacing':
+    'How far one reaction may move the scene, one step per line, slowest first.',
+  'prompting.universe.party_pacing_index':
+    'Which step of that list is used, counted from 0. Higher moves the scene further.',
+  'prompting.party.single':
+    'Asks one party member for a reply. Keep the <turn> tags: the app reads who speaks from them.',
+  'prompting.party.single_sticky':
+    'The same for a member who stays in the scene. It also tells them to write OFFSTAGE to leave.',
+  'prompting.party.group':
+    'Asks for all replies in one call. Keep the <turn> tags: the app reads who speaks from them.',
+  'prompting.party.group_sticky':
+    'The same for members who stay in the scene.',
+  'prompting.party.post':
+    'Sent last to party members.',
+  'prompting.party.post_piggyback':
+    'Replaces the reminder above when the party uses the same connection as the chat and so shares its prompt.',
+  'prompting.party.example':
+    'Shows the AI how party replies look.',
+  'prompting.party.member_info':
+    'Introduces the descriptions of the members who speak.',
+  'prompting.party.instruction_append':
+    'Added after the instructions above, for every member.',
+  'generation.api_slots':
+    'A ceiling over all connections. Usually 0: the app slows down by itself when a service refuses.',
+  'generation.connection_slots':
+    'A ceiling for each connection that has none of its own.',
+  'generation.max_global_jobs':
+    'Replies, pictures and other work that may run together. The rest waits its turn.',
+  'generation.max_chat_jobs':
+    'How much of that one chat may use.',
+  'generation.adaptive.enabled':
+    'When a service answers that it is busy, fewer calls run at once until it recovers.',
+  'generation.adaptive.min_concurrency':
+    'Slowing down stops here.',
+  'generation.adaptive.pool_max':
+    'Also the most it goes back up to.',
+  'generation.adaptive.increment_timer_secs':
+    'Shorter returns to full speed sooner and is refused more often.',
+  'generation.adaptive.initial_cooldown_secs':
+    'The wait after a refusal. It doubles each time the service refuses again.',
+  'generation.adaptive.max_cooldown_secs':
+    'The doubling stops here.',
+  'generation.adaptive.max_retry_wait_secs':
+    'A service can say when to come back. The app waits no longer than this.',
+  'generation.adaptive.max_attempts':
+    'Counts the first one. A reply that has started writing is never tried again.',
+  'image.auto_every':
+    'A picture after every this many replies (0 = off). Each one costs a text call and an image.',
+  'image.max_tokens':
+    'For the text model that describes the scene. Raise it when a thinking model returns nothing.',
+  'image.max_turns':
+    'How many recent turns the text model reads. More gives more context and costs more.',
+  'image.width':
+    'In pixels. The model may round it to a size it supports.',
+  'image.height':
+    'In pixels. The model may round it to a size it supports.',
+  'image.steps':
+    'More steps take longer and add detail, up to a point. Not every service reads it.',
+  'image.cfg':
+    'How closely the picture follows the description. Higher is stricter and can look harsh; must be more than 0.',
+  'prompting.image.focus':
+    'The default choice when you ask for a picture.',
+  'prompting.image.style':
+    'Added to every picture description, such as "watercolour, soft light".',
+  'prompting.image.textgen_pre':
+    'Tells the text model what kind of picture description to write.',
+  'prompting.image.textgen_post':
+    'The last thing that model reads. Rules on length and format belong here.',
+  'scroll.turn_grouping':
+    'A full round is your message with all replies to it. Party messages apart lets old ones leave the prompt one by one.',
+  'scroll.party_turn_grouping':
+    'The same, for party members on a connection of their own.',
+  'scroll.lore.allow_overage':
+    'On, an entry that no longer fits is still sent. Off leaves it out.',
+  'scroll.lore.percent':
+    'How much of the prompt lore may fill. The smaller of this and the tokens beside it counts; 0 means this side sets no limit.',
+  'scroll.lore.tokens':
+    'The smaller of this and the percent counts; 0 means this side sets no limit.',
+  'scroll.lore.append_percent':
+    'Room for entries that come up while you play. They go to the end, so the rest of the prompt can be reused from the cache.',
+  'scroll.lore.append_tokens':
+    'The smaller of this and the percent counts; 0 means this side sets no limit.',
+  'scroll.lore.transient_percent':
+    'Part of the lore budget for entries that are sent anew every turn. Not a hard limit.',
+  'scroll.recall.max_tokens':
+    'Quotes old turns that left the prompt when a new message touches on them. 0 is off; 1000 is a sensible start.',
+  'scroll.connection.budget.mode':
+    'Simple uses a ready-made split. Advanced sets each share of the context by hand.',
+  'scroll.connection.budget.preset':
+    'Auto shortens and sums up old turns as they age. Traditional sends whole turns until the context is full.',
+  'scroll.connection.budget.compression':
+    'Off sends old turns whole or not at all. Any other choice sends their shortened form; how strong that is, you set in Settings > Compression.',
+  'scroll.connection.budget.current_turn_percent':
+    'Kept free for the message being answered.',
+  'scroll.connection.budget.current_turn_tokens':
+    'Fixed room instead of the percent; 0 uses the percent.',
+  'scroll.connection.budget.recent_rounds':
+    'Never shortened, whatever the split says.',
+  'scroll.connection.budget.rebuild_turns':
+    'Builds the prompt anew after this many turns, which loses the cache once. 0 decides by context size.',
+  'scroll.connection.budget.ramp_min':
+    'Auto uses its small-context split up to this size.',
+  'scroll.connection.budget.ramp_max':
+    'Auto uses its large-context split from this size.',
+  'scroll.connection.budget.shares.reserved':
+    'So new turns fit before the prompt has to be rebuilt.',
+  'scroll.connection.budget.shares.verbatim':
+    'For recent turns, word for word.',
+  'scroll.connection.budget.shares.compression':
+    'For older turns in shortened form. What is left holds the summary.',
+  'scroll.connection.cache.ttl_secs':
+    'When a chat rested longer, the prompt is built anew, since there is no cache left to save. 0 never does that.',
+  'scroll.connection.cache.death_secs':
+    'Frees memory for chats nobody has used for this long. The next reply builds the prompt again.',
+  'scroll.connection.cache.previous_response_id':
+    'Auto sends nothing. Choose On only for a service that takes previous_response_id.',
+  'scroll.connection.cache.prompt_cache_key':
+    'Helps services such as OpenAI find the cache of this chat again. Auto sends it where it is known to work.',
+  'scroll.connection.cache.breakpoints':
+    'Claude caches only what the request marks. Auto marks Claude models on OpenRouter and NanoGPT; choose On only for another service that takes cache_control.',
+  'scroll.connection.cache.breakpoint_ttl':
+    'Each use renews them. One hour costs more to write (2x input price instead of 1.25x) and pays off when turns are often more than 5 minutes apart.',
+  'scroll.connection.cache.billing_mode':
+    'A subscription or credit plan that counts cached tokens in full gains nothing from keeping the cache alive, so that is turned off.',
+  'scroll.connection.cache.keepalive':
+    'Auto sends small calls so the cache does not expire while you write. Off sends none.',
+  'compression.engines':
+    'The first one that is on shortens old turns; the next one steps in when it fails.',
+  'compression.llm.mode':
+    'Trim drops filler and reads the turn alone. Summary also reads the messages before it.',
+  'compression.llm.min_chars':
+    'Shorter turns are not sent to the model.',
+  'compression.llm.context_rows':
+    'Summary only: how many earlier messages the model reads.',
+  'compression.llm.trim_prompt':
+    'What the model is asked to do with a turn.',
+  'compression.llm.summary_prompt':
+    'What the model is asked to do with a turn and the messages before it.',
+  'compression.keep_turns':
+    'They stay word for word. More keeps detail longer and shortens later.',
+  'compression.min_chars':
+    'Short messages gain little from shortening.',
+  'compression.use_server':
+    'Shortens on the server, when the administrator offers it.',
+  'compression.server_profile':
+    'Light keeps about 80% of the text, Balanced 65%, Strong 50%. Custom uses the share below.',
+  'compression.server_rate':
+    'For Custom only: 0.7 keeps about 70%. Lower saves more tokens and loses more detail.',
+  'compression.llm.connection_id':
+    'The model that shortens turns. A cheap or local one fits best.',
+};

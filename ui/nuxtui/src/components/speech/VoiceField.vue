@@ -168,7 +168,6 @@ onBeforeUnmount(() => {
         ignore-filter
         :open-on-focus="listable"
         :open-on-click="listable"
-        :virtualize="items.length > 100"
         :loading="listing"
         :placeholder="props.placeholder"
         :disabled="props.disabled"

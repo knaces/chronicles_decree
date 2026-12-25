@@ -5,13 +5,16 @@
 // while the first load is pending with an inline error + Retry fallback. The
 // child instance is keyed by surface + context values so the same surface with
 // a changed context never keeps stale state.
-import { computed, ref, shallowRef, watch } from 'vue';
+import { computed, inject, provide, ref, shallowRef, watch } from 'vue';
 import type { Component } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import { EDITOR_POPOUT_KEY } from '@/components/container/editor-host';
+import { WINDOW_CHROME_KEY } from '@/components/container/window-chrome';
 import { providePanelSurfaceActive } from '@/composables/panel-surface-active';
 import { errorMessage } from '@/shared/errors';
+import { usePopOut } from './pop-out';
 import { getSurface } from './registry';
 import { getCachedSurfaceComponent, loadSurfaceComponent } from './surface-loader';
 import type { SurfaceContext } from './types';
@@ -50,6 +53,21 @@ const resolvedContext = computed<SurfaceContext>(() => ({
   ...(props.context ?? {}),
   surfaceId: props.surfaceId,
 }));
+
+// A record open on a page can move to its own window, unless it is already in
+// one or is not saved yet.
+const popOut = usePopOut();
+const inWindow = inject(WINDOW_CHROME_KEY, null) !== null;
+provide(
+  EDITOR_POPOUT_KEY,
+  computed(() => {
+    const def = getSurface(props.surfaceId);
+    const context = resolvedContext.value;
+    if (inWindow || !context.entityId) return null;
+    if (def?.defaultHost !== 'page' || !def.hosts.includes('window')) return null;
+    return () => void popOut(def.id, context);
+  }),
+);
 
 const instanceKey = computed<string>(() => {
   const ctx = props.context;

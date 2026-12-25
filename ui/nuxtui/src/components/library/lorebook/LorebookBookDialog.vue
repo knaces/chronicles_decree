@@ -13,7 +13,7 @@
 import { computed, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
@@ -21,7 +21,6 @@ import FormFooter from '@/components/container/FormFooter.vue';
 import type { FooterAction } from '@/components/container/types';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { useEditorHotkeys } from '@/composables/use-editor-hotkeys';
-import { useSaveAnnouncement } from '@/composables/use-save-announcement';
 import TagListInput from '@/components/library/editors/TagListInput.vue';
 import { useCollectionsStore, useDraftsStore, useLibraryStore } from '@/stores';
 import type { Book } from '@/contracts/wire.generated';
@@ -111,15 +110,6 @@ const saveDisabled = computed(
 const conflictMessage = computed(() => {
   const conflict = draft.conflict.value;
   return conflict ? { message: conflict.message, current: conflict.current } : null;
-});
-
-// Announce once per real save completion (saving true -> false without an
-// inline error or conflict); duplicate-name errors map to the name field but
-// still live on draft.error, so they stay silent with other failures.
-const { savedMessage } = useSaveAnnouncement({
-  saving: () => draft.saving.value,
-  error: () => draft.error.value?.message ?? '',
-  conflict: () => conflictMessage.value !== null,
 });
 
 const label = computed(
@@ -235,6 +225,7 @@ const deleteMessage = computed(() => {
 });
 
 const deletion = useConfirmDelete<void>({
+  doneMessage: 'Lorebook deleted',
   fallbackMessage: 'Failed to delete lorebook',
   revision: () => draft.revision.value,
   precondition: () =>
@@ -320,7 +311,7 @@ function onDestructive(id: string): void {
               color="error"
               variant="outline"
               :disabled="draft.saving.value || saveDisabled || deleting"
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               @click="handleSave"
             />
           </template>
@@ -335,7 +326,7 @@ function onDestructive(id: string): void {
           role="status"
         />
 
-        <UFormField label="Display name" name="name" required>
+        <FormField label="Name" help="Shown in lists and when a chat picks its lorebooks." name="name" required>
           <UInput
             data-lorebook-book-name
             :model-value="value.name"
@@ -344,10 +335,7 @@ function onDestructive(id: string): void {
             class="w-full sm:w-96"
             @update:model-value="setName"
           />
-        </UFormField>
-        <p class="text-xs text-muted">
-          The server owns the canonical date-code name; enter the display name only.
-        </p>
+        </FormField>
         <p
           v-if="nameFieldError"
           data-lorebook-book-field-error="name"
@@ -357,10 +345,10 @@ function onDestructive(id: string): void {
           {{ nameFieldError }}
         </p>
 
-        <UFormField
+        <FormField
           label="Created date"
           name="created_date"
-          help="YYYY-MM-DD UTC (2000-2099). Blank keeps the stored date code; the server recomputes the canonical name."
+          help="Part of the name used in exports. Empty keeps the current date."
         >
           <UInput
             data-lorebook-book-created-date
@@ -372,10 +360,10 @@ function onDestructive(id: string): void {
             class="w-full sm:w-52"
             @update:model-value="setCreatedDate"
           />
-        </UFormField>
+        </FormField>
 
         <div class="flex flex-wrap gap-3">
-          <UFormField label="Created by" name="created_by">
+          <FormField label="Created by" help="Shown with the card and in exports. Never sent to the AI." name="created_by">
             <UInput
               data-lorebook-book-created-by
               :model-value="value.created_by"
@@ -383,8 +371,8 @@ function onDestructive(id: string): void {
               class="w-full sm:w-48"
               @update:model-value="setCreatedBy"
             />
-          </UFormField>
-          <UFormField label="Version" name="version">
+          </FormField>
+          <FormField label="Version" help="Your own version note, such as 1.2. Never sent to the AI." name="version">
             <UInput
               data-lorebook-book-version
               :model-value="value.version"
@@ -392,10 +380,10 @@ function onDestructive(id: string): void {
               class="w-full sm:w-36"
               @update:model-value="setVersion"
             />
-          </UFormField>
+          </FormField>
         </div>
 
-        <UFormField label="Tags" name="tags">
+        <FormField label="Tags" help="Words to find it by in the library. Never sent to the AI." name="tags">
           <TagListInput
             data-lorebook-book-tags
             :model-value="value.tags"
@@ -403,7 +391,7 @@ function onDestructive(id: string): void {
             aria-label="Lorebook tags"
             @update:model-value="setTags"
           />
-        </UFormField>
+        </FormField>
       </form>
     </template>
 
@@ -421,16 +409,6 @@ function onDestructive(id: string): void {
         @destructive="onDestructive"
         @keydown="onEditorKeydown"
       >
-        <template #status>
-          <span
-            v-if="savedMessage"
-            data-lorebook-book-saved
-            role="status"
-            aria-live="polite"
-            aria-atomic="true"
-            class="sr-only"
-          >{{ savedMessage }}</span>
-        </template>
       </FormFooter>
     </template>
   </DialogContainer>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Shared window-chrome Dock action button (single owner of `data-window-dock`
 // markup): accessible label, optional icon/size props, and an always-available
-// >=44px touch target (`min-h-11`) across page and window chrome.
+// >=44px touch target (`touch-target`) across page and window chrome.
 import UButton from '@nuxt/ui/components/Button.vue';
 import type { WindowChromeDock } from './window-chrome';
 
@@ -26,7 +26,7 @@ withDefaults(
     color="neutral"
     variant="soft"
     :size="size"
-    class="min-h-11"
+    class="touch-target"
     @click="dock.onClick()"
   />
 </template>

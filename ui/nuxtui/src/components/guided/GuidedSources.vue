@@ -5,7 +5,7 @@
 import { computed, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
@@ -34,8 +34,8 @@ async function onReadPage(): Promise<void> {
   <section data-guided-sources aria-label="Web sources" class="flex min-w-0 flex-col gap-2">
     <h3 class="m-0 text-sm font-semibold text-highlighted">Web sources</h3>
     <div class="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2">
-      <UFormField
-        label="Search the web"
+      <FormField
+        label="Search the web" help="Looks up pages to base the draft on."
         name="guided-web-search"
         orientation="horizontal"
         class="justify-start gap-2"
@@ -46,7 +46,7 @@ async function onReadPage(): Promise<void> {
           :disabled="guided.webSearchBlock !== null"
           @update:model-value="(value) => guided.setWebSearch(value === true)"
         />
-      </UFormField>
+      </FormField>
       <form
         class="flex min-w-0 flex-1 basis-80 flex-wrap items-center gap-2"
         @submit.prevent="onReadPage"
@@ -122,6 +122,7 @@ async function onReadPage(): Promise<void> {
             data-guided-source-remove
             :icon="icons.trash"
             :aria-label="`Remove ${source.title || source.url || 'pasted text'}`"
+            :title="`Remove ${source.title || source.url || 'pasted text'}`"
             color="neutral"
             variant="ghost"
             size="xs"

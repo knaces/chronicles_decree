@@ -45,17 +45,17 @@ function onConnectionCreate(): void {
     class="flex min-h-0 min-w-0 flex-1"
     :class="props.columns ? 'flex-row divide-x divide-default' : 'flex-col divide-y divide-default overflow-y-auto'"
   >
-    <div class="flex min-w-0 flex-1 flex-col" :class="props.columns ? 'min-h-0' : 'min-h-72'">
+    <div class="flex min-w-0 flex-1 flex-col" :class="props.columns ? 'min-h-0' : 'min-h-72 max-md:min-h-112'">
       <ConnectionsPane
         :full-width="props.fullWidth"
         @select="onConnectionSelect"
         @create="onConnectionCreate"
       />
     </div>
-    <div class="flex min-w-0 flex-1 flex-col" :class="props.columns ? 'min-h-0' : 'min-h-56'">
+    <div class="flex min-w-0 flex-1 flex-col" :class="props.columns ? 'min-h-0' : 'min-h-56 max-md:min-h-80'">
       <ApisPane :full-width="props.fullWidth" @select="onApiSelect" @create="onApiCreate" />
     </div>
-    <div class="flex min-w-0 flex-1 flex-col" :class="props.columns ? 'min-h-0' : 'min-h-56'">
+    <div class="flex min-w-0 flex-1 flex-col" :class="props.columns ? 'min-h-0' : 'min-h-56 max-md:min-h-80'">
       <SecretsPane
         :full-width="props.fullWidth"
         @select="onSecretSelect"

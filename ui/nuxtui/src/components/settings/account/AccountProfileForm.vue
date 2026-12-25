@@ -87,7 +87,7 @@ function reset(): void {
         label="Save"
         size="sm"
         :loading="saving"
-        class="min-h-11"
+        class="touch-target"
       />
       <UButton
         data-account-profile-reset
@@ -97,7 +97,7 @@ function reset(): void {
         color="neutral"
         variant="ghost"
         :disabled="saving"
-        class="min-h-11"
+        class="touch-target"
         @click="reset"
       />
     </div>

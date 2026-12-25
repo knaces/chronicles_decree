@@ -18,6 +18,7 @@ import {
   apiDraftFromEntity,
   buildApiCreateBody,
   buildApiUpdateBody,
+  DEFAULT_CONTEXT_SIZE,
   emptyConnectionDraft,
   connectionDraftFromEntity,
   buildConnectionCreateBody,
@@ -139,7 +140,7 @@ describe('draft factories and converters', () => {
   it('creates connection drafts preserving typed numbers and cloned objects', () => {
     expect(emptyConnectionDraft()).toMatchObject({
       type: 'chat',
-      context_size: null,
+      context_size: DEFAULT_CONTEXT_SIZE,
       max_concurrency: null,
       options: {},
       provider_config: {},
@@ -460,7 +461,7 @@ describe('validation', () => {
       (i) => i.path,
     );
     expect(emptyConnectionPaths).toEqual(
-      expect.arrayContaining(['name', 'api_id', 'model', 'context_size']),
+      expect.arrayContaining(['name', 'api_id', 'model']),
     );
     expect(emptyConnectionPaths).not.toContain('max_concurrency');
     const apis = [{ id: 'api1' }];

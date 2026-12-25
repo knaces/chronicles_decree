@@ -5,7 +5,6 @@
 // and the single root overlay host (Nuxt UI useOverlay stack).
 import { computed, onMounted, watch } from 'vue';
 import { RouterView, useRoute, useRouter } from 'vue-router';
-import type { RouteLocationNormalizedLoaded } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UApp from '@nuxt/ui/components/App.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -14,22 +13,26 @@ import UProgress from '@nuxt/ui/components/Progress.vue';
 import UMain from '@nuxt/ui/components/Main.vue';
 import { useAppBoot } from '@/app/boot';
 import { routeLayout } from '@/app/guards';
+import { useChatRoute } from '@/app/chat-route';
 import { modalDialogOpen } from '@/app/hotkeys';
 import { buildDestinationMenuItems, buildTopBarNavItems } from '@/app/menus';
 import { useWindowIntentHandler } from '@/app/window-intents';
 import AppTopBar from '@/components/container/AppTopBar.vue';
 import ChatMainBar from '@/components/chat/ChatMainBar.vue';
 import { useChatPanelToggle } from '@/components/chat/chat-panel-drawer';
+import ChatPagePane from '@/components/shell/ChatPagePane.vue';
 import ConnectionBar from '@/components/shell/ConnectionBar.vue';
 import DraftGuardHost from '@/components/shell/DraftGuardHost.vue';
 import OverlayHost from '@/components/shell/OverlayHost.vue';
 import SelfDialogHost from '@/components/shell/SelfDialogHost.vue';
 import TerminalToasts from '@/components/shell/TerminalToasts.vue';
+import ReturnToChat from '@/components/shell/ReturnToChat.vue';
 import ProfileMenu from '@/components/shell/ProfileMenu.vue';
 import ThemeToggle from '@/components/shell/ThemeToggle.vue';
 import StatusPopover from '@/components/shell/StatusPopover.vue';
 import { useUnloadGuard } from '@/composables/drafts';
 import { useHotkeys } from '@/composables/hotkeys';
+import { icons } from '@/design/icons';
 import SurfaceHost from '@/surfaces/SurfaceHost.vue';
 import { closeOverlay, overlayState } from '@/surfaces/overlay';
 import {
@@ -46,6 +49,7 @@ const router = useRouter();
 const session = useSessionStore();
 const chatWorkspace = useChatWorkspaceStore();
 const chatPanelToggle = useChatPanelToggle();
+const { chatRoute, chatId, pageOpen, chatCovered, shownRouteName } = useChatRoute();
 const boot = useAppBoot();
 const { booting, bootError, retryBoot, start } = boot;
 
@@ -73,18 +77,6 @@ watch(
     });
   },
 );
-
-// A chat switch must mount a fresh ChatView so local state never leaks across
-// chats; other routes keep one instance per route name so tab/param navigation
-// preserves local state.
-function viewKey(target: RouteLocationNormalizedLoaded): string {
-  if (target.name === 'chat') {
-    const raw = target.params.id;
-    const id = Array.isArray(raw) ? raw[0] ?? '' : (raw ?? '');
-    return `chat:${id}`;
-  }
-  return String(target.name ?? target.path);
-}
 
 const publicRoute = computed(() => route.meta.public === true);
 const layoutKind = computed(() => routeLayout(route.meta, session.authenticated));
@@ -127,7 +119,7 @@ function toggleActivityOverlay(): boolean {
     closeOverlay();
     return true;
   }
-  return openActivity(activityChatIdFor(route.name, chatWorkspace.activeChatId));
+  return openActivity(activityChatIdFor(shownRouteName.value, chatWorkspace.activeChatId));
 }
 
 useHotkeys(
@@ -174,7 +166,7 @@ watch(showShell, (visible) => {
 </script>
 
 <template>
-  <UApp :toaster="{ position: 'top-right' }">
+  <UApp :toaster="{ position: 'bottom-right' }">
     <UMain
       v-if="!session.supported"
       class="flex min-h-dvh items-center justify-center overflow-y-auto p-6"
@@ -233,21 +225,57 @@ watch(showShell, (visible) => {
       </a>
 
       <ConnectionBar />
-      <AppTopBar :nav-items="navItems" :mobile-menu-items="mobileMenuItems" brand-to="/">
-        <template v-if="route.name === 'chat'" #chat><ChatMainBar /></template>
-        <template #theme><ThemeToggle /></template>
-        <template #status><StatusPopover /></template>
-        <template #profile><ProfileMenu /></template>
+      <AppTopBar
+        :nav-items="chatRoute ? undefined : navItems"
+        :mobile-menu-items="chatRoute ? undefined : mobileMenuItems"
+        brand-to="/"
+      >
+        <!-- In a chat the bar is the chat's, with one way out to everything else. -->
+        <template v-if="chatRoute" #brand>
+          <UButton
+            to="/"
+            label="Close chat"
+            color="error"
+            variant="outline"
+            size="sm"
+            class="touch-target shrink-0"
+            title="Back to your chats. Nothing is lost."
+            data-close-chat
+          />
+        </template>
+        <template v-if="chatRoute" #chat><ChatMainBar /></template>
+        <template v-else-if="route.name !== 'chats'" #chat><ReturnToChat /></template>
+        <template #theme><ThemeToggle :reading-width="chatRoute !== null" /></template>
+        <!-- A chat shows its own activity, so only trouble is news there; the account is not part of playing. -->
+        <template #status><StatusPopover :problems-only="chatRoute !== null" /></template>
+        <template v-if="!chatRoute" #profile><ProfileMenu /></template>
       </AppTopBar>
 
       <UMain
         id="app-main"
         tabindex="-1"
-        class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+        class="relative flex min-h-0 min-w-0 flex-1 overflow-hidden"
       >
-        <RouterView v-slot="{ Component, route: viewRoute }">
-          <component :is="Component" :key="viewKey(viewRoute)" />
-        </RouterView>
+        <div
+          v-if="chatRoute"
+          class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+          :inert="chatCovered || undefined"
+          data-chat-slot
+        >
+          <RouterView v-slot="{ Component }" :route="chatRoute">
+            <component :is="Component" :key="`chat:${chatId}`" />
+          </RouterView>
+        </div>
+        <component
+          :is="pageOpen ? ChatPagePane : 'div'"
+          v-if="route.name !== 'chat'"
+          class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+          v-bind="pageOpen ? { chatPath: chatRoute?.fullPath } : {}"
+        >
+          <RouterView v-slot="{ Component, route: viewRoute }">
+            <component :is="Component" :key="String(viewRoute.name ?? viewRoute.path)" />
+          </RouterView>
+        </component>
       </UMain>
     </div>
 
@@ -264,7 +292,7 @@ watch(showShell, (visible) => {
     <div v-else class="flex h-dvh min-h-0 flex-col">
       <ConnectionBar />
       <RouterView v-slot="{ Component, route: viewRoute }">
-        <component :is="Component" :key="viewKey(viewRoute)" />
+        <component :is="Component" :key="String(viewRoute.name ?? viewRoute.path)" />
       </RouterView>
     </div>
 

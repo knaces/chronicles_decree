@@ -10,12 +10,13 @@
 // triggers; this panel never opens or advances turns. Pure model/validation
 // lives in `party-helpers.ts`.
 import { computed, onMounted, reactive, ref, useId, watch } from 'vue';
+import PanelEmpty from '@/components/panels/PanelEmpty.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import UForm from '@nuxt/ui/components/Form.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
@@ -141,7 +142,11 @@ const settingsDraft = useDraftBinding<PartySettingsDraft, ChatSettings>({
 const draftParty = computed(() => partyDraft.value.value ?? emptyPartyDraft());
 const draftSettings = computed(() => settingsDraft.value.value ?? emptyPartySettingsDraft());
 
-const saving = computed(() => partyDraft.saving.value || settingsDraft.saving.value);
+// Roster and party settings are two saves behind one button.
+const savingAll = ref(false);
+const saving = computed(
+  () => savingAll.value || partyDraft.saving.value || settingsDraft.saving.value,
+);
 const reloading = ref(false);
 
 function errorMeta(err: UiError | null): string {
@@ -157,6 +162,13 @@ const effectivePartyError = computed<UiError | null>(
 );
 const settingsSaveError = computed<UiError | null>(
   () => settingsDraft.error.value ?? settingsDraft.conflict.value,
+);
+
+const footerError = computed(() =>
+  [effectivePartyError.value, settingsSaveError.value]
+    .filter((err) => err !== null)
+    .map((err) => [err.message, errorMeta(err)].filter(Boolean).join(' '))
+    .join(' '),
 );
 
 const viewState = computed<PartyViewState>(() => {
@@ -667,8 +679,13 @@ async function save(): Promise<void> {
   if (!canSave.value) return;
   chat.clearPartyError();
   chat.clearError();
-  if (partyDraft.dirty.value) await partyDraft.save();
-  if (settingsDraft.dirty.value) await settingsDraft.save();
+  savingAll.value = true;
+  try {
+    if (partyDraft.dirty.value) await partyDraft.save();
+    if (settingsDraft.dirty.value) await settingsDraft.save();
+  } finally {
+    savingAll.value = false;
+  }
 }
 
 /** Drop a draft's edits for what the chat store holds now. */
@@ -712,52 +729,6 @@ onMounted(() => {
   <UForm data-party-panel class="flex min-w-0 flex-col" @submit="save">
     <template v-if="viewState === 'ready'">
       <div class="flex min-w-0 flex-col gap-4 p-3">
-        <UAlert
-          v-if="effectivePartyError"
-          data-party-error
-          color="error"
-          variant="subtle"
-          :title="effectivePartyError.message"
-          :description="errorMeta(effectivePartyError) || undefined"
-          role="alert"
-        >
-          <template #actions>
-            <UButton
-              data-party-reload
-              label="Reload"
-              size="xs"
-              color="neutral"
-              variant="outline"
-              :loading="reloading"
-              :disabled="reloading || saving"
-              @click="reload"
-            />
-          </template>
-        </UAlert>
-
-        <UAlert
-          v-if="settingsSaveError"
-          data-party-settings-error
-          color="error"
-          variant="subtle"
-          :title="settingsSaveError.message"
-          :description="errorMeta(settingsSaveError) || undefined"
-          role="alert"
-        >
-          <template v-if="!effectivePartyError" #actions>
-            <UButton
-              data-party-settings-reload
-              label="Reload"
-              size="xs"
-              color="neutral"
-              variant="outline"
-              :loading="reloading"
-              :disabled="reloading || saving"
-              @click="reload"
-            />
-          </template>
-        </UAlert>
-
         <section :aria-labelledby="`${uid}-roster`" class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-3">
           <h3 :id="`${uid}-roster`" class="col-span-full text-sm font-semibold text-highlighted">Roster</h3>
 
@@ -788,10 +759,10 @@ onMounted(() => {
               </div>
             </div>
 
-            <UFormField
+            <FormField
               label="Your name"
               name="party-user-name"
-              help="Blank resolves from the selected persona character when one is set."
+              help="What the story calls you. Empty takes the name of the persona below."
             >
               <UInput
                 data-party-user-name
@@ -800,9 +771,9 @@ onMounted(() => {
                 class="w-full"
                 @update:model-value="setUserName"
               />
-            </UFormField>
+            </FormField>
 
-            <UFormField label="Persona character" name="party-user-character">
+            <FormField label="Your persona" help="The character you play. The AI gets their description." name="party-user-character">
               <USelect
                 data-party-user-character
                 :items="userCharacterItems"
@@ -811,7 +782,7 @@ onMounted(() => {
                 class="w-full"
                 @update:model-value="setUserCharacter"
               />
-            </UFormField>
+            </FormField>
           </UCard>
 
           <!-- LLM member cards -->
@@ -860,6 +831,7 @@ onMounted(() => {
                   class="hit-target size-8 shrink-0"
                   :disabled="memberIndex === 0"
                   :aria-label="`Move ${memberDisplayLabel(member)} up`"
+                  :title="`Move ${memberDisplayLabel(member)} up`"
                   @click="moveMember(memberIndex, -1)"
                 />
                 <UButton
@@ -872,6 +844,7 @@ onMounted(() => {
                   class="hit-target size-8 shrink-0"
                   :disabled="memberIndex === draftParty.members.length - 1"
                   :aria-label="`Move ${memberDisplayLabel(member)} down`"
+                  :title="`Move ${memberDisplayLabel(member)} down`"
                   @click="moveMember(memberIndex, 1)"
                 />
                 <UButton
@@ -883,12 +856,13 @@ onMounted(() => {
                   size="xs"
                   class="hit-target size-8 shrink-0"
                   :aria-label="`Remove ${memberDisplayLabel(member)}`"
+                  :title="`Remove ${memberDisplayLabel(member)}`"
                   @click="removeMember(memberIndex)"
                 />
               </div>
             </div>
 
-            <UFormField
+            <FormField
               label="Name"
               :name="`party-member-${member.key}-name`"
               help="Blank resolves from the character sheet when one is selected."
@@ -900,7 +874,7 @@ onMounted(() => {
                 class="w-full"
                 @update:model-value="setMemberName(member, $event)"
               />
-            </UFormField>
+            </FormField>
 
             <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
               <USwitch
@@ -911,18 +885,17 @@ onMounted(() => {
               />
               <USwitch
                 data-party-member-present
-                label="Present"
+                label="In the scene"
                 :model-value="member.present"
                 @update:model-value="setMemberPresent(member, $event)"
               />
             </div>
             <p class="text-meta text-muted">
-              Sticky members marked present speak every turn until taken offstage; normal members
-              fire through triggers and toggles.
+              In the scene matters for members who stay: they speak every turn until they leave.
             </p>
 
             <div class="flex min-w-0 flex-col gap-3">
-              <UFormField
+              <FormField
                 label="Character"
                 :name="`party-member-${member.key}-character`"
               >
@@ -934,9 +907,9 @@ onMounted(() => {
                   class="w-full"
                   @update:model-value="setMemberCharacter(member, $event)"
                 />
-              </UFormField>
+              </FormField>
 
-              <UFormField
+              <FormField
                 label="Connection"
                 :name="`party-member-${member.key}-connection`"
                 :error="allErrors[`members.${member.key}.connectionId`]"
@@ -950,9 +923,9 @@ onMounted(() => {
                   class="w-full"
                   @update:model-value="setMemberConnection(member, $event)"
                 />
-              </UFormField>
+              </FormField>
 
-              <UFormField label="Trigger mode" :name="`party-member-${member.key}-trigger-mode`">
+              <FormField label="Speaks" help="When a trigger matches: this character answers that turn. Stays in the scene: once triggered they answer every turn until they leave." :name="`party-member-${member.key}-trigger-mode`">
                 <USelect
                   data-party-member-trigger-mode
                   :items="PARTY_TRIGGER_MODE_OPTIONS"
@@ -960,15 +933,14 @@ onMounted(() => {
                   class="w-full"
                   @update:model-value="setMemberTriggerMode(member, $event)"
                 />
-              </UFormField>
+              </FormField>
             </div>
 
             <!-- Triggers editor -->
             <div data-party-triggers class="flex min-w-0 flex-col gap-2">
               <span class="text-sm font-medium text-highlighted">Triggers</span>
               <p class="text-meta text-muted">
-                Any matching trigger fires the member. No triggers and no toggles fires every turn.
-                Grammar is checked here for guidance; the server is authoritative.
+                Any one of these brings the member in. With none, they answer every turn.
               </p>
               <ul v-if="member.triggers.length > 0" class="flex min-w-0 flex-col gap-2">
                 <li
@@ -996,6 +968,7 @@ onMounted(() => {
                       size="sm"
                       class="touch-target touch-square"
                       :aria-label="`Remove trigger ${triggerIndex + 1} for ${memberDisplayLabel(member)}`"
+                      :title="`Remove trigger ${triggerIndex + 1} for ${memberDisplayLabel(member)}`"
                       @click="removeTrigger(member, triggerIndex)"
                     />
                   </div>
@@ -1233,6 +1206,7 @@ onMounted(() => {
                     size="sm"
                     class="touch-target touch-square"
                     :aria-label="`Remove toggle ${toggle.name.trim() || 'unnamed'}`"
+                    :title="`Remove toggle ${toggle.name.trim() || 'unnamed'}`"
                     @click="removeToggle(member, toggle)"
                   />
                 </div>
@@ -1259,9 +1233,9 @@ onMounted(() => {
 
             <!-- Overrides -->
             <div data-party-overrides class="flex min-w-0 flex-col gap-2">
-              <span class="text-sm font-medium text-highlighted">Overrides</span>
-              <UFormField
-                label="Response connection override"
+              <span class="text-sm font-medium text-highlighted">Only for this member</span>
+              <FormField
+                label="Connection for their replies" help="A model of their own for what they say. Goes before the connection above."
                 :name="`party-member-${member.key}-override-response`"
                 :error="allErrors[`members.${member.key}.overrides.responseConnectionId`]"
               >
@@ -1273,9 +1247,9 @@ onMounted(() => {
                   class="w-full"
                   @update:model-value="setOverrideResponse(member, $event)"
                 />
-              </UFormField>
-              <UFormField
-                label="Generation connection override"
+              </FormField>
+              <FormField
+                label="Connection for reactions to them" help="Used when the world answers this character alone."
                 :name="`party-member-${member.key}-override-generation`"
                 :error="allErrors[`members.${member.key}.overrides.generationConnectionId`]"
               >
@@ -1287,11 +1261,11 @@ onMounted(() => {
                   class="w-full"
                   @update:model-value="setOverrideGeneration(member, $event)"
                 />
-              </UFormField>
-              <UFormField
-                label="Instruction append"
+              </FormField>
+              <FormField
+                label="Extra instructions"
                 :name="`party-member-${member.key}-override-instruction`"
-                help="Appended to the party instructions for this member only."
+                help="Added to the party instructions, for this member only."
               >
                 <UTextarea
                   data-party-override-instruction
@@ -1301,13 +1275,18 @@ onMounted(() => {
                   class="w-full"
                   @update:model-value="setOverrideInstruction(member, $event)"
                 />
-              </UFormField>
+              </FormField>
             </div>
           </UCard>
 
-          <p v-if="draftParty.members.length === 0" data-party-empty class="order-last col-span-full text-meta text-muted">
-            No party members yet. Add a character from the library.
-          </p>
+          <PanelEmpty
+            v-if="draftParty.members.length === 0"
+            data-party-empty
+            class="order-last col-span-full"
+            :icon="icons.users"
+            title="Party"
+            text="Nobody has joined yet. Add a character and the AI plays them beside the story, each with their own turn."
+          />
 
           <!-- Add member (characters not already in the roster) -->
           <UCard
@@ -1316,7 +1295,7 @@ onMounted(() => {
             class="min-w-0 border-dashed"
           >
             <span class="text-sm font-medium text-highlighted">Add member</span>
-            <UFormField
+            <FormField
               label="Character"
               name="party-add-character"
               :help="
@@ -1335,7 +1314,7 @@ onMounted(() => {
                 class="w-full"
                 @update:model-value="setAddCharacter"
               />
-            </UFormField>
+            </FormField>
             <UAlert
               v-if="charactersError"
               data-party-characters-error
@@ -1381,20 +1360,19 @@ onMounted(() => {
           <div class="col-span-full flex flex-col gap-1">
             <USwitch
               data-party-settings-enabled
-              label="Party enabled"
+              label="Party takes part"
               :model-value="draftSettings.enabled"
               @update:model-value="setSettingsEnabled($event)"
             />
             <p class="text-meta text-muted">
-              When off, party members and universe reactions do not run for this chat. Absent means
-              enabled.
+              Off keeps the members but nobody of the party speaks.
             </p>
           </div>
 
-          <UFormField
+          <FormField
             label="Order"
             name="party-order"
-            help="Roster order keeps the list order; random shuffles who speaks first."
+            help="Who answers first: as listed, or shuffled every turn."
           >
             <USelect
               data-party-order
@@ -1403,9 +1381,9 @@ onMounted(() => {
               class="w-full"
               @update:model-value="setOrder($event)"
             />
-          </UFormField>
+          </FormField>
 
-          <UFormField label="Response mode" name="party-response-mode">
+          <FormField label="How they answer" help="One call each gives the best voices and costs most. One call for all is cheapest. One member a turn lets them take turns." name="party-response-mode">
             <USelect
               data-party-response-mode
               :items="PARTY_RESPONSE_MODE_OPTIONS"
@@ -1413,9 +1391,9 @@ onMounted(() => {
               class="w-full"
               @update:model-value="setResponseMode($event)"
             />
-          </UFormField>
+          </FormField>
 
-          <UFormField label="Universe reaction" name="party-universe-reaction">
+          <FormField label="World reacts" help="What happens after the party spoke. Off: nothing. With your next message: the next reply takes it into account. Once for all, or to each: an extra reply right away." name="party-universe-reaction">
             <USelect
               data-party-universe-reaction
               :items="PARTY_UNIVERSE_REACTION_OPTIONS"
@@ -1423,7 +1401,7 @@ onMounted(() => {
               class="w-full"
               @update:model-value="setUniverseReaction($event)"
             />
-          </UFormField>
+          </FormField>
 
           <UCard
             data-party-settings-connections
@@ -1451,11 +1429,11 @@ onMounted(() => {
                 />
               </template>
             </UAlert>
-            <UFormField
-              label="Party response connection"
+            <FormField
+              label="For their replies"
               name="party-response-connection"
               :error="allErrors['settings.responseConnectionId']"
-              help="Overrides the profile party response role; inherit restores the profile default."
+              help="The model that plays the members. Inherit uses the one from Settings."
             >
               <USelect
                 data-party-response-connection
@@ -1465,12 +1443,12 @@ onMounted(() => {
                 class="w-full"
                 @update:model-value="setSettingsResponseConnection($event)"
               />
-            </UFormField>
-            <UFormField
-              label="Party group connection"
+            </FormField>
+            <FormField
+              label="For shared calls and reactions"
               name="party-generation-connection"
               :error="allErrors['settings.generationConnectionId']"
-              help="Grouped party calls and universe reactions; inherit restores the profile default."
+              help="The model for one call for all, and for the world reacting. Inherit uses the one from Settings."
             >
               <USelect
                 data-party-generation-connection
@@ -1480,7 +1458,7 @@ onMounted(() => {
                 class="w-full"
                 @update:model-value="setSettingsGenerationConnection($event)"
               />
-            </UFormField>
+            </FormField>
           </UCard>
         </section>
       </div>
@@ -1492,9 +1470,22 @@ onMounted(() => {
           :dirty="dirty"
           :saving="saving"
           :save-disabled="!canSave"
+          :error="footerError"
           @save="save"
           @cancel="cancelDraft"
         >
+          <template v-if="footerError" #actions>
+            <UButton
+              data-party-reload
+              label="Reload"
+              color="neutral"
+              variant="outline"
+              class="touch-target"
+              :loading="reloading"
+              :disabled="reloading || saving"
+              @click="reload"
+            />
+          </template>
         </FormFooter>
       </Teleport>
     </template>

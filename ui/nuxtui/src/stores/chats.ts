@@ -12,6 +12,9 @@ import type {
   ChatUpdateRequestStrict,
 } from '../contracts/wire.generated';
 import { searchQueryParams } from './chat-core';
+import { chatListItem, filterChatList } from './chat-list-core';
+import type { ChatListItem } from './chat-list-core';
+import { useCollectionsStore } from './collections';
 import { toUiError } from './helpers';
 import { runStoreMutation } from './mutation';
 import { useSessionStore } from './session';
@@ -20,10 +23,11 @@ import type { UiError } from './types';
 
 // Chat list store: summaries from the Dexie mirror (sorted by last activity),
 // CRUD actions, and the landing "last chat" helper (persisted in ui.prefs).
-// Server Chat is `{id, name, created_at, updated_at, revision}` (unix ms).
+// `active_at` is when the messages last changed; `preview` describes the chat
+// without opening it.
 
 function activityTimestamp(chat: ChatDoc): number {
-  return chat.updated_at;
+  return chat.active_at;
 }
 
 function sortByActivity(chats: readonly ChatDoc[]): ChatDoc[] {
@@ -43,6 +47,7 @@ export interface ChatDeletionSignal {
 export const useChatsStore = defineStore('chats', () => {
   const session = useSessionStore();
   const uiState = useUiStateStore();
+  const collections = useCollectionsStore();
 
   const loading = ref(false);
   const error = ref<UiError | null>(null);
@@ -213,13 +218,23 @@ export const useChatsStore = defineStore('chats', () => {
     return uiState.setPref('lastChatId', null);
   }
 
-  /** Client-side landing list filter (id / name). */
-  function filterChats(text: string): ChatDoc[] {
-    const needle = text.trim().toLowerCase();
-    if (!needle) return chats.value;
-    return chats.value.filter((chat) =>
-      [chat.id, chat.name].join(' ').toLowerCase().includes(needle),
-    );
+  // --- List -------------------------------------------------------------------
+
+  const cards = computed(() => new Map(collections.universes.map((card) => [card.id, card])));
+  const pinnedIds = computed(() => new Set(uiState.prefs.pinnedChatIds));
+  /** Every chat with the names the list shows and searches. */
+  const listItems = computed<ChatListItem[]>(() =>
+    chats.value.map((chat) => chatListItem(chat, cards.value, pinnedIds.value)),
+  );
+
+  /** Chats matching a search by name, universe, scenario, character or last line. */
+  function filterChats(text: string): Chat[] {
+    return filterChatList(listItems.value, { text }).map((item) => item.chat);
+  }
+
+  async function setPinned(id: string, pinned: boolean): Promise<boolean> {
+    const rest = uiState.prefs.pinnedChatIds.filter((entry) => entry !== id && byId.value.has(entry));
+    return uiState.setPref('pinnedChatIds', pinned ? [...rest, id] : rest);
   }
 
   // Profile-wide row search (`search.global`): identical in-flight queries
@@ -293,7 +308,9 @@ export const useChatsStore = defineStore('chats', () => {
     // lookups
     byId,
     get,
+    listItems,
     filterChats,
+    setPinned,
     // actions
     init,
     refresh,

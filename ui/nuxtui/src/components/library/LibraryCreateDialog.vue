@@ -6,7 +6,8 @@
 import { computed, reactive, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import { PROMPTBOOK_PLACEMENT_ITEMS } from './editors/editor-helpers';
+import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
@@ -50,10 +51,6 @@ const needsText = computed(
   () => props.kind === 'promptbook' || props.kind === 'quick-replies',
 );
 const needsPlacement = computed(() => props.kind === 'promptbook');
-const placementItems = [
-  { label: 'Instruction', value: 'instruction' },
-  { label: 'Post', value: 'post' },
-];
 
 function resetForm(): void {
   const fresh = defaultLibraryCreateDraft();
@@ -99,12 +96,6 @@ function onOpen(next: boolean): void {
     fieldErrors.value = {};
   }
   emit('update:open', next);
-}
-
-function cancel(): void {
-  if (busy.value) return;
-  formError.value = null;
-  emit('update:open', false);
 }
 
 async function createEntity(): Promise<LibraryEntity | null> {
@@ -157,6 +148,7 @@ async function submit(): Promise<void> {
     :title="title"
     :closable="!busy"
     :dismissible="!busy"
+    :unsaved="draft.name.trim() !== '' || draft.text.trim() !== ''"
     @update:open="onOpen"
   >
     <template #body>
@@ -175,8 +167,8 @@ async function submit(): Promise<void> {
           :title="formError"
           role="alert"
         />
-        <UFormField
-          label="Name"
+        <FormField
+          label="Name" help="Shown in lists; you can change it later."
           name="name"
           required
           data-library-create-field="name"
@@ -189,7 +181,7 @@ async function submit(): Promise<void> {
             class="w-full"
             @update:model-value="setField('name', $event)"
           />
-        </UFormField>
+        </FormField>
         <p
           v-if="fieldErrors.name"
           data-library-create-field-error="name"
@@ -199,22 +191,22 @@ async function submit(): Promise<void> {
           {{ fieldErrors.name }}
         </p>
 
-        <UFormField
+        <FormField
           v-if="needsPlacement"
-          label="Placement"
+          label="Place in the prompt" help="Start of the prompt suits rules and style; after the messages is where the AI minds it most."
           name="placement"
           required
           data-library-create-field="placement"
         >
           <USelect
             data-library-create-placement
-            :items="placementItems"
+            :items="PROMPTBOOK_PLACEMENT_ITEMS"
             :model-value="draft.placement"
             :disabled="busy"
             class="w-full"
             @update:model-value="setField('placement', $event)"
           />
-        </UFormField>
+        </FormField>
         <p
           v-if="fieldErrors.placement"
           data-library-create-field-error="placement"
@@ -224,9 +216,9 @@ async function submit(): Promise<void> {
           {{ fieldErrors.placement }}
         </p>
 
-        <UFormField
+        <FormField
           v-if="needsText"
-          label="Text"
+          label="Text" help="Sent as written to every chat that has this entry turned on."
           name="text"
           required
           data-library-create-field="text"
@@ -240,7 +232,7 @@ async function submit(): Promise<void> {
             class="w-full"
             @update:model-value="setField('text', $event)"
           />
-        </UFormField>
+        </FormField>
         <p
           v-if="fieldErrors.text"
           data-library-create-field-error="text"
@@ -251,7 +243,7 @@ async function submit(): Promise<void> {
         </p>
       </form>
     </template>
-    <template #footer>
+    <template #footer="{ close }">
       <div class="flex flex-wrap justify-end gap-2 border-t border-default p-2">
         <UButton
           data-library-create-cancel
@@ -259,8 +251,8 @@ async function submit(): Promise<void> {
           color="neutral"
           variant="ghost"
           :disabled="busy"
-          class="min-h-11"
-          @click="cancel"
+          class="touch-target"
+          @click="close"
         />
         <UButton
           data-library-create-submit
@@ -269,7 +261,7 @@ async function submit(): Promise<void> {
           :loading="busy"
           :disabled="busy"
           :aria-busy="busy ? 'true' : undefined"
-          class="min-h-11"
+          class="touch-target"
           @click="submit"
         />
       </div>

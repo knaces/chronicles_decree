@@ -19,7 +19,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
@@ -386,6 +386,7 @@ interface GalleryDeletePayload {
 }
 
 const deletion = useConfirmDelete<GalleryDeletePayload>({
+  doneMessage: 'Image deleted',
   fallbackMessage: 'Failed to delete image asset',
   revision: (pending) => galleryDrafts.revisionFor(pending.assetId, pending.sourceRevision),
   precondition: (pending) => galleryDrafts.deleteBlockReason(pending.assetId),
@@ -604,7 +605,7 @@ function dismissError(): void {
         :loading="submittingImage"
         :disabled="!canGenerate"
         @click="generateImage"
-       class="min-h-11 min-w-11"/>
+       class="touch-target touch-square"/>
     </header>
 
     <!-- Entity image job indicator -->
@@ -629,7 +630,7 @@ function dismissError(): void {
           :loading="submittingImage"
           :disabled="!canGenerate"
           @click="generateImage"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
       </template>
     </UAlert>
 
@@ -650,7 +651,7 @@ function dismissError(): void {
           variant="outline"
           :disabled="!canGenerate"
           @click="generateImage"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
       </template>
     </UAlert>
 
@@ -674,7 +675,7 @@ function dismissError(): void {
           :loading="reloading"
           :disabled="reloading"
           @click="handleReload"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
       </template>
     </UAlert>
 
@@ -696,7 +697,7 @@ function dismissError(): void {
           :loading="reloading"
           :disabled="reloading"
           @click="handleReload"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
         <UButton
           data-gallery-error-dismiss
           label="Dismiss"
@@ -704,7 +705,7 @@ function dismissError(): void {
           color="neutral"
           variant="ghost"
           @click="dismissError"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
       </template>
     </UAlert>
 
@@ -749,7 +750,7 @@ function dismissError(): void {
         {{ uploadSummary }}
       </p>
       <div class="flex min-w-0 flex-wrap items-start gap-3">
-        <UFormField label="Tags" help="Up to 32." class="min-w-0 max-w-md flex-1 basis-64">
+        <FormField label="Tags" help="Up to 32." class="min-w-0 max-w-md flex-1 basis-64">
           <TagListInput
             data-gallery-upload-tags
             :model-value="uploadTags"
@@ -765,8 +766,8 @@ function dismissError(): void {
           >
             {{ uploadTagError }}
           </p>
-        </UFormField>
-        <UFormField label="Note" help="Up to 500 characters." class="min-w-0 max-w-md flex-1 basis-64">
+        </FormField>
+        <FormField label="Note" help="Up to 500 characters." class="min-w-0 max-w-md flex-1 basis-64">
           <UTextarea
             data-gallery-upload-note
             :model-value="uploadNote"
@@ -784,7 +785,7 @@ function dismissError(): void {
           >
             {{ uploadNoteError }}
           </p>
-        </UFormField>
+        </FormField>
       </div>
       <TagSetPicker :tags="uploadTags" :disabled="uploading" @apply="setUploadTags" />
       <div class="flex flex-wrap items-center justify-end gap-2">
@@ -795,7 +796,7 @@ function dismissError(): void {
           size="sm"
           :loading="uploading"
           :disabled="!uploadCanSubmit"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
       </div>
     </form>
 
@@ -867,7 +868,7 @@ function dismissError(): void {
             color="neutral"
             variant="outline"
             @click="retryThumb(asset.id)"
-           class="min-h-11 min-w-11"/>
+           class="touch-target touch-square"/>
         </div>
         <img
           v-else
@@ -892,22 +893,24 @@ function dismissError(): void {
               :data-gallery-asset-earlier="asset.id"
               :icon="icons.chevronUp"
               :aria-label="`Move picture ${index + 1} earlier`"
+              :title="`Move picture ${index + 1} earlier`"
               size="xs"
               color="neutral"
               variant="ghost"
               :disabled="index === 0 || bulkBusy"
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               @click="moveAsset(index, -1)"
             />
             <UButton
               :data-gallery-asset-later="asset.id"
               :icon="icons.chevronDown"
               :aria-label="`Move picture ${index + 1} later`"
+              :title="`Move picture ${index + 1} later`"
               size="xs"
               color="neutral"
               variant="ghost"
               :disabled="index === assets.length - 1 || bulkBusy"
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               @click="moveAsset(index, 1)"
             />
             <UBadge :label="asset.mime.replace('image/', '').toUpperCase()" color="neutral" variant="subtle" size="sm" />
@@ -934,7 +937,7 @@ function dismissError(): void {
             />
           </div>
           <div class="flex min-w-0 flex-wrap items-start gap-2">
-            <UFormField label="Tags" class="min-w-0 max-w-sm flex-1 basis-56">
+            <FormField label="Tags" class="min-w-0 max-w-sm flex-1 basis-56">
               <TagListInput
                 :data-gallery-asset-tags="asset.id"
                 :model-value="assetValue(asset).tags"
@@ -950,8 +953,8 @@ function dismissError(): void {
               >
                 {{ draftTagError(asset) }}
               </p>
-            </UFormField>
-            <UFormField label="Expression" class="min-w-0 max-w-48 flex-1 basis-40">
+            </FormField>
+            <FormField label="Expression" help="The feeling this picture shows. Replies with that feeling use it." class="min-w-0 max-w-48 flex-1 basis-40">
               <UInput
                 :data-gallery-asset-expression="asset.id"
                 :model-value="expressionTag(assetValue(asset).tags)"
@@ -961,8 +964,8 @@ function dismissError(): void {
                 class="w-full"
                 @change="setAssetExpression(asset, $event)"
               />
-            </UFormField>
-            <UFormField label="Note" class="min-w-0 max-w-sm flex-1 basis-56">
+            </FormField>
+            <FormField label="Note" class="min-w-0 max-w-sm flex-1 basis-56">
               <UTextarea
                 :data-gallery-asset-note="asset.id"
                 :model-value="assetValue(asset).note"
@@ -980,7 +983,7 @@ function dismissError(): void {
               >
                 {{ draftNoteError(asset) }}
               </p>
-            </UFormField>
+            </FormField>
           </div>
           <p
             v-if="assetStale(asset)"
@@ -988,7 +991,7 @@ function dismissError(): void {
             class="text-xs text-warning"
             role="status"
           >
-            This asset changed on the server since it was loaded. Save to check for conflicts.
+            This picture changed elsewhere since you opened it. Saving checks for conflicts first.
           </p>
           <UAlert
             v-if="assetConflict(asset)"
@@ -1009,7 +1012,7 @@ function dismissError(): void {
                 :loading="assetReloadingId === asset.id"
                 :disabled="assetSaving(asset) || assetReloadingId !== null"
                 @click="reloadAsset(asset)"
-               class="min-h-11 min-w-11"/>
+               class="touch-target touch-square"/>
               <UButton
                 :data-gallery-asset-conflict-overwrite="asset.id"
                 label="Overwrite"
@@ -1019,7 +1022,7 @@ function dismissError(): void {
                 :loading="assetSaving(asset)"
                 :disabled="assetSaving(asset) || activeAssetId !== null || deleting"
                 @click="overwriteAsset(asset)"
-               class="min-h-11 min-w-11"/>
+               class="touch-target touch-square"/>
             </template>
           </UAlert>
           <UAlert
@@ -1040,7 +1043,7 @@ function dismissError(): void {
                 :loading="assetSaving(asset)"
                 :disabled="!assetCanSave(asset)"
                 @click="saveAsset(asset)"
-               class="min-h-11 min-w-11"/>
+               class="touch-target touch-square"/>
             </template>
           </UAlert>
           <div class="flex flex-wrap items-center justify-end gap-2">
@@ -1051,7 +1054,7 @@ function dismissError(): void {
               :loading="assetBusy(asset)"
               :disabled="!assetCanSave(asset)"
               @click="saveAsset(asset)"
-             class="min-h-11 min-w-11"/>
+             class="touch-target touch-square"/>
             <PublicLinkButton
               :kind="entityKind"
               :owner-id="entityId"
@@ -1065,7 +1068,7 @@ function dismissError(): void {
               variant="outline"
               :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
               @click="requestDeleteAsset(asset)"
-             class="min-h-11 min-w-11"/>
+             class="touch-target touch-square"/>
           </div>
         </div>
       </UCard>

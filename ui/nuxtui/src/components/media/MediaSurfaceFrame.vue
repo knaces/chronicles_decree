@@ -19,6 +19,7 @@ const emit = defineEmits<{ 'update:open': [value: boolean] }>();
   <DialogContainer
     v-else
     mode="modal"
+    informational
     :fullscreen="fullscreen"
     :open="open"
     :title="title"

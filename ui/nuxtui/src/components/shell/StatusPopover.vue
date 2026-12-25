@@ -3,7 +3,7 @@
 // failed outbox writes with Retry/Discard (step_up rows gate through the
 // session prompt), and the Activity shortcut with active job count.
 import { computed, reactive } from 'vue';
-import { useRoute } from 'vue-router';
+import { useChatRoute } from '@/app/chat-route';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UPopover from '@nuxt/ui/components/Popover.vue';
@@ -26,7 +26,7 @@ interface FailedRowLike {
   error?: { status?: number; code?: string; message?: string; details?: unknown } | null;
 }
 
-const route = useRoute();
+const { shownRouteName } = useChatRoute();
 const health = useHealthStore();
 const jobs = useJobsStore();
 const session = useSessionStore();
@@ -44,6 +44,14 @@ const onlineLabel = computed(() => (online.value ? 'Online' : 'Offline'));
 // failed writes or any other non-authenticated sync state degrade it,
 // otherwise healthy.
 type TriggerState = 'healthy' | 'degraded' | 'error' | 'offline';
+withDefaults(
+  defineProps<{
+    /** Only while something is wrong, where the healthy state is no news. */
+    problemsOnly?: boolean;
+  }>(),
+  { problemsOnly: false },
+);
+
 const triggerState = computed<TriggerState>(() => {
   if (!online.value) return 'offline';
   if (health.syncState === 'error') return 'error';
@@ -118,19 +126,20 @@ async function discardRow(row: FailedRowLike): Promise<void> {
 
 function openActivityPanel(close?: () => void): void {
   close?.();
-  openActivity(activityChatIdFor(route.name, workspace.activeChatId));
+  openActivity(activityChatIdFor(shownRouteName.value, workspace.activeChatId));
 }
 </script>
 
 <template>
-  <UPopover :content="{ align: 'end', side: 'bottom' }">
+  <UPopover v-if="!problemsOnly || triggerState !== 'healthy'" :content="{ align: 'end', side: 'bottom' }">
     <UButton
       :icon="icons.activity"
       color="neutral"
       variant="soft"
       square
-      class="relative min-h-11 min-w-11"
+      class="relative touch-target touch-square"
       :aria-label="triggerLabel"
+      :title="triggerLabel"
       data-status-trigger
     >
       <span
@@ -187,7 +196,7 @@ function openActivityPanel(close?: () => void): void {
                   size="xs"
                   color="error"
                   variant="soft"
-                  class="min-h-11 min-w-11"
+                  class="touch-target touch-square"
                   :loading="isRowBusy(row)"
                   :disabled="row.seq === undefined || isRowBusy(row)"
                   :aria-label="`Retry failed write ${rowLabel(row)}`"
@@ -198,7 +207,7 @@ function openActivityPanel(close?: () => void): void {
                   size="xs"
                   color="neutral"
                   variant="ghost"
-                  class="min-h-11 min-w-11"
+                  class="touch-target touch-square"
                   :disabled="row.seq === undefined || isRowBusy(row)"
                   :aria-label="`Discard failed write ${rowLabel(row)}`"
                   @click="discardRow(row)"
@@ -213,7 +222,7 @@ function openActivityPanel(close?: () => void): void {
             color="neutral"
             variant="soft"
             block
-            class="min-h-11"
+            class="touch-target"
             :aria-label="`Open activity (${jobs.activeCount} active jobs)`"
             @click="openActivityPanel(close)"
           />

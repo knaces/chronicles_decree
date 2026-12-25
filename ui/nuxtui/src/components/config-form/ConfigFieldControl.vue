@@ -16,6 +16,8 @@ import ConfigJsonTextarea from './ConfigJsonTextarea.vue';
 import ConfigKeywordsTextarea from './ConfigKeywordsTextarea.vue';
 import { formatKeywords, type ExpressionKeyword } from './config-form-helpers';
 import ConfigNumberField from './ConfigNumberField.vue';
+import NumberPicks from './NumberPicks.vue';
+import { icons } from '@/design/icons';
 
 const props = defineProps<{
   form: ConfigControlController;
@@ -81,6 +83,9 @@ const selectValue = computed(() => {
   }
   return '';
 });
+
+/** The option in force: set here, else the inherited one. */
+const quickValue = computed(() => storedValue.value ?? effective.value);
 
 const listValue = computed(() => {
   if (!Array.isArray(storedValue.value)) return undefined;
@@ -232,7 +237,7 @@ function onSelect(value: unknown): void {
       :model-value="textValue"
       :placeholder="placeholder"
       :disabled="controlDisabled"
-      class="min-h-11 w-full"
+      class="touch-target w-full"
       @update:model-value="onText"
     />
     <UTextarea
@@ -259,6 +264,15 @@ function onSelect(value: unknown): void {
       @update:model-value="onNumber"
       @update:invalid="onNumberInvalid"
     />
+    <NumberPicks
+      v-if="props.def.picks"
+      :label="props.def.label"
+      :model-value="numberValue"
+      :picks="props.def.picks"
+      :disabled="controlDisabled"
+      class="mt-1.5"
+      @update:model-value="onNumber"
+    />
     <div
       v-else-if="props.def.control === 'engines'"
       :data-profile-input="props.def.path"
@@ -270,7 +284,7 @@ function onSelect(value: unknown): void {
         v-for="(row, index) in engineRows"
         :key="row.id"
         :data-compression-engine="row.id"
-        class="flex min-h-11 min-w-0 flex-wrap items-center gap-2"
+        class="flex touch-target min-w-0 flex-wrap items-center gap-2"
       >
         <USwitch
           :id="`${controlId}-${row.id}`"
@@ -285,21 +299,27 @@ function onSelect(value: unknown): void {
         <span class="text-xs text-muted">{{ engineStateLabel(row) }}</span>
         <UButton
           type="button"
+          :icon="icons.chevronUp"
+          square
           size="xs"
           color="neutral"
-          variant="outline"
-          class="min-h-11"
-          label="Up"
+          variant="ghost"
+          class="touch-target touch-square justify-center"
+          :aria-label="`Move ${ENGINE_NAMES[row.id] ?? row.id} up`"
+          title="Move up"
           :disabled="controlDisabled || index === 0"
           @click="onEngineMove(index, -1)"
         />
         <UButton
           type="button"
+          :icon="icons.chevronDown"
+          square
           size="xs"
           color="neutral"
-          variant="outline"
-          class="min-h-11"
-          label="Down"
+          variant="ghost"
+          class="touch-target touch-square justify-center"
+          :aria-label="`Move ${ENGINE_NAMES[row.id] ?? row.id} down`"
+          title="Move down"
           :disabled="controlDisabled || index === engineRows.length - 1"
           @click="onEngineMove(index, 1)"
         />
@@ -311,7 +331,7 @@ function onSelect(value: unknown): void {
           size="sm"
           color="neutral"
           variant="outline"
-          class="min-h-11"
+          class="touch-target"
           label="Add LLM method"
           :disabled="controlDisabled"
           @click="onAddLlm"
@@ -327,7 +347,7 @@ function onSelect(value: unknown): void {
     </div>
     <div
       v-else-if="props.def.control === 'boolean'"
-      class="flex min-h-11 items-center gap-2"
+      class="flex touch-target items-center gap-2"
     >
       <USwitch
         :data-profile-input="props.def.path"
@@ -340,6 +360,27 @@ function onSelect(value: unknown): void {
         {{ booleanValue ? 'Enabled' : 'Disabled' }}
       </span>
     </div>
+    <div
+      v-else-if="props.def.control === 'select' && props.def.quick"
+      :data-profile-input="props.def.path"
+      role="group"
+      :aria-label="props.def.label"
+      class="flex min-w-0 flex-wrap items-center gap-1"
+    >
+      <UButton
+        v-for="option in selectOptions"
+        :key="option.value"
+        type="button"
+        :data-profile-option="option.value"
+        :label="option.label"
+        :aria-pressed="quickValue === option.value ? 'true' : 'false'"
+        :color="quickValue === option.value ? 'primary' : 'neutral'"
+        :variant="quickValue === option.value ? 'soft' : 'outline'"
+        class="touch-target"
+        :disabled="controlDisabled"
+        @click="onSelect(option.value)"
+      />
+    </div>
     <USelect
       v-else-if="props.def.control === 'select'"
       :data-profile-input="props.def.path"
@@ -347,7 +388,7 @@ function onSelect(value: unknown): void {
       :items="selectOptions"
       :placeholder="placeholder"
       :disabled="controlDisabled"
-      class="min-h-11 w-full"
+      class="touch-target w-full"
       @update:model-value="onSelect"
     />
     <ConfigJsonTextarea

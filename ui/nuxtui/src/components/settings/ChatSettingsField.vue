@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // Shared field shell for registered chat settings: label with the control
 // directly beneath it, then the help text. An inherited field shows only its
-// "Inherit" control; an overridden one marks the label row and offers Clear.
+// empty control; an overridden one marks the label row and offers Clear.
 // Tabs own the concrete control in the default slot.
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
+import { useSectionField } from '@/components/container/sections';
 import type { ChatSettingDef } from './chat-settings-helpers';
 
 const props = withDefaults(
@@ -18,6 +19,8 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{ clear: [] }>();
+
+useSectionField(() => ({ changed: props.override }));
 
 // Fixed label-row height: marking a field as overridden never moves its control.
 const fieldUi = {
@@ -33,7 +36,7 @@ const fieldUi = {
     :data-setting-override="props.override ? 'true' : 'false'"
     class="min-w-0"
   >
-    <UFormField
+    <FormField
       :label="props.def.label"
       :name="props.def.key"
       :error="props.error || undefined"
@@ -42,7 +45,7 @@ const fieldUi = {
     >
       <template v-if="props.override" #hint>
         <span data-setting-state class="flex items-center gap-1">
-          <UBadge label="Chat override" color="primary" variant="subtle" size="sm" />
+          <UBadge label="Set for this chat" color="primary" variant="subtle" size="sm" />
           <UButton
             :data-setting-clear="props.def.key"
             type="button"
@@ -58,6 +61,6 @@ const fieldUi = {
         </span>
       </template>
       <slot />
-    </UFormField>
+    </FormField>
   </div>
 </template>

@@ -5,7 +5,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
 import USlideover from '@nuxt/ui/components/Slideover.vue';
 import PanelRegion from '../PanelRegion.vue';
-import { computeTabOverflow } from '../panel-tabs';
+import { tabLabelsFit } from '../panel-tabs';
 import { mountInApp } from './mount';
 
 // Deterministic dropdown renderer: items (and one level of children groups)
@@ -46,7 +46,7 @@ vi.mock('@nuxt/ui/components/DropdownMenu.vue', async () => {
         return () =>
           h('div', { 'data-dropdown-stub': '' }, [
             slots.default ? slots.default({ open: true }) : null,
-            ...(props.items ?? []).map(renderItem),
+            ...(props.items ?? []).flat().map(renderItem),
           ]);
       },
     },
@@ -90,27 +90,14 @@ const TABS = [
   { id: 'starred', label: 'Starred' },
 ];
 
-describe('computeTabOverflow', () => {
-  it('returns the leading count that fits beside the More trigger and falls back when unmeasured', () => {
-    // All fit: two 80px tabs + 4px gap = 164 <= 200.
-    expect(computeTabOverflow([80, 80], 200, 32)).toBe(2);
-    // Three 80px tabs with 32px More + 4px gaps: one fits (80 + 4 + 32 = 116 <= 136),
-    // two do not (80 + 4 + 80 + 4 + 32 = 200 > 136).
-    expect(computeTabOverflow([80, 80, 80], 136, 32)).toBe(1);
-    // Four 40px tabs, 144px available: two prefix (84) + gap + More = 120 fits; three (128) does not (164).
-    expect(computeTabOverflow([40, 40, 40, 40], 144, 32)).toBe(2);
-    // Nothing fits beside More.
-    expect(computeTabOverflow([140, 140], 100, 32)).toBe(0);
-    // Single tab that does not fit collapses into More.
-    expect(computeTabOverflow([50], 40, 32)).toBe(0);
-    expect(computeTabOverflow([50], 50, 32)).toBe(1);
-    // Unmeasured widths or available width show every tab (safe fallback).
-    expect(computeTabOverflow([], 100, 32)).toBe(0);
-    expect(computeTabOverflow([0, 80, 0], 136, 32)).toBe(3);
-    expect(computeTabOverflow([80, 80], 0, 32)).toBe(2);
-    expect(computeTabOverflow([80, Number.NaN, 80], 136, 32)).toBe(3);
-    // Missing More width uses the fallback trigger width.
-    expect(computeTabOverflow([80, 80, 80], 136, 0)).toBe(1);
+describe('tabLabelsFit', () => {
+  it('keeps the labels while every tab fits with its label and the gaps', () => {
+    expect(tabLabelsFit([80, 80], 164)).toBe(true);
+    expect(tabLabelsFit([80, 80], 160)).toBe(false);
+    expect(tabLabelsFit([80], 80)).toBe(true);
+    // Before the first layout nothing is measured.
+    expect(tabLabelsFit([0, 80], 100)).toBe(true);
+    expect(tabLabelsFit([80, 80], 0)).toBe(true);
   });
 });
 
@@ -130,7 +117,6 @@ describe('PanelRegion', () => {
     expect(region.attributes('data-side')).toBe('left');
     expect(region.attributes('data-collapsed')).toBe('false');
     expect(region.attributes('data-popped')).toBe('false');
-    expect(region.attributes('data-panel-chrome')).toBe('full');
     // The tab switcher names the active surface; the heading stays in the tree
     // as an sr-only title instead of a clipped 1-3 char visible title.
     expect(wrapper.find('[data-container-header]').attributes('data-title-hidden')).toBe('true');
@@ -150,66 +136,51 @@ describe('PanelRegion', () => {
     expect(wrapper.emitted('update:activeId')?.[0]).toEqual(['notes']);
 
     await wrapper.find('button[aria-label="Collapse panel"]').trigger('click');
-    expect(wrapper.find('button[aria-label="Pop out"]').exists()).toBe(true);
-    await wrapper.find('button[aria-label="Pop out"]').trigger('click');
+    await wrapper.find('button[aria-label="Pop out Lore"]').trigger('click');
     expect(wrapper.emitted('toggle-collapse')).toHaveLength(1);
-    expect(wrapper.emitted('popout')).toHaveLength(1);
+    expect(wrapper.emitted('popout')).toEqual([['lore']]);
   });
 
-  it('offers a + picker for available tabs and emits add-tab (hidden when none are unplaced)', async () => {
-    const withAvailable = mountInApp(PanelRegion, {
-      props: {
-        side: 'left',
-        tabs: TABS.slice(0, 1),
-        activeId: 'party',
-        availableTabs: TABS.slice(1),
-      },
-    });
-    await withAvailable.vm.$nextTick();
-    expect(withAvailable.find('[data-panel-region]').attributes('data-panel-chrome')).toBe('full');
-    expect(withAvailable.find('[data-panel-add-tab]').exists()).toBe(true);
-    const loreOption = withAvailable.find(
-      '[data-dropdown-stub] [data-menu-group="Lore"] > [data-menu-item="Lore"]',
-    );
-    expect(loreOption.exists()).toBe(true);
-    await loreOption.trigger('click');
-    expect(withAvailable.emitted('add-tab')?.[0]).toEqual(['lore']);
-
-    const noAvailable = mountInApp(PanelRegion, {
-      props: {
-        side: 'left',
-        tabs: TABS.slice(0, 1),
-        activeId: 'party',
-        availableTabs: [],
-      },
-    });
-    await noAvailable.vm.$nextTick();
-    expect(noAvailable.find('[data-panel-add-tab]').exists()).toBe(false);
-
-  });
-
-  it('gives the active tab an accessible context menu that emits move-tab and close-tab', async () => {
+  it('lists every surface under +, says where it is now, and offers a reset', async () => {
     const wrapper = mountInApp(PanelRegion, {
       props: {
         side: 'left',
-        tabs: TABS.slice(0, 2),
+        tabs: TABS.slice(0, 1),
         activeId: 'party',
+        choices: [TABS[0]!, { ...TABS[1]!, elsewhere: true }, TABS[2]!],
       },
     });
     await wrapper.vm.$nextTick();
-    const partyTab = wrapper.find('[data-panel-tab-id="party"]');
-    expect(partyTab.find('[data-tab-menu]').attributes('aria-label')).toBe('Tab actions: Party');
+    const plus = wrapper
+      .findAllComponents({ name: 'DropdownMenu' })
+      .find((menu) => menu.find('[data-panel-add-tab]').exists())!;
+    const [choices, layout] = plus.props('items') as { label: string; description?: string }[][];
+    expect(choices!.map((item) => [item.label, item.description])).toEqual([
+      ['Party', 'Open here'],
+      ['Lore', 'Moves here from the right'],
+      ['Notes', undefined],
+    ]);
+    expect(layout!.map((item) => item.label)).toEqual(['Reset layout']);
 
-    await partyTab
-      .find('[data-menu-item="Move to other side"]')
-      .trigger('click');
-    expect(wrapper.emitted('move-tab')?.[0]).toEqual(['party']);
+    await plus.find('[data-menu-item="Lore"]').trigger('click');
+    expect(wrapper.emitted('add-tab')).toEqual([['lore']]);
+    await plus.find('[data-menu-item="Reset layout"]').trigger('click');
+    expect(wrapper.emitted('reset-layout')).toHaveLength(1);
+  });
 
-    await partyTab.find('[data-menu-item="Close"]').trigger('click');
-    expect(wrapper.emitted('close-tab')?.[0]).toEqual(['party']);
-
-    const loreTab = wrapper.find('[data-panel-tab-id="lore"]');
-    expect(loreTab.find('[data-tab-menu]').exists()).toBe(false);
+  it('moves, pops out and closes the open tab from its menu, and closes any tab from its x', async () => {
+    const wrapper = mountInApp(PanelRegion, {
+      props: { side: 'left', tabs: TABS.slice(0, 2), activeId: 'party' },
+    });
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-tab-menu]').attributes('aria-label')).toBe('More for Party');
+    await wrapper.find('[data-menu-item="Move to other side"]').trigger('click');
+    expect(wrapper.emitted('move-tab')).toEqual([['party']]);
+    await wrapper.find('[data-menu-item="Pop out"]').trigger('click');
+    expect(wrapper.emitted('popout')).toEqual([['party']]);
+    await wrapper.find('[data-menu-item="Close"]').trigger('click');
+    await wrapper.find('[data-panel-tab-id="lore"] [data-tab-close]').trigger('click');
+    expect(wrapper.emitted('close-tab')).toEqual([['party'], ['lore']]);
   });
 
   it('keeps header, tabs, and actions visible while the active tab is popped, with body hidden/inert', async () => {
@@ -232,7 +203,7 @@ describe('PanelRegion', () => {
     expect(header.find('h2').text()).toBe('Lore');
     expect(header.find('[data-panel-tab-id="lore"] [aria-pressed]').attributes('aria-pressed')).toBe('true');
     expect(header.find('[data-panel-tab-id="notes"]').exists()).toBe(true);
-    expect(header.find('button[aria-label="Pop out"]').exists()).toBe(true);
+    expect(header.find('button[aria-label="Pop out Lore"]').exists()).toBe(true);
     expect(header.find('button[aria-label="Collapse panel"]').exists()).toBe(true);
 
     const tile = popped.find('[data-panel-popped]');

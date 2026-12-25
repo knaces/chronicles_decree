@@ -21,7 +21,7 @@ import {
   readStringRefList,
 } from '@/components/config-form/config-form-helpers';
 import FormFooter from '@/components/container/FormFooter.vue';
-import SettingsSectionCard from '@/components/settings/SettingsSectionCard.vue';
+import FormSection from '@/components/container/FormSection.vue';
 import SettingsTabPanel from '@/components/settings/SettingsTabPanel.vue';
 import {
   ROLE_DEFAULT_DEFS,
@@ -173,7 +173,7 @@ const characterSelected = computed(() => {
 });
 const characterOptions = computed(() => {
   const items: Array<{ label: string; value: string }> = [
-    { label: 'Inherit', value: PARTY_USER_INHERIT_VALUE },
+    { label: 'None', value: PARTY_USER_INHERIT_VALUE },
   ];
   for (const sheet of collections.characters) {
     items.push({ label: characterOptionLabel(sheet), value: sheet.id });
@@ -191,7 +191,7 @@ const charactersDisabled = computed(
 );
 const characterEffectiveSummary = computed(() => {
   const effective = form.effectiveValue(partyUserDef.path);
-  if (typeof effective !== 'string' || effective.trim().length === 0) return 'Unset';
+  if (typeof effective !== 'string' || effective.trim().length === 0) return 'Not set';
   const id = effective.trim();
   const found = collections.characters.find((sheet) => sheet.id === id);
   return found ? characterOptionLabel(found) : id;
@@ -220,13 +220,12 @@ function retryCharacters(): void {
     :refreshing="form.refreshing"
     :stale="form.stale"
     :refresh-error="form.refreshError"
-    :saved-message="form.savedMessage"
     @refresh="form.refresh()"
     @retry="form.retryLoad()"
   >
     <SettingsTabPanel data-profile-body>
       <!-- Role defaults -->
-      <SettingsSectionCard
+      <FormSection
         title="Role defaults"
         heading-id="defaults-roles-heading"
         aria-labelledby="defaults-roles-heading"
@@ -245,7 +244,7 @@ function retryCharacters(): void {
         >
           <span class="text-sm font-medium text-highlighted">{{ reactionRole.label }}</span>
           <span data-role-effective class="text-sm text-toned">{{ reaction.effectiveLabel }}</span>
-          <p class="m-0 text-xs text-muted">Follows the party generation role.</p>
+          <p class="m-0 text-xs text-muted">Always the same connection as Party replies.</p>
           <UAlert
             v-if="reaction.warning"
             data-role-warning
@@ -255,10 +254,10 @@ function retryCharacters(): void {
             role="status"
           />
         </div>
-      </SettingsSectionCard>
+      </FormSection>
 
       <!-- Profile attachments -->
-      <SettingsSectionCard
+      <FormSection
         title="Profile attachments"
         :fields="4"
         heading-id="defaults-attachments-heading"
@@ -358,11 +357,11 @@ function retryCharacters(): void {
             </UAlert>
           </div>
         </ConfigField>
-      </SettingsSectionCard>
+      </FormSection>
 
       <!-- Guided overrides -->
-      <SettingsSectionCard
-        title="Guided overrides"
+      <FormSection
+        title="Guided overrides" closed
         heading-id="defaults-guided-heading"
         aria-labelledby="defaults-guided-heading"
         form
@@ -391,10 +390,10 @@ function retryCharacters(): void {
             />
           </ConfigField>
         </div>
-      </SettingsSectionCard>
+      </FormSection>
 
       <!-- Party defaults -->
-      <SettingsSectionCard
+      <FormSection
         title="Party defaults"
         :fields="1"
         heading-id="defaults-party-heading"
@@ -413,7 +412,7 @@ function retryCharacters(): void {
             :data-profile-input="partyUserDef.path"
             :model-value="characterSelected"
             :items="characterOptions"
-            placeholder="Inherit"
+            placeholder="None"
             :loading="charactersLoading"
             :disabled="charactersDisabled"
             class="w-full"
@@ -443,10 +442,10 @@ function retryCharacters(): void {
             </UAlert>
           </div>
         </ConfigField>
-      </SettingsSectionCard>
+      </FormSection>
 
       <!-- Reading aloud -->
-      <SettingsSectionCard
+      <FormSection
         title="Reading aloud"
         heading-id="defaults-speech-heading"
         aria-labelledby="defaults-speech-heading"
@@ -487,11 +486,11 @@ function retryCharacters(): void {
             placeholder="Same as the speaker"
           />
         </template>
-      </SettingsSectionCard>
+      </FormSection>
 
       <!-- Expressions -->
-      <SettingsSectionCard
-        title="Expressions"
+      <FormSection
+        title="Expressions" closed
         heading-id="defaults-expressions-heading"
         aria-labelledby="defaults-expressions-heading"
         form
@@ -508,11 +507,12 @@ function retryCharacters(): void {
         >
           <ConfigFieldControl :form="form" :def="def" />
         </ConfigField>
-      </SettingsSectionCard>
+      </FormSection>
 
       <!-- Prompt defaults -->
-      <SettingsSectionCard
-        title="Prompt defaults"
+      <FormSection
+        title="Prompt defaults" closed
+        summary="Text the app itself adds to prompts"
         heading-id="defaults-prompts-heading"
         aria-labelledby="defaults-prompts-heading"
         form
@@ -541,17 +541,17 @@ function retryCharacters(): void {
             />
           </ConfigField>
         </div>
-      </SettingsSectionCard>
+      </FormSection>
 
       <!-- Advanced raw JSON -->
-      <SettingsSectionCard
-        title="Advanced"
+      <FormSection
+        title="Advanced" closed
         heading-id="defaults-advanced-heading"
         aria-labelledby="defaults-advanced-heading"
         form
       >
         <AdvancedConfigJson :form="form" />
-      </SettingsSectionCard>
+      </FormSection>
     </SettingsTabPanel>
 
     <template #footer>

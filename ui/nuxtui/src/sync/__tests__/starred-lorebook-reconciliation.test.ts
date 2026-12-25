@@ -367,9 +367,12 @@ describe('starred note <-> chat lorebook reconciliation', () => {
       makeCtx(),
     );
     expect(result).toEqual({});
-    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/chats/c1/starred/sn1');
     expect(fetchMock.mock.calls[0]?.[1]?.method).toBe('DELETE');
+    // A quick note takes its entry with it, so its book is read again.
+    expect(fetchMock.mock.calls.slice(1).map((call) => call[0])).toEqual([
+      expect.stringContaining('/chats/c1/lorebooks/'),
+    ]);
     expect(await cachedStarred('c1')).toEqual([second]);
     expect(
       (await getRecordDoc('chat_lorebook_entry', chatEntryRecordId('c1', 'cb1', 'cen1')))?.data,

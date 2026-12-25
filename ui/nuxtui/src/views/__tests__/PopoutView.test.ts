@@ -28,7 +28,7 @@ vi.mock('vue-router', async () => {
   h.push = push;
   return {
     useRoute: () => route,
-    useRouter: () => ({ push, replace: vi.fn(async () => undefined) }),
+    useRouter: () => ({ currentRoute: { value: route }, push, replace: vi.fn(async () => undefined) }),
   };
 });
 
@@ -138,7 +138,7 @@ beforeEach(() => {
       h.chat.activeChatId = null;
     }),
   };
-  h.chats = reactive({ lastDeletion: null as { chatId: string; seq: number } | null });
+  h.chats = reactive({ chats: [], init: vi.fn(), lastDeletion: null as { chatId: string; seq: number } | null });
   h.drafts = {
     dirtyKeys: [] as string[],
     requestLeave: vi.fn(async () => true),

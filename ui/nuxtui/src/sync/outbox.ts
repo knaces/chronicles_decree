@@ -7,6 +7,7 @@ import {
   ContractError,
   errorFromShape,
   errorToShape,
+  isNetworkFailure,
 } from './transport';
 import type { ApiErrorShape, RpcErrorShape } from './transport';
 
@@ -102,6 +103,8 @@ export interface OutboxRow {
 export interface EnqueueIntentInput {
   messageKey: string;
   group: string;
+  /** Not before this time; each new write of the row moves it. */
+  retryAt?: number;
   afterMessageKey?: string;
   intentKind: OutboxIntentKind;
   method?: HttpMethod;
@@ -119,6 +122,17 @@ export interface EnqueueIntentInput {
 /** A queued save: a `request` row that names an RPC method instead of a path. */
 export function isSaveRow(row: OutboxRow): boolean {
   return row.intentKind === 'request' && row.actionType !== undefined;
+}
+
+/** The typed text of a chat's note, which a reply asked for after it waits for. */
+function isNoteText(row: OutboxRow): boolean {
+  return row.actionType === 'chats.starred.write';
+}
+
+function repliesTo(row: OutboxRow): string | undefined {
+  return row.group === `chat:${row.chatId}:turn` || row.group === `chat:${row.chatId}:draft`
+    ? row.chatId
+    : undefined;
 }
 
 /** Exponential backoff with jitter (attempt starts at 1). */
@@ -183,6 +197,7 @@ export async function enqueueIntentWithin(input: EnqueueIntentInput): Promise<Ou
       ...baseFields,
       chatId: input.chatId,
       jobId: input.jobId,
+      retryAt: input.retryAt,
       state: 'pending',
       attempts: 0,
       conflictAttempts: 0,
@@ -203,7 +218,7 @@ export async function enqueueIntentWithin(input: EnqueueIntentInput): Promise<Ou
     attempts: wasInflight ? existing.attempts : 0,
     // A new local write starts a fresh conflict budget even while inflight.
     conflictAttempts: 0,
-    retryAt: wasInflight ? existing.retryAt : undefined,
+    retryAt: wasInflight ? existing.retryAt : input.retryAt,
     error: undefined,
     leaseToken: wasInflight ? existing.leaseToken : undefined,
     leaseAt: wasInflight ? existing.leaseAt : undefined,
@@ -322,6 +337,22 @@ export async function claimOutboxRows(options: ClaimOptions): Promise<OutboxRow[
       if (!after || (after.state !== 'pending' && after.state !== 'inflight')) return false;
       return !after.reached && !after.jobId && !after.actionId && after.lastEventId === undefined;
     };
+    // A reply uses the notes as they stand when it is asked for: their text goes
+    // first, without its pause, unless the server refuses it.
+    const replyChats = new Set(
+      all.filter((row) => row.state === 'pending').map(repliesTo).filter((id) => id !== undefined),
+    );
+    const awaitsNotes = (row: OutboxRow): boolean => {
+      const chatId = repliesTo(row);
+      return (
+        chatId !== undefined &&
+        (groups.get(`chat:${chatId}:saves`) ?? []).some(
+          (note) => isNoteText(note) && note.state !== 'failed' && (!note.error || isNetworkFailure(note.error)),
+        )
+      );
+    };
+    const hurried = (row: OutboxRow): boolean =>
+      isNoteText(row) && row.attempts === 0 && replyChats.has(row.chatId ?? '');
     const claimed: OutboxRow[] = [];
     for (const rows of groups.values()) {
       let blocked = false;
@@ -363,8 +394,8 @@ export async function claimOutboxRows(options: ClaimOptions): Promise<OutboxRow[
         .filter((row) => row.state === 'pending')
         .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
       const first = pending[0];
-      if (!first || first.seq === undefined || held(first)) continue;
-      if (first.retryAt !== undefined && first.retryAt > now) continue;
+      if (!first || first.seq === undefined || held(first) || awaitsNotes(first)) continue;
+      if (first.retryAt !== undefined && first.retryAt > now && !hurried(first)) continue;
       const leaseToken = makeToken();
       const updated: OutboxRow = {
         ...first,

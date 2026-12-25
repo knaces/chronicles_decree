@@ -579,7 +579,7 @@ export async function openChatFromList(
 ): Promise<void> {
   await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Chats', exact: true })).toBeVisible();
-  const row = page.getByRole('table', { name: 'Chat list' }).locator('tbody tr').filter({ hasText: name });
+  const row = page.locator('[data-chats-list] [data-chat-card]').filter({ hasText: name });
   await expect(row).toBeVisible();
   await row.getByText(name, { exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/chat/${escapeRegExp(chatId)}$`));

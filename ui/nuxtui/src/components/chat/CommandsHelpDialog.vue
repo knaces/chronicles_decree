@@ -28,6 +28,7 @@ function onOpen(open: boolean): void {
 <template>
   <DialogContainer
     mode="modal"
+    informational
     :open="props.open"
     title="Composer commands and keys"
     @update:open="onOpen"

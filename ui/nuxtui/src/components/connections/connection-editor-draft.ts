@@ -3,8 +3,9 @@
 // object-JSON validation tracking, test-action and delete-action adapter, and
 // the drafts-store binding with create/update/echo/conflict-reload semantics.
 
-import { computed, inject, ref, watch } from 'vue';
+import { computed, inject, reactive, ref, watch } from 'vue';
 import type { ComputedRef, Ref } from 'vue';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import type {
   APIDTO,
   ConnectionDTO,
@@ -13,12 +14,21 @@ import type {
   TestConnectionResponse,
 } from '@/contracts/wire.generated';
 import type { SurfaceContext } from '@/surfaces/types';
+import type { ConfigControlController, ConfigFieldController } from '@/components/config-form/types';
 import { WINDOW_CHROME_KEY } from '@/components/container/window-chrome';
 import { useDraftBinding } from '@/composables/use-draft-binding';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import type { ConfirmDelete } from '@/composables/use-confirm-delete';
 import {
+  BUDGET_SHARES_SUM_MESSAGE,
+  BUDGET_SHARE_PATHS,
   CONNECTION_ENTITY_KINDS,
+  formatEffectiveSummary,
+  profileFieldDefs,
+  removeDraftLeaf,
+  setDraftLeaf,
+  useSettingsStore,
+  validateLeafValue,
   apiDraftFromEntity,
   connectionDraftFromEntity,
   connectionNewEntityId,
@@ -36,11 +46,12 @@ import type {
   DraftEcho,
   DraftSaveResult,
   DraftState,
+  ProfileFieldDef,
   SecretDraftValue,
   StoreResult,
   UiError,
 } from '@/stores';
-import { cloneValue, isConflictError, isRecord } from '@/stores/helpers';
+import { cloneValue, getByPath, isConflictError, isRecord } from '@/stores/helpers';
 import { entityRecordId, isForeignConflict } from '@/shared/entities';
 
 // --- Editor target context ---------------------------------------------------
@@ -513,6 +524,92 @@ export function useObjectJsonValidation<Field extends string>(
   return { errors, setErrors, invalidFields, invalid, footerMessage };
 }
 
+// --- Context split of one connection -----------------------------------------
+
+const BUDGET_PREFIX = 'scroll.connection.';
+
+export type ConnectionBudgetForm = ConfigFieldController &
+  ConfigControlController & {
+    /** Settings this connection sets itself. */
+    readonly ownPaths: string[];
+    readonly invalid: boolean;
+    resetField(path: string): void;
+    clearAll(): void;
+  };
+
+/**
+ * The context split fields of Settings > Scroll, bound to a connection's
+ * `scroll.budget`. A key the connection leaves out follows Settings, so the
+ * Scroll JSON stays the one place the values are kept.
+ */
+export function useConnectionBudgetForm(source: {
+  scroll: () => Record<string, unknown> | undefined;
+  update: (mutator: (scroll: Record<string, unknown>) => Record<string, unknown>) => void;
+  saving: () => boolean;
+}): { form: ConnectionBudgetForm; defs: ProfileFieldDef[] } {
+  const settings = useSettingsStore();
+  const defs = profileFieldDefs('scroll').filter(({ path }) =>
+    path.startsWith(`${BUDGET_PREFIX}budget.`),
+  );
+  const localErrors = ref<Record<string, string>>({});
+  const syncToken = ref(0);
+
+  const leafValue = (path: string): unknown =>
+    getByPath(source.scroll() ?? {}, path.slice(BUDGET_PREFIX.length)) ?? undefined;
+  const effectiveValue = (path: string): unknown =>
+    leafValue(path) ?? getByPath(settings.effectiveValues, path) ?? undefined;
+  const hasStoredLeaf = (path: string): boolean => leafValue(path) !== undefined;
+
+  function setField(path: string, value: unknown): void {
+    source.update((scroll) => setDraftLeaf(scroll, path.slice(BUDGET_PREFIX.length), value));
+  }
+  function reset(paths: readonly string[]): void {
+    source.update((scroll) =>
+      paths.reduce((next, path) => removeDraftLeaf(next, path.slice(BUDGET_PREFIX.length)), scroll),
+    );
+    localErrors.value = {};
+    syncToken.value += 1;
+  }
+
+  const ownPaths = computed(() => defs.map(({ path }) => path).filter(hasStoredLeaf));
+  const errors = computed<Record<string, string>>(() => {
+    const out: Record<string, string> = {};
+    for (const def of defs) {
+      const issue = hasStoredLeaf(def.path) ? validateLeafValue(def, leafValue(def.path)) : null;
+      if (issue) out[def.path] = issue;
+    }
+    const total = BUDGET_SHARE_PATHS.reduce((sum, path) => sum + (Number(effectiveValue(path)) || 0), 0);
+    if (total > 100) {
+      for (const path of BUDGET_SHARE_PATHS) {
+        if (hasStoredLeaf(path)) out[path] ??= BUDGET_SHARES_SUM_MESSAGE;
+      }
+    }
+    return { ...out, ...localErrors.value };
+  });
+
+  const form = reactive({
+    saving: computed(source.saving),
+    syncToken,
+    ownPaths,
+    invalid: computed(() => Object.keys(errors.value).length > 0),
+    leafValue,
+    effectiveValue,
+    hasStoredLeaf,
+    canResetField: hasStoredLeaf,
+    seedFor: () => null,
+    effectiveSummary: (path: string) => formatEffectiveSummary(effectiveValue(path)),
+    fieldError: (path: string) => errors.value[path] ?? '',
+    setField,
+    setLocalErrors(key: string, next: readonly string[]) {
+      const { [key]: _previous, ...rest } = localErrors.value;
+      localErrors.value = next.length > 0 ? { ...rest, [key]: next.join(' ') } : rest;
+    },
+    resetField: (path: string) => reset([path]),
+    clearAll: () => reset(ownPaths.value),
+  }) as unknown as ConnectionBudgetForm;
+  return { form, defs };
+}
+
 // --- Test action -------------------------------------------------------------
 
 export interface ConnectionTestActionOptions {
@@ -554,6 +651,7 @@ export function useConnectionTestAction(
   });
   const disabled = computed<boolean>(() => reason.value.length > 0 || testing.value);
 
+  /** The last result; a failure also stays beside the Test button. */
   const resultText = computed<string>(() => {
     if (error.value) return error.value;
     const current = result.value;
@@ -562,6 +660,7 @@ export function useConnectionTestAction(
     if (current.ok) return base;
     return `${base} (${Math.round(current.latency_ms)} ms)`;
   });
+  const toasts = useOutcomeToasts();
   const resultOk = computed<boolean | null>(() => {
     if (error.value) return false;
     if (!result.value) return null;
@@ -579,6 +678,8 @@ export function useConnectionTestAction(
       const outcome = await options.test(id);
       if (outcome.ok) result.value = outcome.value;
       else error.value = outcome.error.message || 'Connection test failed';
+      if (resultOk.value) toasts.done(resultText.value);
+      else toasts.failed(resultText.value);
     } finally {
       testing.value = false;
     }
@@ -600,6 +701,7 @@ export interface ConnectionDeleteActionOptions {
   remove: (id: string, revision: number) => Promise<StoreResult<unknown>>;
   closeDraft: () => void;
   clearSelection: () => void;
+  doneMessage: string;
   fallbackMessage: string;
 }
 
@@ -613,6 +715,7 @@ export function useConnectionDeleteAction(
   options: ConnectionDeleteActionOptions,
 ): ConfirmDelete<void> {
   return useConfirmDelete<void>({
+    doneMessage: options.doneMessage,
     fallbackMessage: options.fallbackMessage,
     revision: () => options.revision.value,
     precondition: () =>

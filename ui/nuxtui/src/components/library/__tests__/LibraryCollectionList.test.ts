@@ -246,23 +246,24 @@ describe('LibraryCollectionList', () => {
     await settle();
     expect(empty.app.find('[data-library-empty]').text()).toContain('No universes yet');
     expect(empty.app.find('[data-library-filter-empty]').exists()).toBe(false);
-    await empty.app.find('[data-library-empty-import]').trigger('click');
+    // The bar above the list has every way to add one, empty or not.
+    await empty.app.find('[data-library-import-open]').trigger('click');
     expect(overlayState.value).toEqual({
       surfaceId: 'library.import',
       context: { surfaceId: 'library.import', extra: { flow: 'import' } },
     });
     closeOverlay();
-    await empty.app.find('[data-library-empty-create]').trigger('click');
+    await empty.app.find('[data-library-create]').trigger('click');
     await settle();
     expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
   });
 
-  it('offers no Import in the empty state of a kind without import files', async () => {
+  it('offers no Import for a kind without import files', async () => {
     harness.library.quickReplies.list.mockResolvedValueOnce([]);
     const { app } = mountList('quick-replies');
     await settle();
-    expect(app.find('[data-library-empty-create]').exists()).toBe(true);
-    expect(app.find('[data-library-empty-import]').exists()).toBe(false);
+    expect(app.find('[data-library-create]').exists()).toBe(true);
+    expect(app.find('[data-library-import-open]').exists()).toBe(false);
   });
 
   it('keeps the loaded empty state (no skeleton) during a refresh', async () => {

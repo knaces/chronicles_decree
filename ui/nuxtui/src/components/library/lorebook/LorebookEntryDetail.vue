@@ -215,7 +215,7 @@ onBeforeUnmount(() => {
               :loading="reloading"
               :disabled="busy"
               @click="handleReload"
-             class="min-h-11 min-w-11"/>
+             class="touch-target touch-square"/>
             <UButton
               data-lorebook-conflict-overwrite
               label="Overwrite"
@@ -225,7 +225,7 @@ onBeforeUnmount(() => {
               :loading="draftSaving"
               :disabled="busy"
               @click="handleOverwrite"
-             class="min-h-11 min-w-11"/>
+             class="touch-target touch-square"/>
           </template>
         </UAlert>
 
@@ -246,7 +246,7 @@ onBeforeUnmount(() => {
               variant="outline"
               :disabled="busy"
               @click="retrySave"
-             class="min-h-11 min-w-11"/>
+             class="touch-target touch-square"/>
           </template>
         </UAlert>
 

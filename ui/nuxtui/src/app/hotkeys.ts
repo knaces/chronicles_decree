@@ -61,8 +61,8 @@ export const SHORTCUTS: readonly ShortcutEntry[] = Object.freeze([
   { id: 'chat.prevTurn', keys: 'Alt+ArrowUp', label: 'Previous turn', scope: 'chat' },
   { id: 'chat.nextTurn', keys: 'Alt+ArrowDown', label: 'Next turn', scope: 'chat' },
   { id: 'chat.latestTurn', keys: 'Alt+End', label: 'Jump to latest turn', scope: 'chat' },
-  { id: 'chat.prevVariant', keys: 'Alt+ArrowLeft', label: 'Previous variant', scope: 'chat' },
-  { id: 'chat.nextVariant', keys: 'Alt+ArrowRight', label: 'Next variant', scope: 'chat' },
+  { id: 'chat.prevVariant', keys: 'Alt+ArrowLeft', label: 'Previous version of the last reply', scope: 'chat' },
+  { id: 'chat.nextVariant', keys: 'Alt+ArrowRight', label: 'Next version of the last reply', scope: 'chat' },
 
   // --- Composer (implemented by the chat composer) ---
   { id: 'composer.send', keys: 'Enter', label: 'Send message', scope: 'composer' },

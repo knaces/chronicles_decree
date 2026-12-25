@@ -7,17 +7,18 @@
 // footer secondary slot disabled with a visible reason while creating, dirty,
 // or saving; ConfirmDialog delete with inline failure errors.
 import { computed, ref, watch } from 'vue';
-import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UCard from '@nuxt/ui/components/Card.vue';
-import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import SectionGroup from '@/components/container/SectionGroup.vue';
+import SectionToggles from '@/components/container/SectionToggles.vue';
+import FormSection from '@/components/container/FormSection.vue';
+import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ObjectJsonField from '@/components/library/editors/ObjectJsonField.vue';
 import EntityEditorShell from '@/components/library/editors/EntityEditorShell.vue';
+import TestAction from './TestAction.vue';
 import { icons } from '@/design/icons';
 import type { SurfaceContext } from '@/surfaces/types';
 import {
@@ -176,13 +177,6 @@ const maxConcurrencyField = useConnectionNumberField({
     draft.update((prev) => ({ ...prev, max_concurrency: next }));
   },
 });
-// Advanced disclosure for max concurrency: creation drafts start at the
-// shared default (see emptyApiDraft), so untouched drafts send it as-is.
-// The disclosure auto-opens once when a max_concurrency error appears
-// (see the watcher below); a manual close while errored sticks and the
-// error badge on the toggle surfaces the hidden error instead.
-const advancedOpen = ref(false);
-
 const jsonValidation = useObjectJsonValidation<'extra_headers'>({
   extra_headers: 'Extra headers',
 });
@@ -299,18 +293,11 @@ const duplicateDraftError = computed(() =>
 );
 
 function fieldError(field: string): string {
+  // An untouched new form asks for nothing yet.
+  if (creating.value && !draft.dirty.value) return '';
   const duplicate = field === 'name' ? (duplicateDraftError.value?.message ?? '') : '';
   return duplicate || activeNumericErrors.value[field] || coreFieldErrors.value[field] || '';
 }
-
-// Auto-open Advanced exactly once per error appearance (empty -> message);
-// a manual close while the same error persists is never overridden.
-watch(
-  () => fieldError('max_concurrency'),
-  (next, previous) => {
-    if (next && !previous) advancedOpen.value = true;
-  },
-);
 
 const saveDisabled = computed(
   () =>
@@ -375,6 +362,7 @@ const deletion = useConnectionDeleteAction({
   clearSelection: () => {
     connections.clearSelection();
   },
+  doneMessage: 'API deleted',
   fallbackMessage: 'Failed to delete API',
 });
 const {
@@ -421,26 +409,13 @@ const deleteMessage = computed(() => {
     @retry-load="retryLoad"
   >
     <template #footer-actions>
-      <div data-editor-test-group class="flex min-w-0 flex-wrap items-center gap-2">
-        <span
-          v-if="testReason"
-          data-editor-test-reason
-          class="min-w-0 text-xs text-muted"
-          role="status"
-        >
-          {{ testReason }}
-        </span>
-        <UButton
-          data-editor-test
-          label="Test"
-          color="neutral"
-          variant="subtle"
-          size="sm"
-          :loading="testing"
-          :disabled="testDisabled"
-          @click="runTest"
-         class="min-h-11 min-w-11"/>
-      </div>
+      <TestAction
+        :testing="testing"
+        :disabled="testDisabled"
+        :note="testReason"
+        :failure="resultOk === false ? resultText : ''"
+        @run="runTest"
+      />
     </template>
 
     <template v-slot:default>
@@ -450,26 +425,14 @@ const deleteMessage = computed(() => {
         :data-api-id="entityId"
         class="flex min-w-0 flex-col gap-3"
       >
-        <UAlert
-          v-if="resultText"
-          data-editor-test-result
-          :data-test-outcome="resultOk === true ? 'success' : 'failure'"
-          :color="resultOk === true ? 'success' : 'error'"
-          variant="subtle"
-          :title="resultText"
-          :role="resultOk === true ? 'status' : 'alert'"
-        />
-
         <form class="flex min-w-0 flex-col gap-3" novalidate @submit.prevent="handleSave">
-          <UCard
-            as="section"
-            class="min-w-0 shrink-0"
-            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] items-start gap-x-6 gap-y-3 p-3 sm:p-4' }"
+          <SectionGroup id="api">
+          <SectionToggles class="-mb-1 justify-end" />
+          <FormSection
+            title="Service"
+            body-class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] items-start gap-x-6 gap-y-3"
           >
-            <template #header>
-              <h3 class="m-0 text-sm font-semibold text-highlighted">API configuration</h3>
-            </template>
-            <UFormField label="Name" name="name" required
+            <FormField label="Name" name="name" required
               :error="fieldError('name') || undefined">
               <UInput
                 data-api-name
@@ -487,8 +450,8 @@ const deleteMessage = computed(() => {
                   {{ fieldError('name') }}
                 </p>
               </template>
-            </UFormField>
-            <UFormField label="Protocol" name="protocol" required
+            </FormField>
+            <FormField label="Protocol" help="The way the service expects requests. Most hosted and local services speak OpenAI's; pick the service's own when it is listed." name="protocol" required
               :error="fieldError('protocol') || undefined">
               <USelect
                 data-api-protocol
@@ -507,12 +470,12 @@ const deleteMessage = computed(() => {
                   {{ fieldError('protocol') }}
                 </p>
               </template>
-            </UFormField>
-            <UFormField
-              label="Endpoint mode"
+            </FormField>
+            <FormField
+              label="Address type"
               name="endpoint_mode"
               required
-              help="API mode uses a base URL; fixed mode targets a host and port directly."
+              help="A web address, or a host and port on your network."
               :error="fieldError('endpoint_mode') || undefined">
               <USelect
                 data-api-endpoint-mode
@@ -531,14 +494,14 @@ const deleteMessage = computed(() => {
                   {{ fieldError('endpoint_mode') }}
                 </p>
               </template>
-            </UFormField>
+            </FormField>
             <template v-if="value.endpoint_mode === 'fixed'">
-              <UFormField label="Fixed host" name="fixed_host" required
+              <FormField label="Host" help="The computer the model runs on. 127.0.0.1 is the computer this server runs on." name="fixed_host" required
                 :error="fieldError('fixed_host') || undefined">
                 <UInput
                   data-api-fixed-host
                   :model-value="value.fixed_host"
-                  placeholder="127.0.0.1"
+                  placeholder="For example 127.0.0.1"
                   class="w-full max-w-64"
                   @update:model-value="setFixedHost"
                 />
@@ -551,15 +514,15 @@ const deleteMessage = computed(() => {
                     {{ fieldError('fixed_host') }}
                   </p>
                 </template>
-              </UFormField>
-              <UFormField label="Fixed port" name="fixed_port" required
+              </FormField>
+              <FormField label="Port" help="The port the program listens on, such as 5001 for KoboldCpp or 11434 for Ollama." name="fixed_port" required
                 :error="fieldError('fixed_port') || undefined">
                 <UInput
                   data-api-fixed-port
                   type="text"
                   inputmode="numeric"
                   :model-value="fixedPortField.text.value"
-                  placeholder="5001"
+                  placeholder="For example 5001"
                   class="w-full max-w-40"
                   @update:model-value="fixedPortField.onInput"
                 />
@@ -572,10 +535,10 @@ const deleteMessage = computed(() => {
                     {{ fieldError('fixed_port') }}
                   </p>
                 </template>
-              </UFormField>
+              </FormField>
               </template>
             <template v-else>
-              <UFormField class="col-span-full" label="Base URL" name="base_url" required
+              <FormField label="Address" help="The service's API address, usually ending in /v1. Models and chats are asked for below it." name="base_url" required
                 :error="fieldError('base_url') || undefined">
                 <UInput
                   data-api-base-url
@@ -603,10 +566,10 @@ const deleteMessage = computed(() => {
                     {{ fieldError('base_url') }}
                   </p>
                 </template>
-              </UFormField>
+              </FormField>
               </template>
 
-            <UFormField label="Auth mode" name="auth_mode" required
+            <FormField label="Sign-in" help="How the key is sent. Bearer is usual; choose None for a local model without a key." name="auth_mode" required
               :error="fieldError('auth_mode') || undefined">
               <USelect
                 data-api-auth-mode
@@ -625,9 +588,9 @@ const deleteMessage = computed(() => {
                   {{ fieldError('auth_mode') }}
                 </p>
               </template>
-            </UFormField>
+            </FormField>
             <template v-if="value.auth_mode === 'header'">
-              <UFormField label="Auth header" name="auth_header" required
+              <FormField label="Header name" help="The header that carries the key." name="auth_header" required
                 :error="fieldError('auth_header') || undefined">
                 <UInput
                   data-api-auth-header
@@ -645,22 +608,35 @@ const deleteMessage = computed(() => {
                     {{ fieldError('auth_header') }}
                   </p>
                 </template>
-              </UFormField>
+              </FormField>
               </template>
 
-            <UFormField
+            <FormField
               label="Secret"
               name="secret_name"
-              help="Reference a write-only secret by name; secrets stay metadata only here."
+              help="The saved key this API signs in with. Its value is never shown."
               :error="fieldError('secret_name') || undefined">
-              <USelect
-                data-api-secret-name
-                :items="secretSelectItems"
-                :model-value="secretSelectModel"
-                aria-label="Secret"
-                class="w-full max-w-64"
-                @update:model-value="setSecretName"
-              />
+              <div class="flex min-w-0 items-center gap-2">
+                <USelect
+                  data-api-secret-name
+                  :items="secretSelectItems"
+                  :model-value="secretSelectModel"
+                  aria-label="Secret"
+                  class="min-w-0 flex-1"
+                  @update:model-value="setSecretName"
+                />
+                <UButton
+                  v-if="providerShortcut.available"
+                  data-api-create-secret
+                  type="button"
+                  label="Create secret"
+                  :icon="icons.plus"
+                  color="neutral"
+                  variant="outline"
+                  class="touch-target shrink-0"
+                  @click="providerShortcut.create('secret')"
+                />
+              </div>
               <template #error v-if="fieldError('secret_name')">
                 <p
                   data-api-field-error="secret_name"
@@ -670,20 +646,34 @@ const deleteMessage = computed(() => {
                   {{ fieldError('secret_name') }}
                 </p>
               </template>
-            </UFormField>
-            <UButton
-              v-if="providerShortcut.available"
-              data-api-create-secret
-              type="button"
-              label="Create secret"
-              :icon="icons.plus"
-              size="sm"
-              color="neutral"
-              variant="outline"
-              class="min-h-11 self-start"
-              @click="providerShortcut.create('secret')"
-            />
-            <UFormField
+            </FormField>
+          </FormSection>
+          <FormSection title="Advanced" data-api-advanced closed form>
+            <FormField
+              label="Requests at once"
+              name="max_concurrency"
+              help="The most requests sent at the same time. Empty sets no limit: the app slows down by itself when the service refuses."
+              :error="fieldError('max_concurrency') || undefined">
+              <UInput
+                data-api-max-concurrency
+                type="text"
+                inputmode="numeric"
+                :model-value="maxConcurrencyField.text.value"
+                placeholder="No limit"
+                class="w-full max-w-40"
+                @update:model-value="maxConcurrencyField.onInput"
+              />
+              <template #error v-if="fieldError('max_concurrency')">
+                <p
+                  data-api-field-error="max_concurrency"
+                  class="m-0 text-xs text-error"
+                  role="alert"
+                >
+                  {{ fieldError('max_concurrency') }}
+                </p>
+              </template>
+            </FormField>
+            <FormField
               class="col-span-full" label="Extra headers (JSON)"
               name="extra_headers"
               help="JSON object mapping header names to string values."
@@ -704,68 +694,9 @@ const deleteMessage = computed(() => {
                   {{ fieldError('extra_headers') }}
                 </p>
               </template>
-            </UFormField>
-            <div data-api-advanced class="col-span-full flex min-w-0 flex-col gap-1">
-              <UCollapsible
-                :open="advancedOpen"
-                @update:open="advancedOpen = $event"
-              >
-                <template v-slot:default="{ open }">
-                  <UButton
-                    data-api-advanced-toggle
-                    data-api-max-concurrency-toggle
-                    type="button"
-                    :icon="open ? icons.chevronDown : icons.chevronRight"
-                    label="Advanced"
-                    :aria-expanded="open"
-                    color="neutral"
-                    variant="ghost"
-                    size="sm"
-                    class="min-h-11 self-start"
-                  >
-                    <template #trailing>
-                      <UBadge
-                        v-if="fieldError('max_concurrency')"
-                        data-api-advanced-error-badge
-                        color="error"
-                        variant="subtle"
-                        size="sm"
-                        label="Error"
-                      />
-                    </template>
-                  </UButton>
-                </template>
-                <template #content>
-                  <div class="flex min-w-0 flex-col gap-1 pt-1">
-                    <UFormField
-                      label="Max concurrency"
-                      name="max_concurrency"
-                      help="Most requests at once. Leave empty to let the queue back off when the provider throttles."
-                      :error="fieldError('max_concurrency') || undefined">
-                      <UInput
-                        data-api-max-concurrency
-                        type="text"
-                        inputmode="numeric"
-                        :model-value="maxConcurrencyField.text.value"
-                        placeholder="No limit"
-                        class="w-full max-w-40"
-                        @update:model-value="maxConcurrencyField.onInput"
-                      />
-                      <template #error v-if="fieldError('max_concurrency')">
-                        <p
-                          data-api-field-error="max_concurrency"
-                          class="m-0 text-xs text-error"
-                          role="alert"
-                        >
-                          {{ fieldError('max_concurrency') }}
-                        </p>
-                      </template>
-                    </UFormField>
-                    </div>
-                </template>
-              </UCollapsible>
-            </div>
-            </UCard>
+            </FormField>
+          </FormSection>
+          </SectionGroup>
         </form>
       </div>
     </template>

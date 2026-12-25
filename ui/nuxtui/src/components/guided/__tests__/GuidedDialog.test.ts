@@ -31,7 +31,6 @@ vi.mock('@/stores', async () => {
       templateOverride: '',
       schemaOverride: '',
       greetingTargetScenario: '',
-      greetingMode: 'append',
       sources: [],
       webSearch: false,
     } as any,
@@ -64,20 +63,22 @@ vi.mock('@/stores', async () => {
     previewLoading: false,
     previewFitError: null as any,
     previewRequest: null as any,
-    needsUniverseConfirm: false,
-    hostExistingScenarios: ['Harbor'],
+    nextSteps: [] as any[],
+    currentHostAccepted: [] as any[],
+    pendingResult: null as any,
+    createsHost: false,
+    entryKind: 'universe',
     hostState: null as any,
     acceptedArtifacts: [] as any[],
     init: vi.fn(async () => undefined),
     selectStep: vi.fn(),
     back: vi.fn(),
-    next: vi.fn(),
+    continueTo: vi.fn(() => ({ ok: true })),
     retryCatalog: vi.fn(async () => undefined),
     retryConnections: vi.fn(async () => undefined),
     setConnectionId: vi.fn(),
     setBrief: vi.fn(),
     setGreetingTarget: vi.fn(),
-    setGreetingMode: vi.fn(),
     setTemplateOverride: vi.fn(),
     setSchemaOverride: vi.fn(),
     retryPreview: vi.fn(),
@@ -130,7 +131,6 @@ function makeRequest(overrides: Partial<GuidedRequest> = {}): GuidedRequest {
     jobId: 'job-1',
     host: { hostKind: 'universe', hostId: 'u1' },
     greetingTargetScenario: null,
-    greetingMode: 'append',
     state: 'done',
     phase: null,
     retryAttempt: null,
@@ -193,7 +193,6 @@ function resetGuided(): void {
     templateOverride: '',
     schemaOverride: '',
     greetingTargetScenario: '',
-    greetingMode: 'append',
     sources: [],
     webSearch: false,
   };
@@ -219,19 +218,18 @@ function resetGuided(): void {
   g.previewError = null;
   g.previewLoading = false;
   g.previewFitError = null;
-  g.needsUniverseConfirm = false;
-  g.hostExistingScenarios = ['Harbor'];
+  g.nextSteps = [];
+  g.currentHostAccepted = [];
   for (const method of [
     'init',
     'selectStep',
     'back',
-    'next',
+    'continueTo',
     'retryCatalog',
     'retryConnections',
     'setConnectionId',
     'setBrief',
     'setGreetingTarget',
-    'setGreetingMode',
     'setTemplateOverride',
     'setSchemaOverride',
     'retryPreview',
@@ -383,7 +381,7 @@ describe('GuidedDialog layout and disabled reasons', () => {
     const dialog = q('[role="dialog"]');
     expect(dialog).not.toBeNull();
     expect(dialog?.className).toContain('inset-0');
-    expect(q('[role="dialog"] [data-slot="title"]')?.textContent).toContain('Guided generation');
+    expect(q('[role="dialog"] [data-slot="title"]')?.textContent).toContain('Guided add: universe');
     expect(q('[data-guided-dialog]')).not.toBeNull();
     expect(q('[data-guided-inputs-pane]')).not.toBeNull();
     const requestsPane = q('[data-guided-requests-pane]');
@@ -392,16 +390,14 @@ describe('GuidedDialog layout and disabled reasons', () => {
     expect(requestsPane?.className).toContain('flex');
     expect(q('[data-guided-dialog]')?.className).toContain('flex-col');
     expect(q('[data-guided-dialog]')?.className).toContain('min-[760px]:flex-row');
-    expect(q('[data-guided-requests-empty]')?.textContent).toContain('No guided requests yet');
-    expect(q('[data-guided-host-label]')?.textContent).toContain('Universe: Ember');
+    expect(q('[data-guided-requests-empty]')?.textContent).toContain('Nothing written yet');
+    expect(q('[data-guided-host-label]')?.textContent).toContain('For the universe Ember');
 
-    expect(q('[data-slot="root"]')).not.toBeNull();
-    expect(qa('[data-slot="item"]')).toHaveLength(1);
     expect(q('[data-guided-connection-select]')).not.toBeNull();
     expect(q('[data-guided-brief]')).not.toBeNull();
     expect(q('[data-guided-template-override]')).not.toBeNull();
     expect(q('[data-guided-schema-override]')).not.toBeNull();
-    expect(q('[data-guided-preview-idle]')?.textContent).toContain('Enter a brief');
+    expect(q('[data-guided-preview-idle]')?.textContent).toContain('Describe it above');
 
     mocks.guided.activeConnectionId = '';
     await flush();
@@ -417,10 +413,8 @@ describe('GuidedDialog layout and disabled reasons', () => {
     expect(generateReason?.textContent).toContain('Enter a brief before generating.');
     expect(generate?.getAttribute('aria-describedby')).toBe(generateReason?.id);
 
-    const next = q<HTMLButtonElement>('[data-guided-next]');
-    expect(next?.classList.contains('touch-target')).toBe(true);
     // A single step: nothing to go to.
-    expect(next?.disabled).toBe(true);
+    expect(q('[data-guided-next]')).toBeNull();
 
     const finish = q<HTMLButtonElement>('[data-guided-finish]');
     const finishReason = q('[data-guided-finish-reason]');
@@ -444,7 +438,7 @@ describe('GuidedDialog layout and disabled reasons', () => {
     expect(q('[data-guided-connection-warning]')?.textContent).toContain(
       'No valid Guided default connection',
     );
-    expect(q('[data-guided-stale-host]')?.textContent).toContain('Host draft changed');
+    expect(q('[data-guided-stale-host]')?.textContent).toContain('The record changed');
 
     mocks.guided.catalogError = { message: 'catalog down', code: 'internal' };
     mocks.guided.settingsError = { message: 'connections down', code: 'internal' };
@@ -495,7 +489,7 @@ describe('GuidedDialog layout and disabled reasons', () => {
     mocks.guided.generateBlockReason = { code: 'kind', message: 'Loading guided catalog...' };
     mountDialog();
     await flush();
-    expect(q('[data-guided-catalog-loading]')?.textContent).toContain('Loading guided catalog');
+    expect(q('[data-guided-catalog-loading]')?.textContent).toContain('Loading');
     expect(q('[data-guided-generate-reason]')?.textContent).toContain('Loading guided catalog');
   });
 });
@@ -624,18 +618,16 @@ describe('GuidedDialog preview readout and inputs', () => {
     mocks.guided.activeInput = {
       ...mocks.guided.activeInput,
       greetingTargetScenario: 'Harbor',
-      greetingMode: 'replace',
     };
     await flush();
     expect(q('[data-guided-greeting-fields]')).not.toBeNull();
     expect(mocks.guided.activeKind).toBe('greeting');
     expect(q('[data-guided-greeting-target]')).not.toBeNull();
-    expect(q('[data-guided-greeting-mode]')).not.toBeNull();
 
     mocks.guided.greetingScenarioOptions = [];
     await flush();
     expect(q('[data-guided-greeting-target-empty]')?.textContent).toContain(
-      'Add a scenario to the host draft',
+      'Add a scenario first',
     );
   });
 
@@ -648,6 +640,7 @@ describe('GuidedDialog preview readout and inputs', () => {
       { kind: 'scenario', label: 'Scenario' },
       { kind: 'greeting', label: 'Greeting' },
     ];
+    mocks.guided.nextSteps = [{ kind: 'greeting', label: 'Greeting' }];
     mocks.guided.activeKind = 'scenario';
     mountDialog();
     await flush();
@@ -657,9 +650,15 @@ describe('GuidedDialog preview readout and inputs', () => {
     expect(mocks.guided.generateCard).toHaveBeenCalledTimes(1);
     expect(q('[data-guided-action-error]')?.textContent).toContain('start failed');
 
-    click('[data-guided-next]');
+    // The level below needs a draft to build on.
+    const further = q<HTMLButtonElement>('[data-guided-continue="greeting"]')!;
+    expect(further.textContent).toContain('Continue to a greeting');
+    expect(further.disabled).toBe(true);
+    mocks.guided.currentHostAccepted = [{}];
+    await flush();
+    click('[data-guided-continue="greeting"]');
+    expect(mocks.guided.continueTo).toHaveBeenCalledWith('greeting');
     click('[data-guided-back]');
-    expect(mocks.guided.next).toHaveBeenCalledTimes(1);
     expect(mocks.guided.back).toHaveBeenCalledTimes(1);
 
     const stepItems = qa('[data-slot="item"]');
@@ -709,7 +708,7 @@ describe('GuidedDialog request cards', () => {
     // The bound host is named in the dialog header, not repeated as an id.
     expect(q('[data-guided-card-host]')?.textContent?.trim()).toBe('');
     expect(q('[data-guided-card-body]')).toBeNull();
-    expect(q('[data-guided-card-finish-reason]')?.textContent).toContain('Finish: stop');
+    expect(q('[data-guided-card-finish-reason]')?.textContent).toContain('How it ended: stop');
 
     card!.querySelector<HTMLButtonElement>('[data-guided-card-frozen-toggle]')!.click();
     await flush();
@@ -755,7 +754,7 @@ describe('GuidedDialog request cards', () => {
 
     mocks.guided.requests = [makeRequest({ id: 'req-accepted', accepted: true })];
     await flush();
-    expect(q('[data-guided-card-accepted]')?.textContent).toContain('Accepted');
+    expect(q('[data-guided-card-accepted]')?.textContent).toContain('Kept');
   });
 
   it('renders a live card with phase/attempt/countdown, disables accept/dismiss, and wires Cancel', async () => {
@@ -785,11 +784,11 @@ describe('GuidedDialog request cards', () => {
     expect(q('[data-guided-card-retry-countdown]')?.textContent).toMatch(/Retry in \d+s/);
     expect(q<HTMLButtonElement>('[data-guided-card-accept]')?.disabled).toBe(true);
     expect(q('[data-guided-card-accept-reason]')?.textContent).toContain(
-      'Only completed results can be accepted',
+      'Only a finished draft can be kept.',
     );
     expect(q<HTMLButtonElement>('[data-guided-card-dismiss]')?.disabled).toBe(true);
     expect(q('[data-guided-card-dismiss-reason]')?.textContent).toContain(
-      'Cancel the active request',
+      'Stop the draft',
     );
     expect(q('[data-guided-card-retry]')).toBeNull();
     const cancel = q<HTMLButtonElement>('[data-guided-card-cancel]');
@@ -907,7 +906,7 @@ describe('GuidedDialog request cards', () => {
     const recoverRetry = q<HTMLButtonElement>('[data-guided-card-retry]');
     expect(recoverRetry?.disabled).toBe(true);
     expect(q('[data-guided-card-retry-reason]')?.textContent).toContain(
-      'original request body is unavailable',
+      'no longer known',
     );
     expect(q('[data-guided-card-recovered]')?.textContent).toContain('Recovered');
   });
@@ -925,10 +924,10 @@ describe('GuidedDialog request cards', () => {
     ];
     mountDialog();
     await flush();
-    expect(q('[data-guided-host-label]')?.textContent).toContain('No host bound');
+    expect(q('[data-guided-host-label]')?.textContent).toContain('is not open');
     expect(q('[data-guided-card-host]')?.textContent).toContain('No host');
     expect(q<HTMLButtonElement>('[data-guided-card-accept]')?.disabled).toBe(true);
-    expect(q('[data-guided-card-accept-reason]')?.textContent).toContain('read-only');
+    expect(q('[data-guided-card-accept-reason]')?.textContent).toContain('only be read');
   });
 });
 
@@ -941,8 +940,8 @@ describe('GuidedDialog footer lifecycle and confirms', () => {
     click('[data-guided-cancel-session]');
     await flush();
     expect(q('[data-confirm-dialog-confirm]')).not.toBeNull();
-    expect(document.body.textContent).toContain('Cancel guided session');
-    expect(document.body.textContent).toContain('cancel the active guided card');
+    expect(document.body.textContent).toContain('Close guided add?');
+    expect(document.body.textContent).toContain('The draft being written stops');
     click('[data-confirm-dialog-confirm]');
     await flush();
     expect(mocks.guided.cancelLive).toHaveBeenCalledTimes(1);
@@ -1007,7 +1006,7 @@ describe('GuidedDialog footer lifecycle and confirms', () => {
     await flush();
     expect(mocks.guided.close).not.toHaveBeenCalled();
     expect(q('[data-confirm-dialog-confirm]')).not.toBeNull();
-    expect(document.body.textContent).toContain('Cancel guided session');
+    expect(document.body.textContent).toContain('Close guided add?');
     click('[data-confirm-dialog-confirm]');
     await flush();
     expect(mocks.guided.cancelLive).toHaveBeenCalledTimes(1);
@@ -1033,7 +1032,7 @@ describe('GuidedDialog footer lifecycle and confirms', () => {
     }
     expect(mocks.guided.close).not.toHaveBeenCalled();
     expect(q('[data-confirm-dialog-confirm]')).not.toBeNull();
-    expect(document.body.textContent).toContain('Cancel guided session');
+    expect(document.body.textContent).toContain('Close guided add?');
     click('[data-confirm-dialog-confirm]');
     await flush();
     expect(mocks.guided.cancelLive).toHaveBeenCalledTimes(1);
@@ -1108,7 +1107,7 @@ describe('GuidedDialog footer lifecycle and confirms', () => {
     await flush();
     click('[data-guided-card-dismiss]');
     await flush();
-    expect(document.body.textContent).toContain('Discard accepted result');
+    expect(document.body.textContent).toContain('Discard this draft?');
     expect(mocks.guided.dismissRequest).not.toHaveBeenCalled();
     click('[data-confirm-dialog-confirm]');
     await flush();
@@ -1142,47 +1141,18 @@ describe('GuidedDialog footer lifecycle and confirms', () => {
     expect(q('[data-confirm-dialog-confirm]')).toBeNull();
   });
 
-  it('finishes directly when no scenarios exist, and confirms universe shell replace naming preserved scenarios', async () => {
+  it('finishes at once: nothing in the record is replaced', async () => {
     mocks.guided.finishBlockReason = null;
-    mocks.guided.needsUniverseConfirm = false;
     mountDialog();
     await flush();
     click('[data-guided-finish]');
     await flush();
     expect(mocks.guided.finishGuided).toHaveBeenCalledTimes(1);
     expect(q('[data-confirm-dialog-confirm]')).toBeNull();
-
-    mocks.guided.finishGuided.mockClear();
-    mocks.guided.needsUniverseConfirm = true;
-    mocks.guided.hostExistingScenarios = ['Harbor', 'Depths'];
-    await flush();
-    click('[data-guided-finish]');
-    await flush();
-    expect(document.body.textContent).toContain('Apply universe result');
-    expect(document.body.textContent).toContain('Existing scenarios preserved: Harbor, Depths');
-    expect(mocks.guided.finishGuided).not.toHaveBeenCalled();
-    click('[data-confirm-dialog-confirm]');
-    await flush();
-    expect(mocks.guided.finishGuided).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps the universe confirm open with an inline error when Finish is refused', async () => {
-    mocks.guided.finishBlockReason = null;
-    mocks.guided.needsUniverseConfirm = true;
-    mocks.guided.finishGuided.mockReturnValue({ ok: false, reason: 'host draft changed' });
-    mountDialog();
-    await flush();
-    click('[data-guided-finish]');
-    await flush();
-    click('[data-confirm-dialog-confirm]');
-    await flush();
-    expect(document.body.textContent).toContain('host draft changed');
-    expect(q('[data-confirm-dialog-confirm]')).not.toBeNull();
   });
 
   it('surfaces a direct Finish failure inline and leaves the dialog open', async () => {
     mocks.guided.finishBlockReason = null;
-    mocks.guided.needsUniverseConfirm = false;
     mocks.guided.finishGuided.mockReturnValue({ ok: false, reason: 'Unable to finish' });
     mountDialog();
     await flush();

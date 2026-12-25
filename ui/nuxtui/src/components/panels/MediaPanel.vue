@@ -6,6 +6,7 @@
 // or regenerate controls here (inspector and timeline card own those).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
+import PanelEmpty from '@/components/panels/PanelEmpty.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UPageGrid from '@nuxt/ui/components/PageGrid.vue';
@@ -259,7 +260,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div data-media-panel class="flex min-w-0 flex-col gap-3 p-3" aria-label="Media panel">
+  <div data-media-panel class="flex min-w-0 flex-col gap-3 p-3" aria-label="Gallery panel">
     <div
       class="sr-only"
       role="status"
@@ -312,9 +313,13 @@ onBeforeUnmount(() => {
         </UPageGrid>
       </div>
 
-      <p v-else-if="empty && !mediaErrorMeta" data-media-empty class="py-3 text-sm text-muted">
-        No images in this chat yet
-      </p>
+      <PanelEmpty
+        v-else-if="empty && !mediaErrorMeta"
+        data-media-empty
+        :icon="icons.image"
+        title="Gallery"
+        text="No pictures in this chat yet. Pictures made or added here are collected in this panel."
+      />
 
       <template v-else-if="!empty">
         <UButton

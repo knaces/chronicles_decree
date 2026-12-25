@@ -15,6 +15,7 @@ import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import NoticeList from '@/components/container/NoticeList.vue';
 import BlocksList from '@/components/context/BlocksList.vue';
 import BudgetReport from '@/components/context/BudgetReport.vue';
 import MetaList from '@/components/context/MetaList.vue';
@@ -355,25 +356,7 @@ watch(
           </p>
 
           <template v-else>
-            <UAlert
-              v-if="contextWarnings.length > 0"
-              color="warning"
-              variant="subtle"
-              title="Context warnings"
-              data-turn-info-context-warnings
-            >
-              <template #description>
-                <ul class="m-0 list-disc pl-4 text-meta">
-                  <li
-                    v-for="(warning, index) in contextWarnings"
-                    :key="index"
-                    class="break-words"
-                  >
-                    {{ warning }}
-                  </li>
-                </ul>
-              </template>
-            </UAlert>
+            <NoticeList title="Context warnings" :items="contextWarnings" data-turn-info-context-warnings />
 
             <div data-turn-info-context-summary class="flex min-w-0 flex-col gap-2">
               <MetaList :rows="contextRows" />
@@ -456,7 +439,7 @@ watch(
               class="m-0 text-meta text-muted"
               data-turn-info-readonly-note
             >
-              Read-only preview from the server context route; no provider request is made.
+              What the next call would send. Nothing is sent now.
             </p>
           </template>
         </section>

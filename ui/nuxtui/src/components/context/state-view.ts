@@ -1,6 +1,7 @@
 // View model of the State panel: stored records shown through a fixed set of
 // parts (text, badges, meters, buttons) chosen by the card's declared
 // `display`. A card supplies data only, never markup or code.
+import { humanizeFieldName } from '@/shared/field-name';
 import type { ExtensionRecordView } from '@/contracts/wire.generated';
 import {
   extensionColumns,
@@ -8,7 +9,6 @@ import {
   extensionRecordKey,
   formatExtensionCell,
   groupExtensionRecords,
-  humanizeFieldName,
   namespaceForDefinition,
   definitionForExtUid,
   parseExtensionDefinitions,

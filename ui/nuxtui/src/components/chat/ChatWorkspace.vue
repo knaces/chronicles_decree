@@ -2,7 +2,7 @@
 // Chat workspace frame (/chat/:id): symmetric left/right PanelRegions over the
 // single surface registry (tab bodies are the registered surfaces, lazily
 // mounted per visited tab and kept alive across tab switch/collapse/popout so
-// dock restores state), center column (Chat History toolbar or Search strip ->
+// dock restores state), center column (selection bar or Search strip ->
 // Stale banner -> single-scroll ChatTimeline -> ChatComposer),
 // deduped live-region announcements for generation start/finish/fail, and
 // chat timeline hotkeys dispatched from the shared shortcut registry.
@@ -14,13 +14,15 @@ import USlideover from '@nuxt/ui/components/Slideover.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import PanelRegion from '@/components/container/PanelRegion.vue';
 import SplitPaneLayout from '@/components/container/SplitPaneLayout.vue';
+import { draggedTab, endTabDrag, startTabDrag } from '@/components/container/panel-tabs';
 import type { PaneDescriptor, SurfaceTab } from '@/components/container/types';
 import ChatPanelBody from '@/components/chat/ChatPanelBody.vue';
 import ChatComposer from '@/components/chat/ChatComposer.vue';
-import ChatHistoryHeader from '@/components/chat/ChatHistoryHeader.vue';
+import ChatSelectionBar from '@/components/chat/ChatSelectionBar.vue';
 import ChatTimeline from '@/components/chat/ChatTimeline.vue';
 import SearchStrip from '@/components/chat/SearchStrip.vue';
 import StaleBanner from '@/components/chat/StaleBanner.vue';
+import { useChatRoute } from '@/app/chat-route';
 import { modalDialogOpen } from '@/app/hotkeys';
 import { useChatPanelDrawer, restoreClosedDrawerFocus } from '@/components/chat/chat-panel-drawer';
 import { useChatWorkspacePanels } from '@/composables/chatWorkspace';
@@ -48,6 +50,7 @@ const {
   openDrawer,
   closeDrawer,
 } = useChatPanelDrawer();
+const { pageOpen } = useChatRoute();
 const panelSides: readonly ChatPanelSide[] = ['left', 'right'];
 
 interface TimelineHandle {
@@ -68,7 +71,6 @@ const left = computed(() => panels.value.left);
 const right = computed(() => panels.value.right);
 const leftTabs = computed(() => panelsApi.sideTabs(props.chatId, 'left'));
 const rightTabs = computed(() => panelsApi.sideTabs(props.chatId, 'right'));
-const availableTabs = computed(() => panelsApi.availableTabs(props.chatId));
 const leftPopped = computed(() => workspace.panelPopped(props.chatId, 'left'));
 const rightPopped = computed(() => workspace.panelPopped(props.chatId, 'right'));
 
@@ -159,6 +161,7 @@ function surfaceSide(id: string): ChatPanelSide {
   return left.value.tabs.includes(id) ? 'left' : 'right';
 }
 function panelVisible(side: ChatPanelSide): boolean {
+  if (pageOpen.value) return false;
   return isNarrow.value ? drawerSide.value === side : !panelLayoutFor(side).collapsed;
 }
 function surfaceActive(id: string): boolean {
@@ -208,14 +211,20 @@ function onDrawerOpenChange(side: ChatPanelSide, open: boolean): void {
 function onDrawerAfterLeave(side: ChatPanelSide): void {
   restoreClosedDrawerFocus(side);
 }
-function onAddTab(side: ChatPanelSide, surfaceId: string): void {
-  workspace.addPanelTab(props.chatId, side, surfaceId);
-}
 function onCloseTab(side: ChatPanelSide, surfaceId: string): void {
   workspace.closePanelTab(props.chatId, side, surfaceId);
 }
 function onMoveTab(side: ChatPanelSide, surfaceId: string): void {
   workspace.movePanelTab(props.chatId, side, surfaceId);
+}
+function onDropTab(side: ChatPanelSide, surfaceId: string, before: string | null = null): void {
+  workspace.placePanelTab(props.chatId, side, surfaceId, before);
+}
+/** A collapsed side takes a dragged tab on its rail. */
+const railDropSide = ref<ChatPanelSide | null>(null);
+function onRailDrop(side: ChatPanelSide): void {
+  railDropSide.value = null;
+  if (draggedTab.value) onDropTab(side, draggedTab.value);
 }
 function onPanelWidth(side: ChatPanelSide, width: number): void {
   workspace.setPanelWidth(props.chatId, side, width);
@@ -227,8 +236,8 @@ function onRailOpen(side: ChatPanelSide, surfaceId: string): void {
   workspace.setPanelActive(props.chatId, side, surfaceId);
   onTogglePanel(side);
 }
-function onPopout(side: ChatPanelSide): void {
-  panelsApi.popoutPanel(props.chatId, side);
+function onPopout(surfaceId: string): void {
+  panelsApi.popoutPanel(props.chatId, surfaceId);
 }
 function onFocus(side: ChatPanelSide): void {
   panelsApi.focusPanel(props.chatId, side);
@@ -740,14 +749,16 @@ onBeforeUnmount(() => {
           :active-id="panelLayoutFor(side).active"
           :collapsed="!isNarrow && panelLayoutFor(side).collapsed"
           :popped="drawerPoppedFor(side)"
-          :available-tabs="availableTabs"
+          :choices="panelsApi.tabChoices(props.chatId, side)"
           :data-panel-side="side"
           @update:active-id="onPanelActive(side, $event)"
           @toggle-collapse="isNarrow ? closeDrawer() : onTogglePanel(side)"
-          @popout="onPopout(side)"
+          @popout="onPopout"
+          @reset-layout="workspace.resetPanels(props.chatId)"
+          @drop-tab="(id, before) => onDropTab(side, id, before)"
           @focus="onFocus(side)"
           @dock="onDock(side)"
-          @add-tab="onAddTab(side, $event)"
+          @add-tab="onDropTab(side, $event)"
           @close-tab="onCloseTab(side, $event)"
           @move-tab="onMoveTab(side, $event)"
         >
@@ -762,7 +773,7 @@ onBeforeUnmount(() => {
     <SplitPaneLayout
       :panes="panes"
       :widths="widths"
-      :stacked="isNarrow ? 1 : undefined"
+      :stacked="isNarrow || pageOpen ? 1 : undefined"
       @resize="onSplitResize"
       @collapse="onSplitCollapse"
     >
@@ -781,9 +792,21 @@ onBeforeUnmount(() => {
             class="touch-target touch-square justify-center text-muted"
             :aria-label="`Open ${tab.label}`"
             :data-rail-tab="tab.id"
+            draggable="true"
+            @dragstart="startTabDrag($event, tab.id)"
+            @dragend="endTabDrag"
             @click="onRailOpen(side, tab.id)"
           />
         </UTooltip>
+        <div
+          v-if="draggedTab && !panelLayoutFor(side).tabs.includes(draggedTab)"
+          data-rail-drop
+          class="absolute inset-1 z-20 rounded-md border-2 border-dashed border-primary"
+          :class="railDropSide === side ? 'bg-primary/20' : 'bg-default/60'"
+          @dragover.prevent="railDropSide = side"
+          @dragleave="railDropSide = null"
+          @drop.prevent="onRailDrop(side)"
+        />
       </template>
       <template #pane-0>
         <div :ref="(el) => desktopTargets.left = elementTarget(el)" class="flex min-h-0 min-w-0 flex-1 flex-col" />
@@ -809,7 +832,7 @@ onBeforeUnmount(() => {
             :initial-query="searchInitialQuery"
             @close="closeSearch"
           />
-          <ChatHistoryHeader v-if="!searchOpen || selectionMode" :chat-id="chatId" />
+          <ChatSelectionBar v-if="selectionMode" />
 
           <StaleBanner />
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Per-field frame for config leaves, built on UFormField: one compact unit of
+// Per-field frame for config leaves, built on FormField: one compact unit of
 // label, control, help and error, stacked so label and control never drift
 // apart. `inline` marks a simple single-value option (see
 // isSimpleConfigControl) that takes one cell of the card's field grid; other
@@ -7,11 +7,12 @@
 // when the value differs from its default. Stored/seed/effective state is
 // exposed as data-profile-stored/-seed/-effective attributes on the root, not
 // as visible text; unset controls show the default as their placeholder.
-// Hooks: data-profile-field on the UFormField root plus
+// Hooks: data-profile-field on the FormField root plus
 // data-profile-reset/-error.
 import { computed } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
+import { useSectionField } from '@/components/container/sections';
 import type { ConfigFieldController } from './types';
 
 const props = withDefaults(
@@ -53,6 +54,13 @@ const effectiveDisplay = computed(() => {
   return props.form.effectiveSummary(props.path);
 });
 const showReset = computed(() => !props.hideReset && props.form.canResetField(props.path));
+useSectionField(() => ({
+  label: resolvedLabel.value,
+  // A list has no short value; its settings show it.
+  value: effectiveDisplay.value.startsWith('[') ? '' : effectiveDisplay.value,
+  changed: showReset.value,
+}));
+
 function requestReset(): void {
   if (props.form.saving || props.disabled) return;
   emit('reset');
@@ -67,7 +75,7 @@ const resolvedError = computed(() => {
 </script>
 
 <template>
-  <UFormField
+  <FormField
     :data-profile-field="props.path"
     :data-profile-disabled="props.disabled ? 'true' : 'false'"
     :data-profile-stored="stored ? 'true' : 'false'"
@@ -77,7 +85,7 @@ const resolvedError = computed(() => {
     :name="props.path"
     :help="resolvedError ? undefined : resolvedHelp"
     :error="resolvedError || undefined"
-    :ui="{ wrapper: 'min-w-0 wrap-anywhere', container: 'min-w-0 wrap-anywhere', help: 'mt-1 text-xs' }"
+    :ui="{ wrapper: 'min-w-0 wrap-anywhere', container: 'min-w-0 wrap-anywhere' }"
     class="min-w-0"
     :class="props.inline ? 'max-w-sm' : '@lg:col-span-2 @3xl:col-span-1'"
   >
@@ -90,7 +98,7 @@ const resolvedError = computed(() => {
         size="xs"
         color="neutral"
         variant="link"
-        class="-my-3 min-h-11 min-w-11 justify-center"
+        class="-my-3 touch-target touch-square justify-center"
         :disabled="props.form.saving || props.disabled"
         @click="requestReset"
       />
@@ -101,5 +109,5 @@ const resolvedError = computed(() => {
       </p>
     </template>
     <slot />
-  </UFormField>
+  </FormField>
 </template>

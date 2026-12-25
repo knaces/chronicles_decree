@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toastText } from '@/composables/__tests__/toast-text';
 import { nextTick } from 'vue';
 import { enableAutoUnmount } from '@vue/test-utils';
 import USelect from '@nuxt/ui/components/Select.vue';
@@ -265,7 +266,7 @@ describe('DefaultsTab', () => {
     }
     expect(field(app, 'prompting.image.focus').exists()).toBe(false);
     expect(field(app, 'prompting.regex.disabled').exists()).toBe(false);
-    expect(app.find('[data-profile-advanced-toggle]').exists()).toBe(true);
+    expect(app.find('[data-form-section="Advanced"] [data-section-toggle]').exists()).toBe(true);
 
     const chatSelect = roleRow(app, 'chat').findComponent(USelect);
     expect(chatSelect.props('modelValue')).toBe('chat-1');
@@ -775,7 +776,7 @@ describe('DefaultsTab', () => {
     const { app } = mountProfileComponent(DefaultsTab);
     await settleProfile();
 
-    await app.find('[data-profile-advanced-toggle]').trigger('click');
+    await app.find('[data-form-section="Advanced"] [data-section-toggle]').trigger('click');
     await nextTick();
     await settleProfile();
     const json = app.find('[data-profile-advanced-json]');
@@ -1028,11 +1029,7 @@ describe('DefaultsTab', () => {
       makeConfig({ prompting: { scene: { final_instruction: 'New final' } } }, 4),
     );
     await clickSave(app);
-    const saved = app.find('[data-profile-saved]');
-    expect(saved.exists()).toBe(true);
-    expect(saved.attributes('role')).toBe('status');
-    expect(saved.attributes('aria-live')).toBe('polite');
-    expect(saved.text()).toBe('Saved');
+    expect(toastText()).toContain('Saved');
 
     await field(app, 'prompting.scene.final_instruction').find('textarea').setValue('Broken');
     await nextTick();

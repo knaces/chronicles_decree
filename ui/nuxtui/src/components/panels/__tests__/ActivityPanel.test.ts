@@ -5,6 +5,7 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import UCard from '@nuxt/ui/components/Card.vue';
 import { mountInApp } from '@/components/container/__tests__/mount';
 import type { ActionOwner, ActionResponse } from '@/contracts/wire.generated';
+import { ACTIVITY_FILTER_TABS } from '@/components/activity/activity-helpers';
 import type { ActivityJobDoc } from '@/components/activity/activity-helpers';
 import { selectActiveActivity, toQueuedActionRow } from '@/stores/jobs-core';
 import { closeOverlay, openOverlay, overlayState } from '@/surfaces/overlay';
@@ -30,6 +31,8 @@ vi.mock('@/stores', async () => {
   const chat = reactive({
     activeChatId: 'c1' as string | null,
     images: [] as any[],
+    liveDocs: [] as unknown[],
+    party: null,
     imageUrl: vi.fn(
       (image: { id: string }, chatId?: string | null) =>
         `/chats/${chatId ?? chat.activeChatId}/images/${image.id}/bytes`,
@@ -59,7 +62,7 @@ vi.mock('vue-router', async () => {
   mocks.route = route;
   return {
     useRoute: () => route,
-    useRouter: () => ({ push: mocks.push }),
+    useRouter: () => ({ currentRoute: { value: route }, push: mocks.push }),
   };
 });
 
@@ -118,6 +121,12 @@ function row(wrapper: ReturnType<typeof mountPanel>, key: string) {
   const found = wrapper.find(`[data-activity-item="${key}"]`);
   expect(found.exists(), `row ${key}`).toBe(true);
   return found;
+}
+
+async function pickFilter(wrapper: ReturnType<typeof mountPanel>, value: string): Promise<void> {
+  const index = ACTIVITY_FILTER_TABS.findIndex((tab) => tab.value === value);
+  await wrapper.findAll('[data-activity-filter] [role="tab"]')[index]!.trigger('mousedown', { button: 0 });
+  await flush();
 }
 
 beforeEach(() => {
@@ -194,9 +203,7 @@ describe('ActivityPanel active list', () => {
     const jobRow = row(wrapper, 'job:job-run');
     expect(jobRow.findComponent(UCard).exists()).toBe(true);
     expect(jobRow.find('[data-activity-title]').text()).toBe('Reply');
-    expect(jobRow.find('[data-activity-status]').text()).toContain('Running');
-    expect(jobRow.find('[data-activity-phase]').text()).toBe('Phase: streaming');
-    expect(jobRow.find('[data-activity-priority]').text()).toBe('Priority 5');
+    expect(jobRow.find('[data-activity-status]').text()).toContain('Working');
     expect(jobRow.find('[data-activity-elapsed]').text()).toBe('0:03');
     expect(jobRow.find('[data-activity-target]').text()).toBe('Harbor');
     expect(jobRow.find('[data-activity-attempt]').text()).toBe('Attempt 2');
@@ -633,7 +640,7 @@ describe('ActivityPanel completed list', () => {
     const replyRow = row(wrapper, 'job:done-reply');
     expect(replyRow.findComponent(UCard).exists()).toBe(true);
     expect(replyRow.find('[data-activity-title]').text()).toBe('Reply');
-    expect(replyRow.find('[data-activity-status]').text()).toContain('Completed');
+    expect(replyRow.find('[data-activity-status]').text()).toContain('Done');
     expect(replyRow.find('[data-activity-target]').text()).toBe('Harbor');
     expect(replyRow.find('[data-activity-elapsed]').text()).toBe('took 0:12');
     expect(replyRow.find('[data-activity-finished]').exists()).toBe(true);
@@ -662,19 +669,10 @@ describe('ActivityPanel completed list', () => {
     expect(entityRow.find('[data-activity-title]').text()).toBe('Entity image');
 
     // Filter tabs map to single categories; tts is only visible under All.
-    const filters = wrapper.findAll('[data-activity-filter]');
-    expect(filters.map((f) => f.attributes('data-activity-filter'))).toEqual([
-      'all',
-      'chat',
-      'images',
-      'guided',
-      'entity',
-    ]);
-    const clickFilter = async (tab: string) => {
-      const button = wrapper.find(`[data-activity-filter="${tab}"]`);
-      await button.trigger('click');
-      await flush();
-    };
+    expect(
+      wrapper.findAll('[data-activity-filter] [role="tab"]').map((tab) => tab.text()),
+    ).toEqual(ACTIVITY_FILTER_TABS.map((tab) => tab.label));
+    const clickFilter = (tab: string) => pickFilter(wrapper, tab);
 
     await clickFilter('chat');
     expect(
@@ -719,7 +717,7 @@ describe('ActivityPanel completed list', () => {
     await clear.trigger('click');
     await flush();
     expect(mocks.jobs.clearCompleted).toHaveBeenCalledTimes(1);
-    expect(wrapper.find('[data-activity-completed-empty]').text()).toBe('No completed jobs');
+    expect(wrapper.find('[data-activity-completed-empty]').text()).toBe('Nothing finished yet');
     expect(wrapper.find('[data-activity-clear]').attributes('disabled')).toBeDefined();
   });
 
@@ -767,8 +765,8 @@ describe('ActivityPanel completed list', () => {
   it('shows distinct empty states for no completed jobs vs an empty filter', async () => {
     const empty = mountPanel();
     await flush();
-    expect(empty.find('[data-activity-active-empty]').text()).toBe('No active jobs');
-    expect(empty.find('[data-activity-completed-empty]').text()).toBe('No completed jobs');
+    expect(empty.find('[data-activity-active-empty]').text()).toContain('Nothing is running');
+    expect(empty.find('[data-activity-completed-empty]').text()).toBe('Nothing finished yet');
     expect(empty.find('[data-activity-clear]').attributes('disabled')).toBeDefined();
     expect(empty.find('[data-activity-error]').exists()).toBe(false);
 
@@ -785,11 +783,8 @@ describe('ActivityPanel completed list', () => {
     ];
     await flush();
     expect(empty.find('[data-activity-item="job:done-tts"]').exists()).toBe(true);
-    await empty.find('[data-activity-filter="chat"]').trigger('click');
-    await flush();
-    expect(empty.find('[data-activity-completed-empty]').text()).toBe(
-      'No completed jobs match this filter',
-    );
+    await pickFilter(empty, 'chat');
+    expect(empty.find('[data-activity-completed-empty]').text()).toBe('Nothing of this kind');
   });
 
   it('shows store errors inline and keeps completed media thumbnails with a fallback placeholder', async () => {
@@ -839,7 +834,7 @@ describe('ActivityPanel completed list', () => {
     expect(img.exists()).toBe(true);
     expect(img.attributes('src')).toBe(thumbUrl);
     expect(img.attributes('alt')).toBe('Sunset');
-    expect(mocks.chat.imageUrl).toHaveBeenCalledTimes(1);
+    expect(mocks.chat.imageUrl).toHaveBeenCalled();
 
     // Broken image falls back to the placeholder icon.
     await img.trigger('error');

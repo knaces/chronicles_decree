@@ -112,7 +112,7 @@ function open(): void {
           variant="ghost"
           data-image-retry
           @click="retryLoad"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
       </div>
     </template>
 

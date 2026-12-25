@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toastText } from '@/composables/__tests__/toast-text';
 import { nextTick } from 'vue';
 import { enableAutoUnmount } from '@vue/test-utils';
 import USelect from '@nuxt/ui/components/Select.vue';
@@ -104,9 +105,10 @@ describe('AdminCompressionServerSection', () => {
       expect(field(app, path).exists(), path).toBe(true);
     }
     expect(
-      app.findAll('[data-compression-config-form] h3').map((heading) => heading.text()),
-    ).toEqual(['Policy', 'Limits', 'Scope', 'Browser compression']);
-    expect(app.find('[data-compression-config-revision]').text()).toContain('Revision 3');
+      app
+        .findAll('[data-compression-config-form] [data-form-section]')
+        .map((section) => section.attributes('data-form-section')),
+    ).toEqual(['policy', 'limits', 'scope', 'compression-browser']);
 
     const statusSection = app.find('[data-compression-server-status]');
     expect(statusSection.exists()).toBe(true);
@@ -182,7 +184,7 @@ describe('AdminCompressionServerSection', () => {
       field(app, 'compression.server.scope.custom_rate_max').find(
         '[data-system-field-error="compression.server.scope.custom_rate_max"]',
       ).text(),
-    ).toContain('Custom rate max must be at least custom rate min');
+    ).toContain('must be at least the lowest custom share');
     expect(app.find('[data-system-validation-summary]').text()).toBe(
       'Fix 1 issue before saving.',
     );
@@ -235,10 +237,9 @@ describe('AdminCompressionServerSection', () => {
     });
     expect(adminSystemHarness.statusGet).toHaveBeenCalledTimes(2);
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
-    expect(app.find('[data-admin-feedback]').text()).toBe('Compression server policy saved.');
+    expect(toastText()).toContain('Saved');
     // Mock/server classifies compression policy as live: no restart required.
     expect(app.find('[data-admin-restart-banner]').exists()).toBe(false);
-    expect(app.find('[data-compression-config-revision]').text()).toContain('Revision 2');
 
     const drafts = useDraftsStore();
     expect(drafts.get('system_config:compression-server')?.revision).toBe(2);
@@ -263,8 +264,8 @@ describe('AdminCompressionServerSection', () => {
     );
     await clickSave(app);
 
-    expect(app.find('[data-admin-feedback]').text()).toContain(
-      'Compression server policy saved. Restart the server to apply.',
+    expect(toastText()).toContain(
+      'Saved',
     );
     const banner = app.find('[data-admin-restart-banner]');
     expect(banner.exists()).toBe(true);

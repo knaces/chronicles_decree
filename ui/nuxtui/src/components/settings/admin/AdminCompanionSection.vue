@@ -9,6 +9,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { formatTimestamp } from '@/components/chat/helpers';
 import { formatUiErrorText } from '@/shared/errors';
 import { useAdminStore } from '@/stores';
@@ -26,6 +27,7 @@ const admin = useAdminStore();
 const busyAction = ref<CompanionControlAction | null>(null);
 const feedback = ref('');
 const controlError = ref('');
+useOutcomeToasts({ done: () => feedback.value, failed: () => controlError.value });
 
 const status = computed(() => admin.status?.companion ?? null);
 const stateColor = computed(() => companionStateColor(status.value?.state));
@@ -92,14 +94,6 @@ onMounted(() => {
 <template>
   <div data-admin-section="companion" class="flex min-h-0 min-w-0 flex-col">
     <div class="flex min-w-0 flex-col gap-4 p-3 sm:p-4">
-      <UAlert
-        v-if="feedback"
-        data-companion-feedback
-        color="success"
-        variant="subtle"
-        role="status"
-        :title="feedback"
-      />
 
       <UAlert
         v-if="admin.statusError"
@@ -112,7 +106,7 @@ onMounted(() => {
       >
         <template #actions>
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-companion-retry
             type="button"
             label="Retry"
@@ -138,7 +132,7 @@ onMounted(() => {
             Companion status
           </h2>
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-companion-refresh
             type="button"
             label="Refresh"
@@ -223,7 +217,7 @@ onMounted(() => {
         </h2>
         <div class="flex flex-wrap gap-2">
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             v-for="action in COMPANION_ACTIONS"
             :key="action"
             :data-admin-control="`companion-${action}`"

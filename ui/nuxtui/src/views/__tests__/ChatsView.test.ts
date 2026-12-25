@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('vue-router', () => ({
   useRoute: () => ({ path: '/', query: {}, params: {} }),
-  useRouter: () => ({ push: mocks.push, replace: vi.fn(async () => undefined) }),
+  useRouter: () => ({ currentRoute: { value: { path: '/', query: {}, params: {} } }, push: mocks.push, replace: vi.fn(async () => undefined) }),
 }));
 
 vi.mock('@vueuse/core', async (importOriginal) => {
@@ -41,21 +41,18 @@ vi.mock('@/components/library/LibraryCreateDialog.vue', async () => {
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');
   const { resolveWorkerBootError } = await import('@/stores/helpers');
+  const listCore = await import('@/stores/chat-list-core');
   const chats = reactive({
     chats: [] as Chat[],
     loading: false,
     initialized: true,
     error: null as any,
-    filterChats(term: string) {
-      const needle = term.trim().toLowerCase();
-      if (!needle) return [...chats.chats];
-      return chats.chats.filter(
-        (chat) =>
-          chat.name.toLowerCase().includes(needle) ||
-          `#${chat.id}`.includes(needle) ||
-          chat.id.toLowerCase().includes(needle),
-      );
+    lastChatId: '',
+    pinned: new Set<string>(),
+    get listItems(): ReturnType<typeof listCore.chatListItem>[] {
+      return chats.chats.map((entry) => listCore.chatListItem(entry, new Map(), chats.pinned));
     },
+    setPinned: vi.fn(async () => true),
     recordLastChat: vi.fn(),
     remove: vi.fn(async () => true),
     refresh: vi.fn(async () => undefined),
@@ -82,6 +79,7 @@ vi.mock('@/stores', async () => {
     useCollectionsStore: () => mocks.collections,
     useConnectionsStore: () => mocks.connections,
     resolveWorkerBootError,
+    ...listCore,
   };
 });
 
@@ -114,13 +112,6 @@ async function settle(): Promise<void> {
   await nextTick();
   await flushPromises();
   await nextTick();
-}
-
-function headerLabels(app: ReturnType<typeof mountView>): string[] {
-  return app
-    .findAll('thead th')
-    .map((th) => th.text().trim())
-    .filter((label) => label.length > 0);
 }
 
 beforeEach(() => {
@@ -237,46 +228,35 @@ describe('ChatsView row menu', () => {
   });
 });
 
-describe('ChatsView responsive table', () => {
-  it('drops ID and Updated columns below md while keeping updated on the row and opening chats from the row', async () => {
-    mocks.narrow = true;
+describe('ChatsView cards', () => {
+  it('shows one card per chat, opens it from the card, and never shows record ids', async () => {
     const app = mountView();
     await settle();
 
     expect(app.find('[data-view="chats"]').exists()).toBe(true);
-    expect(headerLabels(app)).toEqual(['Name']);
-    expect(app.find('thead').text()).not.toContain('Updated');
-    expect(app.find('thead').text()).not.toContain('ID');
-
-    const updated = app.find('[data-chats-row-updated]');
-    expect(updated.exists()).toBe(true);
-    expect(updated.text()).not.toBe('');
-    const searchInput = app.find('[data-chats-toolbar] input[aria-label="Search chats"]');
-    expect(searchInput.exists()).toBe(true);
-    expect(searchInput.classes()).toContain('touch-target');
+    const search = app.find('[data-chats-toolbar] input[aria-label="Search chats"]');
+    expect(search.classes()).toContain('touch-target');
     expect(app.find('[data-chats-toolbar] [aria-label="Sort chats"]').exists()).toBe(true);
-    expect(app.find('tbody tr').exists()).toBe(true);
 
-    await app.find('tbody tr').trigger('click');
+    const card = app.find('[data-chat-card][data-chat-id="c1"]:not([data-chat-resume])');
+    expect(card.text()).toContain('Alpha Story');
+    expect(card.find('time').text()).not.toBe('');
+    expect(card.text()).not.toContain('c1');
+    expect(card.find('button[aria-label="Actions for Alpha Story"]').classes()).toContain(
+      'touch-target',
+    );
+
+    await app.find('[data-chat-card][data-chat-id="c2"] h3 button').trigger('click');
     await settle();
     expect(mocks.chats.recordLastChat).toHaveBeenCalledWith('c2');
     expect(mocks.push).toHaveBeenCalledWith('/chat/c2');
   });
 
-  it('shows Name and Updated on wide viewports without record ids', async () => {
-    mocks.narrow = false;
+  it('pins a chat from its card', async () => {
     const app = mountView();
     await settle();
-
-    expect(headerLabels(app)).toEqual(['Name', 'Updated']);
-    expect(app.findAll('tbody tr')).toHaveLength(2);
-    expect(app.find('[data-chats-row-updated]').exists()).toBe(false);
-    expect(app.find('tbody').text()).not.toContain('#c1');
-    expect(app.find('tbody').text()).toContain('Beta Story');
-    const action = app.find('button[aria-label="Actions for Alpha Story"]');
-    expect(action.exists()).toBe(true);
-    expect(action.classes()).toContain('min-h-11');
-    expect(action.classes()).toContain('min-w-11');
+    await app.find('[data-chat-pin][aria-label="Pin Alpha Story"]').trigger('click');
+    expect(mocks.chats.setPinned).toHaveBeenCalledWith('c1', true);
   });
 
   it('renders responsive skeleton hooks for loading state', async () => {

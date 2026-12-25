@@ -475,6 +475,7 @@ const DELETED_RPC_METHOD_IDS = new Set([
 const RPC_CONTRACT_REL = 'src/sync/rpc-contract.ts';
 const RPC_METHODS_REL = 'src/sync/rpc-methods.ts';
 const FACADE_REL = 'src/sync/facade.ts';
+const ACTIONS_REL = 'src/sync/actions.ts';
 const RPC_CONTRACT_PATH = join(projectRoot, 'src', 'sync', 'rpc-contract.ts');
 const RPC_METHODS_PATH = join(projectRoot, 'src', 'sync', 'rpc-methods.ts');
 const SRC_DIR = join(projectRoot, 'src');
@@ -597,6 +598,16 @@ function scanSourceUnit(unitName, text, lineOffset, calls, facadeIds) {
           calls.rpcDynamic += 1;
         }
       }
+    }
+    // An action that merges what it queues writes its outbox row itself.
+    if (
+      unitName === ACTIONS_REL &&
+      facadeIds &&
+      ts.isPropertyAssignment(node) &&
+      node.name.getText(sourceFile) === 'actionType' &&
+      ts.isStringLiteral(node.initializer)
+    ) {
+      facadeIds.set(node.initializer.text, nodeLine(sourceFile, node, lineOffset));
     }
     ts.forEachChild(node, visit);
   };

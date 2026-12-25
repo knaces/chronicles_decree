@@ -7,7 +7,7 @@ import { computed, onMounted, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import { useLibraryStore } from '@/stores';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
@@ -128,7 +128,7 @@ async function submit(): Promise<void> {
 
 <template>
   <div data-import-flow class="flex min-w-0 flex-col gap-4">
-    <UFormField
+    <FormField
       label="Bundle or archive file"
       name="file"
       help="JSON bundle (.json) or archive (.tar.zst or .zst)."
@@ -145,7 +145,7 @@ async function submit(): Promise<void> {
         @update:model-value="onFile"
         @reject="onReject"
       />
-    </UFormField>
+    </FormField>
     <p
       v-if="fileError"
       data-import-file-error
@@ -158,7 +158,7 @@ async function submit(): Promise<void> {
       {{ file.name }} - {{ formatGalleryBytes(file.size) }} - {{ fileKindLabel }}
     </p>
 
-    <UFormField label="If the entity already exists" name="mode">
+    <FormField label="If the entity already exists" name="mode">
       <USelect
         data-import-mode
         :items="IMPORT_MODE_OPTIONS"
@@ -167,7 +167,7 @@ async function submit(): Promise<void> {
         class="w-full"
         @update:model-value="setMode"
       />
-    </UFormField>
+    </FormField>
 
     <UAlert
       v-if="serverError"
@@ -187,7 +187,7 @@ async function submit(): Promise<void> {
           :loading="busy"
           :disabled="!canImport"
           @click="submit"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
       </template>
     </UAlert>
 
@@ -216,7 +216,7 @@ async function submit(): Promise<void> {
           :loading="busy"
           :disabled="!canImport"
           :aria-busy="busy ? 'true' : undefined"
-          class="min-h-11"
+          class="touch-target"
           @click="submit"
         />
       </div>

@@ -37,14 +37,15 @@ vi.mock('vue-router', async () => {
   mocks.push = push;
   return {
     useRoute: () => route,
-    useRouter: () => ({ push, replace: vi.fn(async () => undefined) }),
+    useRouter: () => ({ currentRoute: { value: route }, push, replace: vi.fn(async () => undefined) }),
   };
 });
 
 vi.mock('@/sync', async () => (await import('./sync-harness')).createSyncModule());
 
 vi.mock('@/surfaces/SurfaceHost.vue', async () => {
-  const { defineComponent, h: createElement } = await import('vue');
+  const { defineComponent, h: createElement, inject } = await import('vue');
+  const { EDITOR_CLOSE_KEY } = await import('@/components/container/editor-host');
   return {
     default: defineComponent({
       name: 'SurfaceHostStub',
@@ -53,12 +54,20 @@ vi.mock('@/surfaces/SurfaceHost.vue', async () => {
         context: { type: Object, default: undefined },
       },
       setup(props) {
+        // EditorBar draws Close from this key; its own test covers the drawing.
+        const close = inject(EDITOR_CLOSE_KEY, null);
         return () =>
-          createElement('div', {
-            'data-surface-stub': props.surfaceId,
-            'data-surface-entity-kind': (props.context as { entityKind?: string })?.entityKind ?? '',
-            'data-surface-entity-id': (props.context as { entityId?: string })?.entityId ?? '',
-          });
+          createElement(
+            'div',
+            {
+              'data-surface-stub': props.surfaceId,
+              'data-surface-entity-kind': (props.context as { entityKind?: string })?.entityKind ?? '',
+              'data-surface-entity-id': (props.context as { entityId?: string })?.entityId ?? '',
+            },
+            close?.value
+              ? [createElement('button', { 'data-editor-close': '', onClick: close.value })]
+              : [],
+          );
       },
     }),
   };
@@ -215,8 +224,8 @@ describe('LibraryView', () => {
     expect(app.findAll('[data-split-pane-layout]')).toHaveLength(1);
     expect(app.find('[data-pane-id="list"]').exists()).toBe(true);
     expect(app.find('[data-pane-id="detail"]').attributes('data-flex')).toBe('true');
-    expect(app.find('[data-detail-empty]').text()).toContain('Select a universe to open its editor');
-    expect(app.find('[data-detail-empty] button, [data-detail-empty] a').exists()).toBe(false);
+    // Nothing is open yet: the list has the whole page.
+    expect(app.find('[data-library-show-all]').exists()).toBe(false);
     expect(app.find('[data-surface-stub]').exists()).toBe(false);
 
     await clickRow(app, 'u1');
@@ -237,7 +246,6 @@ describe('LibraryView', () => {
       expect.objectContaining({ name: 'library', params: { kind: 'universes' } }),
     );
     expect(app.find('[data-surface-stub]').exists()).toBe(false);
-    expect(app.find('[data-detail-empty]').exists()).toBe(true);
     expect(useLibraryStore().viewFor('universes').selectedId).toBeNull();
   });
 
@@ -394,8 +402,7 @@ describe('LibraryView', () => {
     expect(overlayState.value?.context?.extra).toEqual({ flow: 'sillytavern' });
     closeOverlay();
 
-    // No duplicate import/export buttons in the list/detail panes themselves.
-    expect(app.find('[data-library-list]').text()).not.toContain('Import');
+    // No duplicate export button in the record's own pane.
     expect(app.find('[data-pane-id="detail"]').text()).not.toContain('Export');
   });
 
@@ -475,7 +482,7 @@ describe('LibraryView', () => {
     expect((app.find('[data-list-pane-rows]').element as HTMLElement).scrollTop).toBe(120);
     expect((document.body.querySelector('[data-library-search]') as HTMLInputElement).value).toBe('a');
 
-    const back = app.find('[data-container-header] button[aria-label="Back"]');
+    const back = app.find('[data-editor-close]');
     expect(back.exists()).toBe(true);
     await back.trigger('click');
     await settle();
@@ -506,7 +513,7 @@ describe('LibraryView', () => {
     expect(app.find('[data-pane-id="list"]').attributes('inert')).toBeDefined();
     expect(app.find('[data-pane-id="list"]').attributes('aria-hidden')).toBe('true');
 
-    await app.find('[data-container-header] button[aria-label="Back"]').trigger('click');
+    await app.find('[data-editor-close]').trigger('click');
     await settle();
     expect(app.find('[data-library-narrow-detail]').exists()).toBe(false);
     expect(app.find('[data-pane-id="list"]').attributes('inert')).toBeUndefined();
@@ -528,7 +535,7 @@ describe('LibraryView', () => {
     expect(app.find('[data-library-narrow-detail]').exists()).toBe(true);
     expect(document.activeElement).toBe(app.find('[data-library-narrow-detail]').element);
 
-    await app.find('[data-container-header] button[aria-label="Back"]').trigger('click');
+    await app.find('[data-editor-close]').trigger('click');
     await settle();
     expect(app.find('[data-library-narrow-detail]').exists()).toBe(false);
     expect(document.activeElement).toBe(app.find('[data-library-create]').element);
@@ -550,7 +557,7 @@ describe('LibraryView', () => {
     expect(document.activeElement).toBe(outside);
 
     // Closing a pre-selected (never user-activated) detail does not steal focus.
-    await app.find('[data-container-header] button[aria-label="Back"]').trigger('click');
+    await app.find('[data-editor-close]').trigger('click');
     await settle();
     expect(app.find('[data-library-narrow-detail]').exists()).toBe(false);
     expect(document.activeElement).toBe(outside);

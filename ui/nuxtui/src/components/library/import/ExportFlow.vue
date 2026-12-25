@@ -9,7 +9,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import { useCollectionsStore, useLibraryStore, useSettingsStore } from '@/stores';
 import type { CollectionKind } from '@/stores';
@@ -199,7 +199,7 @@ function retryFailed(): void {
     />
 
     <template v-else>
-      <UFormField label="Kind" name="kind">
+      <FormField label="Kind" name="kind">
         <USelect
           data-export-kind
           :items="kindOptions"
@@ -208,9 +208,9 @@ function retryFailed(): void {
           class="w-full"
           @update:model-value="setKind"
         />
-      </UFormField>
+      </FormField>
 
-      <UFormField
+      <FormField
         label="Entity"
         name="entity"
         :help="`Choose the ${kindLabel.toLowerCase()} to export.`"
@@ -247,7 +247,7 @@ function retryFailed(): void {
                 variant="outline"
                 :loading="loadingEntities"
                 @click="retryEntities"
-               class="min-h-11 min-w-11"/>
+               class="touch-target touch-square"/>
             </template>
           </UAlert>
         </div>
@@ -258,7 +258,7 @@ function retryFailed(): void {
         >
           No {{ kindLabel.toLowerCase() }}s exist to export.
         </p>
-      </UFormField>
+      </FormField>
 
       <UAlert
         v-if="errorMessage"
@@ -278,7 +278,7 @@ function retryFailed(): void {
             :loading="busy"
             :disabled="busy"
             @click="retryFailed"
-           class="min-h-11 min-w-11"/>
+           class="touch-target touch-square"/>
         </template>
       </UAlert>
     </template>
@@ -315,7 +315,7 @@ function retryFailed(): void {
               :loading="exporting === 'bundle'"
               :disabled="!canBundle"
               :aria-busy="exporting === 'bundle' ? 'true' : undefined"
-              class="min-h-11"
+              class="touch-target"
               @click="runExport('bundle')"
             />
             <UButton
@@ -327,7 +327,7 @@ function retryFailed(): void {
               :loading="exporting === 'archive'"
               :disabled="!canArchive"
               :aria-busy="exporting === 'archive' ? 'true' : undefined"
-              class="min-h-11"
+              class="touch-target"
               @click="runExport('archive')"
             />
           </template>

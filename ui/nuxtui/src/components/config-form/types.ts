@@ -2,6 +2,8 @@
 // domain form controllers that drive them. Keeps the shared shell/field/control
 // components independent of profile or system config domains.
 
+import type { NumberPick } from '@/shared/number-picks';
+
 export interface ConfigFieldSeed {
   readonly status?: unknown;
 }
@@ -31,6 +33,10 @@ export interface ConfigControlDef {
   label: string;
   control: string;
   options?: readonly ConfigControlOption[];
+  /** A select of few options shown as buttons. */
+  quick?: boolean;
+  /** Common values offered under a number field. */
+  picks?: readonly NumberPick[];
 }
 
 /** Draft leaf read/write bindings consumed by ConfigFieldControl. */

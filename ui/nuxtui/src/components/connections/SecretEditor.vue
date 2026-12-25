@@ -8,9 +8,9 @@
 // inline failure errors in the confirm dialog.
 import { computed, ref, watch } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
-import UCard from '@nuxt/ui/components/Card.vue';
+import FormSection from '@/components/container/FormSection.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import EntityEditorShell from '@/components/library/editors/EntityEditorShell.vue';
 import type { SurfaceContext } from '@/surfaces/types';
@@ -171,6 +171,8 @@ const duplicateDraftError = computed(() =>
 function fieldError(field: string): string {
   const duplicate = field === 'name' ? (duplicateDraftError.value?.message ?? '') : '';
   if (field === 'value' && !valueTouched.value) return '';
+  // An untouched new form asks for nothing yet.
+  if (creating.value && !draft.dirty.value) return '';
   return duplicate || fieldErrors.value[field] || '';
 }
 
@@ -242,6 +244,7 @@ const deletion = useConnectionDeleteAction({
   clearSelection: () => {
     connections.clearSelection();
   },
+  doneMessage: 'Secret deleted',
   fallbackMessage: 'Failed to delete secret',
 });
 const {
@@ -296,15 +299,12 @@ const deleteMessage = computed(() => {
         class="flex min-w-0 flex-col gap-3"
       >
         <form class="flex min-w-0 flex-col gap-3" novalidate @submit.prevent="handleSave">
-          <UCard
-            as="section"
-            class="min-w-0 max-w-2xl shrink-0"
-            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'flex min-w-0 flex-col gap-3 p-3 sm:p-4' }"
+          <FormSection
+            title="Secret details"
+            class="max-w-2xl"
+            body-class="flex min-w-0 flex-col gap-3"
           >
-            <template #header>
-              <h3 class="m-0 text-sm font-semibold text-highlighted">Secret details</h3>
-            </template>
-            <UFormField label="Name" name="name" required
+            <FormField label="Name" name="name" required
               :error="fieldError('name') || undefined">
               <UInput
                 data-secret-name
@@ -324,8 +324,8 @@ const deleteMessage = computed(() => {
                   {{ fieldError('name') }}
                 </p>
               </template>
-            </UFormField>
-            <UFormField
+            </FormField>
+            <FormField
               label="Account"
               name="account"
               :help="askValue ? 'Optional account label saved with the key.' : 'Saved with the key; replace the key to change it.'"
@@ -339,9 +339,9 @@ const deleteMessage = computed(() => {
                 class="w-full"
                 @update:model-value="setAccount"
               />
-            </UFormField>
+            </FormField>
 
-            <UFormField
+            <FormField
               v-if="askValue"
               label="Secret value"
               name="value"
@@ -365,7 +365,7 @@ const deleteMessage = computed(() => {
                   label="Keep current key"
                   color="neutral"
                   variant="ghost"
-                  class="min-h-11"
+                  class="touch-target"
                   @click="keepCurrent"
                 />
               </div>
@@ -378,7 +378,7 @@ const deleteMessage = computed(() => {
                   {{ fieldError('value') }}
                 </p>
               </template>
-            </UFormField>
+            </FormField>
             <div v-else data-secret-stored class="flex min-w-0 flex-col gap-1">
               <span class="text-sm font-medium text-highlighted">Secret value</span>
               <div class="flex min-w-0 flex-wrap items-center gap-2">
@@ -391,12 +391,12 @@ const deleteMessage = computed(() => {
                   color="neutral"
                   variant="outline"
                   size="sm"
-                  class="min-h-11"
+                  class="touch-target"
                   @click="startReplace"
                 />
               </div>
             </div>
-            </UCard>
+            </FormSection>
         </form>
       </div>
     </template>

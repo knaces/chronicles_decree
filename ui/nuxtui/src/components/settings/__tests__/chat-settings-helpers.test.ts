@@ -10,7 +10,8 @@ import {
   cloneSettingsValues,
   dirtySettingKeys,
   extractChatRegexRules,
-  formatBooleanMapInput,
+  instructionToggles,
+  withToggle,
   formatNumberInput,
   hasOverride,
   initialSettingsDraft,
@@ -124,12 +125,6 @@ describe('chat-settings-helpers registry', () => {
       min: 0,
     });
     expect(chatSettingDef('toggles.instructions')?.type).toBe('bool-map');
-    expect(chatSettingDef('toggles.promptbook')?.hint.toLowerCase()).toContain(
-      'map of named booleans',
-    );
-    expect(chatSettingDef('toggles.instructions')?.hint.toLowerCase()).toContain(
-      'map of named booleans',
-    );
     expect(chatSettingDef('actions.toggles.db')?.type).toBe('bool');
     expect(chatSettingDef('image.connection_id')?.connectionKind).toBe('any');
     expect(chatSettingDef('image.text_connection_id')?.connectionKind).toBe('chat');
@@ -413,9 +408,6 @@ describe('input coercion helpers and expected revision', () => {
     expect(parseBooleanMapInput('{"a":1}')).toBeNull();
     expect(parseBooleanMapInput('')).toBeNull();
     expect(parseBooleanMapInput('not json')).toBeNull();
-    expect(formatBooleanMapInput({ b: false, a: true })).toBe('{\n  "a": true,\n  "b": false\n}');
-    expect(formatBooleanMapInput('raw text')).toBe('raw text');
-    expect(formatBooleanMapInput(null)).toBe('');
     expect(formatNumberInput(5)).toBe('5');
     expect(formatNumberInput(' 7 ')).toBe(' 7 ');
     expect(formatNumberInput(undefined)).toBe('');
@@ -502,5 +494,29 @@ describe('regex rule extraction and toggles', () => {
     expect(toggleRegexRuleDisabled(['r1', 'r2'], 'r1', false)).toEqual(['r2']);
     expect(toggleRegexRuleDisabled(['r1'], 'r2', false)).toEqual(['r1']);
     expect(toggleRegexRuleDisabled(['r1'], '', true)).toEqual(['r1']);
+  });
+});
+
+describe('instruction set switches', () => {
+  it('lists the optional sets once with what the card says', () => {
+    expect(
+      instructionToggles([
+        { name: 'Weather', default_toggle: false },
+        { name: 'Style' },
+        { name: 'Rules', required: true },
+        { name: 'Style' },
+        {},
+      ]),
+    ).toEqual([
+      { name: 'Weather', initial: false },
+      { name: 'Style', initial: true },
+    ]);
+  });
+
+  it('keeps only what differs from the card', () => {
+    expect(withToggle(null, 'Style', false, true)).toEqual({ Style: false });
+    expect(withToggle({ Style: false, Weather: true }, 'Style', true, true)).toEqual({ Weather: true });
+    expect(withToggle({ Style: false }, 'Style', true, true)).toBeNull();
+    expect(withToggle('{"Weather": true}', 'Style', false, true)).toEqual({ Weather: true, Style: false });
   });
 });

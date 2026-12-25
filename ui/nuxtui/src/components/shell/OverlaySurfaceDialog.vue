@@ -6,7 +6,7 @@
 // target inside DialogContainer outside the body scroll so surface flows can
 // pin their action bar there via `useOverlayDialogFooter`; flow busy state
 // disables close/dismiss while a request is in flight.
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
 import SurfaceHost from '@/surfaces/SurfaceHost.vue';
 import { closeOverlay } from '@/surfaces/overlay';
@@ -39,7 +39,10 @@ const mode = computed(() =>
   definition.value?.overlayVariant === 'slideover' ? 'slideover' : 'modal',
 );
 
-const footer: OverlayDialogFooterController = provideOverlayDialogFooter();
+const dialog = ref<InstanceType<typeof DialogContainer> | null>(null);
+const footer: OverlayDialogFooterController = provideOverlayDialogFooter(() =>
+  dialog.value?.requestClose(),
+);
 const footerTarget = footer.target;
 const busy = computed(() => footer.busy.value);
 
@@ -55,11 +58,14 @@ function onOpen(open: boolean): void {
 
 <template>
   <DialogContainer
+    ref="dialog"
     :mode="mode"
     :open="open"
     :title="title"
     :closable="!busy"
     :dismissible="!busy"
+    :informational="definition?.informational"
+    :unsaved="footer.unsaved.value"
     @update:open="onOpen"
   >
     <template #body>

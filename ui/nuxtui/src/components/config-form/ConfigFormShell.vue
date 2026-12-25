@@ -10,6 +10,8 @@
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import SectionGroup from '@/components/container/SectionGroup.vue';
+import SectionToggles from '@/components/container/SectionToggles.vue';
 import { icons } from '@/design/icons';
 
 const props = withDefaults(
@@ -20,14 +22,12 @@ const props = withDefaults(
     refreshing?: boolean;
     stale?: boolean;
     refreshError?: string;
-    savedMessage?: string;
   }>(),
   {
     loadError: '',
     refreshing: false,
     stale: false,
     refreshError: '',
-    savedMessage: '',
   },
 );
 
@@ -77,7 +77,7 @@ const emit = defineEmits<{ retry: []; refresh: [] }>();
         </template>
       </UAlert>
     </div>
-    <template v-else>
+    <SectionGroup v-else :id="props.tab">
       <div
         data-profile-toolbar
         class="flex shrink-0 items-center justify-end gap-2 px-3 sm:px-4"
@@ -89,14 +89,7 @@ const emit = defineEmits<{ retry: []; refresh: [] }>();
           aria-live="polite"
           class="text-xs text-muted"
         >Refreshing...</span>
-        <span
-          v-if="props.savedMessage"
-          data-profile-saved
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-          class="sr-only"
-        >{{ props.savedMessage }}</span>
+        <SectionToggles />
         <UButton
           data-profile-refresh
           type="button"
@@ -152,6 +145,6 @@ const emit = defineEmits<{ retry: []; refresh: [] }>();
       </div>
       <slot />
       <slot name="footer" />
-    </template>
+    </SectionGroup>
   </div>
 </template>

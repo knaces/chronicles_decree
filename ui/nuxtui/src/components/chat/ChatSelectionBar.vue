@@ -1,43 +1,16 @@
 <script setup lang="ts">
-// The one toolbar above the timeline: loaded turns count, context usage and
-// status (ChatContextBar), and the Search trigger. Older history loads from the
-// timeline top and Jump to latest floats over it, so neither repeats here.
-// Selection mode swaps the contents for the selection toolbar (count, Delete
-// selected with a live-count confirm, Clear, Exit selection).
+// Toolbar above the timeline while messages are being selected: count, Delete
+// selected with a live-count confirm, Clear, Exit selection.
 import { computed, ref } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { icons } from '@/design/icons';
-import ChatContextBar from './ChatContextBar.vue';
 import { selectionInfo } from './helpers';
 import { useChatStore, useChatWorkspaceStore } from '@/stores';
 
-const props = defineProps<{ chatId: string }>();
-
 const chat = useChatStore();
 const workspace = useChatWorkspaceStore();
-
-// --- Title + loaded turns count -------------------------------------------
-
-const turnsCount = computed(
-  () => (chat.turns ?? []).filter((turn) => turn.key !== 'live').length,
-);
-const turnsLabel = computed(() => {
-  const count = turnsCount.value;
-  const suffix = chat.hasMoreRows ? '+' : '';
-  return `${count} ${count === 1 ? 'turn' : 'turns'}${suffix}`;
-});
-const turnsTitle = computed(() =>
-  chat.hasMoreRows ? 'Loaded turns; more history is available' : 'Loaded turns',
-);
-
-// --- Action group ----------------------------------------------------------
-
-function browse(): void {
-  if (!props.chatId) return;
-  workspace.openSearch(props.chatId);
-}
 
 // --- Selection toolbar -----------------------------------------------------
 
@@ -129,34 +102,12 @@ async function confirmDelete(): Promise<void> {
 
 <template>
   <section
-    data-chat-history-header
-    aria-label="Chat history header"
+    data-chat-selection-bar
+    aria-label="Selected messages"
     class="shrink-0 border-b border-default bg-default px-3 md:px-6"
   >
-    <div class="mx-auto flex min-h-9 w-full max-w-3xl items-center gap-2">
-      <h2 class="sr-only">Chat History</h2>
-
-      <template v-if="!workspace.selectionMode">
-        <span data-turns-count class="shrink-0 text-meta text-muted" :title="turnsTitle">
-          {{ turnsLabel }}
-        </span>
-        <ChatContextBar :chat-id="chatId" />
-        <UButton
-          :icon="icons.search"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          class="touch-target touch-square justify-center text-muted"
-          aria-label="Browse chat history"
-          title="Search this chat"
-          data-header-browse
-          @click="browse"
-        />
-      </template>
-
+    <div class="chat-column flex min-h-9 items-center gap-2">
       <div
-        v-else
         role="toolbar"
         aria-label="Selection actions"
         class="flex min-w-0 flex-1 flex-wrap items-center gap-2 py-1"

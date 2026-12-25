@@ -175,6 +175,19 @@ export const useSettingsStore = defineStore('settings', () => {
     return readRoleConnectionId(profileEffective.value?.values, role);
   }
 
+  /**
+   * The chat connection a role works with when nothing else is chosen: the
+   * role's default, else the default for chats, else the only one there is.
+   * '' when several exist and none is the default: that choice is the user's.
+   */
+  function chatConnectionFor(role: string): string {
+    const chats = chatConnections.value;
+    const known = [role, CHAT_CONNECTION_ROLE]
+      .map((key) => defaultConnectionForRole(key))
+      .find((id) => chats.some((connection) => connection.id === id));
+    return known ?? (chats.length === 1 ? chats[0]!.id : '');
+  }
+
   /** Resolve one role default against effective/stored values and connections. */
   function resolveRoleDefault(kind: RoleKind): RoleDefaultResolution {
     return resolveRoleDefaultCore(kind, {
@@ -323,8 +336,21 @@ export const useSettingsStore = defineStore('settings', () => {
     return runStoreMutation(() => sync.providers.apis.voices(id, model));
   }
 
-  function createConnection(body: ConnectionInputStrict): Promise<StoreResult<ConnectionDTO>> {
-    return mutate(() => sync.providers.connections.create(body), connectionDocs);
+  /** The first chat connection also becomes the default, so chats can start. */
+  async function createConnection(
+    body: ConnectionInputStrict,
+  ): Promise<StoreResult<ConnectionDTO>> {
+    const result = await mutate(() => sync.providers.connections.create(body), connectionDocs);
+    if (result.ok && result.value.type === 'chat' && !hasDefaultChatConnection()) {
+      // Not being the default is no failed save: Connections > Defaults sets it.
+      await setDefaultChatConnection(result.value.id);
+    }
+    return result;
+  }
+
+  function hasDefaultChatConnection(): boolean {
+    const id = defaultConnectionForRole(CHAT_CONNECTION_ROLE);
+    return connections.value.some((connection) => connection.id === id);
   }
 
   function updateConnection(
@@ -433,6 +459,7 @@ export const useSettingsStore = defineStore('settings', () => {
     // lookups / resolver
     connectionById,
     defaultConnectionForRole,
+    chatConnectionFor,
     resolveRoleDefault,
     // loaders
     init,

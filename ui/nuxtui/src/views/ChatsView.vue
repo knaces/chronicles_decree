@@ -1,55 +1,95 @@
 <script setup lang="ts">
-// Chats home (`/`): compact header (title, Import and New chat); body toolbar
-// (client search + local sort only, contract has no server sort), loading
-// skeleton rows, inline error + Retry, guided first-run empty state, no-match
-// state, and a vendor UTable list with row open and overflow Delete ->
-// ConfirmDialog. Record ids are never shown. Below the md breakpoint the table
-// drops the Updated column (it stays visible under the name) and the skeleton
-// matches that geometry.
-import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
-import { useMediaQuery } from '@vueuse/core';
+// Chats home (`/`): the last chat to resume, then every chat as cards with
+// search, sort and filters. What is searched and filtered for stays in the
+// address, so coming back from a chat finds the same list. Record ids are never
+// shown.
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
-import UTable from '@nuxt/ui/components/Table.vue';
-import type { TableColumn, TableRow } from '@nuxt/ui/components/Table.vue';
 import UEmpty from '@nuxt/ui/components/Empty.vue';
 import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
 import UPage from '@nuxt/ui/components/Page.vue';
 import UPageHeader from '@nuxt/ui/components/PageHeader.vue';
 import UPageBody from '@nuxt/ui/components/PageBody.vue';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import FirstRunGuide from '@/components/chat/FirstRunGuide.vue';
+import ChatCard from '@/components/chat/ChatCard.vue';
 import ChatRenameDialog from '@/components/chat/ChatRenameDialog.vue';
+import ListPane from '@/components/container/ListPane.vue';
+import FoldedList from '@/components/container/FoldedList.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
-import { formatTimestamp } from '@/components/chat/helpers';
 import { icons } from '@/design/icons';
 import { downloadBlob, safeExportSlug } from '@/components/library/editors/download';
 import { errorMessage } from '@/shared/errors';
 import { openNewChat } from '@/surfaces/openers';
-import { resolveWorkerBootError, useChatsStore, useSessionStore } from '@/stores';
-import type { UiError } from '@/stores';
+import {
+  filterChatList,
+  resolveWorkerBootError,
+  sortChatList,
+  useChatsStore,
+  useCollectionsStore,
+  useSessionStore,
+  whoKey,
+} from '@/stores';
+import type { ChatListItem, ChatSort, UiError } from '@/stores';
 import type { Chat } from '@/contracts/wire.generated';
 
-type ChatSort = 'updated-desc' | 'updated-asc' | 'name-asc' | 'name-desc';
-
 const SORT_OPTIONS: Array<{ label: string; value: ChatSort }> = [
-  { label: 'Updated newest', value: 'updated-desc' },
-  { label: 'Updated oldest', value: 'updated-asc' },
-  { label: 'Name A-Z', value: 'name-asc' },
-  { label: 'Name Z-A', value: 'name-desc' },
+  { label: 'Last active', value: 'active' },
+  { label: 'Newest', value: 'created' },
+  { label: 'Name', value: 'name' },
 ];
+/** Least width of one chat as a card. */
+const CARD_WIDTH = 400;
 
+const route = useRoute();
 const router = useRouter();
 const chats = useChatsStore();
 const session = useSessionStore();
+const collections = useCollectionsStore();
 
-const search = ref('');
-const sort = ref<ChatSort>('updated-desc');
+// --- Search, sort and filters, kept in the address ---------------------------
+
+function queryText(key: string): string {
+  const value = route.query[key];
+  return typeof value === 'string' ? value : '';
+}
+function querySort(): ChatSort {
+  const value = queryText('sort');
+  return SORT_OPTIONS.find((option) => option.value === value)?.value ?? 'active';
+}
+const search = ref(queryText('q'));
+const sort = ref<ChatSort>(querySort());
+const universeFilter = ref(queryText('universe'));
+const whoFilter = ref(queryText('with'));
+
+function listQuery(): Record<string, string> {
+  return {
+    ...(search.value ? { q: search.value } : {}),
+    ...(sort.value === 'active' ? {} : { sort: sort.value }),
+    ...(universeFilter.value ? { universe: universeFilter.value } : {}),
+    ...(whoFilter.value ? { with: whoFilter.value } : {}),
+  };
+}
+watch([search, sort, universeFilter, whoFilter], () => {
+  void router.replace({ query: listQuery() }).catch(() => undefined);
+});
+// The Chats link in the menu leads back to the plain list.
+watch(
+  () => route.query,
+  (query) => {
+    if (route.path !== '/' || Object.keys(query).length > 0) return;
+    clearFilters();
+    sort.value = 'active';
+  },
+);
 const navError = ref<string | null>(null);
 const pendingDelete = ref<Chat | null>(null);
 const deleteBusy = ref(false);
@@ -101,85 +141,89 @@ const listErrorMeta = computed(() => {
 const loadingChats = computed(
   () => !listError.value && (chats.loading || !chats.initialized) && !hasChats.value,
 );
-const chatCountLabel = computed(() => {
-  const count = chats.chats.length;
-  return `${count} ${count === 1 ? 'chat' : 'chats'}`;
-});
-
 function chatLabel(chat: Chat): string {
   return chat.name || 'Untitled chat';
 }
 
-function compareUpdated(a: Chat, b: Chat): number {
-  if (a.updated_at !== b.updated_at) return a.updated_at - b.updated_at;
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-}
-
-function compareName(a: Chat, b: Chat): number {
-  const order = chatLabel(a).localeCompare(chatLabel(b), undefined, {
-    numeric: true,
-    sensitivity: 'base',
-  });
-  if (order !== 0) return order;
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-}
-
-function sortChats<T extends Chat>(list: readonly T[], mode: ChatSort): T[] {
-  const sorted = [...list];
-  switch (mode) {
-    case 'updated-asc':
-      sorted.sort(compareUpdated);
-      break;
-    case 'name-asc':
-      sorted.sort(compareName);
-      break;
-    case 'name-desc':
-      sorted.sort((a, b) => {
-        const order = chatLabel(b).localeCompare(chatLabel(a), undefined, {
-          numeric: true,
-          sensitivity: 'base',
-        });
-        if (order !== 0) return order;
-        return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-      });
-      break;
-    case 'updated-desc':
-    default:
-      sorted.sort((a, b) => compareUpdated(b, a));
-      break;
-  }
-  return sorted;
-}
-
-const filteredChats = computed(() => chats.filterChats(search.value));
-const visibleChats = computed<Chat[]>(() => sortChats(filteredChats.value, sort.value));
-const hasMatches = computed(() => visibleChats.value.length > 0);
-
-const narrowViewport = useMediaQuery('(max-width: 767px)');
-
-const columns = computed<TableColumn<Chat>[]>(() => {
-  const list: TableColumn<Chat>[] = [{ id: 'name', accessorKey: 'name', header: 'Name' }];
-  if (!narrowViewport.value) {
-    list.push(
-      { id: 'updated', accessorKey: 'updated_at', header: 'Updated' },
-    );
-  }
-  list.push({ id: 'actions', header: '', cell: () => '' });
-  return list;
+const resumeItem = computed(() => {
+  const items = chats.listItems;
+  return items.find((item) => item.chat.id === chats.lastChatId) ?? items[0];
 });
+
+const visibleItems = computed(() =>
+  sortChatList(
+    filterChatList(chats.listItems, {
+      text: search.value,
+      universe: universeFilter.value,
+      who: whoFilter.value,
+    }),
+    sort.value,
+  ),
+);
+const filtered = computed(
+  () => search.value.trim() !== '' || universeFilter.value !== '' || whoFilter.value !== '',
+);
+const countLabel = computed(() => {
+  const total = chats.listItems.length;
+  const all = `${total} ${total === 1 ? 'chat' : 'chats'}`;
+  return filtered.value ? `${visibleItems.value.length} of ${all}` : all;
+});
+const listKey = computed(() => JSON.stringify(listQuery()));
+
+const byName = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label);
+
+const universeOptions = computed(() => {
+  const seen = new Map<string, string>();
+  for (const { chat, universe } of chats.listItems) {
+    if (chat.preview?.universe_id && universe) seen.set(chat.preview.universe_id, universe);
+  }
+  return [...seen].map(([value, label]) => ({ label, value })).sort(byName);
+});
+/** Scenarios and characters of the chats in the chosen universe. */
+const whoOptions = computed(() => {
+  const scenarios = new Set<string>();
+  const cast = new Set<string>();
+  for (const item of filterChatList(chats.listItems, { universe: universeFilter.value })) {
+    if (item.scenario) scenarios.add(item.scenario);
+    for (const name of item.cast) cast.add(name);
+  }
+  const group = (label: string, kind: 'scenario' | 'cast', names: Set<string>) =>
+    names.size === 0
+      ? []
+      : [
+          [
+            { type: 'label' as const, label, value: '' },
+            ...[...names].map((name) => ({ label: name, value: whoKey(kind, name) })).sort(byName),
+          ],
+        ];
+  return [...group('Scenarios', 'scenario', scenarios), ...group('Characters', 'cast', cast)];
+});
+
+function setUniverse(value: unknown): void {
+  universeFilter.value = typeof value === 'string' ? value : '';
+  const known = whoOptions.value.some((group) => group.some((item) => item.value === whoFilter.value));
+  if (!known) whoFilter.value = '';
+}
+function setWho(value: unknown): void {
+  whoFilter.value = typeof value === 'string' ? value : '';
+}
+function clearFilters(): void {
+  search.value = '';
+  universeFilter.value = '';
+  whoFilter.value = '';
+}
+
+const asItem = (row: unknown) => row as ChatListItem;
+const rowKey = (row: unknown) => asItem(row).chat.id;
 
 const deleteMessage = computed(() => {
   const chat = pendingDelete.value;
   if (!chat) return '';
-  return `Delete "${chatLabel(chat)}"? This removes its rows, images, and notes and cannot be undone.`;
+  return `Delete "${chatLabel(chat)}"? Its messages, pictures and notes go with it. This cannot be undone.`;
 });
 
 function refreshChats(): void {
   void chats.refresh();
-}
-
-function clearSearch(): void {
-  search.value = '';
 }
 
 async function openChat(chat: Chat): Promise<void> {
@@ -192,12 +236,13 @@ async function openChat(chat: Chat): Promise<void> {
   }
 }
 
-function onRowSelect(_event: Event, row: TableRow<Chat>): void {
-  void openChat(row.original);
-}
-
-function rowMenuItems(chat: Chat): DropdownMenuItem[] {
+function rowMenuItems({ chat, pinned }: ChatListItem): DropdownMenuItem[] {
   return [
+    {
+      label: pinned ? 'Unpin' : 'Pin to the top',
+      icon: pinned ? icons.pinOff : icons.pin,
+      onSelect: () => void chats.setPinned(chat.id, !pinned),
+    },
     { label: 'Rename', icon: icons.pencil, onSelect: () => openRename(chat.id) },
     { label: 'Export', icon: icons.download, onSelect: () => void exportChat(chat) },
     { type: 'separator' },
@@ -221,6 +266,7 @@ function openRename(id: string): void {
 }
 
 const exportFailure = ref<string | null>(null);
+useOutcomeToasts({ failed: () => importFailure.value ?? exportFailure.value });
 
 async function exportChat(chat: Chat): Promise<void> {
   exportFailure.value = null;
@@ -277,7 +323,10 @@ async function confirmDelete(): Promise<void> {
 }
 
 onMounted(() => {
-  chats.init();
+  // The first visit loads the list; a later one reads what changed since.
+  if (chats.initialized) void chats.refresh();
+  else chats.init();
+  void collections.ensureLoaded('universes');
 });
 </script>
 
@@ -302,7 +351,7 @@ onMounted(() => {
             size="sm"
             color="neutral"
             variant="outline"
-            class="min-h-11"
+            class="touch-target"
             :loading="importing"
             @click="open()"
           />
@@ -311,37 +360,18 @@ onMounted(() => {
           :icon="icons.plus"
           label="New chat"
           size="sm"
-          class="min-h-11"
+          class="touch-target"
           @click="openNewChat()"
         />
       </template>
     </UPageHeader>
-    <UPageBody data-chats-body class="overflow-y-auto gap-3 p-3 sm:p-4 *:w-full *:max-w-4xl">
-      <div data-chats-toolbar class="flex min-w-0 flex-wrap items-center gap-2">
-        <UInput
-          v-model="search"
-          :icon="icons.search"
-          placeholder="Search chats"
-          aria-label="Search chats"
-          :ui="{ base: 'touch-target' }"
-          class="w-full min-w-0 sm:w-auto sm:min-w-48 sm:flex-1"
-        />
-        <USelect
-          v-model="sort"
-          :items="SORT_OPTIONS"
-          aria-label="Sort chats"
-          class="w-full sm:w-48"
-        />
-        <span data-chats-count class="text-meta text-muted">{{ chatCountLabel }}</span>
-      </div>
-
+    <UPageBody data-chats-body class="overflow-y-auto gap-3 p-3 pb-0 *:mx-auto *:w-full *:max-w-[160rem] *:shrink-0">
       <UAlert
         v-if="imported"
         data-chats-imported
         color="warning"
         variant="subtle"
-        title="Chat imported; some things it used are not in this profile"
-        :description="imported.unresolved.join(', ')"
+        :title="`Chat imported. ${imported.unresolved.length} ${imported.unresolved.length === 1 ? 'thing it used is' : 'things it used are'} not in this profile:`"
         :actions="[
           {
             label: 'Open chat',
@@ -352,7 +382,11 @@ onMounted(() => {
         ]"
         close
         @update:open="imported = null"
-      />
+      >
+        <template #description>
+          <FoldedList :items="imported.unresolved" />
+        </template>
+      </UAlert>
 
       <UAlert
         v-if="importFailure"
@@ -393,7 +427,7 @@ onMounted(() => {
             size="xs"
             color="neutral"
             variant="outline"
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             :loading="chats.loading && !listError"
             @click="refreshChats"
           />
@@ -432,62 +466,96 @@ onMounted(() => {
         <FirstRunGuide v-if="!listError" />
       </template>
 
-      <template v-else-if="!hasMatches">
-        <UEmpty variant="naked" :description="`No chats match &quot;${search}&quot;.`">
+      <template v-else>
+        <ChatCard
+          v-if="resumeItem"
+          resume
+          :item="resumeItem"
+          :menu="rowMenuItems(resumeItem)"
+          @open="openChat(resumeItem.chat)"
+        />
+        <ListPane
+          data-chats-list
+          title="All chats"
+          full-width
+          frameless
+          class="h-auto! min-h-80 flex-1 shrink!"
+          :rows="visibleItems"
+          :row-height="112"
+          :row-key="rowKey"
+          :column-width="CARD_WIDTH"
+          :scroll-reset-key="listKey"
+        >
           <template #actions>
-            <UButton
-              label="Clear search"
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              class="min-h-11 min-w-11"
-              @click="clearSearch"
+            <span data-chats-count class="text-meta text-muted">{{ countLabel }}</span>
+          </template>
+          <template #search>
+            <div data-chats-toolbar class="flex min-w-0 flex-wrap items-center gap-2">
+              <UInput
+                v-model="search"
+                type="search"
+                :icon="icons.search"
+                placeholder="Search by name, universe, scenario or character"
+                aria-label="Search chats"
+                :ui="{ base: 'touch-target' }"
+                class="min-w-0 max-w-xl flex-1 basis-72"
+              />
+              <USelectMenu
+                v-if="universeOptions.length > 1 || universeFilter"
+                data-chats-filter-universe
+                :model-value="universeFilter || undefined"
+                :items="universeOptions"
+                value-key="value"
+                clear
+                placeholder="Any universe"
+                aria-label="Filter by universe"
+                class="touch-target min-w-0 max-w-56 flex-1 basis-32"
+                @update:model-value="setUniverse"
+              />
+              <USelectMenu
+                v-if="whoOptions.length > 0 || whoFilter"
+                data-chats-filter-who
+                :model-value="whoFilter || undefined"
+                :items="whoOptions"
+                value-key="value"
+                clear
+                placeholder="Any scenario or character"
+                aria-label="Filter by scenario or character"
+                class="touch-target min-w-0 max-w-56 flex-1 basis-32"
+                @update:model-value="setWho"
+              />
+              <USelect
+                v-model="sort"
+                :items="SORT_OPTIONS"
+                aria-label="Sort chats"
+                class="touch-target min-w-0 max-w-40 flex-1 basis-28"
+              />
+            </div>
+          </template>
+          <template v-if="visibleItems.length === 0" #filters>
+            <UEmpty variant="naked" description="No chats match." data-chats-no-match>
+              <template #actions>
+                <UButton
+                  label="Clear search and filters"
+                  size="xs"
+                  color="neutral"
+                  variant="outline"
+                  class="touch-target"
+                  @click="clearFilters"
+                />
+              </template>
+            </UEmpty>
+          </template>
+          <template #row="{ item }">
+            <ChatCard
+              :item="asItem(item)"
+              :menu="rowMenuItems(asItem(item))"
+              @open="openChat(asItem(item).chat)"
+              @pin="chats.setPinned(asItem(item).chat.id, !asItem(item).pinned)"
             />
           </template>
-        </UEmpty>
+        </ListPane>
       </template>
-
-      <UTable
-        v-else
-        :data="visibleChats"
-        :columns="columns"
-        :on-select="onRowSelect"
-        caption="Chat list"
-        :ui="{ root: 'isolate shrink-0', td: 'whitespace-normal' }"
-      >
-        <template #name-cell="{ row }">
-          <span class="flex min-w-0 flex-col gap-0.5">
-            <span class="break-words font-medium text-highlighted">
-              {{ chatLabel(row.original) }}
-            </span>
-            <span
-              v-if="narrowViewport"
-              data-chats-row-updated
-              class="break-words text-meta text-muted"
-            >
-              {{ formatTimestamp(row.original.updated_at) }}
-            </span>
-          </span>
-        </template>
-        <template #updated-cell="{ row }">
-          <span>{{ formatTimestamp(row.original.updated_at) }}</span>
-        </template>
-        <template #actions-cell="{ row }">
-          <div class="flex justify-end">
-            <UDropdownMenu :items="rowMenuItems(row.original)">
-              <UButton
-                :icon="icons.ellipsis"
-                color="neutral"
-                variant="ghost"
-                square
-                size="sm"
-                class="min-h-11 min-w-11"
-                :aria-label="`Actions for ${chatLabel(row.original)}`"
-              />
-            </UDropdownMenu>
-          </div>
-        </template>
-      </UTable>
     </UPageBody>
   </UPage>
 

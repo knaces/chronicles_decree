@@ -9,7 +9,7 @@ import { computed, ref, watch } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
@@ -22,7 +22,8 @@ import type { PromptbookEntry } from '@/contracts/wire.generated';
 import type { SurfaceContext } from '@/surfaces/types';
 import {
   LONG_TEXT_PROPS,
-  PROMPT_SCOPES,
+  PROMPTBOOK_PLACEMENT_ITEMS,
+  PROMPT_SCOPE_ITEMS,
   adoptPromptbookEntry,
   buildPromptbookUpdateBody,
   canonicalPromptScope,
@@ -230,6 +231,7 @@ const deleteMessage = computed(
 );
 
 const deletion = useConfirmDelete<void>({
+  doneMessage: 'Promptbook entry deleted',
   fallbackMessage: 'Failed to delete promptbook entry',
   revision: () => draft.revision.value,
   precondition: () =>
@@ -266,15 +268,6 @@ const {
 function requestDelete(): void {
   requestDeleteOpen();
 }
-
-const placementItems = [
-  { label: 'Instruction', value: 'instruction' },
-  { label: 'Post', value: 'post' },
-];
-const scopeOptions = PROMPT_SCOPES.map((scope) => ({
-  value: scope,
-  label: scope.charAt(0).toUpperCase() + scope.slice(1),
-}));
 </script>
 
 <template>
@@ -309,7 +302,7 @@ const scopeOptions = PROMPT_SCOPES.map((scope) => ({
           variant="outline"
           :disabled="draft.saving.value || saveDisabled"
           @click="handleSave"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
       </div>
     </template>
 
@@ -324,7 +317,7 @@ const scopeOptions = PROMPT_SCOPES.map((scope) => ({
         novalidate
         @submit.prevent="handleSave"
       >
-        <UFormField label="Name" name="name" required>
+        <FormField label="Name" help="Shown in lists. The AI does not read it." name="name" required>
           <UInput
             data-promptbook-name
             :model-value="value.name"
@@ -333,7 +326,7 @@ const scopeOptions = PROMPT_SCOPES.map((scope) => ({
             class="w-full"
             @update:model-value="setName"
           />
-        </UFormField>
+        </FormField>
         <p
           v-if="fieldError('name')"
           data-promptbook-field-error="name"
@@ -343,17 +336,17 @@ const scopeOptions = PROMPT_SCOPES.map((scope) => ({
           {{ fieldError('name') }}
         </p>
 
-        <UFormField label="Placement" name="placement" required>
+        <FormField label="Place in the prompt" help="Start of the prompt suits rules and style; after the messages is where the AI minds it most." name="placement" required>
           <USelect
             data-promptbook-placement
-            :items="placementItems"
+            :items="PROMPTBOOK_PLACEMENT_ITEMS"
             :model-value="value.placement"
             
             aria-label="Placement"
             class="w-full max-w-56"
             @update:model-value="setPlacement"
           />
-        </UFormField>
+        </FormField>
         <p
           v-if="fieldError('placement')"
           data-promptbook-field-error="placement"
@@ -364,13 +357,13 @@ const scopeOptions = PROMPT_SCOPES.map((scope) => ({
         </p>
 
         <div class="flex min-w-0 flex-col gap-2">
-          <span class="text-sm font-medium text-highlighted">Scope surfaces</span>
+          <span class="text-sm font-medium text-highlighted">Who gets it</span>
           <p class="text-xs text-muted">
-            Select the prompt surfaces this entry applies to. No selection means all surfaces.
+            Nothing ticked means every kind of reply.
           </p>
           <div class="flex flex-wrap gap-4">
             <UCheckbox
-              v-for="option in scopeOptions"
+              v-for="option in PROMPT_SCOPE_ITEMS"
               :key="option.value"
               :data-promptbook-scope="option.value"
               :label="option.label"
@@ -381,7 +374,7 @@ const scopeOptions = PROMPT_SCOPES.map((scope) => ({
           </div>
         </div>
 
-        <UFormField label="Text" name="text" required>
+        <FormField label="Text" help="Sent as written to every chat that has this entry turned on." name="text" required>
           <UTextarea
             data-promptbook-text
             :model-value="value.text"
@@ -392,7 +385,7 @@ const scopeOptions = PROMPT_SCOPES.map((scope) => ({
             @update:model-value="setText"
           />
           <TokenCount :text="value.text" />
-        </UFormField>
+        </FormField>
         <p
           v-if="fieldError('text')"
           data-promptbook-field-error="text"
@@ -402,7 +395,7 @@ const scopeOptions = PROMPT_SCOPES.map((scope) => ({
           {{ fieldError('text') }}
         </p>
 
-        <UFormField label="Tags" name="tags">
+        <FormField label="Tags" help="Words to find it by in the library. Never sent to the AI." name="tags">
           <TagListInput
             data-promptbook-tags
             :model-value="value.tags"
@@ -410,10 +403,10 @@ const scopeOptions = PROMPT_SCOPES.map((scope) => ({
             aria-label="Promptbook tags"
             @update:model-value="setTags"
           />
-        </UFormField>
+        </FormField>
 
         <div class="flex flex-wrap gap-3">
-          <UFormField label="Created by" name="created_by">
+          <FormField label="Created by" help="Shown with the card and in exports. Never sent to the AI." name="created_by">
             <UInput
               data-promptbook-created-by
               :model-value="value.created_by"
@@ -421,8 +414,8 @@ const scopeOptions = PROMPT_SCOPES.map((scope) => ({
               class="w-full max-w-48"
               @update:model-value="setCreatedBy"
             />
-          </UFormField>
-          <UFormField label="Version" name="version">
+          </FormField>
+          <FormField label="Version" help="Your own version note, such as 1.2. Never sent to the AI." name="version">
             <UInput
               data-promptbook-version
               :model-value="value.version"
@@ -430,7 +423,7 @@ const scopeOptions = PROMPT_SCOPES.map((scope) => ({
               class="w-full max-w-36"
               @update:model-value="setVersion"
             />
-          </UFormField>
+          </FormField>
         </div>
       </UCard>
     </template>

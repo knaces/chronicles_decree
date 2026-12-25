@@ -134,7 +134,7 @@ function onFormKeydown(event: KeyboardEvent): void {
           variant="ghost"
           :loading="accountSwitching"
           :disabled="busy"
-          class="me-auto min-h-11 min-w-11"
+          class="me-auto touch-target touch-square"
           @click="useDifferentAccount"
         />
         <UButton
@@ -144,7 +144,7 @@ function onFormKeydown(event: KeyboardEvent): void {
           variant="ghost"
           :disabled="busy"
           @click="cancel"
-          class="min-h-11 min-w-11"
+          class="touch-target touch-square"
         />
         <UButton
           data-step-up-verify
@@ -152,7 +152,7 @@ function onFormKeydown(event: KeyboardEvent): void {
           :loading="session.stepUpBusy"
           :disabled="busy"
           @click="submit"
-          class="min-h-11 min-w-11"
+          class="touch-target touch-square"
         />
       </div>
     </template>

@@ -30,7 +30,6 @@ import {
   restartReasonLabel,
   restartReasonLabels,
   rotateKeyFeedback,
-  systemSavedFeedback,
 } from '../admin/admin-feedback';
 import {
   COMPANION_ACTION_LABELS,
@@ -144,7 +143,7 @@ describe('admin-system-catalog leaf catalogs', () => {
 
   it('groups owned leaves into the section groups in order', () => {
     const systemGroups = systemSectionGroups('system');
-    expect(systemGroups.map((group) => group.label)).toEqual(['Authentication', 'Server and limits', 'Sharing']);
+    expect(systemGroups.map((group) => group.label)).toEqual(['Accounts and sign-in', 'Address and limits', 'Sharing']);
     expect(systemGroups.flatMap((group) => group.leaves.map((leaf) => leaf.path))).toHaveLength(
       systemPaths.length,
     );
@@ -155,10 +154,10 @@ describe('admin-system-catalog leaf catalogs', () => {
 
     const compressionGroups = systemSectionGroups('compression-server');
     expect(compressionGroups.map((group) => group.label)).toEqual([
-      'Policy',
-      'Limits',
-      'Scope',
-      'Browser compression',
+      'Server compression',
+      'Limits for profiles',
+      'Strengths for profiles',
+      'Compression in the browser',
     ]);
     expect(
       compressionGroups
@@ -265,21 +264,21 @@ describe('system draft validation', () => {
     let issues = validateSystemDraft('system', draft);
     expect(issues).toContainEqual({
       path: 'http.max_body_bytes',
-      message: 'Max body bytes must be at least 1',
+      message: 'Largest upload (bytes) must be at least 1',
     });
 
     draft['http.max_body_bytes'] = 1.5;
     issues = validateSystemDraft('system', draft);
     expect(issues).toContainEqual({
       path: 'http.max_body_bytes',
-      message: 'Max body bytes must be an integer',
+      message: 'Largest upload (bytes) must be an integer',
     });
 
     delete draft['auth.access_ttl_seconds'];
     issues = validateSystemDraft('system', draft);
     expect(issues).toContainEqual({
       path: 'auth.access_ttl_seconds',
-      message: 'Access TTL (seconds) is required',
+      message: 'Sign-in check (seconds) is required',
     });
 
     const compression = systemDraftFromValues({}, compressionPaths);
@@ -288,10 +287,10 @@ describe('system draft validation', () => {
     compression['compression.server.scope.custom_rate_min'] = -0.1;
     compression['compression.server.scope.custom_rate_max'] = 2;
     expect(systemFieldErrors('compression-server', compression)).toMatchObject({
-      'compression.server.max_per_scan': 'Max per scan must be at least 1',
-      'compression.server.timeout_secs': 'Timeout (seconds) must be an integer',
-      'compression.server.scope.custom_rate_min': 'Custom rate min must be at least 0',
-      'compression.server.scope.custom_rate_max': 'Custom rate max must be at most 1',
+      'compression.server.max_per_scan': 'Messages per round must be at least 1',
+      'compression.server.timeout_secs': 'Give up after (seconds) must be an integer',
+      'compression.server.scope.custom_rate_min': 'Lowest custom share kept must be at least 0',
+      'compression.server.scope.custom_rate_max': 'Highest custom share kept must be at most 1',
     });
   });
 
@@ -358,7 +357,7 @@ describe('system draft validation', () => {
     let issues = validateSystemDraft('compression-server', valid);
     expect(issues).toContainEqual({
       path: 'compression.server.scope.custom_rate_max',
-      message: 'Custom rate max must be at least custom rate min',
+      message: 'Highest custom share kept must be at least the lowest custom share',
     });
     expect(systemValidationSummary(issues)).toBe('Fix 1 issue before saving.');
 
@@ -377,16 +376,6 @@ describe('system draft validation', () => {
 
 describe('admin-feedback, companion core, and control descriptors', () => {
   it('builds save and control feedback strings', () => {
-    expect(systemSavedFeedback('system', false)).toBe('System configuration saved.');
-    expect(systemSavedFeedback('system', true)).toBe(
-      'System configuration saved. Restart the server to apply.',
-    );
-    expect(systemSavedFeedback('compression-server', false)).toBe(
-      'Compression server policy saved.',
-    );
-    expect(systemSavedFeedback('compression-server', true)).toBe(
-      'Compression server policy saved. Restart the server to apply.',
-    );
     expect(kickAllFeedback(3)).toBe('Revoked 3 sessions.');
     expect(kickAllFeedback(1)).toBe('Revoked 1 session.');
     expect(relistenFeedback(true)).toBe('Re-listen accepted.');
@@ -400,7 +389,7 @@ describe('admin-feedback, companion core, and control descriptors', () => {
     expect(companionControlFeedback('stop', 'stopped')).toBe(
       'Stop completed: state is now stopped.',
     );
-    expect(SYSTEM_RESTART_NOTE).toBe('Listen and auth policy changes require a restart.');
+    expect(SYSTEM_RESTART_NOTE).toBe('Changes to the address and to sign-in apply after a restart.');
     expect(COMPRESSION_SCOPE_NOTE).toContain('Settings > Compression');
   });
 

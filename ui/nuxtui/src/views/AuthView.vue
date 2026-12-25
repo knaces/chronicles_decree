@@ -9,7 +9,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import UForm from '@nuxt/ui/components/Form.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import UMain from '@nuxt/ui/components/Main.vue';
 import { useStepUpAccountSwitch } from '@/composables/use-step-up-account';
@@ -199,7 +199,7 @@ async function submit(): Promise<void> {
             <RouterLink to="/setup" class="underline">Set up the first account</RouterLink>
           </p>
 
-          <UFormField v-if="mode !== 'invite' && mode !== 'step_up'" label="Username">
+          <FormField v-if="mode !== 'invite' && mode !== 'step_up'" label="Username">
             <UInput
               v-model="username"
               name="username"
@@ -209,9 +209,9 @@ async function submit(): Promise<void> {
               autofocus
               class="w-full"
             />
-          </UFormField>
+          </FormField>
 
-          <UFormField
+          <FormField
             v-if="codeRequired"
             label="Setup code"
             description="Printed in the server's log while no account exists. It changes at each start."
@@ -223,11 +223,11 @@ async function submit(): Promise<void> {
               autocomplete="one-time-code"
               spellcheck="false"
               :disabled="busy"
-              class="min-h-11 w-full"
+              class="touch-target w-full"
             />
-          </UFormField>
+          </FormField>
 
-          <UFormField
+          <FormField
             :label="passwordLabel"
             :description="
               codeRequired
@@ -246,11 +246,11 @@ async function submit(): Promise<void> {
               :placeholder="mode === 'step_up' ? 'Password' : undefined"
               :autocomplete="mode === 'login' || mode === 'step_up' ? 'current-password' : 'new-password'"
               :disabled="busy"
-              class="min-h-11 w-full"
+              class="touch-target w-full"
             />
-          </UFormField>
+          </FormField>
 
-          <UFormField v-if="mode === 'setup' || mode === 'invite'" label="Confirm password">
+          <FormField v-if="mode === 'setup' || mode === 'invite'" label="Confirm password">
             <UInput
               v-model="confirmPassword"
               type="password"
@@ -259,7 +259,7 @@ async function submit(): Promise<void> {
               :disabled="busy"
               class="w-full"
             />
-          </UFormField>
+          </FormField>
 
           <UAlert v-if="displayError" color="error" variant="subtle" :title="displayError" role="alert" />
 
@@ -268,7 +268,7 @@ async function submit(): Promise<void> {
             :label="submitLabel"
             :loading="submitting"
             :disabled="busy"
-            class="min-h-11"
+            class="touch-target"
             block
           />
 
@@ -281,7 +281,7 @@ async function submit(): Promise<void> {
             variant="ghost"
             :loading="accountSwitching"
             :disabled="busy"
-            class="min-h-11"
+            class="touch-target"
             block
             @click="useDifferentAccount"
           />

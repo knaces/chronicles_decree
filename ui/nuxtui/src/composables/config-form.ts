@@ -14,7 +14,6 @@ import { draftKey, useDraftsStore } from '@/stores';
 import type { DraftEcho, DraftSaveResult, DraftState, FieldIssue, UiError } from '@/stores';
 import { cloneValue, isRecord, jsonEqual, toUiError } from '@/stores/helpers';
 import { formatUiErrorText } from '@/shared/errors';
-import { useSaveAnnouncement } from './use-save-announcement';
 
 export { formatUiErrorText };
 
@@ -87,7 +86,6 @@ export interface ConfigFormController<V extends Record<string, unknown>> {
   readonly stale: ComputedRef<boolean>;
   readonly refreshing: Ref<boolean>;
   readonly refreshError: Ref<string>;
-  readonly savedMessage: Ref<string>;
   readonly validationIssues: ComputedRef<FieldIssue[]>;
   readonly fieldErrors: ComputedRef<Record<string, string>>;
   readonly footerError: ComputedRef<string>;
@@ -162,12 +160,6 @@ export function useConfigForm<V extends Record<string, unknown>>(
 
   const refreshing = ref(false);
   const refreshError = ref('');
-
-  const { savedMessage } = useSaveAnnouncement({
-    saving: () => saving.value,
-    error: () => formatUiErrorText(error.value),
-    conflict: () => Boolean(conflict.value),
-  });
 
   function openDraft(initial: ConfigFormSnapshot<V>): void {
     drafts.open<V>({
@@ -408,7 +400,6 @@ export function useConfigForm<V extends Record<string, unknown>>(
     stale,
     refreshing,
     refreshError,
-    savedMessage,
     validationIssues,
     fieldErrors,
     footerError,

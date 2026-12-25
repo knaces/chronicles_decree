@@ -1,21 +1,17 @@
 <script setup lang="ts">
-// `guided.dialog` self-dialog surface body: host-bound fullscreen guided
-// generation dialog. Left pane: catalog stepper, connection picker (default only
-// from the Guided profile role when it resolves), brief, greeting target/mode,
-// optional template/schema overrides, debounced preview/fit readout, Generate
-// with explicit disabled reason. Right pane (>=760px): session request cards.
-// Footer: Cancel session (guarded close) / Back / Next / Finish; every dismiss
-// trigger (X/Esc/overlay/Cancel) routes through requestCloseSession -> confirm
-// cancel-session when requests exist, direct close when none. The dialog owns
-// its DialogContainer; Finish only mutates the host draft via the drafts store
-// (host Save remains the only server writer).
+// `guided.dialog` surface: guided add. It opens at one level (universe,
+// scenario, greeting, character or lorebook); left the brief and its options,
+// right the drafts. A finished draft is read here, then kept to finish or to go
+// on with the level below. Finishing fills the open record's editor, or creates
+// the record and opens its editor; every way out asks when drafts exist.
 import TokenCount from '@/components/tokens/TokenCount.vue';
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue';
+import { useRouter } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import UStepper from '@nuxt/ui/components/Stepper.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
@@ -33,6 +29,7 @@ import type { GuidedRequest } from '@/stores/guided';
 defineProps<{ context?: SurfaceContext }>();
 
 const guided = useGuidedStore();
+const router = useRouter();
 const uid = useId();
 
 const nowMs = ref(Date.now());
@@ -55,13 +52,15 @@ onBeforeUnmount(() => {
 // --- View projections -------------------------------------------------------
 const host = computed(() => guided.boundHost);
 const hostBound = computed(() => host.value !== null);
+const levelLabel = (kind: string): string =>
+  (guided.stepList.find((step) => step.kind === kind)?.label ?? kind).toLowerCase();
+const title = computed(() => `Guided add: ${levelLabel(guided.entryKind || guided.activeKind)}`);
 const hostLabel = computed(() => {
   const binding = host.value;
-  if (!binding) return 'No host bound (read-only)';
-  const kindLabel = binding.hostKind === 'universe' ? 'Universe' : 'Character';
-  const value = guided.hostValue;
-  const name = value && value.name.trim().length > 0 ? value.name.trim() : '(unnamed)';
-  return `${kindLabel}: ${name}`;
+  if (!binding) return 'The record this draft belongs to is not open, so it can only be read.';
+  if (guided.createsHost) return '';
+  const name = guided.hostValue?.name.trim() || 'Unnamed';
+  return `For the ${binding.hostKind} ${name}`;
 });
 const showStaleHost = computed(() => hostBound.value && guided.staleHost);
 const catalogError = computed(() => guided.catalogError);
@@ -78,7 +77,6 @@ const settingsErrorDescription = computed(() => {
 });
 const connectionWarning = computed(() => guided.connectionWarning);
 const generateReason = computed(() => guided.generateBlockReason);
-const isLastStep = computed(() => guided.activeIndex >= guided.stepList.length - 1);
 const previewConnectionName = computed(() => {
   const id = preview.value?.connection_id;
   return connectionItems.value.find((item) => item.value === id)?.label ?? 'unknown';
@@ -102,15 +100,21 @@ function onBlockOpen(index: number, value: unknown): void {
 
 const connectionItems = computed(() => guided.connectionOptions);
 const stepperItems = computed(() =>
-  guided.stepList.map((step) => ({ kind: step.kind, title: step.label })),
+  guided.stepList.map((step) => ({
+    kind: step.kind,
+    title: step.label,
+    // The levels below build on this one, so it comes first.
+    disabled: guided.createsHost && step.kind !== guided.entryKind && !hasDraft.value,
+  })),
 );
+/** Something is kept, or ready to be. */
+const hasDraft = computed(
+  () => guided.currentHostAccepted.length > 0 || guided.pendingResult !== null,
+);
+const finishLabel = computed(() => (guided.createsHost ? 'Save and finish' : 'Add and finish'));
 const scenarioItems = computed(() =>
   guided.greetingScenarioOptions.map((name) => ({ label: name, value: name })),
 );
-const greetingModeItems = [
-  { label: 'Append greetings', value: 'append' },
-  { label: 'Replace greetings', value: 'replace' },
-];
 
 const generateReasonId = `${uid}-generate-reason`;
 const schemaErrorId = `${uid}-schema-error`;
@@ -128,7 +132,10 @@ function onConnectionChange(value: unknown): void {
 }
 
 function onStepChange(value: unknown): void {
-  if (typeof value === 'string') guided.selectStep(value);
+  if (typeof value !== 'string') return;
+  const forward = guided.stepList.findIndex((step) => step.kind === value) > guided.activeIndex;
+  if (forward) onContinue(value);
+  else guided.selectStep(value);
 }
 
 function onBriefInput(value: unknown): void {
@@ -137,10 +144,6 @@ function onBriefInput(value: unknown): void {
 
 function onGreetingTargetChange(value: unknown): void {
   guided.setGreetingTarget(value);
-}
-
-function onGreetingModeChange(value: unknown): void {
-  guided.setGreetingMode(value);
 }
 
 function onTemplateInput(value: unknown): void {
@@ -214,11 +217,10 @@ function onUpdateDraft(requestId: string, text: string): void {
 }
 
 // --- Confirm dialog (single instance) ---------------------------------------
-type ConfirmKind = 'cancel-session' | 'dismiss' | 'finish-universe';
+type ConfirmKind = 'cancel-session' | 'dismiss';
 type ConfirmRequest =
   | { kind: 'cancel-session' }
-  | { kind: 'dismiss'; requestId: string }
-  | { kind: 'finish-universe' };
+  | { kind: 'dismiss'; requestId: string };
 
 const deletion = useConfirmDelete<ConfirmRequest>({
   fallbackMessage: 'Unable to complete guided action.',
@@ -230,22 +232,15 @@ const deletion = useConfirmDelete<ConfirmRequest>({
       }
       return true;
     }
-    if (request.kind === 'cancel-session') {
-      if (guided.hasLiveRequest) {
-        const result = await guided.cancelLive();
-        if (!result.ok) {
-          return {
-            ok: false,
-            error: result.error,
-            reason: result.reason ?? 'Unable to cancel the active guided card.',
-          };
-        }
+    if (guided.hasLiveRequest) {
+      const result = await guided.cancelLive();
+      if (!result.ok) {
+        return {
+          ok: false,
+          error: result.error,
+          reason: result.reason ?? 'Unable to stop the draft being written.',
+        };
       }
-      return true;
-    }
-    const result = guided.finishGuided();
-    if (!result.ok) {
-      return { ok: false, reason: result.reason ?? 'Unable to apply guided results.' };
     }
     return true;
   },
@@ -269,39 +264,31 @@ const {
 const confirmKind = computed<ConfirmKind | null>(() => confirmRequest.value?.kind ?? null);
 
 const confirmTitle = computed(() => {
-  if (confirmKind.value === 'cancel-session') return 'Cancel guided session';
-  if (confirmKind.value === 'dismiss') return 'Discard accepted result';
-  if (confirmKind.value === 'finish-universe') return 'Apply universe result';
+  if (confirmKind.value === 'cancel-session') return 'Close guided add?';
+  if (confirmKind.value === 'dismiss') return 'Discard this draft?';
   return 'Confirm';
 });
 
 const confirmMessage = computed(() => {
   if (confirmKind.value === 'cancel-session') {
     return guided.hasLiveRequest
-      ? 'Close this guided session and cancel the active guided card? Request cards stay available when you reopen guided generation.'
-      : 'Close this guided session? Request cards stay available when you reopen guided generation.';
+      ? 'The draft being written stops. Finished drafts are kept until you reload the page.'
+      : 'Nothing is added yet. The drafts are kept until you reload the page.';
   }
   if (confirmKind.value === 'dismiss') {
-    return 'Dismissing this card removes its accepted result from Finish. The host draft is unchanged.';
-  }
-  if (confirmKind.value === 'finish-universe') {
-    const names = guided.hostExistingScenarios;
-    const preserved = names.length > 0 ? names.join(', ') : '(none)';
-    return `Applying this universe result replaces the host shell (name, identity, tags, note, example, instructions, and post instructions) and preserves the rest of the card. Existing scenarios preserved: ${preserved}. Lorebook, cast, regex, and extensions are preserved. The host draft stays unsaved until you Save it.`;
+    return 'You kept this draft. Discarding it leaves it out when you finish.';
   }
   return '';
 });
 
 const confirmLabel = computed(() => {
   if (confirmKind.value === 'cancel-session') {
-    return guided.hasLiveRequest ? 'Cancel and close' : 'Close';
+    return guided.hasLiveRequest ? 'Stop and close' : 'Close';
   }
   if (confirmKind.value === 'dismiss') return 'Discard';
-  if (confirmKind.value === 'finish-universe') return 'Apply and finish';
   return 'Confirm';
 });
 
-const confirmDestructive = computed(() => confirmKind.value !== 'finish-universe');
 
 /**
  * Single close guard for every dismiss path (X, Esc, overlay, Cancel): confirm
@@ -332,16 +319,30 @@ function onDismiss(requestId: string): void {
   if (!result.ok) sessionError.value = result.reason ?? 'Unable to dismiss the request.';
 }
 
-function onFinish(): void {
+function onContinue(kind: string): void {
+  clearSessionError();
+  const result = guided.continueTo(kind);
+  if (!result.ok) sessionError.value = result.reason ?? 'Unable to keep this draft.';
+}
+
+/** Library page of each kind that guided add can create. */
+const LIBRARY_KIND: Record<string, string> = {
+  universe: 'universes',
+  character: 'characters',
+  lorebook: 'lorebooks',
+};
+
+async function onFinish(): Promise<void> {
   clearSessionError();
   if (finishReason.value) return;
-  if (guided.needsUniverseConfirm) {
-    requestConfirm({ kind: 'finish-universe' });
+  const result = await guided.finishGuided();
+  if (!result.ok) {
+    sessionError.value = result.reason ?? 'Unable to finish.';
     return;
   }
-  const result = guided.finishGuided();
-  if (!result.ok) {
-    sessionError.value = result.reason ?? 'Unable to apply guided results.';
+  if (result.created) {
+    const { kind, id } = result.created;
+    await router.push({ name: 'library', params: { kind: LIBRARY_KIND[kind], id } });
   }
 }
 </script>
@@ -351,7 +352,7 @@ function onFinish(): void {
     mode="modal"
     :fullscreen="true"
     :open="guided.open"
-    title="Guided generation"
+    :title="title"
     @update:open="onDialogOpen"
   >
     <template #body>
@@ -361,20 +362,16 @@ function onFinish(): void {
       >
         <section
           data-guided-inputs-pane
-          aria-label="Guided generation inputs"
+          aria-label="What to write"
           class="flex min-w-0 shrink-0 flex-col gap-3 min-[760px]:min-h-0 min-[760px]:flex-1 min-[760px]:shrink min-[760px]:overflow-y-auto"
         >
           <div class="flex min-w-0 flex-col gap-2">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span
-                data-guided-host-label
-                class="min-w-0 break-words text-meta font-semibold text-highlighted"
-              >
-                {{ hostLabel }}
-              </span>
-            </div>
+            <p v-if="hostLabel" data-guided-host-label class="m-0 break-words text-meta text-muted">
+              {{ hostLabel }}
+            </p>
 
             <UStepper
+              v-if="stepperItems.length > 1"
               aria-label="Guided steps"
               :items="stepperItems"
               value-key="kind"
@@ -396,8 +393,8 @@ function onFinish(): void {
               data-guided-stale-host
               color="warning"
               variant="subtle"
-              title="Host draft changed"
-              description="The host draft changed after this guided session began. Accepted results cannot be merged until you dismiss them and reopen guided generation."
+              title="The record changed"
+              description="It was edited after guided add opened. Discard the kept drafts and open guided add again."
             />
 
             <UAlert
@@ -405,7 +402,7 @@ function onFinish(): void {
               data-guided-catalog-error
               color="error"
               variant="subtle"
-              title="Guided catalog unavailable"
+              title="Guided add is unavailable"
               :description="catalogErrorDescription"
               role="alert"
             >
@@ -428,12 +425,12 @@ function onFinish(): void {
               class="m-0 text-meta text-muted"
               role="status"
             >
-              Loading guided catalog...
+              Loading...
             </p>
           </div>
 
           <div class="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2">
-            <UFormField label="Connection" name="guided-connection" orientation="horizontal" class="justify-start gap-2">
+            <FormField label="Connection" help="The model that writes the draft." name="guided-connection" orientation="horizontal" class="justify-start gap-2">
               <USelect
                 data-guided-connection-select
                 :model-value="guided.activeConnectionId"
@@ -444,10 +441,10 @@ function onFinish(): void {
                 class="w-56 max-w-full"
                 @update:model-value="onConnectionChange"
               />
-            </UFormField>
+            </FormField>
             <template v-if="guided.isGreetingStep">
-              <UFormField
-                label="Target scenario"
+              <FormField
+                label="Scenario" help="Where the new greetings go."
                 name="guided-greeting-target"
                 orientation="horizontal"
                 class="justify-start gap-2"
@@ -462,21 +459,7 @@ function onFinish(): void {
                   class="w-48 max-w-full"
                   @update:model-value="onGreetingTargetChange"
                 />
-              </UFormField>
-              <UFormField
-                label="Greeting mode"
-                name="guided-greeting-mode"
-                orientation="horizontal"
-                class="justify-start gap-2"
-              >
-                <USelect
-                  data-guided-greeting-mode
-                  :model-value="guided.activeInput.greetingMode"
-                  :items="greetingModeItems"
-                  class="w-48 max-w-full"
-                  @update:model-value="onGreetingModeChange"
-                />
-              </UFormField>
+              </FormField>
             </template>
           </div>
           <p
@@ -484,7 +467,7 @@ function onFinish(): void {
             data-guided-greeting-target-empty
             class="m-0 text-meta text-muted"
           >
-            Add a scenario to the host draft before generating greetings.
+            Add a scenario first: a greeting belongs to one.
           </p>
 
           <div v-if="settingsErrorMeta" data-guided-settings-error role="alert">
@@ -516,17 +499,17 @@ function onFinish(): void {
             :title="connectionWarning ?? undefined"
           />
 
-          <UFormField label="Brief" name="guided-brief">
+          <FormField label="Describe it" name="guided-brief">
             <UTextarea
               data-guided-brief
               :model-value="guided.activeInput.brief"
               :rows="4"
-              placeholder="Describe what to generate..."
+              placeholder="A few words are enough: who, where, what mood, what must be in it."
               class="w-full"
               @update:model-value="onBriefInput"
             />
             <TokenCount :text="guided.activeInput.brief" />
-          </UFormField>
+          </FormField>
 
           <GuidedSources v-if="guided.researchStep" />
 
@@ -535,7 +518,7 @@ function onFinish(): void {
               <UButton
                 data-guided-overrides-toggle
                 :icon="open ? icons.chevronDown : icons.chevronRight"
-                label="Template and schema overrides"
+                label="Advanced: change the instructions for this draft"
                 color="neutral"
                 variant="ghost"
                 size="xs"
@@ -544,36 +527,36 @@ function onFinish(): void {
             </template>
             <template #content>
               <div class="flex min-w-0 flex-col gap-3">
-            <UFormField
-              label="Template override (optional)"
+            <FormField
+              label="Instructions to the AI"
               name="guided-template-override"
-              help="Leave blank to use the profile or shipped template. Non-blank overrides apply only to this request."
+              help="Replaces the whole text that tells the AI how to write this, for this draft only. Empty uses the one from Settings."
             >
               <UTextarea
                 data-guided-template-override
                 :model-value="guided.activeInput.templateOverride"
                 :rows="3"
-                placeholder="Optional one-shot template override"
+                placeholder="Empty: as in Settings"
                 class="w-full font-mono text-meta"
                 @update:model-value="onTemplateInput"
               />
               <TokenCount :text="guided.activeInput.templateOverride" />
-            </UFormField>
-            <UFormField
-              label="Schema override JSON (optional)"
+            </FormField>
+            <FormField
+              label="Result format (JSON schema)"
               name="guided-schema-override"
-              help="Leave blank to use the profile or shipped schema. Must be a JSON object."
+              help="Which fields the AI fills in. Empty uses the one from Settings; change it only if you know the format."
             >
               <UTextarea
                 data-guided-schema-override
                 :model-value="guided.activeInput.schemaOverride"
                 :rows="3"
-                placeholder="Optional one-shot JSON schema override"
+                placeholder="Empty: as in Settings"
                 class="w-full font-mono text-meta"
                 @update:model-value="onSchemaInput"
               />
               <TokenCount :text="guided.activeInput.schemaOverride" />
-            </UFormField>
+            </FormField>
               </div>
             </template>
           </UCollapsible>
@@ -760,7 +743,7 @@ function onFinish(): void {
             >
               {{
                 guided.activeConnectionId
-                  ? 'Enter a brief to preview the prompt and fit.'
+                  ? 'Describe it above to see what will be sent and whether it fits.'
                   : 'Choose a connection and enter a brief to preview the prompt.'
               }}
             </p>
@@ -792,11 +775,11 @@ function onFinish(): void {
 
         <section
           data-guided-requests-pane
-          aria-label="Guided requests"
+          aria-label="Drafts"
           class="flex min-w-0 shrink-0 flex-col gap-2 min-[760px]:min-h-0 min-[760px]:flex-1 min-[760px]:shrink min-[760px]:overflow-y-auto"
         >
           <div class="flex flex-wrap items-center gap-2">
-            <h3 class="m-0 text-sm font-semibold text-highlighted">Requests</h3>
+            <h3 class="m-0 text-sm font-semibold text-highlighted">Drafts</h3>
             <UBadge
               data-guided-requests-count
               :label="String(guided.requests.length)"
@@ -811,7 +794,7 @@ function onFinish(): void {
             data-guided-requests-empty
             class="m-0 text-meta text-muted"
           >
-            No guided requests yet. Generated requests appear as cards here.
+            Nothing written yet. Describe what you want and press Generate; the draft appears here to read before anything is added.
           </p>
 
           <ul v-else class="m-0 flex min-w-0 list-none flex-col gap-2 p-0">
@@ -822,7 +805,7 @@ function onFinish(): void {
                 :has-live-request="guided.hasLiveRequest"
                 :host-bound="hostBound"
                 :host-matches="requestMatchesHost(request)"
-                :universe-host="host?.hostKind === 'universe'"
+                :universe-host="host?.hostKind === 'universe' && !guided.createsHost"
                 @save-library="onSaveLibrary"
                 @accept="onAccept"
                 @dismiss="onDismiss"
@@ -867,24 +850,27 @@ function onFinish(): void {
             color="neutral"
             variant="ghost"
             class="touch-target"
-            :disabled="guided.activeIndex <= 0"
+            v-if="guided.activeIndex > 0"
             @click="guided.back()"
           />
           <UButton
-            data-guided-next
-            label="Next"
+            v-for="step in guided.nextSteps"
+            :key="step.kind"
+            :data-guided-continue="step.kind"
+            :label="`Continue to a ${step.label.toLowerCase()}`"
             color="neutral"
             variant="outline"
             class="touch-target"
-            :disabled="isLastStep"
-            @click="guided.next()"
+            :disabled="!hasDraft || guided.saving"
+            @click="onContinue(step.kind)"
           />
           <UButton
             data-guided-finish
-            label="Finish"
+            :label="finishLabel"
             color="primary"
             class="touch-target"
-            :disabled="finishReason !== null"
+            :loading="guided.saving"
+            :disabled="finishReason !== null || guided.saving"
             :aria-describedby="finishReason ? finishReasonId : undefined"
             @click="onFinish"
           />
@@ -907,7 +893,7 @@ function onFinish(): void {
     :title="confirmTitle"
     :message="confirmMessage"
     :confirm-label="confirmLabel"
-    :destructive="confirmDestructive"
+    destructive
     :busy="confirmBusy"
     :error="confirmError"
     :confirm-disabled="confirmDisabled"

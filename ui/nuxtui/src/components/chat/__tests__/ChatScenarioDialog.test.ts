@@ -7,7 +7,11 @@ import USelect from '@nuxt/ui/components/Select.vue';
 
 const mocks = vi.hoisted(() => ({ chat: null as any }));
 
-vi.mock('@/stores', () => ({ useChatStore: () => mocks.chat }));
+vi.mock('@/stores', () => ({
+  useChatStore: () => mocks.chat,
+  useCollectionsStore: () => ({ characters: [] }),
+  useSettingsStore: () => ({ effectiveValues: {} }),
+}));
 
 import ChatScenarioDialog from '../ChatScenarioDialog.vue';
 
@@ -57,8 +61,8 @@ async function openDialog() {
   open.value = true;
   await nextTick();
   await flushPromises();
-  const pick = async (index: number, value: string | number) => {
-    wrapper.findAllComponents(USelect)[index]!.vm.$emit('update:modelValue', value);
+  const pick = async (value: string) => {
+    wrapper.findAllComponents(USelect)[0]!.vm.$emit('update:modelValue', value);
     await flushPromises();
   };
   const submit = async () => {
@@ -77,9 +81,10 @@ describe('ChatScenarioDialog', () => {
     expect(mocks.chat.updateSettings).not.toHaveBeenCalled();
     expect(effect()).toBe('');
 
-    await pick(0, 'Dusk');
+    await pick('Dusk');
     expect(effect()).toContain('is replaced');
-    await pick(1, 1);
+    query('button[aria-label="Next greeting"]')!.click();
+    await flushPromises();
     expect(query('[data-chat-scenario-greeting]')?.textContent).toBe('Lanterns glow.');
 
     mocks.chat.rows = [greetingRow, storyRow];
@@ -97,7 +102,7 @@ describe('ChatScenarioDialog', () => {
 
   it('says when no message changes and omits the greeting index', async () => {
     const { pick, submit } = await openDialog();
-    await pick(0, 'Quiet');
+    await pick('Quiet');
     expect(effect()).toContain('no message is added or changed');
     await submit();
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith({ scenario: 'Quiet' });
@@ -106,7 +111,7 @@ describe('ChatScenarioDialog', () => {
   it('waits for a live reply and keeps a failed switch open with its error', async () => {
     mocks.chat.isGenerating = true;
     const { open, pick, submit } = await openDialog();
-    await pick(0, 'Dusk');
+    await pick('Dusk');
     await submit();
     expect(mocks.chat.updateSettings).not.toHaveBeenCalled();
 

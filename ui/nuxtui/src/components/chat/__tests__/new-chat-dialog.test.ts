@@ -26,7 +26,11 @@ vi.mock('@/stores', async () => {
       { id: 'chat-1', name: 'Chatty', model: 'gpt-x', type: 'chat' },
       { id: 'chat-2', name: 'Other', model: '', type: 'chat' },
     ],
-    defaultConnectionForRole: () => '',
+    defaultConnectionForRole: (): string => '',
+    // The store's rule: the chat default, else the only connection.
+    chatConnectionFor: (role: string): string =>
+      mocks.settings.defaultConnectionForRole(role) ||
+      (mocks.settings.chatConnections.length === 1 ? mocks.settings.chatConnections[0].id : ''),
     ensureLoaded: vi.fn(async () => undefined),
     refresh: vi.fn(async () => undefined),
   });
@@ -82,7 +86,7 @@ const DialogHarness = defineComponent({
   name: 'NewChatDialogHarness',
   props: { context: { type: Object, default: undefined } },
   setup(props) {
-    const footer = provideOverlayDialogFooter();
+    const footer = provideOverlayDialogFooter(() => mocks.closeOverlay());
     return () =>
       h('div', [
         h(NewChatDialog, { context: props.context as never }),
@@ -135,14 +139,14 @@ describe('NewChatDialog', () => {
       'Scenario',
       'Name',
       'Connection',
-      'Promptbook extras',
-      'Lorebook attachments',
+      'Promptbook entries',
+      'Lorebooks',
     ]);
 
-    expect(app.text()).toContain('No valid Normal chat default connection is set.');
+    expect(app.find('[data-new-chat-no-default]').text()).toContain('No default is set.');
     const roleLink = app.find('a[href="/connections/defaults"]');
     expect(roleLink.exists()).toBe(true);
-    expect(roleLink.text()).toContain('Set Normal chat role');
+    expect(roleLink.text()).toContain('Choose one');
 
     const createButton = app.findAll('button').find((button) =>
       button.text().includes('Create chat'),
@@ -249,8 +253,8 @@ describe('NewChatDialog', () => {
       expect(state.scenarioValue).toBe('night');
       expect(app.find('[data-new-chat-scenario-note]').text()).toBe('Set after dark.');
       expect(app.find('[data-new-chat-greeting]').text()).toBe(long);
-      state.greetingIndex = 1;
-      await nextTick();
+      await app.find('button[aria-label="Next greeting"]').trigger('click');
+      await flushPromises();
       expect(app.find('[data-new-chat-greeting]').text()).toBe('Short.');
 
       state.pickScenario('__no_scenario__');

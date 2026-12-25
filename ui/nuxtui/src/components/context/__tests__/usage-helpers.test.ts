@@ -6,6 +6,7 @@ import {
   callsCsv,
   purposeLabel,
   sentMessages,
+  totalsLine,
   totalsStats,
 } from '../usage-helpers';
 
@@ -112,5 +113,27 @@ describe('usage helpers', () => {
 describe('purpose labels', () => {
   it('names the compression calls of the LLM method', () => {
     expect(purposeLabel('compression')).toBe('Compression');
+  });
+});
+
+describe('totalsLine', () => {
+  const none: UsageTotals = {
+    ...totals,
+    calls: 1,
+    reported_calls: 0,
+    prompt_tokens: 0,
+    completion_tokens: 0,
+    cache_read_tokens: 0,
+    cache_prompt_tokens: 0,
+    cost_calls: 0,
+    priced_calls: 0,
+  };
+  it('says that the only call failed, and nothing else', () => {
+    expect(totalsLine({ ...none, errors: 1 })).toBe('1 call \u00b7 failed');
+  });
+  it('counts failures beside the calls that answered', () => {
+    expect(totalsLine({ ...none, calls: 3, errors: 1 })).toBe(
+      '3 calls \u00b7 1 failed \u00b7 tokens not reported \u00b7 no price',
+    );
   });
 });

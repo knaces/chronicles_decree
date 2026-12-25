@@ -6,7 +6,7 @@
 import { computed, onMounted, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTable from '@nuxt/ui/components/Table.vue';
@@ -117,7 +117,7 @@ onMounted(() => {
     >
       <template #actions>
         <UButton
-          class="min-h-11 min-w-11"
+          class="touch-target touch-square"
           data-audit-retry
           type="button"
           label="Retry"
@@ -135,8 +135,8 @@ onMounted(() => {
         <h3 class="text-sm font-semibold text-highlighted">Audit events</h3>
       </div>
       <div class="flex flex-wrap items-end gap-2">
-        <UFormField
-          label="Account id (optional)"
+        <FormField
+          label="Account id (optional)" help="Shows only what this account did."
           name="audit-account-id"
           class="min-w-0 flex-1 basis-48"
         >
@@ -147,8 +147,8 @@ onMounted(() => {
             class="w-full"
             @update:model-value="onAccountInput"
           />
-        </UFormField>
-        <UFormField label="Limit (optional)" name="audit-limit" class="min-w-0 flex-1 basis-32">
+        </FormField>
+        <FormField label="Limit (optional)" help="How many entries to load." name="audit-limit" class="min-w-0 flex-1 basis-32">
           <UInput
             data-audit-limit
             :model-value="limitText"
@@ -156,9 +156,9 @@ onMounted(() => {
             class="w-full"
             @update:model-value="onLimitInput"
           />
-        </UFormField>
+        </FormField>
         <UButton
-          class="min-h-11 min-w-11"
+          class="touch-target touch-square"
           data-audit-refresh
           type="button"
           label="Refresh"
@@ -169,9 +169,7 @@ onMounted(() => {
         />
       </div>
       <span class="text-xs text-muted">
-        Events are listed newest first by the server; filters map to the audit route query
-        (account_id, limit). Limit is a non-negative whole number; 0 uses the server default.
-        This page is read-only.
+        Newest first.
       </span>
 
       <div

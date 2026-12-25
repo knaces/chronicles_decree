@@ -153,7 +153,7 @@ describe('resolveRoleDefault', () => {
       source: 'unset',
       state: 'unset',
       connection: null,
-      effectiveLabel: 'Unset',
+      effectiveLabel: 'Not set',
       warning: null,
     });
 
@@ -372,9 +372,9 @@ describe('assignedRoleLabels', () => {
       image: { connection_id: 'c3', text_connection_id: 'c1' },
       guided: { connection_id: 'c1' },
     };
-    expect(assignedRoleLabels('c1', effective)).toEqual(['Normal chat', 'Image prompt text', 'Guided generation']);
+    expect(assignedRoleLabels('c1', effective)).toEqual(['Chat', 'Picture descriptions', 'Guided add']);
     expect(assignedRoleLabels('c2', effective)).toEqual([PARTY_PAIR_COMBINED_LABEL]);
-    expect(assignedRoleLabels('c3', effective)).toEqual(['Image generation']);
+    expect(assignedRoleLabels('c3', effective)).toEqual(['Pictures']);
     expect(assignedRoleLabels('none', effective)).toEqual([]);
     expect(assignedRoleLabels('', effective)).toEqual([]);
   });
@@ -383,14 +383,14 @@ describe('assignedRoleLabels', () => {
     const effective = {
       party: { role: { response_connection_id: 'c1', generation_connection_id: 'c2' } },
     };
-    expect(assignedRoleLabels('c1', effective)).toEqual(['Party response']);
-    expect(assignedRoleLabels('c2', effective)).toEqual(['Party generation']);
+    expect(assignedRoleLabels('c1', effective)).toEqual(['Party replies']);
+    expect(assignedRoleLabels('c2', effective)).toEqual(['Party shared calls']);
   });
 
   it('does not add a separate star for universe reaction', () => {
     const effective = {
       party: { role: { response_connection_id: 'other', generation_connection_id: 'c9' } },
     };
-    expect(assignedRoleLabels('c9', effective)).toEqual(['Party generation']);
+    expect(assignedRoleLabels('c9', effective)).toEqual(['Party shared calls']);
   });
 });

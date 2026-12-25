@@ -1,0 +1,39 @@
+// Common values offered beside a number field.
+export interface NumberPick {
+  label: string;
+  /** null empties the field. */
+  value: number | null;
+}
+
+/** Picks named the way context and reply sizes are named: 2k, 4k, 128k. */
+export function tokenPicks(values: readonly number[]): NumberPick[] {
+  return values.map((value) => ({
+    label: `${Math.round(value / (value % 1000 === 0 ? 1000 : 1024))}k`,
+    value,
+  }));
+}
+
+/** Up to 64k in powers of two; above that the round sizes services state. */
+export const CONTEXT_SIZE_PICKS: readonly NumberPick[] = tokenPicks([
+  2048, 4096, 8192, 16384, 32768, 65536, 128000, 200000,
+]);
+
+export const REPLY_SIZE_PICKS: readonly NumberPick[] = tokenPicks([
+  1024, 2048, 4096, 8192, 16384, 32768,
+]);
+
+/**
+ * The picks that fit below a limit, with the limit itself last under its own
+ * name. Without a known limit every pick is offered.
+ */
+export function picksWithin(
+  picks: readonly NumberPick[],
+  limit: number | null | undefined,
+  limitLabel: string,
+): NumberPick[] {
+  if (!limit || limit <= 0) return [...picks];
+  return [
+    ...picks.filter(({ value }) => value === null || value < limit),
+    { label: limitLabel, value: limit },
+  ];
+}

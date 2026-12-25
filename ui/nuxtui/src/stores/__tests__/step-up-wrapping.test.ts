@@ -45,6 +45,7 @@ vi.mock('@/sync', async () => {
     status$: of(status),
     auth: { stepUp: mocks.stepUp },
     observeChats: () => of([]),
+    observeRecords: () => of([]),
     observeUiState: () => of([]),
     observeOutbox: () => of([]),
     observeUiStateHydrated: () => of(false),

@@ -1,13 +1,11 @@
 <script setup lang="ts">
-// Advanced raw JSON editor for the Defaults tab: collapsible textarea editing
+// Advanced raw JSON editor for the Defaults tab: textarea editing
 // the tab-owned sparse stored draft. Valid JSON is checked through
 // normalizeAdvancedProfileJson and replaces the draft; invalid JSON or
 // unknown/foreign paths show inline errors and block Save via the controller's
 // local errors. Text syncs when fields/reset change the draft.
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import UButton from '@nuxt/ui/components/Button.vue';
-import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import { errorMessage } from '@/shared/errors';
 import { normalizeAdvancedProfileJson } from '@/stores';
@@ -19,7 +17,6 @@ const props = defineProps<{
   form: ProfileConfigFormController;
 }>();
 
-const open = ref(false);
 const text = ref(formatConfigDraftJson(props.form.value));
 const errors = ref<string[]>([]);
 
@@ -98,39 +95,25 @@ onBeforeUnmount(() => {
 
 <template>
   <div data-profile-advanced class="flex min-w-0 flex-col gap-2">
-    <UCollapsible :open="open" @update:open="open = $event">
-      <template v-slot:default>
-        <UButton
-          data-profile-advanced-toggle
-          type="button"
-          label="Advanced JSON"
-          :color="errorText ? 'error' : 'neutral'"
-          variant="outline"
-          size="sm"
-        />
+    <FormField
+      label="Settings of this page as JSON"
+      help="Only what differs from the shipped settings. Settings of other pages are refused."
+      :error="errorText || undefined"
+      class="min-w-0"
+    >
+      <UTextarea
+        data-profile-advanced-json
+        :model-value="text"
+        :rows="10"
+        placeholder="{}"
+        spellcheck="false"
+        :disabled="props.form.saving"
+        class="w-full font-mono text-meta"
+        @update:model-value="onInput"
+      />
+      <template v-if="errorText" #error>
+        <p data-profile-advanced-error role="alert" class="m-0 text-xs wrap-anywhere">{{ errorText }}</p>
       </template>
-      <template #content>
-        <UFormField
-          label="Advanced profile JSON"
-          description="Edit this tab's stored profile leaves as raw JSON. Unknown or foreign paths are rejected."
-          :error="errorText || undefined"
-          class="min-w-0 pt-2"
-        >
-          <UTextarea
-            data-profile-advanced-json
-            :model-value="text"
-            :rows="10"
-            placeholder="{}"
-            spellcheck="false"
-            :disabled="props.form.saving"
-            class="w-full font-mono text-meta"
-            @update:model-value="onInput"
-          />
-          <template v-if="errorText" #error>
-            <p data-profile-advanced-error role="alert" class="m-0 text-xs wrap-anywhere">{{ errorText }}</p>
-          </template>
-        </UFormField>
-      </template>
-    </UCollapsible>
+    </FormField>
   </div>
 </template>

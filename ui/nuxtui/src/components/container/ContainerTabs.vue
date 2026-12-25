@@ -16,6 +16,8 @@ import type { SurfaceTab } from './types';
 const props = defineProps<{
   tabs: SurfaceTab[];
   activeId?: string;
+  /** Inside a bar that draws the border itself. */
+  bare?: boolean;
 }>();
 
 const emit = defineEmits<{ 'update:activeId': [id: string] }>();
@@ -37,7 +39,8 @@ function onChange(value: string | number) {
   <div
     v-if="tabs.length"
     data-container-tabs
-    class="min-w-0 max-w-full shrink-0 px-2 pt-1"
+    class="min-w-0 max-w-full"
+    :class="bare ? '' : 'shrink-0 border-b border-default px-2 pt-1'"
   >
     <UTabs
       :items="items"
@@ -50,10 +53,10 @@ function onChange(value: string | number) {
       class="min-w-0"
       :ui="{
         root: 'items-stretch',
-        list: 'flex-wrap',
+        list: 'flex-wrap border-b-0',
         indicator: 'hidden',
         trigger:
-          'min-h-11 shrink-0 rounded-none px-2 sm:px-2.5 border-b-2 border-transparent data-[state=active]:border-primary',
+          'touch-target shrink-0 rounded-none px-2 py-2 sm:px-2.5 border-b-2 border-transparent data-[state=active]:border-primary',
       }"
       @update:model-value="onChange"
     />

@@ -14,6 +14,7 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ListPane from '@/components/container/ListPane.vue';
 import LorebookCompressDialog from './LorebookCompressDialog.vue';
@@ -52,7 +53,7 @@ const props = defineProps<{
   fullWidth?: boolean;
 }>();
 
-const emit = defineEmits<{ select: [entryId: string | null]; 'edit-book': [] }>();
+const emit = defineEmits<{ select: [entryId: string | null] }>();
 
 const library = useLibraryStore();
 const drafts = useDraftsStore();
@@ -86,6 +87,7 @@ const deleteCap = computed(() => props.bulkDeleteCap ?? BULK_DELETE_CAP);
 const overCap = computed(() => checkedCount.value > deleteCap.value);
 
 const deletion = useConfirmDelete<PendingDelete>({
+  doneMessage: 'Deleted',
   fallbackMessage: 'Failed to delete entry',
   precondition: (pending) =>
     pending.ids.length > deleteCap.value
@@ -141,9 +143,6 @@ const visibleEntries = computed(() =>
 const rowsForPane = computed<readonly EntryRecord[] | undefined>(() =>
   visibleEntries.value.length > 0 ? visibleEntries.value : undefined,
 );
-const entriesTitle = computed(() =>
-  props.bookLabel ? `Entries - ${props.bookLabel}` : 'Entries',
-);
 const summaryText = computed(
   () => `${visibleEntries.value.length} of ${props.entries.length} entries`,
 );
@@ -154,6 +153,7 @@ const conflict = computed(() => library.conflict);
 const operationError = computed(() =>
   library.error && !library.conflict ? library.error.message : null,
 );
+useOutcomeToasts({ failed: () => operationError.value });
 const loadErrorMessage = computed(() => props.loadError);
 const canRetryReorder = computed(
   () => conflict.value?.action === 'reorder' && lastReorder.value !== null,
@@ -524,7 +524,7 @@ watch(
   >
     <ListPane
       data-lorebook-entries-list
-      :title="entriesTitle"
+      title="Entries"
       :rows="rowsForPane"
       :row-height="64"
       :row-key="rowKey"
@@ -533,27 +533,14 @@ watch(
     >
       <template #actions>
         <UButton
-          data-lorebook-book-edit
-          :icon="icons.pencil"
-          aria-label="Edit lorebook details"
-          title="Lorebook details and delete"
-          size="sm"
-          color="neutral"
-          variant="ghost"
-          square
-          class="min-h-11 min-w-11"
-          :disabled="loading"
-          @click="emit('edit-book')"
-        />
-        <UButton
           data-lorebook-entry-create
           :icon="icons.plus"
-          label="Create"
+          label="New entry"
           size="sm"
           aria-label="Create lorebook entry"
           :loading="creating"
           :disabled="controlsLocked || loading"
-          class="min-h-11 min-w-11"
+          class="touch-target touch-square"
           @click="createEntry"
         />
       </template>
@@ -566,7 +553,7 @@ watch(
           placeholder="Search entries"
           aria-label="Search lorebook entries"
           class="w-full"
-          :ui="{ base: 'min-h-11' }"
+          :ui="{ base: 'touch-target' }"
           @update:model-value="setSearch"
         />
       </template>
@@ -591,7 +578,7 @@ watch(
                 :loading="reloading"
                 :disabled="reloading"
                 @click="reloadAfterConflict"
-               class="min-h-11 min-w-11"/>
+               class="touch-target touch-square"/>
             </template>
           </UAlert>
           <UAlert
@@ -610,7 +597,7 @@ watch(
                 color="neutral"
                 variant="ghost"
                 @click="dismissError"
-               class="min-h-11 min-w-11"/>
+               class="touch-target touch-square"/>
             </template>
           </UAlert>
           <UAlert
@@ -629,7 +616,7 @@ watch(
                 color="neutral"
                 variant="ghost"
                 @click="dismissError"
-               class="min-h-11 min-w-11"/>
+               class="touch-target touch-square"/>
             </template>
           </UAlert>
           <UAlert
@@ -651,7 +638,7 @@ watch(
                 :loading="reloading"
                 :disabled="reloading"
                 @click="reloadAfterConflict"
-               class="min-h-11 min-w-11"/>
+               class="touch-target touch-square"/>
               <UButton
                 v-if="canRetryReorder"
                 data-lorebook-reorder-conflict-retry
@@ -661,7 +648,7 @@ watch(
                 variant="outline"
                 :disabled="reloading || reordering"
                 @click="retryReorder"
-               class="min-h-11 min-w-11"/>
+               class="touch-target touch-square"/>
               <UButton
                 v-if="canRetryToggle"
                 data-lorebook-toggle-conflict-retry
@@ -671,7 +658,7 @@ watch(
                 variant="outline"
                 :disabled="reloading || controlsLocked"
                 @click="retryToggle"
-               class="min-h-11 min-w-11"/>
+               class="touch-target touch-square"/>
             </template>
           </UAlert>
           <UAlert
@@ -693,7 +680,7 @@ watch(
                 :loading="deleting"
                 :disabled="deleting"
                 @click="retryFailedDeletes"
-               class="min-h-11 min-w-11"/>
+               class="touch-target touch-square"/>
               <UButton
                 data-lorebook-delete-partial-dismiss
                 label="Dismiss"
@@ -702,7 +689,7 @@ watch(
                 variant="ghost"
                 :disabled="deleting"
                 @click="dismissPartialFailure"
-               class="min-h-11 min-w-11"/>
+               class="touch-target touch-square"/>
             </template>
           </UAlert>
 
@@ -711,8 +698,7 @@ watch(
             :items="enabledFilterItems"
             :model-value="enabledFilter"
             aria-label="Filter entries by enabled state"
-            size="xs"
-            class="min-h-11 w-full"
+            class="touch-target w-full"
             @update:model-value="setEnabledFilter"
           />
 
@@ -726,11 +712,11 @@ watch(
           <UButton
             v-else
             data-lorebook-compress-open
-            label="Advanced: compress all entries"
+            label="Compress all entries..."
             size="xs"
             color="neutral"
             variant="link"
-            class="min-h-11 self-start px-0"
+            class="touch-target self-start px-0"
             :disabled="controlsLocked || loading || entries.length === 0"
             @click="openCompress"
           />
@@ -739,8 +725,8 @@ watch(
             <p data-lorebook-entries-summary class="text-xs text-muted">
               {{ summaryText }}
             </p>
-            <div class="flex shrink-0 items-center gap-2">
-              <span v-if="checkedCount > 0" data-lorebook-selected-count class="text-xs text-muted">
+            <div v-if="checkedCount > 0" class="flex shrink-0 items-center gap-2">
+              <span data-lorebook-selected-count class="text-xs text-muted">
                 {{ checkedCount }} selected
               </span>
               <UButton
@@ -749,10 +735,10 @@ watch(
                 size="xs"
                 color="error"
                 variant="outline"
-                :disabled="controlsLocked || checkedCount === 0 || overCap"
+                :disabled="controlsLocked || overCap"
                 :loading="deleting && pendingDelete?.mode === 'bulk'"
                 @click="requestBulkDelete"
-               class="min-h-11 min-w-11"/>
+               class="touch-target touch-square"/>
             </div>
           </div>
           <p
@@ -814,7 +800,7 @@ watch(
             :model-value="isChecked(asEntry(item).id)"
             :disabled="controlsLocked"
             :aria-label="`Select entry ${entryLabel(asEntry(item))}`"
-            class="min-h-11 min-w-7 shrink-0"
+            class="touch-target min-w-7 shrink-0"
             @update:model-value="setChecked(asEntry(item).id, $event)"
           />
           <UButton
@@ -826,7 +812,7 @@ watch(
             size="xs"
             block
             :disabled="controlsLocked"
-            class="h-full min-h-11 min-w-0 flex-1 justify-start text-left"
+            class="h-full touch-target min-w-0 flex-1 justify-start text-left"
             @click="selectEntry(asEntry(item))"
           >
             <span class="flex min-w-0 flex-col items-start gap-0.5">
@@ -846,42 +832,45 @@ watch(
             :model-value="isEntryEnabled(asEntry(item))"
             :disabled="controlsLocked"
             :aria-label="`Enable entry ${entryLabel(asEntry(item))}`"
-            class="min-h-11 shrink-0"
+            class="touch-target shrink-0"
             @update:model-value="toggleEnabled(asEntry(item), $event)"
           />
           <UButton
             :data-lorebook-entry-move-up="asEntry(item).id"
             :icon="icons.chevronUp"
             :aria-label="`Move entry ${entryLabel(asEntry(item))} up`"
+            :title="`Move entry ${entryLabel(asEntry(item))} up`"
             size="xs"
             color="neutral"
             variant="ghost"
             square
             :disabled="controlsLocked || isFirstEntry(asEntry(item))"
             @click="moveEntry(asEntry(item), 'up')"
-           class="min-h-11 min-w-8"/>
+           class="touch-target min-w-8"/>
           <UButton
             :data-lorebook-entry-move-down="asEntry(item).id"
             :icon="icons.chevronDown"
             :aria-label="`Move entry ${entryLabel(asEntry(item))} down`"
+            :title="`Move entry ${entryLabel(asEntry(item))} down`"
             size="xs"
             color="neutral"
             variant="ghost"
             square
             :disabled="controlsLocked || isLastEntry(asEntry(item))"
             @click="moveEntry(asEntry(item), 'down')"
-           class="min-h-11 min-w-8"/>
+           class="touch-target min-w-8"/>
           <UButton
             :data-lorebook-entry-delete="asEntry(item).id"
             :icon="icons.trash"
             :aria-label="`Delete entry ${entryLabel(asEntry(item))}`"
+            :title="`Delete entry ${entryLabel(asEntry(item))}`"
             size="xs"
             color="error"
             variant="ghost"
             square
             :disabled="controlsLocked"
             @click="requestDeleteEntry(asEntry(item))"
-           class="min-h-11 min-w-8"/>
+           class="touch-target min-w-8"/>
         </div>
       </template>
     </ListPane>

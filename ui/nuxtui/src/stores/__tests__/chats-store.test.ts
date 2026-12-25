@@ -58,6 +58,7 @@ vi.mock('@/sync', async () => {
         delete: mocks.deleteChat,
       },
       observeChats: () => of([]),
+      observeRecords: () => of([]),
       observeUiState: () => of([]),
       observeOutbox: () => of([]),
       observeUiStateHydrated: () => of(false),

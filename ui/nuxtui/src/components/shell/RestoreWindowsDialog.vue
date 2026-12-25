@@ -95,7 +95,7 @@ function restoreAll(): void {
             data-restore-window-open
             label="Open"
             size="sm"
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             color="neutral"
             variant="outline"
             :aria-label="`Open ${recordTitle(record)} in a new window`"
@@ -111,7 +111,7 @@ function restoreAll(): void {
           type="button"
           data-restore-all
           label="Restore all"
-          class="min-h-11"
+          class="touch-target"
           :disabled="empty"
           @click="restoreAll"
         />

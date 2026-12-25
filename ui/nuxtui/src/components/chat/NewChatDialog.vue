@@ -10,11 +10,13 @@ import { useRouter } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UForm from '@nuxt/ui/components/Form.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import ULink from '@nuxt/ui/components/Link.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
+import GreetingPreview from './GreetingPreview.vue';
+import VariantPager from './VariantPager.vue';
 import { icons } from '@/design/icons';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import { closeOverlay } from '@/surfaces/overlay';
@@ -28,11 +30,9 @@ import {
 import type { Card } from '@/contracts/wire.generated';
 import {
   NO_SCENARIO_VALUE,
-  buildGreetingOptions,
   buildNewChatPayload,
   buildScenarioOptions,
   clampGreetingIndex,
-  preselectConnection,
   scenarioGreetings,
 } from './new-chat-helpers';
 
@@ -56,7 +56,16 @@ const selectedLorebookRefs = ref<string[]>([]);
 const creating = ref(false);
 const createError = ref<string | null>(null);
 const createErrorRequestId = ref<string | undefined>(undefined);
-const { target: footerTarget } = useOverlayDialogFooter(creating);
+
+const entered = computed(
+  () =>
+    chatName.value.trim() !== '' ||
+    selectedPromptbookRefs.value.length > 0 ||
+    selectedLorebookRefs.value.length > 0 ||
+    selectedUniverseId.value !==
+      (props.context?.entityKind === 'universe' ? (props.context.entityId ?? '') : ''),
+);
+const { target: footerTarget, close: cancel } = useOverlayDialogFooter(creating, entered);
 
 const universesLoading = computed(() => collections.loading.universes);
 const universesLoaded = computed(() => collections.loaded.universes);
@@ -93,7 +102,6 @@ const selectedScenario = computed(() => {
 });
 
 const greetingChoices = computed(() => scenarioGreetings(selectedScenario.value));
-const greetingOptions = computed(() => buildGreetingOptions(greetingChoices.value));
 const showGreetingPicker = computed(
   () => selectedScenario.value !== null && greetingChoices.value.length > 1,
 );
@@ -113,12 +121,7 @@ const selectedConnection = computed(
     null,
 );
 
-const resolvedProfileDefault = computed(() =>
-  preselectConnection({
-    connections: chatConnections.value,
-    profileDefaultId: settings.defaultConnectionForRole(CHAT_CONNECTION_ROLE),
-  }),
-);
+const resolvedProfileDefault = computed(() => settings.chatConnectionFor(CHAT_CONNECTION_ROLE));
 const noChatConnection = computed(
   () => settings.loaded && chatConnections.value.length === 0,
 );
@@ -126,7 +129,9 @@ const noNormalChatRole = computed(
   () =>
     settings.loaded &&
     chatConnections.value.length > 0 &&
-    resolvedProfileDefault.value === '',
+    !chatConnections.value.some(
+      ({ id }) => id === settings.defaultConnectionForRole(CHAT_CONNECTION_ROLE),
+    ),
 );
 
 const noUniverse = computed(
@@ -149,17 +154,17 @@ const lorebookOptions = computed(() =>
 const promptbookHelp = computed(() => {
   if (promptbookLoading.value && !promptbookLoaded.value) return 'Loading promptbook entries...';
   if (promptbookLoaded.value && collections.promptbookEntries.length === 0) {
-    return 'No promptbook entries exist yet. Profile promptbook defaults are still materialized when the chat is created.';
+    return 'No promptbook entries exist yet.';
   }
-  return 'Profile promptbook defaults are materialized when the chat is created; entries selected here are added as extras.';
+  return 'Added to the promptbook defaults of your profile.';
 });
 
 const lorebookHelp = computed(() => {
   if (lorebooksLoading.value && !lorebooksLoaded.value) return 'Loading lorebooks...';
   if (lorebooksLoaded.value && collections.lorebooks.length === 0) {
-    return 'No lorebooks exist yet. Profile lorebook defaults are still materialized when the chat is created.';
+    return 'No lorebooks exist yet.';
   }
-  return 'Profile lorebook defaults are materialized when the chat is created; lorebooks selected here are attached to this chat.';
+  return 'Added to the lorebook defaults of your profile.';
 });
 
 const nameHelp = 'Optional. A blank name creates the chat as "Untitled chat".';
@@ -328,16 +333,12 @@ async function submit(): Promise<void> {
   closeOverlay();
 }
 
-function cancel(): void {
-  if (creating.value) return;
-  closeOverlay();
-}
-
 onMounted(() => {
   void settings.ensureLoaded();
   void collections.ensureLoaded('universes');
   void collections.ensureLoaded('promptbook');
   void collections.ensureLoaded('lorebooks');
+  void collections.ensureLoaded('characters'); // the name {{user}} stands for
 });
 </script>
 
@@ -348,7 +349,7 @@ onMounted(() => {
     class="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] items-start gap-4"
     @submit="submit"
   >
-    <UFormField label="Universe" name="universe">
+    <FormField label="Universe" name="universe">
       <USelect
         v-model="selectedUniverseId"
         :items="universeOptions"
@@ -381,9 +382,9 @@ onMounted(() => {
           </template>
         </UAlert>
       </div>
-    </UFormField>
+    </FormField>
 
-    <UFormField label="Scenario" name="scenario">
+    <FormField label="Scenario" name="scenario">
       <USelect
         :model-value="scenarioValue"
         :items="scenarioOptions"
@@ -399,29 +400,26 @@ onMounted(() => {
       >
         {{ scenarioNote }}
       </p>
-    </UFormField>
+    </FormField>
 
-    <UFormField
-      v-if="showGreetingPicker"
-      label="Opening greeting"
-      name="greeting"
-      class="col-span-full"
-    >
-      <USelect
-        v-model="greetingIndex"
-        :items="greetingOptions"
-        :disabled="creating"
-        class="w-full"
-      />
-    </UFormField>
-    <section
+    <GreetingPreview
       v-if="greetingText"
       data-new-chat-greeting
-      aria-label="Opening greeting text"
-      class="col-span-full whitespace-pre-wrap break-words rounded-md border border-default p-3 text-sm text-default"
-    >{{ greetingText }}</section>
+      class="col-span-full"
+      :text="greetingText"
+      :universe="selectedUniverse"
+    />
+    <VariantPager
+      v-if="showGreetingPicker"
+      noun="greeting"
+      class="col-span-full -mt-2"
+      :index="greetingIndex"
+      :total="greetingChoices.length"
+      :busy="creating"
+      @step="greetingIndex += $event"
+    />
 
-    <UFormField label="Name" name="name" :help="nameHelp">
+    <FormField label="Name" name="name" :help="nameHelp">
       <UInput
         v-model="chatName"
         placeholder="Untitled chat"
@@ -429,9 +427,9 @@ onMounted(() => {
         :disabled="creating"
         class="w-full"
       />
-    </UFormField>
+    </FormField>
 
-    <UFormField label="Connection" name="connection">
+    <FormField label="Connection" name="connection">
       <USelect
         v-model="selectedConnectionId"
         :items="connectionOptions"
@@ -469,23 +467,14 @@ onMounted(() => {
           </template>
         </UAlert>
       </div>
-      <div v-else-if="noNormalChatRole" class="mt-2">
-        <UAlert
-          color="warning"
-          variant="subtle"
-          title="No valid Normal chat default connection is set."
-        >
-          <template #description>
-            The connection you select is stored as this chat's connection override.
-            <ULink to="/connections/defaults" :active="true" class="underline">
-              Set Normal chat role
-            </ULink>
-          </template>
-        </UAlert>
-      </div>
-    </UFormField>
+      <p v-else-if="noNormalChatRole" data-new-chat-no-default class="mt-1 text-xs text-muted">
+        No default is set.
+        <ULink to="/connections/defaults" :active="true" class="underline">Choose one</ULink>
+        to have it filled in here.
+      </p>
+    </FormField>
 
-    <UFormField label="Promptbook extras" name="promptbook" :help="promptbookHelp">
+    <FormField label="Promptbook entries" name="promptbook" :help="promptbookHelp">
       <USelectMenu
         v-model="selectedPromptbookRefs"
         :items="promptbookOptions"
@@ -494,7 +483,7 @@ onMounted(() => {
         label-key="label"
         search-input
         clear
-        :placeholder="promptbookLoading && !promptbookLoaded ? 'Loading promptbook...' : 'Add promptbook extras'"
+        :placeholder="promptbookLoading && !promptbookLoaded ? 'Loading promptbook...' : 'Add entries'"
         :loading="promptbookLoading"
         :disabled="creating || promptbookLoading || !promptbookLoaded"
         class="w-full"
@@ -514,9 +503,9 @@ onMounted(() => {
           </template>
         </UAlert>
       </div>
-    </UFormField>
+    </FormField>
 
-    <UFormField label="Lorebook attachments" name="lorebooks" :help="lorebookHelp">
+    <FormField label="Lorebooks" name="lorebooks" :help="lorebookHelp">
       <USelectMenu
         v-model="selectedLorebookRefs"
         :items="lorebookOptions"
@@ -525,7 +514,7 @@ onMounted(() => {
         label-key="label"
         search-input
         clear
-        :placeholder="lorebooksLoading && !lorebooksLoaded ? 'Loading lorebooks...' : 'Attach lorebooks'"
+        :placeholder="lorebooksLoading && !lorebooksLoaded ? 'Loading lorebooks...' : 'Add lorebooks'"
         :loading="lorebooksLoading"
         :disabled="creating || lorebooksLoading || !lorebooksLoaded"
         class="w-full"
@@ -545,7 +534,7 @@ onMounted(() => {
           </template>
         </UAlert>
       </div>
-    </UFormField>
+    </FormField>
 
     <UAlert
       v-if="createError"
@@ -561,17 +550,12 @@ onMounted(() => {
   <Teleport v-if="footerTarget" :to="footerTarget">
     <div
       data-new-chat-footer
-      class="flex flex-wrap items-center gap-2 border-t border-default p-2"
+      class="flex flex-wrap items-center justify-end gap-2 border-t border-default p-2"
     >
-      <UButton
-        form="new-chat-form"
-        type="submit"
-        label="Create chat"
-        :icon="icons.plus"
-        :loading="creating"
-        :disabled="!canCreate"
-        class="min-w-32 touch-target"
-      />
+      <span v-if="!selectedUniverse" class="text-xs text-muted">Select a universe to start.</span>
+      <span v-else-if="!selectedConnection" class="text-xs text-muted">
+        Select a connection to start.
+      </span>
       <UButton
         label="Cancel"
         color="neutral"
@@ -580,10 +564,15 @@ onMounted(() => {
         :disabled="creating"
         @click="cancel"
       />
-      <span v-if="!selectedUniverse" class="text-xs text-muted">Select a universe to start.</span>
-      <span v-else-if="!selectedConnection" class="text-xs text-muted">
-        Select a connection to start.
-      </span>
+      <UButton
+        form="new-chat-form"
+        type="submit"
+        label="Create chat"
+        :icon="icons.plus"
+        :loading="creating"
+        :disabled="!canCreate"
+        class="touch-target"
+      />
     </div>
   </Teleport>
 </template>

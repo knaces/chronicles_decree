@@ -9,7 +9,8 @@
 // `connection.editor` surface body with the selection context. Selection
 // changes, create drafts, and deselect go through the shared drafts leave
 // guard.
-import { computed, ref } from 'vue';
+import { computed, provide, ref } from 'vue';
+import { EDITOR_CLOSE_KEY } from '@/components/container/editor-host';
 import { useContainerWidth } from '@/composables/use-container-width';
 import {
   findElementByAttributes,
@@ -122,6 +123,12 @@ async function onCreate(kind: ConnectionEntityKind): Promise<void> {
   }, draftKey(kind, connectionNewEntityId(kind)));
   if (!changed) narrowDetailFocus.cancelPending();
 }
+
+// The editor takes the place of the overview, so it carries the way back to it.
+provide(
+  EDITOR_CLOSE_KEY,
+  computed(() => () => void guardSelection(() => connections.clearSelection())),
+);
 </script>
 
 <template>

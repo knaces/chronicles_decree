@@ -41,7 +41,7 @@ const mobileItems = computed<TopBarMenuItem[]>(() => props.mobileMenuItems ?? []
             data-app-top-bar-brand-link
             color="neutral"
             variant="soft"
-            class="min-h-11 min-w-11 max-w-full justify-start px-2"
+            class="touch-target touch-square max-w-full justify-start px-2"
             aria-label="Chronicles Decree"
           >
             <span
@@ -54,7 +54,7 @@ const mobileItems = computed<TopBarMenuItem[]>(() => props.mobileMenuItems ?? []
             >CD</span>
             <span class="sr-only">Chronicles Decree</span>
           </UButton>
-          <span v-else class="flex min-h-11 min-w-11 items-center px-2">
+          <span v-else class="flex touch-target touch-square items-center px-2">
             <span
               class="hidden min-w-0 truncate text-sm font-semibold text-highlighted lg:inline"
               aria-hidden="true"
@@ -87,7 +87,7 @@ const mobileItems = computed<TopBarMenuItem[]>(() => props.mobileMenuItems ?? []
             :variant="item.active ? 'subtle' : 'soft'"
             :active="item.active"
             :aria-current="item.active ? 'page' : undefined"
-            class="min-h-11 px-3"
+            class="touch-target px-3"
           />
         </nav>
         <div
@@ -101,8 +101,9 @@ const mobileItems = computed<TopBarMenuItem[]>(() => props.mobileMenuItems ?? []
               color="neutral"
               variant="soft"
               square
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               aria-label="Menu"
+              title="Menu"
               data-app-nav-toggle
             />
           </UDropdownMenu>

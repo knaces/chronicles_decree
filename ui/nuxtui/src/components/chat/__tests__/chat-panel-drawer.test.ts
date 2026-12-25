@@ -72,28 +72,16 @@ describe('chat panel drawer focus state', () => {
     expect(document.activeElement).toBe(active);
   });
 
-  it('falls back to the side toggle selector when the saved trigger is disconnected', async () => {
-    const leftToggle = button({ 'data-toggle-left-panel': '' });
-    const rightToggle = button({ 'data-toggle-right-panel': '' });
+  it('falls back to the Tools menu when the saved trigger is gone', async () => {
+    const tools = button({ 'data-chat-tools-menu': '' });
     const trigger = button();
     const drawer = useChatPanelDrawer();
     drawer.openDrawer('left', trigger);
     trigger.remove();
 
-    const leftSpy = vi.spyOn(leftToggle, 'focus');
-    const rightSpy = vi.spyOn(rightToggle, 'focus');
     drawer.closeDrawer();
     await flushUi();
-    expect(document.activeElement).toBe(leftToggle);
-    expect(leftSpy).toHaveBeenCalledTimes(1);
-    expect(rightSpy).not.toHaveBeenCalled();
-
-    drawer.openDrawer('right', leftToggle);
-    leftToggle.remove();
-    drawer.closeDrawer();
-    await flushUi();
-    expect(document.activeElement).toBe(rightToggle);
-    expect(rightSpy).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(tools);
   });
 
   it('skips restoration on side switch and respects restoreFocus=false', async () => {

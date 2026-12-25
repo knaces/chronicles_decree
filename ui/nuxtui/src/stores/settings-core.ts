@@ -51,52 +51,52 @@ export const ROLE_DEFAULT_DEFS: readonly RoleDefaultDef[] = [
   {
     kind: 'chat',
     key: 'chat.connection_id',
-    label: 'Normal chat',
-    description: 'Default connection preselected for normal chat; unset blocks rather than falling back.',
+    label: 'Chat',
+    description: 'The model new chats start with. Each chat can use another one.',
     connectionType: 'chat',
   },
   {
     kind: 'party.response',
     key: 'party.role.response_connection_id',
-    label: 'Party response',
-    description: 'Party text response role; written together with party generation.',
+    label: 'Party replies',
+    description: 'The model that plays party members. Set together with the one for shared calls.',
     connectionType: 'chat',
     pairGroup: 'party',
   },
   {
     kind: 'party.generation',
     key: 'party.role.generation_connection_id',
-    label: 'Party generation',
-    description: 'Party generation role and optional universe reaction default; written together with party response.',
+    label: 'Party shared calls',
+    description: 'The model for one reply of the whole party, and for the world reacting to them.',
     connectionType: 'chat',
     pairGroup: 'party',
   },
   {
     kind: 'image',
     key: 'image.connection_id',
-    label: 'Image generation',
-    description: 'Default image connection for image generation.',
+    label: 'Pictures',
+    description: 'The service that makes pictures.',
     connectionType: 'image',
   },
   {
     kind: 'image.text',
     key: 'image.text_connection_id',
-    label: 'Image prompt text',
-    description: 'Chat connection used for image prompt text generation.',
+    label: 'Picture descriptions',
+    description: 'The text model that describes a scene for the picture. A cheap one is enough.',
     connectionType: 'chat',
   },
   {
     kind: 'guided',
     key: 'guided.connection_id',
-    label: 'Guided generation',
-    description: 'Default connection for guided card generation.',
+    label: 'Guided add',
+    description: 'The model that drafts cards, scenarios and greetings.',
     connectionType: 'chat',
   },
   {
     kind: 'speech',
     key: 'speech.connection_id',
     label: 'Reading aloud',
-    description: 'Speech connection that reads messages aloud; unset uses the voices of the browser.',
+    description: 'The speech service that reads messages aloud. Without one, the voices of the browser are used.',
     connectionType: 'tts',
   },
 ];
@@ -112,15 +112,15 @@ export interface UniverseReactionRoleDef {
 export const UNIVERSE_REACTION_ROLE: UniverseReactionRoleDef = {
   kind: UNIVERSE_REACTION_KIND,
   resolvesFromKey: 'party.role.generation_connection_id',
-  label: 'Universe reaction (optional)',
-  description: 'Optional default; resolves from the party generation role and has no profile key.',
+  label: 'World reactions',
+  description: 'Uses the connection for party shared calls. Set another one per chat.',
   connectionType: 'chat',
 };
 
 export const PARTY_ROLE_PAIR_MESSAGE =
   'party.role.response_connection_id and party.role.generation_connection_id must be set together';
 
-export const PARTY_PAIR_COMBINED_LABEL = 'Party response + generation';
+export const PARTY_PAIR_COMBINED_LABEL = 'Party';
 
 interface ResolvedRoleDef {
   kind: RoleKind;
@@ -239,7 +239,7 @@ export function resolveRoleDefault(
   } else if (state === 'incompatible' && connection) {
     warning = `${def.label} requires ${article(def.connectionType)} ${connectionTypeWord(def.connectionType)} connection, but "${connection.name || value}" is ${article(connection.type)} ${connectionTypeWord(connection.type)} connection.`;
   }
-  const effectiveLabel = connection ? connection.name || connection.id : value || 'Unset';
+  const effectiveLabel = connection ? connection.name || connection.id : value || 'Not set';
   const resolution: RoleDefaultResolution = {
     kind,
     key: def.key,

@@ -12,6 +12,25 @@ import { buildPopoutUrl, windowNameForSurface } from './urls';
 /** Live browser windows tracked by target name so a re-open focuses them. */
 const tracked = new Map<string, Window>();
 
+const CLOSED_CHECK_MS = 500;
+
+/**
+ * Record the close of a window its user shut with the browser's own button. That
+ * page is gone before its write lands, and no event tells the opener.
+ */
+function watchClosed(name: string, win: Window, surfaceId: string, instanceKey: string): void {
+  const timer = window.setInterval(() => {
+    if (tracked.get(name) !== win) {
+      window.clearInterval(timer);
+      return;
+    }
+    if (!win.closed) return;
+    window.clearInterval(timer);
+    tracked.delete(name);
+    void useUiStateStore().recordWindowClosed(surfaceId, instanceKey, 'close');
+  }, CLOSED_CHECK_MS);
+}
+
 function baseUrl(): string {
   return import.meta.env.BASE_URL;
 }
@@ -170,6 +189,7 @@ export function openSurfaceWindow(
   if (!opened) return { ok: false, reason: 'blocked' };
   tracked.set(name, opened);
   void ui.recordWindowOpen(record);
+  watchClosed(name, opened, surfaceId, instanceKey);
   return { ok: true, window: opened };
 }
 

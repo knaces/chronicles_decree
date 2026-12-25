@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toastText } from '@/composables/__tests__/toast-text';
 import { nextTick } from 'vue';
 import { enableAutoUnmount } from '@vue/test-utils';
 import { useDraftsStore } from '@/stores';
@@ -82,14 +83,11 @@ describe('AdminSystemSection', () => {
       expect(field(app, path).exists(), path).toBe(true);
     }
     expect(app.findAll('[data-system-config-form] h3').map((heading) => heading.text())).toEqual([
-      'Authentication',
-      'Server and limits',
+      'Accounts and sign-in',
+      'Address and limits',
       'Sharing',
     ]);
-    expect(app.find('[data-system-config-revision]').text()).toContain('Revision 4');
-    expect(app.find('[data-system-restart-note]').text()).toBe(
-      'Listen and auth policy changes require a restart.',
-    );
+    expect(app.find('[data-system-restart-note]').text()).toContain('restart');
     expect(
       (field(app, 'server.listen').find('input').element as HTMLInputElement).value,
     ).toBe('127.0.0.1:8080');
@@ -196,8 +194,8 @@ describe('AdminSystemSection', () => {
     expect(adminSystemHarness.statusGet).toHaveBeenCalledTimes(2);
 
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
-    expect(app.find('[data-admin-feedback]').text()).toContain(
-      'System configuration saved. Restart the server to apply.',
+    expect(toastText()).toContain(
+      'Saved',
     );
     const banner = app.find('[data-admin-restart-banner]');
     expect(banner.exists()).toBe(true);
@@ -205,7 +203,6 @@ describe('AdminSystemSection', () => {
       'Restart required: saved system changes are not active until the server restarts.',
     );
     expect(banner.find('[data-admin-restart-reasons]').text()).toBe('Listen address');
-    expect(app.find('[data-system-config-revision]').text()).toContain('Revision 3');
 
     const after = drafts.get('system_config:system');
     expect(after?.revision).toBe(3);
@@ -347,7 +344,7 @@ describe('AdminSystemSection', () => {
     await bodyQuery('[data-confirm-dialog-confirm]').click();
     await settleAdminSystem();
     expect(adminSystemHarness.kickAllSessions).toHaveBeenCalledTimes(1);
-    expect(app.find('[data-admin-control-feedback]').text()).toContain('Revoked 1 session.');
+    expect(toastText()).toContain('Revoked 1 session.');
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
 
     adminSystemHarness.kickAllSessions.mockResolvedValueOnce({ revoked: 3 });
@@ -355,7 +352,7 @@ describe('AdminSystemSection', () => {
     await settleAdminSystem();
     await bodyQuery('[data-confirm-dialog-confirm]').click();
     await settleAdminSystem();
-    expect(app.find('[data-admin-control-feedback]').text()).toContain('Revoked 3 sessions.');
+    expect(toastText()).toContain('Revoked 3 sessions.');
 
     // Rotate signing key error keeps the confirm open with inline error, then cancel closes.
     adminSystemHarness.rotateKey.mockRejectedValueOnce({
@@ -383,7 +380,7 @@ describe('AdminSystemSection', () => {
     await bodyQuery('[data-confirm-dialog-confirm]').click();
     await settleAdminSystem();
     expect(adminSystemHarness.rotateKey).toHaveBeenCalledTimes(2);
-    expect(app.find('[data-admin-control-feedback]').text()).toContain(
+    expect(toastText()).toContain(
       'Signing key key-2 created.',
     );
 
@@ -396,7 +393,7 @@ describe('AdminSystemSection', () => {
     await settleAdminSystem();
     expect(adminSystemHarness.relisten).toHaveBeenCalledTimes(1);
     expect(adminSystemHarness.statusGet.mock.calls.length).toBe(statusBeforeRelisten + 1);
-    expect(app.find('[data-admin-control-feedback]').text()).toContain('Re-listen accepted.');
+    expect(toastText()).toContain('Re-listen accepted.');
 
     // Restart confirmation exact title/message/label and status refresh.
     await app.find('[data-admin-control="restart"]').trigger('click');
@@ -412,7 +409,7 @@ describe('AdminSystemSection', () => {
     await settleAdminSystem();
     expect(adminSystemHarness.restart).toHaveBeenCalledTimes(1);
     expect(adminSystemHarness.statusGet.mock.calls.length).toBe(statusBeforeRestart + 1);
-    expect(app.find('[data-admin-control-feedback]').text()).toContain('Restart accepted.');
+    expect(toastText()).toContain('Restart accepted.');
   });
 
   it('disables admin controls while a confirmation action is in flight', async () => {
@@ -440,6 +437,6 @@ describe('AdminSystemSection', () => {
 
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
     expect(app.find('[data-admin-control="kick-all"]').attributes('disabled')).toBeUndefined();
-    expect(app.find('[data-admin-control-feedback]').text()).toContain('Revoked 2 sessions.');
+    expect(toastText()).toContain('Revoked 2 sessions.');
   });
 });

@@ -9,8 +9,9 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
+import NoticeList from '@/components/container/NoticeList.vue';
 import { useLibraryStore } from '@/stores';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import type { TemplateItem } from '@/contracts/wire.generated';
@@ -146,24 +147,17 @@ async function submit(): Promise<void> {
           :loading="catalogLoading"
           :disabled="catalogLoading"
           @click="retryCatalog"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
       </template>
     </UAlert>
 
     <template v-if="catalog">
-      <div v-if="catalogWarnings.length > 0" data-templates-catalog-warnings class="flex flex-col gap-1">
-        <p class="text-sm font-semibold text-highlighted">Catalog warnings</p>
-        <ul class="flex flex-col gap-1">
-          <li
-            v-for="(warning, index) in catalogWarnings"
-            :key="`${index}-${warning}`"
-            data-templates-catalog-warning
-            class="rounded border border-default px-2 py-1 text-xs text-warning"
-          >
-            {{ warning }}
-          </li>
-        </ul>
-      </div>
+      <NoticeList
+        data-templates-catalog-warnings
+        title="Catalog warnings"
+        :items="catalogWarnings"
+        item-hook="data-templates-catalog-warning"
+      />
 
       <p v-if="catalogEmpty" data-templates-empty class="text-sm text-muted">
         No templates are available.
@@ -259,7 +253,7 @@ async function submit(): Promise<void> {
         </section>
       </template>
 
-      <UFormField label="If the entity already exists" name="mode">
+      <FormField label="If the entity already exists" name="mode">
         <USelect
           data-templates-mode
           :items="IMPORT_MODE_OPTIONS"
@@ -268,7 +262,7 @@ async function submit(): Promise<void> {
           class="w-full"
           @update:model-value="setMode"
         />
-      </UFormField>
+      </FormField>
     </template>
 
     <UAlert
@@ -290,7 +284,7 @@ async function submit(): Promise<void> {
           :loading="busy"
           :disabled="!canImport"
           @click="submit"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
       </template>
     </UAlert>
 
@@ -319,7 +313,7 @@ async function submit(): Promise<void> {
           :loading="busy"
           :disabled="!canImport"
           :aria-busy="busy ? 'true' : undefined"
-          class="min-h-11"
+          class="touch-target"
           @click="submit"
         />
       </div>

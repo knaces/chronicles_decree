@@ -147,12 +147,12 @@ describe('CharacterEditor', () => {
     await settle();
 
     // Extra entries: EntryEditor('character-block') rows, add + save merges into data.entries.
-    expect(queryAll('[data-character-entries] [data-entry-editor-stub]').length).toBe(1);
-    clickButton('[data-character-entries] [data-embedded-lore-add]');
+    expect(queryAll('[data-character-tab="sheet"] [data-nested-list] [data-entry-editor-stub]').length).toBe(1);
+    clickButton('[data-character-tab="sheet"] [data-embedded-lore-add="character"]');
     await settle();
     expect(draftOf()?.value.data.entries).toHaveLength(2);
     expect(draftOf()?.value.data.entries?.[1]).toMatchObject({ key: 'Entry', position: 1 });
-    const entryStubs = queryAll('[data-character-entries] [data-entry-editor-stub]');
+    const entryStubs = queryAll('[data-character-tab="sheet"] [data-nested-list] [data-entry-editor-stub]');
     expect(entryStubs[1]!.getAttribute('data-stub-variant')).toBe('character-block');
     entryStubs[1]!.querySelector<HTMLButtonElement>('[data-stub-edit]')!.click();
     entryStubs[1]!.querySelector<HTMLButtonElement>('[data-stub-save]')!.click();
@@ -368,57 +368,6 @@ describe('CharacterEditor', () => {
       saving: false,
     });
     expect(useDraftsStore().isDirty('character:ch1')).toBe(true);
-    app.unmount();
-  });
-
-  it('launches guided generation from the single header action for the selected character', async () => {
-    harness.library.characters.list.mockResolvedValueOnce([sheetFixture()]);
-    const { app } = mountEditor(CharacterEditor, context());
-    await settle();
-
-    expect(queryAll('[data-character-guided]').length).toBe(1);
-    const button = query<HTMLButtonElement>('[data-character-guided]');
-    expect(button.textContent).toContain('Guided');
-    expect(button.getAttribute('aria-label')).toContain('Guided');
-    expect(button.disabled).toBe(false);
-    button.click();
-    await settle();
-    expect(guidedMock.openGuidedForHost).toHaveBeenCalledTimes(1);
-    expect(guidedMock.openGuidedForHost).toHaveBeenCalledWith({
-      hostKind: 'character',
-      hostId: 'ch1',
-    });
-
-    setInput('[data-character-name]', 'Dirty Hero');
-    await settle();
-    expect(useDraftsStore().isDirty('character:ch1')).toBe(true);
-    const dirtyButton = query<HTMLButtonElement>('[data-character-guided]');
-    expect(dirtyButton.disabled).toBe(false);
-    dirtyButton.click();
-    await settle();
-    expect(guidedMock.openGuidedForHost).toHaveBeenCalledTimes(2);
-
-    let resolveUpdate!: (value: Sheet) => void;
-    const pending = new Promise<Sheet>((resolve) => {
-      resolveUpdate = resolve;
-    });
-    harness.library.characters.update.mockReturnValueOnce(pending);
-    clickOuterFooter('[data-footer-save]');
-    await nextTick();
-    const savingButton = query<HTMLButtonElement>('[data-character-guided]');
-    expect(savingButton.disabled).toBe(true);
-    expect(query('[data-character-guided-reason]').textContent).toContain(
-      'Wait for the current save to finish',
-    );
-    savingButton.click();
-    await settle();
-    expect(guidedMock.openGuidedForHost).toHaveBeenCalledTimes(2);
-    resolveUpdate(
-      sheetFixture({ revision: 2, display_name: 'Dirty Hero', name: '20260101_Dirty Hero' }),
-    );
-    await settle();
-    expect(query<HTMLButtonElement>('[data-character-guided]').disabled).toBe(false);
-    expect(document.body.querySelector('[data-character-guided-reason]')).toBeNull();
     app.unmount();
   });
 

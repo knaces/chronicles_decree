@@ -5,6 +5,7 @@
 import { computed } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
+import NoticeList from '@/components/container/NoticeList.vue';
 import MetaList from './MetaList.vue';
 import { budgetView } from './context-helpers';
 import type { BudgetReport as BudgetReportData } from '@/contracts/wire.generated';
@@ -60,25 +61,7 @@ const view = computed(() => budgetView(props.report ?? null));
           </ul>
         </template>
       </UAlert>
-      <UAlert
-        v-if="view.warnings.length > 0"
-        color="warning"
-        variant="subtle"
-        title="Budget warnings"
-        data-budget-warnings
-      >
-        <template #description>
-          <ul class="m-0 list-disc pl-4 text-meta">
-            <li
-              v-for="(warning, index) in view.warnings"
-              :key="index"
-              class="break-words"
-            >
-              {{ warning }}
-            </li>
-          </ul>
-        </template>
-      </UAlert>
+      <NoticeList title="Budget warnings" :items="view.warnings" data-budget-warnings />
     </template>
   </div>
 </template>

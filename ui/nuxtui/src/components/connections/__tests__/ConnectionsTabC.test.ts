@@ -151,8 +151,8 @@ describe('ConnectionsTab panes and selection', () => {
     const apiRows = app.findAll('[data-connections-row="api"]');
     expect(apiRows.map((row) => row.attributes('data-connections-row-id'))).toEqual(['a1', 'a2']);
     expect(apiRows[0]!.text()).toContain('OpenAI Primary');
-    expect(apiRows[0]!.text()).toContain('https://api.openai.com/v1 - openai');
-    expect(apiRows[1]!.text()).toContain('127.0.0.1:5001 - koboldcpp');
+    expect(apiRows[0]!.text()).toContain('https://api.openai.com/v1 - OpenAI');
+    expect(apiRows[1]!.text()).toContain('127.0.0.1:5001 - KoboldCPP');
 
     const connectionRows = app.findAll('[data-connections-row="connection"]');
     expect(connectionRows.map((row) => row.attributes('data-connections-row-id'))).toEqual([
@@ -393,7 +393,7 @@ describe('ConnectionsTab panes and selection', () => {
     const { app } = mountInApp(ConnectionsTab, { props: { narrow: false } });
     await settle();
     expect(app.find('[data-connections-cache-count]').text()).toBe('2');
-    expect(app.find('[data-connections-cache-toggle]').text()).toContain('Cache (2)');
+    expect(app.find('[data-connections-cache-toggle]').text()).toContain('Group by cache (2)');
     expect(app.findAll('[data-connections-cache-group]')).toHaveLength(0);
 
     connHarness.connections.create.mockClear();

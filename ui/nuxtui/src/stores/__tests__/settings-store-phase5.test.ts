@@ -603,6 +603,7 @@ describe('settings store mutations', () => {
     const settings = useSettingsStore();
     const created = connectionDTO('conn1');
     mocks.connectionsCreate.mockResolvedValueOnce(created);
+    mocks.configGet.mockResolvedValue({ values: {}, revision: 1 });
     const createResult = await settings.createConnection({
       name: 'conn1',
       api_id: 'api1',

@@ -443,9 +443,9 @@ export function turnDeleteCounts(
 }
 
 export const CONFIRM_LABELS: Record<string, string> = {
-  rows: 'rows',
-  primary: 'primary rows',
-  party: 'party rows',
+  rows: 'messages',
+  primary: 'main messages',
+  party: 'party messages',
   images: 'images',
   laterTurns: 'later turns',
 };

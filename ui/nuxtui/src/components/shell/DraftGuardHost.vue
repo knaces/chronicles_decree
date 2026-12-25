@@ -76,7 +76,7 @@ function onSave(): void {
           color="neutral"
           variant="ghost"
           :disabled="busy"
-          class="min-h-11"
+          class="touch-target"
           @click="drafts.guardStay()"
         />
         <UButton
@@ -86,7 +86,7 @@ function onSave(): void {
           color="neutral"
           variant="subtle"
           :disabled="busy"
-          class="min-h-11"
+          class="touch-target"
           @click="drafts.guardDiscard()"
         />
         <UButton
@@ -97,7 +97,7 @@ function onSave(): void {
           :loading="busy"
           :disabled="busy"
           :aria-busy="busy ? 'true' : undefined"
-          class="min-h-11"
+          class="touch-target"
           @click="onSave"
         />
       </div>

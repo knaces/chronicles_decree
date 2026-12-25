@@ -435,7 +435,7 @@ function validateSpecObject(
     spec.probability_gate === true &&
     (spec.probability === undefined || spec.probability === null)
   ) {
-    errors.probability_gate = 'A probability gate needs a probability';
+    errors.probability_gate = '"Chance decides first" needs a chance';
   }
 
   if (
@@ -443,7 +443,7 @@ function validateSpecObject(
     spec.cooldown !== null &&
     !isValidNonNegativeInteger(spec.cooldown)
   ) {
-    errors.cooldown = 'Cooldown must be a whole number (0 or more)';
+    errors.cooldown = 'Rest after use must be a whole number (0 or more)';
   }
 
   if (
@@ -462,13 +462,13 @@ function validateSpecObject(
       probability < 0 ||
       probability > 100
     ) {
-      errors.probability = 'Probability must be a number between 0 and 100';
+      errors.probability = 'Chance must be a number between 0 and 100';
     }
   }
 
   if (spec.on_turn_count !== undefined && spec.on_turn_count !== null) {
     if (!isValidNonNegativeInteger(spec.on_turn_count)) {
-      errors.on_turn_count = 'On-turn count must be a whole number (0 or more)';
+      errors.on_turn_count = 'Every so many turns must be a whole number (0 or more)';
     }
   }
 
@@ -511,11 +511,11 @@ function validateSpecObject(
   const recursionOnlyRaw = scope.recursion_only;
   const recursionMaxOk = recursionMaxRaw === undefined || recursionMaxRaw === null || isValidNonNegativeInteger(recursionMaxRaw);
   if (!recursionMaxOk) {
-    errors['scope.recursion_max'] = 'Recursion max must be a whole number (0 or more)';
+    errors['scope.recursion_max'] = 'Steps must be a whole number (0 or more)';
   }
   const recursionOnlyOk = recursionOnlyRaw === undefined || recursionOnlyRaw === null || isValidNonNegativeInteger(recursionOnlyRaw);
   if (!recursionOnlyOk) {
-    errors['scope.recursion_only'] = 'Recursion only must be a whole number (0 or more)';
+    errors['scope.recursion_only'] = 'The step must be a whole number (0 or more)';
   }
   const effectiveMax = isValidNonNegativeInteger(recursionMaxRaw)
     ? recursionMaxRaw
@@ -529,7 +529,7 @@ function validateSpecObject(
     isValidNonNegativeInteger(recursionOnlyRaw) &&
     effectiveOnly > effectiveMax
   ) {
-    errors['scope.recursion_only'] = 'Recursion only cannot exceed recursion max';
+    errors['scope.recursion_only'] = 'This step is more than the steps allowed';
   }
 
   const matchRaw = spec.match;
@@ -540,12 +540,12 @@ function validateSpecObject(
 
   if (match.match_turns !== undefined && match.match_turns !== null) {
     if (!isValidNonNegativeInteger(match.match_turns)) {
-      errors['match.match_turns'] = 'Match turns must be a whole number (0 or more)';
+      errors['match.match_turns'] = 'Recent turns searched must be a whole number (0 or more)';
     }
   }
   if (match.match_token_window !== undefined && match.match_token_window !== null) {
     if (!isValidNonNegativeInteger(match.match_token_window)) {
-      errors['match.match_token_window'] = 'Match token window must be a whole number (0 or more)';
+      errors['match.match_token_window'] = 'Tokens searched must be a whole number (0 or more)';
     }
   }
 
@@ -584,17 +584,17 @@ function validateSpecObject(
     if (isPlainObject(bm25Raw)) {
       if (bm25Raw.k !== undefined && bm25Raw.k !== null) {
         if (typeof bm25Raw.k !== 'number' || !Number.isFinite(bm25Raw.k)) {
-          errors['match.score_match.BM25.k'] = 'BM25 k must be a number';
+          errors['match.score_match.BM25.k'] = 'The weight of repeats must be a number';
         }
       }
       if (bm25Raw.b !== undefined && bm25Raw.b !== null) {
         if (typeof bm25Raw.b !== 'number' || !Number.isFinite(bm25Raw.b)) {
-          errors['match.score_match.BM25.b'] = 'BM25 b must be a number';
+          errors['match.score_match.BM25.b'] = 'The weight of length must be a number';
         }
       }
       if (bm25Raw.tk !== undefined && bm25Raw.tk !== null) {
         if (typeof bm25Raw.tk !== 'number' || !Number.isFinite(bm25Raw.tk) || !Number.isInteger(bm25Raw.tk)) {
-          errors['match.score_match.BM25.tk'] = 'BM25 top-k must be a whole number';
+          errors['match.score_match.BM25.tk'] = 'Closest entries taken must be a whole number';
         }
       }
     }
@@ -603,11 +603,11 @@ function validateSpecObject(
   // recursion_only cross-field constraints (server lore.Normalize rules)
   if (effectiveOnly > 0) {
     if (rawKeywords(match).length === 0) {
-      errors['match.keyword.list'] = 'Recursion-only entries require at least one keyword';
+      errors['match.keyword.list'] = 'An entry that joins only through others needs a keyword';
     }
     if (spec.probability !== undefined && spec.probability !== null) {
       if (!errors.probability) {
-        errors.probability = 'Recursion-only entries cannot combine with probability (including 0)';
+        errors.probability = 'An entry that joins only through others cannot use chance';
       }
     }
     if (
@@ -616,7 +616,7 @@ function validateSpecObject(
       spec.on_turn_count > 0
     ) {
       if (!errors.on_turn_count) {
-        errors.on_turn_count = 'Recursion-only entries cannot combine with an on-turn count';
+        errors.on_turn_count = 'An entry that joins only through others cannot join every so many turns';
       }
     }
   }
@@ -634,7 +634,7 @@ function validateSpecObject(
 export function validateEntryForm(value: EntryEditorValue, variant: EntryVariant): EntryFormErrors {
   const errors: EntryFormErrors = {};
   const key = typeof value?.key === 'string' ? value.key.trim() : '';
-  if (key.length === 0) errors.key = 'Entry key is required';
+  if (key.length === 0) errors.key = 'Give the entry a name';
 
   const rawSpec = value?.spec;
   if (rawSpec !== undefined && rawSpec !== null && !isPlainObject(rawSpec)) {

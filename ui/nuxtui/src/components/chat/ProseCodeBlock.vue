@@ -42,6 +42,7 @@ onBeforeUnmount(() => clearTimeout(timer));
           variant="ghost"
           class="touch-target touch-square"
           aria-label="Copy code"
+          title="Copy code"
           @click="copy"
         />
       </span>

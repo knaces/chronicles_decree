@@ -11,7 +11,7 @@ import ConfigFieldControl from '@/components/config-form/ConfigFieldControl.vue'
 import ConfigFormShell from '@/components/config-form/ConfigFormShell.vue';
 import { isSimpleConfigControl } from '@/components/config-form/config-form-helpers';
 import FormFooter from '@/components/container/FormFooter.vue';
-import SettingsSectionCard from './SettingsSectionCard.vue';
+import FormSection from '@/components/container/FormSection.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
 import {
   COMPRESSION_SETTING_SECTIONS,
@@ -76,12 +76,11 @@ function onLlmConnection(value: unknown): void {
     :refreshing="form.refreshing"
     :stale="form.stale"
     :refresh-error="form.refreshError"
-    :saved-message="form.savedMessage"
     @refresh="form.refresh()"
     @retry="form.retryLoad()"
   >
     <SettingsTabPanel data-profile-body>
-      <SettingsSectionCard
+      <FormSection
         form
         v-for="(group, index) in groups"
         :key="group.section"
@@ -161,7 +160,7 @@ function onLlmConnection(value: unknown): void {
             :items="llmConnectionOptions"
             :aria-label="def.label"
             :disabled="form.saving"
-            class="min-h-11 w-full"
+            class="touch-target w-full"
             @update:model-value="onLlmConnection"
           />
           <ConfigFieldControl
@@ -174,7 +173,7 @@ function onLlmConnection(value: unknown): void {
             :unavailable-engines="serverUnavailable ? ['server'] : []"
           />
         </ConfigField>
-      </SettingsSectionCard>
+      </FormSection>
     </SettingsTabPanel>
 
     <template #footer>

@@ -4,6 +4,8 @@ export type {
   SyncFacade,
   ConnectionState,
   ChatActionOptions,
+  NoteEdit,
+  NoteText,
   GuidedCardPayload,
   MediaUploadRequest,
   MediaRawUploadRequest,

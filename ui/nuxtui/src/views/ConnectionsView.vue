@@ -6,6 +6,7 @@
 // Tab switches and narrow Back go through the shared drafts leave guard.
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { pageDraftKeys } from '@/app/chat-route';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UPage from '@nuxt/ui/components/Page.vue';
 import UPageHeader from '@nuxt/ui/components/PageHeader.vue';
@@ -68,7 +69,7 @@ function currentEditorDraftKey(): string | null {
 async function onTab(id: string): Promise<void> {
   if (!(CONNECTIONS_TABS as readonly string[]).includes(id)) return;
   if (id === activeTab.value) return;
-  const proceed = await drafts.requestLeave();
+  const proceed = await drafts.requestLeave(pageDraftKeys(drafts.dirtyKeys));
   if (!proceed) return;
   try {
     await router.push({ name: 'connections', params: { tab: id }, query: route.query });
@@ -107,7 +108,7 @@ async function onBack(): Promise<void> {
           color="neutral"
           variant="outline"
           size="sm"
-          class="min-h-11"
+          class="touch-target"
           @click="onBack"
         />
       </template>

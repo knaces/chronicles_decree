@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useObservable } from '@vueuse/rxjs';
 import { BehaviorSubject, of, startWith, switchMap } from 'rxjs';
 import { chatScopePrefix, sync } from '@/sync';
-import type { RecordDoc } from '@/sync';
+import type { NoteEdit, NoteText, RecordDoc } from '@/sync';
 import type {
   ChatLorebook,
   ChatLorebookCreateRequestStrict,
@@ -36,8 +36,31 @@ export interface ChatLore {
   books: ChatLorebookResponse[];
 }
 
+/** A note as the chat shows it: the stored one under the text being typed. */
+export type ChatNote = StarredNote & { edit?: NoteEdit };
+
 function normalizeChatId(id: string | null | undefined): string | null {
   return typeof id === 'string' && id.length > 0 ? id : null;
+}
+
+/** A note the server does not know yet: only what was typed. */
+export function newNote(edit: { id: string; title?: string; text?: string }): ChatNote {
+  return {
+    entry_id: '',
+    lorebook_id: '',
+    book_scope: 'chat',
+    position: 0,
+    enabled: true,
+    comment: '',
+    missing: false,
+    created_at: 0,
+    updated_at: 0,
+    revision: 0,
+    id: edit.id,
+    title: edit.title ?? '',
+    text: edit.text ?? '',
+    ...('create' in edit ? { edit: edit as NoteEdit } : {}),
+  };
 }
 
 export const useChatLoreStore = defineStore('chatLore', () => {
@@ -104,6 +127,11 @@ export const useChatLoreStore = defineStore('chatLore', () => {
     },
   );
 
+  const noteEditsObs = useObservable(
+    chatId$.pipe(switchMap((id) => (id ? sync.observeNoteEdits(id).pipe(startWith([])) : of([])))),
+    { initialValue: [] as NoteEdit[], onError: (err: unknown) => (error.value = toUiError(err)) },
+  );
+
   // --- Derived mirrors -------------------------------------------------------
 
   /** Chat-scoped lorebooks sorted `(name, id)`. */
@@ -143,6 +171,18 @@ export const useChatLoreStore = defineStore('chatLore', () => {
   const starred = computed<StarredNote[]>(() => {
     const notes = starredObs.value?.data?.notes;
     return Array.isArray(notes) ? notes : [];
+  });
+
+  /** The stored notes with their typed text, then those the server has not got yet. */
+  const notes = computed<ChatNote[]>(() => {
+    const edits = new Map(noteEditsObs.value.map((edit) => [edit.id, edit]));
+    const stored = starred.value.map((note) => {
+      const edit = edits.get(note.id);
+      edits.delete(note.id);
+      return edit ? { ...note, title: edit.title ?? note.title, text: edit.text ?? note.text, edit } : note;
+    });
+    const added = [...edits.values()].filter((edit) => edit.create).map((edit) => newNote(edit));
+    return [...stored, ...added];
   });
 
   // --- Loads -----------------------------------------------------------------
@@ -224,6 +264,24 @@ export const useChatLoreStore = defineStore('chatLore', () => {
     return mutate((id) => sync.chats.starredUpdate(id, noteId, body));
   }
 
+  /** Keep typed text of a note, creating the note `noteId` names when it is new. */
+  async function writeNote(noteId: string, typed: NoteText): Promise<boolean> {
+    const create = !starred.value.some((note) => note.id === noteId);
+    const written = await mutate(async (id) => {
+      await sync.chats.starredWrite(id, noteId, { ...typed, create });
+      return true;
+    });
+    return written === true;
+  }
+
+  /** Delete a note or remove a star, with whatever was typed and not sent. */
+  async function deleteNote(note: ChatNote): Promise<boolean> {
+    const id = activeChatId.value;
+    if (id) await sync.chats.starredForget(id, note.id);
+    if (!starred.value.some((item) => item.id === note.id)) return true;
+    return deleteStarred(note.id, note.revision);
+  }
+
   async function deleteStarred(noteId: string, expectedRevision: number): Promise<boolean> {
     const res = await mutate(async (id) => {
       await sync.chats.starredDelete(id, noteId, { expected_revision: expectedRevision });
@@ -297,6 +355,7 @@ export const useChatLoreStore = defineStore('chatLore', () => {
     books,
     entries,
     starred,
+    notes,
     loading,
     error,
     // loads
@@ -304,6 +363,8 @@ export const useChatLoreStore = defineStore('chatLore', () => {
     // starred mutations
     createStarred,
     updateStarred,
+    writeNote,
+    deleteNote,
     deleteStarred,
     reorderStarred,
     // book mutations

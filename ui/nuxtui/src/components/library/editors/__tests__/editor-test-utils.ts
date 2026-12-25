@@ -7,6 +7,7 @@ import type { VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import UApp from '@nuxt/ui/components/App.vue';
 import type { SurfaceContext } from '@/surfaces/types';
+import { setTags } from '@/components/library/editors/__tests__/tag-field';
 
 export interface MountedEditor {
   app: VueWrapper;
@@ -58,6 +59,7 @@ export function clickOuterFooter(selector: string): void {
 }
 
 export function setInput(selector: string, value: string): void {
+  if (setTags(selector, value)) return;
   const element = query<HTMLInputElement | HTMLTextAreaElement>(selector);
   element.value = value;
   element.dispatchEvent(new Event('input', { bubbles: true }));

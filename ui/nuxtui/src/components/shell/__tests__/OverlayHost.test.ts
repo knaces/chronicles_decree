@@ -94,7 +94,8 @@ vi.mock('vue-router', async (importOriginal) => {
   const { reactive } = await import('vue');
   const route = reactive({ path: '/chat/c1', fullPath: '/chat/c1' });
   h.route = route;
-  return { ...actual, useRoute: () => route };
+  return { ...actual, useRoute: () => route,
+  useRouter: () => ({ currentRoute: { get value() { return route; } } }) };
 });
 
 vi.mock('@/stores', async () => {

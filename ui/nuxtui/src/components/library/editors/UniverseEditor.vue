@@ -12,7 +12,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
@@ -32,6 +32,7 @@ import {
   useCollectionsStore,
   useGuidedStore,
   useLibraryStore,
+  scenarioLabel,
 } from '@/stores';
 import { isRecord } from '@/stores/helpers';
 import type {
@@ -42,15 +43,19 @@ import type {
   Scenario,
   UniverseLoreEntry,
 } from '@/contracts/wire.generated';
+import NestedList from './NestedList.vue';
 import { openNewChat } from '@/surfaces/openers';
 import type { SurfaceContext } from '@/surfaces/types';
 import type { SurfaceTab } from '@/components/container/types';
 import {
   LONG_TEXT_PROPS,
   PROMPT_SCOPES,
+  PROMPT_SCOPE_ITEMS,
   adoptUniverseCard,
   buildUniverseUpdateBody,
+  duplicateArrayItem,
   editorEntityId,
+  firstLine,
   moveArrayItem,
   uniqueName,
   universeDraftValueFromCard,
@@ -392,6 +397,12 @@ function mutateScenario(index: number, mutator: (scenario: Scenario) => Scenario
   );
 }
 
+function scenarioSummary(scenario: Scenario): string {
+  const count = scenario.greetings?.length ?? 0;
+  const greetings = count === 0 ? 'no greeting' : count === 1 ? '1 greeting' : `${count} greetings`;
+  return [greetings, scenario.note || firstLine(scenario.instruction ?? '')].filter(Boolean).join(' - ');
+}
+
 const SCENARIO_OPTIONAL_FIELDS = [
   'instruction',
   'post_instruction',
@@ -482,28 +493,6 @@ const characterOptions = computed(() => {
 });
 
 const castRows = computed<CastRow[]>(() => value.value?.data.cast ?? []);
-const castOpen = ref<boolean[]>([]);
-watch(
-  () => castRows.value.length,
-  (length) => {
-    if (castOpen.value.length === length) return;
-    const next = castOpen.value.slice(0, length);
-    while (next.length < length) next.push(false);
-    castOpen.value = next;
-  },
-  { immediate: true },
-);
-
-function isCastOpen(index: number): boolean {
-  return castOpen.value[index] === true;
-}
-
-function toggleCast(index: number): void {
-  const next = [...castOpen.value];
-  next[index] = !next[index];
-  castOpen.value = next;
-}
-
 function updateCastList(mutator: (list: CastRow[]) => CastRow[]): void {
   updateData((data) => ({
     ...data,
@@ -519,7 +508,6 @@ function addCast(): void {
     description: { description: '' },
     notes: { description: '' },
   };
-  castOpen.value = [...castOpen.value, true];
   updateCastList((current) => [...current, row]);
 }
 
@@ -536,7 +524,6 @@ function setCastConfigErrors(index: number, messages: string[]): void {
 }
 
 function removeCast(index: number): void {
-  castOpen.value = castOpen.value.filter((_, current) => current !== index);
   updateCastList((list) => list.filter((_, current) => current !== index));
   const shifted: Record<number, string[]> = {};
   for (const [key, messages] of Object.entries(castConfigErrors.value)) {
@@ -551,11 +538,6 @@ function moveCast(index: number, direction: 'up' | 'down'): void {
   const target = direction === 'up' ? index - 1 : index + 1;
   const list = castRows.value;
   if (target < 0 || target >= list.length) return;
-  const open = [...castOpen.value];
-  const movedOpen = open[index];
-  open[index] = open[target];
-  open[target] = movedOpen;
-  castOpen.value = open;
   updateCastList((current) => moveArrayItem(current, index, direction) ?? current);
   const errors = { ...castConfigErrors.value };
   const currentError = errors[index];
@@ -565,6 +547,16 @@ function moveCast(index: number, direction: 'up' | 'down'): void {
   if (targetError === undefined) delete errors[index];
   else errors[index] = targetError;
   castConfigErrors.value = errors;
+}
+
+function duplicateCast(index: number): void {
+  updateCastList((list) => duplicateArrayItem(list, index, 'name', 'key'));
+  castConfigErrors.value = Object.fromEntries(
+    Object.entries(castConfigErrors.value).map(([key, messages]) => [
+      Number(key) > index ? Number(key) + 1 : Number(key),
+      messages,
+    ]),
+  );
 }
 
 function mutateCastRow(index: number, mutator: (row: CastRow) => CastRow): void {
@@ -645,28 +637,9 @@ function onJsonInput(next: unknown): void {
 
 // --- Guided launch ----------------------------------------------------------
 
-const guidedOpening = ref(false);
-const guidedUnavailableReason = computed(() => {
-  if (loadState.value !== 'ready' || !entityId.value) {
-    return 'Guided generation is unavailable until this universe is loaded.';
-  }
-  if (draft.saving.value) return 'Wait for the current save to finish.';
-  return '';
-});
-const guidedDisabled = computed(
-  () => guidedUnavailableReason.value.length > 0 || guidedOpening.value,
-);
-
-async function openGuided(): Promise<void> {
-  if (guidedDisabled.value) return;
-  const id = entityId.value;
-  if (!id) return;
-  guidedOpening.value = true;
-  try {
-    await guided.openGuidedForHost({ hostKind: 'universe', hostId: id });
-  } finally {
-    guidedOpening.value = false;
-  }
+/** Draft one more of `kind` for this card; it lands here as unsaved changes. */
+function guidedAdd(kind: string, scenario?: string): void {
+  void guided.openGuidedForHost({ hostKind: 'universe', hostId: entityId.value }, { kind, scenario });
 }
 
 // --- Footer actions ---------------------------------------------------------
@@ -698,6 +671,7 @@ const deleteMessage = computed(
 );
 
 const deletion = useConfirmDelete<void>({
+  doneMessage: 'Universe deleted',
   fallbackMessage: 'Failed to delete universe',
   revision: () => draft.revision.value,
   precondition: () =>
@@ -736,11 +710,6 @@ function requestDelete(): void {
 }
 
 const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
-
-const scopeOptions = PROMPT_SCOPES.map((surface) => ({
-  value: surface,
-  label: surface.charAt(0).toUpperCase() + surface.slice(1),
-}));
 </script>
 
 <template>
@@ -769,41 +738,17 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
     @retry-load="retryLoad"
   >
     <template #actions>
-      <div class="flex min-w-0 items-center gap-2">
-        <span
-          v-if="guidedUnavailableReason"
-          data-universe-guided-reason
-          class="min-w-0 truncate text-xs text-muted"
-          role="status"
-        >
-          {{ guidedUnavailableReason }}
-        </span>
-        <UButton
-          data-universe-new-chat
-          :icon="icons.messageSquare"
-          label="New chat"
-          aria-label="New chat with this universe"
-          size="sm"
-          color="neutral"
-          variant="outline"
-          class="min-h-11 min-w-11"
-          :disabled="loadState !== 'ready'"
-          @click="openNewChat(entityId)"
-        />
-        <UButton
-          data-universe-guided
-          :icon="icons.command"
-          label="Guided"
-          aria-label="Launch Guided generation"
-          size="sm"
-          color="primary"
-          variant="soft"
-          :loading="guidedOpening"
-          :disabled="guidedDisabled"
-          :title="guidedUnavailableReason || 'Launch guided generation for this universe'"
-          @click="openGuided"
-         class="min-h-11 min-w-11"/>
-      </div>
+      <UButton
+        data-universe-new-chat
+        :icon="icons.messageSquare"
+        label="Start chat with this universe"
+        size="sm"
+        color="primary"
+        variant="outline"
+        class="touch-target"
+        :disabled="loadState !== 'ready'"
+        @click="openNewChat(entityId)"
+      />
     </template>
 
     <template #status>
@@ -816,7 +761,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
           variant="outline"
           :disabled="draft.saving.value || saveDisabled"
           @click="handleSave"
-         class="min-h-11 min-w-11"/>
+         class="touch-target touch-square"/>
       </div>
     </template>
 
@@ -836,10 +781,10 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
           :ui="{ body: '@container flex min-w-0 flex-col gap-3' }"
         >
           <div class="flex min-w-0 flex-wrap items-start gap-3">
-          <UFormField
-            label="Display name"
+          <FormField
+            label="Name"
             name="name"
-            help="The server derives the internal name."
+            help="What the chat calls the narrator, and what fills in {{char}}."
             class="w-full max-w-80"
             required
           >
@@ -851,7 +796,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
               class="w-full"
               @update:model-value="setName"
             />
-          </UFormField>
+          </FormField>
           <p
             v-if="nameFieldError"
             data-universe-field-error="name"
@@ -861,10 +806,10 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
             {{ nameFieldError }}
           </p>
 
-          <UFormField
+          <FormField
             label="Created date"
             name="created_date"
-            help="UTC. Blank keeps the stored date."
+            help="Part of the name used in exports. Empty keeps the current date."
           >
             <UInput
               data-universe-created-date
@@ -876,9 +821,9 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
               class="w-52"
               @update:model-value="setCreatedDate"
             />
-          </UFormField>
+          </FormField>
 
-            <UFormField label="Created by" name="created_by">
+            <FormField label="Created by" help="Shown with the card and in exports. Never sent to the AI." name="created_by">
               <UInput
                 data-universe-created-by
                 :model-value="value.created_by"
@@ -886,8 +831,8 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                 class="w-48"
                 @update:model-value="setCreatedBy"
               />
-            </UFormField>
-            <UFormField label="Version" name="version">
+            </FormField>
+            <FormField label="Version" help="Your own version note, such as 1.2. Never sent to the AI." name="version">
               <UInput
                 data-universe-version
                 :model-value="value.version"
@@ -895,15 +840,15 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                 class="w-28"
                 @update:model-value="setVersion"
               />
-            </UFormField>
-            <UFormField v-if="hasService || value.data.voice" label="Voice" name="voice" help="Reads this card's replies aloud.">
+            </FormField>
+            <FormField v-if="hasService || value.data.voice" label="Voice" name="voice" help="Reads this card's replies aloud.">
               <VoiceField
                 data-universe-voice
                 class="w-56"
                 :model-value="value.data.voice ?? ''"
                 @update:model-value="setVoice"
               />
-            </UFormField>
+            </FormField>
             <BrowserVoiceField
               v-if="byBrowser"
               class="w-56"
@@ -914,7 +859,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
             />
           </div>
 
-          <UFormField label="Tags" name="tags">
+          <FormField label="Tags" help="Words to find it by in the library. Never sent to the AI." name="tags">
             <TagListInput
               data-universe-tags
               :model-value="value.tags"
@@ -922,10 +867,10 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
               aria-label="Universe tags"
               @update:model-value="setTags"
             />
-          </UFormField>
+          </FormField>
 
           <div class="grid min-w-0 gap-3 @4xl:grid-cols-2">
-          <UFormField label="Note" name="note">
+          <FormField label="Note" help="For yourself. Never sent to the AI." name="note">
             <UTextarea
               data-universe-note
               :model-value="value.data.note ?? ''"
@@ -935,9 +880,9 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
               @update:model-value="setDataText('note', $event)"
             />
             <TokenCount :text="value.data.note ?? ''" />
-          </UFormField>
+          </FormField>
 
-          <UFormField label="Example" name="example">
+          <FormField label="Example" help="A sample of how replies should read. Every chat with this card gets it." name="example">
             <UTextarea
               data-universe-example
               :model-value="value.data.example ?? ''"
@@ -947,7 +892,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
               @update:model-value="setDataText('example', $event)"
             />
             <TokenCount :text="value.data.example ?? ''" />
-          </UFormField>
+          </FormField>
           </div>
         </UCard>
 
@@ -965,83 +910,37 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
             class="flex min-w-0 flex-col gap-3"
             :data-universe-instruction-section="section"
           >
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <h3 class="text-sm font-semibold text-highlighted">
-                {{ section === 'instructions' ? 'Instruction sets' : 'Post instructions' }}
-              </h3>
-              <UButton
-                :data-universe-instruction-add="section"
-                :icon="icons.plus"
-                label="Add"
-                size="sm"
-                color="neutral"
-                variant="outline"
-                
-                @click="addInstruction(section)"
-               class="min-h-11 min-w-11"/>
-            </div>
-            <p class="text-xs text-muted">
-              Structural instruction blocks. Scope surfaces restrict where a set applies; empty
-              means all surfaces.
-            </p>
-            <p
-              v-if="(value.data[section] ?? []).length === 0"
-              :data-universe-instruction-empty="section"
-              class="text-sm text-muted"
+            <NestedList
+              name="universe-instruction"
+              :list-key="section"
+              :title="section === 'instructions' ? 'Instruction sets' : 'Post instructions'"
+              :noun="section === 'instructions' ? 'instruction set' : 'post instruction'"
+              :hint="
+                section === 'instructions'
+                  ? 'Rules at the start of the prompt.'
+                  : 'Rules near the end of the prompt, where the model minds them most.'
+              "
+              :items="value.data[section] ?? []"
+              :title-of="(item) => item.name || 'Unnamed'"
+              :summary-of="(item) => item.note || firstLine(item.instructions)"
+              :text-of="(item) => item.instructions"
+              :disabled="draft.saving.value"
+              @add="addInstruction(section)"
+              @move="(index, direction) => moveInstruction(section, index, direction)"
+              @duplicate="(index) => updateInstructionList(section, (list) => duplicateArrayItem(list, index, 'name'))"
+              @remove="(index) => removeInstruction(section, index)"
             >
-              No {{ section === 'instructions' ? 'instruction sets' : 'post instructions' }} yet.
-            </p>
-            <div
-              v-for="(item, index) in value.data[section] ?? []"
-              :key="`${section}:${index}`"
-              :data-universe-instruction-row="`${section}:${index}`"
-              class="flex min-w-0 flex-col gap-3 rounded-md border border-default p-3"
-            >
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="min-w-0 truncate text-sm font-medium text-highlighted">
-                  {{ item.name || 'Untitled instruction set' }}
-                </span>
-                <div class="flex shrink-0 items-center gap-1">
-                  <UButton
-                    :data-universe-instruction-move-up="`${section}:${index}`"
-                    :icon="icons.chevronUp"
-                    :aria-label="`Move ${item.name || 'instruction'} up`"
-                    size="xs"
-                    color="neutral"
-                    variant="ghost"
-                    square
-                    :disabled="draft.saving.value || index === 0"
-                    @click="moveInstruction(section, index, 'up')"
-                   class="min-h-11 min-w-11"/>
-                  <UButton
-                    :data-universe-instruction-move-down="`${section}:${index}`"
-                    :icon="icons.chevronDown"
-                    :aria-label="`Move ${item.name || 'instruction'} down`"
-                    size="xs"
-                    color="neutral"
-                    variant="ghost"
-                    square
-                    :disabled="
-                      draft.saving.value || index >= (value.data[section] ?? []).length - 1
-                    "
-                    @click="moveInstruction(section, index, 'down')"
-                   class="min-h-11 min-w-11"/>
-                  <UButton
-                    :data-universe-instruction-remove="`${section}:${index}`"
-                    :icon="icons.trash"
-                    :aria-label="`Remove ${item.name || 'instruction'}`"
-                    size="xs"
-                    color="error"
-                    variant="ghost"
-                    square
-                    
-                    @click="removeInstruction(section, index)"
-                   class="min-h-11 min-w-11"/>
-                </div>
-              </div>
-
+              <template #status="{ item, index }">
+                <span
+                  v-if="item.default_toggle !== true && item.required !== true"
+                  :data-universe-instruction-off="`${section}:${index}`"
+                  class="text-xs text-warning"
+                  role="status"
+                >Off: not sent</span>
+              </template>
+              <template #default="{ item, index }">
               <div class="flex flex-wrap gap-3">
-                <UFormField label="Name" name="instruction_name">
+                <FormField label="Name" help="Shown in this list." name="instruction_name">
                   <UInput
                     :data-universe-instruction-name="`${section}:${index}`"
                     :model-value="item.name"
@@ -1049,8 +948,8 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     class="w-full max-w-64"
                     @update:model-value="setInstructionField(section, index, 'name', $event)"
                   />
-                </UFormField>
-                <UFormField label="Note" name="instruction_note">
+                </FormField>
+                <FormField label="Note" help="For yourself. Never sent to the AI." name="instruction_note">
                   <UInput
                     :data-universe-instruction-note="`${section}:${index}`"
                     :model-value="item.note ?? ''"
@@ -1058,10 +957,10 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     class="w-full max-w-64"
                     @update:model-value="setInstructionField(section, index, 'note', $event)"
                   />
-                </UFormField>
+                </FormField>
               </div>
 
-              <UFormField label="Instructions" name="instruction_text">
+              <FormField label="Instructions" help="Sent as written, every turn." name="instruction_text">
                 <UTextarea
                   :data-universe-instruction-text="`${section}:${index}`"
                   :model-value="item.instructions"
@@ -1073,7 +972,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                   "
                 />
                 <TokenCount :text="item.instructions" />
-              </UFormField>
+              </FormField>
 
               <div class="flex flex-wrap items-center gap-4">
                 <USwitch
@@ -1092,21 +991,13 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                   
                   @update:model-value="setInstructionBool(section, index, 'required', $event)"
                 />
-                <span
-                  v-if="item.default_toggle !== true && item.required !== true"
-                  :data-universe-instruction-off="`${section}:${index}`"
-                  class="text-xs text-warning"
-                  role="status"
-                >
-                  Off: not sent
-                </span>
               </div>
 
               <div class="flex flex-col gap-2">
                 <span class="text-sm font-medium text-highlighted">Scope surfaces</span>
                 <div class="flex flex-wrap gap-4">
                   <UCheckbox
-                    v-for="option in scopeOptions"
+                    v-for="option in PROMPT_SCOPE_ITEMS"
                     :key="option.value"
                     :label="option.label"
                     :model-value="instructionScopeSelected(item, option.value)"
@@ -1118,7 +1009,8 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                   />
                 </div>
               </div>
-            </div>
+              </template>
+            </NestedList>
           </div>
         </UCard>
 
@@ -1128,90 +1020,36 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
           data-universe-tab="scenarios"
           class="flex min-w-0 flex-col gap-3"
         >
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-sm font-semibold text-highlighted">Scenarios and greetings</h3>
-            <UButton
-              data-universe-scenario-add
-              :icon="icons.plus"
-              label="Add scenario"
-              size="sm"
-              color="neutral"
-              variant="outline"
-              
-              @click="addScenario"
-             class="min-h-11 min-w-11"/>
-          </div>
-          <p class="text-xs text-muted">
-            Scenario overlays carry their own greetings. Greeting switch/replace behavior is
-            owned by the server; editing greetings here never stacks them.
-          </p>
-          <p
-            v-if="(value.data.scenarios ?? []).length === 0"
-            data-universe-scenario-empty
-            class="text-sm text-muted"
+          <NestedList
+            name="universe-scenario"
+            title="Scenarios"
+            noun="scenario"
+            hint="A scenario is one way to start and play this card: its own rules on top of the card's, and its own greetings."
+            :items="value.data.scenarios ?? []"
+            :title-of="(scenario) => scenarioLabel(scenario.name) || 'Unnamed'"
+            :summary-of="scenarioSummary"
+            :text-of="(scenario) => [scenario.instruction, scenario.post_instruction].filter(Boolean).join('\n')"
+            :disabled="draft.saving.value"
+            guided
+            @guided="guidedAdd('scenario')"
+            @add="addScenario"
+            @move="moveScenario"
+            @duplicate="(index) => updateScenarioList((list) => duplicateArrayItem(list, index, 'name'))"
+            @remove="removeScenario"
           >
-            No scenarios yet.
-          </p>
-          <div
-            v-for="(scenario, index) in value.data.scenarios ?? []"
-            :key="`scenario:${index}`"
-            :data-universe-scenario-row="index"
-            class="flex min-w-0 flex-col gap-3 rounded-md border border-default p-3"
-          >
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="min-w-0 truncate text-sm font-medium text-highlighted">
-                {{ scenario.name || 'Untitled scenario' }}
-              </span>
-              <div class="flex shrink-0 items-center gap-1">
-                <UButton
-                  :data-universe-scenario-move-up="index"
-                  :icon="icons.chevronUp"
-                  :aria-label="`Move scenario ${scenario.name || 'scenario'} up`"
-                  size="xs"
-                  color="neutral"
-                  variant="ghost"
-                  square
-                  :disabled="draft.saving.value || index === 0"
-                  @click="moveScenario(index, 'up')"
-                 class="min-h-11 min-w-11"/>
-                <UButton
-                  :data-universe-scenario-move-down="index"
-                  :icon="icons.chevronDown"
-                  :aria-label="`Move scenario ${scenario.name || 'scenario'} down`"
-                  size="xs"
-                  color="neutral"
-                  variant="ghost"
-                  square
-                  :disabled="
-                    draft.saving.value || index >= (value.data.scenarios ?? []).length - 1
-                  "
-                  @click="moveScenario(index, 'down')"
-                 class="min-h-11 min-w-11"/>
-                <UButton
-                  :data-universe-scenario-remove="index"
-                  :icon="icons.trash"
-                  :aria-label="`Remove scenario ${scenario.name || 'scenario'}`"
-                  size="xs"
-                  color="error"
-                  variant="ghost"
-                  square
-                  
-                  @click="removeScenario(index)"
-                 class="min-h-11 min-w-11"/>
-              </div>
-            </div>
-
-            <UFormField label="Name" name="scenario_name" required>
+            <template #default="{ item: scenario, index }">
+            <div class="long-text-grid">
+            <FormField label="Name" help="Shown when a chat starts and in Change scenario." name="scenario_name" required>
               <UInput
                 :data-universe-scenario-name="index"
                 :model-value="scenario.name"
                 
-                class="w-full max-w-80"
+                class="w-full"
                 @update:model-value="setScenarioField(index, 'name', $event)"
               />
-            </UFormField>
+            </FormField>
 
-            <UFormField label="Instruction" name="scenario_instruction">
+            <FormField label="Instruction" help="Rules for this scenario, sent after the card's own." name="scenario_instruction">
               <UTextarea
                 :data-universe-scenario-instruction="index"
                 :model-value="scenario.instruction ?? ''"
@@ -1221,9 +1059,9 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                 @update:model-value="setScenarioField(index, 'instruction', $event)"
               />
               <TokenCount :text="scenario.instruction ?? ''" />
-            </UFormField>
+            </FormField>
 
-            <UFormField label="Post instruction" name="scenario_post_instruction">
+            <FormField label="Post instruction" help="A rule near the end of the prompt, where the AI minds it most." name="scenario_post_instruction">
               <UTextarea
                 :data-universe-scenario-post-instruction="index"
                 :model-value="scenario.post_instruction ?? ''"
@@ -1233,97 +1071,47 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                 @update:model-value="setScenarioField(index, 'post_instruction', $event)"
               />
               <TokenCount :text="scenario.post_instruction ?? ''" />
-            </UFormField>
+            </FormField>
 
-            <div class="flex flex-wrap gap-3">
-              <UFormField label="Note" name="scenario_note">
+              <FormField label="Note" help="Shown to you when you pick the scenario. Never sent to the AI." name="scenario_note">
                 <UInput
                   :data-universe-scenario-note="index"
                   :model-value="scenario.note ?? ''"
                   
-                  class="w-full max-w-64"
+                  class="w-full"
                   @update:model-value="setScenarioField(index, 'note', $event)"
                 />
-              </UFormField>
-              <UFormField label="Image style" name="scenario_image_style">
+              </FormField>
+              <FormField label="Image style" help="Words added to every picture made in this scenario, such as 'watercolour'." name="scenario_image_style">
                 <UInput
                   :data-universe-scenario-image-style="index"
                   :model-value="scenario.image_style ?? ''"
                   
-                  class="w-full max-w-64"
+                  class="w-full"
                   @update:model-value="setScenarioField(index, 'image_style', $event)"
                 />
-              </UFormField>
+              </FormField>
             </div>
 
-            <div class="flex min-w-0 flex-col gap-2">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-sm font-medium text-highlighted">Greetings</span>
-                <UButton
-                  :data-universe-greeting-add="index"
-                  :icon="icons.plus"
-                  label="Add greeting"
-                  size="xs"
-                  color="neutral"
-                  variant="outline"
-                  
-                  @click="addGreeting(index)"
-                 class="min-h-11 min-w-11"/>
-              </div>
-              <p
-                v-if="(scenario.greetings ?? []).length === 0"
-                :data-universe-greeting-empty="index"
-                class="text-xs text-muted"
-              >
-                No greetings for this scenario.
-              </p>
-              <div
-                v-for="(greeting, greetingIndex) in scenario.greetings ?? []"
-                :key="`greeting:${index}:${greetingIndex}`"
-                :data-universe-greeting-row="`${index}:${greetingIndex}`"
-                class="flex min-w-0 flex-col gap-1"
-              >
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs text-muted">Greeting {{ greetingIndex + 1 }}</span>
-                  <div class="flex items-center gap-1">
-                    <UButton
-                      :data-universe-greeting-move-up="`${index}:${greetingIndex}`"
-                      :icon="icons.chevronUp"
-                      :aria-label="`Move greeting ${greetingIndex + 1} up`"
-                      size="xs"
-                      color="neutral"
-                      variant="ghost"
-                      square
-                      :disabled="draft.saving.value || greetingIndex === 0"
-                      @click="moveGreeting(index, greetingIndex, 'up')"
-                     class="min-h-11 min-w-11"/>
-                    <UButton
-                      :data-universe-greeting-move-down="`${index}:${greetingIndex}`"
-                      :icon="icons.chevronDown"
-                      :aria-label="`Move greeting ${greetingIndex + 1} down`"
-                      size="xs"
-                      color="neutral"
-                      variant="ghost"
-                      square
-                      :disabled="
-                        draft.saving.value ||
-                        greetingIndex >= (scenario.greetings ?? []).length - 1
-                      "
-                      @click="moveGreeting(index, greetingIndex, 'down')"
-                     class="min-h-11 min-w-11"/>
-                    <UButton
-                      :data-universe-greeting-remove="`${index}:${greetingIndex}`"
-                      :icon="icons.trash"
-                      :aria-label="`Remove greeting ${greetingIndex + 1}`"
-                      size="xs"
-                      color="error"
-                      variant="ghost"
-                      square
-                      
-                      @click="removeGreeting(index, greetingIndex)"
-                     class="min-h-11 min-w-11"/>
-                  </div>
-                </div>
+            <NestedList
+              name="universe-greeting"
+              :list-key="String(index)"
+              title="Greetings"
+              noun="greeting"
+              hint="The opening message of a new chat. With more than one, you pick when the chat starts."
+              empty="No greeting: a chat with this scenario starts empty."
+              :items="scenario.greetings ?? []"
+              :title-of="(greeting) => firstLine(greeting) || 'Empty'"
+              :text-of="(greeting) => greeting"
+              :disabled="draft.saving.value"
+              guided
+              @guided="guidedAdd('greeting', scenario.name)"
+              @add="addGreeting(index)"
+              @move="(greetingIndex, direction) => moveGreeting(index, greetingIndex, direction)"
+              @duplicate="(greetingIndex) => updateScenarioGreetings(index, (list) => duplicateArrayItem(list, greetingIndex))"
+              @remove="(greetingIndex) => removeGreeting(index, greetingIndex)"
+            >
+              <template #default="{ item: greeting, index: greetingIndex }">
                 <UTextarea
                   :data-universe-greeting="`${index}:${greetingIndex}`"
                   :model-value="greeting"
@@ -1332,10 +1120,13 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                   class="w-full"
                   @update:model-value="setGreeting(index, greetingIndex, $event)"
                 />
-                <TokenCount :text="greeting" />
-              </div>
-            </div>
-          </div>
+                <p v-if="!greeting.trim()" class="m-0 text-xs text-warning" role="status">
+                  This greeting is empty. A chat that starts with it opens with a blank message.
+                </p>
+              </template>
+            </NestedList>
+            </template>
+          </NestedList>
         </section>
 
         <!-- Cast -->
@@ -1344,85 +1135,26 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
           data-universe-tab="cast"
           class="flex min-w-0 flex-col gap-3"
         >
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-sm font-semibold text-highlighted">Cast</h3>
-            <UButton
-              data-universe-cast-add
-              :icon="icons.plus"
-              label="Add cast member"
-              size="sm"
-              color="neutral"
-              variant="outline"
-              
-              @click="addCast"
-             class="min-h-11 min-w-11"/>
-          </div>
-          <p class="text-xs text-muted">
-            Cast rows seed party members. Description and notes content are edited here; full
-            insertion settings and config stay reachable in Advanced JSON.
-          </p>
-          <p v-if="castRows.length === 0" data-universe-cast-empty class="text-sm text-muted">
-            No cast rows yet.
-          </p>
-
-          <div
-            v-for="(row, index) in castRows"
-            :key="`cast:${index}`"
-            :data-universe-cast-row="index"
-            class="flex min-w-0 flex-col gap-3 rounded-md border border-default p-3"
+          <NestedList
+            name="universe-cast"
+            title="Cast"
+            noun="cast member"
+            hint="Characters this card brings along. They join the party of a new chat."
+            :items="castRows"
+            :title-of="(row) => row.name || 'Unnamed'"
+            :summary-of="(row) => firstLine(row.description?.description ?? '') || row.note || ''"
+            :text-of="(row) => [row.description?.description, row.notes?.description].filter(Boolean).join('\n')"
+            :disabled="draft.saving.value"
+            guided
+            @guided="guidedAdd('character')"
+            @add="addCast"
+            @move="moveCast"
+            @duplicate="duplicateCast"
+            @remove="removeCast"
           >
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <UButton
-                :data-universe-cast-toggle="index"
-                :icon="isCastOpen(index) ? icons.chevronDown : icons.chevronRight"
-                :label="`${row.name || 'Untitled cast member'}${row.key ? ` (${row.key})` : ''}`"
-                :aria-expanded="isCastOpen(index)"
-                color="neutral"
-                variant="ghost"
-                size="sm"
-                class="min-h-11 min-w-0 flex-1 justify-start text-left"
-                @click="toggleCast(index)"
-              />
-              <div class="flex shrink-0 items-center gap-1">
-                <UButton
-                  :data-universe-cast-move-up="index"
-                  :icon="icons.chevronUp"
-                  :aria-label="`Move cast member ${row.name || 'member'} up`"
-                  size="xs"
-                  color="neutral"
-                  variant="ghost"
-                  square
-                  :disabled="draft.saving.value || index === 0"
-                  @click="moveCast(index, 'up')"
-                 class="min-h-11 min-w-11"/>
-                <UButton
-                  :data-universe-cast-move-down="index"
-                  :icon="icons.chevronDown"
-                  :aria-label="`Move cast member ${row.name || 'member'} down`"
-                  size="xs"
-                  color="neutral"
-                  variant="ghost"
-                  square
-                  :disabled="draft.saving.value || index >= castRows.length - 1"
-                  @click="moveCast(index, 'down')"
-                 class="min-h-11 min-w-11"/>
-                <UButton
-                  :data-universe-cast-remove="index"
-                  :icon="icons.trash"
-                  :aria-label="`Remove cast member ${row.name || 'member'}`"
-                  size="xs"
-                  color="error"
-                  variant="ghost"
-                  square
-                  
-                  @click="removeCast(index)"
-                 class="min-h-11 min-w-11"/>
-              </div>
-            </div>
-
-            <div v-show="isCastOpen(index)" class="flex min-w-0 flex-col gap-3">
+            <template #default="{ item: row, index }">
               <div class="flex flex-wrap gap-3">
-                <UFormField label="Key" name="cast_key" required>
+                <FormField label="Short name" help="Identifies this character inside the card. Must be unique." name="cast_key" required>
                   <UInput
                     :data-universe-cast-key="index"
                     :model-value="row.key"
@@ -1430,8 +1162,8 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     class="w-full max-w-48"
                     @update:model-value="setCastTextField(index, 'key', $event)"
                   />
-                </UFormField>
-                <UFormField label="Name" name="cast_name" required>
+                </FormField>
+                <FormField label="Name" help="What the chat calls them." name="cast_name" required>
                   <UInput
                     :data-universe-cast-name="index"
                     :model-value="row.name"
@@ -1439,8 +1171,8 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     class="w-full max-w-64"
                     @update:model-value="setCastTextField(index, 'name', $event)"
                   />
-                </UFormField>
-                <UFormField label="Character" name="cast_character_id">
+                </FormField>
+                <FormField label="Character" help="Uses this character from your library instead of the texts below." name="cast_character_id">
                   <USelectMenu
                     :data-universe-cast-character-id="index"
                     :model-value="row.character_id || undefined"
@@ -1453,10 +1185,10 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     class="w-full max-w-56"
                     @update:model-value="setCastTextField(index, 'character_id', $event)"
                   />
-                </UFormField>
+                </FormField>
               </div>
 
-              <UFormField label="Description content" name="cast_description">
+              <FormField label="Description" help="What everyone can know about them." name="cast_description">
                 <UTextarea
                   :data-universe-cast-description="index"
                   :model-value="row.description?.description ?? ''"
@@ -1466,9 +1198,9 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                   @update:model-value="setCastBlockContent(index, 'description', $event)"
                 />
                 <TokenCount :text="row.description?.description ?? ''" />
-              </UFormField>
+              </FormField>
 
-              <UFormField label="Notes content" name="cast_notes">
+              <FormField label="Notes" help="Reminders the AI gets only when they are involved." name="cast_notes">
                 <UTextarea
                   :data-universe-cast-notes="index"
                   :model-value="row.notes?.description ?? ''"
@@ -1478,10 +1210,10 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                   @update:model-value="setCastBlockContent(index, 'notes', $event)"
                 />
                 <TokenCount :text="row.notes?.description ?? ''" />
-              </UFormField>
+              </FormField>
 
               <div class="flex flex-wrap gap-3">
-                <UFormField label="Personality" name="cast_personality">
+                <FormField label="Personality" help="How they think and act. Used when the AI plays them." name="cast_personality">
                   <UTextarea
                     :data-universe-cast-personality="index"
                     :model-value="row.personality ?? ''"
@@ -1491,8 +1223,8 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     @update:model-value="setCastTextField(index, 'personality', $event)"
                   />
                   <TokenCount :text="row.personality ?? ''" />
-                </UFormField>
-                <UFormField label="Example" name="cast_example">
+                </FormField>
+                <FormField label="Example dialogue" help="A few lines in their voice. Used when the AI plays them." name="cast_example">
                   <UTextarea
                     :data-universe-cast-example="index"
                     :model-value="row.example ?? ''"
@@ -1502,11 +1234,11 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     @update:model-value="setCastTextField(index, 'example', $event)"
                   />
                   <TokenCount :text="row.example ?? ''" />
-                </UFormField>
+                </FormField>
               </div>
 
               <div class="flex flex-wrap gap-3">
-                <UFormField label="Note" name="cast_note">
+                <FormField label="Note" help="For yourself. Never sent to the AI." name="cast_note">
                   <UInput
                     :data-universe-cast-note="index"
                     :model-value="row.note ?? ''"
@@ -1514,8 +1246,8 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     class="w-full max-w-64"
                     @update:model-value="setCastTextField(index, 'note', $event)"
                   />
-                </UFormField>
-                <UFormField label="Created by" name="cast_created_by">
+                </FormField>
+                <FormField label="Created by" help="Shown with the card and in exports. Never sent to the AI." name="cast_created_by">
                   <UInput
                     :data-universe-cast-created-by="index"
                     :model-value="row.created_by ?? ''"
@@ -1523,8 +1255,8 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     class="w-full max-w-44"
                     @update:model-value="setCastTextField(index, 'created_by', $event)"
                   />
-                </UFormField>
-                <UFormField label="Version" name="cast_version">
+                </FormField>
+                <FormField label="Version" help="Your own version note, such as 1.2. Never sent to the AI." name="cast_version">
                   <UInput
                     :data-universe-cast-version="index"
                     :model-value="row.version ?? ''"
@@ -1532,10 +1264,10 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     class="w-full max-w-32"
                     @update:model-value="setCastTextField(index, 'version', $event)"
                   />
-                </UFormField>
+                </FormField>
               </div>
 
-              <UFormField label="Tags" name="cast_tags">
+              <FormField label="Tags" help="Words to find it by in the library. Never sent to the AI." name="cast_tags">
                 <TagListInput
                   :data-universe-cast-tags="index"
                   :model-value="row.tags ?? []"
@@ -1543,24 +1275,23 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                   :aria-label="`Tags for cast member ${row.name || index + 1}`"
                   @update:model-value="setCastTags(index, $event)"
                 />
-              </UFormField>
+              </FormField>
 
               <div class="flex min-w-0 flex-col gap-2">
-                <span class="text-sm font-medium text-highlighted">Entries</span>
                 <EmbeddedLoreEntries
                   :model-value="row.entries ?? []"
                   variant="lorebook"
-                  :data-prefix="`universe-cast-${index}`"
-                  add-label="Add cast entry"
-                  empty-text="No cast entries."
+                  :list-key="`cast-${index}`"
+                  title="Entries of this character"
+                  empty-text="No entries of its own."
                   @update:model-value="setCastEntries(index, $event)"
                 />
               </div>
 
-              <UFormField
-                label="Config (JSON object)"
+              <FormField
+                label="Extra data (JSON)"
                 name="cast_config"
-                help="Optional structured cast config. Leave blank to omit."
+                help="Kept with the card for other programs. The app does not use it."
               >
                 <ObjectJsonField
                   :model-value="row.config"
@@ -1570,9 +1301,9 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                   @update:model-value="setCastConfig(index, $event)"
                   @update:invalid="setCastConfigErrors(index, $event)"
                 />
-              </UFormField>
-            </div>
-          </div>
+              </FormField>
+            </template>
+          </NestedList>
         </section>
 
         <!-- Lorebook -->
@@ -1581,17 +1312,15 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
           data-universe-tab="lorebook"
           class="flex min-w-0 flex-col gap-3"
         >
-          <h3 class="text-sm font-semibold text-highlighted">Embedded lorebook entries</h3>
-          <p class="text-xs text-muted">
-            Stored as `{key, position, spec}` on the card. Edit each entry with the shared entry
-            editor, then Save the entity from the footer.
-          </p>
           <EmbeddedLoreEntries
             :model-value="loreEntries"
             variant="lorebook"
-            data-prefix="universe-lorebook"
-            add-label="Add lore entry"
-            empty-text="No embedded lorebook entries yet."
+            list-key="universe"
+            title="Lore entries"
+            hint="Facts that come with this card. An entry joins the prompt when its keywords come up, or always when it has none."
+            empty-text="No lore entries yet."
+            guided
+            @guided="guidedAdd('lorebook')"
             @update:model-value="setLorebookEntries"
           />
         </section>
@@ -1618,11 +1347,9 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
           class="flex min-w-0 flex-col gap-3"
           :ui="{ body: 'flex min-w-0 flex-col gap-3' }"
         >
-          <h3 class="text-sm font-semibold text-highlighted">Advanced JSON</h3>
+          <h3 class="text-sm font-semibold text-highlighted">The card as JSON</h3>
           <p class="text-xs text-muted">
-            Structured JSON for the full universe draft value
-            `{name, created_by, created_date, version, tags, data}`. Valid edits apply to the
-            draft; unknown data keys are preserved.
+            The whole card as it is stored. Valid edits go into the form; Save keeps them.
           </p>
           <UAlert
             v-if="json.invalid.value"

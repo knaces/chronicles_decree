@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Per-turn action bar. The newest turn shows its one applicable next step
-// (Continue, or Generate reply on a user-ended tail) plus Regenerate as labeled
-// buttons; every other turn keeps the same operations inside the single
-// overflow menu so history stays quiet. Server-supported operations only, live
+// (Continue, or Generate reply on a user-ended tail) as a labeled button; the
+// rest sits in one overflow menu. A new version of the last reply comes from the
+// arrow under it, so its menu entry is the one that takes a direction. Server-supported operations only, live
 // counts in menu labels, greeting guards, confirm dialogs recomputed against
 // live turn counts on confirm, inline/aria-live feedback only (no global
 // toasts), and branch navigation on success.
@@ -12,15 +12,16 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
+import BranchVersionDialog from './BranchVersionDialog.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { useDisposed } from '@/composables/use-disposed';
 import { icons } from '@/design/icons';
 import { openChatTurnInfo } from '@/surfaces/openers';
 import { useChatRowUiStore, useChatStore } from '@/stores';
-import type { ImageRow, TurnVM } from '@/stores';
+import type { ImageRow, Row, TurnVM } from '@/stores';
 import { canGenerateReplyTurn, isGreetingBoundary } from '@/stores/chat-core';
 import {
   CONFIRM_LABELS,
@@ -135,19 +136,15 @@ const generateReason = computed(() => {
   return 'Generate reply';
 });
 
-const showRegenMenu = computed(() => props.turn.isTail && regenItems.value.length > 0);
-const regenReason = computed(() =>
-  busy.value ? 'Generation in progress' : 'Regenerate options',
-);
 
 const branchReason = computed(() => {
   if (busy.value) return 'Unavailable during generation';
-  if (props.turn.rows.length === 0) return 'This turn has no rows to branch from';
+  if (props.turn.rows.length === 0) return 'This turn has no messages to branch from';
   return 'Branch chat from this turn';
 });
 const deleteTurnReason = computed(() => {
   if (busy.value) return 'Unavailable during generation';
-  if (props.turn.rows.length === 0) return 'This turn has no rows to delete';
+  if (props.turn.rows.length === 0) return 'This turn has no messages to delete';
   return 'Delete turn';
 });
 const copyReason = computed(() =>
@@ -238,7 +235,7 @@ async function branchTurn(): Promise<void> {
   const rows = sortedRows();
   const target = rows[rows.length - 1];
   if (!target) {
-    setFeedbackError('This turn has no rows to branch from');
+    setFeedbackError('This turn has no messages to branch from');
     return;
   }
   const info = await chat.branchFrom(target.id);
@@ -280,28 +277,28 @@ const regenItems = computed<DropdownMenuItem[]>(() => {
   const items: DropdownMenuItem[] = [];
   if (structuralPrimary.value) {
     items.push({
-      label: `Regenerate primary reply (${tailPrimaryCount.value})`,
+      label: props.turn.isTail ? 'New version with a direction' : 'Regenerate reply',
       icon: icons.rotateCcw,
       onSelect: () => openConfirm('regen_primary'),
     });
   }
   if (structuralParty.value) {
     items.push({
-      label: `Regenerate party block (${tailPartyCount.value})`,
+      label: `Regenerate party replies (${tailPartyCount.value})`,
       icon: icons.rotateCcw,
       onSelect: () => openConfirm('regen_party'),
     });
   }
   if (structuralTurn.value) {
     items.push({
-      label: `Regenerate whole turn (${tailRowCount.value})`,
+      label: `Regenerate everything after your message (${tailRowCount.value})`,
       icon: icons.rotateCcw,
       onSelect: () => openConfirm('regen_turn'),
     });
   }
   if (structuralDeleteResponse.value) {
     items.push({
-      label: `Delete response (${tailRowCount.value})`,
+      label: `Delete replies (${tailRowCount.value})`,
       icon: icons.trash,
       onSelect: () => openConfirm('delete_response'),
     });
@@ -310,6 +307,30 @@ const regenItems = computed<DropdownMenuItem[]>(() => {
 });
 
 // --- Overflow menu ------------------------------------------------------------
+
+/** Message to branch from with one of its other versions. */
+const versionOf = ref<Row | null>(null);
+// The last turn switches in place. Greeting versions belong to the newest one.
+const versionItems = computed<DropdownMenuItem[]>(() => {
+  if (props.turn.isTail) return [];
+  const newestGreeting = [...chat.turns].reverse().find(isGreetingBoundary);
+  const rows = props.turn.rows.filter((row) =>
+    row.origin === 'greeting'
+      ? newestGreeting?.key === props.turn.key && chat.greetingVariants.length > 1
+      : row.variants.length > 1,
+  );
+  return rows.map((row) => ({
+    label:
+      rows.length > 1 && row.author
+        ? `Branch from here with another version of ${row.author}`
+        : 'Branch from here with another version',
+    icon: icons.branch,
+    disabled: busy.value,
+    onSelect: () => {
+      versionOf.value = row;
+    },
+  }));
+});
 
 const secondaryItems = computed<DropdownMenuItem[]>(() => [
   {
@@ -340,6 +361,7 @@ const secondaryItems = computed<DropdownMenuItem[]>(() => [
       busy.value || props.turn.rows.length === 0 ? branchReason.value : undefined,
     onSelect: () => void branchTurn(),
   },
+  ...versionItems.value,
   {
     label: 'Delete turn',
     icon: icons.trash,
@@ -350,9 +372,8 @@ const secondaryItems = computed<DropdownMenuItem[]>(() => [
   },
 ]);
 
-// Older turns fold the regenerate/delete-response operations into the overflow.
 const overflowItems = computed<DropdownMenuItem[]>(() => {
-  if (props.turn.isTail || regenItems.value.length === 0) return secondaryItems.value;
+  if (regenItems.value.length === 0) return secondaryItems.value;
   const regen = regenItems.value.map((item) => ({ ...item, disabled: busy.value }));
   return [...regen, { type: 'separator' }, ...secondaryItems.value];
 });
@@ -399,13 +420,13 @@ function openConfirm(kind: ConfirmKind): void {
 function confirmTitle(kind: ConfirmKind, label: string): string {
   switch (kind) {
     case 'regen_primary':
-      return `Regenerate primary reply (${label})`;
+      return `Write a new version (${label})`;
     case 'regen_party':
-      return `Regenerate party block (${label})`;
+      return `Regenerate party replies (${label})`;
     case 'regen_turn':
-      return `Regenerate whole turn (${label})`;
+      return `Regenerate everything after your message (${label})`;
     case 'delete_response':
-      return `Delete response (${label})`;
+      return `Delete replies (${label})`;
     case 'delete_turn':
     default:
       return `Delete turn (${label})`;
@@ -431,9 +452,12 @@ function countLabel(kind: string, count: number): string {
   return `${count} ${count === 1 ? label.replace(/s$/, '') : label}`;
 }
 
+function parts(rows: number, images: number): string {
+  return [countLabel('rows', rows), ...(images > 0 ? [countLabel('images', images)] : [])].join(' and ');
+}
+
 function confirmMessage(kind: ConfirmKind, counts: ConfirmCounts): string {
   const rows = counts.rows ?? 0;
-  const primary = counts.primary ?? 0;
   const party = counts.party ?? 0;
   const images = counts.images ?? 0;
   const later = counts.laterTurns ?? 0;
@@ -443,15 +467,15 @@ function confirmMessage(kind: ConfirmKind, counts: ConfirmCounts): string {
       : '';
   switch (kind) {
     case 'regen_primary':
-      return `Regenerate the primary reply for this turn. ${countLabel('rows', rows)} will be replaced (${countLabel('primary', primary)}, ${countLabel('party', party)}).${laterText}`;
+      return `Writes the reply again and keeps the current one as another version.${party > 0 ? ` ${countLabel('party', party)} after it will be deleted.` : ''}${laterText}`;
     case 'regen_party':
-      return `Regenerate the party block for this turn. ${countLabel('party', party)} will be replaced.${laterText}`;
+      return `Writes ${countLabel('party', party)} again and keeps the current text as another version.${laterText}`;
     case 'regen_turn':
-      return `Regenerate the whole response for this turn. ${countLabel('rows', rows)} will be replaced.${laterText}`;
+      return `Writes everything after your message again: ${countLabel('rows', rows)}. Whoever answers again keeps the current text as another version.${laterText}`;
     case 'delete_response':
-      return `Delete the response rows of this turn: ${countLabel('rows', rows)} and ${countLabel('images', images)}. This cannot be undone.`;
+      return `Delete the replies of this turn: ${parts(rows, images)}. This cannot be undone.`;
     case 'delete_turn':
-      return `Delete this entire turn: ${countLabel('rows', rows)} and ${countLabel('images', images)}. This cannot be undone.`;
+      return `Delete this whole turn: ${parts(rows, images)}. This cannot be undone.`;
     default:
       return 'Are you sure?';
   }
@@ -492,7 +516,7 @@ async function confirmAction(): Promise<void> {
   if (!state || state.running) return;
   const liveTurn = (chat.turns ?? []).find((turn) => turn.key === state.turnKey);
   if (!liveTurn) {
-    state.message = 'This turn is no longer available. Close this dialog and refresh.';
+    state.message = 'This turn is no longer available. Close this dialog.';
     return;
   }
   const fresh = currentCounts(state.kind, liveTurn);
@@ -543,7 +567,7 @@ async function runConfirmed(confirm: ConfirmState, liveTurn: TurnVM): Promise<vo
     case 'delete_response': {
       const ids = liveTurn.tailRows.map((row) => row.id);
       if (ids.length === 0) {
-        finishConfirmed(confirm, false, 'No response rows remain to delete.', '');
+        finishConfirmed(confirm, false, 'There is no reply left to delete.', '');
         return;
       }
       const ok = await chat.deleteRowsRange(ids);
@@ -553,7 +577,7 @@ async function runConfirmed(confirm: ConfirmState, liveTurn: TurnVM): Promise<vo
     case 'delete_turn': {
       const ids = liveTurn.rows.map((row) => row.id);
       if (ids.length === 0) {
-        finishConfirmed(confirm, false, 'This turn no longer has rows to delete.', '');
+        finishConfirmed(confirm, false, 'This turn has no messages left to delete.', '');
         return;
       }
       const ok = await chat.deleteRowsRange(ids);
@@ -561,7 +585,7 @@ async function runConfirmed(confirm: ConfirmState, liveTurn: TurnVM): Promise<vo
       return;
     }
     default:
-      finishConfirmed(confirm, false, 'Unsupported action', '');
+      finishConfirmed(confirm, false, 'This cannot be done here', '');
   }
 }
 
@@ -582,16 +606,13 @@ function finishConfirmed(
   }
 }
 
-function onRegenOpen(open: boolean): void {
-  rowUi.setTurnPopover(chatId.value, turnKey.value, 'regen', open);
-}
-
 function onActionsOpen(open: boolean): void {
   rowUi.setTurnPopover(chatId.value, turnKey.value, 'actions', open);
 }
 
+defineExpose({ askRegenerateTurn: () => openConfirm('regen_turn') });
+
 onBeforeUnmount(() => {
-  rowUi.setTurnPopover(chatId.value, turnKey.value, 'regen', false);
   rowUi.setTurnPopover(chatId.value, turnKey.value, 'actions', false);
 });
 </script>
@@ -630,30 +651,11 @@ onBeforeUnmount(() => {
       />
     </UTooltip>
 
-    <UDropdownMenu
-      v-if="showRegenMenu"
-      :items="regenItems"
-      :disabled="busy"
-      @update:open="onRegenOpen"
-    >
-      <UButton
-        :icon="icons.rotateCcw"
-        :trailing-icon="icons.chevronDown"
-        label="Regenerate"
-        aria-label="Regenerate options"
-        :title="regenReason"
-        size="xs"
-        color="neutral"
-        variant="ghost"
-        class="touch-target"
-        :disabled="busy"
-      />
-    </UDropdownMenu>
-
     <UDropdownMenu :items="overflowItems" @update:open="onActionsOpen">
       <UButton
         :icon="icons.ellipsis"
         aria-label="More turn actions"
+        title="More turn actions"
         size="xs"
         color="neutral"
         variant="ghost"
@@ -675,6 +677,8 @@ onBeforeUnmount(() => {
     />
   </div>
 
+  <BranchVersionDialog v-if="versionOf" :row="versionOf" @close="versionOf = null" />
+
   <ConfirmDialog
     :open="confirmVisible"
     :title="confirmDialogTitle"
@@ -687,7 +691,7 @@ onBeforeUnmount(() => {
     @confirm="confirmAction"
     @cancel="closeConfirmDialog"
   >
-    <UFormField
+    <FormField
       v-if="takesDirection"
       label="Direction (optional)"
       help="Guides this one reply. It is not saved in the chat."
@@ -704,6 +708,6 @@ onBeforeUnmount(() => {
         @keydown.ctrl.enter.prevent="confirmAction"
         @keydown.meta.enter.prevent="confirmAction"
       />
-    </UFormField>
+    </FormField>
   </ConfirmDialog>
 </template>

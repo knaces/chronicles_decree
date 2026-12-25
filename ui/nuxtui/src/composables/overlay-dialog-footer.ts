@@ -8,15 +8,23 @@ import type { ComputedRef, InjectionKey, Ref } from 'vue';
 export interface OverlayDialogFooterController {
   target: Ref<HTMLElement | null>;
   busy: Ref<boolean>;
+  /** The surface holds input that closing would throw away. */
+  unsaved: Ref<boolean>;
+  /** Close as the dialog's own close button does. */
+  close: () => void;
 }
 
 export const OVERLAY_DIALOG_FOOTER_KEY: InjectionKey<OverlayDialogFooterController> =
   Symbol('nuxtui-overlay-dialog-footer');
 
-export function provideOverlayDialogFooter(): OverlayDialogFooterController {
+export function provideOverlayDialogFooter(
+  close: () => void = () => undefined,
+): OverlayDialogFooterController {
   const controller: OverlayDialogFooterController = {
     target: ref<HTMLElement | null>(null),
     busy: ref(false),
+    unsaved: ref(false),
+    close,
   };
   provide(OVERLAY_DIALOG_FOOTER_KEY, controller);
   return controller;
@@ -24,14 +32,18 @@ export function provideOverlayDialogFooter(): OverlayDialogFooterController {
 
 export interface OverlayDialogFooterBinding {
   target: ComputedRef<HTMLElement | null>;
+  /** For a Cancel button: asks first when there is unsaved input. */
+  close: () => void;
 }
 
 /**
  * Bind a surface body to its current host's footer target. When `busy` is
- * supplied its value drives host close/dismiss gating and resets on unmount.
+ * supplied its value drives host close/dismiss gating and resets on unmount;
+ * `unsaved` makes the host ask before it closes.
  */
 export function useOverlayDialogFooter(
   busy?: Ref<boolean> | ComputedRef<boolean>,
+  unsaved?: Ref<boolean> | ComputedRef<boolean>,
 ): OverlayDialogFooterBinding {
   const controller = inject(OVERLAY_DIALOG_FOOTER_KEY, null);
   if (busy) {
@@ -43,11 +55,22 @@ export function useOverlayDialogFooter(
       { immediate: true },
     );
   }
+  if (unsaved) {
+    watch(
+      unsaved,
+      (value) => {
+        if (controller) controller.unsaved.value = value;
+      },
+      { immediate: true },
+    );
+  }
   onBeforeUnmount(() => {
-    if (controller) controller.busy.value = false;
+    if (!controller) return;
+    controller.unsaved.value = false;
+    controller.busy.value = false;
   });
   const target = computed<HTMLElement | null>(() =>
     controller ? controller.target.value : null,
   );
-  return { target };
+  return { target, close: () => controller?.close() };
 }

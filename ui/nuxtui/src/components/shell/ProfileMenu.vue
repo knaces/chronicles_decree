@@ -97,8 +97,9 @@ const items = computed<TopBarMenuItem[]>(() => {
       color="neutral"
       variant="soft"
       square
-      class="min-h-11 min-w-11"
+      class="touch-target touch-square"
       aria-label="Profile menu"
+      title="Your account"
       data-profile-trigger
     />
   </UDropdownMenu>

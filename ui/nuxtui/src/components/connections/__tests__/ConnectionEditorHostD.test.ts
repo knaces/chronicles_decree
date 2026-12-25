@@ -171,7 +171,7 @@ describe('ConnectionEditorHost', () => {
     );
     expect(query('[data-connection-editor]').getAttribute('data-connection-id')).toBe('conn1');
     expect(query('[data-connection-cache-identity]').textContent).toContain('cache-a');
-    expect(query('[data-connection-role-stars]').textContent).toContain('Normal chat');
+    expect(query('[data-connection-role-stars]').textContent).toContain('Chat');
   });
 
   it('renders DetailEmpty for invalid contexts and a single injected window chrome for popout editing', async () => {

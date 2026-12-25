@@ -101,7 +101,7 @@ vi.mock('vue-router', async () => {
     RouterView,
     RouterLink,
     useRoute: () => route,
-    useRouter: () => ({ push, replace }),
+    useRouter: () => ({ currentRoute: { value: route }, push, replace }),
   };
 });
 
@@ -158,7 +158,7 @@ vi.mock('@nuxt/ui/components/DropdownMenu.vue', async () => {
         return () =>
           h('div', { 'data-dropdown-stub': '' }, [
             slots.default ? slots.default({ open: true }) : null,
-            ...(props.items ?? []).map(renderItem),
+            ...(props.items ?? []).flat().map(renderItem),
           ]);
       },
     },
@@ -229,6 +229,11 @@ vi.mock('@/surfaces', async (importOriginal) => {
     focusOrReopenSurfaceWindow,
   };
 });
+
+vi.mock('@/surfaces/windows', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/surfaces/windows')>()),
+  openSurfaceWindow: (...args: unknown[]) => h_state.openSurfaceWindow(...args),
+}));
 
 // Panel tab bodies are covered by their own suites; this integration suite
 // stubs SurfaceHost so panel regions are exercised without loading every body.
@@ -456,7 +461,7 @@ vi.mock('@/stores', async () => {
       if (panels[side].tabs.includes(surfaceId)) panels[side].active = surfaceId;
     },
   );
-  workspace.addPanelTab = vi.fn(
+  workspace.placePanelTab = vi.fn(
     (
       _chatId: string,
       side: 'left' | 'right',
@@ -606,6 +611,7 @@ vi.mock('@/stores', async () => {
   return {
     PANEL_MIN_WIDTH: 224,
     PANEL_MAX_WIDTH: 640,
+    scenarioLabel: (name: string) => name,
     useChatStore: () => chat,
     useChatsStore: () => chats,
     useChatWorkspaceStore: () => workspace,
@@ -842,7 +848,7 @@ function resetFakes(): void {
   workspace.panelsFor.mockClear();
   workspace.togglePanel.mockClear();
   workspace.setPanelActive.mockClear();
-  workspace.addPanelTab.mockClear();
+  workspace.placePanelTab.mockClear();
   workspace.closePanelTab.mockClear();
   workspace.movePanelTab.mockClear();
   workspace.setPanelWidth.mockClear();
@@ -1049,7 +1055,6 @@ describe('ChatView loading, error, and lifecycle', () => {
     expect(composerSkeleton.find('[data-chat-loading-composer-textarea]').exists()).toBe(true);
     expect(composerSkeleton.find('[data-chat-loading-composer-footer]').exists()).toBe(true);
     expect(composerSkeleton.find('.h-20').exists()).toBe(false);
-    expect(loading.find('[data-chat-loading-header]').exists()).toBe(true);
     // Single scroll owner: the loading skeleton never nests its own scroll.
     expect(loading.find('[class*="overflow-y-auto"]').exists()).toBe(false);
     expect(wrapper.find('[data-chat-workspace]').exists()).toBe(false);
@@ -1402,9 +1407,9 @@ describe('ChatWorkspace live region announcements', () => {
   });
 });
 
-describe('ChatWorkspace context bar and status pill', () => {
+describe('Chat context bar and status pill', () => {
   it('loads the context preview, shows truthful usage, and opens chat.context on click', async () => {
-    mountWorkspace();
+    mountMainBar();
     await flushPromises();
     expect(h_state.chat.loadContextPreview).toHaveBeenCalledWith('c1');
     const bar = document.body.querySelector('[data-chat-context-bar]');
@@ -1415,11 +1420,11 @@ describe('ChatWorkspace context bar and status pill', () => {
     h_state.chat.contextPreview = {
       chat_id: 'c1',
       token_estimate: 120,
-      budget: { mcw: 8192, available: 8072 },
+      budget: { mcw: 6144, reply_room: 2048, hard: {}, used: {} },
     };
     await nextTick();
     const usage = document.body.querySelector<HTMLButtonElement>('[data-context-usage]');
-    expect(usage?.textContent).toContain('Context: ~120 / 8,192 tokens');
+    expect(usage?.textContent).toContain('120 / 8,192');
     usage?.click();
     await nextTick();
     expect(h_state.workspace.openPanelSurface).toHaveBeenCalledWith('c1', 'chat.context');
@@ -1427,7 +1432,7 @@ describe('ChatWorkspace context bar and status pill', () => {
 
   it('shows a loading skeleton, an unavailable error with retry, and never fabricates numbers', async () => {
     h_state.chat.contextLoading = true;
-    mountWorkspace();
+    mountMainBar();
     await nextTick();
     expect(document.body.querySelector('[data-context-skeleton]')).not.toBeNull();
     expect(document.body.querySelector('[data-context-usage]')).toBeNull();
@@ -1441,7 +1446,7 @@ describe('ChatWorkspace context bar and status pill', () => {
     await nextTick();
     const usage = document.body.querySelector<HTMLButtonElement>('[data-context-usage]');
     expect(usage?.textContent).toContain('Context unavailable');
-    expect(usage?.textContent).not.toContain('~');
+    expect(usage?.textContent).not.toMatch(/\d/);
     const retry = document.body.querySelector<HTMLButtonElement>('[data-context-retry]');
     expect(retry).not.toBeNull();
     const before = (h_state.chat.loadContextPreview as ReturnType<typeof vi.fn>).mock.calls.length;
@@ -1453,7 +1458,7 @@ describe('ChatWorkspace context bar and status pill', () => {
   });
 
   it('shows one read-only status pill only while the chat is not simply synced', async () => {
-    mountWorkspace();
+    mountMainBar();
     await flushPromises();
     const pill = () => document.body.querySelector<HTMLElement>('[data-chat-status]');
     expect(pill()).toBeNull();
@@ -1501,52 +1506,19 @@ describe('ChatWorkspace context bar and status pill', () => {
   });
 });
 
-describe('ChatWorkspace history header, search replacement, and stale banner', () => {
-  it('shows truthful turns count, wires Browse/Search replacement', async () => {
-    const row1 = makeRow({ id: 'row-1', position: 1 });
-    const row2 = makeRow({ id: 'row-2', position: 2 });
-    h_state.chat.rows = [row1, row2];
-    h_state.chat.turns = [makeTurn('turn-1', [row1], { isTail: false }), makeTurn('turn-2', [row2])];
-    h_state.chat.hasMoreRows = true;
+describe('ChatWorkspace search and stale banner', () => {
+  it('opens and closes the search strip over the messages', async () => {
     const wrapper = mountWorkspace();
     await flushPromises();
+    expect(wrapper.find('[data-search-strip]').exists()).toBe(false);
 
-    const header = wrapper.find('[data-chat-history-header]');
-    expect(header.exists()).toBe(true);
-    expect(header.text()).toContain('Chat History');
-    expect(header.find('[data-turns-count]').text()).toBe('2 turns+');
-    expect(wrapper.find('[data-selection-bar]').exists()).toBe(false);
-
-    await header.find('[data-header-browse]').trigger('click');
-    expect(h_state.workspace.openSearch).toHaveBeenCalledWith('c1');
+    h_state.workspace.openSearch('c1');
     await nextTick();
     expect(wrapper.find('[data-search-strip]').exists()).toBe(true);
-    expect(wrapper.find('[data-chat-context-bar]').exists()).toBe(false);
-
     await wrapper.find('[data-search-close]').trigger('click');
     expect(h_state.workspace.closeSearch).toHaveBeenCalled();
     await nextTick();
     expect(wrapper.find('[data-search-strip]').exists()).toBe(false);
-    expect(wrapper.find('[data-chat-context-bar]').exists()).toBe(true);
-  });
-
-  it('singularizes the turns count and ignores live-only turns', async () => {
-    const row = makeRow({ id: 'row-1', position: 1 });
-    h_state.chat.rows = [row];
-    h_state.chat.turns = [makeTurn('turn-1', [row])];
-    h_state.chat.hasMoreRows = false;
-    const wrapper = mountWorkspace();
-    await flushPromises();
-    expect(wrapper.find('[data-turns-count]').text()).toBe('1 turn');
-
-    h_state.chat.turns = [];
-    await nextTick();
-    expect(wrapper.find('[data-turns-count]').text()).toBe('0 turns');
-
-    // A synthetic live-only turn is not a loaded canonical turn.
-    h_state.chat.turns = [makeTurn('live', [], { isTail: true, hasLive: true })];
-    await nextTick();
-    expect(wrapper.find('[data-turns-count]').text()).toBe('0 turns');
   });
 
   it('shows a stale banner with precedence messages and Refresh -> resyncChat', async () => {
@@ -1751,13 +1723,9 @@ describe('ChatWorkspace panels', () => {
     expect(leftRegion().findAll('[data-panel-tab-id]')).toHaveLength(1);
     expect(wrapper.find('[data-panel-region][data-side="right"] [data-container-header]').exists()).toBe(false);
 
-    // Compact panel header: Add lives in the More tabs menu and lists panel
-    // surfaces not placed on either side -> addPanelTab.
-    expect(leftRegion().find('[data-panel-add-tab]').exists()).toBe(false);
-    const loreOption = leftRegion().find('[data-menu-item="Add Lore"]');
-    expect(loreOption.exists()).toBe(true);
-    await loreOption.trigger('click');
-    expect(h_state.workspace.addPanelTab).toHaveBeenCalledWith('c1', 'left', 'chat.lore');
+    // + lists every surface not on this side.
+    await leftRegion().find('[data-menu-item="Lore"]').trigger('click');
+    expect(h_state.workspace.placePanelTab).toHaveBeenCalledWith('c1', 'left', 'chat.lore', null);
     await nextTick();
     expect(leftRegion().find('[data-container-header] h2').text()).toBe('Lore');
     expect(leftRegion().findAll('[data-panel-tab-id]')).toHaveLength(2);
@@ -1794,17 +1762,13 @@ describe('ChatWorkspace panels', () => {
     await flushPromises();
     const leftRegion = () => wrapper.find('[data-panel-region][data-side="left"]');
 
-    await leftRegion()
-      .find('[data-menu-group="Lore"] [data-menu-item="Close"]')
-      .trigger('click');
+    await leftRegion().find('[data-panel-tab-id="chat.lore"] [data-tab-close]').trigger('click');
     expect(h_state.workspace.closePanelTab).toHaveBeenCalledWith('c1', 'left', 'chat.lore');
     await nextTick();
     expect(leftRegion().find('[data-panel-tab-id="chat.lore"]').exists()).toBe(false);
 
     const moved = leftRegion().find('[data-surface-id="chat.party"]').element;
-    await leftRegion()
-      .find('[data-menu-group="Party"] [data-menu-item="Move to other side"]')
-      .trigger('click');
+    await leftRegion().find('[data-menu-item="Move to other side"]').trigger('click');
     expect(h_state.workspace.movePanelTab).toHaveBeenCalledWith('c1', 'left', 'chat.party');
     await nextTick();
     expect(wrapper.find('[data-panel-region][data-side="right"] [data-panel-tab-id="chat.party"]').exists()).toBe(true);
@@ -1820,7 +1784,7 @@ describe('ChatWorkspace panels', () => {
     await flushPromises();
     const leftRegion = () => wrapper.find('[data-panel-region][data-side="left"]');
 
-    await leftRegion().find('[data-menu-item="Pop out"]').trigger('click');
+    await leftRegion().find('[data-panel-popout]').trigger('click');
     expect(h_state.openSurfaceWindow).toHaveBeenCalledWith('chat.party', {
       surfaceId: 'chat.party',
       chatId: 'c1',
@@ -1928,7 +1892,7 @@ describe('ChatWorkspace panels', () => {
 
     // Closing a tab prunes its visited body.
     await wrapper
-      .find('[data-panel-region][data-side="left"] [data-menu-group="Party"] [data-menu-item="Close"]')
+      .find('[data-panel-region][data-side="left"] [data-panel-tab-id="chat.party"] [data-tab-close]')
       .trigger('click');
     expect(h_state.workspace.closePanelTab).toHaveBeenCalledWith('c1', 'left', 'chat.party');
     await nextTick();
@@ -1937,6 +1901,14 @@ describe('ChatWorkspace panels', () => {
     expect(leftBody().find('[data-surface-id="chat.lore"]').exists()).toBe(true);
   });
 });
+
+/** Pick an entry of the phone's Tools menu. */
+function openTool(label: string): void {
+  document.body
+    .querySelector<HTMLButtonElement>(`[data-chat-main-bar] [data-menu-item="${label}"]`)!
+    .click();
+}
+const toolsMenu = () => document.body.querySelector<HTMLButtonElement>('[data-chat-tools-menu]');
 
 describe('ChatWorkspace responsive drawers below md', () => {
   afterEach(() => {
@@ -1957,7 +1929,7 @@ describe('ChatWorkspace responsive drawers below md', () => {
     ];
     mountMainBarWithWorkspace({ chatId: 'c1' });
     await flushPromises();
-    document.body.querySelector<HTMLButtonElement>('[data-toggle-left-panel]')?.click();
+    openTool('Party');
     await nextTick();
     await flushPromises();
 
@@ -1996,7 +1968,7 @@ describe('ChatWorkspace responsive drawers below md', () => {
     expect(h_state.workspace.togglePanel).not.toHaveBeenCalled();
   });
 
-  it('opens vendor slideover drawers from Main Bar toggles without mutating persisted panel layout', async () => {
+  it('opens panels as drawers from the Tools menu without collapsing the persisted layout', async () => {
     setViewportWidth(375);
     mountMainBarWithWorkspace({ chatId: 'c1' });
     await flushPromises();
@@ -2004,24 +1976,15 @@ describe('ChatWorkspace responsive drawers below md', () => {
     // Narrow mode removes inline PanelRegions; drawers live in vendor slideovers.
     expect(document.body.querySelectorAll('[data-chat-workspace] [data-split-pane-layout] [data-panel-region]')).toHaveLength(0);
 
-    const leftToggle = () =>
-      document.body.querySelector<HTMLButtonElement>('[data-toggle-left-panel]');
-    const rightToggle = () =>
-      document.body.querySelector<HTMLButtonElement>('[data-toggle-right-panel]');
     // Persisted left panel is expanded, but the narrow drawer starts closed.
-    expect(leftToggle()?.getAttribute('aria-label')).toBe('Show left panel');
-    expect(leftToggle()?.getAttribute('aria-pressed')).toBe('false');
-    expect(rightToggle()?.getAttribute('aria-label')).toBe('Show right panel');
-
-    leftToggle()?.click();
+    expect(getChatPanelDrawerSide()).toBeNull();
+    openTool('Party');
     await nextTick();
     await flushPromises();
 
     expect(h_state.workspace.togglePanel).not.toHaveBeenCalled();
     expect(h_state.panels.left.collapsed).toBe(false);
     expect(getChatPanelDrawerSide()).toBe('left');
-    expect(leftToggle()?.getAttribute('aria-label')).toBe('Hide left panel');
-    expect(leftToggle()?.getAttribute('aria-pressed')).toBe('true');
 
     const openDialog = () =>
       document.body.querySelector<HTMLElement>('[role="dialog"][data-state="open"]');
@@ -2039,7 +2002,6 @@ describe('ChatWorkspace responsive drawers below md', () => {
     expect(
       drawerRegion?.querySelector('[data-container-header] [data-container-title]')?.textContent,
     ).toBe('Party');
-    expect(drawerRegion?.querySelector('[role="separator"]')).toBeNull();
     expect(drawerRegion?.querySelector('button[aria-label="Collapse panel"]')).toBeNull();
 
     await vi.waitFor(() => {
@@ -2059,8 +2021,6 @@ describe('ChatWorkspace responsive drawers below md', () => {
     await nextTick();
     expect(openDialog()).toBeNull();
     expect(getChatPanelDrawerSide()).toBeNull();
-    expect(leftToggle()?.getAttribute('aria-label')).toBe('Show left panel');
-    expect(leftToggle()?.getAttribute('aria-pressed')).toBe('false');
     expect(h_state.workspace.togglePanel).not.toHaveBeenCalled();
     expect(h_state.panels.left.collapsed).toBe(false);
     // Bodies stay mounted in the closed slideover (popout/dock state survives).
@@ -2070,15 +2030,12 @@ describe('ChatWorkspace responsive drawers below md', () => {
       ),
     ).not.toBeNull();
 
-    // Persisted-collapsed side still renders tabs/body inside the open drawer
-    // without mutating the persisted collapsed flag.
-    rightToggle()?.click();
+    // Another panel opens in its own side's drawer.
+    document.body.querySelector<HTMLButtonElement>('[data-context-usage]')!.click();
     await nextTick();
     await flushPromises();
     expect(h_state.workspace.togglePanel).not.toHaveBeenCalled();
-    expect(h_state.panels.right.collapsed).toBe(true);
     expect(getChatPanelDrawerSide()).toBe('right');
-    expect(rightToggle()?.getAttribute('aria-label')).toBe('Hide right panel');
     const rightDrawer = openDialog();
     expect(rightDrawer?.getAttribute('data-side')).toBe('right');
     const rightRegion = rightDrawer?.querySelector('[data-panel-region][data-side="right"]');
@@ -2093,20 +2050,13 @@ describe('ChatWorkspace responsive drawers below md', () => {
       expect(body).not.toBeNull();
       expect(body!.style.display).not.toBe('none');
     });
-
-    // Toggling the same side from Main Bar closes the drawer.
-    rightToggle()?.click();
-    await nextTick();
-    expect(openDialog()).toBeNull();
-    expect(getChatPanelDrawerSide()).toBeNull();
-    expect(h_state.panels.right.collapsed).toBe(true);
   });
 
   it('dismisses an open drawer through the vendor Escape handler without touching persisted layout', async () => {
     setViewportWidth(375);
     mountMainBarWithWorkspace({ chatId: 'c1' });
     await flushPromises();
-    document.body.querySelector<HTMLButtonElement>('[data-toggle-left-panel]')?.click();
+    openTool('Party');
     await nextTick();
     await flushPromises();
     expect(document.body.querySelector('[role="dialog"][data-state="open"]')).not.toBeNull();
@@ -2116,7 +2066,6 @@ describe('ChatWorkspace responsive drawers below md', () => {
     );
     await nextTick();
     await flushPromises();
-
     expect(document.body.querySelector('[role="dialog"][data-state="open"]')).toBeNull();
     expect(h_state.workspace.togglePanel).not.toHaveBeenCalled();
     expect(h_state.panels.left.collapsed).toBe(false);
@@ -2126,10 +2075,8 @@ describe('ChatWorkspace responsive drawers below md', () => {
     setViewportWidth(375);
     mountMainBarWithWorkspace({ chatId: 'c1' });
     await flushPromises();
-    const leftToggle = () =>
-      document.body.querySelector<HTMLButtonElement>('[data-toggle-left-panel]')!;
-    const left = leftToggle();
-    left.click();
+    const left = toolsMenu()!;
+    openTool('Party');
     await nextTick();
     await flushPromises();
 
@@ -2165,7 +2112,7 @@ describe('ChatWorkspace responsive drawers below md', () => {
     expect(closedDrawer!.hasAttribute('inert')).toBe(false);
 
     // Reopen and dismiss through vendor Escape: focus returns to the trigger once.
-    left.click();
+    openTool('Party');
     await nextTick();
     await flushPromises();
     expect(document.body.querySelector('[role="dialog"][data-state="open"]')).not.toBeNull();
@@ -2193,39 +2140,25 @@ describe('ChatWorkspace responsive drawers below md', () => {
       attachTo: document.body,
     });
     await flushPromises();
-    const leftToggle = () =>
-      document.body.querySelector<HTMLButtonElement>('[data-toggle-left-panel]')!;
-    const rightToggle = () =>
-      document.body.querySelector<HTMLButtonElement>('[data-toggle-right-panel]')!;
-    const left = leftToggle();
-    const right = rightToggle();
-
-    // Left open captures the left toggle; switching to right replaces the frame
-    // without restoring the closed left side.
-    left.click();
+    const trigger = toolsMenu()!;
+    openTool('Party');
     await nextTick();
     await flushPromises();
-    expect(getChatPanelDrawerTrigger()).toBe(left);
-    const leftFocus = vi.spyOn(left, 'focus');
-    const rightFocus = vi.spyOn(right, 'focus');
+    expect(getChatPanelDrawerTrigger()).toBe(trigger);
+    const focus = vi.spyOn(trigger, 'focus');
 
-    right.click();
+    // Another side replaces the drawer without giving the focus back first.
+    openTool('Gallery');
     await nextTick();
     await flushPromises();
     expect(getChatPanelDrawerSide()).toBe('right');
-    expect(getChatPanelDrawerTrigger()).toBe(right);
-    expect(leftFocus).not.toHaveBeenCalled();
-    expect(rightFocus).not.toHaveBeenCalled();
-    expect(
+    expect(focus).not.toHaveBeenCalled();
+    const drawerState = (side: string) =>
       document.body
-        .querySelector<HTMLElement>('[data-panel-drawer="left"][role="dialog"]')
-        ?.getAttribute('data-state'),
-    ).toBe('closed');
-    expect(
-      document.body
-        .querySelector<HTMLElement>('[data-panel-drawer="right"][role="dialog"]')
-        ?.getAttribute('data-state'),
-    ).toBe('open');
+        .querySelector(`[data-panel-drawer="${side}"][role="dialog"]`)
+        ?.getAttribute('data-state');
+    expect(drawerState('left')).toBe('closed');
+    expect(drawerState('right')).toBe('open');
 
     // Resize to wide closes the drawer; its narrow-only trigger is gone.
     setViewportWidth(375);
@@ -2235,18 +2168,17 @@ describe('ChatWorkspace responsive drawers below md', () => {
     await flushPromises();
     expect(document.body.querySelector('[role="dialog"][data-state="open"]')).toBeNull();
     expect(getChatPanelDrawerSide()).toBeNull();
-    expect(document.body.querySelector('[data-toggle-right-panel]')).toBeNull();
+    expect(toolsMenu()).toBeNull();
 
     // Chat switch closes without restoring the previous chat's trigger.
     setViewportWidth(375);
     await nextTick();
     await flushPromises();
-    const leftAfterResize = leftToggle();
-    leftAfterResize.click();
+    openTool('Party');
     await nextTick();
     await flushPromises();
     expect(getChatPanelDrawerSide()).toBe('left');
-    const chatSwitchFocus = vi.spyOn(leftAfterResize, 'focus');
+    const chatSwitchFocus = vi.spyOn(toolsMenu()!, 'focus');
     props.chatId = 'c2';
     await nextTick();
     await flushPromises();
@@ -2255,13 +2187,11 @@ describe('ChatWorkspace responsive drawers below md', () => {
     expect(chatSwitchFocus).not.toHaveBeenCalled();
   });
 
-  it('falls back to the matching side toggle selector when the saved trigger disconnected', async () => {
+  it('falls back to the Tools menu when the saved trigger disconnected', async () => {
     setViewportWidth(375);
     mountMainBarWithWorkspace({ chatId: 'c1' });
     await flushPromises();
-    const fallback = document.body.querySelector<HTMLButtonElement>(
-      '[data-toggle-left-panel]',
-    )!;
+    const fallback = toolsMenu()!;
     const detached = document.createElement('button');
     detached.setAttribute('data-detached-trigger', '');
     document.body.appendChild(detached);
@@ -2292,9 +2222,7 @@ describe('ChatWorkspace responsive drawers below md', () => {
     setViewportWidth(375);
     mountMainBarWithWorkspace({ chatId: 'c1' });
     await flushPromises();
-    const leftToggle = () =>
-      document.body.querySelector<HTMLButtonElement>('[data-toggle-left-panel]');
-    leftToggle()?.click();
+    openTool('Party');
     await nextTick();
     await flushPromises();
     expect(document.body.querySelector('[role="dialog"][data-state="open"]')).not.toBeNull();
@@ -2320,7 +2248,7 @@ describe('ChatWorkspace responsive drawers below md', () => {
     expect(document.body.querySelector('[data-chat-center]')).toBe(center);
     expect(document.body.querySelectorAll('[data-surface-id="chat.party"]')).toHaveLength(1);
 
-    expect(leftToggle()).toBeNull();
+    expect(toolsMenu()).toBeNull();
     expect(h_state.workspace.togglePanel).not.toHaveBeenCalled();
     expect(h_state.panels.left.collapsed).toBe(false);
     expect(h_state.panels.right.collapsed).toBe(true);
@@ -2338,7 +2266,7 @@ describe('ChatWorkspace responsive drawers below md', () => {
       attachTo: document.body,
     });
     await flushPromises();
-    document.body.querySelector<HTMLButtonElement>('[data-toggle-left-panel]')?.click();
+    openTool('Party');
     await nextTick();
     expect(document.body.querySelector('[role="dialog"][data-state="open"]')).not.toBeNull();
 
@@ -2365,43 +2293,9 @@ describe('ChatWorkspace responsive drawers below md', () => {
     document.body.querySelector<HTMLButtonElement>('[data-menu-item="Search"]')?.click();
     expect(h_state.workspace.openSearch).toHaveBeenCalledWith('c1');
 
-    const close = document.body.querySelector<HTMLButtonElement>('[data-close-chat]');
-    expect(close?.getAttribute('aria-label')).toBe('Close chat');
-    expect(close?.textContent?.trim()).toBe('');
-    expect(close?.classList.contains('touch-target')).toBe(true);
-    expect(close?.classList.contains('touch-square')).toBe(true);
-    close?.click();
-    expect(h_state.push).toHaveBeenCalledWith('/');
-
-    const toggles = Array.from(
-      document.body.querySelectorAll<HTMLButtonElement>(
-        '[data-toggle-left-panel], [data-toggle-right-panel]',
-      ),
-    );
-    expect(toggles).toHaveLength(2);
-    for (const toggle of toggles) {
-      expect(toggle.getAttribute('aria-label')).toBeTruthy();
-      expect(toggle.classList.contains('touch-target')).toBe(true);
-      expect(toggle.classList.contains('touch-square')).toBe(true);
-    }
-
-    // Narrow toggles drive the ephemeral drawer, not persisted panel state.
-    const left = toggles[0]!;
-    expect(left.getAttribute('aria-pressed')).toBe('false');
-    left.click();
-    await nextTick();
-    expect(h_state.workspace.togglePanel).not.toHaveBeenCalled();
-    expect(left.getAttribute('aria-pressed')).toBe('true');
-    expect(left.getAttribute('aria-label')).toBe('Hide left panel');
-    left.click();
-    await nextTick();
-    expect(left.getAttribute('aria-pressed')).toBe('false');
-    expect(left.getAttribute('aria-label')).toBe('Show left panel');
-
-    const label = document.body.querySelector('[data-chat-label]');
-    expect(label?.classList.contains('min-w-0')).toBe(true);
-    expect(document.body.querySelector('[data-chat-name]')?.classList.contains('truncate')).toBe(true);
-    expect(document.body.querySelector('[data-chat-context-label]')?.classList.contains('max-md:hidden')).toBe(true);
+    // The tools fold into one menu, large enough to touch.
+    expect(document.body.querySelector('[data-chat-tools]')).toBeNull();
+    expect(toolsMenu()?.classList.contains('touch-target')).toBe(true);
   });
 });
 
@@ -2669,32 +2563,38 @@ describe('ChatMainBar in AppTopBar #chat slot', () => {
     expect(h_state.collections.ensureLoaded).toHaveBeenCalledWith('universes');
   });
 
-  it('wires chat menu actions: Search, Chat settings, Context/Inspect, no Export', async () => {
+  it('opens chat tools from the bar and keeps the chat menu to the chat itself', async () => {
     mountMainBar();
     await flushPromises();
-    const menu = document.body.querySelector('[data-chat-main-bar]');
-    const item = (label: string) =>
-      menu?.querySelector<HTMLButtonElement>(`[data-menu-item="${label}"]`) ?? null;
-
-    expect(menu?.querySelector('[data-menu-item="Export"]')).toBeNull();
-    item('Search')?.click();
+    const tool = (id: string) =>
+      document.body.querySelector<HTMLButtonElement>(`[data-chat-tool="${id}"]`)!;
+    tool('search').click();
     expect(h_state.workspace.openSearch).toHaveBeenCalledWith('c1');
-    item('Chat settings')?.click();
+    tool('settings').click();
     expect(h_state.openChatSettings).toHaveBeenCalledWith('c1');
-    item('Context/Inspect')?.click();
-    expect(h_state.workspace.openPanelSurface).toHaveBeenCalledWith('c1', 'chat.context');
+    tool('chat.media').click();
+    await nextTick();
+    expect(h_state.workspace.openPanelSurface).toHaveBeenCalledWith('c1', 'chat.media');
+    // A shown panel's button hides it.
+    expect(tool('chat.media').getAttribute('aria-pressed')).toBe('true');
+    tool('chat.media').click();
+    expect(h_state.workspace.togglePanel).toHaveBeenCalledWith('c1', 'right');
+    tool('card').click();
+    expect(h_state.push).toHaveBeenCalledWith('/library/universes/u1');
+
+    const labels = [...document.body.querySelectorAll('[data-chat-main-bar] [data-menu-item]')].map(
+      (item) => item.getAttribute('data-menu-item'),
+    );
+    expect(labels).toEqual(['Rename', 'Branch', 'Change scenario', 'Export chat', 'Delete chat']);
   });
 
-  it('offers New chat and Rename from the chat menu', async () => {
+  it('renames from the chat menu', async () => {
     mountMainBar();
     await flushPromises();
     const item = (label: string) =>
       document.body.querySelector<HTMLButtonElement>(
         `[data-chat-main-bar] [data-menu-item="${label}"]`,
       )!;
-    item('New chat').click();
-    expect(overlayState.value?.surfaceId).toBe('chats.new');
-    closeOverlay();
     item('Rename').click();
     await flushPromises();
     expect(
@@ -2753,7 +2653,7 @@ describe('ChatMainBar in AppTopBar #chat slot', () => {
     const dialog = document.body.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
     expect(dialog?.textContent).toContain(
-      'Delete "The Tavern"? This removes its rows, images, and notes and cannot be undone.',
+      'Delete "The Tavern"? Its messages, pictures and notes go with it. This cannot be undone.',
     );
     document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')?.click();
     await flushPromises();
@@ -2793,14 +2693,6 @@ describe('ChatMainBar in AppTopBar #chat slot', () => {
     expect(h_state.push).not.toHaveBeenCalled();
   });
 
-  it('leaves panel controls to the rails on wide screens and closes chat directly', async () => {
-    mountMainBar();
-    await flushPromises();
-    expect(document.body.querySelector('[data-chat-panel-toggles]')).toBeNull();
-    document.body.querySelector<HTMLButtonElement>('[data-close-chat]')?.click();
-    expect(h_state.push).toHaveBeenCalledWith('/');
-  });
-
   it('falls back to Chat #id when the chat doc and list entry are absent', async () => {
     h_state.chat.activeChatId = null;
     h_state.chat.stored = false;
@@ -2826,7 +2718,7 @@ describe('ChatMainBar in AppTopBar #chat slot', () => {
     await nextTick();
     const dialog = document.body.querySelector('[role="dialog"]');
     expect(dialog?.textContent).toContain(
-      'Generation is in progress. Deleting will stop the generation first.',
+      'A reply is being written. Deleting stops it first.',
     );
     document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')?.click();
     await flushPromises();
@@ -2862,7 +2754,7 @@ describe('ChatMainBar in AppTopBar #chat slot', () => {
     await flushPromises();
     expect(remove).toHaveBeenCalledWith('c1', 5);
     expect(document.body.querySelector('[role="alert"]')?.textContent).toContain(
-      'retry Delete chat',
+      'The chat changed in the meantime; try again.',
     );
     expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
 
@@ -2896,7 +2788,7 @@ describe('ChatMainBar in AppTopBar #chat slot', () => {
     document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')?.click();
     await flushPromises();
     expect(document.body.querySelector('[role="alert"]')?.textContent).toContain(
-      'Stop the generation and retry.',
+      'Stop the reply and try again.',
     );
     expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
     expect(h_state.push).not.toHaveBeenCalled();

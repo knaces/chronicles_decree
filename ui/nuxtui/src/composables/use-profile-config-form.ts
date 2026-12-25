@@ -54,7 +54,6 @@ export interface ProfileConfigFormController {
   readonly stale: boolean;
   readonly refreshing: boolean;
   readonly refreshError: string;
-  readonly savedMessage: string;
   readonly validationIssues: FieldIssue[];
   readonly fieldErrors: Record<string, string>;
   readonly footerError: string;
@@ -290,7 +289,6 @@ export function useProfileConfigForm(tab: ProfileFormTab): ProfileConfigFormCont
     stale: form.stale,
     refreshing: form.refreshing,
     refreshError: form.refreshError,
-    savedMessage: form.savedMessage,
     validationIssues: form.validationIssues,
     fieldErrors: form.fieldErrors,
     footerError: form.footerError,

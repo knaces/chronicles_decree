@@ -3,6 +3,8 @@
 // from the card's declared `display`. A card's buttons only put text into the
 // message box; the person reads and sends it.
 import { computed, watch } from 'vue';
+import PanelEmpty from '@/components/panels/PanelEmpty.vue';
+import { icons } from '@/design/icons';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -55,14 +57,13 @@ function tableColumns(section: StateSection): TableColumn<StateEntry>[] {
       class="h-16 w-full"
       aria-label="Loading state"
     />
-    <p
+    <PanelEmpty
       v-else-if="sections.length === 0 && !chat.extensionsError"
-      class="m-0 text-compact text-muted"
       data-state-empty
-    >
-      Nothing is tracked in this chat yet. Cards that track things, such as health or items, show
-      them here after a reply changes them.
-    </p>
+      :icon="icons.info"
+      title="State"
+      text="Nothing is tracked in this chat yet. A card that tracks things, such as health or items, shows them here once a reply changes them."
+    />
 
     <section
       v-for="section in sections"

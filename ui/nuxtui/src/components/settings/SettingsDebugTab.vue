@@ -7,12 +7,13 @@ import { computed, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import { useRouter } from 'vue-router';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { icons } from '@/design/icons';
-import SettingsSectionCard from './SettingsSectionCard.vue';
+import FormSection from '@/components/container/FormSection.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
 import { useHealthStore, useSessionStore, useUiStateStore } from '@/stores';
 import { derivedAuthSummary } from '@/stores/auth-modes';
@@ -35,6 +36,7 @@ const router = useRouter();
 
 const debugPrefs = computed<DebugPrefs>(() => uiState.prefs.debug);
 const saveError = ref<UiError | null>(null);
+useOutcomeToasts({ failed: () => saveError.value?.message });
 
 const capabilities = computed(() => session.capabilities);
 const features = computed<Record<string, boolean>>(
@@ -61,7 +63,7 @@ const derivedStatus = computed(() => derivedAuthSummary(session));
 const payloadPreviewHint = computed(() =>
   debugPrefs.value.payloadPreview
     ? "Open a chat and use the payload preview section in its Context panel."
-    : "Open a chat's Context panel; enable the Payload preview toggle above to use it.",
+    : "Open a chat's Context panel; turn on the switch above to use it.",
 );
 
 const diagnosticsLinks = computed<DiagnosticsLink[]>(() => {
@@ -133,8 +135,8 @@ function actionLabel(action: DiagnosticsAction): string {
 </script>
 
 <template>
-  <SettingsTabPanel data-settings-debug>
-    <SettingsSectionCard title="Debug preferences" data-debug-prefs>
+  <SettingsTabPanel sections="debug" data-settings-debug>
+    <FormSection title="Debug preferences" data-debug-prefs>
       <div class="flex flex-col gap-3">
         <UAlert
           v-if="saveError"
@@ -146,43 +148,27 @@ function actionLabel(action: DiagnosticsAction): string {
           role="alert"
         />
 
-        <UFormField
+        <FormField
           data-debug-toggle-row="payloadPreview"
-          label="Payload preview before send"
+          label="Show the full prompt in the Context panel"
           name="debug-payload-preview"
-          orientation="horizontal"
-          :ui="{ wrapper: 'min-w-0 flex-1' }"
-          class="min-w-0"
+          help="Adds a part to the Context panel of a chat with the exact text the next call would send."
         >
-          <template #hint>
-            <UTooltip text="Shows the read-only payload preview section in a chat's Context panel.">
-              <UButton
-                type="button"
-                size="xs"
-                color="neutral"
-                variant="ghost"
-                :icon="icons.circleHelp"
-                aria-label="About payload preview before send"
-                class="min-h-11 min-w-11"
-              />
-            </UTooltip>
-          </template>
           <USwitch
             data-debug-toggle="payloadPreview"
             :model-value="debugPrefs.payloadPreview"
-            aria-label="Toggle payload preview preference"
+            aria-label="Show the full prompt in the Context panel"
             @update:model-value="(value) => setDebugFlag('payloadPreview', value)"
           />
-        </UFormField>
+        </FormField>
 
         <p class="m-0 text-xs text-muted">
-          Debug toggles are UI-state preferences stored per profile; they never change canonical
-          data.
+          Kept for this account. It changes what you see, never the chats.
         </p>
       </div>
-    </SettingsSectionCard>
+    </FormSection>
 
-    <SettingsSectionCard title="Sync and health" data-debug-health>
+    <FormSection title="Sync and health" data-debug-health>
       <dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
         <dt class="text-muted">Session state</dt>
         <dd data-debug-health-field="session-state" class="m-0 break-words text-default">
@@ -213,13 +199,12 @@ function actionLabel(action: DiagnosticsAction): string {
           {{ capabilities?.api_version ?? 'n/a' }}
         </dd>
       </dl>
-    </SettingsSectionCard>
+    </FormSection>
 
-    <SettingsSectionCard title="Diagnostics" data-debug-diagnostics>
+    <FormSection title="Diagnostics" closed data-debug-diagnostics>
       <div class="flex flex-col gap-4">
         <p v-if="!capabilities" data-debug-capabilities-empty class="m-0 text-sm text-muted">
-          Capabilities have not been reported by the server yet; diagnostics links appear when
-          available.
+          Waiting for the server.
         </p>
 
         <template v-else>
@@ -249,7 +234,7 @@ function actionLabel(action: DiagnosticsAction): string {
               data-debug-diagnostics-empty
               class="m-0 text-sm text-muted"
             >
-              No diagnostics links are enabled by the current server capabilities.
+              This server offers no diagnostics.
             </p>
             <div
               v-for="link in diagnosticsLinks"
@@ -261,7 +246,7 @@ function actionLabel(action: DiagnosticsAction): string {
                 <span class="text-xs text-muted">{{ link.description }}</span>
               </div>
               <UButton
-                class="min-h-11 min-w-11"
+                class="touch-target touch-square"
                 v-if="link.action"
                 :data-debug-diag-link="link.id"
                 type="button"
@@ -283,6 +268,6 @@ function actionLabel(action: DiagnosticsAction): string {
           </div>
         </template>
       </div>
-    </SettingsSectionCard>
+    </FormSection>
   </SettingsTabPanel>
 </template>

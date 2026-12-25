@@ -6,20 +6,22 @@
 // chrome, no internal scroll (the host scrolls), no fabricated progress or
 // queue positions.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, useId } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
+import { useChatRoute } from '@/app/chat-route';
+import PanelEmpty from '@/components/panels/PanelEmpty.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
+import UTabs from '@nuxt/ui/components/Tabs.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import { formatTimestamp } from '@/components/chat/helpers';
 import {
   ACTIVITY_FILTER_TABS,
   activityElapsedLabel,
   activityKindLabel,
-  activityPhaseLabel,
   activityStagesLabel,
-  activityPriorityLabel,
+  activityStageLines,
   activityRetryLabel,
   activityStatusColor,
   activityStatusLabel,
@@ -33,6 +35,8 @@ import {
 } from '@/components/activity/activity-helpers';
 import type {
   ActivityFilterTab,
+  ActivityLive,
+  ActivityStageLine,
   ActivityJobDoc,
   ActivityStatusColor,
 } from '@/components/activity/activity-helpers';
@@ -61,7 +65,7 @@ const uid = useId();
 const chat = useChatStore();
 const media = useMediaStore();
 const guided = useGuidedStore();
-const route = useRoute();
+const { shownRouteName } = useChatRoute();
 const router = useRouter();
 
 // --- Injected clock (1s tick; tests drive with fake timers/system time) ----
@@ -90,9 +94,10 @@ const jobsError = computed(() => jobs.lastError ?? null);
 const jobsErrorMeta = computed(() => formatUiErrorMeta(jobsError.value));
 const hasCompleted = computed(() => completedJobs.value.length > 0);
 const visibleChatIds = computed(() =>
-  visibleChatIdsForRoute({ routeName: route.name, activeChatId: chat.activeChatId }),
+  visibleChatIdsForRoute({ routeName: shownRouteName.value, activeChatId: chat.activeChatId }),
 );
 
+const FILTERS = [...ACTIVITY_FILTER_TABS];
 const completedFilter = ref<ActivityFilterTab>('all');
 const filteredCompletedJobs = computed(() =>
   filterCompletedByTab(completedJobs.value, completedFilter.value),
@@ -192,9 +197,9 @@ interface ActiveRowVM {
   targetLabel: string;
   statusLabel: string;
   statusColor: ActivityStatusColor;
-  phaseLabel: string | null;
+  stages: ActivityStageLine[];
+  waiting: string;
   stagesLabel: string | null;
-  priorityLabel: string | null;
   elapsedLabel: string;
   attemptLabel: string | null;
   retryLabel: string | null;
@@ -210,10 +215,34 @@ function jobOfItem(item: ActivityActiveItem): ActivityJobDoc | null {
   return item.source === 'job' ? item.job : null;
 }
 
+/** Live text of the open chat; replies of other chats show their job state only. */
+const liveByJob = computed(() => new Map(chat.liveDocs.map((doc) => [doc.jobId, doc])));
+
+function waitingText(item: ActivityActiveItem, live: ActivityLive | undefined): string {
+  const job = jobOfItem(item);
+  if (job?.state !== 'running') return 'Waits for its turn';
+  if (live?.throttled || job.throttled) return 'The provider asked to wait';
+  if (live && live.stages.length === 0) return 'Waiting for the provider to answer';
+  return '';
+}
+
+function speakerName(stage: ActivityStageLine): string {
+  const member = chat.party?.members.find((entry) => entry.id === stage.memberId);
+  return member?.name ?? (stage.author || 'Reply');
+}
+
+const STAGE_ICON: Record<ActivityStageLine['tone'], string> = {
+  waiting: icons.clock,
+  writing: icons.pencil,
+  done: icons.check,
+  failed: icons.warning,
+};
+
 const activeRows = computed<ActiveRowVM[]>(() => {
   const visible = visibleChatIds.value;
   return activeItems.value.map((item) => {
     const job = jobOfItem(item);
+    const live = job ? liveByJob.value.get(job.id) : undefined;
     const retry = activityRetryLabel(item, nowMs.value);
     return {
       item,
@@ -222,9 +251,9 @@ const activeRows = computed<ActiveRowVM[]>(() => {
       targetLabel: activityTargetLabel(item, targetNames),
       statusLabel: activityStatusLabel(item),
       statusColor: activityStatusColor(item),
-      phaseLabel: activityPhaseLabel(item),
+      stages: activityStageLines(live),
+      waiting: waitingText(item, live),
       stagesLabel: activityStagesLabel(item),
-      priorityLabel: activityPriorityLabel(item),
       elapsedLabel: activityElapsedLabel(item, nowMs.value),
       attemptLabel: retry.attemptLabel,
       retryLabel: retry.retryLabel,
@@ -354,12 +383,16 @@ const completedRows = computed<CompletedRowVM[]>(() =>
       class="flex min-w-0 flex-col gap-2"
     >
       <div class="flex items-center justify-between gap-2">
-        <h3 id="activity-active-heading" class="text-sm font-semibold text-highlighted">Active</h3>
+        <h3 id="activity-active-heading" class="text-sm font-semibold text-highlighted">Now</h3>
       </div>
 
-      <p v-if="activeRows.length === 0" class="text-meta text-muted" data-activity-active-empty>
-        No active jobs
-      </p>
+      <PanelEmpty
+        v-if="activeRows.length === 0"
+        data-activity-active-empty
+        :icon="icons.activity"
+        title="Nothing is running"
+        text="While a reply is written you see here who is thinking or writing, how far they are, and any wait or retry. Pictures and other background work show up too."
+      />
 
       <ul v-else class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-2">
         <li
@@ -387,12 +420,6 @@ const completedRows = computed<CompletedRowVM[]>(() =>
               <span v-if="row.stagesLabel" class="text-meta text-muted" data-activity-stages>
                 {{ row.stagesLabel }}
               </span>
-              <span v-if="row.phaseLabel" class="text-meta text-muted" data-activity-phase>
-                {{ row.phaseLabel }}
-              </span>
-              <span v-if="row.priorityLabel" class="text-meta text-muted" data-activity-priority>
-                {{ row.priorityLabel }}
-              </span>
             </div>
             <span class="text-meta tabular-nums text-muted" data-activity-elapsed>
               {{ row.elapsedLabel }}
@@ -404,6 +431,35 @@ const completedRows = computed<CompletedRowVM[]>(() =>
             <span v-if="row.attemptLabel" data-activity-attempt>{{ row.attemptLabel }}</span>
             <span v-if="row.retryLabel" data-activity-retry>{{ row.retryLabel }}</span>
           </div>
+
+          <p v-if="row.waiting" class="m-0 text-meta text-toned" data-activity-waiting>
+            {{ row.waiting }}
+          </p>
+          <ul
+            v-if="row.stages.length > 0"
+            class="m-0 flex list-none flex-col gap-1 p-0"
+            data-activity-live-stages
+          >
+            <li
+              v-for="stage in row.stages"
+              :key="stage.id"
+              class="flex min-w-0 items-baseline gap-2 text-meta"
+              :data-activity-stage="stage.tone"
+            >
+              <UIcon
+                :name="STAGE_ICON[stage.tone]"
+                class="size-3.5 shrink-0 self-center"
+                :class="{
+                  'text-dimmed': stage.tone === 'waiting',
+                  'animate-pulse text-info motion-reduce:animate-none': stage.tone === 'writing',
+                  'text-success': stage.tone === 'done',
+                  'text-error': stage.tone === 'failed',
+                }"
+              />
+              <span class="min-w-0 truncate font-medium text-highlighted">{{ speakerName(stage) }}</span>
+              <span class="min-w-0 tabular-nums text-muted">{{ stage.label }}</span>
+            </li>
+          </ul>
 
           <p
             v-if="row.errorSummary"
@@ -494,11 +550,11 @@ const completedRows = computed<CompletedRowVM[]>(() =>
     >
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h3 id="activity-completed-heading" class="text-sm font-semibold text-highlighted">
-          Completed
+          Finished
         </h3>
         <UButton
           data-activity-clear
-          label="Clear completed"
+          label="Clear"
           size="xs"
           color="neutral"
           variant="ghost"
@@ -508,27 +564,27 @@ const completedRows = computed<CompletedRowVM[]>(() =>
         />
       </div>
 
-      <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Filter completed jobs">
-        <UButton
-          v-for="tab in ACTIVITY_FILTER_TABS"
-          :key="tab.value"
-          :data-activity-filter="tab.value"
-          :label="tab.label"
-          size="xs"
-          color="neutral"
-          :variant="completedFilter === tab.value ? 'soft' : 'ghost'"
-          :aria-pressed="completedFilter === tab.value ? 'true' : 'false'"
-          class="touch-target"
-          @click="setFilter(tab.value)"
-        />
-      </div>
+      <UTabs
+        v-if="hasCompleted"
+        data-activity-filter
+        :items="FILTERS"
+        :model-value="completedFilter"
+        :content="false"
+        size="xs"
+        color="neutral"
+        variant="pill"
+        aria-label="Filter finished work"
+        class="max-w-full self-start"
+        :ui="{ list: 'flex-wrap' }"
+        @update:model-value="setFilter($event as ActivityFilterTab)"
+      />
 
       <p
         v-if="completedRows.length === 0"
         class="text-meta text-muted"
         data-activity-completed-empty
       >
-        {{ hasCompleted ? 'No completed jobs match this filter' : 'No completed jobs' }}
+        {{ hasCompleted ? 'Nothing of this kind' : 'Nothing finished yet' }}
       </p>
 
       <ul v-else class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-2">

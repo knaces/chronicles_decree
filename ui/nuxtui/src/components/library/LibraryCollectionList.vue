@@ -10,11 +10,17 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import ListPane from '@/components/container/ListPane.vue';
 import { useListLoadState } from '@/composables/list-load-state';
+import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
+import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
+import GuidedAddButton from '@/components/guided/GuidedAddButton.vue';
+import { libraryImportFlowTitle } from '@/surfaces/library-import';
+import type { LibraryImportFlow } from '@/surfaces/library-import';
 import { icons } from '@/design/icons';
 import { openLibraryImport } from '@/surfaces/openers';
-import { useCollectionsStore, useLibraryStore } from '@/stores';
+import { useCollectionsStore, useGuidedStore, useLibraryStore } from '@/stores';
 import type { LibrarySort } from '@/stores';
 import LibraryCreateDialog from './LibraryCreateDialog.vue';
 import {
@@ -34,11 +40,17 @@ const props = withDefaults(
     selectedId: string | null;
     /** List fills its host pane. */
     fullWidth?: boolean;
+    /** A record is open next to the list. */
+    besideRecord?: boolean;
   }>(),
-  { fullWidth: false },
+  { fullWidth: false, besideRecord: false },
 );
 
+/** Least width of one record as a card. */
+const CARD_WIDTH = 360;
+
 const emit = defineEmits<{
+  showAll: [];
   select: [id: string];
 }>();
 
@@ -48,9 +60,42 @@ const library = useLibraryStore();
 // Reka Select forbids an empty-string item value; map "all" through a sentinel.
 const FILTER_ALL_VALUE = '__all__';
 
+const guided = useGuidedStore();
+/** Kinds the AI can draft from a description. */
+const GUIDED_KINDS: Partial<Record<LibraryRouteKind, string>> = {
+  universes: 'universe',
+  characters: 'character',
+  lorebooks: 'lorebook',
+};
+const guidedKind = computed(() => GUIDED_KINDS[props.kind] ?? '');
+
+const MORE_FLOWS: Record<LibraryRouteKind, readonly LibraryImportFlow[]> = {
+  universes: ['export', 'templates', 'sillytavern'],
+  characters: ['export', 'templates'],
+  lorebooks: ['export', 'sillytavern'],
+  promptbook: ['export'],
+  'quick-replies': ['export'],
+};
+const moreItems = computed<DropdownMenuItem[]>(() =>
+  MORE_FLOWS[props.kind].map((flow) => ({
+    label: libraryImportFlowTitle(flow),
+    onSelect: () =>
+      openLibraryImport(
+        flow,
+        flow === 'export'
+          ? {
+              entityKind: adapter.value.entityKind,
+              ...(props.selectedId ? { entityId: props.selectedId } : {}),
+            }
+          : undefined,
+      ),
+  })),
+);
+
 const createOpen = ref(false);
 const reorderingQuickReplies = ref(false);
 const reorderError = ref<string | null>(null);
+useOutcomeToasts({ failed: () => reorderError.value });
 
 const adapter = computed(() => LIBRARY_ADAPTERS[props.kind]);
 const collectionKind = computed(() => adapter.value.collectionKind);
@@ -133,15 +178,10 @@ const filterItems = computed(() => {
 const filterModel = computed(() => view.value.filter || FILTER_ALL_VALUE);
 
 const summaryText = computed(() => {
-  if (total.value === 0) return `0 ${adapter.value.pluralLabel.toLowerCase()}`;
-  if (shown.value === total.value) {
-    return total.value === 1
-      ? `1 ${adapter.value.singularLabel}`
-      : `${total.value} ${adapter.value.pluralLabel.toLowerCase()}`;
-  }
+  if (shown.value === total.value) return adapter.value.countText(total.value);
   return `Showing ${shown.value} of ${total.value}`;
 });
-const createLabel = computed(() => `Create ${adapter.value.singularLabel}`);
+const createLabel = computed(() => `New ${adapter.value.singularLabel}`);
 
 watch(
   collectionKind,
@@ -237,46 +277,114 @@ async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<
     :row-height="64"
     :row-key="rowKey"
     :scroll-reset-key="scrollResetKey"
+    :column-width="CARD_WIDTH"
+    :current-key="selectedId"
     :full-width="fullWidth"
   >
     <template #actions>
       <UButton
+        v-if="besideRecord"
+        data-library-show-all
+        :icon="icons.grid"
+        color="neutral"
+        variant="ghost"
+        size="sm"
+        square
+        class="touch-target touch-square"
+        title="Back to the whole list"
+        aria-label="Back to the whole list"
+        @click="emit('showAll')"
+      />
+      <UButton
         v-if="selectedShown"
         data-library-duplicate
         :icon="icons.copy"
-        label="Duplicate"
+        square
+        title="Duplicate"
         size="sm"
         color="neutral"
         variant="outline"
-        class="min-h-11 min-w-11"
+        class="touch-target touch-square"
         :aria-label="`Duplicate selected ${adapter.singularLabel}`"
         :loading="duplicating"
         @click="duplicateSelected"
       />
-      <UButton
-        data-library-create
-        :icon="icons.plus"
-        label="Create"
-        size="sm"
-        :aria-label="createLabel"
-        @click="createOpen = true"
-       class="min-h-11 min-w-11"/>
+      <UDropdownMenu v-if="moreItems.length > 0" :items="moreItems">
+        <UButton
+          data-library-overflow-trigger
+          :icon="icons.ellipsis"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          square
+          class="touch-target touch-square"
+          title="Export, templates and other imports"
+          aria-label="Export, templates and other imports"
+        />
+      </UDropdownMenu>
     </template>
 
     <template #search>
-      <UInput
-        data-library-search
-        :model-value="view.search"
-        type="search"
-        :placeholder="`Search ${adapter.pluralLabel.toLowerCase()}`"
-        aria-label="Search library records"
-        class="w-full"
-        :ui="{ base: 'min-h-11' }"
-        @update:model-value="onSearch"
-      />
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
+        <UButton
+          data-library-create
+          :icon="icons.plus"
+          :label="createLabel"
+          size="sm"
+          class="touch-target"
+          @click="createOpen = true"
+        />
+        <GuidedAddButton
+          v-if="guidedKind"
+          data-library-guided-add
+          @click="guided.openGuidedNew(guidedKind)"
+        />
+        <UButton
+          v-if="libraryKindImports(kind)"
+          data-library-import-open
+          :icon="icons.upload"
+          label="Import"
+          size="sm"
+          color="neutral"
+          variant="outline"
+          class="touch-target"
+          @click="openLibraryImport('import')"
+        />
+        <UInput
+          data-library-search
+          :model-value="view.search"
+          type="search"
+          :icon="icons.search"
+          :placeholder="`Search ${adapter.countText(0).slice(2)}`"
+          aria-label="Search library records"
+          class="min-w-0 max-w-md flex-1 basis-56"
+          :ui="{ base: 'touch-target' }"
+          @update:model-value="onSearch"
+        />
+        <USelect
+          data-library-sort
+          :items="sortItems"
+          :model-value="view.sort"
+          aria-label="Sort by"
+          class="touch-target min-w-0 max-w-48 flex-1 basis-32"
+          @update:model-value="onSort"
+        />
+        <USelect
+          data-library-filter
+          :items="filterItems"
+          :model-value="filterModel"
+          aria-label="Filter"
+          class="touch-target min-w-0 max-w-48 flex-1 basis-32"
+          @update:model-value="onFilter"
+        />
+        <p data-library-summary class="m-0 text-xs text-muted">{{ summaryText }}</p>
+        <p v-if="refreshing" data-library-refreshing class="m-0 text-xs text-muted" aria-live="polite">
+          Refreshing...
+        </p>
+      </div>
     </template>
 
-    <template #filters>
+    <template v-if="loadError || reorderError" #filters>
       <div class="flex min-w-0 flex-col gap-2">
         <UAlert
           v-if="loadError"
@@ -294,7 +402,7 @@ async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<
               color="error"
               variant="outline"
               @click="retry"
-             class="min-h-11 min-w-11"/>
+             class="touch-target touch-square"/>
           </template>
         </UAlert>
         <UAlert
@@ -313,40 +421,9 @@ async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<
               color="neutral"
               variant="ghost"
               @click="reorderError = null"
-             class="min-h-11 min-w-11"/>
+             class="touch-target touch-square"/>
           </template>
         </UAlert>
-        <div class="flex min-w-0 flex-wrap items-center gap-2">
-          <USelect
-            data-library-sort
-            :items="sortItems"
-            :model-value="view.sort"
-            aria-label="Sort by"
-            size="xs"
-            class="min-h-11 min-w-0 flex-1 basis-32"
-            @update:model-value="onSort"
-          />
-          <USelect
-            data-library-filter
-            :items="filterItems"
-            :model-value="filterModel"
-            aria-label="Filter"
-            size="xs"
-            class="min-h-11 min-w-0 flex-1 basis-32"
-            @update:model-value="onFilter"
-          />
-        </div>
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <p data-library-summary class="text-xs text-muted">{{ summaryText }}</p>
-          <p
-            v-if="refreshing"
-            data-library-refreshing
-            class="text-xs text-muted"
-            aria-live="polite"
-          >
-            Refreshing...
-          </p>
-        </div>
       </div>
     </template>
 
@@ -367,33 +444,14 @@ async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<
         data-library-empty
         class="flex flex-col items-start gap-2 p-2"
       >
-        <p class="text-sm text-muted">No {{ adapter.pluralLabel.toLowerCase() }} yet.</p>
-        <div class="flex flex-wrap gap-2">
-          <UButton
-            data-library-empty-create
-            :label="createLabel"
-            size="sm"
-            class="min-h-11 min-w-11"
-            @click="createOpen = true"
-          />
-          <UButton
-            v-if="libraryKindImports(kind)"
-            data-library-empty-import
-            label="Import from file"
-            size="sm"
-            color="neutral"
-            variant="outline"
-            class="min-h-11 min-w-11"
-            @click="openLibraryImport('import')"
-          />
-        </div>
+        <p class="text-sm text-muted">No {{ adapter.countText(0).slice(2) }} yet.</p>
       </div>
       <p
         v-else-if="!loadError && total > 0 && shown === 0"
         data-library-filter-empty
         class="p-2 text-sm text-muted"
       >
-        No {{ adapter.pluralLabel.toLowerCase() }} match the current search or filters.
+        No {{ adapter.countText(0).slice(2) }} match the current search or filters.
       </p>
       <div v-else data-library-list-idle />
     </template>
@@ -411,7 +469,7 @@ async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<
           :variant="rowSelected(item) ? 'soft' : 'ghost'"
           block
           size="sm"
-          class="h-full min-h-11 min-w-0 flex-1 justify-start text-left"
+          class="h-full touch-target min-w-0 flex-1 justify-start text-left"
           @click="emit('select', rowEntityId(item))"
         >
           <span class="flex min-w-0 flex-col items-start gap-0.5">
@@ -431,12 +489,13 @@ async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<
           :data-library-favorite="rowEntityId(item)"
           :icon="icons.star"
           :aria-label="`${isFavorite(item) ? 'Remove from' : 'Add to'} favorites: ${adapter.label(asEntity(item))}`"
+          :title="`${isFavorite(item) ? 'Remove from' : 'Add to'} favorites: ${adapter.label(asEntity(item))}`"
           :aria-pressed="isFavorite(item) ? 'true' : 'false'"
           :color="isFavorite(item) ? 'warning' : 'neutral'"
           :variant="isFavorite(item) ? 'soft' : 'ghost'"
           size="xs"
           square
-          class="min-h-11 min-w-11 justify-center"
+          class="touch-target touch-square justify-center"
           @click.stop="toggleFavorite(item)"
         />
         <template v-if="isQuickReplyList">
@@ -444,24 +503,26 @@ async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<
             :data-library-row-move-up="rowEntityId(item)"
             :icon="icons.chevronUp"
             :aria-label="`Move ${adapter.label(asEntity(item))} up`"
+            :title="`Move ${adapter.label(asEntity(item))} up`"
             size="xs"
             color="neutral"
             variant="ghost"
             square
             :disabled="!canMoveQuickReply(item, 'up')"
             @click.stop="moveQuickReply(item, 'up')"
-           class="min-h-11 min-w-11"/>
+           class="touch-target touch-square"/>
           <UButton
             :data-library-row-move-down="rowEntityId(item)"
             :icon="icons.chevronDown"
             :aria-label="`Move ${adapter.label(asEntity(item))} down`"
+            :title="`Move ${adapter.label(asEntity(item))} down`"
             size="xs"
             color="neutral"
             variant="ghost"
             square
             :disabled="!canMoveQuickReply(item, 'down')"
             @click.stop="moveQuickReply(item, 'down')"
-           class="min-h-11 min-w-11"/>
+           class="touch-target touch-square"/>
         </template>
       </div>
     </template>

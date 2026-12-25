@@ -46,6 +46,7 @@ export const icons = {
   // Chat / turns / composer
   copy: 'i-lucide-copy',
   check: 'i-lucide-check',
+  clock: 'i-lucide-clock',
   pencil: 'i-lucide-pencil',
   branch: 'i-lucide-git-branch',
   send: 'i-lucide-send',
@@ -59,6 +60,9 @@ export const icons = {
   messageSquare: 'i-lucide-message-square',
   messagesSquare: 'i-lucide-messages-square',
   list: 'i-lucide-list',
+  grid: 'i-lucide-layout-grid',
+  pin: 'i-lucide-pin',
+  pinOff: 'i-lucide-pin-off',
   history: 'i-lucide-history',
   arrowDown: 'i-lucide-arrow-down',
   chevronsDown: 'i-lucide-chevrons-down',
@@ -71,6 +75,10 @@ export const icons = {
   users: 'i-lucide-users',
   info: 'i-lucide-info',
   warning: 'i-lucide-triangle-alert',
+  help: 'i-lucide-circle-help',
+  readingWidth: 'i-lucide-move-horizontal',
+  plug: 'i-lucide-plug',
+  tools: 'i-lucide-wrench',
 } as const;
 
 export type IconName = keyof typeof icons;

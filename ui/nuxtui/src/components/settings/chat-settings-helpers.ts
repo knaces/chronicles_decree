@@ -7,6 +7,7 @@
 // `booleans`, arrays, bool-map objects) while in-progress text inputs may hold
 // raw strings. Parsing/validation normalize both forms, so a numeric string
 // equal to a numeric baseline is not dirty.
+import { CONTEXT_SIZE_PICKS, tokenPicks, type NumberPick } from '@/shared/number-picks';
 import type { JsonObject, JsonValue } from '@/contracts/common';
 import type { ConnectionDTO, RuleSet } from '@/contracts/wire.generated';
 import { connectionTypeWord } from '@/stores/connections-core';
@@ -52,6 +53,8 @@ export interface ChatSettingDef {
   type: ChatSettingValueType;
   label: string;
   hint: string;
+  /** Common values offered under a number. */
+  picks?: readonly NumberPick[];
   /** Minimum integer bound for `int` settings. */
   min?: number;
   /** Which connections a connection setting takes. */
@@ -69,46 +72,47 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     key: 'promptbook.refs',
     section: 'general',
     type: 'ref-array',
-    label: 'Promptbook extras',
-    hint: 'Extra promptbook entries for this chat. Absent inherits profile promptbook defaults.',
+    label: 'Promptbook entries',
+    hint: 'Entries used in this chat. Inherit uses the ones from Settings.',
     optionSource: 'promptbook',
   },
   {
     key: 'context.settings.max_tokens',
     section: 'general',
     type: 'int',
-    label: 'Max tokens',
-    hint: 'Maximum context tokens for chat prompts.',
+    label: 'Context size for this chat',
+    hint: 'Used in place of the context size of the connection; empty uses the one of the connection.',
+    picks: CONTEXT_SIZE_PICKS,
     min: 1,
   },
   {
     key: 'context.settings.rebuild_turns',
     section: 'general',
     type: 'int',
-    label: 'Rebuild turns',
-    hint: 'Recent turns kept unsummarized when rebuilding context.',
+    label: 'Rebuild the prompt after (turns)',
+    hint: 'More often keeps the prompt tidy but loses the cache each time. 0 decides by context size.',
     min: 0,
   },
   {
     key: 'toggles.instructions',
     section: 'general',
     type: 'bool-map',
-    label: 'Instruction toggles',
-    hint: 'JSON map of named booleans for instruction set toggles.',
+    label: 'Instruction sets',
+    hint: 'Parts of the universe card you can switch for this chat only.',
   },
   {
     key: 'toggles.promptbook',
     section: 'general',
     type: 'bool-map',
-    label: 'Promptbook toggles',
-    hint: 'JSON map of named booleans for promptbook entry toggles.',
+    label: 'Promptbook entries switched off',
+    hint: 'Left out of the prompt in this chat; other chats keep them.',
   },
   {
     key: 'actions.toggles.db',
     section: 'general',
     type: 'bool',
-    label: 'DB action toggle',
-    hint: 'Allow DB commands to update extension records for this chat.',
+    label: 'Let the AI change records',
+    hint: 'Lets /db commands in replies change what this chat keeps, such as summaries.',
   },
 
   // History (no branch settings exist; branch creation starts in the timeline).
@@ -116,32 +120,32 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     key: 'history.main_turns',
     section: 'history',
     type: 'int',
-    label: 'Main turns',
-    hint: 'Whole turns included in the main prompt context.',
+    label: 'Turns shown when a chat opens',
+    hint: 'Only what the page loads. The prompt does not depend on it.',
     min: 1,
   },
   {
     key: 'history.older_turns',
     section: 'history',
     type: 'int',
-    label: 'Older turns',
-    hint: 'Additional older turns included in prompt context.',
+    label: 'Turns added when scrolling back',
+    hint: 'More loads further at once and takes a little longer.',
     min: 1,
   },
   {
     key: 'history.main_images',
     section: 'history',
     type: 'int',
-    label: 'Main images',
-    hint: 'Images included from recent turns.',
+    label: 'Pictures shown when a chat opens',
+    hint: 'Only what the page loads.',
     min: 1,
   },
   {
     key: 'history.older_images',
     section: 'history',
     type: 'int',
-    label: 'Older images',
-    hint: 'Images included from older turns.',
+    label: 'Pictures added when scrolling back',
+    hint: 'Only what the page loads.',
     min: 1,
   },
 
@@ -151,7 +155,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'general',
     type: 'string',
     label: 'Expression pictures',
-    hint: 'Who picks the expression of a reply.',
+    hint: 'Who picks the picture shown beside a reply.',
     choices: [
       { label: 'Model, else keywords', value: 'auto' },
       { label: 'Model only', value: 'model' },
@@ -163,16 +167,16 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     key: 'image.connection_id',
     section: 'images',
     type: 'string',
-    label: 'Image connection',
-    hint: 'Connection used for image generation (any connection type).',
+    label: 'Connection for pictures',
+    hint: 'The service that makes the pictures of this chat.',
     connectionKind: 'any',
   },
   {
     key: 'image.text_connection_id',
     section: 'images',
     type: 'string',
-    label: 'Image text connection',
-    hint: 'Chat connection used to expand image prompts.',
+    label: 'Connection for descriptions',
+    hint: 'The text model that describes the scene for a picture.',
     connectionKind: 'chat',
   },
   {
@@ -180,7 +184,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'images',
     type: 'string',
     label: 'Image style',
-    hint: 'Default style prompt appended to chat image requests.',
+    hint: 'Added to every picture description of this chat, such as "watercolour, soft light".',
   },
   {
     key: 'image.auto_every',
@@ -194,16 +198,17 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     key: 'image.max_tokens',
     section: 'images',
     type: 'int',
-    label: 'Image max tokens',
-    hint: 'Maximum tokens for image prompt expansion.',
+    label: 'Longest description (tokens)',
+    hint: 'Raise it when a thinking model returns nothing.',
+    picks: tokenPicks([1024, 2048, 4096, 8192]),
     min: 1,
   },
   {
     key: 'image.max_turns',
     section: 'images',
     type: 'int',
-    label: 'Image max turns',
-    hint: 'Turns of context included in image prompts.',
+    label: 'Turns read for the description',
+    hint: 'More gives more context and costs more.',
     min: 1,
   },
   {
@@ -211,7 +216,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'images',
     type: 'int',
     label: 'Width',
-    hint: 'Default image width in pixels.',
+    hint: 'In pixels. The model may round it.',
     min: 1,
   },
   {
@@ -219,7 +224,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'images',
     type: 'int',
     label: 'Height',
-    hint: 'Default image height in pixels.',
+    hint: 'In pixels. The model may round it.',
     min: 1,
   },
   {
@@ -227,7 +232,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'images',
     type: 'int',
     label: 'Steps',
-    hint: 'Default diffusion steps.',
+    hint: 'More steps take longer and add detail, up to a point.',
     min: 1,
   },
   {
@@ -235,7 +240,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'images',
     type: 'float-positive',
     label: 'CFG scale',
-    hint: 'Default classifier-free guidance scale (greater than 0).',
+    hint: 'How closely the picture follows the description. Higher is stricter and can look harsh; must be more than 0.',
   },
 
   // Speech.
@@ -244,7 +249,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'speech',
     type: 'string',
     label: 'Speech connection',
-    hint: 'Connection that reads messages aloud.',
+    hint: 'The speech service that reads this chat aloud.',
     connectionKind: 'tts',
   },
   {
@@ -252,7 +257,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'speech',
     type: 'string',
     label: 'What to read',
-    hint: 'Dialogue is the text in quotes.',
+    hint: 'Everything, or only the text in quotes.',
     choices: SPEECH_READ_OPTIONS,
   },
   {
@@ -260,7 +265,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'speech',
     type: 'string',
     label: 'Narrator voice',
-    hint: 'Voice for text outside quotes.',
+    hint: 'Voice for text outside quotes. Empty: the speaker reads everything.',
   },
 
   // Regex (per-chat enable/disable switches; authoring lives in Settings > Regex).
@@ -269,7 +274,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'regex',
     type: 'string-array',
     label: 'Disabled regex rules',
-    hint: 'Rule ids disabled for this chat. Clearing removes the chat override.',
+    hint: 'Rules turned off in this chat only.',
   },
 ]);
 
@@ -404,17 +409,35 @@ export function parseBooleanMapInput(value: unknown): Record<string, boolean> | 
   return out;
 }
 
-/** Format a bool-map object or raw JSON string for a textarea (stable key order). */
-export function formatBooleanMapInput(value: unknown): string {
-  if (typeof value === 'string') return value;
-  if (!isRecord(value)) return '';
-  const sorted: Record<string, unknown> = {};
-  for (const key of Object.keys(value).sort()) sorted[key] = value[key];
-  try {
-    return JSON.stringify(sorted, null, 2);
-  } catch {
-    return '';
+/** One switchable instruction set of the chat's universe card. */
+export interface InstructionToggle {
+  name: string;
+  /** What the card says when the chat does not. */
+  initial: boolean;
+}
+
+export function instructionToggles(
+  sets: readonly { name?: string; default_toggle?: boolean | null; required?: boolean | null }[],
+): InstructionToggle[] {
+  const byName = new Map<string, InstructionToggle>();
+  for (const set of sets) {
+    if (set.name && !set.required) {
+      byName.set(set.name, { name: set.name, initial: set.default_toggle !== false });
+    }
   }
+  return [...byName.values()];
+}
+
+/** The map with one name switched; a value equal to the default is not kept. */
+export function withToggle(
+  value: unknown,
+  name: string,
+  on: boolean,
+  initial: boolean,
+): Record<string, boolean> | null {
+  const { [name]: _, ...rest } = parseBooleanMapInput(value) ?? {};
+  const next = on === initial ? rest : { ...rest, [name]: on };
+  return Object.keys(next).length > 0 ? next : null;
 }
 
 /** Format a numeric draft value (number or raw input string) for an input. */

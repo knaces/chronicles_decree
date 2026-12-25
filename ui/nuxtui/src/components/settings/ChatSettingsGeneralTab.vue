@@ -6,26 +6,28 @@ import { computed } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
-import UTextarea from '@nuxt/ui/components/Textarea.vue';
+import { scenarioLabel } from '@/stores';
 import ChatSettingsField from './ChatSettingsField.vue';
 import ChatSettingsNumberField from './ChatSettingsNumberField.vue';
 import {
   CHAT_NAME_MAX_LENGTH,
   chatSettingDef,
   chatTabDefs,
-  formatBooleanMapInput,
   hasOverride,
   normalizeRefArray,
+  parseBooleanMapInput,
+  withToggle,
 } from './chat-settings-helpers';
 import type {
   ChatSettingDef,
   ChatSettingsValues,
   ConnectionSummary,
+  InstructionToggle,
   SelectOption,
 } from './chat-settings-helpers';
 
@@ -36,6 +38,7 @@ const props = withDefaults(
     draft: ChatSettingsValues;
     errors: Record<string, string>;
     connectionSummary: ConnectionSummary;
+    instructions: InstructionToggle[];
     promptbookOptions: SelectOption[];
     promptbookLoading: boolean;
     promptbookLoaded: boolean;
@@ -53,7 +56,8 @@ const emit = defineEmits<{
 
 const promptbookDef = chatSettingDef('promptbook.refs') as ChatSettingDef;
 const contextDefs = chatTabDefs('general').filter((def) => def.type === 'int');
-const boolMapDefs = chatTabDefs('general').filter((def) => def.type === 'bool-map');
+const instructionsDef = chatSettingDef('toggles.instructions') as ChatSettingDef;
+const promptbookOffDef = chatSettingDef('toggles.promptbook') as ChatSettingDef;
 const boolDefs = chatTabDefs('general').filter((def) => def.type === 'bool');
 const choiceDefs = chatTabDefs('general').filter((def) => def.choices);
 
@@ -94,8 +98,23 @@ function onPromptbookRefs(value: unknown): void {
   emit('set-value', promptbookDef.key, refs);
 }
 
-function onBoolMapInput(key: string, value: unknown): void {
-  setValue(key, value === null || value === undefined ? '' : String(value));
+const instructionMap = computed(() => parseBooleanMapInput(props.draft[instructionsDef.key]) ?? {});
+// An entry is on unless switched off, by id or by name.
+const promptbookOff = computed(() => {
+  const map = parseBooleanMapInput(props.draft[promptbookOffDef.key]) ?? {};
+  return props.promptbookOptions
+    .filter(({ value, label }) => (map[value] ?? map[label]) === false)
+    .map(({ value }) => value);
+});
+
+function setToggle(key: string, name: string, on: boolean, initial: boolean): void {
+  const next = withToggle(props.draft[key], name, on, initial);
+  if (next) setValue(key, next);
+  else clearValue(key);
+}
+function setPromptbookOff(ids: string[]): void {
+  if (ids.length === 0) clearValue(promptbookOffDef.key);
+  else setValue(promptbookOffDef.key, Object.fromEntries(ids.map((id) => [id, false])));
 }
 
 function overrideFor(key: string): boolean {
@@ -105,7 +124,7 @@ function overrideFor(key: string): boolean {
 
 <template>
   <div class="flex flex-col gap-4">
-    <UFormField
+    <FormField
       label="Chat name"
       name="name"
       :error="props.nameError || undefined"
@@ -118,7 +137,7 @@ function overrideFor(key: string): boolean {
         class="w-full"
         @update:model-value="onNameInput"
       />
-    </UFormField>
+    </FormField>
 
     <section aria-labelledby="chat-settings-connection-heading" class="flex flex-col gap-2">
       <h3 id="chat-settings-connection-heading" class="text-sm font-semibold text-highlighted">
@@ -127,7 +146,7 @@ function overrideFor(key: string): boolean {
       <div class="flex flex-wrap items-center gap-2">
         <UBadge
           v-if="props.connectionSummary.source"
-          :label="props.connectionSummary.source === 'override' ? 'Override' : 'Inherited'"
+          :label="props.connectionSummary.source === 'override' ? 'Set for this chat' : 'From Settings'"
           :color="props.connectionSummary.source === 'override' ? 'primary' : 'neutral'"
           variant="subtle"
           size="sm"
@@ -149,13 +168,13 @@ function overrideFor(key: string): boolean {
           {{ props.connectionSummary.text }}
         </p>
       </div>
-      <p class="text-xs text-muted">Change the connection in the chat composer.</p>
+      <p class="text-xs text-muted">Change it below the message box.</p>
     </section>
 
     <section aria-label="Promptbook" class="flex flex-col gap-3">
       <ChatSettingsField
         :def="promptbookDef"
-        :override="overrideFor(promptbookDef.key)"
+        :override="promptbookSelected.length > 0"
         :error="props.errors[promptbookDef.key]"
         @clear="clearValue(promptbookDef.key)"
       >
@@ -225,23 +244,44 @@ function overrideFor(key: string): boolean {
 
     <section aria-labelledby="chat-settings-toggles-heading" class="flex flex-col gap-3">
       <h3 id="chat-settings-toggles-heading" class="text-sm font-semibold text-highlighted">
-        Toggles
+        On and off
       </h3>
       <ChatSettingsField
-        v-for="def in boolMapDefs"
-        :key="def.key"
-        :def="def"
-        :override="overrideFor(def.key)"
-        :error="props.errors[def.key]"
-        @clear="clearValue(def.key)"
+        v-if="props.instructions.length > 0"
+        :def="instructionsDef"
+        :override="overrideFor(instructionsDef.key)"
+        :error="props.errors[instructionsDef.key]"
+        @clear="clearValue(instructionsDef.key)"
       >
-        <UTextarea
-          :data-setting-input="def.key"
-          :model-value="formatBooleanMapInput(props.draft[def.key])"
-          :rows="3"
-          placeholder='Inherit, for example { "name": true }'
+        <ul :data-setting-input="instructionsDef.key" class="m-0 flex list-none flex-col gap-1.5 p-0">
+          <li v-for="set in props.instructions" :key="set.name">
+            <USwitch
+              size="sm"
+              :label="scenarioLabel(set.name)"
+              :model-value="instructionMap[set.name] ?? set.initial"
+              @update:model-value="setToggle(instructionsDef.key, set.name, $event, set.initial)"
+            />
+          </li>
+        </ul>
+      </ChatSettingsField>
+      <ChatSettingsField
+        :def="promptbookOffDef"
+        :override="overrideFor(promptbookOffDef.key)"
+        :error="props.errors[promptbookOffDef.key]"
+        @clear="clearValue(promptbookOffDef.key)"
+      >
+        <USelectMenu
+          :data-setting-input="promptbookOffDef.key"
+          :model-value="promptbookOff"
+          :items="props.promptbookOptions"
+          multiple
+          value-key="value"
+          label-key="label"
+          search-input
+          placeholder="None"
+          :disabled="promptbookDisabled"
           class="w-full"
-          @update:model-value="(value) => onBoolMapInput(def.key, value)"
+          @update:model-value="setPromptbookOff"
         />
       </ChatSettingsField>
       <ChatSettingsField
@@ -259,7 +299,7 @@ function overrideFor(key: string): boolean {
             @update:model-value="(value) => setValue(def.key, Boolean(value))"
           />
           <span class="text-xs text-muted">
-            {{ overrideFor(def.key) ? (props.draft[def.key] === true ? 'On for this chat' : 'Off for this chat') : 'Inherited' }}
+            {{ overrideFor(def.key) ? (props.draft[def.key] === true ? 'On for this chat' : 'Off for this chat') : 'From Settings' }}
           </span>
         </div>
       </ChatSettingsField>
@@ -275,7 +315,7 @@ function overrideFor(key: string): boolean {
           :data-setting-input="def.key"
           :model-value="(props.draft[def.key] as string | undefined) ?? undefined"
           :items="[...(def.choices ?? [])]"
-          placeholder="Inherited"
+          placeholder="From Settings"
           class="w-full"
           @update:model-value="(value) => setValue(def.key, value)"
         />

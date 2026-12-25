@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toastText } from '@/composables/__tests__/toast-text';
 import { h, nextTick } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
@@ -72,7 +73,7 @@ describe('ShippedDefaultsCard', () => {
     expect(mocks.settings.reimportDefaults).not.toHaveBeenCalled();
     await press('[data-confirm-dialog-confirm]');
     expect(mocks.settings.reimportDefaults).toHaveBeenCalledWith(['promptbook.user_agency']);
-    expect(app.text()).toContain('Restored 1 shipped default.');
+    expect(toastText()).toContain('Restored 1 shipped default.');
   });
 
   it('says so when nothing differs', async () => {

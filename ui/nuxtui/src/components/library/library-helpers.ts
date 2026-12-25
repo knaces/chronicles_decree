@@ -347,6 +347,8 @@ export interface LibraryKindAdapter {
   entityKind: LibraryEntityKind;
   pluralLabel: string;
   singularLabel: string;
+  /** "3 lorebooks", "1 promptbook entry". */
+  countText(count: number): string;
   sortOptions: LibrarySortOption[];
   filterOptions(entities: readonly LibraryEntity[]): LibraryFilterOption[];
   searchText(entity: LibraryEntity): string;
@@ -372,6 +374,7 @@ function makeAdapter(routeKind: LibraryRouteKind, extraSort: LibrarySortOption[]
     entityKind,
     pluralLabel: LIBRARY_KIND_LABELS[routeKind],
     singularLabel: label,
+    countText: (count) => `${count} ${count === 1 ? label : label.replace(/y$/, 'ie')}${count === 1 ? '' : 's'}`,
     sortOptions: [...extraSort, ...BASE_SORT_OPTIONS],
     filterOptions: (entities) => filterOptionsFor(entityKind, entities),
     searchText: (entity) => searchTextFor(entityKind, entity),

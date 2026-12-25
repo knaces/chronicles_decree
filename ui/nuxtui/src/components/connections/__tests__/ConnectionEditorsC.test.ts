@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
+import { toastText } from '@/composables/__tests__/toast-text';
 import { enableAutoUnmount } from '@vue/test-utils';
 
 vi.mock('@/sync', async () => (await import('./connection-test-utils')).createConnectionSyncModule());
@@ -338,8 +339,8 @@ describe('ApiEditor', () => {
     expect(query('[data-api-base-url]')).toBeTruthy();
     expect(document.body.querySelector('[data-api-fixed-host]')).toBeNull();
     // Max concurrency lives in Advanced, not the default form area.
-    expect(document.body.querySelector('[data-api-max-concurrency]')).toBeNull();
-    expect(query('[data-api-advanced-toggle]').textContent).toContain('Advanced');
+    expect(query('[data-api-advanced] [data-section-toggle]').getAttribute('aria-expanded')).toBe('false');
+    expect(query('[data-api-advanced] [data-section-toggle]').textContent).toContain('Advanced');
 
     // API mode base URL validation.
     setInput('[data-api-base-url]', 'ftp://nope');
@@ -375,7 +376,7 @@ describe('ApiEditor', () => {
     await chooseSelect(app, 'data-api-secret-name', 'Key');
     await chooseSelect(app, 'data-api-secret-name', '__none__');
     // Advanced field still validates when edited: 0 is below the minimum.
-    clickButton('[data-api-advanced-toggle]');
+    clickButton('[data-api-advanced] [data-section-toggle]');
     await settle();
     setInput('[data-api-max-concurrency]', '-1');
     await settle();
@@ -469,8 +470,7 @@ describe('ApiEditor', () => {
     clickButton('[data-editor-test]');
     await settle();
     expect(connHarness.apis.test).toHaveBeenCalledWith('api1');
-    expect(query('[data-editor-test-result]').textContent).toContain('Connection succeeded in 12 ms');
-    expect(query('[data-editor-test-result]').getAttribute('data-test-outcome')).toBe('success');
+    expect(toastText()).toContain('12 ms');
 
     connHarness.apis.test.mockRejectedValueOnce({
       status: 404,
@@ -498,45 +498,45 @@ describe('ApiEditor', () => {
     // (a) An error appearing while Advanced is closed auto-opens it.
     expect(query<HTMLInputElement>('[data-api-max-concurrency]').value).toBe('-1');
     expect(query('[data-api-field-error="max_concurrency"]').textContent).toContain('whole number');
-    expect(query('[data-api-advanced-toggle]').getAttribute('aria-expanded')).toBe('true');
-    expect(query('[data-api-advanced-error-badge]').textContent).toContain('Error');
+    expect(query('[data-api-advanced] [data-section-toggle]').getAttribute('aria-expanded')).toBe('true');
+    expect(query('[data-api-advanced] [data-section-toggle]').textContent).toContain('Check this');
 
     // (b) Manual close while errored sticks: no forced re-open.
-    clickButton('[data-api-advanced-toggle]');
+    clickButton('[data-api-advanced] [data-section-toggle]');
     await settle();
-    expect(document.body.querySelector('[data-api-max-concurrency]')).toBeNull();
-    expect(query('[data-api-advanced-toggle]').getAttribute('aria-expanded')).toBe('false');
+    expect(query('[data-api-advanced] [data-section-toggle]').getAttribute('aria-expanded')).toBe('false');
+    expect(query('[data-api-advanced] [data-section-toggle]').getAttribute('aria-expanded')).toBe('false');
 
     // (c) Collapsed + errored: the toggle itself carries the error badge
     // and Save stays blocked.
-    expect(query('[data-api-advanced-error-badge]').textContent).toContain('Error');
-    expect(query('[data-api-advanced-toggle]').textContent).toContain('Advanced');
-    expect(query('[data-api-advanced-toggle]').textContent).toContain('Error');
+    expect(query('[data-api-advanced] [data-section-toggle]').textContent).toContain('Check this');
+    expect(query('[data-api-advanced] [data-section-toggle]').textContent).toContain('Advanced');
+    expect(query('[data-api-advanced] [data-section-toggle]').textContent).toContain('Check this');
     expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
 
     // Fixing the value clears the error and the badge; manual close works.
-    clickButton('[data-api-advanced-toggle]');
+    clickButton('[data-api-advanced] [data-section-toggle]');
     await settle();
     setInput('[data-api-max-concurrency]', '2');
     await settle();
     expect(queryAll('[data-api-field-error="max_concurrency"]')).toHaveLength(0);
-    expect(queryAll('[data-api-advanced-error-badge]')).toHaveLength(0);
-    clickButton('[data-api-advanced-toggle]');
+    expect(query('[data-api-advanced] [data-section-toggle]').textContent).not.toContain('Check this');
+    clickButton('[data-api-advanced] [data-section-toggle]');
     await settle();
-    expect(document.body.querySelector('[data-api-max-concurrency]')).toBeNull();
+    expect(query('[data-api-advanced] [data-section-toggle]').getAttribute('aria-expanded')).toBe('false');
 
     // Entering an invalid value again surfaces the error in the open
     // disclosure, and closing afterwards still sticks with the badge shown.
-    clickButton('[data-api-advanced-toggle]');
+    clickButton('[data-api-advanced] [data-section-toggle]');
     await settle();
     setInput('[data-api-max-concurrency]', '-1');
     await settle();
     expect(query('[data-api-field-error="max_concurrency"]').textContent).toContain('whole number');
-    expect(query('[data-api-advanced-toggle]').getAttribute('aria-expanded')).toBe('true');
-    clickButton('[data-api-advanced-toggle]');
+    expect(query('[data-api-advanced] [data-section-toggle]').getAttribute('aria-expanded')).toBe('true');
+    clickButton('[data-api-advanced] [data-section-toggle]');
     await settle();
-    expect(document.body.querySelector('[data-api-max-concurrency]')).toBeNull();
-    expect(query('[data-api-advanced-error-badge]').textContent).toContain('Error');
+    expect(query('[data-api-advanced] [data-section-toggle]').getAttribute('aria-expanded')).toBe('false');
+    expect(query('[data-api-advanced] [data-section-toggle]').textContent).toContain('Check this');
     app.unmount();
   });
 
@@ -553,8 +553,8 @@ describe('ApiEditor', () => {
 
     // Creation drafts carry the shared default behind Advanced; untouched
     // drafts send it without any required-field interaction.
-    expect(document.body.querySelector('[data-api-max-concurrency]')).toBeNull();
-    clickButton('[data-api-advanced-toggle]');
+    expect(query('[data-api-advanced] [data-section-toggle]').getAttribute('aria-expanded')).toBe('false');
+    clickButton('[data-api-advanced] [data-section-toggle]');
     await settle();
     expect(query<HTMLInputElement>('[data-api-max-concurrency]').value).toBe('');
 

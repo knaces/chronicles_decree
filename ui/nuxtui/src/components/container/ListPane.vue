@@ -7,11 +7,15 @@
 // same minimum row height (`rowHeight`) as virtualized rows. Each row wrapper
 // exposes role="listitem" + aria-setsize/aria-posinset; selection and
 // filtering stay consumer-owned.
+// `columnWidth` lays the rows out as cards, as many side by side as fit (up to
+// four); rows that `spansAll` names take a line of their own. The same list then
+// serves as a page of cards and as a narrow rail beside an editor.
 // Padding contract: `p-2` is 8px (`ROWS_PADDING_PX`). The scroll element keeps
 // only the horizontal `px-2` gutter; vertical gutters live inside list content
 // so the virtualizer owns them (`paddingStart`/`paddingEnd`), and the plain
 // list + `rows` slot wrapper carry the same `py-2` gutter.
-import { computed, ref, useSlots, watch } from 'vue';
+import { computed, nextTick, ref, useSlots, watch } from 'vue';
+import { useElementSize } from '@vueuse/core';
 import type { ComponentPublicInstance } from 'vue';
 import { measureElement as defaultMeasureElement, useVirtualizer } from '@tanstack/vue-virtual';
 import type { Virtualizer } from '@tanstack/vue-virtual';
@@ -30,6 +34,13 @@ const props = withDefaults(
     /** Change to reset the rows scroll position to the top (e.g. filter change). */
     scrollResetKey?: string | number;
     rowKey?: (item: unknown, index: number) => string | number;
+    /** Least width of a card; unset keeps one row under the other. */
+    columnWidth?: number;
+    spansAll?: (item: unknown) => boolean;
+    /** Key of the open row, kept in view when the layout changes. */
+    currentKey?: string | number | null;
+    /** The rows draw their own card. */
+    frameless?: boolean;
     /** Stretch the list to its host width (splitter or narrow single pane). */
     fullWidth?: boolean;
   }>(),
@@ -42,6 +53,10 @@ const props = withDefaults(
     virtualViewportHeight: undefined,
     scrollResetKey: undefined,
     rowKey: undefined,
+    columnWidth: undefined,
+    spansAll: undefined,
+    currentKey: null,
+    frameless: false,
     fullWidth: false,
   },
 );
@@ -59,6 +74,37 @@ const rowsEl = ref<HTMLElement | null>(null);
  * `px-2`/`py-2` classes on the non-virtualized branches.
  */
 const ROWS_PADDING_PX = 8;
+
+const MAX_COLUMNS = 4;
+const { width: rowsWidth } = useElementSize(rowsEl);
+const columns = computed(() => {
+  if (!props.columnWidth || !(rowsWidth.value > 0)) return 1;
+  const fit = Math.floor(rowsWidth.value / props.columnWidth);
+  return Math.min(MAX_COLUMNS, Math.max(1, fit));
+});
+const gridStyle = computed(() => ({
+  gridTemplateColumns: `repeat(${columns.value}, minmax(0, 1fr))`,
+}));
+const cardClass = computed(() =>
+  columns.value > 1 && !props.frameless ? 'rounded-lg border border-default bg-default p-1' : '',
+);
+
+/** Row indexes of each line on screen: one row, or a line of cards. */
+const lines = computed<number[][]>(() => {
+  const out: number[][] = [];
+  let open: number[] | null = null;
+  (props.rows ?? []).forEach((item, index) => {
+    const alone = columns.value === 1 || props.spansAll?.(item) === true;
+    if (!alone && open && open.length < columns.value) {
+      open.push(index);
+      return;
+    }
+    const line = [index];
+    out.push(line);
+    open = alone ? null : line;
+  });
+  return out;
+});
 
 const virtualized = computed(
   () => props.rows !== undefined && props.rows.length > props.virtualizationThreshold,
@@ -94,7 +140,7 @@ function setRowRef(el: Element | ComponentPublicInstance | null): void {
 }
 
 const virtualizerOptions = computed(() => {
-  const count = props.rows?.length ?? 0;
+  const count = lines.value.length;
   const options = {
     count,
     getScrollElement: () => rowsEl.value,
@@ -104,8 +150,10 @@ const virtualizerOptions = computed(() => {
     enabled: virtualized.value,
     paddingStart: ROWS_PADDING_PX,
     paddingEnd: ROWS_PADDING_PX,
-    getItemKey: (index: number) =>
-      props.rowKey && props.rows ? props.rowKey(props.rows[index], index) : index,
+    getItemKey: (line: number) => {
+      const index = lines.value[line]?.[0] ?? line;
+      return props.rowKey && props.rows ? props.rowKey(props.rows[index], index) : index;
+    },
   };
   if (props.virtualViewportHeight !== undefined) {
     return { ...options, initialRect: { width: 0, height: props.virtualViewportHeight } };
@@ -116,7 +164,7 @@ const virtualizerOptions = computed(() => {
 const virtualizer = useVirtualizer(virtualizerOptions);
 const virtualItems = computed(() => {
   if (!virtualized.value) return [];
-  const count = props.rows?.length ?? 0;
+  const count = lines.value.length;
   return virtualizer.value
     .getVirtualItems()
     .filter((item) => item.index >= 0 && item.index < count);
@@ -137,6 +185,20 @@ watch(
     if (virtualized.value) virtualizer.value.scrollToOffset(0);
   },
 );
+
+// Another number of columns puts every row elsewhere; stay at the open one.
+watch(columns, async () => {
+  const rows = props.rows;
+  if (!rows || props.currentKey === null) return;
+  const index = rows.findIndex((item, at) => rowKeyFor(item, at) === props.currentKey);
+  if (index < 0) return;
+  await nextTick();
+  if (virtualized.value) {
+    virtualizer.value.scrollToIndex(lines.value.findIndex((line) => line.includes(index)));
+  } else {
+    rowsEl.value?.querySelector(`[data-index="${index}"]`)?.scrollIntoView({ block: 'nearest' });
+  }
+});
 </script>
 
 <template>
@@ -180,6 +242,38 @@ watch(
           class="relative w-full"
           :style="{ height: `${totalVirtualSize}px` }"
         >
+          <template v-if="columns > 1">
+            <div
+              v-for="virtualItem in virtualItems"
+              :key="String(virtualItem.key)"
+              :ref="setRowRef"
+              role="presentation"
+              :data-index="virtualItem.index"
+              class="absolute left-0 top-0 grid w-full gap-2 pb-2"
+              :style="{ ...gridStyle, transform: `translateY(${virtualItem.start}px)` }"
+            >
+              <div
+                v-for="index in lines[virtualItem.index]"
+                :key="rowKeyFor(rows[index], index)"
+                role="listitem"
+                data-list-pane-row
+                :aria-setsize="String(rows.length)"
+                :aria-posinset="String(index + 1)"
+                class="grid min-w-0"
+                :class="props.spansAll?.(rows[index]) ? 'col-span-full' : cardClass"
+                :style="{ minHeight: props.spansAll?.(rows[index]) ? undefined : `${rowHeight}px` }"
+              >
+                <slot
+                  name="row"
+                  :item="rows[index]"
+                  :index="index"
+                  :setsize="rows.length"
+                  :posinset="index + 1"
+                />
+              </div>
+            </div>
+          </template>
+          <template v-else>
           <div
             v-for="virtualItem in virtualItems"
             :key="String(virtualItem.key)"
@@ -190,6 +284,7 @@ watch(
             :aria-setsize="String(rows.length)"
             :aria-posinset="String(virtualItem.index + 1)"
             class="absolute left-0 top-0 grid w-full"
+            :class="frameless && 'pb-2'"
             :style="{
               transform: `translateY(${virtualItem.start}px)`,
               minHeight: `${rowHeight}px`,
@@ -203,8 +298,16 @@ watch(
               :posinset="virtualItem.index + 1"
             />
           </div>
+          </template>
         </div>
-        <div v-else data-list-pane-list role="list" class="flex flex-col py-2">
+        <div
+          v-else
+          data-list-pane-list
+          role="list"
+          class="py-2"
+          :class="columns > 1 ? 'grid gap-2' : ['flex flex-col', frameless && 'gap-2']"
+          :style="columns > 1 ? gridStyle : undefined"
+        >
           <div
             v-for="(item, index) in rows"
             :key="rowKeyFor(item, index)"
@@ -213,8 +316,9 @@ watch(
             :data-index="index"
             :aria-setsize="String(rows.length)"
             :aria-posinset="String(index + 1)"
-            class="grid w-full"
-            :style="{ minHeight: `${rowHeight}px` }"
+            class="grid w-full min-w-0"
+            :class="columns > 1 && props.spansAll?.(item) ? 'col-span-full' : cardClass"
+            :style="{ minHeight: columns > 1 && props.spansAll?.(item) ? undefined : `${rowHeight}px` }"
           >
             <slot
               name="row"

@@ -49,7 +49,6 @@ beforeEach(() => {
 
 interface ModelItem {
   value: string;
-  onSelect: () => void;
 }
 
 function modelMenu(app: VueWrapper): VueWrapper {
@@ -77,12 +76,10 @@ describe('ConnectionEditor model discovery', () => {
 
     const items = modelMenu(app).props('items' as never) as ModelItem[];
     expect(items.map((item) => item.value)).toEqual(['big-model', 'plain']);
-    items[0]!.onSelect();
     modelMenu(app).vm.$emit('update:modelValue', 'big-model');
     await settle();
     expect(draftValue()).toMatchObject({ model: 'big-model', context_size: 128000 });
 
-    items[1]!.onSelect();
     setInput('[data-connection-model]', 'my-custom-model');
     await settle();
     expect(draftValue()).toMatchObject({ model: 'my-custom-model', context_size: 128000 });

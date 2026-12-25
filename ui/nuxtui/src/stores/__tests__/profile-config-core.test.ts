@@ -780,7 +780,7 @@ describe('validateProfileTab', () => {
         effectiveValues: {},
         connections,
       }),
-    ).toContainEqual({ path: 'chat.connection_id', message: 'Normal chat must be a string.' });
+    ).toContainEqual({ path: 'chat.connection_id', message: 'Chat must be a string.' });
   });
 });
 

@@ -5,25 +5,24 @@
 // a newer chat already active), and renders loading, inline open error +
 // Retry/Close, or the ChatWorkspace (main bar lives in the single AppTopBar).
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import { useChatRoute } from '@/app/chat-route';
 import ChatWorkspace from '@/components/chat/ChatWorkspace.vue';
+import { useReadingWidth } from '@/composables/reading-width';
 import { useChatPresence } from '@/composables/use-chat-presence';
 import ChatComposerSkeleton from '@/components/chat/ChatComposerSkeleton.vue';
 import { resolveWorkerBootError, useChatStore, useChatWorkspaceStore, useSessionStore } from '@/stores';
 import type { UiError } from '@/stores';
 
-const route = useRoute();
 const router = useRouter();
 const chat = useChatStore();
 const workspace = useChatWorkspaceStore();
 const session = useSessionStore();
 
-const rawId = route.params?.id;
-const routeId = Array.isArray(rawId) ? rawId[0] : rawId;
-const ownedId = typeof routeId === 'string' ? routeId : '';
+const ownedId = useChatRoute().chatId.value;
 
 // Presence detector scoped to this chat workspace root (composer typing,
 // timeline scroll/wheel, workspace pointer/key) -> store-owned gate/RPC.
@@ -60,6 +59,8 @@ const openErrorTitle = computed(() =>
   workerError.value && !chat.error ? 'Chat unavailable' : 'Could not open this chat',
 );
 
+const { css: readingWidth } = useReadingWidth();
+
 function retryOpen(): void {
   if (!ownedId) return;
   void chat.openChat(ownedId);
@@ -74,6 +75,7 @@ function closeChat(): void {
   <div
     ref="presenceRoot"
     data-view="chat"
+    :style="{ '--chat-column': readingWidth }"
     class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
   >
     <div
@@ -85,19 +87,11 @@ function closeChat(): void {
       data-chat-loading
     >
       <span class="sr-only">Loading chat...</span>
-      <div data-chat-loading-header class="shrink-0 border-b border-default px-3 md:px-6">
-        <div class="mx-auto flex min-h-9 w-full max-w-3xl items-center gap-2">
-          <USkeleton class="h-4 w-12 shrink-0" />
-          <USkeleton class="h-4 w-40 max-w-full" />
-          <span class="grow" />
-          <USkeleton class="size-6 shrink-0 rounded-md" />
-        </div>
-      </div>
       <div
         data-chat-loading-timeline
         class="flex min-h-0 min-w-0 flex-1 flex-col justify-end overflow-hidden px-3 py-3 md:px-6"
       >
-        <div class="mx-auto flex w-full max-w-3xl flex-col gap-4">
+        <div class="chat-column flex flex-col gap-4">
           <template v-for="turn in 2" :key="turn">
             <USkeleton class="h-14 w-full rounded-lg" />
             <div class="flex flex-col gap-2">

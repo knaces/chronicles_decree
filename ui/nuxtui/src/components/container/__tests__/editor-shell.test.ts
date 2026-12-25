@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { defineComponent, h, nextTick, provide, reactive } from 'vue';
-import { enableAutoUnmount } from '@vue/test-utils';
+import { defineComponent, h, provide, reactive } from 'vue';
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
+import { useToast } from '@nuxt/ui/composables/useToast';
 import EditorShell from '../EditorShell.vue';
 import { WINDOW_CHROME_KEY } from '../window-chrome';
 import { mountInApp } from './mount';
@@ -36,11 +37,11 @@ describe('EditorShell', () => {
 
     const nested = mountInApp(EditorShell, { props: { title: 'Nested editor' } });
     await nested.vm.$nextTick();
-    expect(nested.find('[data-container-header] h2').text()).toBe('Nested editor');
-    expect(nested.find('[data-container-header] h1').exists()).toBe(false);
+    expect(nested.find('[data-editor-bar] h2').text()).toBe('Nested editor');
+    expect(nested.find('h1').exists()).toBe(false);
   });
 
-  it('composes AppContainer + FormFooter and forwards save/cancel/reload/overwrite/destructive', async () => {
+  it('composes the bar and footer and forwards save/cancel/reload/overwrite/destructive', async () => {
     const wrapper = mountInApp(EditorShell, {
       props: {
         title: 'Universe editor',
@@ -54,8 +55,8 @@ describe('EditorShell', () => {
     });
     await wrapper.vm.$nextTick();
 
-    expect(wrapper.find('[data-container-header] h2').text()).toBe('Universe editor');
-    expect(wrapper.find('[data-container-header] h1').exists()).toBe(false);
+    expect(wrapper.find('[data-editor-bar] h2').text()).toBe('Universe editor');
+    expect(wrapper.find('h1').exists()).toBe(false);
     expect(wrapper.find('[data-test-body]').text()).toBe('Editor body');
     expect(wrapper.find('[data-footer-conflict]').text()).toContain('Server copy is newer.');
     expect(wrapper.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
@@ -118,7 +119,10 @@ describe('EditorShell', () => {
     expect(wrapper.emitted('save')).toBeUndefined();
   });
 
-  it('announces Saved once on real save completion and never on failure, conflict, dirty, or discard', async () => {
+  it('says how each save ended, once, and stays silent on a discard', async () => {
+    const { toasts } = useToast();
+    const titles = () => toasts.value.map((toast) => toast.title);
+    toasts.value = [];
     const state = reactive({
       title: 'Universe editor',
       dirty: true,
@@ -126,68 +130,27 @@ describe('EditorShell', () => {
       error: '',
       conflict: null as string | null,
     });
-    const wrapper = mountInApp(EditorShell, { props: state });
-    await wrapper.vm.$nextTick();
-    expect(wrapper.find('[data-editor-saved]').exists()).toBe(false);
+    mountInApp(EditorShell, { props: state });
+    const save = async (outcome: Partial<typeof state>) => {
+      toasts.value = [];
+      Object.assign(state, { dirty: true, error: '', conflict: null, saving: true });
+      await flushPromises();
+      Object.assign(state, { saving: false, ...outcome });
+      await flushPromises();
+      return titles();
+    };
 
-    state.saving = true;
-    await nextTick();
-    await wrapper.vm.$nextTick();
-    expect(wrapper.find('[data-editor-saved]').exists()).toBe(false);
-    state.saving = false;
-    state.dirty = false;
-    await nextTick();
-    await wrapper.vm.$nextTick();
-    await nextTick();
-    const saved = wrapper.find('[data-editor-saved]');
-    expect(saved.exists()).toBe(true);
-    expect(saved.attributes('role')).toBe('status');
-    expect(saved.attributes('aria-live')).toBe('polite');
-    expect(saved.attributes('aria-atomic')).toBe('true');
-    expect(saved.classes()).toContain('sr-only');
-    expect(saved.text()).toBe('Saved');
+    expect(await save({ dirty: false })).toEqual(['Saved']);
+    expect(await save({ error: 'Could not save' })).toEqual(['Could not save']);
+    expect(await save({ conflict: 'Server copy changed' })).toEqual(['Server copy changed']);
+    expect(await save({ dirty: false })).toEqual(['Saved']);
 
-    // Error completion: clear at save start and do not announce failure.
+    toasts.value = [];
     state.dirty = true;
-    state.saving = true;
-    await nextTick();
-    await wrapper.vm.$nextTick();
-    expect(wrapper.find('[data-editor-saved]').exists()).toBe(false);
-    state.saving = false;
-    state.dirty = true;
-    state.error = 'Could not save';
-    await nextTick();
-    await wrapper.vm.$nextTick();
-    expect(wrapper.find('[data-editor-saved]').exists()).toBe(false);
-
-    // Conflict completion: never announced.
-    state.error = '';
-    state.saving = true;
-    await nextTick();
-    state.saving = false;
-    state.conflict = 'Server copy changed';
-    await nextTick();
-    await wrapper.vm.$nextTick();
-    expect(wrapper.find('[data-editor-saved]').exists()).toBe(false);
-
-    // Discard/reset (dirty -> clean) without a save toggle never announces.
-    state.conflict = null;
+    await flushPromises();
     state.dirty = false;
-    await nextTick();
-    await wrapper.vm.$nextTick();
-    expect(wrapper.find('[data-editor-saved]').exists()).toBe(false);
-
-    // A second real save re-announces.
-    state.dirty = true;
-    state.saving = true;
-    await nextTick();
-    state.saving = false;
-    state.dirty = false;
-    state.error = '';
-    state.conflict = null;
-    await nextTick();
-    await wrapper.vm.$nextTick();
-    await nextTick();
-    expect(wrapper.find('[data-editor-saved]').text()).toBe('Saved');
+    await flushPromises();
+    expect(titles()).toEqual([]);
   });
+
 });

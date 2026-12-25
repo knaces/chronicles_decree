@@ -7,15 +7,22 @@
 // p-3/sm:p-4 inset and the wrapping card row for tabs whose inner sections own their padding (Admin
 // self-padded sections, Regex rows). Attrs (data-* hooks, classes) fall
 // through to the root element. `rootEl` is exposed for consumers that need
-// the scroll element itself (Regex virtualizer).
+// the scroll element itself (Regex virtualizer). `sections` names the tab's
+// collapsible sections and shows Expand all and Collapse all above them; a tab
+// inside ConfigFormShell gets both there.
 import { ref } from 'vue';
+import SectionToggles from '@/components/container/SectionToggles.vue';
+import { provideSectionGroup } from '@/components/container/sections';
 
 const props = withDefaults(
   defineProps<{
     padded?: boolean;
+    sections?: string;
   }>(),
-  { padded: true },
+  { padded: true, sections: '' },
 );
+
+if (props.sections) provideSectionGroup(props.sections);
 
 const rootEl = ref<HTMLElement | null>(null);
 
@@ -30,6 +37,7 @@ defineExpose({ rootEl });
   >
     <!-- Section cards share a line when they fit and wrap when they don't. -->
     <div v-if="props.padded" class="flex shrink-0 flex-wrap items-stretch gap-4 *:flex-[1_1_100%]">
+      <div v-if="props.sections" class="-mb-3 flex justify-end empty:hidden"><SectionToggles /></div>
       <slot />
     </div>
     <slot v-else />

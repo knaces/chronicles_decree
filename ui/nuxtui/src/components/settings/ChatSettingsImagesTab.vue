@@ -2,7 +2,7 @@
 // Chat settings Images tab: chat image defaults (connection references, style,
 // generation caps). Connection options come from settings store connections
 // (any connection for image.connection_id, chat connections only for
-// image.text_connection_id); selecting "Inherit" clears the override.
+// image.text_connection_id); selecting "From Settings" clears the override.
 import TokenCount from '@/components/tokens/TokenCount.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
@@ -89,7 +89,7 @@ function onStyleInput(value: unknown): void {
 const connectionsPlaceholder = (): string =>
   props.connectionsLoading && !props.connectionsLoaded
     ? 'Loading connections...'
-    : 'Inherit';
+    : 'From Settings';
 
 const connectionsDisabled = (): boolean => props.connectionsLoading && !props.connectionsLoaded;
 </script>

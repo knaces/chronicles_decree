@@ -10,7 +10,6 @@ import type {
   PromptPayloadRequestStrict,
   PromptPayloadResponse,
 } from '@/contracts/wire.generated';
-import { formatTimestamp } from '@/components/chat/helpers';
 
 export type BadgeSeverity =
   | 'primary'
@@ -83,20 +82,20 @@ export async function copyToClipboard(text: string): Promise<boolean> {
 export function budgetSummaryRows(report: BudgetReport | null | undefined): KeyValueRow[] {
   if (!report) return [];
   const rows: KeyValueRow[] = [
-    { key: 'mcw', label: 'MCW', value: String(report.mcw) },
-    { key: 'available', label: 'Available', value: String(report.available) },
-    { key: 'mode', label: 'Mode', value: report.mode },
+    { key: 'mcw', label: 'Usable context', value: String(report.mcw) },
+    { key: 'available', label: 'Still free', value: String(report.available) },
+    { key: 'mode', label: 'Settings mode', value: report.mode },
     { key: 'preset', label: 'Preset', value: report.preset },
   ];
   if (typeof report.scale === 'number' && Number.isFinite(report.scale)) {
-    rows.push({ key: 'scale', label: 'Scale', value: String(report.scale) });
+    rows.push({ key: 'scale', label: 'Scaled by', value: String(report.scale) });
   }
   if (typeof report.lore_ceiling === 'number' && Number.isFinite(report.lore_ceiling)) {
-    rows.push({ key: 'lore_ceiling', label: 'Lore ceiling', value: String(report.lore_ceiling) });
+    rows.push({ key: 'lore_ceiling', label: 'Most for lore', value: String(report.lore_ceiling) });
   }
   const dropped = stringArray(report.lore_dropped);
   if (dropped.length > 0) {
-    rows.push({ key: 'lore_dropped', label: 'Lore dropped', value: String(dropped.length) });
+    rows.push({ key: 'lore_dropped', label: 'Lore left out', value: String(dropped.length) });
   }
   if (typeof report.compression === 'string' && report.compression.length > 0) {
     rows.push({ key: 'compression', label: 'Compression', value: report.compression });
@@ -107,8 +106,8 @@ export function budgetSummaryRows(report: BudgetReport | null | undefined): KeyV
   if (typeof report.at === 'number' && Number.isFinite(report.at)) {
     rows.push({
       key: 'at',
-      label: 'At',
-      value: formatTimestamp(report.at) || String(report.at),
+      label: 'Compression starts at',
+      value: `${report.at} tokens`,
     });
   }
   return rows;
@@ -119,12 +118,12 @@ export function budgetSections(report: BudgetReport | null | undefined): BudgetS
   return [
     {
       key: 'hard',
-      label: 'Hard limits',
+      label: 'Has to fit',
       rows: [
-        { key: 'current_turn', label: 'Current turn', value: String(report.hard.current_turn) },
+        { key: 'current_turn', label: 'Your message', value: String(report.hard.current_turn) },
         { key: 'instructions', label: 'Instructions', value: String(report.hard.instructions) },
         { key: 'lore', label: 'Lore', value: String(report.hard.lore) },
-        { key: 'recent_rounds', label: 'Recent rounds', value: String(report.hard.recent_rounds) },
+        { key: 'recent_rounds', label: 'Latest turns', value: String(report.hard.recent_rounds) },
       ],
     },
     {
@@ -134,17 +133,17 @@ export function budgetSections(report: BudgetReport | null | undefined): BudgetS
         { key: 'compression', label: 'Compression', value: String(report.used.compression) },
         { key: 'lore', label: 'Lore', value: String(report.used.lore) },
         { key: 'summary', label: 'Summary', value: String(report.used.summary) },
-        { key: 'verbatim', label: 'Verbatim', value: String(report.used.verbatim) },
+        { key: 'verbatim', label: 'Turns, word for word', value: String(report.used.verbatim) },
       ],
     },
     {
       key: 'targets',
-      label: 'Targets',
+      label: 'Shares aimed for',
       rows: [
         { key: 'compression', label: 'Compression', value: String(report.targets.compression) },
-        { key: 'reserved', label: 'Reserved', value: String(report.targets.reserved) },
+        { key: 'reserved', label: 'Kept for the reply', value: String(report.targets.reserved) },
         { key: 'summary', label: 'Summary', value: String(report.targets.summary) },
-        { key: 'verbatim', label: 'Verbatim', value: String(report.targets.verbatim) },
+        { key: 'verbatim', label: 'Turns, word for word', value: String(report.targets.verbatim) },
       ],
     },
   ];
@@ -188,11 +187,11 @@ export function loreActivationGroups(
 ): LoreGroupVM[] {
   if (!activation) return [];
   return [
-    { key: 'baked', label: 'Baked', items: stringArray(activation.baked) },
-    { key: 'transient', label: 'Transient', items: stringArray(activation.transient) },
-    { key: 'appends', label: 'Appends', items: stringArray(activation.appends) },
-    { key: 'deferred', label: 'Deferred', items: stringArray(activation.deferred) },
-    { key: 'dropped', label: 'Dropped', items: stringArray(activation.dropped) },
+    { key: 'baked', label: 'In a fixed place', items: stringArray(activation.baked) },
+    { key: 'transient', label: 'At the end', items: stringArray(activation.transient) },
+    { key: 'appends', label: 'Added since the last rebuild', items: stringArray(activation.appends) },
+    { key: 'deferred', label: 'Waiting for the next rebuild', items: stringArray(activation.deferred) },
+    { key: 'dropped', label: 'Left out, no room', items: stringArray(activation.dropped) },
   ];
 }
 
@@ -269,13 +268,12 @@ export function contextMetaRows(
 ): KeyValueRow[] {
   if (!response) return [];
   const rows: KeyValueRow[] = [
-    { key: 'chat_id', label: 'Chat', value: response.chat_id },
     { key: 'token_estimate', label: 'Token estimate', value: `~${response.token_estimate} tokens` },
   ];
   if (response.prefix_hash) {
     rows.push({
       key: 'prefix_hash',
-      label: 'Prefix hash',
+      label: 'Prefix fingerprint',
       value: response.prefix_hash,
       mono: true,
       copyable: true,
@@ -310,7 +308,7 @@ export function payloadMetaRows(
   if (response.prefix_hash) {
     rows.push({
       key: 'prefix_hash',
-      label: 'Prefix hash',
+      label: 'Prefix fingerprint',
       value: response.prefix_hash,
       mono: true,
       copyable: true,
@@ -472,4 +470,57 @@ export function buildPayloadRequest(
 ): PromptPayloadRequestStrict {
   if (surface && isPayloadSurface(surface)) return { surface };
   return {};
+}
+
+// --- Context usage -----------------------------------------------------------
+
+export type ContextState = 'ok' | 'tight' | 'full';
+
+export interface ContextPart {
+  key: 'instructions' | 'lore' | 'older' | 'turns' | 'free' | 'reply';
+  label: string;
+  value: number;
+}
+
+export interface ContextUsage {
+  used: number;
+  /** The whole context: prompt window plus the room kept for the reply. */
+  size: number;
+  parts: ContextPart[];
+  state: ContextState;
+  hints: string[];
+}
+
+/** What fills the context, from the server's report of the built prompt. */
+export function contextUsage(preview: PromptContextResponse | null): ContextUsage | null {
+  const budget = preview?.budget;
+  const used = preview?.token_estimate;
+  if (!budget || typeof used !== 'number' || !(budget.mcw > 0)) return null;
+  const size = budget.mcw + (budget.reply_room ?? 0);
+  let left = used;
+  const take = (value: number | undefined): number => {
+    const part = Math.min(Math.max(value ?? 0, 0), left);
+    left -= part;
+    return part;
+  };
+  const instructions = take(budget.hard.instructions);
+  const lore = take(budget.hard.lore);
+  const older = take(budget.used.compression + budget.used.summary);
+  const unused = Math.max(0, size - used);
+  const reply = Math.min(budget.reply_room ?? 0, unused);
+  const hints = (budget.hints ?? []).map((hint) => hint.message);
+  return {
+    used,
+    size,
+    parts: [
+      { key: 'instructions', label: 'Instructions and cards', value: instructions },
+      { key: 'lore', label: 'Lore', value: lore },
+      { key: 'older', label: 'Older turns, shortened', value: older },
+      { key: 'turns', label: 'Turns, word for word', value: left },
+      { key: 'free', label: 'Free', value: unused - reply },
+      { key: 'reply', label: 'Kept for the reply', value: reply },
+    ],
+    state: budget.hard_error || used > size ? 'full' : hints.length > 0 ? 'tight' : 'ok',
+    hints,
+  };
 }

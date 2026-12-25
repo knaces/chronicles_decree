@@ -277,6 +277,9 @@ export function apiDraftToPatch(
   return body;
 }
 
+/** Context size a new connection starts with until its model's own is known. */
+export const DEFAULT_CONTEXT_SIZE = 8192;
+
 export function emptyConnectionDraft(): ConnectionDraftValue {
   return {
     name: '',
@@ -284,7 +287,7 @@ export function emptyConnectionDraft(): ConnectionDraftValue {
     type: 'chat',
     model: '',
     tokenizer: '',
-    context_size: null,
+    context_size: DEFAULT_CONTEXT_SIZE,
     max_concurrency: null,
     options: {},
     provider_config: {},

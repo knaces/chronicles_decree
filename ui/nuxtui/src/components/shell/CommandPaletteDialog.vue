@@ -9,7 +9,8 @@
 // visibility via logoutAvailable). Stale server results clear on query change
 // and close so out-of-order responses never win.
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
+import { useChatRoute } from '@/app/chat-route';
 import UCommandPalette from '@nuxt/ui/components/CommandPalette.vue';
 import type {
   CommandPaletteGroup,
@@ -59,7 +60,7 @@ const GLOBAL_SEARCH_DEBOUNCE_MS = 250;
 const GLOBAL_SEARCH_MIN_CHARS = 2;
 const GLOBAL_SEARCH_LIMIT = 10;
 
-const route = useRoute();
+const { shownRouteName } = useChatRoute();
 const router = useRouter();
 const chats = useChatsStore();
 const session = useSessionStore();
@@ -254,7 +255,7 @@ function actionItem(action: MenuActionDef): CommandPaletteItem | null {
       return {
         ...base,
         onSelect: () =>
-          run(() => openActivity(activityChatIdFor(route.name, workspace.activeChatId))),
+          run(() => openActivity(activityChatIdFor(shownRouteName.value, workspace.activeChatId))),
       };
     case 'restore-windows': {
       const count = restoreCount.value;
@@ -341,6 +342,7 @@ const groups = computed<CommandPaletteGroup[]>(() => {
 <template>
   <DialogContainer
     mode="modal"
+    informational
     :open="open"
     title="Command palette"
     @update:open="onDialogOpen"

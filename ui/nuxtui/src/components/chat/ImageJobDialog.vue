@@ -4,7 +4,7 @@
 import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
@@ -70,11 +70,6 @@ function onOpen(open: boolean): void {
   emit('update:open', false);
 }
 
-function cancel(): void {
-  if (props.busy) return;
-  emit('update:open', false);
-}
-
 function generate(): void {
   if (!canGenerate.value) return;
   emit('submit', { mode: localMode.value, prompt: localPrompt.value.trim() });
@@ -88,11 +83,12 @@ function generate(): void {
     title="Generate image"
     :closable="!props.busy"
     :dismissible="!props.busy"
+    :unsaved="localPrompt.trim() !== (props.prompt ?? '').trim()"
     @update:open="onOpen"
   >
     <template #body>
       <div class="flex flex-col gap-3 p-3" data-image-job-dialog>
-        <UFormField label="Mode" name="mode">
+        <FormField label="Mode" name="mode">
           <USelect
             type="button"
             :model-value="localMode"
@@ -101,8 +97,8 @@ function generate(): void {
             class="w-full"
             @update:model-value="onModeInput"
           />
-        </UFormField>
-        <UFormField label="Prompt" name="prompt">
+        </FormField>
+        <FormField label="Prompt" name="prompt">
           <UTextarea
             :model-value="localPrompt"
             :rows="3"
@@ -112,12 +108,12 @@ function generate(): void {
             class="w-full"
             @update:model-value="onPromptInput"
           />
-        </UFormField>
+        </FormField>
         <UAlert v-if="props.error" color="error" variant="subtle" :title="props.error" role="alert" />
       </div>
     </template>
 
-    <template #footer>
+    <template #footer="{ close }">
       <div class="flex flex-wrap justify-end gap-2 border-t border-default p-2">
         <UButton
           type="button"
@@ -126,7 +122,7 @@ function generate(): void {
           color="neutral"
           variant="ghost"
           :disabled="props.busy"
-          @click="cancel"
+          @click="close"
         />
         <UButton
           type="button"

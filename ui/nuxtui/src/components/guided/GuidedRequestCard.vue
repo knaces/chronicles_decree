@@ -10,7 +10,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
+import FormField from '@/components/container/FormField.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import { copyToClipboard } from '@/components/context/context-helpers';
@@ -107,7 +107,7 @@ const retryCountdown = computed(() => {
 });
 
 const frozenBodyJson = computed(() => {
-  if (!props.request.frozenBody) return 'Request body unavailable for this recovered job.';
+  if (!props.request.frozenBody) return 'What was sent is no longer known here.';
   return JSON.stringify(props.request.frozenBody, null, 2);
 });
 
@@ -124,7 +124,7 @@ const retryBlock = computed(() =>
 
 const dismissBlock = computed(() =>
   isLive.value
-    ? { code: 'live', message: 'Cancel the active request before dismissing its card.' }
+    ? { code: 'live', message: 'Stop the draft before discarding it.' }
     : null,
 );
 
@@ -132,10 +132,7 @@ const resultKind = computed(() => props.request.artifactKind || props.request.ki
 /** Lorebook and character results are read as text first and can stand alone. */
 const isLibraryKind = computed(() => isGuidedUniverseContentKind(resultKind.value));
 const canSaveToLibrary = computed(
-  () => isLibraryKind.value && isDone.value && !(props.hostBound && !props.universeHost),
-);
-const acceptLabel = computed(() =>
-  isLibraryKind.value && props.universeHost ? 'Add to universe' : 'Accept',
+  () => isLibraryKind.value && isDone.value && props.universeHost === true,
 );
 
 const draftEditable = computed(
@@ -219,7 +216,7 @@ onBeforeUnmount(() => {
         />
         <UBadge
           v-if="props.request.accepted"
-          label="Accepted"
+          label="Kept"
           color="success"
           variant="subtle"
           size="sm"
@@ -256,7 +253,7 @@ onBeforeUnmount(() => {
       data-guided-card-finish-reason
       class="m-0 text-meta text-muted"
     >
-      Finish: {{ props.request.finishReason }}
+      How it ended: {{ props.request.finishReason }}
     </p>
 
     <UCollapsible :open="frozenOpen" @update:open="setFrozenOpen">
@@ -264,7 +261,7 @@ onBeforeUnmount(() => {
         <UButton
           data-guided-card-frozen-toggle
           :icon="open ? icons.chevronDown : icons.chevronRight"
-          :label="open ? 'Hide request body' : 'Show request body'"
+          :label="open ? 'Hide what was sent' : 'Show what was sent'"
           :aria-expanded="open"
           color="neutral"
           variant="ghost"
@@ -286,7 +283,7 @@ onBeforeUnmount(() => {
           <UButton
             data-guided-card-raw-toggle
             :icon="open ? icons.chevronDown : icons.chevronRight"
-            :label="open ? 'Hide raw result JSON' : 'Show raw result JSON'"
+            :label="open ? 'Hide the original answer' : 'Show the original answer'"
             :aria-expanded="open"
             color="neutral"
             variant="ghost"
@@ -303,17 +300,15 @@ onBeforeUnmount(() => {
       </UCollapsible>
 
       <GuidedArtifactReview
-        v-if="isLibraryKind"
         :kind="resultKind"
         :json="props.request.draftJson"
       />
       <UCollapsible
-        :open="!isLibraryKind || editOpen || props.request.draftError !== null"
+        :open="editOpen || props.request.draftError !== null"
         :unmount-on-hide="false"
         @update:open="setEditOpen"
       >
         <UButton
-          v-if="isLibraryKind"
           data-guided-card-edit-toggle
           :icon="editOpen ? icons.chevronDown : icons.chevronRight"
           :label="editOpen ? 'Hide JSON editor' : 'Edit as JSON'"
@@ -323,12 +318,12 @@ onBeforeUnmount(() => {
           class="self-start touch-target"
         />
         <template #content>
-          <UFormField
+          <FormField
             label="Result JSON"
             :help="
               draftEditable
-                ? 'Edit here before you accept it.'
-                : 'Editing is available for completed results bound to the active host.'
+                ? 'Your edits are what is kept.'
+                : 'Only a finished draft of the open record can be edited.'
             "
           >
             <UTextarea
@@ -340,7 +335,7 @@ onBeforeUnmount(() => {
               @update:model-value="onDraftInput"
             />
             <TokenCount :text="props.request.draftJson" />
-          </UFormField>
+          </FormField>
         </template>
       </UCollapsible>
       <p
@@ -411,10 +406,10 @@ onBeforeUnmount(() => {
     <div class="flex flex-wrap items-center gap-2">
       <UButton
         data-guided-card-accept
-        :label="acceptLabel"
+        :label="props.request.accepted ? 'Update kept result' : 'Keep this result'"
         size="xs"
         color="primary"
-        variant="solid"
+        variant="soft"
         class="touch-target"
         :disabled="acceptBlock !== null"
         :aria-describedby="acceptBlock ? `${props.request.id}-accept-reason` : undefined"
@@ -447,7 +442,7 @@ onBeforeUnmount(() => {
       />
       <UButton
         data-guided-card-dismiss
-        label="Dismiss"
+        label="Discard"
         size="xs"
         color="neutral"
         variant="ghost"
@@ -459,7 +454,7 @@ onBeforeUnmount(() => {
       <UButton
         v-if="isLive"
         data-guided-card-cancel
-        label="Cancel"
+        label="Stop"
         size="xs"
         color="error"
         variant="outline"

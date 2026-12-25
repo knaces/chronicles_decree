@@ -87,7 +87,7 @@ const titleTag = computed(() => {
 // hit area >=24px desktop / >=44px narrow without inflating layout); page,
 // dialog, and window chrome keep the 44px button targets.
 const chromeButtonClass = computed(() =>
-  props.variant === 'panel' ? 'hit-target size-8 shrink-0' : 'min-h-11 min-w-11 shrink-0',
+  props.variant === 'panel' ? 'hit-target size-8 shrink-0' : 'touch-target touch-square shrink-0',
 );
 const actionsWrapperClass = computed(() =>
   props.variant === 'panel' && props.titleHidden

@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('vue-router', async () => {
   return {
-    useRouter: () => ({ push: mocks.push }),
+    useRouter: () => ({ currentRoute: { value: { query: {} } }, push: mocks.push }),
     useRoute: () => ({ query: {} }),
   };
 });
@@ -399,7 +399,7 @@ describe('MediaPanel tiles and paging', () => {
   it('renders the empty state without duplicate CTAs and guides when no chat is resolved', async () => {
     const empty = mountPanel();
     await flush();
-    expect(empty.find('[data-media-empty]').text()).toContain('No images in this chat yet');
+    expect(empty.find('[data-media-empty]').text()).toContain('No pictures in this chat yet');
     expect(empty.findAll('[data-media-tile]')).toHaveLength(0);
 
     mocks.chat.activeChatId = null;

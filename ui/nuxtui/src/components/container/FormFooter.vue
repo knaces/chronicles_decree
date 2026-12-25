@@ -3,12 +3,14 @@
 // - Save is always visible and highlights when dirty (solid primary vs subtle neutral).
 // - Cancel is visible only while dirty, except closable subdraft editors.
 // - Destructive action renders separated at the far right (ContainerFooter slot).
+// - Every settled save is one toast (saved, or the reason it was not).
 // - Inline error comes from the `error` prop or the `#error` slot.
 // - Optional draft conflict renders inline with explicit Reload / Overwrite
 //   actions (never toast-only) while Save/Cancel rules stay unchanged.
 import { computed } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
+import { useSaveToast } from '@/composables/use-save-toast';
 import { icons } from '@/design/icons';
 import ContainerFooter from './ContainerFooter.vue';
 import type { FooterAction, FooterConflict } from './types';
@@ -51,6 +53,12 @@ const conflictMessage = computed(() => {
   if (!conflict) return '';
   if (typeof conflict === 'string') return conflict;
   return typeof conflict.message === 'string' ? conflict.message : '';
+});
+
+useSaveToast({
+  saving: () => props.saving,
+  error: () => props.error,
+  conflict: () => conflictMessage.value,
 });
 </script>
 
@@ -101,7 +109,7 @@ const conflictMessage = computed(() => {
       variant="ghost"
       :label="cancelLabel"
       :disabled="saving"
-      class="min-h-11"
+      class="touch-target"
       @click="emit('cancel')"
     />
     <UButton
@@ -112,7 +120,7 @@ const conflictMessage = computed(() => {
       :label="saveLabel"
       :loading="saving"
       :disabled="saveDisabled || saving || !dirty"
-      class="min-h-11"
+      class="touch-target"
       @click="emit('save')"
     />
 
@@ -124,7 +132,7 @@ const conflictMessage = computed(() => {
         :label="destructive.label"
         :icon="destructive.icon"
         :disabled="destructive.disabled || saving"
-        class="min-h-11"
+        class="touch-target"
         @click="emit('destructive', destructive.id)"
       />
     </template>

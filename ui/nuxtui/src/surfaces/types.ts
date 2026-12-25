@@ -72,6 +72,8 @@ export interface SurfaceDefinition {
    * `slideover` as a full-height right side drawer. Only the frame changes;
    * body/footer/chrome contracts stay identical.
    */
+  /** Overlay that only shows something: a click beside it closes it. */
+  informational?: boolean;
   overlayVariant?: SurfaceOverlayVariant;
 }
 

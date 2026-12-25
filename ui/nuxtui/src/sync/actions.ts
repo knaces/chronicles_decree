@@ -6,7 +6,7 @@ import { META_MIRROR_SESSION, db, getMeta } from './db';
 import { enqueueIntentWithin, enqueueStopIntent } from './outbox';
 import type { EnqueueIntentInput, OutboxRow } from './outbox';
 import type { QueuedMethodId } from './rpc-contract';
-import { ApiError, errorFromShape } from './transport';
+import { ApiError, errorFromShape, isNetworkFailure } from './transport';
 import type { ActionRouteId } from './transport';
 import { pageSessionId } from './worker-client';
 import { toCloneSafe } from './worker-core';
@@ -151,6 +151,79 @@ export async function saveResult<T>(seq: number): Promise<T> {
   throw row.error
     ? errorFromShape(row.error)
     : notSent('timeout', 'Not saved: no connection to the server. Try again in a moment.');
+}
+
+/** Typed text of a note; a field left out keeps its value. */
+export interface NoteText {
+  title?: string;
+  text?: string;
+}
+
+/** A note's typed text on its way to the server, shown in place of the stored one. */
+export interface NoteEdit extends NoteText {
+  id: string;
+  /** The note does not exist on the server yet. */
+  create: boolean;
+  failed: boolean;
+  offline: boolean;
+  message: string;
+}
+
+/** Pause in typing after which a note is sent. */
+export const NOTE_PAUSE_MS = 800;
+
+const noteKey = (chatId: string, noteId: string): string => `note:${chatId}:${noteId}`;
+
+/**
+ * Keep a note's typed text. One row per note holds the latest text, so any
+ * number of keystrokes is one save, and a reload or a lost connection loses none.
+ */
+export async function queueNoteText(
+  chatId: string,
+  noteId: string,
+  { create, ...typed }: NoteText & { create: boolean },
+): Promise<void> {
+  const messageKey = noteKey(chatId, noteId);
+  await enqueueInSession(async () => {
+    const open = await db.outbox.where('messageKey').equals(messageKey).first();
+    const kept = open && open.state !== 'done' ? open.payload : undefined;
+    return enqueueIntentWithin({
+      messageKey,
+      group: `chat:${chatId}:saves`,
+      chatId,
+      intentKind: 'request',
+      actionType: 'chats.starred.write',
+      payload: { ...kept, chatId, noteId, create, ...typed },
+      retryAt: Date.now() + NOTE_PAUSE_MS,
+    });
+  });
+}
+
+/** Forget typed text that was not sent, because its note goes away. */
+export async function dropNoteText(chatId: string, noteId: string): Promise<void> {
+  await db.outbox
+    .where('messageKey')
+    .equals(noteKey(chatId, noteId))
+    .filter((row) => row.state !== 'inflight')
+    .delete();
+}
+
+/** The chat's typed note texts that the server does not have yet. */
+export async function noteEdits(chatId: string): Promise<NoteEdit[]> {
+  const rows = await db.outbox
+    .where('group')
+    .equals(`chat:${chatId}:saves`)
+    .filter((row) => row.actionType === 'chats.starred.write' && row.state !== 'done')
+    .toArray();
+  return rows.map(({ payload, state, error }) => ({
+    id: String(payload?.noteId),
+    create: payload?.create === true,
+    ...(typeof payload?.title === 'string' ? { title: payload.title } : {}),
+    ...(typeof payload?.text === 'string' ? { text: payload.text } : {}),
+    failed: state === 'failed',
+    offline: state !== 'failed' && isNetworkFailure(error),
+    message: error?.message ?? '',
+  }));
 }
 
 /** Remove and return a row that has an outcome; null while it is still open. */

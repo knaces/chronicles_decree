@@ -11,7 +11,7 @@ describe('FormFooter', () => {
     const wrapper = mountInApp(FormFooter);
     const save = wrapper.find('[data-footer-save]');
     expect(save.exists()).toBe(true);
-    expect(save.classes()).toContain('min-h-11');
+    expect(save.classes()).toContain('touch-target');
     expect(save.attributes('data-dirty')).toBe('false');
     expect(save.attributes('disabled')).toBeDefined();
     expect(wrapper.find('[data-footer-cancel]').exists()).toBe(false);
@@ -22,13 +22,13 @@ describe('FormFooter', () => {
     const wrapper = mountInApp(FormFooter, { props: { dirty: true, saveDisabled: false } });
     const save = wrapper.find('[data-footer-save]');
     expect(save.attributes('data-dirty')).toBe('true');
-    expect(save.classes()).toContain('min-h-11');
+    expect(save.classes()).toContain('touch-target');
     expect(save.attributes('disabled')).toBeUndefined();
     expect(wrapper.find('[data-footer-dirty]').exists()).toBe(true);
 
     const cancel = wrapper.find('[data-footer-cancel]');
     expect(cancel.exists()).toBe(true);
-    expect(cancel.classes()).toContain('min-h-11');
+    expect(cancel.classes()).toContain('touch-target');
     await save.trigger('click');
     await cancel.trigger('click');
     expect(wrapper.emitted('save')).toHaveLength(1);

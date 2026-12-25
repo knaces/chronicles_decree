@@ -8,26 +8,27 @@ import type {
 } from '@/contracts/wire.generated';
 import {
   buildEntryCreateBody,
+  browsableBooks,
   buildEntryToggleUpdateBody,
+  buildEntryTransientBody,
   buildEntryUpdateBody,
   buildStarredCommentPatch,
-  buildStarredCreatePayload,
   buildStarredEnabledPatch,
-  buildStarredPromotePatch,
-  canPromoteStarredNote,
-  entryBadges,
+  buildStarredMovePatch,
   entryDescription,
+  entryLabels,
   entrySpecFlags,
+  filterBookEntries,
   findChatEntryForNote,
   findEntry,
+  isQuickNote,
   nextEntryPosition,
+  noteDifferences,
+  noteIdsAfterMove,
   readEntrySpecFlags,
-  selectBookId,
   sortBookEntries,
   sortStarredNotes,
-  starredNoteBadges,
-  starredReorderIds,
-  validateStarredDraft,
+  starredNoteFor,
 } from '../lore-helpers';
 
 function makeNote(overrides: Partial<StarredNote> = {}): StarredNote {
@@ -97,14 +98,6 @@ describe('lore-helpers', () => {
     expect(entries.map((entry) => entry.id)).toEqual(['e3', 'e2', 'e1', 'other']);
   });
 
-  it('keeps a valid selected book and falls back to the first otherwise', () => {
-    const books = [makeBook({ id: 'b1' }), makeBook({ id: 'b2' })];
-    expect(selectBookId(books, 'b2')).toBe('b2');
-    expect(selectBookId(books, 'gone')).toBe('b1');
-    expect(selectBookId(books, null)).toBe('b1');
-    expect(selectBookId([], null)).toBeNull();
-  });
-
   it('computes the next entry position from existing positions', () => {
     expect(nextEntryPosition([])).toBe(0);
     expect(
@@ -115,67 +108,29 @@ describe('lore-helpers', () => {
     ).toBe(3);
   });
 
-  it('validates the quick-note draft title and text', () => {
-    expect(validateStarredDraft({ title: '  ', text: 'Body' })).toBe('Title is required');
-    expect(validateStarredDraft({ title: 'Title', text: '  ' })).toBe('Text is required');
-    expect(validateStarredDraft({ title: 'Title', text: 'Body' })).toBeNull();
-  });
-
-  it('builds the starred quick-note create payload with trimmed fields and defaults', () => {
-    expect(
-      buildStarredCreatePayload({
-        title: '  Quick  ',
-        text: '  Note text  ',
-        comment: '  C  ',
-      }),
-    ).toEqual({
-      entry_id: '',
-      lorebook_id: '',
-      book_scope: '',
-      title: 'Quick',
-      text: 'Note text',
-      comment: 'C',
-      enabled: true,
-    });
-    expect(
-      buildStarredCreatePayload({ title: 'T', text: 'X', enabled: false }),
-    ).toEqual({
-      entry_id: '',
-      lorebook_id: '',
-      book_scope: '',
-      title: 'T',
-      text: 'X',
-      comment: '',
-      enabled: false,
-    });
-  });
-
-  it('builds starred patch bodies for enabled, promote, and comment', () => {
+  it('builds the note patches with the revision it read', () => {
     const note = makeNote({ id: 'n9', revision: 7, comment: 'Old' });
-    expect(buildStarredEnabledPatch(note, false)).toEqual({
-      expected_revision: 7,
-      enabled: false,
-    });
-    expect(buildStarredPromotePatch(note, 'b2')).toEqual({ expected_revision: 7, to_lorebook: 'b2' });
+    expect(buildStarredEnabledPatch(note, false)).toEqual({ expected_revision: 7, enabled: false });
+    expect(buildStarredMovePatch(note, 'b2')).toEqual({ expected_revision: 7, to_lorebook: 'b2' });
     expect(buildStarredCommentPatch(note, '  New comment  ')).toEqual({
       expected_revision: 7,
       comment: 'New comment',
     });
   });
 
-  it('swaps a note one slot and returns null at the ends or for unknown ids', () => {
+  it('places a note before another or last, and returns null when that changes nothing', () => {
     const notes = [
+      makeNote({ id: 'n3', position: 2 }),
       makeNote({ id: 'n1', position: 0 }),
       makeNote({ id: 'n2', position: 1 }),
-      makeNote({ id: 'n3', position: 2 }),
     ];
-    expect(starredReorderIds(notes, 'n1', 'down')).toEqual(['n2', 'n1', 'n3']);
-    expect(starredReorderIds(notes, 'n3', 'up')).toEqual(['n1', 'n3', 'n2']);
-    expect(starredReorderIds(notes, 'n2', 'up')).toEqual(['n2', 'n1', 'n3']);
-    expect(starredReorderIds(notes, 'n1', 'up')).toBeNull();
-    expect(starredReorderIds(notes, 'n3', 'down')).toBeNull();
-    expect(starredReorderIds(notes, 'ghost', 'up')).toBeNull();
-    expect(notes.map((note) => note.id)).toEqual(['n1', 'n2', 'n3']);
+    expect(noteIdsAfterMove(notes, 'n3', 'n1')).toEqual(['n3', 'n1', 'n2']);
+    expect(noteIdsAfterMove(notes, 'n1', null)).toEqual(['n2', 'n3', 'n1']);
+    expect(noteIdsAfterMove(notes, 'n1', 'n3')).toEqual(['n2', 'n1', 'n3']);
+    expect(noteIdsAfterMove(notes, 'n1', 'n2')).toBeNull();
+    expect(noteIdsAfterMove(notes, 'n3', null)).toBeNull();
+    expect(noteIdsAfterMove(notes, 'gone', 'n1')).toBeNull();
+    expect(noteIdsAfterMove(notes, 'n1', 'gone')).toBeNull();
   });
 
   it('reads spec flags safely from unknown JSON with server enabled default', () => {
@@ -239,72 +194,60 @@ describe('lore-helpers', () => {
     });
   });
 
-  it('finds underlying chat entries and decides promote visibility', () => {
-    const transientEntry = makeEntry({
-      id: 'e1',
-      book_id: 'b1',
-      spec: { ...variantDefaults('lorebook'), transient: true },
-    });
-    const ignoreEntry = makeEntry({
-      id: 'e2',
-      book_id: 'b1',
-      spec: { ...variantDefaults('lorebook'), ignore_budget: true },
-    });
-    const normalEntry = makeEntry({ id: 'e3', book_id: 'b9' });
-    const entries = [transientEntry, ignoreEntry, normalEntry];
-
-    const transientNote = makeNote({ id: 'n1', entry_id: 'e1', lorebook_id: 'b1' });
-    const ignoreNote = makeNote({ id: 'n2', entry_id: 'e2', lorebook_id: 'b1' });
-    const normalNote = makeNote({ id: 'n3', entry_id: 'e3', lorebook_id: 'b9' });
-    const profileNote = makeNote({
-      id: 'n4',
-      entry_id: 'e1',
-      lorebook_id: 'b1',
-      book_scope: 'profile',
-    });
-    const missingNote = makeNote({ id: 'n5', missing: true });
-    const absentNote = makeNote({ id: 'n6', entry_id: 'gone', lorebook_id: 'b1' });
-
-    expect(findEntry(entries, 'b1', 'e1')).toBe(transientEntry);
-    expect(findEntry(entries, 'b1', '')).toBeUndefined();
-    expect(findChatEntryForNote(transientNote, entries)).toBe(transientEntry);
-    expect(findChatEntryForNote(profileNote, entries)).toBeUndefined();
-    expect(findChatEntryForNote(missingNote, entries)).toBeUndefined();
-
-    expect(canPromoteStarredNote(transientNote, entries)).toBe(true);
-    expect(canPromoteStarredNote(ignoreNote, entries)).toBe(true);
-    expect(canPromoteStarredNote(normalNote, entries)).toBe(false);
-    expect(canPromoteStarredNote(profileNote, entries)).toBe(false);
-    expect(canPromoteStarredNote(missingNote, entries)).toBe(false);
-    expect(canPromoteStarredNote(absentNote, entries)).toBe(false);
+  it('finds the entry behind a note only inside this chat', () => {
+    const entry = makeEntry();
+    expect(findEntry([entry], 'b1', 'e1')).toBe(entry);
+    expect(findEntry([entry], 'b1', '')).toBeUndefined();
+    expect(findChatEntryForNote(makeNote(), [entry])).toBe(entry);
+    expect(findChatEntryForNote(makeNote({ book_scope: 'profile' }), [entry])).toBeUndefined();
+    expect(findChatEntryForNote(makeNote({ missing: true }), [entry])).toBeUndefined();
+    expect(findChatEntryForNote(makeNote({ entry_id: 'gone' }), [entry])).toBeUndefined();
+    expect(starredNoteFor(entry, [makeNote({ id: 'other', entry_id: 'e2' }), makeNote()])?.id).toBe('n1');
+    expect(starredNoteFor(entry, [makeNote({ book_scope: 'profile' })])).toBeUndefined();
   });
 
-  it('builds starred note badges including missing, scope, and spec flags', () => {
-    const entry = makeEntry({
-      spec: { ...variantDefaults('lorebook'), transient: true, ignore_budget: true },
-    });
-    const chatBadges = starredNoteBadges(makeNote({ book_scope: 'chat' }), entry);
-    expect(chatBadges.map((badge) => [badge.kind, badge.label])).toEqual([
-      ['enabled', 'Enabled'],
-      ['scope-chat', 'Chat'],
-      ['transient', 'Transient'],
-      ['ignore-budget', 'Ignore budget'],
-    ]);
+  it('keeps the storage of quick notes out of the lorebooks unless an entry lost its note', () => {
+    const books = [makeBook({ id: 'b1', name: 'Notes' }), makeBook({ id: 'b2', name: 'World' })];
+    const ids = (list: ChatLorebook[]) => list.map((book) => book.id);
+    expect(ids(browsableBooks(books, [makeEntry()], [makeNote()]))).toEqual(['b2']);
+    expect(ids(browsableBooks(books, [makeEntry()], []))).toEqual(['b1', 'b2']);
+    expect(isQuickNote(makeNote(), books)).toBe(true);
+    expect(isQuickNote(makeNote({ lorebook_id: 'b2' }), books)).toBe(false);
+    expect(isQuickNote(makeNote({ book_scope: 'profile' }), books)).toBe(false);
+  });
 
-    const missingBadges = starredNoteBadges(
-      makeNote({ book_scope: 'profile', enabled: false, missing: true }),
-      null,
-    );
-    expect(missingBadges.map((badge) => badge.kind)).toEqual([
-      'missing',
-      'disabled',
-      'scope-profile',
-    ]);
-    expect(starredNoteBadges(makeNote({ book_scope: '' }), null).map((badge) => badge.kind)).toEqual(
-      ['enabled', 'scope-other'],
-    );
-    expect(entryBadges(entry).map((badge) => badge.label)).toEqual(['Transient', 'Ignore budget']);
-    expect(entryBadges(makeEntry())).toEqual([]);
+  it('searches entries by name, text and keyword', () => {
+    const base = normalizeLoreSpec({ ...variantDefaults('lorebook'), description: 'A cold port' }, 'lorebook', 'Harbor');
+    const keyed = structuredClone(base);
+    keyed.description = 'Runs the inn';
+    keyed.match.keyword.list = ['Innkeeper'];
+    const entries = [
+      makeEntry({ id: 'port', key: 'Harbor', spec: base }),
+      makeEntry({ id: 'mira', key: 'Mira', spec: keyed }),
+    ];
+    const found = (search: string) => filterBookEntries(entries, search).map((entry) => entry.id);
+    expect(found(' HARB ')).toEqual(['port']);
+    expect(found('cold')).toEqual(['port']);
+    expect(found('innkeep')).toEqual(['mira']);
+    expect(found('')).toEqual(['port', 'mira']);
+  });
+
+  it('makes an entry transient and keeps the rest', () => {
+    const entry = makeEntry({ spec: { ...variantDefaults('lorebook'), description: 'Desc', enabled: false, extra: 1 } });
+    const body = buildEntryTransientBody(entry);
+    expect(body.expected_revision).toBe(1);
+    expect(body.spec).toMatchObject({ transient: true, enabled: false, description: 'Desc', extra: 1 });
+  });
+
+  it('labels only what sets an entry apart', () => {
+    const plain = makeEntry({ spec: { ...variantDefaults('lorebook'), description: 'Desc' } });
+    expect(entryLabels(plain)).toEqual([]);
+    expect(noteDifferences(plain)).toEqual(['Counts toward budget']);
+    const spec = normalizeLoreSpec({ ...variantDefaults('lorebook'), transient: true, ignore_budget: true }, 'lorebook', 'Entry');
+    spec.match.keyword.list = ['key'];
+    const keyed = makeEntry({ spec });
+    expect(entryLabels(keyed)).toEqual(['Keyword', 'Ignores budget', 'At the end']);
+    expect(noteDifferences(keyed)).toEqual(['Keyword']);
   });
 
   it('reads entry descriptions safely', () => {

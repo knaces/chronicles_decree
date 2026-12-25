@@ -2,7 +2,7 @@
 // openers (`@/surfaces`). Stores may not import `@/surfaces` (boundary-lint),
 // so popout/focus/dock and the panel tab view-model live here; components and
 // the workspace compose them over `useChatWorkspaceStore`.
-import type { SurfaceTab } from '@/components/container/types';
+import type { PanelTabChoice, SurfaceTab } from '@/components/container/types';
 import { useToast } from '@nuxt/ui/composables/useToast';
 import { useRoute, useRouter } from 'vue-router';
 import { icons } from '@/design/icons';
@@ -18,10 +18,10 @@ import {
   focusOrReopenSurfaceWindow,
   getSurface,
   isRestorableWindowRecord,
-  openSurfaceWindow,
   panelSurfaces,
   windowOpenFailureNotice,
 } from '@/surfaces';
+import { usePopOut } from '@/surfaces/pop-out';
 import type { OpenSurfaceWindowResult, SurfaceContext } from '@/surfaces';
 import {
   useChatWorkspaceStore,
@@ -57,6 +57,7 @@ export function useChatWorkspacePanels() {
   const route = useRoute();
   const router = useRouter();
   const toast = useToast();
+  const popOut = usePopOut();
   const dockRuntime = createWindowDockRuntime(route, router, workspace, connections);
 
   /** Assigned tabs for one side derived from the persisted panel layout. */
@@ -69,11 +70,10 @@ export function useChatWorkspacePanels() {
     return tabs;
   }
 
-  /** Panel-hosted surfaces not placed on either side (the `+` picker set). */
-  function availableTabs(chatId: string): SurfaceTab[] {
-    const panels = workspace.panelsFor(chatId);
-    const placed = new Set([...panels.left.tabs, ...panels.right.tabs]);
-    return panelTabsFor(chatId).filter((tab) => !placed.has(tab.id));
+  /** Every panel-hosted surface for one side's + menu, with where it is open now. */
+  function tabChoices(chatId: string, side: ChatPanelSide): PanelTabChoice[] {
+    const other = workspace.panelsFor(chatId)[side === 'left' ? 'right' : 'left'].tabs;
+    return panelTabsFor(chatId).map((tab) => ({ ...tab, elsewhere: other.includes(tab.id) }));
   }
 
   function activeSurfaceFor(chatId: string, side: ChatPanelSide): string | null {
@@ -87,17 +87,10 @@ export function useChatWorkspacePanels() {
     return chatInstanceKey({ surfaceId, chatId });
   }
 
-  /** Pop the active panel tab surface into its own browser window (peer). */
-  function popoutPanel(chatId: string, side: ChatPanelSide): OpenSurfaceWindowResult | null {
-    const surfaceId = activeSurfaceFor(chatId, side);
+  /** Pop a panel tab surface into its own browser window (peer). */
+  function popoutPanel(chatId: string, surfaceId: string): OpenSurfaceWindowResult | null {
     if (!chatId || !surfaceId) return null;
-    const result = openSurfaceWindow(surfaceId, { surfaceId, chatId });
-    if (!result.ok) {
-      const definition = getSurface(surfaceId);
-      const label = definition ? definition.title({ surfaceId, chatId }) : surfaceId;
-      toast.add(windowOpenFailureNotice(result, label));
-    }
-    return result;
+    return popOut(surfaceId, { surfaceId, chatId });
   }
 
   /**
@@ -144,5 +137,5 @@ export function useChatWorkspacePanels() {
     void write.then(finish).catch(() => finish(false));
   }
 
-  return { sideTabs, availableTabs, activeSurfaceFor, popoutPanel, focusPanel, dockPanel };
+  return { sideTabs, tabChoices, activeSurfaceFor, popoutPanel, focusPanel, dockPanel };
 }

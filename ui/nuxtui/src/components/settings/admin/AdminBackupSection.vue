@@ -13,6 +13,7 @@ import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTable from '@nuxt/ui/components/Table.vue';
 import type { TableColumn } from '@nuxt/ui/components/Table.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import DialogContainer from '@/components/container/DialogContainer.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import type { Backup, BackupDetailResponse } from '@/contracts/wire.generated';
@@ -45,6 +46,9 @@ const backupCountLabel = computed(() => {
 
 const feedback = ref<string | null>(null);
 const actionError = ref<string | null>(null);
+/** The card whose button failed: its error shows there. */
+const actionErrorAt = ref<'restore' | 'backups'>('restore');
+useOutcomeToasts({ done: () => feedback.value, failed: () => actionError.value });
 const creating = ref(false);
 
 // --- Create / reload ---------------------------------------------------------
@@ -75,6 +79,7 @@ async function applyRestore(): Promise<void> {
     if (result.ok) {
       feedback.value = 'The server is reloading with the backup. Everyone has to sign in again.';
     } else {
+      actionErrorAt.value = 'restore';
       actionError.value = result.error.message;
     }
     applyConfirm.value = false;
@@ -93,7 +98,10 @@ async function cancelRestore(): Promise<void> {
   try {
     const result = await admin.cancelRestore();
     if (result.ok) feedback.value = 'The staged restore was cancelled.';
-    else actionError.value = result.error.message;
+    else {
+      actionErrorAt.value = 'restore';
+      actionError.value = result.error.message;
+    }
   } finally {
     cancelling.value = false;
   }
@@ -107,6 +115,7 @@ async function createBackup(): Promise<void> {
   try {
     const result = await admin.createBackup();
     if (!result.ok) {
+      actionErrorAt.value = 'backups';
       actionError.value = result.error.message;
       return;
     }
@@ -279,23 +288,6 @@ onMounted(() => {
 
 <template>
   <section data-admin-section="backup" class="flex min-w-0 flex-col gap-3">
-    <UAlert
-      v-if="feedback"
-      data-backup-feedback
-      color="success"
-      variant="subtle"
-      :title="feedback"
-      role="status"
-    />
-    <UAlert
-      v-if="actionError"
-      data-backup-action-error
-      color="error"
-      variant="subtle"
-      :title="actionError"
-      role="alert"
-    />
-
     <div
       data-backup-pending
       class="flex min-w-0 flex-col gap-2 rounded-md border border-default bg-elevated p-3"
@@ -327,7 +319,7 @@ onMounted(() => {
       <div class="flex flex-wrap items-center gap-2">
         <UButton
           v-if="pendingStage === 'staged'"
-          class="min-h-11 min-w-11"
+          class="touch-target touch-square"
           data-backup-pending-apply
           type="button"
           label="Apply now"
@@ -338,7 +330,7 @@ onMounted(() => {
           @click="applyConfirm = true"
         />
         <UButton
-          class="min-h-11 min-w-11"
+          class="touch-target touch-square"
           data-backup-pending-refresh
           type="button"
           label="Refresh restore status"
@@ -351,7 +343,7 @@ onMounted(() => {
         />
         <UButton
           v-if="pendingStage === 'staged'"
-          class="min-h-11 min-w-11"
+          class="touch-target touch-square"
           data-backup-pending-cancel
           type="button"
           label="Cancel restore"
@@ -367,6 +359,14 @@ onMounted(() => {
         </span>
       </div>
       <UAlert
+        v-if="actionError && actionErrorAt === 'restore'"
+        data-backup-action-error
+        color="error"
+        variant="subtle"
+        :title="actionError"
+        role="alert"
+      />
+      <UAlert
         v-if="admin.pendingRestoreError"
         data-backup-pending-error
         color="error"
@@ -376,7 +376,7 @@ onMounted(() => {
       >
         <template #actions>
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-backup-pending-retry
             type="button"
             label="Retry"
@@ -402,7 +402,7 @@ onMounted(() => {
         />
         <div class="ml-auto flex flex-wrap items-center gap-2">
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-backup-create
             type="button"
             label="Create backup"
@@ -412,7 +412,7 @@ onMounted(() => {
             @click="createBackup"
           />
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-backup-refresh
             type="button"
             label="Refresh"
@@ -426,9 +426,17 @@ onMounted(() => {
         </div>
       </div>
       <span class="text-xs text-muted">
-        Creates a server-side database backup archive; no note or body is sent.
+        Makes a backup of all databases on the server.
       </span>
 
+      <UAlert
+        v-if="actionError && actionErrorAt === 'backups'"
+        data-backup-action-error
+        color="error"
+        variant="subtle"
+        :title="actionError"
+        role="alert"
+      />
       <UAlert
         v-if="admin.backupsError"
         data-backup-error
@@ -439,7 +447,7 @@ onMounted(() => {
       >
         <template #actions>
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-backup-retry
             type="button"
             label="Retry"
@@ -499,7 +507,7 @@ onMounted(() => {
           </div>
           <div class="flex flex-wrap items-center gap-1">
             <UButton
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               data-backup-details
               type="button"
               label="Details"
@@ -509,7 +517,7 @@ onMounted(() => {
               @click="openDetails(item)"
             />
             <UButton
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               data-backup-restore
               type="button"
               label="Stage restore"
@@ -521,7 +529,7 @@ onMounted(() => {
               @click="openStageConfirm(item)"
             />
             <UButton
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               data-backup-delete
               type="button"
               label="Delete"
@@ -552,7 +560,7 @@ onMounted(() => {
           size="sm"
         />
         <UButton
-          class="ml-auto min-h-11"
+          class="ml-auto touch-target"
           data-backup-check
           type="button"
           label="Check integrity"
@@ -607,6 +615,7 @@ onMounted(() => {
 
     <DialogContainer
       mode="modal"
+      informational
       :open="detailsOpen"
       :title="detailsTitle"
       :closable="!detailLoading"
@@ -635,7 +644,7 @@ onMounted(() => {
           >
             <template #actions>
               <UButton
-                class="min-h-11 min-w-11"
+                class="touch-target touch-square"
                 data-backup-details-retry
                 type="button"
                 label="Retry"
@@ -703,7 +712,7 @@ onMounted(() => {
       <template #footer>
         <div class="flex flex-wrap justify-end gap-2 border-t border-default p-2">
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-backup-details-close
             type="button"
             label="Close"

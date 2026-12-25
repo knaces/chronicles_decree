@@ -377,11 +377,9 @@ test('chat delete: idle peer/popout eviction and active-action cancel-then-delet
 
     await page.getByRole('button', { name: 'Expand right panel', exact: true }).click();
     const rightPanel = page.locator('[data-panel-side="right"]');
-    await expect(rightPanel.locator('[data-context-panel]')).toBeVisible();
+    await expect(rightPanel.locator('[data-activity-panel]')).toBeVisible();
     const popupPromise = context.waitForEvent('page');
-    // Compact panel chrome keeps Pop out inside the More-tabs menu.
-    await rightPanel.locator('[data-panel-more]').click();
-    await page.getByRole('menuitem', { name: 'Pop out', exact: true }).click();
+    await rightPanel.locator('[data-panel-popout]').click();
     const popup = await popupPromise;
     await popup.waitForLoadState('domcontentloaded');
     await expect(popup.locator('[data-view="popout"]').first()).toBeVisible();
@@ -427,7 +425,7 @@ test('chat delete: idle peer/popout eviction and active-action cancel-then-delet
 
     const activeDialog = await openDeleteChatDialog(page);
     await expect(activeDialog).toContainText(
-      'Generation is in progress. Deleting will stop the generation first.',
+      'A reply is being written. Deleting stops it first.',
     );
     await activeDialog.locator('[data-confirm-dialog-confirm]').click();
     await expect(page).toHaveURL(/\/$/, { timeout: 25_000 });
@@ -473,7 +471,7 @@ test('a server restart shows one connection bar over the open pages, then clears
     await page.goto(`${origin}/library`);
     await expect(page.locator('#app-main')).toBeVisible();
     await page.getByRole('link', { name: 'Chats' }).first().click();
-    await page.getByText('Smoke Chat', { exact: true }).click();
+    await page.locator('[data-chats-list]').getByText('Smoke Chat', { exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/chat/${world.chatId}$`));
     const popup = await context.newPage();
     await popup.goto(`${origin}/popout/chat.settings?chat=${world.chatId}`);
@@ -489,6 +487,7 @@ test('a server restart shows one connection bar over the open pages, then clears
       });
     }
     // The page under the bar still works on saved data.
+    await page.locator('[data-close-chat]').click();
     await page.getByRole('link', { name: 'Library' }).first().click();
     await expect(page).toHaveURL(/\/library/);
 
@@ -500,7 +499,7 @@ test('a server restart shows one connection bar over the open pages, then clears
 
     // Work resumes without a reload, with the draft intact.
     await page.getByRole('link', { name: 'Chats' }).first().click();
-    await page.getByText('Smoke Chat', { exact: true }).click();
+    await page.locator('[data-chats-list]').getByText('Smoke Chat', { exact: true }).click();
     await expect(page.locator('textarea').first()).toHaveValue('Unsent words');
     await sendChatMessage(page, 'Back again');
     await waitForRows(page, world.chatId, 2);
@@ -660,7 +659,7 @@ test('continue keeps the original reply as its own swipe, live, committed, and r
     await sendChatMessage(page, 'Tell me');
     const [, reply] = await waitForRows(page, world.chatId, 2);
     const row = page.locator(`[data-row-id="${reply.id}"]`);
-    const pager = row.getByRole('group', { name: 'Message variants' });
+    const pager = row.getByRole('group', { name: 'Versions' });
     await expectCommittedRowText(page, reply.id, 'First part.');
 
     // A stopped continue keeps what was written as a swipe of its own.
@@ -670,7 +669,7 @@ test('continue keeps the original reply as its own swipe, live, committed, and r
     await expect(row.locator('[data-continuing]')).toHaveCount(0);
     await expect(pager).toContainText('2 / 2');
     await expectCommittedRowText(page, reply.id, 'First part. Stopped part');
-    await pager.getByRole('button', { name: 'Previous variant' }).click();
+    await pager.getByRole('button', { name: 'Previous version' }).click();
     await expect(pager).toContainText('1 / 2');
     await expectCommittedRowText(page, reply.id, 'First part.');
 
@@ -691,9 +690,9 @@ test('continue keeps the original reply as its own swipe, live, committed, and r
     await expectCommittedRowText(page, reply.id, 'First part. Second part.');
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(pager).toContainText('3 / 3');
-    await pager.getByRole('button', { name: 'Previous variant' }).click();
+    await pager.getByRole('button', { name: 'Previous version' }).click();
     await expectCommittedRowText(page, reply.id, 'First part. Stopped part');
-    await pager.getByRole('button', { name: 'Previous variant' }).click();
+    await pager.getByRole('button', { name: 'Previous version' }).click();
     await expectCommittedRowText(page, reply.id, 'First part.');
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(pager).toContainText('1 / 3');
@@ -785,7 +784,7 @@ for (const password of [SMOKE_PASSWORD, '']) {
       await page.locator('[data-backup-pending-cancel]').click();
       await expect(page.locator('[data-backup-pending-state]')).toHaveText('none');
       await expect(page.locator('[data-backup-pending-apply]')).toHaveCount(0);
-      await expect(page.locator('[data-backup-feedback]')).toContainText('cancelled');
+      await expect(page.getByText('The staged restore was cancelled.', { exact: true }).first()).toBeVisible();
       await page.reload();
       await page.locator('[data-admin-section-tab="backup"]').click();
       await expect(page.locator('[data-backup-pending-state]')).toHaveText('none');
@@ -833,7 +832,7 @@ for (const password of [SMOKE_PASSWORD, '']) {
       await expect(other.getByRole('textbox', { name: 'Message text' })).toHaveValue('also typed');
       await expect(page.getByRole('textbox', { name: 'Message text' })).toHaveValue('also typed');
       await peer.goto(`${origin}/`);
-      const chats = peer.getByRole('table', { name: 'Chat list' });
+      const chats = peer.locator('[data-chats-list]');
       await expect(chats).toContainText('Smoke Chat');
       await expect(chats).not.toContainText('Later Chat');
 
@@ -1060,7 +1059,7 @@ test('gallery bulk upload, tag sets, reorder, and a public link', async ({ page 
 
     await page.locator(`[data-gallery-asset-select="${before[0]}"]`).click();
     const bar = page.locator('[data-gallery-tag-bar]');
-    await bar.getByLabel('Tags for selected pictures').fill('smile, warm');
+    await bar.getByLabel('Tags for selected pictures').pressSequentially('smile, warm');
     await bar.getByLabel('Tag set name').fill('Mood');
     await bar.locator('[data-tag-set-save]').click();
     await expect(bar.locator('[data-tag-set="Mood"]')).toBeVisible();
@@ -1180,14 +1179,14 @@ test('guided lorebook and character join a universe and save to the library', as
     };
 
     await page.goto(`${origin}/library/universes/${id}`);
-    await page.locator('[data-universe-guided]').click();
     const dialog = page.locator('[data-guided-dialog]');
-    for (const [step, label, artifact] of [
-      ['Lorebook', 'Save as library lorebook', lorebook],
-      ['Character', 'Save as library character', character],
+    for (const [step, tab, label, artifact] of [
+      ['Lorebook', 'Lorebook', 'Save as library lorebook', lorebook],
+      ['Character', 'Cast', 'Save as library character', character],
     ] as const) {
+      await page.getByRole('tab', { name: tab, exact: true }).click();
+      await page.locator(`section[data-universe-tab="${tab.toLowerCase()}"] [data-guided-add]`).click();
       stub.enqueue({ steps: [{ kind: 'text', text: JSON.stringify(artifact) }, { kind: 'done' }] });
-      await dialog.locator('[data-slot="item"]').filter({ hasText: step }).getByRole('button').click();
       await page.locator('[data-guided-brief]').fill(`make the ${step}`);
       await expect(page.locator('[data-guided-sources]')).toHaveCount(step === 'Lorebook' ? 1 : 0);
       if (step === 'Lorebook') {
@@ -1206,9 +1205,9 @@ test('guided lorebook and character join a universe and save to the library', as
       await card.locator('[data-guided-card-accept]').click();
       await card.getByRole('button', { name: label }).click();
       await expect(card.locator('[data-guided-card-saved]')).toBeVisible();
+      await page.locator('[data-guided-finish]').click();
+      await expect(dialog).toHaveCount(0);
     }
-    await page.locator('[data-guided-finish]').click();
-    await expect(dialog).toHaveCount(0);
     await page.locator('[data-footer-save]').first().click();
 
     await expect
@@ -1362,7 +1361,8 @@ test('reading aloud: voices, parts in order, stop, and new replies only where th
     await page.getByRole('option', { name: 'teller' }).click();
     await editor.locator('[data-connection-test-sentence]').fill('Is this on?');
     await page.locator('[data-editor-test]').click();
-    await expect(page.locator('[data-editor-test-result]')).toHaveAttribute('data-test-outcome', 'success');
+    // The outcome is a toast; only a failure stays in the footer.
+    await expect(page.locator('[data-editor-test-result]')).toHaveCount(0);
     const again = editor.getByRole('button', { name: 'Hear this voice again' });
     await again.click();
     await expect(editor.locator('[data-voice-preview-status="playing"]')).toBeVisible();
@@ -1481,8 +1481,7 @@ test('choices and tracked state: turned on in chat settings, answered by button,
     });
 
     await gotoChat(page, origin, world.chatId);
-    await page.locator('[data-chat-menu-trigger]').click();
-    await page.getByRole('menuitem', { name: 'Chat settings' }).click();
+    await page.locator('[data-chat-tool="settings"]').click();
     const settings = page.getByRole('dialog', { name: 'Chat settings' });
     await settings.getByText('Add promptbook extras').click();
     await page.getByRole('option', { name: /Choices/ }).click();
@@ -1497,8 +1496,7 @@ test('choices and tracked state: turned on in chat settings, answered by button,
       stub.enqueue({ steps: [{ kind: 'text', text }, { kind: 'done' }] });
     const choices = page.locator('[data-turn-choice]');
     const composer = page.getByRole('textbox', { name: 'Message text' });
-    await page.locator('[data-chat-menu-trigger]').click();
-    await page.getByRole('menuitem', { name: 'State', exact: true }).click();
+    await page.locator('[data-chat-tool="chat.state"]').click();
     const panel = page.locator('[data-state-panel]');
     await expect(panel.locator('[data-state-empty]')).toBeVisible();
 

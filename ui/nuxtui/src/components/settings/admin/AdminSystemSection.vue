@@ -5,29 +5,21 @@
 // + shared drafts stores, conflict Reload/Overwrite, restart-required banner,
 // admin status snapshot, and server controls (kick-all, re-listen, restart,
 // rotate signing key) with controlled confirmations. Auth mode is derived from
-// account rows and never configured here. The field-grid markup stays inline
-// (explicit per-type bindings shared with AdminCompressionServerSection via
-// useSystemFieldBindings) instead of a shared wrapper component.
+// account rows and never configured here.
 import { computed, onMounted, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UFormField from '@nuxt/ui/components/FormField.vue';
-import UInput from '@nuxt/ui/components/Input.vue';
-import UCard from '@nuxt/ui/components/Card.vue';
-import USelect from '@nuxt/ui/components/Select.vue';
-import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
+import FormSection from '@/components/container/FormSection.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
-import USwitch from '@nuxt/ui/components/Switch.vue';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { formatTimestamp } from '@/components/chat/helpers';
-import ConfigJsonTextarea from '@/components/config-form/ConfigJsonTextarea.vue';
-import ConfigNumberField from '@/components/config-form/ConfigNumberField.vue';
 import FormFooter from '@/components/container/FormFooter.vue';
 import SettingsTabPanel from '../SettingsTabPanel.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { formatUiErrorText } from '@/shared/errors';
 import { useAdminStore } from '@/stores';
 import type { UiError } from '@/stores';
-import { SYSTEM_RESTART_NOTE, systemSectionGroups } from './admin-system-catalog';
+import { SYSTEM_RESTART_NOTE } from './admin-system-catalog';
 import {
   kickAllFeedback,
   relistenFeedback,
@@ -37,7 +29,8 @@ import {
 } from './admin-feedback';
 import { SYSTEM_CONTROL_DEFS, adminControlDef } from './admin-controls';
 import type { AdminControlDef, AdminControlKey } from './admin-controls';
-import { useSystemConfigForm, useSystemFieldBindings } from './use-system-config-form';
+import SystemConfigGroups from './SystemConfigGroups.vue';
+import { useSystemConfigForm } from './use-system-config-form';
 
 type ControlOutcome =
   | { ok: true; feedback: string; refreshStatus: boolean }
@@ -45,12 +38,11 @@ type ControlOutcome =
 
 const admin = useAdminStore();
 const form = useSystemConfigForm('system');
-const bindings = useSystemFieldBindings(form);
-const groups = systemSectionGroups('system');
 
 const controlBusy = ref<AdminControlKey | null>(null);
 const controlFeedback = ref('');
 const controlError = ref('');
+useOutcomeToasts({ done: () => controlFeedback.value, failed: () => controlError.value });
 const confirm = ref<AdminControlDef | null>(null);
 const confirmError = ref('');
 
@@ -126,7 +118,7 @@ onMounted(() => {
 
 <template>
   <div data-admin-section="system" class="flex h-full min-h-0 min-w-0 flex-col">
-    <SettingsTabPanel>
+    <SettingsTabPanel sections="system">
       <UAlert
         v-if="form.restartBanner.visible"
         data-admin-restart-banner
@@ -141,29 +133,11 @@ onMounted(() => {
         </template>
       </UAlert>
 
-      <UAlert
-        v-if="form.savedFeedback"
-        data-admin-feedback
-        color="success"
-        variant="subtle"
-        role="status"
-        :title="form.savedFeedback"
-      />
 
-      <UCard
-        :ui="{ header: 'px-3 py-2 sm:px-4', body: 'min-w-0 p-3 sm:p-4' }"
-        data-admin-status
-      >
-        <template #header>
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2
-            id="admin-system-status-heading"
-            class="m-0 text-base font-semibold text-highlighted"
-          >
-            Admin status
-          </h2>
+      <FormSection title="Server" name="status" data-admin-status>
+        <template #actions>
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             data-admin-status-refresh
             type="button"
             label="Refresh status"
@@ -173,7 +147,6 @@ onMounted(() => {
             :loading="admin.statusLoading"
             @click="refreshStatus()"
           />
-        </div>
         </template>
         <div class="flex min-w-0 flex-col gap-3">
         <UAlert
@@ -187,7 +160,7 @@ onMounted(() => {
         >
           <template #actions>
             <UButton
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               data-admin-status-retry
               type="button"
               label="Retry"
@@ -236,29 +209,13 @@ onMounted(() => {
           Admin status has not loaded yet.
         </p>
         </div>
-      </UCard>
+      </FormSection>
 
       <section
         data-system-config-form
-        aria-labelledby="admin-system-config-heading"
+        aria-label="Server settings"
         class="flex min-w-0 flex-col gap-4"
       >
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2
-            id="admin-system-config-heading"
-            class="m-0 text-base font-semibold text-highlighted"
-          >
-            System configuration
-          </h2>
-          <span
-            v-if="admin.systemConfig"
-            data-system-config-revision
-            class="text-xs text-muted"
-          >
-            Revision {{ admin.systemConfig.revision }}
-          </span>
-        </div>
-
         <div
           v-if="form.loading"
           data-admin-loading
@@ -281,7 +238,7 @@ onMounted(() => {
         >
           <template #actions>
             <UButton
-              class="min-h-11 min-w-11"
+              class="touch-target touch-square"
               data-admin-retry
               type="button"
               label="Retry"
@@ -304,113 +261,7 @@ onMounted(() => {
             :title="form.validationSummary"
           />
 
-          <UCard
-            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'min-w-0 p-3 sm:p-4' }"
-            v-for="group in groups"
-            :key="group.id"
-            :data-system-group="group.id"
-            :aria-labelledby="`admin-system-group-${group.id}`"
-          >
-            <template #header><h3
-              :id="`admin-system-group-${group.id}`"
-              class="m-0 text-sm font-semibold text-highlighted"
-            >
-              {{ group.label }}
-            </h3></template>
-            <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] items-start gap-x-6 gap-y-3">
-              <div
-                v-for="def in group.leaves"
-                :key="def.path"
-                :data-system-field="def.path"
-                class="min-w-0"
-              >
-                <UFormField
-                  :label="def.label"
-                  :name="def.path"
-                  :help="def.help"
-                  :error="form.fieldError(def.path) || undefined"
-                  class="min-w-0"
-                >
-                  <USelect
-                    v-if="def.options"
-                    :data-system-input="def.path"
-                    :model-value="bindings.selectValue(def)"
-                    :items="bindings.optionItems(def)"
-                    :disabled="form.saving"
-                    class="w-full"
-                    @update:model-value="(value) => bindings.onSelect(def, value)"
-                  />
-                  <div
-                    v-else-if="def.type === 'boolean'"
-                    class="flex min-h-9 items-center gap-2"
-                  >
-                    <USwitch
-                      :data-system-input="def.path"
-                      :model-value="bindings.booleanValue(def)"
-                      :aria-label="def.label"
-                      :disabled="form.saving"
-                      @update:model-value="(value) => bindings.onBoolean(def, value)"
-                    />
-                    <span class="text-xs text-muted">
-                      {{ bindings.booleanValue(def) ? 'Enabled' : 'Disabled' }}
-                    </span>
-                  </div>
-                  <ConfigNumberField
-                    v-else-if="def.type === 'integer' || def.type === 'number'"
-                    :data-system-input="def.path"
-                    :model-value="bindings.numberValue(def)"
-                    :label="def.label"
-                    :integer="def.type === 'integer'"
-                    :min="def.min"
-                    :max="def.max"
-                    :disabled="form.saving"
-                    :sync-token="form.syncToken"
-                    @update:model-value="(value) => bindings.onNumber(def, value)"
-                    @update:invalid="(message) => bindings.onNumberInvalid(def, message)"
-                  />
-                  <USelectMenu
-                    v-else-if="def.itemOptions"
-                    :data-system-input="def.path"
-                    :model-value="bindings.stringListValue(def)"
-                    :items="bindings.optionItems(def)"
-                    multiple
-                    value-key="value"
-                    label-key="label"
-                    clear
-                    placeholder="No allowed profiles"
-                    :disabled="form.saving"
-                    class="w-full"
-                    @update:model-value="(value) => bindings.onStringList(def, value)"
-                  />
-                  <ConfigJsonTextarea
-                    v-else-if="def.type === 'string-array'"
-                    :data-system-input="def.path"
-                    :model-value="bindings.stringListValue(def)"
-                    :label="def.label"
-                    :rows="3"
-                    placeholder="JSON array of strings"
-                    :disabled="form.saving"
-                    :sync-token="form.syncToken"
-                    @update:model-value="(value) => bindings.onStringList(def, value ?? [])"
-                    @update:invalid="(errors) => bindings.onListInvalid(def, errors)"
-                  />
-                  <UInput
-                    v-else
-                    :data-system-input="def.path"
-                    :model-value="bindings.textValue(def)"
-                    :disabled="form.saving"
-                    class="w-full"
-                    @update:model-value="(value) => bindings.onText(def, value)"
-                  />
-                  <template v-if="form.fieldError(def.path)" #error>
-                    <span :data-system-field-error="def.path" role="alert">
-                      {{ form.fieldError(def.path) }}
-                    </span>
-                  </template>
-                </UFormField>
-              </div>
-            </div>
-          </UCard>
+          <SystemConfigGroups section="system" :form="form" />
 
           <p data-system-restart-note class="m-0 text-xs text-muted">
             {{ SYSTEM_RESTART_NOTE }}
@@ -418,20 +269,17 @@ onMounted(() => {
         </template>
       </section>
 
-      <UCard
-        :ui="{ header: 'px-3 py-2 sm:px-4', body: 'min-w-0 p-3 sm:p-4' }"
+      <FormSection
+        title="Sign everyone out, restart, keys"
+        name="controls"
+        summary="Rarely needed"
+        closed
         data-admin-controls
       >
-        <template #header><h2
-          id="admin-system-controls-heading"
-          class="m-0 text-base font-semibold text-highlighted"
-        >
-          Admin controls
-        </h2></template>
         <div class="flex min-w-0 flex-col gap-3">
         <div class="flex flex-wrap gap-2">
           <UButton
-            class="min-h-11 min-w-11"
+            class="touch-target touch-square"
             v-for="control in SYSTEM_CONTROL_DEFS"
             :key="control.key"
             :data-admin-control="control.key"
@@ -454,20 +302,8 @@ onMounted(() => {
           :description="controlError"
           role="alert"
         />
-        <UAlert
-          v-if="controlFeedback"
-          data-admin-control-feedback
-          color="success"
-          variant="subtle"
-          role="status"
-          :title="controlFeedback"
-        />
-        <p class="m-0 text-xs text-muted">
-          Control results come from the server; restart and re-listen may mark the configuration
-          restart-required.
-        </p>
         </div>
-      </UCard>
+      </FormSection>
     </SettingsTabPanel>
 
     <FormFooter

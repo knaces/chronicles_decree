@@ -2,6 +2,7 @@
 // raw definition envelopes, grouping/sorting of `{ext_uid, namespace, entry}`
 // records, generic definition-driven table columns/cells, and raw fallback
 // envelopes. No store/DOM access.
+import { humanizeFieldName } from '@/shared/field-name';
 import type { ExtensionRecordView } from '@/contracts/wire.generated';
 import { prettyJson } from './context-helpers';
 
@@ -252,12 +253,6 @@ export function groupExtensionRecords(
 }
 
 // --- Columns + cells -------------------------------------------------------
-
-export function humanizeFieldName(name: string): string {
-  const spaced = name.replace(/[_-]+/g, ' ').trim();
-  if (spaced.length === 0) return name;
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
-}
 
 /** Generic table columns from the definition namespace fields (empty -> []). */
 export function extensionColumns(

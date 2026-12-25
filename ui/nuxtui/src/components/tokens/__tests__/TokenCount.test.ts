@@ -20,7 +20,7 @@ vi.mock('@/stores', async () => {
   mocks.settings = reactiveImpl({
     defaultId: 'conn-1',
     connections: [{ id: 'conn-1', name: 'Writer', type: 'chat', model: 'm', tokenizer: '' }],
-    defaultConnectionForRole: () => mocks.settings.defaultId,
+    chatConnectionFor: () => mocks.settings.defaultId,
     connectionById: (id: string | null) =>
       mocks.settings.connections.find((c: { id: string }) => c.id === id),
     init: vi.fn(),
@@ -82,7 +82,7 @@ describe('TokenCount', () => {
     const { app } = mountCounts(['abcd']);
     await settle();
     expect(mocks.request).toHaveBeenCalledWith({ texts: ['abcd'] });
-    expect(shown(app)).toEqual(['~4 tokens (estimate, no writing connection)']);
+    expect(shown(app)).toEqual(['~4 tokens']);
   });
 
   it('counts once after typing pauses', async () => {

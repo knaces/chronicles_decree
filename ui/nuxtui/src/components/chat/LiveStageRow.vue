@@ -232,6 +232,7 @@ onBeforeUnmount(() => {
             square
             class="hit-target size-7 justify-center"
             aria-label="Stage details"
+            title="Stage details"
             data-focus-field="stage-details"
           />
           <template #content>
@@ -258,6 +259,7 @@ onBeforeUnmount(() => {
             square
             class="hit-target size-7 justify-center"
             aria-label="More stage actions"
+            title="More stage actions"
             data-focus-field="stage-overflow"
           />
         </UDropdownMenu>

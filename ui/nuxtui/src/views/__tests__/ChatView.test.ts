@@ -7,7 +7,7 @@ const h = vi.hoisted(() => ({ chat: null as any, workerError: null as any }));
 
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { id: 'c1' } }),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ currentRoute: { value: { params: { id: 'c1' } } }, push: vi.fn() }),
 }));
 vi.mock('@/stores', () => ({
   useChatStore: () => h.chat,

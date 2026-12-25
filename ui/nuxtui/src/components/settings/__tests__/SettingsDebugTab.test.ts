@@ -219,8 +219,7 @@ describe('SettingsDebugTab health and capabilities', () => {
     const payloadItem = wrapper
       .findAll('[data-debug-diagnostics-links] > div')
       .find((node) => node.text().includes('Payload preview'));
-    expect(payloadItem?.text()).toContain('enable the Payload preview toggle above');
-    expect(payloadItem?.text()).toContain("Context panel");
+    expect(payloadItem?.text()).toContain('Context');
 
     const switches = wrapper.findAllComponents(USwitch) as any[];
     await switches[0]!.vm.$emit('update:modelValue', true);
@@ -267,7 +266,7 @@ describe('SettingsDebugTab health and capabilities', () => {
     expect(wrapper.find('[data-debug-diag-link="connection-test"]').exists()).toBe(false);
     expect(wrapper.findAll('[data-debug-diag-link]')).toHaveLength(0);
     expect(wrapper.find('[data-debug-capabilities-empty]').text()).toContain(
-      'Capabilities have not been reported',
+      'Waiting for the server.',
     );
     expect(wrapper.find('[data-debug-features]').exists()).toBe(false);
     const health = wrapper.find('[data-debug-health]');
@@ -285,7 +284,7 @@ describe('SettingsDebugTab health and capabilities', () => {
     await settle();
     expect(wrapper.findAll('[data-debug-diag-link]')).toHaveLength(0);
     expect(wrapper.find('[data-debug-diagnostics-empty]').text()).toContain(
-      'No diagnostics links are enabled',
+      'This server offers no diagnostics.',
     );
   });
 });

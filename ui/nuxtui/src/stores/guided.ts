@@ -33,7 +33,6 @@ import {
   guidedConnectionWarning,
   guidedGreetingScenarioOptions,
   guidedHostDraftKey,
-  guidedHostScenarioNames,
   guidedKindAppliesToHost,
   guidedLorebookBundle,
   guidedReachableKinds,
@@ -42,14 +41,18 @@ import {
   guidedScopeForKind,
   guidedSheetInput,
   guidedStartKind,
-  isGuidedUniverseContentKind,
   GUIDED_CHARACTER_KIND,
   GUIDED_LOREBOOK_KIND,
   isGuidedHostStale,
   parseGuidedArtifactDraft,
   parseGuidedFitError,
   parseGuidedInvalidDetails,
-  resolveGuidedDefaultConnection,
+  blankGuidedHostValue,
+  guidedNewHostId,
+  guidedNextKinds,
+  guidedScopeLabel,
+  guidedUniverseInput,
+  isGuidedNewHost,
   resolveGuidedHostState,
   snapshotGuidedHost,
   universeValueFromCard,
@@ -59,7 +62,6 @@ import type {
   GuidedAcceptedArtifact,
   GuidedBlockReason,
   GuidedFitError,
-  GuidedGreetingMode,
   GuidedHostBinding,
   GuidedHostDraftLike,
   GuidedHostEntityLike,
@@ -72,14 +74,16 @@ import type {
   GuidedResultSource,
   GuidedSourceInput,
   GuidedStepInput,
+  UniverseDraftValue,
 } from './guided-helpers';
 
 // Guided dialog store: catalog, bound host draft context (one projection for
 // preview + card), debounced preview/fit, frozen session requests correlated
 // to outbox action/job/live docs, editable artifact JSON + Accept, diagnostics,
-// stale-host guard, and Finish merge into the host draft only. Guided never
-// writes the server: preview is a read-only preflight and card/cancel are
-// action submissions; host Save remains the only writer.
+// stale-host guard, and Finish. A session starts at one level (universe,
+// scenario, greeting, character, lorebook) and may go on to the levels below it.
+// Finish puts what was accepted into the open record's draft, whose own Save
+// writes it; a record that does not exist yet is created from it.
 
 /** What this window holds of a request; its progress is read from the mirror. */
 interface GuidedCard {
@@ -96,7 +100,6 @@ interface GuidedCard {
   jobId: string | null;
   host: GuidedHostBinding | null;
   greetingTargetScenario: string | null;
-  greetingMode: GuidedGreetingMode;
   /** The result as edited here, once it was. */
   editedJson?: string;
   draftError: string | null;
@@ -145,7 +148,6 @@ function defaultStepInput(kind: string): GuidedStepInput {
     templateOverride: '',
     schemaOverride: '',
     greetingTargetScenario: '',
-    greetingMode: 'append',
     sources: [],
     webSearch: false,
   };
@@ -184,7 +186,7 @@ function requestOutcome(
   if (job && jobState === 'error') {
     const outcome = job.outcome ?? undefined;
     const error: UiError = {
-      message: textOf(job.error) ?? 'Guided generation failed.',
+      message: textOf(job.error) ?? 'The draft could not be written.',
       code: textOf(job.code) ?? 'error',
       details: outcome && 'details' in outcome ? outcome.details : outcome,
     };
@@ -195,7 +197,7 @@ function requestOutcome(
   if (jobState === 'done' || jobState === 'cancelled') return { state: jobState, error: null };
   if (row?.state === 'failed') return { state: 'error', error: toUiError(row.error) };
   if (result.kind === 'error') {
-    const message = textOf(result.error) ?? 'Guided generation failed.';
+    const message = textOf(result.error) ?? 'The draft could not be written.';
     return { state: 'error', error: { message, code: textOf(result.code) ?? 'error' } };
   }
   if (card.submitError) return { state: 'error', error: card.submitError };
@@ -263,6 +265,8 @@ export const useGuidedStore = defineStore('guided', () => {
   const stepInputs = ref<Record<string, GuidedStepInput>>({});
   const path = ref<string[]>([]);
   const activeIndex = ref(0);
+  /** The level this session was opened at; the steps below it are optional. */
+  const entryKind = ref('');
 
   // --- Session requests / accepted artifacts --------------------------------
   const cards = ref<GuidedCard[]>([]);
@@ -279,6 +283,8 @@ export const useGuidedStore = defineStore('guided', () => {
   let previewTimer: ReturnType<typeof setTimeout> | null = null;
 
   const submitting = ref(false);
+  /** The finished record is being created. */
+  const saving = ref(false);
 
   // --- Observables (single sync facade; no Dexie here) ----------------------
   const jobDocs = useObservable(sync.observeJobs(), {
@@ -296,6 +302,9 @@ export const useGuidedStore = defineStore('guided', () => {
 
   // --- Host state / context --------------------------------------------------
   function entityForHost(binding: GuidedHostBinding): GuidedHostEntityLike | null {
+    if (isGuidedNewHost(binding)) {
+      return { value: blankGuidedHostValue(binding.hostKind), revision: null };
+    }
     if (binding.hostKind === 'universe') {
       const card = collections.universes.find((entry) => entry.id === binding.hostId);
       if (!card) return null;
@@ -327,7 +336,19 @@ export const useGuidedStore = defineStore('guided', () => {
   });
 
   const hostValue = computed<GuidedHostValue | null>(() => hostState.value?.value ?? null);
-  const hostHasDraft = computed<boolean>(() => hostState.value?.hasDraft === true);
+  /** A record finishing creates needs no open draft to land in. */
+  const createsHost = computed<boolean>(() => isGuidedNewHost(boundHost.value));
+  const hostHasDraft = computed<boolean>(
+    () => createsHost.value || hostState.value?.hasDraft === true,
+  );
+  /** The host as finishing now would leave it. */
+  const projectedValue = computed<GuidedHostValue | null>(() => {
+    const binding = boundHost.value;
+    const value = hostValue.value;
+    return binding && value
+      ? applyGuidedMerges(binding.hostKind, value, currentHostAccepted.value)
+      : value;
+  });
   const hostDraftPath = computed<string>(() =>
     boundHost.value
       ? draftKey(boundHost.value.hostKind, boundHost.value.hostId)
@@ -354,6 +375,14 @@ export const useGuidedStore = defineStore('guided', () => {
       kind,
     );
   });
+
+  /** The levels right below the current one, to continue with. */
+  const nextSteps = computed(() =>
+    guidedNextKinds(catalog.value, activeKind.value).map((kind) => ({
+      kind,
+      label: guidedScopeLabel(catalog.value, kind),
+    })),
+  );
 
   const stepList = computed(() =>
     path.value.map((kind) => ({
@@ -395,10 +424,7 @@ export const useGuidedStore = defineStore('guided', () => {
   const settingsError = computed<UiError | null>(() => settings.error ?? null);
 
   const resolvedDefaultConnectionId = computed<string>(() =>
-    resolveGuidedDefaultConnection(
-      chatConnections.value,
-      settings.defaultConnectionForRole(GUIDED_CONNECTION_ROLE),
-    ),
+    settings.chatConnectionFor(GUIDED_CONNECTION_ROLE),
   );
 
   const activeConnectionId = computed<string>(() => {
@@ -439,7 +465,7 @@ export const useGuidedStore = defineStore('guided', () => {
 
   // --- Host context projection (ONE consumer for preview and generation) ----
   const greetingScenarioOptions = computed<string[]>(() =>
-    guidedGreetingScenarioOptions(boundHost.value?.hostKind ?? null, hostValue.value),
+    guidedGreetingScenarioOptions(boundHost.value?.hostKind ?? null, projectedValue.value),
   );
 
   const isGreetingStep = computed<boolean>(() => activeKind.value === GUIDED_GREETING_KIND);
@@ -447,12 +473,8 @@ export const useGuidedStore = defineStore('guided', () => {
   const activeContext = computed<string>(() => {
     const binding = boundHost.value;
     const kind = activeKind.value;
-    let value = hostValue.value;
-    // Lore and cast steps describe the world as Finish would leave it, so a
-    // universe accepted a moment ago is already their reference.
-    if (value && binding?.hostKind === 'universe' && isGuidedUniverseContentKind(kind)) {
-      value = applyGuidedMerges('universe', value, currentHostAccepted.value);
-    }
+    // A lower level builds on what was accepted above it a moment ago.
+    const value = kind === entryKind.value ? hostValue.value : projectedValue.value;
     if (!binding || !value || !kind) return '';
     if (!activeKindAvailable.value) return '';
     return buildGuidedHostContext(binding.hostKind, value, {
@@ -509,16 +531,6 @@ export const useGuidedStore = defineStore('guided', () => {
     const binding = boundHost.value;
     if (!binding) return [];
     return computeGuidedMergeIssues(binding.hostKind, hostValue.value, currentHostAccepted.value);
-  });
-
-  const hostExistingScenarios = computed<string[]>(() =>
-    guidedHostScenarioNames(hostValue.value),
-  );
-
-  const needsUniverseConfirm = computed<boolean>(() => {
-    if (boundHost.value?.hostKind !== 'universe') return false;
-    if (hostExistingScenarios.value.length === 0) return false;
-    return currentHostAccepted.value.some((item) => item.kind === 'universe');
   });
 
   // --- Requests / live tracking ----------------------------------------------
@@ -634,10 +646,25 @@ export const useGuidedStore = defineStore('guided', () => {
     }),
   );
 
+  /** The newest finished result of this step, when none of the step is accepted yet. */
+  const pendingResult = computed<GuidedRequest | null>(() => {
+    const kind = activeKind.value;
+    if (currentHostAccepted.value.some((item) => item.kind === kind)) return null;
+    return (
+      [...requests.value].reverse().find(
+        (request) =>
+          request.kind === kind &&
+          request.state === 'done' &&
+          !request.draftError &&
+          requestMatchesHost(request, boundHost.value),
+      ) ?? null
+    );
+  });
+
   const finishBlockReason = computed<GuidedBlockReason | null>(() =>
     computeGuidedFinishBlockReason({
       hasBoundHost: boundHost.value !== null,
-      acceptedCount: currentHostAccepted.value.length,
+      acceptedCount: currentHostAccepted.value.length + (pendingResult.value ? 1 : 0),
       hasHostDraft: hostHasDraft.value,
       hostValueAvailable: hostValue.value !== null,
       staleHost: staleHost.value,
@@ -649,7 +676,11 @@ export const useGuidedStore = defineStore('guided', () => {
   /** Every step the host can reach is open at once; the current one is kept. */
   function ensurePathForHost(): void {
     const current = path.value[activeIndex.value];
-    const next = guidedReachableKinds(catalog.value, boundHost.value?.hostKind ?? null);
+    const next = guidedReachableKinds(
+      catalog.value,
+      boundHost.value?.hostKind ?? null,
+      entryKind.value,
+    );
     if (!jsonEqual(next, path.value)) path.value = next;
     activeIndex.value = Math.max(0, next.indexOf(current ?? ''));
   }
@@ -697,10 +728,6 @@ export const useGuidedStore = defineStore('guided', () => {
     if (activeIndex.value > 0) activeIndex.value -= 1;
   }
 
-  function next(): void {
-    if (activeIndex.value < path.value.length - 1) activeIndex.value += 1;
-  }
-
   function setBrief(brief: unknown): void {
     patchStepInput(activeKind.value, { brief: typeof brief === 'string' ? brief : '' });
   }
@@ -727,11 +754,6 @@ export const useGuidedStore = defineStore('guided', () => {
     patchStepInput(activeKind.value, {
       greetingTargetScenario: typeof scenario === 'string' ? scenario : '',
     });
-  }
-
-  function setGreetingMode(mode: unknown): void {
-    if (mode !== 'append' && mode !== 'replace') return;
-    patchStepInput(activeKind.value, { greetingMode: mode });
   }
 
   // --- Research actions ------------------------------------------------------
@@ -941,7 +963,7 @@ export const useGuidedStore = defineStore('guided', () => {
   async function submitCard(
     input: Pick<
       GuidedCard,
-      'kind' | 'stepIndex' | 'host' | 'greetingTargetScenario' | 'greetingMode'
+      'kind' | 'stepIndex' | 'host' | 'greetingTargetScenario'
     >,
     payload: GuidedRequestPayload,
   ): Promise<GuidedRequestResult> {
@@ -983,7 +1005,7 @@ export const useGuidedStore = defineStore('guided', () => {
     const binding = boundHost.value;
     if (block) return { ok: false, reason: block.message };
     if (!binding || !hostState.value) {
-      return { ok: false, reason: 'Host context is unavailable for this host draft.' };
+      return { ok: false, reason: 'The record is still loading.' };
     }
     return submitCard(
       {
@@ -993,7 +1015,6 @@ export const useGuidedStore = defineStore('guided', () => {
         greetingTargetScenario: isGreetingStep.value
           ? activeInput.value.greetingTargetScenario || null
           : null,
-        greetingMode: activeInput.value.greetingMode,
       },
       cloneValue(activePayload.value),
     );
@@ -1005,11 +1026,11 @@ export const useGuidedStore = defineStore('guided', () => {
     const block = computeGuidedRetryBlockReason(original, hasLiveRequest.value);
     if (block) return { ok: false, reason: block.message };
     if (!original.frozenBody) {
-      return { ok: false, reason: 'The original request body is unavailable for this recovered job.' };
+      return { ok: false, reason: 'The original request is no longer known here, so it cannot be repeated.' };
     }
-    const { kind, stepIndex, host, greetingTargetScenario, greetingMode } = original;
+    const { kind, stepIndex, host, greetingTargetScenario } = original;
     return submitCard(
-      { kind, stepIndex, host, greetingTargetScenario, greetingMode },
+      { kind, stepIndex, host, greetingTargetScenario },
       cloneValue(original.frozenBody),
     );
   }
@@ -1041,7 +1062,7 @@ export const useGuidedStore = defineStore('guided', () => {
     if (request.state === 'queued' || request.state === 'running') {
       return {
         ok: false,
-        reason: 'Cancel the active request before dismissing its card.',
+        reason: 'Stop the draft before discarding it.',
       };
     }
     cards.value = cards.value.filter((entry) => entry.id !== requestId);
@@ -1087,7 +1108,7 @@ export const useGuidedStore = defineStore('guided', () => {
     const kind = request.artifactKind || request.kind;
     const host = request.host;
     if (!host) {
-      return { ok: false, reason: 'This result has no bound host in this window and is read-only.' };
+      return { ok: false, reason: 'The record this draft belongs to is not open, so it can only be read.' };
     }
     const accepted: GuidedAcceptedArtifact = {
       requestId: request.id,
@@ -1095,7 +1116,6 @@ export const useGuidedStore = defineStore('guided', () => {
       host: { ...host },
       stepIndex: request.stepIndex,
       targetScenario: request.greetingTargetScenario,
-      mode: request.greetingMode,
       artifact: cloneValue(parsed.value),
       draftJson: request.draftJson,
     };
@@ -1109,7 +1129,9 @@ export const useGuidedStore = defineStore('guided', () => {
    * Save a lorebook or character result as its own library entry. The user asks
    * for it after reading the result; the universe draft is not touched.
    */
-  async function saveToLibrary(requestId: string): Promise<{ ok: boolean; reason?: string }> {
+  async function saveToLibrary(
+    requestId: string,
+  ): Promise<{ ok: boolean; reason?: string; id?: string }> {
     const request = requests.value.find((entry) => entry.id === requestId);
     if (!request || request.state !== 'done') {
       return { ok: false, reason: 'Only completed results can be saved.' };
@@ -1121,44 +1143,98 @@ export const useGuidedStore = defineStore('guided', () => {
     const artifact = parsed.value;
     const library = useLibraryStore();
     patchCard(requestId, { saving: true });
-    const saved =
-      kind === GUIDED_LOREBOOK_KIND
-        ? await library.importLorebook(guidedLorebookBundle(artifact))
-        : kind === GUIDED_CHARACTER_KIND
-          ? await library.createCharacter(guidedSheetInput(artifact))
-          : null;
-    if (!saved) {
+    let id = '';
+    if (kind === GUIDED_LOREBOOK_KIND) {
+      const imported = await library.importLorebook(guidedLorebookBundle(artifact));
+      id = imported?.results[0]?.id ?? '';
+    } else if (kind === GUIDED_CHARACTER_KIND) {
+      id = (await library.createCharacter(guidedSheetInput(artifact)))?.id ?? '';
+    }
+    if (!id) {
       patchCard(requestId, { saving: false });
       return { ok: false, reason: library.error?.message ?? 'Unable to save to the library.' };
     }
     patchCard(requestId, { saving: false, savedAs: String(artifact.name ?? '').trim() });
+    return { ok: true, id };
+  }
+
+  /** Take the result just read, unless one of this step was accepted already. */
+  function acceptPending(): { ok: boolean; reason?: string } {
+    return pendingResult.value ? acceptRequest(pendingResult.value.id) : { ok: true };
+  }
+
+  /** Keep this level and go one down, building on it. */
+  function continueTo(kind: string): { ok: boolean; reason?: string } {
+    const accepted = acceptPending();
+    if (!accepted.ok) return accepted;
+    const issue = mergeIssues.value[0];
+    if (issue) return { ok: false, reason: issue.message };
+    selectStep(kind);
+    if (kind === GUIDED_GREETING_KIND) {
+      const scenario = [...currentHostAccepted.value].reverse().find((item) => item.kind === 'scenario');
+      const name = scenario?.artifact.name;
+      if (typeof name === 'string') setGreetingTarget(name.trim());
+    }
     return { ok: true };
   }
 
-  function finishGuided(): { ok: boolean; reason?: string; error?: UiError } {
+  /**
+   * Keep everything accepted. An open record gets it as unsaved changes in its
+   * editor; a record that does not exist yet is created, and named in `created`.
+   */
+  async function finishGuided(): Promise<{
+    ok: boolean;
+    reason?: string;
+    created?: { kind: string; id: string };
+  }> {
+    const pending = acceptPending();
+    if (!pending.ok) return pending;
     const block = finishBlockReason.value;
     if (block) return { ok: false, reason: block.message };
     const binding = boundHost.value;
-    const state = hostState.value;
-    if (!binding || !state || !state.hasDraft || !state.value) {
-      return { ok: false, reason: 'The host draft is not open. Open the host in its editor before finishing.' };
+    const value = projectedValue.value;
+    if (!binding || !value) {
+      return { ok: false, reason: 'The record is not open. Open it in its editor before finishing.' };
     }
-    const accepted = currentHostAccepted.value.map((item) => ({
-      ...item,
-      artifact: cloneValue(item.artifact),
-    }));
-    const merged = applyGuidedMerges(binding.hostKind, state.value, accepted);
-    drafts.setValue(draftKey(binding.hostKind, binding.hostId), merged);
-    for (const item of accepted) patchCard(item.requestId, { accepted: false });
-    acceptedArtifacts.value = acceptedArtifacts.value.filter(
-      (item) => !(hostMatch(binding, item.host)),
-    );
+    let created: { kind: string; id: string } | undefined;
+    if (createsHost.value) {
+      saving.value = true;
+      const kind = entryKind.value || binding.hostKind;
+      const made = await createHost(kind, value).finally(() => {
+        saving.value = false;
+      });
+      if (!made.id) return { ok: false, reason: made.reason };
+      created = { kind, id: made.id };
+    } else {
+      drafts.setValue(draftKey(binding.hostKind, binding.hostId), value);
+    }
+    endSession(binding);
+    return created ? { ok: true, created } : { ok: true };
+  }
+
+  async function createHost(
+    kind: string,
+    value: GuidedHostValue,
+  ): Promise<{ id?: string; reason?: string }> {
+    if (kind !== 'universe') {
+      const result = [...currentHostAccepted.value].reverse().find((item) => item.kind === kind);
+      return result ? saveToLibrary(result.requestId) : { reason: 'Generate a result first.' };
+    }
+    const library = useLibraryStore();
+    const card = await library.createUniverse(guidedUniverseInput(value as UniverseDraftValue));
+    return card ? { id: card.id } : { reason: library.error?.message ?? 'Unable to create the universe.' };
+  }
+
+  /** The results went into the record: the next session starts clean. */
+  function endSession(binding: GuidedHostBinding): void {
+    acceptedArtifacts.value = acceptedArtifacts.value.filter((item) => !hostMatch(binding, item.host));
+    cards.value = cards.value.filter((card) => !hostMatch(binding, card.host));
+    stepInputs.value = {};
     path.value = [];
     activeIndex.value = 0;
     ensurePathForHost();
     recaptureHostSnapshot();
     open.value = false;
-    return { ok: true };
   }
 
   // --- Open / close / recovery ----------------------------------------------
@@ -1168,8 +1244,19 @@ export const useGuidedStore = defineStore('guided', () => {
     previewLoading.value = false;
   }
 
-  async function openGuidedForHost(host: GuidedHostBinding): Promise<void> {
+  /** Guided add of a record that does not exist yet. */
+  function openGuidedNew(kind: string): Promise<void> {
+    const hostKind = kind === GUIDED_CHARACTER_KIND ? 'character' : 'universe';
+    return openGuidedForHost({ hostKind, hostId: guidedNewHostId(kind) }, { kind });
+  }
+
+  /** Guided add inside an open record: `kind` is the level to start at. */
+  async function openGuidedForHost(
+    host: GuidedHostBinding,
+    at: { kind?: string; scenario?: string } = {},
+  ): Promise<void> {
     const prev = boundHost.value;
+    entryKind.value = at.kind ?? '';
     const sameHost =
       prev !== null && prev.hostKind === host.hostKind && prev.hostId === host.hostId;
     if (!sameHost) {
@@ -1197,9 +1284,13 @@ export const useGuidedStore = defineStore('guided', () => {
         recaptureHostSnapshot();
       }
     }
+    if (at.kind && at.scenario !== undefined) {
+      patchStepInput(at.kind, { greetingTargetScenario: at.scenario });
+    }
     ensurePathForHost();
     await Promise.all([loadCatalog(), settings.ensureLoaded(), settings.loadApis()]);
     ensurePathForHost();
+    if (at.kind) selectStep(at.kind);
   }
 
   function extractGuidedBodyFromOutbox(row: OutboxRow | undefined): GuidedRequestPayload | null {
@@ -1251,8 +1342,7 @@ export const useGuidedStore = defineStore('guided', () => {
       jobId: job.id,
       host: null,
       greetingTargetScenario: null,
-      greetingMode: 'append',
-      draftError: null,
+        draftError: null,
       accepted: false,
       recovered: true,
       createdAt: Date.now(),
@@ -1287,6 +1377,7 @@ export const useGuidedStore = defineStore('guided', () => {
     }
     const host = request.host;
     const prev = boundHost.value;
+    entryKind.value = host && isGuidedNewHost(host) ? host.hostId.slice('new:'.length) : request.kind;
     const sameHost =
       prev !== null &&
       host !== null &&
@@ -1354,7 +1445,6 @@ export const useGuidedStore = defineStore('guided', () => {
       () => activeSchemaError.value,
       () => activeContext.value,
       () => activeInput.value.greetingTargetScenario,
-      () => activeInput.value.greetingMode,
       () => activeInput.value.sources,
       () => webSearchActive.value,
       () => catalogLoaded.value,
@@ -1396,8 +1486,13 @@ export const useGuidedStore = defineStore('guided', () => {
     hostDraftPath,
     staleHost,
     mergeIssues,
-    hostExistingScenarios,
-    needsUniverseConfirm,
+    createsHost,
+    entryKind,
+    nextSteps,
+    pendingResult,
+    saving,
+    continueTo,
+    openGuidedNew,
     // catalog / stepper
     scopes,
     startKind,
@@ -1447,13 +1542,11 @@ export const useGuidedStore = defineStore('guided', () => {
     // stepper + inputs
     selectStep,
     back,
-    next,
     setBrief,
     setConnectionId,
     setTemplateOverride,
     setSchemaOverride,
     setGreetingTarget,
-    setGreetingMode,
     // preview
     retryPreview,
     abortPreview,

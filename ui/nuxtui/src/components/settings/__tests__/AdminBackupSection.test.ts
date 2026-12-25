@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toastText } from '@/composables/__tests__/toast-text';
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import type { RestoreStagedResponse } from '@/contracts/wire.generated';
 
@@ -49,7 +50,7 @@ describe('AdminBackupSection loading and pending banner', () => {
     document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')!.click();
     await flushPromises();
     expect(adminHarness.backups.applyRestore).toHaveBeenCalledTimes(1);
-    expect(wrapper.find('[data-backup-feedback]').text()).toContain('sign in again');
+    expect(toastText()).toContain('sign in again');
   });
 
   it('cancels a staged restore and checks the databases on request', async () => {
@@ -205,7 +206,7 @@ describe('AdminBackupSection actions and dialogs', () => {
     await wrapper.find('[data-backup-create]').trigger('click');
     await settle();
     expect(adminHarness.backups.create).toHaveBeenCalledTimes(1);
-    expect(wrapper.find('[data-backup-feedback]').text()).toBe('Backup backup-new created.');
+    expect(toastText()).toContain('Backup backup-new created.');
     expect(wrapper.findAll('[data-backup-row]')).toHaveLength(2);
 
     adminHarness.backups.create.mockRejectedValueOnce({
@@ -282,7 +283,7 @@ describe('AdminBackupSection actions and dialogs', () => {
     bodyQuery<HTMLButtonElement>('[data-confirm-dialog-confirm]').click();
     await settle();
     expect(adminHarness.backups.restore).toHaveBeenCalledWith('backup-1');
-    expect(wrapper.find('[data-backup-feedback]').text()).toBe(
+    expect(toastText()).toContain(
       'Restore of backup backup-1 staged. Apply it now, or it is applied at the next server start.',
     );
     expect(wrapper.findAllComponents(ConfirmDialog)[0]!.props('open')).toBe(false);
@@ -300,7 +301,7 @@ describe('AdminBackupSection actions and dialogs', () => {
     await settle();
     bodyQuery<HTMLButtonElement>('[data-confirm-dialog-confirm]').click();
     await settle();
-    expect(wrapper.find('[data-backup-feedback]').text()).toBe(
+    expect(toastText()).toContain(
       'Restore of backup backup-1 staged.',
     );
 
@@ -332,7 +333,7 @@ describe('AdminBackupSection actions and dialogs', () => {
     bodyQuery<HTMLButtonElement>('[data-confirm-dialog-confirm]').click();
     await settle();
     expect(adminHarness.backups.delete).toHaveBeenCalledWith('backup-1');
-    expect(wrapper.find('[data-backup-feedback]').text()).toBe('Backup backup-1 deleted.');
+    expect(toastText()).toContain('Backup backup-1 deleted.');
     expect(wrapper.findAll('[data-backup-row]')).toHaveLength(0);
     expect(wrapper.find('[data-backup-empty]').exists()).toBe(true);
   });

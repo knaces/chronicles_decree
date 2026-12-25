@@ -10,7 +10,7 @@
 // closeIntent tombstone and close the OS window; the main window's ui.windows
 // watcher owns all dock routing/selection/panel activation (popups never
 // self-navigate).
-import { onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -21,6 +21,7 @@ import UPageHeader from '@nuxt/ui/components/PageHeader.vue';
 import WindowDockButton from '@/components/container/WindowDockButton.vue';
 import { provideOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import { WINDOW_CHROME_KEY } from '@/components/container/window-chrome';
+import { useTitle } from '@vueuse/core';
 import SurfaceHost from '@/surfaces/SurfaceHost.vue';
 import { useChatPresence } from '@/composables/use-chat-presence';
 import {
@@ -60,6 +61,12 @@ function surfaceTitle(): string {
 }
 
 const title = surfaceTitle();
+/** Two windows of one panel tell their chats apart by name. */
+const windowTitle = computed(() => {
+  const name = chats.chats.find((item) => item.id === ctx.chatId)?.name;
+  return name ? `${title} - ${name}` : title;
+});
+if (ctx.chatId) useTitle(windowTitle);
 const instanceKey = definition ? definition.instanceKey(ctx) : '';
 const unknownDescription = `Unknown surface "${surfaceId}". It is not present in the surface registry or cannot open in its own window.`;
 
@@ -324,7 +331,7 @@ if (hostsOwnChrome) {
     </div>
     <UPage v-else data-popout-chrome="page" class="h-full min-h-0 min-w-0">
       <UPageHeader
-        :title="definition ? title : 'Unknown surface'"
+        :title="definition ? windowTitle : 'Unknown surface'"
         :as="{ root: 'header', title: 'h1' }"
       >
         <template #links>
@@ -339,7 +346,7 @@ if (hostsOwnChrome) {
             aria-label="Close"
             color="neutral"
             variant="ghost"
-            class="min-h-11"
+            class="touch-target"
             :disabled="popoutFooterBusy"
             @click="closePopout"
           />

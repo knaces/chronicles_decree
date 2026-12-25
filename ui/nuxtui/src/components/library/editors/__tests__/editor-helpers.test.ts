@@ -17,7 +17,6 @@ import {
   buildUniverseUpdateBody,
   canonicalPromptScope,
   characterDraftValueFromSheet,
-  formatTagsText,
   moveArrayItem,
   normalizeQuickReplyShortcut,
   parseTagsText,
@@ -123,12 +122,10 @@ describe('editor display / tag / list helpers', () => {
     expect(entityDisplayName({})).toBe('');
   });
 
-  it('parses tags text trimming/deduping and formats back', () => {
+  it('parses tags text trimming and deduping', () => {
     expect(parseTagsText('a, b\nc\r\na , , b')).toEqual(['a', 'b', 'c']);
     expect(parseTagsText('')).toEqual([]);
     expect(parseTagsText(null)).toEqual([]);
-    expect(formatTagsText(['a', 'b'])).toBe('a, b');
-    expect(formatTagsText(['a', '  '])).toBe('a');
     expect(parseTagsText('a, b\na, b')).toEqual(['a', 'b']);
   });
 

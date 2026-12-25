@@ -26,6 +26,7 @@ import {
 import { useDictation } from '@/composables/use-dictation';
 import { useDisposed } from '@/composables/use-disposed';
 import { icons } from '@/design/icons';
+import { entityDisplayName } from '@/shared/entities';
 import {
   useChatStore,
   useCollectionsStore,
@@ -335,7 +336,7 @@ function restoreDismiss(): void {
 const quickReplyList = computed<SlashQuickReply[]>(() =>
   (collections.quickReplies ?? []).map((reply) => ({
     id: String(reply.id ?? ''),
-    name: String(reply.name ?? ''),
+    name: entityDisplayName(reply),
     shortcut: String(reply.shortcut ?? ''),
     text: String(reply.text ?? ''),
     category: typeof reply.category === 'string' ? reply.category : '',
@@ -1191,7 +1192,7 @@ onMounted(() => {
 
 <template>
   <section
-    class="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-2 bg-default pb-3 pt-1"
+    class="chat-column flex min-w-0 flex-col gap-2 bg-default pb-3 pt-1"
     aria-label="Message composer"
     data-chat-composer
   >
@@ -1240,6 +1241,7 @@ onMounted(() => {
             square
             class="touch-target touch-square"
             aria-label="Dismiss restore suggestion"
+            title="Dismiss restore suggestion"
             data-restore-dismiss
             @click="restoreDismiss"
           />
@@ -1328,6 +1330,7 @@ onMounted(() => {
               square
               class="touch-target touch-square"
               aria-label="More composer actions"
+              title="More composer actions"
               aria-haspopup="menu"
               data-composer-overflow
             />
@@ -1343,6 +1346,7 @@ onMounted(() => {
               square
               class="touch-target touch-square"
               aria-label="Commands and quick replies"
+              title="Commands and quick replies"
               :aria-expanded="commandsPaletteOpen ? 'true' : 'false'"
               :aria-controls="commandsPaletteOpen ? 'composer-commands-palette' : undefined"
               data-composer-commands
@@ -1473,6 +1477,7 @@ onMounted(() => {
               square
               class="touch-target touch-square"
               :aria-label="requestIdCopied ? 'Request ID copied' : 'Copy request ID'"
+              :title="requestIdCopied ? 'Request ID copied' : 'Copy request ID'"
               @click="copyRequestId"
             />
             <UButton
@@ -1484,6 +1489,7 @@ onMounted(() => {
               square
               class="touch-target touch-square"
               aria-label="Dismiss error"
+              title="Dismiss error"
               data-composer-error-dismiss
               @click="dismissError"
             />
