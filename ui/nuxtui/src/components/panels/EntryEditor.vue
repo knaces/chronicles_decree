@@ -10,6 +10,7 @@
 // dirtiness is measured against. `embedded` hosts own Save/Cancel entirely.
 // An incoming `value` is adopted only when it really differs, never just
 // because a parent re-rendered with a fresh object.
+import TokenCount from '@/components/tokens/TokenCount.vue';
 import { computed, ref, useId, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
@@ -700,6 +701,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
             class="w-full"
             @update:model-value="setDescription"
           />
+          <TokenCount :text="effectiveSpec.description" />
         </UFormField>
 
         <CompressReview

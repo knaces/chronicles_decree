@@ -78,8 +78,6 @@ vi.mock('@/stores', async () => {
     generateParty: vi.fn(),
     runCommand: vi.fn(),
     setConnection: vi.fn(),
-    countTokens: vi.fn(),
-    clearTokenMeter: vi.fn(),
   });
 
   const settings: any = reactiveImpl({
@@ -188,8 +186,6 @@ function resetMocks(): void {
   mocks.chat.runCommand.mockResolvedValue({ kind: 'toast', message: 'done' });
   mocks.chat.setConnection.mockReset();
   mocks.chat.setConnection.mockResolvedValue(true);
-  mocks.chat.countTokens.mockReset();
-  mocks.chat.clearTokenMeter.mockReset();
 
   mocks.settings.loaded = true;
   mocks.settings.loading = false;
@@ -1103,7 +1099,7 @@ describe('ChatComposer layout', () => {
       '[data-composer-footer-row] [data-composer-overflow]',
       '[data-composer-footer-row] [data-composer-commands]',
       '[data-composer-footer-row] [data-connection-picker]',
-      '[data-composer-footer-row] [data-token-meter]',
+      '[data-composer-footer-row] [data-composer-token]',
       '[data-composer-footer-row] [data-composer-primary]',
     ].map((selector) => query(selector));
     for (const [index, element] of order.entries()) {

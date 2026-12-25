@@ -8,6 +8,8 @@ export { useChatsStore } from './chats';
 export { useUnsentDraftsStore } from './unsentDrafts';
 export { useChatStore } from './chat';
 export { useSpeechStore } from './speech';
+export { useTokenCountsStore } from './tokenCounts';
+export type { TokenCountResult } from './tokenCounts';
 export type { SpeechState } from './speech';
 export type { ComposerPhase, JobErrorNotice, MediaErrorOp, TurnRef } from './chat';
 export { useChatLoreStore } from './chatLore';

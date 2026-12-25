@@ -6,6 +6,7 @@
 // UniverseUpdateRequestStrict with expected_revision. `name` is the editable
 // display name (server canonicalizes `<datecode>_<display>`; created_date is
 // the date-picker input and the server stays date-code authority).
+import TokenCount from '@/components/tokens/TokenCount.vue';
 import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -905,6 +906,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
               class="w-full"
               @update:model-value="setDataText('note', $event)"
             />
+            <TokenCount :text="value.data.note ?? ''" />
           </UFormField>
 
           <UFormField label="Example" name="example">
@@ -916,6 +918,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
               class="w-full"
               @update:model-value="setDataText('example', $event)"
             />
+            <TokenCount :text="value.data.example ?? ''" />
           </UFormField>
           </div>
         </UCard>
@@ -1041,6 +1044,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     setInstructionField(section, index, 'instructions', $event)
                   "
                 />
+                <TokenCount :text="item.instructions" />
               </UFormField>
 
               <div class="flex flex-wrap items-center gap-4">
@@ -1188,6 +1192,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                 class="w-full"
                 @update:model-value="setScenarioField(index, 'instruction', $event)"
               />
+              <TokenCount :text="scenario.instruction ?? ''" />
             </UFormField>
 
             <UFormField label="Post instruction" name="scenario_post_instruction">
@@ -1199,6 +1204,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                 class="w-full"
                 @update:model-value="setScenarioField(index, 'post_instruction', $event)"
               />
+              <TokenCount :text="scenario.post_instruction ?? ''" />
             </UFormField>
 
             <div class="flex flex-wrap gap-3">
@@ -1298,6 +1304,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                   class="w-full"
                   @update:model-value="setGreeting(index, greetingIndex, $event)"
                 />
+                <TokenCount :text="greeting" />
               </div>
             </div>
           </div>
@@ -1430,6 +1437,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                   class="w-full"
                   @update:model-value="setCastBlockContent(index, 'description', $event)"
                 />
+                <TokenCount :text="row.description?.description ?? ''" />
               </UFormField>
 
               <UFormField label="Notes content" name="cast_notes">
@@ -1441,6 +1449,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                   class="w-full"
                   @update:model-value="setCastBlockContent(index, 'notes', $event)"
                 />
+                <TokenCount :text="row.notes?.description ?? ''" />
               </UFormField>
 
               <div class="flex flex-wrap gap-3">
@@ -1453,6 +1462,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     class="w-full max-w-72"
                     @update:model-value="setCastTextField(index, 'personality', $event)"
                   />
+                  <TokenCount :text="row.personality ?? ''" />
                 </UFormField>
                 <UFormField label="Example" name="cast_example">
                   <UTextarea
@@ -1463,6 +1473,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     class="w-full max-w-72"
                     @update:model-value="setCastTextField(index, 'example', $event)"
                   />
+                  <TokenCount :text="row.example ?? ''" />
                 </UFormField>
               </div>
 

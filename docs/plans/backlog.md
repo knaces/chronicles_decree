@@ -23,7 +23,6 @@
 | Vectors, lore by meaning, web search (D-119/D-031) | Designed: [retrieval.md](retrieval.md). Vectors are a low-priority option: the user expects little from them. |
 | View transform: display rules (D-112) | Macro names, line breaks, tables and code blocks are built ([functional spec](../../ui/nuxtui/docs/functional-spec.md)). Not built: user-written display-only regex rules, syntax highlighting. |
 | Provider ecosystem | Optional tool-calling adapter; tool capability metadata. |
-| Editor token counters | Reuse `POST /prompting/tokens`; decide connection context for editors (lorebook/promptbook/character/universe/chat settings/quick replies/guided). |
 | Entity CRUD affordances | Entity reset. Backup download not offered. |
 | Outbox full-CRUD coverage (deferred decision) | Optional result-wait contract for records/library/settings/media mutations; currently blueprint narrowed to actual split. |
 | Sidecar device choice | Low priority: the sidecar runs the int8 models on the CPU. GPU inference needs other model builds (fp16) and per-platform runtimes, one of which needs an npm install script that setup does not run. |

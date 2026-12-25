@@ -4,6 +4,7 @@
 // version) over the shared drafts store + EditorShell, inline validation
 // including duplicate names, duplicate-name conflicts mapped to the name field
 // instead of Reload/Overwrite, and delete with revision CAS confirm.
+import TokenCount from '@/components/tokens/TokenCount.vue';
 import { computed, ref, watch } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
@@ -390,6 +391,7 @@ const scopeOptions = PROMPT_SCOPES.map((scope) => ({
             class="w-full"
             @update:model-value="setText"
           />
+          <TokenCount :text="value.text" />
         </UFormField>
         <p
           v-if="fieldError('text')"

@@ -36,7 +36,7 @@ import CommandsHelpDialog from './CommandsHelpDialog.vue';
 import ConnectionPicker from './ConnectionPicker.vue';
 import ImageJobDialog from './ImageJobDialog.vue';
 import SlashMenu from './SlashMenu.vue';
-import TokenMeter from './TokenMeter.vue';
+import TokenCount from '@/components/tokens/TokenCount.vue';
 import {
   applySlashInsertion,
   buildSlashItems,
@@ -1291,7 +1291,11 @@ onMounted(() => {
           </UTooltip>
 
           <span class="inline-flex shrink-0 items-center" data-composer-token>
-            <TokenMeter :text="chat.draftText" :connection-id="chat.selectedConnectionId" />
+            <TokenCount
+              compact
+              :text="chat.draftText"
+              :connection-id="chat.selectedConnectionId"
+            />
           </span>
 
           <div class="flex shrink-0 items-center gap-1.5" data-composer-actions>

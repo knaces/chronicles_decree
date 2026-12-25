@@ -5,6 +5,7 @@
 // Sheet description/notes blocks and extra `entries[]` use the frozen
 // EntryEditor('character-block'); typing merges into the draft and the footer
 // Save persists the full CharacterUpdateRequestStrict.
+import TokenCount from '@/components/tokens/TokenCount.vue';
 import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -612,6 +613,7 @@ function requestDelete(): void {
                 class="w-full max-w-80"
                 @update:model-value="setOptionalDataText('personality', $event)"
               />
+              <TokenCount :text="value.data.personality ?? ''" />
             </UFormField>
             <UFormField
               label="Example"
@@ -626,6 +628,7 @@ function requestDelete(): void {
                 class="w-full max-w-80"
                 @update:model-value="setOptionalDataText('example', $event)"
               />
+              <TokenCount :text="value.data.example ?? ''" />
             </UFormField>
           </div>
 

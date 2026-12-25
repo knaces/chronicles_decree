@@ -3,6 +3,7 @@
 // generation caps). Connection options come from settings store connections
 // (any connection for image.connection_id, chat connections only for
 // image.text_connection_id); selecting "Inherit" clears the override.
+import TokenCount from '@/components/tokens/TokenCount.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import ChatSettingsField from './ChatSettingsField.vue';
@@ -152,6 +153,7 @@ const connectionsDisabled = (): boolean => props.connectionsLoading && !props.co
           class="w-full"
           @update:model-value="onStyleInput"
         />
+        <TokenCount :text="formatTextInput(props.draft[styleDef.key])" />
       </ChatSettingsField>
     </section>
 
