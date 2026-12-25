@@ -401,24 +401,6 @@ export const useChatStore = defineStore('chat', () => {
     pendingRestore.value = null;
   }
 
-  /** Remove the sent text from another (inactive) chat's draft. */
-  async function clearSentDraft(entry: PendingSend): Promise<void> {
-    const { chatId, text, fromDraft } = entry;
-    try {
-      const current = await sync.getDraft(chatId);
-      const decision = evaluateDraftAfterSend('accepted', text, current, fromDraft);
-      if (decision.draft !== 'clear' && decision.draft !== 'strip') return;
-      // A newer local edit for this chat wins over the conditional write.
-      if (draftGuard.hasLocal(chatId) && !draftGuard.isEcho(chatId, current)) return;
-      const rest = decision.rest ?? '';
-      draftGuard.setLocal(chatId, rest);
-      const write = rest ? sync.setDraft(chatId, rest) : sync.clearDraft(chatId);
-      await draftGuard.trackWrite(chatId, write);
-    } catch (err) {
-      reportPersistError(err);
-    }
-  }
-
   async function restoreDraftIfEmpty(chatId: string, attemptText: string): Promise<void> {
     try {
       const current = await sync.getDraft(chatId);
@@ -570,23 +552,21 @@ export const useChatStore = defineStore('chat', () => {
     return true;
   }
 
-  async function handleAcceptedSend(entry: PendingSend): Promise<void> {
-    if (entry.chatId === activeChatId.value) {
-      const decision = evaluateDraftAfterSend(
-        'accepted',
-        entry.text,
-        draftText.value,
-        entry.fromDraft,
-      );
-      if (decision.draft === 'clear') {
-        setDraft('');
-        pendingRestore.value = null;
-      } else if (decision.draft === 'strip') {
-        setDraft(decision.rest ?? '');
-      }
-      return;
+  /** Empty the open composer; the sync worker already took the text out of the saved draft. */
+  function handleAcceptedSend(entry: PendingSend): void {
+    if (entry.chatId !== activeChatId.value) return;
+    const decision = evaluateDraftAfterSend(
+      'accepted',
+      entry.text,
+      draftText.value,
+      entry.fromDraft,
+    );
+    if (decision.draft === 'clear') {
+      setDraft('');
+      pendingRestore.value = null;
+    } else if (decision.draft === 'strip') {
+      setDraft(decision.rest ?? '');
     }
-    await clearSentDraft(entry);
   }
 
   async function handlePreSealFailureSend(entry: PendingSend, failure: UiError): Promise<void> {
@@ -624,7 +604,7 @@ export const useChatStore = defineStore('chat', () => {
           if (outcome.kind === 'waiting') continue;
           removePendingSend(entry.messageKey);
           if (outcome.kind === 'accepted') {
-            await handleAcceptedSend(entry);
+            handleAcceptedSend(entry);
           } else if (outcome.kind === 'unsent') {
             await restoreUnsentText(entry);
           } else if (outcome.kind === 'pre-seal-failure') {
@@ -633,7 +613,7 @@ export const useChatStore = defineStore('chat', () => {
           } else {
             // Sealed attempt: apply acceptance rules, then surface the error.
             reportedActionFailures.add(entry.messageKey);
-            await handleAcceptedSend(entry);
+            handleAcceptedSend(entry);
             const normalized = normalizeChatActionError(outcome.error);
             error.value = normalized;
             if (error.value) sendFailureErrors.set(entry.messageKey, error.value);
