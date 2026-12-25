@@ -1026,7 +1026,7 @@ describe('manual compression', () => {
 
   it.each([
     ['not_configured', 'Compression is not set up'],
-    ['busy', 'The compression model is not ready yet'],
+    ['busy', 'Compression is not ready yet'],
   ])('reports a %s error and retries', async (code, title) => {
     sync().mockResolvedValueOnce({ ok: false, error: { code, message: 'server says why' } });
     sync().mockResolvedValueOnce({ ok: true, text: 'Short.', model: 'm' });

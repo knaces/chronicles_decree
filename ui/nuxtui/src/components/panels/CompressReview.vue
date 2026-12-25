@@ -60,7 +60,7 @@ const canApply = computed(
 );
 const failureTitle = computed(() => {
   if (failure.value?.code === 'not_configured') return 'Compression is not set up';
-  if (failure.value?.code === 'busy') return 'The compression model is not ready yet';
+  if (failure.value?.code === 'busy') return 'Compression is not ready yet';
   return 'Could not compress this text';
 });
 

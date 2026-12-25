@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
     serverCompressionAvailable: true as boolean | null,
     serverCompressionReady: true as boolean | null,
     ensureLoaded: async () => undefined,
+    refresh: async () => undefined,
   },
 }));
 

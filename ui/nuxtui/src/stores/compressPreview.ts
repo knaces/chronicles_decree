@@ -44,7 +44,9 @@ export function useManualCompression(): Readonly<ManualCompressionChoice> {
 export async function previewCompression(text: string): Promise<CompressPreviewResult> {
   try {
     const settings = useSettingsStore();
-    await settings.ensureLoaded().catch(() => undefined);
+    // Read readiness again: with a stale "server works" the server would move on
+    // to a later method and skip a browser engine listed before it.
+    await settings.refresh().catch(() => undefined);
     const { method, hint } = choose(settings);
     if (method === null) return { ok: false, error: { code: 'not_configured', message: hint } };
     const out =
