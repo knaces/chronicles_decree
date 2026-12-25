@@ -70,7 +70,7 @@ describe('ConnectionEditor model discovery', () => {
     await settle();
     clickButton('[data-connection-fetch-models]');
     await settle();
-    expect(connHarness.apis.models).toHaveBeenCalledWith('api1');
+    expect(connHarness.apis.models).toHaveBeenCalledWith('api1', 'chat');
     expect(query('[data-connection-models-status]').textContent).toContain('2 models available.');
     expect(query('[data-connection-models-status]').textContent).toContain('Catalog is stale.');
 
@@ -87,7 +87,7 @@ describe('ConnectionEditor model discovery', () => {
     expect(draftValue()).toMatchObject({ model: 'my-custom-model', context_size: 128000 });
   });
 
-  it('shows a fetch failure inline and drops the list when the API changes', async () => {
+  it('shows a fetch failure inline and reads the list again when the API or type changes', async () => {
     const { app } = mountInApp(ConnectionEditor, { context: context('connection', 'conn1') });
     await settle();
     connHarness.apis.models.mockRejectedValueOnce({ message: 'Upstream refused', code: 'upstream' });
@@ -100,7 +100,11 @@ describe('ConnectionEditor model discovery', () => {
     await settle();
     expect(modelMenu(app).props('items' as never)).toHaveLength(1);
     await chooseSelect(app, 'data-connection-api-id', 'api2');
-    expect(modelMenu(app).props('items' as never)).toHaveLength(0);
+    expect(connHarness.apis.models).toHaveBeenLastCalledWith('api2', 'chat');
+    await chooseSelect(app, 'data-connection-type', 'tts');
+    await settle();
+    expect(connHarness.apis.models).toHaveBeenLastCalledWith('api2', 'tts');
+    expect(modelMenu(app).props('items' as never)).toHaveLength(1);
   });
 });
 

@@ -10,6 +10,7 @@ import type {
   ActivityJobItem,
   QueuedActionRow,
 } from '@/stores/jobs-core';
+import { isGuidedWork } from '@/shared/jobs';
 
 /** JobDoc mirror shape exposed through the jobs-core activity item wrapper. */
 export type ActivityJobDoc = ActivityJobItem['job'];
@@ -95,6 +96,7 @@ const ACTION_TITLES = new Map<string, string>([
   ['card', 'Guided'],
   ['guided', 'Guided'],
   ['speech', 'Speech'],
+  ['speech.preview', 'Speech'],
   ['tts', 'Speech'],
   ['cancel', 'Cancel'],
 ]);
@@ -294,12 +296,13 @@ export function activityTargetLabel(item: ActivityHelperItem, names: ActivityNam
   const facts = factsFor(item);
   const lock = facts.job?.target_lock ?? null;
   const parts: string[] = [];
-  const isGuided = facts.kind === 'guided' || facts.owner?.kind === 'guided';
+  const isGuided = isGuidedWork(facts.kind, facts.owner?.kind);
   const chatId = facts.chatId ?? nonEmptyString(lock?.chat_id);
   const named = (kind: 'chat' | 'universe' | 'character', id: string, fallback: string): string =>
     cleanText(names[kind]?.(id)) ?? fallback;
 
   if (isGuided) parts.push('Guided');
+  else if (facts.owner?.kind === 'guided') parts.push('Voice preview');
   if (chatId) parts.push(named('chat', chatId, 'Chat'));
   if (facts.imageId) parts.push('Picture');
 

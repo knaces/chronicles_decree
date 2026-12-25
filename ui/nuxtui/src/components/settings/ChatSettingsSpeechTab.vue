@@ -2,8 +2,8 @@
 // Chat settings Speech tab: this chat's overrides for reading messages aloud.
 // Emptying a control returns it to the profile's value.
 import { computed } from 'vue';
-import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
+import VoiceField from '@/components/speech/VoiceField.vue';
 import ChatSettingsField from './ChatSettingsField.vue';
 import {
   INHERIT_SELECT_VALUE,
@@ -83,11 +83,11 @@ function setText(key: string, value: unknown): void {
       :error="props.errors[voiceDef.key]"
       @clear="emit('clear-value', voiceDef.key)"
     >
-      <UInput
+      <VoiceField
         :data-setting-input="voiceDef.key"
+        :connection-id="text(connectionDef.key) || undefined"
         :model-value="formatTextInput(props.draft[voiceDef.key])"
         placeholder="Inherited"
-        class="w-full"
         @update:model-value="(value) => setText(voiceDef.key, value)"
       />
     </ChatSettingsField>

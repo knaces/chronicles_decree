@@ -21,6 +21,7 @@ import USelect from '@nuxt/ui/components/Select.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ObjectJsonField from '@/components/library/editors/ObjectJsonField.vue';
+import VoiceField from '@/components/speech/VoiceField.vue';
 import EntityEditorShell from '@/components/library/editors/EntityEditorShell.vue';
 import { icons } from '@/design/icons';
 import type { SurfaceContext } from '@/surfaces/types';
@@ -39,10 +40,11 @@ import {
   setConnectionScrollCacheValue,
   useConnectionsStore,
   useSettingsStore,
+  useSoundStore,
   validateConnectionDraft,
 } from '@/stores';
-import type { ConnectionDraftValue } from '@/stores';
-import type { ConnectionDTO, ModelInfoDTO } from '@/contracts/wire.generated';
+import type { ConnectionDraftValue, StoreResult } from '@/stores';
+import type { ConnectionDTO, ModelInfoDTO, TestConnectionResponse } from '@/contracts/wire.generated';
 import {
   adoptConnectionDraft,
   connectionEchoFromConnection,
@@ -60,6 +62,7 @@ const props = defineProps<{ context?: SurfaceContext }>();
 
 const settings = useSettingsStore();
 const connections = useConnectionsStore();
+const sound = useSoundStore();
 
 type ConnectionJsonField =
   | 'options'
@@ -278,7 +281,15 @@ function resetModels(): void {
   modelsError.value = '';
 }
 
-watch(() => value.value?.api_id ?? '', resetModels);
+// Some services list each kind of model apart: a list on screen is read again.
+watch(
+  () => [value.value?.api_id ?? '', value.value?.type ?? ''].join('\n'),
+  () => {
+    const listed = modelsLoading.value || modelsStatus.value !== '' || modelsError.value !== '';
+    resetModels();
+    if (listed) void fetchModels();
+  },
+);
 
 async function fetchModels(): Promise<void> {
   const apiId = value.value?.api_id.trim() ?? '';
@@ -286,8 +297,8 @@ async function fetchModels(): Promise<void> {
   resetModels();
   const request = modelsRequest;
   modelsLoading.value = true;
-  const result = await settings.listApiModels(apiId);
-  // The API changed while this was loading.
+  const result = await settings.listApiModels(apiId, value.value?.type ?? 'chat');
+  // The API or type changed while this was loading.
   if (request !== modelsRequest) return;
   modelsLoading.value = false;
   if (!result.ok) {
@@ -306,7 +317,7 @@ async function fetchModels(): Promise<void> {
 
 function applyModelInfo(model: ModelInfoDTO): void {
   const size = model.context_window ?? 0;
-  if (size <= 0) return;
+  if (size <= 0 || isSpeech.value) return;
   updateDraft((prev) => ({ ...prev, context_size: size }));
   modelsStatus.value = `Context size set to ${size.toLocaleString('en-US')} from ${model.id}.`;
 }
@@ -527,15 +538,42 @@ const destructive = computed(() =>
 
 // --- Test action -------------------------------------------------------------
 
+// A speech connection is tested by hearing it: the saved one says a sentence
+// with the voice in the field, so an edited voice needs no save first.
+const testSentence = ref('');
+const hearBlocked = computed(() => {
+  if (entity.value?.type !== 'tts') return 'Save the connection to hear it';
+  // Without a voice the saved connection would use its saved one.
+  return entity.value.options?.voice && !speechOption('voice') ? 'Save to hear it without a voice' : '';
+});
+const canHear = computed(() => isSpeech.value && !hearBlocked.value);
+
+async function testSpeech(connectionId: string): Promise<StoreResult<TestConnectionResponse>> {
+  const started = performance.now();
+  const result = await sound.previewVoice(
+    { connectionId, voice: speechOption('voice'), text: testSentence.value },
+    { fresh: true },
+  );
+  if (!result.ok) return result;
+  if (!result.value) {
+    return { ok: false, error: { code: 'cancelled', message: 'Stopped before the voice was heard.' } };
+  }
+  return { ok: true, value: { ok: true, latency_ms: performance.now() - started } };
+}
+
 const testAction = useConnectionTestAction({
   kind: 'connection',
   entityId,
   creating,
-  dirty: draft.dirty,
+  dirty: computed(() => draft.dirty.value && !canHear.value),
   saving: draft.saving,
-  test: (id) => settings.testConnection(id),
+  test: (id) => (isSpeech.value ? testSpeech(id) : settings.testConnection(id)),
 });
 const { testing, resultText, resultOk, disabled: testDisabled, reason: testReason, runTest } = testAction;
+const testNote = computed(() => {
+  if (testReason.value || !canHear.value || !draft.dirty.value) return testReason.value;
+  return 'Unsaved edits other than the voice are not tested.';
+});
 
 // --- Footer / delete ---------------------------------------------------------
 
@@ -617,16 +655,16 @@ const deleteMessage = computed(() => {
     <template #footer-actions>
       <div data-editor-test-group class="flex min-w-0 flex-wrap items-center gap-2">
         <span
-          v-if="testReason"
+          v-if="testNote"
           data-editor-test-reason
           class="min-w-0 text-xs text-muted"
           role="status"
         >
-          {{ testReason }}
+          {{ testNote }}
         </span>
         <UButton
           data-editor-test
-          label="Test"
+          :label="isSpeech ? 'Test (paid call)' : 'Test'"
           color="neutral"
           variant="subtle"
           size="sm"
@@ -865,12 +903,26 @@ const deleteMessage = computed(() => {
               <h3 class="m-0 text-sm font-semibold text-highlighted">Voice</h3>
             </template>
             <UFormField label="Voice" name="voice" help="Name from the speech service.">
-              <UInput
+              <VoiceField
                 data-connection-voice
+                class="w-60"
+                :connection-id="entityId"
+                :api-id="value.api_id"
+                :model="value.model"
                 :model-value="speechOption('voice')"
+                :text="testSentence"
+                :unavailable="hearBlocked"
                 placeholder="Voice name"
-                class="w-52"
-                @update:model-value="(next) => setSpeechOption('voice', asText(next).trim())"
+                @update:model-value="(next) => setSpeechOption('voice', next.trim())"
+              />
+            </UFormField>
+            <UFormField label="Test sentence" name="test_sentence" help="Said by Test; not saved.">
+              <UInput
+                v-model="testSentence"
+                data-connection-test-sentence
+                maxlength="300"
+                placeholder="A short sample"
+                class="w-60"
               />
             </UFormField>
             <UFormField label="Speed" name="speed">

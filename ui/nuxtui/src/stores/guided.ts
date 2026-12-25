@@ -7,6 +7,7 @@ import type { JobDoc, LiveDoc, OutboxRow, RecordDoc } from '@/sync';
 import type { GuidedCatalogResponse, GuidedPreviewResponse } from '../contracts/wire.generated';
 import { prefixedId } from '@/shared/ids';
 import { collectionKindForOwnerKind } from '@/shared/entity-kinds';
+import { isGuidedWork } from '@/shared/jobs';
 import { cloneValue, isRecord, jsonEqual, toUiError } from './helpers';
 import { runStoreMutation } from './mutation';
 import { createResourceLoader } from './resource';
@@ -841,7 +842,7 @@ export const useGuidedStore = defineStore('guided', () => {
       return jobs.find(
         (job) =>
           job.action_id === request.actionId &&
-          (job.kind === 'guided' || job.owner?.kind === 'guided'),
+          isGuidedWork(job.kind, job.owner?.kind),
       );
     }
     return undefined;
@@ -1441,7 +1442,7 @@ export const useGuidedStore = defineStore('guided', () => {
       }
     }
     if (!job) return { ok: false, reason: 'Guided job not found in this window.' };
-    if (!(job.kind === 'guided' || job.owner?.kind === 'guided')) {
+    if (!isGuidedWork(job.kind, job.owner?.kind)) {
       return { ok: false, reason: 'This job is not a guided job.' };
     }
     await Promise.all([loadCatalog(), settings.ensureLoaded()]);

@@ -35,6 +35,7 @@ import type {
   LorebookEntriesResponse,
   LorebookEntryResponse,
   ModelsResponse,
+  VoicesResponse,
   Party,
   PartyPutRequestStrict,
   PartyResponse,
@@ -1131,11 +1132,26 @@ const rpcMethodHandlers = {
       },
       'providers.apis.models.list': async (p, ctx) => {
         const apiId = reqString(p, 'apiId');
+        const type = reqString(p, 'type');
         const res = await requestRoute<ModelsResponse>('apis.models.list', {
           params: { id: apiId },
+          query: { type },
         });
-        await mirrorSingleton('models', res, apiId);
+        await mirrorSingleton('models', res, `${apiId}:${type}`);
         return res;
+      },
+      'providers.apis.voices.list': async (p) => {
+        return requestRoute<VoicesResponse>('apis.voices.list', {
+          params: { id: reqString(p, 'apiId') },
+          query: { model: reqString(p, 'model') },
+        });
+      },
+      'speech.previews.bytes': async (p) => {
+        const response = await requestRaw('speech.previews.bytes', { params: { audioID: reqString(p, 'id') } });
+        return {
+          bytes: await response.arrayBuffer(),
+          contentType: response.headers.get('content-type') ?? 'audio/mpeg',
+        };
       },
       'providers.secrets.list': async () => {
         return { items: await readSecrets() };

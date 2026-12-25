@@ -698,6 +698,10 @@ describe('job activity open target', () => {
         ),
       ),
     ).toEqual({ type: 'guided', jobId: null });
+    // A voice preview shares the queue of the guided cards, not their dialog.
+    const preview = makeAction({ id: 'a-voice', type: 'speech.preview', owner: { kind: 'guided', id: '' } });
+    expect(queuedActionKind(preview)).toBe('tts');
+    expect(jobActivityOpenTarget(toQueuedActionRow('', preview))).toBeNull();
     expect(
       jobActivityOpenTarget(
         toQueuedActionRow(

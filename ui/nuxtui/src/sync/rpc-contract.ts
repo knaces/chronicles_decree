@@ -162,6 +162,7 @@ export const RPC_METHOD_IDS = [
   'providers.apis.models.list',
   'providers.apis.test',
   'providers.apis.update',
+  'providers.apis.voices.list',
   'providers.connections.create',
   'providers.connections.delete',
   'providers.connections.get',
@@ -183,6 +184,7 @@ export const RPC_METHOD_IDS = [
   'rows.update',
   'scroll.shares',
   'search.global',
+  'speech.previews.bytes',
   'uiState.read',
 ] as const;
 

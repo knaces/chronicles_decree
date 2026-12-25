@@ -101,6 +101,7 @@ import type {
   LorebookEntryUpdateRequestStrict,
   LorebookUpdateRequestStrict,
   ModelsResponse,
+  VoicesResponse,
   Party,
   PartyPutRequestStrict,
   PendingBackupResponse,
@@ -641,6 +642,14 @@ function imageRegenerateChat(
   return submitChatAction(chatId, 'image.regenerate', payload, options);
 }
 
+export interface SpeechPreviewPayload {
+  connection_id: string;
+  /** Empty: the connection's own voice. */
+  voice?: string;
+  /** At most 300 characters; empty: the server's sample sentence. */
+  text?: string;
+}
+
 /** What became of a queued action: its queue row and, once it started, its job. */
 export interface ActionProgress {
   row?: OutboxRow;
@@ -659,11 +668,23 @@ function speakRow(chatId: string, rowId: string): Promise<ActionSubmitResult> {
   return submitChatAction(chatId, 'speech', { row_id: rowId });
 }
 
+/** Let a speech connection say a short text. Every submit is a new paid call. */
+function previewVoice(payload: SpeechPreviewPayload): Promise<ActionSubmitResult> {
+  return submitAction('guided.actions.submit', {}, { type: 'speech.preview', payload: { ...payload } });
+}
+
+/** The sound of a finished preview; the server keeps only the newest few. */
+async function previewSound(id: string): Promise<Blob> {
+  const res = await rpc<{ bytes: ArrayBuffer; contentType: string }>('speech.previews.bytes', { id });
+  return new Blob([res.bytes], { type: res.contentType });
+}
+
 /**
- * Stop making the audio of `speakRow`. The cancel must name its action, or the
- * server would stop the reply instead, so it waits until the action is known.
+ * Stop making the audio of `speakRow`, or of `previewVoice` when no chat is
+ * given. The cancel must name its action, or the server would stop the oldest
+ * other one instead, so it waits until the action is known.
  */
-async function stopSpeaking(chatId: string, messageKey: string): Promise<void> {
+async function stopSpeaking(chatId: string | null, messageKey: string): Promise<void> {
   if (await withdrawUnsent(messageKey)) return;
   const { row, job } = await firstValueFrom(
     observeAction(messageKey).pipe(
@@ -671,7 +692,9 @@ async function stopSpeaking(chatId: string, messageKey: string): Promise<void> {
     ),
   );
   if (!row || row.state === 'done' || row.state === 'failed') return;
-  await submitChatAction(chatId, 'cancel', { action_id: job!.action_id });
+  const actionId = job!.action_id;
+  if (chatId === null) await guidedCancel({ actionId });
+  else await submitChatAction(chatId, 'cancel', { action_id: actionId });
 }
 
 /** `actionId` names the action to cancel; without it the server takes the oldest live one. */
@@ -987,8 +1010,10 @@ const providersApi = {
       rpc('providers.apis.delete', { id, body }),
     test: (apiId: string): Promise<TestConnectionResponse> =>
       rpc('providers.apis.test', { id: apiId }),
-    models: (apiId: string): Promise<ModelsResponse> =>
-      rpc('providers.apis.models.list', { apiId }),
+    models: (apiId: string, type: string): Promise<ModelsResponse> =>
+      rpc('providers.apis.models.list', { apiId, type }),
+    voices: (apiId: string, model: string): Promise<VoicesResponse> =>
+      rpc('providers.apis.voices.list', { apiId, model }),
   },
   secrets: {
     list: async (): Promise<SecretDTO[]> =>
@@ -1673,6 +1698,8 @@ export const sync = {
   imageChat,
   speakRow,
   stopSpeaking,
+  previewVoice,
+  previewSound,
   imageRegenerateChat,
   characterImage,
   universeImage,

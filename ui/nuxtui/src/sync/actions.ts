@@ -45,6 +45,7 @@ function actionGroup({ routeId, routeParams, type, chatId }: QueuedActionInput):
       if (type === 'speech') return `chat:${chatId ?? id}:speech`;
       return `chat:${chatId ?? id}:${cancel ? 'cancel' : 'turn'}`;
     case 'guided.actions.submit':
+      if (type === 'speech.preview') return 'guided:speech';
       return cancel ? 'guided:cancel' : 'guided:actions';
     case 'characters.actions.submit':
       return `character:${id}:${cancel ? 'cancel' : 'actions'}`;

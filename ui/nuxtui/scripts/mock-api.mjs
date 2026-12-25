@@ -2583,6 +2583,10 @@ handlers['apis.connections.list'] = (ctx) => {
 
 handlers['apis.voices.list'] = (ctx) => {
   if (!state.apis.some((a) => a.id === ctx.params.id)) throw notFound('api not found');
+  // As long a list as the largest services give.
+  if (ctx.query.get('model') === 'many-voices') {
+    return ok({ voices: Array.from({ length: 500 }, (_, i) => ({ id: `voice_${i}`, name: `Speaker ${i}` })) });
+  }
   return ok({ voices: [{ id: 'af_bella', name: 'Bella' }, { id: 'af_sky' }, { id: 'bm_george' }] });
 };
 

@@ -14,7 +14,7 @@ import type { ApiErrorShape, RpcErrorShape } from './transport';
 // IndexedDB transactions serialize claims across tabs/popouts.
 // Group vocabulary: `chat:<id>:turn`, `chat:<id>:cancel`, `chat:<id>:speech`, `chat:<id>:saves`,
 // `ui:<namespace>`, `record:<kind>:<id>`; guided/character/universe actions use
-// `<owner>:actions` and `<owner>:cancel`.
+// `<owner>:actions` and `<owner>:cancel`, voice previews `guided:speech`.
 // A permanent 4xx/failed row pauses its group until retryFailed/discardFailed
 // (exposed through the sync facade and stores for UI recovery). A failed save
 // (`isSaveRow`) pauses nothing: later saves of the record stand on their own.

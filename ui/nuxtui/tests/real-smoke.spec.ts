@@ -1264,6 +1264,31 @@ test('reading aloud: voices, parts in order, stop, and new replies only where th
       ).connections.find((entry) => entry.type === 'tts');
     await expect.poll(speechConnection).toMatchObject({ api_id: api.id, options: { voice: 'sky', speed: 1.25 } });
 
+    // Test speaks with the voice in the field; hearing it again is free.
+    await editor.locator('[data-connection-voice]').fill('te');
+    await page.getByRole('option', { name: 'teller' }).click();
+    await editor.locator('[data-connection-test-sentence]').fill('Is this on?');
+    await page.locator('[data-editor-test]').click();
+    await expect(page.locator('[data-editor-test-result]')).toHaveAttribute('data-test-outcome', 'success');
+    const again = editor.getByRole('button', { name: 'Hear this voice again' });
+    await again.click();
+    await expect(editor.locator('[data-voice-preview-status="playing"]')).toBeVisible();
+    await expect(again).toBeVisible();
+    expect(stub.spoken.splice(0)).toMatchObject([
+      { model: 'kokoro', input: 'Is this on?', voice: 'teller', speed: 1.25 },
+    ]);
+
+    // Stopping one that is still being made ends the call.
+    stub.limitSpeech(0);
+    await editor.locator('[data-connection-voice]').fill('gull');
+    await editor.getByRole('button', { name: /paid call/ }).click();
+    await expect.poll(() => stub.spoken.length).toBe(1);
+    await editor.getByRole('button', { name: 'Stop the voice' }).click();
+    await expect.poll(() => stub.spoken[0]?.hungUp).toBe(true);
+    stub.limitSpeech(99);
+    stub.spoken.splice(0);
+    await editor.locator('[data-connection-voice]').fill('sky');
+
     await page.goto(`${origin}/connections/defaults`);
     await page.locator('[data-profile-input="speech.connection_id"]').click();
     await page.getByRole('option', { name: /Voices/ }).click();

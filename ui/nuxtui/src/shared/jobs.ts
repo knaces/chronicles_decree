@@ -20,6 +20,7 @@ const ACTION_JOB_KIND_TABLE: Readonly<Record<string, string>> = {
   'image.regenerate': 'image',
   'image.generate': 'entity_image',
   speech: 'tts',
+  'speech.preview': 'tts',
   card: 'guided',
 };
 
@@ -29,6 +30,14 @@ const ACTION_JOB_KIND_TABLE: Readonly<Record<string, string>> = {
  */
 export function jobKindFor(type: string): string {
   return ACTION_JOB_KIND_TABLE[type] ?? 'reply';
+}
+
+/**
+ * True for work of the guided dialog. Voice previews share its profile-wide
+ * queue but are none of its business.
+ */
+export function isGuidedWork(kind: string | null | undefined, ownerKind: string | null | undefined): boolean {
+  return kind === 'guided' || (ownerKind === 'guided' && kind !== 'tts');
 }
 
 /** True for text-generation job kinds (`reply`, `continue`, `regenerate`). */

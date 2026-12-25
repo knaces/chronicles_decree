@@ -65,6 +65,19 @@ describe('reading aloud', () => {
     ]);
   });
 
+  it('makes previews beside guided cards and cancels them by name', async () => {
+    const { group, messageKey } = await sync.previewVoice({ connection_id: 's1', voice: 'sky' });
+    expect(group).toBe('guided:speech');
+    const row = (await db.outbox.where('messageKey').equals(messageKey).first())!;
+    expect(row).toMatchObject({ actionType: 'speech.preview', payload: { connection_id: 's1', voice: 'sky' } });
+    await db.jobs.put({ id: 'j1', action_id: 'act1', kind: 'tts', state: 'running', chatId: null } as never);
+    await db.outbox.update(row.seq!, { state: 'inflight', dispatched: true, jobId: 'j1' });
+    await sync.stopSpeaking(null, messageKey);
+    expect(await db.outbox.where('group').equals('guided:cancel').toArray()).toMatchObject([
+      { path: '/guided/actions', actionType: 'cancel', payload: { action_id: 'act1' } },
+    ]);
+  });
+
   it('withdraws what was never sent, and cancels by name what was', async () => {
     const first = await sync.speakRow('c1', 'r1');
     await sync.stopSpeaking('c1', first.messageKey);

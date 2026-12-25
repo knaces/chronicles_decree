@@ -9,6 +9,7 @@ export { useUnsentDraftsStore } from './unsentDrafts';
 export { useChatStore } from './chat';
 export { useSpeechStore } from './speech';
 export type { SpeechState } from './speech';
+export { useSoundStore } from './sound';
 export type { ComposerPhase, JobErrorNotice, MediaErrorOp, TurnRef } from './chat';
 export { useChatLoreStore } from './chatLore';
 export { useMediaStore } from './media';

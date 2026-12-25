@@ -22,6 +22,7 @@ import EntityEditorShell from './EntityEditorShell.vue';
 import EmbeddedLoreEntries from './EmbeddedLoreEntries.vue';
 import TagListInput from './TagListInput.vue';
 import ObjectJsonField from './ObjectJsonField.vue';
+import VoiceField from '@/components/speech/VoiceField.vue';
 import { icons } from '@/design/icons';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import {
@@ -875,11 +876,10 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
               />
             </UFormField>
             <UFormField label="Voice" name="voice" help="Reads this card's replies aloud.">
-              <UInput
+              <VoiceField
                 data-universe-voice
+                class="w-56"
                 :model-value="value.data.voice ?? ''"
-                placeholder="Connection's voice"
-                class="w-44"
                 @update:model-value="setVoice"
               />
             </UFormField>

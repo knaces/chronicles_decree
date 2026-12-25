@@ -1925,3 +1925,62 @@ test('a message is read aloud with a speech connection chosen for the chat', asy
   await expect(page.locator('[data-reading="playing"]')).toBeVisible();
   await expect(page.locator('[data-reading]')).toHaveCount(0);
 });
+
+test('a voice is picked from the list and heard, and a typed name stays', async ({ page }) => {
+  await login(page);
+  await page.evaluate(async () => {
+    const call = async (method: string, path: string, body?: unknown) =>
+      (
+        await fetch(path, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: body ? JSON.stringify(body) : undefined,
+        })
+      ).json();
+    const { apis } = await call('GET', '/apis');
+    const { connection } = await call('POST', '/connections', {
+      name: 'Voices', type: 'tts', api_id: apis[0].id, model: 'kokoro', context_size: 4096,
+    });
+    const { revision } = await call('GET', '/profile/config');
+    await call('PATCH', '/profile/config', {
+      expected_revision: revision, patch: { speech: { connection_id: connection.id } },
+    });
+  });
+  const { characters } = await page.evaluate(async () => (await fetch('/characters')).json());
+  await page.goto(`/library/characters/${characters[0].id}`);
+  const voice = page.locator('[data-character-voice]');
+  await voice.click();
+  await expect(page.getByRole('option')).toHaveCount(3);
+  await voice.fill('bel');
+  await page.getByRole('option', { name: 'Bella' }).click();
+  await expect(voice).toHaveValue('af_bella');
+  await expect(page.locator('[data-voice-name]')).toHaveText('Bella');
+
+  await page.getByRole('button', { name: 'Hear this voice (paid call)' }).click();
+  const again = page.getByRole('button', { name: 'Hear this voice again' });
+  await expect(again).toBeVisible();
+  await again.click();
+  await expect(again).toBeVisible();
+
+  // A long list draws only what is in view, and is still searched as a whole.
+  await page.evaluate(async () => {
+    const { connections } = await (await fetch('/connections')).json();
+    const { id, revision } = connections.find((entry: { type: string }) => entry.type === 'tts');
+    await fetch(`/connections/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expected_revision: revision, model: 'many-voices' }),
+    });
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await voice.click();
+  await expect(page.getByRole('option', { name: 'Speaker 3 ' }).first()).toBeVisible();
+  expect(await page.getByRole('option').count()).toBeLessThan(60);
+  await voice.fill('speaker 487');
+  await page.getByRole('option', { name: 'Speaker 487' }).click();
+  await expect(voice).toHaveValue('voice_487');
+
+  await voice.fill('my own');
+  await expect(page.getByRole('button', { name: 'Hear this voice (paid call)' })).toBeVisible();
+  await expect(voice).toHaveValue('my own');
+});

@@ -13,6 +13,7 @@ import type {
   DefaultsResponse,
   ProfileConfigPatchRequestStrict,
   ModelsResponse,
+  VoicesResponse,
   ProfileConfigResponse,
   ProfileEffectiveResponse,
   ProfileRegexPutRequestStrict,
@@ -306,9 +307,14 @@ export const useSettingsStore = defineStore('settings', () => {
     return runStoreMutation(() => sync.providers.apis.test(id));
   }
 
-  /** Discover the models an API offers (`GET /apis/{id}/models`); not cached. */
-  function listApiModels(id: string): Promise<StoreResult<ModelsResponse>> {
-    return runStoreMutation(() => sync.providers.apis.models(id));
+  /** Discover the models an API offers for a connection type; not cached. */
+  function listApiModels(id: string, type: string): Promise<StoreResult<ModelsResponse>> {
+    return runStoreMutation(() => sync.providers.apis.models(id, type));
+  }
+
+  /** The voices an API names for a speech model; an empty list is normal. */
+  function listApiVoices(id: string, model: string): Promise<StoreResult<VoicesResponse>> {
+    return runStoreMutation(() => sync.providers.apis.voices(id, model));
   }
 
   function createConnection(body: ConnectionInputStrict): Promise<StoreResult<ConnectionDTO>> {
@@ -453,6 +459,7 @@ export const useSettingsStore = defineStore('settings', () => {
     patchProfileConfig,
     setDefaultChatConnection,
     listApiModels,
+    listApiVoices,
     putProfileRegex,
   };
 });

@@ -51,6 +51,8 @@ export interface StubSpeechRequest {
   voice?: string;
   speed?: number;
   instructions?: string;
+  /** The caller went away before it was answered. */
+  hungUp?: boolean;
 }
 
 /** Half a second of silence. */
@@ -321,7 +323,11 @@ export async function startStubProvider(): Promise<StubProvider> {
       const chunks: Buffer[] = [];
       req.on('data', (chunk: Buffer) => chunks.push(chunk));
       req.on('end', () => {
-        const place = spoken.push(JSON.parse(Buffer.concat(chunks).toString('utf8')) as StubSpeechRequest);
+        const request = JSON.parse(Buffer.concat(chunks).toString('utf8')) as StubSpeechRequest;
+        const place = spoken.push(request);
+        res.on('close', () => {
+          if (!res.writableEnded) request.hungUp = true;
+        });
         const answer = (): void => {
           if (res.destroyed) return;
           if (place > speechLimit) {
@@ -333,6 +339,11 @@ export async function startStubProvider(): Promise<StubProvider> {
         };
         answer();
       });
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/v1/audio/voices') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ voices: [{ id: 'sky', name: 'Sky' }, 'gull', 'teller'] }));
       return;
     }
     res.writeHead(404, { 'Content-Type': 'application/json' });

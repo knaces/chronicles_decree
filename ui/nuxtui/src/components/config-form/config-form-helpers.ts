@@ -45,6 +45,7 @@ const SIMPLE_CONFIG_CONTROLS: ReadonlySet<string> = new Set([
   'boolean',
   'integer',
   'number',
+  'voice',
 ]);
 
 /** True for simple single-value controls (vs grouped/text/list controls). */

@@ -46,6 +46,7 @@ import {
 import { useProfileConfigForm } from '@/composables/use-profile-config-form';
 import AdvancedConfigJson from './AdvancedConfigJson.vue';
 import RoleDefaultRow from './RoleDefaultRow.vue';
+import VoiceField from '@/components/speech/VoiceField.vue';
 
 const form = useProfileConfigForm('defaults');
 const collections = useCollectionsStore();
@@ -68,6 +69,16 @@ const speechDefs = profileSectionGroups('defaults', DEFAULTS_SPEECH_SECTIONS).fl
   (group) => group.defs,
 );
 const promptGroups = profileSectionGroups('defaults', DEFAULTS_PROMPT_SECTIONS);
+
+function storedText(path: string): string {
+  const value = form.leafValue(path);
+  return typeof value === 'string' ? value : '';
+}
+
+function defaultText(path: string): string {
+  const value = form.effectiveValue(path);
+  return typeof value === 'string' ? value : '';
+}
 
 function onRefsUpdate(path: string, value: unknown): void {
   if (value === undefined || value === null) {
@@ -435,7 +446,16 @@ function retryCharacters(): void {
           :inline="isSimpleConfigControl(def.control)"
           @reset="resetField(def.path)"
         >
-          <ConfigFieldControl :form="form" :def="def" />
+          <VoiceField
+            v-if="def.control === 'voice'"
+            :data-profile-input="def.path"
+            :connection-id="storedText('speech.connection_id') || defaultText('speech.connection_id')"
+            :model-value="storedText(def.path)"
+            :placeholder="defaultText(def.path) ? `Default: ${defaultText(def.path)}` : 'Not set'"
+            :disabled="form.saving"
+            @update:model-value="(value) => form.setField(def.path, value || undefined)"
+          />
+          <ConfigFieldControl v-else :form="form" :def="def" />
         </ConfigField>
       </SettingsSectionCard>
 

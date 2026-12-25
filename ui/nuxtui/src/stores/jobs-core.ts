@@ -1,4 +1,4 @@
-import { isTextJobKind, jobKindFor } from '@/shared/jobs';
+import { isGuidedWork, isTextJobKind, jobKindFor } from '@/shared/jobs';
 import type { EntityOwnerKind } from '@/shared/entity-kinds';
 import type { JobDoc } from '@/sync';
 import type { ActionOwner, ActionResponse } from '../contracts/wire.generated';
@@ -150,8 +150,8 @@ const CHAT_TEXT_ACTION_TYPES: ReadonlySet<string> = new Set([
 /** Server job kind equivalent for an action via the shared table (`send` -> reply, `card` -> guided, ...). */
 export function queuedActionKind(action: Pick<ActionResponse, 'type' | 'owner'>): string {
   const ownerKind = action.owner?.kind ?? '';
-  if (ownerKind === 'guided') return 'guided';
-  return jobKindFor(action.type);
+  const kind = jobKindFor(action.type);
+  return isGuidedWork(kind, ownerKind) ? 'guided' : kind;
 }
 
 /** True for live (queued/running) non-cancel actions; terminal states are excluded. */
@@ -518,7 +518,7 @@ export function jobActivityOpenTarget(
   const facts = normalizeActivityTarget(item);
   const ownerKind = facts.owner?.kind ?? '';
   const ownerId = facts.owner?.id ?? '';
-  if (facts.kind === 'guided' || ownerKind === 'guided') {
+  if (isGuidedWork(facts.kind, ownerKind)) {
     const jobId = facts.job?.id ?? facts.action?.jobId ?? null;
     return { type: 'guided', jobId: jobId && jobId.length > 0 ? jobId : null };
   }

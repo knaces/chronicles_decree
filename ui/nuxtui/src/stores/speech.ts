@@ -9,6 +9,8 @@ import { chatSettingValue } from './chat-core';
 import { useChatRowUiStore } from './chatRowUi';
 import { toUiError } from './helpers';
 import { useSettingsStore } from './settings';
+import { useSoundStore } from './sound';
+import type { SoundStatus, Speaker } from './sound';
 import { useUiStateStore } from './uiState';
 
 // Reading messages aloud, one at a time per window. The server makes the audio
@@ -18,11 +20,10 @@ import { useUiStateStore } from './uiState';
 export interface SpeechState {
   chatId: string;
   rowId: string;
-  /** `blocked`: the browser refuses sound until the user presses play here. */
-  status: 'loading' | 'playing' | 'blocked';
+  status: SoundStatus;
 }
 
-interface Reading {
+interface Reading extends Speaker {
   chatId: string;
   rowId: string;
   /** Go on with the rest of the turn's replies. */
@@ -42,18 +43,15 @@ interface JobResult {
   error?: string | null;
 }
 
-const PLAY_FAILED = 'The browser could not play this audio.';
-
 export const useSpeechStore = defineStore('speech', () => {
   const chat = useChatStore();
   const rowUi = useChatRowUiStore();
+  const sound = useSoundStore();
   const settings = useSettingsStore();
   const uiState = useUiStateStore();
 
   const current = shallowRef<SpeechState | null>(null);
   let reading: Reading | null = null;
-  // One element for the whole window: once a click let it play, it may go on.
-  let audio: HTMLAudioElement | null = null;
 
   /** A speech connection is set for the open chat, directly or in the profile. */
   const available = computed(() => {
@@ -68,38 +66,6 @@ export const useSpeechStore = defineStore('speech', () => {
     current.value = { chatId: run.chatId, rowId: run.rowId, status };
   }
 
-  function element(): HTMLAudioElement {
-    if (audio) return audio;
-    audio = new Audio();
-    audio.addEventListener('ended', () => {
-      if (!reading?.sounding) return;
-      reading.sounding = false;
-      reading.part += 1;
-      advance(reading);
-    });
-    audio.addEventListener('error', () => {
-      if (reading?.sounding) fail(reading, PLAY_FAILED);
-    });
-    return audio;
-  }
-
-  function sound(run: Reading): void {
-    element()
-      .play()
-      .then(
-        () => {
-          if (reading === run) setStatus(run, 'playing');
-        },
-        (err: unknown) => {
-          // Stopping or changing the source aborts the pending play.
-          if (reading !== run || !run.sounding) return;
-          const name = (err as { name?: string } | null)?.name;
-          if (name === 'NotAllowedError') setStatus(run, 'blocked');
-          else if (name !== 'AbortError') fail(run, PLAY_FAILED);
-        },
-      );
-  }
-
   function replyAfter(rowId: string): string | undefined {
     const at = chat.rows.findIndex((row) => row.id === rowId);
     if (at < 0) return undefined;
@@ -112,8 +78,7 @@ export const useSpeechStore = defineStore('speech', () => {
     const id = run.parts.get(run.part);
     if (id) {
       run.sounding = true;
-      element().src = routePath('chats.audio.bytes', { id: run.chatId, audioID: id });
-      sound(run);
+      sound.play(run, routePath('chats.audio.bytes', { id: run.chatId, audioID: id }));
     } else if (run.complete) {
       const following = run.wholeTurn ? replyAfter(run.rowId) : undefined;
       end(run);
@@ -129,7 +94,7 @@ export const useSpeechStore = defineStore('speech', () => {
     reading = null;
     current.value = null;
     run.sounding = false;
-    audio?.pause();
+    sound.release(run);
   }
 
   function fail(run: Reading, message: string): void {
@@ -182,7 +147,16 @@ export const useSpeechStore = defineStore('speech', () => {
       part: 0,
       sounding: false,
       complete: false,
+      show: (status) => setStatus(run, status),
+      ended: () => {
+        run.sounding = false;
+        run.part += 1;
+        advance(run);
+      },
+      fail: (message) => fail(run, message),
+      stop,
     };
+    sound.claim(run);
     reading = run;
     rowUi.clearInlineError(chatId, rowId);
     setStatus(run, 'loading');
@@ -205,11 +179,6 @@ export const useSpeechStore = defineStore('speech', () => {
   /** Read one message of the open chat, instead of whatever is being read. */
   function play(rowId: string): void {
     if (chat.activeChatId) start(chat.activeChatId, rowId);
-  }
-
-  /** Go on after the browser blocked the sound; call it from a click. */
-  function resume(): void {
-    if (reading?.sounding) sound(reading);
   }
 
   function stop(): void {
@@ -247,5 +216,5 @@ export const useSpeechStore = defineStore('speech', () => {
     stop();
   });
 
-  return { current, available, play, resume, stop };
+  return { current, available, play, resume: sound.resume, stop };
 });

@@ -19,6 +19,7 @@ import EntityGallery from '@/components/library/EntityGallery.vue';
 import EntityEditorShell from './EntityEditorShell.vue';
 import EmbeddedLoreEntries from './EmbeddedLoreEntries.vue';
 import TagListInput from './TagListInput.vue';
+import VoiceField from '@/components/speech/VoiceField.vue';
 import { icons } from '@/design/icons';
 import {
   useCollectionsStore,
@@ -498,11 +499,10 @@ function requestDelete(): void {
               />
             </UFormField>
             <UFormField label="Voice" name="voice" help="Reads this character aloud.">
-              <UInput
+              <VoiceField
                 data-character-voice
+                class="w-56"
                 :model-value="value.data.voice ?? ''"
-                placeholder="Connection's voice"
-                class="w-44"
                 @update:model-value="setVoice"
               />
             </UFormField>

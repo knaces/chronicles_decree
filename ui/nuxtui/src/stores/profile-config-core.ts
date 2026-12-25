@@ -41,6 +41,7 @@ export type ProfileFieldControl =
   | 'lorebook-refs'
   | 'string-list'
   | 'keyword-list'
+  | 'voice'
   | 'engines';
 
 export interface ProfileFieldOption {
@@ -394,7 +395,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     tab: 'defaults',
     section: 'Reading aloud',
     label: 'Narrator voice',
-    control: 'string',
+    control: 'voice',
     help: 'Voice for text outside quotes. Empty: the speaker reads everything.',
   },
   {
@@ -1240,6 +1241,7 @@ function validateLeafValue(def: ProfileFieldDef, value: unknown): string | null 
   switch (def.control) {
     case 'string':
     case 'textarea':
+    case 'voice':
     case 'connection':
     case 'character':
       if (typeof value !== 'string') return `${def.label} must be a string.`;
