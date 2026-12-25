@@ -113,7 +113,7 @@ describe('LibraryCollectionList', () => {
     expect(rows[0]!.attributes('aria-label')).toContain('Alpha World');
     expect(rows[0]!.attributes('data-library-kind')).toBe('universe');
     expect(rows[0]!.text()).toContain('Alpha World');
-    expect(rows[0]!.text()).toContain('20260101_u1');
+    expect(rows[0]!.text()).not.toContain('20260101_u1');
     expect(app.findAll('[role="listitem"]')).toHaveLength(2);
     expect(app.find('[data-library-summary]').text()).toBe('2 universes');
 

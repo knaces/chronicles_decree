@@ -99,7 +99,7 @@ describe('AppContainer', () => {
     expect(dialogShell.find('[data-container-header] h1, [data-container-header] h2').exists()).toBe(false);
   });
 
-  it('keeps all container tabs in a labelled scroll region that emits the selected tab', async () => {
+  it('keeps every container tab visible by wrapping, and emits the selected tab', async () => {
     const manyTabs = Array.from({ length: 8 }, (_value, index) => ({
       id: `tab-${index}`,
       label: `Tab ${index}`,
@@ -110,10 +110,7 @@ describe('AppContainer', () => {
     await wrapper.vm.$nextTick();
 
     const region = wrapper.find('[data-container-tabs]');
-    expect(region.attributes('role')).toBe('region');
-    expect(region.attributes('aria-label')).toBe('Tabs');
-    expect(region.attributes('tabindex')).toBe('0');
-    expect(region.classes()).toContain('overflow-x-auto');
+    expect(region.classes()).not.toContain('overflow-x-auto');
     expect(region.find('[role="tablist"]').exists()).toBe(true);
     const tabs = region.findAll('[role="tab"]');
     expect(tabs).toHaveLength(8);

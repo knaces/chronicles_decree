@@ -32,6 +32,24 @@ export function connectionNewEntityId(kind: ConnectionEntityKind): string {
 export const API_PROTOCOLS = ['openai', 'openrouter', 'nanogpt', 'koboldcpp'] as const;
 export type ApiProtocol = (typeof API_PROTOCOLS)[number];
 
+/**
+ * Fixed public API address per protocol, prefilled in the API editor. Each
+ * value is the base the server's protocol paths append to (NanoGPT paths
+ * already carry `/api/v1`). `openai` and `koboldcpp` serve arbitrary hosts.
+ */
+export const API_PROTOCOL_BASE_URLS: Partial<Record<ApiProtocol, string>> = {
+  openrouter: 'https://openrouter.ai/api/v1',
+  nanogpt: 'https://api.nano-gpt.com',
+};
+
+/** Base URL after a protocol switch: keeps anything the user typed. */
+export function baseUrlForProtocol(protocol: string, current: string): string {
+  const text = current.trim();
+  const presets = Object.values(API_PROTOCOL_BASE_URLS);
+  if (text.length > 0 && !presets.includes(text)) return current;
+  return API_PROTOCOL_BASE_URLS[protocol as ApiProtocol] ?? '';
+}
+
 export const ENDPOINT_MODES = ['api', 'fixed'] as const;
 export type EndpointMode = (typeof ENDPOINT_MODES)[number];
 
@@ -399,11 +417,13 @@ export function buildConnectionUpdateBody(
 export interface SecretDraftValidationOptions {
   creating: boolean;
   existingNames?: readonly string[] | null;
+  /** The user chose to replace a stored value (editor state). */
+  replacing?: boolean;
 }
 
 /**
- * Secret validation: create requires a fresh name; every write requires a
- * non-blank value (write-only replacement/upsert).
+ * Secret validation: create requires a fresh name and a value; an existing
+ * secret needs a value only once the user is replacing it (write-only).
  */
 export function validateSecretDraft(
   draft: SecretDraftValue,
@@ -418,7 +438,7 @@ export function validateSecretDraft(
       issues.push({ path: 'name', message: `Secret "${name}" already exists.` });
     }
   }
-  if (trimmed(draft.value).length === 0) {
+  if ((options.creating || options.replacing) && trimmed(draft.value).length === 0) {
     issues.push({
       path: 'value',
       message: options.creating

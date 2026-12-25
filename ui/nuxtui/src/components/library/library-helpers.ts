@@ -176,12 +176,10 @@ function placementLabel(placement: string): string {
 
 function metaFor(kind: LibraryEntityKind, entity: LibraryEntity): string {
   const record = base(entity);
-  const label = libraryEntityLabel(entity);
   const tags = Array.isArray(record.tags) ? record.tags.filter(Boolean) : [];
   if (kind === 'universe') {
     const card = entity as Card;
     const parts: string[] = [];
-    if (record.name && record.name !== label) parts.push(record.name);
     const scenarioCount = Array.isArray(card.data?.scenarios) ? card.data.scenarios.length : 0;
     if (scenarioCount > 0) parts.push(`${scenarioCount} scenario${scenarioCount === 1 ? '' : 's'}`);
     if (tags.length > 0) parts.push(tags.join(', '));
@@ -190,7 +188,6 @@ function metaFor(kind: LibraryEntityKind, entity: LibraryEntity): string {
   if (kind === 'character') {
     const sheet = entity as Sheet;
     const parts: string[] = [];
-    if (record.name && record.name !== label) parts.push(record.name);
     if (sheet.persona === true) parts.push('Persona');
     if (tags.length > 0) parts.push(tags.join(', '));
     return parts.join(' - ');
@@ -198,7 +195,6 @@ function metaFor(kind: LibraryEntityKind, entity: LibraryEntity): string {
   if (kind === 'lorebook') {
     const book = entity as Book;
     const parts: string[] = [];
-    if (record.name && record.name !== label) parts.push(record.name);
     if (book.home) parts.push(book.home);
     if (tags.length > 0) parts.push(tags.join(', '));
     return parts.join(' - ');

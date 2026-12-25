@@ -171,6 +171,7 @@ export {
   validateApiDraft,
   validateConnectionDraft,
   validateSecretDraft,
+  baseUrlForProtocol,
 } from './connections-core';
 export type {
   ApiDraftValidationOptions,

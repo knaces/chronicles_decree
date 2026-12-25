@@ -26,6 +26,7 @@ import {
   buildApiUpdateBody,
   emptyApiDraft,
   apiDraftFromEntity,
+  baseUrlForProtocol,
   useConnectionsStore,
   useSettingsStore,
   validateApiDraft,
@@ -193,7 +194,12 @@ function setName(next: unknown): void {
   updateDraft((prev) => ({ ...prev, name: asText(next) }));
 }
 function setProtocol(next: unknown): void {
-  updateDraft((prev) => ({ ...prev, protocol: asText(next) }));
+  const protocol = asText(next);
+  updateDraft((prev) => ({
+    ...prev,
+    protocol,
+    base_url: baseUrlForProtocol(protocol, prev.base_url),
+  }));
 }
 function setEndpointMode(next: unknown): void {
   updateDraft((prev) => ({ ...prev, endpoint_mode: asText(next) }));
