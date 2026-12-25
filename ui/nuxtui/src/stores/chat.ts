@@ -27,6 +27,7 @@ import type {
   ChatImageUpdateRequestStrict,
   ChatRowDeleteRangeRequestStrict,
   ChatRowDeleteRequestStrict,
+  ChatExpressionsResponse,
   ChatRowEditRequestStrict,
   ChatRowMoveRequestStrict,
   ChatSearchHit,
@@ -1868,6 +1869,36 @@ export const useChatStore = defineStore('chat', () => {
     return res !== null;
   }
 
+  // --- Expressions ------------------------------------------------------------
+
+  const expressionsObs = useObservable(
+    chatId$.pipe(
+      switchMap((id) =>
+        id
+          ? sync
+              .observeRecord<ChatExpressionsResponse>('chat_expressions', id)
+              .pipe(startWith(undefined))
+          : of(undefined),
+      ),
+    ),
+    { initialValue: undefined as RecordDoc<ChatExpressionsResponse> | undefined },
+  );
+  /** Who can show which feeling in the active chat (`chat_expressions` mirror). */
+  const expressionSpeakers = computed(() => expressionsObs.value?.data.speakers ?? []);
+
+  /** Without the list the chat simply shows no pictures, so a failure is silent. */
+  async function loadExpressions(): Promise<void> {
+    const id = activeChatId.value;
+    if (!id) return;
+    await runStoreMutation(() => sync.chats.expressionsList(id), {
+      isCurrent: () => id === activeChatId.value,
+    });
+  }
+
+  function expressionUrl(kind: string, entityId: string, mediaId: string): string {
+    return sync.media.assetBytesUrl(kind === 'universe' ? 'universes' : 'characters', entityId, mediaId);
+  }
+
   // --- Party -----------------------------------------------------------------
 
   const partyLoading = ref(false);
@@ -2264,6 +2295,9 @@ export const useChatStore = defineStore('chat', () => {
     partyLoaded,
     hasEnabledParty,
     loadParty,
+    expressionSpeakers,
+    loadExpressions,
+    expressionUrl,
     updateParty,
     clearPartyError,
     contextPreview,

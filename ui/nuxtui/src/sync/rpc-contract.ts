@@ -62,6 +62,7 @@ export const RPC_METHOD_IDS = [
   'chats.lorebooks.list',
   'chats.lorebooks.update',
   'chats.open',
+  'chats.expressions.list',
   'chats.party.get',
   'chats.party.update',
   'chats.payload.preview',

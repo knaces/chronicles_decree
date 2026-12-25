@@ -27,6 +27,7 @@ import type {
   ChatBranchRequestStrict,
   ChatCreateRequestStrict,
   ChatDeleteRequestStrict,
+  ChatExpressionsResponse,
   ChatExtensionsResponse,
   ChatImageAnchorRequestStrict,
   ChatImageGroupDeleteResponse,
@@ -807,6 +808,8 @@ const chatsApi = {
     chatId: string,
     body: StarredReorderRequestStrict,
   ): Promise<StarredListResponse> => rpc('chats.starred.reorder', { chatId, body }),
+  expressionsList: (chatId: string): Promise<ChatExpressionsResponse> =>
+    rpc('chats.expressions.list', { chatId }),
   partyGet: (chatId: string): Promise<Party> => rpc('chats.party.get', { chatId }),
   partyUpdate: (chatId: string, body: PartyPutRequestStrict): Promise<Party> =>
     rpc('chats.party.update', { chatId, body }),

@@ -33,6 +33,9 @@ export function rowMetaOut(meta) {
   const out = {};
   if (meta && typeof meta.phase === 'string' && meta.phase !== '') out.phase = meta.phase;
   if (meta && typeof meta.job_id === 'string' && meta.job_id !== '') out.job_id = meta.job_id;
+  if (meta && typeof meta.expression === 'string' && meta.expression !== '') {
+    out.expression = meta.expression;
+  }
   return out;
 }
 

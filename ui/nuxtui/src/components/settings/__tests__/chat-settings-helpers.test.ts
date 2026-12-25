@@ -41,6 +41,7 @@ const ALL_KEYS = [
   'history.older_turns',
   'history.main_images',
   'history.older_images',
+  'expressions.mode',
   'image.connection_id',
   'image.text_connection_id',
   'image.style',
@@ -68,6 +69,7 @@ describe('chat-settings-helpers registry', () => {
       'toggles.instructions',
       'toggles.promptbook',
       'actions.toggles.db',
+      'expressions.mode',
     ]);
     expect(chatTabKeys('history')).toEqual([
       'history.main_turns',

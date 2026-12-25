@@ -28,6 +28,11 @@ export const SLASH_COMMANDS: readonly SlashCommandDef[] = [
     usage: '/party',
   },
   {
+    name: 'expression',
+    summary: 'Set the picture shown for a reply',
+    usage: '/expression [turn=<row id>] <name>|none',
+  },
+  {
     name: 'db',
     summary: 'Run a server metadata command on committed rows',
     usage: '/db <command> [args]',

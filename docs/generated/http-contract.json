@@ -5742,6 +5742,13 @@
       "empty": false,
       "fields": [
         {
+          "json": "expression",
+          "go": "Expression",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "job_id",
           "go": "JobID",
           "type": "string",

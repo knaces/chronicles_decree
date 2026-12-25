@@ -60,3 +60,35 @@ export function formatConfigDraftJson(value: Record<string, unknown>): string {
     return '{}';
   }
 }
+
+export interface ExpressionKeyword {
+  name: string;
+  words: string[];
+}
+
+/** One `name: word, word` line per feeling. */
+export function formatKeywords(value: readonly ExpressionKeyword[] | undefined): string {
+  return (value ?? []).map((entry) => `${entry.name}: ${entry.words.join(', ')}`).join('\n');
+}
+
+/** Blank text is "not set"; blank lines are skipped. */
+export function parseKeywords(
+  text: string,
+): { value: ExpressionKeyword[] | undefined; error: string | null } {
+  const value: ExpressionKeyword[] = [];
+  for (const [index, line] of text.split('\n').entries()) {
+    if (!line.trim()) continue;
+    const colon = line.indexOf(':');
+    const name = line.slice(0, Math.max(colon, 0)).trim();
+    const words = line
+      .slice(colon + 1)
+      .split(',')
+      .map((word) => word.trim())
+      .filter(Boolean);
+    if (!name || words.length === 0) {
+      return { value: undefined, error: `Line ${index + 1}: write it as "name: word, word".` };
+    }
+    value.push({ name, words });
+  }
+  return { value: value.length > 0 ? value : undefined, error: null };
+}
