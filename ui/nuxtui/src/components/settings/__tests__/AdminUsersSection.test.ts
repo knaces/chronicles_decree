@@ -545,7 +545,7 @@ describe('AdminUsersSection edit, reset, invite, and delete', () => {
     expect(confirm(wrapper, 2).props('open')).toBe(true);
     expect(confirm(wrapper, 2).props('title')).toBe('Clear password');
     expect(bodyQuery('[role="dialog"]').textContent).toContain(
-      'Clear the password for "admin" (acc-admin)?',
+      'Clear the password for "admin"?',
     );
     bodyQuery<HTMLButtonElement>('[data-confirm-dialog-confirm]').click();
     await settle();

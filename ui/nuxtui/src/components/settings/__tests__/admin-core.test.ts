@@ -16,6 +16,7 @@ import {
   buildCreateAccountBody,
   buildInviteUrl,
   buildResetPasswordBody,
+  accountName,
   buildUpdateAccountBody,
   canClearAccountPassword,
   canDeleteAccount,
@@ -315,7 +316,7 @@ describe('admin-core create/edit/reset/delete rules', () => {
 
   it('validates edit and omits self role/active while including changed fields', () => {
     const target = account('acc-2', 'bob', { active: false, is_admin: false, has_password: false });
-    expect(validateEditAccount({ active: true, is_admin: false, username: '  ' })).toBe(
+    expect(validateEditAccount({ display_name: '', note: '', active: true, is_admin: false, username: '  ' })).toBe(
       'Username is required',
     );
 
@@ -323,21 +324,21 @@ describe('admin-core create/edit/reset/delete rules', () => {
     expect(
       buildUpdateAccountBody(
         { ...target, id: 'acc-1', username: 'admin', active: true, is_admin: true, revision: 7 },
-        { active: false, is_admin: false, username: 'root' },
+        { display_name: '', note: '', active: false, is_admin: false, username: 'root' },
         true,
       ),
     ).toEqual({ expected_revision: 7, username: 'root' });
     expect(
       buildUpdateAccountBody(
         { ...target, id: 'acc-1', username: 'admin', active: true, is_admin: true, revision: 7 },
-        { active: false, is_admin: false, username: 'admin' },
+        { display_name: '', note: '', active: false, is_admin: false, username: 'admin' },
         true,
       ),
     ).toEqual({ expected_revision: 7 });
 
     // Non-self: only changed fields.
     expect(
-      buildUpdateAccountBody(target, { active: true, is_admin: true, username: 'bobby' }, false),
+      buildUpdateAccountBody(target, { display_name: '', note: '', active: true, is_admin: true, username: 'bobby' }, false),
     ).toEqual({
       expected_revision: 4,
       username: 'bobby',
@@ -345,7 +346,7 @@ describe('admin-core create/edit/reset/delete rules', () => {
       active: true,
     });
     expect(
-      buildUpdateAccountBody(target, { active: false, is_admin: false, username: 'bob' }, false),
+      buildUpdateAccountBody(target, { display_name: '', note: '', active: false, is_admin: false, username: 'bob' }, false),
     ).toEqual({ expected_revision: 4 });
   });
 
@@ -385,7 +386,7 @@ describe('admin-core create/edit/reset/delete rules', () => {
       'Account has no password',
     );
     expect(clearPasswordConfirmMessage(sole)).toBe(
-      'Clear the password for "admin" (acc-admin)? Allowed only while it is the only account; the current session stays signed in and this machine then signs in automatically with sign out hidden.',
+      'Clear the password for "admin"? Allowed only while it is the only account; the current session stays signed in and this machine then signs in automatically with sign out hidden.',
     );
     expect(clearPasswordFeedback('admin')).toBe(
       'Password cleared for admin; this machine signs in automatically while it is the sole account and sign out is hidden.',
@@ -484,5 +485,18 @@ describe('admin-core audit normalization', () => {
     expect(formatAuditDetail(undefined)).toBe('{}');
     expect(timestampLabel(0)).toBe('n/a');
     expect(timestampLabel(1760000000000)).not.toBe('n/a');
+  });
+});
+
+describe('admin-core other accounts', () => {
+  it('sends a changed display name and note, and names accounts by username', () => {
+    const target = account('acc-2', 'bob', { display_name: 'Bob', note: '' });
+    const form = { username: 'bob', display_name: ' Robert ', note: ' night shift ', is_admin: false, active: true };
+    expect(buildUpdateAccountBody(target, form, false)).toMatchObject({
+      display_name: 'Robert',
+      note: 'night shift',
+    });
+    expect(accountName([target], 'acc-2')).toBe('bob');
+    expect(accountName(null, 'acc-9')).toBe('acc-9');
   });
 });

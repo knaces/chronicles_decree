@@ -18,6 +18,7 @@ import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import type { Backup, BackupDetailResponse } from '@/contracts/wire.generated';
 import { useAdminStore } from '@/stores';
 import {
+  accountName,
   backupMetaLabel,
   deleteBackupConfirmMessage,
   describeRestoreStatus,
@@ -269,6 +270,7 @@ onMounted(() => {
     admin.loadPendingRestore(),
     admin.loadBackups(),
     admin.loadDatabases(),
+    admin.loadAccounts(),
     // Why the last staged restore was refused, if it was.
     admin.loadStatus(true),
   ]);
@@ -576,7 +578,9 @@ onMounted(() => {
           data-backup-database
           class="flex min-w-0 flex-wrap items-baseline gap-x-3 text-xs"
         >
-          <span class="break-all text-highlighted">{{ db.path }}</span>
+          <span class="break-all text-highlighted" :title="db.path">
+            {{ db.account_id ? accountName(admin.accounts, db.account_id) : db.path }}
+          </span>
           <span class="text-muted">{{ db.tier }}</span>
           <span class="text-muted">{{ formatBytes(db.bytes) }}</span>
           <span v-if="db.wal_bytes > 0" class="text-muted">

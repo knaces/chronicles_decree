@@ -13,6 +13,7 @@ import UTable from '@nuxt/ui/components/Table.vue';
 import type { TableColumn } from '@nuxt/ui/components/Table.vue';
 import { useAdminStore } from '@/stores';
 import {
+  accountName,
   formatAuditDetail,
   normalizeAuditQuery,
   timestampLabel,
@@ -38,7 +39,7 @@ const rows = computed<AuditRow[]>(() =>
     id: event.id,
     created: timestampLabel(event.created_at),
     event: event.event,
-    account_id: event.account_id || 'system',
+    account_id: event.account_id ? accountName(admin.accounts, event.account_id) : 'system',
     detail: formatAuditDetail(event.detail),
   })),
 );
@@ -71,7 +72,10 @@ function onLimitInput(value: unknown): void {
 
 async function refresh(): Promise<void> {
   const outcome = normalizeAuditQuery({
-    account_id: accountFilter.value,
+    // A username stands for its account id.
+    account_id:
+      admin.accounts?.find((account) => account.username === accountFilter.value.trim())?.id ??
+      accountFilter.value,
     limit: limitText.value,
   });
   if (!outcome.ok) {
@@ -87,6 +91,7 @@ async function refresh(): Promise<void> {
 }
 
 onMounted(() => {
+  void admin.loadAccounts();
   void refresh();
 });
 </script>
