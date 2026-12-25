@@ -23,6 +23,7 @@ import DialogContainer from '@/components/container/DialogContainer.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import GuidedRequestCard from './GuidedRequestCard.vue';
+import GuidedSources from './GuidedSources.vue';
 import { icons } from '@/design/icons';
 import type { SurfaceContext } from '@/surfaces/types';
 import { useGuidedStore } from '@/stores';
@@ -526,6 +527,8 @@ function onFinish(): void {
             />
             <TokenCount :text="guided.activeInput.brief" />
           </UFormField>
+
+          <GuidedSources v-if="guided.researchStep" />
 
           <UCollapsible :unmount-on-hide="false" class="flex min-w-0 flex-col gap-2">
             <template v-slot:default="{ open }">

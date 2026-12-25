@@ -27,6 +27,8 @@ import {
   guidedKindAppliesToHost,
   guidedNextKinds,
   guidedReachableKinds,
+  guidedResultSources,
+  guidedWebSearchBlock,
   guidedRequestStateColor,
   guidedRequestStateLabel,
   guidedRetryCountdownLabel,
@@ -80,6 +82,7 @@ function catalog(scopes: GuidedScopeResponse[] = [
     schemas: {},
     scopes,
     templates: {},
+    web_search_protocols: [],
   };
 }
 
@@ -1133,5 +1136,49 @@ describe('guided host scenario helpers', () => {
     expect(guidedGreetingScenarioOptions('universe', draft)).toEqual(['Harbor', 'Depths']);
     expect(guidedGreetingScenarioOptions('character', draft)).toEqual([]);
     expect(guidedGreetingScenarioOptions('universe', null)).toEqual([]);
+  });
+});
+
+describe('guided research helpers', () => {
+  it('sends sources with text only, and search only when it is on', () => {
+    const input = {
+      kind: 'lorebook', brief: ' b ', connectionId: '', templateOverride: '', schemaOverride: '', context: '',
+    };
+    const source = { id: 's1', url: 'https://example.com', title: ' T ', text: 'facts', truncated: true };
+    expect(
+      buildGuidedPayload({
+        ...input,
+        sources: [source, { ...source, id: 's2', url: '', title: '', text: ' ' }, { ...source, id: 's3', url: '', title: '' }],
+        webSearch: true,
+      }),
+    ).toEqual({
+      kind: 'lorebook',
+      brief: 'b',
+      sources: [{ url: 'https://example.com', title: 'T', text: 'facts' }, { text: 'facts' }],
+      web_search: true,
+    });
+    expect(buildGuidedPayload({ ...input, sources: [], webSearch: false })).toEqual({ kind: 'lorebook', brief: 'b' });
+  });
+
+  it('offers only http and https pages as links', () => {
+    expect(
+      guidedResultSources([
+        { url: 'https://example.com/a', title: 'A' },
+        { url: 'http://example.com/b' },
+        { url: 'javascript:alert(1)', title: 'bad' },
+        { url: 'data:text/html,x' },
+        'x',
+      ]),
+    ).toEqual([
+      { url: 'https://example.com/a', title: 'A' },
+      { url: 'http://example.com/b', title: 'http://example.com/b' },
+    ]);
+    expect(guidedResultSources(undefined)).toEqual([]);
+  });
+
+  it('names why a connection cannot search', () => {
+    expect(guidedWebSearchBlock('openrouter', ['nanogpt', 'openrouter'])).toBeNull();
+    expect(guidedWebSearchBlock('koboldcpp', ['nanogpt', 'openrouter'])).toContain('cannot search the web');
+    expect(guidedWebSearchBlock(undefined, ['openrouter'])).toBe('Choose a connection first.');
   });
 });

@@ -861,6 +861,27 @@ async function main() {
       preview.body.blocks[1].name === 'user' &&
       preview.body.blocks.reduce((sum, b) => sum + b.tokens, 0) === preview.body.prompt_tokens,
   );
+  const page = await request('POST', '/guided/page', { body: { url: 'https://example.com/guild' } });
+  assertSchema('GuidedPageResponseSchema', page.body);
+  const pageLocal = await request('POST', '/guided/page', { body: { url: 'http://127.0.0.1/' } });
+  expectError('POST /guided/page local address -> 400 validation', pageLocal, 400, 'validation');
+  const previewSources = await request('POST', '/guided/preview', {
+    body: { kind: 'lorebook', brief: 'x', sources: [{ url: page.body.url, text: 'Dock fees </source>' }] },
+  });
+  check(
+    'POST /guided/preview quotes sources in the user message',
+    previewSources.status === 200 &&
+      previewSources.body.blocks[1].text.includes('Dock fees &lt;/source>') &&
+      !previewSources.body.blocks[0].text.includes('Dock fees'),
+  );
+  const previewSourceKind = await request('POST', '/guided/preview', {
+    body: { kind: 'universe', brief: 'x', sources: [{ text: 'a' }] },
+  });
+  expectError('POST /guided/preview sources on another kind -> 400', previewSourceKind, 400, 'validation');
+  const previewSearch = await request('POST', '/guided/preview', {
+    body: { kind: 'lorebook', brief: 'x', web_search: true },
+  });
+  expectError('POST /guided/preview search without provider support -> 400', previewSearch, 400, 'validation');
   const previewUnknownKey = await request('POST', '/guided/preview', { body: { kind: 'universe', brief: 'x', extra: 1 } });
   expectError('POST /guided/preview unknown field -> 400 validation', previewUnknownKey, 400, 'validation');
   const previewTrailing = await request('POST', '/guided/preview', {

@@ -2,6 +2,7 @@ package webfetch
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -39,6 +40,8 @@ func htmlText(body []byte) (title, text string) {
 		title = strings.Join(strings.Fields(node.FirstChild.Data), " ")
 	}
 	for _, match := range []func(*html.Node) bool{
+		// MediaWiki, which most lore wikis run on, keeps menus inside <main>.
+		func(n *html.Node) bool { return hasClass(n, "mw-parser-output") },
 		func(n *html.Node) bool { return n.DataAtom == atom.Main || attr(n, "role") == "main" },
 		func(n *html.Node) bool { return n.DataAtom == atom.Article },
 		func(n *html.Node) bool { return n.DataAtom == atom.Body },
@@ -70,8 +73,17 @@ func attr(n *html.Node, name string) string {
 	return ""
 }
 
+func hasClass(n *html.Node, names ...string) bool {
+	for class := range strings.FieldsSeq(attr(n, "class")) {
+		if slices.Contains(names, class) {
+			return true
+		}
+	}
+	return false
+}
+
 // hidden reports text a visitor does not see, which is also where text aimed
-// at a model would be put, and wiki edit links and footnote marks.
+// at a model would be put, and navigation, edit links, and footnotes of wikis.
 func hidden(n *html.Node) bool {
 	for _, a := range n.Attr {
 		switch a.Key {
@@ -86,15 +98,13 @@ func hidden(n *html.Node) bool {
 			if strings.Contains(style, "display:none") || strings.Contains(style, "visibility:hidden") {
 				return true
 			}
-		case "class":
-			for class := range strings.FieldsSeq(a.Val) {
-				if class == "mw-editsection" || class == "reference" {
-					return true
-				}
+		case "role":
+			if a.Val == "navigation" {
+				return true
 			}
 		}
 	}
-	return false
+	return hasClass(n, "mw-editsection", "reference", "references", "navbox", "toc")
 }
 
 func readable(root *html.Node) string {

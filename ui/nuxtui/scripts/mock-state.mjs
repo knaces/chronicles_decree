@@ -224,6 +224,7 @@ function makeSeedState({ emptyAccounts = false } = {}) {
       description: kind.description ?? '',
       next_kinds: Array.isArray(kind.next_kinds) ? [...kind.next_kinds] : [],
       version: guidedDefs.get(kind.kind)?.version ?? '',
+      research: kind.research === true,
     })),
     templates: Object.fromEntries(
       (defaultsSnapshot.guided?.definitions ?? []).map((def) => [def.kind, def.template]),

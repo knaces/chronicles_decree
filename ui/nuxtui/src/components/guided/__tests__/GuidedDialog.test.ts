@@ -32,7 +32,19 @@ vi.mock('@/stores', async () => {
       schemaOverride: '',
       greetingTargetScenario: '',
       greetingMode: 'append',
-    },
+      sources: [],
+      webSearch: false,
+    } as any,
+    researchStep: false,
+    webSearchBlock: null as string | null,
+    webSearchActive: false,
+    pageLoading: false,
+    pageError: null as any,
+    setWebSearch: vi.fn(),
+    readPage: vi.fn(async () => true),
+    addSourceText: vi.fn(),
+    updateSource: vi.fn(),
+    removeSource: vi.fn(),
     isGreetingStep: false,
     greetingScenarioOptions: ['Harbor'],
     activeSchemaError: null as string | null,
@@ -125,6 +137,7 @@ function makeRequest(overrides: Partial<GuidedRequest> = {}): GuidedRequest {
     retryAfter: null,
     retryAtMs: null,
     artifact,
+    sources: [],
     rawJson: raw,
     draftJson: raw,
     draftError: null,
@@ -181,7 +194,13 @@ function resetGuided(): void {
     schemaOverride: '',
     greetingTargetScenario: '',
     greetingMode: 'append',
+    sources: [],
+    webSearch: false,
   };
+  g.researchStep = false;
+  g.webSearchBlock = null;
+  g.webSearchActive = false;
+  g.pageError = null;
   g.isGreetingStep = false;
   g.greetingScenarioOptions = ['Harbor'];
   g.activeSchemaError = null;
@@ -292,6 +311,68 @@ afterEach(() => {
   } else {
     delete (navigator as unknown as { clipboard?: unknown }).clipboard;
   }
+});
+
+describe('GuidedDialog web sources', () => {
+  it('shows the section only on a step that takes sources', async () => {
+    mountDialog();
+    await flush();
+    expect(q('[data-guided-sources]')).toBeNull();
+    mocks.guided.researchStep = true;
+    await flush();
+    expect(q('[data-guided-sources]')).not.toBeNull();
+  });
+
+  it('reads pages, lists sources as plain text, and explains a missing search', async () => {
+    const g = mocks.guided;
+    g.researchStep = true;
+    g.webSearchBlock = 'This connection cannot search the web.';
+    g.activeInput.sources = [
+      { id: 's1', url: 'https://example.com/a', title: '<b>Guild</b>', text: '<img src=x onerror=alert(1)>', truncated: true },
+      { id: 's2', url: '', title: '', text: '', truncated: false },
+    ];
+    mountDialog();
+    await flush();
+    expect(q('[data-guided-web-search-note]')!.textContent).toContain('cannot search the web');
+    expect(q<HTMLButtonElement>('[data-guided-web-search]')!.matches(':disabled')).toBe(true);
+    const rows = qa('[data-guided-source]');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.textContent).toContain('<b>Guild</b>');
+    expect(rows[0]!.textContent).toContain('Only the first part');
+    // Pasted text is open for typing; a page that was read opens on demand.
+    expect(rows[0]!.querySelector('textarea')).toBeNull();
+    expect(rows[1]!.querySelector('textarea')).not.toBeNull();
+    rows[0]!.querySelector<HTMLButtonElement>('[data-guided-source-toggle]')!.click();
+    await flush();
+    expect(rows[0]!.querySelector('textarea')!.value).toBe('<img src=x onerror=alert(1)>');
+    expect(rows[0]!.querySelector('img')).toBeNull();
+
+    await setNativeValue('input[data-guided-page-url], [data-guided-page-url] input', 'https://example.com/b');
+    click('[data-guided-read-page]');
+    await flush();
+    expect(g.readPage).toHaveBeenCalledWith('https://example.com/b');
+    click('[data-guided-add-text]');
+    expect(g.addSourceText).toHaveBeenCalledTimes(1);
+    click('[data-guided-source-remove]');
+    expect(g.removeSource).toHaveBeenCalledWith('s1');
+  });
+
+  it('links the pages behind a result and says when a search named none', async () => {
+    const picked = { url: 'https://example.com/a', title: 'Guild' };
+    const frozenBody = { kind: 'lorebook', brief: 'x', web_search: true, sources: [{ ...picked, text: 'facts' }] };
+    mocks.guided.requests = [makeRequest({ kind: 'lorebook', artifactKind: 'lorebook', frozenBody, sources: [picked] })];
+    mountDialog();
+    await flush();
+    const link = q<HTMLAnchorElement>('[data-guided-card-sources] a')!;
+    expect([link.href, link.target, link.rel, link.textContent]).toEqual([picked.url, '_blank', 'noopener noreferrer', 'Guild']);
+    expect(q('[data-guided-card-no-sources]')).not.toBeNull();
+    mocks.guided.requests = [
+      makeRequest({ kind: 'lorebook', artifactKind: 'lorebook', frozenBody, sources: [picked, { url: 'https://example.org/', title: 'Docks' }] }),
+    ];
+    await flush();
+    expect(qa('[data-guided-card-sources] a')).toHaveLength(2);
+    expect(q('[data-guided-card-no-sources]')).toBeNull();
+  });
 });
 
 describe('GuidedDialog layout and disabled reasons', () => {

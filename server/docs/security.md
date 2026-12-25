@@ -48,7 +48,7 @@
 
 - `internal/webfetch` is the one client for addresses chosen by a user, a page, or a provider result: guided pages and picture result links. Provider API calls use the provider transport.
 - Only http/https without credentials. The address is checked on the socket about to connect, after name resolution and again for every redirect (at most 5): loopback, private, link-local, carrier NAT, multicast, unspecified, reserved, documentation, and IPv6 forms that wrap an IPv4 address are refused. Proxies are bypassed. Picture results may be local only when the provider API itself is.
-- Pages: 20 s, 4 MB, HTML or plain text, 40,000 characters kept. Scripts, navigation, and text hidden from visitors are dropped; the result is plain text and never rendered as HTML. Errors name the reason and never quote the site.
+- Pages: 20 s, 4 MB, HTML or plain text, 40,000 characters kept. Scripts, navigation, footnotes, and text hidden from visitors are dropped; the result is plain text and never rendered as HTML. Errors name the reason and never quote the site.
 
 ## Admin and controls
 

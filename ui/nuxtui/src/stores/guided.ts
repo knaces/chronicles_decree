@@ -37,6 +37,8 @@ import {
   guidedKindAppliesToHost,
   guidedLorebookBundle,
   guidedReachableKinds,
+  guidedResultSources,
+  guidedWebSearchBlock,
   guidedScopeForKind,
   guidedSheetInput,
   guidedStartKind,
@@ -67,6 +69,8 @@ import type {
   GuidedInvalidDetails,
   GuidedRequestPayload,
   GuidedRequestState,
+  GuidedResultSource,
+  GuidedSourceInput,
   GuidedStepInput,
 } from './guided-helpers';
 
@@ -116,6 +120,8 @@ export interface GuidedRequest extends GuidedCard {
   retryAfter: number | null;
   retryAtMs: number | null;
   artifact: Record<string, unknown> | null;
+  /** Web pages behind the result: picked ones, then those the provider named. */
+  sources: GuidedResultSource[];
   rawJson: string | null;
   draftJson: string;
   responseId: string | null;
@@ -140,6 +146,8 @@ function defaultStepInput(kind: string): GuidedStepInput {
     schemaOverride: '',
     greetingTargetScenario: '',
     greetingMode: 'append',
+    sources: [],
+    webSearch: false,
   };
 }
 
@@ -199,6 +207,7 @@ function requestOutcome(
 interface GuidedArtifactRowLike {
   kind: string;
   artifact: unknown;
+  sources: unknown;
 }
 
 function guidedArtifactRowOf(artifacts: unknown): GuidedArtifactRowLike | null {
@@ -211,6 +220,7 @@ function guidedArtifactRowOf(artifacts: unknown): GuidedArtifactRowLike | null {
     return {
       kind: typeof row.kind === 'string' ? row.kind : '',
       artifact: row.artifact,
+      sources: row.sources,
     };
   }
   return null;
@@ -410,6 +420,23 @@ export const useGuidedStore = defineStore('guided', () => {
     ),
   );
 
+  // --- Research: web pages, pasted text, the provider's own search -----------
+  const researchStep = computed<boolean>(() => activeScope.value?.research === true);
+
+  const webSearchBlock = computed<string | null>(() => {
+    const apiId = chatConnections.value.find(
+      (connection) => connection.id === activeConnectionId.value,
+    )?.api_id;
+    return guidedWebSearchBlock(
+      settings.apis.find((api) => api.id === apiId)?.protocol,
+      catalog.value?.web_search_protocols ?? [],
+    );
+  });
+
+  const webSearchActive = computed<boolean>(
+    () => researchStep.value && activeInput.value.webSearch && webSearchBlock.value === null,
+  );
+
   // --- Host context projection (ONE consumer for preview and generation) ----
   const greetingScenarioOptions = computed<string[]>(() =>
     guidedGreetingScenarioOptions(boundHost.value?.hostKind ?? null, hostValue.value),
@@ -454,6 +481,8 @@ export const useGuidedStore = defineStore('guided', () => {
       templateOverride: activeInput.value.templateOverride,
       schemaOverride: activeInput.value.schemaOverride,
       context: activeContext.value,
+      sources: researchStep.value ? activeInput.value.sources : [],
+      webSearch: webSearchActive.value,
     }),
   );
 
@@ -538,6 +567,7 @@ export const useGuidedStore = defineStore('guided', () => {
       error,
       diagnostics,
       artifact,
+      sources: guidedResultSources(found?.sources),
       artifactKind: artifact ? found?.kind || null : null,
       rawJson,
       draftJson: card.editedJson ?? rawJson ?? '',
@@ -651,7 +681,7 @@ export const useGuidedStore = defineStore('guided', () => {
 
   function init(): Promise<void> {
     ensurePathForHost();
-    return Promise.all([loadCatalog(), settings.ensureLoaded()]).then(() => {
+    return Promise.all([loadCatalog(), settings.ensureLoaded(), settings.loadApis()]).then(() => {
       ensurePathForHost();
     });
   }
@@ -702,6 +732,58 @@ export const useGuidedStore = defineStore('guided', () => {
   function setGreetingMode(mode: unknown): void {
     if (mode !== 'append' && mode !== 'replace') return;
     patchStepInput(activeKind.value, { greetingMode: mode });
+  }
+
+  // --- Research actions ------------------------------------------------------
+  const pageLoading = ref(false);
+  const pageError = ref<UiError | null>(null);
+
+  function setWebSearch(on: boolean): void {
+    patchStepInput(activeKind.value, { webSearch: on });
+  }
+
+  function addSource(kind: string, source: Omit<GuidedSourceInput, 'id'>): void {
+    patchStepInput(kind, {
+      sources: [...ensureStepInput(kind).sources, { ...source, id: prefixedId('guided-source') }],
+    });
+  }
+
+  /** Read one page through the server and add its text to this step. */
+  async function readPage(url: string): Promise<boolean> {
+    const address = url.trim();
+    if (!address || pageLoading.value) return false;
+    const kind = activeKind.value;
+    const host = boundHost.value;
+    pageLoading.value = true;
+    pageError.value = null;
+    const result = await runStoreMutation(() => sync.guided.page(address));
+    pageLoading.value = false;
+    // Another host's session began meanwhile: its inputs are not this page's.
+    if (!hostMatch(host, boundHost.value)) return false;
+    if (!result.ok) {
+      pageError.value = result.error;
+      return false;
+    }
+    addSource(kind, result.value);
+    return true;
+  }
+
+  function addSourceText(): void {
+    addSource(activeKind.value, { url: '', title: '', text: '', truncated: false });
+  }
+
+  function updateSource(id: string, patch: Partial<Pick<GuidedSourceInput, 'title' | 'text'>>): void {
+    patchStepInput(activeKind.value, {
+      sources: activeInput.value.sources.map((source) =>
+        source.id === id ? { ...source, ...patch } : source,
+      ),
+    });
+  }
+
+  function removeSource(id: string): void {
+    patchStepInput(activeKind.value, {
+      sources: activeInput.value.sources.filter((source) => source.id !== id),
+    });
   }
 
   // --- Host snapshot ---------------------------------------------------------
@@ -1116,7 +1198,7 @@ export const useGuidedStore = defineStore('guided', () => {
       }
     }
     ensurePathForHost();
-    await Promise.all([loadCatalog(), settings.ensureLoaded()]);
+    await Promise.all([loadCatalog(), settings.ensureLoaded(), settings.loadApis()]);
     ensurePathForHost();
   }
 
@@ -1129,6 +1211,10 @@ export const useGuidedStore = defineStore('guided', () => {
     if (typeof payload.schema === 'string') body.schema = payload.schema;
     if (typeof payload.connection_id === 'string') body.connection_id = payload.connection_id;
     if (typeof payload.context === 'string') body.context = payload.context;
+    if (Array.isArray(payload.sources)) {
+      body.sources = payload.sources as unknown as GuidedRequestPayload['sources'];
+    }
+    if (payload.web_search === true) body.web_search = true;
     return cloneValue(body);
   }
 
@@ -1189,7 +1275,7 @@ export const useGuidedStore = defineStore('guided', () => {
     if (!isGuidedWork(job.kind, job.owner?.kind)) {
       return { ok: false, reason: 'This job is not a guided job.' };
     }
-    await Promise.all([loadCatalog(), settings.ensureLoaded()]);
+    await Promise.all([loadCatalog(), settings.ensureLoaded(), settings.loadApis()]);
     const { action_id: jobActionId } = job;
     let request: GuidedCard | undefined = requests.value.find(
       (entry) =>
@@ -1269,6 +1355,8 @@ export const useGuidedStore = defineStore('guided', () => {
       () => activeContext.value,
       () => activeInput.value.greetingTargetScenario,
       () => activeInput.value.greetingMode,
+      () => activeInput.value.sources,
+      () => webSearchActive.value,
       () => catalogLoaded.value,
       () => catalogError.value,
       () => settings.loaded,
@@ -1332,6 +1420,17 @@ export const useGuidedStore = defineStore('guided', () => {
     activeConnectionId,
     connectionOptions,
     connectionWarning,
+    // research
+    researchStep,
+    webSearchBlock,
+    webSearchActive,
+    pageLoading,
+    pageError,
+    setWebSearch,
+    readPage,
+    addSourceText,
+    updateSource,
+    removeSource,
     // gating
     previewFitBlockMessage,
     generateBlockReason,

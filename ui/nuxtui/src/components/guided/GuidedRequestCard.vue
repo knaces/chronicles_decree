@@ -55,6 +55,13 @@ const canShowRetry = computed(
   () => props.request.state === 'error' || props.request.state === 'cancelled',
 );
 
+const searched = computed(() => props.request.frozenBody?.web_search === true);
+/** The provider named pages beyond the ones picked here. */
+const providerListed = computed(() => {
+  const picked = new Set(props.request.frozenBody?.sources?.map((source) => source.url));
+  return props.request.sources.some((source) => !picked.has(source.url));
+});
+
 const kindLabel = computed(() => {
   const kind = props.request.kind || 'guided';
   return kind.charAt(0).toUpperCase() + kind.slice(1);
@@ -343,6 +350,24 @@ onBeforeUnmount(() => {
         role="alert"
       >
         {{ props.request.draftError }}
+      </p>
+    </div>
+
+    <div v-if="isDone && (props.request.sources.length > 0 || searched)" data-guided-card-sources>
+      <h4 class="m-0 text-meta font-semibold text-highlighted">Web sources</h4>
+      <ul v-if="props.request.sources.length > 0" class="m-0 list-disc pl-5 text-meta">
+        <li v-for="source in props.request.sources" :key="source.url" class="min-w-0 break-words">
+          <a
+            :href="source.url"
+            :title="source.url"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-primary underline"
+          >{{ source.title }}</a>
+        </li>
+      </ul>
+      <p v-if="searched && !providerListed" data-guided-card-no-sources class="m-0 text-meta text-muted">
+        The provider did not say which pages its search used, or whether it searched.
       </p>
     </div>
 

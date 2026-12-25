@@ -5834,7 +5834,8 @@
       {
         "kind": "lorebook",
         "label": "Lorebook",
-        "description": "Generate lorebook entries for a world or subject"
+        "description": "Generate lorebook entries for a world or subject",
+        "research": true
       }
     ],
     "definitions": [

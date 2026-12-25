@@ -1182,9 +1182,20 @@ test('guided lorebook and character join a universe and save to the library', as
       stub.enqueue({ steps: [{ kind: 'text', text: JSON.stringify(artifact) }, { kind: 'done' }] });
       await dialog.locator('[data-slot="item"]').filter({ hasText: step }).getByRole('button').click();
       await page.locator('[data-guided-brief]').fill(`make the ${step}`);
+      await expect(page.locator('[data-guided-sources]')).toHaveCount(step === 'Lorebook' ? 1 : 0);
+      if (step === 'Lorebook') {
+        // The app server never reads pages of its own machine.
+        await page.locator('[data-guided-page-url]').fill(`${origin}/`);
+        await page.locator('[data-guided-read-page]').click();
+        await expect(page.locator('[data-guided-page-error]')).toContainText('only public web addresses');
+        await page.locator('[data-guided-add-text]').click();
+        await page.locator('[data-guided-source-text]').fill('The guild takes a tenth of every cargo.');
+      }
       await page.locator('[data-guided-generate]').click();
       const card = page.locator(`[data-guided-request-kind="${step.toLowerCase()}"]`);
       await expect(card).toHaveAttribute('data-guided-request-state', 'done');
+      const sent = JSON.stringify(stub.requests.at(-1)?.body);
+      expect(sent.includes('The guild takes a tenth of every cargo.')).toBe(step === 'Lorebook');
       await card.locator('[data-guided-card-accept]').click();
       await card.getByRole('button', { name: label }).click();
       await expect(card.locator('[data-guided-card-saved]')).toBeVisible();

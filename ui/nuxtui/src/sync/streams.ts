@@ -175,6 +175,7 @@ const ErrorEventSchema = z.looseObject({
 const GuidedArtifactRowSchema = z.looseObject({
   kind: z.string(),
   artifact: z.unknown(),
+  sources: z.array(z.looseObject({ url: z.string(), title: z.string().optional() })).optional(),
 });
 
 const AudioPartRowSchema = z.looseObject({

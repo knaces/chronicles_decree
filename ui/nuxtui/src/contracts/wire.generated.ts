@@ -1827,6 +1827,7 @@ export const GuidedScopeResponseSchema = z.looseObject({
   profile_schema_override: z.boolean(),
   profile_template_override: z.boolean(),
   request_overrides: z.boolean(),
+  research: z.boolean().optional(),
   schema_source: z.string(),
   shipped_version: z.string().optional(),
   template_source: z.string(),
@@ -1840,8 +1841,27 @@ export const GuidedCatalogResponseSchema = z.looseObject({
   schemas: z.record(z.string(), z.record(z.string(), z.unknown())),
   scopes: z.array(GuidedScopeResponseSchema),
   templates: z.record(z.string(), z.string()),
+  web_search_protocols: z.array(z.string()),
 });
 export type GuidedCatalogResponse = z.infer<typeof GuidedCatalogResponseSchema>;
+
+export const GuidedPageRequestSchema = z.looseObject({
+  url: z.string(),
+});
+export type GuidedPageRequest = z.infer<typeof GuidedPageRequestSchema>;
+
+export const GuidedPageRequestStrictSchema = z.strictObject({
+  url: z.string(),
+});
+export type GuidedPageRequestStrict = z.infer<typeof GuidedPageRequestStrictSchema>;
+
+export const GuidedPageResponseSchema = z.looseObject({
+  text: z.string(),
+  title: z.string(),
+  truncated: z.boolean(),
+  url: z.string(),
+});
+export type GuidedPageResponse = z.infer<typeof GuidedPageResponseSchema>;
 
 export const GuidedPreviewBlockResponseSchema = z.looseObject({
   name: z.string(),
@@ -1851,13 +1871,29 @@ export const GuidedPreviewBlockResponseSchema = z.looseObject({
 });
 export type GuidedPreviewBlockResponse = z.infer<typeof GuidedPreviewBlockResponseSchema>;
 
+export const GuidedSourceSchema = z.looseObject({
+  text: z.string(),
+  title: z.string().optional(),
+  url: z.string().optional(),
+});
+export type GuidedSource = z.infer<typeof GuidedSourceSchema>;
+
+export const GuidedSourceStrictSchema = z.strictObject({
+  text: z.string(),
+  title: z.string().optional(),
+  url: z.string().optional(),
+});
+export type GuidedSourceStrict = z.infer<typeof GuidedSourceStrictSchema>;
+
 export const GuidedPreviewRequestSchema = z.looseObject({
   brief: z.string(),
   connection_id: z.string().optional(),
   context: z.string().optional(),
   kind: z.string(),
   schema: z.string().optional(),
+  sources: z.array(GuidedSourceSchema).optional(),
   template: z.string().optional(),
+  web_search: z.boolean().optional(),
 });
 export type GuidedPreviewRequest = z.infer<typeof GuidedPreviewRequestSchema>;
 
@@ -1867,7 +1903,9 @@ export const GuidedPreviewRequestStrictSchema = z.strictObject({
   context: z.string().optional(),
   kind: z.string(),
   schema: z.string().optional(),
+  sources: z.array(GuidedSourceStrictSchema).optional(),
   template: z.string().optional(),
+  web_search: z.boolean().optional(),
 });
 export type GuidedPreviewRequestStrict = z.infer<typeof GuidedPreviewRequestStrictSchema>;
 

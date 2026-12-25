@@ -139,6 +139,7 @@
   { "id": "defaults.get", "method": "GET", "path": "/defaults", "response": "DefaultsResponseSchema" },
   { "id": "guided.get", "method": "GET", "path": "/guided", "response": "GuidedCatalogResponseSchema" },
   { "id": "guided.actions.submit", "method": "POST", "path": "/guided/actions", "request": "ActionRequestStrictSchema", "response": "ActionResponseSchema", "stream": true },
+  { "id": "guided.page", "method": "POST", "path": "/guided/page", "request": "GuidedPageRequestStrictSchema", "response": "GuidedPageResponseSchema" },
   { "id": "guided.preview", "method": "POST", "path": "/guided/preview", "request": "GuidedPreviewRequestStrictSchema", "response": "GuidedPreviewResponseSchema" },
   { "id": "health.get", "method": "GET", "path": "/healthz", "response": "HealthResponseSchema" },
   { "id": "invitations.accept", "method": "POST", "path": "/invitations/accept", "request": "AcceptInvitationRequestStrictSchema", "response": "SessionResponseSchema" },

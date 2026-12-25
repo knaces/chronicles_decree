@@ -64,10 +64,11 @@ export interface LiveStageDoc {
   reasoningSeq?: number;
 }
 
-/** Guided artifact row payload: `{kind, artifact}`. */
+/** Guided artifact row payload; `sources` are the web pages behind it. */
 export interface GuidedArtifactRow {
   kind: string;
   artifact: unknown;
+  sources?: { url: string; title?: string }[];
 }
 
 /** One spoken part of a row; `part` counts from 0 of `parts`. */

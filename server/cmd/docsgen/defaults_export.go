@@ -59,6 +59,7 @@ type guidedKindExport struct {
 	Label       string   `json:"label"`
 	Description string   `json:"description,omitempty"`
 	NextKinds   []string `json:"next_kinds,omitempty"`
+	Research    bool     `json:"research,omitempty"`
 }
 
 type templateCatalogExport struct {
@@ -103,6 +104,7 @@ func generateDefaultsJSON(root string) ([]byte, error) {
 			Label:       spec.Label,
 			Description: spec.Description,
 			NextKinds:   append([]string{}, spec.NextKinds...),
+			Research:    spec.Research,
 		})
 	}
 	for _, def := range guidedDefs {

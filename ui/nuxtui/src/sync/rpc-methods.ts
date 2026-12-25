@@ -1257,6 +1257,7 @@ const rpcMethodHandlers = {
         await mirrorSingleton('guided', res);
         return res;
       },
+      'guided.page': async (p) => requestRoute('guided.page', { body: reqBody(p) }),
       'guided.preview': async (p, ctx) => {
         return requestRoute('guided.preview', { body: reqBody(p) });
       },

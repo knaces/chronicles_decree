@@ -142,6 +142,9 @@ func TestPageReadsTheMainText(t *testing.T) {
 	if page.Title != "Harbor Guild" || page.Text != want || page.Truncated {
 		t.Fatalf("page = %+v, want text %q", page, want)
 	}
+	if page, err = servePage(t, "text/html", `<main><ul><li>Deutsch</li></ul><div class="x mw-parser-output"><p>Lamp.</p><div role="navigation">Menu</div><ol class="references"><li>Note</li></ol></div></main>`); err != nil || page.Text != "Lamp." {
+		t.Fatalf("wiki page = %+v, %v", page, err)
+	}
 	if page, err = servePage(t, "text/html; charset=iso-8859-1", "<body>caf\xe9</body>"); err != nil || page.Text != "caf\u00e9" {
 		t.Fatalf("latin-1 page = %+v, %v", page, err)
 	}

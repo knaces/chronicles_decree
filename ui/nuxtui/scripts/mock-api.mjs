@@ -84,6 +84,7 @@ import {
   validateGuidedOverrides,
   resolveGuidedPromptConfig,
   prepareGuidedPrompt,
+  GUIDED_WEB_SEARCH_PROTOCOLS,
 } from './mock-contract.mjs';
 import {
   uiStateRead,
@@ -1552,6 +1553,7 @@ function guidedCatalogView() {
     if (scope.description) item.description = scope.description;
     if (Array.isArray(scope.next_kinds) && scope.next_kinds.length > 0) item.next_kinds = [...scope.next_kinds];
     if (scope.version) item.shipped_version = scope.version;
+    if (scope.research) item.research = true;
     scopes.push(item);
   }
   const out = {
@@ -1560,6 +1562,7 @@ function guidedCatalogView() {
     schemas,
     overrides,
     catalog_version: state.guided.catalog_version,
+    web_search_protocols: [...GUIDED_WEB_SEARCH_PROTOCOLS],
   };
   if (connectionId) out.connection_id = connectionId;
   return out;
@@ -1570,6 +1573,7 @@ function renderGuidedPreview(body) {
     payload: body,
     profileValues: effectiveProfileValues(),
     connections: state.connections,
+    apis: state.apis,
     mode: 'preview',
   });
   return {
@@ -3008,6 +3012,30 @@ handlers['scroll.shares'] = (ctx) => {
 };
 
 handlers['guided.get'] = () => ok(guidedCatalogView());
+
+handlers['guided.page'] = (ctx) => {
+  let url = null;
+  try {
+    url = new URL(String(ctx.body.url).trim());
+  } catch {
+    /* handled below */
+  }
+  if (!url || !['http:', 'https:'].includes(url.protocol)) {
+    throw bad('This address cannot be read: only http and https addresses are supported', 'url');
+  }
+  if (/^(localhost|127\.|10\.|192\.168\.|169\.254\.|\[)/.test(url.hostname)) {
+    throw bad('This address cannot be read: only public web addresses are allowed', 'url');
+  }
+  if (url.pathname === '/refused') {
+    throw new HttpError(502, 'upstream', 'The page could not be read: the site answered with status 403');
+  }
+  return ok({
+    url: url.href,
+    title: `Mock page ${url.hostname}`,
+    text: '# Harbor Guild\nThe guild runs the docks and takes a tenth of every cargo.',
+    truncated: false,
+  });
+};
 
 handlers['guided.preview'] = (ctx) => ok(renderGuidedPreview(ctx.body));
 

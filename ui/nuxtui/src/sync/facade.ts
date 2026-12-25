@@ -87,8 +87,10 @@ import type {
   EntryRecord,
   FileInfo,
   GuidedCatalogResponse,
+  GuidedPageResponse,
   GuidedPreviewRequestStrict,
   GuidedPreviewResponse,
+  GuidedSource,
   HealthResponse,
   InvitationResponse,
   JSONBundle,
@@ -1084,6 +1086,8 @@ const promptedTokensApi = {
 };
 
 const guidedApi = {
+  /** Reads one public web page as text; nothing is stored. */
+  page: (url: string): Promise<GuidedPageResponse> => rpc('guided.page', { body: { url } }),
   get: (): Promise<GuidedCatalogResponse> => rpc('guided.get'),
   preview: (body: GuidedPreviewRequestStrict): Promise<GuidedPreviewResponse> =>
     rpc('guided.preview', { body }),
@@ -1105,6 +1109,8 @@ export interface GuidedCardPayload {
   schema?: string;
   connection_id?: string;
   context?: string;
+  sources?: GuidedSource[];
+  web_search?: boolean;
 }
 
 const libraryApi = {

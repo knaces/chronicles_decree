@@ -775,6 +775,7 @@ function analyzePayload(owner, type, payload) {
         payload,
         profileValues: mergeProfileValues(),
         connections: state.connections,
+        apis: state.apis,
         mode: 'card',
       });
       return { kind: 'guided', priority: 1, textAction: false, lock: { type: 'guided' }, guided: cloneJson(payload) };
@@ -2200,6 +2201,7 @@ function runGuidedJob(job, action, spec) {
       payload: p,
       profileValues: mergeProfileValues(),
       connections: state.connections,
+      apis: state.apis,
       mode: 'card',
     });
     job.phase = 'generating';
@@ -2269,7 +2271,12 @@ function runGuidedJob(job, action, spec) {
           validationErrors,
         });
       }
-      jobEmit(job, 'artifact', { kind: 'guided', row: { kind: artifactKind, artifact } });
+      const sources = (p.sources ?? [])
+        .filter((source) => source.url)
+        .map((source) => ({ url: source.url, ...(source.title ? { title: source.title } : {}) }));
+      if (p.web_search) sources.push({ url: 'https://example.org/mock-search', title: 'Mock search result' });
+      const row = { kind: artifactKind, artifact, ...(sources.length > 0 ? { sources } : {}) };
+      jobEmit(job, 'artifact', { kind: 'guided', row });
       scheduleStep(job, 10, () => {
         if (job.cancelRequested) return;
         jobDone(job, {

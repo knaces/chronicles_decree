@@ -12,6 +12,7 @@ import type {
   GuidedCatalogResponse,
   GuidedPreviewResponse,
   GuidedScopeResponse,
+  GuidedSource,
   Sheet,
   SheetData,
   JSONBundleStrict,
@@ -43,6 +44,47 @@ export interface GuidedStepInput {
   schemaOverride: string;
   greetingTargetScenario: string;
   greetingMode: GuidedGreetingMode;
+  /** Material for the brief, in the order it was added. */
+  sources: GuidedSourceInput[];
+  webSearch: boolean;
+}
+
+/** A web page read by the server, or pasted text (`url` is then empty). */
+export interface GuidedSourceInput {
+  id: string;
+  url: string;
+  title: string;
+  text: string;
+  truncated: boolean;
+}
+
+/** A page behind a result, safe to offer as a link. */
+export interface GuidedResultSource {
+  url: string;
+  title: string;
+}
+
+/** Pages listed on a result; anything but http and https is dropped. */
+export function guidedResultSources(value: unknown): GuidedResultSource[] {
+  if (!Array.isArray(value)) return [];
+  const out: GuidedResultSource[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry) || typeof entry.url !== 'string') continue;
+    if (!/^https?:\/\//i.test(entry.url)) continue;
+    const title = typeof entry.title === 'string' ? entry.title.trim() : '';
+    out.push({ url: entry.url, title: title || entry.url });
+  }
+  return out;
+}
+
+/** Why the provider's web search cannot be used, or null when it can. */
+export function guidedWebSearchBlock(
+  protocol: string | undefined,
+  supported: readonly string[],
+): string | null {
+  if (!protocol) return 'Choose a connection first.';
+  if (supported.includes(protocol)) return null;
+  return 'This connection cannot search the web. OpenRouter and NanoGPT connections can.';
 }
 
 // --- Host binding and draft shapes -----------------------------------------
@@ -522,6 +564,8 @@ export interface GuidedRequestPayload {
   schema?: string;
   connection_id?: string;
   context?: string;
+  sources?: GuidedSource[];
+  web_search?: boolean;
 }
 
 export interface GuidedPayloadInput {
@@ -531,6 +575,8 @@ export interface GuidedPayloadInput {
   templateOverride: string;
   schemaOverride: string;
   context: string;
+  sources?: readonly GuidedSourceInput[];
+  webSearch?: boolean;
 }
 
 /**
@@ -547,6 +593,15 @@ export function buildGuidedPayload(input: GuidedPayloadInput): GuidedRequestPayl
   if (input.schemaOverride.trim().length > 0) payload.schema = input.schemaOverride;
   if (input.connectionId.length > 0) payload.connection_id = input.connectionId;
   if (input.context.length > 0) payload.context = input.context;
+  const sources = (input.sources ?? []).filter((source) => source.text.trim().length > 0);
+  if (sources.length > 0) {
+    payload.sources = sources.map((source) => ({
+      ...(source.url ? { url: source.url } : {}),
+      ...(source.title.trim() ? { title: source.title.trim() } : {}),
+      text: source.text,
+    }));
+  }
+  if (input.webSearch) payload.web_search = true;
   return payload;
 }
 

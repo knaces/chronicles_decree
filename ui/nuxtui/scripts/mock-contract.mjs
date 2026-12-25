@@ -2105,7 +2105,16 @@ export function guidedPayloadShapeError(payload) {
   if (!isPlainObject(payload)) return 'payload must be a JSON object';
   const allowed = new Set(['kind', 'brief', 'template', 'schema', 'connection_id', 'context']);
   for (const key of Object.keys(payload)) {
-    if (!allowed.has(key)) return `unknown field "${key}"`;
+    if (key !== 'sources' && key !== 'web_search' && !allowed.has(key)) return `unknown field "${key}"`;
+  }
+  if (payload.web_search !== undefined && typeof payload.web_search !== 'boolean') return 'web_search must be a boolean';
+  if (payload.sources !== undefined && !Array.isArray(payload.sources)) return 'sources must be an array';
+  for (const source of payload.sources ?? []) {
+    if (!isPlainObject(source)) return 'sources must hold objects';
+    for (const [key, value] of Object.entries(source)) {
+      if (!['url', 'title', 'text'].includes(key)) return `unknown field "${key}"`;
+      if (typeof value !== 'string') return `${key} must be a string`;
+    }
   }
   for (const key of allowed) {
     if (payload[key] !== undefined && typeof payload[key] !== 'string') return `${key} must be a string`;
@@ -2285,7 +2294,45 @@ function guidedOutputCapFor(connection) {
  * Mock connections omit provider tokenizers, so token counts approximate the
  * connection counter with countTokens (ceil(length / 4)). No writes occur.
  */
-export function prepareGuidedPrompt({ payload, profileValues, connections, mode = 'preview' }) {
+/** API protocols whose provider can search the web (api.WebSearchProtocol). */
+export const GUIDED_WEB_SEARCH_PROTOCOLS = ['nanogpt', 'openrouter'];
+
+/** Validates sources and web search, then renders their part of the user message. */
+function guidedResearch(kind, body, connection, apis) {
+  const sources = Array.isArray(body.sources) ? body.sources : [];
+  if (sources.length === 0 && body.web_search !== true) return '';
+  const fail = (message, detail) => new HttpError(400, 'validation', message, { detail });
+  if (!guidedKinds().find((entry) => entry.kind === kind)?.research) {
+    throw fail('invalid guided request', `${kind} does not take sources or web search`);
+  }
+  const attr = (name, value) => {
+    const text = String(value ?? '').trim().replace(/\s+/g, ' ');
+    const escaped = text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return text ? ` ${name}="${escaped}"` : '';
+  };
+  const parts = [];
+  if (sources.length > 0) {
+    const quoted = sources.map((source, i) => {
+      if (!String(source.text ?? '').trim()) throw fail('A source has no text', `sources[${i}].text`);
+      if (source.url && !/^https?:\/\/[^/]/i.test(source.url)) {
+        throw fail('A source has an invalid address', `sources[${i}].url`);
+      }
+      const text = formatGuidedContext(source.text).replace(/<(\s*\/?\s*source)/gi, '&lt;$1');
+      return `<source number="${i + 1}"${attr('title', source.title)}${attr('url', source.url)}>\n${text}\n</source>`;
+    });
+    parts.push(['# SOURCE MATERIAL', ...quoted].join('\n\n'));
+  }
+  if (body.web_search === true) {
+    const protocol = apis.find((api) => api.id === connection.api_id)?.protocol;
+    if (!GUIDED_WEB_SEARCH_PROTOCOLS.includes(protocol)) {
+      throw fail("This connection's provider cannot search the web", 'web_search');
+    }
+    parts.push('# WEB SEARCH');
+  }
+  return parts.join('\n\n');
+}
+
+export function prepareGuidedPrompt({ payload, profileValues, connections, apis = [], mode = 'preview' }) {
   const body = isPlainObject(payload) ? payload : {};
   const kinds = guidedKinds().map((entry) => entry.kind);
   const rawKind = typeof body.kind === 'string' ? body.kind : '';
@@ -2316,7 +2363,17 @@ export function prepareGuidedPrompt({ payload, profileValues, connections, mode 
     profileValues,
     connections,
   );
-  const messages = guidedMessages(rendered);
+  let messages = guidedMessages(rendered);
+  let prompt = rendered.prompt;
+  const research = guidedResearch(kind, body, connection, apis);
+  if (research) {
+    const last = messages.at(-1);
+    messages =
+      last?.role === 'user'
+        ? [...messages.slice(0, -1), { ...last, content: `${research}\n\n# BRIEF\n\n${last.content}` }]
+        : [...messages, { role: 'user', content: research }];
+    prompt = messages.map((message) => message.content).join('\n\n');
+  }
   const blocks = [];
   let promptTokens = 0;
   for (const message of messages) {
@@ -2343,7 +2400,7 @@ export function prepareGuidedPrompt({ payload, profileValues, connections, mode 
     schema: config.schema,
     schemaText,
     schemaSource: config.schemaSource,
-    prompt: rendered.prompt,
+    prompt,
     promptTokens,
     blocks,
     contextSize,

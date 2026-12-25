@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   status$: null as any,
   guidedGet: vi.fn(),
   guidedPreview: vi.fn(),
+  guidedPage: vi.fn(),
+  apisList: vi.fn(),
   guidedCard: vi.fn(),
   guidedCancel: vi.fn(),
   connectionsList: vi.fn(),
@@ -77,10 +79,14 @@ vi.mock('@/sync', async () => {
       guided: {
         get: mocks.guidedGet,
         preview: mocks.guidedPreview,
+        page: mocks.guidedPage,
         card: mocks.guidedCard,
         cancel: mocks.guidedCancel,
       },
-      providers: mirror.providers({ connections: { list: mocks.connectionsList } }),
+      providers: mirror.providers({
+        connections: { list: mocks.connectionsList },
+        apis: { list: mocks.apisList },
+      }),
       profile: mirror.profile({ effective: { get: mocks.effectiveGet } }),
       library: mirror.library({
         universes: { list: mocks.universesList },
@@ -123,9 +129,10 @@ function catalogFixture(): GuidedCatalogResponse {
       scope('scenario', ['greeting']),
       scope('greeting'),
       scope('character'),
-      scope('lorebook'),
+      { ...scope('lorebook'), research: true },
     ],
     templates: {},
+    web_search_protocols: ['nanogpt', 'openrouter'],
   };
 }
 
@@ -356,6 +363,7 @@ function enabledConnection(connectionId = 'chat-1'): void {
     { id: 'chat-2', name: 'Other', model: '', type: 'chat', revision: 1, api_id: 'api-1' },
     { id: 'img-1', name: 'Painter', model: 'img', type: 'image', revision: 1, api_id: 'api-1' },
   ]);
+  mocks.apisList.mockResolvedValue([{ id: 'api-1', name: 'Main', protocol: 'openai', revision: 1 }]);
   mocks.effectiveGet.mockResolvedValue({
     values: connectionId ? { guided: { connection_id: connectionId } } : {},
   });
@@ -577,6 +585,75 @@ describe('guided connection resolution and preview suppression', () => {
     expect(store.activeConnectionId).toBe('');
     await advancePreview();
     expect(mocks.guidedPreview).not.toHaveBeenCalled();
+  });
+});
+
+describe('guided web sources', () => {
+  const page = { url: 'https://example.com/guild', title: 'Guild', text: 'Runs the docks.', truncated: false };
+
+  async function lorebookStep(protocol = 'openrouter') {
+    mocks.apisList.mockResolvedValue([{ id: 'api-1', name: 'Main', protocol, revision: 1 }]);
+    mocks.guidedPage.mockResolvedValue(page);
+    const store = useGuidedStore();
+    await openBoundUniverse(store);
+    store.selectStep('lorebook');
+    store.setBrief('guild lore');
+    return store;
+  }
+
+  it('reads a page, checks the fit with it, and sends the same body to generate', async () => {
+    const store = await lorebookStep();
+    expect(store.researchStep).toBe(true);
+    expect(await store.readPage(' https://example.com/guild ')).toBe(true);
+    expect(mocks.guidedPage).toHaveBeenCalledWith('https://example.com/guild');
+    store.addSourceText();
+    const pasted = store.activeInput.sources[1]!;
+    store.updateSource(pasted.id, { text: 'Takes a tenth.' });
+    store.setWebSearch(true);
+    mocks.guidedPreview.mockClear();
+    await flush();
+    await advancePreview();
+    const body = mocks.guidedPreview.mock.calls[0]![0];
+    expect(body).toMatchObject({
+      sources: [{ url: page.url, title: page.title, text: page.text }, { text: 'Takes a tenth.' }],
+      web_search: true,
+    });
+    await store.generateCard();
+    expect(mocks.guidedCard.mock.calls[0]![0]).toEqual(body);
+
+    store.removeSource(pasted.id);
+    expect(store.activePayload.sources).toHaveLength(1);
+    // Other steps neither show nor send the material.
+    store.selectStep('universe');
+    expect(store.researchStep).toBe(false);
+    expect(store.activePayload).not.toHaveProperty('sources');
+    expect(store.activePayload).not.toHaveProperty('web_search');
+  });
+
+  it('keeps search off for a provider that has none', async () => {
+    const store = await lorebookStep('koboldcpp');
+    store.setWebSearch(true);
+    expect(store.webSearchBlock).toContain('cannot search the web');
+    expect(store.webSearchActive).toBe(false);
+    expect(store.activePayload).not.toHaveProperty('web_search');
+  });
+
+  it('shows why a page could not be read, and drops a page of another session', async () => {
+    const store = await lorebookStep();
+    mocks.guidedPage.mockRejectedValueOnce({ message: 'The page could not be read', code: 'upstream', status: 502 });
+    expect(await store.readPage('https://example.com/x')).toBe(false);
+    expect(store.pageError?.message).toBe('The page could not be read');
+    expect(store.activeInput.sources).toEqual([]);
+
+    let arrive: (value: typeof page) => void = () => undefined;
+    mocks.guidedPage.mockImplementationOnce(() => new Promise((resolve) => (arrive = resolve)));
+    const reading = store.readPage(page.url);
+    openCharacterDraft();
+    await store.openGuidedForHost({ hostKind: 'character', hostId: 'c1' });
+    arrive(page);
+    expect(await reading).toBe(false);
+    expect(store.pageLoading).toBe(false);
+    expect(Object.values(store.stepInputs).flatMap((input) => input.sources)).toEqual([]);
   });
 });
 

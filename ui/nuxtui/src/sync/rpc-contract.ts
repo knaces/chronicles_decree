@@ -84,6 +84,7 @@ export const RPC_METHOD_IDS = [
   'compression.write',
   'defaults.get',
   'guided.get',
+  'guided.page',
   'guided.preview',
   'health.ping',
   'images.anchor',
