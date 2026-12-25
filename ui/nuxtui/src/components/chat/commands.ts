@@ -143,14 +143,48 @@ export interface SlashMenuItem {
 export type SlashQuickReply = Pick<QuickReply, 'id' | 'name' | 'text'> &
   Partial<Pick<QuickReply, 'shortcut' | 'category' | 'position'>>;
 
+/** Names the server or the composer keeps for itself. */
+const RESERVED_COMMANDS = new Set(['store', 'lastreply']);
+
+/**
+ * Commands the chat's card declares, from the extension definition envelopes.
+ * Only a command with a `target` namespace runs; the first declaration of a
+ * name wins, as on the server.
+ */
+export function declaredCommands(definitions: readonly unknown[]): SlashCommandDef[] {
+  const out: SlashCommandDef[] = [];
+  const seen = new Set<string>();
+  for (const definition of definitions) {
+    const commands = (definition as { commands?: unknown } | null)?.commands;
+    if (!Array.isArray(commands)) continue;
+    for (const command of commands as { name?: unknown; target?: unknown; description?: unknown }[]) {
+      if (typeof command?.name !== 'string' || typeof command.target !== 'string') continue;
+      const name = command.name.trim().toLowerCase();
+      if (!name || !command.target || seen.has(name)) continue;
+      if (RESERVED_COMMANDS.has(name) || findCommandDef(name)) continue;
+      seen.add(name);
+      out.push({
+        name,
+        summary:
+          typeof command.description === 'string' && command.description
+            ? command.description
+            : `Read or change ${command.target}`,
+        usage: `/${name} <entry> get|set|delete ...`,
+      });
+    }
+  }
+  return out;
+}
+
 /** Build filtered slash-menu items from commands + quick replies. */
 export function buildSlashItems(
   query: string,
   quickReplies: readonly SlashQuickReply[],
+  declared: readonly SlashCommandDef[] = [],
 ): SlashMenuItem[] {
   const needle = query.trim().toLowerCase();
   const items: SlashMenuItem[] = [];
-  for (const def of SLASH_COMMANDS) {
+  for (const def of [...SLASH_COMMANDS, ...declared]) {
     const names = [def.name, ...(def.aliases ?? [])].map((value) => value.toLowerCase());
     if (needle && !names.some((name) => name.startsWith(needle))) continue;
     items.push({

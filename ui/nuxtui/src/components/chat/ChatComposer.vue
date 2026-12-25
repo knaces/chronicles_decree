@@ -39,6 +39,7 @@ import TokenMeter from './TokenMeter.vue';
 import {
   applySlashInsertion,
   buildSlashItems,
+  declaredCommands,
   describeCommandResult,
   findCommandDef,
   findSlashContext,
@@ -361,8 +362,19 @@ const slashContext = computed(() =>
 
 const slashItems = computed<SlashMenuItem[]>(() => {
   if (!slashContext.value) return [];
-  return buildSlashItems(slashContext.value.query, quickReplyList.value);
+  return buildSlashItems(slashContext.value.query, quickReplyList.value, cardCommands.value);
 });
+
+// Card commands come with the chat's extension definitions; read them when a
+// slash is typed, so a changed card shows up.
+const cardCommands = computed(() => declaredCommands(chat.extensionDefinitions ?? []));
+watch(
+  () => (slashContext.value ? chat.activeChatId : null),
+  (chatId) => {
+    if (chatId) void chat.loadExtensions?.(chatId);
+  },
+  { immediate: true },
+);
 
 const slashOpen = computed(
   () => !slashDismissed.value && slashContext.value !== null && slashItems.value.length > 0,
@@ -410,13 +422,11 @@ function selectSlashItem(item: SlashMenuItem): void {
   const context = slashContext.value;
   if (!context) return;
   if (item.kind === 'command') {
-    const def = findCommandDef(item.target);
-    if (!def) return;
     const applied = applySlashInsertion(
       chat.draftText,
       context.start,
       context.end,
-      `/${def.name} `,
+      `${item.label} `,
     );
     applyDraftWithCaret(applied.text, applied.caret);
     return;
@@ -438,7 +448,7 @@ function selectSlashItem(item: SlashMenuItem): void {
 const commandsPaletteOpen = ref(false);
 const paletteIndex = ref(0);
 const paletteItems = computed<SlashMenuItem[]>(() =>
-  buildSlashItems('', quickReplyList.value),
+  buildSlashItems('', quickReplyList.value, cardCommands.value),
 );
 
 function openCommandsPalette(): void {
@@ -457,12 +467,10 @@ function onPaletteHover(index: number): void {
 function selectPaletteItem(item: SlashMenuItem): void {
   commandsPaletteOpen.value = false;
   if (item.kind === 'command') {
-    const def = findCommandDef(item.target);
-    if (!def) return;
     const draft = chat.draftText;
     const start = draftCaretStart();
     const end = draftCaretEnd();
-    const applied = applySlashInsertion(draft, start, end, `/${def.name} `);
+    const applied = applySlashInsertion(draft, start, end, `${item.label} `);
     applyDraftWithCaret(applied.text, applied.caret);
     return;
   }

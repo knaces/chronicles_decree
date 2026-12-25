@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applySlashInsertion,
   buildSlashItems,
+  declaredCommands,
   describeCommandResult,
   findCommandDef,
   findSlashContext,
@@ -181,5 +182,21 @@ describe('command result descriptions', () => {
     expect(describeCommandResult({ kind: 'summary_write', data: { entries: 2 } }))
       .toEqual({ ok: true, text: JSON.stringify({ entries: 2 }, null, 2) });
     expect(describeCommandResult(null).ok).toBe(false);
+  });
+});
+
+describe('card-declared commands', () => {
+  const definitions = [
+    { ext_uid: 'a', commands: [{ name: 'hp', target: 'stats', description: 'Hit points' }, { name: 'doc' }, { name: 'image', target: 'x' }] },
+    { ext_uid: 'b', commands: [{ name: 'HP', target: 'other' }] },
+    null,
+  ];
+
+  it('lists runnable, free names once and offers them in the menu', () => {
+    const declared = declaredCommands(definitions);
+    expect(declared.map((command) => command.name)).toEqual(['hp']);
+    expect(buildSlashItems('h', [], declared)).toContainEqual(
+      expect.objectContaining({ label: '/hp', detail: 'Hit points', kind: 'command' }),
+    );
   });
 });
