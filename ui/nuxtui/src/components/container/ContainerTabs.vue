@@ -7,7 +7,8 @@
 // local-state vendor UTabs content panels in SettingsAdminTab). Triggers wrap
 // onto further rows so every tab stays visible at any width; the active tab is
 // marked by its own bottom border (the vendor sliding indicator only tracks
-// one row).
+// one row). Focus alone never navigates (manual activation): a leave prompt that
+// is answered with Stay puts focus back on the tab that was clicked.
 import { computed } from 'vue';
 import UTabs from '@nuxt/ui/components/Tabs.vue';
 import type { SurfaceTab } from './types';
@@ -42,6 +43,7 @@ function onChange(value: string | number) {
       :items="items"
       :model-value="activeId"
       :content="false"
+      activation-mode="manual"
       variant="link"
       color="primary"
       size="sm"

@@ -30,4 +30,22 @@ describe('useEntryLeaveGuard', () => {
     expect(drafts.hasDirty).toBe(false);
     scope.stop();
   });
+
+  it("waits for the editor's own running save instead of saving twice", async () => {
+    let finish!: () => void;
+    const save = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const spec = { ...variantDefaults('starred'), description: 'Before' };
+    const scope = effectScope();
+    const guard = scope.run(() => useEntryLeaveGuard('starred', () => {}))!;
+    const drafts = useDraftsStore();
+    guard.track('e1', { key: 'Entry', spec }, save);
+
+    void guard.save({ key: 'Entry', spec: { ...spec, description: 'After' } });
+    const leave = drafts.requestLeave();
+    expect(drafts.pendingGuard?.waiting).toBe(true);
+    finish();
+    await expect(leave).resolves.toBe(true);
+    expect(save).toHaveBeenCalledOnce();
+    scope.stop();
+  });
 });

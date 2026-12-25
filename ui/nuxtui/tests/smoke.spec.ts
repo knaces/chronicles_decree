@@ -16,6 +16,7 @@ import {
   expectPinnedToBottom,
   type RenderedContrastProbe,
   clickStop,
+  holdSaves,
   holdStream,
   horizontalOverflow,
   livePartialText,
@@ -25,6 +26,7 @@ import {
   openChat,
   openPanelTab,
   readMockState,
+  releaseSaves,
   releaseStream,
   resetMock,
   rowMarkdownText,
@@ -617,6 +619,62 @@ test('connections container editor + defaults/queue/images', async ({ page }) =>
   await expect(page.locator('[data-profile-form="images"]')).toBeVisible();
   await expect(page.locator('[data-profile-input="prompting.image.focus"]')).toBeVisible();
   await expect(page.locator('[data-profile-input="image.cfg"]')).toBeVisible();
+});
+
+// Leaving right after Save waits for the answer: the page changes once the save
+// is done, and a refused save keeps the page and says why.
+test('leaving while a save is in flight', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await login(page);
+  const guard = page.locator('[data-draft-guard]');
+  const forms = [
+    {
+      path: '/connections/defaults',
+      field: '[data-profile-input="prompting.scene.action_writer"]',
+      form: '[data-profile-form="defaults"]',
+      leave: () => page.getByRole('tab', { name: 'Global Queue', exact: true }).click(),
+      left: /\/connections\/global-queue$/,
+    },
+    {
+      path: '/library/universes/u1',
+      field: '[data-universe-name]',
+      form: '[data-view="library"]',
+      leave: () => page.getByRole('link', { name: 'Settings', exact: true }).click(),
+      left: /\/settings/,
+    },
+    {
+      path: '/library/lorebooks/lb1?entry=le1',
+      field: '[data-entry-description]',
+      form: '[data-lorebook-entry-detail]',
+      leave: () => page.getByRole('tab', { name: 'Characters', exact: true }).click(),
+      left: /\/library\/characters/,
+    },
+  ];
+  for (const { path, field, form, leave, left } of forms) {
+    for (const fail of [true, false]) {
+      await page.goto(path);
+      const entry = page.locator('[data-lorebook-entry-select="le1"]');
+      if (path.includes('lorebooks')) await entry.click();
+      const input = page.locator(field).first();
+      await input.fill(`Saved while leaving ${fail}`);
+      await holdSaves(request);
+      const save = page.locator(form).locator('[data-footer-save]').first();
+      await save.click();
+      await expect(save).toBeDisabled();
+      await leave();
+      await expect(guard).toHaveAttribute('data-draft-guard-mode', 'saving');
+      await releaseSaves(request, fail);
+      if (fail) {
+        await expect(page.locator('[data-draft-guard-error]')).toContainText('Mock save refused');
+        await page.locator('[data-draft-guard-stay]').click();
+        await expect(guard).toHaveCount(0);
+        await expect(input).toHaveValue('Saved while leaving true');
+      } else {
+        await expect(page).toHaveURL(left);
+        await expect(guard).toHaveCount(0);
+      }
+    }
+  }
 });
 
 // Settings tabs (scroll/shared/regex/account), theme switch with

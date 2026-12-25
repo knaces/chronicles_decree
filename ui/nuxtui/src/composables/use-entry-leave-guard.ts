@@ -15,6 +15,7 @@ export function useEntryLeaveGuard(variant: EntryVariant, onDiscard: () => void)
   const drafts = useDraftsStore();
   const key = ref<string | null>(null);
   const kind = `entry_editor_${variant}`;
+  let persist: ((output: EntryEditorOutput) => Promise<void>) | null = null;
 
   function release(): void {
     const current = key.value;
@@ -29,6 +30,7 @@ export function useEntryLeaveGuard(variant: EntryVariant, onDiscard: () => void)
     save: (output: EntryEditorOutput) => Promise<void>,
   ): void {
     release();
+    persist = save;
     key.value = drafts.open<{ key: string; spec: unknown }>({
       kind,
       id,
@@ -51,6 +53,15 @@ export function useEntryLeaveGuard(variant: EntryVariant, onDiscard: () => void)
     );
   }
 
+  /** The editor's own Save: runs as the draft's save, so leaving waits for it. */
+  async function save(output: EntryEditorOutput): Promise<void> {
+    change(output);
+    const current = key.value;
+    if (current && drafts.isDirty(current)) await drafts.save(current);
+    // Nothing typed (a new entry from defaults): the host shows its own error.
+    else await persist?.(output).catch(() => undefined);
+  }
+
   // The guard's Discard removes the draft; drop the editor's local text too.
   watch(
     () => key.value !== null && drafts.drafts[key.value] === undefined,
@@ -63,5 +74,5 @@ export function useEntryLeaveGuard(variant: EntryVariant, onDiscard: () => void)
 
   onBeforeUnmount(release);
 
-  return { track, change, release };
+  return { track, change, save, release };
 }

@@ -192,7 +192,7 @@ function closeDraft(): void {
 }
 
 async function requestClose(): Promise<void> {
-  if (draft.saving.value || deleting.value) return;
+  if (deleting.value) return;
   const key = draft.key.value;
   const proceed = await drafts.requestLeave([key]);
   if (!proceed) return;
@@ -290,8 +290,8 @@ function onDestructive(id: string): void {
     mode="modal"
     :open="open"
     :title="title"
-    :closable="!draft.saving.value && !deleting"
-    :dismissible="!draft.saving.value && !deleting"
+    :closable="!deleting"
+    :dismissible="!deleting"
     @update:open="onOpen"
   >
     <template #body>

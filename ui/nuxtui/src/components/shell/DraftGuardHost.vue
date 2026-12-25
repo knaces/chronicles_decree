@@ -3,7 +3,9 @@
 // drafts store's pendingGuard state. Single dirty draft -> Save / Discard /
 // Stay; multiple dirty drafts -> Save all / Discard all / Stay. Save failure
 // keeps the dialog open with an inline error; Stay cancels; Discard clears.
+// A leave that waits for a running save shows only when the save is slow.
 import { computed } from 'vue';
+import { refDebounced } from '@vueuse/core';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
@@ -12,7 +14,10 @@ import { useDraftsStore } from '@/stores';
 const drafts = useDraftsStore();
 
 const guard = computed(() => drafts.pendingGuard);
-const open = computed(() => guard.value !== null);
+const waiting = computed(() => guard.value?.waiting === true);
+const slow = refDebounced(waiting, 400);
+const open = computed(() => guard.value !== null && (!waiting.value || slow.value));
+const title = computed(() => (waiting.value ? 'Saving changes' : 'Unsaved changes'));
 const busy = computed(() => guard.value?.busy === true);
 const mode = computed(() => guard.value?.mode ?? 'single');
 const saveLabel = computed(() => (mode.value === 'multiple' ? 'Save all' : 'Save'));
@@ -20,6 +25,7 @@ const discardLabel = computed(() => (mode.value === 'multiple' ? 'Discard all' :
 const message = computed(() => {
   const state = guard.value;
   if (!state) return '';
+  if (state.waiting) return 'Your changes are being saved. You leave this page when that is done.';
   if (state.mode === 'multiple') {
     return `You have unsaved changes in ${state.keys.length} drafts. Save all before leaving, discard them, or stay on this page.`;
   }
@@ -40,7 +46,7 @@ function onSave(): void {
   <DialogContainer
     mode="modal"
     :open="open"
-    title="Unsaved changes"
+    :title="title"
     :closable="!busy"
     :dismissible="!busy"
     @update:open="onOpen"
@@ -48,7 +54,7 @@ function onSave(): void {
     <template #body>
       <div
         data-draft-guard
-        :data-draft-guard-mode="mode"
+        :data-draft-guard-mode="waiting ? 'saving' : mode"
         class="flex flex-col gap-3 p-3"
       >
         <p data-draft-guard-message class="text-sm text-default">{{ message }}</p>
@@ -74,6 +80,7 @@ function onSave(): void {
           @click="drafts.guardStay()"
         />
         <UButton
+          v-if="!waiting"
           data-draft-guard-discard
           :label="discardLabel"
           color="neutral"
@@ -83,6 +90,7 @@ function onSave(): void {
           @click="drafts.guardDiscard()"
         />
         <UButton
+          v-if="!waiting"
           data-draft-guard-save
           :label="saveLabel"
           color="primary"

@@ -401,7 +401,7 @@ watch(editorValue, (value) => {
   leaveGuard.track(id, value, async (output) => {
     await saveEditor(output);
     if (editingNoteId.value !== null) {
-      throw { message: editorError.value ?? 'Failed to save starred note', code: 'save_failed' };
+      throw { message: editorError.value ?? lore.error?.message ?? 'Failed to save starred note', code: 'save_failed' };
     }
   });
 });
@@ -825,7 +825,8 @@ function dismissError(): void {
         :key="editingNoteId"
         :value="editorValue"
         variant="starred"
-        @save="saveEditor"
+        :saving="editorSaving"
+        @save="leaveGuard.save"
         @change="leaveGuard.change"
         @cancel="closeEditor"
       />

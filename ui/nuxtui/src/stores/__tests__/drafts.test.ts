@@ -556,6 +556,69 @@ describe('drafts store', () => {
     expect(store.drafts).toEqual({});
   });
 
+  describe('leaving while a save is running', () => {
+    function saving(key = 'u1') {
+      const store = useDraftsStore();
+      const answer = deferred<DraftEcho<Value>>();
+      const save = vi.fn(() => answer.promise);
+      const draft = store.open<Value>({
+        kind: 'universe', id: key, value: value('a'), revision: 1, save,
+      });
+      store.setValue<Value>(draft, value('b'));
+      void store.save(draft);
+      return { store, draft, answer, save };
+    }
+
+    it('waits and leaves without a prompt once saved', async () => {
+      const { store, answer, save } = saving();
+      const first = store.requestLeave();
+      const second = store.requestLeave();
+      expect(store.pendingGuard).toMatchObject({ waiting: true });
+      answer.resolve({ value: value('b'), revision: 2 });
+      await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+      expect(store.pendingGuard).toBeNull();
+      expect(save).toHaveBeenCalledOnce();
+    });
+
+    it('asks with the error when the save is refused', async () => {
+      const { store, draft, answer } = saving();
+      const leave = store.requestLeave([draft]);
+      answer.reject({ status: 400, code: 'validation', message: 'Refused' });
+      await vi.waitFor(() => expect(store.pendingGuard?.waiting).toBe(false));
+      expect(store.pendingGuard).toMatchObject({ keys: [draft], error: { message: 'Refused' } });
+      store.guardStay();
+      await expect(leave).resolves.toBe(false);
+      expect(store.isDirty(draft)).toBe(true);
+    });
+
+    it('asks about text typed during the save and about other drafts', async () => {
+      const { store, draft, answer } = saving();
+      const other = store.open<Value>({
+        kind: 'universe', id: 'u2', value: value('a'), revision: 1, save: vi.fn(),
+      });
+      const leave = store.requestLeave([draft]);
+      store.setValue<Value>(draft, value('c'));
+      store.setValue<Value>(other, value('b'));
+      void store.requestLeave();
+      answer.resolve({ value: value('b'), revision: 2 });
+      await vi.waitFor(() => expect(store.pendingGuard?.waiting).toBe(false));
+      expect(store.pendingGuard).toMatchObject({ keys: [draft, other], error: null });
+      store.guardDiscard();
+      await expect(leave).resolves.toBe(true);
+    });
+
+    it('Stay ends the wait and the save still finishes', async () => {
+      const { store, draft, answer } = saving();
+      const leave = store.requestLeave();
+      store.guardStay();
+      await expect(leave).resolves.toBe(false);
+      answer.resolve({ value: value('b'), revision: 2 });
+      await flushMicrotasks();
+      expect(store.pendingGuard).toBeNull();
+      expect(store.isDirty(draft)).toBe(false);
+    });
+  });
+
   it('requestLeave(keys) guards only the requested dirty subset', async () => {
     const store = useDraftsStore();
     const keyA = store.open<Value>({

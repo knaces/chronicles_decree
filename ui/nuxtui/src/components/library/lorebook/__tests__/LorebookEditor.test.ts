@@ -1409,7 +1409,7 @@ describe('LorebookEditor', () => {
     expect(drafts.isDirty('lorebook:b1')).toBe(true);
   });
 
-  it('gates Ctrl+S repeats and Esc dismissal while a book save is in flight', async () => {
+  it('gates Ctrl+S repeats and closes after the save when closed while it is in flight', async () => {
     const server = makeServer([entryFixture('e1', 'Alpha', 0)]);
     const { app, drafts } = mountEditor();
     await settle();
@@ -1431,21 +1431,18 @@ describe('LorebookEditor', () => {
     expect(repeat.defaultPrevented).toBe(true);
     expect(harness.library.lorebooks.update).toHaveBeenCalledTimes(1);
 
-    // Saving disables dialog dismissal/close: the close path is blocked while
-    // the save is in flight (no leave guard, no close emit).
+    // Closing waits for the running save instead of prompting or being ignored.
     const container = app.findComponent(LorebookBookDialog).findComponent(DialogContainer);
-    expect(container.props('dismissible')).toBe(false);
-    expect(container.props('closable')).toBe(false);
     container.vm.$emit('update:open', false);
     await settle();
-    expect(drafts.pendingGuard).toBeNull();
+    expect(drafts.pendingGuard?.waiting).toBe(true);
     expect(document.body.querySelector('[data-lorebook-book-dialog]')).not.toBeNull();
     expect(harness.library.lorebooks.update).toHaveBeenCalledTimes(1);
 
     pending.resolve(bookFixture('b1', 'Pending Name', server.server.book.revision + 1));
     await settle();
     expect(drafts.isDirty('lorebook:b1')).toBe(false);
-    expect(document.body.querySelector('[data-lorebook-book-saved]')?.textContent).toBe('Saved');
+    expect(document.body.querySelector('[data-lorebook-book-dialog]')).toBeNull();
   });
 
   it('routes Esc through the dialog close path once and guards dirty drafts with a single leave prompt', async () => {

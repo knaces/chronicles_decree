@@ -113,6 +113,16 @@ export async function releaseStream(request: APIRequestContext): Promise<void> {
   expect(body.hold).toBe(false);
 }
 
+/** Keep record saves (PATCH/PUT except UI state) unanswered until `releaseSaves`. */
+export async function holdSaves(request: APIRequestContext): Promise<void> {
+  expect((await request.post('/__mock/saves', { data: { hold: true } })).ok()).toBe(true);
+}
+
+/** Answer the held saves; `fail` refuses them. */
+export async function releaseSaves(request: APIRequestContext, fail = false): Promise<void> {
+  expect((await request.post('/__mock/saves', { data: { release: true, fail } })).ok()).toBe(true);
+}
+
 export async function readMockState(request: APIRequestContext): Promise<MockControlState> {
   const res = await request.get('/__mock/state');
   expect(res.ok(), `GET /__mock/state -> ${res.status()}`).toBe(true);

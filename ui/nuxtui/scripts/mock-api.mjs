@@ -8809,10 +8809,33 @@ function isHTMLNavigation(req, pathname) {
 }
 
 // --- Mock-only control endpoints (Playwright smoke) ---------------------------
-// Dev mock server controls only: `/__mock/reset`, `/__mock/stream`, and
-// `/__mock/state` live in scripts/ and are never registered in the contract
+// Dev mock server controls only: `/__mock/reset`, `/__mock/stream`,
+// `/__mock/saves`, and `/__mock/state` live in scripts/ and are never registered in the contract
 // route table or the route-id handler map (the production server has no such
 // routes). They intentionally bypass contract validation and cookie auth.
+
+/** While set, record saves (PATCH/PUT except UI state) wait for the release. */
+let heldSaves = null;
+
+function holdSaves() {
+  releaseSaves();
+  let open;
+  const released = new Promise((resolve) => {
+    open = resolve;
+  });
+  heldSaves = { released, open };
+}
+
+function releaseSaves(fail = false) {
+  heldSaves?.open(fail);
+  heldSaves = null;
+}
+
+async function waitForSaveRelease(req, pathname) {
+  if (!heldSaves || pathname.startsWith('/ui-state')) return;
+  if (req.method !== 'PATCH' && req.method !== 'PUT') return;
+  if (await heldSaves.released) throw new HttpError(400, 'validation', 'Mock save refused');
+}
 
 function writeControlJson(res, status, body, allow) {
   if (allow) res.setHeader('Allow', allow);
@@ -8911,7 +8934,24 @@ function handleMockControl(req, res, pathname) {
           return;
         }
         await readRawBody(req, MAX_BODY);
+        releaseSaves();
         resetMockState();
+        writeControlJson(res, 200, { ok: true });
+        return;
+      }
+      if (pathname === '/__mock/saves') {
+        if (req.method !== 'POST') {
+          writeControlJson(res, 405, { error: 'method not allowed', code: 'validation' }, 'POST');
+          return;
+        }
+        const body = await readControlBody(req);
+        rejectUnknownControlFields(body, ['hold', 'release', 'fail'], 'saves');
+        if (body.hold === true) holdSaves();
+        else if (body.release === true) releaseSaves(body.fail === true);
+        else {
+          controlBadRequest(res, 'expected {hold:true} or {release:true,fail?}');
+          return;
+        }
         writeControlJson(res, 200, { ok: true });
         return;
       }
@@ -9062,6 +9102,7 @@ export function createMockHandler() {
         if (req.method !== 'GET' && req.method !== 'HEAD') {
           rawBody = await readRawBody(req, MAX_BODY);
         }
+        await waitForSaveRelease(req, pathname);
         const contentType = req.headers['content-type'];
         const ctx = {
           req,

@@ -321,7 +321,7 @@ function trackEditor(id: string, value: EntryEditorValue): void {
   leaveGuard.track(id, value, async (output) => {
     await saveEntry(output);
     if (editorMode.value !== null) {
-      throw { message: editorError.value ?? 'Failed to save entry', code: 'save_failed' };
+      throw { message: editorError.value ?? lore.error?.message ?? 'Failed to save entry', code: 'save_failed' };
     }
   });
 }
@@ -623,7 +623,8 @@ function dismissError(): void {
             :key="`${editorMode}:${editorEntryId ?? 'new'}:${editorBookId ?? ''}`"
             :value="editorValue"
             variant="lorebook"
-            @save="saveEntry"
+            :saving="savingEntry || creatingEntry"
+            @save="leaveGuard.save"
             @change="leaveGuard.change"
             @cancel="closeEditor"
           />

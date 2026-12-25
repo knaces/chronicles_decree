@@ -263,6 +263,7 @@ onBeforeUnmount(() => {
           :key="entry.id"
           :value="draftValue"
           :baseline="baselineValue"
+          :saving="draftSaving"
           @change="handleChange"
           variant="lorebook"
           :footer-target="footerTarget"

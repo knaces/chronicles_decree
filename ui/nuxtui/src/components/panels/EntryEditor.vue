@@ -66,11 +66,13 @@ const props = withDefaults(
     value: EntryEditorValue;
     variant: EntryVariant;
     readonly?: boolean;
+    /** The host is saving: no second save and no discard until it is done. */
+    saving?: boolean;
     footerTarget?: HTMLElement | null;
     baseline?: EntryEditorValue;
     embedded?: boolean;
   }>(),
-  { readonly: false, footerTarget: null, baseline: undefined, embedded: false },
+  { readonly: false, saving: false, footerTarget: null, baseline: undefined, embedded: false },
 );
 
 const emit = defineEmits<{
@@ -168,6 +170,7 @@ const dirty = computed(() =>
 const canSave = computed(
   () =>
     !isReadonly.value &&
+    !props.saving &&
     dirty.value &&
     Object.keys(formErrors.value).length === 0 &&
     (mode.value !== 'json' || jsonParse.value?.ok === true),
@@ -595,7 +598,7 @@ function requestSave(): void {
 }
 
 function requestCancel(): void {
-  if (isReadonly.value) return;
+  if (isReadonly.value || props.saving) return;
   if (dirty.value) {
     guardOpen.value = true;
     return;
@@ -627,7 +630,7 @@ function onKeydown(event: KeyboardEvent): void {
       guardOpen.value = false;
       return;
     }
-    if (!isReadonly.value && dirty.value) {
+    if (!isReadonly.value && !props.saving && dirty.value) {
       event.preventDefault();
       event.stopPropagation();
       guardOpen.value = true;
@@ -1254,6 +1257,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
         </UAlert>
         <FormFooter
           :dirty="dirty"
+          :saving="saving"
           :save-disabled="!canSave"
           cancel-when-clean
           @save="requestSave"

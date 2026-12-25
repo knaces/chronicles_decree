@@ -89,6 +89,8 @@ export interface DraftSaveResult {
 export interface PendingGuardState {
   keys: string[];
   mode: 'single' | 'multiple';
+  /** Saves already running are being waited for; nothing to decide yet. */
+  waiting: boolean;
   busy: boolean;
   error: UiError | null;
 }
@@ -107,6 +109,18 @@ function revisionOf(current: unknown): number | null {
     if (typeof revision === 'number' && Number.isFinite(revision)) return revision;
   }
   return null;
+}
+
+function failureOf(result: DraftSaveResult): UiError | null {
+  if (result.ok) return null;
+  if (result.reason === 'saving') {
+    return { message: 'A save is already in progress for this draft.', code: 'saving' };
+  }
+  if (result.conflict) {
+    const { message, code, current } = result.conflict;
+    return { message, code, current };
+  }
+  return result.error ?? { message: 'Unable to save changes.', code: 'save_failed' };
 }
 
 let globalSaveSeq = 0;
@@ -136,6 +150,8 @@ export const useDraftsStore = defineStore('drafts', () => {
   const saveFns = new Map<string, SaveFn>();
   const loadFns = new Map<string, LoadFn>();
   const adoptFns = new Map<string, AdoptFn>();
+  /** Running saves by draft key, for the leave guard to wait on. */
+  const runningSaves = new Map<string, Promise<DraftSaveResult>>();
   const equalsFns = new Map<string, (value: unknown, baseline: unknown) => boolean>();
 
   function isDraftDirty(draft: DraftState): boolean {
@@ -292,10 +308,21 @@ export const useDraftsStore = defineStore('drafts', () => {
     return drafts.value[key] as DraftState<T> | undefined;
   }
 
-  async function runSave(key: string, expectedOverride?: number): Promise<DraftSaveResult> {
+  function runSave(key: string, expectedOverride?: number): Promise<DraftSaveResult> {
+    if (drafts.value[key]?.saving) return Promise.resolve({ ok: false, reason: 'saving' });
+    const run = performSave(key, expectedOverride);
+    if (drafts.value[key]?.saving) {
+      runningSaves.set(key, run);
+      void run.then(() => {
+        if (runningSaves.get(key) === run) runningSaves.delete(key);
+      });
+    }
+    return run;
+  }
+
+  async function performSave(key: string, expectedOverride?: number): Promise<DraftSaveResult> {
     const draft = drafts.value[key];
     if (!draft) return { ok: false, reason: 'missing' };
-    if (draft.saving) return { ok: false, reason: 'saving' };
     const saveFn = saveFns.get(key);
     if (!saveFn) {
       const error: UiError = { message: 'This draft has no save handler.', code: 'no_save_handler' };
@@ -479,58 +506,78 @@ export const useDraftsStore = defineStore('drafts', () => {
     resolve?.(proceed);
   }
 
+  function showGuard(keys: string[], state: Partial<PendingGuardState> = {}): void {
+    pendingGuard.value = {
+      keys,
+      mode: keys.length === 1 ? 'single' : 'multiple',
+      waiting: false,
+      busy: false,
+      error: null,
+      ...state,
+    };
+  }
+
+  const runningSavesOf = (keys: string[]): Promise<DraftSaveResult>[] =>
+    keys.flatMap((key) => {
+      const run = drafts.value[key]?.saving ? runningSaves.get(key) : undefined;
+      return run ? [run] : [];
+    });
+
   /**
    * Ask before leaving dirty drafts. No dirty targets resolve true without a
-   * guard. A second request while one is pending shares the same decision.
+   * guard. A draft whose save is running is waited for first: saved, there is
+   * nothing to ask; refused, the guard asks and shows the error. A second
+   * request while one is pending shares the same decision.
    */
   function requestLeave(keys?: string[]): Promise<boolean> {
     const dirtyNow = dirtyKeys.value;
     const targets =
       keys === undefined
-        ? dirtyNow
+        ? [...dirtyNow]
         : Array.from(new Set(keys)).filter((key) => dirtyNow.includes(key));
     if (targets.length === 0) return Promise.resolve(true);
-    if (pendingGuard.value && guardPromise) return guardPromise;
-    pendingGuard.value = {
-      keys: [...targets],
-      mode: targets.length === 1 ? 'single' : 'multiple',
-      busy: false,
-      error: null,
-    };
+    const pending = pendingGuard.value;
+    if (pending && guardPromise) {
+      if (pending.waiting) {
+        showGuard([...new Set([...pending.keys, ...targets])], { waiting: true });
+      }
+      return guardPromise;
+    }
+    const waiting = runningSavesOf(targets).length > 0;
+    showGuard(targets, { waiting });
     guardPromise = new Promise<boolean>((resolve) => {
       guardResolve = resolve;
     });
+    if (waiting) void waitForSaves(guardPromise);
     return guardPromise;
+  }
+
+  async function waitForSaves(decision: Promise<boolean>): Promise<void> {
+    let error: UiError | null = null;
+    for (;;) {
+      const running = runningSavesOf(pendingGuard.value?.keys ?? []);
+      if (running.length === 0) break;
+      const results = await Promise.all(running);
+      if (guardPromise !== decision) return; // The user chose to stay.
+      error = results.map(failureOf).find((failure) => failure !== null) ?? error;
+    }
+    const left = (pendingGuard.value?.keys ?? []).filter(isDirty);
+    if (left.length === 0) finishGuard(true);
+    else showGuard(left, { error });
   }
 
   /** Save/Save all: saves sequentially; any failure keeps the guard open inline. */
   async function guardSave(): Promise<boolean> {
     const state = pendingGuard.value;
     if (!state) return true;
-    if (state.busy) return false;
+    if (state.busy || state.waiting) return false;
     pendingGuard.value = { ...state, busy: true, error: null };
     let failure: UiError | null = null;
     for (const key of state.keys) {
       const draft = drafts.value[key];
       if (!draft) continue;
-      const result = await save(key);
-      if (!result.ok) {
-        if (result.reason === 'saving') {
-          failure = {
-            message: 'A save is already in progress for this draft.',
-            code: 'saving',
-          };
-        } else if (result.conflict) {
-          failure = {
-            message: result.conflict.message,
-            code: result.conflict.code,
-            current: result.conflict.current,
-          };
-        } else {
-          failure = result.error ?? { message: 'Unable to save changes.', code: 'save_failed' };
-        }
-        break;
-      }
+      failure = failureOf(await save(key));
+      if (failure) break;
     }
     if (failure) {
       const current = pendingGuard.value;
@@ -544,7 +591,7 @@ export const useDraftsStore = defineStore('drafts', () => {
   /** Discard/Discard all: resets and removes the guarded drafts, then proceeds. */
   function guardDiscard(): void {
     const state = pendingGuard.value;
-    if (!state || state.busy) return;
+    if (!state || state.busy || state.waiting) return;
     for (const key of state.keys) {
       discard(key);
       if (drafts.value[key]) close(key, { discard: true });
