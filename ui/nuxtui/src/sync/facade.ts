@@ -205,7 +205,8 @@ import {
   isSharedWorkerSupported,
 } from './worker-client';
 import type { WorkerClient } from './worker-client';
-import type { ActionSubmitResult } from './rpc-methods';
+import { cancelPayload, queueAction, queueStop, queueStopAndSend } from './actions';
+import type { ActionSubmitResult } from './actions';
 import {
   CONNECTION_TICK_MS,
   VIEWED_REFRESH_MS,
@@ -564,28 +565,23 @@ export interface ChatActionOptions {
   group?: string;
 }
 
-async function submitChatAction(
+/** Wake the worker for the rows `queued` just wrote. */
+async function nudged<T>(queued: Promise<T>): Promise<T> {
+  const result = await queued;
+  nudgeOutbox();
+  return result;
+}
+
+function submitChatAction(
   chatId: string,
   type: string,
   payload: JsonObject = {},
   options: ChatActionOptions = {},
 ): Promise<ActionSubmitResult> {
   const intentId = options.clientIntentId ?? randomToken();
-  const effectiveType = type === 'cancel' ? 'cancel' : type;
-  const idempotencyKey =
-    options.idempotencyKey ??
-    (type === 'cancel'
-      ? `chat:${chatId}:cancel:${intentId}`
-      : `chat:${chatId}:${type}:${intentId}`);
-  return rpc<ActionSubmitResult>('action.submit', {
-    routeId: 'chats.actions.submit',
-    params: { id: chatId },
-    envelope: { type, payload },
-    idempotencyKey,
-    group:
-      options.group ??
-      (effectiveType === 'cancel' ? `chat:${chatId}:cancel` : `chat:${chatId}:turn`),
-    chatId,
+  return submitAction('chats.actions.submit', { id: chatId }, { type, payload }, {
+    ...options,
+    idempotencyKey: options.idempotencyKey ?? `chat:${chatId}:${type}:${intentId}`,
   });
 }
 
@@ -623,13 +619,14 @@ function stopChat(
   options: ChatActionOptions & { actionId?: string } = {},
 ): Promise<ActionSubmitResult> {
   const intentId = options.clientIntentId ?? randomToken();
-  return rpc<ActionSubmitResult>('action.cancel', {
-    chatId,
-    actionId: options.actionId,
-    idempotencyKey: options.idempotencyKey ?? `chat:${chatId}:cancel:${intentId}`,
-    // Cancel is applied immediately in its own group, preempting the turn lock.
-    group: options.group ?? `chat:${chatId}:cancel`,
-  });
+  return nudged(
+    queueStop({
+      chatId,
+      actionId: options.actionId,
+      messageKey: options.idempotencyKey ?? `chat:${chatId}:cancel:${intentId}`,
+      group: options.group,
+    }),
+  );
 }
 
 function stopAndSendChat(
@@ -639,16 +636,12 @@ function stopAndSendChat(
 ): Promise<{ cancel: ActionSubmitResult; send: ActionSubmitResult }> {
   const intentId = options.clientIntentId ?? randomToken();
   const sendKey = options.idempotencyKey ?? `chat:${chatId}:send:${intentId}`;
-  const cancelKey = `chat:${chatId}:cancel:${intentId}`;
-  return rpc('action.stopAndSend', {
-    chatId,
-    actionId: options.actionId,
-    send: { type: 'send', payload },
-    sendIdempotencyKey: sendKey,
-    cancelIdempotencyKey: cancelKey,
-    group: options.group ?? `chat:${chatId}:turn`,
-    cancelGroup: `chat:${chatId}:cancel`,
-  });
+  return nudged(
+    queueStopAndSend(
+      { chatId, actionId: options.actionId, messageKey: `chat:${chatId}:cancel:${intentId}` },
+      { payload, messageKey: sendKey, group: options.group },
+    ),
+  );
 }
 
 function submitAction(
@@ -657,14 +650,16 @@ function submitAction(
   envelope: { type: string; payload: JsonObject },
   options: ChatActionOptions & { chatId?: string } = {},
 ): Promise<ActionSubmitResult> {
-  return rpc<ActionSubmitResult>('action.submit', {
-    routeId,
-    params: routeParams,
-    envelope,
-    idempotencyKey: options.idempotencyKey ?? `action:${envelope.type}:${randomToken()}`,
-    group: options.group,
-    chatId: options.chatId,
-  });
+  return nudged(
+    queueAction({
+      routeId,
+      routeParams,
+      ...envelope,
+      messageKey: options.idempotencyKey ?? `action:${envelope.type}:${randomToken()}`,
+      group: options.group,
+      chatId: options.chatId,
+    }),
+  );
 }
 
 function characterImage(
@@ -686,11 +681,12 @@ function universeImage(
 function guidedCancel(
   options: ChatActionOptions & { actionId?: string } = {},
 ): Promise<ActionSubmitResult> {
-  return rpc<ActionSubmitResult>('guided.cancel', {
-    actionId: options.actionId,
-    idempotencyKey: options.idempotencyKey,
-    group: options.group,
-  });
+  return submitAction(
+    'guided.actions.submit',
+    {},
+    { type: 'cancel', payload: cancelPayload(options.actionId) },
+    { ...options, idempotencyKey: options.idempotencyKey ?? `guided:cancel:${randomToken()}` },
+  );
 }
 
 // --- Chats / rows / jobs wrappers ------------------------------------------
@@ -997,9 +993,14 @@ const guidedApi = {
   preview: (body: GuidedPreviewRequestStrict): Promise<GuidedPreviewResponse> =>
     rpc('guided.preview', { body }),
   card: (payload: GuidedCardPayload, idempotencyKey?: string): Promise<ActionSubmitResult> =>
-    rpc('guided.card', { body: payload, idempotencyKey }),
+    submitAction(
+      'guided.actions.submit',
+      {},
+      { type: 'card', payload: payload as unknown as JsonObject },
+      { idempotencyKey: idempotencyKey ?? `guided:card:${randomToken()}` },
+    ),
   cancel: (idempotencyKey?: string): Promise<ActionSubmitResult> =>
-    rpc('guided.cancel', { idempotencyKey }),
+    guidedCancel({ idempotencyKey }),
 };
 
 export interface GuidedCardPayload {
@@ -1690,7 +1691,7 @@ export type {
   UIStateRow,
   UIStateReadResponse,
 } from '../contracts/wire.generated';
-export type { ActionSubmitResult } from './rpc-methods';
+export type { ActionSubmitResult } from './actions';
 export type { OutboxRow } from './outbox';
 export type {
   UiStateAddress,

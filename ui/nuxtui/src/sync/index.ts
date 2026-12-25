@@ -73,7 +73,7 @@ export type {
   GuidedArtifactRow,
   StageState,
 } from './db';
-export type { ActionSubmitResult } from './rpc-methods';
+export type { ActionSubmitResult } from './actions';
 export type { OutboxRow } from './outbox';
 export type { EmptyResponse } from '../contracts/common';
 export type {

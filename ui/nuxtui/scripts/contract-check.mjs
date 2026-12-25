@@ -465,6 +465,11 @@ const DELETED_RPC_METHOD_IDS = new Set([
   'uiState.delete',
   'jobs.attach',
   'chat.search',
+  'action.cancel',
+  'action.stopAndSend',
+  'action.submit',
+  'guided.cancel',
+  'guided.card',
 ]);
 
 const RPC_CONTRACT_REL = 'src/sync/rpc-contract.ts';

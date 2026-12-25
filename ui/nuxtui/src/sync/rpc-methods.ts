@@ -1,4 +1,4 @@
-import { ActionRequestStrictSchema, ChatSchema } from '../contracts/wire.generated';
+import { ChatSchema } from '../contracts/wire.generated';
 import type {
   Account,
   AccountResponse,
@@ -55,10 +55,8 @@ import type {
   TemplatesImportResponse,
   TemplatesResponse,
 } from '../contracts/wire.generated';
-import { getRoute, routePath } from '../contracts/endpoints';
-import type { JsonObject, JsonValue } from '../contracts/common';
+import type { JsonValue } from '../contracts/common';
 import { LIBRARY_ENTITY_KINDS } from '../shared/entity-kinds';
-import { prefixedId } from '../shared/ids';
 import { isPlainJsonObject } from '../shared/json';
 import {
   ApiError,
@@ -107,7 +105,6 @@ import {
   SINGLETON_RECORD_ID,
 } from './records';
 import { readUiState } from './ui-state';
-import { enqueueIntent, enqueueIntentWithin, enqueueStopIntent } from './outbox';
 import { RPC_METHOD_IDS, type RpcMethodId } from './rpc-contract';
 import type { SyncStatus } from './worker-rpc';
 
@@ -121,8 +118,6 @@ export interface WorkerContext {
    * after being recorded in status.error.
    */
   refreshAuth(opts?: { forceResync?: boolean }): Promise<void>;
-  /** Schedule an outbox drain pass. */
-  kickDrain(): void;
   /** Resync chat state and attach its running jobs. */
   openChat(chatId: string): Promise<ChatStateResponse>;
   /** Attach a background job stream (deduped per job id). */
@@ -197,29 +192,6 @@ function optRecord(p: Params, key: string): Record<string, unknown> | undefined 
   return value as Record<string, unknown>;
 }
 
-function stringRecord(value: unknown): Record<string, string | number> {
-  const out: Record<string, string | number> = {};
-  if (!value) return out;
-  if (typeof value !== 'object' || Array.isArray(value)) {
-    throw new ContractError('params', 'Route params must be an object');
-  }
-  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
-    if (typeof raw === 'string' || typeof raw === 'number') out[key] = raw;
-    else throw new ContractError('params', `Route param "${key}" must be string or number`);
-  }
-  return out;
-}
-
-function zodIssuesToContract(error: {
-  issues: Array<{ path: PropertyKey[]; message: string; code: string }>;
-}): Array<{ path: string; message: string; code: string }> {
-  return error.issues.map((issue) => ({
-    path: issue.path.map((part) => String(part)).join('.'),
-    message: issue.message,
-    code: issue.code,
-  }));
-}
-
 async function mirrorSingleton(kind: string, data: unknown, id = SINGLETON_RECORD_ID): Promise<void> {
   await putRecord(kind, id, data);
 }
@@ -259,132 +231,6 @@ async function rereadMirror(
   for (const result of await Promise.allSettled(reads.map((read) => read()))) {
     if (result.status === 'rejected') await ctx.reportCleanupError(result.reason);
   }
-}
-
-// --- Action submission helpers ---------------------------------------------
-
-export interface ActionSubmitResult {
-  outboxSeq?: number;
-  messageKey: string;
-  group: string;
-  idempotencyKey: string;
-}
-
-const ACTION_ROUTE_IDS = new Set([
-  'chats.actions.submit',
-  'characters.actions.submit',
-  'universes.actions.submit',
-  'guided.actions.submit',
-]);
-
-function defaultActionGroup(
-  routeId: string,
-  routeParams: Record<string, string | number>,
-  chatId: string | undefined,
-  actionType?: string,
-): string {
-  if (chatId) {
-    // Cancel is applied immediately in its own group so the turn group's
-    // inflight stream lock cannot delay it.
-    if (actionType === 'cancel') return `chat:${chatId}:cancel`;
-    return `chat:${chatId}:turn`;
-  }
-  if (routeId === 'guided.actions.submit') {
-    return actionType === 'cancel' ? 'guided:cancel' : 'guided:actions';
-  }
-  // An owner's cancel never waits behind the generation it cancels.
-  const lane = actionType === 'cancel' ? 'cancel' : 'actions';
-  if (routeId === 'characters.actions.submit') {
-    return `character:${String(routeParams.id ?? 'unknown')}:${lane}`;
-  }
-  if (routeId === 'universes.actions.submit') {
-    return `universe:${String(routeParams.id ?? 'unknown')}:${lane}`;
-  }
-  return `actions:${routeId}`;
-}
-
-interface ParsedActionEnvelope {
-  type: string;
-  payload: JsonObject;
-}
-
-function cancelPayload(actionId: string | undefined): JsonObject {
-  return actionId ? { action_id: actionId } : {};
-}
-
-function parseEnvelope(value: unknown): ParsedActionEnvelope {
-  const parsed = ActionRequestStrictSchema.safeParse(value);
-  if (!parsed.success) {
-    throw new ContractError('params', 'Action envelope failed validation', {
-      issues: zodIssuesToContract(parsed.error),
-    });
-  }
-  if (!isPlainJsonObject(parsed.data.payload)) {
-    throw new ContractError('params', 'Action payload must be a JSON object');
-  }
-  return { type: parsed.data.type, payload: parsed.data.payload as JsonObject };
-}
-
-async function submitActionIntent(
-  ctx: WorkerContext,
-  input: {
-    routeId: string;
-    routeParams: Record<string, string | number>;
-    envelope: ParsedActionEnvelope;
-    messageKey: string;
-    group: string;
-    chatId?: string;
-  },
-): Promise<ActionSubmitResult> {
-  if (!ACTION_ROUTE_IDS.has(input.routeId)) {
-    throw new ContractError('params', `Route "${input.routeId}" is not an action route`);
-  }
-  const route = getRoute(input.routeId);
-  if (!route.stream) {
-    throw new ContractError('params', `Route "${input.routeId}" is not a streaming action route`);
-  }
-  const path = routePath(input.routeId, input.routeParams);
-  const row = await enqueueIntent({
-    messageKey: input.messageKey,
-    group: input.group,
-    intentKind: 'action-stream',
-    method: 'POST',
-    path,
-    actionType: input.envelope.type,
-    payload: input.envelope.payload,
-    chatId: input.chatId,
-  });
-  ctx.kickDrain();
-  return {
-    outboxSeq: row.seq,
-    messageKey: row.messageKey,
-    group: row.group,
-    idempotencyKey: input.messageKey,
-  };
-}
-
-function actionFields(params: Params): {
-  routeId: string;
-  routeParams: Record<string, string | number>;
-  envelope: ParsedActionEnvelope;
-  chatId?: string;
-} {
-  const routeId = reqString(params, 'routeId');
-  if (!ACTION_ROUTE_IDS.has(routeId)) {
-    throw new ContractError('params', `Unsupported action route "${routeId}"`);
-  }
-  const routeParams = stringRecord(params.params);
-  const envelope = parseEnvelope(params.envelope);
-  let chatId = optString(params, 'chatId');
-  if (!chatId && routeId === 'chats.actions.submit') {
-    const id = routeParams.id;
-    if (typeof id === 'string') chatId = id;
-    else if (typeof id === 'number') chatId = String(id);
-  }
-  if (!chatId && routeId === 'chats.actions.submit') {
-    throw new ContractError('params', 'chats.actions.submit requires chatId / params.id');
-  }
-  return { routeId, routeParams, envelope, chatId };
 }
 
 // --- Job / chat mirror helpers ---------------------------------------------
@@ -1197,104 +1043,6 @@ const rpcMethodHandlers = {
         await removeRecord('chat_lorebook_entry', recordId);
         return res;
       },
-      'action.submit': async (p, ctx) => {
-        const fields = actionFields(p);
-        const messageKey =
-          optString(p, 'idempotencyKey') ??
-          optString(p, 'messageKey') ??
-          prefixedId(`action:${fields.envelope.type}`);
-        const group =
-          optString(p, 'group') ??
-          defaultActionGroup(
-            fields.routeId,
-            fields.routeParams,
-            fields.chatId,
-            fields.envelope.type,
-          );
-        return submitActionIntent(ctx, {
-          routeId: fields.routeId,
-          routeParams: fields.routeParams,
-          envelope: fields.envelope,
-          messageKey,
-          group,
-          chatId: fields.chatId,
-        });
-      },
-      'action.cancel': async (p, ctx) => {
-        const chatId = reqString(p, 'chatId');
-        const messageKey =
-          optString(p, 'idempotencyKey') ?? `chat:${chatId}:cancel:${prefixedId('cancel')}`;
-        const group = optString(p, 'group') ?? `chat:${chatId}:cancel`;
-        const row = await enqueueStopIntent({
-          chatId,
-          cancel: {
-            messageKey,
-            group,
-            intentKind: 'action-stream',
-            method: 'POST',
-            path: routePath('chats.actions.submit', { id: chatId }),
-            actionType: 'cancel',
-            payload: cancelPayload(optString(p, 'actionId')),
-            chatId,
-          },
-        });
-        ctx.kickDrain();
-        return { outboxSeq: row?.seq, messageKey, group, idempotencyKey: messageKey };
-      },
-      'action.stopAndSend': async (p, ctx) => {
-        const chatId = reqString(p, 'chatId');
-        const sendEnvelope = parseEnvelope(p.send);
-        if (sendEnvelope.type === 'cancel') {
-          throw new ContractError('params', 'stopAndSend send action cannot be cancel');
-        }
-        // Cancel runs immediately in its own group (preempts the active turn
-        // stream); the successor send queues behind the active turn row.
-        const sendGroup = optString(p, 'group') ?? `chat:${chatId}:turn`;
-        const cancelGroup = optString(p, 'cancelGroup') ?? `chat:${chatId}:cancel`;
-        const cancelKey =
-          optString(p, 'cancelIdempotencyKey') ?? `chat:${chatId}:cancel:${prefixedId('cancel')}`;
-        const sendKey =
-          optString(p, 'sendIdempotencyKey') ?? prefixedId(`action:${sendEnvelope.type}`);
-        const path = routePath('chats.actions.submit', { id: chatId });
-        const pair = await db.transaction('rw', db.outbox, async () => {
-          const cancel = await enqueueIntentWithin({
-            messageKey: cancelKey,
-            group: cancelGroup,
-            intentKind: 'action-stream',
-            method: 'POST',
-            path,
-            actionType: 'cancel',
-            payload: cancelPayload(optString(p, 'actionId')),
-            chatId,
-          });
-          const send = await enqueueIntentWithin({
-            messageKey: sendKey,
-            group: sendGroup,
-            intentKind: 'action-stream',
-            method: 'POST',
-            path,
-            actionType: sendEnvelope.type,
-            payload: sendEnvelope.payload,
-            chatId,
-          });
-          return { cancel, send };
-        });
-        ctx.kickDrain();
-        return {
-          cancel: {
-            outboxSeq: pair.cancel.seq,
-            messageKey: pair.cancel.messageKey,
-            group: cancelGroup,
-            idempotencyKey: cancelKey,
-          },
-          send: {
-            outboxSeq: pair.send.seq,
-            messageKey: pair.send.messageKey,
-            group: sendGroup,
-            idempotencyKey: sendKey,
-          },
-        };
-      },
       'uiState.read': async (p, ctx) => {
         const scopes = p.scopes;
         const selectors = p.selectors;
@@ -1470,28 +1218,6 @@ const rpcMethodHandlers = {
       },
       'guided.preview': async (p, ctx) => {
         return requestRoute('guided.preview', { body: reqBody(p) });
-      },
-      'guided.card': async (p, ctx) => {
-        const payload = reqBody(p);
-        const envelope = parseEnvelope({ type: 'card', payload });
-        const messageKey = optString(p, 'idempotencyKey') ?? prefixedId('guided:card');
-        return submitActionIntent(ctx, {
-          routeId: 'guided.actions.submit',
-          routeParams: {},
-          envelope,
-          messageKey,
-          group: optString(p, 'group') ?? 'guided:actions',
-        });
-      },
-      'guided.cancel': async (p, ctx) => {
-        const messageKey = optString(p, 'idempotencyKey') ?? prefixedId('guided:cancel');
-        return submitActionIntent(ctx, {
-          routeId: 'guided.actions.submit',
-          routeParams: {},
-          envelope: { type: 'cancel', payload: cancelPayload(optString(p, 'actionId')) },
-          messageKey,
-          group: optString(p, 'group') ?? 'guided:cancel',
-        });
       },
       'library.universes.list': async (p, ctx) => {
         return {

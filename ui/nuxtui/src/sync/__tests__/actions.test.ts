@@ -1,7 +1,9 @@
 import 'fake-indexeddb/auto';
+import { reactive } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearAllTables, chatLastSeqKey, db, META_UI_STATE_CURSOR } from '../db';
 import { claimOutboxRows } from '../outbox';
+import { sync } from '../facade';
 import { createRpcMethods } from '../rpc-methods';
 import type { WorkerContext } from '../rpc-methods';
 import type { SyncStatus } from '../worker-rpc';
@@ -24,14 +26,12 @@ const status: SyncStatus = {
 
 function makeCtx(): {
   ctx: WorkerContext;
-  kickDrain: ReturnType<typeof vi.fn>;
   attachJob: ReturnType<typeof vi.fn>;
   onChatDeleted: ReturnType<typeof vi.fn>;
   notifyChatDeleted: ReturnType<typeof vi.fn>;
   reportCleanupError: ReturnType<typeof vi.fn>;
   refreshAuth: ReturnType<typeof vi.fn>;
 } {
-  const kickDrain = vi.fn();
   const attachJob = vi.fn(async () => undefined);
   const onChatDeleted = vi.fn(async () => undefined);
   const notifyChatDeleted = vi.fn();
@@ -41,7 +41,6 @@ function makeCtx(): {
     ready: async () => status,
     getStatus: () => status,
     refreshAuth,
-    kickDrain,
     openChat: async () => {
       throw new Error('openChat not stubbed');
     },
@@ -50,35 +49,16 @@ function makeCtx(): {
     notifyChatDeleted,
     reportCleanupError,
   };
-  return { ctx, kickDrain, attachJob, onChatDeleted, notifyChatDeleted, reportCleanupError, refreshAuth };
+  return { ctx, attachJob, onChatDeleted, notifyChatDeleted, reportCleanupError, refreshAuth };
 }
 
 beforeEach(async () => {
   await clearAllTables();
 });
 
-describe('action submission via rpc methods', () => {
-  it('enqueues strict {type, payload} action intents with the Idempotency-Key and path', async () => {
-    const { ctx, kickDrain } = makeCtx();
-    const call = createRpcMethods();
-    const result = await call(
-      'action.submit',
-      {
-        routeId: 'chats.actions.submit',
-        params: { id: 'c1' },
-        envelope: { type: 'send', payload: { text: 'hi' } },
-        idempotencyKey: 'chat:c1:send:1',
-        group: 'chat:c1:turn',
-        chatId: 'c1',
-      },
-      ctx,
-    );
-    expect(result).toMatchObject({
-      messageKey: 'chat:c1:send:1',
-      group: 'chat:c1:turn',
-      idempotencyKey: 'chat:c1:send:1',
-    });
-    expect(kickDrain).toHaveBeenCalledTimes(1);
+describe('actions queued by the window', () => {
+  it('stores a send with its key, path and lane, and wakes nobody when there is no worker', async () => {
+    const result = await sync.sendChat('c1', { text: 'hi' }, { idempotencyKey: 'chat:c1:send:1' });
     const rows = await db.outbox.toArray();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
@@ -90,182 +70,94 @@ describe('action submission via rpc methods', () => {
       actionType: 'send',
       payload: { text: 'hi' },
       chatId: 'c1',
+      state: 'pending',
+    });
+    expect(result).toEqual({
+      outboxSeq: rows[0]?.seq,
+      messageKey: 'chat:c1:send:1',
+      group: 'chat:c1:turn',
+      idempotencyKey: 'chat:c1:send:1',
     });
   });
 
-  it('rejects non-object payloads and non-action routes', async () => {
-    const { ctx } = makeCtx();
-    const call = createRpcMethods();
+  it('stores plain copies of reactive payloads and rejects what cannot be stored', async () => {
+    await sync.regenerateChat('c1', reactive({ target: { row_id: 'r1' } }));
+    expect((await db.outbox.toArray())[0]).toMatchObject({
+      actionType: 'regenerate',
+      payload: { target: { row_id: 'r1' } },
+    });
     await expect(
-      call(
-        'action.submit',
-        {
-          routeId: 'chats.actions.submit',
-          params: { id: 'c1' },
-          envelope: { type: 'send', payload: [] },
-          idempotencyKey: 'k',
-        },
-        ctx,
-      ),
-    ).rejects.toMatchObject({ name: 'ContractError', kind: 'params' });
-    await expect(
-      call(
-        'action.submit',
-        {
-          routeId: 'bogus.actions.submit',
-          params: { id: 'u1' },
-          envelope: { type: 'send', payload: {} },
-          idempotencyKey: 'k',
-        },
-        ctx,
-      ),
-    ).rejects.toMatchObject({ name: 'ContractError', kind: 'params' });
-    expect(await db.outbox.count()).toBe(0);
+      sync.continueChat('c1', { run: (() => undefined) as unknown as string }),
+    ).rejects.toThrow('payload.run');
+    expect(await db.outbox.count()).toBe(1);
   });
 
-  it('submits universe image actions on /universes/{id}/actions with the universe group', async () => {
-    const { ctx, kickDrain } = makeCtx();
-    const call = createRpcMethods();
-    const result = await call(
-      'action.submit',
-      {
-        routeId: 'universes.actions.submit',
-        params: { id: 'u1' },
-        envelope: { type: 'image.generate', payload: { prompt: 'realm art' } },
-        idempotencyKey: 'universe:u1:image.generate:1',
-      },
-      ctx,
-    );
-    expect(result).toMatchObject({
-      messageKey: 'universe:u1:image.generate:1',
-      group: 'universe:u1:actions',
-      idempotencyKey: 'universe:u1:image.generate:1',
-    });
-    expect(kickDrain).toHaveBeenCalledTimes(1);
+  it('keeps one row when the same key is submitted again', async () => {
+    await sync.sendChat('c1', { text: 'hi' }, { idempotencyKey: 'k' });
+    await sync.sendChat('c1', { text: 'hi' }, { idempotencyKey: 'k' });
+    expect(await db.outbox.count()).toBe(1);
+  });
+
+  it('withdraws a send that never left instead of queueing a cancel', async () => {
+    await sync.sendChat('c1', { text: 'hi' });
+    const stopped = await sync.stopChat('c1');
+    expect(stopped.outboxSeq).toBeUndefined();
     const rows = await db.outbox.toArray();
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({
-      group: 'universe:u1:actions',
-      intentKind: 'action-stream',
-      method: 'POST',
-      path: '/universes/u1/actions',
-      actionType: 'image.generate',
-      payload: { prompt: 'realm art' },
-    });
+    expect(rows[0]).toMatchObject({ state: 'done', result: { kind: 'cancelled' } });
   });
 
-  it('submits cancel as an immediate separate-group action on the chat actions route', async () => {
-    const { ctx } = makeCtx();
-    const call = createRpcMethods();
-    await call(
-      'action.cancel',
-      { chatId: 'c1', idempotencyKey: 'chat:c1:cancel:1' },
-      ctx,
+  it('queues Stop in the cancel lane, naming the action', async () => {
+    await sync.stopChat('c1', { idempotencyKey: 'chat:c1:cancel:1', actionId: 'a1' });
+    expect(await db.outbox.toArray()).toEqual([
+      expect.objectContaining({
+        path: '/chats/c1/actions',
+        group: 'chat:c1:cancel',
+        actionType: 'cancel',
+        payload: { action_id: 'a1' },
+        messageKey: 'chat:c1:cancel:1',
+        chatId: 'c1',
+      }),
+    ]);
+  });
+
+  it('Stop & Send cancels the running turn at once; the send waits behind it', async () => {
+    await sync.sendChat('c1', { text: 'first' });
+    const [first] = await claimOutboxRows({ now: 1000 });
+    const pair = await sync.stopAndSendChat(
+      'c1',
+      { text: 'second' },
+      { clientIntentId: '9', idempotencyKey: 'chat:c1:send:9' },
     );
-    const rows = await db.outbox.toArray();
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({
-      path: '/chats/c1/actions',
-      group: 'chat:c1:cancel',
-      actionType: 'cancel',
-      payload: {},
-      messageKey: 'chat:c1:cancel:1',
+    expect(pair.cancel).toMatchObject({ group: 'chat:c1:cancel', messageKey: 'chat:c1:cancel:9' });
+    expect(pair.send).toMatchObject({ group: 'chat:c1:turn', messageKey: 'chat:c1:send:9' });
+    expect(pair.cancel.outboxSeq).toBeLessThan(pair.send.outboxSeq ?? 0);
+
+    const whileActive = await claimOutboxRows({
+      now: 1001,
+      activeTokens: new Set([first?.leaseToken ?? '']),
     });
-  });
-
-  it('Stop & Send enqueues cancel preemptively in the cancel group and send behind the turn group', async () => {
-    const { ctx } = makeCtx();
-    const call = createRpcMethods();
-    const pair = (await call(
-      'action.stopAndSend',
-      {
-        chatId: 'c1',
-        send: { type: 'send', payload: { text: 'next' } },
-        sendIdempotencyKey: 'chat:c1:send:9',
-        cancelIdempotencyKey: 'chat:c1:cancel:9',
-        group: 'chat:c1:turn',
-      },
-      ctx,
-    )) as {
-      cancel: { outboxSeq: number; group: string };
-      send: { outboxSeq: number; group: string };
-    };
-    expect(pair.cancel.outboxSeq).toBeLessThan(pair.send.outboxSeq);
-    expect(pair.cancel.group).toBe('chat:c1:cancel');
-    expect(pair.send.group).toBe('chat:c1:turn');
-    const rows = await db.outbox.orderBy('seq').toArray();
-    expect(rows).toHaveLength(2);
-    expect(rows[0]?.actionType).toBe('cancel');
-    expect(rows[1]?.actionType).toBe('send');
-    expect(rows[0]?.group).toBe('chat:c1:cancel');
-    expect(rows[1]?.group).toBe('chat:c1:turn');
-    expect(rows[1]?.payload).toEqual({ text: 'next' });
-    expect(rows[0]?.messageKey).toBe('chat:c1:cancel:9');
-    expect(rows[1]?.messageKey).toBe('chat:c1:send:9');
-  });
-
-  it('claims cancel immediately while an active turn stream holds the turn group lock', async () => {
-    const { ctx } = makeCtx();
-    const call = createRpcMethods();
-    await call(
-      'action.submit',
-      {
-        routeId: 'chats.actions.submit',
-        params: { id: 'c1' },
-        envelope: { type: 'send', payload: { text: 'first' } },
-        idempotencyKey: 'chat:c1:send:1',
-        group: 'chat:c1:turn',
-        chatId: 'c1',
-      },
-      ctx,
-    );
-    const firstClaim = await claimOutboxRows({ now: 1000 });
-    expect(firstClaim).toHaveLength(1);
-    expect(firstClaim[0]?.actionType).toBe('send');
-    const activeTokens = new Set([firstClaim[0]?.leaseToken ?? '']);
-
-    const pair = (await call(
-      'action.stopAndSend',
-      {
-        chatId: 'c1',
-        send: { type: 'send', payload: { text: 'second' } },
-        sendIdempotencyKey: 'chat:c1:send:2',
-        cancelIdempotencyKey: 'chat:c1:cancel:1',
-      },
-      ctx,
-    )) as { cancel: { outboxSeq: number }; send: { outboxSeq: number } };
-
-    const whileActive = await claimOutboxRows({ now: 1001, activeTokens });
     expect(whileActive.map((row) => row.actionType)).toEqual(['cancel']);
-    expect(whileActive[0]?.group).toBe('chat:c1:cancel');
-    const stillPendingSend = await db.outbox.get(pair.send.outboxSeq ?? 0);
-    expect(stillPendingSend?.state).toBe('pending');
+    expect((await db.outbox.get(pair.send.outboxSeq ?? 0))?.state).toBe('pending');
 
-    await db.outbox.update(firstClaim[0]?.seq ?? 0, {
-      state: 'done',
-      leaseToken: undefined,
-    });
+    await db.outbox.update(first?.seq ?? 0, { state: 'done', leaseToken: undefined });
     const afterTurn = await claimOutboxRows({ now: 1002 });
-    expect(afterTurn.map((row) => row.actionType)).toEqual(['send']);
-    expect(afterTurn[0]?.group).toBe('chat:c1:turn');
+    expect(afterTurn.map((row) => row.payload)).toEqual([{ text: 'second' }]);
   });
 
   it.each([
-    ['characters.actions.submit', 'character:e1'],
-    ['universes.actions.submit', 'universe:e1'],
-  ])('claims the cancel of a running %s image at once', async (routeId, owner) => {
-    const { ctx } = makeCtx();
-    const call = createRpcMethods();
-    const submit = (type: string) =>
-      call(
-        'action.submit',
-        { routeId, params: { id: 'e1' }, envelope: { type, payload: {} }, idempotencyKey: type },
-        ctx,
-      );
-    await submit('image.generate');
+    ['characters.actions.submit', 'character:e1', sync.characterImage],
+    ['universes.actions.submit', 'universe:e1', sync.universeImage],
+  ] as const)('claims the cancel of a running %s image at once', async (routeId, owner, image) => {
+    await image('e1', { prompt: 'realm art' });
     const [running] = await claimOutboxRows({ now: 1000 });
-    expect(running?.group).toBe(`${owner}:actions`);
-    await submit('cancel');
+    expect(running).toMatchObject({
+      group: `${owner}:actions`,
+      path: `/${routeId.split('.')[0]}/e1/actions`,
+      actionType: 'image.generate',
+      payload: { prompt: 'realm art' },
+    });
+    await sync.submitAction(routeId, { id: 'e1' }, { type: 'cancel', payload: {} });
     const claimed = await claimOutboxRows({
       now: 1001,
       activeTokens: new Set([running?.leaseToken ?? '']),
@@ -275,26 +167,21 @@ describe('action submission via rpc methods', () => {
     ]);
   });
 
-  it('guided.card submits a guided owner action', async () => {
-    const { ctx } = makeCtx();
-    const call = createRpcMethods();
-    await call(
-      'guided.card',
-      {
-        body: { kind: 'universe', brief: 'a city' },
-        idempotencyKey: 'guided:card:1',
-      },
-      ctx,
-    );
-    const rows = await db.outbox.toArray();
-    expect(rows[0]).toMatchObject({
-      path: '/guided/actions',
-      group: 'guided:actions',
-      actionType: 'card',
-      payload: { kind: 'universe', brief: 'a city' },
-    });
+  it('queues guided cards and their cancel in separate lanes', async () => {
+    await sync.guided.card({ kind: 'universe', brief: 'a city' }, 'guided:card:1');
+    await sync.guided.cancel();
+    const rows = await db.outbox.orderBy('seq').toArray();
+    expect(rows).toEqual([
+      expect.objectContaining({
+        path: '/guided/actions',
+        group: 'guided:actions',
+        actionType: 'card',
+        payload: { kind: 'universe', brief: 'a city' },
+        messageKey: 'guided:card:1',
+      }),
+      expect.objectContaining({ group: 'guided:cancel', actionType: 'cancel', payload: {} }),
+    ]);
   });
-
 });
 
 describe('rpc method routing', () => {

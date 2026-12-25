@@ -13,7 +13,8 @@ import type { ApiErrorShape, RpcErrorShape } from './transport';
 // group lock (one inflight row per group, lowest seq first) over Dexie.
 // IndexedDB transactions serialize claims across tabs/popouts.
 // Group vocabulary: `chat:<id>:turn`, `chat:<id>:cancel`, `chat:<id>:meta`,
-// `ui:<namespace>`, `record:<kind>:<id>` (guided/actions use owner groups).
+// `ui:<namespace>`, `record:<kind>:<id>`; guided/character/universe actions use
+// `<owner>:actions` and `<owner>:cancel`.
 // A permanent 4xx/failed row pauses its group until retryFailed/discardFailed
 // (exposed through the sync facade and stores for UI recovery).
 

@@ -201,3 +201,77 @@ describe('queue scheduling while generations stream', () => {
     claims.mockRestore();
   });
 });
+
+describe('an action clicked while the worker is dead', () => {
+  /** `SharedWorker` whose instances reach the worker module only once `alive`. */
+  function stubSharedWorker(): { alive: boolean } {
+    const state = { alive: false };
+    class Port {
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onmessageerror = null;
+      peer: Port | null = null;
+      start(): void {}
+      close(): void {}
+      postMessage(message: unknown): void {
+        const data = structuredClone(message);
+        queueMicrotask(() => this.peer?.onmessage?.({ data } as MessageEvent));
+      }
+    }
+    class FakeSharedWorker {
+      port = new Port();
+      onerror = null;
+      constructor() {
+        if (!state.alive) return;
+        const inner = new Port();
+        inner.peer = this.port;
+        this.port.peer = inner;
+        queueMicrotask(() => worker.attachPort(inner as unknown as MessagePort));
+      }
+    }
+    vi.stubGlobal('SharedWorker', FakeSharedWorker);
+    return state;
+  }
+
+  it('is stored at once and goes out exactly once after the restart', async () => {
+    const shared = stubSharedWorker();
+    const { sync } = await import('../facade');
+    const client = (await import('../worker-client')).connectWorkerClient();
+    try {
+      const queued = await sync.sendChat('c1', { text: 'hi' });
+      expect(await dbMod.db.outbox.toArray()).toEqual([
+        expect.objectContaining({ messageKey: queued.messageKey, state: 'pending' }),
+      ]);
+      expect(sent).toEqual([]);
+
+      shared.alive = true;
+      client.reattach();
+      await vi.waitFor(() => expect(sent).toEqual(['send /chats/c1/actions']));
+      sync.nudgeOutbox();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(sent).toEqual(['send /chats/c1/actions']);
+      expect(await dbMod.db.outbox.count()).toBe(1);
+    } finally {
+      client.disconnect();
+    }
+  });
+
+  it('is refused, not stored, once the queue belongs to another session', async () => {
+    stubSharedWorker().alive = true;
+    const { sync } = await import('../facade');
+    const client = (await import('../worker-client')).connectWorkerClient();
+    try {
+      await vi.waitFor(() => expect(client.session).toBe('session-1'));
+      await dbMod.setMeta(dbMod.META_MIRROR_SESSION, 'session-2');
+      for (const act of [
+        () => sync.sendChat('c1', { text: 'hi' }),
+        () => sync.stopChat('c1'),
+        () => sync.stopAndSendChat('c1', { text: 'hi' }),
+      ]) {
+        await expect(act()).rejects.toMatchObject({ name: 'ApiError', code: 'session_ended' });
+      }
+      expect(await dbMod.db.outbox.count()).toBe(0);
+    } finally {
+      client.disconnect();
+    }
+  });
+});

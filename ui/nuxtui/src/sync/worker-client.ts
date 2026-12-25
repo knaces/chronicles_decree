@@ -155,6 +155,11 @@ export class WorkerClient {
     return this.currentEpoch;
   }
 
+  /** Server session this page works in; null until a signed-in status arrived. */
+  get session(): string | null {
+    return this.sessionId;
+  }
+
   private ensureConnected(): MessagePort {
     if (this.port) return this.port;
     if (this.sessionEnded) {
@@ -659,6 +664,11 @@ export function connectWorkerClient(options?: WorkerClientOptions): WorkerClient
 export function getWorkerClient(): WorkerClient {
   if (!singleton) return connectWorkerClient();
   return singleton;
+}
+
+/** This page's server session, without starting a worker to find out. */
+export function pageSessionId(): string | null {
+  return singleton?.session ?? null;
 }
 
 export type { RpcErrorShape };

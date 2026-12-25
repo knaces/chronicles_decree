@@ -27,7 +27,6 @@ function makeCtx(): WorkerContext {
     ready: async () => status,
     getStatus: () => status,
     refreshAuth: async () => undefined,
-    kickDrain: vi.fn(),
     openChat: async () => {
       throw new Error('openChat not stubbed');
     },

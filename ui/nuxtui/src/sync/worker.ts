@@ -1850,7 +1850,6 @@ const ctx: WorkerContext = {
   ready: async () => status,
   getStatus: () => status,
   refreshAuth,
-  kickDrain,
   openChat: async (chatId: string): Promise<ChatStateResponse> => {
     const state = await resyncChat(chatId);
     for (const job of state.jobs) {
