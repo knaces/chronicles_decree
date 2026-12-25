@@ -86,6 +86,11 @@ describe('slash menu items', () => {
       '/db',
       '/search',
       '/roll',
+      '/if',
+      '/calc',
+      '/store',
+      '/summary',
+      '/expression',
     ]);
     expect(all.filter((item) => item.kind === 'quickReply').map((item) => item.label)).toEqual([
       '/nod',

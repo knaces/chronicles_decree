@@ -378,6 +378,9 @@ export const RESERVED_COMMAND_SHORTCUTS: readonly string[] = [
   'summary',
   'lastreply',
   'store',
+  'expression',
+  'if',
+  'calc',
 ] as const;
 
 export const QUICK_REPLY_SHORTCUT_RE = /^\/[a-z0-9_-]+$/;

@@ -42,6 +42,31 @@ export const SLASH_COMMANDS: readonly SlashCommandDef[] = [
     summary: 'Roll dice client-side and insert the result into the composer',
     usage: '/roll <NdM>[+K]',
   },
+  {
+    name: 'if',
+    summary: 'Run a command when a condition holds',
+    usage: '/if <condition> :: /<command> [:: /<other command>]',
+  },
+  {
+    name: 'calc',
+    summary: 'Show the result of an expression',
+    usage: '/calc <expression>',
+  },
+  {
+    name: 'store',
+    summary: "Read or change the card's stored records",
+    usage: '/store <ext_uid> <namespace> <entry> get|delete | set <json>',
+  },
+  {
+    name: 'summary',
+    summary: "Write a turn's summary",
+    usage: '/summary <turnID> <text>',
+  },
+  {
+    name: 'expression',
+    summary: 'Choose the feeling a reply shows',
+    usage: '/expression [turn=<id>] <name>|none',
+  },
 ];
 
 /** Server/rule-only commands documented in help but never offered or executed here. */

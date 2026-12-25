@@ -8,6 +8,9 @@ import DialogContainer from '@/components/container/DialogContainer.vue';
 import { detectPlatform, formatKeyCombo, shortcutKeys } from '@/app/hotkeys';
 import { SERVER_ONLY_COMMANDS, SLASH_COMMANDS } from './commands';
 
+// Held as a value: written in the template it would be interpolated.
+const EXPRESSION_SYNTAX = '{{= expression }}';
+
 const props = withDefaults(defineProps<{ open?: boolean }>(), { open: false });
 const emit = defineEmits<{ 'update:open': [open: boolean] }>();
 
@@ -41,6 +44,11 @@ function onOpen(open: boolean): void {
               <span class="text-muted"> - {{ cmd.summary }}</span>
             </li>
           </ul>
+          <p class="mt-2 mb-0 text-muted" data-commands-help-expressions>
+            In any command, <code class="font-mono text-meta">{{ EXPRESSION_SYNTAX }}</code> is
+            replaced by its result, for example
+            <code class="font-mono text-meta">/calc stats.hero.hp - 5</code>.
+          </p>
         </UCard>
 
         <UCard as="section" :ui="{ header: 'px-3 py-2', body: 'p-3' }" aria-labelledby="commands-help-server">

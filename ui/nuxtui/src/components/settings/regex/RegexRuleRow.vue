@@ -384,7 +384,11 @@ function onOlderThan(value: unknown): void {
             />
           </UFormField>
         </div>
-        <UFormField label="Optional command" name="command">
+        <UFormField
+          label="Optional command"
+          name="command"
+          help="$1 or $name is a capture. {{= expression }} is computed, and /if <condition> :: /<command> runs one only when the condition holds."
+        >
           <UInput
             data-regex-row-command
             :model-value="props.rule.command ?? ''"
