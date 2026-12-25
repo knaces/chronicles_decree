@@ -21,13 +21,23 @@ export interface BadgeVM {
   severity: BadgeSeverity;
 }
 
-export function speakerName(row: Pick<Row, 'author' | 'role' | 'member_id'>): string {
+/** Current names of the user's persona and the universe card, when known. */
+export interface SpeakerNames {
+  user?: string;
+  universe?: string;
+}
+
+/** Who a row is by: its author, else the current persona or card name, else its role. */
+export function speakerName(
+  row: Pick<Row, 'author' | 'role' | 'member_id'>,
+  names?: SpeakerNames,
+): string {
   const author = (row.author ?? '').trim();
   if (author) return author;
   if (row.member_id) return row.member_id;
-  if (row.role === 'user') return 'User';
+  if (row.role === 'user') return names?.user || 'User';
   if (row.role === 'system') return 'System';
-  return 'Assistant';
+  return names?.universe || 'Assistant';
 }
 
 export interface AvatarVM {
@@ -104,15 +114,18 @@ export function stageBadges(stage: Pick<LiveStageVM, 'origin' | 'phase' | 'state
   return badges;
 }
 
-export function stageDisplayName(stage: LiveStageVM, memberNames?: Record<string, string>): string {
+export function stageDisplayName(
+  stage: LiveStageVM,
+  memberNames?: Record<string, string>,
+  names?: SpeakerNames,
+): string {
   if (stage.kind === 'party_group') return 'Party';
   if (stage.memberId && memberNames && memberNames[stage.memberId]) {
     return memberNames[stage.memberId] as string;
   }
   if (stage.kind === 'party' && stage.author) return stage.author;
   if (stage.kind === 'universe') return stage.author || 'Universe';
-  if (stage.phase === 'continue') return 'Assistant (continue)';
-  return stage.author || 'Assistant';
+  return stage.author || names?.universe || 'Assistant';
 }
 
 // --- Images anchored to turns ----------------------------------------------

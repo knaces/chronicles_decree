@@ -36,7 +36,7 @@ import {
   scenarioGreetings,
 } from './new-chat-helpers';
 
-defineProps<{ context?: SurfaceContext }>();
+const props = defineProps<{ context?: SurfaceContext }>();
 
 const chats = useChatsStore();
 const collections = useCollectionsStore();
@@ -255,6 +255,15 @@ watch(
     if (createError.value) createError.value = null;
     if (createErrorRequestId.value) createErrorRequestId.value = undefined;
   },
+);
+
+// Opened from a universe card: that universe is picked.
+watch(
+  () => (props.context?.entityKind === 'universe' ? props.context.entityId : undefined),
+  (id) => {
+    if (id) selectedUniverseId.value = id;
+  },
+  { immediate: true },
 );
 
 function retrySettings(): void {

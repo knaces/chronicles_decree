@@ -65,9 +65,12 @@ export function openActivity(chatId?: string | null): boolean {
   return openOverlay('chat.activity', chatContext('chat.activity', chatId));
 }
 
-/** Open the new chat form overlay (the one opener for menu, palette, Chats home). */
-export function openNewChat(): boolean {
-  return openOverlay('chats.new', { surfaceId: 'chats.new' });
+/** Open the new chat form overlay (the one opener), optionally with a universe picked. */
+export function openNewChat(universeId?: string): boolean {
+  return openOverlay('chats.new', {
+    surfaceId: 'chats.new',
+    ...(universeId ? { entityKind: 'universe', entityId: universeId } : {}),
+  });
 }
 
 export interface LibraryImportContext {

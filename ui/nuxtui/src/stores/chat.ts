@@ -1508,11 +1508,14 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   /** R2: regenerate the primary reply of a turn (variants). */
-  async function regeneratePrimary(turnRef?: TurnRef): Promise<ActionResult<string>> {
+  async function regeneratePrimary(
+    turnRef?: TurnRef,
+    direction?: string,
+  ): Promise<ActionResult<string>> {
     const turn = resolveTurn(turnRef);
     if (!turn) return { ok: false, reason: 'No turn selected' };
     if (isGreetingBoundary(turn)) return { ok: false, reason: 'Greeting turns cannot be regenerated' };
-    const payload = buildRegeneratePrimaryPayload(turn);
+    const payload = buildRegeneratePrimaryPayload(turn, direction);
     if (!payload) return { ok: false, reason: 'Turn has no boundary row' };
     return submitChatAction(
       (id, options) => sync.regenerateChat(id, payload, options),
@@ -1558,11 +1561,17 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   /** R4: regenerate the whole turn (main + party when enabled/present). */
-  async function regenerateTurn(turnRef?: TurnRef): Promise<ActionResult<string>> {
+  async function regenerateTurn(
+    turnRef?: TurnRef,
+    direction?: string,
+  ): Promise<ActionResult<string>> {
     const turn = resolveTurn(turnRef);
     if (!turn) return { ok: false, reason: 'No turn selected' };
     if (isGreetingBoundary(turn)) return { ok: false, reason: 'Greeting turns cannot be regenerated' };
-    const payload = buildRegenerateTurnPayload(turn, { hasEnabledParty: hasEnabledParty.value });
+    const payload = buildRegenerateTurnPayload(turn, {
+      hasEnabledParty: hasEnabledParty.value,
+      direction,
+    });
     if (!payload) return { ok: false, reason: 'Turn has no boundary row' };
     return submitChatAction(
       (id, options) => sync.regenerateChat(id, payload, options),

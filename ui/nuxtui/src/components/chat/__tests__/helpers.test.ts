@@ -13,6 +13,7 @@ import {
   selectionInfo,
   splitBadges,
   stabilizeTurns,
+  speakerName,
   stageDisplayName,
   turnDeleteCounts,
   turnImagePartitionKey,
@@ -103,6 +104,15 @@ describe('badges and display helpers', () => {
       src: 'https://example.test/ada.png',
       alt: 'Ada Lovelace',
     });
+  });
+
+  it('names rows without an author after the persona and the card', () => {
+    const names = { user: 'Ada', universe: 'Ember Tavern' };
+    const row = (role: 'user' | 'assistant', author = '') => ({ role, author, member_id: '' });
+    expect(speakerName(row('user'), names)).toBe('Ada');
+    expect(speakerName(row('assistant'), names)).toBe('Ember Tavern');
+    expect(speakerName(row('assistant', 'Mira'), names)).toBe('Mira');
+    expect(speakerName(row('assistant'))).toBe('Assistant');
   });
 
   it('uses roster member names for party stages', () => {

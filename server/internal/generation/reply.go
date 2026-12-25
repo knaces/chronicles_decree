@@ -56,6 +56,8 @@ type runState struct {
 	mainErr        error
 	canceled       bool
 	deferredNotice bool
+	// direction is a regenerate's one-off guidance for the main reply.
+	direction string
 	// replacedAfter is the kept row id once a regenerate deleted its tail.
 	replacedAfter string
 }
@@ -412,6 +414,7 @@ func (r *replyRun) runRegenerate(_ actionRecord) jobResult {
 			break
 		}
 	}
+	r.st.direction = strings.TrimSpace(p.Direction)
 	keepThrough := strings.TrimSpace(p.KeepThrough)
 	rows, err := r.m.chat.AllRows(r.ctx, r.chatID)
 	if err != nil {
@@ -708,6 +711,7 @@ func (r *replyRun) runPrimaryStage(req chat.StageRunRequest, plan chat.StagePlan
 		r.discardPlaceholder(promptscope.StageMain)
 		return err
 	}
+	snap.FinalInstruction = joinNonEmpty("\n\n", snap.FinalInstruction, r.st.direction)
 	engine := compileRules(snap)
 	profile := resolved.Profile.Normalized()
 	win := scroll.Window{

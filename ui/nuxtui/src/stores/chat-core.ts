@@ -187,7 +187,7 @@ function stageToVM(
   else if (kind === 'continue' || live.operation === 'continue') phase = 'continue';
   const author =
     stage.author ||
-    (party ? (kind === 'party_group' ? 'Party' : memberId ?? 'Party') : universe ? 'Universe' : 'Assistant');
+    (party ? (kind === 'party_group' ? 'Party' : memberId ?? 'Party') : universe ? 'Universe' : '');
   const text = stage.text ?? '';
   const vm: LiveStageVM = {
     id: stage.id,
@@ -733,6 +733,8 @@ export interface RegenerateStageSpec {
 export interface RegeneratePayloadOptions {
   keepThrough?: string | null;
   stages?: RegenerateStageSpec[] | null;
+  /** One-off guidance for the main reply; never saved in the chat. */
+  direction?: string | null;
 }
 
 /**
@@ -745,6 +747,8 @@ export function buildRegeneratePayload(opts: RegeneratePayloadOptions): JsonObje
   if (opts.stages && opts.stages.length > 0) {
     payload.stages = opts.stages.map((stage) => cloneValue(stage)) as unknown as JsonValue;
   }
+  const direction = opts.direction?.trim();
+  if (direction) payload.direction = direction;
   return payload;
 }
 
@@ -757,11 +761,14 @@ const PARTY_STAGE: RegenerateStageSpec = {
 };
 
 /** R2: regenerate the primary reply of a turn (keeps the boundary). */
-export function buildRegeneratePrimaryPayload(turn: TurnAnchor): JsonObject | null {
+export function buildRegeneratePrimaryPayload(
+  turn: TurnAnchor,
+  direction?: string,
+): JsonObject | null {
   if (isGreetingBoundary(turn)) return null;
   const keep = turn.boundary ?? turnAnchorRow(turn);
   if (!keep) return null;
-  return buildRegeneratePayload({ keepThrough: keep.id, stages: [MAIN_STAGE] });
+  return buildRegeneratePayload({ keepThrough: keep.id, stages: [MAIN_STAGE], direction });
 }
 
 /** R3: regenerate the party block only (keeps the main reply when present). */
@@ -782,7 +789,7 @@ export function buildRegeneratePartyPayload(turn: TurnAnchor): JsonObject | null
 /** R4: regenerate the whole turn (main + party when the turn/roster has party). */
 export function buildRegenerateTurnPayload(
   turn: TurnAnchor,
-  opts: { hasEnabledParty?: boolean } = {},
+  opts: { hasEnabledParty?: boolean; direction?: string } = {},
 ): JsonObject | null {
   if (isGreetingBoundary(turn)) return null;
   const keep = turn.boundary ?? turnAnchorRow(turn);
@@ -792,6 +799,7 @@ export function buildRegenerateTurnPayload(
   return buildRegeneratePayload({
     keepThrough: keep.id,
     stages: hasParty ? [MAIN_STAGE, PARTY_STAGE] : [MAIN_STAGE],
+    direction: opts.direction,
   });
 }
 

@@ -28,6 +28,7 @@ import {
 } from './helpers';
 import ChatProse from './ChatProse.vue';
 import { injectViewExpressions } from '@/composables/view-expressions';
+import { injectViewMacros } from '@/composables/view-macros';
 import ExpressionPortrait from './ExpressionPortrait.vue';
 import { speakerIdOf } from '@/shared/expressions';
 
@@ -53,7 +54,8 @@ const memberNames = computed<Record<string, string>>(() => {
   return out;
 });
 
-const displayName = computed(() => stageDisplayName(props.stage, memberNames.value));
+const names = injectViewMacros();
+const displayName = computed(() => stageDisplayName(props.stage, memberNames.value, names.value));
 
 const expressions = injectViewExpressions();
 // The speaker's last picture holds the place while the new reply streams.

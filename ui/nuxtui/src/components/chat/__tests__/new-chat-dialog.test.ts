@@ -80,11 +80,12 @@ enableAutoUnmount(afterEach);
 // mounted wrapper so teleported buttons stay queryable through the wrapper.
 const DialogHarness = defineComponent({
   name: 'NewChatDialogHarness',
-  setup() {
+  props: { context: { type: Object, default: undefined } },
+  setup(props) {
     const footer = provideOverlayDialogFooter();
     return () =>
       h('div', [
-        h(NewChatDialog),
+        h(NewChatDialog, { context: props.context as never }),
         h('div', {
           'data-test-footer-target': '',
           ref: (el: unknown) => {
@@ -95,7 +96,7 @@ const DialogHarness = defineComponent({
   },
 });
 
-function mountDialog() {
+function mountDialog(context?: Record<string, string>) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -106,7 +107,7 @@ function mountDialog() {
   const app = mount(UApp, {
     props: { toaster: null },
     global: { plugins: [router] },
-    slots: { default: () => h(DialogHarness) },
+    slots: { default: () => h(DialogHarness, { context }) },
     attachTo: document.body,
   });
   return { app, router };
@@ -224,6 +225,12 @@ describe('NewChatDialog', () => {
     expect(state.createError).toBe('Chat created, but opening it failed.');
     expect(state.creating).toBe(false);
     expect(app.text()).toContain('Chat created, but opening it failed.');
+  });
+
+  it('starts with the universe it was opened for', async () => {
+    const { app } = mountDialog({ surfaceId: 'chats.new', entityKind: 'universe', entityId: 'u1' });
+    await flushPromises();
+    expect(app.text()).toContain('Ember Tavern');
   });
 
   it('preselects the first scenario, shows its note and full greeting, and keeps an explicit none', async () => {

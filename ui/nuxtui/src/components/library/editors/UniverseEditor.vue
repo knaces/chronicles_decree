@@ -40,6 +40,7 @@ import type {
   Scenario,
   UniverseLoreEntry,
 } from '@/contracts/wire.generated';
+import { openNewChat } from '@/surfaces/openers';
 import type { SurfaceContext } from '@/surfaces/types';
 import type { SurfaceTab } from '@/components/container/types';
 import {
@@ -774,6 +775,18 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
         >
           {{ guidedUnavailableReason }}
         </span>
+        <UButton
+          data-universe-new-chat
+          :icon="icons.messageSquare"
+          label="New chat"
+          aria-label="New chat with this universe"
+          size="sm"
+          color="neutral"
+          variant="outline"
+          class="min-h-11 min-w-11"
+          :disabled="loadState !== 'ready'"
+          @click="openNewChat(entityId)"
+        />
         <UButton
           data-universe-guided
           :icon="icons.command"
