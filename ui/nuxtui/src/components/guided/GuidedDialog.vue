@@ -355,7 +355,7 @@ function onFinish(): void {
     <template #body>
       <div
         data-guided-dialog
-        class="flex h-full min-h-0 min-w-0 flex-col gap-3 overflow-y-auto p-3 min-[760px]:flex-row min-[760px]:overflow-hidden"
+        class="flex min-w-0 flex-col gap-3 p-3 min-[760px]:h-full min-[760px]:min-h-0 min-[760px]:flex-row"
       >
         <section
           data-guided-inputs-pane
