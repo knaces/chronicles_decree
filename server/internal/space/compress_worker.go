@@ -14,7 +14,6 @@ import (
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/compress"
 	"chronicles-decree/server/internal/compressor"
-	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/scroll"
 )
 
@@ -364,6 +363,42 @@ func (s *Space) serverCompressionReady(ctx context.Context, cfg compressor.Confi
 	return s.compression.runner.ServerReady(ctx, cfg)
 }
 
+// CompressionPreview is one text compressed for review.
+type CompressionPreview struct {
+	Text  string
+	Model string
+}
+
+// PreviewCompression compresses text with the server engine and stores
+// nothing: the caller shows the result and saves it only if the user wants it.
+// Only chat history is compressed on its own.
+func (s *Space) PreviewCompression(ctx context.Context, text string) (CompressionPreview, error) {
+	if s == nil || s.compressionResolve == nil {
+		return CompressionPreview{}, apperr.NotConfigured("compression is not configured")
+	}
+	cfg, err := s.compressionResolve(ctx)
+	if err != nil {
+		return CompressionPreview{}, err
+	}
+	if !cfg.EngineEnabled("server") || cfg.Rate <= 0 {
+		return CompressionPreview{}, apperr.NotConfigured("server compression is turned off")
+	}
+	if ready, reason := s.serverCompressionReady(ctx, cfg); !ready {
+		return CompressionPreview{}, apperr.NotConfigured("server compression cannot run: " + reason)
+	}
+	out, err := compressor.NewServerProvider(cfg).Compress(ctx, text, cfg.Rate)
+	switch {
+	case errors.Is(err, compressor.ErrUnavailable):
+		return CompressionPreview{}, apperr.Busy("the compression model is not ready yet; try again shortly")
+	case err != nil:
+		if cerr := ctx.Err(); cerr != nil {
+			return CompressionPreview{}, cerr
+		}
+		return CompressionPreview{}, apperr.New(apperr.CodeUpstream, "the compression sidecar could not compress this text", nil)
+	}
+	return CompressionPreview{Text: out, Model: cfg.Model}, nil
+}
+
 // ServerCompressionReady reports whether the server engine could compress for
 // this space right now, whether or not the profile uses it.
 func (s *Space) ServerCompressionReady(ctx context.Context) bool {
@@ -524,69 +559,8 @@ func (w *compressionWorker) ScanCompression(ctx context.Context, cfg compressor.
 				w.log("compression: chat %s turn %s: %v", chatID, cand.TurnID, err)
 			}
 		}
-		if more, err := w.compressLore(ctx, cfg, p, "chat "+chatID,
-			func() ([]lore.CompressionCandidate, error) {
-				return w.sp.Chat.LoreCompressionCandidates(ctx, chatID, cfg.MinChars, cfg.MaxPerScan, w.runner.Skip(cfg))
-			},
-			func(cand lore.CompressionCandidate, text string) (bool, error) {
-				return w.sp.Chat.WriteLoreCompressed(ctx, chatID, cand, text, cfg.Model)
-			}); err != nil || !more {
-			return err
-		}
 	}
-	if w.sp.Lorebooks == nil {
-		return nil
-	}
-	_, err = w.compressLore(ctx, cfg, p, "profile",
-		func() ([]lore.CompressionCandidate, error) {
-			return w.sp.Lorebooks.CompressionCandidates(ctx, cfg.MinChars, cfg.MaxPerScan, w.runner.Skip(cfg))
-		},
-		func(cand lore.CompressionCandidate, text string) (bool, error) {
-			return w.sp.Lorebooks.WriteCompressed(ctx, cand, text, cfg.Model)
-		})
-	return err
-}
-
-// compressLore writes compressed text for one owner's lorebook entries. Only
-// the server engine does this: the browser claim contract covers chat turns.
-// Entries need no lease, because the space's single runner is their only writer
-// and the write checks the source text. more is false when the engine became
-// unavailable, which ends the scan.
-func (w *compressionWorker) compressLore(
-	ctx context.Context,
-	cfg compressor.Config,
-	p compressor.Provider,
-	owner string,
-	scan func() ([]lore.CompressionCandidate, error),
-	write func(lore.CompressionCandidate, string) (bool, error),
-) (more bool, err error) {
-	if p == nil || !cfg.EngineEnabled("server") {
-		return true, nil
-	}
-	cands, err := scan()
-	if err != nil {
-		if cerr := ctx.Err(); cerr != nil {
-			return false, cerr
-		}
-		w.log("compression: scan %s lore: %v", owner, err)
-		return true, nil
-	}
-	for _, cand := range cands {
-		text, err := p.Compress(ctx, cand.Text, cfg.Rate)
-		if err == nil {
-			_, err = write(cand, text)
-		}
-		if cerr := ctx.Err(); cerr != nil {
-			return false, cerr
-		}
-		if errors.Is(err, compressor.ErrUnavailable) {
-			return false, nil
-		}
-		if err != nil {
-			w.log("compression: %s lore entry %s: %v", owner, cand.EntryID, err)
-		}
-	}
-	return true, nil
+	return nil
 }
 
 // compressCandidate offers one candidate to the tick's engines in registry
@@ -726,7 +700,7 @@ func (w *compressionWorker) log(format string, args ...any) {
 
 // startCompressionWake subscribes once per space to chat.TopicChanged and
 // wakes the compression runner for wake-worthy mutations: profile changes and
-// row append/edit/delete/reorder, and chat lorebook edits. ChangeCompression is ignored to avoid
+// row append/edit/delete/reorder. ChangeCompression is ignored to avoid
 // self-wake churn. The subscriber is non-blocking (runner wake is coalesced)
 // and Close stops it by unsubscribing and waiting for the goroutine.
 func startCompressionWake(bus *NotifyBus, runner *compressor.Runner) (func(), <-chan struct{}) {
@@ -748,8 +722,7 @@ func startCompressionWake(bus *NotifyBus, runner *compressor.Runner) (func(), <-
 				scroll.ChangeAppended,
 				scroll.ChangeEdited,
 				scroll.ChangeDeleted,
-				scroll.ChangeReordered,
-				scroll.ChangeLorebook:
+				scroll.ChangeReordered:
 				runner.Enqueue("")
 			}
 		}

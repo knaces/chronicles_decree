@@ -848,8 +848,6 @@ No test functions.
 - TestCadenceAndUniverseTurnIndex
 - TestCharacterDescriptionVariantDefaults
 - TestCharacterNotesVariantDefaults
-- TestCompressedTextFollowsDescription
-- TestCompressionTextSelectsEntries
 - TestCooldownWindow
 - TestDedupeTags
 - TestEnabledFalseAbsolute
@@ -1288,7 +1286,6 @@ No test functions.
 - TestInternalSpaceSharesCommandRegistryWithQuickReplies
 - TestJobPinBlocksDeleteAndSweep
 - TestLazyOpenMigratesAndSeeds
-- TestLoreCompressionKeepsSentPrefix
 - TestNormalChatRoleDefaultOverrideClearAndMissing
 - TestNotifyBusClose
 - TestNotifyBusConcurrentPublishSubscribe
@@ -1296,6 +1293,7 @@ No test functions.
 - TestNotifyBusPubSub
 - TestOpenSpaceBuildsChatStoreAndCloseClosesHandles
 - TestPathHelpers
+- TestPreviewCompressionReturnsTextAndStoresNothing
 - TestPreviewPartyConnectionErrorsPropagate
 - TestPricingFromEntryPreservesUnknown
 - TestProfilePartyRolePairAndImageTextRoleValidation

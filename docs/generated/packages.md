@@ -33,7 +33,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/jsonschema` | - |
 | `internal/library` | internal/apperr, internal/storage |
 | `internal/lore` | internal/apperr, internal/library, internal/promptscope |
-| `internal/lorebook` | internal/apperr, internal/identity, internal/library, internal/lore, internal/storage |
+| `internal/lorebook` | internal/apperr, internal/identity, internal/library, internal/storage |
 | `internal/macros` | - |
 | `internal/media` | internal/apperr, internal/bundle, internal/library, internal/safefs, internal/storage |
 | `internal/modelinfo` | - |

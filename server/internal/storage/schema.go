@@ -730,6 +730,13 @@ var tierMigrations = map[Tier][]migration{
 				`ALTER TABLE entity_media ADD COLUMN position INTEGER NOT NULL DEFAULT 0`,
 			},
 		},
+		{
+			// v9: lore entries hold one text; compression is a reviewed edit.
+			version: 9,
+			statements: []string{
+				`UPDATE lorebook_entry SET spec_json = json_remove(spec_json, '$.compressed', '$.compressed_at', '$.compressed_model')`,
+			},
+		},
 	},
 	Chat: {
 		{
@@ -787,6 +794,12 @@ var tierMigrations = map[Tier][]migration{
 			version: 6,
 			statements: []string{
 				createReplacedRow,
+			},
+		},
+		{
+			version: 7,
+			statements: []string{
+				`UPDATE chat_lorebook_entry SET spec_json = json_remove(spec_json, '$.compressed', '$.compressed_at', '$.compressed_model')`,
 			},
 		},
 	},

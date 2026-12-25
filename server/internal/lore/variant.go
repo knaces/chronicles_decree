@@ -144,8 +144,6 @@ func NormalizeVariant(v Variant, name string, spec Spec) (Spec, Entry, error) {
 		return Spec{}, Entry{}, err
 	}
 	s.Description = trimmed
-	s.Compressed = strings.TrimSpace(s.Compressed)
-	s.CompressedModel = strings.TrimSpace(s.CompressedModel)
 	if s.TurnType != "" {
 		s.TurnType = strings.TrimSpace(s.TurnType)
 	}

@@ -1,6 +1,6 @@
 # Companion supervision and compression service
 
-**Purpose.** Supervise the optional Node.js LLMLingua-2 compression sidecar over loopback and use it to write chat `compressed_text`. Only a real model (this sidecar or the browser engine) writes `compressed_text`; while none can run, turns stay uncompressed, prompts use their original text, and they are compressed later. Companion absence never blocks server boot or chat.
+**Purpose.** Supervise the optional Node.js LLMLingua-2 compression sidecar over loopback and use it to write chat `compressed_text` in the background. It also compresses a text on request for the user to review (`POST /compression/preview`), storing nothing. Only a real model (this sidecar or the browser engine) writes `compressed_text`; while none can run, turns stay uncompressed, prompts use their original text, and they are compressed later. Companion absence never blocks server boot or chat.
 
 ## Sidecar contract (details in [../../companion/docs/protocol.md](../../companion/docs/protocol.md))
 

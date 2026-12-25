@@ -1498,3 +1498,19 @@ func TestScanCompressionDefersToReadyBrowser(t *testing.T) {
 		t.Fatalf("row after expiry = %+v", st)
 	}
 }
+
+func TestPreviewCompressionReturnsTextAndStoresNothing(t *testing.T) {
+	f := newCompressionTestFixture(t, false, nil)
+	f.useSidecar()
+	f.startWorker()
+	ctx := context.Background()
+
+	out, err := f.sp.PreviewCompression(ctx, "a long description of the old gate")
+	if err != nil || out.Text != "model text" || out.Model != "test-model" {
+		t.Fatalf("PreviewCompression = %+v, %v", out, err)
+	}
+	f.setHealthy(false)
+	if _, err := f.sp.PreviewCompression(ctx, "another text"); !apperr.Is(err, apperr.CodeNotConfigured) {
+		t.Fatalf("PreviewCompression without a sidecar err = %v, want not_configured", err)
+	}
+}

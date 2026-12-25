@@ -105,14 +105,11 @@ type Score struct {
 
 // Spec is the on-disk/HTTP shape. Nil fields take documented defaults.
 type Spec struct {
-	Enabled         *bool  `json:"enabled,omitempty"`
-	Description     string `json:"description"`
-	Compressed      string `json:"compressed,omitempty"`
-	CompressedAt    int64  `json:"compressed_at,omitempty"`
-	CompressedModel string `json:"compressed_model,omitempty"`
-	Transient       *bool  `json:"transient,omitempty"`
-	Priority        *int   `json:"priority,omitempty"`
-	IgnoreBudget    *bool  `json:"ignore_budget,omitempty"`
+	Enabled      *bool  `json:"enabled,omitempty"`
+	Description  string `json:"description"`
+	Transient    *bool  `json:"transient,omitempty"`
+	Priority     *int   `json:"priority,omitempty"`
+	IgnoreBudget *bool  `json:"ignore_budget,omitempty"`
 	// Surfaces are the prompt surfaces the entry may be placed in. Omitted or
 	// empty means every surface; an explicit unknown value rejects the write.
 	Surfaces    []string  `json:"surfaces,omitempty"`
@@ -141,9 +138,6 @@ type Entry struct {
 	Character        string
 	Enabled          bool
 	Description      string
-	Compressed       string
-	CompressedAt     int64
-	CompressedModel  string
 	Transient        bool
 	Priority         int
 	IgnoreBudget     bool
@@ -226,16 +220,6 @@ func (e Entry) Tag() string { return Tag(e.Home, e.ID) }
 // CooldownKey identifies the entry in cooldown state. Profile entries carry
 // ordinal ids, so the name keeps an inserted neighbor from inheriting it.
 func (e Entry) CooldownKey() string { return e.Tag() + e.Name }
-
-// EffectiveText is the text rendered into the prompt: the optional compressed
-// form when present, otherwise the original description. Trigger matching
-// always uses Description.
-func (e Entry) EffectiveText() string {
-	if s := strings.TrimSpace(e.Compressed); s != "" {
-		return s
-	}
-	return e.Description
-}
 
 func boolValue(p *bool, def bool) bool {
 	if p == nil {
@@ -401,9 +385,6 @@ func Normalize(name string, s Spec) (Entry, error) {
 		Name:             name,
 		Enabled:          boolValue(s.Enabled, true),
 		Description:      strings.TrimSpace(s.Description),
-		Compressed:       strings.TrimSpace(s.Compressed),
-		CompressedAt:     s.CompressedAt,
-		CompressedModel:  strings.TrimSpace(s.CompressedModel),
 		Transient:        boolValue(s.Transient, false) || gate || cooldown > 0,
 		Priority:         intValue(s.Priority, DefaultPriority),
 		IgnoreBudget:     boolValue(s.IgnoreBudget, false),

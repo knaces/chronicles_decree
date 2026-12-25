@@ -2890,6 +2890,13 @@ handlers['compression.claim'] = (ctx) => {
   return ok({ enabled: true, settings: mockBrowserSettings(), claims: [] });
 };
 
+handlers['compression.preview'] = (ctx) => {
+  const text = String(ctx.body.text ?? '');
+  if (!text.trim()) throw bad('invalid text', 'text is required and at most 256 KiB');
+  const words = text.trim().split(/\s+/);
+  return ok({ text: words.filter((_, i) => i % 3 !== 2).join(' '), model: 'mock-compressor' });
+};
+
 handlers['compression.write'] = (ctx) => {
   if (!String(ctx.body.chat_id ?? '').trim()) throw bad('invalid chat id', 'chat_id is required');
   if (!String(ctx.body.turn_id ?? '').trim()) throw bad('invalid turn id', 'turn_id is required');
