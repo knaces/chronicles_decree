@@ -898,6 +898,7 @@ export const PROFILE_CONNECTION_REFS = [
   { key: 'party.role.response_connection_id', want: 'chat' },
   { key: 'party.role.generation_connection_id', want: 'chat' },
   { key: 'guided.connection_id', want: 'chat' },
+  { key: 'compression.llm.connection_id', want: 'chat' },
 ];
 
 function pathGet(obj, dotted) {

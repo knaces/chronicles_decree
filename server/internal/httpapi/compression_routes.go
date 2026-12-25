@@ -18,6 +18,8 @@ func RegisterCompressionRoutes(reg *Registry, deps Deps) {
 
 	Register[CompressionClaimRequest, space.CompressionClaimResult](reg, http.MethodPost, "/compression/claim",
 		"Lease eligible compression candidates to one browser session", AccessSession, h.compressionClaim)
+	Register[CompressionPreviewRequest, CompressionPreviewResponse](reg, http.MethodPost, "/compression/preview",
+		"Compress a text for review without storing it", AccessSession, h.compressionPreview)
 	Register[CompressionWriteRequest, CompressionWriteResponse](reg, http.MethodPost, "/compression/write",
 		"Write compressed text for a leased turn through the CAS path", AccessSession, h.compressionWrite)
 	Register[CompressionReleaseRequest, CompressionReleaseResponse](reg, http.MethodPost, "/compression/release",
@@ -33,6 +35,23 @@ func (h *handlers) compressionClaim(c *Call, req CompressionClaimRequest) (space
 		return space.CompressionClaimResult{Claims: []space.CompressionClaim{}}, apperr.Internal(errors.New("httpapi: space is not available"))
 	}
 	return c.Space.ClaimCompression(c.Context, sessionID)
+}
+
+// maxPreviewBytes bounds one text sent for manual compression.
+const maxPreviewBytes = 256 << 10
+
+func (h *handlers) compressionPreview(c *Call, req CompressionPreviewRequest) (CompressionPreviewResponse, error) {
+	if strings.TrimSpace(req.Text) == "" || len(req.Text) > maxPreviewBytes {
+		return CompressionPreviewResponse{}, apperr.Validation("invalid text", "text is required and at most 256 KiB")
+	}
+	if c.Space == nil {
+		return CompressionPreviewResponse{}, apperr.Internal(errors.New("httpapi: space is not available"))
+	}
+	out, err := c.Space.PreviewCompression(c.Context, req.Text)
+	if err != nil {
+		return CompressionPreviewResponse{}, err
+	}
+	return CompressionPreviewResponse{Text: out.Text, Model: out.Model}, nil
 }
 
 func (h *handlers) compressionWrite(c *Call, req CompressionWriteRequest) (CompressionWriteResponse, error) {

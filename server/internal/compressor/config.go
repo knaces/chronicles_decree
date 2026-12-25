@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,7 +21,7 @@ import (
 // EngineConfig is one entry of the profile compression.engines registry:
 // priority-ordered engines with per-engine enable switches.
 type EngineConfig struct {
-	ID      string // server | browser
+	ID      string // server | browser | llm
 	Enabled bool
 }
 
@@ -33,6 +34,17 @@ type BrowserConfig struct {
 	Model           string // auto | base | large
 	ForceTokens     []string
 	DropConsecutive bool
+}
+
+// LLMConfig is the profile's compression.llm section: a chat model that
+// shortens turns, through a connection of its own.
+type LLMConfig struct {
+	ConnectionID  string // empty = the engine cannot run
+	Mode          string // trim | summary
+	MinChars      int
+	ContextRows   int // earlier rows a summary reads
+	TrimPrompt    string
+	SummaryPrompt string
 }
 
 // Config is the resolved server-side compression configuration for one profile
@@ -57,6 +69,7 @@ type Config struct {
 	DropConsecutive bool
 	Engines         []EngineConfig
 	Browser         BrowserConfig
+	LLM             LLMConfig
 }
 
 // EngineEnabled reports whether engine id is effectively enabled.
@@ -286,7 +299,13 @@ func configFromServerAndProfile(server, profileValues, appValues map[string]any,
 		return Config{}, err
 	}
 
+	llm, err := reqLLM(profile)
+	if err != nil {
+		return Config{}, err
+	}
+
 	cfg := Config{
+		LLM:             llm,
 		Endpoint:        endpoint,
 		Model:           model,
 		Quantize:        quantize,
@@ -304,7 +323,7 @@ func configFromServerAndProfile(server, profileValues, appValues map[string]any,
 	// turn it on. Scope limits apply only then, so they cannot fail a profile
 	// that uses the browser engine alone.
 	if !enabled || !useServer || serverProfile == "off" {
-		cfg.disableServerEngine()
+		cfg.disableEngine("server")
 		cfg.Rate = KeepForProfile(serverProfile, serverRate)
 		return cfg, nil
 	}
@@ -324,11 +343,12 @@ func configFromServerAndProfile(server, profileValues, appValues map[string]any,
 	return cfg, nil
 }
 
-// disableServerEngine turns the server registry entry off, leaving the other
-// engines and their order as configured.
-func (c *Config) disableServerEngine() {
+// disableEngine turns one registry entry off, leaving the other engines and
+// their order as configured.
+func (c *Config) disableEngine(id string) {
+	c.Engines = slices.Clone(c.Engines)
 	for i := range c.Engines {
-		if c.Engines[i].ID == "server" {
+		if c.Engines[i].ID == id {
 			c.Engines[i].Enabled = false
 		}
 	}
@@ -400,6 +420,35 @@ func reqBrowser(appValues map[string]any) (BrowserConfig, error) {
 	}, nil
 }
 
+func reqLLM(profile map[string]any) (LLMConfig, error) {
+	const path = "compression.llm"
+	section, err := reqObject(profile, "compression", "llm")
+	if err != nil {
+		return LLMConfig{}, err
+	}
+	var out LLMConfig
+	for key, target := range map[string]*string{
+		"connection_id": &out.ConnectionID, "mode": &out.Mode,
+		"trim_prompt": &out.TrimPrompt, "summary_prompt": &out.SummaryPrompt,
+	} {
+		value, err := reqString(section, path, key)
+		if err != nil {
+			return LLMConfig{}, err
+		}
+		*target = strings.TrimSpace(value)
+	}
+	if out.Mode != "trim" && out.Mode != "summary" {
+		return LLMConfig{}, validationErr(path+".mode", "must be trim|summary")
+	}
+	if out.MinChars, err = reqInt(section, path, "min_chars"); err != nil {
+		return LLMConfig{}, err
+	}
+	if out.ContextRows, err = reqInt(section, path, "context_rows"); err != nil {
+		return LLMConfig{}, err
+	}
+	return out, nil
+}
+
 func reqEngines(section map[string]any, prefix, key string) ([]EngineConfig, error) {
 	path := prefix + "." + key
 	v, ok := section[key]
@@ -436,8 +485,8 @@ func reqEngines(section map[string]any, prefix, key string) ([]EngineConfig, err
 			return nil, err
 		}
 		id = strings.TrimSpace(id)
-		if id != "server" && id != "browser" {
-			return nil, validationErr(itemPath+".id", "must be server|browser")
+		if id != "server" && id != "browser" && id != "llm" {
+			return nil, validationErr(itemPath+".id", "must be server|browser|llm")
 		}
 		if seen[id] {
 			return nil, validationErr(itemPath+".id", "duplicate engine id")

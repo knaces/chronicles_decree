@@ -185,7 +185,7 @@ func (e Entry) triggerKeywords() []string {
 	return out
 }
 
-// triggerDescription is the original description (never compressed) used to
+// triggerDescription is the description used to
 // match and to feed later recursion passes, with {{self}} expanded for
 // universe/character books.
 func (e Entry) triggerDescription() string {

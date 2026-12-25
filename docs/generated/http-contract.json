@@ -1959,6 +1959,23 @@
     },
     {
       "method": "POST",
+      "path": "/compression/preview",
+      "access": "session",
+      "summary": "Compress a text for review without storing it",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "CompressionPreviewRequest",
+        "shape": "CompressionPreviewRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "CompressionPreviewResponse",
+        "shape": "CompressionPreviewResponse"
+      }
+    },
+    {
+      "method": "POST",
       "path": "/compression/release",
       "access": "session",
       "summary": "Release a compression lease",
@@ -5875,6 +5892,39 @@
         {
           "json": "session_id",
           "go": "SessionID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "CompressionPreviewRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "text",
+          "go": "Text",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "CompressionPreviewResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "model",
+          "go": "Model",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "text",
+          "go": "Text",
           "type": "string",
           "required": true,
           "nested": []
@@ -10946,27 +10996,6 @@
       "custom": false,
       "empty": false,
       "fields": [
-        {
-          "json": "compressed",
-          "go": "Compressed",
-          "type": "string",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "compressed_at",
-          "go": "CompressedAt",
-          "type": "int64",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "compressed_model",
-          "go": "CompressedModel",
-          "type": "string",
-          "required": false,
-          "nested": []
-        },
         {
           "json": "cooldown",
           "go": "Cooldown",

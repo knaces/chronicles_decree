@@ -59,7 +59,7 @@ func blockGroup(b Block) string {
 	case SourceLorebookBaked, SourceLorebookAppend, SourceLorebookTransient,
 		SourcePartyCast, SourceCharacterInfo, SourceDeferredParty:
 		return regex.GroupLore
-	case SourceChatTurn, SourceSummaryHead:
+	case SourceChatTurn, SourceSummaryHead, SourceChatRecall:
 		return regex.GroupHistory
 	default:
 		return regex.GroupInstruction
@@ -232,7 +232,7 @@ func PrepareBlocks(blocks []Block, rules RenderRules, count func(string) int) []
 		case SourceChatTurn:
 			age = historyTotal - 1 - historySeen
 			historySeen++
-		case SourceSummaryHead:
+		case SourceSummaryHead, SourceChatRecall:
 			age = historyTotal
 		}
 		text := macros.Expand(b.Text, ctx)
@@ -288,7 +288,7 @@ func RenderMessages(blocks []Block, rules RenderRules) []Message {
 		case SourceChatTurn:
 			age = historyTotal - 1 - historySeen
 			historySeen++
-		case SourceSummaryHead:
+		case SourceSummaryHead, SourceChatRecall:
 			age = historyTotal
 		}
 		text := b.Text

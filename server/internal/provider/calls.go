@@ -23,7 +23,7 @@ const (
 // CallTag attributes one call to the chat work that made it.
 type CallTag struct {
 	ChatID     string
-	Purpose    string // reply | party | universe | keepalive | image_prompt | guided
+	Purpose    string // reply | party | universe | keepalive | image_prompt | guided | compression
 	Operation  string // send | regenerate | continue (replies)
 	JobID      string
 	Stage      string

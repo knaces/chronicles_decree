@@ -24,12 +24,11 @@ func EntryName(e Entry) string {
 	return e.Tag()
 }
 
-// RenderEntryText renders the entry's display text: effective text (compressed
-// when present, otherwise description), with {{self}} expanded for universe
-// and character books. A character entry (Character non-empty) is prefixed
+// RenderEntryText renders the entry's description, with {{self}} expanded for
+// universe and character books. A character entry (Character non-empty) is prefixed
 // with "Character / Name:\n" using the entry's Name.
 func RenderEntryText(e Entry) string {
-	text := e.EffectiveText()
+	text := e.Description
 	if selfExpands(e.Home) {
 		text = expandSelf(text, e.Self)
 	}

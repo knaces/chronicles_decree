@@ -101,7 +101,7 @@ func (e *entryState) loreFits(entries []lore.Entry, res pullContext) bool {
 		}
 	}
 	for _, block := range e.loreAppends {
-		if !allowed[block.Name] {
+		if block.Source != SourceChatRecall && !allowed[block.Name] {
 			return false
 		}
 	}

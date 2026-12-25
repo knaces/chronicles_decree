@@ -16,7 +16,6 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/library"
-	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/storage"
 )
 
@@ -334,7 +333,7 @@ func normalizedEntriesForFingerprint(entries []EntryInput) []EntryInput {
 	out := make([]EntryInput, len(sorted))
 	for i, entry := range sorted {
 		pos := positionValue(entry.Position)
-		out[i] = EntryInput{Key: entry.Key, Position: &pos, Spec: lore.WithoutCompressed(entry.Spec)}
+		out[i] = EntryInput{Key: entry.Key, Position: &pos, Spec: entry.Spec}
 	}
 	return out
 }
@@ -933,9 +932,6 @@ func (m *Manager) UpdateEntryTx(ctx context.Context, tx storage.Tx, bookID, entr
 	if len(bytes.TrimSpace(in.Spec)) > 0 {
 		spec, err = m.hooks.normalizeLoreSpec(key, in.Spec)
 		if err != nil {
-			return EntryRecord{}, err
-		}
-		if spec, err = lore.CarryCompressed(current.Spec, spec); err != nil {
 			return EntryRecord{}, err
 		}
 	}

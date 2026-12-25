@@ -12,6 +12,7 @@ var skipDocDirs = map[string]bool{
 	".venv":          true,
 	".git":           true,
 	"node_modules":   true,
+	".worktrees":     true, // other checkouts
 	".gotmp":         true,
 	"dist":           true,
 	"build":          true,

@@ -92,6 +92,7 @@ const (
 	SourceLorebookBaked           Source = "lorebook-baked"
 	SourceLorebookAppend          Source = "lorebook-append"
 	SourceLorebookTransient       Source = "lorebook-transient"
+	SourceChatRecall              Source = "chat-recall"
 	SourcePartyCast               Source = "party-cast"
 	SourceSummaryHead             Source = "summary-head"
 	SourceCompressedMiddle        Source = "compressed-middle"
@@ -285,6 +286,7 @@ type ScrollSettings struct {
 	TurnGrouping      Grouping     `json:"turn_grouping"`
 	PartyTurnGrouping Grouping     `json:"party_turn_grouping"`
 	Lore              LoreSettings `json:"lore"`
+	RecallTokens      int          `json:"recall_tokens,omitempty"` // cap for recalled old passages; 0 is off
 	Promptbook        []string     `json:"promptbook,omitempty"`
 }
 

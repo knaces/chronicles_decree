@@ -149,9 +149,9 @@ No foreign keys.
 
 ## Tier: profile
 
-Schema version: 8
+Schema version: 9
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9
 
 ### Tables
 
@@ -564,9 +564,9 @@ No foreign keys.
 
 ## Tier: chat
 
-Schema version: 6
+Schema version: 7
 
-Applied migrations: 1, 2, 3, 4, 5, 6
+Applied migrations: 1, 2, 3, 4, 5, 6, 7
 
 ### Tables
 

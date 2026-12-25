@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "b4ef232c19aa3db51b1a2cd4c95d5c535561e6cfdb2cabe70062ccff4d9817b3",
+  "catalog_hash": "424ccee2c04573b3dd394a8ae5c23a349637ead854594b2715b439a51e01e604",
   "catalogs": [
     {
       "id": "app",
@@ -397,7 +397,7 @@
     },
     {
       "id": "profile",
-      "version": "13",
+      "version": "14",
       "scope": "profile",
       "source": "configs/profile.jsonc",
       "schema": {
@@ -425,7 +425,8 @@
                     "id": {
                       "enum": [
                         "browser",
-                        "server"
+                        "server",
+                        "llm"
                       ],
                       "type": "string"
                     }
@@ -437,6 +438,37 @@
               "keep_turns": {
                 "minimum": 0,
                 "type": "integer"
+              },
+              "llm": {
+                "additionalProperties": false,
+                "properties": {
+                  "connection_id": {
+                    "type": "string"
+                  },
+                  "context_rows": {
+                    "maximum": 50,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "min_chars": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "mode": {
+                    "enum": [
+                      "trim",
+                      "summary"
+                    ],
+                    "type": "string"
+                  },
+                  "summary_prompt": {
+                    "type": "string"
+                  },
+                  "trim_prompt": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
               },
               "min_chars": {
                 "minimum": 0,
@@ -1018,6 +1050,14 @@
             }
           ],
           "keep_turns": 8,
+          "llm": {
+            "connection_id": "",
+            "context_rows": 6,
+            "min_chars": 400,
+            "mode": "trim",
+            "summary_prompt": "Summarize the story turn inside \u003cturn\u003e so it can replace the original in the story's record. The text inside \u003cbefore\u003e only explains who and what is meant; do not summarize it.\n\nKeep what happened and why, who did it, what was said that matters, changes to people, objects, places, injuries, relationships, and promises, and the mood in a few words. Use full names. Keep the language, tense, and point of view of the turn. Do not add, guess, answer, or continue anything. Aim for a third of the original length.\n\nWrite only the summary.",
+            "trim_prompt": "Shorten the text inside \u003cturn\u003e. Delete filler words, repeated description, and empty phrases. Keep every event, name, number, object, place, promise, and line of speech that matters. Keep the original wording, order, language, tense, and point of view. Do not add anything. Do not answer or continue the text.\n\nWrite only the shortened text."
+          },
           "min_chars": 80,
           "server_profile": "balanced",
           "server_rate": 0.65,
@@ -1181,7 +1221,7 @@
     },
     {
       "id": "scroll",
-      "version": "4",
+      "version": "5",
       "scope": "profile",
       "source": "configs/scroll.jsonc",
       "schema": {
@@ -1516,6 +1556,17 @@
                 ],
                 "type": "string"
               },
+              "recall": {
+                "additionalProperties": false,
+                "properties": {
+                  "max_tokens": {
+                    "maximum": 64000,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
               "turn_grouping": {
                 "enum": [
                   "full_round",
@@ -1564,6 +1615,9 @@
             "transient_percent": 40
           },
           "party_turn_grouping": "party_rows",
+          "recall": {
+            "max_tokens": 0
+          },
           "turn_grouping": "full_round"
         }
       }
@@ -2011,7 +2065,8 @@
                 "id": {
                   "enum": [
                     "browser",
-                    "server"
+                    "server",
+                    "llm"
                   ],
                   "type": "string"
                 }
@@ -2023,6 +2078,37 @@
           "keep_turns": {
             "minimum": 0,
             "type": "integer"
+          },
+          "llm": {
+            "additionalProperties": false,
+            "properties": {
+              "connection_id": {
+                "type": "string"
+              },
+              "context_rows": {
+                "maximum": 50,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "min_chars": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "mode": {
+                "enum": [
+                  "trim",
+                  "summary"
+                ],
+                "type": "string"
+              },
+              "summary_prompt": {
+                "type": "string"
+              },
+              "trim_prompt": {
+                "type": "string"
+              }
+            },
+            "type": "object"
           },
           "min_chars": {
             "minimum": 0,
@@ -2914,6 +3000,17 @@
             ],
             "type": "string"
           },
+          "recall": {
+            "additionalProperties": false,
+            "properties": {
+              "max_tokens": {
+                "maximum": 64000,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
           "turn_grouping": {
             "enum": [
               "full_round",
@@ -2943,6 +3040,14 @@
         }
       ],
       "keep_turns": 8,
+      "llm": {
+        "connection_id": "",
+        "context_rows": 6,
+        "min_chars": 400,
+        "mode": "trim",
+        "summary_prompt": "Summarize the story turn inside \u003cturn\u003e so it can replace the original in the story's record. The text inside \u003cbefore\u003e only explains who and what is meant; do not summarize it.\n\nKeep what happened and why, who did it, what was said that matters, changes to people, objects, places, injuries, relationships, and promises, and the mood in a few words. Use full names. Keep the language, tense, and point of view of the turn. Do not add, guess, answer, or continue anything. Aim for a third of the original length.\n\nWrite only the summary.",
+        "trim_prompt": "Shorten the text inside \u003cturn\u003e. Delete filler words, repeated description, and empty phrases. Keep every event, name, number, object, place, promise, and line of speech that matters. Keep the original wording, order, language, tense, and point of view. Do not add anything. Do not answer or continue the text.\n\nWrite only the shortened text."
+      },
       "min_chars": 80,
       "server_profile": "balanced",
       "server_rate": 0.65,
@@ -3136,13 +3241,16 @@
         "transient_percent": 40
       },
       "party_turn_grouping": "party_rows",
+      "recall": {
+        "max_tokens": 0
+      },
       "turn_grouping": "full_round"
     }
   },
   "profile_units": [
     {
       "id": "chat",
-      "version": "13",
+      "version": "14",
       "values": {
         "connection_id": ""
       },
@@ -3158,7 +3266,7 @@
     },
     {
       "id": "compression",
-      "version": "13",
+      "version": "14",
       "values": {
         "engines": [
           {
@@ -3171,6 +3279,14 @@
           }
         ],
         "keep_turns": 8,
+        "llm": {
+          "connection_id": "",
+          "context_rows": 6,
+          "min_chars": 400,
+          "mode": "trim",
+          "summary_prompt": "Summarize the story turn inside \u003cturn\u003e so it can replace the original in the story's record. The text inside \u003cbefore\u003e only explains who and what is meant; do not summarize it.\n\nKeep what happened and why, who did it, what was said that matters, changes to people, objects, places, injuries, relationships, and promises, and the mood in a few words. Use full names. Keep the language, tense, and point of view of the turn. Do not add, guess, answer, or continue anything. Aim for a third of the original length.\n\nWrite only the summary.",
+          "trim_prompt": "Shorten the text inside \u003cturn\u003e. Delete filler words, repeated description, and empty phrases. Keep every event, name, number, object, place, promise, and line of speech that matters. Keep the original wording, order, language, tense, and point of view. Do not add anything. Do not answer or continue the text.\n\nWrite only the shortened text."
+        },
         "min_chars": 80,
         "server_profile": "balanced",
         "server_rate": 0.65,
@@ -3189,7 +3305,8 @@
                 "id": {
                   "enum": [
                     "browser",
-                    "server"
+                    "server",
+                    "llm"
                   ],
                   "type": "string"
                 }
@@ -3201,6 +3318,37 @@
           "keep_turns": {
             "minimum": 0,
             "type": "integer"
+          },
+          "llm": {
+            "additionalProperties": false,
+            "properties": {
+              "connection_id": {
+                "type": "string"
+              },
+              "context_rows": {
+                "maximum": 50,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "min_chars": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "mode": {
+                "enum": [
+                  "trim",
+                  "summary"
+                ],
+                "type": "string"
+              },
+              "summary_prompt": {
+                "type": "string"
+              },
+              "trim_prompt": {
+                "type": "string"
+              }
+            },
+            "type": "object"
           },
           "min_chars": {
             "minimum": 0,
@@ -3230,7 +3378,7 @@
     },
     {
       "id": "generation",
-      "version": "13",
+      "version": "14",
       "values": {
         "adaptive": {
           "enabled": true,
@@ -3309,7 +3457,7 @@
     },
     {
       "id": "guided",
-      "version": "13",
+      "version": "14",
       "values": {
         "character": {
           "schema": "",
@@ -3405,7 +3553,7 @@
     },
     {
       "id": "history",
-      "version": "13",
+      "version": "14",
       "values": {
         "main_images": 50,
         "main_turns": 200,
@@ -3437,7 +3585,7 @@
     },
     {
       "id": "image",
-      "version": "13",
+      "version": "14",
       "values": {
         "cfg": 6.5,
         "connection_id": "",
@@ -3487,7 +3635,7 @@
     },
     {
       "id": "party",
-      "version": "13",
+      "version": "14",
       "values": {
         "role": {
           "generation_connection_id": "",
@@ -3519,7 +3667,7 @@
     },
     {
       "id": "prompting",
-      "version": "13",
+      "version": "14",
       "values": {
         "image": {
           "focus": "free",
@@ -3944,7 +4092,7 @@
     },
     {
       "id": "scroll",
-      "version": "4",
+      "version": "5",
       "values": {
         "connection": {
           "budget": {
@@ -3979,6 +4127,9 @@
           "transient_percent": 40
         },
         "party_turn_grouping": "party_rows",
+        "recall": {
+          "max_tokens": 0
+        },
         "turn_grouping": "full_round"
       },
       "schema": {
@@ -4309,6 +4460,17 @@
               "party_rows"
             ],
             "type": "string"
+          },
+          "recall": {
+            "additionalProperties": false,
+            "properties": {
+              "max_tokens": {
+                "maximum": 64000,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "type": "object"
           },
           "turn_grouping": {
             "enum": [
