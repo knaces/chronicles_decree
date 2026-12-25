@@ -408,10 +408,10 @@ func (m *Manager) Prepare(ctx context.Context, req Request) (*Prepared, error) {
 	if err := m.checkResearch(entry.spec, req, snapshot); err != nil {
 		return nil, err
 	}
-	research := researchText(req)
-	messages := withResearch(rendered.Messages(), research)
+	research := researchText(req.Sources)
+	messages := withResearch(rendered.Messages(), research, req.WebSearch)
 	prompt := rendered.Prompt
-	if research != "" {
+	if research != "" || req.WebSearch {
 		parts := make([]string, len(messages))
 		for i, msg := range messages {
 			parts[i] = msg.Content

@@ -56,24 +56,20 @@ func (m *Manager) checkResearch(spec KindSpec, req Request, snapshot provider.Co
 	return nil
 }
 
-// researchText renders the research part of the user message. It stays out of
-// the system message and out of the template, so quoted text never carries the
-// system's authority and a template override cannot drop it.
-func researchText(req Request) string {
-	var parts []string
-	if len(req.Sources) > 0 {
-		var b strings.Builder
-		b.WriteString(sourcesIntro)
-		for i, source := range req.Sources {
-			fmt.Fprintf(&b, "\n\n<source number=\"%d\"%s%s>\n%s\n</source>", i+1,
-				sourceAttr("title", source.Title), sourceAttr("url", source.URL), quoteSource(formatContext(source.Text)))
-		}
-		parts = append(parts, b.String())
+// researchText renders the quoted sources for the user message. They stay out
+// of the system message and out of the template, so quoted text never carries
+// the system's authority and a template override cannot drop it.
+func researchText(sources []Source) string {
+	if len(sources) == 0 {
+		return ""
 	}
-	if req.WebSearch {
-		parts = append(parts, webSearchIntro)
+	var b strings.Builder
+	b.WriteString(sourcesIntro)
+	for i, source := range sources {
+		fmt.Fprintf(&b, "\n\n<source number=\"%d\"%s%s>\n%s\n</source>", i+1,
+			sourceAttr("title", source.Title), sourceAttr("url", source.URL), quoteSource(formatContext(source.Text)))
 	}
-	return strings.Join(parts, "\n\n")
+	return b.String()
 }
 
 // quoteSource keeps quoted text from closing its own mark or opening another.
@@ -91,16 +87,25 @@ func sourceAttr(name, value string) string {
 
 var attrEscape = strings.NewReplacer("&", "&amp;", `"`, "&quot;", "<", "&lt;", ">", "&gt;")
 
-// withResearch puts the research text before the brief.
-func withResearch(messages []api.Message, research string) []api.Message {
-	if research == "" {
+// withResearch puts the sources before the brief and the search request at the
+// end of the system message. A provider may build its search query from the
+// user message, so our own instruction stays out of it.
+func withResearch(messages []api.Message, sources string, webSearch bool) []api.Message {
+	if webSearch {
+		if len(messages) > 0 && messages[0].Role == "system" {
+			messages[0].Content += "\n\n" + webSearchIntro
+		} else {
+			messages = append([]api.Message{{Role: "system", Content: webSearchIntro}}, messages...)
+		}
+	}
+	if sources == "" {
 		return messages
 	}
 	last := len(messages) - 1
 	if last < 0 || messages[last].Role != "user" {
-		return append(messages, api.Message{Role: "user", Content: research})
+		return append(messages, api.Message{Role: "user", Content: sources})
 	}
-	messages[last].Content = research + "\n\n# BRIEF\n\n" + messages[last].Content
+	messages[last].Content = sources + "\n\n# BRIEF\n\n" + messages[last].Content
 	return messages
 }
 
