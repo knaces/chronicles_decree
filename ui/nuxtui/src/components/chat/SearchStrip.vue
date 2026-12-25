@@ -342,7 +342,9 @@ onBeforeUnmount(() => {
                 <span class="flex flex-wrap items-center gap-2 text-meta text-muted">
                   <span class="font-semibold text-highlighted">Turn {{ hit.row.turn_ordinal }}</span>
                   <span>{{ speakerName(hit.row) }}</span>
-                  <span v-if="hit.row.role">{{ hit.row.role }}</span>
+                  <span v-if="hit.row.role && hit.row.role !== speakerName(hit.row).toLowerCase()">
+                    {{ hit.row.role }}
+                  </span>
                   <span v-if="hit.row.origin">{{ hit.row.origin }}</span>
                   <span v-if="hit.row.created_at">{{ formatTimestamp(hit.row.created_at) }}</span>
                 </span>

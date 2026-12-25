@@ -19,6 +19,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
+import UFormField from '@nuxt/ui/components/FormField.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
@@ -717,6 +718,7 @@ function dismissError(): void {
       <h3 class="text-sm font-semibold text-highlighted">Upload images</h3>
       <UFileUpload
         data-gallery-upload-input
+        class="w-full max-w-md"
         :model-value="uploadFiles"
         :accept="GALLERY_ACCEPT_ATTR"
         multiple
@@ -746,40 +748,44 @@ function dismissError(): void {
       <p v-if="uploadSummary" data-gallery-upload-file class="text-xs text-muted">
         {{ uploadSummary }}
       </p>
-      <TagListInput
-        data-gallery-upload-tags
-        :model-value="uploadTags"
-        placeholder="Tags (comma or newline separated, max 32)"
-        aria-label="Upload tags"
-        :disabled="uploading"
-        @update:model-value="setUploadTags"
-      />
-      <p
-        v-if="uploadTagError"
-        data-gallery-upload-field-error="tags"
-        class="text-xs text-error"
-        role="alert"
-      >
-        {{ uploadTagError }}
-      </p>
-      <UTextarea
-        data-gallery-upload-note
-        :model-value="uploadNote"
-        :rows="2"
-        placeholder="Note (max 500 characters)"
-        aria-label="Upload note"
-        :disabled="uploading"
-        class="w-full"
-        @update:model-value="setUploadNote"
-      />
-      <p
-        v-if="uploadNoteError"
-        data-gallery-upload-field-error="note"
-        class="text-xs text-error"
-        role="alert"
-      >
-        {{ uploadNoteError }}
-      </p>
+      <div class="flex min-w-0 flex-wrap items-start gap-3">
+        <UFormField label="Tags" help="Up to 32." class="min-w-0 max-w-md flex-1 basis-64">
+          <TagListInput
+            data-gallery-upload-tags
+            :model-value="uploadTags"
+            aria-label="Upload tags"
+            :disabled="uploading"
+            @update:model-value="setUploadTags"
+          />
+          <p
+            v-if="uploadTagError"
+            data-gallery-upload-field-error="tags"
+            class="text-xs text-error"
+            role="alert"
+          >
+            {{ uploadTagError }}
+          </p>
+        </UFormField>
+        <UFormField label="Note" help="Up to 500 characters." class="min-w-0 max-w-md flex-1 basis-64">
+          <UTextarea
+            data-gallery-upload-note
+            :model-value="uploadNote"
+            :rows="2"
+            aria-label="Upload note"
+            :disabled="uploading"
+            class="w-full"
+            @update:model-value="setUploadNote"
+          />
+          <p
+            v-if="uploadNoteError"
+            data-gallery-upload-field-error="note"
+            class="text-xs text-error"
+            role="alert"
+          >
+            {{ uploadNoteError }}
+          </p>
+        </UFormField>
+      </div>
       <TagSetPicker :tags="uploadTags" :disabled="uploading" @apply="setUploadTags" />
       <div class="flex flex-wrap items-center justify-end gap-2">
         <UButton
@@ -856,7 +862,7 @@ function dismissError(): void {
           <UButton
             :data-gallery-asset-thumb-retry="asset.id"
             label="Retry"
-            :aria-label="`Retry image for asset ${asset.id}`"
+            :aria-label="`Retry picture ${index + 1}`"
             size="xs"
             color="neutral"
             variant="outline"
@@ -879,13 +885,13 @@ function dismissError(): void {
               :data-gallery-asset-select="asset.id"
               :model-value="selected.includes(asset.id)"
               label="Select"
-              :aria-label="`Select asset ${asset.id}`"
+              :aria-label="`Select picture ${index + 1}`"
               @update:model-value="toggleSelected(asset.id)"
             />
             <UButton
               :data-gallery-asset-earlier="asset.id"
               :icon="icons.chevronUp"
-              :aria-label="`Move asset ${asset.id} earlier`"
+              :aria-label="`Move picture ${index + 1} earlier`"
               size="xs"
               color="neutral"
               variant="ghost"
@@ -896,7 +902,7 @@ function dismissError(): void {
             <UButton
               :data-gallery-asset-later="asset.id"
               :icon="icons.chevronDown"
-              :aria-label="`Move asset ${asset.id} later`"
+              :aria-label="`Move picture ${index + 1} later`"
               size="xs"
               color="neutral"
               variant="ghost"
@@ -904,12 +910,13 @@ function dismissError(): void {
               class="min-h-11 min-w-11"
               @click="moveAsset(index, 1)"
             />
-            <UBadge :label="asset.mime" color="neutral" variant="subtle" size="sm" />
-            <span data-gallery-asset-size class="text-xs text-muted">
+            <UBadge :label="asset.mime.replace('image/', '').toUpperCase()" color="neutral" variant="subtle" size="sm" />
+            <span
+              data-gallery-asset-size
+              :data-gallery-asset-revision="asset.revision"
+              class="text-xs text-muted"
+            >
               {{ formatGalleryBytes(asset.size_bytes) }}
-            </span>
-            <span data-gallery-asset-revision class="text-xs text-muted">
-              rev {{ asset.revision }}
             </span>
           </div>
           <div
@@ -926,49 +933,55 @@ function dismissError(): void {
               size="sm"
             />
           </div>
-          <TagListInput
-            :data-gallery-asset-tags="asset.id"
-            :model-value="assetValue(asset).tags"
-            placeholder="Tags (comma or newline separated, max 32)"
-            :aria-label="`Tags for asset ${asset.id}`"
-            :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
-            @update:model-value="setAssetTags(asset, $event)"
-          />
-          <UInput
-            :data-gallery-asset-expression="asset.id"
-            :model-value="expressionTag(assetValue(asset).tags)"
-            placeholder="Expression, such as joy"
-            :aria-label="`Expression shown by asset ${asset.id}`"
-            :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
-            class="w-full"
-            @change="setAssetExpression(asset, $event)"
-          />
-          <p
-            v-if="draftTagError(asset)"
-            :data-gallery-asset-field-error="`tags:${asset.id}`"
-            class="text-xs text-error"
-            role="alert"
-          >
-            {{ draftTagError(asset) }}
-          </p>
-          <UTextarea
-            :data-gallery-asset-note="asset.id"
-            :model-value="assetValue(asset).note"
-            :rows="2"
-            placeholder="Note (max 500 characters)"
-            :aria-label="`Note for asset ${asset.id}`"
-            :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
-            class="w-full"
-            @update:model-value="setAssetNote(asset, $event)"
-          />
-          <p
-            v-if="draftNoteError(asset)"
-            :data-gallery-asset-field-error="`note:${asset.id}`"
-            class="text-xs text-error"
-            role="alert"
-          >
-            {{ draftNoteError(asset) }}
-          </p>
+          <div class="flex min-w-0 flex-wrap items-start gap-2">
+            <UFormField label="Tags" class="min-w-0 max-w-sm flex-1 basis-56">
+              <TagListInput
+                :data-gallery-asset-tags="asset.id"
+                :model-value="assetValue(asset).tags"
+                :aria-label="`Tags for picture ${index + 1}`"
+                :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
+                @update:model-value="setAssetTags(asset, $event)"
+              />
+              <p
+                v-if="draftTagError(asset)"
+                :data-gallery-asset-field-error="`tags:${asset.id}`"
+                class="text-xs text-error"
+                role="alert"
+              >
+                {{ draftTagError(asset) }}
+              </p>
+            </UFormField>
+            <UFormField label="Expression" class="min-w-0 max-w-48 flex-1 basis-40">
+              <UInput
+                :data-gallery-asset-expression="asset.id"
+                :model-value="expressionTag(assetValue(asset).tags)"
+                placeholder="Such as joy"
+                :aria-label="`Expression shown by picture ${index + 1}`"
+                :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
+                class="w-full"
+                @change="setAssetExpression(asset, $event)"
+              />
+            </UFormField>
+            <UFormField label="Note" class="min-w-0 max-w-sm flex-1 basis-56">
+              <UTextarea
+                :data-gallery-asset-note="asset.id"
+                :model-value="assetValue(asset).note"
+                :rows="2"
+                :aria-label="`Note for picture ${index + 1}`"
+                :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
+                class="w-full"
+                @update:model-value="setAssetNote(asset, $event)"
+              />
+              <p
+                v-if="draftNoteError(asset)"
+                :data-gallery-asset-field-error="`note:${asset.id}`"
+                class="text-xs text-error"
+                role="alert"
+              >
+                {{ draftNoteError(asset) }}
+              </p>
+            </UFormField>
+          </div>
           <p
             v-if="assetStale(asset)"
             :data-gallery-asset-stale="asset.id"

@@ -42,7 +42,6 @@ import {
   buildAnchorOptions,
   buildMoveNeighborOptions,
   buildRegenerateOverrides,
-  groupRootId,
   isImageActive,
   parseMoveNeighborValue,
   regenDraftFromImage,
@@ -119,7 +118,7 @@ const deletion = useConfirmDelete<DeleteMode>({
   run: async (mode, revision) => {
     const img = image.value;
     if (!img) {
-      return { ok: false, error: `Image ${imageId.value || 'unknown'} is no longer available.` };
+      return { ok: false, error: 'This image is no longer available.' };
     }
     if (isImageActive(img)) {
       return {
@@ -294,7 +293,7 @@ const anchorItems = computed<AnchorOption[]>(() => {
   ];
   const current = image.value?.anchor_turn_id ?? '';
   if (current && !items.some((option) => option.value === current)) {
-    items.push({ value: current, label: anchorLabel(turns.value, current) });
+    items.push({ value: current, label: `${anchorLabel(turns.value, current)} (current)` });
   }
   return items;
 });
@@ -387,7 +386,6 @@ async function moveSelected(): Promise<void> {
 
 // --- Delete (single vs variant group) -----------------------------------------------------
 
-const groupRoot = computed(() => (image.value ? groupRootId(image.value) : ''));
 const groupSize = computed(() => (image.value ? variantGroupSize(images.value, image.value.id) : 0));
 const showGroupDelete = computed(() => groupSize.value > 1);
 const showSingleDelete = computed(() => {
@@ -403,7 +401,7 @@ const confirmMessage = computed(() => {
   const mode = confirmMode.value;
   if (!img || !mode) return '';
   if (mode === 'group') {
-    return `Delete ${groupSize.value} images in variant group ${groupRoot.value}? This cannot be undone.`;
+    return `Delete all ${groupSize.value} variants of this picture? This cannot be undone.`;
   }
   return `Delete image ${img.id}? This cannot be undone.`;
 });
@@ -591,7 +589,7 @@ onBeforeUnmount(() => {
     @update:open="onOpenChange"
   >
     <template #default>
-      <div data-media-inspector class="flex min-w-0 flex-col gap-4 p-3">
+      <div data-media-inspector class="flex w-full min-w-0 max-w-3xl flex-col gap-4 p-3">
         <UAlert
           v-if="imageActive || writeBusy"
           data-inspector-disabled-hint
@@ -660,8 +658,7 @@ onBeforeUnmount(() => {
 
         <template v-else>
           <p class="text-meta text-muted">
-            Image <span class="font-mono">{{ image.id }}</span> - revision {{ image.revision }} -
-            {{ statusLabel(image.status) }}
+            Status: {{ statusLabel(image.status) }}
           </p>
 
           <section class="flex min-w-0 flex-col gap-2" aria-labelledby="inspector-metadata-heading">
@@ -907,7 +904,7 @@ onBeforeUnmount(() => {
               Regenerate
             </h3>
             <p class="text-xs text-muted">
-              Queues a new variant image (variant_of {{ groupRoot }}); this image stays unchanged.
+              Queues a new variant of this picture; this one stays unchanged.
               Empty numeric fields inherit the current settings.
             </p>
             <UFormField label="Prompt" name="regen-prompt">

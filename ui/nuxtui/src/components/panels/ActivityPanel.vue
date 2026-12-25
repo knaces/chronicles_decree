@@ -36,6 +36,7 @@ import type {
   ActivityJobDoc,
   ActivityStatusColor,
 } from '@/components/activity/activity-helpers';
+import { useTargetNames } from '@/composables/use-target-names';
 import { icons } from '@/design/icons';
 import { activityOwnership, jobActivityOpenTarget } from '@/stores/jobs-core';
 import type {
@@ -218,7 +219,7 @@ const activeRows = computed<ActiveRowVM[]>(() => {
       item,
       key: item.key,
       title: activityKindLabel(item),
-      targetLabel: activityTargetLabel(item),
+      targetLabel: activityTargetLabel(item, targetNames),
       statusLabel: activityStatusLabel(item),
       statusColor: activityStatusColor(item),
       phaseLabel: activityPhaseLabel(item),
@@ -243,6 +244,7 @@ const activeRows = computed<ActiveRowVM[]>(() => {
 
 // --- Completed row view-models + thumbnails --------------------------------
 
+const targetNames = useTargetNames();
 const brokenThumbs = reactive(new Set<string>());
 
 function markThumbError(key: string): void {
@@ -286,7 +288,7 @@ function thumbnailFor(job: ActivityJobDoc, imageId: string | null, key: string):
   const prompt = cleanText(image.prompt);
   return {
     src,
-    alt: prompt ?? `Image ${image.id}`,
+    alt: prompt ?? 'Generated picture',
     chatId: activeChatId,
     imageId,
   };
@@ -306,7 +308,7 @@ const completedRows = computed<CompletedRowVM[]>(() =>
       job,
       key,
       title: activityKindLabel(job),
-      targetLabel: activityTargetLabel(job),
+      targetLabel: activityTargetLabel(job, targetNames),
       statusLabel: activityStatusLabel(job),
       statusColor: activityStatusColor(job),
       elapsedLabel: activityElapsedLabel(job, nowMs.value),

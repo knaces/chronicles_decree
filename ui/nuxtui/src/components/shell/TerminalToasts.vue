@@ -18,6 +18,7 @@ import {
   toastTitle,
   visibleChatIdsForRoute,
 } from '@/components/activity/activity-helpers';
+import { useTargetNames } from '@/composables/use-target-names';
 import { useChatPanelDrawer } from '@/components/chat/chat-panel-drawer';
 import { isTerminalJob } from '@/stores/jobs-core';
 import {
@@ -29,6 +30,7 @@ import {
 import { overlayState } from '@/surfaces/overlay';
 
 const jobs = useJobsStore();
+const targetNames = useTargetNames();
 const chat = useChatStore();
 const workspace = useChatWorkspaceStore();
 const media = useMediaStore();
@@ -113,7 +115,7 @@ watch(
       const duration = jobs.toastDurationMs(job);
       toast.add({
         title: toastTitle(job),
-        description: toastDescription(job),
+        description: toastDescription(job, targetNames),
         color: toastColorForJob(job),
         // Store returns null for persistent toasts; Nuxt UI treats 0 as persistent.
         duration: duration === null ? 0 : duration,

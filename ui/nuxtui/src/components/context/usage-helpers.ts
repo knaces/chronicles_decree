@@ -92,11 +92,16 @@ export function totalsStats(totals: UsageTotals): UsageStat[] {
       value: formatCount(totals.calls),
       hint: `${totals.errors} failed, ${totals.canceled} stopped`,
     },
-    { key: 'input', label: 'Input tokens', value: formatCount(totals.prompt_tokens), hint: reported },
+    {
+      key: 'input',
+      label: 'Input tokens',
+      value: totals.reported_calls > 0 ? formatCount(totals.prompt_tokens) : 'not reported',
+      hint: reported,
+    },
     {
       key: 'output',
       label: 'Output tokens',
-      value: formatCount(totals.completion_tokens),
+      value: totals.reported_calls > 0 ? formatCount(totals.completion_tokens) : 'not reported',
       hint: totals.reasoning_tokens > 0 ? `${formatCount(totals.reasoning_tokens)} reasoning` : reported,
     },
     {

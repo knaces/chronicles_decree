@@ -173,15 +173,25 @@ async function confirmDelete(): Promise<void> {
       <div class="flex min-w-0 flex-col gap-3">
         <div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           <UFileUpload
+            v-slot="{ open }"
             v-model="uploadFile"
             data-shared-upload-file
             accept=".json,.md,.txt,.zst"
             :multiple="false"
             :preview="false"
-            variant="button"
-            label="Choose file"
             :disabled="shared.writing"
-          />
+            class="w-auto"
+          >
+            <UButton
+              label="Choose file"
+              size="sm"
+              color="neutral"
+              variant="outline"
+              class="min-h-11"
+              :disabled="shared.writing"
+              @click="open()"
+            />
+          </UFileUpload>
           <span v-if="uploadFile" class="text-xs break-all text-muted">{{ uploadFile.name }}</span>
           <UButton
             data-shared-upload
@@ -268,8 +278,7 @@ async function confirmDelete(): Promise<void> {
           label="Folder scope"
           name="shared-scope"
           orientation="horizontal"
-          :ui="{ wrapper: 'min-w-0 flex-1', container: 'w-full min-w-0' }"
-          class="min-w-0 flex-1 basis-48"
+          class="min-w-0"
         >
           <USelect
             data-shared-scope
@@ -277,7 +286,7 @@ async function confirmDelete(): Promise<void> {
             :items="SCOPE_OPTIONS"
             :disabled="loading"
             aria-label="Shared folder scope"
-            class="min-h-11 w-full"
+            class="min-h-11 w-44"
             @update:model-value="onScopeChange"
           />
         </UFormField>

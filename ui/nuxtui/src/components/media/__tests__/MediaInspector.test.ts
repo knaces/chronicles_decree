@@ -590,7 +590,7 @@ describe('MediaInspector delete confirms', () => {
     groupButton.click();
     await flush();
     expect(document.body.textContent).toContain(
-      'Delete 2 images in variant group i-root? This cannot be undone.',
+      'Delete all 2 variants of this picture? This cannot be undone.',
     );
     q<HTMLButtonElement>('[data-confirm-dialog-confirm]')!.click();
     await flush();

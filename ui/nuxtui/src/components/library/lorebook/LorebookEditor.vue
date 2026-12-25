@@ -83,10 +83,10 @@ const selectedEntry = computed<EntryRecord | null>(() => {
 });
 
 const panes = computed<PaneDescriptor[]>(() => [
-  { id: 'entries', title: 'Entries', minWidth: 300, maxWidth: 380 },
+  { id: 'entries', title: 'Entries', minWidth: 300, maxWidth: 420 },
   { id: 'entry', title: 'Entry', minWidth: 320, flex: true },
 ]);
-const paneWidths = ref<number[]>([340, 900]);
+const paneWidths = ref<number[]>([380, 900]);
 
 const detailEl = ref<HTMLElement | null>(null);
 let lastOpenedEntryId: string | null = null;

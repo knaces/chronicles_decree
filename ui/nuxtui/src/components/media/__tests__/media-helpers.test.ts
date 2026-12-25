@@ -254,14 +254,14 @@ describe('anchor and move neighbor helpers', () => {
 
   it('builds anchor options and labels and converts selections', () => {
     expect(buildAnchorOptions(turns)).toEqual([
-      { value: 'b1', label: 'Turn 1 (b1)' },
-      { value: 'b2', label: 'Turn 2 (b2)' },
+      { value: 'b1', label: 'Turn 1 - First user message' },
+      { value: 'b2', label: 'Turn 2 - Second user message' },
     ]);
     expect(anchorLabel(turns, null)).toBe('Detached');
     expect(anchorLabel(turns, '')).toBe('Detached');
     expect(anchorLabel(turns, 'b2')).toBe('Turn 2');
     expect(anchorLabel(turns, 'r1')).toBe('Turn 1');
-    expect(anchorLabel(turns, 'ghost')).toBe('ghost');
+    expect(anchorLabel(turns, 'ghost')).toBe('A message not loaded here');
 
     expect(anchorSelectionValue(null)).toBe(ANCHOR_DETACHED_VALUE);
     expect(anchorSelectionValue('b1')).toBe('b1');
@@ -285,8 +285,8 @@ describe('anchor and move neighbor helpers', () => {
       'row:b2',
     ]);
     expect(options.map((option) => option.kind)).toEqual(['image', 'image', 'row', 'row', 'row']);
-    expect(options[0]?.label).toBe('Image img-a - First image');
-    expect(options[2]?.label).toBe('Row b1 (Turn 1) - First user message');
+    expect(options[0]?.label).toBe('Picture 1 - First image');
+    expect(options[2]?.label).toBe('Turn 1, reply - First user message');
     expect(options.some((option) => option.id === 'self')).toBe(false);
 
     expect(parseMoveNeighborValue('row:b1')).toEqual({ kind: 'row', id: 'b1' });

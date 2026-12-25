@@ -59,13 +59,21 @@ const importing = ref(false);
 /** What the last imported chat refers to but this profile does not have. */
 const imported = ref<{ id: string; unresolved: string[] } | null>(null);
 
+const importFailure = ref<string | null>(null);
+
 async function onImportFile(value: unknown): Promise<void> {
   const file = value as File | null | undefined;
   if (!file || importing.value) return;
   importing.value = true;
   imported.value = null;
+  importFailure.value = null;
   try {
     const result = await chats.importArchive(file);
+    if (!result) {
+      // An import failure is not a list failure: retrying the list cannot help.
+      importFailure.value = chats.error?.message ?? 'The import did not finish.';
+      chats.clearError();
+    }
     const id = result?.results[0]?.id;
     if (!result || !id) return;
     if (result.unresolved.length === 0) await router.push(`/chat/${id}`);
@@ -315,6 +323,18 @@ onMounted(() => {
         ]"
         close
         @update:open="imported = null"
+      />
+
+      <UAlert
+        v-if="importFailure"
+        data-chats-import-error
+        color="error"
+        variant="subtle"
+        title="That file could not be imported. Choose a chat exported from Chronicles (.tar.zst)."
+        :description="importFailure"
+        role="alert"
+        close
+        @update:open="importFailure = null"
       />
 
       <UAlert

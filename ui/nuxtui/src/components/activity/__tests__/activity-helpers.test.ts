@@ -179,10 +179,12 @@ describe('exported job facts', () => {
 });
 
 describe('activity target labels', () => {
-  it('labels chat targets with turn and image ids', () => {
+  it('names chat and picture targets without ids', () => {
     const job = makeJob({ chat_id: 'c1', chatId: 'c1', turn_id: 'r9', image_id: 'img1' });
-    expect(activityTargetLabel(job)).toBe('Chat c1 / Turn r9 / Image img1');
-    expect(activityTargetLabel(makeJob({ chat_id: 'c2', chatId: 'c2' }))).toBe('Chat c2');
+    expect(activityTargetLabel(job)).toBe('Chat / Picture');
+    expect(
+      activityTargetLabel(makeJob({ chat_id: 'c2', chatId: 'c2' }), { chat: () => 'Harbor' }),
+    ).toBe('Harbor');
   });
 
   it('labels entity, guided, and owner targets when there is no chat id', () => {
@@ -192,14 +194,14 @@ describe('activity target labels', () => {
       chat_id: undefined,
       chatId: null,
     });
-    expect(activityTargetLabel(universe)).toBe('Universe u1');
+    expect(activityTargetLabel(universe)).toBe('Universe');
     const character = makeJob({
       kind: 'entity_image',
       owner: { kind: 'character', id: 'ch1' },
       chat_id: undefined,
       chatId: null,
     });
-    expect(activityTargetLabel(character)).toBe('Character ch1');
+    expect(activityTargetLabel(character)).toBe('Character');
     const guided = makeJob({
       kind: 'guided',
       owner: { kind: 'guided', id: '' },
@@ -213,7 +215,7 @@ describe('activity target labels', () => {
       chat_id: undefined,
       chatId: null,
     });
-    expect(activityTargetLabel(owner)).toBe('Owner system sys');
+    expect(activityTargetLabel(owner)).toBe('No target');
     expect(
       activityTargetLabel(
         makeJob({
@@ -231,15 +233,15 @@ describe('activity target labels', () => {
       chatId: 'c1',
       payload: { turn_id: 't1', image_id: 'i1' },
     });
-    expect(activityTargetLabel(actionItem(row))).toBe('Chat c1 / Turn t1 / Image i1');
-    expect(activityTargetLabel(row)).toBe('Chat c1 / Turn t1 / Image i1');
+    expect(activityTargetLabel(actionItem(row))).toBe('Chat / Picture');
+    expect(activityTargetLabel(row)).toBe('Chat / Picture');
 
     const noChatRow = makeActionRow({
       chatId: null,
       owner: { kind: 'player', id: 'p1' },
       payload: {},
     });
-    expect(activityTargetLabel(noChatRow)).toBe('Owner player p1');
+    expect(activityTargetLabel(noChatRow)).toBe('No target');
 
     const locked = makeJob({
       chat_id: undefined,
@@ -247,14 +249,14 @@ describe('activity target labels', () => {
       owner: { kind: 'system', id: 'sys' },
       target_lock: { chat_id: 'c9', turn: 'r9', member: 'm1', type: 'turn' },
     });
-    expect(activityTargetLabel(locked)).toBe('Chat c9 / Turn r9 / Member m1 / Lock turn');
+    expect(activityTargetLabel(locked)).toBe('Chat / Party member');
 
     const chatWithLock = makeJob({
       chat_id: 'c1',
       chatId: 'c1',
       target_lock: { member: 'm2', type: 'member' },
     });
-    expect(activityTargetLabel(chatWithLock)).toBe('Chat c1 / Member m2 / Lock member');
+    expect(activityTargetLabel(chatWithLock)).toBe('Chat / Party member');
   });
 });
 
@@ -683,7 +685,7 @@ describe('terminal toast helpers', () => {
       chatId: 'c1',
     });
     expect(toastTitle(done)).toBe('Reply completed');
-    expect(toastDescription(done)).toBe('Finished - Chat c1');
+    expect(toastDescription(done)).toBe('Finished - Chat');
     expect(toastColorForJob(done)).toBe('success');
 
     const cancelled = makeJob({
@@ -693,7 +695,7 @@ describe('terminal toast helpers', () => {
       chatId: 'c1',
     });
     expect(toastTitle(cancelled)).toBe('Image cancelled');
-    expect(toastDescription(cancelled)).toBe('Cancelled - Chat c1');
+    expect(toastDescription(cancelled)).toBe('Cancelled - Chat');
     expect(toastColorForJob(cancelled)).toBe('neutral');
 
     const guidedError = makeJob({
@@ -724,7 +726,7 @@ describe('terminal toast helpers', () => {
 
     const live = makeJob({ kind: 'continue', state: 'running', chat_id: 'c1', chatId: 'c1' });
     expect(toastTitle(live)).toBe('Continue');
-    expect(toastDescription(live)).toBe('Chat c1');
+    expect(toastDescription(live)).toBe('Chat');
     expect(toastColorForJob(live)).toBe('neutral');
   });
 

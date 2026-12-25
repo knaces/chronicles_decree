@@ -33,6 +33,8 @@ vi.mock('@/stores', () => ({
   useChatStore: () => mocks.chat,
   useChatWorkspaceStore: () => mocks.workspace,
   useMediaStore: () => mocks.media,
+  useChatsStore: () => ({ get: () => ({ name: 'Harbor' }) }),
+  useCollectionsStore: () => ({ universes: [], characters: [] }),
 }));
 
 import TerminalToasts from '../TerminalToasts.vue';
@@ -169,13 +171,13 @@ describe('TerminalToasts', () => {
     expect(mocks.add).toHaveBeenCalledTimes(3);
     expect(mocks.add).toHaveBeenNthCalledWith(1, {
       title: 'Reply completed',
-      description: 'Finished - Chat c1',
+      description: 'Finished - Harbor',
       color: 'success',
       duration: 5000,
     });
     expect(mocks.add).toHaveBeenNthCalledWith(2, {
       title: 'Image cancelled',
-      description: 'Cancelled - Chat c1',
+      description: 'Cancelled - Harbor',
       color: 'neutral',
       duration: 5000,
     });

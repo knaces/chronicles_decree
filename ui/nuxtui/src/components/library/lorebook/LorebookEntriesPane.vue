@@ -814,7 +814,7 @@ watch(
             :model-value="isChecked(asEntry(item).id)"
             :disabled="controlsLocked"
             :aria-label="`Select entry ${entryLabel(asEntry(item))}`"
-            class="min-h-11 min-w-11 shrink-0"
+            class="min-h-11 min-w-7 shrink-0"
             @update:model-value="setChecked(asEntry(item).id, $event)"
           />
           <UButton
@@ -859,7 +859,7 @@ watch(
             square
             :disabled="controlsLocked || isFirstEntry(asEntry(item))"
             @click="moveEntry(asEntry(item), 'up')"
-           class="min-h-11 min-w-11"/>
+           class="min-h-11 min-w-8"/>
           <UButton
             :data-lorebook-entry-move-down="asEntry(item).id"
             :icon="icons.chevronDown"
@@ -870,7 +870,7 @@ watch(
             square
             :disabled="controlsLocked || isLastEntry(asEntry(item))"
             @click="moveEntry(asEntry(item), 'down')"
-           class="min-h-11 min-w-11"/>
+           class="min-h-11 min-w-8"/>
           <UButton
             :data-lorebook-entry-delete="asEntry(item).id"
             :icon="icons.trash"
@@ -881,7 +881,7 @@ watch(
             square
             :disabled="controlsLocked"
             @click="requestDeleteEntry(asEntry(item))"
-           class="min-h-11 min-w-11"/>
+           class="min-h-11 min-w-8"/>
         </div>
       </template>
     </ListPane>

@@ -282,37 +282,37 @@ export function activityKindLabel(item: ActivityHelperItem): string {
   return jobTitle(facts.kind);
 }
 
-/** Target/location text from chat id, turn/image ids, owner, and target lock. */
-export function activityTargetLabel(item: ActivityHelperItem): string {
+/** Display names for target labels; an unknown id is never shown to the user. */
+export interface ActivityNames {
+  chat?: (id: string) => string | undefined;
+  universe?: (id: string) => string | undefined;
+  character?: (id: string) => string | undefined;
+}
+
+/** Target/location text: what the job works on, by name. */
+export function activityTargetLabel(item: ActivityHelperItem, names: ActivityNames = {}): string {
   const facts = factsFor(item);
   const lock = facts.job?.target_lock ?? null;
   const parts: string[] = [];
   const isGuided = facts.kind === 'guided' || facts.owner?.kind === 'guided';
   const chatId = facts.chatId ?? nonEmptyString(lock?.chat_id);
-  const turnId = facts.turnId ?? nonEmptyString(lock?.turn);
+  const named = (kind: 'chat' | 'universe' | 'character', id: string, fallback: string): string =>
+    cleanText(names[kind]?.(id)) ?? fallback;
 
   if (isGuided) parts.push('Guided');
-  if (chatId) parts.push(`Chat ${chatId}`);
-  if (turnId) parts.push(`Turn ${turnId}`);
-  if (facts.imageId) parts.push(`Image ${facts.imageId}`);
+  if (chatId) parts.push(named('chat', chatId, 'Chat'));
+  if (facts.imageId) parts.push('Picture');
 
   if (!chatId && !isGuided && facts.owner) {
     const ownerKind = cleanText(facts.owner.kind);
     const ownerId = nonEmptyString(facts.owner.id);
-    if ((ownerKind === 'character' || ownerKind === 'universe') && ownerId) {
-      parts.push(`${ownerKind === 'universe' ? 'Universe' : 'Character'} ${ownerId}`);
-    } else {
-      const label = [ownerKind, ownerId].filter((part): part is string => Boolean(part)).join(' ');
-      if (label) parts.push(`Owner ${label}`);
+    if (ownerKind === 'universe' && ownerId) parts.push(named('universe', ownerId, 'Universe'));
+    else if (ownerKind === 'character' && ownerId) {
+      parts.push(named('character', ownerId, 'Character'));
     }
   }
 
-  if (lock) {
-    const member = cleanText(lock.member);
-    if (member) parts.push(`Member ${member}`);
-    const lockType = cleanText(lock.type);
-    if (lockType) parts.push(`Lock ${lockType}`);
-  }
+  if (lock && cleanText(lock.member)) parts.push('Party member');
 
   return parts.length > 0 ? parts.join(' / ') : 'No target';
 }
@@ -570,9 +570,9 @@ export function toastTitle(job: ActivityJobDoc): string {
   return base;
 }
 
-export function toastDescription(job: ActivityJobDoc): string {
+export function toastDescription(job: ActivityJobDoc, names?: ActivityNames): string {
   const base = jobTitle(job.kind);
-  const target = activityTargetLabel(job);
+  const target = activityTargetLabel(job, names);
   const hasTarget = target.length > 0 && target !== 'No target';
   if (job.state === 'error') {
     const message = cleanText(job.error) ?? `${base} failed`;
