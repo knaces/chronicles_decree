@@ -1734,7 +1734,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="chat-timeline relative flex min-h-0 flex-1 flex-col">
+  <div class="chat-timeline relative isolate flex min-h-0 flex-1 flex-col">
     <div
       ref="scroller"
       data-chat-timeline-scroller
