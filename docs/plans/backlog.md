@@ -31,7 +31,6 @@
 | UI data layer: panel layout writes | `stores/chatWorkspace.ts` keeps its own optimistic copy of the per-chat panel layout with an echo guard; write optimistically to the UI-state mirror and read it back. |
 | UI data layer: party panel drafts | `PartyPanel.vue` holds its own roster/member edit copies; move them to the shared draft store. |
 | UI data layer: gallery and admin mirroring | Entity gallery media and admin lists (accounts, audit, backups, status) are fetched per window into store or component refs; mirror them like the other records. |
-| UI data layer: pending sends | Pending/failed send display is assembled in `stores/chat.ts` from outbox rows and store-local error maps; derive it from the outbox alone. |
 | Release tag/publish | Pre-releases only, alpha or beta by condition, and none before it is agreed with the user. 1.0 waits until the user has tested it fully and says so. |
 | UI test stability (nuxtui) | `src/views/__tests__/PopoutView.media.test.ts` self-dialog `waitFor([data-media-*])` timeout widened to 5s (lazy module import); watch for repeat under CI load. Presence smoke case: chat-open pin-to-bottom can report a scroll intent that consumes the 10s presence leading edge, so the pointer report lands as the +10s trailing flush; poll widened to 16s; watch for repeat. |
 

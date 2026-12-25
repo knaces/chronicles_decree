@@ -652,47 +652,15 @@ export type PendingSendOutcome =
   | { kind: 'pre-seal-failure'; error: UiError; definitive: boolean }
   | { kind: 'post-seal-failure'; error: UiError };
 
-export interface PendingSendOutboxRow {
-  messageKey: string;
-  chatId?: string;
-  intentKind?: string;
-  actionType?: string;
-  state: string;
-  payload?: unknown;
-  createdAt?: number;
-}
-
-export interface RehydratedPendingSend {
-  messageKey: string;
-  chatId: string;
-  text: string;
-  createdAt: number;
-}
-
-/**
- * Rebuild tracked pending-send state from an outbox row after reload or
- * window switch. Only unresolved (`pending`/`inflight`/`failed`) send intents
- * for the chat with a non-empty text payload are rehydrated; for completed sends
- * the sync worker already took the text out of the saved draft.
- */
-export function pendingSendFromOutboxRow(
-  row: PendingSendOutboxRow,
+/** The text of a chat's send that the outbox has not completed (or failed), else null. */
+export function unsettledSendText(
+  row: Pick<OutboxRow, 'chatId' | 'intentKind' | 'actionType' | 'state' | 'payload'>,
   chatId: string,
-): RehydratedPendingSend | null {
-  if (row.intentKind !== 'action-stream') return null;
-  if (row.actionType !== 'send') return null;
-  if (row.state === 'done') return null;
-  if (row.chatId !== chatId) return null;
-  const payload = row.payload;
-  if (!isRecord(payload)) return null;
-  const text = payload.text;
-  if (typeof text !== 'string' || text.trim().length === 0) return null;
-  return {
-    messageKey: row.messageKey,
-    chatId,
-    text,
-    createdAt: typeof row.createdAt === 'number' ? row.createdAt : 0,
-  };
+): string | null {
+  if (row.intentKind !== 'action-stream' || row.actionType !== 'send') return null;
+  if (row.state === 'done' || row.chatId !== chatId) return null;
+  const text = isRecord(row.payload) ? row.payload.text : null;
+  return typeof text === 'string' && text.trim() !== '' ? text : null;
 }
 
 /** Classify an outbox row for a tracked send (acceptance = stream/job started). */
