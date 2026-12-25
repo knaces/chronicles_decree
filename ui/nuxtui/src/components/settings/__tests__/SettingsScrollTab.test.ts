@@ -203,11 +203,11 @@ describe('SettingsScrollTab', () => {
       expect(app.text()).toContain(heading);
     }
     const stored = field(app, 'scroll.turn_grouping');
-    expect(stored.find('[data-profile-stored="true"]').text()).toBe('Stored');
-    expect(stored.find('[data-profile-seed="edited"]').text()).toBe('Seed: edited');
+    expect(stored.attributes('data-profile-stored')).toBe('true');
+    expect(stored.attributes('data-profile-seed')).toBe('edited');
     expect(stored.find('[data-profile-reset]').exists()).toBe(true);
     const inherited = field(app, 'scroll.party_turn_grouping');
-    expect(inherited.find('[data-profile-stored="false"]').text()).toBe('Inherited');
+    expect(inherited.attributes('data-profile-stored')).toBe('false');
     expect(inherited.find('[data-profile-reset]').exists()).toBe(false);
     // Simple single-value options render as compact inline rows.
     expect(profileFieldComponent(app, 'scroll.turn_grouping')?.props('inline')).toBe(true);
@@ -256,7 +256,7 @@ describe('SettingsScrollTab', () => {
     await nextTick();
     expect((drafts().value as { scroll: { connection: { budget: { shares: { reserved: number } } } } })
       .scroll.connection.budget.shares.reserved).toBe(30);
-    expect(field(app, 'scroll.connection.budget.shares.reserved').find('[data-profile-stored="true"]').exists()).toBe(true);
+    expect(field(app, 'scroll.connection.budget.shares.reserved').attributes('data-profile-stored')).toBe('true');
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
 
     const modeSelect = field(app, 'scroll.connection.budget.mode').findComponent(USelect) as any;
@@ -370,34 +370,70 @@ describe('SettingsScrollTab', () => {
     expect(drafts().revision).toBe(3);
   });
 
-  it('per-field reset removes stored leaves and saves clear paths', async () => {
+  it('offers Reset only for values that differ from the default, and tracks dirtiness by meaning', async () => {
     setup({
+      // Seeded profile: a stored leaf that equals the shipped default.
       config: { scroll: { turn_grouping: 'full_round' } },
       revision: 2,
       effective: SCROLL_EFFECTIVE,
       provenance: [],
     });
+    profileHarness.defaultsGet.mockResolvedValue({
+      ...makeDefaults(),
+      configs: [{ id: 'scroll', values: { scroll: { turn_grouping: 'full_round' } } }],
+    } as never);
     const { app } = mountProfileComponent(SettingsScrollTab);
     await settleProfile();
 
     const grouping = field(app, 'scroll.turn_grouping');
+    const select = grouping.findComponent(USelect) as any;
+    const dirty = () => app.find('[data-footer-save]').attributes('data-dirty');
+    expect(grouping.find('[data-profile-reset]').exists()).toBe(false);
+
+    await select.vm.$emit('update:modelValue', 'single_response');
+    await nextTick();
     expect(grouping.find('[data-profile-reset]').exists()).toBe(true);
+    expect(dirty()).toBe('true');
+
+    // Back to the loaded (and default) value: nothing to reset or save.
+    await select.vm.$emit('update:modelValue', 'full_round');
+    await nextTick();
+    expect(grouping.find('[data-profile-reset]').exists()).toBe(false);
+    expect(dirty()).toBe('false');
+
+    await select.vm.$emit('update:modelValue', 'single_response');
+    await nextTick();
     await grouping.find('[data-profile-reset]').trigger('click');
     await nextTick();
-    expect(grouping.find('[data-profile-stored="false"]').text()).toBe('Inherited');
-    // The row itself is the feedback: after reset the button is gone and the
-    // control shows the inherited effective value again.
-    expect(grouping.find('[data-profile-reset]').exists()).toBe(false);
     expect((grouping.findComponent(USelect) as any).props('modelValue')).toBe('full_round');
-    expect((drafts().value as { scroll?: unknown }).scroll).toBeUndefined();
+    expect(grouping.find('[data-profile-reset]').exists()).toBe(false);
+    expect(dirty()).toBe('false');
+  });
 
+  it('Reset on a stored override restores the shipped default and saves it', async () => {
+    setup({
+      config: { scroll: { turn_grouping: 'single_response' } },
+      revision: 2,
+      effective: SCROLL_EFFECTIVE,
+      provenance: [],
+    });
+    profileHarness.defaultsGet.mockResolvedValue({
+      ...makeDefaults(),
+      configs: [{ id: 'scroll', values: { scroll: { turn_grouping: 'full_round' } } }],
+    } as never);
+    const { app } = mountProfileComponent(SettingsScrollTab);
+    await settleProfile();
+
+    const grouping = field(app, 'scroll.turn_grouping');
+    await grouping.find('[data-profile-reset]').trigger('click');
+    await nextTick();
+    expect((grouping.findComponent(USelect) as any).props('modelValue')).toBe('full_round');
     profileHarness.configPatch.mockResolvedValueOnce(makeConfig({}, 3));
     await clickSave(app);
     expect(profileHarness.configPatch).toHaveBeenCalledWith({
       expected_revision: 2,
-      clear: ['scroll.turn_grouping'],
+      patch: { scroll: { turn_grouping: 'full_round' } },
     });
-    expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
   });
 
   it('saves billing_mode/keepalive changes as prompt-cache patch leaves', async () => {
@@ -409,7 +445,7 @@ describe('SettingsScrollTab', () => {
     expect(billing.text()).toContain(
       'Subscription/credit plans that bill cached tokens as full input disable keepalive/probes.',
     );
-    expect(billing.find('[data-profile-stored="true"]').text()).toBe('Stored');
+    expect(billing.attributes('data-profile-stored')).toBe('true');
 
     const billingSelect = billing.findComponent(USelect) as any;
     await billingSelect.vm.$emit('update:modelValue', 'subscription');
@@ -459,7 +495,7 @@ describe('SettingsScrollTab', () => {
     await settleProfile();
 
     const billing = field(app, 'scroll.connection.cache.billing_mode');
-    expect(billing.find('[data-profile-stored="false"]').text()).toBe('Inherited');
+    expect(billing.attributes('data-profile-stored')).toBe('false');
     expect(billing.find('[data-profile-reset]').exists()).toBe(false);
     expect((billing.findComponent(USelect) as any).props('modelValue')).toBe('payg');
     expect(
@@ -484,11 +520,11 @@ describe('SettingsScrollTab', () => {
     await settleProfile();
 
     const billing = field(app, 'scroll.connection.cache.billing_mode');
-    expect(billing.find('[data-profile-stored="true"]').text()).toBe('Stored');
-    expect(billing.find('[data-profile-seed="edited"]').text()).toBe('Seed: edited');
+    expect(billing.attributes('data-profile-stored')).toBe('true');
+    expect(billing.attributes('data-profile-seed')).toBe('edited');
     await billing.find('[data-profile-reset]').trigger('click');
     await nextTick();
-    expect(billing.find('[data-profile-stored="false"]').text()).toBe('Inherited');
+    expect(billing.attributes('data-profile-stored')).toBe('false');
     expect(billing.find('[data-profile-reset]').exists()).toBe(false);
 
     profileHarness.configPatch.mockResolvedValueOnce(

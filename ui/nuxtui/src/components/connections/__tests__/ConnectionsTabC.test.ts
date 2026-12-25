@@ -127,12 +127,13 @@ describe('ConnectionsTab panes and selection', () => {
       'split',
     );
     expect(app.findAll('[data-connections-pane]').map((p) => p.attributes('data-connections-pane'))).toEqual([
-      'secrets',
-      'apis',
       'connections',
+      'apis',
+      'secrets',
     ]);
-    expect(app.find('[data-pane-id="detail"]').attributes('data-flex')).toBe('true');
-    expect(app.find('[data-detail-empty]').text()).toContain('Select a secret, API, or connection');
+    // Nothing selected: the three lists share the width, no empty pane.
+    expect(app.find('[data-connections-list-stack]').attributes('data-connections-list-columns')).toBe('true');
+    expect(app.find('[data-connections-detail]').exists()).toBe(false);
     expect(app.find('[data-surface-stub]').exists()).toBe(false);
 
     // Secrets metadata is name/account/updated only; values never appear.
@@ -161,9 +162,8 @@ describe('ConnectionsTab panes and selection', () => {
     ]);
     expect(connectionRows[0]!.text()).toContain('Story Chat');
     expect(connectionRows[0]!.text()).toContain('gpt-4o');
-    expect(connectionRows[0]!.text()).toContain('chat');
-    expect(connectionRows[0]!.text()).toContain('API: OpenAI Primary');
-    expect(connectionRows[0]!.text()).toContain('Cache: cache-a');
+    expect(connectionRows[0]!.text()).toContain('OpenAI Primary');
+    expect(connectionRows[0]!.text()).not.toContain('cache-a');
 
     // Create buttons expose kind-specific accessible labels.
     expect(app.find('[data-connections-create="secret"]').attributes('aria-label')).toBe('Create secret');
@@ -192,7 +192,7 @@ describe('ConnectionsTab panes and selection', () => {
     await settle();
     expect(useConnectionsStore().selection).toBeNull();
     expect(app.find('[data-surface-stub]').exists()).toBe(false);
-    expect(app.find('[data-detail-empty]').exists()).toBe(true);
+    expect(app.find('[data-connections-detail]').exists()).toBe(false);
 
     // Create selects the synthetic create draft context.
     await app.find('[data-connections-create="secret"]').trigger('click');

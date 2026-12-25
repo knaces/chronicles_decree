@@ -50,6 +50,7 @@ function isSharePath(path: string): boolean {
         v-for="(group, index) in groups"
         :key="group.section"
         :title="group.section"
+        :fields="group.defs.length"
         :heading-id="`scroll-section-${index}`"
         :aria-labelledby="`scroll-section-${index}`"
         form

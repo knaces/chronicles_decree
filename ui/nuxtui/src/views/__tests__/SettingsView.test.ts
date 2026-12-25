@@ -124,7 +124,7 @@ describe('SettingsView container', () => {
     expect(wrapper.find('[data-settings-tab="scroll"] [data-tab-stub="scroll"]').exists()).toBe(
       true,
     );
-    expect(wrapper.text()).toContain('Settings / Scroll');
+    expect(wrapper.find('[data-view="settings"]').attributes('data-settings-active-tab')).toBe('scroll');
 
     const labels = tabLabels(wrapper);
     expect(labels).toEqual([
@@ -151,7 +151,7 @@ describe('SettingsView container', () => {
     expect(adminWrapper.find('[data-settings-active-tab]').attributes('data-settings-active-tab')).toBe(
       'admin',
     );
-    expect(adminWrapper.text()).toContain('Settings / Admin');
+    expect(adminWrapper.find('[data-view="settings"]').attributes('data-settings-active-tab')).toBe('admin');
     adminWrapper.unmount();
 
     resetRoute({ tab: 'unknown' });
@@ -207,7 +207,7 @@ describe('SettingsView container', () => {
     await settle();
     await waitForStub(queryWrapper, 'debug');
     expect(queryWrapper.find('[data-settings-tab="debug"]').exists()).toBe(true);
-    expect(queryWrapper.text()).toContain('Settings / Debug');
+    expect(queryWrapper.find('[data-view="settings"]').attributes('data-settings-active-tab')).toBe('debug');
     queryWrapper.unmount();
 
     resetRoute({}, { tab: 'bogus' });

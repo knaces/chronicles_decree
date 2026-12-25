@@ -75,10 +75,16 @@ describe('SecretEditor', () => {
     expect(nameInput.value).toBe('Key');
     expect(nameInput.readOnly).toBe(true);
     expect(query<HTMLInputElement>('[data-secret-account]').value).toBe('work');
+    // Untouched stored secret: masked state, no value input, no error.
+    expect(query('[data-secret-stored]').textContent).toContain('Key saved');
+    expect(document.body.querySelector('[data-secret-value]')).toBeNull();
+    expect(document.body.querySelector('[data-secret-field-error="value"]')).toBeNull();
+    clickButton('[data-secret-replace]');
+    await settle();
     const valueInput = query<HTMLInputElement>('[data-secret-value]');
     expect(valueInput.value).toBe('');
     expect(valueInput.type).toBe('password');
-    expect(query('[data-secret-write-only]').textContent).toContain('write-only');
+    expect(document.body.querySelector('[data-secret-field-error="value"]')).toBeNull();
     expect(document.body.textContent).not.toContain(secretValue);
 
     // Update value: dirty, valid, Save enabled once the value is rendered as dirty.
@@ -104,7 +110,10 @@ describe('SecretEditor', () => {
     );
     expect(draft?.value).toEqual({ name: 'Key', account: 'work', value: '' });
     expect(draft?.baseline).toEqual({ name: 'Key', account: 'work', value: '' });
-    expect((query('[data-secret-value]') as HTMLInputElement).value).toBe('');
+    // After saving the editor returns to the stored state.
+    expect(query('[data-secret-stored]').textContent).toContain('Key saved');
+    expect(document.body.querySelector('[data-secret-value]')).toBeNull();
+    expect(document.body.querySelector('[data-secret-field-error="value"]')).toBeNull();
     expect(document.body.textContent).not.toContain(secretValue);
     expect(JSON.stringify(useSettingsStore().secrets)).not.toContain(secretValue);
     expect(JSON.stringify(useDraftsStore().drafts)).not.toContain(secretValue);
@@ -210,6 +219,8 @@ describe('SecretEditor', () => {
     connHarness.secrets.list.mockResolvedValue([secretFixture('Key', { account: 'work', revision: 2 })]);
     const { app } = mountInApp(SecretEditor, { context: secretContext('Key') });
     await settle();
+    clickButton('[data-secret-replace]');
+    await settle();
     setInput('[data-secret-value]', 'new-secret-value');
     await settle();
 
@@ -241,6 +252,8 @@ describe('SecretEditor', () => {
     connHarness.secrets.list.mockResolvedValue([secretFixture('Key', { account: 'work', revision: 2 })]);
     const { app } = mountInApp(SecretEditor, { context: secretContext('Key') });
     await settle();
+    clickButton('[data-secret-replace]');
+    await settle();
     setInput('[data-secret-value]', 'update-one');
     await settle();
 
@@ -265,8 +278,10 @@ describe('SecretEditor', () => {
     expect(query<HTMLInputElement>('[data-secret-account]').value).toBe('server-account');
     expect(document.body.querySelector('[data-footer-conflict]')).toBeNull();
     expect(useDraftsStore().get(draftKey('secret', 'Key'))?.revision).toBe(5);
-    expect(query<HTMLInputElement>('[data-secret-value]').value).toBe('');
+    expect(document.body.querySelector('[data-secret-value]')).toBeNull();
 
+    clickButton('[data-secret-replace]');
+    await settle();
     setInput('[data-secret-value]', 'update-two');
     await settle();
     connHarness.secrets.put.mockRejectedValueOnce({

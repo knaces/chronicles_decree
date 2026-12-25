@@ -31,7 +31,7 @@ describe('ConfigField', () => {
     const input = field.find('input');
     expect(field.find('label').attributes('for')).toBe(input.attributes('id'));
     const descriptions = () => (input.attributes('aria-describedby') ?? '').split(' ');
-    expect(descriptions()).toContain(field.find('[data-slot="description"]').attributes('id'));
+    expect(descriptions()).toContain(field.find('[data-slot="help"]').attributes('id'));
     expect(input.attributes('aria-invalid')).toBe('false');
 
     state.error = 'Invalid value';
@@ -49,6 +49,6 @@ describe('ConfigField', () => {
     await field.find('[data-profile-reset]').trigger('click');
     expect(reset).toHaveBeenCalledOnce();
     expect(field.find('[data-profile-reset]').exists()).toBe(false);
-    expect(field.find('[data-profile-stored]').text()).toBe('Inherited');
+    expect(field.attributes('data-profile-stored')).toBe('false');
   });
 });

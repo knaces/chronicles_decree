@@ -49,7 +49,7 @@ const router = useRouter();
 const connections = useConnectionsStore();
 const drafts = useDraftsStore();
 
-const { target: layoutEl, narrow: detectedNarrow } = useContainerWidth();
+const { target: layoutEl, narrow: detectedNarrow } = useContainerWidth(900);
 const narrowActive = computed<boolean>(() => props.narrow ?? detectedNarrow.value);
 
 const activeTab = computed<ConnectionsRouteTab>(
@@ -95,7 +95,6 @@ async function onBack(): Promise<void> {
   >
     <UPageHeader
       title="Connections"
-      :description="`Connections / ${TAB_LABELS[activeTab]}`"
       :as="{ title: 'h1' }"
       class="shrink-0"
     >

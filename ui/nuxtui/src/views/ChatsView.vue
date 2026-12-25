@@ -1,11 +1,11 @@
 <script setup lang="ts">
-// Chats home (`/`): header context count + primary New chat CTA; body toolbar
+// Chats home (`/`): compact header (title, New chat CTA); body toolbar
 // (client search + local sort only, contract has no server sort), loading
 // skeleton rows, inline error + Retry, guided first-run empty state, no-match
-// state, and a
-// vendor UTable list with row open and overflow Delete -> ConfirmDialog.
-// Below the md breakpoint the table drops the ID/Updated columns (updated
-// stays visible under the name) and the skeleton matches that geometry.
+// state, and a vendor UTable list with row open and overflow Delete ->
+// ConfirmDialog. Record ids are never shown. Below the md breakpoint the table
+// drops the Updated column (it stays visible under the name) and the skeleton
+// matches that geometry.
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useMediaQuery } from '@vueuse/core';
@@ -74,7 +74,7 @@ const chatCountLabel = computed(() => {
 });
 
 function chatLabel(chat: Chat): string {
-  return chat.name || `Chat #${chat.id}`;
+  return chat.name || 'Untitled chat';
 }
 
 function compareUpdated(a: Chat, b: Chat): number {
@@ -128,7 +128,6 @@ const columns = computed<TableColumn<Chat>[]>(() => {
   const list: TableColumn<Chat>[] = [{ id: 'name', accessorKey: 'name', header: 'Name' }];
   if (!narrowViewport.value) {
     list.push(
-      { id: 'id', accessorKey: 'id', header: 'ID' },
       { id: 'updated', accessorKey: 'updated_at', header: 'Updated' },
     );
   }
@@ -139,7 +138,7 @@ const columns = computed<TableColumn<Chat>[]>(() => {
 const deleteMessage = computed(() => {
   const chat = pendingDelete.value;
   if (!chat) return '';
-  return `Delete chat #${chat.id} "${chatLabel(chat)}"? This removes its rows, images, and notes and cannot be undone.`;
+  return `Delete "${chatLabel(chat)}"? This removes its rows, images, and notes and cannot be undone.`;
 });
 
 function refreshChats(): void {
@@ -202,7 +201,7 @@ async function confirmDelete(): Promise<void> {
     const ok = await chats.remove(target.id);
     if (!ok) {
       const failure = chats.error;
-      const message = failure?.message ?? `Unable to delete chat #${target.id}`;
+      const message = failure?.message ?? `Unable to delete "${chatLabel(target)}"`;
       deleteError.value = failure?.requestId
         ? `${message} (Request ID: ${failure.requestId})`
         : message;
@@ -224,7 +223,7 @@ onMounted(() => {
 
 <template>
   <UPage data-view="chats">
-    <UPageHeader title="Chats" :description="chatCountLabel" :as="{ title: 'h1' }">
+    <UPageHeader title="Chats" :as="{ title: 'h1' }">
       <template #links>
         <UButton
           :icon="icons.plus"
@@ -235,12 +234,12 @@ onMounted(() => {
         />
       </template>
     </UPageHeader>
-    <UPageBody data-chats-body class="overflow-y-auto gap-3 p-3 sm:p-4">
+    <UPageBody data-chats-body class="overflow-y-auto gap-3 p-3 sm:p-4 *:w-full *:max-w-4xl">
       <div data-chats-toolbar class="flex min-w-0 flex-wrap items-center gap-2">
         <UInput
           v-model="search"
           :icon="icons.search"
-          placeholder="Search chats by name or #id"
+          placeholder="Search chats"
           aria-label="Search chats"
           :ui="{ base: 'touch-target' }"
           class="w-full min-w-0 sm:w-auto sm:min-w-48 sm:flex-1"
@@ -251,6 +250,7 @@ onMounted(() => {
           aria-label="Sort chats"
           class="w-full sm:w-48"
         />
+        <span data-chats-count class="text-meta text-muted">{{ chatCountLabel }}</span>
       </div>
 
       <UAlert
@@ -295,9 +295,6 @@ onMounted(() => {
           <div class="flex min-w-0 flex-1 flex-col gap-1">
             <USkeleton class="h-4 w-2/5 max-w-full" />
             <USkeleton class="h-3 w-1/4 max-w-full md:hidden" />
-          </div>
-          <div class="hidden w-20 shrink-0 md:block" data-chats-skeleton-id>
-            <USkeleton class="h-4 w-16 max-w-full" />
           </div>
           <div class="hidden w-36 shrink-0 md:block" data-chats-skeleton-updated>
             <USkeleton class="h-4 w-28 max-w-full" />
@@ -347,9 +344,6 @@ onMounted(() => {
             </span>
           </span>
         </template>
-        <template #id-cell="{ row }">
-          <span>#{{ row.original.id }}</span>
-        </template>
         <template #updated-cell="{ row }">
           <span>{{ formatTimestamp(row.original.updated_at) }}</span>
         </template>
@@ -363,7 +357,7 @@ onMounted(() => {
                 square
                 size="sm"
                 class="min-h-11 min-w-11"
-                :aria-label="`Actions for chat #${row.original.id}`"
+                :aria-label="`Actions for ${chatLabel(row.original)}`"
               />
             </UDropdownMenu>
           </div>

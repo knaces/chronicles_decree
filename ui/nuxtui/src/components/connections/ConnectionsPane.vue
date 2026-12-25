@@ -164,15 +164,14 @@ function rowMeta(item: unknown): string {
   const api = settings.apis.find((entry) => entry.id === connection.api_id);
   const apiLabel = api ? apiDisplayName(api) : connection.api_id.trim() || 'No API';
   const model = connection.model.trim() || 'No model';
-  const type = connection.type.trim() || 'unknown type';
-  const cache = connection.cache_identity?.trim() || 'unassigned';
-  const parts = [model, type, `API: ${apiLabel}`];
+  const type = connection.type.trim();
+  const parts = [model, apiLabel];
+  if (type && type !== 'chat') parts.push(type);
   const effective = effectiveConcurrency(
     api?.max_concurrency ?? null,
     connection.max_concurrency ?? null,
   );
   if (effective.value !== null) parts.push(`effective concurrency ${effective.value}`);
-  parts.push(`Cache: ${cache}`);
   return parts.join(' - ');
 }
 

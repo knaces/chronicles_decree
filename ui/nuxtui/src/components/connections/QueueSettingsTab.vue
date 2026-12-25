@@ -35,6 +35,7 @@ const groups = profileSectionGroups('global-queue', QUEUE_SETTING_SECTIONS);
         :key="group.section"
         form
         :title="group.section"
+        :fields="group.defs.length"
         :heading-id="`queue-section-${group.section}`"
         :aria-labelledby="`queue-section-${group.section}`"
       >

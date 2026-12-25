@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Library container (/library/:kind?/:id?): header title/kind tabs/context and
+// Library container (/library/:kind?/:id?): header title/kind tabs and
 // a visible Import button plus the overflow actions menu (per-kind applicable
 // Export / Templates / SillyTavern import -> library.import overlay flows); body =
 // SplitPaneLayout list -> flex detail, or a responsive single-pane list/detail
@@ -43,7 +43,6 @@ import {
   findLibraryEntity,
   libraryEditorContext,
   libraryEntitiesForKind,
-  libraryEntityLabel,
   libraryKindImports,
 } from '@/components/library/library-helpers';
 import type { LibraryRouteKind } from '@/components/library/library-helpers';
@@ -71,7 +70,7 @@ const collections = useCollectionsStore();
 const library = useLibraryStore();
 const drafts = useDraftsStore();
 
-const { target: layoutEl, narrow: detectedNarrow } = useContainerWidth();
+const { target: layoutEl, narrow: detectedNarrow } = useContainerWidth(900);
 const narrowActive = computed<boolean>(() => props.narrow ?? detectedNarrow.value);
 
 const activeKind = computed<LibraryRouteKind>(
@@ -83,21 +82,6 @@ const recordId = computed(() => {
   return typeof value === 'string' ? value : '';
 });
 const adapter = computed(() => LIBRARY_ADAPTERS[activeKind.value]);
-const selectedEntity = computed(() =>
-  findLibraryEntity(
-    activeKind.value,
-    libraryEntitiesForKind(activeKind.value, collections),
-    recordId.value,
-  ),
-);
-const selectedLabel = computed(() =>
-  selectedEntity.value ? libraryEntityLabel(selectedEntity.value) : recordId.value,
-);
-const contextText = computed(() =>
-  recordId.value
-    ? `Library / ${adapter.value.pluralLabel} / ${selectedLabel.value}`
-    : `Library / ${adapter.value.pluralLabel}`,
-);
 const detailContext = computed(() =>
   recordId.value ? libraryEditorContext(adapter.value.entityKind, recordId.value) : null,
 );
@@ -213,9 +197,6 @@ async function onBack(): Promise<void> {
     <UPageHeader data-container-header :as="{ title: 'h1' }">
       <template #title>
         <span data-container-title>Library</span>
-      </template>
-      <template #description>
-        <span data-container-context>{{ contextText }}</span>
       </template>
       <template #links>
         <UButton

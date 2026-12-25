@@ -42,6 +42,7 @@ const groups = profileSectionGroups('compression', COMPRESSION_SETTING_SECTIONS)
         v-for="(group, index) in groups"
         :key="group.section"
         :title="group.section"
+        :fields="group.defs.length"
         :heading-id="`compression-section-${index}`"
         :aria-labelledby="`compression-section-${index}`"
       >

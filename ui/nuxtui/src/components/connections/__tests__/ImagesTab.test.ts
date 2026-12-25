@@ -149,7 +149,7 @@ describe('ImagesTab', () => {
     expect(app.find('[data-profile-advanced-json]').exists()).toBe(false);
     expect(profileHarness.library.characters.list).not.toHaveBeenCalled();
     expect(app.find('[data-images-role-note]').text()).toContain('Defaults');
-    expect(app.find('[data-images-role-note]').text()).toContain('/connections/defaults');
+    expect(app.find('[data-images-role-note]').text()).toContain('Defaults tab');
 
     for (const path of IMAGE_FIELDS) {
       expect(field(app, path).exists(), path).toBe(true);
@@ -166,25 +166,23 @@ describe('ImagesTab', () => {
     expect(app.findAll('[data-role-default]')).toHaveLength(0);
 
     const width = field(app, 'image.width');
-    expect(width.find('[data-profile-stored="true"]').text()).toBe('Stored');
-    expect(width.find('[data-profile-seed="edited"]').text()).toBe('Seed: edited');
-    expect(width.find('[data-profile-effective]').text()).toContain('512');
+    expect(width.attributes('data-profile-stored')).toBe('true');
+    expect(width.attributes('data-profile-seed')).toBe('edited');
+    expect(width.attributes('data-profile-effective')).toContain('512');
     expect(width.find('[data-profile-reset]').exists()).toBe(true);
 
     const inherited = field(app, 'image.max_turns');
-    expect(inherited.find('[data-profile-stored="false"]').text()).toBe('Inherited');
-    expect(inherited.find('[data-profile-seed="seeded"]').text()).toBe('Seed: seeded');
-    expect(inherited.find('[data-profile-effective]').text()).toContain('8');
+    expect(inherited.attributes('data-profile-stored')).toBe('false');
+    expect(inherited.attributes('data-profile-seed')).toBe('seeded');
+    expect(inherited.attributes('data-profile-effective')).toContain('8');
     expect(inherited.find('[data-profile-reset]').exists()).toBe(false);
 
     const instruction = field(app, 'prompting.image.focus_instructions.free');
-    expect(instruction.find('[data-profile-stored="false"]').text()).toBe('Inherited');
-    expect(instruction.find('[data-profile-seed="seeded"]').text()).toBe('Seed: seeded');
-    expect(instruction.find('[data-profile-effective]').text()).toContain('default free');
+    expect(instruction.attributes('data-profile-stored')).toBe('false');
+    expect(instruction.attributes('data-profile-seed')).toBe('seeded');
+    expect(instruction.attributes('data-profile-effective')).toContain('default free');
 
-    expect(
-      field(app, 'prompting.image.textgen_pre').find('[data-profile-seed="missing"]').text(),
-    ).toBe('Seed: missing');
+    expect(field(app, 'prompting.image.textgen_pre').attributes('data-profile-seed')).toBe('missing');
 
     const focusSelect = app.findComponent(USelect) as any;
     expect(focusSelect.exists()).toBe(true);
@@ -197,7 +195,7 @@ describe('ImagesTab', () => {
     expect(
       (drafts().value as { prompting: { image: { focus: string } } }).prompting.image.focus,
     ).toBe('npc');
-    expect(field(app, 'prompting.image.focus').find('[data-profile-effective]').text()).toContain(
+    expect(field(app, 'prompting.image.focus').attributes('data-profile-effective')).toContain(
       'npc',
     );
 
@@ -375,18 +373,18 @@ describe('ImagesTab', () => {
     const focus = field(app, 'prompting.image.focus');
     await focus.find('[data-profile-reset]').trigger('click');
     await nextTick();
-    expect(focus.find('[data-profile-stored="false"]').text()).toBe('Inherited');
+    expect(focus.attributes('data-profile-stored')).toBe('false');
     expect(focus.find('[data-profile-reset]').exists()).toBe(false);
 
     const envField = field(app, 'prompting.image.focus_instructions.env');
     await envField.find('[data-profile-reset]').trigger('click');
     await nextTick();
-    expect(envField.find('[data-profile-stored="false"]').text()).toBe('Inherited');
+    expect(envField.attributes('data-profile-stored')).toBe('false');
 
     const style = field(app, 'prompting.image.style');
     await style.find('textarea').setValue('');
     await nextTick();
-    expect(style.find('[data-profile-stored="false"]').text()).toBe('Inherited');
+    expect(style.attributes('data-profile-stored')).toBe('false');
     expect((drafts().value as { prompting?: { image?: { style?: string } } }).prompting?.image?.style).toBeUndefined();
 
     profileHarness.configPatch.mockResolvedValueOnce(makeConfig({}, 2));
