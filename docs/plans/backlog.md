@@ -7,9 +7,9 @@
 | Issue | Notes | State |
 |---|---|---|
 | Browser compression residuals (C1-C3 landed) | Engine registry/arbitration (C1), browser ONNX runtime (C2), and wiring/claim/status/config (C3) are landed and verified; see `docs/archive/plans/browser-compression*.md`. Remaining open: (1) one manual real-browser reload cache-survival confirmation (headless Chromium `Cache.put` env failure only) -- if it fails, open an OPFS-backed model store issue; (2) fp16/WebGPU path blocked until an ORT >= 1.30 webgpu build is bundled (q8 always WASM per EP policy); (3) browser model cache eviction policy unspecified. | Residuals open |
-| General review follow-ups | [Review triage](../reviews/2026-12-21-review-triage.md#confirmed-problems--design-decisions-still-open) - open: account transition fencing (multi-user only). Fixed 2026-12-24: suppressed-only phase commands, compression eligibility, group greeting import kept flattened by decision; [RP verification targets](../reviews/2026-12-21-review-triage.md#rp-verification-targets-unverified-not-confirmed-defects) partly checked. | Unscheduled |
+| General review follow-ups | Account transition fencing (multi-user only) and the partly checked [RP verification targets](../reviews/2026-12-21-review-triage.md#rp-verification-targets-unverified-not-confirmed-defects). | Unscheduled |
 | Authoring follow-ups | New-connection detour (Create API/secret) does not return to the draft; shipped-default reimport has no UI (`/profile/seeds/reimport`). | Unscheduled |
-| Nuxt UI vendor reuse | [Vendor layout remediation plan](ui-vendor-layout.md) - target design with vendor API decisions and dependency-ordered implementation slices; see linked design and roadmap for entry gates. | Deferred |
+| Nuxt UI vendor reuse | Built ([S1-S8](ui-vendor-layout.md)); only the manual visual checks of S7c and S8 are left. | Visual checks open |
 
 ## Backlog (unscheduled)
 
@@ -49,7 +49,7 @@
 | Speech: UI (D-005) | The server reads replies aloud ([speech](../../server/docs/speech.md)). Needed: the connection type `tts` in the connection editor with its options (`CONNECTION_TYPES` allows only chat and image now); the `speech.*` settings in profile and chat; a `voice` field on character sheets and universe cards; a play/stop button per message that submits `speech {row_id}` and plays the `audio` artifacts in `part` order from one queue in the shared sync layer, stopping with a `cancel` that names the action; and an autoplay switch that plays only in the window that sent the message, because browsers block sound elsewhere. |
 | Usage list: pictures and speech (UI) | The server records picture and speech calls ([usage](../../server/docs/usage.md)). Needed in `usage-helpers.ts`: labels for the purposes `image` and `speech`; `images`, `input_chars` and `audio_seconds` in the call summary, call rows, totals and CSV; no token figures or speed for calls that have none. `GET /usage` also returns `other`, the calls that belong to no chat (manual compression, pictures and guided text for library cards), with the list at `GET /usage/other`: show it beside the chats. |
 | Stored-request capture/replay (D-083) | Raw-body replay seam + bounded capture store; optional/deferred. |
-| Universe/chat export/hosted features | Await explicit server support; UI hides until routes exist. |
+| Chat export: UI | The server exports a chat (`/bundles/archive/chat/{id}`) and imports it; the UI has no button for it. Hosted sharing features stay out until a server design exists. |
 | UI data layer: chat lore loading | `stores/chatLore.ts` loads books, attachments, entries, and starred notes through separate scope-token loaders; load a chat's lore as one unit and drop the local loader variant. |
 | UI data layer: guided request status | `stores/guided.ts` copies outbox, action, and job progress onto its request cards; derive the status from the mirrored rows instead. |
 | UI data layer: panel layout writes | `stores/chatWorkspace.ts` keeps its own optimistic copy of the per-chat panel layout with an echo guard; write optimistically to the UI-state mirror and read it back. |
