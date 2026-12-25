@@ -21,8 +21,7 @@
 | Vectors, lore by meaning, web search (D-119/D-031) | Designed: [retrieval.md](retrieval.md). Vectors are a low-priority option: the user expects little from them. |
 | Guided research follow-ups | Lorebook steps search the web and read pages ([guided](../../server/docs/guided.md#research-lorebook)). Not tried with a real OpenRouter or NanoGPT account. Not built: a search service the user configures (for local models), research for universe and character steps (`KindSpec.Research`), a separate page reader for wikis that refuse automated readers. |
 | State and choices follow-ups | Built: [choices](../../server/docs/choices.md), the State panel, and stored state in post instructions ([extensions](../../server/docs/extensions.md)). Open: editing records by hand in the State panel, a form for a card's extension definitions (JSON today), choices for scenario greetings. Not tried with a real model. |
-| Chats list | Universe name on each chat, a filter by universe, and pinned chats. |
-| Reading preferences | Text size, line width, and line spacing of messages, per browser. |
+| Reading preferences | Text size and line spacing of messages, per browser. |
 | Provider ecosystem | Optional tool-calling adapter; tool capability metadata. |
 | Entity CRUD affordances | Entity reset. Backup download not offered. |
 | Outbox full-CRUD coverage (deferred decision) | Optional result-wait contract for records/library/settings/media mutations; currently blueprint narrowed to actual split. |

@@ -1189,6 +1189,7 @@ No test functions.
 - TestIgnoreBudgetSelectionParityAndAppendCap
 - TestImageTextgenIncludesExtensionVolatileAndKeepsPrefix
 - TestLateCompressedTextWaitsForNextRebuild
+- TestLongerReplyKeepsTheSentPrefix
 - TestLoreAppendCapDeferredUntilRebuild
 - TestLoreAppendFollowsRecursionLikeRebuild
 - TestLoreAppendLifecycleAndOrder
@@ -1380,6 +1381,7 @@ No test functions.
 - TestLLMCompressionWritesOnlyRowsAPromptCanUse
 - TestLazyOpenMigratesAndSeeds
 - TestNormalChatRoleDefaultOverrideClearAndMissing
+- TestNoteOrderPastNine
 - TestNotesInPrompt
 - TestNotifyBusClose
 - TestNotifyBusConcurrentPublishSubscribe
@@ -1507,7 +1509,7 @@ No test functions.
 
 ## internal/usage
 
-No test functions.
+- TestLargestReplyCountsThinkingOfRecentReplies
 
 ## internal/values
 
