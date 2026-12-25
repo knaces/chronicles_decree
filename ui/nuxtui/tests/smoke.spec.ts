@@ -1,3 +1,4 @@
+import { saidByBrowser, stubBrowserVoices } from './browser-speech-stub';
 import { expect, test } from '@playwright/test';
 import type { Locator } from '@playwright/test';
 import {
@@ -1896,6 +1897,7 @@ test('chat search marks the match and browses messages by page', async ({ page }
 });
 
 test('a message is read aloud with a speech connection chosen for the chat', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'speechSynthesis', { value: undefined }));
   await login(page);
   await openChat(page, 'c1');
   await expect(page.getByRole('button', { name: 'Edit message' }).first()).toBeVisible();
@@ -1924,6 +1926,43 @@ test('a message is read aloud with a speech connection chosen for the chat', asy
   await button.click();
   await expect(page.locator('[data-reading="playing"]')).toBeVisible();
   await expect(page.locator('[data-reading]')).toHaveCount(0);
+});
+
+test('without a speech connection the voices of the browser read, picked per card', async ({ page }) => {
+  await stubBrowserVoices(page);
+  await login(page);
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    if (/\/(actions|audio)/.test(request.url()) && request.method() === 'POST') asked.push(request.url());
+  });
+  await page.goto('/connections/defaults');
+  await page.locator('[data-browser-voice="narrator"]').locator('[data-browser-voice-pick]').click();
+  await page.getByRole('option', { name: 'Ben' }).click();
+  await expect(page.locator('[data-profile-input="speech.narrator_voice"]')).toHaveCount(0);
+  await expect(page.locator('[data-footer-save]')).toHaveAttribute('data-dirty', 'false');
+
+  const { characters } = await page.evaluate(async () => (await fetch('/characters')).json());
+  await page.goto(`/library/characters/${characters[0].id}`);
+  const field = page.locator(`[data-browser-voice="character:${characters[0].id}"]`);
+  await expect(field).toBeVisible();
+  await expect(page.locator('[data-character-voice]')).toHaveCount(0);
+  await expect(field.getByRole('button', { name: 'Reset' })).toHaveCount(0);
+  await field.locator('[data-browser-voice-pick]').click();
+  await page.getByRole('option', { name: 'Ben' }).click();
+  await field.getByRole('button', { name: 'Hear this voice' }).click();
+  await expect(field.getByRole('button', { name: 'Stop the voice' })).toBeVisible();
+  await expect(field.getByRole('button', { name: 'Hear this voice' })).toBeVisible();
+  expect((await saidByBrowser(page)).map(([, voice]) => voice)).toEqual(['Ben']);
+  await field.getByRole('button', { name: 'Reset' }).click();
+  await expect(field.locator('[data-browser-voice-pick]')).toHaveText('Default voice');
+
+  await openChat(page, 'c1');
+  await page.getByRole('button', { name: 'Read aloud' }).last().click();
+  await expect(page.locator('[data-reading="playing"]')).toBeVisible();
+  await page.getByRole('button', { name: 'Stop reading aloud' }).click();
+  await expect(page.locator('[data-reading]')).toHaveCount(0);
+  expect(await saidByBrowser(page)).toHaveLength(1);
+  expect(asked).toEqual([]);
 });
 
 test('a voice is picked from the list and heard, and a typed name stays', async ({ page }) => {

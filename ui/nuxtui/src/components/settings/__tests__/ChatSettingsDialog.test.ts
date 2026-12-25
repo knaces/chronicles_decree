@@ -120,6 +120,7 @@ vi.mock('@/stores', async () => {
     useSettingsStore: () => mocks.settings,
     useCollectionsStore: () => mocks.collections,
     useSessionStore: () => mocks.session,
+    useBrowserVoicesStore: () => ({ available: false }),
     useSoundStore: () => ({ previewing: null, previewKey: () => '', hasHeard: () => false }),
     resolveWorkerBootError,
   };

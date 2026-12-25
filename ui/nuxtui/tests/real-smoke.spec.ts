@@ -1,3 +1,4 @@
+import { saidByBrowser, stubBrowserVoices } from './browser-speech-stub';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import {
@@ -623,12 +624,15 @@ test('runs over plain HTTP on another host name', async ({ page }) => {
   await withRealEnvironment(async ({ stub, origin }) => {
     await setupAccountViaApi(page, origin);
     const world = await seedStubWorld(page, stub);
+    await stubBrowserVoices(page);
     const remote = origin.replace('127.0.0.1', 'chronicles.test');
     await loginViaUI(page, remote);
     expect(await page.evaluate(() => window.isSecureContext)).toBe(false);
     await gotoChat(page, remote, world.chatId);
     await sendChatMessage(page, 'Hello from another machine');
     await waitForRows(page, world.chatId, 2);
+    await page.getByRole('button', { name: 'Read aloud' }).first().click();
+    await expect.poll(() => saidByBrowser(page)).not.toHaveLength(0);
   });
 });
 
@@ -1215,6 +1219,7 @@ test('guided lorebook and character join a universe and save to the library', as
 test('reading aloud: voices, parts in order, stop, and new replies only where they were sent', async ({
   page,
 }) => {
+  await stubBrowserVoices(page);
   await withRealEnvironment(async ({ stub, origin }) => {
     await setupAccountViaApi(page, origin);
     const world = await seedStubWorld(page, stub);
@@ -1236,11 +1241,23 @@ test('reading aloud: voices, parts in order, stop, and new replies only where th
     const last = page.locator('[data-row-id][data-role="assistant"]').last();
     const inputs = () => stub.spoken.map(({ input, voice }) => [input, voice]);
 
-    // Without a speech connection there is nothing to press.
+    // Without a speech connection the browser reads, and the server hears nothing of it.
     await gotoChat(page, origin, world.chatId);
     await say('Before any voice.');
     await expect(last.getByRole('button', { name: 'Edit message' })).toBeEnabled();
-    await expect(page.getByRole('button', { name: 'Read aloud' })).toHaveCount(0);
+    await last.getByRole('button', { name: 'Read aloud' }).click();
+    await expect(last.locator('[data-reading="playing"]')).toBeVisible();
+    await expect(last.locator('[data-reading]')).toHaveCount(0);
+    expect(await saidByBrowser(page)).toEqual([['Before any voice.', 'Ada']]);
+    // So does a new reply, once it is there in full.
+    await page.locator('[data-composer-overflow]').click();
+    await page.getByRole('menuitem', { name: 'Read new replies aloud: Off' }).click();
+    await say('A gull lands.');
+    await expect.poll(async () => (await saidByBrowser(page)).at(-1)).toEqual(['A gull lands.', 'Ada']);
+    await expect(last.locator('[data-reading]')).toHaveCount(0);
+    await page.locator('[data-composer-overflow]').click();
+    await page.getByRole('menuitem', { name: 'Read new replies aloud: On' }).click();
+    expect(stub.spoken).toHaveLength(0);
 
     // The connection, its voice, and the default role are set on screen.
     await page.goto(`${origin}/connections/connections`);

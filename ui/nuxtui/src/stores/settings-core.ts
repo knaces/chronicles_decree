@@ -96,7 +96,7 @@ export const ROLE_DEFAULT_DEFS: readonly RoleDefaultDef[] = [
     kind: 'speech',
     key: 'speech.connection_id',
     label: 'Reading aloud',
-    description: 'Speech connection that reads messages aloud; unset hides the read buttons.',
+    description: 'Speech connection that reads messages aloud; unset uses the voices of the browser.',
     connectionType: 'tts',
   },
 ];

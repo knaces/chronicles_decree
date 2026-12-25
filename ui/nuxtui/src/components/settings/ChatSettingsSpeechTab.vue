@@ -3,7 +3,9 @@
 // Emptying a control returns it to the profile's value.
 import { computed } from 'vue';
 import USelect from '@nuxt/ui/components/Select.vue';
+import BrowserVoiceField from '@/components/speech/BrowserVoiceField.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
+import { useVoiceSource } from '@/composables/use-voice-source';
 import ChatSettingsField from './ChatSettingsField.vue';
 import {
   INHERIT_SELECT_VALUE,
@@ -14,6 +16,7 @@ import {
 import type { ChatSettingDef, ChatSettingsValues, SelectOption } from './chat-settings-helpers';
 
 const props = defineProps<{
+  chatId: string;
   draft: ChatSettingsValues;
   errors: Record<string, string>;
   /** Speech connections only. */
@@ -33,6 +36,8 @@ const voiceDef = chatSettingDef('speech.narrator_voice') as ChatSettingDef;
 function text(key: string): string {
   return formatTextInput(props.draft[key]).trim();
 }
+
+const { byBrowser, hasService } = useVoiceSource(() => text(connectionDef.key));
 
 const selects = computed(() => {
   const current = text(connectionDef.key);
@@ -78,6 +83,7 @@ function setText(key: string, value: unknown): void {
       />
     </ChatSettingsField>
     <ChatSettingsField
+      v-if="hasService || text(voiceDef.key)"
       :def="voiceDef"
       :override="hasOverride(voiceDef.key, props.draft)"
       :error="props.errors[voiceDef.key]"
@@ -91,5 +97,12 @@ function setText(key: string, value: unknown): void {
         @update:model-value="(value) => setText(voiceDef.key, value)"
       />
     </ChatSettingsField>
+    <BrowserVoiceField
+      v-if="byBrowser"
+      :owner="`chat:${props.chatId}`"
+      label="Browser narrator voice"
+      help="Voice for text outside quotes. Applies at once, kept in this browser."
+      placeholder="Inherited"
+    />
   </div>
 </template>

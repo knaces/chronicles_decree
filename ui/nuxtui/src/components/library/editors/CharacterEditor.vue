@@ -20,6 +20,7 @@ import EntityGallery from '@/components/library/EntityGallery.vue';
 import EntityEditorShell from './EntityEditorShell.vue';
 import EmbeddedLoreEntries from './EmbeddedLoreEntries.vue';
 import TagListInput from './TagListInput.vue';
+import BrowserVoiceField from '@/components/speech/BrowserVoiceField.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
 import { icons } from '@/design/icons';
 import {
@@ -35,6 +36,7 @@ import type {
 } from '@/contracts/wire.generated';
 import type { EntryEditorOutput } from '@/composables/entry-form';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
+import { useVoiceSource } from '@/composables/use-voice-source';
 import type { SurfaceContext } from '@/surfaces/types';
 import type { SurfaceTab } from '@/components/container/types';
 import {
@@ -56,6 +58,7 @@ const props = defineProps<{ context?: SurfaceContext }>();
 const collections = useCollectionsStore();
 const library = useLibraryStore();
 const guided = useGuidedStore();
+const { byBrowser, hasService } = useVoiceSource();
 
 type CharacterTab = 'overview' | 'sheet' | 'gallery' | 'advanced';
 const TAB_IDS: readonly CharacterTab[] = ['overview', 'sheet', 'gallery', 'advanced'];
@@ -515,7 +518,7 @@ function requestDelete(): void {
                 @update:model-value="setNote"
               />
             </UFormField>
-            <UFormField label="Voice" name="voice" help="Reads this character aloud.">
+            <UFormField v-if="hasService || value.data.voice" label="Voice" name="voice" help="Reads this character aloud.">
               <VoiceField
                 data-character-voice
                 class="w-56"
@@ -523,6 +526,14 @@ function requestDelete(): void {
                 @update:model-value="setVoice"
               />
             </UFormField>
+            <BrowserVoiceField
+              v-if="byBrowser"
+              class="w-56"
+              :owner="`character:${entityId}`"
+              label="Browser voice"
+              help="Reads this character aloud. Kept in this browser."
+              placeholder="Default voice"
+            />
 
           <USwitch
             data-character-persona

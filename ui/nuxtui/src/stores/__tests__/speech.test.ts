@@ -1,7 +1,7 @@
 import { nextTick, reactive } from 'vue';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
-import { Subject } from 'rxjs';
+import { BehaviorSubject, Subject } from 'rxjs';
 
 const mocks = vi.hoisted(() => ({
   chat: {} as any,
@@ -12,10 +12,14 @@ const mocks = vi.hoisted(() => ({
   stopSpeaking: vi.fn(async () => undefined),
   discardFailed: vi.fn(async () => true),
   setInlineError: vi.fn(),
+  storedRows: [] as any[],
+  profile: {} as Record<string, unknown>,
+  loaded: true,
 }));
 
 vi.mock('@/sync', async () => ({
   sync: {
+    observeChatRows: () => new BehaviorSubject(mocks.storedRows),
     speakRow: mocks.speakRow,
     stopSpeaking: mocks.stopSpeaking,
     discardFailed: mocks.discardFailed,
@@ -30,11 +34,15 @@ vi.mock('../settings', () => ({
   useSettingsStore: () => ({
     defaultConnectionForRole: () => 's1',
     connectionById: () => mocks.connection,
+    loaded: mocks.loaded,
+    effectiveValues: mocks.profile,
   }),
 }));
 vi.mock('../uiState', () => ({ useUiStateStore: () => ({ prefs: mocks.prefs }) }));
 
+import { useBrowserVoicesStore } from '../browserVoices';
 import { useSpeechStore } from '../speech';
+import { FakeSynthesis, stubSynthesis } from './speech-synthesis-stub';
 
 function subject(key: string): Subject<any> {
   if (!mocks.actions.has(key)) mocks.actions.set(key, new Subject());
@@ -77,6 +85,9 @@ beforeEach(() => {
   vi.stubGlobal('Audio', FakeAudio);
   FakeAudio.played = [];
   FakeAudio.refuse = null;
+  mocks.loaded = true;
+  mocks.profile = {};
+  mocks.storedRows = [];
   mocks.actions.clear();
   mocks.prefs.readReplies = false;
   mocks.connection = { id: 's1', type: 'tts' };
@@ -195,5 +206,117 @@ describe('speech store', () => {
     mocks.chat.lastReplyRequest = { chatId: 'c1', messageKey: 'send:1' };
     await nextTick();
     expect(mocks.actions.size).toBe(0);
+  });
+});
+
+describe('reading by a voice of the browser', () => {
+  let synth: FakeSynthesis;
+
+  beforeEach(() => {
+    synth = stubSynthesis(['David', 'Zira', 'Mark']);
+    mocks.connection = undefined;
+    mocks.chat.settings = { values: { universe_id: 'card' } };
+    mocks.chat.rows[1].text = 'She turns. "Stay close." Then she runs.';
+    mocks.chat.rows[2].text = '"Wait!"';
+  });
+
+  afterEach(() => {
+    useBrowserVoicesStore().$dispose();
+    vi.unstubAllGlobals();
+  });
+
+  it('is offered once it is known that no connection is set and there are voices', () => {
+    expect(useSpeechStore().available).toBe(true);
+    const offered = () => {
+      setActivePinia(createPinia());
+      return useSpeechStore().available;
+    };
+    mocks.loaded = false;
+    expect(offered()).toBe(false);
+    mocks.loaded = true;
+    stubSynthesis([]);
+    expect(offered()).toBe(false);
+    vi.stubGlobal('speechSynthesis', undefined);
+    expect(offered()).toBe(false);
+  });
+
+  it('reads part by part inside the click and asks the server for nothing', () => {
+    const voices = useBrowserVoicesStore();
+    voices.pick('narrator', 'Mark');
+    voices.pick('universe:card', 'Zira');
+    const speech = useSpeechStore();
+    speech.play('r1');
+    expect(synth.said).toEqual([['She turns.', 'Mark']]);
+    expect(speech.current?.status).toBe('loading');
+    synth.start();
+    expect(speech.current?.status).toBe('playing');
+    synth.end();
+    synth.end();
+    synth.end();
+    expect(synth.said).toEqual([['She turns.', 'Mark'], ['"Stay close."', 'Zira'], ['Then she runs.', 'Mark']]);
+    expect(speech.current).toBeNull();
+    expect(mocks.speakRow).not.toHaveBeenCalled();
+    expect(mocks.stopSpeaking).not.toHaveBeenCalled();
+  });
+
+  it('uses the sheet of the speaker, and dialogue only when set', () => {
+    const voices = useBrowserVoicesStore();
+    voices.pick('character:mara', 'Zira');
+    voices.pick('universe:card', 'Mark');
+    mocks.profile = { speech: { read: 'dialogue' } };
+    mocks.chat.party = { user: { character_id: 'me' }, members: [{ id: 'm1', character_id: 'mara' }] };
+    mocks.chat.rows[1].member_id = 'm1';
+    mocks.chat.rows[0].text = '"Mine."';
+    const speech = useSpeechStore();
+    speech.play('r1');
+    speech.play('r2');
+    speech.play('u1');
+    expect(synth.said).toEqual([['"Stay close."', 'Zira'], ['"Wait!"', 'Mark'], ['"Mine."', 'David']]);
+  });
+
+  it('stops for another message and when the chat is left', async () => {
+    const speech = useSpeechStore();
+    speech.play('r1');
+    synth.start();
+    speech.play('r2');
+    expect(synth.cancel).toHaveBeenCalledTimes(1);
+    expect(speech.current?.rowId).toBe('r2');
+    synth.start();
+    expect(speech.current?.status).toBe('playing');
+    mocks.chat.activeChatId = 'c2';
+    await nextTick();
+    expect(synth.cancel).toHaveBeenCalledTimes(2);
+    expect(speech.current).toBeNull();
+  });
+
+  it('waits for a click when blocked, and shows failures and an empty reading', () => {
+    const speech = useSpeechStore();
+    speech.play('r2');
+    synth.fail('not-allowed');
+    expect(speech.current?.status).toBe('blocked');
+    speech.resume();
+    synth.start();
+    expect(speech.current?.status).toBe('playing');
+    synth.fail('network');
+    expect(mocks.setInlineError.mock.lastCall?.[2]).toContain('Try another voice');
+    expect(speech.current).toBeNull();
+    speech.play('r3');
+    expect(mocks.setInlineError.mock.lastCall?.[2]).toContain('nothing to read');
+    expect(speech.current).toBeNull();
+  });
+
+  it('reads new replies from what was stored, not from an older view', async () => {
+    mocks.prefs.readReplies = true;
+    mocks.storedRows = [{ id: 'r1', role: 'assistant', text: 'New one.' }, { id: 'r2', role: 'assistant', text: 'Reaction.' }];
+    useSpeechStore();
+    mocks.chat.lastReplyRequest = { chatId: 'c1', messageKey: 'send:1' };
+    await nextTick();
+    subject('send:1').next({ row: { state: 'done', result: { kind: 'done', outcome: { row_id: 'r1' } } } });
+    await flush();
+    synth.end();
+    await flush();
+    synth.end();
+    expect(synth.said.map(([text]) => text)).toEqual(['New one.', 'Reaction.']);
+    expect(mocks.speakRow).not.toHaveBeenCalled();
   });
 });

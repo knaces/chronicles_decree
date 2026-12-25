@@ -33,7 +33,7 @@ const flexStyle = computed(() => {
     :ui="{
       header: 'px-3 py-2 sm:px-4',
       body: props.form
-        ? '@container grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] items-start gap-x-6 gap-y-3 p-3 sm:p-4 [&>:not([data-profile-field],[data-role-default],[data-role-universe-reaction],.contents)]:col-span-full'
+        ? '@container grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] items-start gap-x-6 gap-y-3 p-3 sm:p-4 [&>:not([data-profile-field],[data-browser-voice],[data-role-default],[data-role-universe-reaction],.contents)]:col-span-full'
         : 'min-w-0 p-3 sm:p-4',
     }"
   >

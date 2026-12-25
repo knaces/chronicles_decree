@@ -12,6 +12,8 @@ export { useTokenCountsStore } from './tokenCounts';
 export type { TokenCountResult } from './tokenCounts';
 export type { SpeechState } from './speech';
 export { useSoundStore } from './sound';
+export { useBrowserVoicesStore } from './browserVoices';
+export type { VoiceOwner } from './browserVoices';
 export type { ComposerPhase, JobErrorNotice, MediaErrorOp, TurnRef } from './chat';
 export { useChatLoreStore } from './chatLore';
 export { useMediaStore } from './media';

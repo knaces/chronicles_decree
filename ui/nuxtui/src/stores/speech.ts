@@ -1,13 +1,17 @@
 import { defineStore } from 'pinia';
 import { computed, onScopeDispose, shallowRef, watch } from 'vue';
+import { firstValueFrom } from 'rxjs';
 import type { Subscription } from 'rxjs';
 import { sync } from '@/sync';
 import type { ActionProgress } from '@/sync';
 import { routePath } from '../contracts/endpoints';
+import { spokenParts } from '../shared/spoken-text';
+import type { SpokenPart } from '../shared/spoken-text';
+import { getByPath, toUiError } from './helpers';
+import { useBrowserVoicesStore } from './browserVoices';
 import { useChatStore } from './chat';
 import { chatSettingValue } from './chat-core';
 import { useChatRowUiStore } from './chatRowUi';
-import { toUiError } from './helpers';
 import { useSettingsStore } from './settings';
 import { useSoundStore } from './sound';
 import type { SoundStatus, Speaker } from './sound';
@@ -15,7 +19,9 @@ import { useUiStateStore } from './uiState';
 
 // Reading messages aloud, one at a time per window. The server makes the audio
 // in parts through the ordinary action queue; this window follows its own
-// request in the mirror and plays the parts in order as they arrive.
+// request in the mirror and plays the parts in order as they arrive. Without a
+// speech connection a voice of the browser reads the text, and the server is not
+// asked for anything.
 
 export interface SpeechState {
   chatId: string;
@@ -30,12 +36,19 @@ interface Reading extends Speaker {
   wholeTurn: boolean;
   messageKey?: string;
   watching?: Subscription;
-  parts: Map<number, string>;
+  /** Audio ids, or texts for a voice of the browser. */
+  parts: Map<number, string | SpokenPart>;
   /** Next part to play. */
   part: number;
   sounding: boolean;
   /** No more parts will come. */
   complete: boolean;
+}
+
+interface SpokenRow {
+  role: string;
+  member_id?: string;
+  text?: string;
 }
 
 interface JobResult {
@@ -49,18 +62,34 @@ export const useSpeechStore = defineStore('speech', () => {
   const sound = useSoundStore();
   const settings = useSettingsStore();
   const uiState = useUiStateStore();
+  const browserVoices = useBrowserVoicesStore();
 
   const current = shallowRef<SpeechState | null>(null);
   let reading: Reading | null = null;
 
   /** A speech connection is set for the open chat, directly or in the profile. */
-  const available = computed(() => {
+  const connected = computed(() => {
     const own = chatSettingValue(chat.settings, 'speech.connection_id');
     const id =
       (typeof own === 'string' && own.trim()) ||
       settings.defaultConnectionForRole('speech.connection_id');
     return settings.connectionById(id)?.type === 'tts';
   });
+
+  /** The browser reads instead, once it is known that no connection is set. */
+  const byBrowser = computed(
+    () => !connected.value && settings.loaded && chat.settings !== null && browserVoices.available,
+  );
+
+  const available = computed(() => connected.value || byBrowser.value);
+
+  /** A speech setting: the chat's override, else the profile's. */
+  function settingText(key: string): string {
+    const own = chatSettingValue(chat.settings, key);
+    if (typeof own === 'string' && own.trim()) return own.trim();
+    const inherited = getByPath(settings.effectiveValues, key);
+    return typeof inherited === 'string' ? inherited.trim() : '';
+  }
 
   function setStatus(run: Reading, status: SpeechState['status']): void {
     current.value = { chatId: run.chatId, rowId: run.rowId, status };
@@ -78,7 +107,8 @@ export const useSpeechStore = defineStore('speech', () => {
     const id = run.parts.get(run.part);
     if (id) {
       run.sounding = true;
-      sound.play(run, routePath('chats.audio.bytes', { id: run.chatId, audioID: id }));
+      if (typeof id !== 'string') sound.say(run, id);
+      else sound.play(run, routePath('chats.audio.bytes', { id: run.chatId, audioID: id }));
     } else if (run.complete) {
       const following = run.wholeTurn ? replyAfter(run.rowId) : undefined;
       end(run);
@@ -131,10 +161,58 @@ export const useSpeechStore = defineStore('speech', () => {
         return;
       }
       if (row && result?.kind === 'done' && run.parts.size === 0 && !run.wholeTurn) {
-        rowUi.setInlineError(run.chatId, run.rowId, 'There is nothing to read aloud in this message.');
+        noteEmpty(run);
       }
     }
     advance(run);
+  }
+
+  function noteEmpty(run: Reading): void {
+    rowUi.setInlineError(run.chatId, run.rowId, 'There is nothing to read aloud in this message.');
+  }
+
+  // --- Voices of the browser ----------------------------------------------------
+
+  /** Voice of the speaker: the sheet's, else the card's, else the default one. */
+  function speakerVoice(row: SpokenRow): string {
+    const sheetId =
+      row.role === 'user'
+        ? chat.party?.user.character_id
+        : row.member_id && chat.party?.members.find((member) => member.id === row.member_id)?.character_id;
+    const cardId = row.role === 'user' ? undefined : chatSettingValue(chat.settings, 'universe_id');
+    return (
+      (sheetId && browserVoices.pickedFor(`character:${sheetId}`)) ||
+      (typeof cardId === 'string' && browserVoices.pickedFor(`universe:${cardId}`)) ||
+      browserVoices.pickedFor('default')
+    );
+  }
+
+  function readByBrowser(run: Reading, row: SpokenRow | undefined): void {
+    if (reading !== run) return;
+    const parts = spokenParts(row?.text ?? '', {
+      dialogueOnly: settingText('speech.read') === 'dialogue',
+      voice: row ? speakerVoice(row) : '',
+      narrator: browserVoices.pickedFor(`chat:${run.chatId}`) || browserVoices.pickedFor('narrator'),
+    });
+    run.parts = new Map(parts.entries());
+    run.complete = true;
+    if (parts.length === 0 && !run.wholeTurn) noteEmpty(run);
+    advance(run);
+  }
+
+  function startByBrowser(run: Reading): void {
+    const ofRun = (row: { id: string }): boolean => row.id === run.rowId;
+    // At once, inside the click: some browsers only then let a page speak.
+    if (!run.wholeTurn) readByBrowser(run, chat.rows.find(ofRun));
+    // A reply that just ended may not have reached this window's view yet.
+    else {
+      firstValueFrom(sync.observeChatRows(run.chatId)).then(
+        (rows) => readByBrowser(run, rows.find(ofRun)),
+        (err: unknown) => {
+          if (reading === run) fail(run, toUiError(err).message);
+        },
+      );
+    }
   }
 
   function start(chatId: string, rowId: string, wholeTurn = false): void {
@@ -160,6 +238,10 @@ export const useSpeechStore = defineStore('speech', () => {
     reading = run;
     rowUi.clearInlineError(chatId, rowId);
     setStatus(run, 'loading');
+    if (!connected.value) {
+      startByBrowser(run);
+      return;
+    }
     sync.speakRow(chatId, rowId).then(
       ({ messageKey }) => {
         run.messageKey = messageKey;
