@@ -52,6 +52,9 @@ const ALL_KEYS = [
   'image.height',
   'image.steps',
   'image.cfg',
+  'speech.connection_id',
+  'speech.read',
+  'speech.narrator_voice',
   'regex.disabled',
 ];
 
@@ -90,6 +93,11 @@ describe('chat-settings-helpers registry', () => {
       'image.steps',
       'image.cfg',
     ]);
+    expect(chatTabKeys('speech')).toEqual([
+      'speech.connection_id',
+      'speech.read',
+      'speech.narrator_voice',
+    ]);
     expect(chatTabKeys('regex')).toEqual(['regex.disabled']);
     expect(chatTabDefs('history').every((def) => def.section === 'history')).toBe(true);
 
@@ -125,6 +133,7 @@ describe('chat-settings-helpers registry', () => {
     expect(chatSettingDef('actions.toggles.db')?.type).toBe('bool');
     expect(chatSettingDef('image.connection_id')?.connectionKind).toBe('any');
     expect(chatSettingDef('image.text_connection_id')?.connectionKind).toBe('chat');
+    expect(chatSettingDef('speech.connection_id')?.connectionKind).toBe('tts');
     expect(chatSettingDef('image.cfg')?.type).toBe('float-positive');
     expect(chatSettingDef('history.main_turns')).toMatchObject({ type: 'int', min: 1 });
     expect(chatSettingDef('regex.disabled')?.type).toBe('string-array');

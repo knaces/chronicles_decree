@@ -248,6 +248,14 @@ function setDataText(field: 'note' | 'example', next: unknown): void {
   });
 }
 
+function setVoice(next: unknown): void {
+  const voice = asText(next);
+  updateData((data) => {
+    const { voice: _voice, ...others } = data;
+    return voice ? { ...others, voice } : others;
+  });
+}
+
 // --- Instructions -----------------------------------------------------------
 
 function updateInstructionList(
@@ -864,6 +872,15 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                 
                 class="w-28"
                 @update:model-value="setVersion"
+              />
+            </UFormField>
+            <UFormField label="Voice" name="voice" help="Reads this card's replies aloud.">
+              <UInput
+                data-universe-voice
+                :model-value="value.data.voice ?? ''"
+                placeholder="Connection's voice"
+                class="w-44"
+                @update:model-value="setVoice"
               />
             </UFormField>
           </div>

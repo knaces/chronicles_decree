@@ -24,6 +24,7 @@ import {
   useConnectionsStore,
   useLibraryStore,
   useSettingsStore,
+  connectionTypeWord,
 } from '@/stores';
 import type { ConnectionDTO } from '@/contracts/wire.generated';
 
@@ -138,6 +139,7 @@ const filterItems = computed(() => {
     { label: 'All types', value: FILTER_ALL },
     { label: 'Chat', value: 'chat' },
     { label: 'Image', value: 'image' },
+    { label: 'Speech', value: 'tts' },
   ];
   const current = filter.value;
   if (current && !items.some((item) => item.value === current)) {
@@ -201,7 +203,7 @@ function rowMeta(item: unknown): string {
   const model = connection.model.trim() || 'No model';
   const type = connection.type.trim();
   const parts = [model, apiLabel];
-  if (type && type !== 'chat') parts.push(type);
+  if (type && type !== 'chat') parts.push(connectionTypeWord(type));
   const effective = effectiveConcurrency(
     api?.max_concurrency ?? null,
     connection.max_concurrency ?? null,

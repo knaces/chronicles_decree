@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Connection editor (`connection.editor` entityKind='connection'): API binding,
 // type, model, tokenizer, context limit, advanced concurrency limit,
-// chat/image options,
+// chat/image/speech options (speech ones as typed fields),
 // scroll/party/provider-routing/extra-header JSON objects, read-only
 // `cache_identity`, derived effective concurrency = min(API max, connection
 // max), and read-only assigned role-default summary. Full-payload create/update,
@@ -15,8 +15,10 @@ import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
+import UInputNumber from '@nuxt/ui/components/InputNumber.vue';
 import UInputMenu from '@nuxt/ui/components/InputMenu.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
+import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ObjectJsonField from '@/components/library/editors/ObjectJsonField.vue';
 import EntityEditorShell from '@/components/library/editors/EntityEditorShell.vue';
@@ -211,7 +213,39 @@ function setApiId(next: unknown): void {
   updateDraft((prev) => ({ ...prev, api_id: asText(next) }));
 }
 function setType(next: unknown): void {
-  updateDraft((prev) => ({ ...prev, type: asText(next) }));
+  const type = asText(next);
+  updateDraft((prev) => ({
+    ...prev,
+    type,
+    // Speech has no context window, but every connection stores a size.
+    context_size: type === 'tts' ? prev.context_size || SPEECH_CONTEXT_SIZE : prev.context_size,
+  }));
+}
+
+// Typed speech options write into `options`; emptying one takes its key out.
+const SPEECH_CONTEXT_SIZE = 4096;
+const AUDIO_FORMAT_ITEMS = ['mp3', 'opus', 'aac', 'flac', 'wav'].map((format) => ({
+  label: format === 'mp3' ? 'MP3 (default)' : format.toUpperCase(),
+  value: format,
+}));
+const speechSpeed = computed(() => {
+  const speed = value.value?.options.speed;
+  return typeof speed === 'number' ? speed : null;
+});
+
+function speechOption(key: 'voice' | 'response_format' | 'instructions'): string {
+  return asText(value.value?.options[key]);
+}
+
+function setSpeechOption(
+  key: 'voice' | 'response_format' | 'speed' | 'instructions',
+  next: string | number | null,
+): void {
+  if (!value.value) return;
+  updateDraft((prev) => {
+    const { [key]: _previous, ...options } = prev.options;
+    return { ...prev, options: next === null || next === '' ? options : { ...options, [key]: next } };
+  });
 }
 function setModel(next: unknown): void {
   updateDraft((prev) => ({ ...prev, model: asText(next) }));
@@ -364,19 +398,27 @@ const apisEmpty = computed(() => settings.apisLoaded && settings.apis.length ===
 const typeItems = [
   { label: 'Chat', value: 'chat' },
   { label: 'Image', value: 'image' },
+  { label: 'Speech', value: 'tts' },
 ];
-const optionsLabel = computed(() =>
-  value.value?.type === 'image' ? 'Image options (JSON)' : 'Chat options (JSON)',
+const isSpeech = computed(() => value.value?.type === 'tts');
+const typeLabel = computed(
+  () => typeItems.find((item) => item.value === value.value?.type)?.label ?? 'Chat',
 );
+const optionsLabel = computed(() => `${typeLabel.value} options (JSON)`);
 
 // Mirrors the server's strict option structs (server/internal/provider/types.go).
 const CHAT_OPTION_KEYS =
   'temperature, top_p, top_k, min_p, top_a, max_tokens, max_completion_tokens, frequency_penalty, presence_penalty, repetition_penalty, seed, stop, reasoning, reasoning_effort, thinking, include_reasoning, extra_params';
 const IMAGE_OPTION_KEYS =
   'size, width, height, steps, cfg, negative_prompt, seed, n, quality, style, response_format, extra_params';
+const SPEECH_OPTION_KEYS = 'voice, response_format, speed, instructions, extra_params';
+const optionKeys = computed(() => {
+  if (isSpeech.value) return SPEECH_OPTION_KEYS;
+  return value.value?.type === 'image' ? IMAGE_OPTION_KEYS : CHAT_OPTION_KEYS;
+});
 const optionsHelp = computed(
   () =>
-    `Accepted keys: ${value.value?.type === 'image' ? IMAGE_OPTION_KEYS : CHAT_OPTION_KEYS}. Unknown keys are rejected on save; put provider-specific ones inside extra_params.`,
+    `Accepted keys: ${optionKeys.value}. Unknown keys are rejected on save; put provider-specific ones inside extra_params.`,
 );
 
 const cacheIdentityText = computed(() => {
@@ -765,6 +807,7 @@ const deleteMessage = computed(() => {
               </template>
             </UFormField>
             <UFormField
+              v-if="!isSpeech"
               label="Tokenizer"
               name="tokenizer"
               help="Optional tokenizer name (letters, digits, _, -, .; max 64 characters)."
@@ -786,7 +829,7 @@ const deleteMessage = computed(() => {
                 </p>
               </template>
             </UFormField>
-            <div class="flex min-w-0 flex-col gap-1">
+            <div v-if="!isSpeech" class="flex min-w-0 flex-col gap-1">
               <UFormField label="Context size" name="context_size" required
                 :error="fieldError('context_size') || undefined">
                 <UInput
@@ -809,6 +852,67 @@ const deleteMessage = computed(() => {
                 </template>
               </UFormField>
               </div>
+          </UCard>
+
+          <UCard
+            v-if="isSpeech"
+            as="section"
+            data-connection-speech
+            class="min-w-0 shrink-0"
+            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'flex min-w-0 flex-wrap items-start gap-x-6 gap-y-3 p-3 sm:p-4' }"
+          >
+            <template #header>
+              <h3 class="m-0 text-sm font-semibold text-highlighted">Voice</h3>
+            </template>
+            <UFormField label="Voice" name="voice" help="Name from the speech service.">
+              <UInput
+                data-connection-voice
+                :model-value="speechOption('voice')"
+                placeholder="Voice name"
+                class="w-52"
+                @update:model-value="(next) => setSpeechOption('voice', asText(next).trim())"
+              />
+            </UFormField>
+            <UFormField label="Speed" name="speed">
+              <UInputNumber
+                data-connection-speed
+                :model-value="speechSpeed"
+                :min="0.25"
+                :max="4"
+                :step="0.05"
+                :step-snapping="false"
+                placeholder="1"
+                aria-label="Speed"
+                class="w-32"
+                @update:model-value="(next) => setSpeechOption('speed', next ?? null)"
+              />
+            </UFormField>
+            <UFormField label="Audio format" name="response_format">
+              <USelect
+                data-connection-audio-format
+                :items="AUDIO_FORMAT_ITEMS"
+                :model-value="speechOption('response_format') || 'mp3'"
+                aria-label="Audio format"
+                class="w-40"
+                @update:model-value="(next) => setSpeechOption('response_format', next === 'mp3' ? null : next)"
+              />
+            </UFormField>
+            <UFormField
+              label="Instructions"
+              name="instructions"
+              help="How to speak, for models that take directions."
+              class="min-w-0 basis-80"
+            >
+              <UTextarea
+                data-connection-instructions
+                :model-value="speechOption('instructions')"
+                :rows="1"
+                autoresize
+                placeholder="Calm, a little tired"
+                class="w-full"
+                @update:model-value="(next) => setSpeechOption('instructions', asText(next))"
+              />
+            </UFormField>
           </UCard>
 
           <div data-connection-advanced class="flex min-w-0 flex-col gap-1">
@@ -978,7 +1082,7 @@ const deleteMessage = computed(() => {
               </UFormField>
               </div>
 
-            <div class="contents">
+            <div v-if="!isSpeech" class="contents">
               <div class="flex min-w-0 flex-1 basis-48 flex-col gap-1">
                 <UFormField
                   label="Billing mode"
@@ -1031,7 +1135,7 @@ const deleteMessage = computed(() => {
                 </div>
             </div>
 
-            <div class="flex min-w-0 flex-col gap-1">
+            <div v-if="!isSpeech" class="flex min-w-0 flex-col gap-1">
               <UFormField
                 label="Scroll (JSON)"
                 name="scroll"
@@ -1056,7 +1160,7 @@ const deleteMessage = computed(() => {
               </UFormField>
               </div>
 
-            <div class="flex min-w-0 flex-col gap-1">
+            <div v-if="!isSpeech" class="flex min-w-0 flex-col gap-1">
               <UFormField
                 label="Party (JSON)"
                 name="party"

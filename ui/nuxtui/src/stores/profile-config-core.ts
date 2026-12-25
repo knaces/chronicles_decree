@@ -294,6 +294,11 @@ export const EXPRESSION_MODE_OPTIONS = [
   { label: 'Off (by hand only)', value: 'off' },
 ];
 
+export const SPEECH_READ_OPTIONS = [
+  { label: 'Everything', value: 'all' },
+  { label: 'Dialogue only', value: 'dialogue' },
+];
+
 const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   // Defaults tab -------------------------------------------------------------
   ...ROLE_FIELD_DEFS,
@@ -374,6 +379,23 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     label: 'Expression instruction',
     control: 'textarea',
     help: 'Added when a speaker has expression pictures. {{expressions}} lists what each one can show.',
+  },
+  {
+    path: 'speech.read',
+    tab: 'defaults',
+    section: 'Reading aloud',
+    label: 'What to read',
+    control: 'select',
+    options: SPEECH_READ_OPTIONS,
+    help: 'Dialogue is the text in quotes.',
+  },
+  {
+    path: 'speech.narrator_voice',
+    tab: 'defaults',
+    section: 'Reading aloud',
+    label: 'Narrator voice',
+    control: 'string',
+    help: 'Voice for text outside quotes. Empty: the speaker reads everything.',
   },
   {
     path: 'expressions.mode',

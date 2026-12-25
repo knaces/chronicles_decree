@@ -1,7 +1,8 @@
 import type { ConnectionDTO } from '../contracts/wire.generated';
 import { cloneValue, getByPath, isRecord } from './helpers';
 import type { FieldIssue } from './types';
-import { connectionOptionLabel } from './connections-core';
+import { connectionOptionLabel, connectionTypeWord } from './connections-core';
+import type { ConnectionType } from './connections-core';
 
 // Pure connection-role catalog, effective/stored resolution, draft overlay,
 // and role validation. Uses the exact six profile role keys; universe
@@ -15,6 +16,7 @@ export const CONNECTION_ROLE_KEYS = [
   'image.connection_id',
   'image.text_connection_id',
   'guided.connection_id',
+  'speech.connection_id',
 ] as const;
 export type ConnectionRoleKey = (typeof CONNECTION_ROLE_KEYS)[number];
 
@@ -25,6 +27,7 @@ export const EDITABLE_ROLE_KINDS = [
   'image',
   'image.text',
   'guided',
+  'speech',
 ] as const;
 export type EditableRoleKind = (typeof EDITABLE_ROLE_KINDS)[number];
 
@@ -40,7 +43,7 @@ export interface RoleDefaultDef {
   key: ConnectionRoleKey;
   label: string;
   description: string;
-  connectionType: 'chat' | 'image';
+  connectionType: ConnectionType;
   pairGroup?: 'party';
 }
 
@@ -89,6 +92,13 @@ export const ROLE_DEFAULT_DEFS: readonly RoleDefaultDef[] = [
     description: 'Default connection for guided card generation.',
     connectionType: 'chat',
   },
+  {
+    kind: 'speech',
+    key: 'speech.connection_id',
+    label: 'Reading aloud',
+    description: 'Speech connection that reads messages aloud; unset hides the read buttons.',
+    connectionType: 'tts',
+  },
 ];
 
 export interface UniverseReactionRoleDef {
@@ -118,7 +128,7 @@ interface ResolvedRoleDef {
   resolvesFromKey?: ConnectionRoleKey;
   label: string;
   description: string;
-  connectionType: 'chat' | 'image';
+  connectionType: ConnectionType;
   optional: boolean;
 }
 
@@ -181,7 +191,7 @@ export interface RoleDefaultResolution {
   resolvesFromKey?: ConnectionRoleKey;
   optional: boolean;
   label: string;
-  expectedType: 'chat' | 'image';
+  expectedType: ConnectionType;
   value: string;
   storedValue: string;
   source: RoleDefaultSource;
@@ -227,7 +237,7 @@ export function resolveRoleDefault(
       ? `${def.label} is optional; party generation default "${value}" was not found.`
       : `${def.label} default connection "${value}" was not found.`;
   } else if (state === 'incompatible' && connection) {
-    warning = `${def.label} requires ${article(def.connectionType)} ${def.connectionType} connection, but "${connection.name || value}" is ${article(connection.type)} ${connection.type} connection.`;
+    warning = `${def.label} requires ${article(def.connectionType)} ${connectionTypeWord(def.connectionType)} connection, but "${connection.name || value}" is ${article(connection.type)} ${connectionTypeWord(connection.type)} connection.`;
   }
   const effectiveLabel = connection ? connection.name || connection.id : value || 'Unset';
   const resolution: RoleDefaultResolution = {
@@ -357,7 +367,7 @@ export function validateRoleValues(
     if (connection.type !== def.connectionType) {
       issues.push({
         path: def.key,
-        message: `${def.key}: must reference ${article(def.connectionType)} ${def.connectionType} connection`,
+        message: `${def.key}: must reference ${article(def.connectionType)} ${connectionTypeWord(def.connectionType)} connection`,
       });
     }
   }

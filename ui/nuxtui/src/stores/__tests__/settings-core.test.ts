@@ -20,7 +20,7 @@ import {
 
 function connection(
   id: string,
-  type: 'chat' | 'image',
+  type: 'chat' | 'image' | 'tts',
   overrides: Partial<ConnectionDTO> = {},
 ): ConnectionDTO {
   return {
@@ -53,6 +53,7 @@ describe('connection role catalog', () => {
       'image.connection_id',
       'image.text_connection_id',
       'guided.connection_id',
+      'speech.connection_id',
     ]);
     expect(EDITABLE_ROLE_KINDS).toEqual([
       'chat',
@@ -61,6 +62,7 @@ describe('connection role catalog', () => {
       'image',
       'image.text',
       'guided',
+      'speech',
     ]);
     expect(ROLE_DEFAULT_DEFS.map((def) => def.key)).toEqual([...CONNECTION_ROLE_KEYS]);
     expect(ROLE_DEFAULT_DEFS.map((def) => def.kind)).toEqual([...EDITABLE_ROLE_KINDS]);

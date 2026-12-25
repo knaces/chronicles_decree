@@ -330,7 +330,7 @@ function footerSave(wrapper: ReturnType<typeof mountDialog>) {
 }
 
 describe('ChatSettingsDialog', () => {
-  it('renders General/History/Images/Regex tabs, registered fields only, and a clean footer', async () => {
+  it('renders every settings tab, registered fields only, and a clean footer', async () => {
     const values = {
       universe_id: 'u1',
       scenario: 'night',
@@ -348,7 +348,7 @@ describe('ChatSettingsDialog', () => {
     const wrapper = mountDialog();
     await flushPromises();
 
-    expect(tabLabels(wrapper)).toEqual(['General', 'History', 'Images', 'Regex']);
+    expect(tabLabels(wrapper)).toEqual(['General', 'History', 'Images', 'Speech', 'Regex']);
     expect(tabLabels(wrapper)).not.toContain('Party');
     const triggers = wrapper.findAll('[role="tab"]');
     for (const trigger of triggers) {
@@ -940,7 +940,7 @@ describe('ChatSettingsDialog', () => {
     await flushPromises();
     await selectTab(wrapper, 'Images');
 
-    const selects = (wrapper.findAllComponents(USelect) as any[]).filter(
+    const selects = (wrapper.find('[data-chat-settings-tab="images"]').findAllComponents(USelect) as any[]).filter(
       (select) => select.props('items').some((item: any) => item.value === INHERIT_SELECT_VALUE),
     );
     expect(selects).toHaveLength(2);

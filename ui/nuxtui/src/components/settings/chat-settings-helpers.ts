@@ -9,14 +9,17 @@
 // equal to a numeric baseline is not dirty.
 import type { JsonObject, JsonValue } from '@/contracts/common';
 import type { ConnectionDTO, RuleSet } from '@/contracts/wire.generated';
+import { connectionTypeWord } from '@/stores/connections-core';
+import { SPEECH_READ_OPTIONS } from '@/stores/profile-config-core';
 import { cloneValue, isRecord, jsonEqual } from '@/stores/helpers';
 
-export type ChatSettingsTab = 'general' | 'history' | 'images' | 'regex';
+export type ChatSettingsTab = 'general' | 'history' | 'images' | 'speech' | 'regex';
 
 export const CHAT_SETTINGS_TABS: readonly ChatSettingsTab[] = [
   'general',
   'history',
   'images',
+  'speech',
   'regex',
 ] as const;
 
@@ -24,6 +27,7 @@ export const CHAT_SETTING_TAB_LABELS: Record<ChatSettingsTab, string> = {
   general: 'General',
   history: 'History',
   images: 'Images',
+  speech: 'Speech',
   regex: 'Regex',
 };
 
@@ -50,8 +54,8 @@ export interface ChatSettingDef {
   hint: string;
   /** Minimum integer bound for `int` settings. */
   min?: number;
-  /** Connection reference kind for `image.*` connection keys. */
-  connectionKind?: 'any' | 'chat';
+  /** Which connections a connection setting takes. */
+  connectionKind?: 'any' | 'chat' | 'tts';
   /** Choices of a `string` setting shown as a select. */
   choices?: readonly { label: string; value: string }[];
   /** Suggestion catalog for ref-array keys. */
@@ -232,6 +236,31 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     type: 'float-positive',
     label: 'CFG scale',
     hint: 'Default classifier-free guidance scale (greater than 0).',
+  },
+
+  // Speech.
+  {
+    key: 'speech.connection_id',
+    section: 'speech',
+    type: 'string',
+    label: 'Speech connection',
+    hint: 'Connection that reads messages aloud.',
+    connectionKind: 'tts',
+  },
+  {
+    key: 'speech.read',
+    section: 'speech',
+    type: 'string',
+    label: 'What to read',
+    hint: 'Dialogue is the text in quotes.',
+    choices: SPEECH_READ_OPTIONS,
+  },
+  {
+    key: 'speech.narrator_voice',
+    section: 'speech',
+    type: 'string',
+    label: 'Narrator voice',
+    hint: 'Voice for text outside quotes.',
   },
 
   // Regex (per-chat enable/disable switches; authoring lives in Settings > Regex).
@@ -466,8 +495,8 @@ function normalizeSettingValue(
       if (def.connectionKind && value.length > 0 && Array.isArray(options?.connections)) {
         const connection = options.connections.find((entry) => entry.id === value);
         if (!connection) return invalid(def, 'references a connection that is not available.');
-        if (def.connectionKind === 'chat' && connection.type !== 'chat') {
-          return invalid(def, 'must reference a chat connection.');
+        if (def.connectionKind !== 'any' && connection.type !== def.connectionKind) {
+          return invalid(def, `must reference a ${connectionTypeWord(def.connectionKind)} connection.`);
         }
       }
       return { ok: true, value };

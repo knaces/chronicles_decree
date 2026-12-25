@@ -243,6 +243,14 @@ function setOptionalDataText(field: 'personality' | 'example', next: unknown): v
   });
 }
 
+function setVoice(next: unknown): void {
+  const voice = asText(next);
+  updateData((data) => {
+    const { voice: _voice, ...others } = data;
+    return voice ? { ...others, voice } : others;
+  });
+}
+
 const extraEntries = computed<CharacterLoreEntry[]>(() => value.value?.data.entries ?? []);
 
 function setExtraEntries(entries: CharacterLoreEntry[]): void {
@@ -487,6 +495,15 @@ function requestDelete(): void {
                 
                 class="w-28"
                 @update:model-value="setVersion"
+              />
+            </UFormField>
+            <UFormField label="Voice" name="voice" help="Reads this character aloud.">
+              <UInput
+                data-character-voice
+                :model-value="value.data.voice ?? ''"
+                placeholder="Connection's voice"
+                class="w-44"
+                @update:model-value="setVoice"
               />
             </UFormField>
 
