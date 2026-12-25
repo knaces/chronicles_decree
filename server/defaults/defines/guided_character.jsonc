@@ -13,6 +13,7 @@ A character is a specialized lorebook. description is the always-on block: ident
 Design a character who can carry many scenes, not one plot:
 - Give them an agenda, a contradiction, a way of deflecting or changing the subject, and at least one concrete hook other characters can pull on.
 - Make the voice specific: rhythm, vocabulary, what they notice, what they avoid.
+- Fit the reference context when there is one: the world's names, era, and rules are fixed. Do not copy its text into the sheet.
 - Keep the sheet self-contained. No universe, connection, model, or provider details. Do not speak or decide for {{user}}.
 - Use {{self}} instead of hardcoding the character's name when the block should follow the sheet.
 
@@ -27,7 +28,11 @@ Design a character who can carry many scenes, not one plot:
 
 {{SCHEMA}}
 
-## 4. BRIEF
+## 4. REFERENCE CONTEXT (may be empty)
+
+{{CONTEXT}}
+
+## 5. BRIEF
 
 {{BRIEF}}
 

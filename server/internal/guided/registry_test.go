@@ -49,6 +49,20 @@ func validCharacterArtifact() map[string]any {
 	}
 }
 
+func loreEntry(key, description string, keywords ...any) map[string]any {
+	return map[string]any{"key": key, "spec": map[string]any{
+		"description": description, "match": map[string]any{"keyword": map[string]any{"list": keywords}},
+	}}
+}
+
+func validLorebookArtifact() map[string]any {
+	return map[string]any{
+		"name": "Ember lore", "created_by": "guided", "version": "1",
+		"tags":    []any{"fantasy", "city", "ash"},
+		"entries": []any{loreEntry("Harbor Guild", "The Harbor Guild taxes every ship.", "Harbor Guild", "guildmaster"), loreEntry("Ashfall", "Ash falls every night.")},
+	}
+}
+
 func TestBuiltinKindSpecsValidateArtifacts(t *testing.T) {
 	specs := map[string]KindSpec{}
 	for _, spec := range builtinKindSpecs() {
@@ -59,6 +73,7 @@ func TestBuiltinKindSpecsValidateArtifacts(t *testing.T) {
 		"scenario":  validScenarioArtifact(),
 		"greeting":  validGreetingArtifact(),
 		"character": validCharacterArtifact(),
+		"lorebook":  validLorebookArtifact(),
 	}
 	for kind, artifact := range valid {
 		if errs := specs[kind].Validate(artifact); len(errs) != 0 {
@@ -129,6 +144,26 @@ func TestBuiltinKindSpecsValidateArtifacts(t *testing.T) {
 				delete(a, "description")
 			},
 			path: "description",
+		},
+		{
+			name:  "lorebook without entries",
+			kind:  "lorebook",
+			patch: func(a map[string]any) { a["entries"] = []any{} },
+			path:  "entries",
+		},
+		{
+			name: "lorebook duplicate key",
+			kind: "lorebook",
+			patch: func(a map[string]any) {
+				a["entries"] = []any{loreEntry("Ashfall", "One."), loreEntry("ashfall", "Two.")}
+			},
+			path: "entries[1].key",
+		},
+		{
+			name:  "lorebook blank text",
+			kind:  "lorebook",
+			patch: func(a map[string]any) { a["entries"] = []any{loreEntry("Ashfall", " ", "ash")} },
+			path:  "entries[0].spec",
 		},
 	}
 	for _, tc := range invalid {

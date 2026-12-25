@@ -1,11 +1,11 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "73bcbfaf12ddfc0cf63c1399bb015fadac8a4ad08c98f2236691e2046c42ed3b",
+  "catalog_hash": "b4ef232c19aa3db51b1a2cd4c95d5c535561e6cfdb2cabe70062ccff4d9817b3",
   "catalogs": [
     {
       "id": "app",
-      "version": "8",
+      "version": "9",
       "scope": "application",
       "source": "configs/app.jsonc",
       "schema": {
@@ -397,7 +397,7 @@
     },
     {
       "id": "profile",
-      "version": "12",
+      "version": "13",
       "scope": "profile",
       "source": "configs/profile.jsonc",
       "schema": {
@@ -541,6 +541,18 @@
                 "type": "string"
               },
               "greeting": {
+                "additionalProperties": false,
+                "properties": {
+                  "schema": {
+                    "type": "string"
+                  },
+                  "template": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "lorebook": {
                 "additionalProperties": false,
                 "properties": {
                   "schema": {
@@ -1034,6 +1046,10 @@
           },
           "connection_id": "",
           "greeting": {
+            "schema": "",
+            "template": ""
+          },
+          "lorebook": {
             "schema": "",
             "template": ""
           },
@@ -2122,6 +2138,18 @@
             },
             "type": "object"
           },
+          "lorebook": {
+            "additionalProperties": false,
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "template": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "scenario": {
             "additionalProperties": false,
             "properties": {
@@ -2946,6 +2974,10 @@
         "schema": "",
         "template": ""
       },
+      "lorebook": {
+        "schema": "",
+        "template": ""
+      },
       "scenario": {
         "schema": "",
         "template": ""
@@ -3110,7 +3142,7 @@
   "profile_units": [
     {
       "id": "chat",
-      "version": "12",
+      "version": "13",
       "values": {
         "connection_id": ""
       },
@@ -3126,7 +3158,7 @@
     },
     {
       "id": "compression",
-      "version": "12",
+      "version": "13",
       "values": {
         "engines": [
           {
@@ -3198,7 +3230,7 @@
     },
     {
       "id": "generation",
-      "version": "12",
+      "version": "13",
       "values": {
         "adaptive": {
           "enabled": true,
@@ -3277,7 +3309,7 @@
     },
     {
       "id": "guided",
-      "version": "12",
+      "version": "13",
       "values": {
         "character": {
           "schema": "",
@@ -3285,6 +3317,10 @@
         },
         "connection_id": "",
         "greeting": {
+          "schema": "",
+          "template": ""
+        },
+        "lorebook": {
           "schema": "",
           "template": ""
         },
@@ -3327,6 +3363,18 @@
             },
             "type": "object"
           },
+          "lorebook": {
+            "additionalProperties": false,
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "template": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "scenario": {
             "additionalProperties": false,
             "properties": {
@@ -3357,7 +3405,7 @@
     },
     {
       "id": "history",
-      "version": "12",
+      "version": "13",
       "values": {
         "main_images": 50,
         "main_turns": 200,
@@ -3389,7 +3437,7 @@
     },
     {
       "id": "image",
-      "version": "12",
+      "version": "13",
       "values": {
         "cfg": 6.5,
         "connection_id": "",
@@ -3439,7 +3487,7 @@
     },
     {
       "id": "party",
-      "version": "12",
+      "version": "13",
       "values": {
         "role": {
           "generation_connection_id": "",
@@ -3471,7 +3519,7 @@
     },
     {
       "id": "prompting",
-      "version": "12",
+      "version": "13",
       "values": {
         "image": {
           "focus": "free",
@@ -4348,7 +4396,7 @@
           ],
           "type": "object"
         },
-        "template": "# TASK: GENERATE ONE CHARACTER SHEET\n\nYou design reusable character sheets for Chronicles Decree from the brief.\n\n## 1. CHARACTER SHEET CONTRACT\n\nA character is a specialized lorebook. description is the always-on block: identity, appearance, voice, mannerisms, history, relationships, secrets, boundaries, and hooks. notes are transient cues (by default keyed to the character's own name) for mood shifts, tells, or conversational habits. personality and example are short party-generation text. persona: true marks the player's self; everyone else is an NPC.\n\nDesign a character who can carry many scenes, not one plot:\n- Give them an agenda, a contradiction, a way of deflecting or changing the subject, and at least one concrete hook other characters can pull on.\n- Make the voice specific: rhythm, vocabulary, what they notice, what they avoid.\n- Keep the sheet self-contained. No universe, connection, model, or provider details. Do not speak or decide for {{user}}.\n- Use {{self}} instead of hardcoding the character's name when the block should follow the sheet.\n\n## 2. RULES\n\n- NPC unless the brief explicitly asks for the player's persona; description content is required; notes are optional but encouraged; keep it playable across many scenes.\n- Provide name, a one-line note, created_by, version, 3-6 lowercase tags, the persona flag, personality, example, description.content, and optional notes.content matching the schema.\n- Do not add fields outside the schema and do not include extra lore entries unless the brief asks for extra lore.\n- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. BRIEF\n\n{{BRIEF}}\n\nCreate the complete character sheet now.",
+        "template": "# TASK: GENERATE ONE CHARACTER SHEET\n\nYou design reusable character sheets for Chronicles Decree from the brief.\n\n## 1. CHARACTER SHEET CONTRACT\n\nA character is a specialized lorebook. description is the always-on block: identity, appearance, voice, mannerisms, history, relationships, secrets, boundaries, and hooks. notes are transient cues (by default keyed to the character's own name) for mood shifts, tells, or conversational habits. personality and example are short party-generation text. persona: true marks the player's self; everyone else is an NPC.\n\nDesign a character who can carry many scenes, not one plot:\n- Give them an agenda, a contradiction, a way of deflecting or changing the subject, and at least one concrete hook other characters can pull on.\n- Make the voice specific: rhythm, vocabulary, what they notice, what they avoid.\n- Fit the reference context when there is one: the world's names, era, and rules are fixed. Do not copy its text into the sheet.\n- Keep the sheet self-contained. No universe, connection, model, or provider details. Do not speak or decide for {{user}}.\n- Use {{self}} instead of hardcoding the character's name when the block should follow the sheet.\n\n## 2. RULES\n\n- NPC unless the brief explicitly asks for the player's persona; description content is required; notes are optional but encouraged; keep it playable across many scenes.\n- Provide name, a one-line note, created_by, version, 3-6 lowercase tags, the persona flag, personality, example, description.content, and optional notes.content matching the schema.\n- Do not add fields outside the schema and do not include extra lore entries unless the brief asks for extra lore.\n- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. REFERENCE CONTEXT (may be empty)\n\n{{CONTEXT}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nCreate the complete character sheet now.",
         "version": "1"
       }
     },
@@ -4373,6 +4421,96 @@
           "type": "object"
         },
         "template": "# TASK: WRITE OPENING GREETINGS\n\nGenerate the JSON object containing the opening greetings for a Chronicles Decree scenario, based on the active Universe, Scenario, and brief.\n\nA greeting is the first assistant turn committed to chat history. It serves as the playable entry point into the Scenario, adapting its format, pacing, and length to fit the Universe's architecture (whether a dialogue-driven character interaction, an atmospheric scene-setter, a system or framework boot prompt, or a non-railroaded starting event).\n\n## 1. CONTEXT-ADAPTIVE ENTRY MODES AND LENGTH\n\nMatch each greeting's style and length to what makes the most sense for the Universe, Scenario, and brief; do not force every greeting into a generic 1-3 paragraph template:\n\n* Direct Dialogue / Character Beat (Short, 1 line to 1 paragraph): ideal for 1-on-1 character anchors, conversational scenarios, or immediate banter where a punchy line, physical gesture, or question immediately invites {{user}} to speak.\n* Atmospheric / Situational Scene (Medium to Rich, 2 to 5 paragraphs): ideal for lore worlds, sandbox venues, or investigative setups that need sensory grounding, spatial context, active NPCs, and an immediate situation or non-railroaded starting event.\n* System / Framework Initialization (Structured or Hybrid): ideal for RPG engines, simulators, or procedural frameworks where the opening establishes the active state, HUD or status block, or initial prompt alongside brief narrative framing.\n* Non-Railroaded Starting Events: open on an active incident, arrival, discovery, or inciting situation when appropriate for the Scenario, provided the outcome is completely unresolved and leaves {{user}} total freedom in how (or whether) to engage.\n\n## 2. CORE RULES AND VARIETY\n\n* Vary entry angles across greetings: every generated greeting must offer a meaningfully distinct starting angle, varying the entry mode (for example pure dialogue vs. rich scene), timing, location, present characters, active tension, or whether {{user}} is arriving vs. already embedded. Never write the same scene twice with different wording.\n* Strict {{user}} agency: end every greeting on an open hook, question, or active moment that hands control cleanly to {{user}}. Never speak, think, act, feel, or decide outcomes for {{user}}.\n* Honor Universe and Scenario voice: follow the tone, perspective, formatting rules, and canon anchors established in the Universe and Scenario without restating or summarizing their system instructions.\n* Hidden context comments (optional): use HTML comments sparingly when helpful to seed silent starting state, hidden NPC motives, or tracking variables (invisible in UI, read by the LLM).\n* Macros: use {{user}}, {{universe}}, {{allparty}}, and {{allnotuser}} naturally where appropriate. Do not hardcode names or labels that macros supply.\n* Structure rules: 2-4 openings, each at a distinct entry angle (time, place, who is present, relationship already in motion, arriving vs. already inside), in the universe's voice. Each is a first assistant turn committed into history; do not write a plot outline and do not decide for {{user}}.\n* Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.\n\n## 3. REFERENCE CONTEXT\n\n{{CONTEXT}}\n\n## 4. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nGenerate the opening greetings JSON strictly adhering to the schema and context above, matching length and style to what best serves each entry angle.",
+        "version": "1"
+      }
+    },
+    {
+      "path": "guided_lorebook.jsonc",
+      "format": "jsonc",
+      "json": {
+        "kind": "lorebook",
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "created_by": {
+              "type": "string"
+            },
+            "entries": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "spec": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "match": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "keyword": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "list": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "required": [
+                              "list"
+                            ],
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "keyword"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "description",
+                      "match"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "key",
+                  "spec"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "name": {
+              "type": "string"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "created_by",
+            "version",
+            "tags",
+            "entries"
+          ],
+          "type": "object"
+        },
+        "template": "# TASK: GENERATE LOREBOOK ENTRIES\n\nYou write lore for Chronicles Decree from the brief. Each entry is a self-contained fact sheet that is placed in the prompt only when the story mentions it.\n\n## 1. HOW ENTRIES WORK\n\n- key names the entry: a short unique title such as \"Harbor Guild\".\n- spec.description is the text the storyteller reads. It arrives without the other entries around it, so name its subject in the first sentence and never write \"see above\" or \"as mentioned\".\n- spec.match.keyword.list holds the words that bring the entry in. An entry is found when the recent story contains one of them, so use the names, nicknames, titles, and places a player would really type. Avoid everyday words such as \"city\", \"king\", or \"magic\" on their own: they bring the entry in at the wrong time.\n- An entry with an empty keyword list is always in the prompt and costs tokens on every turn. Use that only for a fact every scene needs, at most two entries.\n\n## 2. RULES\n\n- One subject per entry: a place, faction, person, object, custom, event, or rule of the world. Split a subject that needs more than about 120 words.\n- Write concrete, usable facts: who holds power, what it looks like, what people want, what is forbidden, what is secret and who knows it. Leave out praise, summaries, and plot that has not happened.\n- Facts must agree with each other and with the reference context. Do not repeat what the context already says; add what it leaves open.\n- Write 5 to 12 entries unless the brief asks for another number.\n- Do not speak or decide for {{user}}. Do not include connection, model, or provider details.\n- Give the book a name, created_by, version, and 3-6 lowercase tags.\n- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. REFERENCE CONTEXT (may be empty)\n\n{{CONTEXT}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nCreate the lorebook entries now.",
         "version": "1"
       }
     },
@@ -4599,13 +4737,18 @@
         "kind": "character",
         "label": "Character",
         "description": "Generate one reusable character sheet"
+      },
+      {
+        "kind": "lorebook",
+        "label": "Lorebook",
+        "description": "Generate lorebook entries for a world or subject"
       }
     ],
     "definitions": [
       {
         "kind": "character",
         "version": "1",
-        "template": "# TASK: GENERATE ONE CHARACTER SHEET\n\nYou design reusable character sheets for Chronicles Decree from the brief.\n\n## 1. CHARACTER SHEET CONTRACT\n\nA character is a specialized lorebook. description is the always-on block: identity, appearance, voice, mannerisms, history, relationships, secrets, boundaries, and hooks. notes are transient cues (by default keyed to the character's own name) for mood shifts, tells, or conversational habits. personality and example are short party-generation text. persona: true marks the player's self; everyone else is an NPC.\n\nDesign a character who can carry many scenes, not one plot:\n- Give them an agenda, a contradiction, a way of deflecting or changing the subject, and at least one concrete hook other characters can pull on.\n- Make the voice specific: rhythm, vocabulary, what they notice, what they avoid.\n- Keep the sheet self-contained. No universe, connection, model, or provider details. Do not speak or decide for {{user}}.\n- Use {{self}} instead of hardcoding the character's name when the block should follow the sheet.\n\n## 2. RULES\n\n- NPC unless the brief explicitly asks for the player's persona; description content is required; notes are optional but encouraged; keep it playable across many scenes.\n- Provide name, a one-line note, created_by, version, 3-6 lowercase tags, the persona flag, personality, example, description.content, and optional notes.content matching the schema.\n- Do not add fields outside the schema and do not include extra lore entries unless the brief asks for extra lore.\n- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. BRIEF\n\n{{BRIEF}}\n\nCreate the complete character sheet now.",
+        "template": "# TASK: GENERATE ONE CHARACTER SHEET\n\nYou design reusable character sheets for Chronicles Decree from the brief.\n\n## 1. CHARACTER SHEET CONTRACT\n\nA character is a specialized lorebook. description is the always-on block: identity, appearance, voice, mannerisms, history, relationships, secrets, boundaries, and hooks. notes are transient cues (by default keyed to the character's own name) for mood shifts, tells, or conversational habits. personality and example are short party-generation text. persona: true marks the player's self; everyone else is an NPC.\n\nDesign a character who can carry many scenes, not one plot:\n- Give them an agenda, a contradiction, a way of deflecting or changing the subject, and at least one concrete hook other characters can pull on.\n- Make the voice specific: rhythm, vocabulary, what they notice, what they avoid.\n- Fit the reference context when there is one: the world's names, era, and rules are fixed. Do not copy its text into the sheet.\n- Keep the sheet self-contained. No universe, connection, model, or provider details. Do not speak or decide for {{user}}.\n- Use {{self}} instead of hardcoding the character's name when the block should follow the sheet.\n\n## 2. RULES\n\n- NPC unless the brief explicitly asks for the player's persona; description content is required; notes are optional but encouraged; keep it playable across many scenes.\n- Provide name, a one-line note, created_by, version, 3-6 lowercase tags, the persona flag, personality, example, description.content, and optional notes.content matching the schema.\n- Do not add fields outside the schema and do not include extra lore entries unless the brief asks for extra lore.\n- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. REFERENCE CONTEXT (may be empty)\n\n{{CONTEXT}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nCreate the complete character sheet now.",
         "schema": {
           "additionalProperties": false,
           "properties": {
@@ -4691,6 +4834,92 @@
           },
           "required": [
             "greetings"
+          ],
+          "type": "object"
+        }
+      },
+      {
+        "kind": "lorebook",
+        "version": "1",
+        "template": "# TASK: GENERATE LOREBOOK ENTRIES\n\nYou write lore for Chronicles Decree from the brief. Each entry is a self-contained fact sheet that is placed in the prompt only when the story mentions it.\n\n## 1. HOW ENTRIES WORK\n\n- key names the entry: a short unique title such as \"Harbor Guild\".\n- spec.description is the text the storyteller reads. It arrives without the other entries around it, so name its subject in the first sentence and never write \"see above\" or \"as mentioned\".\n- spec.match.keyword.list holds the words that bring the entry in. An entry is found when the recent story contains one of them, so use the names, nicknames, titles, and places a player would really type. Avoid everyday words such as \"city\", \"king\", or \"magic\" on their own: they bring the entry in at the wrong time.\n- An entry with an empty keyword list is always in the prompt and costs tokens on every turn. Use that only for a fact every scene needs, at most two entries.\n\n## 2. RULES\n\n- One subject per entry: a place, faction, person, object, custom, event, or rule of the world. Split a subject that needs more than about 120 words.\n- Write concrete, usable facts: who holds power, what it looks like, what people want, what is forbidden, what is secret and who knows it. Leave out praise, summaries, and plot that has not happened.\n- Facts must agree with each other and with the reference context. Do not repeat what the context already says; add what it leaves open.\n- Write 5 to 12 entries unless the brief asks for another number.\n- Do not speak or decide for {{user}}. Do not include connection, model, or provider details.\n- Give the book a name, created_by, version, and 3-6 lowercase tags.\n- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. REFERENCE CONTEXT (may be empty)\n\n{{CONTEXT}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nCreate the lorebook entries now.",
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "created_by": {
+              "type": "string"
+            },
+            "entries": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "spec": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "match": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "keyword": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "list": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "required": [
+                              "list"
+                            ],
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "keyword"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "description",
+                      "match"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "key",
+                  "spec"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "name": {
+              "type": "string"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "created_by",
+            "version",
+            "tags",
+            "entries"
           ],
           "type": "object"
         }

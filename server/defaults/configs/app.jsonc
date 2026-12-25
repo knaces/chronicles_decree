@@ -3,7 +3,7 @@
 // Runtime overrides live in system_config and flags/env, never in this file.
 {
   "id": "app",
-  "version": "8",
+  "version": "9",
   "scope": "application",
   "schema": {
     "type": "object",

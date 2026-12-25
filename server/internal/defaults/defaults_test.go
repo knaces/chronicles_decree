@@ -310,7 +310,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if cat.Source != wantSources[i] {
 			t.Errorf("catalog[%d].Source = %q, want %q", i, cat.Source, wantSources[i])
 		}
-		wantVersion := map[string]string{"app": "8", "profile": "12", "scroll": "4", "cache": "2"}[cat.ID]
+		wantVersion := map[string]string{"app": "9", "profile": "13", "scroll": "4", "cache": "2"}[cat.ID]
 		if cat.Version != wantVersion {
 			t.Errorf("catalog[%d].Version = %q, want %s", i, cat.Version, wantVersion)
 		}
@@ -384,7 +384,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 	assertPathValue(t, profile.Values, "party.role.response_connection_id", "")
 	assertPathValue(t, profile.Values, "party.role.generation_connection_id", "")
 	assertPathValue(t, profile.Values, "guided.connection_id", "")
-	for _, kind := range []string{"universe", "scenario", "greeting", "character"} {
+	for _, kind := range []string{"universe", "scenario", "greeting", "character", "lorebook"} {
 		assertPathValue(t, profile.Values, "guided."+kind+".template", "")
 		assertPathValue(t, profile.Values, "guided."+kind+".schema", "")
 	}
@@ -519,7 +519,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if u.ID != wantUnitIDs[i] {
 			t.Errorf("unit[%d] = %q, want %q", i, u.ID, wantUnitIDs[i])
 		}
-		wantVersion := "12"
+		wantVersion := "13"
 		if u.ID == "scroll" {
 			wantVersion = "4"
 		}
@@ -536,8 +536,8 @@ func TestLoadShippedDefaults(t *testing.T) {
 	if got := m.CatalogHash(); len(got) != 64 {
 		t.Errorf("CatalogHash = %q, want 64 hex chars", got)
 	}
-	if defs := m.Defines(); len(defs) != 5 {
-		t.Errorf("Defines = %d, want 5", len(defs))
+	if defs := m.Defines(); len(defs) != 6 {
+		t.Errorf("Defines = %d, want 6", len(defs))
 	}
 	if got := m.PromptbookVersion(); got != "1" {
 		t.Errorf("PromptbookVersion = %q, want 1", got)
@@ -1204,7 +1204,7 @@ func TestShippedGuidedDefines(t *testing.T) {
 		t.Fatalf("Load shipped defaults: %v", err)
 	}
 	defs := m.GuidedDefines()
-	wantKinds := []string{"character", "greeting", "scenario", "universe"}
+	wantKinds := []string{"character", "greeting", "lorebook", "scenario", "universe"}
 	gotKinds := make([]string, len(defs))
 	for i, def := range defs {
 		gotKinds[i] = def.Kind

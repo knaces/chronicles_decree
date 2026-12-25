@@ -130,15 +130,16 @@ func TestShippedCatalogAndPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Catalog: %v", err)
 	}
-	if len(cat.Scopes) != 4 {
+	if len(cat.Scopes) != 5 {
 		t.Fatalf("catalog scopes = %+v", cat.Scopes)
 	}
-	order := []string{"universe", "scenario", "greeting", "character"}
+	order := []string{"universe", "scenario", "greeting", "character", "lorebook"}
 	wantNext := map[string][]string{
 		"universe":  {"scenario"},
 		"scenario":  {"greeting"},
 		"greeting":  nil,
 		"character": nil,
+		"lorebook":  nil,
 	}
 	for i, want := range order {
 		scope := cat.Scopes[i]
@@ -325,16 +326,16 @@ func TestRegistryRegisterNewKind(t *testing.T) {
 	if err := f.mgr.Registry().Register(bad); err == nil {
 		t.Fatal("uppercase kind accepted")
 	}
-	badTemplate := guided.KindSpec{Kind: "lorebook", ShippedTemplate: "no brief", ShippedSchema: map[string]any{"type": "object"}}
+	badTemplate := guided.KindSpec{Kind: "timeline", ShippedTemplate: "no brief", ShippedSchema: map[string]any{"type": "object"}}
 	if err := f.mgr.Registry().Register(badTemplate); err == nil {
 		t.Fatal("template without brief accepted")
 	}
-	badSchema := guided.KindSpec{Kind: "lorebook", ShippedTemplate: "{{BRIEF}}", ShippedSchema: map[string]any{}}
+	badSchema := guided.KindSpec{Kind: "timeline", ShippedTemplate: "{{BRIEF}}", ShippedSchema: map[string]any{}}
 	if err := f.mgr.Registry().Register(badSchema); err == nil {
 		t.Fatal("empty schema accepted")
 	}
 	good := guided.KindSpec{
-		Kind:            "lorebook",
+		Kind:            "timeline",
 		Label:           "Lorebook",
 		ShippedTemplate: "{{SCHEMA}}\n{{BRIEF}}",
 		ShippedSchema:   map[string]any{"type": "object", "properties": map[string]any{"name": map[string]any{"type": "string"}}, "required": []any{"name"}},
@@ -349,10 +350,10 @@ func TestRegistryRegisterNewKind(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Catalog: %v", err)
 	}
-	if len(cat.Scopes) != 5 || cat.Scopes[4].Kind != "lorebook" {
+	if len(cat.Scopes) != 6 || cat.Scopes[5].Kind != "timeline" {
 		t.Fatalf("catalog after register = %+v", cat.Scopes)
 	}
-	if _, err := f.mgr.Preview(ctx, guided.Request{Kind: "lorebook", Brief: "a book"}); err != nil {
+	if _, err := f.mgr.Preview(ctx, guided.Request{Kind: "timeline", Brief: "a book"}); err != nil {
 		t.Fatalf("preview new kind: %v", err)
 	}
 }

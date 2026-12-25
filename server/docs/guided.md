@@ -1,10 +1,10 @@
 # Guided generation
 
-**Purpose.** Generate structured content artifacts (universe, scenarios, greetings, character sheet; later lorebooks) from a short brief through a template + JSON schema contract. The model proposes, the server parses and validates, the host surface saves through the normal routes. No guided session lives on the server.
+**Purpose.** Generate structured content artifacts (universe, scenarios, greetings, character sheet, lorebook) from a short brief through a template + JSON schema contract. The model proposes, the server parses and validates, the host surface saves through the normal routes. No guided session lives on the server.
 
 ## Core concepts
 
-- **Scope kind:** registry-backed set (`universe | scenario | greeting | character` shipped; new kinds such as D-158 lorebook/chained character register via `Registry().Register` with `KindSpec{Kind, Template, Schema, AllowedInputs, Validate}`). Each kind maps to an effective template, a JSON schema, and a parser/validator; generation holds no guided kind allowlist. Profile overrides validate through the same registry (all registered kinds, each with its allowed inputs).
+- **Scope kind:** registry-backed set (`universe | scenario | greeting | character | lorebook` shipped; new kinds register via `Registry().Register` with `KindSpec{Kind, Template, Schema, AllowedInputs, Validate}`). Each kind maps to an effective template, a JSON schema, and a parser/validator; generation holds no guided kind allowlist. Profile overrides validate through the same registry (all registered kinds, each with its allowed inputs).
 - **Template:** shipped define `defaults/defines/guided_<kind>.jsonc` (`{kind, version, template, schema}`, strict shape) -> profile override `guided.<kind>.template`/`.schema` (empty = shipped; validated through the registry-backed override validator on profile patch) -> per-request override (never persists). Template grammar: single-pass `{{NAME}}` substitution over the context map (`{{SCHEMA}}` canonical effective schema JSON, `{{CONTEXT}}` optional reference context; introduced values not re-expanded), at most one conditional `{{IF NAME}}...{{END}}`, exactly one `{{BRIEF}}` split marker; unresolved/unknown braces fail typed; runtime macros (`{{user}}`, `{{universe}}`, `{{self}}`, `{{party}}`, `{{allparty}}`, `{{allnotuser}}`, `{{firstnotuser}}`, `{{image_model}}`) pass through literally. Render splits at `{{BRIEF}}`: system = prefix, user = brief + suffix.
 - **Schema:** non-empty JSON schema for the artifact. Prompt fit is checked with the same builder/tokenizer/connection limits before any provider call; preview renders the same prompt without calling a provider.
 - **Connection:** request `connection_id` -> profile `guided.connection_id` (validated on profile patch, scanned by connection delete guard) -> typed `not_configured` 400 when empty; non-chat connection -> 400 validation. Provider calls use the exported provider streaming seam (`OpenChat`/`ChatStream`).
@@ -22,6 +22,7 @@
 - **Chaining:** universe-level 3-level stepper: universe shell -> scenarios -> greetings (scenario -> greetings; greeting; character); each step carries the host-draft context as request `context`.
 - **Context parity:** preview and card generation accept the same `context`; the server formats the provided context once and feeds the identical formatted prompt to both paths so preview and generation cannot drift.
 - **Session lifecycle:** client holds requests locally; closing keeps session requests; accepting one draft never waits for or cancels another; the stale-host guard disables Finish when the host draft changed after requests were created.
+- **Lorebook artifact:** has the shape of a lorebook create request; every entry is checked with the same rules as a save. A character or lorebook request may carry a universe as `context`.
 - **Merge targets:** universe replaces the shell (identity/tags/note/example/instructions/post_instructions); scenarios are appended with unique names; greeting targets the selected scenario's `greetings` (append or replace); character inserts into a character draft (name required); per-request accept/reject; the host draft owns all changes; guided never writes the server; host Save is the only write.
 
 ## Ownership
@@ -53,4 +54,4 @@
 
 ## Future hooks
 
-- **D-158:** add lorebook kind and chain character generation from a universe result inside the same template/schema/parser registry.
+- **D-158:** the host offers a character or lorebook step after a universe and passes the universe as `context`; `next_kinds` names those steps once the UI has merge targets for them.
