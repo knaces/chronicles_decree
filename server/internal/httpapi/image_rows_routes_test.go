@@ -30,14 +30,24 @@ type imageRowHarness struct {
 
 func newImageRowHarness(t *testing.T) *imageRowHarness {
 	t.Helper()
+	return newImageRowHarnessWith(t, harnessOptions{})
+}
+
+func newImageRowHarnessWith(t *testing.T, opts harnessOptions) *imageRowHarness {
+	t.Helper()
 	png := entityMediaTestPNG(t)
 	upstream, _ := newImageFakeUpstream(t, png)
-	return newImageRowHarnessForURL(t, upstream.URL, png)
+	return newImageRowHarnessOn(t, upstream.URL, png, opts)
 }
 
 func newImageRowHarnessForURL(t *testing.T, upstreamURL string, png []byte) *imageRowHarness {
 	t.Helper()
-	h := newHarness(t, harnessOptions{})
+	return newImageRowHarnessOn(t, upstreamURL, png, harnessOptions{})
+}
+
+func newImageRowHarnessOn(t *testing.T, upstreamURL string, png []byte, opts harnessOptions) *imageRowHarness {
+	t.Helper()
+	h := newHarness(t, opts)
 	client := newJarClient(t)
 	sess := h.setupAdmin(t, client)
 	sp := chatTestSpace(t, h, sess.Account.ID)

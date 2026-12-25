@@ -45,6 +45,7 @@ func DefaultAppConfigEffects() *SystemConfigEffects {
 	// Auth policy values are captured when the auth manager opens and need a
 	// restart.
 	e.Register("auth.", "auth")
+	e.Register("sharing.", "")
 	// Compression policy is resolved per scan/status read.
 	e.Register("compression.server.", "")
 	e.Register("compression.browser.", "")

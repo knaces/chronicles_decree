@@ -120,3 +120,9 @@ func (t *throttle) pruneLocked(now time.Time) {
 		delete(t.entries, ages[i].key)
 	}
 }
+
+// LinkMissed counts a request for a public link that does not work, or returns
+// a throttled error once the address has made too many.
+func (m *Manager) LinkMissed(ci ClientInfo) error {
+	return m.linkMisses.Allow(throttleKey("public_link", "", ci.IP))
+}

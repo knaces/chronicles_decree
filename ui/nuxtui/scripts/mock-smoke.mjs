@@ -6371,6 +6371,24 @@ async function main() {
   });
   check('DELETE the tts connection', speechConnGone.status === 200);
 
+  const linkChat = await newFixtureChat('Public Link Chat');
+  pushFixtureImage(linkChat, 'link-img', 1000, pngBytes);
+  const linkBody = { kind: 'chat', owner_id: linkChat.id, media_id: 'link-img' };
+  const linkOff = await request('POST', '/public-links', { body: linkBody });
+  expectError('POST /public-links while switched off -> 403', linkOff, 403, 'forbidden');
+  mockState.systemConfig.values = { ...mockState.systemConfig.values, sharing: { public_links: true } };
+  const linkMade = await request('POST', '/public-links', { body: linkBody });
+  check('POST /public-links returns the address', linkMade.status === 200 && linkMade.body.path.startsWith('/public/media/'));
+  const linkList = await request('GET', '/public-links');
+  check('GET /public-links lists it', linkList.body.allowed === true && linkList.body.links[0]?.id === linkMade.body.link.id);
+  const linkShown = await request('GET', linkMade.body.path);
+  check('GET public media serves the picture', linkShown.status === 200 && String(linkShown.headers.get('content-type')).startsWith('image/'));
+  const linkRevoked = await request('DELETE', `/public-links/${linkMade.body.link.id}`);
+  check('DELETE /public-links/{id} revokes', linkRevoked.status === 200);
+  const linkGone = await request('GET', linkMade.body.path);
+  expectError('GET a revoked link -> 404', linkGone, 404, 'not_found');
+  delete mockState.systemConfig.values.sharing;
+
   const delChat = await newFixtureChat('Image Delete Ops Chat');
   const delChatId = delChat.id;
   const delPath = (id) => `/chats/${delChatId}/images/${id}`;

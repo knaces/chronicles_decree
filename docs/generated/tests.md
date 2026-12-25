@@ -735,6 +735,9 @@ No test functions.
 - TestProviderErrorTextVisibility
 - TestProviderIntegrationFlow
 - TestProviderRouteCoverage
+- TestPublicLinkExpiresAndFollowsItsOwner
+- TestPublicLinkLimitsMissesAndKeepsItsSecretOutOfTheLog
+- TestPublicLinkShowsOnePictureUntilItEnds
 - TestPumpEventSourceFailureEmitsErrorThenTerminal
 - TestRouteRegistrationMetadata
 - TestSSEWriterConcurrentWriteAndHeartbeat
@@ -1050,6 +1053,10 @@ No test functions.
 - TestTestConnectionAndListProviders
 - TestUpstreamBaseAllowsLocalResult
 - TestUpstreamErrorSanitizationInProvider
+
+## internal/publiclink
+
+No test functions.
 
 ## internal/quickreply
 

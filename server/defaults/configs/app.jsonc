@@ -1,9 +1,9 @@
-// Application-scope defaults: server, HTTP limits, auth policy, the
+// Application-scope defaults: server, HTTP limits, auth policy, sharing, the
 // server-owned compression policy, and companion sidecar supervision.
 // Runtime overrides live in system_config and flags/env, never in this file.
 {
   "id": "app",
-  "version": "9",
+  "version": "10",
   "scope": "application",
   "schema": {
     "type": "object",
@@ -45,6 +45,13 @@
               "lockout_seconds": { "type": "integer", "minimum": 1 }
             }
           }
+        }
+      },
+      "sharing": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "public_links": { "type": "boolean" }
         }
       },
       "compression": {
@@ -144,6 +151,10 @@
         "window_seconds": 300,
         "lockout_seconds": 900
       }
+    },
+    "sharing": {
+      // Lets accounts make links that show one picture to anyone who has them.
+      "public_links": false
     },
     "compression": {
       "server": {

@@ -24,6 +24,7 @@ import (
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/modelinfo"
+	"chronicles-decree/server/internal/publiclink"
 	"chronicles-decree/server/internal/space"
 	"chronicles-decree/server/internal/statichost"
 	"chronicles-decree/server/internal/syscontrol"
@@ -169,6 +170,7 @@ type Deps struct {
 	Static       *statichost.Host
 	ModelInfo    *modelinfo.Service
 	Backup       *backup.Manager
+	Links        *publiclink.Manager
 	SysControl   *syscontrol.Manager
 	Companion    *companion.Manager
 	Prompt       *PromptDeps
@@ -411,7 +413,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			s.logger().Error("http handler panic",
 				"request_id", requestID,
 				"method", r.Method,
-				"path", r.URL.Path,
+				"path", loggedPath(r),
 				"panic", fmt.Sprint(rec),
 				"stack", string(debug.Stack()),
 			)
@@ -431,7 +433,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		s.logger().Info("http request",
 			"request_id", requestID,
 			"method", r.Method,
-			"path", r.URL.Path,
+			"path", loggedPath(r),
 			"status", status,
 			"duration", time.Since(start).String(),
 		)
@@ -624,8 +626,9 @@ func isLoopbackIP(raw string) bool {
 // delegate to the static host before API route lookup, so direct navigation
 // to a path that matches or shares an API prefix receives the SPA shell when
 // a static host is configured; API clients keep API routes and JSON errors.
+// A public picture link opened in the address bar shows its picture.
 func (s *Server) dispatch(w http.ResponseWriter, r *http.Request, requestID string, ci auth.ClientInfo) {
-	if s.staticHandler != nil && isHTMLNavigation(r) {
+	if s.staticHandler != nil && isHTMLNavigation(r) && !strings.HasPrefix(r.URL.Path, publicMediaPrefix) {
 		s.staticHandler.ServeHTTP(w, r)
 		return
 	}
@@ -710,7 +713,7 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request, requestID stri
 		if err := rt.invokeStream(c); err != nil {
 			if c.wroteResponse() {
 				s.logger().Error("http stream handler failed after response started",
-					"request_id", requestID, "method", r.Method, "path", r.URL.Path, "error", err)
+					"request_id", requestID, "method", r.Method, "path", loggedPath(r), "error", err)
 				return
 			}
 			s.writeError(w, r, requestID, err)
@@ -935,6 +938,11 @@ func (s *Server) tryAuthenticate(c *Call) {
 // pinSpace resolves and pins the caller's space, retrying once on a closing
 // space and mapping a persistent busy verdict to 503.
 func (s *Server) pinSpace(c *Call) (*space.Space, func(), error) {
+	return s.pinAccountSpace(c.Context, c.Auth.Account.ID)
+}
+
+// pinAccountSpace pins one account's space until the returned release runs.
+func (s *Server) pinAccountSpace(ctx context.Context, accountID string) (*space.Space, func(), error) {
 	if s.deps.Spaces == nil {
 		return nil, nil, apperr.Internal(errors.New("httpapi: space manager is not configured"))
 	}
@@ -944,7 +952,7 @@ func (s *Server) pinSpace(c *Call) (*space.Space, func(), error) {
 		err     error
 	)
 	for attempt := 0; attempt < 2; attempt++ {
-		sp, release, err = s.deps.Spaces.BeginUse(c.Context, c.Auth.Account.ID)
+		sp, release, err = s.deps.Spaces.BeginUse(ctx, accountID)
 		if err == nil {
 			return sp, release, nil
 		}
