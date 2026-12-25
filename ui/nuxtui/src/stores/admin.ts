@@ -13,6 +13,7 @@ import type {
   DeleteAccountRequestStrict,
   InvitationResponse,
   KickAllSessionsResponse,
+  DatabaseSummary,
   PendingRestore,
   RestoreStagedResponse,
   RotateSigningKeyResponse,
@@ -243,6 +244,31 @@ export const useAdminStore = defineStore('admin', () => {
     return result;
   }
 
+  /** Drop the staged restore before the restart applies it. */
+  async function cancelRestore(): Promise<StoreResult<unknown>> {
+    const result = await runStoreMutation(() => sync.admin.backups.cancelRestore());
+    if (!result.ok) return result;
+    pendingRestore.value = null;
+    pendingRestoreError.value = null;
+    return result;
+  }
+
+  // --- Database summary ------------------------------------------------------
+  const databases = ref<DatabaseSummary | null>(null);
+  const databasesLoading = ref(false);
+  const databasesError = ref<UiError | null>(null);
+
+  /** Sizes of the server's databases; `check` also runs the integrity check. */
+  async function loadDatabases(check = false): Promise<void> {
+    if (databasesLoading.value) return;
+    databasesLoading.value = true;
+    databasesError.value = null;
+    const result = await runStoreMutation(() => sync.admin.backups.databases(check));
+    if (result.ok) databases.value = result.value;
+    else databasesError.value = result.error;
+    databasesLoading.value = false;
+  }
+
   // --- Account administration -------------------------------------------------
 
   /** Create an active passworded account or an inactive pending-invite account. */
@@ -393,6 +419,11 @@ export const useAdminStore = defineStore('admin', () => {
     createBackup,
     deleteBackup,
     restoreBackup,
+    cancelRestore,
+    databases,
+    databasesLoading,
+    databasesError,
+    loadDatabases,
     createAccount,
     updateAccount,
     clearAccountPassword,

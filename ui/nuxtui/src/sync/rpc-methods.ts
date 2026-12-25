@@ -1917,6 +1917,16 @@ const rpcMethodHandlers = {
         });
         return res;
       },
+      'admin.backups.cancelRestore': async () => {
+        await requestRoute('admin.backups.pending.cancel', { body: {} });
+        await putRecord('backup_restore', SINGLETON_RECORD_ID, { pending: false });
+        return {};
+      },
+      'admin.backups.databases': async (p) => {
+        return requestRoute('admin.backups.databases', {
+          query: p.check === true ? { check: 'true' } : undefined,
+        });
+      },
       'admin.backups.pending.get': async (p, ctx) => {
         const res = await requestRoute<import('../contracts/wire.generated').PendingBackupResponse>(
           'admin.backups.pending.get',

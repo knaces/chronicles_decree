@@ -2,7 +2,8 @@
 // Admin Backup section: store-backed pending restore banner (survives tab
 // navigation via the admin store), create/list/delete backups, details dialog
 // with manifest files + readonly JSON, and staged restore confirmations.
-// Restores apply on server restart; there is no cancel or download route.
+// Restores apply on server restart and can be cancelled until then. The
+// database summary is read on demand with an optional integrity check.
 import { computed, onMounted, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
@@ -57,6 +58,22 @@ function refreshPendingRestore(): void {
 
 function refreshBackups(): void {
   void admin.loadBackups(true);
+}
+
+const cancelling = ref(false);
+
+async function cancelRestore(): Promise<void> {
+  if (cancelling.value) return;
+  cancelling.value = true;
+  feedback.value = null;
+  actionError.value = null;
+  try {
+    const result = await admin.cancelRestore();
+    if (result.ok) feedback.value = 'The staged restore was cancelled.';
+    else actionError.value = result.error.message;
+  } finally {
+    cancelling.value = false;
+  }
 }
 
 async function createBackup(): Promise<void> {
@@ -226,7 +243,7 @@ async function confirmDelete(): Promise<void> {
 }
 
 onMounted(() => {
-  void Promise.all([admin.loadPendingRestore(), admin.loadBackups()]);
+  void Promise.all([admin.loadPendingRestore(), admin.loadBackups(), admin.loadDatabases()]);
 });
 </script>
 
@@ -281,9 +298,20 @@ onMounted(() => {
           :disabled="admin.pendingRestoreLoading"
           @click="refreshPendingRestore"
         />
-        <span class="text-xs text-muted">
-          Apply happens on server restart; there is no cancel-restore endpoint.
-        </span>
+        <UButton
+          v-if="pendingStage === 'staged'"
+          class="min-h-11 min-w-11"
+          data-backup-pending-cancel
+          type="button"
+          label="Cancel restore"
+          size="xs"
+          color="warning"
+          variant="outline"
+          :loading="cancelling"
+          :disabled="cancelling"
+          @click="cancelRestore"
+        />
+        <span class="text-xs text-muted">The restore is applied when the server restarts.</span>
       </div>
       <UAlert
         v-if="admin.pendingRestoreError"
@@ -452,6 +480,60 @@ onMounted(() => {
               @click="openDeleteConfirm(item)"
             />
           </div>
+        </li>
+      </ul>
+    </div>
+
+    <div data-backup-databases class="flex min-w-0 flex-col gap-2 rounded-md border border-default p-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <h3 class="text-sm font-semibold text-highlighted">Databases</h3>
+        <span v-if="admin.databases" class="text-xs text-muted">
+          {{ formatBytes(admin.databases.bytes) }} in total
+        </span>
+        <UBadge
+          v-if="admin.databases?.integrity"
+          data-backup-integrity
+          :label="`integrity: ${admin.databases.integrity}`"
+          :color="admin.databases.integrity === 'ok' ? 'success' : 'error'"
+          variant="subtle"
+          size="sm"
+        />
+        <UButton
+          class="ml-auto min-h-11"
+          data-backup-check
+          type="button"
+          label="Check integrity"
+          size="sm"
+          color="neutral"
+          variant="outline"
+          :loading="admin.databasesLoading"
+          :disabled="admin.databasesLoading"
+          @click="admin.loadDatabases(true)"
+        />
+      </div>
+      <UAlert
+        v-if="admin.databasesError"
+        color="error"
+        variant="subtle"
+        :title="admin.databasesError.message"
+        role="alert"
+      />
+      <ul v-if="admin.databases" class="flex min-w-0 flex-col gap-1">
+        <li
+          v-for="db in admin.databases.databases"
+          :key="`${db.tier}:${db.account_id ?? ''}:${db.path}`"
+          data-backup-database
+          class="flex min-w-0 flex-wrap items-baseline gap-x-3 text-xs"
+        >
+          <span class="break-all text-highlighted">{{ db.path }}</span>
+          <span class="text-muted">{{ db.tier }}</span>
+          <span class="text-muted">{{ formatBytes(db.bytes) }}</span>
+          <span v-if="db.wal_bytes > 0" class="text-muted">
+            {{ formatBytes(db.wal_bytes) }} write log
+          </span>
+          <span v-for="problem in db.problems ?? []" :key="problem" class="text-error">
+            {{ problem }}
+          </span>
         </li>
       </ul>
     </div>

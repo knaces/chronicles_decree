@@ -140,7 +140,7 @@ describe('admin-core backups', () => {
 
   it('writes exact restore/delete feedback and confirmation messages', () => {
     expect(stageRestoreConfirmMessage('backup-1')).toBe(
-      'Stage restoring backup "backup-1"? This replaces the database with this backup when the server restarts; once staged, the restore applies on restart (there is no cancel endpoint).',
+      'Stage restoring backup "backup-1"? This replaces the database with this backup when the server restarts. A staged restore can be cancelled until then.',
     );
     expect(deleteBackupConfirmMessage('backup-1')).toBe(
       'Delete backup "backup-1"? This cannot be undone.',

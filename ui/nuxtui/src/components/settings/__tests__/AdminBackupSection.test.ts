@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { enableAutoUnmount } from '@vue/test-utils';
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import type { RestoreStagedResponse } from '@/contracts/wire.generated';
 
 vi.mock('@/sync', async () => (await import('./admin-test-utils')).createAdminSyncModule());
@@ -37,6 +37,25 @@ function row(wrapper: { find: (selector: string) => any }, name: string) {
 }
 
 describe('AdminBackupSection loading and pending banner', () => {
+  it('cancels a staged restore and checks the databases on request', async () => {
+    adminHarness.backups.pending.mockResolvedValue({
+      pending: true,
+      restore: makePendingRestore({ source: 'backup-1' }),
+    });
+    const { wrapper } = await mountAdminSection(AdminBackupSection);
+    expect(wrapper.find('[data-backup-database]').text()).toContain('App_Core.db');
+    expect(adminHarness.backups.databases).toHaveBeenLastCalledWith(false);
+
+    await wrapper.find('[data-backup-check]').trigger('click');
+    expect(adminHarness.backups.databases).toHaveBeenLastCalledWith(true);
+
+    await wrapper.find('[data-backup-pending-cancel]').trigger('click');
+    await flushPromises();
+    expect(adminHarness.backups.cancelRestore).toHaveBeenCalledTimes(1);
+    expect(wrapper.find('[data-backup-pending]').text()).toContain('No restore staged.');
+    expect(wrapper.find('[data-backup-pending-cancel]').exists()).toBe(false);
+  });
+
   it('loads pending restore + backups, always renders the pending banner, and tags staged sources', async () => {
     const pending = makePendingRestore({ source: 'backup-1' });
     adminHarness.backups.pending.mockResolvedValue({ pending: true, restore: pending });
@@ -52,7 +71,7 @@ describe('AdminBackupSection loading and pending banner', () => {
     expect(banner.text()).toContain('Pending restore');
     expect(banner.text()).toContain('Restore of backup backup-1 is staged');
     expect(banner.text()).toContain('Restart the server to apply.');
-    expect(banner.text()).toContain('there is no cancel-restore endpoint');
+    expect(banner.find('[data-backup-pending-cancel]').exists()).toBe(true);
     expect(banner.find('[data-backup-pending-state]').text()).toBe('staged');
 
     expect(wrapper.findAll('[data-backup-row]')).toHaveLength(2);
@@ -242,7 +261,7 @@ describe('AdminBackupSection actions and dialogs', () => {
     await settle();
     expect(bodyQuery('[role="dialog"]').textContent).toContain('Stage restore');
     expect(bodyQuery('[role="dialog"]').textContent).toContain(
-      'Stage restoring backup "backup-1"? This replaces the database with this backup when the server restarts; once staged, the restore applies on restart (there is no cancel endpoint).',
+      'Stage restoring backup "backup-1"? This replaces the database with this backup when the server restarts. A staged restore can be cancelled until then.',
     );
 
     bodyQuery<HTMLButtonElement>('[data-confirm-dialog-confirm]').click();

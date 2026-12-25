@@ -17,6 +17,7 @@ import type {
   BookInputStrict,
   BundleImportRequestStrict,
   BundleImportResponse,
+  DatabaseSummary,
   SharedExportRequestStrict,
   Card,
   CardInputStrict,
@@ -1215,6 +1216,9 @@ const adminApi = {
     restore: (name: string): Promise<RestoreStagedResponse> =>
       rpc('admin.backups.restore', { id: name }),
     pending: (): Promise<PendingBackupResponse> => rpc('admin.backups.pending.get'),
+    cancelRestore: (): Promise<EmptyResponse> => rpc('admin.backups.cancelRestore'),
+    databases: (check: boolean): Promise<DatabaseSummary> =>
+      rpc('admin.backups.databases', { check }),
   },
 };
 

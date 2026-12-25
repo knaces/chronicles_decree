@@ -109,7 +109,7 @@ export function manifestJsonText(
 }
 
 export function stageRestoreConfirmMessage(name: string): string {
-  return `Stage restoring backup "${name}"? This replaces the database with this backup when the server restarts; once staged, the restore applies on restart (there is no cancel endpoint).`;
+  return `Stage restoring backup "${name}"? This replaces the database with this backup when the server restarts. A staged restore can be cancelled until then.`;
 }
 
 export function deleteBackupConfirmMessage(name: string): string {
