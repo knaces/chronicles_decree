@@ -160,6 +160,10 @@ func (e *UpstreamError) Retryable() bool {
 	if e == nil {
 		return false
 	}
+	// A spent quota answers 429 like a rate limit, but waiting does not help.
+	if strings.EqualFold(e.Code, "insufficient_quota") || strings.EqualFold(e.Type, "insufficient_quota") {
+		return false
+	}
 	if e.Status == http.StatusTooManyRequests || (e.Status >= 500 && e.Status <= 599) {
 		return true
 	}

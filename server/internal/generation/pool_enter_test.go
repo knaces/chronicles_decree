@@ -33,7 +33,7 @@ func TestEnterPoolHoldsRetriesToTheLoweredLimit(t *testing.T) {
 		}
 	}
 	first, refused := get(enter()), get(enter())
-	m.NoteThrottle("ident", time.Second, false) // two in flight: limit 1
+	m.NoteThrottle("ident", time.Second, true) // two in flight: limit 1
 	refused()
 	retry := enter()
 	env.clock.Advance(10 * time.Second) // the cooldown is over, the other call is not

@@ -63,7 +63,7 @@ type PreDeltaCall struct {
 	OnThrottled func(attempt int, retryAfterSecs int64, network bool)
 	// NoteThrottle applies one throttle to the pool and returns the pool wait;
 	// it is called once per throttle event.
-	NoteThrottle func(identityKey string, retryAfter time.Duration, network bool) time.Duration
+	NoteThrottle func(identityKey string, retryAfter time.Duration, refused bool) time.Duration
 	// NoteSuccess resets adaptive pool backoff after a successful open.
 	NoteSuccess func(identityKey string)
 }
@@ -261,7 +261,7 @@ func retryPreDeltaFailure(call PreDeltaCall, adaptive AdaptiveSettings, err erro
 	network := isNetworkFailure(err)
 	poolWait := time.Duration(0)
 	if call.NoteThrottle != nil && call.IdentityKey != "" {
-		poolWait = call.NoteThrottle(call.IdentityKey, retryAfter, network)
+		poolWait = call.NoteThrottle(call.IdentityKey, retryAfter, refused(err))
 	}
 	// After NoteThrottle, which counts the refused call among those in flight.
 	leave()

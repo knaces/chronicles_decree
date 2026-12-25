@@ -140,9 +140,32 @@ func (m *Manager) tryStartCandidate(ctx context.Context, c scheduleCandidate, hi
 	}
 	m.mu.Unlock()
 	if err := m.startActionLocked(ctx, rec, hint, settings); err != nil {
+		m.dropGoneActionLocked(ctx, rec)
 		return false
 	}
 	return true
+}
+
+// dropGoneActionLocked forgets a queued action whose chat or row was deleted
+// while it waited. It can never start, and kept in memory it would hold a queue
+// place and stay the head of its owner's queue. Caller holds opMu.
+func (m *Manager) dropGoneActionLocked(ctx context.Context, rec *actionRecord) {
+	gone := false
+	err := m.ownerRead(ctx, rec.Owner, func(tx storage.Tx) error {
+		act, err := getActionByIDTx(ctx, tx, rec.Owner, rec.ID)
+		gone = err == nil && (act == nil || isTerminalState(act.State))
+		return err
+	})
+	if !gone && !apperr.Is(err, apperr.CodeNotFound) {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.actions, rec.ID)
+	delete(m.cancelApplied, rec.ID)
+	m.decrementChatActiveLocked(rec.Owner)
+	m.notifyActionWaitLocked()
+	m.wake()
 }
 
 func (m *Manager) startActionLocked(ctx context.Context, rec *actionRecord, hint AdmissionHint, settings ProfileSettings) error {
@@ -240,6 +263,9 @@ func (m *Manager) scheduleLocked(ctx context.Context) time.Duration {
 		return 0
 	}
 	for {
+		// The delay counts from before the checks, so a cooldown that ends
+		// during them still sets a timer.
+		now := m.nowMs()
 		candidates := m.scheduleCandidates()
 		if len(candidates) == 0 {
 			return 0
@@ -260,13 +286,12 @@ func (m *Manager) scheduleLocked(ctx context.Context) time.Duration {
 			}
 		}
 		if !started {
-			return m.nextWakeDelay(settings)
+			return m.nextWakeDelay(settings, now)
 		}
 	}
 }
 
-func (m *Manager) nextWakeDelay(settings ProfileSettings) time.Duration {
-	now := m.nowMs()
+func (m *Manager) nextWakeDelay(settings ProfileSettings, now int64) time.Duration {
 	var minDelay time.Duration
 	m.mu.Lock()
 	defer m.mu.Unlock()

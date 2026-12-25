@@ -555,20 +555,29 @@ func (r *replyRun) runPhaseBatch(calls []phaseCall, primaryRef string) error {
 	for i, call := range calls {
 		runs[i] = r.preparePhaseCall(call, primaryRef)
 	}
-	go func() {
-		for _, run := range runs {
-			release, ok := r.startPhaseCall(run)
-			if !ok {
-				close(run.done)
-				continue
+	// Calls on one connection start in order; a full connection holds back only
+	// its own.
+	byConnection := map[string][]*phaseRun{}
+	for _, run := range runs {
+		bucket := connectionHint(run.resolved).ConnBucket
+		byConnection[bucket] = append(byConnection[bucket], run)
+	}
+	for _, group := range byConnection {
+		go func() {
+			for _, run := range group {
+				release, ok := r.startPhaseCall(run)
+				if !ok {
+					close(run.done)
+					continue
+				}
+				go func() {
+					defer close(run.done)
+					defer release()
+					r.streamPhaseCall(run)
+				}()
 			}
-			go func() {
-				defer close(run.done)
-				defer release()
-				r.streamPhaseCall(run)
-			}()
-		}
-	}()
+		}()
+	}
 	// Every run is settled even after a cancel, so each keeps its text.
 	var firstErr error
 	for _, run := range runs {

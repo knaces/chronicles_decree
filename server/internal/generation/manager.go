@@ -783,8 +783,12 @@ func (m *Manager) ListActiveActions(ctx context.Context, owner Owner) ([]Action,
 	return out, nil
 }
 
-// pruneJobsLocked evicts terminal in-memory jobs older than actionRetention.
-// Caller holds m.mu.
+// finishedLogRetention is how long a finished job keeps its whole event log for
+// clients that reconnect; later ones get the snapshot and the terminal event.
+const finishedLogRetention = 5 * time.Minute
+
+// pruneJobsLocked evicts terminal in-memory jobs older than actionRetention and
+// cuts the event log of finished ones to its terminal event. Caller holds m.mu.
 func (m *Manager) pruneJobsLocked(now int64) {
 	cutoff := now - m.actionRetention.Milliseconds()
 	for id, j := range m.jobs {
@@ -793,6 +797,8 @@ func (m *Manager) pruneJobsLocked(now int64) {
 			if m.jobsByAction[j.actionIDValue] == j {
 				delete(m.jobsByAction, j.actionIDValue)
 			}
+		} else if isTerminalState(j.state) && len(j.events) > 1 && j.finishedAt < now-finishedLogRetention.Milliseconds() {
+			j.events = append([]logEvent(nil), j.events[len(j.events)-1])
 		}
 	}
 }

@@ -136,7 +136,7 @@ func TestEmitThrottledDoesNotDoubleAccountPool(t *testing.T) {
 	env.waitFor("job started", func() bool { return gate.count() == 1 })
 
 	key := "pool-throttle"
-	if wait := env.mgr.NoteThrottle(key, 0, false); wait != 5*time.Second {
+	if wait := env.mgr.NoteThrottle(key, 0, true); wait != 5*time.Second {
 		t.Fatalf("first throttle wait = %v, want 5s", wait)
 	}
 	env.mgr.mu.Lock()

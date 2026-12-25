@@ -31,7 +31,7 @@ type Options struct {
 	Providers       *provider.Manager
 	ProfileSettings func(ctx context.Context) (generation.ProfileSettings, error)
 	EnterPool       func(ctx context.Context, identityKey string) (func(), error)
-	NoteThrottle    func(identityKey string, retryAfter time.Duration, network bool) time.Duration
+	NoteThrottle    func(identityKey string, retryAfter time.Duration, refused bool) time.Duration
 	NoteSuccess     func(identityKey string)
 }
 
