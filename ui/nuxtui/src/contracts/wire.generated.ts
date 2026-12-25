@@ -557,6 +557,7 @@ export const CharacterEntrySchema = z.looseObject({
   compressed: z.string().optional(),
   compressed_at: z.number().int().optional(),
   compressed_model: z.string().optional(),
+  cooldown: z.number().int().nullable().optional(),
   description: z.string(),
   enabled: z.boolean().nullable().optional(),
   ignore_budget: z.boolean().nullable().optional(),
@@ -564,6 +565,7 @@ export const CharacterEntrySchema = z.looseObject({
   on_turn_count: z.number().int().nullable().optional(),
   priority: z.number().int().nullable().optional(),
   probability: z.number().nullable().optional(),
+  probability_gate: z.boolean().nullable().optional(),
   scope: ScopeSpecSchema.optional(),
   surfaces: z.array(z.string()).optional(),
   transient: z.boolean().nullable().optional(),
@@ -575,6 +577,7 @@ export const CharacterEntryStrictSchema = z.strictObject({
   compressed: z.string().optional(),
   compressed_at: z.number().int().optional(),
   compressed_model: z.string().optional(),
+  cooldown: z.number().int().nullable().optional(),
   description: z.string(),
   enabled: z.boolean().nullable().optional(),
   ignore_budget: z.boolean().nullable().optional(),
@@ -582,6 +585,7 @@ export const CharacterEntryStrictSchema = z.strictObject({
   on_turn_count: z.number().int().nullable().optional(),
   priority: z.number().int().nullable().optional(),
   probability: z.number().nullable().optional(),
+  probability_gate: z.boolean().nullable().optional(),
   scope: ScopeSpecStrictSchema.optional(),
   surfaces: z.array(z.string()).optional(),
   transient: z.boolean().nullable().optional(),
@@ -1832,6 +1836,7 @@ export type LookupEntryDTO = z.infer<typeof LookupEntryDTOSchema>;
 export const LookupResponseSchema = z.looseObject({
   entry: LookupEntryDTOSchema.nullable().optional(),
   found: z.boolean(),
+  source: z.string(),
   warnings: z.array(z.string()),
 });
 export type LookupResponse = z.infer<typeof LookupResponseSchema>;
@@ -1935,6 +1940,21 @@ export const MainStrictSchema = z.strictObject({
   turn_ids: z.array(z.string()).optional(),
 });
 export type MainStrict = z.infer<typeof MainStrictSchema>;
+
+export const ModelinfoStatusSchema = z.looseObject({
+  error: z.string().optional(),
+  fallback_error: z.string().optional(),
+  fallback_fetched_at: z.number().int().optional(),
+  fetched_at: z.number().int().optional(),
+  refreshing: z.boolean(),
+  source: z.string(),
+});
+export type ModelinfoStatus = z.infer<typeof ModelinfoStatusSchema>;
+
+export const ModelCatalogResponseSchema = z.looseObject({
+  status: ModelinfoStatusSchema,
+});
+export type ModelCatalogResponse = z.infer<typeof ModelCatalogResponseSchema>;
 
 export const ModelInfoDTOSchema = z.looseObject({
   context_window: z.number().int().optional(),
@@ -2615,6 +2635,29 @@ export const ShareDraftResponseSchema = z.looseObject({
   warnings: z.array(z.string()).optional(),
 });
 export type ShareDraftResponse = z.infer<typeof ShareDraftResponseSchema>;
+
+export const SharedExportRequestSchema = z.looseObject({
+  format: z.string().optional(),
+  id: z.string(),
+  kind: z.string(),
+  overwrite: z.boolean().optional(),
+  root: z.string().optional(),
+});
+export type SharedExportRequest = z.infer<typeof SharedExportRequestSchema>;
+
+export const SharedExportRequestStrictSchema = z.strictObject({
+  format: z.string().optional(),
+  id: z.string(),
+  kind: z.string(),
+  overwrite: z.boolean().optional(),
+  root: z.string().optional(),
+});
+export type SharedExportRequestStrict = z.infer<typeof SharedExportRequestStrictSchema>;
+
+export const SharedFileResponseSchema = z.looseObject({
+  file: FileInfoSchema,
+});
+export type SharedFileResponse = z.infer<typeof SharedFileResponseSchema>;
 
 export const SharedFilesResponseSchema = z.looseObject({
   files: z.array(FileInfoSchema),

@@ -2965,7 +2965,7 @@
       "path": "/shared-files/{name}",
       "access": "session",
       "summary": "Upload a shared drop-folder file from the raw body (?root=public|profile\u0026overwrite=)",
-      "stream": true,
+      "stream": false,
       "request": {
         "kind": "none",
         "type": "NoRequest",

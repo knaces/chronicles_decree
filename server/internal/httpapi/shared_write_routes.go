@@ -17,7 +17,7 @@ import (
 // and import routes. The sharing manager owns path safety, the catalog owns
 // the bundle formats; the handlers only apply the role rule.
 func registerSharedWriteRoutes(reg *Registry, h *handlers) {
-	RegisterStream[NoRequest, SharedFileResponse](reg, http.MethodPut, "/shared-files/{name}",
+	Register[NoRequest, SharedFileResponse](reg, http.MethodPut, "/shared-files/{name}",
 		"Upload a shared drop-folder file from the raw body (?root=public|profile&overwrite=)", AccessSession, h.uploadSharedFile)
 	Register[SharedExportRequest, SharedFileResponse](reg, http.MethodPost, "/shared-files/export",
 		"Export one entity into a shared drop folder", AccessSession, h.exportSharedFile)
@@ -34,29 +34,28 @@ func checkSharedOverwrite(c *Call, root string, overwrite bool) error {
 	return nil
 }
 
-func (h *handlers) uploadSharedFile(c *Call, _ NoRequest) error {
+func (h *handlers) uploadSharedFile(c *Call, _ NoRequest) (SharedFileResponse, error) {
 	root := sharedRoot(c)
 	overwrite := false
 	if raw := c.Request.URL.Query().Get("overwrite"); raw != "" {
 		v, err := strconv.ParseBool(raw)
 		if err != nil {
-			return apperr.Validation("invalid overwrite flag", raw)
+			return SharedFileResponse{}, apperr.Validation("invalid overwrite flag", raw)
 		}
 		overwrite = v
 	}
 	if err := checkSharedOverwrite(c, root, overwrite); err != nil {
-		return err
+		return SharedFileResponse{}, err
 	}
 	data, err := readRawBody(c, sharing.DefaultMaxBytes)
 	if err != nil {
-		return err
+		return SharedFileResponse{}, err
 	}
 	info, err := c.Space.Sharing.Write(c.Context, root, c.Params["name"], data, overwrite)
 	if err != nil {
-		return err
+		return SharedFileResponse{}, err
 	}
-	writeJSON(c.ResponseWriter, SharedFileResponse{File: info})
-	return nil
+	return SharedFileResponse{File: info}, nil
 }
 
 func (h *handlers) exportSharedFile(c *Call, req SharedExportRequest) (SharedFileResponse, error) {
