@@ -864,6 +864,7 @@ export type CharacterUpdateRequestStrict = z.infer<typeof CharacterUpdateRequest
 
 export const CharactersResponseSchema = z.looseObject({
   characters: z.array(SheetSchema),
+  favorite_ids: z.array(z.string()).optional(),
 });
 export type CharactersResponse = z.infer<typeof CharactersResponseSchema>;
 
@@ -1311,6 +1312,8 @@ export const JobResponseSchema = z.looseObject({
   request_id: z.string().optional(),
   retry_after: z.number().int().optional(),
   retry_attempt: z.number().int().optional(),
+  stages_committed: z.number().int().optional(),
+  stages_total: z.number().int().optional(),
   started_at: z.number().int().optional(),
   state: z.string(),
   target_lock: JobTargetLockResponseSchema.nullable().optional(),
@@ -1609,6 +1612,25 @@ export const CreateAccountRequestStrictSchema = z.strictObject({
 });
 export type CreateAccountRequestStrict = z.infer<typeof CreateAccountRequestStrictSchema>;
 
+export const DatabaseSchema = z.looseObject({
+  account_id: z.string().optional(),
+  bytes: z.number().int(),
+  integrity: z.string().optional(),
+  path: z.string(),
+  problems: z.array(z.string()).optional(),
+  tier: z.string(),
+  wal_bytes: z.number().int(),
+});
+export type Database = z.infer<typeof DatabaseSchema>;
+
+export const DatabaseSummarySchema = z.looseObject({
+  bytes: z.number().int(),
+  checked_at: z.number().int().optional(),
+  databases: z.array(DatabaseSchema),
+  integrity: z.string().optional(),
+});
+export type DatabaseSummary = z.infer<typeof DatabaseSummarySchema>;
+
 export const DefaultsDefineSchema = z.looseObject({
   format: z.string(),
   path: z.string(),
@@ -1671,6 +1693,30 @@ export const EntityMediaListResponseSchema = z.looseObject({
 });
 export type EntityMediaListResponse = z.infer<typeof EntityMediaListResponseSchema>;
 
+export const EntityMediaReorderRequestSchema = z.looseObject({
+  asset_ids: z.array(z.string()),
+});
+export type EntityMediaReorderRequest = z.infer<typeof EntityMediaReorderRequestSchema>;
+
+export const EntityMediaReorderRequestStrictSchema = z.strictObject({
+  asset_ids: z.array(z.string()),
+});
+export type EntityMediaReorderRequestStrict = z.infer<typeof EntityMediaReorderRequestStrictSchema>;
+
+export const EntityMediaTagsRequestSchema = z.looseObject({
+  add: z.array(z.string()).optional(),
+  asset_ids: z.array(z.string()),
+  remove: z.array(z.string()).optional(),
+});
+export type EntityMediaTagsRequest = z.infer<typeof EntityMediaTagsRequestSchema>;
+
+export const EntityMediaTagsRequestStrictSchema = z.strictObject({
+  add: z.array(z.string()).optional(),
+  asset_ids: z.array(z.string()),
+  remove: z.array(z.string()).optional(),
+});
+export type EntityMediaTagsRequestStrict = z.infer<typeof EntityMediaTagsRequestStrictSchema>;
+
 export const EntityMediaUpdateRequestSchema = z.looseObject({
   expected_revision: z.number().int(),
   note: z.string(),
@@ -1696,6 +1742,16 @@ export const EntryRecordSchema = z.looseObject({
   updated_at: z.number().int(),
 });
 export type EntryRecord = z.infer<typeof EntryRecordSchema>;
+
+export const FavoriteRequestSchema = z.looseObject({
+  favorite: z.boolean(),
+});
+export type FavoriteRequest = z.infer<typeof FavoriteRequestSchema>;
+
+export const FavoriteRequestStrictSchema = z.strictObject({
+  favorite: z.boolean(),
+});
+export type FavoriteRequestStrict = z.infer<typeof FavoriteRequestStrictSchema>;
 
 export const FileInfoSchema = z.looseObject({
   modified_at: z.number().int(),
@@ -1923,6 +1979,7 @@ export const LorebookUpdateRequestStrictSchema = z.strictObject({
 export type LorebookUpdateRequestStrict = z.infer<typeof LorebookUpdateRequestStrictSchema>;
 
 export const LorebooksResponseSchema = z.looseObject({
+  favorite_ids: z.array(z.string()).optional(),
   lorebooks: z.array(BookSchema),
 });
 export type LorebooksResponse = z.infer<typeof LorebooksResponseSchema>;
@@ -2356,6 +2413,7 @@ export type PromptbookEntry = z.infer<typeof PromptbookEntrySchema>;
 
 export const PromptbookEntriesResponseSchema = z.looseObject({
   entries: z.array(PromptbookEntrySchema),
+  favorite_ids: z.array(z.string()).optional(),
 });
 export type PromptbookEntriesResponse = z.infer<typeof PromptbookEntriesResponseSchema>;
 
@@ -3015,6 +3073,7 @@ export const UniverseUpdateRequestStrictSchema = z.strictObject({
 export type UniverseUpdateRequestStrict = z.infer<typeof UniverseUpdateRequestStrictSchema>;
 
 export const UniversesResponseSchema = z.looseObject({
+  favorite_ids: z.array(z.string()).optional(),
   universes: z.array(CardSchema),
 });
 export type UniversesResponse = z.infer<typeof UniversesResponseSchema>;

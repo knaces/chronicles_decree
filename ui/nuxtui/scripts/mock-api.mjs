@@ -2334,6 +2334,19 @@ handlers['admin.backups.create'] = (ctx) => {
   return ok({ backup: backupSummary(backup) });
 };
 
+handlers['admin.backups.databases'] = (ctx) => {
+  const check = ctx.query.get('check') === 'true';
+  const databases = [
+    { tier: 'app', path: 'App_Core.db', bytes: 40960, wal_bytes: 0 },
+    { tier: 'profile', account_id: ctx.auth.account.id, path: 'profile.db', bytes: 143360, wal_bytes: 0 },
+  ].map((db) => (check ? { ...db, integrity: 'ok' } : db));
+  return ok({
+    bytes: databases.reduce((sum, db) => sum + db.bytes + db.wal_bytes, 0),
+    databases,
+    ...(check ? { integrity: 'ok', checked_at: tick() } : {}),
+  });
+};
+
 handlers['admin.backups.get'] = (ctx) => {
   const backup = state.backups.find((b) => b.name === ctx.params.name);
   if (!backup) throw notFound('backup not found');
@@ -3977,10 +3990,71 @@ function listEntityMedia(ctx, kind) {
   const id = ctx.params.id;
   if (!entityExists(kind, id)) throw entityNotFound(kind);
   const assets = state.media[kind][id] ?? [];
-  const sorted = [...assets].sort(
-    (a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  // Stored order is gallery order: uploads append, reorder rewrites it.
+  return ok({ assets: assets.map(entityMediaAssetDto) });
+}
+
+function bulkEntityMedia(ctx, kind) {
+  const id = ctx.params.id;
+  if (!entityExists(kind, id)) throw entityNotFound(kind);
+  const ct = String(ctx.req.headers['content-type'] ?? '');
+  if (!ct.toLowerCase().startsWith('multipart/form-data')) {
+    throw new HttpError(415, 'validation', 'Content-Type must be multipart/form-data');
+  }
+  const parsed = parseMultipart(ctx.rawBody, ct);
+  const files = parsed.files.filter((f) => f.field === 'file' || f.field === 'image');
+  if (files.length === 0) throw bad('image file is required', 'no file parts');
+  const tags = normalizeGalleryTags(splitTags([parsed.fields.tags ?? '']));
+  const note = normalizeGalleryNote(parsed.fields.note ?? '');
+  const mimes = files.map((file) => prepareGalleryImage(file.data));
+  const now = tick();
+  const added = files.map((file, i) => ({
+    id: allocId('ga'),
+    mime: mimes[i],
+    size_bytes: file.data.length,
+    tags: [...tags],
+    note,
+    created_at: now,
+    updated_at: now,
+    revision: 1,
+    _bytes: Buffer.from(file.data),
+  }));
+  (state.media[kind][id] ??= []).push(...added);
+  return ok({ assets: added.map(entityMediaAssetDto) });
+}
+
+function tagEntityMedia(ctx, kind) {
+  const id = ctx.params.id;
+  if (!entityExists(kind, id)) throw entityNotFound(kind);
+  const assets = state.media[kind][id] ?? [];
+  const selected = ctx.body.asset_ids.map((assetId) => {
+    const asset = assets.find((a) => a.id === assetId);
+    if (!asset) throw notFound('media asset not found');
+    return asset;
+  });
+  const remove = new Set(normalizeGalleryTags(ctx.body.remove ?? []));
+  const next = selected.map((asset) =>
+    normalizeGalleryTags([...asset.tags.filter((t) => !remove.has(t)), ...(ctx.body.add ?? [])]),
   );
-  return ok({ assets: sorted.map(entityMediaAssetDto) });
+  selected.forEach((asset, i) => {
+    asset.tags = next[i];
+    asset.updated_at = tick();
+    asset.revision += 1;
+  });
+  return ok({ assets: selected.map(entityMediaAssetDto) });
+}
+
+function reorderEntityMedia(ctx, kind) {
+  const id = ctx.params.id;
+  if (!entityExists(kind, id)) throw entityNotFound(kind);
+  const assets = state.media[kind][id] ?? [];
+  const byId = new Map(assets.map((a) => [a.id, a]));
+  const ids = ctx.body.asset_ids;
+  if (ids.length !== assets.length || new Set(ids).size !== ids.length || !ids.every((x) => byId.has(x))) {
+    throw bad('invalid gallery order', 'asset_ids must list every asset exactly once');
+  }
+  state.media[kind][id] = ids.map((x) => byId.get(x));
+  return ok({ assets: state.media[kind][id].map(entityMediaAssetDto) });
 }
 
 function uploadEntityMedia(ctx, kind) {
@@ -4056,7 +4130,35 @@ for (const [kind, prefix] of [
   handlers[`${prefix}.media.upload`] = (ctx) => uploadEntityMedia(ctx, kind);
   handlers[`${prefix}.media.update`] = (ctx) => updateEntityMedia(ctx, kind);
   handlers[`${prefix}.media.delete`] = (ctx) => deleteEntityMedia(ctx, kind);
+  handlers[`${prefix}.media.bulk`] = (ctx) => bulkEntityMedia(ctx, kind);
+  handlers[`${prefix}.media.tags`] = (ctx) => tagEntityMedia(ctx, kind);
+  handlers[`${prefix}.media.reorder`] = (ctx) => reorderEntityMedia(ctx, kind);
   handlers[`${prefix}.media.bytes`] = (ctx) => entityMediaBytes(ctx, kind);
+}
+
+// --- Library favorites --------------------------------------------------------
+
+for (const [prefix, noun, find, listKey] of [
+  ['characters', 'character', findCharacter, 'characters'],
+  ['universes', 'universe', findUniverse, 'universes'],
+  ['lorebooks', 'lorebook', findBook, 'lorebooks'],
+  ['promptbook', 'promptbook entry', (id) => state.promptbook.find((e) => e.id === id), 'entries'],
+]) {
+  handlers[`${prefix}.favorite`] = (ctx) => {
+    if (!find(ctx.params.id)) throw notFound(`${noun} not found`);
+    const set = (state.favorites[prefix] ?? []).filter((id) => id !== ctx.params.id);
+    if (ctx.body.favorite) set.push(ctx.params.id);
+    state.favorites[prefix] = set;
+    return ok({ favorite: ctx.body.favorite });
+  };
+  const list = handlers[`${prefix}.list`];
+  handlers[`${prefix}.list`] = (ctx) => {
+    const res = list(ctx);
+    const ids = new Set(state.favorites[prefix] ?? []);
+    const favorites = (res.body?.[listKey] ?? []).map((item) => item.id).filter((id) => ids.has(id));
+    if (favorites.length > 0) res.body.favorite_ids = favorites;
+    return res;
+  };
 }
 
 // --- Shared files, library templates, bundles ---------------------------------

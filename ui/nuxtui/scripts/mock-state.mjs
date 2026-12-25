@@ -1110,6 +1110,7 @@ function makeSeedState({ emptyAccounts = false } = {}) {
     systemConfig: { values: {}, revision: 0, updated_at: ts() },
     syscontrol,
     pendingRestore: null,
+    favorites: {},
     backups,
     secrets,
     apis,
