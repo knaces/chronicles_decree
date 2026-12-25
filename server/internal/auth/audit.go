@@ -70,13 +70,18 @@ func auditDetailJSON(detail map[string]any) string {
 // the security action. Callers pass metadata only (no secrets/tokens/passwords
 // or full IPs).
 func (m *Manager) auditTx(ctx context.Context, tx storage.Tx, accountID, event string, detail map[string]any) {
+	_ = m.insertAuditTx(ctx, tx, accountID, event, detail)
+}
+
+func (m *Manager) insertAuditTx(ctx context.Context, tx storage.Tx, accountID, event string, detail map[string]any) error {
 	id, err := randomHex(randomIDBytes)
 	if err != nil {
-		return
+		return err
 	}
-	_, _ = tx.Exec(ctx,
+	_, err = tx.Exec(ctx,
 		`INSERT INTO auth_audit (id, account_id, event, detail_json, created_at) VALUES (?,?,?,?,?)`,
 		id, accountID, event, auditDetailJSON(detail), m.nowMs())
+	return err
 }
 
 // audit appends an audit row in its own transaction. Failures are ignored so

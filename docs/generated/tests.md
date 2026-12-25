@@ -88,6 +88,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestDeleteAccountSelfAndLastAdminGuards
 - TestDerivedAuthSummaryMatrix
 - TestEndSessionsOnUpdate
+- TestEndSessionsOnUpdateNeedsItsRecord
 - TestGraceZeroDisablesReplay
 - TestIPPrefix
 - TestInvitations
@@ -140,6 +141,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestCreateSnapshotReadableWithWAL
 - TestDatabases
 - TestPendingRejectsInvalidMarkers
+- TestRestoreEndsSessions
 - TestSnapshotManifestJSON
 - TestStageRestoreLatestWinsAndKeepsPreviousOnFailure
 - TestStageRestorePendingSidecarsAndApplyHappy
@@ -762,6 +764,7 @@ No test functions.
 - TestStaleConfigKeysHTTPRejectAndClear
 - TestStatusPasswordlessAdminDriftWaived
 - TestStatusRefreshCookieDriftReportsStepUp
+- TestStatusSignsInOnlyItsOwnPages
 - TestStepUpGateSignalDrift
 - TestStepUpSpaceLessAndSpaceOpenFailures503
 - TestStrictDecodeErrors

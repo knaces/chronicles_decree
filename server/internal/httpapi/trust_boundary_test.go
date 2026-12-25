@@ -42,6 +42,36 @@ func TestCrossSiteGetDoesNotAutoEnter(t *testing.T) {
 	}
 }
 
+// Only the app's own page, or a client that is not a browser, signs a
+// passwordless install in.
+func TestStatusSignsInOnlyItsOwnPages(t *testing.T) {
+	h := newHarness(t, harnessOptions{})
+	setupPasswordless(t, h, newJarClient(t), "local")
+	for _, tc := range []struct {
+		name    string
+		headers map[string]string
+		want    bool
+	}{
+		{"no browser", nil, true},
+		{"own page", map[string]string{"Sec-Fetch-Site": "same-origin", "Referer": h.ts.URL + "/chat/1"}, true},
+		{"page on another local port", map[string]string{"Sec-Fetch-Site": "same-site"}, false},
+		{"other site, old browser, fetch", map[string]string{"Origin": "https://evil.example"}, false},
+		{"other site, old browser, image", map[string]string{"Referer": "https://evil.example/"}, false},
+		{"sandboxed frame", map[string]string{"Origin": "null"}, false},
+	} {
+		before := tableCount(t, h, "session_family")
+		r := h.jsonReq(t, newRawClient(), "GET", "/auth/status", nil, tc.headers).expect(t, 200)
+		var out httpapi.AuthStatusResponse
+		r.decode(t, &out)
+		if made := tableCount(t, h, "session_family") > before; made != tc.want || out.Authenticated != tc.want {
+			t.Errorf("%s: session made %v, authenticated %v, want %v", tc.name, made, out.Authenticated, tc.want)
+		}
+		if r.Header.Get("Cache-Control") != "no-store" {
+			t.Errorf("%s: the answer may be cached", tc.name)
+		}
+	}
+}
+
 // A reverse proxy that appends to X-Forwarded-For, as nginx
 // $proxy_add_x_forwarded_for, Apache and Go's ReverseProxy.Director do.
 func TestForwardedClientCannotClaimLoopback(t *testing.T) {

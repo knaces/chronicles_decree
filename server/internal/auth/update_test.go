@@ -1,6 +1,10 @@
 package auth
 
-import "testing"
+import (
+	"testing"
+
+	"chronicles-decree/server/internal/storage"
+)
 
 func TestEndSessionsOnUpdate(t *testing.T) {
 	m, _, _ := openTestManager(t, testPolicy())
@@ -37,4 +41,25 @@ func TestEndSessionsOnUpdate(t *testing.T) {
 	}
 	run("b", false)
 	run("a", true)
+}
+
+// Ending sessions without recording the build would repeat at every start.
+func TestEndSessionsOnUpdateNeedsItsRecord(t *testing.T) {
+	m, _, _ := openTestManager(t, testPolicy())
+	sess, err := m.Setup(ctx(), "local", "", testCI())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.db.Write(ctx(), func(tx storage.Tx) error {
+		_, err := tx.Exec(ctx(), `CREATE TRIGGER full BEFORE INSERT ON auth_audit BEGIN SELECT RAISE(ABORT, 'full'); END`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if ended, err := m.EndSessionsOnUpdate(ctx(), "a"); err == nil || ended {
+		t.Fatalf("ended %v err %v, want a failure", ended, err)
+	}
+	if _, _, err := m.ResolveSession(ctx(), sess.AccessToken, sess.DeviceID, testCI()); err != nil {
+		t.Fatalf("the failed update ended the session: %v", err)
+	}
 }

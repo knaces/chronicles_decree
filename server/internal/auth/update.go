@@ -4,13 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"chronicles-decree/server/internal/storage"
 )
 
 // EndSessionsOnUpdate signs everyone out when build differs from the build that
 // ran before, so no page of the old build keeps working against the new server.
-// It runs before the server listens. The audit log is the record of the last
+// It runs before the server answers requests. The audit log is the record of the last
 // build; the same build again changes nothing. Returns whether sessions ended.
 func (m *Manager) EndSessionsOnUpdate(ctx context.Context, build string) (bool, error) {
 	nowMs := m.nowMs()
@@ -34,17 +35,16 @@ func (m *Manager) EndSessionsOnUpdate(ctx context.Context, build string) (bool, 
 		if last.Build == build {
 			return nil
 		}
-		res, err := tx.Exec(ctx,
-			`UPDATE session_family SET revoked_at = ?, updated_at = ?, revision = revision + 1 WHERE revoked_at = 0`,
-			nowMs, nowMs)
+		count, err := revokeAllTx(ctx, tx, nowMs)
 		if err != nil {
 			return err
 		}
-		count, err := res.RowsAffected()
-		if err != nil {
+		// Unlike other audit rows this one is read back: losing it would end the
+		// sessions again at every start.
+		if err := m.insertAuditTx(ctx, tx, "", AuditEventServerUpdated,
+			map[string]any{"build": build, "sessions_ended": count}); err != nil {
 			return err
 		}
-		m.auditTx(ctx, tx, "", AuditEventServerUpdated, map[string]any{"build": build, "sessions_ended": count})
 		ended = true
 		return nil
 	})
@@ -52,4 +52,24 @@ func (m *Manager) EndSessionsOnUpdate(ctx context.Context, build string) (bool, 
 		return false, normalizeErr(err)
 	}
 	return ended, nil
+}
+
+// EndRestoredSessions signs everyone out of a system database that comes from a
+// backup: it can hold sessions that were ended after the backup was made, and
+// pages hold data the restore replaced.
+func EndRestoredSessions(ctx context.Context, db *storage.DB, now time.Time) error {
+	return db.Write(ctx, func(tx storage.Tx) error {
+		_, err := revokeAllTx(ctx, tx, now.UnixMilli())
+		return err
+	})
+}
+
+func revokeAllTx(ctx context.Context, tx storage.Tx, nowMs int64) (int64, error) {
+	res, err := tx.Exec(ctx,
+		`UPDATE session_family SET revoked_at = ?, updated_at = ?, revision = revision + 1 WHERE revoked_at = 0`,
+		nowMs, nowMs)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
