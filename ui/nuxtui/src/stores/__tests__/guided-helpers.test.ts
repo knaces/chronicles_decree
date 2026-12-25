@@ -939,12 +939,17 @@ describe('guided merge validation', () => {
       ])[0]?.message,
     ).toContain('at least one non-empty greeting');
 
-    // Wrong host kind for character/universe results.
+    // A character result joins a universe cast; a lorebook needs entries.
     expect(
       computeGuidedMergeIssues('universe', host, [
-        accepted({ kind: 'character', artifact: VALID_CHARACTER_ARTIFACT }),
+        accepted({ kind: 'character', artifact: { name: 'Mara', description: { content: 'Keeper.' } } }),
+      ]),
+    ).toEqual([]);
+    expect(
+      computeGuidedMergeIssues('universe', host, [
+        accepted({ kind: 'lorebook', artifact: { name: 'Lore', entries: [] } }),
       ])[0]?.message,
-    ).toContain('character host');
+    ).toContain('at least one entry');
     const characterHost = characterDraft();
     const characterBinding = { hostKind: 'character' as const, hostId: 'c1' };
     expect(

@@ -13,6 +13,7 @@ import { createResourceLoader } from './resource';
 import type { ActionResult, UiError } from './types';
 import { draftKey, useDraftsStore } from './drafts';
 import { useCollectionsStore } from './collections';
+import { useLibraryStore } from './library';
 import { useSettingsStore } from './settings';
 import {
   GUIDED_CONNECTION_ROLE,
@@ -33,9 +34,14 @@ import {
   guidedHostDraftKey,
   guidedHostScenarioNames,
   guidedKindAppliesToHost,
-  guidedNextKinds,
+  guidedLorebookBundle,
+  guidedReachableKinds,
   guidedScopeForKind,
+  guidedSheetInput,
   guidedStartKind,
+  isGuidedUniverseContentKind,
+  GUIDED_CHARACTER_KIND,
+  GUIDED_LOREBOOK_KIND,
   isGuidedHostStale,
   parseGuidedArtifactDraft,
   parseGuidedFitError,
@@ -96,6 +102,9 @@ export interface GuidedRequest {
   draftJsonDirty: boolean;
   draftError: string | null;
   accepted: boolean;
+  /** Name under which this result was saved to the library. */
+  savedAs?: string;
+  saving?: boolean;
   responseId: string | null;
   finishReason: string | null;
   diagnostics: GuidedInvalidDetails | null;
@@ -298,10 +307,6 @@ export const useGuidedStore = defineStore('guided', () => {
     );
   });
 
-  const nextKindOptions = computed<string[]>(() =>
-    guidedNextKinds(catalog.value, activeKind.value),
-  );
-
   const stepList = computed(() =>
     path.value.map((kind) => ({
       kind,
@@ -376,13 +381,18 @@ export const useGuidedStore = defineStore('guided', () => {
 
   const activeContext = computed<string>(() => {
     const binding = boundHost.value;
-    const value = hostValue.value;
     const kind = activeKind.value;
+    let value = hostValue.value;
+    // Lore and cast steps describe the world as Finish would leave it, so a
+    // universe accepted a moment ago is already their reference.
+    if (value && binding?.hostKind === 'universe' && isGuidedUniverseContentKind(kind)) {
+      value = applyGuidedMerges('universe', value, currentHostAccepted.value);
+    }
     if (!binding || !value || !kind) return '';
     if (!activeKindAvailable.value) return '';
     return buildGuidedHostContext(binding.hostKind, value, {
       kind,
-      path: path.value,
+      path: path.value.slice(0, activeIndex.value + 1),
       hostId: binding.hostId,
       targetScenario: isGreetingStep.value
         ? activeInput.value.greetingTargetScenario || null
@@ -426,12 +436,6 @@ export const useGuidedStore = defineStore('guided', () => {
     const binding = boundHost.value;
     if (!binding) return [];
     return acceptedArtifacts.value.filter((item) => hostMatch(binding, item.host));
-  });
-
-  const currentStepAccepted = computed<boolean>(() => {
-    const kind = activeKind.value;
-    if (!kind) return false;
-    return currentHostAccepted.value.some((item) => item.kind === kind);
   });
 
   const mergeIssues = computed(() => {
@@ -499,28 +503,6 @@ export const useGuidedStore = defineStore('guided', () => {
     }),
   );
 
-  const nextBlockReason = computed<GuidedBlockReason | null>(() => {
-    if (!catalogLoaded.value) {
-      return {
-        code: 'kind',
-        message: catalogLoading.value ? 'Loading guided catalog...' : 'Guided catalog is not loaded.',
-      };
-    }
-    if (!activeKind.value) {
-      return { code: 'kind', message: 'Select an available guided step.' };
-    }
-    if (nextKindOptions.value.length === 0) {
-      return { code: 'next', message: 'This is the final step. Use Finish to apply accepted results.' };
-    }
-    if (!currentStepAccepted.value) {
-      return {
-        code: 'accepted',
-        message: 'Accept a result for this step before continuing.',
-      };
-    }
-    return null;
-  });
-
   const finishBlockReason = computed<GuidedBlockReason | null>(() =>
     computeGuidedFinishBlockReason({
       hasBoundHost: boundHost.value !== null,
@@ -533,24 +515,12 @@ export const useGuidedStore = defineStore('guided', () => {
   );
 
   // --- Catalog loading -------------------------------------------------------
+  /** Every step the host can reach is open at once; the current one is kept. */
   function ensurePathForHost(): void {
-    const start = guidedStartKind(catalog.value, boundHost.value?.hostKind ?? null);
-    if (!start) {
-      path.value = [];
-      activeIndex.value = 0;
-      return;
-    }
-    if (path.value.length === 0) {
-      path.value = [start];
-      activeIndex.value = 0;
-      return;
-    }
     const current = path.value[activeIndex.value];
-    const catalogKinds = new Set((catalog.value?.scopes ?? []).map((scope) => scope.kind));
-    if (!current || !catalogKinds.has(current) || activeIndex.value >= path.value.length) {
-      path.value = [start];
-      activeIndex.value = 0;
-    }
+    const next = guidedReachableKinds(catalog.value, boundHost.value?.hostKind ?? null);
+    if (!jsonEqual(next, path.value)) path.value = next;
+    activeIndex.value = Math.max(0, next.indexOf(current ?? ''));
   }
 
   function applyCatalog(data: GuidedCatalogResponse): void {
@@ -596,23 +566,8 @@ export const useGuidedStore = defineStore('guided', () => {
     if (activeIndex.value > 0) activeIndex.value -= 1;
   }
 
-  function nextStep(nextKind?: string): boolean {
-    if (nextBlockReason.value !== null) return false;
-    const options = nextKindOptions.value;
-    if (options.length === 0) return false;
-    const target =
-      nextKind && options.includes(nextKind)
-        ? nextKind
-        : options.find((kind) => kind !== activeKind.value) ?? options[0]!;
-    if (!target) return false;
-    const nextIndex = activeIndex.value + 1;
-    if (path.value[nextIndex] === target) {
-      activeIndex.value = nextIndex;
-      return true;
-    }
-    path.value = [...path.value.slice(0, nextIndex), target];
-    activeIndex.value = nextIndex;
-    return true;
+  function next(): void {
+    if (activeIndex.value < path.value.length - 1) activeIndex.value += 1;
   }
 
   function setBrief(brief: unknown): void {
@@ -1296,6 +1251,41 @@ export const useGuidedStore = defineStore('guided', () => {
     return { ok: true };
   }
 
+  /**
+   * Save a lorebook or character result as its own library entry. The user asks
+   * for it after reading the result; the universe draft is not touched.
+   */
+  async function saveToLibrary(requestId: string): Promise<{ ok: boolean; reason?: string }> {
+    const request = requests.value.find((entry) => entry.id === requestId);
+    if (!request || request.state !== 'done') {
+      return { ok: false, reason: 'Only completed results can be saved.' };
+    }
+    if (request.saving || request.savedAs) return { ok: true };
+    const parsed = parseGuidedArtifactDraft(request.draftJson);
+    if (!parsed.value) return { ok: false, reason: parsed.error ?? 'Result must be a JSON object.' };
+    const kind = request.artifactKind || request.kind;
+    const artifact = parsed.value;
+    const patch = (next: Partial<GuidedRequest>): void => {
+      requests.value = requests.value.map((entry) =>
+        entry.id === requestId ? { ...entry, ...next } : entry,
+      );
+    };
+    const library = useLibraryStore();
+    patch({ saving: true });
+    const saved =
+      kind === GUIDED_LOREBOOK_KIND
+        ? await library.importLorebook(guidedLorebookBundle(artifact))
+        : kind === GUIDED_CHARACTER_KIND
+          ? await library.createCharacter(guidedSheetInput(artifact))
+          : null;
+    if (!saved) {
+      patch({ saving: false });
+      return { ok: false, reason: library.error?.message ?? 'Unable to save to the library.' };
+    }
+    patch({ saving: false, savedAs: String(artifact.name ?? '').trim() });
+    return { ok: true };
+  }
+
   function finishGuided(): { ok: boolean; reason?: string; error?: UiError } {
     const block = finishBlockReason.value;
     if (block) return { ok: false, reason: block.message };
@@ -1613,7 +1603,6 @@ export const useGuidedStore = defineStore('guided', () => {
     activeKind,
     activeScope,
     activeKindAvailable,
-    nextKindOptions,
     stepList,
     activeInput,
     isGreetingStep,
@@ -1633,10 +1622,8 @@ export const useGuidedStore = defineStore('guided', () => {
     // gating
     previewFitBlockMessage,
     generateBlockReason,
-    nextBlockReason,
     finishBlockReason,
     currentHostAccepted,
-    currentStepAccepted,
     // requests
     liveRequest,
     hasLiveRequest,
@@ -1648,7 +1635,7 @@ export const useGuidedStore = defineStore('guided', () => {
     // stepper + inputs
     selectStep,
     back,
-    nextStep,
+    next,
     setBrief,
     setConnectionId,
     setTemplateOverride,
@@ -1666,6 +1653,7 @@ export const useGuidedStore = defineStore('guided', () => {
     dismissRequest,
     setRequestDraft,
     acceptRequest,
+    saveToLibrary,
     finishGuided,
     close,
     openGuidedForHost,

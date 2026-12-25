@@ -509,7 +509,7 @@ test('library editor save + guided launch (dialog focus trap/return)', async ({ 
   await page.locator('[data-universe-guided]').click();
   const guided = page.locator('[data-guided-dialog]');
   await expect(guided).toBeVisible();
-  await expect(page.locator('[data-guided-host-id]')).toBeVisible();
+  await expect(page.locator('[data-guided-host-label]')).toBeVisible();
   await page
     .locator('[role="dialog"]')
     .filter({ has: guided })
@@ -1551,7 +1551,7 @@ test('S7a side panels: bodies render, move/collapse survival, narrow drawer', as
 // S7b workflows: NewChat is one form with one footer; Guided is a controlled
 // UStepper whose Back/Next/Finish stay validation-gated before any accepted
 // result; library import runs UFileUpload -> parser -> outcome rows.
-test('S7b workflows: new chat form, guided stepper gating, import accept', async ({ page }) => {
+test('S7b workflows: new chat form, guided stepper, import accept', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page);
 
@@ -1572,15 +1572,14 @@ test('S7b workflows: new chat form, guided stepper gating, import accept', async
   await page.locator('[data-universe-guided]').click();
   const guided = page.locator('[data-guided-dialog]');
   await expect(guided).toBeVisible();
-  await expect(page.locator('[data-guided-host-id]')).toContainText('universe / u1');
+  await expect(page.locator('[data-guided-host-label]')).toContainText('Universe:');
   const stepper = page.locator('[aria-label="Guided steps"]');
   await expect(stepper).toBeVisible();
   const steps = stepper.locator('[data-slot="item"]');
   await expect.poll(async () => steps.count()).toBeGreaterThan(0);
   await expect(page.locator('[data-guided-footer]')).toHaveCount(1);
   await expect(page.locator('[data-guided-back]')).toBeDisabled();
-  await expect(page.locator('[data-guided-next]')).toBeDisabled();
-  await expect(page.locator('[data-guided-next-reason]')).toContainText('Accept a result');
+  await expect(page.locator('[data-guided-next]')).toBeEnabled();
   await expect(page.locator('[data-guided-finish]')).toBeDisabled();
   await expect(page.locator('[data-guided-finish-reason]')).toContainText('Accept at least one');
   const guidedDialog = page.getByRole('dialog').filter({ has: guided });

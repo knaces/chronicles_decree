@@ -2407,6 +2407,19 @@ function guidedKindContractError(kind, artifact) {
     }
     return null;
   }
+  if (kind === 'lorebook') {
+    const nameErr = requireNonBlank('name');
+    if (nameErr) return nameErr;
+    if (!Array.isArray(artifact.entries) || artifact.entries.length === 0) {
+      return 'entries: at least one entry is required';
+    }
+    for (let i = 0; i < artifact.entries.length; i += 1) {
+      const entry = artifact.entries[i];
+      if (typeof entry?.key !== 'string' || entry.key.trim() === '') return `entries[${i}].key: must not be blank`;
+      if (!isPlainObject(entry.spec)) return `entries[${i}].spec: expected object`;
+    }
+    return null;
+  }
   return `unknown kind "${kind}"`;
 }
 

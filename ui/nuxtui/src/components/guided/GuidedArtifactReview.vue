@@ -1,0 +1,74 @@
+<script setup lang="ts">
+// Readable view of a lorebook or character result, so it can be checked
+// before it is added or saved. Read-only; the JSON below it stays the editor.
+import { computed } from 'vue';
+import { guidedLoreEntries, parseGuidedArtifactDraft } from '@/stores/guided-helpers';
+
+const props = defineProps<{ kind: string; json: string }>();
+
+const artifact = computed(() => parseGuidedArtifactDraft(props.json).value);
+
+function text(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+}
+
+function words(value: unknown): string {
+  return Array.isArray(value) ? value.filter((item) => typeof item === 'string').join(', ') : '';
+}
+
+const entries = computed(() =>
+  props.kind === 'lorebook' && artifact.value
+    ? guidedLoreEntries(artifact.value).map((entry) => ({
+        key: entry.key,
+        text: text(entry.spec.description),
+        keywords: words(record(record(entry.spec.match).keyword).list),
+      }))
+    : [],
+);
+
+const fields = computed(() => {
+  const value = artifact.value;
+  if (props.kind !== 'character' || !value) return [];
+  return [
+    { label: 'Note', text: text(value.note) },
+    { label: 'Played by', text: value.persona === true ? 'You (persona)' : 'The model' },
+    { label: 'Description', text: text(record(value.description).content) },
+    { label: 'Notes', text: text(record(value.notes).content) },
+    { label: 'Personality', text: text(value.personality) },
+    { label: 'Example', text: text(value.example) },
+  ].filter((field) => field.text);
+});
+</script>
+
+<template>
+  <div v-if="artifact" data-guided-review class="flex min-w-0 flex-col gap-2 wrap-anywhere">
+    <div class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+      <strong class="text-sm text-highlighted">{{ text(artifact.name) }}</strong>
+      <span class="text-meta text-muted">{{ words(artifact.tags) }}</span>
+    </div>
+    <ul v-if="entries.length > 0" class="m-0 flex list-none flex-col gap-2 p-0">
+      <li
+        v-for="(entry, index) in entries"
+        :key="index"
+        data-guided-review-entry
+        class="rounded-md border border-default p-2"
+      >
+        <p class="m-0 text-meta font-semibold text-highlighted">{{ entry.key }}</p>
+        <p class="m-0 text-meta text-muted">
+          {{ entry.keywords ? `Keywords: ${entry.keywords}` : 'Always in the prompt' }}
+        </p>
+        <p class="m-0 mt-1 whitespace-pre-wrap text-meta text-toned">{{ entry.text }}</p>
+      </li>
+    </ul>
+    <dl v-if="fields.length > 0" class="m-0 flex flex-col gap-2">
+      <div v-for="field in fields" :key="field.label">
+        <dt class="text-meta font-semibold text-highlighted">{{ field.label }}</dt>
+        <dd class="m-0 whitespace-pre-wrap text-meta text-toned">{{ field.text }}</dd>
+      </div>
+    </dl>
+  </div>
+</template>

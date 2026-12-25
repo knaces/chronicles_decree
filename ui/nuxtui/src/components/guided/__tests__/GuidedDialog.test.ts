@@ -43,10 +43,6 @@ vi.mock('@/stores', async () => {
     activeIndex: 0,
     stepList: [{ kind: 'universe', label: 'Universe' }],
     generateBlockReason: { code: 'brief', message: 'Enter a brief before generating.' } as any,
-    nextBlockReason: {
-      code: 'accepted',
-      message: 'Accept a result for this step before continuing.',
-    } as any,
     finishBlockReason: {
       code: 'no_accepted',
       message: 'Accept at least one generated result before finishing.',
@@ -63,7 +59,7 @@ vi.mock('@/stores', async () => {
     init: vi.fn(async () => undefined),
     selectStep: vi.fn(),
     back: vi.fn(),
-    nextStep: vi.fn(),
+    next: vi.fn(),
     retryCatalog: vi.fn(async () => undefined),
     retryConnections: vi.fn(async () => undefined),
     setConnectionId: vi.fn(),
@@ -197,10 +193,6 @@ function resetGuided(): void {
   g.activeIndex = 0;
   g.stepList = [{ kind: 'universe', label: 'Universe' }];
   g.generateBlockReason = { code: 'brief', message: 'Enter a brief before generating.' };
-  g.nextBlockReason = {
-    code: 'accepted',
-    message: 'Accept a result for this step before continuing.',
-  };
   g.finishBlockReason = {
     code: 'no_accepted',
     message: 'Accept at least one generated result before finishing.',
@@ -215,7 +207,7 @@ function resetGuided(): void {
     'init',
     'selectStep',
     'back',
-    'nextStep',
+    'next',
     'retryCatalog',
     'retryConnections',
     'setConnectionId',
@@ -321,8 +313,7 @@ describe('GuidedDialog layout and disabled reasons', () => {
     expect(q('[data-guided-dialog]')?.className).toContain('flex-col');
     expect(q('[data-guided-dialog]')?.className).toContain('min-[760px]:flex-row');
     expect(q('[data-guided-requests-empty]')?.textContent).toContain('No guided requests yet');
-    expect(q('[data-guided-host-label]')?.textContent).toContain('Universe host: Ember');
-    expect(q('[data-guided-host-id]')?.textContent).toContain('universe / u1');
+    expect(q('[data-guided-host-label]')?.textContent).toContain('Universe: Ember');
 
     expect(q('[data-slot="root"]')).not.toBeNull();
     expect(qa('[data-slot="item"]')).toHaveLength(1);
@@ -347,11 +338,9 @@ describe('GuidedDialog layout and disabled reasons', () => {
     expect(generate?.getAttribute('aria-describedby')).toBe(generateReason?.id);
 
     const next = q<HTMLButtonElement>('[data-guided-next]');
-    const nextReason = q('[data-guided-next-reason]');
     expect(next?.classList.contains('touch-target')).toBe(true);
+    // A single step: nothing to go to.
     expect(next?.disabled).toBe(true);
-    expect(nextReason?.textContent).toContain('Accept a result for this step');
-    expect(next?.getAttribute('aria-describedby')).toBe(nextReason?.id);
 
     const finish = q<HTMLButtonElement>('[data-guided-finish]');
     const finishReason = q('[data-guided-finish-reason]');
@@ -459,7 +448,7 @@ describe('GuidedDialog preview readout and inputs', () => {
     expect(q('[data-guided-preview-tokens]')?.textContent).toContain('28');
     expect(q('[data-guided-preview-context-size]')?.textContent).toContain('4096');
     expect(q('[data-guided-preview-output-cap]')?.textContent).toContain('512');
-    expect(q('[data-guided-preview-connection]')?.textContent).toContain('chat-1');
+    expect(q('[data-guided-preview-connection]')?.textContent).toContain('Chatty');
     expect(q('[data-guided-preview-template-source]')?.textContent).toContain('shipped');
     expect(q('[data-guided-preview-schema-source]')?.textContent).toContain('profile');
     expect(qa('[data-guided-preview-block]')).toHaveLength(2);
@@ -577,9 +566,9 @@ describe('GuidedDialog preview readout and inputs', () => {
     mocks.guided.stepList = [
       { kind: 'universe', label: 'Universe' },
       { kind: 'scenario', label: 'Scenario' },
+      { kind: 'greeting', label: 'Greeting' },
     ];
     mocks.guided.activeKind = 'scenario';
-    mocks.guided.nextBlockReason = null;
     mountDialog();
     await flush();
 
@@ -590,11 +579,11 @@ describe('GuidedDialog preview readout and inputs', () => {
 
     click('[data-guided-next]');
     click('[data-guided-back]');
-    expect(mocks.guided.nextStep).toHaveBeenCalledTimes(1);
+    expect(mocks.guided.next).toHaveBeenCalledTimes(1);
     expect(mocks.guided.back).toHaveBeenCalledTimes(1);
 
     const stepItems = qa('[data-slot="item"]');
-    expect(stepItems).toHaveLength(2);
+    expect(stepItems).toHaveLength(3);
     expect(stepItems[0]?.textContent).toContain('Universe');
     expect(stepItems[1]?.textContent).toContain('Scenario');
     const universe = stepItems[0]?.querySelector<HTMLButtonElement>('button');
@@ -637,10 +626,10 @@ describe('GuidedDialog request cards', () => {
     expect(card?.getAttribute('data-guided-request-state')).toBe('done');
     expect(q('[data-guided-card-kind]')?.textContent).toContain('Universe');
     expect(q('[data-guided-card-state]')?.textContent).toContain('Completed');
-    expect(q('[data-guided-card-host]')?.textContent).toContain('Universe u1');
+    // The bound host is named in the dialog header, not repeated as an id.
+    expect(q('[data-guided-card-host]')?.textContent?.trim()).toBe('');
     expect(q('[data-guided-card-body]')).toBeNull();
-    expect(q('[data-guided-card-outcome]')?.textContent).toContain('Response: resp-1');
-    expect(q('[data-guided-card-outcome]')?.textContent).toContain('Finish: stop');
+    expect(q('[data-guided-card-finish-reason]')?.textContent).toContain('Finish: stop');
 
     card!.querySelector<HTMLButtonElement>('[data-guided-card-frozen-toggle]')!.click();
     await flush();
@@ -857,7 +846,7 @@ describe('GuidedDialog request cards', () => {
     mountDialog();
     await flush();
     expect(q('[data-guided-host-label]')?.textContent).toContain('No host bound');
-    expect(q('[data-guided-card-host]')?.textContent).toContain('No bound host');
+    expect(q('[data-guided-card-host]')?.textContent).toContain('No host');
     expect(q<HTMLButtonElement>('[data-guided-card-accept]')?.disabled).toBe(true);
     expect(q('[data-guided-card-accept-reason]')?.textContent).toContain('read-only');
   });

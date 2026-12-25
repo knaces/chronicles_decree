@@ -1137,3 +1137,77 @@ test('account name and note, the automatic pictures setting, and usage outside c
       .toBe(3);
   });
 });
+
+test('guided lorebook and character join a universe and save to the library', async ({ page }) => {
+  await withRealEnvironment(async ({ stub, origin }) => {
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    const profile = await apiOk<{ revision: number }>(page, 'GET', '/profile/config');
+    await apiOk(page, 'PATCH', '/profile/config', {
+      body: { expected_revision: profile.revision, patch: { 'guided.connection_id': world.connectionId } },
+    });
+    const created = await apiOk<{ universe: { id: string } }>(page, 'POST', '/universes', {
+      body: { name: 'Harbor', data: {} },
+    });
+    const id = created.universe.id;
+    const tags = ['harbor', 'trade', 'fog'];
+    const lorebook = {
+      name: 'Harbor lore',
+      created_by: 'stub',
+      version: '1.0',
+      tags,
+      entries: [
+        { key: 'Guild', spec: { description: 'The Guild runs the docks.', match: { keyword: { list: ['guild'] } } } },
+      ],
+    };
+    const character = {
+      name: 'Mara',
+      note: 'harbormaster',
+      created_by: 'stub',
+      version: '1.0',
+      tags,
+      persona: false,
+      personality: 'Dry.',
+      example: '"No."',
+      description: { content: 'Keeps the ledger.' },
+    };
+
+    await page.goto(`${origin}/library/universes/${id}`);
+    await page.locator('[data-universe-guided]').click();
+    const dialog = page.locator('[data-guided-dialog]');
+    for (const [step, label, artifact] of [
+      ['Lorebook', 'Save as library lorebook', lorebook],
+      ['Character', 'Save as library character', character],
+    ] as const) {
+      stub.enqueue({ steps: [{ kind: 'text', text: JSON.stringify(artifact) }, { kind: 'done' }] });
+      await dialog.locator('[data-slot="item"]').filter({ hasText: step }).getByRole('button').click();
+      await page.locator('[data-guided-brief]').fill(`make the ${step}`);
+      await page.locator('[data-guided-generate]').click();
+      const card = page.locator(`[data-guided-request-kind="${step.toLowerCase()}"]`);
+      await expect(card).toHaveAttribute('data-guided-request-state', 'done');
+      await card.locator('[data-guided-card-accept]').click();
+      await card.getByRole('button', { name: label }).click();
+      await expect(card.locator('[data-guided-card-saved]')).toBeVisible();
+    }
+    await page.locator('[data-guided-finish]').click();
+    await expect(dialog).toHaveCount(0);
+    await page.locator('[data-footer-save]').first().click();
+
+    await expect
+      .poll(async () => {
+        const saved = await apiOk<{ universe: { data: { lorebook?: { key: string }[]; cast?: { name: string }[] } } }>(
+          page,
+          'GET',
+          `/universes/${id}`,
+        );
+        return [saved.universe.data.lorebook?.map((entry) => entry.key), saved.universe.data.cast?.map((row) => row.name)];
+      })
+      .toEqual([['Guild'], ['Mara']]);
+    const books = await apiOk<{ lorebooks: { id: string }[] }>(page, 'GET', '/lorebooks');
+    expect(books.lorebooks).toHaveLength(1);
+    const { entries } = await apiOk<{ entries: { key: string }[] }>(page, 'GET', `/lorebooks/${books.lorebooks[0]!.id}/entries`);
+    expect(entries.map((entry) => entry.key)).toEqual(['Guild']);
+    const { characters } = await apiOk<{ characters: { name: string }[] }>(page, 'GET', '/characters');
+    expect(characters.some((sheet) => sheet.name.endsWith('Mara'))).toBe(true);
+  });
+});

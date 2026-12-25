@@ -14,6 +14,7 @@ import UCard from '@nuxt/ui/components/Card.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import { copyToClipboard } from '@/components/context/context-helpers';
 import { icons } from '@/design/icons';
+import GuidedArtifactReview from './GuidedArtifactReview.vue';
 import GuidedDiagnostics from './GuidedDiagnostics.vue';
 import {
   computeGuidedAcceptBlockReason,
@@ -21,6 +22,7 @@ import {
   guidedRequestStateColor,
   guidedRequestStateLabel,
   guidedRetryCountdownLabel,
+  isGuidedUniverseContentKind,
 } from '@/stores/guided-helpers';
 import { formatUiErrorMeta } from '@/stores/helpers';
 import type { GuidedRequest } from '@/stores/guided';
@@ -31,6 +33,8 @@ const props = defineProps<{
   hasLiveRequest: boolean;
   hostBound: boolean;
   hostMatches: boolean;
+  /** The bound host is a universe: lore and cast results can join it. */
+  universeHost?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -39,6 +43,7 @@ const emit = defineEmits<{
   retry: [requestId: string];
   cancel: [requestId: string];
   'update-draft': [requestId: string, text: string];
+  'save-library': [requestId: string];
 }>();
 
 const isLive = computed(
@@ -56,9 +61,9 @@ const kindLabel = computed(() => {
 
 const hostLabel = computed(() => {
   const host = props.request.host;
-  if (!host) return 'No bound host';
-  const label = host.hostKind === 'universe' ? 'Universe' : 'Character';
-  return `${label} ${host.hostId}`;
+  if (!host) return 'No host';
+  if (props.hostMatches) return '';
+  return host.hostKind === 'universe' ? 'Another universe' : 'Another character';
 });
 
 const stateLabel = computed(() => guidedRequestStateLabel(props.request.state));
@@ -115,12 +120,29 @@ const dismissBlock = computed(() =>
     : null,
 );
 
+const resultKind = computed(() => props.request.artifactKind || props.request.kind);
+/** Lorebook and character results are read as text first and can stand alone. */
+const isLibraryKind = computed(() => isGuidedUniverseContentKind(resultKind.value));
+const canSaveToLibrary = computed(
+  () => isLibraryKind.value && isDone.value && !(props.hostBound && !props.universeHost),
+);
+const acceptLabel = computed(() =>
+  isLibraryKind.value && props.universeHost ? 'Add to universe' : 'Accept',
+);
+
 const draftEditable = computed(
-  () => isDone.value && props.hostBound && props.hostMatches,
+  () =>
+    isDone.value &&
+    ((props.hostBound && props.hostMatches) || canSaveToLibrary.value),
 );
 
 const frozenOpen = ref(false);
 const rawOpen = ref(false);
+const editOpen = ref(false);
+
+function setEditOpen(value: boolean): void {
+  editOpen.value = value === true;
+}
 
 function setFrozenOpen(value: boolean): void {
   frozenOpen.value = value === true;
@@ -221,18 +243,13 @@ onBeforeUnmount(() => {
       <span v-if="retryCountdown" data-guided-card-retry-countdown>{{ retryCountdown }}</span>
     </div>
 
-    <div
-      v-if="props.request.responseId || props.request.finishReason"
-      class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted"
-      data-guided-card-outcome
+    <p
+      v-if="props.request.finishReason"
+      data-guided-card-finish-reason
+      class="m-0 text-meta text-muted"
     >
-      <span v-if="props.request.responseId" data-guided-card-response-id>
-        Response: {{ props.request.responseId }}
-      </span>
-      <span v-if="props.request.finishReason" data-guided-card-finish-reason>
-        Finish: {{ props.request.finishReason }}
-      </span>
-    </div>
+      Finish: {{ props.request.finishReason }}
+    </p>
 
     <UCollapsible :open="frozenOpen" @update:open="setFrozenOpen">
       <template v-slot:default="{ open }">
@@ -277,23 +294,46 @@ onBeforeUnmount(() => {
         </template>
       </UCollapsible>
 
-      <UFormField
-        label="Artifact JSON (editable before Accept)"
-        :help="
-          draftEditable
-            ? 'Edit the artifact JSON, then Accept to store the parsed result for Finish.'
-            : 'Editing is available for completed results bound to the active host.'
-        "
+      <GuidedArtifactReview
+        v-if="isLibraryKind"
+        :kind="resultKind"
+        :json="props.request.draftJson"
+      />
+      <UCollapsible
+        :open="!isLibraryKind || editOpen || props.request.draftError !== null"
+        :unmount-on-hide="false"
+        @update:open="setEditOpen"
       >
-        <UTextarea
-          data-guided-card-draft
-          :model-value="props.request.draftJson"
-          :rows="8"
-          :disabled="!draftEditable"
-          class="w-full font-mono text-meta"
-          @update:model-value="onDraftInput"
+        <UButton
+          v-if="isLibraryKind"
+          data-guided-card-edit-toggle
+          :icon="editOpen ? icons.chevronDown : icons.chevronRight"
+          :label="editOpen ? 'Hide JSON editor' : 'Edit as JSON'"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          class="self-start touch-target"
         />
-      </UFormField>
+        <template #content>
+          <UFormField
+            label="Result JSON"
+            :help="
+              draftEditable
+                ? 'Edit here before you accept it.'
+                : 'Editing is available for completed results bound to the active host.'
+            "
+          >
+            <UTextarea
+              data-guided-card-draft
+              :model-value="props.request.draftJson"
+              :rows="8"
+              :disabled="!draftEditable"
+              class="w-full font-mono text-meta"
+              @update:model-value="onDraftInput"
+            />
+          </UFormField>
+        </template>
+      </UCollapsible>
       <p
         v-if="props.request.draftError"
         data-guided-card-json-error
@@ -344,7 +384,7 @@ onBeforeUnmount(() => {
     <div class="flex flex-wrap items-center gap-2">
       <UButton
         data-guided-card-accept
-        label="Accept"
+        :label="acceptLabel"
         size="xs"
         color="primary"
         variant="solid"
@@ -352,6 +392,18 @@ onBeforeUnmount(() => {
         :disabled="acceptBlock !== null"
         :aria-describedby="acceptBlock ? `${props.request.id}-accept-reason` : undefined"
         @click="emit('accept', props.request.id)"
+      />
+      <UButton
+        v-if="canSaveToLibrary"
+        data-guided-card-save-library
+        :label="resultKind === 'lorebook' ? 'Save as library lorebook' : 'Save as library character'"
+        size="xs"
+        color="neutral"
+        variant="outline"
+        class="touch-target"
+        :loading="props.request.saving === true"
+        :disabled="props.request.saving === true || props.request.savedAs !== undefined"
+        @click="emit('save-library', props.request.id)"
       />
       <UButton
         v-if="canShowRetry"
@@ -390,6 +442,14 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="flex min-w-0 flex-col gap-1">
+      <p
+        v-if="props.request.savedAs !== undefined"
+        data-guided-card-saved
+        class="m-0 text-meta text-success"
+        role="status"
+      >
+        Saved to the library as {{ props.request.savedAs }}.
+      </p>
       <p
         v-if="acceptBlock"
         :id="`${props.request.id}-accept-reason`"

@@ -8,11 +8,14 @@
 import type {
   Card,
   CardData,
+  CastRow,
   GuidedCatalogResponse,
   GuidedPreviewResponse,
   GuidedScopeResponse,
   Sheet,
   SheetData,
+  JSONBundleStrict,
+  SheetInputStrict,
 } from '../contracts/wire.generated';
 import { cloneValue, isRecord, jsonEqual } from './helpers';
 import { errorMessage } from '@/shared/errors';
@@ -22,6 +25,13 @@ import type { UiError } from './types';
 export const GUIDED_CONNECTION_ROLE = 'guided.connection_id';
 export const GUIDED_PREVIEW_DEBOUNCE_MS = 300;
 export const GUIDED_GREETING_KIND = 'greeting';
+export const GUIDED_LOREBOOK_KIND = 'lorebook';
+export const GUIDED_CHARACTER_KIND = 'character';
+
+/** Steps that only need the universe as reference context (D-158). */
+export function isGuidedUniverseContentKind(kind: string): boolean {
+  return kind === GUIDED_LOREBOOK_KIND || kind === GUIDED_CHARACTER_KIND;
+}
 
 /** Per-step dialog inputs (kinds are catalog-driven; inputs keyed by kind). */
 export interface GuidedStepInput {
@@ -241,6 +251,13 @@ function instructionNames(value: unknown): string[] {
   return names;
 }
 
+function textSummaries(value: unknown, field: string): Array<{ name: string; text: string }> {
+  return scenarioList(value).map((entry) => ({
+    name: stringValue(entry.name),
+    text: stringValue(entry[field]),
+  }));
+}
+
 function scenarioSummaries(value: unknown): Array<{ name: string; greetings: string[] }> {
   if (!Array.isArray(value)) return [];
   const summaries: Array<{ name: string; greetings: string[] }> = [];
@@ -288,7 +305,9 @@ function entryKeys(value: unknown): string[] {
  * `{host_kind, host:{id,kind,name,created_by,version,tags, ...kind fields},
  * step:{kind,path,target_scenario}}`.
  * Universe hosts carry note/example/scenario names+greetings/instruction names/
- * post-instruction names/cast names; character hosts carry persona/description
+ * post-instruction names/cast names; the lorebook and character steps also need
+ * what the world says, so they carry instruction, scenario, and cast text plus
+ * the lore entry names already there; character hosts carry persona/description
  * content/notes content/personality/example/entry keys. Empty string when no
  * host value is available (store blocks generation with `context`).
  */
@@ -314,6 +333,20 @@ export function buildGuidedHostContext(
     host.instructions = instructionNames(data.instructions);
     host.post_instructions = instructionNames(data.post_instructions);
     host.cast = castNames(data.cast);
+    if (isGuidedUniverseContentKind(step.kind)) {
+      host.instructions = textSummaries(data.instructions, 'instructions');
+      host.post_instructions = textSummaries(data.post_instructions, 'instructions');
+      host.scenarios = scenarioList(data.scenarios).map((entry) => ({
+        name: stringValue(entry.name),
+        note: stringValue(entry.note),
+        instruction: stringValue(entry.instruction),
+      }));
+      host.cast = scenarioList(data.cast).map((entry) => ({
+        name: stringValue(entry.name),
+        description: entryContent(entry.description),
+      }));
+      host.lorebook = entryKeys(data.lorebook);
+    }
   } else {
     host.persona = hostValue.persona === true;
     host.description = entryContent(data.description);
@@ -1002,6 +1035,34 @@ function draftScenarioNames(host: UniverseDraftValue): Set<string> {
   return names;
 }
 
+function guidedCharacterIssue(artifact: Record<string, unknown>): string | null {
+  if (stringValue(artifact.name).trim().length === 0) return 'Character result needs a non-empty name.';
+  const description = isRecord(artifact.description) ? artifact.description.content : '';
+  if (stringValue(description).trim().length === 0) return 'Character result needs a description.';
+  return null;
+}
+
+export interface GuidedLoreEntry {
+  key: string;
+  spec: Record<string, unknown>;
+}
+
+/** The usable entries of a lorebook result: a title and a spec object. */
+export function guidedLoreEntries(artifact: Record<string, unknown>): GuidedLoreEntry[] {
+  return scenarioList(artifact.entries).flatMap((entry) => {
+    const key = stringValue(entry.key).trim();
+    return key && isRecord(entry.spec) ? [{ key, spec: entry.spec }] : [];
+  });
+}
+
+/** `name`, else `name 2`, `name 3`...; compared without case like the server. */
+function freeName(name: string, taken: Set<string>): string {
+  let candidate = name;
+  for (let n = 2; taken.has(candidate.toLowerCase()); n += 1) candidate = `${name} ${n}`;
+  taken.add(candidate.toLowerCase());
+  return candidate;
+}
+
 /**
  * Validate accepted artifacts against the current host draft (server rule:
  * scenario names are trimmed and compared case-sensitively against all card
@@ -1086,12 +1147,17 @@ export function computeGuidedMergeIssues(
             message: 'Greeting result must contain at least one non-empty greeting.',
           });
         }
-      } else if (item.kind === 'character') {
-        issues.push({
-          requestId: item.requestId,
-          kind: item.kind,
-          message: 'Character results apply to a character host, not a universe.',
-        });
+      } else if (item.kind === GUIDED_CHARACTER_KIND) {
+        const message = guidedCharacterIssue(item.artifact);
+        if (message) issues.push({ requestId: item.requestId, kind: item.kind, message });
+      } else if (item.kind === GUIDED_LOREBOOK_KIND) {
+        if (guidedLoreEntries(item.artifact).length === 0) {
+          issues.push({
+            requestId: item.requestId,
+            kind: item.kind,
+            message: 'Lorebook result needs at least one entry with a title and text.',
+          });
+        }
       } else {
         issues.push({
           requestId: item.requestId,
@@ -1261,6 +1327,91 @@ export function mergeCharacterIntoSheet(
   };
 }
 
+/** Lorebook result -> appended to the universe's own lore; titles stay unique. */
+export function mergeLorebookIntoUniverse(
+  host: UniverseDraftValue,
+  artifact: Record<string, unknown>,
+): UniverseDraftValue {
+  const data = cloneValue(host.data ?? {});
+  const entries = [...(data.lorebook ?? [])];
+  const taken = new Set(entries.map((entry) => entry.key.toLowerCase()));
+  let position = entries.reduce((max, entry) => Math.max(max, Number(entry.position) || 0), -1);
+  for (const entry of guidedLoreEntries(artifact)) {
+    position += 1;
+    entries.push({ key: freeName(entry.key, taken), position, spec: cloneValue(entry.spec) });
+  }
+  return { ...host, data: { ...data, lorebook: entries } };
+}
+
+/** Character result -> one new cast row of the universe. */
+export function mergeCastIntoUniverse(
+  host: UniverseDraftValue,
+  artifact: Record<string, unknown>,
+): UniverseDraftValue {
+  const data = cloneValue(host.data ?? {});
+  const cast = [...(data.cast ?? [])];
+  const content = (value: unknown): string =>
+    isRecord(value) ? stringValue(value.content) : '';
+  const name = freeName(
+    stringValue(artifact.name).trim(),
+    new Set(cast.map((row) => row.name.toLowerCase())),
+  );
+  const row: CastRow = {
+    key: freeName(name, new Set(cast.map((item) => item.key.toLowerCase()))),
+    name,
+    description: { description: content(artifact.description) },
+    notes: { description: content(artifact.notes) },
+  };
+  for (const field of ['note', 'personality', 'example', 'created_by', 'version'] as const) {
+    const value = stringValue(artifact[field]);
+    if (value) row[field] = value;
+  }
+  const tags = stringArrayValue(artifact.tags);
+  if (tags.length > 0) row.tags = tags;
+  return { ...host, data: { ...data, cast: [...cast, row] } };
+}
+
+/** Character result -> the create body of a new library sheet. */
+export function guidedSheetInput(artifact: Record<string, unknown>): SheetInputStrict {
+  const blank: CharacterDraftValue = {
+    name: '',
+    persona: false,
+    created_by: '',
+    created_date: '',
+    version: '',
+    tags: [],
+    data: { description: { description: '' }, notes: { description: '' } },
+  };
+  const sheet = mergeCharacterIntoSheet(blank, artifact);
+  const body: SheetInputStrict = {
+    name: sheet.name.trim(),
+    persona: sheet.persona,
+    tags: sheet.tags,
+    data: sheet.data as SheetInputStrict['data'],
+  };
+  if (sheet.created_by) body.created_by = sheet.created_by;
+  if (sheet.version) body.version = sheet.version;
+  return body;
+}
+
+/** Lorebook result -> a one-book bundle: the import creates book and entries at once. */
+export function guidedLorebookBundle(artifact: Record<string, unknown>): JSONBundleStrict {
+  return {
+    format: 'chronicles-decree',
+    version: 1,
+    kind: 'lorebook',
+    items: [
+      {
+        name: stringValue(artifact.name).trim(),
+        created_by: stringValue(artifact.created_by),
+        version: stringValue(artifact.version),
+        tags: stringArrayValue(artifact.tags),
+        entries: guidedLoreEntries(artifact).map((entry, position) => ({ ...entry, position })),
+      },
+    ],
+  };
+}
+
 /**
  * Apply accepted artifacts for the bound host in step order (stable for equal
  * step indexes: acceptance order). Never mutates inputs.
@@ -1276,6 +1427,11 @@ export function applyGuidedMerges(
     for (const item of ordered) {
       if (item.kind === 'universe') current = mergeUniverseShell(current, item.artifact);
       else if (item.kind === 'scenario') current = mergeScenarioIntoUniverse(current, item.artifact);
+      else if (item.kind === GUIDED_LOREBOOK_KIND) {
+        current = mergeLorebookIntoUniverse(current, item.artifact);
+      } else if (item.kind === GUIDED_CHARACTER_KIND) {
+        current = mergeCastIntoUniverse(current, item.artifact);
+      }
       else if (item.kind === GUIDED_GREETING_KIND) {
         current = mergeGreetingsIntoUniverse(
           current,

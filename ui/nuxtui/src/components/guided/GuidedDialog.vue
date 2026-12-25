@@ -58,8 +58,8 @@ const hostLabel = computed(() => {
   if (!binding) return 'No host bound (read-only)';
   const kindLabel = binding.hostKind === 'universe' ? 'Universe' : 'Character';
   const value = guided.hostValue;
-  const name = value && value.name.trim().length > 0 ? value.name.trim() : binding.hostId;
-  return `${kindLabel} host: ${name}`;
+  const name = value && value.name.trim().length > 0 ? value.name.trim() : '(unnamed)';
+  return `${kindLabel}: ${name}`;
 });
 const showStaleHost = computed(() => hostBound.value && guided.staleHost);
 const catalogError = computed(() => guided.catalogError);
@@ -76,7 +76,11 @@ const settingsErrorDescription = computed(() => {
 });
 const connectionWarning = computed(() => guided.connectionWarning);
 const generateReason = computed(() => guided.generateBlockReason);
-const nextReason = computed(() => guided.nextBlockReason);
+const isLastStep = computed(() => guided.activeIndex >= guided.stepList.length - 1);
+const previewConnectionName = computed(() => {
+  const id = preview.value?.connection_id;
+  return connectionItems.value.find((item) => item.value === id)?.label ?? 'unknown';
+});
 const finishReason = computed(() => guided.finishBlockReason);
 const preview = computed(() => guided.previewResult);
 const previewError = computed(() => guided.previewError);
@@ -108,7 +112,6 @@ const greetingModeItems = [
 
 const generateReasonId = `${uid}-generate-reason`;
 const schemaErrorId = `${uid}-schema-error`;
-const nextReasonId = `${uid}-next-reason`;
 const finishReasonId = `${uid}-finish-reason`;
 
 const sessionError = ref<string | null>(null);
@@ -187,6 +190,12 @@ async function onRetry(requestId: string): Promise<void> {
     sessionError.value =
       result.reason ?? result.error?.message ?? 'Unable to retry the request.';
   }
+}
+
+async function onSaveLibrary(requestId: string): Promise<void> {
+  clearSessionError();
+  const result = await guided.saveToLibrary(requestId);
+  if (!result.ok) sessionError.value = result.reason ?? 'Unable to save to the library.';
 }
 
 async function onCancelRequest(requestId: string): Promise<void> {
@@ -346,12 +355,12 @@ function onFinish(): void {
     <template #body>
       <div
         data-guided-dialog
-        class="flex h-full min-h-0 min-w-0 flex-col gap-3 p-3 min-[760px]:flex-row"
+        class="flex h-full min-h-0 min-w-0 flex-col gap-3 overflow-y-auto p-3 min-[760px]:flex-row min-[760px]:overflow-hidden"
       >
         <section
           data-guided-inputs-pane
           aria-label="Guided generation inputs"
-          class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto"
+          class="flex min-w-0 shrink-0 flex-col gap-3 min-[760px]:min-h-0 min-[760px]:flex-1 min-[760px]:shrink min-[760px]:overflow-y-auto"
         >
           <div class="flex min-w-0 flex-col gap-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -361,9 +370,6 @@ function onFinish(): void {
               >
                 {{ hostLabel }}
               </span>
-              <span v-if="host" data-guided-host-id class="text-meta text-muted">
-                {{ host.hostKind }} / {{ host.hostId }}
-              </span>
             </div>
 
             <UStepper
@@ -372,10 +378,10 @@ function onFinish(): void {
               value-key="kind"
               :model-value="guided.activeKind ?? undefined"
               :linear="false"
-              size="lg"
+              size="sm"
               :ui="{
                 header: 'min-w-0 overflow-x-auto px-1 py-1',
-                item: 'min-w-20',
+                item: 'min-w-0',
                 title: 'text-xs whitespace-normal wrap-anywhere',
                 trigger: 'touch-target group-data-[state=completed]:bg-elevated group-data-[state=completed]:text-muted',
                 separator: 'group-data-[state=completed]:bg-accented',
@@ -424,18 +430,60 @@ function onFinish(): void {
             </p>
           </div>
 
-          <UFormField label="Connection" name="guided-connection">
-            <USelect
-              data-guided-connection-select
-              :model-value="guided.activeConnectionId"
-              :items="connectionItems"
-              placeholder="Select a chat connection"
-              :loading="guided.settingsLoading"
-              :disabled="!guided.settingsLoaded || guided.settingsLoading"
-              class="w-full"
-              @update:model-value="onConnectionChange"
-            />
-          </UFormField>
+          <div class="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2">
+            <UFormField label="Connection" name="guided-connection" orientation="horizontal" class="justify-start gap-2">
+              <USelect
+                data-guided-connection-select
+                :model-value="guided.activeConnectionId"
+                :items="connectionItems"
+                placeholder="Select a chat connection"
+                :loading="guided.settingsLoading"
+                :disabled="!guided.settingsLoaded || guided.settingsLoading"
+                class="w-56 max-w-full"
+                @update:model-value="onConnectionChange"
+              />
+            </UFormField>
+            <template v-if="guided.isGreetingStep">
+              <UFormField
+                label="Target scenario"
+                name="guided-greeting-target"
+                orientation="horizontal"
+                class="justify-start gap-2"
+                data-guided-greeting-fields
+              >
+                <USelect
+                  data-guided-greeting-target
+                  :model-value="guided.activeInput.greetingTargetScenario"
+                  :items="scenarioItems"
+                  placeholder="Select scenario"
+                  :disabled="scenarioItems.length === 0"
+                  class="w-48 max-w-full"
+                  @update:model-value="onGreetingTargetChange"
+                />
+              </UFormField>
+              <UFormField
+                label="Greeting mode"
+                name="guided-greeting-mode"
+                orientation="horizontal"
+                class="justify-start gap-2"
+              >
+                <USelect
+                  data-guided-greeting-mode
+                  :model-value="guided.activeInput.greetingMode"
+                  :items="greetingModeItems"
+                  class="w-48 max-w-full"
+                  @update:model-value="onGreetingModeChange"
+                />
+              </UFormField>
+            </template>
+          </div>
+          <p
+            v-if="guided.isGreetingStep && scenarioItems.length === 0"
+            data-guided-greeting-target-empty
+            class="m-0 text-meta text-muted"
+          >
+            Add a scenario to the host draft before generating greetings.
+          </p>
 
           <div v-if="settingsErrorMeta" data-guided-settings-error role="alert">
             <UAlert
@@ -477,41 +525,20 @@ function onFinish(): void {
             />
           </UFormField>
 
-          <div
-            v-if="guided.isGreetingStep"
-            data-guided-greeting-fields
-            class="flex min-w-0 flex-col gap-3"
-          >
-            <UFormField label="Target scenario" name="guided-greeting-target">
-              <USelect
-                data-guided-greeting-target
-                :model-value="guided.activeInput.greetingTargetScenario"
-                :items="scenarioItems"
-                placeholder="Select scenario"
-                :disabled="scenarioItems.length === 0"
-                class="w-full"
-                @update:model-value="onGreetingTargetChange"
+          <UCollapsible :unmount-on-hide="false" class="flex min-w-0 flex-col gap-2">
+            <template v-slot:default="{ open }">
+              <UButton
+                data-guided-overrides-toggle
+                :icon="open ? icons.chevronDown : icons.chevronRight"
+                label="Template and schema overrides"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                class="self-start touch-target"
               />
-              <p
-                v-if="scenarioItems.length === 0"
-                data-guided-greeting-target-empty
-                class="m-0 mt-1 text-meta text-muted"
-              >
-                Add a scenario to the host draft before generating greetings.
-              </p>
-            </UFormField>
-            <UFormField label="Greeting mode" name="guided-greeting-mode">
-              <USelect
-                data-guided-greeting-mode
-                :model-value="guided.activeInput.greetingMode"
-                :items="greetingModeItems"
-                class="w-full"
-                @update:model-value="onGreetingModeChange"
-              />
-            </UFormField>
-          </div>
-
-          <div class="flex min-w-0 flex-col gap-3">
+            </template>
+            <template #content>
+              <div class="flex min-w-0 flex-col gap-3">
             <UFormField
               label="Template override (optional)"
               name="guided-template-override"
@@ -540,6 +567,9 @@ function onFinish(): void {
                 @update:model-value="onSchemaInput"
               />
             </UFormField>
+              </div>
+            </template>
+          </UCollapsible>
             <UAlert
               v-if="guided.activeSchemaError"
               :id="schemaErrorId"
@@ -549,7 +579,6 @@ function onFinish(): void {
               :title="guided.activeSchemaError"
               role="alert"
             />
-          </div>
 
           <section
             data-guided-preview
@@ -608,7 +637,7 @@ function onFinish(): void {
                   size="sm"
                 />
                 <span class="text-meta text-muted" data-guided-preview-connection>
-                  Connection: {{ preview.connection_id }}
+                  Connection: {{ previewConnectionName }}
                 </span>
                 <UButton
                   data-guided-preview-refresh
@@ -628,33 +657,37 @@ function onFinish(): void {
               >
                 {{ preview.reason }}
               </p>
-              <dl class="m-0 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-meta">
-                <dt class="text-muted">Prompt tokens</dt>
-                <dd class="m-0 tabular-nums text-toned" data-guided-preview-tokens>
-                  {{ preview.prompt_tokens }}
-                </dd>
-                <dt class="text-muted">Context size</dt>
-                <dd class="m-0 tabular-nums text-toned" data-guided-preview-context-size>
-                  {{ preview.context_size }}
-                </dd>
-                <dt class="text-muted">Output cap</dt>
-                <dd class="m-0 tabular-nums text-toned" data-guided-preview-output-cap>
-                  {{ preview.output_cap }}
-                </dd>
-                <dt class="text-muted">Template source</dt>
-                <dd
-                  class="m-0 min-w-0 break-words text-toned"
-                  data-guided-preview-template-source
-                >
-                  {{ preview.template_source }}
-                </dd>
-                <dt class="text-muted">Schema source</dt>
-                <dd
-                  class="m-0 min-w-0 break-words text-toned"
-                  data-guided-preview-schema-source
-                >
-                  {{ preview.schema_source }}
-                </dd>
+              <dl class="m-0 flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-meta">
+                <div class="flex min-w-0 gap-1">
+                  <dt class="text-muted">Prompt tokens</dt>
+                  <dd class="m-0 min-w-0 break-words tabular-nums text-toned" data-guided-preview-tokens>
+                    {{ preview.prompt_tokens }}
+                  </dd>
+                </div>
+                <div class="flex min-w-0 gap-1">
+                  <dt class="text-muted">Context size</dt>
+                  <dd class="m-0 min-w-0 break-words tabular-nums text-toned" data-guided-preview-context-size>
+                    {{ preview.context_size }}
+                  </dd>
+                </div>
+                <div class="flex min-w-0 gap-1">
+                  <dt class="text-muted">Output cap</dt>
+                  <dd class="m-0 min-w-0 break-words tabular-nums text-toned" data-guided-preview-output-cap>
+                    {{ preview.output_cap }}
+                  </dd>
+                </div>
+                <div class="flex min-w-0 gap-1">
+                  <dt class="text-muted">Template source</dt>
+                  <dd class="m-0 min-w-0 break-words tabular-nums text-toned" data-guided-preview-template-source>
+                    {{ preview.template_source }}
+                  </dd>
+                </div>
+                <div class="flex min-w-0 gap-1">
+                  <dt class="text-muted">Schema source</dt>
+                  <dd class="m-0 min-w-0 break-words tabular-nums text-toned" data-guided-preview-schema-source>
+                    {{ preview.schema_source }}
+                  </dd>
+                </div>
               </dl>
               <div v-if="previewBlocks.length > 0" class="flex min-w-0 flex-col gap-1">
                 <span class="text-meta font-semibold text-highlighted">
@@ -732,7 +765,7 @@ function onFinish(): void {
               :icon="icons.play"
               label="Generate"
               color="primary"
-              class="touch-target"
+              class="touch-target self-start"
               :loading="guided.submitting"
               :disabled="generateReason !== null || guided.submitting"
               :aria-describedby="generateReason ? generateReasonId : undefined"
@@ -753,7 +786,7 @@ function onFinish(): void {
         <section
           data-guided-requests-pane
           aria-label="Guided requests"
-          class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto"
+          class="flex min-w-0 shrink-0 flex-col gap-2 min-[760px]:min-h-0 min-[760px]:flex-1 min-[760px]:shrink min-[760px]:overflow-y-auto"
         >
           <div class="flex flex-wrap items-center gap-2">
             <h3 class="m-0 text-sm font-semibold text-highlighted">Requests</h3>
@@ -782,6 +815,8 @@ function onFinish(): void {
                 :has-live-request="guided.hasLiveRequest"
                 :host-bound="hostBound"
                 :host-matches="requestMatchesHost(request)"
+                :universe-host="host?.hostKind === 'universe'"
+                @save-library="onSaveLibrary"
                 @accept="onAccept"
                 @dismiss="onDismiss"
                 @retry="onRetry"
@@ -819,15 +854,6 @@ function onFinish(): void {
         </div>
 
         <div class="flex min-w-0 flex-wrap items-center justify-end gap-2">
-          <span
-            v-if="nextReason"
-            :id="nextReasonId"
-            data-guided-next-reason
-            class="text-meta text-muted"
-            role="status"
-          >
-            {{ nextReason.message }}
-          </span>
           <UButton
             data-guided-back
             label="Back"
@@ -843,9 +869,8 @@ function onFinish(): void {
             color="neutral"
             variant="outline"
             class="touch-target"
-            :disabled="nextReason !== null"
-            :aria-describedby="nextReason ? nextReasonId : undefined"
-            @click="guided.nextStep()"
+            :disabled="isLastStep"
+            @click="guided.next()"
           />
           <UButton
             data-guided-finish

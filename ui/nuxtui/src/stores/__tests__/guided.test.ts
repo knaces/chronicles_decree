@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   effectiveGet: vi.fn(),
   universesList: vi.fn(),
   charactersList: vi.fn(),
+  charactersCreate: vi.fn(),
+  importBundle: vi.fn(),
   observeLive: vi.fn(),
   observeJob: vi.fn(),
 }));
@@ -82,7 +84,8 @@ vi.mock('@/sync', async () => {
       profile: mirror.profile({ effective: { get: mocks.effectiveGet } }),
       library: mirror.library({
         universes: { list: mocks.universesList },
-        characters: { list: mocks.charactersList },
+        characters: { list: mocks.charactersList, create: mocks.charactersCreate },
+        bundles: { importBundle: mocks.importBundle },
       }),
     },
   };
@@ -116,10 +119,11 @@ function catalogFixture(): GuidedCatalogResponse {
     overrides: {},
     schemas: {},
     scopes: [
-      scope('universe', ['scenario']),
+      scope('universe', ['scenario', 'lorebook', 'character']),
       scope('scenario', ['greeting']),
       scope('greeting'),
       scope('character'),
+      scope('lorebook'),
     ],
     templates: {},
   };
@@ -454,6 +458,7 @@ describe('guided catalog and host binding', () => {
       'scenario',
       'greeting',
       'character',
+      'lorebook',
     ]);
     // Subsequent init/open does not refetch the loaded catalog.
     await store.init();
@@ -467,15 +472,20 @@ describe('guided catalog and host binding', () => {
     await flush();
     expect(store.activeKind).toBe('universe');
     expect(store.startKind).toBe('universe');
-    expect(store.stepList.map((step) => step.kind)).toEqual(['universe']);
-    expect(store.nextKindOptions).toEqual(['scenario']);
+    expect(store.stepList.map((step) => step.kind)).toEqual([
+      'universe',
+      'scenario',
+      'greeting',
+      'lorebook',
+      'character',
+    ]);
 
     openCharacterDraft();
     await store.openGuidedForHost({ hostKind: 'character', hostId: 'c1' });
     await flush();
     expect(store.activeKind).toBe('character');
     expect(store.startKind).toBe('character');
-    expect(store.nextKindOptions).toEqual([]);
+    expect(store.stepList.map((step) => step.kind)).toEqual(['character']);
     expect(store.greetingScenarioOptions).toEqual([]);
   });
 
@@ -812,8 +822,8 @@ describe('guided Generate disabled reasons through store state', () => {
       },
     ] as GuidedAcceptedArtifact[];
     store.selectStep('universe');
-    store.nextStep();
-    store.nextStep();
+    store.next();
+    store.next();
     await flush();
     expect(store.activeKind).toBe('greeting');
     store.setBrief('openings');
@@ -1224,20 +1234,16 @@ describe('guided Accept, draft JSON editing, and no host writes', () => {
 });
 
 describe('guided lifecycle: Next, Finish, stale host, and merges', () => {
-  it('requires accepted results for Next, walks catalog steps, and merges accepted artifacts in step order', async () => {
+  it('walks catalog steps without requiring results, and merges accepted artifacts in step order', async () => {
     const store = useGuidedStore();
     await prepareReady(store, 'build the universe');
     await store.generateCard();
     await flush();
-    expect(store.nextBlockReason?.code).toBe('accepted');
     const universeRequestId = await completeLatestRequest(store, UNIVERSE_ARTIFACT, 'universe');
-    expect(store.nextBlockReason?.code).toBe('accepted');
     expect(store.acceptRequest(universeRequestId).ok).toBe(true);
-    expect(store.nextBlockReason).toBeNull();
-    expect(store.nextStep()).toBe(true);
+    store.next();
     await flush();
     expect(store.activeKind).toBe('scenario');
-    expect(store.stepList.map((step) => step.kind)).toEqual(['universe', 'scenario']);
 
     // Scenario step: accept a scenario result, then Next.
     store.setBrief('add a harbor scenario');
@@ -1246,23 +1252,18 @@ describe('guided lifecycle: Next, Finish, stale host, and merges', () => {
     await advancePreview();
     await store.generateCard();
     await flush();
-    expect(store.nextBlockReason?.code).toBe('accepted');
     const scenarioRequestId = await completeLatestRequest(store, SCENARIO_ARTIFACT, 'scenario');
     expect(store.acceptRequest(scenarioRequestId).ok).toBe(true);
-    expect(store.nextBlockReason).toBeNull();
-    expect(store.nextStep()).toBe(true);
+    store.next();
     await flush();
     expect(store.activeKind).toBe('greeting');
-    expect(store.stepList.map((step) => step.kind)).toEqual(['universe', 'scenario', 'greeting']);
     expect(store.greetingScenarioOptions).toEqual(['Harbor']);
-    expect(store.nextKindOptions).toEqual([]);
 
-    // Back returns to the visited scenario; Next reuses the visited greeting.
+    // Back returns to the scenario; Next goes to the greeting again.
     store.back();
     expect(store.activeKind).toBe('scenario');
-    expect(store.nextStep()).toBe(true);
+    store.next();
     expect(store.activeKind).toBe('greeting');
-    expect(store.nextBlockReason?.code).toBe('next');
 
     // Greeting step requires a target scenario and accepts append/replace mode.
     store.setBrief('write openings');
@@ -1417,7 +1418,7 @@ describe('guided lifecycle: Next, Finish, stale host, and merges', () => {
         draftJson: JSON.stringify(UNIVERSE_ARTIFACT),
       },
     ] as GuidedAcceptedArtifact[];
-    store.nextStep();
+    store.next();
     await flush();
     expect(store.activeKind).toBe('scenario');
     store.setBrief('add a scenario');
@@ -1660,5 +1661,85 @@ describe('guided job recovery', () => {
     await advancePreview();
     expect(mocks.guidedPreview).toHaveBeenCalledTimes(previewCalls);
     void parseGuidedArtifactDraft('{}');
+  });
+});
+
+describe('guided lorebook and character results', () => {
+  const LORE = {
+    name: 'Harbor lore',
+    created_by: 'guided',
+    version: '1.0',
+    tags: ['a', 'b', 'c'],
+    entries: [{ key: 'Guild', spec: { description: 'Runs the docks.', match: { keyword: { list: ['guild'] } } } }],
+  };
+  const PERSON = {
+    name: 'Mara',
+    note: 'harbormaster',
+    created_by: 'guided',
+    version: '1.0',
+    tags: ['a', 'b', 'c'],
+    persona: false,
+    personality: 'dry',
+    example: '"No."',
+    description: { content: 'Keeps the ledger.' },
+  };
+
+  async function generate(
+    store: ReturnType<typeof useGuidedStore>,
+    kind: 'lorebook' | 'character',
+    artifact: Record<string, unknown>,
+  ): Promise<string> {
+    store.selectStep(kind);
+    store.setBrief(`make a ${kind}`);
+    await flush();
+    await advancePreview();
+    await store.generateCard();
+    await flush();
+    return completeLatestRequest(store, artifact, kind);
+  }
+
+  it('adds them to the universe draft, and an accepted result is context for the next step', async () => {
+    const store = useGuidedStore();
+    await prepareReady(store);
+    const loreId = await generate(store, 'lorebook', LORE);
+    expect(store.acceptRequest(loreId).ok).toBe(true);
+    store.selectStep('character');
+    await flush();
+    expect(JSON.parse(store.activeContext).host.lorebook).toContain('Guild');
+    const personId = await generate(store, 'character', PERSON);
+    expect(store.acceptRequest(personId).ok).toBe(true);
+    expect(store.finishGuided()).toEqual({ ok: true });
+    const merged = useDraftsStore().get(draftKey('universe', 'u1'))!.value as UniverseDraftValue;
+    expect(merged.data.lorebook?.at(-1)).toMatchObject({ key: 'Guild', spec: LORE.entries[0]!.spec });
+    expect(merged.data.cast?.at(-1)).toMatchObject({
+      name: 'Mara 2',
+      note: 'harbormaster',
+      description: { description: 'Keeps the ledger.' },
+      notes: { description: '' },
+    });
+    expect(mocks.importBundle).not.toHaveBeenCalled();
+    expect(mocks.charactersCreate).not.toHaveBeenCalled();
+  });
+
+  it('saves a reviewed result to the library once', async () => {
+    const store = useGuidedStore();
+    await prepareReady(store);
+    mocks.importBundle.mockResolvedValue({ tally: {}, results: [], unresolved: [] });
+    mocks.charactersCreate.mockResolvedValue({ id: 'c9', name: 'Mara' });
+    const loreId = await generate(store, 'lorebook', LORE);
+    expect((await store.saveToLibrary(loreId)).ok).toBe(true);
+    expect((await store.saveToLibrary(loreId)).ok).toBe(true);
+    expect(mocks.importBundle).toHaveBeenCalledTimes(1);
+    expect(mocks.importBundle.mock.calls[0]![0]).toMatchObject({
+      mode: 'copy',
+      bundle: { kind: 'lorebook', items: [{ name: 'Harbor lore', entries: [{ key: 'Guild', position: 0 }] }] },
+    });
+    const personId = await generate(store, 'character', PERSON);
+    expect((await store.saveToLibrary(personId)).ok).toBe(true);
+    expect(mocks.charactersCreate.mock.calls[0]![0]).toMatchObject({
+      name: 'Mara',
+      data: { description: { description: 'Keeps the ledger.' }, personality: 'dry' },
+    });
+    expect(store.requests.map((request) => request.savedAs).filter(Boolean)).toEqual(['Harbor lore', 'Mara']);
   });
 });

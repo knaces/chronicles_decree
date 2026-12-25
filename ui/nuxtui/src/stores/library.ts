@@ -413,6 +413,15 @@ export const useLibraryStore = defineStore('library', () => {
     );
   }
 
+  /** A book with its entries in one transaction (the create route takes no entries). */
+  function importLorebook(bundle: JSONBundleStrict): Promise<BundleImportResponse | null> {
+    return runLibraryMutation({ kind: 'lorebook', action: 'create' }, async () => {
+      const result = await sync.library.bundles.importBundle({ bundle, mode: 'copy' });
+      await refreshCollectionsAfterImport();
+      return result;
+    });
+  }
+
   async function deleteLorebook(id: string, expectedRevision: number): Promise<boolean> {
     const result = await runLibraryMutation({ kind: 'lorebook', action: 'delete', id }, async () => {
       await sync.library.lorebooks.delete(id, { expected_revision: expectedRevision });
@@ -1039,6 +1048,7 @@ export const useLibraryStore = defineStore('library', () => {
     deleteCharacter,
     // lorebook book mutations
     createLorebook,
+    importLorebook,
     updateLorebook,
     deleteLorebook,
     loadLorebook,

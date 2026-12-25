@@ -973,6 +973,27 @@ function guidedArtifactFor(kind, brief) {
       notes: { content: 'Speaks plainly and notices small details.' },
     };
   }
+  if (kind === 'lorebook') {
+    return {
+      name: label,
+      created_by: 'guided-mock',
+      version: '1.0',
+      tags: ['generated', 'mock', 'guided'],
+      entries: [
+        {
+          key: 'Harbor Guild',
+          spec: {
+            description: 'The Harbor Guild decides which ships may dock and takes a tenth of every cargo.',
+            match: { keyword: { list: ['Harbor Guild', 'harbormaster'] } },
+          },
+        },
+        {
+          key: 'The tides',
+          spec: { description: 'The tide turns twice a night and floods the lower quay.', match: { keyword: { list: [] } } },
+        },
+      ],
+    };
+  }
   return { name: label };
 }
 
