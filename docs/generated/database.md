@@ -547,9 +547,9 @@ No foreign keys.
 
 ## Tier: chat
 
-Schema version: 5
+Schema version: 6
 
-Applied migrations: 1, 2, 3, 4, 5
+Applied migrations: 1, 2, 3, 4, 5, 6
 
 ### Tables
 
@@ -865,6 +865,34 @@ No foreign keys.
 | revision | INTEGER | yes | 1 | - |
 
 No indexes.
+
+No foreign keys.
+
+#### replaced_row
+
+| Column | Type | Not null | Default | PK |
+|---|---|---|---|---|
+| id | TEXT | no | - | 1 |
+| keep_through_id | TEXT | yes | - | - |
+| position | INTEGER | yes | - | - |
+| role | TEXT | yes | - | - |
+| text | TEXT | yes | - | - |
+| summary | TEXT | yes | - | - |
+| compressed_text | TEXT | yes | - | - |
+| compressed_at | INTEGER | yes | - | - |
+| compressed_model | TEXT | yes | - | - |
+| origin | TEXT | yes | - | - |
+| member_id | TEXT | yes | - | - |
+| meta_json | TEXT | yes | - | - |
+| created_at | INTEGER | yes | - | - |
+| updated_at | INTEGER | yes | - | - |
+| revision | INTEGER | yes | - | - |
+| variants_json | TEXT | yes | - | - |
+| variant_index | INTEGER | yes | - | - |
+
+| Index | Unique | Origin | Columns |
+|---|---|---|---|
+| sqlite_autoindex_replaced_row_1 | yes | pk | id |
 
 No foreign keys.
 

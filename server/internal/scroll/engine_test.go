@@ -1287,15 +1287,15 @@ func TestLoreAppendLifecycleAndOrder(t *testing.T) {
 	if len(appends) != 1 || !strings.Contains(appends[0].Text, "The gate is sealed.") {
 		t.Fatalf("append blocks = %+v", appends)
 	}
-	// The growing prefix changes its hash, not the provider routing key.
-	if second.PrefixHash == first.PrefixHash || second.PromptCacheKey == "" || second.PromptCacheKey != first.PromptCacheKey {
-		t.Fatalf("prefix growth: hash %q -> %q, key %q -> %q", first.PrefixHash, second.PrefixHash, first.PromptCacheKey, second.PromptCacheKey)
+	// An append follows the turns already sent, so the prefix is unchanged.
+	if second.PrefixHash != first.PrefixHash || second.PromptCacheKey == "" || second.PromptCacheKey != first.PromptCacheKey {
+		t.Fatalf("append split the prefix: hash %q -> %q, key %q -> %q", first.PrefixHash, second.PrefixHash, first.PromptCacheKey, second.PromptCacheKey)
 	}
 	if hasBlockSource(second.Blocks, SourceLorebookBaked) {
 		t.Fatal("append also baked")
 	}
 	if second.PreviousResponseID != "" {
-		t.Fatalf("prefix change kept response id: %q", second.PreviousResponseID)
+		t.Fatalf("append kept response id: %q", second.PreviousResponseID)
 	}
 	// Repeat pulls and another matching turn never duplicate the append.
 	third, _ := eng.Pull(ctx, src, PullRequest{Window: win, Connection: conn})

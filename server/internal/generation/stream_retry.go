@@ -81,7 +81,8 @@ type PreDeltaOutcome struct {
 // pre-delta failures within adaptive.max_attempts. Errors after the first
 // non-empty text/reasoning delta are terminal and return the partial raw text
 // (reasoning chunks are emitted raw through OnReasoning, never accumulated in
-// the outcome). Pool throttling is applied once per retry through NoteThrottle.
+// the outcome). Pool throttling is applied once per retryable failure, the last
+// one included, through NoteThrottle.
 func StreamWithPreDeltaRetry(call PreDeltaCall) PreDeltaOutcome {
 	ctx := call.Context
 	if ctx == nil {
@@ -254,7 +255,7 @@ func retryPreDeltaFailure(call PreDeltaCall, adaptive AdaptiveSettings, err erro
 		return false, true
 	}
 	retryable, retryAfter := provider.ErrorRetry(err)
-	if !retryable || failedAttempt >= adaptive.MaxAttempts {
+	if !retryable {
 		return false, false
 	}
 	network := isNetworkFailure(err)
@@ -264,6 +265,10 @@ func retryPreDeltaFailure(call PreDeltaCall, adaptive AdaptiveSettings, err erro
 	}
 	// After NoteThrottle, which counts the refused call among those in flight.
 	leave()
+	// The last refusal still slows the pool down for the other calls.
+	if failedAttempt >= adaptive.MaxAttempts {
+		return false, false
+	}
 	wait := computeRetryWait(adaptive, retryAfter, poolWait, failedAttempt)
 	secs := int64(math.Ceil(wait.Seconds()))
 	if call.OnThrottled != nil {

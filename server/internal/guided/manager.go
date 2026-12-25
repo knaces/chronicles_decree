@@ -659,5 +659,5 @@ func (m *Manager) ConnectionHint(ctx context.Context, ownerKind generation.Owner
 	if err != nil {
 		return generation.AdmissionHint{}, err
 	}
-return generation.SnapshotHint(snapshot), nil
+	return generation.SnapshotHint(snapshot), nil
 }

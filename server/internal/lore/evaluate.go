@@ -8,17 +8,6 @@ import (
 	"chronicles-decree/server/internal/promptscope"
 )
 
-// Triggered reports whether the entry's deterministic conditions (cadence or
-// keyword/score) match the context. Probability is not rolled here; callers
-// that need the full pull semantics use Evaluate or EvaluateSurface.
-func (e Entry) Triggered(ctx Context) bool {
-	matched, roll := e.trigger(ctx, ctx.LoreCorpus, nil, false, false)
-	if roll {
-		return false
-	}
-	return matched
-}
-
 // scopeKey identifies the context text an entry scans. Entries sharing a
 // scope shape share one prepared text per evaluation pass.
 type scopeKey struct {

@@ -24,10 +24,11 @@ type runningMetrics struct {
 	count      int
 	locks      []TargetLock
 	connCounts map[string]int
+	apiCounts  map[string]int
 }
 
 func (m *Manager) runningMetricsLocked() runningMetrics {
-	rm := runningMetrics{connCounts: make(map[string]int)}
+	rm := runningMetrics{connCounts: make(map[string]int), apiCounts: make(map[string]int)}
 	for _, j := range m.jobs {
 		if j.state != stateRunning {
 			continue
@@ -39,11 +40,17 @@ func (m *Manager) runningMetricsLocked() runningMetrics {
 		if j.connBucket != "" {
 			rm.connCounts[j.connBucket]++
 		}
+		if j.apiID != "" {
+			rm.apiCounts[j.apiID]++
+		}
 	}
 	// Auxiliary calls occupy the same limits as running jobs.
 	rm.count += m.auxCount
 	for bucket, n := range m.auxConnCounts {
 		rm.connCounts[bucket] += n
+	}
+	for id, n := range m.auxAPICounts {
+		rm.apiCounts[id] += n
 	}
 	return rm
 }
@@ -103,7 +110,7 @@ func (m *Manager) tryStartCandidate(ctx context.Context, c scheduleCandidate, hi
 		return false
 	}
 	rm := m.runningMetricsLocked()
-	if apiSlotsFull(rm.count, settings) {
+	if capReached(rm.count, settings.APISlots) {
 		m.mu.Unlock()
 		return false
 	}
@@ -210,6 +217,7 @@ func (m *Manager) startActionLocked(ctx context.Context, rec *actionRecord, hint
 	j.holdRelease = holdRelease
 	holdRelease = nil
 	j.connBucket = hint.ConnBucket
+	j.apiID = hint.APIID
 	j.poolKey = hint.PoolKey
 	j.home = hint
 	if hint.PoolKey != "" {
@@ -258,52 +266,31 @@ func (m *Manager) scheduleLocked(ctx context.Context) time.Duration {
 }
 
 func (m *Manager) nextWakeDelay(settings ProfileSettings) time.Duration {
-	if !settings.Adaptive.Enabled {
-		return 0
-	}
 	now := m.nowMs()
-	var minDelay int64
-	setMin := func(d int64) {
-		if d > 0 && (minDelay == 0 || d < minDelay) {
-			minDelay = d
-		}
-	}
+	var minDelay time.Duration
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, p := range m.pools {
-		if p.cooldownUntil > now {
-			setMin(p.cooldownUntil - now)
-		}
-		if p.limit < settings.Adaptive.PoolMax {
-			d := p.lastIncrement + incrementTimerMs(settings) - now
-			if d > 0 {
-				setMin(d)
-			}
+		if d := poolDelayLocked(p, settings, now); d > 0 && (minDelay == 0 || d < minDelay) {
+			minDelay = d
 		}
 	}
-	return time.Duration(minDelay) * time.Millisecond
+	return minDelay
 }
 
 func (m *Manager) schedulerLoop() {
 	defer m.wg.Done()
+	var timer <-chan time.Time
 	for {
 		select {
 		case <-m.ctx.Done():
 			return
 		case <-m.wakeCh:
+		case <-timer:
 		}
-		delay := m.runSchedule()
-		if delay <= 0 {
-			continue
-		}
-		timer := time.NewTimer(delay)
-		select {
-		case <-m.ctx.Done():
-			timer.Stop()
-			return
-		case <-m.wakeCh:
-			timer.Stop()
-		case <-timer.C:
+		timer = nil
+		if delay := m.runSchedule(); delay > 0 {
+			timer = time.After(delay)
 		}
 	}
 }

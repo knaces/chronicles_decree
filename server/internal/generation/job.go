@@ -20,6 +20,7 @@ package generation
 //     cancel context.CancelFunc
 //   Guarded by j.m.mu:
 //     connBucket string          // connection concurrency bucket the job occupies
+//     apiID string               // API whose cap the job counts against
 //     poolKey string             // provider identity pool the job occupies
 //     slotLent bool              // a phase call is using the job's own occupancy
 //     state string               // running|done|cancelled|error
@@ -112,6 +113,7 @@ type job struct {
 
 	// Guarded by m.mu.
 	connBucket            string
+	apiID                 string
 	poolKey               string
 	home                  AdmissionHint // the connection the job was admitted on
 	slotLent              bool
@@ -997,12 +999,15 @@ func (m *Manager) finishJob(j *job, res jobResult) {
 
 	// Durable terminal action update before memory/event finalization.
 	outcomeJSON, _ := marshalOutcomeJSON(outcome)
+	persistFailed := false
 	if rec != nil {
 		if !m.persistTerminalAction(j.ownerValue, j.actionIDValue, rec.Revision, terminalState, outcomeJSON, now) {
 			// Deterministic reconciliation: never report job_done/cancelled in
-			// memory while the durable action row failed to terminalize. The
-			// durable row stays non-terminal until restart reconciliation marks
-			// it job_lost; memory terminal state is error internal now.
+			// memory while the durable action row failed to terminalize. Memory
+			// terminal state is error internal now; the durable row stays
+			// non-terminal only until the owner is next used, when
+			// reconciliation marks it job_lost.
+			persistFailed = true
 			terminalState = stateError
 			terminalEvent = "error"
 			errMsg = "generation: persist action terminal state failed"
@@ -1026,6 +1031,9 @@ func (m *Manager) finishJob(j *job, res jobResult) {
 	}
 	delete(m.actions, j.actionIDValue)
 	delete(m.cancelApplied, j.actionIDValue)
+	if persistFailed {
+		delete(m.ownersReconciled, ownerKey(j.ownerValue))
+	}
 	if j.ownerValue.Kind == OwnerChat {
 		m.decrementChatActiveLocked(j.ownerValue)
 	}

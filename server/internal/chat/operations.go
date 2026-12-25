@@ -265,7 +265,8 @@ func (m *Manager) GenerateResponses(ctx context.Context, chatID string, stages [
 // allocator position conflict) returns before deleting rows. When the runner
 // settles without committing any row after keepThrough (provider failure,
 // cancel before text, fully suppressed output), the deleted rows are
-// restored unchanged, variants included.
+// restored unchanged, variants included. The delete journals them in the same
+// transaction, so a process exit before settlement is recovered on next open.
 func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThroughRowID string, stages []StagePlan) error {
 	plans, err := normalizeStagePlans(stages)
 	if err != nil {
@@ -290,6 +291,15 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 	}
 	if targetKind == "response" && hasMainPlan {
 		return apperr.Validation("invalid operation stages", "party regeneration cannot include the primary stage")
+	}
+	if err := m.checkLiveAction(ctx, chatID); err != nil {
+		return err
+	}
+	if m.hasHeldPositions(chatID) {
+		// An earlier settlement failed; finish it before replacing more rows.
+		if _, err := m.settleRegenerate(ctx, chatID); err != nil {
+			return err
+		}
 	}
 	sess, err := m.acquireExisting(ctx, chatID)
 	if err != nil {
@@ -448,6 +458,9 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 			}
 		}
 		for _, id := range deletedIDs {
+			if err := journalReplacedRowTx(ctx, tx, keepThrough, id); err != nil {
+				return err
+			}
 			if err := m.deleteRowRawTx(ctx, tx, id); err != nil {
 				return err
 			}
@@ -461,10 +474,9 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 		return err
 	}
 	if len(deletedIDs) > 0 {
-		// Keep the deleted positions unallocatable until the run settles so a
+		// Keep the deleted positions unallocatable until the rows settle so a
 		// restore never collides with rows of another position source.
 		m.holdPositions(chatID, deletedRows)
-		defer m.releaseHeldPositions(chatID)
 	}
 	req := StageRunRequest{
 		ChatID:           chatID,
@@ -488,48 +500,106 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 	}
 	if len(deletedRows) > 0 {
 		// Settlement must survive a canceled run context.
-		if err := m.restoreReplacedRows(context.WithoutCancel(ctx), chatID, keepThrough, deletedRows, plans); err != nil {
+		restored, err := m.settleRegenerate(context.WithoutCancel(ctx), chatID)
+		if err != nil {
 			return errors.Join(runErr, err)
+		}
+		if restored {
+			m.dropPlannedStages(chatID, plans)
 		}
 	}
 	return runErr
 }
 
-// restoreReplacedRows re-inserts the rows a regenerate deleted, verbatim, when
-// the run committed nothing after keepThrough. It is a no-op when any
-// replacement row committed.
-func (m *Manager) restoreReplacedRows(ctx context.Context, chatID, keepThrough string, rows []Row, plans []StagePlan) error {
+// settleRegenerate ends the regenerate whose replaced rows are journaled for
+// chatID and publishes a restore after the session is released. On an error the
+// journal and the held positions stay, so the next regenerate or process start
+// settles them.
+func (m *Manager) settleRegenerate(ctx context.Context, chatID string) (restored bool, err error) {
 	sess, err := m.acquireExisting(ctx, chatID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer sess.Release()
-	restored := false
-	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
-		current, err := m.listAllRowsTx(ctx, tx)
-		if err != nil {
-			return err
-		}
-		if len(current) == 0 || current[len(current)-1].ID != keepThrough {
-			return nil
-		}
-		for _, row := range rows {
-			if err := m.insertRowTx(ctx, tx, row); err != nil {
-				return err
-			}
-		}
-		restored = true
-		return nil
-	})
-	if err != nil || !restored {
-		return err
+	first, err := m.settleReplacedRows(ctx, sess.DB)
+	if err != nil {
+		return false, err
 	}
-	m.dropPlannedStages(chatID, plans)
+	m.releaseHeldPositions(chatID)
+	if first == "" {
+		return false, nil
+	}
 	sess.Release()
 	// Reordered (not appended): entries rebuilt while the rows were absent must
 	// rebuild again.
-	m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeReordered, OldestTouched: rows[0].ID, RefID: rows[0].ID})
-	return nil
+	m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeReordered, OldestTouched: first, RefID: first})
+	return true, nil
+}
+
+// recoverReplacedRows settles a regenerate that a process exit interrupted. It
+// runs when a chat handle opens, before anything reads the chat. A regenerate
+// still running in this process settles its own rows.
+func (m *Manager) recoverReplacedRows(ctx context.Context, chatID string, db *storage.DB) error {
+	if m.hasHeldPositions(chatID) {
+		return nil
+	}
+	_, err := m.settleReplacedRows(ctx, db)
+	return err
+}
+
+// journalReplacedRowTx copies one row into replaced_row before its delete.
+func journalReplacedRowTx(ctx context.Context, tx storage.Tx, keepThrough, rowID string) error {
+	_, err := tx.Exec(ctx,
+		`INSERT INTO replaced_row (keep_through_id, `+rowFields+`)
+		 SELECT ?, `+rowFields+` FROM chat_row WHERE id = ?`, keepThrough, rowID)
+	return err
+}
+
+// settleReplacedRows is the one restore-or-discard rule for journaled rows: when
+// nothing committed after the kept row they return verbatim, variants included;
+// otherwise the replacement stands. The journal clears in the same transaction.
+// It returns the first restored row id, or "" when none returned. The caller
+// holds the per-chat operation lock.
+func (m *Manager) settleReplacedRows(ctx context.Context, db *storage.DB) (string, error) {
+	var (
+		replaced    []Row
+		keepThrough string
+		tail        string
+	)
+	err := db.Read(ctx, func(tx storage.Tx) error {
+		var err error
+		replaced, err = queryRowsTx(ctx, tx, `SELECT `+rowFields+` FROM replaced_row ORDER BY position ASC, id ASC`)
+		if err != nil || len(replaced) == 0 {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT keep_through_id FROM replaced_row LIMIT 1`).Scan(&keepThrough); err != nil {
+			return err
+		}
+		err = tx.QueryRow(ctx, `SELECT id FROM chat_row ORDER BY position DESC, id DESC LIMIT 1`).Scan(&tail)
+		if errors.Is(err, storage.ErrNoRows) {
+			return nil
+		}
+		return err
+	})
+	if err != nil || len(replaced) == 0 {
+		return "", err
+	}
+	restore := tail == keepThrough
+	err = db.Write(ctx, func(tx storage.Tx) error {
+		if restore {
+			for _, row := range replaced {
+				if err := m.insertRowTx(ctx, tx, row); err != nil {
+					return err
+				}
+			}
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM replaced_row`)
+		return err
+	})
+	if err != nil || !restore {
+		return "", err
+	}
+	return replaced[0].ID, nil
 }
 
 // Continue appends a new assistant row after a non-empty completed tail

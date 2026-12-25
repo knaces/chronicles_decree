@@ -894,3 +894,59 @@ func TestExecutorEntityImageFlow(t *testing.T) {
 		}
 	})
 }
+
+// TestRefusedImageCallsAreRetried proves the prompt writer and the image call
+// both go through the shared retry, which reports each refusal on the job.
+func TestRefusedImageCallsAreRetried(t *testing.T) {
+	env := newTestEnv(t)
+	env.releaseProvider()
+	ch := env.createChat("refused")
+	owner := chatOwner(ch.ID)
+	env.settings.chatConn[ch.ID] = "conn-chat"
+	refusal := &api.UpstreamError{Status: 429, Message: "slow down"}
+	textCalls, imageCalls := 0, 0
+	env.mu.Lock()
+	env.generateTextFn = func(context.Context, string, []api.Message) (string, string, error) {
+		if textCalls++; textCalls == 1 {
+			return "", "", refusal
+		}
+		return "a scene", "", nil
+	}
+	env.generateImageFn = func(context.Context, provider.GenerateImageRequest) (provider.GenerateImageResult, error) {
+		if imageCalls++; imageCalls == 1 {
+			return provider.GenerateImageResult{}, refusal
+		}
+		return provider.GenerateImageResult{Images: []provider.GeneratedImage{{Data: testPNG, MIME: media.MIMEPNG}}}, nil
+	}
+	env.mu.Unlock()
+	res := env.mustSubmit(owner, "image", map[string]any{"mode": "scene"}, "refused-1")
+	cr := <-env.collect(owner, res)
+	if cr.Err != nil {
+		t.Fatalf("collect: %v", cr.Err)
+	}
+	if act := env.waitActionTerminal(owner, res.Action.ID); act.State != "done" {
+		t.Fatalf("action = %+v, want done after the retries", act)
+	}
+	if textCalls != 2 || imageCalls != 2 {
+		t.Fatalf("text calls = %d, image calls = %d, want 2 and 2", textCalls, imageCalls)
+	}
+}
+
+func TestQueuedRegenerateOfDeletedSourceExplainsItself(t *testing.T) {
+	env := newTestEnv(t)
+	defer env.releaseProvider()
+	ch := env.createChat("regen-deleted-source")
+	owner := chatOwner(ch.ID)
+	src := env.seedImage(ch.ID, Image{ID: "srcimg", Position: 5000, Status: StatusReady, Prompt: "src"}, nil)
+
+	env.mustSubmit(owner, "image", map[string]any{"mode": "raw", "prompt": "blocker"}, "blocker")
+	queued := env.mustSubmit(owner, "image.regenerate", map[string]any{"image_id": src.ID}, "queued-regen")
+	if err := env.mgr.Delete(env.ctx, ch.ID, src.ID, src.Revision); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	act := env.waitActionTerminal(owner, queued.Action.ID)
+	msg, _ := act.Outcome["error"].(string)
+	if act.State != "error" || !strings.Contains(msg, "was deleted") {
+		t.Fatalf("queued regenerate = %+v", act)
+	}
+}

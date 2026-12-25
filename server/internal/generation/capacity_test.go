@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"chronicles-decree/server/internal/provider"
 )
 
 // TestCallSlotsShareLimits proves a job's calls reuse its own slot, count
@@ -118,12 +120,16 @@ func TestConcurrentCallsFollowsEveryLimit(t *testing.T) {
 		hints []AdmissionHint
 		want  int
 	}{
-		"connection cap":        {func(s *ProfileSettings) { s.Adaptive.MinConcurrency = 4 }, []AdmissionHint{b, b, b}, 1},
-		"connection slots":      {func(s *ProfileSettings) { s.Adaptive.MinConcurrency = 4; s.ConnectionSlots = 2 }, []AdmissionHint{a, a, a}, 2},
-		"api slots":             {func(s *ProfileSettings) { s.Adaptive.MinConcurrency = 4; s.APISlots = 1 }, []AdmissionHint{a, a}, 1},
-		"new adaptive pool":     {func(*ProfileSettings) {}, []AdmissionHint{a, a}, 2},
-		"only the user's caps":  {func(s *ProfileSettings) { s.APISlots = 0 }, []AdmissionHint{a, a, a, a, a}, 4},
-		"adaptive off":          {func(s *ProfileSettings) { s.Adaptive.Enabled = false }, []AdmissionHint{a, a}, 2},
+		"connection cap":       {func(s *ProfileSettings) { s.Adaptive.MinConcurrency = 4 }, []AdmissionHint{b, b, b}, 1},
+		"connection slots":     {func(s *ProfileSettings) { s.Adaptive.MinConcurrency = 4; s.ConnectionSlots = 2 }, []AdmissionHint{a, a, a}, 2},
+		"api slots":            {func(s *ProfileSettings) { s.Adaptive.MinConcurrency = 4; s.APISlots = 1 }, []AdmissionHint{a, a}, 1},
+		"new adaptive pool":    {func(*ProfileSettings) {}, []AdmissionHint{a, a}, 2},
+		"only the user's caps": {func(s *ProfileSettings) { s.APISlots = 0 }, []AdmissionHint{a, a, a, a, a}, 4},
+		"adaptive off":         {func(s *ProfileSettings) { s.Adaptive.Enabled = false }, []AdmissionHint{a, a}, 2},
+		"shared api cap": {func(*ProfileSettings) {}, []AdmissionHint{
+			{ConnBucket: "a", PoolKey: "pa", APIID: "api", APIMaxConcurrency: 1},
+			{ConnBucket: "b", PoolKey: "pb", APIID: "api", APIMaxConcurrency: 1},
+		}, 1},
 		"different connections": {func(*ProfileSettings) {}, []AdmissionHint{a, b}, 2},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -135,5 +141,55 @@ func TestConcurrentCallsFollowsEveryLimit(t *testing.T) {
 				t.Fatalf("concurrentCalls = %d, want %d", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestAPICapCoversItsConnections proves the API cap counts calls over all of
+// its connections, for auxiliary calls and running jobs alike.
+func TestAPICapCoversItsConnections(t *testing.T) {
+	settings := defaultProfileSettings()
+	gate := newGateRunner(false)
+	defer gate.releaseAll()
+	env := newTestEnv(t, envConfig{settings: &settings, textRun: gate.run,
+		resolver: func(context.Context, ConnectionQuery) (ResolvedConnection, error) {
+			return ResolvedConnection{ConnectionID: "a", Snapshot: provider.ConnectionSnapshot{
+				ID: "a", ProviderIdentityKey: "pa", APIID: "api", APIMaxConcurrency: 1,
+			}}, nil
+		}})
+	b := AdmissionHint{ConnBucket: "b", PoolKey: "pb", APIID: "api", APIMaxConcurrency: 1}
+	lease, err := env.mgr.admitAuxiliary(b, settings)
+	if err != nil {
+		t.Fatalf("first call: %v", err)
+	}
+	res := env.mustSubmit(SubmitRequest{
+		Owner: chatOwner(env.newChat("api")), Type: "send",
+		Payload: payloadOf(t, map[string]any{"text": "hi"}), IdempotencyKey: "api-1",
+	})
+	if res.Action.State != stateQueued {
+		t.Fatalf("job on the API's other connection = %+v, want queued", res.Action)
+	}
+	env.mgr.releaseAuxiliary(lease)
+	env.waitFor("job running", func() bool { return gate.count() == 1 })
+	if _, err := env.mgr.admitAuxiliary(b, settings); err == nil {
+		t.Fatal("auxiliary call admitted beside the running job over the API cap")
+	}
+}
+
+// TestConnectionCapIgnoresOtherConnectionsInThePool proves a connection's cap
+// is compared with its own calls, not with everything in a shared pool.
+func TestConnectionCapIgnoresOtherConnectionsInThePool(t *testing.T) {
+	settings := defaultProfileSettings()
+	env := newTestEnv(t, envConfig{settings: &settings})
+	a := AdmissionHint{ConnBucket: "a", PoolKey: "p"}
+	b := AdmissionHint{ConnBucket: "b", PoolKey: "p", MaxConcurrency: 1}
+	for i, hint := range []AdmissionHint{a, a, b} {
+		lease, err := env.mgr.admitAuxiliary(hint, settings)
+		if err != nil {
+			t.Fatalf("call %d: %v", i, err)
+		}
+		defer env.mgr.releaseAuxiliary(lease)
+	}
+	if _, err := env.mgr.admitAuxiliary(b, settings); err == nil {
+		t.Fatal("second call on b admitted over its own cap")
 	}
 }

@@ -120,9 +120,24 @@ func incrementTimerMs(settings ProfileSettings) int64 {
 	return int64(settings.Adaptive.IncrementTimerSecs) * 1000
 }
 
-// apiSlotsFull reports whether the optional profile-wide call limit is reached.
-func apiSlotsFull(running int, settings ProfileSettings) bool {
-	return settings.APISlots > 0 && running >= settings.APISlots
+// capReached reports whether calls fill an optional user cap; 0 is no cap.
+func capReached(calls, limit int) bool {
+	return limit > 0 && calls >= limit
+}
+
+// poolDelayLocked returns the time until the pool allows more calls by itself:
+// the end of its cooldown, else the next raise of a lowered limit. 0 means
+// waiting changes nothing. Caller holds m.mu.
+func poolDelayLocked(p *poolState, settings ProfileSettings, now int64) time.Duration {
+	var ms int64
+	switch {
+	case p == nil || !settings.Adaptive.Enabled:
+	case p.cooldownUntil > now:
+		ms = p.cooldownUntil - now
+	case p.limit < settings.Adaptive.PoolMax:
+		ms = max(p.lastIncrement+incrementTimerMs(settings)-now, 0)
+	}
+	return time.Duration(ms) * time.Millisecond
 }
 
 // ensurePoolLocked returns the pool for key. A new pool starts at pool_max, so
@@ -145,7 +160,8 @@ func (m *Manager) ensurePoolLocked(key string, settings ProfileSettings, now int
 	return p
 }
 
-// tickPoolLocked applies the adaptive increment timer. Caller holds m.mu.
+// tickPoolLocked raises a lowered limit by one for every increment timer that
+// has passed. Caller holds m.mu.
 func tickPoolLocked(p *poolState, settings ProfileSettings, now int64) {
 	if p == nil || !settings.Adaptive.Enabled {
 		return
@@ -154,12 +170,9 @@ func tickPoolLocked(p *poolState, settings ProfileSettings, now int64) {
 	if p.limit < settings.Adaptive.PoolMax {
 		if p.lastIncrement == 0 {
 			p.lastIncrement = now
-		} else if now-p.lastIncrement >= incrementTimerMs(settings) {
-			p.limit++
-			if p.limit > settings.Adaptive.PoolMax {
-				p.limit = settings.Adaptive.PoolMax
-			}
-			p.lastIncrement = now
+		} else if steps := (now - p.lastIncrement) / incrementTimerMs(settings); steps > 0 {
+			p.limit += int(min(steps, int64(settings.Adaptive.PoolMax-p.limit)))
+			p.lastIncrement += steps * incrementTimerMs(settings)
 		}
 	}
 }
@@ -169,17 +182,20 @@ func tickPoolLocked(p *poolState, settings ProfileSettings, now int64) {
 // max_retry_wait_secs). A provider refusal lowers the pool limit below the
 // calls it refused, assigns the cooldown and doubles the next one up to
 // max_cooldown_secs; refusals arriving while the pool is already cooling are
-// the same burst and change nothing. Caller holds m.mu.
+// the same burst and change neither. The whole pool waits at least the
+// provider's Retry-After, so a longer one extends the cooldown. Caller holds
+// m.mu.
 func (m *Manager) applyThrottleLocked(identityKey string, retryAfter time.Duration, network bool, settings ProfileSettings, now int64) time.Duration {
 	retryMs := retryAfter.Milliseconds()
 	if retryMs < 0 {
 		retryMs = 0
 	}
-	waitMs := retryMs
+	waitMs := clampWaitMs(retryMs, settings).Milliseconds()
 	if identityKey != "" {
 		p := m.ensurePoolLocked(identityKey, settings, now)
 		if settings.Adaptive.Enabled && p.cooldownUntil > now {
 			waitMs = max(waitMs, p.cooldownUntil-now)
+			p.cooldownUntil = now + waitMs
 		} else if settings.Adaptive.Enabled {
 			// A network failure says nothing about how many calls fit.
 			if !network {
@@ -193,15 +209,13 @@ func (m *Manager) applyThrottleLocked(identityKey string, retryAfter time.Durati
 			if max := maxCooldownMs(settings); max > 0 && poolWait > max {
 				poolWait = max
 			}
-			p.cooldownUntil = now + poolWait
 			next := p.currentCooldown * 2
 			if max := maxCooldownMs(settings); max > 0 && next > max {
 				next = max
 			}
 			p.currentCooldown = next
-			if poolWait > waitMs {
-				waitMs = poolWait
-			}
+			waitMs = max(waitMs, poolWait)
+			p.cooldownUntil = now + waitMs
 		}
 	}
 	return clampWaitMs(waitMs, settings)
@@ -249,8 +263,8 @@ func (m *Manager) EnterPool(ctx context.Context, identityKey string) (leave func
 		}
 		wait := m.capacityWait
 		var timer <-chan time.Time
-		if p.cooldownUntil > now {
-			timer = time.After(time.Duration(p.cooldownUntil-now) * time.Millisecond)
+		if delay := poolDelayLocked(p, settings, now); delay > 0 {
+			timer = time.After(delay)
 		}
 		m.mu.Unlock()
 		select {
@@ -323,9 +337,11 @@ func (m *Manager) poolReleaseLocked(identityKey string, settings ProfileSettings
 
 // AdmissionHint is the resolved connection/pool constraint for one job start.
 type AdmissionHint struct {
-	ConnBucket     string
-	PoolKey        string
-	MaxConcurrency int
+	ConnBucket        string
+	PoolKey           string
+	MaxConcurrency    int    // the connection's own cap; 0 is none
+	APIID             string // the API whose cap every connection on it shares
+	APIMaxConcurrency int
 }
 
 // AdmissionHintRequest describes one scheduled job for hint resolution.
@@ -371,9 +387,11 @@ func (m *Manager) resolveAdmissionHint(ctx context.Context, rec *actionRecord) A
 // caller of the queue builds its hint here.
 func SnapshotHint(snapshot provider.ConnectionSnapshot) AdmissionHint {
 	h := AdmissionHint{
-		PoolKey:        snapshot.ProviderIdentityKey,
-		MaxConcurrency: snapshot.MaxConcurrency,
-		ConnBucket:     snapshot.ID,
+		PoolKey:           snapshot.ProviderIdentityKey,
+		MaxConcurrency:    snapshot.MaxConcurrency,
+		ConnBucket:        snapshot.ID,
+		APIID:             snapshot.APIID,
+		APIMaxConcurrency: snapshot.APIMaxConcurrency,
 	}
 	if h.ConnBucket == "" {
 		h.ConnBucket = h.PoolKey

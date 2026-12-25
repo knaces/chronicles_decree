@@ -21,6 +21,7 @@ func edgeRequest(h *testHarness, method, path string, body any, remoteAddr strin
 	if remoteAddr != "" {
 		req.RemoteAddr = remoteAddr
 	}
+	req.Host = "localhost"
 	rec := httptest.NewRecorder()
 	h.edge.Handler().ServeHTTP(rec, req)
 	return rec

@@ -8,8 +8,8 @@
 |---|---|---|
 | Browser compression residuals (C1-C3 landed) | Engine registry/arbitration (C1), browser ONNX runtime (C2), and wiring/claim/status/config (C3) are landed and verified; see `docs/archive/plans/browser-compression*.md`. Remaining open: (1) one manual real-browser reload cache-survival confirmation (headless Chromium `Cache.put` env failure only) -- if it fails, open an OPFS-backed model store issue; (2) fp16/WebGPU path blocked until an ORT >= 1.30 webgpu build is bundled (q8 always WASM per EP policy); (3) browser model cache eviction policy unspecified; (4) live `/compress` slash command (`server/internal/commands/registry.go:100-102`) contradicts the settled "no manual per-turn compression control" -- remove-or-keep decision pending. | Residuals open |
 | General review follow-ups | [Review triage](../reviews/2026-12-21-review-triage.md#confirmed-problems--design-decisions-still-open) - open: account transition fencing (multi-user only), installer unit quoting (Linux). Fixed 2026-12-24: suppressed-only phase commands, compression eligibility, group greeting import kept flattened by decision; [RP verification targets](../reviews/2026-12-21-review-triage.md#rp-verification-targets-unverified-not-confirmed-defects) partly checked. | Unscheduled |
-| Stop targets the queue head | `cancel {}` cancels the oldest action, so an image job ahead of a queued reply is cancelled instead of the reply; needs an optional target in the cancel payload, sent by composer Stop and the activity dock. | Unscheduled |
-| Authoring follow-ups | New-connection detour (Create API/secret) does not return to the draft; shipped-default reimport has no UI (`/profile/seeds/reimport`); `promptbook`/`quickreply` updates still strip a typed date-code prefix. | Unscheduled |
+| Stop targets the queue head | The server accepts `cancel {action_id}`; composer Stop and the activity dock still send `cancel {}`, which cancels the oldest action, so an image job ahead of a queued reply is cancelled instead of the reply. | Unscheduled |
+| Authoring follow-ups | New-connection detour (Create API/secret) does not return to the draft; shipped-default reimport has no UI (`/profile/seeds/reimport`). | Unscheduled |
 | Nuxt UI vendor reuse | [Vendor layout remediation plan](ui-vendor-layout.md) - target design with vendor API decisions and dependency-ordered implementation slices; see linked design and roadmap for entry gates. | Deferred |
 
 ## Backlog (unscheduled)
@@ -35,7 +35,6 @@
 | Gallery UX (D-088) | Bulk import, bulk tags/presets, reorder, history. |
 | Static image host/links (D-113) | Public/static assets + stable shareable URL contract (private bytes routes exist). |
 | Image regenerate-in-place (D-110 remaining) | True in-place overwrite preserving/rebuilding variant semantics; variant rows via `image.regenerate` remain the current path. |
-| Image active-target guard | Deleting a source row targeted by a queued `image.regenerate` is not cancelled (job fails `not_found`); add active-target/cancel guard. |
 | Entity CRUD affordances | Entity duplicate/reset; quick-reply bundle kind/import-export; connection duplicate; account display name/note; admin backup restore-cancel and SQLite summary (backup download not offered). |
 | Party target-flow seams (`party.md` unverified) | Grouped-reaction ordered `parent_ids`, empty/suppressed-main reaction suppression, stage progress counts. |
 | Lore compression writer | Lore entries have `Compressed` render field but no server writer (compressor scans chat rows only). |

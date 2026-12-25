@@ -236,6 +236,8 @@ func TestLiveActionRegisteredBeforeStartAndReleasedAfterTerminal(t *testing.T) {
 		})
 		return matched, werr
 	}
+	// release is a no-op until the runner has been called.
+	<-gate.started
 	gate.release(0)
 	env.waitFor("job done", func() bool {
 		act, err := env.mgr.GetAction(context.Background(), owner, res.Action.ID)

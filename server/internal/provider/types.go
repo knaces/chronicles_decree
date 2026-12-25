@@ -147,7 +147,10 @@ type ConnectionSnapshot struct {
 	ExtraHeaders        map[string]string
 	Scroll              map[string]any
 	Party               map[string]any
-	MaxConcurrency      int
+	// MaxConcurrency is the connection's own cap; APIMaxConcurrency is the cap
+	// all connections of the API share. 0 is no cap.
+	MaxConcurrency    int
+	APIMaxConcurrency int
 }
 
 // APIInput is the create-API input.
