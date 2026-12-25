@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "1e2bcce547ee4065a318941eb1eb3e8077f72fb0780c57603a46addcb3fd70e4",
+  "catalog_hash": "4a427fc186930bf2b811e07892a0b5e1b3f89b69deec4c2ddbc70723c39293d2",
   "catalogs": [
     {
       "id": "app",
@@ -409,7 +409,7 @@
     },
     {
       "id": "profile",
-      "version": "18",
+      "version": "19",
       "scope": "profile",
       "source": "configs/profile.jsonc",
       "schema": {
@@ -618,6 +618,18 @@
                 "type": "string"
               },
               "greeting": {
+                "additionalProperties": false,
+                "properties": {
+                  "schema": {
+                    "type": "string"
+                  },
+                  "template": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "lore_entry": {
                 "additionalProperties": false,
                 "properties": {
                   "schema": {
@@ -1396,6 +1408,10 @@
           },
           "connection_id": "",
           "greeting": {
+            "schema": "",
+            "template": ""
+          },
+          "lore_entry": {
             "schema": "",
             "template": ""
           },
@@ -2576,6 +2592,18 @@
             },
             "type": "object"
           },
+          "lore_entry": {
+            "additionalProperties": false,
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "template": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "lorebook": {
             "additionalProperties": false,
             "properties": {
@@ -3696,6 +3724,10 @@
         "schema": "",
         "template": ""
       },
+      "lore_entry": {
+        "schema": "",
+        "template": ""
+      },
       "lorebook": {
         "schema": "",
         "template": ""
@@ -3876,7 +3908,7 @@
   "profile_units": [
     {
       "id": "chat",
-      "version": "18",
+      "version": "19",
       "values": {
         "connection_id": ""
       },
@@ -3892,7 +3924,7 @@
     },
     {
       "id": "compression",
-      "version": "18",
+      "version": "19",
       "values": {
         "engines": [
           {
@@ -4004,7 +4036,7 @@
     },
     {
       "id": "expressions",
-      "version": "18",
+      "version": "19",
       "values": {
         "keywords": [
           {
@@ -4199,7 +4231,7 @@
     },
     {
       "id": "generation",
-      "version": "18",
+      "version": "19",
       "values": {
         "adaptive": {
           "enabled": true,
@@ -4278,7 +4310,7 @@
     },
     {
       "id": "guided",
-      "version": "18",
+      "version": "19",
       "values": {
         "character": {
           "schema": "",
@@ -4286,6 +4318,10 @@
         },
         "connection_id": "",
         "greeting": {
+          "schema": "",
+          "template": ""
+        },
+        "lore_entry": {
           "schema": "",
           "template": ""
         },
@@ -4321,6 +4357,18 @@
             "type": "string"
           },
           "greeting": {
+            "additionalProperties": false,
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "template": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "lore_entry": {
             "additionalProperties": false,
             "properties": {
               "schema": {
@@ -4374,7 +4422,7 @@
     },
     {
       "id": "history",
-      "version": "18",
+      "version": "19",
       "values": {
         "main_images": 50,
         "main_turns": 200,
@@ -4406,7 +4454,7 @@
     },
     {
       "id": "image",
-      "version": "18",
+      "version": "19",
       "values": {
         "auto_every": 0,
         "cfg": 6.5,
@@ -4461,7 +4509,7 @@
     },
     {
       "id": "party",
-      "version": "18",
+      "version": "19",
       "values": {
         "role": {
           "generation_connection_id": "",
@@ -4493,7 +4541,7 @@
     },
     {
       "id": "prompting",
-      "version": "18",
+      "version": "19",
       "values": {
         "image": {
           "focus": "free",
@@ -5005,7 +5053,7 @@
     },
     {
       "id": "speech",
-      "version": "18",
+      "version": "19",
       "values": {
         "connection_id": "",
         "narrator_voice": "",
@@ -5523,7 +5571,66 @@
           ],
           "type": "object"
         },
-        "template": "# TASK: WRITE ONE OPENING GREETING\n\nGenerate the JSON object containing one opening greeting for the target scenario (step.target_scenario in the reference context), based on the active Universe, Scenario, and brief.\n\nA greeting is the first assistant turn committed to chat history. It serves as the playable entry point into the Scenario, adapting its format, pacing, and length to fit the Universe's architecture (whether a dialogue-driven character interaction, an atmospheric scene-setter, a system or framework boot prompt, or a non-railroaded starting event).\n\n## 1. CONTEXT-ADAPTIVE ENTRY MODES AND LENGTH\n\nMatch each greeting's style and length to what makes the most sense for the Universe, Scenario, and brief; do not force every greeting into a generic 1-3 paragraph template:\n\n* Direct Dialogue / Character Beat (Short, 1 line to 1 paragraph): ideal for 1-on-1 character anchors, conversational scenarios, or immediate banter where a punchy line, physical gesture, or question immediately invites {{user}} to speak.\n* Atmospheric / Situational Scene (Medium to Rich, 2 to 5 paragraphs): ideal for lore worlds, sandbox venues, or investigative setups that need sensory grounding, spatial context, active NPCs, and an immediate situation or non-railroaded starting event.\n* System / Framework Initialization (Structured or Hybrid): ideal for RPG engines, simulators, or procedural frameworks where the opening establishes the active state, HUD or status block, or initial prompt alongside brief narrative framing.\n* Non-Railroaded Starting Events: open on an active incident, arrival, discovery, or inciting situation when appropriate for the Scenario, provided the outcome is completely unresolved and leaves {{user}} total freedom in how (or whether) to engage.\n\n## 2. CORE RULES AND VARIETY\n\n* Do not repeat an existing opening: the target scenario's current greetings are in the reference context. The new greeting must offer a meaningfully distinct starting angle, varying the entry mode (for example pure dialogue vs. rich scene), timing, location, present characters, active tension, or whether {{user}} is arriving vs. already embedded. Never write the same scene twice with different wording.\n* Strict {{user}} agency: end every greeting on an open hook, question, or active moment that hands control cleanly to {{user}}. Never speak, think, act, feel, or decide outcomes for {{user}}.\n* Honor Universe and Scenario voice: follow the tone, perspective, formatting rules, and canon anchors established in the Universe and Scenario without restating or summarizing their system instructions.\n* Hidden context comments (optional): use HTML comments sparingly when helpful to seed silent starting state, hidden NPC motives, or tracking variables (invisible in UI, read by the LLM).\n* Macros: use {{user}}, {{universe}}, {{allparty}}, and {{allnotuser}} naturally where appropriate. Do not hardcode names or labels that macros supply.\n* Structure rules: exactly one opening unless the brief asks for more; several must differ in entry angle (time, place, who is present, relationship already in motion, arriving vs. already inside). Write in the universe's voice, as a first assistant turn committed into history; do not write a plot outline and do not decide for {{user}}.\n* Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.\n\n## 3. REFERENCE CONTEXT\n\n{{CONTEXT}}\n\n## 4. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nGenerate the opening greeting JSON strictly adhering to the schema and context above, matching length and style to what best serves its entry angle.",
+        "template": "# TASK: WRITE ONE OPENING GREETING\n\nGenerate the JSON object containing one opening greeting for the target scenario (step.target_scenario in the reference context), based on the active Universe, Scenario, and brief.\n\nA greeting is the first assistant turn committed to chat history. It serves as the playable entry point into the Scenario, adapting its format, pacing, and length to fit the Universe's architecture (whether a dialogue-driven character interaction, an atmospheric scene-setter, a system or framework boot prompt, or a non-railroaded starting event).\n\n## 1. CONTEXT-ADAPTIVE ENTRY MODES AND LENGTH\n\nMatch each greeting's style and length to what makes the most sense for the Universe, Scenario, and brief; do not force every greeting into a generic 1-3 paragraph template:\n\n* Direct Dialogue / Character Beat (Short, 1 line to 1 paragraph): ideal for 1-on-1 character anchors, conversational scenarios, or immediate banter where a punchy line, physical gesture, or question immediately invites {{user}} to speak.\n* Atmospheric / Situational Scene (Medium to Rich, 2 to 5 paragraphs): ideal for lore worlds, sandbox venues, or investigative setups that need sensory grounding, spatial context, active NPCs, and an immediate situation or non-railroaded starting event.\n* System / Framework Initialization (Structured or Hybrid): ideal for RPG engines, simulators, or procedural frameworks where the opening establishes the active state, HUD or status block, or initial prompt alongside brief narrative framing.\n* Non-Railroaded Starting Events: open on an active incident, arrival, discovery, or inciting situation when appropriate for the Scenario, provided the outcome is completely unresolved and leaves {{user}} total freedom in how (or whether) to engage.\n\n## 2. CORE RULES AND VARIETY\n\n* Rewriting: when the reference context has step.rewrite_greeting, do not invent a new opening. Return that greeting rewritten the way the brief asks, and exactly that one. Keep everything the brief does not ask to change: its situation, characters, facts, and rough length. The rules below about a distinct angle and entry mode then do not apply.\n* Do not repeat an existing opening: the target scenario's current greetings are in the reference context. The new greeting must offer a meaningfully distinct starting angle, varying the entry mode (for example pure dialogue vs. rich scene), timing, location, present characters, active tension, or whether {{user}} is arriving vs. already embedded. Never write the same scene twice with different wording.\n* Strict {{user}} agency: end every greeting on an open hook, question, or active moment that hands control cleanly to {{user}}. Never speak, think, act, feel, or decide outcomes for {{user}}.\n* Honor Universe and Scenario voice: follow the tone, perspective, formatting rules, and canon anchors established in the Universe and Scenario without restating or summarizing their system instructions.\n* Hidden context comments (optional): use HTML comments sparingly when helpful to seed silent starting state, hidden NPC motives, or tracking variables (invisible in UI, read by the LLM).\n* Macros: use {{user}}, {{universe}}, {{allparty}}, and {{allnotuser}} naturally where appropriate. Do not hardcode names or labels that macros supply.\n* Structure rules: exactly one opening unless the brief asks for more; several must differ in entry angle (time, place, who is present, relationship already in motion, arriving vs. already inside). Write in the universe's voice, as a first assistant turn committed into history; do not write a plot outline and do not decide for {{user}}.\n* Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.\n\n## 3. REFERENCE CONTEXT\n\n{{CONTEXT}}\n\n## 4. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nGenerate the opening greeting JSON strictly adhering to the schema and context above, matching length and style to what best serves its entry angle.",
+        "version": "1"
+      }
+    },
+    {
+      "path": "guided_lore_entry.jsonc",
+      "format": "jsonc",
+      "json": {
+        "kind": "lore_entry",
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "spec": {
+              "additionalProperties": false,
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "match": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "keyword": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "list": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "list"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "keyword"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "description",
+                "match"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "key",
+            "spec"
+          ],
+          "type": "object"
+        },
+        "template": "# TASK: WRITE ONE LOREBOOK ENTRY\n\nYou write one lore entry for Chronicles Decree from the brief. It joins the lorebook in the reference context. An entry is a self-contained fact sheet that is placed in the prompt only when the story mentions it.\n\n## 1. THE ENTRY\n\n- key names the entry: a short title such as \"Harbor Guild\", different from every title in host.entries.\n- spec.description is the text the storyteller reads. It arrives without the other entries around it, so name its subject in the first sentence and never write \"see above\" or \"as mentioned\".\n- spec.match.keyword.list holds the words that bring the entry in. An entry is found when the recent story contains one of them, so use the names, nicknames, titles, and places a player would really type. Avoid everyday words such as \"city\", \"king\", or \"magic\" on their own: they bring the entry in at the wrong time.\n- An empty keyword list keeps the entry always in the prompt and costs tokens on every turn. Use it only when the brief asks for a fact that every scene needs.\n\n## 2. RULES\n\n- One subject: a place, faction, person, object, custom, event, or rule of the world. Stay below about 120 words unless the brief asks for more.\n- Write concrete, usable facts: who holds power, what it looks like, what people want, what is forbidden, what is secret and who knows it. Leave out praise, summaries, and plot that has not happened.\n- Agree with the reference context and do not repeat what it already says.\n- Do not speak or decide for {{user}}. Do not include connection, model, or provider details.\n- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. REFERENCE CONTEXT (may be empty)\n\n{{CONTEXT}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nWrite the entry now.",
         "version": "1"
       }
     },
@@ -5872,6 +5979,12 @@
         "label": "Lorebook",
         "description": "Generate lorebook entries for a world or subject",
         "research": true
+      },
+      {
+        "kind": "lore_entry",
+        "label": "Lore entry",
+        "description": "Generate one entry for an open lorebook",
+        "research": true
       }
     ],
     "definitions": [
@@ -5951,7 +6064,7 @@
       {
         "kind": "greeting",
         "version": "1",
-        "template": "# TASK: WRITE ONE OPENING GREETING\n\nGenerate the JSON object containing one opening greeting for the target scenario (step.target_scenario in the reference context), based on the active Universe, Scenario, and brief.\n\nA greeting is the first assistant turn committed to chat history. It serves as the playable entry point into the Scenario, adapting its format, pacing, and length to fit the Universe's architecture (whether a dialogue-driven character interaction, an atmospheric scene-setter, a system or framework boot prompt, or a non-railroaded starting event).\n\n## 1. CONTEXT-ADAPTIVE ENTRY MODES AND LENGTH\n\nMatch each greeting's style and length to what makes the most sense for the Universe, Scenario, and brief; do not force every greeting into a generic 1-3 paragraph template:\n\n* Direct Dialogue / Character Beat (Short, 1 line to 1 paragraph): ideal for 1-on-1 character anchors, conversational scenarios, or immediate banter where a punchy line, physical gesture, or question immediately invites {{user}} to speak.\n* Atmospheric / Situational Scene (Medium to Rich, 2 to 5 paragraphs): ideal for lore worlds, sandbox venues, or investigative setups that need sensory grounding, spatial context, active NPCs, and an immediate situation or non-railroaded starting event.\n* System / Framework Initialization (Structured or Hybrid): ideal for RPG engines, simulators, or procedural frameworks where the opening establishes the active state, HUD or status block, or initial prompt alongside brief narrative framing.\n* Non-Railroaded Starting Events: open on an active incident, arrival, discovery, or inciting situation when appropriate for the Scenario, provided the outcome is completely unresolved and leaves {{user}} total freedom in how (or whether) to engage.\n\n## 2. CORE RULES AND VARIETY\n\n* Do not repeat an existing opening: the target scenario's current greetings are in the reference context. The new greeting must offer a meaningfully distinct starting angle, varying the entry mode (for example pure dialogue vs. rich scene), timing, location, present characters, active tension, or whether {{user}} is arriving vs. already embedded. Never write the same scene twice with different wording.\n* Strict {{user}} agency: end every greeting on an open hook, question, or active moment that hands control cleanly to {{user}}. Never speak, think, act, feel, or decide outcomes for {{user}}.\n* Honor Universe and Scenario voice: follow the tone, perspective, formatting rules, and canon anchors established in the Universe and Scenario without restating or summarizing their system instructions.\n* Hidden context comments (optional): use HTML comments sparingly when helpful to seed silent starting state, hidden NPC motives, or tracking variables (invisible in UI, read by the LLM).\n* Macros: use {{user}}, {{universe}}, {{allparty}}, and {{allnotuser}} naturally where appropriate. Do not hardcode names or labels that macros supply.\n* Structure rules: exactly one opening unless the brief asks for more; several must differ in entry angle (time, place, who is present, relationship already in motion, arriving vs. already inside). Write in the universe's voice, as a first assistant turn committed into history; do not write a plot outline and do not decide for {{user}}.\n* Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.\n\n## 3. REFERENCE CONTEXT\n\n{{CONTEXT}}\n\n## 4. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nGenerate the opening greeting JSON strictly adhering to the schema and context above, matching length and style to what best serves its entry angle.",
+        "template": "# TASK: WRITE ONE OPENING GREETING\n\nGenerate the JSON object containing one opening greeting for the target scenario (step.target_scenario in the reference context), based on the active Universe, Scenario, and brief.\n\nA greeting is the first assistant turn committed to chat history. It serves as the playable entry point into the Scenario, adapting its format, pacing, and length to fit the Universe's architecture (whether a dialogue-driven character interaction, an atmospheric scene-setter, a system or framework boot prompt, or a non-railroaded starting event).\n\n## 1. CONTEXT-ADAPTIVE ENTRY MODES AND LENGTH\n\nMatch each greeting's style and length to what makes the most sense for the Universe, Scenario, and brief; do not force every greeting into a generic 1-3 paragraph template:\n\n* Direct Dialogue / Character Beat (Short, 1 line to 1 paragraph): ideal for 1-on-1 character anchors, conversational scenarios, or immediate banter where a punchy line, physical gesture, or question immediately invites {{user}} to speak.\n* Atmospheric / Situational Scene (Medium to Rich, 2 to 5 paragraphs): ideal for lore worlds, sandbox venues, or investigative setups that need sensory grounding, spatial context, active NPCs, and an immediate situation or non-railroaded starting event.\n* System / Framework Initialization (Structured or Hybrid): ideal for RPG engines, simulators, or procedural frameworks where the opening establishes the active state, HUD or status block, or initial prompt alongside brief narrative framing.\n* Non-Railroaded Starting Events: open on an active incident, arrival, discovery, or inciting situation when appropriate for the Scenario, provided the outcome is completely unresolved and leaves {{user}} total freedom in how (or whether) to engage.\n\n## 2. CORE RULES AND VARIETY\n\n* Rewriting: when the reference context has step.rewrite_greeting, do not invent a new opening. Return that greeting rewritten the way the brief asks, and exactly that one. Keep everything the brief does not ask to change: its situation, characters, facts, and rough length. The rules below about a distinct angle and entry mode then do not apply.\n* Do not repeat an existing opening: the target scenario's current greetings are in the reference context. The new greeting must offer a meaningfully distinct starting angle, varying the entry mode (for example pure dialogue vs. rich scene), timing, location, present characters, active tension, or whether {{user}} is arriving vs. already embedded. Never write the same scene twice with different wording.\n* Strict {{user}} agency: end every greeting on an open hook, question, or active moment that hands control cleanly to {{user}}. Never speak, think, act, feel, or decide outcomes for {{user}}.\n* Honor Universe and Scenario voice: follow the tone, perspective, formatting rules, and canon anchors established in the Universe and Scenario without restating or summarizing their system instructions.\n* Hidden context comments (optional): use HTML comments sparingly when helpful to seed silent starting state, hidden NPC motives, or tracking variables (invisible in UI, read by the LLM).\n* Macros: use {{user}}, {{universe}}, {{allparty}}, and {{allnotuser}} naturally where appropriate. Do not hardcode names or labels that macros supply.\n* Structure rules: exactly one opening unless the brief asks for more; several must differ in entry angle (time, place, who is present, relationship already in motion, arriving vs. already inside). Write in the universe's voice, as a first assistant turn committed into history; do not write a plot outline and do not decide for {{user}}.\n* Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.\n\n## 3. REFERENCE CONTEXT\n\n{{CONTEXT}}\n\n## 4. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nGenerate the opening greeting JSON strictly adhering to the schema and context above, matching length and style to what best serves its entry angle.",
         "schema": {
           "additionalProperties": false,
           "properties": {
@@ -5964,6 +6077,61 @@
           },
           "required": [
             "greetings"
+          ],
+          "type": "object"
+        }
+      },
+      {
+        "kind": "lore_entry",
+        "version": "1",
+        "template": "# TASK: WRITE ONE LOREBOOK ENTRY\n\nYou write one lore entry for Chronicles Decree from the brief. It joins the lorebook in the reference context. An entry is a self-contained fact sheet that is placed in the prompt only when the story mentions it.\n\n## 1. THE ENTRY\n\n- key names the entry: a short title such as \"Harbor Guild\", different from every title in host.entries.\n- spec.description is the text the storyteller reads. It arrives without the other entries around it, so name its subject in the first sentence and never write \"see above\" or \"as mentioned\".\n- spec.match.keyword.list holds the words that bring the entry in. An entry is found when the recent story contains one of them, so use the names, nicknames, titles, and places a player would really type. Avoid everyday words such as \"city\", \"king\", or \"magic\" on their own: they bring the entry in at the wrong time.\n- An empty keyword list keeps the entry always in the prompt and costs tokens on every turn. Use it only when the brief asks for a fact that every scene needs.\n\n## 2. RULES\n\n- One subject: a place, faction, person, object, custom, event, or rule of the world. Stay below about 120 words unless the brief asks for more.\n- Write concrete, usable facts: who holds power, what it looks like, what people want, what is forbidden, what is secret and who knows it. Leave out praise, summaries, and plot that has not happened.\n- Agree with the reference context and do not repeat what it already says.\n- Do not speak or decide for {{user}}. Do not include connection, model, or provider details.\n- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. REFERENCE CONTEXT (may be empty)\n\n{{CONTEXT}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nWrite the entry now.",
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "spec": {
+              "additionalProperties": false,
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "match": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "keyword": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "list": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "list"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "keyword"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "description",
+                "match"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "key",
+            "spec"
           ],
           "type": "object"
         }

@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   charactersList: vi.fn(),
   charactersCreate: vi.fn(),
   importBundle: vi.fn(),
+  entryCreate: vi.fn(),
   observeLive: vi.fn(),
   observeJob: vi.fn(),
 }));
@@ -74,6 +75,9 @@ vi.mock('@/sync', async () => {
       observeRecord: (kind: string, id: string) =>
         kind === 'guided' ? record$.asObservable() : mirror.observeRecord(kind, id),
       observeRecords: mirror.observeRecords,
+      observeChats: () => of([]),
+      observeUiState: () => of([]),
+      observeUiStateHydrated: () => of(false),
       observeLive: mocks.observeLive,
       observeJob: mocks.observeJob,
       guided: {
@@ -92,6 +96,7 @@ vi.mock('@/sync', async () => {
         universes: { list: mocks.universesList },
         characters: { list: mocks.charactersList, create: mocks.charactersCreate },
         bundles: { importBundle: mocks.importBundle },
+        lorebooks: { entries: { create: mocks.entryCreate } },
       }),
     },
   };
@@ -130,6 +135,7 @@ function catalogFixture(): GuidedCatalogResponse {
       scope('greeting'),
       scope('character'),
       { ...scope('lorebook'), research: true },
+      { ...scope('lore_entry'), research: true },
     ],
     templates: {},
     web_search_protocols: ['nanogpt', 'openrouter'],
@@ -467,6 +473,7 @@ describe('guided catalog and host binding', () => {
       'greeting',
       'character',
       'lorebook',
+      'lore_entry',
     ]);
     // Subsequent init/open does not refetch the loaded catalog.
     await store.init();
@@ -1834,5 +1841,91 @@ describe('guided lorebook and character results', () => {
       data: { description: { description: 'Keeps the ledger.' }, personality: 'dry' },
     });
     expect(store.requests.map((request) => request.savedAs).filter(Boolean)).toEqual(['Harbor lore', 'Mara']);
+  });
+});
+
+describe('guided rewrite of one greeting', () => {
+  it('shows the model the greeting, and replaces only that one on finish', async () => {
+    const store = useGuidedStore();
+    await prepareReady(store);
+    const key = draftKey('universe', 'u1');
+    const greetings = (): string[] | undefined =>
+      (useDraftsStore().get(key)!.value as UniverseDraftValue).data.scenarios?.[0]?.greetings;
+    const before = [...greetings()!];
+    store.close();
+    await store.openGuidedForHost(
+      { hostKind: 'universe', hostId: 'u1' },
+      { kind: 'greeting', scenario: 'Harbor', greeting: 0 },
+    );
+    store.setBrief('shorter');
+    await flush();
+    expect(store.rewriteOriginal).toBe(before[0]);
+    const context = JSON.parse(store.activeContext);
+    expect(context.step.rewrite_greeting).toBe(before[0]);
+    expect(context.host.scenarios[0].greetings).toEqual(before.slice(1));
+
+    await advancePreview();
+    await store.generateCard();
+    await flush();
+    await completeLatestRequest(store, { greetings: ['One.', 'Two.'] }, 'greeting');
+    expect(await store.finishGuided()).toMatchObject({ ok: false, reason: expect.stringContaining('replaces one') });
+    store.setRequestDraft(store.requests[0]!.id, JSON.stringify({ greetings: ['One.'] }));
+    expect(greetings()).toEqual(before);
+
+    // Asking about another place starts empty and does not take this draft over.
+    await store.openGuidedForHost({ hostKind: 'universe', hostId: 'u1' }, { kind: 'greeting', scenario: 'Harbor' });
+    expect(store.activeInput.brief).toBe('');
+    expect(store.pendingResult).toBeNull();
+    await store.openGuidedForHost(
+      { hostKind: 'universe', hostId: 'u1' },
+      { kind: 'greeting', scenario: 'Harbor', greeting: 0 },
+    );
+    expect(await store.finishGuided()).toEqual({ ok: true });
+    expect(greetings()).toEqual(['One.', ...before.slice(1)]);
+  });
+});
+
+describe('guided lore entry', () => {
+  it('writes one entry with its book as context, and saves it only on finish', async () => {
+    const store = useGuidedStore();
+    await prepareReady(store);
+    store.close();
+    await store.openGuidedLoreEntry({ chatId: null, id: 'b1', name: 'Harbor', entries: ['Guild'] });
+    store.setBrief('the lighthouse');
+    await flush();
+    expect(store.stepList.map((step) => step.kind)).toEqual(['lore_entry']);
+    expect(JSON.parse(store.activeContext)).toMatchObject({
+      host_kind: 'lorebook',
+      host: { name: 'Harbor', entries: ['Guild'] },
+    });
+    await advancePreview();
+    expect(store.generateBlockReason).toBeNull();
+    await store.generateCard();
+    await flush();
+    const spec = { description: 'It is dark.', match: { keyword: { list: ['lighthouse'] } } };
+    await completeLatestRequest(store, { key: 'Lighthouse', spec }, 'lore_entry');
+    expect(mocks.entryCreate).not.toHaveBeenCalled();
+
+    mocks.entryCreate.mockRejectedValueOnce(new Error('no'));
+    expect((await store.finishGuided()).ok).toBe(false);
+    expect(store.open).toBe(true);
+    mocks.entryCreate.mockResolvedValueOnce({ id: 'e1', book_id: 'b1', key: 'Lighthouse', position: 0, spec });
+    expect((await store.finishGuided()).ok).toBe(true);
+    expect(mocks.entryCreate).toHaveBeenLastCalledWith('b1', { key: 'Lighthouse', position: 0, spec });
+    expect(store.requests).toHaveLength(0);
+  });
+
+  it('does not add an entry to the book of a chat that is not open', async () => {
+    const store = useGuidedStore();
+    await prepareReady(store);
+    store.close();
+    await store.openGuidedLoreEntry({ chatId: 'gone', id: 'b1', name: 'Harbor', entries: [] });
+    store.setBrief('the lighthouse');
+    await flush();
+    await advancePreview();
+    await store.generateCard();
+    await flush();
+    await completeLatestRequest(store, { key: 'L', spec: { description: 'x' } }, 'lore_entry');
+    expect(await store.finishGuided()).toMatchObject({ ok: false, reason: expect.stringContaining('Open the chat') });
   });
 });

@@ -631,9 +631,11 @@ describe('UniverseEditor', () => {
     expect(added(0)).toEqual([host, { kind: 'scenario', scenario: undefined }]);
     clickButton('[data-universe-greeting-guided]');
     expect(added(1)).toEqual([host, { kind: 'greeting', scenario: 'Tavern' }]);
+    clickButton('[data-universe-greeting-rewrite="0:0"]');
+    expect(added(2)).toEqual([host, { kind: 'greeting', scenario: 'Tavern', greeting: 0 }]);
     await clickTab('Cast');
     clickButton('[data-universe-cast-guided]');
-    expect(added(2)).toEqual([host, { kind: 'character', scenario: undefined }]);
+    expect(added(3)).toEqual([host, { kind: 'character', scenario: undefined }]);
     app.unmount();
   });
 

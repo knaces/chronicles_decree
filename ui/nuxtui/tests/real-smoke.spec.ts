@@ -1229,6 +1229,80 @@ test('guided lorebook and character join a universe and save to the library', as
   });
 });
 
+test('guided rewrite replaces one greeting, and a guided entry joins a library and a chat lorebook', async ({ page }) => {
+  await withRealEnvironment(async ({ stub, origin }) => {
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    const profile = await apiOk<{ revision: number }>(page, 'GET', '/profile/config');
+    await apiOk(page, 'PATCH', '/profile/config', {
+      body: { expected_revision: profile.revision, patch: { 'guided.connection_id': world.connectionId } },
+    });
+    const dialog = page.locator('[data-guided-dialog]');
+    const generate = async (brief: string, artifact: unknown): Promise<string> => {
+      stub.enqueue({ steps: [{ kind: 'text', text: JSON.stringify(artifact) }, { kind: 'done' }] });
+      await page.locator('[data-guided-brief]').fill(brief);
+      await page.locator('[data-guided-generate]').click();
+      await expect(page.locator('[data-guided-request]').last()).toHaveAttribute('data-guided-request-state', 'done');
+      return JSON.stringify(stub.requests.at(-1)?.body);
+    };
+
+    // A greeting: the original stays until the draft is taken and the card saved.
+    const created = await apiOk<{ universe: { id: string } }>(page, 'POST', '/universes', {
+      body: {
+        name: 'Harbor',
+        data: { scenarios: [{ name: 'Docks', instruction: 'Night.', greetings: ['First opening.', 'Second opening.'] }] },
+      },
+    });
+    const id = created.universe.id;
+    await page.goto(`${origin}/library/universes/${id}`);
+    await page.getByRole('tab', { name: 'Scenarios', exact: true }).click();
+    await page.locator('[data-universe-greeting-rewrite="0:1"]').click();
+    await expect(page.locator('[data-guided-rewrite-original]')).toHaveText('Second opening.');
+    const sent = await generate('make it a storm', { greetings: ['The storm breaks.'] });
+    expect(sent).toContain('rewrite_greeting');
+    expect(sent).toContain('Second opening.');
+    await page.locator('[data-guided-finish]').click();
+    await expect(dialog).toHaveCount(0);
+    const greetings = async () =>
+      (
+        await apiOk<{ universe: { data: { scenarios: { greetings: string[] }[] } } }>(page, 'GET', `/universes/${id}`)
+      ).universe.data.scenarios[0]!.greetings;
+    expect(await greetings()).toEqual(['First opening.', 'Second opening.']);
+    await page.locator('[data-footer-save]').first().click();
+    await expect.poll(greetings).toEqual(['First opening.', 'The storm breaks.']);
+
+    // One entry, into a lorebook of the library and into one of a chat.
+    const entry = (key: string) => ({ key, spec: { description: `${key} is old.`, match: { keyword: { list: [key] } } } });
+    const book = await apiOk<{ lorebook: { id: string } }>(page, 'POST', '/lorebooks', { body: { name: 'Coast' } });
+    const keys = async (path: string) =>
+      (await apiOk<{ entries: { key: string }[] }>(page, 'GET', path)).entries.map((item) => item.key);
+    await page.goto(`${origin}/library/lorebooks/${book.lorebook.id}`);
+    await page.locator('[data-lorebook-entry-guided]').click();
+    await generate('the lighthouse', entry('Lighthouse'));
+    const bookPath = `/lorebooks/${book.lorebook.id}/entries`;
+    expect(await keys(bookPath)).toEqual([]);
+    await page.locator('[data-guided-finish]').click();
+    await expect(dialog).toHaveCount(0);
+    expect(await keys(bookPath)).toEqual(['Lighthouse']);
+    await expect(page.getByText('Lighthouse', { exact: true }).first()).toBeVisible();
+
+    const chatBook = await apiOk<{ lorebook: { id: string } }>(page, 'POST', `/chats/${world.chatId}/lorebooks`, {
+      body: { name: 'Rumors' },
+    });
+    await gotoChat(page, origin, world.chatId);
+    await page.getByRole('tab', { name: 'Lore', exact: true }).click();
+    await page.getByRole('button', { name: /Rumors/ }).first().click();
+    await page.locator('[data-lorebooks-guided-add]').click();
+    const chatSent = await generate('a drowned bell', entry('Drowned bell'));
+    expect(chatSent).toContain('Rumors');
+    await page.locator('[data-guided-finish]').click();
+    await expect(dialog).toHaveCount(0);
+    await expect
+      .poll(() => keys(`/chats/${world.chatId}/lorebooks/${chatBook.lorebook.id}/entries`))
+      .toEqual(['Drowned bell']);
+  });
+});
+
 test('a draft fills the box without sending, and a hidden message reaches no model', async ({ page }) => {
   await withRealEnvironment(async ({ stub, origin }) => {
     await setupAccountViaApi(page, origin);

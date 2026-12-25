@@ -1032,6 +1032,15 @@ function guidedArtifactFor(kind, brief) {
       ],
     };
   }
+  if (kind === 'lore_entry') {
+    return {
+      key: 'Harbor Guild',
+      spec: {
+        description: 'The Harbor Guild decides which ships may dock.',
+        match: { keyword: { list: ['Harbor Guild', 'harbormaster'] } },
+      },
+    };
+  }
   return { name: label };
 }
 

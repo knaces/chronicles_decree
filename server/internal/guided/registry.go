@@ -188,6 +188,13 @@ func builtinKindSpecs() []KindSpec {
 			Research:    true,
 			Validate:    validateLorebookArtifact,
 		},
+		{
+			Kind:        "lore_entry",
+			Label:       "Lore entry",
+			Description: "Generate one entry for an open lorebook",
+			Research:    true,
+			Validate:    func(a map[string]any) []FieldError { return validateLoreEntry("", a, map[string]bool{}) },
+		},
 	}
 }
 
@@ -253,24 +260,31 @@ func validateLorebookArtifact(a map[string]any) []FieldError {
 	}
 	seen := map[string]bool{}
 	for i, item := range entries {
-		path := fmt.Sprintf("entries[%d]", i)
 		entry, _ := item.(map[string]any)
-		key, _ := entry["key"].(string)
-		key = strings.TrimSpace(key)
-		folded := strings.ToLower(key)
-		if key == "" {
-			errs = append(errs, FieldError{Path: path + ".key", Message: "must not be blank"})
-		} else if seen[folded] {
-			errs = append(errs, FieldError{Path: path + ".key", Message: fmt.Sprintf("duplicate key %q", key)})
-		}
-		seen[folded] = true
-		raw, err := json.Marshal(entry["spec"])
-		if err == nil {
-			_, err = lore.NormalizeSpecJSON(key, raw)
-		}
-		if err != nil {
-			errs = append(errs, FieldError{Path: path + ".spec", Message: err.Error()})
-		}
+		errs = append(errs, validateLoreEntry(fmt.Sprintf("entries[%d].", i), entry, seen)...)
+	}
+	return errs
+}
+
+// validateLoreEntry checks one entry the way saving it would; seen holds the
+// folded keys before it and gains this one.
+func validateLoreEntry(path string, entry map[string]any, seen map[string]bool) []FieldError {
+	var errs []FieldError
+	key, _ := entry["key"].(string)
+	key = strings.TrimSpace(key)
+	folded := strings.ToLower(key)
+	if key == "" {
+		errs = append(errs, FieldError{Path: path + "key", Message: "must not be blank"})
+	} else if seen[folded] {
+		errs = append(errs, FieldError{Path: path + "key", Message: fmt.Sprintf("duplicate key %q", key)})
+	}
+	seen[folded] = true
+	raw, err := json.Marshal(entry["spec"])
+	if err == nil {
+		_, err = lore.NormalizeSpecJSON(key, raw)
+	}
+	if err != nil {
+		errs = append(errs, FieldError{Path: path + "spec", Message: err.Error()})
 	}
 	return errs
 }

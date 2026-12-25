@@ -17,7 +17,8 @@ import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { useToast } from '@nuxt/ui/composables/useToast';
 import { icons } from '@/design/icons';
 import { downloadJson, safeExportSlug } from '@/components/library/editors/download';
-import { useChatLoreStore } from '@/stores';
+import GuidedAddButton from '@/components/guided/GuidedAddButton.vue';
+import { useChatLoreStore, useGuidedStore } from '@/stores';
 import type { ChatLorebook, ChatLorebookEntry } from '@/contracts/wire.generated';
 import {
   buildEntryToggleUpdateBody,
@@ -36,9 +37,20 @@ const props = defineProps<{ book: ChatLorebook }>();
 const emit = defineEmits<{ back: [] }>();
 
 const lore = useChatLoreStore();
+const guided = useGuidedStore();
 const search = ref('');
 const entries = computed(() => sortBookEntries(lore.entries, props.book.id));
 const shown = computed(() => filterBookEntries(entries.value, search.value));
+
+function guidedAdd(): void {
+  if (!lore.activeChatId) return;
+  void guided.openGuidedLoreEntry({
+    chatId: lore.activeChatId,
+    id: props.book.id,
+    name: props.book.name,
+    entries: entries.value.map((entry) => entry.key),
+  });
+}
 
 /** Entry whose editor is open; `null` adds a new one. */
 const editing = ref<ChatLorebookEntry | null | undefined>(undefined);
@@ -211,16 +223,20 @@ function entryKey(item: unknown): string {
         />
       </UDropdownMenu>
     </template>
-    <template v-if="entries.length > 0" #search>
-      <UInput
-        v-model="search"
-        data-lorebooks-search
-        type="search"
-        :icon="icons.search"
-        placeholder="Search names, texts and keywords"
-        aria-label="Search entries"
-        class="w-full max-w-md"
-      />
+    <template #search>
+      <div class="flex flex-wrap items-center gap-2">
+        <UInput
+          v-if="entries.length > 0"
+          v-model="search"
+          data-lorebooks-search
+          type="search"
+          :icon="icons.search"
+          placeholder="Search names, texts and keywords"
+          aria-label="Search entries"
+          class="min-w-0 max-w-md flex-1 basis-32"
+        />
+        <GuidedAddButton data-lorebooks-guided-add @click="guidedAdd" />
+      </div>
     </template>
     <template #row="{ item }">
       <div :data-lorebook-entry="asEntry(item).id" class="relative min-w-0 rounded-md px-1.5 py-1.5 hover:bg-elevated/50">

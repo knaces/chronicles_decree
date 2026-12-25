@@ -23,6 +23,7 @@ import GuidedSources from './GuidedSources.vue';
 import { icons } from '@/design/icons';
 import type { SurfaceContext } from '@/surfaces/types';
 import { useGuidedStore } from '@/stores';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { formatUiErrorMeta } from '@/stores/helpers';
 import type { GuidedRequest } from '@/stores/guided';
 
@@ -54,10 +55,16 @@ const host = computed(() => guided.boundHost);
 const hostBound = computed(() => host.value !== null);
 const levelLabel = (kind: string): string =>
   (guided.stepList.find((step) => step.kind === kind)?.label ?? kind).toLowerCase();
-const title = computed(() => `Guided add: ${levelLabel(guided.entryKind || guided.activeKind)}`);
+const rewriting = computed(() => guided.rewriteOriginal !== null);
+const title = computed(() =>
+  rewriting.value
+    ? 'Guided rewrite: greeting'
+    : `Guided add: ${levelLabel(guided.entryKind || guided.activeKind)}`,
+);
 const hostLabel = computed(() => {
   const binding = host.value;
   if (!binding) return 'The record this draft belongs to is not open, so it can only be read.';
+  if (binding.book) return `For the lorebook ${binding.book.name}`;
   if (guided.createsHost) return '';
   const name = guided.hostValue?.name.trim() || 'Unnamed';
   return `For the ${binding.hostKind} ${name}`;
@@ -111,7 +118,10 @@ const stepperItems = computed(() =>
 const hasDraft = computed(
   () => guided.currentHostAccepted.length > 0 || guided.pendingResult !== null,
 );
-const finishLabel = computed(() => (guided.createsHost ? 'Save and finish' : 'Add and finish'));
+const finishLabel = computed(() => {
+  if (guided.createsHost) return 'Save and finish';
+  return rewriting.value ? 'Replace and finish' : 'Add and finish';
+});
 const scenarioItems = computed(() =>
   guided.greetingScenarioOptions.map((name) => ({ label: name, value: name })),
 );
@@ -120,6 +130,7 @@ const generateReasonId = `${uid}-generate-reason`;
 const schemaErrorId = `${uid}-schema-error`;
 const finishReasonId = `${uid}-finish-reason`;
 
+const toasts = useOutcomeToasts();
 const sessionError = ref<string | null>(null);
 
 function clearSessionError(): void {
@@ -335,12 +346,15 @@ const LIBRARY_KIND: Record<string, string> = {
 async function onFinish(): Promise<void> {
   clearSessionError();
   if (finishReason.value) return;
+  const host = guided.boundHost;
   const result = await guided.finishGuided();
   if (!result.ok) {
     sessionError.value = result.reason ?? 'Unable to finish.';
     return;
   }
-  if (result.created) {
+  if (host?.book) {
+    toasts.done(`Added to ${host.book.name}`);
+  } else if (result.created) {
     const { kind, id } = result.created;
     await router.push({ name: 'library', params: { kind: LIBRARY_KIND[kind], id } });
   }
@@ -442,7 +456,7 @@ async function onFinish(): Promise<void> {
                 @update:model-value="onConnectionChange"
               />
             </FormField>
-            <template v-if="guided.isGreetingStep">
+            <template v-if="guided.isGreetingStep && !rewriting">
               <FormField
                 label="Scenario" help="Where the new greetings go."
                 name="guided-greeting-target"
@@ -499,12 +513,28 @@ async function onFinish(): Promise<void> {
             :title="connectionWarning ?? undefined"
           />
 
-          <FormField label="Describe it" name="guided-brief">
+          <FormField
+            v-if="guided.rewriteOriginal !== null"
+            label="Greeting now"
+            :help="`Of the scenario ${guided.activeInput.greetingTargetScenario}. It stays as it is until you finish with a draft.`"
+          >
+            <p
+              data-guided-rewrite-original
+              class="m-0 max-h-60 overflow-y-auto whitespace-pre-wrap rounded-md border border-default bg-muted p-2 text-sm text-toned wrap-anywhere"
+              tabindex="0"
+            >{{ guided.rewriteOriginal }}</p>
+          </FormField>
+
+          <FormField :label="rewriting ? 'What should change' : 'Describe it'" name="guided-brief">
             <UTextarea
               data-guided-brief
               :model-value="guided.activeInput.brief"
               :rows="4"
-              placeholder="A few words are enough: who, where, what mood, what must be in it."
+              :placeholder="
+                rewriting
+                  ? 'For example: shorter, start in the storm, let her speak first.'
+                  : 'A few words are enough: who, where, what mood, what must be in it.'
+              "
               class="w-full"
               @update:model-value="onBriefInput"
             />

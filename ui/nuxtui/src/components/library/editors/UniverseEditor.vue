@@ -44,6 +44,7 @@ import type {
   UniverseLoreEntry,
 } from '@/contracts/wire.generated';
 import NestedList from './NestedList.vue';
+import GuidedAddButton from '@/components/guided/GuidedAddButton.vue';
 import { openNewChat } from '@/surfaces/openers';
 import type { SurfaceContext } from '@/surfaces/types';
 import type { SurfaceTab } from '@/components/container/types';
@@ -638,8 +639,8 @@ function onJsonInput(next: unknown): void {
 // --- Guided launch ----------------------------------------------------------
 
 /** Draft one more of `kind` for this card; it lands here as unsaved changes. */
-function guidedAdd(kind: string, scenario?: string): void {
-  void guided.openGuidedForHost({ hostKind: 'universe', hostId: entityId.value }, { kind, scenario });
+function guidedAdd(kind: string, scenario?: string, greeting?: number): void {
+  void guided.openGuidedForHost({ hostKind: 'universe', hostId: entityId.value }, { kind, scenario, greeting });
 }
 
 // --- Footer actions ---------------------------------------------------------
@@ -1119,6 +1120,15 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
                   v-bind="LONG_TEXT_PROPS"
                   class="w-full"
                   @update:model-value="setGreeting(index, greetingIndex, $event)"
+                />
+                <GuidedAddButton
+                  v-if="greeting.trim()"
+                  :data-universe-greeting-rewrite="`${index}:${greetingIndex}`"
+                  label="Guided rewrite"
+                  hint="Say what should change; the AI drafts a new version. This one stays until you accept it."
+                  class="self-start"
+                  :disabled="draft.saving.value"
+                  @click="guidedAdd('greeting', scenario.name, greetingIndex)"
                 />
                 <p v-if="!greeting.trim()" class="m-0 text-xs text-warning" role="status">
                   This greeting is empty. A chat that starts with it opens with a blank message.

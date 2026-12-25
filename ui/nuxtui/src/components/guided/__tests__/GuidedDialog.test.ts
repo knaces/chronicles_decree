@@ -31,6 +31,7 @@ vi.mock('@/stores', async () => {
       templateOverride: '',
       schemaOverride: '',
       greetingTargetScenario: '',
+      greetingIndex: null,
       sources: [],
       webSearch: false,
     } as any,
@@ -45,6 +46,7 @@ vi.mock('@/stores', async () => {
     updateSource: vi.fn(),
     removeSource: vi.fn(),
     isGreetingStep: false,
+    rewriteOriginal: null as string | null,
     greetingScenarioOptions: ['Harbor'],
     activeSchemaError: null as string | null,
     hasLiveRequest: false,
@@ -131,6 +133,7 @@ function makeRequest(overrides: Partial<GuidedRequest> = {}): GuidedRequest {
     jobId: 'job-1',
     host: { hostKind: 'universe', hostId: 'u1' },
     greetingTargetScenario: null,
+    rewrites: null,
     state: 'done',
     phase: null,
     retryAttempt: null,
@@ -193,6 +196,7 @@ function resetGuided(): void {
     templateOverride: '',
     schemaOverride: '',
     greetingTargetScenario: '',
+    greetingIndex: null,
     sources: [],
     webSearch: false,
   };
@@ -201,6 +205,7 @@ function resetGuided(): void {
   g.webSearchActive = false;
   g.pageError = null;
   g.isGreetingStep = false;
+  g.rewriteOriginal = null;
   g.greetingScenarioOptions = ['Harbor'];
   g.activeSchemaError = null;
   g.hasLiveRequest = false;
@@ -1159,5 +1164,21 @@ describe('GuidedDialog footer lifecycle and confirms', () => {
     click('[data-guided-finish]');
     await flush();
     expect(q('[data-guided-action-error]')?.textContent).toContain('Unable to finish');
+  });
+
+  it('shows the greeting that a rewrite replaces, and names the actions after it', async () => {
+    mocks.guided.isGreetingStep = true;
+    mocks.guided.activeKind = 'greeting';
+    mocks.guided.rewriteOriginal = 'The rain has not stopped.';
+    mocks.guided.requests = [
+      makeRequest({ kind: 'greeting', rewrites: { index: 1, text: 'The rain has not stopped.' } }),
+    ];
+    mountDialog();
+    await flush();
+    expect(q('[data-slot="title"]')?.textContent).toContain('Guided rewrite: greeting');
+    expect(q('[data-guided-rewrite-original]')?.textContent).toBe('The rain has not stopped.');
+    expect(q('[data-guided-greeting-target]')).toBeNull();
+    expect(q('[data-guided-finish]')?.textContent).toContain('Replace and finish');
+    expect(q('[data-guided-card-kind]')?.textContent).toContain('Greeting 2, rewritten');
   });
 });

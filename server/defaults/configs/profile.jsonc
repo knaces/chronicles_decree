@@ -2,7 +2,7 @@
 // (provenance paths are dotted under the section id in user.config).
 {
   "id": "profile",
-  "version": "18",
+  "version": "19",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -154,6 +154,14 @@
             }
           },
           "lorebook": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "template": { "type": "string" },
+              "schema": { "type": "string" }
+            }
+          },
+          "lore_entry": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
@@ -450,7 +458,8 @@
       "scenario": { "template": "", "schema": "" },
       "greeting": { "template": "", "schema": "" },
       "character": { "template": "", "schema": "" },
-      "lorebook": { "template": "", "schema": "" }
+      "lorebook": { "template": "", "schema": "" },
+      "lore_entry": { "template": "", "schema": "" }
     },
     "compression": {
       "keep_turns": 8,

@@ -4,16 +4,19 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import { icons } from '@/design/icons';
 
-defineProps<{ disabled?: boolean }>();
+withDefaults(defineProps<{ disabled?: boolean; label?: string; hint?: string }>(), {
+  label: 'Guided add',
+  hint: 'Describe it and the AI writes a draft for you to review',
+});
 const emit = defineEmits<{ click: [] }>();
 </script>
 
 <template>
-  <UTooltip text="Describe it and the AI writes a draft for you to review">
+  <UTooltip :text="hint">
     <UButton
       data-guided-add
       :icon="icons.draftMessage"
-      label="Guided add"
+      :label="label"
       size="sm"
       color="primary"
       variant="soft"

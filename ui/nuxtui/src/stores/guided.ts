@@ -13,6 +13,8 @@ import { runStoreMutation } from './mutation';
 import { createResourceLoader } from './resource';
 import type { ActionResult, UiError } from './types';
 import { draftKey, useDraftsStore } from './drafts';
+import { useChatsStore } from './chats';
+import { useChatLoreStore } from './chatLore';
 import { useCollectionsStore } from './collections';
 import { useLibraryStore } from './library';
 import { useSettingsStore } from './settings';
@@ -21,6 +23,7 @@ import {
   GUIDED_GREETING_KIND,
   GUIDED_PREVIEW_DEBOUNCE_MS,
   applyGuidedMerges,
+  buildGuidedBookContext,
   buildGuidedHostContext,
   buildGuidedPayload,
   characterValueFromSheet,
@@ -41,7 +44,11 @@ import {
   guidedScopeForKind,
   guidedSheetInput,
   guidedStartKind,
+  freeName,
+  guidedGreetingText,
+  guidedLoreEntry,
   GUIDED_CHARACTER_KIND,
+  GUIDED_LORE_ENTRY_KIND,
   GUIDED_LOREBOOK_KIND,
   isGuidedHostStale,
   parseGuidedArtifactDraft,
@@ -61,8 +68,10 @@ import {
 import type {
   GuidedAcceptedArtifact,
   GuidedBlockReason,
+  GuidedBook,
   GuidedFitError,
   GuidedHostBinding,
+  GuidedRewrite,
   GuidedHostDraftLike,
   GuidedHostEntityLike,
   GuidedHostSnapshot,
@@ -100,6 +109,8 @@ interface GuidedCard {
   jobId: string | null;
   host: GuidedHostBinding | null;
   greetingTargetScenario: string | null;
+  /** The greeting this rewrites; null for new ones. */
+  rewrites: GuidedRewrite | null;
   /** The result as edited here, once it was. */
   editedJson?: string;
   draftError: string | null;
@@ -148,6 +159,7 @@ function defaultStepInput(kind: string): GuidedStepInput {
     templateOverride: '',
     schemaOverride: '',
     greetingTargetScenario: '',
+    greetingIndex: null,
     sources: [],
     webSearch: false,
   };
@@ -470,8 +482,21 @@ export const useGuidedStore = defineStore('guided', () => {
 
   const isGreetingStep = computed<boolean>(() => activeKind.value === GUIDED_GREETING_KIND);
 
+  /** The greeting being rewritten; null when new ones are written. */
+  const rewriteOriginal = computed<string | null>(() =>
+    isGreetingStep.value
+      ? guidedGreetingText(
+          boundHost.value?.hostKind,
+          hostValue.value,
+          activeInput.value.greetingTargetScenario,
+          activeInput.value.greetingIndex,
+        )
+      : null,
+  );
+
   const activeContext = computed<string>(() => {
     const binding = boundHost.value;
+    if (binding?.book) return buildGuidedBookContext(binding.book);
     const kind = activeKind.value;
     // A lower level builds on what was accepted above it a moment ago.
     const value = kind === entryKind.value ? hostValue.value : projectedValue.value;
@@ -484,6 +509,7 @@ export const useGuidedStore = defineStore('guided', () => {
       targetScenario: isGreetingStep.value
         ? activeInput.value.greetingTargetScenario || null
         : null,
+      greetingIndex: isGreetingStep.value ? activeInput.value.greetingIndex : null,
     });
   });
 
@@ -649,11 +675,22 @@ export const useGuidedStore = defineStore('guided', () => {
   /** The newest finished result of this step, when none of the step is accepted yet. */
   const pendingResult = computed<GuidedRequest | null>(() => {
     const kind = activeKind.value;
-    if (currentHostAccepted.value.some((item) => item.kind === kind)) return null;
+    const { greetingTargetScenario: scenario, greetingIndex: index } = activeInput.value;
+    // A draft that rewrites one greeting never stands in for another's.
+    const sameTarget = (at: number | null | undefined, of: string | null): boolean =>
+      kind !== GUIDED_GREETING_KIND || ((at ?? null) === index && (index === null || of === scenario));
+    if (
+      currentHostAccepted.value.some(
+        (item) => item.kind === kind && sameTarget(item.rewrites?.index, item.targetScenario),
+      )
+    ) {
+      return null;
+    }
     return (
       [...requests.value].reverse().find(
         (request) =>
           request.kind === kind &&
+          sameTarget(request.rewrites?.index, request.greetingTargetScenario) &&
           request.state === 'done' &&
           !request.draftError &&
           requestMatchesHost(request, boundHost.value),
@@ -963,7 +1000,7 @@ export const useGuidedStore = defineStore('guided', () => {
   async function submitCard(
     input: Pick<
       GuidedCard,
-      'kind' | 'stepIndex' | 'host' | 'greetingTargetScenario'
+      'kind' | 'stepIndex' | 'host' | 'greetingTargetScenario' | 'rewrites'
     >,
     payload: GuidedRequestPayload,
   ): Promise<GuidedRequestResult> {
@@ -1015,6 +1052,10 @@ export const useGuidedStore = defineStore('guided', () => {
         greetingTargetScenario: isGreetingStep.value
           ? activeInput.value.greetingTargetScenario || null
           : null,
+        rewrites:
+          rewriteOriginal.value !== null && activeInput.value.greetingIndex !== null
+            ? { index: activeInput.value.greetingIndex, text: rewriteOriginal.value }
+            : null,
       },
       cloneValue(activePayload.value),
     );
@@ -1028,9 +1069,9 @@ export const useGuidedStore = defineStore('guided', () => {
     if (!original.frozenBody) {
       return { ok: false, reason: 'The original request is no longer known here, so it cannot be repeated.' };
     }
-    const { kind, stepIndex, host, greetingTargetScenario } = original;
+    const { kind, stepIndex, host, greetingTargetScenario, rewrites } = original;
     return submitCard(
-      { kind, stepIndex, host, greetingTargetScenario },
+      { kind, stepIndex, host, greetingTargetScenario, rewrites },
       cloneValue(original.frozenBody),
     );
   }
@@ -1116,6 +1157,7 @@ export const useGuidedStore = defineStore('guided', () => {
       host: { ...host },
       stepIndex: request.stepIndex,
       targetScenario: request.greetingTargetScenario,
+      rewrites: request.rewrites,
       artifact: cloneValue(parsed.value),
       draftJson: request.draftJson,
     };
@@ -1216,6 +1258,7 @@ export const useGuidedStore = defineStore('guided', () => {
     kind: string,
     value: GuidedHostValue,
   ): Promise<{ id?: string; reason?: string }> {
+    if (boundHost.value?.book) return createLoreEntries(boundHost.value.book);
     if (kind !== 'universe') {
       const result = [...currentHostAccepted.value].reverse().find((item) => item.kind === kind);
       return result ? saveToLibrary(result.requestId) : { reason: 'Generate a result first.' };
@@ -1223,6 +1266,40 @@ export const useGuidedStore = defineStore('guided', () => {
     const library = useLibraryStore();
     const card = await library.createUniverse(guidedUniverseInput(value as UniverseDraftValue));
     return card ? { id: card.id } : { reason: library.error?.message ?? 'Unable to create the universe.' };
+  }
+
+  /** Add every kept entry to its book; one that was added leaves the session. */
+  async function createLoreEntries(book: GuidedBook): Promise<{ id?: string; reason?: string }> {
+    const library = useLibraryStore();
+    const chatLore = useChatLoreStore();
+    if (book.chatId !== null && book.chatId !== chatLore.activeChatId) {
+      return { reason: 'Open the chat this entry belongs to first.' };
+    }
+    let id = '';
+    for (const { requestId, artifact } of currentHostAccepted.value) {
+      const entry = guidedLoreEntry(artifact);
+      if (!entry) continue;
+      const present =
+        book.chatId === null
+          ? library.entriesForBook(book.id)
+          : chatLore.entries.filter((item) => item.book_id === book.id);
+      const body = {
+        key: freeName(entry.key, new Set(present.map((item) => item.key.toLowerCase()))),
+        position: present.reduce((max, item) => Math.max(max, item.position), -1) + 1,
+        spec: entry.spec,
+      };
+      const made =
+        book.chatId === null
+          ? await library.createLorebookEntry(book.id, body)
+          : await chatLore.createEntry(book.id, body);
+      if (!made) {
+        const error = book.chatId === null ? library.error : chatLore.error;
+        return { reason: error?.message ?? 'The entry could not be added.' };
+      }
+      id = made.id;
+      dismissRequest(requestId);
+    }
+    return id ? { id } : { reason: 'Generate a result first.' };
   }
 
   /** The results went into the record: the next session starts clean. */
@@ -1250,10 +1327,31 @@ export const useGuidedStore = defineStore('guided', () => {
     return openGuidedForHost({ hostKind, hostId: guidedNewHostId(kind) }, { kind });
   }
 
+  /** Guided add of one entry to a lorebook of the library, or of the open chat. */
+  async function openGuidedLoreEntry(
+    from: Omit<GuidedBook, 'universe'>,
+  ): Promise<void> {
+    let universe: UniverseDraftValue | null = null;
+    if (from.chatId !== null) {
+      await collections.ensureLoaded('universes');
+      const cardId = useChatsStore().chats.find((chat) => chat.id === from.chatId)?.preview?.universe_id;
+      const card = collections.universes.find((entry) => entry.id === cardId);
+      if (card) universe = universeValueFromCard(card);
+    }
+    return openGuidedForHost(
+      {
+        hostKind: GUIDED_LORE_ENTRY_KIND,
+        hostId: guidedNewHostId(`${GUIDED_LORE_ENTRY_KIND}:${from.id}`),
+        book: { ...from, universe },
+      },
+      { kind: GUIDED_LORE_ENTRY_KIND },
+    );
+  }
+
   /** Guided add inside an open record: `kind` is the level to start at. */
   async function openGuidedForHost(
     host: GuidedHostBinding,
-    at: { kind?: string; scenario?: string } = {},
+    at: { kind?: string; scenario?: string; greeting?: number } = {},
   ): Promise<void> {
     const prev = boundHost.value;
     entryKind.value = at.kind ?? '';
@@ -1265,7 +1363,7 @@ export const useGuidedStore = defineStore('guided', () => {
       activeIndex.value = 0;
       hostSnapshot.value = null;
     }
-    boundHost.value = { hostKind: host.hostKind, hostId: host.hostId };
+    boundHost.value = { ...host };
     open.value = true;
     const acceptedForHost = acceptedArtifacts.value.some(
       (item) =>
@@ -1273,7 +1371,10 @@ export const useGuidedStore = defineStore('guided', () => {
     );
     const preserveSnapshot = sameHost && acceptedForHost && hostSnapshot.value !== null;
     if (!preserveSnapshot) {
-      if (!drafts.get(draftKey(host.hostKind, host.hostId))) {
+      if (
+        host.hostKind !== GUIDED_LORE_ENTRY_KIND &&
+        !drafts.get(draftKey(host.hostKind, host.hostId))
+      ) {
         await collections.ensureLoaded(collectionKindForOwnerKind(host.hostKind));
       }
       if (
@@ -1285,7 +1386,13 @@ export const useGuidedStore = defineStore('guided', () => {
       }
     }
     if (at.kind && at.scenario !== undefined) {
-      patchStepInput(at.kind, { greetingTargetScenario: at.scenario });
+      const { greetingTargetScenario, greetingIndex } = ensureStepInput(at.kind);
+      const target = { greetingTargetScenario: at.scenario, greetingIndex: at.greeting ?? null };
+      // What was asked for one greeting says nothing about another.
+      const moved =
+        target.greetingIndex !== greetingIndex ||
+        (greetingIndex !== null && at.scenario !== greetingTargetScenario);
+      patchStepInput(at.kind, { ...target, ...(moved ? { brief: '' } : {}) });
     }
     ensurePathForHost();
     await Promise.all([loadCatalog(), settings.ensureLoaded(), settings.loadApis()]);
@@ -1342,7 +1449,8 @@ export const useGuidedStore = defineStore('guided', () => {
       jobId: job.id,
       host: null,
       greetingTargetScenario: null,
-        draftError: null,
+      rewrites: null,
+      draftError: null,
       accepted: false,
       recovered: true,
       createdAt: Date.now(),
@@ -1377,7 +1485,8 @@ export const useGuidedStore = defineStore('guided', () => {
     }
     const host = request.host;
     const prev = boundHost.value;
-    entryKind.value = host && isGuidedNewHost(host) ? host.hostId.slice('new:'.length) : request.kind;
+    entryKind.value =
+      host && !host.book && isGuidedNewHost(host) ? host.hostId.slice('new:'.length) : request.kind;
     const sameHost =
       prev !== null &&
       host !== null &&
@@ -1390,6 +1499,12 @@ export const useGuidedStore = defineStore('guided', () => {
         activeIndex.value = 0;
       }
       boundHost.value = { ...host };
+      if (request.kind === GUIDED_GREETING_KIND) {
+        patchStepInput(request.kind, {
+          greetingTargetScenario: request.greetingTargetScenario ?? '',
+          greetingIndex: request.rewrites?.index ?? null,
+        });
+      }
       const acceptedForHost = acceptedArtifacts.value.some(
         (item) => item.host.hostKind === host.hostKind && item.host.hostId === host.hostId,
       );
@@ -1502,6 +1617,7 @@ export const useGuidedStore = defineStore('guided', () => {
     stepList,
     activeInput,
     isGreetingStep,
+    rewriteOriginal,
     greetingScenarioOptions,
     activeContext,
     activeSchemaError,
@@ -1562,6 +1678,7 @@ export const useGuidedStore = defineStore('guided', () => {
     finishGuided,
     close,
     openGuidedForHost,
+    openGuidedLoreEntry,
     openGuidedJob,
   };
 });

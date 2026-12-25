@@ -809,7 +809,7 @@ async function main() {
   check(
     'GET /guided returns generated catalog with next_kinds + per-kind versions',
     guided.status === 200 &&
-      guided.body.scopes.length === 5 &&
+      guided.body.scopes.length === 6 &&
       guided.body.connection_id === 'conn2' &&
       typeof guided.body.templates.universe === 'string' &&
       typeof guided.body.schemas.universe === 'object' &&

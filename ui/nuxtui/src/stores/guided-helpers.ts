@@ -29,6 +29,7 @@ export const GUIDED_PREVIEW_DEBOUNCE_MS = 300;
 export const GUIDED_GREETING_KIND = 'greeting';
 export const GUIDED_LOREBOOK_KIND = 'lorebook';
 export const GUIDED_CHARACTER_KIND = 'character';
+export const GUIDED_LORE_ENTRY_KIND = 'lore_entry';
 
 /** Steps that only need the universe as reference context (D-158). */
 export function isGuidedUniverseContentKind(kind: string): boolean {
@@ -44,6 +45,8 @@ export interface GuidedStepInput {
   templateOverride: string;
   schemaOverride: string;
   greetingTargetScenario: string;
+  /** Place of the greeting to rewrite in its scenario; null writes a new one. */
+  greetingIndex: number | null;
   /** Material for the brief, in the order it was added. */
   sources: GuidedSourceInput[];
   webSearch: boolean;
@@ -89,11 +92,25 @@ export function guidedWebSearchBlock(
 
 // --- Host binding and draft shapes -----------------------------------------
 
-export type GuidedHostKind = EntityOwnerKind;
+/** What drafts land in; a lore entry is added to the book its host names. */
+export type GuidedHostKind = EntityOwnerKind | typeof GUIDED_LORE_ENTRY_KIND;
+
+/** The lorebook a new entry goes to, as it was when guided add opened. */
+export interface GuidedBook {
+  /** The chat the book belongs to; null for a library book. */
+  chatId: string | null;
+  id: string;
+  name: string;
+  /** Titles of its entries. */
+  entries: string[];
+  /** The card of that chat. */
+  universe: UniverseDraftValue | null;
+}
 
 export interface GuidedHostBinding {
   hostKind: GuidedHostKind;
   hostId: string;
+  book?: GuidedBook;
 }
 
 /** Universe host draft value stored at `draftKey('universe', hostId)`. */
@@ -313,6 +330,34 @@ export interface GuidedContextStepInput {
   path: readonly string[];
   hostId?: string;
   targetScenario?: string | null;
+  greetingIndex?: number | null;
+}
+
+/** The openings of a scenario; none when it is not on the card. */
+function greetingsOf(host: UniverseDraftValue, scenario: string): string[] {
+  const data = isRecord(host.data) ? (host.data as Record<string, unknown>) : {};
+  const target = scenario.trim();
+  const found = scenarioList(data.scenarios).find(
+    (entry) => stringValue(entry.name).trim() === target,
+  );
+  return target ? stringArrayValue(found?.greetings) : [];
+}
+
+/** The greeting a draft replaces, with the text it was written from. */
+export interface GuidedRewrite {
+  index: number;
+  text: string;
+}
+
+/** The greeting a rewrite starts from; null when it is gone or none is rewritten. */
+export function guidedGreetingText(
+  hostKind: GuidedHostKind | null | undefined,
+  value: GuidedHostValue | null | undefined,
+  scenario: string,
+  index: number | null,
+): string | null {
+  if (hostKind !== 'universe' || !value || index === null) return null;
+  return greetingsOf(value as UniverseDraftValue, scenario)[index] ?? null;
 }
 
 function instructionNames(value: unknown): string[] {
@@ -384,7 +429,8 @@ function entryKeys(value: unknown): string[] {
  * post-instruction names/cast names; every step below the universe itself also
  * needs what the world says, so it carries instruction, scenario, and cast text
  * plus the lore entry names already there, and the greeting step the openings
- * its scenario already has; character hosts carry persona/description
+ * its scenario already has (a rewrite gets the one it rewrites as
+ * `step.rewrite_greeting` instead); character hosts carry persona/description
  * content/notes content/personality/example/entry keys. Empty string when no
  * host value is available (store blocks generation with `context`).
  */
@@ -395,6 +441,8 @@ export function buildGuidedHostContext(
 ): string {
   if (!hostValue || !isRecord(hostValue)) return '';
   const data = isRecord(hostValue.data) ? (hostValue.data as Record<string, unknown>) : {};
+  const index = step.greetingIndex ?? null;
+  const rewritten = guidedGreetingText(hostKind, hostValue, step.targetScenario ?? '', index);
   const host: Record<string, unknown> = {
     id: step.hostId ?? stringValue((hostValue as unknown as Record<string, unknown>).id),
     kind: hostKind,
@@ -420,7 +468,11 @@ export function buildGuidedHostContext(
         // An opening is written not to repeat the ones its scenario has.
         ...(step.kind === GUIDED_GREETING_KIND &&
         stringValue(entry.name).trim() === (step.targetScenario ?? '').trim()
-          ? { greetings: stringArrayValue(entry.greetings) }
+          ? {
+              greetings: stringArrayValue(entry.greetings).filter(
+                (_, at) => rewritten === null || at !== index,
+              ),
+            }
           : {}),
       }));
       host.cast = scenarioList(data.cast).map((entry) => ({
@@ -444,7 +496,20 @@ export function buildGuidedHostContext(
       kind: step.kind,
       path: [...step.path],
       target_scenario: step.targetScenario ?? '',
+      ...(rewritten === null ? {} : { rewrite_greeting: rewritten }),
     },
+  });
+}
+
+/** Host context of a new lore entry: its book, and the card of the book's chat. */
+export function buildGuidedBookContext(book: GuidedBook): string {
+  const kind = GUIDED_LORE_ENTRY_KIND;
+  const card = buildGuidedHostContext('universe', book.universe, { kind, path: [kind] });
+  return JSON.stringify({
+    host_kind: 'lorebook',
+    host: { name: book.name, entries: book.entries },
+    ...(card ? { universe: (JSON.parse(card) as { host: unknown }).host } : {}),
+    step: { kind, path: [kind] },
   });
 }
 
@@ -1071,6 +1136,7 @@ export interface GuidedAcceptedArtifact {
   host: GuidedHostBinding;
   stepIndex: number;
   targetScenario: string | null;
+  rewrites?: GuidedRewrite | null;
   artifact: Record<string, unknown>;
   draftJson: string;
 }
@@ -1126,14 +1192,17 @@ export interface GuidedLoreEntry {
 
 /** The usable entries of a lorebook result: a title and a spec object. */
 export function guidedLoreEntries(artifact: Record<string, unknown>): GuidedLoreEntry[] {
-  return scenarioList(artifact.entries).flatMap((entry) => {
-    const key = stringValue(entry.key).trim();
-    return key && isRecord(entry.spec) ? [{ key, spec: entry.spec }] : [];
-  });
+  return scenarioList(artifact.entries).flatMap((entry) => guidedLoreEntry(entry) ?? []);
+}
+
+/** One entry with a title and a spec object, else null. */
+export function guidedLoreEntry(artifact: Record<string, unknown>): GuidedLoreEntry | null {
+  const key = stringValue(artifact.key).trim();
+  return key && isRecord(artifact.spec) ? { key, spec: artifact.spec } : null;
 }
 
 /** `name`, else `name 2`, `name 3`...; compared without case like the server. */
-function freeName(name: string, taken: Set<string>): string {
+export function freeName(name: string, taken: Set<string>): string {
   let candidate = name;
   for (let n = 2; taken.has(candidate.toLowerCase()); n += 1) candidate = `${name} ${n}`;
   taken.add(candidate.toLowerCase());
@@ -1223,6 +1292,15 @@ export function computeGuidedMergeIssues(
             kind: item.kind,
             message: 'Greeting result must contain at least one non-empty greeting.',
           });
+        } else if (item.rewrites) {
+          const message =
+            greetings.length > 1
+              ? 'A rewrite replaces one greeting, but this draft holds several. Remove the others under Edit as JSON.'
+              : guidedGreetingText(hostKind, universe, target, item.rewrites.index) !==
+                  item.rewrites.text
+                ? 'The greeting was changed or moved after this draft was written. Generate it again.'
+                : null;
+          if (message) issues.push({ requestId: item.requestId, kind: item.kind, message });
         }
       } else if (item.kind === GUIDED_CHARACTER_KIND) {
         const message = guidedCharacterIssue(item.artifact);
@@ -1241,6 +1319,15 @@ export function computeGuidedMergeIssues(
           kind: item.kind,
           message: `Result kind "${item.kind}" cannot be applied to a universe host.`,
         });
+      }
+    }
+    return issues;
+  }
+  if (hostKind === GUIDED_LORE_ENTRY_KIND) {
+    for (const item of accepted) {
+      if (item.kind !== GUIDED_LORE_ENTRY_KIND || !guidedLoreEntry(item.artifact)) {
+        const message = 'The draft needs a title and a text.';
+        issues.push({ requestId: item.requestId, kind: item.kind, message });
       }
     }
     return issues;
@@ -1330,12 +1417,13 @@ export function mergeScenarioIntoUniverse(
 
 /**
  * Greeting artifact merge: append in order to the greetings of the
- * target scenario. Missing targets leave the host unchanged.
+ * target scenario, or take the place of the one at `index`. Missing targets leave the host unchanged.
  */
 export function mergeGreetingsIntoUniverse(
   host: UniverseDraftValue,
   artifact: Record<string, unknown>,
   targetScenario: string,
+  index: number | null = null,
 ): UniverseDraftValue {
   const greetings = Array.isArray(artifact.greetings)
     ? artifact.greetings.filter((entry): entry is string => typeof entry === 'string')
@@ -1343,17 +1431,20 @@ export function mergeGreetingsIntoUniverse(
   const target = targetScenario.trim();
   const data = isRecord(host.data) ? (host.data as unknown as Record<string, unknown>) : {};
   const scenarios = scenarioList(data.scenarios).map((entry) => ({ ...entry }));
-  const index = scenarios.findIndex(
+  const at = scenarios.findIndex(
     (entry) => typeof entry.name === 'string' && entry.name.trim() === target,
   );
-  if (index < 0) return { ...cloneValue(host) };
-  const existing = scenarios[index]!;
+  if (at < 0) return { ...cloneValue(host) };
+  const existing = scenarios[at]!;
   const existingGreetings = Array.isArray(existing.greetings)
     ? existing.greetings.filter((entry): entry is string => typeof entry === 'string')
     : [];
-  scenarios[index] = {
+  scenarios[at] = {
     ...existing,
-    greetings: [...existingGreetings, ...greetings],
+    greetings:
+      index === null
+        ? [...existingGreetings, ...greetings]
+        : existingGreetings.map((text, place) => (place === index ? (greetings[0] ?? text) : text)),
   };
   return {
     ...host,
@@ -1514,11 +1605,13 @@ export function applyGuidedMerges(
           current,
           item.artifact,
           item.targetScenario ?? '',
+          item.rewrites?.index ?? null,
         );
       }
     }
     return current;
   }
+  if (hostKind === GUIDED_LORE_ENTRY_KIND) return hostValue; // the book gets entries, not a new value
   let current = cloneValue(hostValue as CharacterDraftValue);
   for (const item of ordered) {
     if (item.kind === 'character') current = mergeCharacterIntoSheet(current, item.artifact);

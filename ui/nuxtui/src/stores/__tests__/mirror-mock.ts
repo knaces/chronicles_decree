@@ -17,7 +17,7 @@ const LIBRARY_KINDS = [
 ] as const;
 
 type LibraryMocks = {
-  [K in (typeof LIBRARY_KINDS)[number][0]]?: { list?: Rpc<unknown>; get?: Rpc<unknown> };
+  [K in (typeof LIBRARY_KINDS)[number][0]]?: { list?: Rpc<unknown>; get?: Rpc<unknown>; entries?: object };
 };
 
 /** RPC groups of the settings store; each test mocks only the calls it uses. */

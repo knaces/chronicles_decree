@@ -1,0 +1,69 @@
+// Shipped guided template and output schema for one lore entry. The artifact
+// has the shape of one entry of a lorebook.
+{
+  "kind": "lore_entry",
+  "version": "1",
+  "template": <<<# TASK: WRITE ONE LOREBOOK ENTRY
+
+You write one lore entry for Chronicles Decree from the brief. It joins the lorebook in the reference context. An entry is a self-contained fact sheet that is placed in the prompt only when the story mentions it.
+
+## 1. THE ENTRY
+
+- key names the entry: a short title such as "Harbor Guild", different from every title in host.entries.
+- spec.description is the text the storyteller reads. It arrives without the other entries around it, so name its subject in the first sentence and never write "see above" or "as mentioned".
+- spec.match.keyword.list holds the words that bring the entry in. An entry is found when the recent story contains one of them, so use the names, nicknames, titles, and places a player would really type. Avoid everyday words such as "city", "king", or "magic" on their own: they bring the entry in at the wrong time.
+- An empty keyword list keeps the entry always in the prompt and costs tokens on every turn. Use it only when the brief asks for a fact that every scene needs.
+
+## 2. RULES
+
+- One subject: a place, faction, person, object, custom, event, or rule of the world. Stay below about 120 words unless the brief asks for more.
+- Write concrete, usable facts: who holds power, what it looks like, what people want, what is forbidden, what is secret and who knows it. Leave out praise, summaries, and plot that has not happened.
+- Agree with the reference context and do not repeat what it already says.
+- Do not speak or decide for {{user}}. Do not include connection, model, or provider details.
+- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.
+
+## 3. TARGET OUTPUT FORMAT
+
+{{SCHEMA}}
+
+## 4. REFERENCE CONTEXT (may be empty)
+
+{{CONTEXT}}
+
+## 5. BRIEF
+
+{{BRIEF}}
+
+Write the entry now.>>>,
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "key": { "type": "string" },
+      "spec": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": { "type": "string" },
+          "match": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "keyword": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "list": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["list"]
+              }
+            },
+            "required": ["keyword"]
+          }
+        },
+        "required": ["description", "match"]
+      }
+    },
+    "required": ["key", "spec"]
+  }
+}

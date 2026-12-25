@@ -4,7 +4,7 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { useToast } from '@nuxt/ui/composables/useToast';
 import { mountInApp } from '@/components/container/__tests__/mount';
 import { NOT_TRANSIENT_HINT } from '../lore-helpers';
-import { lore, makeBook, makeEntry, makeNote, resetLore } from './lore-mock';
+import { guided, lore, makeBook, makeEntry, makeNote, resetLore } from './lore-mock';
 import { chooseItem, openMenu } from './menu';
 
 vi.mock('@/stores', async () => (await import('./lore-mock')).storesMock());
@@ -39,6 +39,13 @@ describe('ChatLorebookView', () => {
     expect(view.find('[data-lorebooks-entries-empty]').text()).toBe('No entry matches.');
     await view.find('[data-lorebooks-back]').trigger('click');
     expect(view.emitted('back')).toHaveLength(1);
+  });
+
+  it('offers a drafted entry for this book, also while it is empty', async () => {
+    lore.entries = [];
+    const view = mountView();
+    await view.find('[data-lorebooks-guided-add]').trigger('click');
+    expect(guided.openGuidedLoreEntry).toHaveBeenCalledWith({ chatId: 'c1', id: 'b1', name: 'World', entries: [] });
   });
 
   it('switches an entry off and keeps the rest of it', async () => {

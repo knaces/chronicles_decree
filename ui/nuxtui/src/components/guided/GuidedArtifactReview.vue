@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Readable view of a guided result, so it can be checked before it is kept. Read-only; the JSON below it stays the editor.
 import { computed } from 'vue';
-import { guidedLoreEntries, parseGuidedArtifactDraft } from '@/stores/guided-helpers';
+import { guidedLoreEntries, guidedLoreEntry, parseGuidedArtifactDraft } from '@/stores/guided-helpers';
 
 const props = defineProps<{ kind: string; json: string }>();
 
@@ -43,9 +43,14 @@ const greetings = computed(() => {
   }));
 });
 
+const lore = computed(() => {
+  if (!artifact.value) return null;
+  if (props.kind === 'lorebook') return guidedLoreEntries(artifact.value);
+  return props.kind === 'lore_entry' ? [guidedLoreEntry(artifact.value)].filter((entry) => entry !== null) : null;
+});
 const entries = computed(() =>
-  props.kind === 'lorebook' && artifact.value
-    ? guidedLoreEntries(artifact.value).map((entry) => ({
+  lore.value
+    ? lore.value.map((entry) => ({
         key: entry.key,
         text: text(entry.spec.description),
         note: loreNote(words(record(record(entry.spec.match).keyword).list)),

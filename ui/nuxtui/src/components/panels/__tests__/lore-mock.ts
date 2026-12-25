@@ -9,6 +9,7 @@ type StoredNote = StarredNote & { edit?: Record<string, unknown> };
 
 export const chat = reactive({ activeChatId: 'c1' as string | null });
 export const lore = reactive({
+  activeChatId: 'c1' as string | null,
   starred: [] as StarredNote[],
   notes: [] as StoredNote[],
   entries: [] as ChatLorebookEntry[],
@@ -30,6 +31,8 @@ export const lore = reactive({
   clearError: vi.fn(),
 });
 
+export const guided = { openGuidedLoreEntry: vi.fn() };
+
 /** What `vi.mock('@/stores')` returns in these tests. */
 export async function storesMock(): Promise<Record<string, unknown>> {
   const { newNote } = await vi.importActual<typeof import('@/stores/chatLore')>('@/stores/chatLore');
@@ -38,6 +41,7 @@ export async function storesMock(): Promise<Record<string, unknown>> {
     useManualCompression: () => ({ method: 'preview', hint: '' }),
     useChatLoreStore: () => lore,
     useChatStore: () => chat,
+    useGuidedStore: () => guided,
   };
 }
 

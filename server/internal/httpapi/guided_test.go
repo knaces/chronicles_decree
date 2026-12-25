@@ -196,7 +196,7 @@ func TestGuidedCatalogPreviewAndPreflightHTTP(t *testing.T) {
 	resp.expect(t, http.StatusOK)
 	var cat httpapi.GuidedCatalogResponse
 	resp.decode(t, &cat)
-	if len(cat.Scopes) != 5 || cat.Scopes[0].Kind != "universe" || cat.Scopes[4].Kind != "lorebook" {
+	if len(cat.Scopes) != 6 || cat.Scopes[0].Kind != "universe" || cat.Scopes[4].Kind != "lorebook" {
 		t.Fatalf("catalog scopes = %+v", cat.Scopes)
 	}
 	if !slices.Equal(cat.Scopes[0].NextKinds, []string{"scenario", "lorebook", "character"}) {
@@ -211,7 +211,7 @@ func TestGuidedCatalogPreviewAndPreflightHTTP(t *testing.T) {
 	if cat.ConnectionID != f.conn.ID || cat.CatalogVersion == "" {
 		t.Fatalf("catalog connection/version = %q/%q", cat.ConnectionID, cat.CatalogVersion)
 	}
-	if len(cat.Templates) != 5 || len(cat.Schemas) != 5 {
+	if len(cat.Templates) != 6 || len(cat.Schemas) != 6 {
 		t.Fatalf("catalog templates/schemas = %d/%d", len(cat.Templates), len(cat.Schemas))
 	}
 

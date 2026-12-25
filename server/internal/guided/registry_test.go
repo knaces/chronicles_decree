@@ -69,11 +69,12 @@ func TestBuiltinKindSpecsValidateArtifacts(t *testing.T) {
 		specs[spec.Kind] = spec
 	}
 	valid := map[string]map[string]any{
-		"universe":  validUniverseArtifact(),
-		"scenario":  validScenarioArtifact(),
-		"greeting":  validGreetingArtifact(),
-		"character": validCharacterArtifact(),
-		"lorebook":  validLorebookArtifact(),
+		"universe":   validUniverseArtifact(),
+		"scenario":   validScenarioArtifact(),
+		"greeting":   validGreetingArtifact(),
+		"character":  validCharacterArtifact(),
+		"lorebook":   validLorebookArtifact(),
+		"lore_entry": loreEntry("Harbor Guild", "The Harbor Guild taxes every ship.", "guildmaster"),
 	}
 	for kind, artifact := range valid {
 		if errs := specs[kind].Validate(artifact); len(errs) != 0 {
@@ -164,6 +165,18 @@ func TestBuiltinKindSpecsValidateArtifacts(t *testing.T) {
 			kind:  "lorebook",
 			patch: func(a map[string]any) { a["entries"] = []any{loreEntry("Ashfall", " ", "ash")} },
 			path:  "entries[0].spec",
+		},
+		{
+			name:  "lore entry without a title",
+			kind:  "lore_entry",
+			patch: func(a map[string]any) { a["key"] = " " },
+			path:  "key",
+		},
+		{
+			name:  "lore entry blank text",
+			kind:  "lore_entry",
+			patch: func(a map[string]any) { a["spec"] = map[string]any{"description": " "} },
+			path:  "spec",
 		},
 	}
 	for _, tc := range invalid {

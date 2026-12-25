@@ -20,7 +20,8 @@ import ListPane from '@/components/container/ListPane.vue';
 import LorebookCompressDialog from './LorebookCompressDialog.vue';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { icons } from '@/design/icons';
-import { useDraftsStore, useLibraryStore, useManualCompression } from '@/stores';
+import GuidedAddButton from '@/components/guided/GuidedAddButton.vue';
+import { useDraftsStore, useGuidedStore, useLibraryStore, useManualCompression } from '@/stores';
 import type { EntryRecord } from '@/contracts/wire.generated';
 import {
   BULK_DELETE_CAP,
@@ -56,6 +57,7 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [entryId: string | null] }>();
 
 const library = useLibraryStore();
+const guided = useGuidedStore();
 const drafts = useDraftsStore();
 
 const search = ref('');
@@ -335,6 +337,16 @@ async function createEntry(): Promise<void> {
   }
 }
 
+/** The AI drafts one entry; it joins the book once the user keeps it. */
+function guidedAddEntry(): void {
+  void guided.openGuidedLoreEntry({
+    chatId: null,
+    id: props.bookId,
+    name: props.bookLabel,
+    entries: props.entries.map((entry) => entry.key),
+  });
+}
+
 // --- Reorder (complete permutation + book revision CAS) -------------------
 
 async function moveEntry(
@@ -542,6 +554,11 @@ watch(
           :disabled="controlsLocked || loading"
           class="touch-target touch-square"
           @click="createEntry"
+        />
+        <GuidedAddButton
+          data-lorebook-entry-guided
+          :disabled="controlsLocked || loading"
+          @click="guidedAddEntry"
         />
       </template>
 

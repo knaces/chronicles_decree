@@ -63,7 +63,8 @@ const providerListed = computed(() => {
 });
 
 const kindLabel = computed(() => {
-  const kind = props.request.kind || 'guided';
+  if (props.request.rewrites) return `Greeting ${props.request.rewrites.index + 1}, rewritten`;
+  const kind = (props.request.kind || 'guided').replaceAll('_', ' ');
   return kind.charAt(0).toUpperCase() + kind.slice(1);
 });
 
@@ -71,6 +72,7 @@ const hostLabel = computed(() => {
   const host = props.request.host;
   if (!host) return 'No host';
   if (props.hostMatches) return '';
+  if (host.book) return `For the lorebook ${host.book.name}`;
   return host.hostKind === 'universe' ? 'Another universe' : 'Another character';
 });
 
