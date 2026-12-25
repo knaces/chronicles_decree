@@ -41,9 +41,9 @@ func RegisterChatRoutes(reg *Registry, deps Deps) {
 
 	// Search.
 	Register[NoRequest, ChatSearchResponse](reg, http.MethodGet, "/chats/{id}/search",
-		"Search committed rows in one chat (?q, ?limit)", AccessSession, h.searchChat)
+		"Search one chat by relevance; empty q browses newest first (?q, ?limit, ?cursor)", AccessSession, h.searchChat)
 	Register[NoRequest, ChatSearchResponse](reg, http.MethodGet, "/search",
-		"Search committed rows across the profile's chats (?q, ?limit)", AccessSession, h.searchProfile)
+		"Search the profile's chats; empty q browses newest first (?q, ?limit, ?cursor)", AccessSession, h.searchProfile)
 
 	// Settings.
 	Register[NoRequest, ChatSettingsResponse](reg, http.MethodGet, "/chats/{id}/settings",

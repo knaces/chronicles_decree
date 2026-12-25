@@ -20,40 +20,44 @@ func archiveKind(kind string) error {
 	return nil
 }
 
-// ExportArchive builds a deterministic tar.zst archive for one universe or
-// character. Without an asset port the archive is JSON-only; with a port,
+// ExportArchive builds a tar.zst archive and its shared filename for one
+// universe, character, or chat (export only; chat carries no assets). Without an asset port the archive is JSON-only; with a port,
 // its exported files are included under the entity root.
-func (s *Service) ExportArchive(ctx context.Context, kind, id, appVersion string) ([]byte, error) {
-	if err := archiveKind(kind); err != nil {
-		return nil, err
+func (s *Service) ExportArchive(ctx context.Context, kind, id, appVersion string) ([]byte, string, error) {
+	load := func() (any, string, error) { return s.chatArchiveEntity(ctx, id) }
+	if kind != bundle.KindChat {
+		if err := archiveKind(kind); err != nil {
+			return nil, "", err
+		}
+		load = func() (any, string, error) { return s.exportEntityItem(ctx, kind, id) }
 	}
-	item, name, err := s.exportEntityItem(ctx, kind, id)
+	item, name, err := load()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	itemJSON, err := marshalImportItem(item)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	root := kind + "_" + library.Slug(name, kind)
 	entityPath := root + "/" + kind + ".json"
 	files := []bundle.File{{Path: entityPath, Data: itemJSON, Mode: 0o644}}
-	if s.assets != nil {
+	if s.assets != nil && kind != bundle.KindChat {
 		assets, err := s.assets.ExportAssets(ctx, kind, id)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		seen := map[string]bool{entityPath: true}
 		for _, asset := range assets {
 			if err := bundle.ValidatePath(asset.Path); err != nil {
-				return nil, err
+				return nil, "", err
 			}
 			fullPath := root + "/" + asset.Path
 			if err := bundle.ValidatePath(fullPath); err != nil {
-				return nil, err
+				return nil, "", err
 			}
 			if seen[fullPath] {
-				return nil, apperr.Validation("duplicate archive asset path", fullPath)
+				return nil, "", apperr.Validation("duplicate archive asset path", fullPath)
 			}
 			seen[fullPath] = true
 			mode := asset.Mode
@@ -69,7 +73,8 @@ func (s *Service) ExportArchive(ctx context.Context, kind, id, appVersion string
 		ExportedAt: s.now().UTC().Format(time.RFC3339),
 		AppVersion: appVersion,
 	}
-	return bundle.Buffer(manifest, files)
+	data, err := bundle.Buffer(manifest, files)
+	return data, library.ShareName(kind, name, ".tar.zst"), err
 }
 
 // ImportArchive reads and validates a tar.zst archive (manifest, limits,

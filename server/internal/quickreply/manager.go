@@ -243,6 +243,28 @@ func (m *Manager) Create(ctx context.Context, in Input) (QuickReply, error) {
 	return out, nil
 }
 
+// Duplicate appends a copy of one quick reply. The copy takes the next free
+// name slot and no shortcut, because shortcuts are unique.
+func (m *Manager) Duplicate(ctx context.Context, id string) (QuickReply, error) {
+	var out QuickReply
+	err := m.db.Write(ctx, func(tx storage.Tx) error {
+		src, err := m.getTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		out, err = m.CreateTx(ctx, tx, Input{
+			Name: src.DisplayName, Text: src.Text, Category: src.Category,
+			CreatedBy: src.CreatedBy, Version: src.Version, Tags: src.Tags,
+		})
+		return err
+	})
+	if err != nil {
+		return QuickReply{}, err
+	}
+	m.PublishChange(out.ID)
+	return out, nil
+}
+
 // CreateTx inserts a new quick reply inside tx; the name is a display name
 // stamped with today's code and duplicate names allocate the next free slot.
 func (m *Manager) CreateTx(ctx context.Context, tx storage.Tx, in Input) (QuickReply, error) {

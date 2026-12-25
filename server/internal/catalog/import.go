@@ -677,15 +677,16 @@ func (s *Service) exportEntityItem(ctx context.Context, kind, id string) (any, s
 	return nil, "", validateKind(kind)
 }
 
-// ExportJSON exports one entity as a JSON bundle.
-func (s *Service) ExportJSON(ctx context.Context, kind, id string) (bundle.JSONBundle, error) {
-	item, _, err := s.exportEntityItem(ctx, kind, id)
+// ExportJSON exports one entity as a JSON bundle with its shared filename.
+func (s *Service) ExportJSON(ctx context.Context, kind, id string) (bundle.JSONBundle, string, error) {
+	item, name, err := s.exportEntityItem(ctx, kind, id)
 	if err != nil {
-		return bundle.JSONBundle{}, err
+		return bundle.JSONBundle{}, "", err
 	}
 	raw, err := marshalImportItem(item)
 	if err != nil {
-		return bundle.JSONBundle{}, err
+		return bundle.JSONBundle{}, "", err
 	}
-	return bundle.EncodeJSON(kind, []json.RawMessage{raw})
+	out, err := bundle.EncodeJSON(kind, []json.RawMessage{raw})
+	return out, library.ShareName(kind, name, ".json"), err
 }

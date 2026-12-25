@@ -23,6 +23,9 @@ const (
 	KindLorebook   = "lorebook"
 )
 
+// KindChat is the export-only tar.zst archive kind for one chat.
+const KindChat = "chat"
+
 // JSONBundle is the portable JSON envelope for entity items.
 type JSONBundle struct {
 	Format  string            `json:"format"`

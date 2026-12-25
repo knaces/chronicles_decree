@@ -23,6 +23,31 @@ Type: `AccountResponse`
 |---|---|---|---|---|
 | `account` | Account | `Account` | yes | nested shape: Account |
 
+## PATCH /account
+
+- Access: `session`
+- Summary: Change the current account display name and note
+- Request type: `UpdateProfileRequest`
+- Response type: `AccountResponse`
+
+### Request
+
+Type: `UpdateProfileRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `display_name` | DisplayName | `*string` | no | - |
+| `expected_revision` | ExpectedRevision | `int64` | yes | - |
+| `note` | Note | `*string` | no | - |
+
+### Response
+
+Type: `AccountResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `account` | Account | `Account` | yes | nested shape: Account |
+
 ## POST /account/password
 
 - Access: `session`
@@ -200,8 +225,10 @@ Type: `UpdateAccountRequest`
 |---|---|---|---|---|
 | `active` | Active | `*bool` | no | - |
 | `clear_password` | ClearPassword | `bool` | no | - |
+| `display_name` | DisplayName | `*string` | no | - |
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `is_admin` | IsAdmin | `*bool` | no | - |
+| `note` | Note | `*string` | no | - |
 | `password` | Password | `*string` | no | - |
 | `username` | Username | `*string` | no | - |
 
@@ -877,7 +904,7 @@ Type: `StepUpResponse`
 ## GET /bundles/archive/{kind}/{id}
 
 - Access: `session`
-- Summary: Export one universe or character as a tar.zst archive
+- Summary: Export one universe, character, or chat as a tar.zst archive
 - Request type: `NoRequest`
 - Response type: `[]uint8`
 
@@ -1132,6 +1159,25 @@ Type: `ActionResponse`
 | `terminal_at` | TerminalAt | `int64` | no | - |
 | `type` | Type | `string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
+
+## POST /characters/{id}/duplicate
+
+- Access: `session`
+- Summary: Duplicate a character sheet and its gallery
+- Request type: `Empty`
+- Response type: `CharacterResponse`
+
+### Request
+
+Optional empty JSON object `{}`; the request body may be omitted or `{}`.
+
+### Response
+
+Type: `CharacterResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `character` | Character | `character.Sheet` | yes | nested shape: character.Sheet |
 
 ## GET /characters/{id}/media
 
@@ -1835,6 +1881,27 @@ Type: `ChatLorebookResponse`
 | `book` | Book | `ChatLorebook` | yes | nested shape: ChatLorebook |
 | `entries` | Entries | `[]ChatLorebookEntry` | no | nested shape: ChatLorebookEntry |
 
+## POST /chats/{id}/lorebooks/{bookID}/copy
+
+- Access: `session`
+- Summary: Copy a chat lorebook into the user library
+- Request type: `NoRequest`
+- Response type: `BundleImportResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `BundleImportResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `results` | Results | `[]catalog.Result` | yes | nested shape: catalog.Result |
+| `tally` | Tally | `library.Tally` | yes | nested shape: library.Tally |
+| `unresolved` | Unresolved | `[]string` | yes | - |
+
 ## POST /chats/{id}/lorebooks/{bookID}/entries
 
 - Access: `session`
@@ -1904,6 +1971,28 @@ Type: `ChatLorebookEntryResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `entry` | Entry | `ChatLorebookEntry` | yes | nested shape: ChatLorebookEntry |
+
+## GET /chats/{id}/lorebooks/{bookID}/export
+
+- Access: `session`
+- Summary: Export a chat lorebook as a lorebook JSON bundle
+- Request type: `NoRequest`
+- Response type: `bundle.JSONBundle`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `bundle.JSONBundle`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `format` | Format | `string` | yes | - |
+| `items` | Items | `[]json.RawMessage` | yes | - |
+| `kind` | Kind | `string` | yes | - |
+| `version` | Version | `int` | yes | - |
 
 ## GET /chats/{id}/party
 
@@ -2158,7 +2247,7 @@ Type: `ChatRowResponse`
 ## GET /chats/{id}/search
 
 - Access: `session`
-- Summary: Search committed rows in one chat (?q, ?limit)
+- Summary: Search one chat by relevance; empty q browses newest first (?q, ?limit, ?cursor)
 - Request type: `NoRequest`
 - Response type: `ChatSearchResponse`
 
@@ -2173,6 +2262,7 @@ Type: `ChatSearchResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `hits` | Hits | `[]ChatSearchHit` | yes | nested shape: ChatSearchHit |
+| `next_cursor` | NextCursor | `string` | no | - |
 
 ## GET /chats/{id}/settings
 
@@ -2596,6 +2686,29 @@ Type: `ConnectionPatchRequest`
 | `scroll` | Scroll | `json.RawMessage` | no | - |
 | `tokenizer` | Tokenizer | `*string` | no | - |
 | `type` | Type | `*string` | no | - |
+
+### Response
+
+Type: `ConnectionResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `connection` | Connection | `ConnectionDTO` | yes | nested shape: ConnectionDTO |
+
+## POST /connections/{id}/duplicate
+
+- Access: `session`
+- Summary: Copy a connection; the copy shares the API and secret reference
+- Request type: `ConnectionDuplicateRequest`
+- Response type: `ConnectionResponse`
+
+### Request
+
+Type: `ConnectionDuplicateRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `name` | Name | `string` | no | - |
 
 ### Response
 
@@ -3072,6 +3185,25 @@ Type: `LorebookResponse`
 |---|---|---|---|---|
 | `lorebook` | Lorebook | `lorebook.Book` | yes | nested shape: lorebook.Book |
 
+## POST /lorebooks/{id}/duplicate
+
+- Access: `session`
+- Summary: Duplicate a lorebook and its entries
+- Request type: `Empty`
+- Response type: `LorebookResponse`
+
+### Request
+
+Optional empty JSON object `{}`; the request body may be omitted or `{}`.
+
+### Response
+
+Type: `LorebookResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `lorebook` | Lorebook | `lorebook.Book` | yes | nested shape: lorebook.Book |
+
 ## GET /lorebooks/{id}/entries
 
 - Access: `session`
@@ -3527,6 +3659,25 @@ Type: `PromptbookEntryResponse`
 |---|---|---|---|---|
 | `entry` | Entry | `promptbook.Entry` | yes | nested shape: promptbook.Entry |
 
+## POST /promptbook/{id}/duplicate
+
+- Access: `session`
+- Summary: Duplicate a promptbook entry
+- Request type: `Empty`
+- Response type: `PromptbookEntryResponse`
+
+### Request
+
+Optional empty JSON object `{}`; the request body may be omitted or `{}`.
+
+### Response
+
+Type: `PromptbookEntryResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `entry` | Entry | `promptbook.Entry` | yes | nested shape: promptbook.Entry |
+
 ## POST /prompting/tokens
 
 - Access: `session`
@@ -3672,6 +3823,25 @@ Type: `QuickReplyResponse`
 |---|---|---|---|---|
 | `entry` | Entry | `quickreply.QuickReply` | yes | nested shape: quickreply.QuickReply |
 
+## POST /quick-replies/{id}/duplicate
+
+- Access: `session`
+- Summary: Duplicate a quick reply (without its shortcut)
+- Request type: `Empty`
+- Response type: `QuickReplyResponse`
+
+### Request
+
+Optional empty JSON object `{}`; the request body may be omitted or `{}`.
+
+### Response
+
+Type: `QuickReplyResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `entry` | Entry | `quickreply.QuickReply` | yes | nested shape: quickreply.QuickReply |
+
 ## POST /scroll/shares
 
 - Access: `session`
@@ -3706,7 +3876,7 @@ Type: `scroll.ShareDraftResponse`
 ## GET /search
 
 - Access: `session`
-- Summary: Search committed rows across the profile's chats (?q, ?limit)
+- Summary: Search the profile's chats; empty q browses newest first (?q, ?limit, ?cursor)
 - Request type: `NoRequest`
 - Response type: `ChatSearchResponse`
 
@@ -3721,6 +3891,7 @@ Type: `ChatSearchResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `hits` | Hits | `[]ChatSearchHit` | yes | nested shape: ChatSearchHit |
+| `next_cursor` | NextCursor | `string` | no | - |
 
 ## GET /secrets
 
@@ -4113,6 +4284,25 @@ Type: `ActionResponse`
 | `type` | Type | `string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 
+## POST /universes/{id}/duplicate
+
+- Access: `session`
+- Summary: Duplicate a universe card and its gallery
+- Request type: `Empty`
+- Response type: `UniverseResponse`
+
+### Request
+
+Optional empty JSON object `{}`; the request body may be omitted or `{}`.
+
+### Response
+
+Type: `UniverseResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `universe` | Universe | `universe.Card` | yes | nested shape: universe.Card |
+
 ## GET /universes/{id}/media
 
 - Access: `session`
@@ -4278,9 +4468,11 @@ Nested struct shapes referenced by route request and response field tables.
 |---|---|---|---|---|
 | `active` | Active | `bool` | yes | - |
 | `created_at` | CreatedAt | `int64` | yes | - |
+| `display_name` | DisplayName | `string` | no | - |
 | `has_password` | HasPassword | `bool` | yes | - |
 | `id` | ID | `string` | yes | - |
 | `is_admin` | IsAdmin | `bool` | yes | - |
+| `note` | Note | `string` | no | - |
 | `revision` | Revision | `int64` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 | `username` | Username | `string` | yes | - |
@@ -4436,6 +4628,14 @@ Nested struct shapes referenced by route request and response field tables.
 |---|---|---|---|---|
 | `chat_id` | ChatID | `string` | yes | - |
 | `row` | Row | `ChatRow` | yes | nested shape: ChatRow |
+| `snippet` | Snippet | `[]ChatSearchSnippetPart` | no | nested shape: ChatSearchSnippetPart |
+
+### ChatSearchSnippetPart
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `match` | Match | `bool` | yes | - |
+| `text` | Text | `string` | yes | - |
 
 ### ChatSettings
 

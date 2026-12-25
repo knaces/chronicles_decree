@@ -340,9 +340,6 @@ export function parseSearchQuery(raw, limitRaw) {
   let q = String(raw ?? '').trim();
   const runes = [...q];
   if (runes.length > 256) q = runes.slice(0, 256).join('').trim();
-  if (!q) {
-    throw new HttpError(400, 'validation', 'invalid search query', { detail: 'q is required' });
-  }
   let limit = 50;
   if (limitRaw !== null && limitRaw !== undefined && String(limitRaw).trim() !== '') {
     if (!/^\d+$/.test(String(limitRaw).trim())) {
@@ -366,17 +363,46 @@ function searchChatIn(chat, q, limit) {
   return hits;
 }
 
-export function searchChat(chatId, qRaw, limitRaw) {
+/** Empty q: rows newest first, chats by updated_at; the cursor names the last row returned. */
+function browse(chats, limit, cursor) {
+  const all = chats.flatMap((chat) =>
+    [...deriveChatRows(chat)].reverse().map((row) => ({ chat_id: chat.id, row: chatRowDto(row) })),
+  );
+  let start = 0;
+  if (cursor) {
+    const after = Buffer.from(String(cursor), 'base64url').toString('utf8');
+    start = all.findIndex((hit) => `${hit.chat_id}/${hit.row.id}` === after) + 1;
+    if (start === 0) {
+      throw new HttpError(400, 'validation', 'invalid search query', { detail: 'cursor is invalid' });
+    }
+  }
+  const hits = all.slice(start, start + limit);
+  if (start + limit >= all.length) return { hits };
+  const last = hits[hits.length - 1];
+  return { hits, next_cursor: Buffer.from(`${last.chat_id}/${last.row.id}`).toString('base64url') };
+}
+
+function requireNoCursor(cursor) {
+  if (cursor) {
+    throw new HttpError(400, 'validation', 'invalid search query', { detail: 'cursor applies to an empty q only' });
+  }
+}
+
+export function searchChat(chatId, qRaw, limitRaw, cursor) {
   const chat = requireChat(chatId);
   const { q, limit } = parseSearchQuery(qRaw, limitRaw);
+  if (!q) return browse([chat], limit, cursor);
+  requireNoCursor(cursor);
   return { hits: searchChatIn(chat, q, limit) };
 }
 
-export function searchProfile(qRaw, limitRaw) {
+export function searchProfile(qRaw, limitRaw, cursor) {
   const { q, limit } = parseSearchQuery(qRaw, limitRaw);
   const chats = Object.values(state.chats).sort(
     (a, b) => b.updated_at - a.updated_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
+  if (!q) return browse(chats, limit, cursor);
+  requireNoCursor(cursor);
   const hits = [];
   for (const chat of chats) {
     if (hits.length >= limit) break;

@@ -269,9 +269,13 @@ func (m *Manager) UpdateAccount(ctx context.Context, actor AuthContext, id strin
 		}
 		newPasswordHash = h
 	}
+	displayName, note, err := cleanProfile(patch.DisplayName, patch.Note)
+	if err != nil {
+		return Account{}, err
+	}
 	nowMs := m.now().UnixMilli()
 	var out Account
-	err := m.db.Write(ctx, func(tx storage.Tx) error {
+	err = m.db.Write(ctx, func(tx storage.Tx) error {
 		if err := requireActiveAdmin(ctx, tx, actor.Account.ID); err != nil {
 			return err
 		}
@@ -307,6 +311,12 @@ func (m *Manager) UpdateAccount(ctx context.Context, actor AuthContext, id strin
 		if patch.Active != nil {
 			next.Active = *patch.Active
 		}
+		if displayName != nil {
+			next.DisplayName = *displayName
+		}
+		if note != nil {
+			next.Note = *note
+		}
 		passwordChanged := patch.Password != nil
 		if passwordChanged {
 			next.passwordHash = newPasswordHash
@@ -332,8 +342,8 @@ func (m *Manager) UpdateAccount(ctx context.Context, actor AuthContext, id strin
 			return apperr.Conflict("account must have a password before activation", target.Account)
 		}
 		matched, err := storage.ExecCAS(ctx, tx,
-			`UPDATE account SET username = ?, is_admin = ?, active = ?, password_hash = ?, updated_at = ?, revision = revision + 1 WHERE id = ? AND revision = ?`,
-			next.Username, boolInt(next.IsAdmin), boolInt(next.Active), next.passwordHash, nowMs, id, expectedRevision)
+			`UPDATE account SET username = ?, display_name = ?, note = ?, is_admin = ?, active = ?, password_hash = ?, updated_at = ?, revision = revision + 1 WHERE id = ? AND revision = ?`,
+			next.Username, next.DisplayName, next.Note, boolInt(next.IsAdmin), boolInt(next.Active), next.passwordHash, nowMs, id, expectedRevision)
 		if err != nil {
 			if errors.Is(err, storage.ErrConstraint) {
 				return apperr.Conflict("username already exists", nil)

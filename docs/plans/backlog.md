@@ -1,8 +1,8 @@
 # Backlog and open decisions (authoritative index)
 
-**Purpose:** single owner for open issues, unscheduled backlog, and deferred decisions. Design pages own current behavior; this page owns what is not built yet. Keep only forward-looking state; no dropped/retracted history. Next-step recommendations must consider this page, not only [PLAN.md](PLAN.md) `Active`.
+**Purpose:** single owner for open issues, unscheduled backlog, and deferred decisions. Design pages own current behavior; this page owns what is not built yet. Keep only forward-looking state; no dropped/retracted history. Everything listed or deferred here is approved: build it when it fits technically, without waiting to be asked, unless the item says it waits on the user. Next-step recommendations must consider this page, not only [PLAN.md](PLAN.md) `Active`.
 
-## Open issues (undecided / unscheduled)
+## Open issues (not yet built)
 
 | Issue | Notes | State |
 |---|---|---|
@@ -21,7 +21,6 @@
 | Live debug activity terminal | Live client activity log/debug terminal; unscheduled. Current Debug surface covers toggles, sync/health summary, and diagnostics links only. |
 | Panel-local free arrangement on side panels | Blank side panels can host freely arranged surfaces on top of them (panel-local window-style placement/z-order); unscheduled. |
 | Nuxt UI trailing seams (R9) + deep-dives | Action-type allowlist tightening (client `ActionRequest` vs server allowlist; contract-coordinated) + 3 unstarted deep-dives (card extension authoring, prompt-cache keepalive UI fit, selection-delete semantics). |
-| Chat export/share + chat lorebook copy/export (D-038/D-107/D-121) | Chat bundle kind, deterministic shared filenames, G1 chat book copy/export; UI Export action already gated on route. |
 | Guided lorebook kind + chained character (D-158) | Registry kind/define/schema + stepper/merge target UI. |
 | Retrieval/vector/websearch contributor (D-119/D-031) | Embedding/index owner, corpus source for score triggers, top-N/threshold, websearch adapter; large. |
 | Image stage + textgen prefix reuse (D-153/D-134) | Declarative scene image stage in reply/prompt profiles; shared chat prefix for image textgen. |
@@ -29,13 +28,12 @@
 | Gated lore probability (low priority) | Per-entry choice: probability as its own trigger (current) or as a filter on top of cadence/keyword triggers; gated entries are always transient. Niche for RP, behind core chat work. |
 | Provider ecosystem | D-141 connection export/import (secret refs only); D-162 model metadata fallback chain (snapshot -> LiteLLM -> models.dev -> explicit surfaced default); optional tool-calling adapter; tool capability metadata. |
 | Editor token counters | Reuse `POST /prompting/tokens`; decide connection context for editors (lorebook/promptbook/character/universe/chat settings/quick replies/guided). |
-| Ranked FTS search | FTS5 `bm25()` ordering + snippet fields (contract + UI) and profile-wide ordering rules. |
-| Search/history browse | Empty-query browse paging (`q`+`limit` today only). |
+| Search UI | Render `snippet` runs and page empty-query browse via `next_cursor` (server: [chat](../../server/docs/chat.md)). |
 | Favorites/tags/sorts (D-164/D-165) | Entity favorites model/routes, list query params/filter/sort, UI. |
 | Gallery UX (D-088) | Bulk import, bulk tags/presets, reorder, history. |
 | Static image host/links (D-113) | Public/static assets + stable shareable URL contract (private bytes routes exist). |
 | Image regenerate-in-place (D-110 remaining) | True in-place overwrite preserving/rebuilding variant semantics; variant rows via `image.regenerate` remain the current path. |
-| Entity CRUD affordances | Entity duplicate/reset; quick-reply bundle kind/import-export; connection duplicate; account display name/note; admin backup restore-cancel and SQLite summary (backup download not offered). |
+| Entity CRUD affordances | Entity reset; quick-reply bundle kind/import-export; admin backup restore-cancel and SQLite summary (backup download not offered). |
 | Party target-flow seams (`party.md` unverified) | Grouped-reaction ordered `parent_ids`, empty/suppressed-main reaction suppression, stage progress counts. |
 | Lore compression writer | Lore entries have `Compressed` render field but no server writer (compressor scans chat rows only). |
 | Outbox full-CRUD coverage (deferred decision) | Optional result-wait contract for records/library/settings/media mutations; currently blueprint narrowed to actual split. |
@@ -45,7 +43,7 @@
 | TTS execution (D-005) | Connection type/protocol, chat action, executor, `audio/<chatID>/...` media path, stream events; deferred. |
 | Stored-request capture/replay (D-083) | Raw-body replay seam + bounded capture store; optional/deferred. |
 | Universe/chat export/hosted features | Await explicit server support; UI hides until routes exist. |
-| Release tag/publish | Deferred until user requests. |
+| Release tag/publish | Waits on the user: only when they ask. |
 | UI test stability (nuxtui) | `src/views/__tests__/PopoutView.media.test.ts` self-dialog `waitFor([data-media-*])` timeout widened to 5s (lazy module import); watch for repeat under CI load. Presence smoke case: chat-open pin-to-bottom can report a scroll intent that consumes the 10s presence leading edge, so the pointer report lands as the +10s trailing flush; poll widened to 16s; watch for repeat. |
 | Chat async-failure seam (debounce flush) | `chat/overlay.go` debounce-timer `flushPendingChat` failure is silent (no async-failure convention in chat; notify bus carries only scroll.Change). Non-destructive: dirty selections stay dirty and retry on the next sync flush path (BeginLiveAction/ReserveStage/FlushSelections/Close). Optional future seam: a chat diag/status hook if async failures need surfacing. |
 

@@ -7,6 +7,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | Method | Path | Access | Summary |
 |---|---|---|---|
 | GET | `/account` | session | Current authenticated account |
+| PATCH | `/account` | session | Change the current account display name and note |
 | POST | `/account/password` | session | Change the current account password and revoke all session families |
 | POST | `/account/password/clear` | session | Clear the current account password when it is the only account |
 | GET | `/account/sessions` | session | List the current account's session families |
@@ -47,7 +48,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | POST | `/auth/setup` | public | Create the first admin account (loopback only, when no accounts exist) |
 | GET | `/auth/status` | public | Derived auth state, setup availability, and current session state |
 | POST | `/auth/step-up` | session | Re-verify the account password and rebind session signals |
-| GET | `/bundles/archive/{kind}/{id}` | session | Export one universe or character as a tar.zst archive |
+| GET | `/bundles/archive/{kind}/{id}` | session | Export one universe, character, or chat as a tar.zst archive |
 | GET | `/bundles/export/{kind}/{id}` | session | Export one entity as a JSON bundle |
 | POST | `/bundles/import` | session | Import a JSON bundle atomically |
 | POST | `/bundles/import-archive` | session | Import a tar.zst archive atomically (?mode=) |
@@ -58,6 +59,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/characters/{id}` | session | Get a character sheet by id |
 | PUT | `/characters/{id}` | session | Update a character sheet with revision CAS |
 | POST | `/characters/{id}/actions` | session | Submit a character owner action (202 JSON or SSE with Accept: text/event-stream) |
+| POST | `/characters/{id}/duplicate` | session | Duplicate a character sheet and its gallery |
 | GET | `/characters/{id}/media` | session | List a character's gallery media assets |
 | POST | `/characters/{id}/media` | session | Upload a character gallery image (multipart file/image + tags/note, or raw image body + query) |
 | DELETE | `/characters/{id}/media/{assetID}` | session | Delete a character gallery asset with revision CAS |
@@ -86,9 +88,11 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | DELETE | `/chats/{id}/lorebooks/{bookID}` | session | Delete a chat lorebook and its entries with revision CAS |
 | GET | `/chats/{id}/lorebooks/{bookID}` | session | Get a chat lorebook with its entries |
 | PUT | `/chats/{id}/lorebooks/{bookID}` | session | Rename a chat lorebook with revision CAS |
+| POST | `/chats/{id}/lorebooks/{bookID}/copy` | session | Copy a chat lorebook into the user library |
 | POST | `/chats/{id}/lorebooks/{bookID}/entries` | session | Create a chat lorebook entry |
 | DELETE | `/chats/{id}/lorebooks/{bookID}/entries/{entryID}` | session | Delete a chat lorebook entry with revision CAS |
 | PUT | `/chats/{id}/lorebooks/{bookID}/entries/{entryID}` | session | Update a chat lorebook entry with revision CAS |
+| GET | `/chats/{id}/lorebooks/{bookID}/export` | session | Export a chat lorebook as a lorebook JSON bundle |
 | GET | `/chats/{id}/party` | session | Get the chat party roster and settings |
 | PUT | `/chats/{id}/party` | session | Replace the chat party roster and settings with revision CAS |
 | POST | `/chats/{id}/payload` | session | Preview one payload pull for a chat without storing state |
@@ -99,7 +103,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | POST | `/chats/{id}/rows/{rowID}/move` | session | Move a row relative to a neighbor row |
 | POST | `/chats/{id}/rows/{rowID}/variants/remove` | session | Remove one variant of a reply row with revision CAS |
 | POST | `/chats/{id}/rows/{rowID}/variants/select` | session | Select one variant of a reply row with revision CAS |
-| GET | `/chats/{id}/search` | session | Search committed rows in one chat (?q, ?limit) |
+| GET | `/chats/{id}/search` | session | Search one chat by relevance; empty q browses newest first (?q, ?limit, ?cursor) |
 | GET | `/chats/{id}/settings` | session | Get sparse chat settings values and revision |
 | PATCH | `/chats/{id}/settings` | session | Patch or clear sparse chat settings with revision CAS |
 | GET | `/chats/{id}/starred` | session | List starred notes ordered by position |
@@ -118,6 +122,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | DELETE | `/connections/{id}` | session | Delete a connection |
 | GET | `/connections/{id}` | session | Get a connection |
 | PATCH | `/connections/{id}` | session | Patch a connection with revision CAS |
+| POST | `/connections/{id}/duplicate` | session | Copy a connection; the copy shares the API and secret reference |
 | POST | `/connections/{id}/test` | session | Probe the API behind a connection |
 | GET | `/defaults` | session | Shipped catalogs, define metadata, catalog hash, skip state, and provenance |
 | GET | `/guided` | session | Get effective guided kinds and template/schema catalog (read-only) |
@@ -136,6 +141,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | DELETE | `/lorebooks/{id}` | session | Delete a lorebook and its entries with revision CAS |
 | GET | `/lorebooks/{id}` | session | Get a lorebook with its entries |
 | PUT | `/lorebooks/{id}` | session | Update lorebook metadata with revision CAS |
+| POST | `/lorebooks/{id}/duplicate` | session | Duplicate a lorebook and its entries |
 | GET | `/lorebooks/{id}/entries` | session | List a lorebook's entries |
 | POST | `/lorebooks/{id}/entries` | session | Create a lorebook entry |
 | POST | `/lorebooks/{id}/entries/reorder` | session | Reorder a lorebook's entries (complete id permutation with book revision CAS) |
@@ -156,14 +162,16 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | DELETE | `/promptbook/{id}` | session | Delete a promptbook entry with revision CAS |
 | GET | `/promptbook/{id}` | session | Get a promptbook entry by id |
 | PUT | `/promptbook/{id}` | session | Update a promptbook entry with revision CAS |
+| POST | `/promptbook/{id}/duplicate` | session | Duplicate a promptbook entry |
 | POST | `/prompting/tokens` | session | Count tokens for texts using a connection tokenizer |
 | GET | `/quick-replies` | session | List quick replies |
 | POST | `/quick-replies` | session | Create a quick reply |
 | POST | `/quick-replies/reorder` | session | Reorder quick replies (listed first, unlisted keep relative order) |
 | DELETE | `/quick-replies/{id}` | session | Delete a quick reply with revision CAS |
 | PUT | `/quick-replies/{id}` | session | Update a quick reply with revision CAS |
+| POST | `/quick-replies/{id}/duplicate` | session | Duplicate a quick reply (without its shortcut) |
 | POST | `/scroll/shares` | session | Calculate stateless scroll budget shares for a context window |
-| GET | `/search` | session | Search committed rows across the profile's chats (?q, ?limit) |
+| GET | `/search` | session | Search the profile's chats; empty q browses newest first (?q, ?limit, ?cursor) |
 | GET | `/secrets` | session | List stored secret metadata |
 | DELETE | `/secrets/{name}` | session | Delete a secret when no API references it |
 | PUT | `/secrets/{name}` | session | Store or rotate an encrypted secret |
@@ -181,6 +189,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/universes/{id}` | session | Get a universe card by id |
 | PUT | `/universes/{id}` | session | Update a universe card with revision CAS |
 | POST | `/universes/{id}/actions` | session | Submit a universe owner action (202 JSON or SSE with Accept: text/event-stream) |
+| POST | `/universes/{id}/duplicate` | session | Duplicate a universe card and its gallery |
 | GET | `/universes/{id}/media` | session | List a universe's gallery media assets |
 | POST | `/universes/{id}/media` | session | Upload a universe gallery image (multipart file/image + tags/note, or raw image body + query) |
 | DELETE | `/universes/{id}/media/{assetID}` | session | Delete a universe gallery asset with revision CAS |

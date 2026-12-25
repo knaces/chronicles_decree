@@ -109,9 +109,11 @@ export type AcceptInvitationRequestStrict = z.infer<typeof AcceptInvitationReque
 export const AccountSchema = z.looseObject({
   active: z.boolean(),
   created_at: z.number().int(),
+  display_name: z.string().optional(),
   has_password: z.boolean(),
   id: z.string(),
   is_admin: z.boolean(),
+  note: z.string().optional(),
   revision: z.number().int(),
   updated_at: z.number().int(),
   username: z.string(),
@@ -1235,14 +1237,22 @@ export const ChatRowsResponseSchema = z.looseObject({
 });
 export type ChatRowsResponse = z.infer<typeof ChatRowsResponseSchema>;
 
+export const ChatSearchSnippetPartSchema = z.looseObject({
+  match: z.boolean(),
+  text: z.string(),
+});
+export type ChatSearchSnippetPart = z.infer<typeof ChatSearchSnippetPartSchema>;
+
 export const ChatSearchHitSchema = z.looseObject({
   chat_id: z.string(),
   row: ChatRowSchema,
+  snippet: z.array(ChatSearchSnippetPartSchema).optional(),
 });
 export type ChatSearchHit = z.infer<typeof ChatSearchHitSchema>;
 
 export const ChatSearchResponseSchema = z.looseObject({
   hits: z.array(ChatSearchHitSchema),
+  next_cursor: z.string().optional(),
 });
 export type ChatSearchResponse = z.infer<typeof ChatSearchResponseSchema>;
 
@@ -1490,6 +1500,16 @@ export const ConnectionDTOSchema = z.looseObject({
   updated_at: z.number().int(),
 });
 export type ConnectionDTO = z.infer<typeof ConnectionDTOSchema>;
+
+export const ConnectionDuplicateRequestSchema = z.looseObject({
+  name: z.string().optional(),
+});
+export type ConnectionDuplicateRequest = z.infer<typeof ConnectionDuplicateRequestSchema>;
+
+export const ConnectionDuplicateRequestStrictSchema = z.strictObject({
+  name: z.string().optional(),
+});
+export type ConnectionDuplicateRequestStrict = z.infer<typeof ConnectionDuplicateRequestStrictSchema>;
 
 export const ConnectionInputSchema = z.looseObject({
   api_id: z.string(),
@@ -2959,8 +2979,10 @@ export type UniversesResponse = z.infer<typeof UniversesResponseSchema>;
 export const UpdateAccountRequestSchema = z.looseObject({
   active: z.boolean().nullable().optional(),
   clear_password: z.boolean().optional(),
+  display_name: z.string().nullable().optional(),
   expected_revision: z.number().int(),
   is_admin: z.boolean().nullable().optional(),
+  note: z.string().nullable().optional(),
   password: z.string().nullable().optional(),
   username: z.string().nullable().optional(),
 });
@@ -2969,12 +2991,28 @@ export type UpdateAccountRequest = z.infer<typeof UpdateAccountRequestSchema>;
 export const UpdateAccountRequestStrictSchema = z.strictObject({
   active: z.boolean().nullable().optional(),
   clear_password: z.boolean().optional(),
+  display_name: z.string().nullable().optional(),
   expected_revision: z.number().int(),
   is_admin: z.boolean().nullable().optional(),
+  note: z.string().nullable().optional(),
   password: z.string().nullable().optional(),
   username: z.string().nullable().optional(),
 });
 export type UpdateAccountRequestStrict = z.infer<typeof UpdateAccountRequestStrictSchema>;
+
+export const UpdateProfileRequestSchema = z.looseObject({
+  display_name: z.string().nullable().optional(),
+  expected_revision: z.number().int(),
+  note: z.string().nullable().optional(),
+});
+export type UpdateProfileRequest = z.infer<typeof UpdateProfileRequestSchema>;
+
+export const UpdateProfileRequestStrictSchema = z.strictObject({
+  display_name: z.string().nullable().optional(),
+  expected_revision: z.number().int(),
+  note: z.string().nullable().optional(),
+});
+export type UpdateProfileRequestStrict = z.infer<typeof UpdateProfileRequestStrictSchema>;
 
 export const UsageCallSchema = z.looseObject({
   cache_key: z.string().optional(),

@@ -3521,7 +3521,7 @@ async function main() {
   const globalSearch = await request('GET', '/search?q=tavern');
   check('GET /search returns hits', globalSearch.status === 200 && globalSearch.body.hits.length > 0);
   const searchEmpty = await request('GET', '/chats/c1/search?q=');
-  expectError('GET chat search empty q -> 400', searchEmpty, 400, 'validation');
+  check('GET chat search empty q browses newest first', searchEmpty.status === 200 && searchEmpty.body.hits.length > 0);
 
   const profForMaterialize = await request('GET', '/profile/config');
   const materializePatch = await request('PATCH', '/profile/config', {

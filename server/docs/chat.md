@@ -23,6 +23,10 @@
 - **Starred lorebook notes:** pinning system over chat G1 lorebook entries for easy access (no fixed cap; no second content store); pins are references, not chat rows/turns. Quick-create makes a transient, ignore-budget, every-turn G1 entry placed in the tail (editable scratchpad; edits never affect the prefix cache), promotable to normal lore by clearing transient/always-on overrides; dangling pins resolve `missing` (remove-only).
 - **Card extension data (extension store):** tracked state owned by the extension manager, keyed `(ext_uid, namespace, entry)` in the chat DB and injected as current-state volatile tail prompt data ([extensions.md](extensions.md)); never chat rows/history.
 - **Search:** full-text search over committed rows (chat scope and profile-wide across chats); the chat owner maintains the index in the same transaction as row writes; reads never mutate state or enter prompts.
+  - Query: hits rank by FTS5 `bm25()` within a chat (ties by position, id) and carry `snippet` runs `{text, match}`.
+  - Empty query: browses rows newest first; `next_cursor` (opaque, passed back as `cursor`) is present while older rows remain.
+  - Profile-wide: results group by chat (`updated_at` descending, then id); scores from separate per-chat indexes are not compared. A chat updated between browse pages is not revisited, except that the cursor's own chat finishes first.
+  - `limit` defaults to 50, max 100.
 
 ## Ownership
 

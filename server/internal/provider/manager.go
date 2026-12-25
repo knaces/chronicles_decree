@@ -655,6 +655,43 @@ func (m *Manager) CreateConnection(ctx context.Context, in ConnectionInput) (Con
 	return candidate, nil
 }
 
+// DuplicateConnection copies one connection row. The copy points at the same
+// API row, so it shares that API's secret reference; no secret value is read.
+// An empty name derives "<source name> (copy)", or stays empty.
+func (m *Manager) DuplicateConnection(ctx context.Context, id, name string) (Connection, error) {
+	name = strings.TrimSpace(name)
+	copyID := uuid.NewString()
+	now := m.nowMillis()
+	var out Connection
+	err := m.db.Write(ctx, func(tx storage.Tx) error {
+		res, err := tx.Exec(ctx, `INSERT INTO connection (`+connectionColumns+`)
+			SELECT ?, CASE WHEN ? <> '' THEN ? WHEN name <> '' THEN name || ' (copy)' ELSE '' END,
+				type, api_id, model, tokenizer, context_size, options_json, provider_config_json,
+				extra_headers_json, max_concurrency, scroll_json, party_json, ?, ?, 1
+			FROM connection WHERE id = ?`, copyID, name, name, now, now, id)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return apperr.NotFound("connection not found")
+		}
+		out, err = scanConnection(tx.QueryRow(ctx, `SELECT `+connectionColumns+` FROM connection WHERE id = ?`, copyID))
+		return err
+	})
+	if err != nil {
+		if _, ok := apperr.From(err); ok {
+			return Connection{}, err
+		}
+		return Connection{}, apperr.Internal(err)
+	}
+	m.publishChange(out.ID)
+	return out, nil
+}
+
 // GetConnection returns one connection row.
 func (m *Manager) GetConnection(ctx context.Context, id string) (Connection, error) {
 	var out Connection

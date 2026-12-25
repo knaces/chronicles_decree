@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -65,12 +66,6 @@ func TestSearchQueryValidationAndEscaping(t *testing.T) {
 	// acceptable as long as the FTS syntax is not exposed.
 	_, _ = env.mgr.SearchChat(ctx, chat.ID, "***", 0)
 
-	if _, err := env.mgr.SearchChat(ctx, chat.ID, "   ", 0); !apperr.Is(err, apperr.CodeValidation) {
-		t.Fatalf("blank chat search err = %v", err)
-	}
-	if _, err := env.mgr.SearchProfile(ctx, " ", 0); !apperr.Is(err, apperr.CodeValidation) {
-		t.Fatalf("blank profile search err = %v", err)
-	}
 	// 300-char query is capped at 256 runes and still matches its first token.
 	hits, err = env.mgr.SearchChat(ctx, chat.ID, "alpha "+strings.Repeat("x", 300), 0)
 	if err != nil {
@@ -88,7 +83,7 @@ func TestSearchChatDerivationLimitsAndReadOnly(t *testing.T) {
 	var firstUser, firstAssistant Row
 	for i := 0; i < 101; i++ {
 		role := "assistant"
-		text := "needle"
+		text := "needle hay" // equal lengths tie on rank
 		if i == 0 {
 			role = "user"
 			text = "needle boundary"
@@ -223,5 +218,71 @@ func TestSearchProfileIsolationAndOrdering(t *testing.T) {
 	}
 	if _, err := env.mgr.SearchChat(ctx, "missing", "x", 0); !apperr.Is(err, apperr.CodeNotFound) {
 		t.Fatalf("unknown chat search err = %v", err)
+	}
+}
+
+func TestSearchRankingAndSnippet(t *testing.T) {
+	env := newChatEnv(t)
+	ctx := context.Background()
+	c := env.createChat(CreateInput{Name: "A"})
+	env.appendRow(c.ID, RowInput{Role: "user", Text: "ember among many other unrelated words in a long line", Position: posPtr(0)})
+	best := env.appendRow(c.ID, RowInput{Role: "user", Text: "ember ember", Position: posPtr(1000)})
+
+	hits, err := env.mgr.SearchChat(ctx, c.ID, "ember", 1)
+	if err != nil || len(hits) != 1 || hits[0].Row.ID != best.ID {
+		t.Fatalf("ranked hits = %+v err %v", hits, err)
+	}
+	want := []SnippetPart{{Text: "ember", Match: true}, {Text: " "}, {Text: "ember", Match: true}}
+	if !reflect.DeepEqual(hits[0].Snippet, want) {
+		t.Fatalf("snippet = %+v", hits[0].Snippet)
+	}
+	if _, err := env.mgr.Search(ctx, c.ID, "ember", "abc", 0); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("cursor with q err = %v", err)
+	}
+}
+
+func TestSearchBrowsePaging(t *testing.T) {
+	env := newChatEnv(t)
+	ctx := context.Background()
+	a := env.createChat(CreateInput{Name: "A"})
+	env.clock.Advance(time.Millisecond)
+	env.createChat(CreateInput{Name: "empty"})
+	env.clock.Advance(time.Millisecond)
+	b := env.createChat(CreateInput{Name: "B"})
+	env.appendRow(a.ID, RowInput{Role: "user", Text: "a0", Position: posPtr(0)})
+	env.appendRow(a.ID, RowInput{Role: "assistant", Text: "a1", Position: posPtr(1000), Meta: RowMeta{Phase: "reply"}})
+	env.appendRow(b.ID, RowInput{Role: "user", Text: "b0", Position: posPtr(0)})
+	env.appendRow(b.ID, RowInput{Role: "user", Text: "b1", Position: posPtr(1000)})
+
+	walk := func(chatID string, limit int) string {
+		var texts []string
+		cursor := ""
+		for range 10 {
+			page, err := env.mgr.Search(ctx, chatID, "", cursor, limit)
+			if err != nil {
+				t.Fatalf("browse: %v", err)
+			}
+			for _, h := range page.Hits {
+				texts = append(texts, h.Row.Text)
+			}
+			if cursor = page.NextCursor; cursor == "" {
+				break
+			}
+			if len(page.Hits) != limit {
+				t.Fatalf("short page with cursor: %+v", page)
+			}
+		}
+		return strings.Join(texts, " ")
+	}
+	for _, limit := range []int{1, 2, 3, 4, 50} {
+		if got := walk("", limit); got != "b1 b0 a1 a0" {
+			t.Fatalf("profile browse limit %d = %q", limit, got)
+		}
+	}
+	if got := walk(a.ID, 1); got != "a1 a0" {
+		t.Fatalf("chat browse = %q", got)
+	}
+	if _, err := env.mgr.Search(ctx, "", "", "!!", 0); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("bad cursor err = %v", err)
 	}
 }

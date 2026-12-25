@@ -43,7 +43,7 @@ type ManifestFile struct {
 type Manifest struct {
 	Format     string         `json:"format"`
 	Version    int            `json:"version"`
-	Kind       string         `json:"kind"` // universe | character
+	Kind       string         `json:"kind"` // universe | character | chat
 	Name       string         `json:"name,omitempty"`
 	ExportedAt string         `json:"exported_at"`
 	AppVersion string         `json:"app_version,omitempty"`

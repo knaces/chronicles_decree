@@ -386,6 +386,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	lorebooks.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindLorebook))
 	promptbookMgr.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindPromptbook))
 	extMgr.SetStoreHooks(extensionStoreHooks(universes, chatManager, extMgr))
+	catalogSvc.SetChatPort(chatExportPort{chat: chatManager, party: partyMgr, extensions: extMgr})
 
 	scrollEngine := scroll.NewEngine(scroll.EngineOptions{Clock: m.clock})
 	resolver := newPromptProfileResolver(profile, m.defs, universes, characters, lorebooks, promptbookMgr)

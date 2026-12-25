@@ -20,6 +20,23 @@
       }
     },
     {
+      "method": "PATCH",
+      "path": "/account",
+      "access": "session",
+      "summary": "Change the current account display name and note",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "UpdateProfileRequest",
+        "shape": "UpdateProfileRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "AccountResponse",
+        "shape": "AccountResponse"
+      }
+    },
+    {
       "method": "POST",
       "path": "/account/password",
       "access": "session",
@@ -703,7 +720,7 @@
       "method": "GET",
       "path": "/bundles/archive/{kind}/{id}",
       "access": "session",
-      "summary": "Export one universe or character as a tar.zst archive",
+      "summary": "Export one universe, character, or chat as a tar.zst archive",
       "stream": true,
       "request": {
         "kind": "none",
@@ -884,6 +901,23 @@
         "kind": "json",
         "type": "ActionResponse",
         "shape": "ActionResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/characters/{id}/duplicate",
+      "access": "session",
+      "summary": "Duplicate a character sheet and its gallery",
+      "stream": false,
+      "request": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "CharacterResponse",
+        "shape": "CharacterResponse"
       }
     },
     {
@@ -1364,6 +1398,23 @@
     },
     {
       "method": "POST",
+      "path": "/chats/{id}/lorebooks/{bookID}/copy",
+      "access": "session",
+      "summary": "Copy a chat lorebook into the user library",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "BundleImportResponse",
+        "shape": "BundleImportResponse"
+      }
+    },
+    {
+      "method": "POST",
       "path": "/chats/{id}/lorebooks/{bookID}/entries",
       "access": "session",
       "summary": "Create a chat lorebook entry",
@@ -1411,6 +1462,23 @@
         "kind": "json",
         "type": "ChatLorebookEntryResponse",
         "shape": "ChatLorebookEntryResponse"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/chats/{id}/lorebooks/{bookID}/export",
+      "access": "session",
+      "summary": "Export a chat lorebook as a lorebook JSON bundle",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "bundle.JSONBundle",
+        "shape": "bundle.JSONBundle"
       }
     },
     {
@@ -1587,7 +1655,7 @@
       "method": "GET",
       "path": "/chats/{id}/search",
       "access": "session",
-      "summary": "Search committed rows in one chat (?q, ?limit)",
+      "summary": "Search one chat by relevance; empty q browses newest first (?q, ?limit, ?cursor)",
       "stream": false,
       "request": {
         "kind": "none",
@@ -1908,6 +1976,23 @@
     },
     {
       "method": "POST",
+      "path": "/connections/{id}/duplicate",
+      "access": "session",
+      "summary": "Copy a connection; the copy shares the API and secret reference",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "ConnectionDuplicateRequest",
+        "shape": "ConnectionDuplicateRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "ConnectionResponse",
+        "shape": "ConnectionResponse"
+      }
+    },
+    {
+      "method": "POST",
       "path": "/connections/{id}/test",
       "access": "session",
       "summary": "Probe the API behind a connection",
@@ -2205,6 +2290,23 @@
         "kind": "json",
         "type": "LorebookUpdateRequest",
         "shape": "LorebookUpdateRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "LorebookResponse",
+        "shape": "LorebookResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/lorebooks/{id}/duplicate",
+      "access": "session",
+      "summary": "Duplicate a lorebook and its entries",
+      "stream": false,
+      "request": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
       },
       "response": {
         "kind": "json",
@@ -2554,6 +2656,23 @@
     },
     {
       "method": "POST",
+      "path": "/promptbook/{id}/duplicate",
+      "access": "session",
+      "summary": "Duplicate a promptbook entry",
+      "stream": false,
+      "request": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "PromptbookEntryResponse",
+        "shape": "PromptbookEntryResponse"
+      }
+    },
+    {
+      "method": "POST",
       "path": "/prompting/tokens",
       "access": "session",
       "summary": "Count tokens for texts using a connection tokenizer",
@@ -2656,6 +2775,23 @@
     },
     {
       "method": "POST",
+      "path": "/quick-replies/{id}/duplicate",
+      "access": "session",
+      "summary": "Duplicate a quick reply (without its shortcut)",
+      "stream": false,
+      "request": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "QuickReplyResponse",
+        "shape": "QuickReplyResponse"
+      }
+    },
+    {
+      "method": "POST",
       "path": "/scroll/shares",
       "access": "session",
       "summary": "Calculate stateless scroll budget shares for a context window",
@@ -2675,7 +2811,7 @@
       "method": "GET",
       "path": "/search",
       "access": "session",
-      "summary": "Search committed rows across the profile's chats (?q, ?limit)",
+      "summary": "Search the profile's chats; empty q browses newest first (?q, ?limit, ?cursor)",
       "stream": false,
       "request": {
         "kind": "none",
@@ -2975,6 +3111,23 @@
         "kind": "json",
         "type": "ActionResponse",
         "shape": "ActionResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/universes/{id}/duplicate",
+      "access": "session",
+      "summary": "Duplicate a universe card and its gallery",
+      "stream": false,
+      "request": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "UniverseResponse",
+        "shape": "UniverseResponse"
       }
     },
     {
@@ -3434,6 +3587,13 @@
           "nested": []
         },
         {
+          "json": "display_name",
+          "go": "DisplayName",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "has_password",
           "go": "HasPassword",
           "type": "bool",
@@ -3452,6 +3612,13 @@
           "go": "IsAdmin",
           "type": "bool",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "note",
+          "go": "Note",
+          "type": "string",
+          "required": false,
           "nested": []
         },
         {
@@ -5184,6 +5351,15 @@
           "nested": [
             "ChatRow"
           ]
+        },
+        {
+          "json": "snippet",
+          "go": "Snippet",
+          "type": "[]ChatSearchSnippetPart",
+          "required": false,
+          "nested": [
+            "ChatSearchSnippetPart"
+          ]
         }
       ]
     },
@@ -5199,6 +5375,33 @@
           "nested": [
             "ChatSearchHit"
           ]
+        },
+        {
+          "json": "next_cursor",
+          "go": "NextCursor",
+          "type": "string",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
+    "ChatSearchSnippetPart": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "match",
+          "go": "Match",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "text",
+          "go": "Text",
+          "type": "string",
+          "required": true,
+          "nested": []
         }
       ]
     },
@@ -5610,6 +5813,19 @@
           "go": "UpdatedAt",
           "type": "int64",
           "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "ConnectionDuplicateRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": false,
           "nested": []
         }
       ]
@@ -9834,6 +10050,13 @@
           "nested": []
         },
         {
+          "json": "display_name",
+          "go": "DisplayName",
+          "type": "*string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "expected_revision",
           "go": "ExpectedRevision",
           "type": "int64",
@@ -9848,6 +10071,13 @@
           "nested": []
         },
         {
+          "json": "note",
+          "go": "Note",
+          "type": "*string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "password",
           "go": "Password",
           "type": "*string",
@@ -9857,6 +10087,33 @@
         {
           "json": "username",
           "go": "Username",
+          "type": "*string",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
+    "UpdateProfileRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "display_name",
+          "go": "DisplayName",
+          "type": "*string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "expected_revision",
+          "go": "ExpectedRevision",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "note",
+          "go": "Note",
           "type": "*string",
           "required": false,
           "nested": []

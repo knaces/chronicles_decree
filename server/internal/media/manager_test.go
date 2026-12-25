@@ -721,9 +721,9 @@ func TestGalleryImportCompensationCleanerAndReset(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Import into c2 references c1's asset id (PK collision) plus a bare file:
-	// both written files are compensated and the c2 row rollback preserves the
-	// existing asset.
+	// Import into c2 references c1's asset id (remapped to a fresh one) plus a
+	// bare file, then fails: written files are compensated and the c2 row
+	// rollback preserves the existing asset.
 	manifestJSON := []byte(fmt.Sprintf(
 		`{"version":1,"assets":[{"id":%q,"file":"media/%s.jpg","mime":"image/jpeg","tags":["new"],"note":"n"}]}`,
 		other.ID, other.ID))
@@ -733,7 +733,10 @@ func TestGalleryImportCompensationCleanerAndReset(t *testing.T) {
 		{Path: "media/manifest.json", Data: manifestJSON},
 	}
 	err = f.db.Write(ctx, func(tx storage.Tx) error {
-		return f.mgr.ImportAssetsTx(ctx, tx, "character", "c2", files)
+		if err := f.mgr.ImportAssetsTx(ctx, tx, "character", "c2", files); err != nil {
+			return err
+		}
+		return apperr.Conflict("late failure", nil)
 	})
 	if !apperr.Is(err, apperr.CodeConflict) {
 		t.Fatalf("colliding import = %v", err)

@@ -606,6 +606,14 @@ var tierMigrations = map[Tier][]migration{
 				`DELETE FROM system_config WHERE key = 'auth.mode'`,
 			},
 		},
+		{
+			// v5: accounts gain descriptive fields.
+			version: 5,
+			statements: []string{
+				`ALTER TABLE account ADD COLUMN display_name TEXT NOT NULL DEFAULT ''`,
+				`ALTER TABLE account ADD COLUMN note TEXT NOT NULL DEFAULT ''`,
+			},
+		},
 	},
 	Profile: {
 		{

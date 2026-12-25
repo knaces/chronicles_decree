@@ -455,7 +455,7 @@ func TestExportImportRoundTripAllKinds(t *testing.T) {
 		{bundle.KindPromptbook, pb.ID},
 		{bundle.KindLorebook, book.ID},
 	} {
-		exported, err := src.service.ExportJSON(ctx, kindID.kind, kindID.id)
+		exported, _, err := src.service.ExportJSON(ctx, kindID.kind, kindID.id)
 		if err != nil {
 			t.Fatalf("ExportJSON %s: %v", kindID.kind, err)
 		}
@@ -506,10 +506,10 @@ func TestExportImportRoundTripAllKinds(t *testing.T) {
 	if err != nil || len(entries) != 1 || entries[0].Key != "k" || entries[0].Position != 3 || string(entries[0].Spec) != `{"description":"entry"}` {
 		t.Fatalf("dst entries = %+v, %v", entries, err)
 	}
-	if _, err := src.service.ExportJSON(ctx, bundle.KindUniverse, "missing"); !apperr.Is(err, apperr.CodeNotFound) {
+	if _, _, err := src.service.ExportJSON(ctx, bundle.KindUniverse, "missing"); !apperr.Is(err, apperr.CodeNotFound) {
 		t.Fatalf("missing export = %v", err)
 	}
-	if _, err := src.service.ExportJSON(ctx, "bad", "x"); !apperr.Is(err, apperr.CodeValidation) {
+	if _, _, err := src.service.ExportJSON(ctx, "bad", "x"); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("bad kind export = %v", err)
 	}
 }
@@ -530,11 +530,11 @@ func TestArchiveExportImportAndAssets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := src.service.ExportArchive(ctx, bundle.KindUniverse, card.ID, "9.9.9")
+	first, _, err := src.service.ExportArchive(ctx, bundle.KindUniverse, card.ID, "9.9.9")
 	if err != nil {
 		t.Fatalf("ExportArchive: %v", err)
 	}
-	second, err := src.service.ExportArchive(ctx, bundle.KindUniverse, card.ID, "9.9.9")
+	second, _, err := src.service.ExportArchive(ctx, bundle.KindUniverse, card.ID, "9.9.9")
 	if err != nil || string(first) != string(second) {
 		t.Fatalf("archive bytes not deterministic: %v", err)
 	}
@@ -564,7 +564,7 @@ func TestArchiveExportImportAndAssets(t *testing.T) {
 	}
 
 	// Character archive round trip.
-	rawSheet, err := src.service.ExportArchive(ctx, bundle.KindCharacter, sheet.ID, "9.9.9")
+	rawSheet, _, err := src.service.ExportArchive(ctx, bundle.KindCharacter, sheet.ID, "9.9.9")
 	if err != nil {
 		t.Fatalf("ExportArchive character: %v", err)
 	}
@@ -577,7 +577,7 @@ func TestArchiveExportImportAndAssets(t *testing.T) {
 	}
 
 	// Unsupported archive kind.
-	if _, err := src.service.ExportArchive(ctx, bundle.KindPromptbook, "x", ""); !apperr.Is(err, apperr.CodeValidation) {
+	if _, _, err := src.service.ExportArchive(ctx, bundle.KindPromptbook, "x", ""); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("bad archive kind = %v", err)
 	}
 
@@ -604,7 +604,7 @@ func TestArchiveExportImportAndAssets(t *testing.T) {
 	// With an asset port, export includes asset files and import passes relative paths.
 	port := &fakeAssets{files: []bundle.File{{Path: "assets/map.txt", Data: []byte("map")}}}
 	withPort := serviceOn(t, src, "", port)
-	assetRaw, err := withPort.ExportArchive(ctx, bundle.KindUniverse, card.ID, "9.9.9")
+	assetRaw, _, err := withPort.ExportArchive(ctx, bundle.KindUniverse, card.ID, "9.9.9")
 	if err != nil {
 		t.Fatalf("asset ExportArchive: %v", err)
 	}
@@ -722,6 +722,15 @@ func countFiles(t *testing.T, root string) int {
 	return count
 }
 
+type failAfterImport struct{ *media.Manager }
+
+func (p failAfterImport) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id string, files []bundle.File) error {
+	if err := p.Manager.ImportAssetsTx(ctx, tx, kind, id, files); err != nil {
+		return err
+	}
+	return apperr.Conflict("late failure", nil)
+}
+
 func TestMediaAssetPortArchiveRoundTripAndRollback(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -739,7 +748,7 @@ func TestMediaAssetPortArchiveRoundTripAndRollback(t *testing.T) {
 	if len(asset.Tags) != 2 || asset.Tags[0] != "cover" || asset.Note != "Hero portrait" {
 		t.Fatalf("asset normalization = %+v", asset)
 	}
-	raw, err := src.service.ExportArchive(ctx, bundle.KindUniverse, card.ID, "9.9.9")
+	raw, _, err := src.service.ExportArchive(ctx, bundle.KindUniverse, card.ID, "9.9.9")
 	if err != nil {
 		t.Fatalf("ExportArchive: %v", err)
 	}
@@ -821,14 +830,13 @@ func TestMediaAssetPortArchiveRoundTripAndRollback(t *testing.T) {
 		t.Fatalf("files after bad archive = %d want 1", got)
 	}
 
-	// A colliding asset id fails on insert after bytes are written; the files
-	// written for the second entity are compensated and its entity write rolls
-	// back too.
+	// A failure after the gallery is written compensates the new files and
+	// rolls the entity back.
 	secondJSON, err := json.Marshal(universe.CardInput{Name: "Second", Data: universe.CardData{Note: "second"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	collidingManifest, err := json.Marshal(map[string]any{
+	secondManifest, err := json.Marshal(map[string]any{
 		"version": 1,
 		"assets": []map[string]any{{
 			"id": asset.ID, "file": "media/" + asset.ID + ".png",
@@ -839,23 +847,111 @@ func TestMediaAssetPortArchiveRoundTripAndRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	otherPNG := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x02\x00\x00\x00\x02")
-	collidingArchive, err := bundle.Buffer(bundle.Manifest{
+	secondArchive, err := bundle.Buffer(bundle.Manifest{
 		Kind: bundle.KindUniverse, Name: "Second", ExportedAt: "2026-11-15T12:00:00Z",
 	}, []bundle.File{
 		{Path: "universe_second/universe.json", Data: secondJSON},
 		{Path: "universe_second/media/" + asset.ID + ".png", Data: otherPNG},
-		{Path: "universe_second/media/manifest.json", Data: collidingManifest},
+		{Path: "universe_second/media/manifest.json", Data: secondManifest},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := dst.service.ImportArchive(ctx, collidingArchive, library.ModeSkip); !apperr.Is(err, apperr.CodeConflict) {
-		t.Fatalf("colliding archive import = %v", err)
+	failing, err := catalog.New(catalog.Deps{
+		DB: dst.db, Universes: dst.universes, Characters: dst.characters, Lorebooks: dst.lorebooks,
+		Promptbook: dst.promptbook, Clock: fixedClock, Assets: failAfterImport{dstMedia},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := failing.ImportArchive(ctx, secondArchive, library.ModeSkip); !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("failing archive import = %v", err)
 	}
 	if _, err := dst.universes.GetByName(ctx, "7L7_Second"); !apperr.Is(err, apperr.CodeNotFound) {
 		t.Fatalf("colliding archive left universe: %v", err)
 	}
 	if got := countFiles(t, dstStore.Root()); got != 1 {
 		t.Fatalf("files after colliding archive = %d want 1", got)
+	}
+}
+
+func TestDuplicateCopiesContentAndGallery(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f, mgr, _ := newMediaFixture(t)
+	card, err := f.universes.Create(ctx, universe.CardInput{Name: "Mira", Data: universe.CardData{Note: "note"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	asset, err := mgr.Add(ctx, "universe", card.ID, testMediaPNG, []string{"art"}, "portrait")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := f.service.Duplicate(ctx, bundle.KindUniverse, card.ID)
+	if err != nil {
+		t.Fatalf("Duplicate: %v", err)
+	}
+	got, err := f.universes.Get(ctx, id)
+	if err != nil || id == card.ID || got.Name == card.Name || got.DisplayName != card.DisplayName || got.Data.Note != "note" {
+		t.Fatalf("copy = %+v, %v", got, err)
+	}
+	list, err := mgr.List(ctx, "universe", id)
+	if err != nil || len(list) != 1 || list[0].ID == asset.ID || list[0].Note != "portrait" {
+		t.Fatalf("copied gallery = %+v, %v", list, err)
+	}
+	if orig, err := mgr.List(ctx, "universe", card.ID); err != nil || len(orig) != 1 {
+		t.Fatalf("source gallery = %+v, %v", orig, err)
+	}
+
+	book, err := f.lorebooks.CreateBook(ctx, lorebook.BookInput{Name: "Atlas"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.lorebooks.CreateEntry(ctx, book.ID, lorebook.EntryInput{
+		Key: "north", Spec: json.RawMessage(`{"description":"cold","constant":true}`),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	bookCopy, err := f.service.Duplicate(ctx, bundle.KindLorebook, book.ID)
+	if err != nil {
+		t.Fatalf("Duplicate lorebook: %v", err)
+	}
+	if entries, err := f.lorebooks.ListEntries(ctx, bookCopy); err != nil || len(entries) != 1 || entries[0].Key != "north" {
+		t.Fatalf("copied entries = %+v, %v", entries, err)
+	}
+}
+
+// A gallery card imported as a copy next to its source takes fresh asset ids
+// and leaves the source gallery untouched.
+func TestArchiveCopyImportNextToSource(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f, mgr, _ := newMediaFixture(t)
+	card, err := f.universes.Create(ctx, universe.CardInput{Name: "Mira", Data: universe.CardData{Note: "note"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	asset, err := mgr.Add(ctx, "universe", card.ID, testMediaPNG, []string{"art"}, "portrait")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _, err := f.service.ExportArchive(ctx, bundle.KindUniverse, card.ID, "9.9.9")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Edit the source so the archive is no longer an identical duplicate.
+	if _, err := f.universes.Update(ctx, card.ID, card.Revision, universe.CardInput{Name: card.Name, Data: universe.CardData{Note: "edited"}}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.service.ImportArchive(ctx, raw, library.ModeCopy)
+	if err != nil || len(res.Results) != 1 || res.Results[0].ID == card.ID {
+		t.Fatalf("ImportArchive copy = %+v, %v", res, err)
+	}
+	list, err := mgr.List(ctx, "universe", res.Results[0].ID)
+	if err != nil || len(list) != 1 || list[0].ID == asset.ID || list[0].Note != "portrait" {
+		t.Fatalf("copied gallery = %+v, %v", list, err)
+	}
+	if orig, err := mgr.List(ctx, "universe", card.ID); err != nil || len(orig) != 1 || orig[0].ID != asset.ID {
+		t.Fatalf("source gallery = %+v, %v", orig, err)
 	}
 }
