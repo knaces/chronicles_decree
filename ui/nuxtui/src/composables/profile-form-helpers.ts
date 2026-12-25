@@ -65,6 +65,8 @@ export const DEFAULTS_PROMPT_SECTIONS = [
 
 export const DEFAULTS_SPEECH_SECTIONS = ['Reading aloud'] as const;
 
+export const DEFAULTS_EXPRESSION_SECTIONS = ['Expressions'] as const;
+
 const PROFILE_FIELD_BY_PATH = new Map<string, ProfileFieldDef>();
 for (const def of PROFILE_FIELD_DEFS) {
   PROFILE_FIELD_BY_PATH.set(def.path, def);
