@@ -15,15 +15,15 @@
 1. `GET /guided` (`GuidedCatalogResponse`) returns effective kinds/catalog plus template/schema source info (shipped vs profile/request override availability; no provider call); `POST /guided/preview` (`GuidedPreviewRequest` -> `GuidedPreviewResponse`) renders a synchronous preview and checks fit with the same builder/tokenizer/connection limits (no provider call, no action record, no mutation); a guided `card` action on `POST /guided/actions` (`guided` owner queue, job kind `guided`) takes `{kind, brief, template?, schema?, connection_id?, context?}` (same `context` as preview; streamable/cancelable via [streaming.md](streaming.md)). Card validation runs at generation admission through the space-composed `ValidateAction` hook (`guided.Manager.ValidateAction`: strict payload decode, registry kind membership, template/schema resolution/precedence, connection resolution, fit) before any action row/job (400 JSON pre-header; no provider call); replays of accepted actions skip validation; HTTP handlers add no separate preflight.
 2. Server resolves template/schema (shipped -> profile -> request), checks connection/fit, calls the provider through the provider layer using the shared `generation.StreamWithPreDeltaRetry` seam (open-before-delta, `throttled`, adaptive settings injected from the profile settings owner rather than local defaults; settings errors surface as job errors), extracts JSON (balanced JSON, supports fenced/JSONC blocks), and runs the kind parser/validator (schema first, then kind contract: greeting requires greetings, instruction names unique/lower_snake_case, character description required).
 3. Success emits `artifact` kind `guided` with row `{kind, artifact}` and terminal `job_done`; failure emits typed error (validation/fit before job start -> 400; provider -> `upstream` 502; malformed/truncated/contract failure -> `guided_invalid` 422 with details `{kind, reason, message, raw_tail, finish_reason, response_id, truncated, truncation_cause?, validation_errors?}` after headers via stream error event). Output-cap finish reasons are treated as truncated and never trusted; `truncation_cause` is the single truncation naming.
-4. Client stepper holds request state locally (closing keeps the client session requests; reopened state revives), chains allowed steps (`next_kinds`: universe shell -> scenarios -> greetings; scenario -> greetings; greeting; character), applies merge targets, and saves through collection routes.
+4. Client stepper holds request state locally (closing keeps the client session requests; reopened state revives), offers every step reachable through `next_kinds` (universe -> scenario -> greeting, lorebook, character; scenario -> greeting), applies merge targets, and saves through collection routes.
 
 ## Stepper, context, merge targets
 
-- **Chaining:** universe-level 3-level stepper: universe shell -> scenarios -> greetings (scenario -> greetings; greeting; character); each step carries the host-draft context as request `context`.
+- **Chaining:** a universe host shows all its steps at once, so an existing universe can get lore or cast without generating a shell; each step carries the host-draft context as request `context`. Lorebook and character steps describe the draft with the accepted results already applied, including instruction, scenario, and cast text.
 - **Context parity:** preview and card generation accept the same `context`; the server formats the provided context once and feeds the identical formatted prompt to both paths so preview and generation cannot drift.
 - **Session lifecycle:** client holds requests locally; closing keeps session requests; accepting one draft never waits for or cancels another; the stale-host guard disables Finish when the host draft changed after requests were created.
-- **Lorebook artifact:** has the shape of a lorebook create request; every entry is checked with the same rules as a save. A character or lorebook request may carry a universe as `context`.
-- **Merge targets:** universe replaces the shell (identity/tags/note/example/instructions/post_instructions); scenarios are appended with unique names; greeting targets the selected scenario's `greetings` (append or replace); character inserts into a character draft (name required); per-request accept/reject; the host draft owns all changes; guided never writes the server; host Save is the only write.
+- **Lorebook artifact:** has the shape of a lorebook bundle item (book fields plus `entries`); every entry is checked with the same rules as a save. The lorebook create route takes no entries, so saving a whole book goes through `POST /bundles/import`. A character or lorebook request may carry a universe as `context`.
+- **Merge targets:** universe replaces the shell (identity/tags/note/example/instructions/post_instructions); scenarios are appended with unique names; greeting targets the selected scenario's `greetings` (append or replace); a lorebook appends to the universe's own lore (titles kept unique); a character joins the universe cast, or fills a character draft on a character host (name required); per-request accept/reject; the host draft owns all changes and host Save is its only write. A reviewed lorebook or character can also be saved as its own library entry, on the user's click.
 
 ## Ownership
 
@@ -39,7 +39,7 @@
 
 - Validation is server-side and authoritative; client pre-validation is UX only.
 - No server-side guided session: the same brief + overrides + formatted context + response reproduce the same validation.
-- Guided never writes a chat row or library entity; host Save writes through normal routes; the only guided-owned write is an explicit profile template override.
+- Generation never writes a chat row or library entity; the client writes through normal routes, on the user's Save; the only guided-owned write is an explicit profile template override.
 - Error payloads distinguish validation failure, fit failure, provider failure, and malformed output; raw output is truncated and never trusted.
 - Preview and card generation share one formatted host-context path; preview cannot drift from generation.
 - Accepting one draft never waits for or cancels another; stale host draft disables Finish.
@@ -51,7 +51,3 @@
 - Invalid card payload/unknown kind/bad override template or schema -> 400 validation before any action row/job; empty input, no greetings, duplicate names -> 400 before provider call.
 - Output-cap truncation, provider stop, and malformed JSON are distinguishable (D-144 diagnostics); error details carry raw tail, finish reason, response id, truncation cause, and validation errors.
 - Stale host draft after requests exist disables Finish until the host draft matches; closing a host keeps in-flight client session requests.
-
-## Future hooks
-
-- **D-158:** the host offers a character or lorebook step after a universe and passes the universe as `context`; `next_kinds` names those steps once the UI has merge targets for them.
