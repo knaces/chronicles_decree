@@ -5744,6 +5744,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `description` | Description | `character.Entry` | yes | nested shape: character.Entry |
 | `entries` | Entries | `[]character.LoreEntry` | no | nested shape: character.LoreEntry |
 | `example` | Example | `string` | no | - |
+| `note` | Note | `string` | no | - |
 | `notes` | Notes | `character.Entry` | yes | nested shape: character.Entry |
 | `personality` | Personality | `string` | no | - |
 | `voice` | Voice | `string` | no | - |
