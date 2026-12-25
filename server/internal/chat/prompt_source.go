@@ -145,6 +145,7 @@ func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snap
 				CompressedText:  r.CompressedText,
 				CompressedAt:    r.CompressedAt,
 				CompressedModel: r.CompressedModel,
+				Choices:         r.Meta.Choices,
 			})
 			lastCommittedRowID = r.ID
 		}

@@ -1,0 +1,149 @@
+package chat
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"maps"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/scroll"
+	"chronicles-decree/server/internal/storage"
+)
+
+// TextMarks is what one text of a reply carries beside its words. Row.Marks
+// maps textKey(text) to the marks of every variant; Row.Meta shows the ones of
+// the selected text.
+type TextMarks struct {
+	// Expression is the name of the feeling it shows (internal/expression).
+	Expression string `json:"expression,omitempty"`
+	// Choices are the answers it offers the user.
+	Choices []string `json:"choices,omitempty"`
+}
+
+func (t TextMarks) empty() bool { return t.Expression == "" && len(t.Choices) == 0 }
+
+const (
+	maxChoices     = 12
+	maxChoiceRunes = 500
+)
+
+// NormalizeChoices trims the choices, joins each into one line, and drops empty,
+// repeated, and overlong ones and everything past the first twelve. Choices are
+// written by a model or an imported file, never trusted.
+func NormalizeChoices(choices []string) []string {
+	var out []string
+	for _, choice := range choices {
+		choice = strings.Join(strings.Fields(strings.ToValidUTF8(choice, "")), " ")
+		if choice == "" || utf8.RuneCountInString(choice) > maxChoiceRunes || slices.Contains(out, choice) {
+			continue
+		}
+		if out = append(out, choice); len(out) == maxChoices {
+			break
+		}
+	}
+	return out
+}
+
+func textKey(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:8])
+}
+
+// keepMarks returns the entries of prior that belong to a text of r.
+func keepMarks(prior map[string]TextMarks, r Row) map[string]TextMarks {
+	var out map[string]TextMarks
+	for _, text := range append([]string{r.Text}, r.Variants...) {
+		if marks := prior[textKey(text)]; !marks.empty() {
+			if out == nil {
+				out = map[string]TextMarks{}
+			}
+			out[textKey(text)] = marks
+		}
+	}
+	return out
+}
+
+// priorMarks collects the marks of a turn's rows. Texts name their marks, so
+// rows need no key.
+func priorMarks(turnRows []Row) map[string]TextMarks {
+	out := map[string]TextMarks{}
+	for _, r := range turnRows {
+		maps.Copy(out, r.Marks)
+	}
+	return out
+}
+
+// SetRowExpression stores the expression of a row's selected text; "" clears it.
+func (m *Manager) SetRowExpression(ctx context.Context, chatID, rowID, name string) error {
+	return m.setRowMarks(ctx, chatID, rowID, func(marks *TextMarks) { marks.Expression = name })
+}
+
+// SetReplyChoices stores the answers a reply's selected text offers; none
+// clears them. An empty rowID is the newest reply. It returns the row id and
+// the choices kept.
+func (m *Manager) SetReplyChoices(ctx context.Context, chatID, rowID string, choices []string) (string, []string, error) {
+	rows, err := m.AllRows(ctx, chatID)
+	if err != nil {
+		return "", nil, err
+	}
+	for _, row := range slices.Backward(rows) {
+		if row.Role == "assistant" && (rowID == "" || row.ID == rowID) {
+			choices = NormalizeChoices(choices)
+			return row.ID, choices, m.setRowMarks(ctx, chatID, row.ID, func(marks *TextMarks) { marks.Choices = choices })
+		}
+	}
+	return "", nil, apperr.NotFound("reply not found")
+}
+
+// setRowMarks changes the marks of a row's selected text. It changes no text,
+// so no search data or cached prompt changes.
+func (m *Manager) setRowMarks(ctx context.Context, chatID, rowID string, change func(*TextMarks)) error {
+	sess, err := m.acquireExisting(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	defer sess.Release()
+	if err := m.checkLiveAction(ctx, chatID); err != nil {
+		return err
+	}
+	changed := false
+	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
+		row, err := m.getRowTx(ctx, tx, rowID)
+		if err != nil {
+			return err
+		}
+		key := textKey(row.Text)
+		before := row.Marks[key]
+		after := before
+		change(&after)
+		if after.Expression == before.Expression && slices.Equal(after.Choices, before.Choices) {
+			return nil
+		}
+		changed = true
+		row.Marks = keepMarks(row.Marks, row)
+		if row.Marks == nil {
+			row.Marks = map[string]TextMarks{}
+		}
+		row.Marks[key] = after
+		if after.empty() {
+			delete(row.Marks, key)
+		}
+		raw, err := encodeRowMeta(row)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx,
+			`UPDATE chat_row SET meta_json = ?, updated_at = ?, revision = revision + 1 WHERE id = ?`, raw, m.nowMs(), row.ID)
+		return err
+	})
+	if err != nil || !changed {
+		return err
+	}
+	sess.Release()
+	m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeRowMarks, RefID: rowID})
+	return nil
+}

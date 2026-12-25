@@ -2538,7 +2538,6 @@ const EXT_DEF_KEYS = new Set([
   'namespaces',
   'commands',
   'init',
-  'display',
   'surfaces',
   'prompt',
 ]);
@@ -2547,6 +2546,33 @@ const EXT_FIELD_KEYS = new Set(['name', 'type', 'label', 'description', 'default
 const EXT_COMMAND_KEYS = new Set(['name', 'target', 'description', 'args_schema']);
 const EXT_PROMPT_KEYS = new Set(['enabled', 'order']);
 const EXT_FIELD_TYPES = new Set(['string', 'number', 'integer', 'boolean', 'array', 'object']);
+
+/** Port of extensions.validateDisplay. */
+function displayError(display, path, fields) {
+  if (!isPlainObject(display)) return `${path}: must be a JSON object`;
+  for (const key of Object.keys(display)) {
+    if (!['view', 'meters', 'actions'].includes(key)) return `${path}: unknown field "${key}"`;
+  }
+  if (display.view !== undefined && !['cards', 'table', 'hidden'].includes(display.view)) {
+    return `${path}.view: must be one of cards, table, hidden`;
+  }
+  if (display.meters !== undefined && !isPlainObject(display.meters)) return `${path}.meters: must be a JSON object`;
+  for (const [name, meter] of Object.entries(display.meters ?? {})) {
+    if (!fields.has(name)) return `${path}.meters.${name}: does not name a declared field`;
+    const max = meter?.max;
+    if (!(typeof max === 'number' ? max > 0 : fields.has(max))) return `${path}.meters.${name}.max: must be above 0 or a field`;
+  }
+  if (display.actions !== undefined && !Array.isArray(display.actions)) return `${path}.actions: must be an array`;
+  const actions = display.actions ?? [];
+  if (actions.length > 6) return `${path}.actions: at most 6 actions`;
+  for (const [i, action] of actions.entries()) {
+    for (const [key, max] of [['label', 40], ['text', 500]]) {
+      const text = typeof action?.[key] === 'string' ? action[key].trim() : '';
+      if (text === '' || [...text].length > max) return `${path}.actions[${i}].${key}: must have 1 to ${max} characters`;
+    }
+  }
+  return null;
+}
 
 export function validateExtensionDefinitions(defs) {
   if (defs === undefined || defs === null) return null;
@@ -2617,7 +2643,10 @@ export function validateExtensionDefinitions(defs) {
             if (!fields.has(column.trim())) return `${nsPath}.columns: column "${column}" is not a declared field`;
           }
         }
-        if (ns.display !== undefined && !isPlainObject(ns.display)) return `${nsPath}.display: must be an object`;
+        if (ns.display !== undefined) {
+          const err = displayError(ns.display, `${nsPath}.display`, fields);
+          if (err) return err;
+        }
         if (ns.schema !== undefined) {
           if (!isPlainObject(ns.schema)) return `${nsPath}.schema: must be a JSON object`;
           const err = guidedSchemaNodeError(ns.schema, `${nsPath}.schema`);

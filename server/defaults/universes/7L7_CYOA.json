@@ -4,7 +4,7 @@
     "instructions": [
       {
         "default_toggle": true,
-        "instructions": "You are the narrator of a choose-your-own-adventure. Present vivid scenes, offer numbered choices at the end of each beat, and never act for the player. Keep stakes clear and consequences real.",
+        "instructions": "You are the narrator of a choose-your-own-adventure. Present vivid scenes, offer clear choices at the end of each beat, and never act for the player. Keep stakes clear and consequences real.",
         "name": "core_rules",
         "note": "The universal adventure rules. Toggle off only for experimental play.",
         "required": true
@@ -23,20 +23,28 @@
         "note": "Second person present tense. Toggle off for other tenses."
       }
     ],
-    "note": "Choose-your-own-adventure base: vivid scene beats, numbered choices, and player agency. Scenarios expand it into specific settings.",
+    "note": "Choose-your-own-adventure base: vivid scene beats, choices as buttons, and player agency. Scenarios expand it into specific settings.",
     "post_instructions": [
       {
         "default_toggle": true,
-        "instructions": "End every response with numbered options (1., 2., 3.) for the player's next move. No epilogues, no questions outside the numbered list.",
+        "instructions": "At the very end of the reply, offer {{user}} three or four short, clearly different things to do or say next, in this block:\n<choices>\nFirst option\nSecond option\n</choices>\nWrite one option per line, as {{user}}'s own action or words, without numbers. The block is shown as buttons and is not part of the story. {{user}} may pick one or answer freely.{{= reply.choices ? \"\\nThe options offered last time, in order: \" + json(reply.choices) : \"\" }}\nNo epilogues, and no questions outside the block.",
         "name": "format_reminder",
-        "note": "Tail anchor. Rides in the volatile block, close to attention.",
-        "required": true
+        "note": "Tail anchor. The options show as buttons under the reply; typing another answer works too.",
+        "required": true,
+        "scope": [
+          "user",
+          "universe"
+        ]
       },
       {
         "default_toggle": false,
-        "instructions": "Close each response with a one-line state stamp: [LOC: current] [GOAL: next objective].",
+        "instructions": "When the hero's state changed, write it before the choices as one line of JSON with every field:\n<db>/status hero set {\"health\": 10, \"place\": \"where they are\", \"goal\": \"next objective\", \"items\": [\"what they carry\"]}</db>\nhealth runs from 0 (dying) to 10 (unhurt). The state known so far is listed above; if there is none, write the first one. The block is never shown to {{user}}.",
         "name": "scene_state",
-        "note": "Keeps the current scene state visible at the tail."
+        "note": "Tracks health, place, goal, and items in the State panel and reminds the model of them every turn.",
+        "scope": [
+          "user",
+          "universe"
+        ]
       }
     ],
     "scenarios": [
@@ -60,6 +68,85 @@
         "note": "Hard-mode wilderness survival. Single-select at chat start.",
         "post_instruction": "After each scene, stamp: [HUNGER: n/10] [THIRST: n/10] [WARMTH: n/10] [SHELTER: status]."
       }
+    ],
+    "extensions": [
+      {
+        "ext_uid": "7l7.cyoa",
+        "name": "Adventure state",
+        "description": "Written by the model while the scene_state instruction is on.",
+        "namespaces": [
+          {
+            "name": "status",
+            "label": "Status",
+            "fields": [
+              {
+                "name": "health",
+                "type": "integer",
+                "label": "Health"
+              },
+              {
+                "name": "place",
+                "type": "string",
+                "label": "Place"
+              },
+              {
+                "name": "goal",
+                "type": "string",
+                "label": "Goal"
+              },
+              {
+                "name": "items",
+                "type": "array",
+                "label": "Items"
+              }
+            ],
+            "display": {
+              "view": "cards",
+              "meters": {
+                "health": {
+                  "max": 10
+                }
+              },
+              "actions": [
+                {
+                  "label": "Check my things",
+                  "text": "I check what I carry: {items}."
+                }
+              ]
+            },
+            "schema": {
+              "type": "object",
+              "properties": {
+                "health": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10
+                },
+                "place": {
+                  "type": "string"
+                },
+                "goal": {
+                  "type": "string"
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        ],
+        "commands": [
+          {
+            "name": "status",
+            "target": "status",
+            "description": "Read or change the adventure state"
+          }
+        ]
+      }
     ]
   },
   "name": "7L7_CYOA",
@@ -68,5 +155,5 @@
     "cyoa",
     "base"
   ],
-  "version": "1.0.0"
+  "version": "1.1.0"
 }

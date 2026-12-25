@@ -318,6 +318,17 @@ describe('failed actions and the next action', () => {
     expect(mocks.discardFailed).not.toHaveBeenCalled();
   });
 
+  it('sends a given text beside a draft, or with none', async () => {
+    const chat = await openReady();
+    expect(chat.canSend).toBe(false);
+    expect(chat.sendBlockFor('Open the door')).toBeNull();
+    chat.setDraft('half a thought');
+    expect((await chat.send('Run')).ok).toBe(true);
+    expect(chat.draftText).toBe('half a thought');
+    chat.addToDraft('Hide');
+    expect(chat.draftText).toBe('half a thought\nHide');
+  });
+
   it('never drops an unsent message on behalf of a non-send action', async () => {
     const chat = await openReady();
     mocks.outbox$.next([outboxRow()]);

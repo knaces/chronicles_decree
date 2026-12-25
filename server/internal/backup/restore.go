@@ -12,6 +12,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/auth"
+	"chronicles-decree/server/internal/publiclink"
 	"chronicles-decree/server/internal/storage"
 )
 
@@ -350,7 +351,7 @@ func endRestoredSessions(ctx context.Context, dataDir string) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(auth.EndRestoredSessions(ctx, db, time.Now()), db.Close())
+	return errors.Join(auth.EndRestoredSessions(ctx, db, time.Now()), publiclink.RevokeRestored(ctx, db), db.Close())
 }
 
 // rejectPathRemove removes one path for cleanup, recording real failures (a

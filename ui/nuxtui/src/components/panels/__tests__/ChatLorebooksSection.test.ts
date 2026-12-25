@@ -396,6 +396,33 @@ describe('ChatLorebooksSection', () => {
     expect(mocks.lore.updateEntry).toHaveBeenCalledTimes(1);
   });
 
+  it('does not replace a change from another window unless saved again', async () => {
+    const entry = makeEntry({ id: 'e1', book_id: 'b1', key: 'Entry A', revision: 5 });
+    resetLore({ books: [makeBook({ id: 'b1' })], entries: [entry] });
+    mocks.lore.updateEntry.mockImplementationOnce(async () => {
+      mocks.lore.error = { message: 'revision conflict', code: 'conflict', status: 409 };
+      return null;
+    });
+    const wrapper = mountSection();
+    await flush();
+    await wrapper.find('[data-entry-edit="e1"]').trigger('click');
+    await flush();
+    await wrapper.find('[data-entry-description]').setValue('Mine');
+    mocks.lore.entries = [{ ...entry, revision: 6 }];
+    await flush();
+
+    await wrapper.find('[data-footer-save]').trigger('click');
+    await flush();
+    expect(mocks.lore.updateEntry.mock.calls[0]?.[2]).toMatchObject({ expected_revision: 5 });
+    expect(wrapper.find('[data-lorebooks-editor]').text()).toContain('changed somewhere else');
+
+    mocks.lore.updateEntry.mockResolvedValue(entry);
+    await wrapper.find('[data-footer-save]').trigger('click');
+    await flush();
+    expect(mocks.lore.updateEntry.mock.calls[1]?.[2]).toMatchObject({ expected_revision: 6 });
+    expect(wrapper.find('[data-lorebooks-editor]').exists()).toBe(false);
+  });
+
   it('shows loading, empty-book, and empty-entry states and never renders reorder UI', async () => {
     resetLore({ books: [], loading: true });
     let wrapper = mountSection();

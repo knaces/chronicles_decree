@@ -1388,13 +1388,16 @@ func TestPromptbookSeeds(t *testing.T) {
 		t.Errorf("PromptbookVersion = %q, want 1", got)
 	}
 	seeds := m.PromptbookSeeds()
-	if len(seeds) != 2 {
-		t.Fatalf("PromptbookSeeds = %d, want 2: %#v", len(seeds), seeds)
+	if len(seeds) != 3 {
+		t.Fatalf("PromptbookSeeds = %d, want 3: %#v", len(seeds), seeds)
 	}
-	image := seeds[0]
-	agency := seeds[1]
+	choices, image, agency := seeds[0], seeds[1], seeds[2]
+	if choices.ID != "choices" || choices.Placement != "post" || !strings.Contains(choices.Text, "<choices>") ||
+		!slices.Equal(choices.Scope, []string{"user", "universe"}) {
+		t.Errorf("seeds[0] = %#v, want choices", choices)
+	}
 	if image.ID != "image_trigger" || image.Name != "7L7_Image trigger" {
-		t.Errorf("seeds[0] = %#v, want image_trigger", image)
+		t.Errorf("seeds[1] = %#v, want image_trigger", image)
 	}
 	if image.Placement != "post" || image.CreatedBy != "System" || image.Version != "1.0.0" {
 		t.Errorf("image seed metadata = %#v", image)
@@ -1406,7 +1409,7 @@ func TestPromptbookSeeds(t *testing.T) {
 		t.Errorf("image seed text = %#v", image)
 	}
 	if agency.ID != "user_agency" || agency.Name != "7L7_User agency" {
-		t.Errorf("seeds[1] = %#v, want user_agency", agency)
+		t.Errorf("seeds[2] = %#v, want user_agency", agency)
 	}
 	if agency.Placement != "post" || agency.CreatedBy != "System" || agency.Version != "1.0.0" {
 		t.Errorf("agency seed metadata = %#v", agency)

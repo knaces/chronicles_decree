@@ -489,8 +489,38 @@ async function toApiError(response: Response): Promise<ApiError> {
   });
 }
 
+/** The connection broke while an answer was being read: as temporary as a failed request. */
+function readError(err: unknown): unknown {
+  if (err instanceof ApiError || (err instanceof DOMException && err.name === 'AbortError')) return err;
+  return new ApiError({
+    status: 0,
+    code: 'network',
+    message: errorMessage(err),
+    retryable: true,
+    network: true,
+  });
+}
+
+/** Stream frames whose read errors are network errors; an abort stays an abort. */
+async function* readFrames(
+  body: ReadableStream<Uint8Array>,
+  signal: AbortSignal,
+  onEnd: () => void,
+): AsyncGenerator<SseFrame, void, void> {
+  try {
+    yield* parseSseStream(body, signal, noteServerContact);
+  } catch (err) {
+    throw signal.aborted ? err : readError(err);
+  } finally {
+    onEnd();
+  }
+}
+
 function validateResponseBody(route: RouteDescriptor, response: Response): Promise<unknown> {
-  return response.text().then((text) => {
+  const body = response.text().catch((err: unknown) => {
+    throw readError(err);
+  });
+  return body.then((text) => {
     if (route.response === null) {
       throw new ContractError('response', `Route "${route.id}" has no JSON response schema`, {
         routeId: route.id,
@@ -907,17 +937,12 @@ async function openSseConnection(
     signal?.removeEventListener('abort', onOuterAbort);
     throw new ContractError('response', 'Stream response has no body');
   }
-  const inner = parseSseStream(response.body, controller.signal, noteServerContact);
-  async function* frames(): AsyncGenerator<SseFrame, void, void> {
-    try {
-      yield* inner;
-    } finally {
-      signal?.removeEventListener('abort', onOuterAbort);
-    }
-  }
+  const frames = readFrames(response.body, controller.signal, () =>
+    signal?.removeEventListener('abort', onOuterAbort),
+  );
   return {
     response,
-    frames: frames(),
+    frames,
     abort: () => {
       controller.abort();
     },
@@ -935,15 +960,10 @@ async function openSseFromResponse(
     if (signal.aborted) controller.abort();
     else signal.addEventListener('abort', onOuterAbort, { once: true });
   }
-  const inner = parseSseStream(response.body, controller.signal, noteServerContact);
-  async function* frames(): AsyncGenerator<SseFrame, void, void> {
-    try {
-      yield* inner;
-    } finally {
-      signal?.removeEventListener('abort', onOuterAbort);
-    }
-  }
-  return { response, frames: frames(), abort: () => controller.abort() };
+  const frames = readFrames(response.body, controller.signal, () =>
+    signal?.removeEventListener('abort', onOuterAbort),
+  );
+  return { response, frames, abort: () => controller.abort() };
 }
 
 /** Validate an action Idempotency-Key client-side (trimmed non-empty <=128 bytes). */

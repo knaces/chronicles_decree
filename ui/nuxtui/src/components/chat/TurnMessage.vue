@@ -46,6 +46,7 @@ import {
 } from './helpers';
 import ChatProse from './ChatProse.vue';
 import { injectViewExpressions } from '@/composables/view-expressions';
+import { injectViewMacros } from '@/composables/view-macros';
 import ExpressionPortrait from './ExpressionPortrait.vue';
 
 const props = withDefaults(
@@ -86,7 +87,8 @@ const editSaveHint = formatKeyCombo(editSaveKeys, platform);
 const editCancelHint = formatKeyCombo(editCancelKeys, platform);
 
 const chatId = computed(() => chat.activeChatId ?? '');
-const speaker = computed(() => speakerName(props.row));
+const names = injectViewMacros();
+const speaker = computed(() => speakerName(props.row, names.value));
 
 const expressions = injectViewExpressions();
 const feeling = computed(() => expressions.value?.row(props.row.id) ?? null);

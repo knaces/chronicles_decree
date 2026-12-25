@@ -141,7 +141,7 @@ describe('projectTurns + live overlay', () => {
       id: 'main',
       provisional: true,
       phase: 'reply',
-      author: 'Assistant',
+      author: '',
       text: 'Hel',
       reasoning: '',
     });

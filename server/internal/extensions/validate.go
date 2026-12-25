@@ -18,7 +18,7 @@ var (
 	extUIDPattern    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 	namespacePattern = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}$`)
 	fieldTypes       = map[string]bool{"string": true, "number": true, "integer": true, "boolean": true, "array": true, "object": true}
-	definitionKeys   = keySet("ext_uid", "name", "title", "description", "namespaces", "commands", "init", "display", "surfaces", "prompt")
+	definitionKeys   = keySet("ext_uid", "name", "title", "description", "namespaces", "commands", "init", "surfaces", "prompt")
 	namespaceKeys    = keySet("name", "label", "description", "section", "fields", "columns", "display", "schema")
 	fieldKeys        = keySet("name", "type", "label", "description", "default")
 	commandKeys      = keySet("name", "target", "description", "args_schema")
@@ -114,13 +114,6 @@ func optionalString(fields map[string]json.RawMessage, key, path string, dst *st
 	}
 	*dst = strings.TrimSpace(s)
 	return nil
-}
-
-func validateJSONObject(raw json.RawMessage, path string) (json.RawMessage, error) {
-	if _, err := objectFields(raw, path); err != nil {
-		return nil, err
-	}
-	return append(json.RawMessage(nil), bytes.TrimSpace(raw)...), nil
 }
 
 func tooLarge(limit string, capValue int) error {
@@ -303,11 +296,10 @@ func validateDefinition(raw json.RawMessage, caps Caps) (Definition, error) {
 				}
 			}
 			if rawDisplay, ok := nsFields["display"]; ok {
-				display, err := validateJSONObject(rawDisplay, nsPath+".display")
-				if err != nil {
+				if err := validateDisplay(rawDisplay, nsPath+".display", seenFields); err != nil {
 					return Definition{}, err
 				}
-				ns.Display = display
+				ns.Display = append(json.RawMessage(nil), bytes.TrimSpace(rawDisplay)...)
 			}
 			if rawSchema, ok := nsFields["schema"]; ok {
 				trimmed := bytes.TrimSpace(rawSchema)
@@ -451,14 +443,6 @@ func validateDefinition(raw json.RawMessage, caps Caps) (Definition, error) {
 				def.Init[nsName][entry] = json.RawMessage(canonical)
 			}
 		}
-	}
-
-	if rawDisplay, ok := fields["display"]; ok {
-		display, err := validateJSONObject(rawDisplay, "extension.display")
-		if err != nil {
-			return Definition{}, err
-		}
-		def.Display = display
 	}
 
 	def.Surfaces = promptscope.All()

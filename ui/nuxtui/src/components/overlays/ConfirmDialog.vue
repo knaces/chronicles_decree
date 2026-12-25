@@ -77,6 +77,7 @@ function confirm(): void {
     <template #body>
       <div class="flex flex-col gap-3 p-3">
         <p v-if="message" class="text-sm text-default whitespace-pre-line">{{ message }}</p>
+        <slot />
         <UAlert
           v-if="error"
           color="error"

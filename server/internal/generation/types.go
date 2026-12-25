@@ -303,9 +303,10 @@ type EventRow struct {
 
 // RowMeta mirrors chat.RowMeta for event payloads.
 type RowMeta struct {
-	Phase      string `json:"phase,omitempty"`
-	JobID      string `json:"job_id,omitempty"`
-	Expression string `json:"expression,omitempty"`
+	Phase      string   `json:"phase,omitempty"`
+	JobID      string   `json:"job_id,omitempty"`
+	Expression string   `json:"expression,omitempty"`
+	Choices    []string `json:"choices,omitempty"`
 }
 
 // RowToEventRow converts a committed chat row to its event projection.

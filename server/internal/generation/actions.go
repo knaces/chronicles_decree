@@ -8,6 +8,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/promptscope"
 )
 
 const maxActionTextBytes = 1 << 20 // 1 MiB send text guard
@@ -90,6 +91,28 @@ type stagePlanPayload struct {
 type regeneratePayload struct {
 	KeepThrough string             `json:"keepThrough"`
 	Stages      []stagePlanPayload `json:"stages"`
+	// Direction guides the main reply of this one regenerate; it is sent with
+	// the final instruction and never saved as a chat row.
+	Direction string `json:"direction"`
+}
+
+// validateDirection rejects a direction no stage would use.
+func validateDirection(p regeneratePayload) error {
+	if strings.TrimSpace(p.Direction) == "" {
+		return nil
+	}
+	if len(p.Direction) > maxActionTextBytes {
+		return apperr.Validation("invalid action payload", "direction is too long")
+	}
+	for _, s := range p.Stages {
+		if s.Stage == promptscope.StageMain {
+			return nil
+		}
+	}
+	if len(p.Stages) > 0 {
+		return apperr.Validation("invalid action payload", "direction needs the main stage")
+	}
+	return nil
 }
 
 type emptyPayload struct{}
@@ -225,6 +248,9 @@ func analyzeChatAction(owner Owner, typ string, canonical []byte) (actionSpecInf
 			return actionSpecInfo{}, err
 		}
 		if err := validateStagePlans(p.Stages); err != nil {
+			return actionSpecInfo{}, err
+		}
+		if err := validateDirection(p); err != nil {
 			return actionSpecInfo{}, err
 		}
 		return actionSpecInfo{

@@ -124,6 +124,7 @@ type Block struct {
 	cacheBreak bool            // a reusable prompt prefix ends with this block
 	directive  bool            // a main that is an instruction, not a chat turn
 	after      string          // row a living lore append follows
+	answers    string          // row before the message a recall quote was found for
 }
 
 // Row is one committed chat row read through PromptSource.
@@ -138,6 +139,8 @@ type Row struct {
 	CompressedText  string `json:"compressed_text,omitempty"`
 	CompressedAt    int64  `json:"compressed_at,omitempty"`
 	CompressedModel string `json:"compressed_model,omitempty"`
+	// Choices are the answers the reply offered; only {{= reply.choices }} reads them.
+	Choices []string `json:"choices,omitempty"`
 }
 
 // ChatSettings is the sparse chat-settings view (absent = inherit).
@@ -265,6 +268,8 @@ type ExtensionRecord struct {
 type ExtensionSnapshot struct {
 	Definitions []ExtensionDefinition `json:"definitions,omitempty"`
 	Records     []ExtensionRecord     `json:"records,omitempty"`
+	// Values returns the records by the names expressions use.
+	Values func() (map[string]any, error) `json:"-"`
 }
 
 // LoreSettings is the profile-level lore budget configuration. Configured is
@@ -386,6 +391,8 @@ type Snapshot struct {
 
 	// loreLastPlaced is the engine's cooldown state for the pulled surface.
 	loreLastPlaced map[string]int
+	// state fills the expressions of one pull's tail text.
+	state *promptState
 }
 
 // PromptSource provides a read-only snapshot for one chat.
@@ -624,8 +631,9 @@ const (
 	// no prompt block renders.
 	ChangePartyFlow ChangeKind = "party_flow"
 	ChangeExtension ChangeKind = "extension"
-	// ChangeExpression: a reply shows another feeling; prompts never read it.
-	ChangeExpression ChangeKind = "expression"
+	// ChangeRowMarks: a reply shows another feeling or offers other choices; no
+	// cached prompt text reads them.
+	ChangeRowMarks ChangeKind = "row_marks"
 )
 
 // ChangeAction describes a lorebook mutation (ChangeLorebook only).

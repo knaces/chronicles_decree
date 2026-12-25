@@ -48,7 +48,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/regex` | internal/macros, internal/script |
 | `internal/safefs` | - |
 | `internal/script` | internal/apperr |
-| `internal/scroll` | internal/apperr, internal/cachekeep, internal/lore, internal/macros, internal/promptscope, internal/regex, internal/values |
+| `internal/scroll` | internal/apperr, internal/cachekeep, internal/lore, internal/macros, internal/promptscope, internal/regex, internal/script, internal/values |
 | `internal/secrets` | internal/apperr, internal/storage |
 | `internal/seed` | internal/apperr, internal/config, internal/defaults, internal/promptbook, internal/storage, internal/values |
 | `internal/sharing` | internal/apperr, internal/safefs |

@@ -1070,7 +1070,7 @@ func (r *replyRun) commitPhaseRows(call phaseCall, plans []phaseRowPlan) ([]comm
 			}
 			stageName = tempName
 		}
-		plan.input.PriorVariants, plan.input.PriorExpressions = r.priorVariants, r.priorExpressions
+		plan.input.PriorVariants, plan.input.PriorMarks = r.priorVariants, r.priorMarks
 		row, _, err := r.m.chat.SettleStage(r.settleCtx(), r.chatID, stageName, plan.input)
 		if tempName != "" {
 			if derr := r.m.chat.DropStage(r.settleCtx(), r.chatID, tempName); derr != nil {

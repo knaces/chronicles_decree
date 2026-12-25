@@ -11,6 +11,7 @@ import type { ImageRow, Row, TurnVM } from '@/stores';
 const mocks = vi.hoisted(() => ({
   chat: null as any,
   route: null as any,
+  afterEach: null as null | ((to: unknown, from: unknown, failure?: unknown) => void),
   turnCardRenders: [] as Array<{ key: string; turn: unknown; images: unknown }>,
 }));
 
@@ -20,7 +21,16 @@ vi.mock('vue-router', async () => {
   mocks.route = route;
   return {
     useRoute: () => route,
-    useRouter: () => ({ push: vi.fn(async () => undefined) }),
+    useRouter: () => ({
+      push: vi.fn(async () => undefined),
+      afterEach: (guard: typeof mocks.afterEach) => {
+        mocks.afterEach = guard;
+        return () => undefined;
+      },
+    }),
+    NavigationFailureType: { duplicated: 16 },
+    isNavigationFailure: (failure: unknown, type: number) =>
+      (failure as { type?: number } | undefined)?.type === type,
   };
 });
 
@@ -989,6 +999,12 @@ describe('ChatTimeline scroll owner', () => {
     expect(
       child.findAll('[role="status"]').some((node) => node.text().includes('is not in the loaded history')),
     ).toBe(false);
+    expect(scrollIntoViewSpy).toHaveBeenCalled();
+
+    // Asking for the turn already in the address goes there again.
+    scrollIntoViewSpy.mockClear();
+    mocks.afterEach?.(null, null, { type: 16 });
+    await flushPromises();
     expect(scrollIntoViewSpy).toHaveBeenCalled();
   });
 

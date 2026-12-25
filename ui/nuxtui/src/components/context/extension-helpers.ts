@@ -18,6 +18,8 @@ export interface ExtensionNamespaceDef {
   section?: string;
   description?: string;
   columns?: string[];
+  /** How the State panel shows the records (see state-view.ts). */
+  display?: unknown;
   schema?: unknown;
 }
 
@@ -127,6 +129,7 @@ function parseNamespace(raw: unknown): ExtensionNamespaceDef | null {
       .filter((column) => column.length > 0);
     if (columns.length > 0) namespaceDef.columns = columns;
   }
+  if (raw.display !== undefined) namespaceDef.display = raw.display;
   if (raw.schema !== undefined) namespaceDef.schema = raw.schema;
   return namespaceDef;
 }

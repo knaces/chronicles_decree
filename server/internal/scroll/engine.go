@@ -687,7 +687,7 @@ func (e *ScrollEngine) ApplyChange(_ context.Context, change Change) {
 			}
 		}
 		return
-	case ChangeExtension, ChangeExpression:
+	case ChangeExtension, ChangeRowMarks:
 		// Extension state renders in the volatile tail from the live snapshot
 		// each pull; it never invalidates prefix, response chain, or rebuild.
 		return
@@ -774,6 +774,7 @@ func (e *ScrollEngine) pullEntry(
 	budgetCfg := connectionBudgetConfig(req.Connection)
 	rbt := ResolveRebuildTurns(snap.Settings, budgetCfg, mcw)
 	planMain := ResolveMain(req.Window.Main, snap.Rows, grouping, count)
+	snap.state = newPromptState(snap.Extensions, planMain.History)
 	renderRules := RuntimeRenderRules(snap, profile)
 	rawMainTokens := tokensOfBlocks(planMain.Blocks)
 	planMain.Blocks = measureBlockTokens(planMain.Blocks, renderRules, count)
@@ -985,7 +986,7 @@ func (e *ScrollEngine) rebuildEntry(
 			return
 		}
 		bakedBlock = bakedLoreBlock(lore.RenderBaked(sel.Baked), count)
-		transientBlock = transientLoreBlock(lore.RenderTransient(sel.Transient), count)
+		transientBlock = transientLoreBlock(snap.state.fill(lore.RenderTransient(sel.Transient)), count)
 	}
 	setLoreBlocks()
 	loreTokens := selectionLoreTokens(sel, loreIncluded)
@@ -1487,7 +1488,7 @@ func (e *ScrollEngine) rollAppendEntry(
 	}
 
 	// Transient lore re-evaluates and re-rolls on every pull.
-	e.refreshTransient(entry, matches, settings, mcw, count)
+	e.refreshTransient(entry, matches, settings, snap.state, mcw, count)
 	return false, nil
 }
 
@@ -1495,6 +1496,7 @@ func (e *ScrollEngine) refreshTransient(
 	entry *entryState,
 	matches []lore.Match,
 	settings LoreSettings,
+	state *promptState,
 	mcw int,
 	count func(string) int,
 ) {
@@ -1531,7 +1533,7 @@ func (e *ScrollEngine) refreshTransient(
 		entry.loreTransientDropped = nil
 	}
 	entry.transientBlocks = nil
-	if text := lore.RenderTransient(sel.Transient); strings.TrimSpace(text) != "" {
+	if text := state.fill(lore.RenderTransient(sel.Transient)); strings.TrimSpace(text) != "" {
 		if block := transientLoreBlock(text, count); block != nil {
 			entry.transientBlocks = []Block{*block}
 		}
@@ -1869,7 +1871,7 @@ func (e *ScrollEngine) buildPayload(
 		extWarn = []string{extensionWarning}
 	}
 	allWarnings := mergeWarnings(entry.report.Warnings, entry.loreWarnings,
-		entry.transientWarnings, appendWarning, extWarn, payload.Warnings)
+		entry.transientWarnings, appendWarning, extWarn, stateWarnings(snap.state, entry.staticBlocks), payload.Warnings)
 	budgetCopy := entry.report
 	budgetCopy.Warnings = allWarnings
 	budgetCopy.HardError = ""

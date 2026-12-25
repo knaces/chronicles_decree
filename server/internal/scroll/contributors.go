@@ -256,7 +256,7 @@ func promptbookPostBlocks(snap Snapshot, surface promptscope.Surface, count func
 		if name == "" {
 			name = entry.ID
 		}
-		out = addStaticBlock(out, SectionVolatile, SourceUserPostSupplement, name, "system", entry.Text, entry.Scope, count)
+		out = addStaticBlock(out, SectionVolatile, SourceUserPostSupplement, name, "system", snap.state.fill(entry.Text), entry.Scope, count)
 	}
 	return out
 }
@@ -273,12 +273,12 @@ func buildPostBlocks(snap Snapshot, surface promptscope.Surface, count func(stri
 			if !ins.Scope.Includes(surface) {
 				continue
 			}
-			text := macros.ExpandSelf(ins.Text, self)
+			text := snap.state.fill(macros.ExpandSelf(ins.Text, self))
 			cardPost = addStaticBlock(cardPost, SectionVolatile, SourceCardPostInstruction, ins.Name, "system", text, ins.Scope, count)
 		}
 	}
 	if snap.Scenario != nil && strings.TrimSpace(snap.Scenario.PostInstruction) != "" {
-		text := macros.ExpandSelf(snap.Scenario.PostInstruction, self)
+		text := snap.state.fill(macros.ExpandSelf(snap.Scenario.PostInstruction, self))
 		scenarioPost = addStaticBlock(scenarioPost, SectionVolatile, SourceScenarioPostInstruction,
 			snap.Scenario.Name, "system", text, nil, count)
 	}

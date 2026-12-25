@@ -5767,6 +5767,18 @@
             ],
             "text": "When a visual scene adds value, include ONE \u003cimage\u003e tag with 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: \u003cimage\u003eyoung slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography\u003c/image\u003e",
             "version": "1.0.0"
+          },
+          {
+            "created_by": "System",
+            "id": "choices",
+            "name": "7L7_Choices",
+            "placement": "post",
+            "scope": [
+              "user",
+              "universe"
+            ],
+            "text": "At the very end of the reply, offer {{user}} three or four short, clearly different things to do or say next, in this block:\n\u003cchoices\u003e\nFirst option\nSecond option\n\u003c/choices\u003e\nWrite one option per line, as {{user}}'s own action or words, without numbers. The block is shown as buttons and is not part of the story. {{user}} may pick one or answer freely.{{= reply.choices ? \"\\nThe options offered last time, in order: \" + json(reply.choices) : \"\" }}",
+            "version": "1.0.0"
           }
         ],
         "version": "1"
@@ -5776,6 +5788,18 @@
   "promptbook": {
     "version": "1",
     "seeds": [
+      {
+        "id": "choices",
+        "name": "7L7_Choices",
+        "text": "At the very end of the reply, offer {{user}} three or four short, clearly different things to do or say next, in this block:\n\u003cchoices\u003e\nFirst option\nSecond option\n\u003c/choices\u003e\nWrite one option per line, as {{user}}'s own action or words, without numbers. The block is shown as buttons and is not part of the story. {{user}} may pick one or answer freely.{{= reply.choices ? \"\\nThe options offered last time, in order: \" + json(reply.choices) : \"\" }}",
+        "placement": "post",
+        "scope": [
+          "user",
+          "universe"
+        ],
+        "created_by": "System",
+        "version": "1.0.0"
+      },
       {
         "id": "image_trigger",
         "name": "7L7_Image trigger",

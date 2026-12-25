@@ -219,7 +219,7 @@ func TestSpaceOpensManagersAndResetHooksRespectKeepFlags(t *testing.T) {
 				t.Fatalf("user promptbook survived reset: %+v", entries)
 			}
 		}
-		if len(entries) != 2 || !resetIDs["user_agency"] || !resetIDs["image_trigger"] {
+		if len(entries) != 3 || !resetIDs["choices"] || !resetIDs["user_agency"] || !resetIDs["image_trigger"] {
 			t.Fatalf("promptbook after reset = %v, want shipped seeds only", entries)
 		}
 		if replies, err := sp.QuickReplies.List(ctx); err != nil || len(replies) != 0 {

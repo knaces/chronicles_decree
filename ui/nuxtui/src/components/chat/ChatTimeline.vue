@@ -12,7 +12,7 @@
 // place with stable turn/image props.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
-import { useRoute } from 'vue-router';
+import { NavigationFailureType, isNavigationFailure, useRoute, useRouter } from 'vue-router';
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual';
 import type { Range } from '@tanstack/vue-virtual';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -80,6 +80,7 @@ const emit = defineEmits<{
 const chat = useChatStore();
 const rowUi = useChatRowUiStore();
 const route = useRoute();
+const router = useRouter();
 
 const chatId = computed(() => chat.activeChatId ?? '');
 
@@ -1392,6 +1393,11 @@ watch(targetKey, () => {
   void scrollToTarget();
 });
 
+// Asking for the same target again changes no route, but means: go there again.
+const stopRepeatedTarget = router.afterEach((_to, _from, failure) => {
+  if (isNavigationFailure(failure, NavigationFailureType.duplicated)) void scrollToTarget(true);
+});
+
 // Retry route targets when hydration changes turns/rows (including rows that
 // hydrate inside an already-rendered turn) or loading/resyncing settles.
 watch(
@@ -1703,6 +1709,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   unmounted = true;
+  stopRepeatedTarget();
   measureRefreshToken++;
   thresholdGeneration++;
   if (typeof document !== 'undefined') {

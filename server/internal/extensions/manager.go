@@ -562,6 +562,7 @@ func (m *Manager) ReadSnapshot(ctx context.Context, tx storage.Tx, defs []Defini
 	snap := &scroll.ExtensionSnapshot{
 		Definitions: make([]scroll.ExtensionDefinition, 0, len(defs)),
 		Records:     make([]scroll.ExtensionRecord, 0, len(records)),
+		Values:      func() (map[string]any, error) { return recordValues(defs, records) },
 	}
 	for _, def := range defs {
 		snap.Definitions = append(snap.Definitions, def.toScrollDefinition())

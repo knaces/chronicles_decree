@@ -143,6 +143,15 @@ func (m *Manager) Revoke(ctx context.Context, accountID, id string) error {
 	})
 }
 
+// RevokeRestored deletes every link of a system database that comes from a
+// backup: it can hold links that were revoked after the backup was made.
+func RevokeRestored(ctx context.Context, db *storage.DB) error {
+	return db.Write(ctx, func(tx storage.Tx) error {
+		_, err := tx.Exec(ctx, `DELETE FROM public_link`)
+		return err
+	})
+}
+
 func hashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])

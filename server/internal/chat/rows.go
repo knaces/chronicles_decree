@@ -21,6 +21,8 @@ type RowMeta struct {
 	JobID string `json:"job_id,omitempty"`
 	// Expression is the feeling the selected text shows; empty = none chosen.
 	Expression string `json:"expression,omitempty"`
+	// Choices are the answers the selected text offers the user.
+	Choices []string `json:"choices,omitempty"`
 }
 
 // Row is one committed chat log row plus derived parent/turn fields. Author is
@@ -45,11 +47,11 @@ type Row struct {
 	CompressedText  string `json:"-"`
 	CompressedAt    int64  `json:"-"`
 	CompressedModel string `json:"-"`
-	// Expressions are the feelings of all variants (see expression.go).
-	Expressions map[string]string `json:"-"`
-	CreatedAt   int64             `json:"created_at"`
-	UpdatedAt   int64             `json:"updated_at"`
-	Revision    int64             `json:"revision"`
+	// Marks are the expressions and choices of all variants (see marks.go).
+	Marks     map[string]TextMarks `json:"-"`
+	CreatedAt int64                `json:"created_at"`
+	UpdatedAt int64                `json:"updated_at"`
+	Revision  int64                `json:"revision"`
 }
 
 // rowMetaRecord is the internal meta_json envelope.
@@ -59,7 +61,7 @@ type rowMetaRecord struct {
 	Author string `json:"author,omitempty"`
 	Stage  string `json:"stage,omitempty"`
 
-	Expressions map[string]string `json:"expressions,omitempty"`
+	Marks map[string]TextMarks `json:"marks,omitempty"`
 }
 
 // RowInput is the append surface for one committed row. Position nil allocates
@@ -102,7 +104,7 @@ func validateRowFields(role, origin string, meta RowMeta) error {
 }
 
 func encodeRowMeta(r Row) (string, error) {
-	raw, err := json.Marshal(rowMetaRecord{Phase: r.Meta.Phase, JobID: r.Meta.JobID, Author: r.Author, Stage: r.Stage, Expressions: r.Expressions})
+	raw, err := json.Marshal(rowMetaRecord{Phase: r.Meta.Phase, JobID: r.Meta.JobID, Author: r.Author, Stage: r.Stage, Marks: r.Marks})
 	if err != nil {
 		return "", apperr.Internal(err)
 	}
@@ -129,8 +131,9 @@ func scanRow(sc storage.Row) (Row, error) {
 			return Row{}, apperr.Internal(fmt.Errorf("chat row meta: %w", err))
 		}
 		r.Meta = RowMeta{Phase: meta.Phase, JobID: meta.JobID}
-		if r.Expressions = meta.Expressions; len(r.Expressions) > 0 {
-			r.Meta.Expression = r.Expressions[textKey(r.Text)]
+		if r.Marks = meta.Marks; len(r.Marks) > 0 {
+			marks := r.Marks[textKey(r.Text)]
+			r.Meta.Expression, r.Meta.Choices = marks.Expression, marks.Choices
 		}
 		r.Author = meta.Author
 		r.Stage = meta.Stage
@@ -379,9 +382,9 @@ func (m *Manager) editRowTx(ctx context.Context, tx storage.Tx, id string, expec
 // writeRowTextTx is the only writer of a committed row's text. It stores the
 // variants with it, clears summary and compressed columns, refreshes FTS, and
 // revokes any compression lease in the caller's transaction, which also read
-// current. keepExpression says the new text is the old one changed, not another
-// variant, so it shows the same feeling.
-func (m *Manager) writeRowTextTx(ctx context.Context, tx storage.Tx, current Row, text string, variants []string, selected int, now int64, keepExpression bool) error {
+// current. keepMark says the new text is the old one changed, not another
+// variant, so it keeps the same marks.
+func (m *Manager) writeRowTextTx(ctx context.Context, tx storage.Tx, current Row, text string, variants []string, selected int, now int64, keepMark bool) error {
 	variantsJSON, err := encodeVariants(variants)
 	if err != nil {
 		return err
@@ -394,10 +397,10 @@ func (m *Manager) writeRowTextTx(ctx context.Context, tx storage.Tx, current Row
 		text, variantsJSON, selected, now, current.ID); err != nil {
 		return err
 	}
-	if name := current.Meta.Expression; keepExpression && name != "" {
-		current.Expressions[textKey(text)] = name
+	if marks := current.Marks[textKey(current.Text)]; keepMark && !marks.empty() {
+		current.Marks[textKey(text)] = marks
 		current.Text, current.Variants = text, variants
-		current.Expressions = keepExpressions(current.Expressions, current)
+		current.Marks = keepMarks(current.Marks, current)
 		metaJSON, err := encodeRowMeta(current)
 		if err != nil {
 			return err

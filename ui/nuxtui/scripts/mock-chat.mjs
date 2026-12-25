@@ -36,6 +36,7 @@ export function rowMetaOut(meta) {
   if (meta && typeof meta.expression === 'string' && meta.expression !== '') {
     out.expression = meta.expression;
   }
+  if (Array.isArray(meta?.choices) && meta.choices.length > 0) out.choices = [...meta.choices];
   return out;
 }
 
@@ -805,9 +806,12 @@ function rejectUnknown(obj, allowed, label) {
 }
 
 function normalizeRegeneratePayload(payload) {
-  rejectUnknown(payload, ['keepThrough', 'stages'], 'invalid action payload');
+  rejectUnknown(payload, ['keepThrough', 'stages', 'direction'], 'invalid action payload');
   if (payload.keepThrough !== undefined && typeof payload.keepThrough !== 'string') {
     throw badPayload('invalid action payload', 'keepThrough must be a string');
+  }
+  if (payload.direction !== undefined && typeof payload.direction !== 'string') {
+    throw badPayload('invalid action payload', 'direction must be a string');
   }
   const stages = [];
   if (payload.stages !== undefined) {

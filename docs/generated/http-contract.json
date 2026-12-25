@@ -5800,6 +5800,13 @@
       "empty": false,
       "fields": [
         {
+          "json": "choices",
+          "go": "Choices",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "expression",
           "go": "Expression",
           "type": "string",

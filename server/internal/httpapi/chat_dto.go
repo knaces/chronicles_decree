@@ -17,9 +17,10 @@ type Chat struct {
 
 // ChatRowMeta is the public committed-row metadata subset.
 type ChatRowMeta struct {
-	Phase      string `json:"phase,omitempty"`
-	JobID      string `json:"job_id,omitempty"`
-	Expression string `json:"expression,omitempty"`
+	Phase      string   `json:"phase,omitempty"`
+	JobID      string   `json:"job_id,omitempty"`
+	Expression string   `json:"expression,omitempty"`
+	Choices    []string `json:"choices,omitempty"`
 }
 
 // ChatRow is the public committed chat row view. Summary/compression columns
@@ -364,7 +365,7 @@ func chatRowDTO(r chat.Row) ChatRow {
 		MemberID:     r.MemberID,
 		Text:         r.Text,
 		Origin:       r.Origin,
-		Meta:         ChatRowMeta{Phase: r.Meta.Phase, JobID: r.Meta.JobID, Expression: r.Meta.Expression},
+		Meta:         ChatRowMeta{Phase: r.Meta.Phase, JobID: r.Meta.JobID, Expression: r.Meta.Expression, Choices: r.Meta.Choices},
 		TurnOrdinal:  r.TurnOrdinal,
 		Variants:     append([]string{}, r.Variants...),
 		VariantIndex: r.VariantIndex,

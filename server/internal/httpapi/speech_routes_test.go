@@ -156,7 +156,8 @@ func TestSpeechVoiceFollowsTheSpeaker(t *testing.T) {
 	party := f.putParty(t, chatID, "grouped", "off", []map[string]any{e2ePartyMember("Ana", sheet.ID, true, nil)})
 	member := f.appendRow(t, chatID, chat.RowInput{Role: "assistant", Text: "Hello.", MemberID: party.Members[0].ID})
 	reply := f.appendRow(t, chatID, chat.RowInput{Role: "assistant", Text: "Hello."})
-	for row, want := range map[string]string{member.ID: "ana", reply.ID: "default"} {
+	about := f.appendRow(t, chatID, chat.RowInput{Role: "assistant", Text: "Ana waits.", Origin: "universe", MemberID: party.Members[0].ID})
+	for row, want := range map[string]string{member.ID: "ana", reply.ID: "default", about.ID: "default"} {
 		if _, asked := f.speak(t, chatID, row, "v-"+row); len(asked) != 1 || asked[0]["voice"] != want {
 			t.Fatalf("asked %+v, want voice %s", asked, want)
 		}

@@ -124,7 +124,7 @@ func TestBranchCopiesPrefixSettingsLorebookStarredAndHooks(t *testing.T) {
 		got := branchState.Rows[i]
 		if got.ID != w.ID || got.Position != w.Position || got.Role != w.Role || got.Author != w.Author ||
 			got.MemberID != w.MemberID || got.Text != w.Text || got.Origin != w.Origin ||
-			got.Meta != w.Meta || got.CreatedAt != w.CreatedAt || got.UpdatedAt != w.UpdatedAt ||
+			!reflect.DeepEqual(got.Meta, w.Meta) || got.CreatedAt != w.CreatedAt || got.UpdatedAt != w.UpdatedAt ||
 			got.Revision != w.Revision {
 			t.Errorf("branch row %d = %+v, want %+v", i, got, w)
 		}

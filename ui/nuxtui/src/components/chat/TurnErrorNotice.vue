@@ -7,6 +7,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import { icons } from '@/design/icons';
 import { useChatStore } from '@/stores';
+import { isBusyActionError } from '@/stores/chat-core';
 
 const chat = useChatStore();
 
@@ -14,16 +15,12 @@ const jobError = computed(() => chat.jobErrorNotice);
 
 const busyError = computed(() => {
   const err = chat.actionError;
-  if (!err) return null;
-  if (err.code === 'busy' || err.status === 409) return err;
-  return null;
+  return err && isBusyActionError(err) ? err : null;
 });
 
 const actionError = computed(() => {
   const err = chat.actionError;
-  if (!err) return null;
-  if (err.code === 'busy' || err.status === 409) return null;
-  return err;
+  return err && !isBusyActionError(err) ? err : null;
 });
 
 const failedRows = computed(() => chat.failedActionRows ?? []);

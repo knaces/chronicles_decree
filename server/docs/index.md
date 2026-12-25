@@ -23,8 +23,9 @@ Cross-cutting: [../../docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) | [gloss
 | [streaming.md](streaming.md) | Modern HTTP streaming contract, events, resume, cancel |
 | [guided.md](guided.md) | Guided scopes, templates/schemas, validation, stepper |
 | [images-media.md](images-media.md) | Image rows, pipeline, variants, media store, galleries |
-| [command-expressions.md](command-expressions.md) | Math, comparison, and conditions in commands |
+| [command-expressions.md](command-expressions.md) | Math, comparison, conditions, and stored state in commands and post instructions |
 | [expressions.md](expressions.md) | Pictures for the feeling of a reply: gallery tags, choosing, command |
+| [choices.md](choices.md) | Answers offered as buttons under a reply: tag, command, preset |
 | [speech.md](speech.md) | Reading replies aloud: connections, parts, voices, stored audio |
 | [libraries-sharing.md](libraries-sharing.md) | Entities, identity, import decision contract, bundles |
 | [defaults-seed.md](defaults-seed.md) | Shipped content, seeding, provenance, reset |

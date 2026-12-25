@@ -144,6 +144,23 @@ func TestRecallFollowsAnEditedMessage(t *testing.T) {
 	}
 }
 
+// The answered message can be the first one after the scroll section; its quote
+// then sits at the top, away from the row it is recognized by.
+func TestRecallDropsAQuoteAtTheTopOfTheTail(t *testing.T) {
+	snap := recallChat(1000)
+	plan := ResolvedMain{History: snap.Rows, Blocks: []Block{{Role: "user", Text: recallAsk}}}
+	e := &entryState{maxWindow: 12000, volatileStartIndex: len(snap.Rows)}
+	payload := Payload{Blocks: []Block{{Source: SourceChatTurn, TurnID: "u50"}}}
+	if !e.addRecall(recallRequest(e, snap, ProfileScene, plan), payload, plan, RenderRules{}, nil) {
+		t.Fatal("nothing recalled")
+	}
+	plan.Blocks = []Block{{Role: "user", Text: "I nod."}}
+	e.dropOtherRecall(recallRequest(e, snap, ProfileScene, plan))
+	if len(e.loreAppends) != 0 {
+		t.Fatalf("kept %q", e.loreAppends[0].Text)
+	}
+}
+
 // Paid compression only gets rows a coming prompt can use.
 func TestCompressibleRows(t *testing.T) {
 	engine := newEngineForTest(nil, nil)

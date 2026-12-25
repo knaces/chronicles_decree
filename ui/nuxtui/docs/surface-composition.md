@@ -38,6 +38,7 @@
 - **Party (`chat.party`):** member list (user + LLM characters) with roster add/remove/role/config and compact icon actions, compact UCard member cards keep name then badge/role readable at panel width, party settings (triggers, response modes, stages, reactions, max window) in one form with one FormFooter Save pinned outside the panel scroll row (panel footer target); roster and settings edits are shared-store drafts, kept while the panel is closed and covered by the leave guard; no live text rows (timeline owns live/committed stage text).
 - **Lore (`chat.lore`):** Starred section (pins, Add note opens the quick-create form for transient notes, quick edits, reorder, edit/remove, promote to lore) + chat lorebooks list/book entries using shared `EntryEditor` (insertion foundation: triggers, priority, surfaces/scope, transient, ignore-budget, recursion, Form/JSON inside General, sticky footer); dangling pins resolve missing/remove-only; Starred lives only here (no second editor in composer/top bar).
 - **Activity (`chat.activity` / global activity dialog):** compact job cards in sections Active (running/queued jobs across owners, op/phase/attempt/retry/error, Open; Cancel only for jobs whose controls are owned by another visible surface) and Completed (cap 50, clear, filters); media-completion thumbnail notifications appear here; toasts terminal-only; no separate notifications panel/dock/queue panel; shared opener carries chatId only on chat route with active chat (else profile-scoped).
+- **State (`chat.state`):** one section per namespace; `UCard` per record (label/value list, `UBadge` lists, `UProgress` meters) or `UTable`; view model in `state-view.ts`; read again after every reply and command.
 - **Media & Context (`chat.media`/`chat.context`):** Media = chat image gallery grouped by turn with count + Open turn, aspect-preserving tiles, paging; tile opens `media.lightbox`; error/missing placeholder; no delete outside inspector. Context = context inspector (budget + lore activation, read-only, explicit Refresh), payload preview (same contract, debug-gated), extension data viewer (generic table + raw fallback; no trusted renderer ships and the trusted-renderer registry is empty until a renderer registers), diagnostics links; no editing controls duplicated from Lore/Party.
 
 ## 4. Connections container (`/connections/:tab?`)
@@ -76,6 +77,8 @@
 | Party roster/settings | `chat.party` panel | timeline renders party stages; no Party tab in Chat settings |
 | Starred notes + chat lorebooks | `chat.lore` panel | no composer/top-bar Starred control |
 | Chat images gallery | `chat.media` panel | timeline anchored images; lightbox/inspector dialogs |
+| Tracked card state | `chat.state` panel | `chat.context` keeps the raw records for debugging |
+| Choices of the newest reply | under the newest turn (`TurnChoices`) | typing stays in the composer |
 | Context/payload/extensions/previews | `chat.context` panel | Debug settings read-only links; no inline duplicate |
 | Chat search | Main Bar Search action -> inline strip | command palette covers navigation/profile-wide search separately |
 | Role defaults | Connections > Defaults | read-only inherited summaries in pickers; no duplicate selectors |

@@ -309,7 +309,7 @@ export const useChatStore = defineStore('chat', () => {
     };
     const result = await runStoreMutation(
       () => change(id, rowId, { expected_revision: row.revision, index }),
-      { onError: fail, onConflict: fail },
+      { isCurrent: () => activeChatId.value === id, onError: fail, onConflict: fail },
     );
     return result.ok;
   }
@@ -382,6 +382,12 @@ export const useChatStore = defineStore('chat', () => {
     lastEdit = { text, at: Date.now() };
     const write = text.length === 0 ? sync.clearDraft(id) : sync.setDraft(id, text);
     void write.catch((err: unknown) => health.noteError(toUiError(err)));
+  }
+
+  /** Add text below what is already written in the message box. */
+  function addToDraft(text: string): void {
+    const written = draftText.value.trimEnd();
+    setDraft(written ? `${written}\n${text}` : text);
   }
 
   function clearDraft(): void {
@@ -584,16 +590,23 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  const composerState = computed<ComposerState>(() =>
+  const composerStateFor = (draft: string): ComposerState =>
     deriveComposerState({
-      draft: draftText.value,
+      draft,
       busy: composerBusy.value,
       blockReason: health.sendBlockReason(activeChatId.value),
       offlineBlocked: health.offlineThresholdReached,
       connection: connectionValidity.value,
       failedActionBlocked: failedActionBlocked.value,
-    }),
-  );
+    });
+  const composerState = computed<ComposerState>(() => composerStateFor(draftText.value));
+
+  /** Why this text cannot be sent now (null = it can). */
+  function sendBlockFor(text: string): string | null {
+    const state = composerStateFor(text);
+    if (state.sendState === 'text') return null;
+    return state.sendDisabledReason ?? `Cannot send in state "${state.sendState}"`;
+  }
 
   const sendState = computed<ComposerSendState>(() => composerState.value.sendState);
   const canSend = computed(() => composerState.value.canSend);
@@ -1255,6 +1268,7 @@ export const useChatStore = defineStore('chat', () => {
       health.noteError(normalized);
     };
     const result = await runStoreMutation(() => sync.chats.branch(id, body), {
+      isCurrent: () => activeChatId.value === id,
       onError: fail,
       onConflict: fail,
     });
@@ -1353,11 +1367,8 @@ export const useChatStore = defineStore('chat', () => {
       error.value = { message: block, code: health.offlineThresholdReached ? 'offline' : 'blocked' };
       return { ok: false, reason: block, error: error.value };
     }
-    const state = composerState.value.sendState;
-    if (state !== 'text') {
-      const reason = composerState.value.sendDisabledReason ?? `Cannot send in state "${state}"`;
-      return { ok: false, reason };
-    }
+    const reason = sendBlockFor(attempt);
+    if (reason !== null) return { ok: false, reason };
 
     const payload = buildSendPayload(trimmed);
     const intentId = prefixedId('intent');
@@ -1497,11 +1508,14 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   /** R2: regenerate the primary reply of a turn (variants). */
-  async function regeneratePrimary(turnRef?: TurnRef): Promise<ActionResult<string>> {
+  async function regeneratePrimary(
+    turnRef?: TurnRef,
+    direction?: string,
+  ): Promise<ActionResult<string>> {
     const turn = resolveTurn(turnRef);
     if (!turn) return { ok: false, reason: 'No turn selected' };
     if (isGreetingBoundary(turn)) return { ok: false, reason: 'Greeting turns cannot be regenerated' };
-    const payload = buildRegeneratePrimaryPayload(turn);
+    const payload = buildRegeneratePrimaryPayload(turn, direction);
     if (!payload) return { ok: false, reason: 'Turn has no boundary row' };
     return submitChatAction(
       (id, options) => sync.regenerateChat(id, payload, options),
@@ -1547,11 +1561,17 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   /** R4: regenerate the whole turn (main + party when enabled/present). */
-  async function regenerateTurn(turnRef?: TurnRef): Promise<ActionResult<string>> {
+  async function regenerateTurn(
+    turnRef?: TurnRef,
+    direction?: string,
+  ): Promise<ActionResult<string>> {
     const turn = resolveTurn(turnRef);
     if (!turn) return { ok: false, reason: 'No turn selected' };
     if (isGreetingBoundary(turn)) return { ok: false, reason: 'Greeting turns cannot be regenerated' };
-    const payload = buildRegenerateTurnPayload(turn, { hasEnabledParty: hasEnabledParty.value });
+    const payload = buildRegenerateTurnPayload(turn, {
+      hasEnabledParty: hasEnabledParty.value,
+      direction,
+    });
     if (!payload) return { ok: false, reason: 'Turn has no boundary row' };
     return submitChatAction(
       (id, options) => sync.regenerateChat(id, payload, options),
@@ -1727,6 +1747,7 @@ export const useChatStore = defineStore('chat', () => {
       void resyncChat();
     };
     const result = await runStoreMutation(() => sync.chats.updateSettings(id, body), {
+      isCurrent: () => activeChatId.value === id,
       onSuccess: () => {
         error.value = null;
       },
@@ -2057,6 +2078,11 @@ export const useChatStore = defineStore('chat', () => {
     error.value = null;
   }
 
+  /** Show a failure of a chat menu action where turn actions show theirs. */
+  function reportActionError(ui: UiError): void {
+    actionError.value = ui;
+  }
+
   function clearActionError(): void {
     actionError.value = null;
   }
@@ -2198,10 +2224,12 @@ export const useChatStore = defineStore('chat', () => {
     clearSearch,
     // composer actions
     setDraft,
+    addToDraft,
     clearDraft,
     acceptRestore,
     dismissRestore,
     send,
+    sendBlockFor,
     stop,
     stopAndSend,
     // turn actions
@@ -2222,6 +2250,7 @@ export const useChatStore = defineStore('chat', () => {
     runCommand,
     // error clears
     clearError,
+    reportActionError,
     clearActionError,
     clearCommandError,
     clearRowErrors,

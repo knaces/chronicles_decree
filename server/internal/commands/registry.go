@@ -25,6 +25,7 @@ type Registry struct {
 	store    StoreExecutor
 
 	expressions ExpressionExecutor
+	choices     ChoicesExecutor
 }
 
 // defaultRegistry backs the package-level ValidateShortcut wrapper for
@@ -33,7 +34,7 @@ var defaultRegistry = sync.OnceValue(NewRegistry)
 
 // NewRegistry builds a registry with the built-in commands registered:
 // /search, /roll (UI-local), /image (/img), /party (owner actions), /db,
-// /store (extension records), /expression, /if, /calc, and the generic-data aliases /summary and
+// /store (extension records), /expression, /choices, /if, /calc, and the generic-data aliases /summary and
 // /lastreply. Every registered name and alias is reserved
 // against quick-reply shortcuts.
 func NewRegistry() *Registry {
@@ -120,6 +121,10 @@ func NewRegistry() *Registry {
 		Name: "expression", Summary: "Choose the feeling a reply shows",
 		Usage: "/expression [turn=<id>] <name>|none", Contexts: allContexts,
 		Handler: r.handleExpression,
+	})
+	must(Command{
+		Name: "choices", Summary: "Offer answers to choose from under a reply",
+		Usage: usageChoices, Contexts: allContexts, Handler: r.handleChoices,
 	})
 	must(Command{
 		Name: "if", Summary: "Run a command when a condition holds",

@@ -44,6 +44,7 @@ const KNOWN_PANEL_SURFACES = new Set([
   'chat.lore',
   'chat.activity',
   'chat.media',
+  'chat.state',
   'chat.context',
 ]);
 const DEFAULT_RIGHT_SURFACE = 'chat.context';
@@ -73,6 +74,7 @@ function panelInstanceKeyFor(surfaceId: string, chatId: string): string | null {
     case 'chat.lore':
     case 'chat.activity':
     case 'chat.media':
+    case 'chat.state':
     case 'chat.context':
       return chatInstanceKeyFor(chatId);
     default:

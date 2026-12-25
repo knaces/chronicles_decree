@@ -96,7 +96,6 @@ type Definition struct {
 	Namespaces  []Namespace                           `json:"namespaces,omitempty"`
 	Commands    []Command                             `json:"commands,omitempty"`
 	Init        map[string]map[string]json.RawMessage `json:"init,omitempty"`
-	Display     json.RawMessage                       `json:"display,omitempty"`
 	Surfaces    promptscope.Set                       `json:"surfaces,omitempty"`
 	Prompt      PromptConfig                          `json:"prompt,omitempty"`
 	Enabled     bool                                  `json:"enabled"`

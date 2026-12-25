@@ -26,6 +26,7 @@ import type { EntryEditorOutput, EntryEditorValue } from '@/composables/entry-fo
 import {
   buildEntryCreateBody,
   buildEntryToggleUpdateBody,
+  ENTRY_CONFLICT_MESSAGE,
   buildEntryUpdateBody,
   entryBadges,
   entryDescription,
@@ -84,6 +85,8 @@ const editorMode = ref<EditorMode>(null);
 const editorEntryId = ref<string | null>(null);
 const editorBookId = ref<string | null>(null);
 const editorValue = ref<EntryEditorValue | null>(null);
+/** Revision the open editor started from; null once its user chose to replace a newer one. */
+const editorRevision = ref<number | null>(null);
 const editorError = ref<string | null>(null);
 
 const newBookName = ref('');
@@ -329,6 +332,7 @@ function openEditEntry(entry: ChatLorebookEntry): void {
   editorMode.value = 'edit';
   editorEntryId.value = entry.id;
   editorBookId.value = entry.book_id;
+  editorRevision.value = entry.revision;
   editorValue.value = { ...entry };
   trackEditor(entry.id, editorValue.value);
   emit('update:editing', true);
@@ -379,9 +383,17 @@ async function saveEntry(output: EntryEditorOutput): Promise<void> {
     }
     savingEntry.value = true;
     try {
-      const updated = await lore.updateEntry(bookId, entryId, buildEntryUpdateBody(entry, output));
+      const updated = await lore.updateEntry(
+        bookId,
+        entryId,
+        buildEntryUpdateBody(entry, output, editorRevision.value ?? entry.revision),
+      );
       if (!updated) {
-        if (!lore.error) editorError.value = 'Failed to save entry';
+        if (lore.error?.code === 'conflict') {
+          lore.clearError();
+          editorRevision.value = null; // the next save knows about the other change
+          editorError.value = ENTRY_CONFLICT_MESSAGE;
+        } else if (!lore.error) editorError.value = 'Failed to save entry';
         return;
       }
       savingEntry.value = false;
