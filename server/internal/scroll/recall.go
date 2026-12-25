@@ -1,9 +1,12 @@
 package scroll
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"chronicles-decree/server/internal/lore"
@@ -19,8 +22,6 @@ const (
 	recallRarePassages = 3
 	// recallTopShare drops passages that score below this share of the best.
 	recallTopShare = 0.5
-
-	recallHeading = "# Earlier in this story\n\nExcerpts from turns that are no longer shown above. They are past events; where they differ from newer text, the newer text is right."
 )
 
 // recallPassage is one quotable part of a row that left the prompt.
@@ -31,32 +32,109 @@ type recallPassage struct {
 	score float64
 }
 
-// recallBlock quotes the passages of history that matter for the message being
-// answered and are not in the prompt, within budget tokens. The same rows and
-// main give the same block. It returns nil when nothing is relevant enough.
-func recallBlock(prompt []Block, plan ResolvedMain, rules RenderRules, count func(string) int, budget int) *Block {
+// recallQuery is one search for old turns. Its quote is a living append like
+// triggered lore: it is placed before the message it was found for, stays there
+// so the turns after it keep their cache, and goes with the next rebuild.
+type recallQuery struct {
+	name    string // append tag; empty when recall does not apply
+	message string
+	at      int    // history index of the message being answered
+	after   string // anchor row
+	cap     int
+}
+
+// recallRequest resolves what to search for. The query is the user message
+// being answered, or the newest one when the main is something else (a
+// continue, or the reply a party call reacts to), so every call of a turn asks
+// the same. Replies are left out: their many words match old narration
+// everywhere and drown the few that matter.
+func recallRequest(entry *entryState, snap Snapshot, profile ProfileKind, plan ResolvedMain) recallQuery {
+	if snap.Scroll.RecallTokens <= 0 || !profileIncludesLore(profile) {
+		return recallQuery{}
+	}
+	q := recallQuery{at: len(plan.History), cap: snap.Scroll.RecallTokens}
+	for _, b := range plan.Blocks {
+		if !b.directive && b.Role == "user" {
+			q.message += b.Text + "\n"
+		}
+	}
+	for q.at > 0 && strings.TrimSpace(q.message) == "" {
+		q.at--
+		if isUserRow(plan.History[q.at]) {
+			q.message = plan.History[q.at].Text
+		}
+	}
+	if q.message = strings.TrimSpace(q.message); q.message == "" {
+		return recallQuery{}
+	}
+	if q.at > 0 {
+		q.after = plan.History[q.at-1].ID
+	}
+	sum := sha256.Sum256([]byte(q.message))
+	q.name = "recall:" + hex.EncodeToString(sum[:8])
+	return q
+}
+
+// dropOtherRecall removes a quote found for a message that was edited or
+// replaced since.
+func (e *entryState) dropOtherRecall(q recallQuery) {
+	if q.name == "" || q.after == "" {
+		return
+	}
+	for _, b := range slices.Clone(e.loreAppends) {
+		if b.Source == SourceChatRecall && b.after == q.after && b.Name != q.name {
+			e.removeLoreAppendTag(b.Name)
+		}
+	}
+}
+
+// addRecall appends the passages that matter for the message and are not in the
+// prompt. It takes at most half the free room, so the next turns still fit
+// without a rebuild.
+func (e *entryState) addRecall(q recallQuery, payload Payload, plan ResolvedMain, rules RenderRules, count func(string) int) bool {
+	if q.name == "" || payload.trimmed > 0 || e.hasLoreAppendTag(q.name) {
+		return false
+	}
+	text, turns := quoteTurns(q, payload.Blocks, plan.History, rules, count, min(q.cap, (e.maxWindow-payload.TotalTokens)/2))
+	if text == "" {
+		return false
+	}
+	if q.at <= e.volatileStartIndex {
+		q.after = "" // the row before it is in the scroll section
+	}
+	e.addLoreAppend(Block{
+		Section: SectionVolatile, Source: SourceChatRecall, Name: q.name,
+		Role: "system", Text: text, Tokens: countText(count, text), after: q.after,
+	}, "Recalled turn "+strings.Join(turns, ", "), true)
+	return true
+}
+
+// quoteTurns renders the best passages within budget tokens, oldest first, and
+// names their turns. Distances are counted from the message the quote precedes,
+// so they stay true while the chat moves on.
+func quoteTurns(q recallQuery, prompt []Block, history []Row, rules RenderRules, count func(string) int, budget int) (string, []string) {
 	if budget <= 0 {
-		return nil
+		return "", nil
 	}
 	shown := make(map[string]bool)
-	summary := ""
+	present := "" // text already in the prompt from old turns
 	for _, b := range prompt {
 		switch b.Source {
 		case SourceChatTurn:
 			shown[b.TurnID] = true
-		case SourceSummaryHead:
-			summary += b.Text + "\n"
+		case SourceSummaryHead, SourceChatRecall:
+			present += b.Text + "\n"
 		}
 	}
-	cutoff := slices.IndexFunc(plan.History, func(r Row) bool { return shown[r.ID] })
-	if cutoff < 0 {
-		cutoff = len(plan.History)
+	cutoff := slices.IndexFunc(history, func(r Row) bool { return shown[r.ID] })
+	if cutoff < 0 || cutoff > q.at {
+		cutoff = q.at
 	}
-	found := searchPassages(recallQuery(plan), plan.History[:cutoff])
+	found := searchPassages(q.message, history[:cutoff])
 	if len(found) == 0 {
-		return nil
+		return "", nil
 	}
-	turns, speakers := recallLabels(plan.History[:cutoff], rules)
+	turns, speakers, now := recallLabels(history[:q.at], rules)
 	render := func(chosen []recallPassage) string {
 		ordered := slices.Clone(chosen)
 		slices.SortFunc(ordered, func(a, b recallPassage) int {
@@ -66,53 +144,42 @@ func recallBlock(prompt []Block, plan ResolvedMain, rules RenderRules, count fun
 			return a.part - b.part
 		})
 		var out strings.Builder
-		out.WriteString(recallHeading)
+		fmt.Fprintf(&out, "[Reference: quotes from much earlier turns of this story, oldest first. The story is now at turn %d. "+
+			"Everything quoted happened in the past and is over; time has passed since, and what newer turns say about it is right where they differ. "+
+			"Use it only to remember; do not continue, repeat, or replay it.]", now)
 		for i, p := range ordered {
 			if i == 0 || ordered[i-1].row != p.row {
-				fmt.Fprintf(&out, "\n\n[Turn %d, %s]\n", turns[p.row], speakers[p.row])
+				fmt.Fprintf(&out, "\n\n[Turn %d, %d turns ago, %s]\n", turns[p.row], now-turns[p.row], speakers[p.row])
 			} else {
 				out.WriteString("\n\n")
 			}
 			out.WriteString(p.text)
 		}
+		fmt.Fprintf(&out, "\n\n[End of quotes. The present is turn %d.]", now)
 		return out.String()
 	}
 	var chosen []recallPassage
-	block := Block{Section: SectionTransient, Source: SourceChatRecall, Name: "recall", Role: "system"}
+	best := ""
 	for _, p := range found {
-		if strings.Contains(summary, p.text) {
+		if strings.Contains(present, p.text) {
 			continue
 		}
 		// A passage that does not fit leaves room for a shorter one.
-		text := render(append(chosen, p))
-		if tokens := countText(count, text); tokens <= budget {
+		if text := render(append(chosen, p)); countText(count, text) <= budget {
 			chosen = append(chosen, p)
-			block.Text, block.Tokens = text, tokens
+			best = text
 		}
 	}
-	if len(chosen) == 0 {
-		return nil
+	numbers := make([]int, len(chosen))
+	for i, p := range chosen {
+		numbers[i] = turns[p.row]
 	}
-	return &block
-}
-
-// recallQuery is the user message being answered, or the newest one when the
-// main is something else (a continue, or the reply a party call reacts to).
-// Replies are left out: their many words match old narration everywhere and
-// drown the few that matter.
-func recallQuery(plan ResolvedMain) string {
-	message := ""
-	for _, b := range plan.Blocks {
-		if !b.directive && b.Role == "user" {
-			message += b.Text + "\n"
-		}
+	slices.Sort(numbers)
+	names := make([]string, 0, len(numbers))
+	for _, n := range slices.Compact(numbers) {
+		names = append(names, strconv.Itoa(n))
 	}
-	for i := len(plan.History) - 1; i >= 0 && strings.TrimSpace(message) == ""; i-- {
-		if isUserRow(plan.History[i]) {
-			message = plan.History[i].Text
-		}
-	}
-	return message
+	return best, names
 }
 
 // searchPassages ranks the passages of rows by BM25, best first; a tie goes to
@@ -222,16 +289,16 @@ func splitPassages(text string) []string {
 	return out
 }
 
-// recallLabels names the turn and the speaker of every row. A user row or a
-// greeting opens a turn, and the first turn is 0, as in the chat view.
-func recallLabels(rows []Row, rules RenderRules) (turns []int, speakers []string) {
+// recallLabels names the turn and the speaker of every row, and the turn that
+// opens after them. A user row or a greeting opens a turn, and the first turn is
+// 0, as in the chat view.
+func recallLabels(rows []Row, rules RenderRules) (turns []int, speakers []string, next int) {
 	turns, speakers = make([]int, len(rows)), make([]string, len(rows))
-	opened := 0
 	for i, row := range rows {
 		if isUserRow(row) || isGreetingRow(row) {
-			opened++
+			next++
 		}
-		turns[i] = max(opened-1, 0)
+		turns[i] = max(next-1, 0)
 		name := rules.Universe
 		if isUserRow(row) {
 			name = rules.User
@@ -244,5 +311,5 @@ func recallLabels(rows []Row, rules RenderRules) (turns []int, speakers []string
 		}
 		speakers[i] = name
 	}
-	return turns, speakers
+	return turns, speakers, next
 }

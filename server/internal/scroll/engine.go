@@ -32,7 +32,7 @@ type entryState struct {
 
 	staticBlocks  []Block // instructions..party cast + baked lore last
 	scrollHistory []Block // summary head, compressed middle, verbatim turns
-	loreAppends   []Block // living lore, each anchored after the row it followed when it triggered
+	loreAppends   []Block // living lore and recalled turns, each anchored after the row it followed when it triggered
 
 	loreBakedEntries     []lore.Entry
 	loreBakedTags        map[string]bool
@@ -70,6 +70,7 @@ type entryState struct {
 	turnsSinceRebuild  int
 	derivedRowIDs      map[string]bool // rows placed as summary or compressed text
 	compressedRowIDs   map[string]bool // rows whose placed text came from compressed text
+	compressibleRowIDs map[string]bool // rows whose compressed text a coming rebuild can place
 
 	mainRef    Main
 	mainKey    string
@@ -623,6 +624,25 @@ func (e *ScrollEngine) RecordResponse(key EntryKey, responseID string) {
 	}
 }
 
+// CompressibleRows returns the rows of a chat whose compressed text a coming
+// prompt can use. It is empty while the whole chat fits, and for a chat without
+// a prompt since the start, so paid compression never runs on text that no
+// prompt would read.
+func (e *ScrollEngine) CompressibleRows(chatID string) map[string]bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := map[string]bool{}
+	for key, entry := range e.entries {
+		if key.ChatID != chatID || key.Profile == ProfileImageTextgen {
+			continue
+		}
+		for id := range entry.compressibleRowIDs {
+			out[id] = true
+		}
+	}
+	return out
+}
+
 // ApplyChange maps a post-commit notification to entry invalidation.
 func (e *ScrollEngine) ApplyChange(_ context.Context, change Change) {
 	e.mu.Lock()
@@ -800,6 +820,7 @@ func (e *ScrollEngine) pullEntry(
 		}
 	}
 
+	recall := recallRequest(entry, snap, profile, planMain)
 	rebuilt := false
 	var payload Payload
 	havePayload := false
@@ -825,6 +846,7 @@ func (e *ScrollEngine) pullEntry(
 			}
 			rebuilt = true
 		} else {
+			entry.dropOtherRecall(recall)
 			newHash := computeEntryPrefixHash(entry, snap, profile, count)
 			if newHash != entry.prefixHash {
 				entry.prefixHash = newHash
@@ -866,7 +888,15 @@ func (e *ScrollEngine) pullEntry(
 				overWindowErrorMessage(mcw, payload.TotalTokens, entry.report.Hard), "mcw")
 		}
 	}
-	entry.totalTokens = payload.TotalTokens - payload.recallTokens
+	if entry.addRecall(recall, payload, planMain, renderRules, count) {
+		quoted := e.buildPayload(entry, snap, req, key, profile, surface, grouping, planMain, count, cacheCfg, rebuilt, renderRules)
+		if quoted.trimmed > 0 || quoted.OverWindow() || quoted.TotalTokens > mcw {
+			entry.removeLoreAppendTag(recall.name)
+		} else {
+			payload = quoted
+		}
+	}
+	entry.totalTokens = payload.TotalTokens
 	entry.promptCacheKey = payload.PromptCacheKey
 	return payload, nil
 }
@@ -1107,6 +1137,7 @@ func (e *ScrollEngine) rebuildEntry(
 	}
 	entry.derivedRowIDs = alloc.DerivedRowIDs
 	entry.compressedRowIDs = alloc.CompressedRowIDs
+	entry.compressibleRowIDs = alloc.CompressibleRowIDs
 	entry.groupsAtRebuild = len(GroupRows(snap.Rows, grouping))
 	entry.turnsSinceRebuild = 0
 	entry.mainRef = req.Window.Main
@@ -1802,27 +1833,10 @@ func (e *ScrollEngine) buildPayload(
 		plan.Main = append([]Block(nil), planMain.Blocks...)
 	}
 
-	options := ProfileOptions{
+	payload := BuildProfile(plan, ProfileOptions{
 		ChatID: key.ChatID, Identity: key.ProviderIdentity, Count: count,
 		Render: &renderRules,
-	}
-	payload := BuildProfile(plan, options)
-	// Recall only uses the room the finished prompt leaves, so it can neither
-	// push anything out nor cause a rebuild.
-	if snap.Scroll.RecallTokens > 0 && profileIncludesLore(profile) && payload.trimmed == 0 && !payload.trimOver {
-		free := entry.maxWindow - payload.TotalTokens
-		if !mainInHistory {
-			free -= tokensOfBlocks(planMain.Blocks)
-		}
-		if block := recallBlock(payload.Blocks, planMain, renderRules, count, min(snap.Scroll.RecallTokens, free)); block != nil {
-			plan.Transient = append([]Block{*block}, plan.Transient...)
-			recalled := BuildProfile(plan, options)
-			if used := recalled.TotalTokens - payload.TotalTokens; recalled.trimmed == 0 && used <= free {
-				payload = recalled
-				payload.recallTokens = used
-			}
-		}
-	}
+	})
 	payload.ChatID = key.ChatID
 	payload.Profile = profile
 	payload.Surface = surface
@@ -1863,7 +1877,7 @@ func (e *ScrollEngine) buildPayload(
 	budgetCopy.LoreDropped = append([]string(nil), entry.loreDropped...)
 	budgetCopy.Hard.Instructions = hardWithoutExt + tokensOfBlocks(keptExt.Blocks)
 	if profileIncludesLore(profile) {
-		budgetCopy.Hard.Lore = entry.loreBakedTokens + tokensOfBlocks(entry.transientBlocks) + tokensOfBlocks(entry.loreAppends) + payload.recallTokens
+		budgetCopy.Hard.Lore = entry.loreBakedTokens + tokensOfBlocks(entry.transientBlocks) + tokensOfBlocks(entry.loreAppends)
 	} else {
 		budgetCopy.Hard.Lore = 0
 	}

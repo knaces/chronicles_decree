@@ -202,6 +202,7 @@ func (k *cacheKeeper) evaluate(ctx context.Context, chatID string) {
 	one := 1
 	k.noteCall(bucket, now)
 	result, err := k.callAux(ctx, generation.AuxChatRequest{
+		Purpose:        "keepalive",
 		ChatID:         chatID,
 		Messages:       messages,
 		PromptCacheKey: warm.PromptCacheKey,

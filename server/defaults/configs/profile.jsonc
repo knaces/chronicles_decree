@@ -2,7 +2,7 @@
 // (provenance paths are dotted under the section id in user.config).
 {
   "id": "profile",
-  "version": "13",
+  "version": "14",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -150,9 +150,21 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "id": { "type": "string", "enum": ["browser", "server"] },
+                "id": { "type": "string", "enum": ["browser", "server", "llm"] },
                 "enabled": { "type": "boolean" }
               }
+            }
+          },
+          "llm": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "connection_id": { "type": "string" },
+              "mode": { "type": "string", "enum": ["trim", "summary"] },
+              "min_chars": { "type": "integer", "minimum": 0 },
+              "context_rows": { "type": "integer", "minimum": 0, "maximum": 50 },
+              "trim_prompt": { "type": "string" },
+              "summary_prompt": { "type": "string" }
             }
           }
         }
@@ -364,7 +376,26 @@
       "engines": [
         { "id": "browser", "enabled": false },
         { "id": "server", "enabled": true }
-      ]
+      ],
+      // Engine "llm": a chat model shortens old turns. It runs once the entry
+      // { "id": "llm", "enabled": true } is in engines and a connection is set;
+      // every turn it handles is a paid call, so a cheap model fits best.
+      "llm": {
+        "connection_id": "",
+        // trim drops filler from the turn; summary rewrites it and also reads
+        // the context_rows messages before it.
+        "mode": "trim",
+        "min_chars": 400,
+        "context_rows": 6,
+        "trim_prompt": <<<Shorten the text inside <turn>. Delete filler words, repeated description, and empty phrases. Keep every event, name, number, object, place, promise, and line of speech that matters. Keep the original wording, order, language, tense, and point of view. Do not add anything. Do not answer or continue the text.
+
+Write only the shortened text.>>>,
+        "summary_prompt": <<<Summarize the story turn inside <turn> so it can replace the original in the story's record. The text inside <before> only explains who and what is meant; do not summarize it.
+
+Keep what happened and why, who did it, what was said that matters, changes to people, objects, places, injuries, relationships, and promises, and the mood in a few words. Use full names. Keep the language, tense, and point of view of the turn. Do not add, guess, answer, or continue anything. Aim for a third of the original length.
+
+Write only the summary.>>>
+      }
     },
     "prompting": {
       "promptbook": [],

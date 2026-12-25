@@ -15,6 +15,7 @@ type historyAllocation struct {
 	VolatileStartIndex int
 	DerivedRowIDs      map[string]bool
 	CompressedRowIDs   map[string]bool
+	CompressibleRowIDs map[string]bool
 	RecentRoundsUsed   int
 	HardInstruct       int
 	HardLore           int
@@ -329,6 +330,14 @@ func allocateHistory(
 	out.VolatileBlocks = volatileBlocks
 	out.DerivedRowIDs = derived
 	out.CompressedRowIDs = compressedRows
+	// Once turns leave the verbatim part, compressed text is used for the ones
+	// next to it and, as the chat grows, for the verbatim ones after them.
+	if report.Targets.Compression > 0 && len(middle)+len(summaryGroups) > 0 {
+		out.CompressibleRowIDs = map[string]bool{}
+		for _, row := range append(flattenRowGroups(middle), flattenRowGroups(verbatim)...) {
+			out.CompressibleRowIDs[row.ID] = true
+		}
+	}
 	out.SummaryText = summaryText
 	out.Report = report
 	out.HardInstruct = hardInstruct

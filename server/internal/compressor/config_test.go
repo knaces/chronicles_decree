@@ -55,6 +55,10 @@ func effectiveFixture() (map[string]any, map[string]any) {
 				map[string]any{"id": "browser", "enabled": true},
 				map[string]any{"id": "server", "enabled": true},
 			},
+			"llm": map[string]any{
+				"connection_id": "", "mode": "trim", "min_chars": float64(400), "context_rows": float64(6),
+				"trim_prompt": "Shorten.", "summary_prompt": "Summarize.",
+			},
 		},
 	}
 	return app, profile

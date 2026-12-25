@@ -18,6 +18,7 @@ import (
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/compress"
 	"chronicles-decree/server/internal/compressor"
+	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/seed"
@@ -1513,4 +1514,72 @@ func TestPreviewCompressionReturnsTextAndStoresNothing(t *testing.T) {
 	if _, err := f.sp.PreviewCompression(ctx, "another text"); !apperr.Is(err, apperr.CodeNotConfigured) {
 		t.Fatalf("PreviewCompression without a sidecar err = %v, want not_configured", err)
 	}
+}
+
+func TestLLMCompressionWritesOnlyRowsAPromptCanUse(t *testing.T) {
+	ctx := context.Background()
+	sp, _, _, _ := newInternalSpace(t)
+	apiID := seedProviderAPIInternal(t, sp)
+	scene := createConnectionInternal(t, sp, apiID, "scene", 4096)
+	cheap := createConnectionInternal(t, sp, apiID, "cheap", 8192)
+	c, err := sp.Chat.Create(ctx, chat.CreateInput{Name: "Long", ConnectionID: scene.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply := strings.Repeat("Mira walks along the rainy road and says very little about it. ", 12)
+	var rows []chat.Row
+	for i := range 40 {
+		rows = append(rows,
+			appendCompressionTestRow(t, sp, c.ID, "user", "I walk on.", int64(2*i+1)),
+			appendCompressionTestRow(t, sp, c.ID, "assistant", reply, int64(2*i+2)))
+	}
+	cfg := compressionTestConfig()
+	cfg.KeepTurns, cfg.MaxPerScan = 8, 2
+	cfg.Engines = []compressor.EngineConfig{{ID: "llm", Enabled: true}}
+	cfg.LLM = compressor.LLMConfig{ConnectionID: cheap.ID, Mode: "trim", MinChars: 400, TrimPrompt: "Shorten."}
+
+	var calls []generation.AuxChatRequest
+	w := newTestCompressionWorker(sp, nil)
+	w.callLLM = func(_ context.Context, req generation.AuxChatRequest) (generation.AuxChatResult, error) {
+		calls = append(calls, req)
+		return generation.AuxChatResult{Text: reply[:300], FinishReason: "stop"}, nil
+	}
+	if err := w.ScanCompression(ctx, cfg, nil); err != nil || len(calls) != 0 {
+		t.Fatalf("a chat without a prompt cost %d calls, err %v", len(calls), err)
+	}
+	if _, err := sp.Scroll.Pull(ctx, sp.promptSource, scroll.PullRequest{
+		Window:     scroll.Window{ChatID: c.ID},
+		Connection: mustScrollConnection(t, sp, scene.ID),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.ScanCompression(ctx, cfg, nil); err != nil || len(calls) != 2 {
+		t.Fatalf("calls = %d, err %v", len(calls), err)
+	}
+	if got := calls[0]; got.ChatID != c.ID || got.Purpose != "compression" || got.Target.ConnectionID != cheap.ID {
+		t.Fatalf("call = %+v", got)
+	}
+	usable, written := sp.Scroll.CompressibleRows(c.ID), 0
+	for _, row := range rows {
+		state := compressionTestRowState(t, sp, c.ID, row.ID)
+		if state.CompressedText == "" {
+			continue
+		}
+		written++
+		if !usable[row.ID] || state.CompressedModel != cheap.Model || state.Text != reply {
+			t.Fatalf("row %s: usable %v, model %q", row.ID, usable[row.ID], state.CompressedModel)
+		}
+	}
+	if written != 2 {
+		t.Fatalf("written = %d", written)
+	}
+}
+
+func mustScrollConnection(t *testing.T, sp *Space, id string) scroll.ConnectionSnapshot {
+	t.Helper()
+	conn, err := sp.ScrollConnection(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return conn
 }

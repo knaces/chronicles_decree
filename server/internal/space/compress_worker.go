@@ -6,14 +6,19 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
+	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/compress"
 	"chronicles-decree/server/internal/compressor"
+	"chronicles-decree/server/internal/generation"
+	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/scroll"
 )
 
@@ -43,6 +48,7 @@ type compressionWorker struct {
 	runner  *compressor.Runner
 	logf    func(string, ...any)
 	resolve func(ctx context.Context) (compressor.Config, error)
+	callLLM func(ctx context.Context, req generation.AuxChatRequest) (generation.AuxChatResult, error)
 
 	wakeStop func()
 	wakeDone <-chan struct{}
@@ -59,6 +65,12 @@ func startCompressionWorker(sp *Space, opts Options) *compressionWorker {
 		return nil
 	}
 	w := &compressionWorker{sp: sp}
+	w.callLLM = func(ctx context.Context, req generation.AuxChatRequest) (generation.AuxChatResult, error) {
+		if sp.Generation == nil {
+			return generation.AuxChatResult{}, apperr.NotConfigured("generation manager is not configured")
+		}
+		return sp.Generation.RunAuxiliaryChat(ctx, req)
+	}
 	resolve := func(ctx context.Context) (compressor.Config, error) {
 		appValues, err := opts.AppValues(ctx)
 		if err != nil {
@@ -488,6 +500,8 @@ func (w *compressionWorker) ScanCompression(ctx context.Context, cfg compressor.
 	// engines in registry priority order. A ready browser session includes
 	// the browser defer marker so unclaimed candidates stay for its poll.
 	engines := compressor.EnginesFor(cfg, p, w.sp.browserReadyNow(w.now()))
+	paidOnly := len(engines) > 0 && !slices.ContainsFunc(engines, func(e compressor.Engine) bool { return e.ID != "llm" })
+	usesLLM := slices.ContainsFunc(engines, func(e compressor.Engine) bool { return e.ID == "llm" })
 	chats, err := w.sp.Chat.List(ctx)
 	if err != nil {
 		if cerr := ctx.Err(); cerr != nil {
@@ -520,12 +534,25 @@ func (w *compressionWorker) ScanCompression(ctx context.Context, cfg compressor.
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		cands, serr := w.sp.Chat.ScanCompressed(ctx, chatID, compress.ScanPolicy{
+		policy := compress.ScanPolicy{
 			Skip:       w.runner.Skip(cfg),
 			KeepTurns:  cfg.KeepTurns,
 			MinChars:   cfg.MinChars,
 			MaxPerScan: cfg.MaxPerScan,
-		})
+		}
+		var paid map[string]bool // rows worth a paid call
+		if usesLLM && w.sp.Scroll != nil {
+			paid = w.sp.Scroll.CompressibleRows(chatID)
+			policy.Before = cfg.LLM.ContextRows
+		}
+		if paidOnly {
+			if len(paid) == 0 {
+				continue
+			}
+			policy.Only = paid
+			policy.MinChars = max(cfg.MinChars, cfg.LLM.MinChars)
+		}
+		cands, serr := w.sp.Chat.ScanCompressed(ctx, chatID, policy)
 		if serr != nil {
 			if cerr := ctx.Err(); cerr != nil {
 				return cerr
@@ -547,13 +574,13 @@ func (w *compressionWorker) ScanCompression(ctx context.Context, cfg compressor.
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if err := w.compressCandidate(ctx, chatID, cand, cfg, engines); err != nil {
+			if err := w.compressCandidate(ctx, chatID, cand, cfg, enginesForRow(engines, cand, cfg, paid)); err != nil {
 				if cerr := ctx.Err(); cerr != nil {
 					return cerr
 				}
-				if errors.Is(err, compressor.ErrUnavailable) {
+				if errors.Is(err, compressor.ErrUnavailable) || errors.Is(err, compressor.ErrNoRoom) {
 					// Every other candidate would fail the same way; the runner
-					// logged it and retries after a pause.
+					// logged a failure and retries after a pause.
 					return nil
 				}
 				w.log("compression: chat %s turn %s: %v", chatID, cand.TurnID, err)
@@ -561,6 +588,41 @@ func (w *compressionWorker) ScanCompression(ctx context.Context, cfg compressor.
 		}
 	}
 	return nil
+}
+
+// enginesForRow leaves the llm engine out for a row that is short or that no
+// coming prompt would read in compressed form.
+func enginesForRow(engines []compressor.Engine, cand compress.Candidate, cfg compressor.Config, paid map[string]bool) []compressor.Engine {
+	if paid[cand.TurnID] && utf8.RuneCountInString(cand.Text) >= cfg.LLM.MinChars {
+		return engines
+	}
+	return slices.DeleteFunc(slices.Clone(engines), func(e compressor.Engine) bool { return e.ID == "llm" })
+}
+
+// llmProvider builds the llm engine for one turn and names the model it calls.
+// The call goes through the shared limits of its connection, is dropped when
+// there is no room, and is recorded in the chat's usage as "compression".
+func (w *compressionWorker) llmProvider(ctx context.Context, chatID string, cand compress.Candidate, cfg compressor.Config) (compressor.Provider, string) {
+	snap, err := resolveProviderConnection(ctx, w.sp.Providers, cfg.LLM.ConnectionID)
+	return w.runner.Guard("llm", cfg, compressor.NewLLMProvider(cfg.LLM, cand.Before,
+		func(ctx context.Context, instruction, text string) (string, bool, error) {
+			if err != nil {
+				return "", false, fmt.Errorf("%w: the connection of the llm compression engine: %w", compressor.ErrUnavailable, err)
+			}
+			// End before the lease does, or the answer could not be stored.
+			ctx, cancel := context.WithTimeout(ctx, compressionLeaseMaxTTL-10*time.Second)
+			defer cancel()
+			out, err := w.callLLM(ctx, generation.AuxChatRequest{
+				ChatID:   chatID,
+				Purpose:  "compression",
+				Target:   &generation.ResolvedConnection{ConnectionID: snap.ID, Snapshot: snap},
+				Messages: []api.Message{{Role: "system", Content: instruction}, {Role: "user", Content: text}},
+			})
+			if apperr.Is(err, apperr.CodeBusy) {
+				return "", false, compressor.ErrNoRoom
+			}
+			return out.Text, !provider.OutputCapped(out.FinishReason), err
+		})), snap.Model
 }
 
 // compressCandidate offers one candidate to the tick's engines in registry
@@ -576,8 +638,12 @@ func (w *compressionWorker) compressCandidate(
 	cfg compressor.Config,
 	engines []compressor.Engine,
 ) error {
-	ttl := compressionLeaseTTL(cfg.Timeout)
+	ttl, model := compressionLeaseTTL(cfg.Timeout), cfg.Model
 	for _, engine := range engines {
+		if engine.ID == "llm" {
+			engine.Provider, model = w.llmProvider(ctx, chatID, cand, cfg)
+			ttl = compressionLeaseMaxTTL
+		}
 		if engine.Provider == nil {
 			// Browser defer marker: leave the candidate unleased for
 			// the browser claim poll instead of claiming it here.
@@ -590,7 +656,7 @@ func (w *compressionWorker) compressCandidate(
 			}
 			return err
 		}
-		return w.compressWithLease(ctx, chatID, cand, cfg, engine, lease)
+		return w.compressWithLease(ctx, chatID, cand, cfg, engine, model, lease)
 	}
 	return nil
 }
@@ -604,6 +670,7 @@ func (w *compressionWorker) compressWithLease(
 	cand compress.Candidate,
 	cfg compressor.Config,
 	engine compressor.Engine,
+	model string,
 	lease compress.Lease,
 ) error {
 	defer func() {
@@ -632,7 +699,7 @@ func (w *compressionWorker) compressWithLease(
 	if strings.TrimSpace(compressed) == "" {
 		return fmt.Errorf("provider %s returned empty compressed text", p.Name())
 	}
-	written, err := w.sp.Chat.WriteCompressed(ctx, chatID, cand.TurnID, cand.Text, compressed, lease.Token, cfg.Model)
+	written, err := w.sp.Chat.WriteCompressed(ctx, chatID, cand.TurnID, cand.Text, compressed, lease.Token, model)
 	if err != nil {
 		if cerr := ctx.Err(); cerr != nil {
 			return cerr

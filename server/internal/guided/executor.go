@@ -3,7 +3,6 @@ package guided
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/generation"
@@ -58,7 +57,7 @@ func (e *Executor) Run(ctx context.Context, job *generation.JobHandle) (map[stri
 	if out.canceled {
 		return nil, context.Canceled
 	}
-	if isOutputCapFinishReason(out.finishReason) {
+	if provider.OutputCapped(out.finishReason) {
 		return nil, invalidError(prepared.Kind, "truncated",
 			"guided output was truncated by the output cap", out.raw,
 			out.finishReason, out.responseID, true, "output_cap", nil)
@@ -143,15 +142,6 @@ func (e *Executor) stream(ctx context.Context, job *generation.JobHandle, prepar
 		responseID:   out.ResponseID,
 		finishReason: out.FinishReason,
 	}, nil
-}
-
-func isOutputCapFinishReason(reason string) bool {
-	switch strings.ToLower(strings.TrimSpace(reason)) {
-	case "length", "max_tokens", "max_output_tokens", "max_length", "output_cap":
-		return true
-	default:
-		return false
-	}
 }
 
 // invalidError builds the typed guided_invalid (HTTP 422) error with D-144

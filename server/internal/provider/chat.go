@@ -97,13 +97,26 @@ func (m *Manager) OpenChat(ctx context.Context, req OpenChatRequest) (*ChatStrea
 
 // ChatResult is the terminal result of one non-stream provider chat call.
 type ChatResult struct {
-	Usage      api.Usage
-	ResponseID string
+	Usage        api.Usage
+	ResponseID   string
+	Text         string
+	FinishReason string
 }
 
-// OpenChatOnce performs one non-stream provider chat call and returns the
-// normalized usage and the response id. The output is discarded and the
-// response id is never recorded into scroll. The provider never retries and
+// OutputCapped reports a finish reason that means the output limit cut the
+// answer off.
+func OutputCapped(reason string) bool {
+	switch strings.ToLower(strings.TrimSpace(reason)) {
+	case "length", "max_tokens", "max_output_tokens", "max_length", "output_cap":
+		return true
+	default:
+		return false
+	}
+}
+
+// OpenChatOnce performs one non-stream provider chat call and returns its text,
+// the normalized usage, and the response id. The response id is never recorded
+// into scroll. The provider never retries and
 // does not learn throttle state here.
 func (m *Manager) OpenChatOnce(ctx context.Context, req OpenChatRequest) (ChatResult, error) {
 	if err := validateChatOverrides(req.Overrides); err != nil {
@@ -115,16 +128,23 @@ func (m *Manager) OpenChatOnce(ctx context.Context, req OpenChatRequest) (ChatRe
 		return ChatResult{}, err
 	}
 	defer func() { _ = stream.Close() }()
+	var text strings.Builder
 	for {
-		_, err := stream.Next(ctx)
+		ev, err := stream.Next(ctx)
 		if err != nil {
 			if errors.Is(err, io.EOF) {
 				break
 			}
 			return ChatResult{}, err
 		}
+		if ev.Kind == "text" {
+			text.WriteString(ev.Text)
+		}
 	}
-	out := ChatResult{ResponseID: stream.ResponseID}
+	out := ChatResult{ResponseID: stream.ResponseID, Text: stream.FinalText, FinishReason: stream.FinishReason}
+	if out.Text == "" {
+		out.Text = text.String()
+	}
 	if stream.Usage != nil {
 		out.Usage = *stream.Usage
 	}

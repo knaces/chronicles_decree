@@ -1369,6 +1369,7 @@ function connectionReferenced(id) {
     ['image.connection_id', values?.image?.connection_id],
     ['image.text_connection_id', values?.image?.text_connection_id],
     ['guided.connection_id', values?.guided?.connection_id],
+    ['compression.llm.connection_id', values?.compression?.llm?.connection_id],
     ['party.role.response_connection_id', values?.party?.role?.response_connection_id],
     ['party.role.generation_connection_id', values?.party?.role?.generation_connection_id],
   ];

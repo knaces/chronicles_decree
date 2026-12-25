@@ -12,21 +12,26 @@ import (
 // Candidate is one chat row considered for compression.
 type Candidate struct {
 	TurnID         string
+	Role           string
 	Position       int
 	Text           string
 	CompressedText string
 	Leased         bool
+	Before         []string // text of the rows before it, oldest first
 }
 
 // ScanPolicy controls which rows a scan selects. KeepTurns skips the newest N
 // rows of the input; MinChars skips rows whose text is shorter than that many
-// runes; Skip leaves out rows by their text (nil skips none); MaxPerScan caps
-// the selected rows (<= 0 is unlimited).
+// runes; Skip leaves out rows by their text (nil skips none); Only limits the
+// scan to these turn ids (nil allows all); MaxPerScan caps the selected rows
+// (<= 0 is unlimited). Before is how many earlier rows each candidate carries.
 type ScanPolicy struct {
 	KeepTurns  int
 	MinChars   int
 	MaxPerScan int
 	Skip       func(text string) bool
+	Only       map[string]bool
+	Before     int
 }
 
 // SelectScan applies the scan policy to rows in any order and returns the
@@ -50,12 +55,18 @@ func SelectScan(rows []Candidate, policy ScanPolicy) []Candidate {
 	}
 
 	selected := make([]Candidate, 0, limit)
-	for _, row := range ordered[:limit] {
+	for i, row := range ordered[:limit] {
+		if policy.Only != nil && !policy.Only[row.TurnID] {
+			continue
+		}
 		if utf8.RuneCountInString(row.Text) < policy.MinChars {
 			continue
 		}
 		if row.CompressedText != "" || row.Leased || (policy.Skip != nil && policy.Skip(row.Text)) {
 			continue
+		}
+		for _, earlier := range ordered[max(i-policy.Before, 0):i] {
+			row.Before = append(row.Before, earlier.Text)
 		}
 		selected = append(selected, row)
 		if policy.MaxPerScan > 0 && len(selected) >= policy.MaxPerScan {
@@ -73,7 +84,7 @@ func Scan(ctx context.Context, db *storage.DB, policy ScanPolicy, now time.Time)
 	var rows []Candidate
 	err := db.Read(ctx, func(tx storage.Tx) error {
 		q, err := tx.Query(ctx,
-			`SELECT r.id, r.position, r.text, r.compressed_text,
+			`SELECT r.id, r.role, r.position, r.text, r.compressed_text,
 			        CASE WHEN l.turn_id IS NOT NULL AND l.expires_at > ? THEN 1 ELSE 0 END
 			 FROM chat_row r
 			 LEFT JOIN compression_lease l ON l.turn_id = r.id
@@ -86,7 +97,7 @@ func Scan(ctx context.Context, db *storage.DB, policy ScanPolicy, now time.Time)
 		for q.Next() {
 			var c Candidate
 			var leased int
-			if err := q.Scan(&c.TurnID, &c.Position, &c.Text, &c.CompressedText, &leased); err != nil {
+			if err := q.Scan(&c.TurnID, &c.Role, &c.Position, &c.Text, &c.CompressedText, &leased); err != nil {
 				return err
 			}
 			c.Leased = leased != 0

@@ -581,7 +581,6 @@ type Payload struct {
 	Breakpoints        BreakpointPolicy    `json:"-"`
 	trimOver           bool
 	trimmed            int // blocks the final window trim dropped
-	recallTokens       int // recalled passages, which only use free room
 }
 
 // OverWindow reports whether final block trimming left the payload over its
