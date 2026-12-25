@@ -84,6 +84,8 @@ import {
   deleteRecord,
   fetchRecord,
   fetchRecordList,
+  isNotFoundError,
+  requestDelete,
   setFavorite,
   duplicateRecord,
   updateRecord,
@@ -306,10 +308,6 @@ async function applyChatLorebookDetail(chatId: string, res: ChatLorebookResponse
 async function removeChatLorebookLocal(chatId: string, bookId: string): Promise<void> {
   await removeRecord('chat_lorebook', chatBookKey(chatId, bookId));
   await removeScopedRecords('chat_lorebook_entry', chatEntryScopePrefix(chatId, bookId));
-}
-
-function isNotFoundError(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 404 || error.code === 'not_found');
 }
 
 /** Adopt the server's conflict `current` chat summary into the mirror when present. */
@@ -973,17 +971,8 @@ const rpcMethodHandlers = {
       'chats.lorebooks.delete': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
         const bookId = reqString(p, 'bookId');
-        let res: unknown;
-        try {
-          res = await requestRoute('chats.lorebooks.delete', {
-            params: { id: chatId, bookID: bookId },
-            body: reqBody(p),
-          });
-        } catch (err) {
-          if (!isNotFoundError(err)) throw err;
-          await removeChatLorebookLocal(chatId, bookId);
-          return {};
-        }
+        const params = { id: chatId, bookID: bookId };
+        const res = await requestDelete('chats.lorebooks.delete', params, reqBody(p));
         await removeChatLorebookLocal(chatId, bookId);
         return res;
       },
@@ -1028,19 +1017,9 @@ const rpcMethodHandlers = {
         const chatId = reqString(p, 'chatId');
         const bookId = reqString(p, 'bookId');
         const entryId = reqString(p, 'entryId');
-        const recordId = chatEntryRecordId(chatId, bookId, entryId);
-        let res: unknown;
-        try {
-          res = await requestRoute('chats.lorebooks.entries.delete', {
-            params: { id: chatId, bookID: bookId, entryID: entryId },
-            body: reqBody(p),
-          });
-        } catch (err) {
-          if (!isNotFoundError(err)) throw err;
-          await removeRecord('chat_lorebook_entry', recordId);
-          return {};
-        }
-        await removeRecord('chat_lorebook_entry', recordId);
+        const params = { id: chatId, bookID: bookId, entryID: entryId };
+        const res = await requestDelete('chats.lorebooks.entries.delete', params, reqBody(p));
+        await removeRecord('chat_lorebook_entry', chatEntryRecordId(chatId, bookId, entryId));
         return res;
       },
       'uiState.read': async (p, ctx) => {
@@ -1345,10 +1324,7 @@ const rpcMethodHandlers = {
       'library.lorebooks.entries.delete': async (p, ctx) => {
         const bookId = reqString(p, 'bookId');
         const entryId = reqString(p, 'entryId');
-        const res = await requestRoute('lorebooks.entries.delete', {
-          params: { id: bookId, entryId },
-          body: reqBody(p),
-        });
+        const res = await requestDelete('lorebooks.entries.delete', { id: bookId, entryId }, reqBody(p));
         await removeRecord('lorebook_entry', entryId);
         return res;
       },

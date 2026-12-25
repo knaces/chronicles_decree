@@ -197,6 +197,20 @@ export const QUEUED_METHOD_IDS = [
   'library.favorite.set',
   'profile.config.patch',
   'profile.regex.put',
+  'library.universes.update',
+  'library.universes.delete',
+  'library.characters.update',
+  'library.characters.delete',
+  'library.lorebooks.update',
+  'library.lorebooks.delete',
+  'library.promptbook.update',
+  'library.promptbook.delete',
+  'library.quickReplies.update',
+  'library.quickReplies.delete',
+  'library.lorebooks.entries.update',
+  'library.lorebooks.entries.delete',
+  'library.lorebooks.entries.reorder',
+  'library.quickReplies.reorder',
 ] as const satisfies readonly RpcMethodId[];
 
 export type QueuedMethodId = (typeof QUEUED_METHOD_IDS)[number];

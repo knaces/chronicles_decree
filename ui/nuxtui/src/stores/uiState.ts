@@ -37,6 +37,20 @@ const SAVE_LABELS: Record<QueuedMethodId, string> = {
   'library.favorite.set': 'Favorite mark',
   'profile.config.patch': 'Profile settings',
   'profile.regex.put': 'Regex rules',
+  'library.universes.update': 'Universe',
+  'library.universes.delete': 'Deleting a universe',
+  'library.characters.update': 'Character',
+  'library.characters.delete': 'Deleting a character',
+  'library.lorebooks.update': 'Lorebook',
+  'library.lorebooks.delete': 'Deleting a lorebook',
+  'library.promptbook.update': 'Prompt',
+  'library.promptbook.delete': 'Deleting a prompt',
+  'library.quickReplies.update': 'Quick reply',
+  'library.quickReplies.delete': 'Deleting a quick reply',
+  'library.lorebooks.entries.update': 'Lorebook entry',
+  'library.lorebooks.entries.delete': 'Deleting a lorebook entry',
+  'library.lorebooks.entries.reorder': 'Lorebook entry order',
+  'library.quickReplies.reorder': 'Quick reply order',
 };
 
 /** A write the queue gave up on; `save` names it when it was a save of a record. */

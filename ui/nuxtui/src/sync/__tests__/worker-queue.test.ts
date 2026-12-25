@@ -440,6 +440,30 @@ describe('a save that waits for its answer', () => {
     });
   });
 
+  it.each([
+    ['character', '/characters/x1', () => sync.library.characters.delete('x1', { expected_revision: 1 })],
+    [
+      'lorebook_entry',
+      '/lorebooks/b1/entries/x1',
+      () => sync.library.lorebooks.entries.delete('b1', 'x1', { expected_revision: 1 }),
+    ],
+  ])('counts deleting a %s that is already gone as done', async (kind, path, remove) => {
+    const { putRecord } = await import('../records');
+    await putRecord(kind, 'x1', { id: 'x1' });
+    routes[`DELETE ${path}`] = refuse(404, { error: 'not found', code: 'not_found' });
+    await expect(remove()).resolves.toEqual({});
+    expect(await dbMod.db.records.get([kind, 'x1'])).toBeUndefined();
+  });
+
+  it('reads a record again after its refused save is discarded', async () => {
+    const entry = { id: 'e1', book_id: 'b1', key: 'k', position: 0, spec: {}, revision: 3 };
+    const read = { ...entry, created_at: 1, updated_at: 1 };
+    routes['GET /lorebooks'] = refuse(200, { lorebooks: [] });
+    routes['GET /lorebooks/b1/entries'] = refuse(200, { entries: [read] });
+    await sync.rereadSaved('record:lorebook:b1');
+    expect((await dbMod.db.records.get(['lorebook_entry', 'e1']))?.data).toEqual(read);
+  });
+
   it('sends a save the page reloaded away from once the worker is back', async () => {
     client.disconnect();
     shared.alive = false;
@@ -470,6 +494,7 @@ describe('a save that waits for its answer', () => {
   });
 
   it('is withdrawn when no worker takes it in time', async () => {
+    worker.stopWorkerRuntime();
     client.disconnect();
     shared.alive = false;
     const { SAVE_WAIT_MS } = await import('../actions');

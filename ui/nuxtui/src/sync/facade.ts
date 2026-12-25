@@ -278,6 +278,9 @@ async function queued<T = unknown>(
   return saveResult<T>(await nudged(queueSave(method, params, group)));
 }
 
+/** Saves of one record share a group. */
+const saveOf = (kind: string, id: string) => ({ group: `record:${kind}:${id}` });
+
 async function retryFailedOutbox(seq: number): Promise<boolean> {
   const row = await db.outbox.get(seq);
   if (!row) return false;
@@ -959,7 +962,7 @@ const profileApi = {
   config: {
     get: (): Promise<ProfileConfigResponse> => rpc('profile.config.get'),
     patch: (body: ProfileConfigPatchRequestStrict): Promise<ProfileConfigResponse> =>
-      queued('profile.config.patch', { body }, { group: 'record:profile_config' }),
+      queued('profile.config.patch', { body }, saveOf('profile_config', 'default')),
   },
   effective: {
     get: (): Promise<ProfileEffectiveResponse> => rpc('profile.effective.get'),
@@ -967,7 +970,7 @@ const profileApi = {
   regex: {
     get: (): Promise<ProfileRegexResponse> => rpc('profile.regex.get'),
     put: (body: ProfileRegexPutRequestStrict): Promise<ProfileRegexResponse> =>
-      queued('profile.regex.put', { body }, { group: 'record:profile_regex' }),
+      queued('profile.regex.put', { body }, saveOf('profile_regex', 'default')),
   },
   reset: (body: ProfileResetRequestStrict): Promise<ProfileResetResponse> =>
     rpc('profile.reset', { body }),
@@ -1037,9 +1040,10 @@ const libraryApi = {
     create: async (body: CardInputStrict): Promise<Card> =>
       (await rpc<{ universe: Card }>('library.universes.create', { body })).universe,
     update: async (id: string, body: UniverseUpdateRequestStrict): Promise<Card> =>
-      (await rpc<{ universe: Card }>('library.universes.update', { id, body })).universe,
+      (await queued<{ universe: Card }>('library.universes.update', { id, body }, saveOf('universe', id)))
+        .universe,
     delete: (id: string, body: LibraryDeleteRequestStrict): Promise<EmptyResponse> =>
-      rpc('library.universes.delete', { id, body }),
+      queued('library.universes.delete', { id, body }, saveOf('universe', id)),
   },
   characters: {
     list: async (): Promise<Sheet[]> =>
@@ -1049,9 +1053,10 @@ const libraryApi = {
     create: async (body: SheetInputStrict): Promise<Sheet> =>
       (await rpc<{ character: Sheet }>('library.characters.create', { body })).character,
     update: async (id: string, body: CharacterUpdateRequestStrict): Promise<Sheet> =>
-      (await rpc<{ character: Sheet }>('library.characters.update', { id, body })).character,
+      (await queued<{ character: Sheet }>('library.characters.update', { id, body }, saveOf('character', id)))
+        .character,
     delete: (id: string, body: LibraryDeleteRequestStrict): Promise<EmptyResponse> =>
-      rpc('library.characters.delete', { id, body }),
+      queued('library.characters.delete', { id, body }, saveOf('character', id)),
   },
   lorebooks: {
     list: async (): Promise<Book[]> =>
@@ -1061,9 +1066,10 @@ const libraryApi = {
     create: async (body: BookInputStrict): Promise<Book> =>
       (await rpc<{ lorebook: Book }>('library.lorebooks.create', { body })).lorebook,
     update: async (id: string, body: LorebookUpdateRequestStrict): Promise<Book> =>
-      (await rpc<{ lorebook: Book }>('library.lorebooks.update', { id, body })).lorebook,
+      (await queued<{ lorebook: Book }>('library.lorebooks.update', { id, body }, saveOf('lorebook', id)))
+        .lorebook,
     delete: (id: string, body: LibraryDeleteRequestStrict): Promise<EmptyResponse> =>
-      rpc('library.lorebooks.delete', { id, body }),
+      queued('library.lorebooks.delete', { id, body }, saveOf('lorebook', id)),
     entries: {
       list: async (bookId: string): Promise<EntryRecord[]> =>
         (await rpc<{ items: EntryRecord[] }>('library.lorebooks.entries.list', { bookId })).items,
@@ -1074,19 +1080,32 @@ const libraryApi = {
         entryId: string,
         body: LorebookEntryUpdateRequestStrict,
       ): Promise<EntryRecord> =>
-        rpc('library.lorebooks.entries.update', { bookId, entryId, body }),
+        queued(
+          'library.lorebooks.entries.update',
+          { bookId, entryId, body },
+          saveOf('lorebook', bookId),
+        ),
       reorder: async (
         bookId: string,
         body: LorebookEntriesReorderRequestStrict,
       ): Promise<EntryRecord[]> =>
-        (await rpc<{ items: EntryRecord[] }>('library.lorebooks.entries.reorder', { bookId, body }))
-          .items,
+        (
+          await queued<{ items: EntryRecord[] }>(
+            'library.lorebooks.entries.reorder',
+            { bookId, body },
+            saveOf('lorebook', bookId),
+          )
+        ).items,
       delete: (
         bookId: string,
         entryId: string,
         body: LibraryDeleteRequestStrict,
       ): Promise<EmptyResponse> =>
-        rpc('library.lorebooks.entries.delete', { bookId, entryId, body }),
+        queued(
+          'library.lorebooks.entries.delete',
+          { bookId, entryId, body },
+          saveOf('lorebook', bookId),
+        ),
     },
   },
   promptbook: {
@@ -1100,9 +1119,10 @@ const libraryApi = {
       id: string,
       body: PromptbookUpdateRequestStrict,
     ): Promise<PromptbookEntry> =>
-      (await rpc<{ entry: PromptbookEntry }>('library.promptbook.update', { id, body })).entry,
+      (await queued<{ entry: PromptbookEntry }>('library.promptbook.update', { id, body }, saveOf('promptbook', id)))
+        .entry,
     delete: (id: string, body: LibraryDeleteRequestStrict): Promise<EmptyResponse> =>
-      rpc('library.promptbook.delete', { id, body }),
+      queued('library.promptbook.delete', { id, body }, saveOf('promptbook', id)),
   },
   quickReplies: {
     list: async (): Promise<QuickReply[]> =>
@@ -1112,17 +1132,24 @@ const libraryApi = {
     create: async (body: QuickreplyInputStrict): Promise<QuickReply> =>
       (await rpc<{ entry: QuickReply }>('library.quickReplies.create', { body })).entry,
     update: async (id: string, body: QuickReplyUpdateRequestStrict): Promise<QuickReply> =>
-      (await rpc<{ entry: QuickReply }>('library.quickReplies.update', { id, body })).entry,
+      (await queued<{ entry: QuickReply }>('library.quickReplies.update', { id, body }, saveOf('quick_reply', id)))
+        .entry,
     delete: (id: string, body: LibraryDeleteRequestStrict): Promise<EmptyResponse> =>
-      rpc('library.quickReplies.delete', { id, body }),
+      queued('library.quickReplies.delete', { id, body }, saveOf('quick_reply', id)),
     reorder: async (body: QuickReplyReorderRequestStrict): Promise<QuickReply[]> =>
-      (await rpc<{ items: QuickReply[] }>('library.quickReplies.reorder', { body })).items,
+      (
+        await queued<{ items: QuickReply[] }>(
+          'library.quickReplies.reorder',
+          { body },
+          saveOf('quick_reply', 'order'),
+        )
+      ).items,
   },
   /** Server-side copy of a library entity or connection. */
   duplicate: async (kind: string, id: string): Promise<{ id: string }> =>
     (await rpc<{ entity: { id: string } }>('library.duplicate', { kind, id })).entity,
   setFavorite: (kind: string, id: string, favorite: boolean): Promise<{ favorite: boolean }> =>
-    queued('library.favorite.set', { kind, id, favorite }, { group: `record:${kind}:${id}` }),
+    queued('library.favorite.set', { kind, id, favorite }, saveOf(kind, id)),
   templates: {
     list: (): Promise<TemplatesResponse> => rpc('library.templates.list'),
     import: (body: TemplatesImportRequestStrict): Promise<TemplatesImportResponse> =>
@@ -1211,18 +1238,20 @@ export interface SillyTavernImportOptions {
 }
 
 /** Reads that bring back every record a save of this kind may have changed. */
-const SAVED_RECORD_READS: Record<string, () => Promise<unknown>> = {
+const SAVED_RECORD_READS: Record<string, (id: string) => Promise<unknown>> = {
   universe: libraryApi.universes.list,
   character: libraryApi.characters.list,
-  lorebook: libraryApi.lorebooks.list,
+  lorebook: (id) => Promise.all([libraryApi.lorebooks.list(), libraryApi.lorebooks.entries.list(id)]),
   promptbook: libraryApi.promptbook.list,
+  quick_reply: libraryApi.quickReplies.list,
   profile_config: () => Promise.all([profileApi.config.get(), profileApi.effective.get()]),
   profile_regex: profileApi.regex.get,
 };
 
 /** Read what a discarded save was about; `group` is the row's `record:<kind>:<id>`. */
 async function rereadSaved(group: string): Promise<void> {
-  await SAVED_RECORD_READS[group.split(':')[1] ?? '']?.();
+  const [, kind = '', id = ''] = group.split(':');
+  await SAVED_RECORD_READS[kind]?.(id);
 }
 
 const adminApi = {

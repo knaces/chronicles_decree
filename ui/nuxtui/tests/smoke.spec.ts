@@ -1741,6 +1741,43 @@ test('library favorites: mark, filter, and keep the mark across reload', async (
   await expect(star).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('a prompt changed elsewhere asks before overwriting, and a deleted one stays gone', async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto('/library/promptbook/pb1');
+  const text = page.locator('[data-promptbook-text]');
+  await expect(text).not.toHaveValue('');
+  await text.fill('Written here.');
+  // Another client saves the same prompt first.
+  await page.evaluate(async () => {
+    const { entry } = await (await fetch('/promptbook/pb1')).json();
+    const { name, placement, scope, tags, revision } = entry;
+    await fetch('/promptbook/pb1', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name, placement, scope, tags, text: 'Written elsewhere.', expected_revision: revision,
+      }),
+    });
+  });
+  await page.locator('[data-footer-save]').click();
+  await expect(page.locator('[data-footer-conflict]')).toBeVisible();
+  await expect(text).toHaveValue('Written here.');
+  await page.locator('[data-footer-overwrite]').click();
+  await expect(page.locator('[data-footer-conflict]')).toHaveCount(0);
+  await expect(page.locator('[data-footer-save]')).toHaveAttribute('data-dirty', 'false');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(text).toHaveValue('Written here.');
+
+  await page.locator('[data-footer-destructive-action]').click();
+  await page.getByRole('dialog').getByRole('button', { name: /^Delete/ }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goto('/library/promptbook');
+  await expect(page.locator('[data-library-row-id="pb2"]')).toBeVisible();
+  await expect(page.locator('[data-library-row-id="pb1"]')).toHaveCount(0);
+});
+
 test('duplicate copies a library entity and a connection and opens the copy', async ({ page }) => {
   await login(page);
   await page.goto('/library/universes/u1');

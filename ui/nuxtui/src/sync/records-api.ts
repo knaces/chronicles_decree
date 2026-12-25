@@ -1,4 +1,4 @@
-import { ContractError, requestRoute } from './transport';
+import { ApiError, ContractError, requestRoute } from './transport';
 import type { QueryValue } from './transport';
 import { db } from './db';
 import { getRecordDoc, putRecord, removeRecord, replaceRecords, putRecords } from './records';
@@ -331,6 +331,24 @@ export async function updateRecord<T = unknown>(
   return data as T;
 }
 
+export function isNotFoundError(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 404 || error.code === 'not_found');
+}
+
+/** Delete on the server; something already gone counts as deleted. */
+export async function requestDelete(
+  route: string,
+  params: Record<string, string | number>,
+  body: unknown,
+): Promise<unknown> {
+  try {
+    return await requestRoute<unknown>(route, { params, body });
+  } catch (err) {
+    if (isNotFoundError(err)) return {};
+    throw err;
+  }
+}
+
 export async function deleteRecord<T = unknown>(
   kind: RecordKind,
   id: string,
@@ -342,10 +360,7 @@ export async function deleteRecord<T = unknown>(
     throw new ContractError('route', `Record kind "${kind}" has no delete route`);
   }
   const idParam = spec.idParam ?? 'id';
-  const data = await requestRoute<unknown>(spec.deleteRoute, {
-    params: { ...params, [idParam]: id },
-    body,
-  });
+  const data = await requestDelete(spec.deleteRoute, { ...params, [idParam]: id }, body);
   await removeRecord(kind, id);
   return data as T;
 }
