@@ -33,7 +33,7 @@ var defaultRegistry = sync.OnceValue(NewRegistry)
 
 // NewRegistry builds a registry with the built-in commands registered:
 // /search, /roll (UI-local), /image (/img), /party (owner actions), /db,
-// /store (extension records), /expression, and the generic-data aliases /summary and
+// /store (extension records), /expression, /if, /calc, and the generic-data aliases /summary and
 // /lastreply. Every registered name and alias is reserved
 // against quick-reply shortcuts.
 func NewRegistry() *Registry {
@@ -120,6 +120,16 @@ func NewRegistry() *Registry {
 		Name: "expression", Summary: "Choose the feeling a reply shows",
 		Usage: "/expression [turn=<id>] <name>|none", Contexts: allContexts,
 		Handler: r.handleExpression,
+	})
+	must(Command{
+		Name: "if", Summary: "Run a command when a condition holds",
+		Usage: "/if <condition> :: /<command> [:: /<other command>]", Contexts: allContexts,
+		Handler: r.executeIf, RawArgs: true,
+	})
+	must(Command{
+		Name: "calc", Summary: "Show the result of an expression",
+		Usage: "/calc <expression>", Contexts: []Context{ContextComposer},
+		Handler: r.executeCalc, RawArgs: true,
 	})
 	must(Command{
 		Name: "store", Summary: "Read or mutate validated card extension records",
@@ -355,6 +365,9 @@ func (r *Registry) Execute(ctx context.Context, text string, meta RequestMeta) (
 	if err != nil {
 		if inv.Raw != "" {
 			inv.Meta = meta
+			if xerr := r.expandArgs(ctx, &inv); xerr != nil {
+				return Result{}, xerr
+			}
 			if res, declared, derr := r.executeDeclared(ctx, inv); declared || derr != nil {
 				return res, derr
 			}
@@ -374,6 +387,11 @@ func (r *Registry) Execute(ctx context.Context, text string, meta RequestMeta) (
 	}
 	if !contextAllowed(cmd.Contexts, meta.Context) {
 		return Result{}, apperr.Forbidden(fmt.Sprintf("/%s is not available in context %q", cmd.Name, meta.Context))
+	}
+	if !cmd.RawArgs {
+		if err := r.expandArgs(ctx, &inv); err != nil {
+			return Result{}, err
+		}
 	}
 	if cmd.Gate != nil {
 		if err := cmd.Gate(inv); err != nil {

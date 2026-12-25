@@ -87,6 +87,8 @@ type Command struct {
 	Gate func(inv Invocation) error
 	// Handler executes the command and returns a small result.
 	Handler func(ctx context.Context, inv Invocation) (Result, error)
+	// RawArgs leaves {{= expression }} in the arguments to the handler.
+	RawArgs bool
 }
 
 // Scope is the generic data command scope.

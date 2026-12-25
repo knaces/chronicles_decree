@@ -19,11 +19,16 @@ type fakeStoreExecutor struct {
 	err    error
 	// declared maps a card command name to its namespace.
 	declared map[string]StoreBinding
+	values   map[string]any
 }
 
 func (f *fakeStoreExecutor) ResolveDeclared(_ context.Context, _, name string) (StoreBinding, bool, error) {
 	binding, ok := f.declared[strings.ToLower(name)]
 	return binding, ok, nil
+}
+
+func (f *fakeStoreExecutor) StoreValues(context.Context, string) (map[string]any, error) {
+	return f.values, f.err
 }
 
 func (f *fakeStoreExecutor) ExecuteStore(_ context.Context, cmd StoreCommand, inv Invocation) (Result, error) {

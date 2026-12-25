@@ -51,6 +51,10 @@ type StoreExecutor interface {
 	// ResolveDeclared finds the command the chat's active card declares under
 	// name (case-insensitive). ok is false when no card command matches.
 	ResolveDeclared(ctx context.Context, chatID, name string) (binding StoreBinding, ok bool, err error)
+	// StoreValues returns the chat's record values for expressions:
+	// namespace -> entry -> value for the active card's namespaces, and
+	// "store" -> ext_uid -> namespace -> entry -> value for every record.
+	StoreValues(ctx context.Context, chatID string) (map[string]any, error)
 }
 
 func (r *Registry) executeStore(ctx context.Context, argText string, inv Invocation) (Result, error) {

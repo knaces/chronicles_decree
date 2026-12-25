@@ -479,3 +479,30 @@ func TestDefaultPromptDepsTokensRoute(t *testing.T) {
 		t.Fatalf("tokens response = %+v", out)
 	}
 }
+
+func TestCommandExpressionsReadExtensionRecords(t *testing.T) {
+	fx := setupPromptProductionFixture(t)
+	run := func(text string, status int) map[string]any {
+		t.Helper()
+		resp := fx.h.jsonReq(t, fx.client, http.MethodPost, "/chats/"+fx.chatID+"/commands", map[string]any{"text": text})
+		resp.expect(t, status)
+		var out map[string]any
+		resp.decode(t, &out)
+		return out
+	}
+	message := func(text, want string) {
+		t.Helper()
+		if got := run(text, http.StatusOK)["message"]; got != want {
+			t.Errorf("%s = %v, want %s", text, got, want)
+		}
+	}
+	message("/calc stats.hero.hp * 2", "20")
+	run(`/if stats.hero.hp >= 5 :: /store demo.stats stats hero set {{= with(stats.hero, "hp", max(0, stats.hero.hp - 12)) }}`, http.StatusOK)
+	message(`/calc store["demo.stats"].stats.hero.hp`, "0")
+	message(`/if stats.hero.hp > 0 :: /party`, "condition not met")
+	message(`/calc stats.nobody`, "null")
+	run("/calc stats.nobody.hp + 1", http.StatusBadRequest)
+	// The record's schema still applies to a computed value.
+	run(`/store demo.stats stats hero set {{= with(null, "hp", -1) }}`, http.StatusBadRequest)
+	run(`/store demo.stats stats hero set {{= with(null, "mana", 1) }}`, http.StatusBadRequest)
+}
