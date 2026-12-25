@@ -1247,6 +1247,35 @@ test('settings compression tab: add the LLM method, pick a connection, save + re
   await expect(page.locator('[data-compression-llm-no-connection]')).toHaveCount(0);
 });
 
+test('manual lore compression: review one entry, then the whole lorebook', async ({ page }) => {
+  await login(page);
+  await page.goto('/library/lorebooks/lb1');
+  const lore = page.locator('[data-lorebook-editor]');
+  await lore.locator('[data-lorebook-entry-select="le1"]').click();
+  const description = lore.locator('[data-entry-description]');
+  const original = await description.inputValue();
+
+  await lore.locator('[data-entry-compress]').click();
+  const result = lore.locator('[data-compress-result]');
+  await expect(result).not.toHaveValue('');
+  await expect(description).toHaveValue(original);
+  await result.fill('Reviewed short text.');
+  await lore.locator('[data-compress-apply]').click();
+  await expect(lore.locator('[data-compress-review]')).toHaveCount(0);
+  await expect(lore.locator('[data-lorebook-entry-unsaved]')).toHaveCount(0);
+  await page.reload();
+  await lore.locator('[data-lorebook-entry-select="le1"]').click();
+  await expect(description).toHaveValue('Reviewed short text.');
+
+  await lore.locator('[data-lorebook-compress-open]').click();
+  const dialog = page.locator('[data-lorebook-compress]');
+  await expect(dialog.locator('[data-compress-result]')).not.toHaveValue('');
+  await dialog.locator('[data-compress-dismiss]').click();
+  await expect(dialog.locator('[data-lorebook-compress-progress]')).toContainText('Entry 2 of');
+  await dialog.locator('[data-lorebook-compress-close]').click();
+  await expect(dialog).toHaveCount(0);
+});
+
 // S7a chat side bodies: Party/Lore(+Starred/ChatLorebooks)/Context/Activity/
 // Media render their vendor compositions in the rails, TurnInfo opens as one
 // overlay, tab move + collapse keep the visited body, and the narrow drawer

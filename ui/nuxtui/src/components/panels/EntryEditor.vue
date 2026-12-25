@@ -25,6 +25,7 @@ import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTabs from '@nuxt/ui/components/Tabs.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import FormFooter from '@/components/container/FormFooter.vue';
+import CompressReview from './CompressReview.vue';
 import {
   detectPlatform,
   isInteractiveTarget,
@@ -111,6 +112,7 @@ const jsonText = ref(specToJson(initialSpec));
 const guardOpen = ref(false);
 const bm25Expanded = ref(initialSpec.match.score_match !== undefined);
 const keywordInput = ref('');
+const compressing = ref(false);
 
 const surfaceOptions: { label: string; value: LoreSurface }[] = [
   { label: 'User', value: 'user' },
@@ -217,6 +219,7 @@ function adopt(value: EntryEditorValue): void {
   draftSpec.value = spec;
   guardOpen.value = false;
   keywordInput.value = '';
+  compressing.value = false;
   if (mode.value === 'json') jsonText.value = specToJson(spec);
   bm25Expanded.value = spec.match.score_match !== undefined;
 }
@@ -304,6 +307,26 @@ function setDescription(value: unknown): void {
   patchSpec((next) => {
     next.description = toText(value);
   });
+}
+
+const compressNote = computed(() => {
+  if (props.embedded) return 'Nothing is stored until you save.';
+  return dirty.value
+    ? 'This saves the entry, including your other unsaved edits.'
+    : 'This saves the entry.';
+});
+const compressBlocked = computed(() =>
+  Object.keys(formErrors.value).length > 0 && !props.embedded
+    ? 'Fix the other errors in this entry; the text is applied but not saved until you do.'
+    : '',
+);
+
+// Accepting is the confirmation: standalone hosts save through their ordinary
+// update, embedded hosts keep it in their own unsaved draft.
+function applyCompressed(text: string): void {
+  setDescription(text);
+  compressing.value = false;
+  if (!props.embedded) requestSave();
 }
 
 function setPriority(value: unknown): void {
@@ -653,22 +676,27 @@ function onFooterKeydown(event: KeyboardEvent): void {
           />
         </UFormField>
 
-        <div v-if="effectiveSpec.compressed" data-entry-compressed class="flex flex-col gap-1">
-          <span class="text-sm font-medium text-highlighted">
-            Compressed render text (server-managed)
-          </span>
-          <UTextarea
-            :model-value="effectiveSpec.compressed"
-            :rows="2"
-            disabled
-            class="w-full"
-            aria-label="Compressed render text"
-          />
-          <p class="text-xs text-muted">
-            Server-managed render text; trigger matching still uses the original description.
-            Preserved from the stored spec (editable in JSON mode).
-          </p>
-        </div>
+        <CompressReview
+          v-if="compressing"
+          :original="effectiveSpec.description"
+          :apply-label="embedded ? 'Use compressed text' : 'Replace and save'"
+          :apply-note="compressNote"
+          :error="compressBlocked"
+          @apply="applyCompressed"
+          @dismiss="compressing = false"
+        />
+        <UButton
+          v-else-if="!isReadonly"
+          data-entry-compress
+          type="button"
+          label="Compress"
+          color="neutral"
+          variant="outline"
+          size="sm"
+          class="min-h-11 self-start"
+          :disabled="effectiveSpec.description.trim().length === 0"
+          @click="compressing = true"
+        />
 
         <UFormField label="Priority" name="priority" :error="err('priority')" :help="PRIORITY_HELP">
           <UInput

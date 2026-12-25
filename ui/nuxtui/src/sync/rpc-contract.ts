@@ -74,6 +74,7 @@ export const RPC_METHOD_IDS = [
   'chats.starred.update',
   'chats.update',
   'compression.claim',
+  'compression.preview',
   'compression.release',
   'compression.write',
   'defaults.get',
