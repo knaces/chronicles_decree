@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { spawn, spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { cpSync, createWriteStream, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { normalizeText } from './smoke-helpers';
 import { startStubProvider } from './stub-provider';
@@ -51,6 +52,8 @@ export interface RealServerOptions {
   previous?: RealServer;
   /** Theme parent directory (default: the built UI project). */
   themes?: string;
+  /** Listen on one port chosen up front, so an in-place reload comes back to it. */
+  fixedPort?: boolean;
 }
 
 export interface BrowserApiResponse<T> {
@@ -134,6 +137,17 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const address = probe.address();
+      probe.close(() => resolve(typeof address === 'object' && address ? address.port : 0));
+    });
+  });
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -169,6 +183,7 @@ export async function startRealServer(options: RealServerOptions = {}): Promise<
   const themes = options.themes ?? requireEnv('SMOKE_REAL_THEMES');
   const defaultTheme = requireEnv('SMOKE_REAL_DEFAULT_THEME');
   const workDir = requireEnv('SMOKE_REAL_WORK_DIR');
+  const listenPort = options.previous?.port ?? (options.fixedPort ? await freePort() : 0);
   const dir = mkdtempSync(join(workDir, 'srv-'));
   const dataDir = options.previous?.dataDir ?? join(dir, 'data');
   const logPath = join(dir, 'server.log');
@@ -185,7 +200,7 @@ export async function startRealServer(options: RealServerOptions = {}): Promise<
       '-default-theme',
       defaultTheme,
       '-listen',
-      `127.0.0.1:${options.previous?.port ?? 0}`,
+      `127.0.0.1:${listenPort}`,
     ],
     {
       stdio: ['ignore', 'pipe', 'pipe'],

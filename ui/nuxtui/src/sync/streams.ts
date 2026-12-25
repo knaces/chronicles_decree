@@ -143,6 +143,8 @@ const SnapshotEventSchema = z.looseObject({
   outcome: z.record(z.string(), z.unknown()).optional(),
   error: z.string().optional(),
   code: z.string().optional(),
+  // The reply a continue extends; absent otherwise.
+  extend_row_id: z.string().optional(),
 });
 
 const JobDoneEventSchema = z.looseObject({
@@ -265,6 +267,7 @@ export interface SnapshotPayload {
   outcome?: Record<string, unknown>;
   error?: string;
   code?: string;
+  extend_row_id?: string;
 }
 
 export interface JobDonePayload {
@@ -753,6 +756,7 @@ export function applyStreamEvent(
     case 'snapshot': {
       // Snapshot replaces job-local state completely (never merges).
       if (event.job_id !== '') next.jobId = event.job_id;
+      next.extendRowId = event.extend_row_id || undefined;
       const snapshotTerminal =
         event.state === 'done' || event.state === 'cancelled' || event.state === 'error';
       next.stages = event.stages.map((stage) => {

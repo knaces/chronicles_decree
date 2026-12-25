@@ -1,12 +1,15 @@
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import {
   apiExpect,
   apiOk,
+  browserApi,
   clickStop,
   countLoads,
   createSmokeChat,
   expectCommittedRowText,
   expectLivePartial,
+  getChatRows,
   getChatState,
   gotoChat,
   inSyncWorkers,
@@ -626,5 +629,282 @@ test('runs over plain HTTP on another host name', async ({ page }) => {
     await gotoChat(page, remote, world.chatId);
     await sendChatMessage(page, 'Hello from another machine');
     await waitForRows(page, world.chatId, 2);
+  });
+});
+
+test('continue keeps the original reply as its own swipe, live, committed, and reloaded', async ({
+  page,
+}) => {
+  await withRealEnvironment(async ({ stub, origin }) => {
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    stub.enqueue(
+      { steps: [{ kind: 'text', text: 'First part.' }, { kind: 'done' }] },
+      {
+        paceMs: 5,
+        steps: [{ kind: 'text', text: 'Stopped part' }, { kind: 'hold' }, { kind: 'done' }],
+      },
+      {
+        paceMs: 5,
+        steps: [{ kind: 'text', text: 'Second part.' }, { kind: 'hold' }, { kind: 'done' }],
+      },
+    );
+    await gotoChat(page, origin, world.chatId);
+    await sendChatMessage(page, 'Tell me');
+    const [, reply] = await waitForRows(page, world.chatId, 2);
+    const row = page.locator(`[data-row-id="${reply.id}"]`);
+    const pager = row.getByRole('group', { name: 'Message variants' });
+    await expectCommittedRowText(page, reply.id, 'First part.');
+
+    // A stopped continue keeps what was written as a swipe of its own.
+    await page.getByRole('button', { name: /^Continue/ }).click();
+    await expect.poll(async () => normalizeText(await row.innerText())).toContain('Stopped part');
+    await clickStop(page);
+    await expect(row.locator('[data-continuing]')).toHaveCount(0);
+    await expect(pager).toContainText('2 / 2');
+    await expectCommittedRowText(page, reply.id, 'First part. Stopped part');
+    await pager.getByRole('button', { name: 'Previous variant' }).click();
+    await expect(pager).toContainText('1 / 2');
+    await expectCommittedRowText(page, reply.id, 'First part.');
+
+    // Continue from the original: it streams in place and the row is unchanged
+    // until the commit.
+    await page.getByRole('button', { name: /^Continue/ }).click();
+    await expect(row.locator('[data-continuing]')).toBeVisible();
+    await expect.poll(async () => normalizeText(await row.innerText())).toContain('Second part.');
+    expect((await getChatState(page, world.chatId)).rows[1].text).toBe('First part.');
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(row.locator('[data-continuing]')).toBeVisible();
+    await expect.poll(async () => normalizeText(await row.innerText())).toContain('Second part.');
+    stub.releaseAll();
+
+    await expect(row.locator('[data-continuing]')).toHaveCount(0);
+    await expect(pager).toContainText('3 / 3');
+    await expectCommittedRowText(page, reply.id, 'First part. Second part.');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(pager).toContainText('3 / 3');
+    await pager.getByRole('button', { name: 'Previous variant' }).click();
+    await expectCommittedRowText(page, reply.id, 'First part. Stopped part');
+    await pager.getByRole('button', { name: 'Previous variant' }).click();
+    await expectCommittedRowText(page, reply.id, 'First part.');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(pager).toContainText('1 / 3');
+    await expectCommittedRowText(page, reply.id, 'First part.');
+  });
+});
+
+test('an exported chat imports as a new chat with the same messages', async ({ page }) => {
+  await withRealEnvironment(async ({ stub, origin }) => {
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    stub.enqueue({ steps: [{ kind: 'text', text: 'Kept reply.' }, { kind: 'done' }] });
+    await gotoChat(page, origin, world.chatId);
+    await sendChatMessage(page, 'Keep this');
+    await waitForRows(page, world.chatId, 2);
+
+    await page.locator('[data-chat-main-bar] [data-chat-menu-trigger]').click();
+    const download = page.waitForEvent('download');
+    await page.getByRole('menuitem', { name: 'Export chat' }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toMatch(/\.tar\.zst$/);
+    const archive = await file.path();
+
+    await page.goto(`${origin}/`);
+    await page.locator('[data-view="chats"] input[type="file"]').setInputFiles(archive);
+    await expect(page).toHaveURL(new RegExp(`/chat/(?!${world.chatId}$)[^/]+$`));
+    const copy = page.url().split('/').pop()!;
+    await expect(page.locator('[data-row-id]')).toHaveCount(2);
+    await expect(page.getByRole('log', { name: 'Chat history' })).toContainText('Kept reply.');
+    const rows = await getChatRows(page, copy);
+    expect(rows.map((row) => row.text)).toEqual(['Keep this', 'Kept reply.']);
+    const list = await apiOk<{ items?: ChatSummary[]; chats?: ChatSummary[] }>(page, 'GET', '/chats');
+    expect((list.items ?? list.chats ?? []).length).toBe(2);
+
+    // A file that is no archive is refused with a reason, and nothing is added.
+    await page.goto(`${origin}/`);
+    await page.locator('[data-view="chats"] input[type="file"]').setInputFiles({
+      name: 'broken.tar.zst',
+      mimeType: 'application/zstd',
+      buffer: Buffer.from('not an archive'),
+    });
+    await expect(page.locator('[data-view="chats"] [role="alert"]')).toBeVisible();
+  });
+});
+
+async function openBackupAdmin(page: Page, origin: string): Promise<void> {
+  await page.goto(`${origin}/settings/admin`);
+  await page.locator('[data-admin-section-tab="backup"]').click();
+  await expect(page.locator('[data-backup-create]')).toBeVisible();
+}
+
+async function stageNewestBackup(page: Page): Promise<void> {
+  await page.locator('[data-backup-restore]').first().click();
+  await page.locator('[data-confirm-dialog-confirm]').click();
+  await expect(page.locator('[data-backup-pending-state]')).toHaveText('staged');
+}
+
+for (const password of [SMOKE_PASSWORD, '']) {
+  const how = password ? 'with a password' : 'without a password';
+  test(`a staged restore is cancelled, then applied in place ${how}`, async ({ page }) => {
+    await withRealEnvironment(async ({ stub, origin }) => {
+      await setupAccountViaApi(page, origin, password);
+      const world = await seedStubWorld(page, stub);
+      stub.enqueue(
+        { steps: [{ kind: 'text', text: 'Before the backup.' }, { kind: 'done' }] },
+        { steps: [{ kind: 'text', text: 'After the backup.' }, { kind: 'done' }] },
+      );
+      await gotoChat(page, origin, world.chatId);
+      await sendChatMessage(page, 'one');
+      await waitForRows(page, world.chatId, 2);
+
+      await openBackupAdmin(page, origin);
+      await page.locator('[data-backup-create]').click();
+      await expect(page.locator('[data-backup-row]')).toHaveCount(1);
+
+      // Change the data after the backup: more rows and a second chat.
+      await gotoChat(page, origin, world.chatId);
+      await sendChatMessage(page, 'two');
+      await waitForRows(page, world.chatId, 4);
+      const later = await createSmokeChat(page, world, 'Later Chat');
+
+      await openBackupAdmin(page, origin);
+      await stageNewestBackup(page);
+      await page.locator('[data-backup-pending-cancel]').click();
+      await expect(page.locator('[data-backup-pending-state]')).toHaveText('none');
+      await expect(page.locator('[data-backup-pending-apply]')).toHaveCount(0);
+      await expect(page.locator('[data-backup-feedback]')).toContainText('cancelled');
+      await page.reload();
+      await page.locator('[data-admin-section-tab="backup"]').click();
+      await expect(page.locator('[data-backup-pending-state]')).toHaveText('none');
+      expect((await getChatRows(page, world.chatId)).length).toBe(4);
+
+      // A second window on the chat that the restore removes, with typed text.
+      const peer = await page.context().newPage();
+      await gotoChat(peer, origin, later.id);
+      await peer.getByRole('textbox', { name: 'Message text' }).fill('typed, not sent');
+      const other = await page.context().newPage();
+      await gotoChat(other, origin, world.chatId);
+      await other.getByRole('textbox', { name: 'Message text' }).fill('also typed');
+      await expect(other.locator('[data-row-id]')).toHaveCount(4);
+
+      await stageNewestBackup(page);
+      const loads = [countLoads(page), countLoads(peer), countLoads(other)];
+      await page.locator('[data-backup-pending-apply]').click();
+      await page.locator('[data-confirm-dialog-confirm]').click();
+
+      if (password) {
+        await expect(page).toHaveURL(/\/login/, { timeout: 30_000 });
+        await expect(peer).toHaveURL(/\/login/, { timeout: 30_000 });
+        await expect(other).toHaveURL(/\/login/, { timeout: 30_000 });
+        await page.locator('input[name="username"]').fill(SMOKE_USERNAME);
+        await page.locator('input[name="password"]').fill(password);
+        await page.getByRole('button', { name: 'Log in', exact: true }).click();
+        await expect(page).not.toHaveURL(/\/login/);
+      } else {
+        for (const load of loads) await expect.poll(load, { timeout: 30_000 }).toBeGreaterThan(0);
+      }
+
+      await gotoChat(page, origin, world.chatId);
+      await expect(page.locator('[data-row-id]')).toHaveCount(2);
+      await expect(page.getByRole('log', { name: 'Chat history' })).toContainText('Before the backup.');
+      expect((await getChatRows(page, world.chatId)).map((row) => row.text)).toEqual([
+        'one',
+        'Before the backup.',
+      ]);
+      await apiExpect(page, 'GET', `/chats/${later.id}`, 404);
+
+      // The other open windows end up on restored data too.
+      await gotoChat(other, origin, world.chatId);
+      await expect(other.locator('[data-row-id]')).toHaveCount(2);
+      // Typed text is not server data: it stays with the account.
+      await expect(other.getByRole('textbox', { name: 'Message text' })).toHaveValue('also typed');
+      await expect(page.getByRole('textbox', { name: 'Message text' })).toHaveValue('also typed');
+      await peer.goto(`${origin}/`);
+      const chats = peer.getByRole('table', { name: 'Chat list' });
+      await expect(chats).toContainText('Smoke Chat');
+      await expect(chats).not.toContainText('Later Chat');
+
+      await openBackupAdmin(page, origin);
+      await expect(page.locator('[data-backup-pending-state]')).toHaveText('none');
+      await expect(page.locator('[data-backup-restore-error]')).toHaveCount(0);
+    }, { fixedPort: true });
+  });
+}
+
+test('shared folder: upload, export into it, import, and delete', async ({ page }) => {
+  await withRealEnvironment(async ({ stub, origin }) => {
+    await setupAccountViaApi(page, origin);
+    await seedStubWorld(page, stub);
+    await page.goto(`${origin}/settings/shared`);
+    const panel = page.locator('[data-settings-shared]');
+    await expect(panel).toBeVisible();
+    await expect(page.locator('[data-shared-empty]')).toBeVisible();
+    const row = (name: string) => page.locator(`[data-shared-row][data-shared-name="${name}"]`);
+
+    await panel.locator('input[type="file"]').setInputFiles({
+      name: 'note.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('hello'),
+    });
+    await page.locator('[data-shared-upload]').click();
+    await expect(row('note.txt')).toBeVisible();
+
+    // The same name is refused until replacing is switched on.
+    await panel.locator('input[type="file"]').setInputFiles({
+      name: 'note.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('hello again'),
+    });
+    await page.locator('[data-shared-upload]').click();
+    await expect(page.locator('[data-shared-write-error]')).toBeVisible();
+    await page.getByRole('switch', { name: 'Replace a file of the same name' }).click();
+    await page.locator('[data-shared-upload]').click();
+    await expect(row('note.txt')).toContainText('11');
+    await expect(page.locator('[data-shared-write-error]')).toHaveCount(0);
+
+    await page.locator('[data-shared-export-item]').click();
+    await page.getByRole('option', { name: 'Smoke World' }).click();
+    await page.locator('[data-shared-export]').click();
+    const exported = page.locator('[data-shared-row]').filter({ hasText: '.json' });
+    await expect(exported).toHaveCount(1);
+
+    const universeNames = async () =>
+      (await apiOk<{ universes: { name: string }[] }>(page, 'GET', '/universes')).universes.map(
+        (universe) => universe.name,
+      );
+    const before = (await universeNames()).length;
+    await page.locator('[data-shared-import-mode]').click();
+    await page.getByRole('option', { name: /copy/i }).click();
+    // The same card again is reported as a duplicate, not stored twice.
+    await exported.locator('[data-shared-import]').click();
+    await expect(panel).toContainText('Duplicate: 1');
+    expect(await universeNames()).toHaveLength(before);
+
+    // A changed card from the folder is added.
+    const bundleName = await exported.getAttribute('data-shared-name');
+    const bundle = (
+      await browserApi(page, 'GET', `/shared-files/${encodeURIComponent(bundleName!)}?root=public`)
+    ).text;
+    await panel.locator('input[type="file"]').setInputFiles({
+      name: 'changed.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(bundle.replaceAll('Smoke World', 'Changed World')),
+    });
+    await page.locator('[data-shared-upload]').click();
+    await row('changed.json').locator('[data-shared-import]').click();
+    await expect.poll(universeNames).toHaveLength(before + 1);
+    expect((await universeNames()).some((name) => name.includes('Changed World'))).toBe(true);
+
+    const download = page.waitForEvent('download');
+    await row('note.txt').locator('[data-shared-download]').click();
+    expect((await download).suggestedFilename()).toBe('note.txt');
+
+    await row('note.txt').locator('[data-shared-delete]').click();
+    await page.locator('[data-confirm-dialog-confirm]').click();
+    await expect(row('note.txt')).toHaveCount(0);
+    await page.reload();
+    await expect(row('changed.json')).toBeVisible();
+    await expect(row('note.txt')).toHaveCount(0);
   });
 });
