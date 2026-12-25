@@ -465,6 +465,31 @@ describe('a save that waits for its answer', () => {
     expect((await dbMod.db.records.get(['lorebook_entry', 'e1']))?.data).toEqual(read);
   });
 
+  it('counts a save sent again as done when the server already has it', async () => {
+    const prompt = { id: 'p1', name: 'AB1_P', display_name: 'P', placement: 'main', text: 'new', tags: [], revision: 2 };
+    const save = (text: string) =>
+      sync.library.promptbook.update('p1', {
+        expected_revision: 1,
+        name: 'P',
+        placement: 'main',
+        text,
+        tags: [],
+      });
+    const conflict = (current: object) => refuse(409, { error: 'changed', code: 'conflict', current });
+    routes['PUT /promptbook/p1'] = conflict(prompt);
+    await expect(save('new')).resolves.toEqual(prompt);
+    expect((await dbMod.db.records.get(['promptbook', 'p1']))?.data).toEqual(prompt);
+    await expect(save('other')).rejects.toMatchObject({ status: 409, current: prompt });
+
+    const patch = (value: object) => sync.profile.config.patch({ expected_revision: 1, ...value });
+    routes['PATCH /profile/config'] = conflict({ values: { scroll: { a: 1 } }, revision: 2 });
+    await expect(patch({ patch: { 'scroll.a': 1 }, clear: ['scroll.b'] })).resolves.toMatchObject({
+      revision: 2,
+    });
+    await expect(patch({ patch: { 'scroll.b': false } })).rejects.toMatchObject({ status: 409 });
+    await expect(patch({ clear: ['scroll.a'] })).rejects.toMatchObject({ status: 409 });
+  });
+
   it('sends a save the page reloaded away from once the worker is back', async () => {
     client.disconnect();
     shared.alive = false;

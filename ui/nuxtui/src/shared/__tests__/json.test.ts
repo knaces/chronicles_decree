@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cloneValue, isPlainJsonObject, isRecord } from '../json';
+import { cloneValue, isPlainJsonObject, isRecord, sameJson } from '../json';
 
 describe('isRecord / isPlainJsonObject', () => {
   it('accepts plain objects and rejects arrays/null/primitives', () => {
@@ -12,6 +12,23 @@ describe('isRecord / isPlainJsonObject', () => {
       expect(isRecord(bad)).toBe(false);
       expect(isPlainJsonObject(bad)).toBe(false);
     }
+  });
+});
+
+describe('sameJson', () => {
+  it('ignores key order and fields left out because they are empty', () => {
+    expect(sameJson({ a: 1, b: [{ c: 'x' }] }, { b: [{ c: 'x', d: '' }], a: 1, e: [], f: {} })).toBe(true);
+  });
+
+  it.each([
+    [{ a: 1 }, { a: 1, b: 2 }],
+    [{ a: false }, {}],
+    [{ a: 0 }, {}],
+    [[1, 2], [2, 1]],
+    [[1], { 0: 1 }],
+  ])('tells %j from %j', (a, b) => {
+    expect(sameJson(a, b)).toBe(false);
+    expect(sameJson(b, a)).toBe(false);
   });
 });
 

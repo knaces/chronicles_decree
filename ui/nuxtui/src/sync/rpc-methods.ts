@@ -33,6 +33,7 @@ import type {
   LorebookEntryResponse,
   ModelsResponse,
   PartyResponse,
+  ProfileConfigPatchRequestStrict,
   ProfileConfigResponse,
   ProfileEffectiveResponse,
   ProfileRegexResponse,
@@ -57,7 +58,7 @@ import type {
 } from '../contracts/wire.generated';
 import type { JsonValue } from '../contracts/common';
 import { LIBRARY_ENTITY_KINDS } from '../shared/entity-kinds';
-import { isPlainJsonObject } from '../shared/json';
+import { isPlainJsonObject, isRecord, sameJson } from '../shared/json';
 import {
   ApiError,
   ContractError,
@@ -84,8 +85,10 @@ import {
   deleteRecord,
   fetchRecord,
   fetchRecordList,
+  holdsUpdate,
   isNotFoundError,
   requestDelete,
+  requestSave,
   setFavorite,
   duplicateRecord,
   updateRecord,
@@ -221,6 +224,21 @@ const readRegex = () => readSingleton<ProfileRegexResponse>('profile_regex', 'pr
 const readDefaults = () => readSingleton<DefaultsResponse>('defaults', 'defaults.get');
 /** Connections carry a cache identity derived from their API and its secret. */
 const readConnections = () => fetchRecordList<ConnectionDTO>('connection');
+
+/** Whether the config already has the patched values (dotted keys) and not the cleared ones. */
+function holdsPatch(current: unknown, body: ProfileConfigPatchRequestStrict): boolean {
+  if (!isRecord(current)) return false;
+  const at = (path: string) =>
+    path
+      .split('.')
+      .reduce<unknown>((node, key) => (isRecord(node) ? node[key] : undefined), current.values);
+  return (
+    Object.entries(body.patch ?? {}).every(
+      ([path, value]) => at(path) !== undefined && sameJson(at(path), value),
+    ) &&
+    (body.clear ?? []).every((path) => at(path) === undefined)
+  );
+}
 
 /**
  * Re-read documents that a mutation changed on the server besides its own
@@ -1127,9 +1145,12 @@ const rpcMethodHandlers = {
       },
       'profile.config.get': async () => readConfig(),
       'profile.config.patch': async (p, ctx) => {
-        const res = await requestRoute<ProfileConfigResponse>('profile.config.patch', {
-          body: reqBody(p),
-        });
+        const body = reqBody(p) as ProfileConfigPatchRequestStrict;
+        const res = await requestSave<ProfileConfigResponse>(
+          'profile.config.patch',
+          { body },
+          (current) => (holdsPatch(current, body) ? (current as ProfileConfigResponse) : null),
+        );
         await mirrorSingleton('profile_config', res);
         await rereadMirror(ctx, readEffective, readDefaults);
         return res;
@@ -1137,10 +1158,11 @@ const rpcMethodHandlers = {
       'profile.effective.get': async () => readEffective(),
       'profile.regex.get': async () => readRegex(),
       'profile.regex.put': async (p, ctx) => {
-        const res = await requestRoute<ProfileRegexResponse>(
-          'profile.regex.put',
-          { body: reqBody(p) },
-        );
+        const body = reqBody(p);
+        const res = await requestSave<ProfileRegexResponse>('profile.regex.put', { body }, async () => {
+          const current = await requestRoute<ProfileRegexResponse>('profile.regex.get');
+          return holdsUpdate(current, body) ? current : null;
+        });
         await mirrorSingleton('profile_regex', res);
         return res;
       },
@@ -1302,10 +1324,13 @@ const rpcMethodHandlers = {
       'library.lorebooks.entries.update': async (p, ctx) => {
         const bookId = reqString(p, 'bookId');
         const entryId = reqString(p, 'entryId');
-        const res = await requestRoute<LorebookEntryResponse>('lorebooks.entries.update', {
-          params: { id: bookId, entryId },
-          body: reqBody(p),
-        });
+        const body = reqBody(p);
+        const res = await requestSave<LorebookEntryResponse>(
+          'lorebooks.entries.update',
+          { params: { id: bookId, entryId }, body },
+          (current) =>
+            holdsUpdate(current, body) ? ({ entry: current } as LorebookEntryResponse) : null,
+        );
         await putRecord('lorebook_entry', res.entry.id, res.entry);
         return res.entry;
       },

@@ -1,5 +1,6 @@
+import { isRecord, sameJson } from '@/shared/json';
 import { ApiError, ContractError, requestRoute } from './transport';
-import type { QueryValue } from './transport';
+import type { QueryValue, RequestOptions } from './transport';
 import { db } from './db';
 import { getRecordDoc, putRecord, removeRecord, replaceRecords, putRecords } from './records';
 import type { RecordKind } from './records';
@@ -321,14 +322,46 @@ export async function updateRecord<T = unknown>(
     throw new ContractError('route', `Record kind "${kind}" has no update route`);
   }
   const idParam = spec.idParam ?? 'id';
-  const data = await requestRoute<unknown>(spec.updateRoute, {
-    params: { ...params, [idParam]: id },
-    body,
-  });
+  const data = await requestSave<unknown>(
+    spec.updateRoute,
+    { params: { ...params, [idParam]: id }, body },
+    (current) => (holdsUpdate(current, body) ? { [spec.updateUnwrapKey ?? kind]: current } : null),
+  );
   const entity = unwrapEntity(data, spec.updateUnwrapKey, kind);
   const recordId = recordIdOf(entity, spec, id);
   await putRecord(kind, recordId, entity);
   return data as T;
+}
+
+/**
+ * Save with `expected_revision`. A save sent again because its answer was lost
+ * (the page closed or reloaded) meets its own result as a 409: `stored` returns
+ * the answer when the server already holds what was asked, otherwise null.
+ */
+export async function requestSave<T>(
+  route: string,
+  options: RequestOptions,
+  stored: (current: unknown) => T | null | Promise<T | null>,
+): Promise<T> {
+  try {
+    return await requestRoute<T>(route, options);
+  } catch (err) {
+    if (!(err instanceof ApiError) || err.status !== 409) throw err;
+    const answer = await stored(err.current);
+    if (answer === null) throw err;
+    return answer;
+  }
+}
+
+/** Whether `current` holds every field a full update sent (a plain name comes back coded). */
+export function holdsUpdate(current: unknown, body: unknown): boolean {
+  if (!isRecord(current) || !isRecord(body)) return false;
+  return Object.entries(body).every(
+    ([key, value]) =>
+      key === 'expected_revision' ||
+      sameJson(current[key], value) ||
+      (key === 'name' && current.display_name === value),
+  );
 }
 
 export function isNotFoundError(error: unknown): boolean {

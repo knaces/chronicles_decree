@@ -498,7 +498,7 @@ test('library editor save + guided launch (dialog focus trap/return)', async ({ 
   const save = page.locator('[data-footer-save]').first();
   await expect(save).toBeEnabled();
   await save.click();
-  await expect(save).toBeDisabled();
+  await expect(save).toHaveAttribute('data-dirty', 'false');
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.locator('[data-universe-editor]')).toBeVisible();
@@ -1215,7 +1215,7 @@ test('settings scroll tab: prompt-cache billing/keepalive selects save + reload 
   const save = scrollForm.locator('[data-footer-save]');
   await expect(save).toBeEnabled();
   await save.click();
-  await expect(save).toBeDisabled();
+  await expect(save).toHaveAttribute('data-dirty', 'false');
 
   // Recall is on: the context view names the quoted old turns.
   const context = await page.evaluate(async () => {
@@ -1251,7 +1251,7 @@ test('settings compression tab: add the LLM method, pick a connection, save + re
   await page.getByRole('option').nth(1).click();
   const save = compressionForm.locator('[data-footer-save]');
   await save.click();
-  await expect(save).toBeDisabled();
+  await expect(save).toHaveAttribute('data-dirty', 'false');
 
   await page.reload();
   await expect(page.locator('[data-compression-engine="llm"]')).toBeVisible();
@@ -1274,7 +1274,7 @@ test('manual lore compression: review one entry, then the whole lorebook', async
   await page.getByRole('option').nth(1).click();
   const save = compressionForm.locator('[data-footer-save]');
   await save.click();
-  await expect(save).toBeDisabled();
+  await expect(save).toHaveAttribute('data-dirty', 'false');
 
   await page.goto('/library/lorebooks/lb1');
   await lore.locator('[data-lorebook-entry-select="le1"]').click();
