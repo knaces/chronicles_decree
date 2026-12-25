@@ -102,6 +102,7 @@ func run(args []string) error {
 		setupOpts := companion.SetupOptions{
 			Node:    opts.companionNode,
 			DataDir: opts.dataDir,
+			Port:    opts.companionPort,
 			Force:   opts.companionForce,
 			Check:   opts.companionSetupCheck,
 		}

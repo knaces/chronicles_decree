@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -384,5 +385,36 @@ func TestReadRejectsV2ManifestIntegrityAndCountsDirectoryEntries(t *testing.T) {
 	limits.MaxEntries = 2
 	if _, _, err := bundle.Read(bytes.NewReader(raw), limits); !errors.Is(err, bundle.ErrInvalidArchive) || !strings.Contains(err.Error(), "too many entries") {
 		t.Fatalf("directory entries not counted toward MaxEntries: %v", err)
+	}
+}
+
+// What CheckLimits lets through, Read takes back.
+func TestCheckLimitsMatchesRead(t *testing.T) {
+	limits := bundle.Limits{MaxEntries: 4, MaxTotalBytes: 4096, MaxFileBytes: 1500, MaxPathLen: 300}
+	files := func(count, size int) []bundle.File {
+		out := make([]bundle.File, count)
+		for i := range out {
+			out[i] = bundle.File{Path: fmt.Sprintf("a/%d.bin", i), Data: make([]byte, size)}
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		count, size int
+		ok          bool
+	}{{3, 100, true}, {4, 100, false}, {1, 1501, false}, {3, 1400, false}} {
+		set := files(tc.count, tc.size)
+		if err := bundle.CheckLimits(set, limits); (err == nil) != tc.ok {
+			t.Errorf("%d files of %d bytes: %v", tc.count, tc.size, err)
+		}
+		if !tc.ok {
+			continue
+		}
+		data, err := bundle.Buffer(bundle.Manifest{Kind: bundle.KindUniverse, Name: "x"}, set)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := bundle.Read(bytes.NewReader(data), limits); err != nil {
+			t.Errorf("read back: %v", err)
+		}
 	}
 }

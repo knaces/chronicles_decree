@@ -75,6 +75,26 @@ func DefaultLimits() Limits {
 	}
 }
 
+// CheckLimits refuses files that Read would not take back under limits. The
+// archive's own manifest counts as one more entry.
+func CheckLimits(files []File, limits Limits) error {
+	if len(files)+1 > limits.MaxEntries {
+		return apperr.Validation("too many files for one archive", fmt.Sprintf("limit is %d", limits.MaxEntries-1))
+	}
+	// Room for the manifest, which names every file.
+	total := int64(len(files)) * 512
+	for _, file := range files {
+		if int64(len(file.Data)) > limits.MaxFileBytes {
+			return apperr.Validation("a file is too large for an archive", file.Path)
+		}
+		total += int64(len(file.Data))
+	}
+	if total > limits.MaxTotalBytes {
+		return apperr.Validation("the content is too large for one archive", fmt.Sprintf("limit is %d MiB", limits.MaxTotalBytes>>20))
+	}
+	return nil
+}
+
 // ErrInvalidArchive wraps malformed or unsafe archive contents.
 var ErrInvalidArchive = errors.New("bundle: invalid archive")
 

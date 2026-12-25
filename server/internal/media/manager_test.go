@@ -622,6 +622,20 @@ func TestGalleryExportImportRoundTripAndValidation(t *testing.T) {
 		}
 	}
 
+	// A large gallery comes back whole; only the archive's own limits apply.
+	many := make([]bundle.File, 300)
+	for i := range many {
+		many[i] = bundle.File{Path: fmt.Sprintf("media/f%03d.png", i), Data: testPNG}
+	}
+	if err := dst.db.Write(ctx, func(tx storage.Tx) error {
+		return dst.mgr.ImportAssetsTx(ctx, tx, "character", "dstchar", many)
+	}); err != nil {
+		t.Fatalf("large import: %v", err)
+	}
+	if list, err := dst.mgr.List(ctx, "character", "dstchar"); err != nil || len(list) != len(many) {
+		t.Fatalf("large import list = %d, %v", len(list), err)
+	}
+
 	// Manifest basename file reference is resolved under media/.
 	basenameID := "assetbasename"
 	basenameManifest := []byte(`{"version":1,"assets":[{"id":"` + basenameID + `","file":"bare.png","mime":"image/gif","tags":["x"],"note":"y"}]}`)
@@ -645,10 +659,6 @@ func TestGalleryExportImportRoundTripAndValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tooMany := make([]bundle.File, 0, 257)
-	for i := 0; i < 257; i++ {
-		tooMany = append(tooMany, bundle.File{Path: fmt.Sprintf("media/f%03d.png", i), Data: testPNG})
-	}
 	oversized := make([]byte, media.MaxGalleryFileBytes+1)
 	copy(oversized, testPNG)
 	badImports := []struct {
@@ -677,7 +687,6 @@ func TestGalleryExportImportRoundTripAndValidation(t *testing.T) {
 			{Path: "media/manifest.json", Data: []byte(`{"version":1,"assets":[{"id":"a1","file":"media/a.png","mime":"image/png","tags":[],"note":""},{"id":"a2","file":"media/a.png","mime":"image/png","tags":[],"note":""}]}`)},
 		}},
 		{"oversized", []bundle.File{{Path: "media/big.png", Data: oversized}}},
-		{"too many", tooMany},
 	}
 	for _, tc := range badImports {
 		err := dst.db.Write(ctx, func(tx storage.Tx) error {

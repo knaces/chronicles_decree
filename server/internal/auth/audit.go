@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"time"
 
 	"chronicles-decree/server/internal/storage"
 )
@@ -159,4 +160,19 @@ func (m *Manager) ListAudit(ctx context.Context, accountID string, limit int) ([
 		return nil, normalizeErr(err)
 	}
 	return out, nil
+}
+
+// auditRetention is how long audit events are kept.
+const auditRetention = 365 * 24 * time.Hour
+
+// pruneTx drops sessions that can no longer be refreshed and old audit events.
+// It runs with each new session. The build records of EndSessionsOnUpdate stay.
+func pruneTx(ctx context.Context, tx storage.Tx, now time.Time) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM session_family WHERE expires_at < ?`, now.UnixMilli()); err != nil {
+		return err
+	}
+	// Best effort, as all auditing: it must never keep anyone from signing in.
+	_, _ = tx.Exec(ctx, `DELETE FROM auth_audit WHERE created_at < ? AND event <> ?`,
+		now.Add(-auditRetention).UnixMilli(), AuditEventServerUpdated)
+	return nil
 }

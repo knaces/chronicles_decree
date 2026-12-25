@@ -274,3 +274,32 @@ func TestCooldownEndingDuringPassSetsTimer(t *testing.T) {
 	}
 	t.Logf("delay=%v started=%d", d, gate.count())
 }
+
+// Without a ceiling only the provider's refusals limit a pool.
+func TestPoolWithoutCeiling(t *testing.T) {
+	settings := defaultProfileSettings()
+	settings.Adaptive.PoolMax = 0
+	synctest.Test(t, func(t *testing.T) {
+		m := poolManager(normalizeProfileSettings(settings))
+		var leave []func()
+		for range 100 {
+			done, err := m.EnterPool(t.Context(), "p")
+			if err != nil {
+				t.Fatal(err)
+			}
+			leave = append(leave, done)
+		}
+		m.NoteThrottle("p", 0, true)
+		if got := m.pools["p"].limit; got != 99 {
+			t.Fatalf("limit after a refusal = %d, want 99", got)
+		}
+		for _, done := range leave {
+			done()
+		}
+		time.Sleep(10 * time.Minute)
+		m.NoteSuccess("p")
+		if got := m.pools["p"].limit; got != 109 {
+			t.Fatalf("limit ten minutes later = %d, want 109", got)
+		}
+	})
+}

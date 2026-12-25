@@ -15,7 +15,7 @@
 
 | Item | Area / notes |
 |---|---|
-| Shared-folder UI | Server upload/export/import routes exist ([libraries-sharing](../../server/docs/libraries-sharing.md)); the UI still only lists and downloads. No shared-file delete route. |
+| Shared-folder UI | Server upload/export/import routes exist ([libraries-sharing](../../server/docs/libraries-sharing.md)); the UI still only lists and downloads. `DELETE /shared-files/{name}` removes one (public: administrators only). |
 | Shared label-help copy system | Unified label-help tooltips/copy across editors and settings; unscheduled. Current UI uses per-field inline help + vendor tooltips + tour/shortcut help. |
 | Live debug activity terminal | Live client activity log/debug terminal; unscheduled. Current Debug surface covers toggles, sync/health summary, and diagnostics links only. |
 | Panel-local free arrangement on side panels | Blank side panels can host freely arranged surfaces on top of them (panel-local window-style placement/z-order); unscheduled. |
@@ -36,11 +36,7 @@
 | Entity CRUD affordances | Entity reset; UI for admin restore cancel (`DELETE /admin/backups/pending`). UI for the database summary (`GET /admin/backups/databases`, `?check=true` adds integrity). Backup download not offered. |
 | Party reaction to silence | Waits on the user: whether a universe reaction runs when every selected party member stayed silent ([party](../../server/docs/party.md), flow 7). The UI does not show the `stages_committed`/`stages_total` job counts yet. |
 | Outbox full-CRUD coverage (deferred decision) | Optional result-wait contract for records/library/settings/media mutations; currently blueprint narrowed to actual split. |
-| Large galleries | An archive or a duplicate of an entity with more than 256 gallery images fails at import (`maxImportAssets`); export should refuse early or the import cap should follow the archive size limit. |
-| Deleted chat, running image | Deleting a chat drops its queued work, but an image call already sent to the provider runs to its end and is paid for. |
-| Setup beside a running server | `-companion-setup` starts a second sidecar for its check while the server may be loading the same model; it should use the running one when it answers. |
-| Pool ceiling | `pool_max` ships as 32 for APIs without a limit of their own; the ceiling should come from provider refusals alone. |
-| Account table growth | `session_family` and `auth_audit` rows are never pruned. |
+| Pool ceiling | The server takes `pool_max` 0 as no ceiling, but ships 32. The queue settings refuse 0 (`profile-config-core.ts`, `min: 1`); allow it there, label 0 as "no limit", then ship 0. |
 | First account in a container | Check that the first-account setup works through a published container port, where the browser is not on a loopback address. |
 | Retry notice stays (UI) | `ui/nuxtui/src/sync/streams.ts` should clear `throttled` when text, reasoning, a commit, or an artifact arrives, as the server snapshot does. |
 | Staged restore apply endpoint | Restore applies on restart only. |

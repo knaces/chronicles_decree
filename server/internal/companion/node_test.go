@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeMachine answers the lookups ResolveNode and setup make.
@@ -120,6 +121,7 @@ func TestRunSetup(t *testing.T) {
 				runs = append(runs, name+" "+strings.Join(args, " "))
 				return nil
 			},
+			Health: func(context.Context, int) (Health, error) { return Health{}, ErrUnavailable },
 		}
 		var out bytes.Buffer
 		if err := RunSetupWith(context.Background(), script, SetupOptions{DataDir: data}, &out, env); err != nil {
@@ -134,6 +136,44 @@ func TestRunSetup(t *testing.T) {
 		}
 		if len(lastEnv) != 1 || lastEnv[0] != EnvCacheDir+"="+filepath.Join(data, "companion-models") {
 			t.Fatalf("model env = %v", lastEnv)
+		}
+	}
+}
+
+// A companion that already runs proves the model; setup starts no second one
+// unless the running one has a problem.
+func TestRunSetupUsesARunningCompanion(t *testing.T) {
+	npm := filepath.Join("programs", "nodejs", "npm.cmd")
+	node := filepath.Join("programs", "nodejs", "node.exe")
+	for _, tc := range []struct {
+		name     string
+		answers  []Health
+		prepares bool
+	}{
+		{"loads, then ready", []Health{{}, {}, {Ready: true}}, false},
+		{"broken", []Health{{Error: "model file is damaged"}}, true},
+		{"never ready", []Health{{}}, true},
+	} {
+		machine := &fakeMachine{goos: "windows", files: map[string]bool{npm: true}, onPath: map[string]string{"node": node}, version: "v24.0.0"}
+		asked, prepared := 0, false
+		err := RunSetupWith(context.Background(), filepath.Join("app", "companion", "dist", scriptName), SetupOptions{Port: 9001}, io.Discard, SetupEnv{
+			Probe: machine.probe(),
+			Run: func(_ context.Context, _ io.Writer, _ string, _ []string, _ string, args ...string) error {
+				prepared = prepared || args[len(args)-1] == "--prepare"
+				return nil
+			},
+			Health: func(_ context.Context, port int) (Health, error) {
+				if port != 9001 {
+					t.Fatalf("asked port %d", port)
+				}
+				health := tc.answers[min(asked, len(tc.answers)-1)]
+				asked++
+				return health, nil
+			},
+			Wait: func(context.Context, time.Duration) error { return nil },
+		})
+		if err != nil || prepared != tc.prepares {
+			t.Errorf("%s: prepared %v err %v, want prepared %v", tc.name, prepared, err, tc.prepares)
 		}
 	}
 }

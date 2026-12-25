@@ -154,7 +154,7 @@ func generationProfileSettings(profile *config.ProfileConfig, defs *defaults.Man
 			out.Adaptive.Enabled = v
 		}
 		genIntPath(effective, "generation.adaptive.min_concurrency", &out.Adaptive.MinConcurrency, 1)
-		genIntPath(effective, "generation.adaptive.pool_max", &out.Adaptive.PoolMax, 1)
+		genIntPath(effective, "generation.adaptive.pool_max", &out.Adaptive.PoolMax, 0)
 		genIntPath(effective, "generation.adaptive.increment_timer_secs", &out.Adaptive.IncrementTimerSecs, 1)
 		genIntPath(effective, "generation.adaptive.initial_cooldown_secs", &out.Adaptive.InitialCooldownSecs, 0)
 		genIntPath(effective, "generation.adaptive.max_cooldown_secs", &out.Adaptive.MaxCooldownSecs, 0)

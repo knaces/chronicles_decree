@@ -108,6 +108,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestRotateSigningKey
 - TestSetupAndLogin
 - TestSetupPasswordOptionalAndLoginRules
+- TestSignInPrunesOldRows
 - TestStepUpSignalDrift
 - TestThrottle
 - TestThrottleCountsAttemptsBeforeTheyFail
@@ -155,6 +156,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 
 ## internal/bundle
 
+- TestCheckLimitsMatchesRead
 - TestDeterministicBytes
 - TestJSONBundleRoundTrip
 - TestReadLimits
@@ -393,6 +395,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestResolveNode
 - TestResolveScriptSeam
 - TestRunSetup
+- TestRunSetupUsesARunningCompanion
 - TestRunSetupWithoutNodeSaysHowToGetIt
 - TestSetupCommandNeedsNoScript
 - TestShutdownTokenRandom
@@ -555,6 +558,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestPartyDisabledValidation
 - TestPartyPromptLayering
 - TestPoolRecoversForElapsedTime
+- TestPoolWithoutCeiling
 - TestPreStartTerminalActionReplayShape
 - TestProfileResetDropsQueuedGuided
 - TestPromptMacroValuesAndCommandExpansion
@@ -667,6 +671,7 @@ No test functions.
 - TestDefaultPromptDepsPreviewRoutes
 - TestDefaultPromptDepsTokensRoute
 - TestDefaultRouteModulesRegisterWithoutDuplicates
+- TestDeletingAChatStopsItsImageCall
 - TestDerivedAuthStatusOptionalSetupAndLoopbackAutoEnter
 - TestDuplicateAndAccountProfileRoutes
 - TestEmptyBodyOptionalRoutes

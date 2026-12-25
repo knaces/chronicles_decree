@@ -96,6 +96,9 @@ func (m *Manager) createFamilyTx(ctx context.Context, tx storage.Tx, acct accoun
 		return familyRow{}, err
 	}
 	f.RefreshHash = sha256Hex(refresh)
+	if err := pruneTx(ctx, tx, now); err != nil {
+		return familyRow{}, err
+	}
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO session_family (`+familyColumns+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		f.ID, f.AccountID, f.DeviceID, f.SigningKeyID, f.RefreshHash, f.Generation,

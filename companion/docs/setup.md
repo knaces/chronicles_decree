@@ -20,7 +20,7 @@
 - Pass the same `-data` the server uses, so the model lands in its data folder. From a checkout: `go run ./cmd/chronicles -companion-setup` in `server/`.
 - Setup runs `npm ci --ignore-scripts` from the lockfile (without development packages in a bundle), so no package install script runs. On Windows it calls `npm.cmd`, which the PowerShell script policy does not affect.
 - A release bundle ships `package.json`, the lockfile, and the built `dist/compressor_server.mjs`.
-- A running server picks a finished setup up within a minute.
+- A running server picks a finished setup up within a minute. When a sidecar already answers on the port, setup lets it load the model instead of starting a second one for the check (pass the same `-companion-port` when it is not the default).
 
 ## Without the sidecar
 

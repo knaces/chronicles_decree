@@ -192,6 +192,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | PUT | `/secrets/{name}` | session | Store or rotate an encrypted secret |
 | GET | `/shared-files` | session | List shared drop-folder files (?root=public\|profile) |
 | POST | `/shared-files/export` | session | Export one entity into a shared drop folder |
+| DELETE | `/shared-files/{name}` | session | Delete a shared drop-folder file (?root=public\|profile; public needs admin) |
 | GET | `/shared-files/{name}` | session | Read a shared drop-folder file (?root=public\|profile) |
 | PUT | `/shared-files/{name}` | session | Upload a shared drop-folder file from the raw body (?root=public\|profile&overwrite=) |
 | POST | `/shared-files/{name}/import` | session | Import a .json bundle or .tar.zst archive from a shared drop folder (?root=&mode=) |

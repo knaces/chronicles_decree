@@ -27,12 +27,15 @@ func defaultProfileSettings() ProfileSettings {
 	}
 }
 
+// noPoolCeiling stands for pool_max 0: only a provider's refusals limit a pool.
+const noPoolCeiling = 1 << 30
+
 func normalizeAdaptiveSettings(a AdaptiveSettings) AdaptiveSettings {
 	if a.MinConcurrency <= 0 {
 		a.MinConcurrency = 1
 	}
 	if a.PoolMax <= 0 {
-		a.PoolMax = 32
+		a.PoolMax = noPoolCeiling
 	}
 	if a.PoolMax < a.MinConcurrency {
 		a.PoolMax = a.MinConcurrency

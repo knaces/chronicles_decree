@@ -370,7 +370,10 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		_, err := uiState.DeleteScopeTx(ctx, tx, "chat:"+chatID)
 		return err
 	})
-	chatOpts.AfterDeleteChat = append(chatOpts.AfterDeleteChat, func(ctx context.Context, _ string) {
+	chatOpts.AfterDeleteChat = append(chatOpts.AfterDeleteChat, func(ctx context.Context, chatID string) {
+		if genManager != nil {
+			genManager.CancelJobsForOwner(generation.Owner{Kind: generation.OwnerChat, ID: chatID})
+		}
 		uiState.PublishChanged()
 	})
 	chatManager = chat.NewManager(db, chats, bus, m.clock, chat.Options{

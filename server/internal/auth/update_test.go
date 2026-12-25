@@ -2,6 +2,7 @@ package auth
 
 import (
 	"testing"
+	"time"
 
 	"chronicles-decree/server/internal/storage"
 )
@@ -61,5 +62,28 @@ func TestEndSessionsOnUpdateNeedsItsRecord(t *testing.T) {
 	}
 	if _, _, err := m.ResolveSession(ctx(), sess.AccessToken, sess.DeviceID, testCI()); err != nil {
 		t.Fatalf("the failed update ended the session: %v", err)
+	}
+}
+
+func TestSignInPrunesOldRows(t *testing.T) {
+	m, _, clock := openTestManager(t, testPolicy())
+	if _, err := m.EndSessionsOnUpdate(ctx(), "a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Setup(ctx(), "local", "", testCI()); err != nil {
+		t.Fatal(err)
+	}
+	clock.Advance(auditRetention + time.Hour)
+	if _, entered, err := m.AutoEnter(ctx(), testCI()); err != nil || !entered {
+		t.Fatalf("entered %v err %v", entered, err)
+	}
+	if n := dbCount(t, m, `SELECT COUNT(*) FROM session_family`); n != 1 {
+		t.Errorf("%d sessions, want only the new one", n)
+	}
+	if n := dbCount(t, m, `SELECT COUNT(*) FROM auth_audit`); n != 2 {
+		t.Errorf("%d audit events, want the build record and the new sign-in", n)
+	}
+	if ended, err := m.EndSessionsOnUpdate(ctx(), "a"); err != nil || ended {
+		t.Errorf("the build record was lost: ended %v err %v", ended, err)
 	}
 }
