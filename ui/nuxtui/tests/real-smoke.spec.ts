@@ -1117,8 +1117,8 @@ test('account name and note, the automatic pictures setting, and usage outside c
     await setupAccountViaApi(page, origin);
     await seedStubWorld(page, stub);
     await page.goto(`${origin}/settings/account`);
-    await page.getByLabel('Display name').fill('Ada Lovelace');
-    await page.getByLabel('Note').fill('First user');
+    await page.getByRole('textbox', { name: 'Display name' }).fill('Ada Lovelace');
+    await page.getByRole('textbox', { name: 'Note' }).fill('First user');
     await page.locator('[data-account-profile-save]').click();
     await expect(page.locator('[data-account-profile-save]')).toHaveCount(0);
     const account = await apiOk<{ account: { display_name?: string; note?: string } }>(page, 'GET', '/account');
@@ -1256,6 +1256,7 @@ test('guided rewrite replaces one greeting, and a guided entry joins a library a
     const id = created.universe.id;
     await page.goto(`${origin}/library/universes/${id}`);
     await page.getByRole('tab', { name: 'Scenarios', exact: true }).click();
+    await page.getByRole('button', { name: '2. Second opening.' }).click();
     await page.locator('[data-universe-greeting-rewrite="0:1"]').click();
     await expect(page.locator('[data-guided-rewrite-original]')).toHaveText('Second opening.');
     const sent = await generate('make it a storm', { greetings: ['The storm breaks.'] });
@@ -1286,11 +1287,11 @@ test('guided rewrite replaces one greeting, and a guided entry joins a library a
     expect(await keys(bookPath)).toEqual(['Lighthouse']);
     await expect(page.getByText('Lighthouse', { exact: true }).first()).toBeVisible();
 
-    const chatBook = await apiOk<{ lorebook: { id: string } }>(page, 'POST', `/chats/${world.chatId}/lorebooks`, {
+    const chatBook = await apiOk<{ book: { id: string } }>(page, 'POST', `/chats/${world.chatId}/lorebooks`, {
       body: { name: 'Rumors' },
     });
     await gotoChat(page, origin, world.chatId);
-    await page.getByRole('tab', { name: 'Lore', exact: true }).click();
+    await page.getByRole('button', { name: 'Open Lore' }).click();
     await page.getByRole('button', { name: /Rumors/ }).first().click();
     await page.locator('[data-lorebooks-guided-add]').click();
     const chatSent = await generate('a drowned bell', entry('Drowned bell'));
@@ -1298,7 +1299,7 @@ test('guided rewrite replaces one greeting, and a guided entry joins a library a
     await page.locator('[data-guided-finish]').click();
     await expect(dialog).toHaveCount(0);
     await expect
-      .poll(() => keys(`/chats/${world.chatId}/lorebooks/${chatBook.lorebook.id}/entries`))
+      .poll(() => keys(`/chats/${world.chatId}/lorebooks/${chatBook.book.id}`))
       .toEqual(['Drowned bell']);
   });
 });

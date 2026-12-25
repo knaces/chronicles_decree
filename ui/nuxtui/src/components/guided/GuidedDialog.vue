@@ -11,6 +11,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
+import ExpandablePreview from '@/components/container/ExpandablePreview.vue';
 import FormField from '@/components/container/FormField.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import UStepper from '@nuxt/ui/components/Stepper.vue';
@@ -518,14 +519,12 @@ async function onFinish(): Promise<void> {
             label="Greeting now"
             :help="`Of the scenario ${guided.activeInput.greetingTargetScenario}. It stays as it is until you finish with a draft.`"
           >
-            <p
-              data-guided-rewrite-original
-              class="m-0 max-h-60 overflow-y-auto whitespace-pre-wrap rounded-md border border-default bg-muted p-2 text-sm text-toned wrap-anywhere"
-              tabindex="0"
-            >{{ guided.rewriteOriginal }}</p>
+            <ExpandablePreview label="Greeting now">
+              <p data-guided-rewrite-original class="m-0 whitespace-pre-wrap">{{ guided.rewriteOriginal }}</p>
+            </ExpandablePreview>
           </FormField>
 
-          <FormField :label="rewriting ? 'What should change' : 'Describe it'" name="guided-brief">
+          <FormField :label="rewriting ? 'What should change' : 'Describe it'" help="The AI writes from this and from what is already there. You read the draft before anything is saved." name="guided-brief">
             <UTextarea
               data-guided-brief
               :model-value="guided.activeInput.brief"

@@ -37,7 +37,7 @@
 | Stream | SSE response attached to a job; carries ordered events with `id:` sequence numbers and exactly one terminal event. |
 | Snapshot / resync | `GET /chats/{id}/state` read plus the stream `snapshot` event replacing client job/chat state on gaps or reconnect. |
 | Idempotency key | Client-stable key on job-creating POSTs; replay attaches or replays instead of creating a duplicate job. |
-| Guided artifact | Structured content result from a guided template/schema call (universe, scenarios, greetings, character sheet, future lorebook). |
+| Guided artifact | Structured content result from a guided template/schema call (universe, scenarios, greetings, character sheet, lorebook, lore entry). |
 | Guided workflow | Transient dialog stepper/chaining universe -> scenarios -> greetings (+character); host-draft context structured summary sent identically to preview and generation; stale-host guard; accepted results merge into host draft (greeting targets selected scenario append/replace; universe replaces shell; scenarios appended), never writes server; host Save only. |
 | Scroll | Read-only context assembly that fits prompt blocks into the context window under budgets and cache rules. |
 | MCW | Max context window used by scroll budgets (explicit connection context size or chat setting; no silent fallback). |

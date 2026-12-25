@@ -591,10 +591,10 @@ async function main() {
     defaults.status === 200 &&
       defaults.body.configs.map((c) => c.id).join(',') === 'app,profile,scroll,cache' &&
       defaults.body.configs.find((c) => c.id === 'app').values.compression.server.quantize === 'auto' &&
-      defaults.body.configs.find((c) => c.id === 'profile').version === '18' &&
+      defaults.body.configs.find((c) => c.id === 'profile').version === '19' &&
       defaults.body.configs.find((c) => c.id === 'cache').version === '2' &&
       defaults.body.configs.find((c) => c.id === 'cache').scope === 'reference' &&
-      defaults.body.defines.length === 6 &&
+      defaults.body.defines.length === 7 &&
       Array.isArray(defaults.body.provenance) &&
       defaults.body.provenance.length > 0 &&
       /^[a-f0-9]{64}$/.test(defaults.body.catalog_hash) &&
