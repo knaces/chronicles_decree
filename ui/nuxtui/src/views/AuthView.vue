@@ -37,6 +37,10 @@ const mode = computed<AuthMode>(() => {
 const username = ref('');
 const password = ref('');
 const confirmPassword = ref('');
+const setupCode = ref('');
+// A client on another machine (or a container port) must prove it can read the
+// server log, and may not create a passwordless account.
+const codeRequired = computed(() => mode.value === 'setup' && session.setupCodeRequired === true);
 const localError = ref<string | null>(null);
 const submitting = ref(false);
 
@@ -58,6 +62,9 @@ const passwordlessStepUp = computed(
 );
 
 const description = computed(() => {
+  if (codeRequired.value) {
+    return 'Create the administrator account. You are not on the server machine, so enter the setup code and choose a password.';
+  }
   if (mode.value === 'setup') {
     return 'Create the local administrator account. Leave the password blank to auto-login on this machine; set a password to require login and allow multi-user.';
   }
@@ -78,6 +85,7 @@ const submitLabel = computed(() => {
 });
 
 const passwordLabel = computed(() => {
+  if (codeRequired.value) return 'Password';
   if (mode.value === 'setup') return 'Password (optional)';
   if (mode.value === 'invite') return 'New password';
   if (passwordlessStepUp.value) return 'Password (optional)';
@@ -100,7 +108,7 @@ const busy = computed(
     session.stepUpBusy === true,
 );
 
-watch([username, password, confirmPassword], () => {
+watch([username, password, confirmPassword, setupCode], () => {
   if (localError.value) localError.value = null;
   if (accountSwitchError.value) clearAccountSwitchError();
   if (session.error) session.clearError();
@@ -117,7 +125,10 @@ function validate(): string | null {
   if (mode.value === 'login') {
     return password.value.length === 0 ? 'Enter a password.' : null;
   }
-  if (mode.value === 'setup' && password.value.length === 0) {
+  if (codeRequired.value && setupCode.value.trim().length === 0) {
+    return "Enter the setup code from the server's log.";
+  }
+  if (mode.value === 'setup' && !codeRequired.value && password.value.length === 0) {
     if (confirmPassword.value.length > 0) {
       return 'Enter a password or leave both password fields blank.';
     }
@@ -147,7 +158,11 @@ async function submit(): Promise<void> {
     } else if (mode.value === 'login') {
       await session.login(username.value.trim(), password.value);
     } else if (mode.value === 'setup') {
-      await session.setup(username.value.trim(), password.value);
+      if (codeRequired.value) {
+        await session.setup(username.value.trim(), password.value, setupCode.value.trim());
+      } else {
+        await session.setup(username.value.trim(), password.value);
+      }
     } else {
       await session.inviteAccept(token.value, password.value);
     }
@@ -197,9 +212,27 @@ async function submit(): Promise<void> {
           </UFormField>
 
           <UFormField
+            v-if="codeRequired"
+            label="Setup code"
+            description="Printed in the server's log while no account exists. It changes at each start."
+          >
+            <UInput
+              v-model="setupCode"
+              data-auth-setup-code
+              name="setup-code"
+              autocomplete="one-time-code"
+              spellcheck="false"
+              :disabled="busy"
+              class="min-h-11 w-full"
+            />
+          </UFormField>
+
+          <UFormField
             :label="passwordLabel"
             :description="
-              mode === 'setup'
+              codeRequired
+                ? `At least ${PASSWORD_MIN_LENGTH} characters.`
+                : mode === 'setup'
                 ? `Leave blank to auto-login on this machine; set a password to require login and allow multi-user. At least ${PASSWORD_MIN_LENGTH} characters when set.`
                 : mode === 'invite'
                   ? `At least ${PASSWORD_MIN_LENGTH} characters.`

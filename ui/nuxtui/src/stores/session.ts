@@ -147,6 +147,8 @@ export const useSessionStore = defineStore('session', () => {
   const hasAccounts = computed(() => syncStatus.value.hasAccounts);
   const setupAllowed = computed(() => syncStatus.value.setupAllowed);
   const needsSetup = computed(() => syncStatus.value.needsSetup);
+  /** First setup from another machine or a container port needs the logged code. */
+  const setupCodeRequired = computed(() => authStatus.value?.setup_code_required === true);
   const capabilities = computed<CapabilitiesResponse | null>(() => syncStatus.value.capabilities);
   /** Capability/API mismatch or worker error reported by the sync status. */
   const statusError = computed<UiError | null>(() =>
@@ -345,9 +347,14 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   /** First-account setup; blank password is omitted (passwordless auto-login admin). */
-  async function setup(username: string, password: string): Promise<Account | null> {
+  async function setup(
+    username: string,
+    password: string,
+    setupCode = '',
+  ): Promise<Account | null> {
     responseAuthStatus.value = null;
     const body: SetupRequestStrict = password.length > 0 ? { username, password } : { username };
+    if (setupCode) body.setup_code = setupCode;
     const session = await runAuth(() => sync.auth.setup(body));
     if (session) {
       cancelStepUp(true);
@@ -490,6 +497,7 @@ export const useSessionStore = defineStore('session', () => {
     hasAccounts,
     setupAllowed,
     needsSetup,
+    setupCodeRequired,
     capabilities,
     isAdmin,
     displayName,

@@ -27,6 +27,7 @@ vi.mock('@/stores', async () => {
     } | null,
     stepUpPasswordRequired: true,
     needsSetup: false,
+    setupCodeRequired: false,
     clearError: vi.fn(() => {
       session.error = null;
     }),
@@ -192,6 +193,28 @@ describe('AuthView validation', () => {
     await app.find('input[name="confirm-password"]').setValue('longenough');
     await submit(app);
     expect(mocks.session.setup).toHaveBeenCalledWith('admin', 'longenough');
+  });
+
+  it('asks for the logged setup code and a password from another machine', async () => {
+    mocks.session.setupCodeRequired = true;
+    const { app } = await mountAuth('/setup');
+    expect(app.find('[data-auth-setup-code]').exists()).toBe(true);
+    expect(app.text()).toContain("server's log");
+
+    await app.find('input[name="username"]').setValue('admin');
+    await submit(app);
+    expect(app.text()).toContain('Enter the setup code');
+
+    await app.find('input[name="setup-code"]').setValue(' abc234 ');
+    await submit(app);
+    expect(app.text()).toContain('Enter a password.');
+    expect(mocks.session.setup).not.toHaveBeenCalled();
+
+    await app.find('input[name="password"]').setValue('longenough');
+    await app.find('input[name="confirm-password"]').setValue('longenough');
+    await submit(app);
+    expect(mocks.session.setup).toHaveBeenCalledWith('admin', 'longenough', 'abc234');
+    mocks.session.setupCodeRequired = false;
   });
 
   it('requires the invitation token and a confirmed password on the invite screen', async () => {
