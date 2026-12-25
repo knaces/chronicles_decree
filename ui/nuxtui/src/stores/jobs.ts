@@ -209,7 +209,6 @@ export const useJobsStore = defineStore('jobs', () => {
           routeId,
           { id: target.ownerId },
           { type: 'cancel', payload: target.actionId ? { action_id: target.actionId } : {} },
-          { group: `${target.ownerKind}:${target.ownerId}:actions` },
         );
         return { ok: true };
       }

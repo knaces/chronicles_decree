@@ -292,11 +292,13 @@ function defaultActionGroup(
   if (routeId === 'guided.actions.submit') {
     return actionType === 'cancel' ? 'guided:cancel' : 'guided:actions';
   }
+  // An owner's cancel never waits behind the generation it cancels.
+  const lane = actionType === 'cancel' ? 'cancel' : 'actions';
   if (routeId === 'characters.actions.submit') {
-    return `character:${String(routeParams.id ?? 'unknown')}:actions`;
+    return `character:${String(routeParams.id ?? 'unknown')}:${lane}`;
   }
   if (routeId === 'universes.actions.submit') {
-    return `universe:${String(routeParams.id ?? 'unknown')}:actions`;
+    return `universe:${String(routeParams.id ?? 'unknown')}:${lane}`;
   }
   return `actions:${routeId}`;
 }

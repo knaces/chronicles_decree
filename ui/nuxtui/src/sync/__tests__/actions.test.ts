@@ -250,6 +250,31 @@ describe('action submission via rpc methods', () => {
     expect(afterTurn[0]?.group).toBe('chat:c1:turn');
   });
 
+  it.each([
+    ['characters.actions.submit', 'character:e1'],
+    ['universes.actions.submit', 'universe:e1'],
+  ])('claims the cancel of a running %s image at once', async (routeId, owner) => {
+    const { ctx } = makeCtx();
+    const call = createRpcMethods();
+    const submit = (type: string) =>
+      call(
+        'action.submit',
+        { routeId, params: { id: 'e1' }, envelope: { type, payload: {} }, idempotencyKey: type },
+        ctx,
+      );
+    await submit('image.generate');
+    const [running] = await claimOutboxRows({ now: 1000 });
+    expect(running?.group).toBe(`${owner}:actions`);
+    await submit('cancel');
+    const claimed = await claimOutboxRows({
+      now: 1001,
+      activeTokens: new Set([running?.leaseToken ?? '']),
+    });
+    expect(claimed.map((row) => [row.actionType, row.group])).toEqual([
+      ['cancel', `${owner}:cancel`],
+    ]);
+  });
+
   it('guided.card submits a guided owner action', async () => {
     const { ctx } = makeCtx();
     const call = createRpcMethods();

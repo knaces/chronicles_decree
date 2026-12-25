@@ -261,7 +261,6 @@ describe('jobs store cancelActivityItem routing', () => {
       'universes.actions.submit',
       { id: 'u1' },
       { type: 'cancel', payload: { action_id: 'act:j-universe' } },
-      { group: 'universe:u1:actions' },
     );
 
     mocks.submitAction.mockClear();
@@ -278,7 +277,6 @@ describe('jobs store cancelActivityItem routing', () => {
       'characters.actions.submit',
       { id: 'ch1' },
       { type: 'cancel', payload: { action_id: 'a-char' } },
-      { group: 'character:ch1:actions' },
     );
     expect(mocks.stopChat).not.toHaveBeenCalled();
   });
