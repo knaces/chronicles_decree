@@ -541,9 +541,9 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     path: 'generation.adaptive.pool_max',
     tab: 'global-queue',
     section: 'Adaptive concurrency',
-    label: 'Pool maximum',
+    label: 'Pool maximum (0 = no limit)',
     control: 'integer',
-    min: 1,
+    min: 0,
   },
   {
     path: 'generation.adaptive.increment_timer_secs',

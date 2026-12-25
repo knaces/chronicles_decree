@@ -334,7 +334,7 @@
       "adaptive": {
         "enabled": true,
         "min_concurrency": 1,
-        "pool_max": 32,
+        "pool_max": 0,
         "increment_timer_secs": 60,
         "initial_cooldown_secs": 5,
         "max_cooldown_secs": 60,

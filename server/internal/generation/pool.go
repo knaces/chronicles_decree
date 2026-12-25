@@ -9,7 +9,7 @@ import (
 )
 
 func defaultProfileSettings() ProfileSettings {
-	return ProfileSettings{
+	return normalizeProfileSettings(ProfileSettings{
 		APISlots:        0,
 		ConnectionSlots: 0,
 		MaxGlobalJobs:   32,
@@ -17,14 +17,14 @@ func defaultProfileSettings() ProfileSettings {
 		Adaptive: AdaptiveSettings{
 			Enabled:             true,
 			MinConcurrency:      1,
-			PoolMax:             32,
+			PoolMax:             0,
 			IncrementTimerSecs:  60,
 			InitialCooldownSecs: 5,
 			MaxCooldownSecs:     60,
 			MaxRetryWaitSecs:    60,
 			MaxAttempts:         5,
 		},
-	}
+	})
 }
 
 // noPoolCeiling stands for pool_max 0: only a provider's refusals limit a pool.

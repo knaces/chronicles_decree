@@ -363,7 +363,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 	}
 	assertPathValue(t, profile.Values, "generation.adaptive.enabled", true)
 	assertPathValue(t, profile.Values, "generation.adaptive.min_concurrency", float64(1))
-	assertPathValue(t, profile.Values, "generation.adaptive.pool_max", float64(32))
+	assertPathValue(t, profile.Values, "generation.adaptive.pool_max", float64(0))
 	assertPathValue(t, profile.Values, "generation.adaptive.increment_timer_secs", float64(60))
 	assertPathValue(t, profile.Values, "generation.adaptive.initial_cooldown_secs", float64(5))
 	assertPathValue(t, profile.Values, "generation.adaptive.max_cooldown_secs", float64(60))

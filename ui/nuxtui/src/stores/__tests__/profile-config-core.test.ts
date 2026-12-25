@@ -565,6 +565,13 @@ describe('validateProfileTab', () => {
     );
     expect(issues.map((issue) => issue.path)).not.toContain('generation.max_chat_jobs');
     expect(issues.map((issue) => issue.path)).not.toContain('generation.adaptive.pool_max');
+    // 0 is "no limit".
+    expect(
+      validateProfileTab('global-queue', {
+        baseline: {},
+        draft: { generation: { adaptive: { pool_max: 0 } } },
+      }).map((issue) => issue.path),
+    ).not.toContain('generation.adaptive.pool_max');
     expect(issues.map((issue) => issue.path)).not.toContain('generation.adaptive.max_cooldown_secs');
     expect(issues.map((issue) => issue.path)).not.toContain('generation.adaptive.max_retry_wait_secs');
 

@@ -309,7 +309,7 @@ Catalog hash: `78d0d4eb5d403391924514c86514b20d7492450c872c1eba294cf016026cafc5`
 | generation.adaptive.max_cooldown_secs | 60 |
 | generation.adaptive.max_retry_wait_secs | 60 |
 | generation.adaptive.min_concurrency | 1 |
-| generation.adaptive.pool_max | 32 |
+| generation.adaptive.pool_max | 0 |
 | generation.api_slots | 0 |
 | generation.connection_slots | 0 |
 | generation.max_chat_jobs | 32 |

@@ -31,7 +31,6 @@
 | Entity CRUD affordances | Entity reset; UI for admin restore cancel (`DELETE /admin/backups/pending`). UI for the database summary (`GET /admin/backups/databases`, `?check=true` adds integrity). Backup download not offered. |
 | Party reaction to silence | Waits on the user: whether a universe reaction runs when every selected party member stayed silent ([party](../../server/docs/party.md), flow 7). The UI does not show the `stages_committed`/`stages_total` job counts yet. |
 | Outbox full-CRUD coverage (deferred decision) | Optional result-wait contract for records/library/settings/media mutations; currently blueprint narrowed to actual split. |
-| Pool ceiling | The server takes `pool_max` 0 as no ceiling, but ships 32. The queue settings refuse 0 (`profile-config-core.ts`, `min: 1`); allow it there, label 0 as "no limit", then ship 0. |
 | First account in a container | Check that the first-account setup works through a published container port, where the browser is not on a loopback address. |
 | Continue row id in snapshots | A job snapshot does not repeat `start.extend_row_id`, so a window that has only the snapshot shows the continuation as a separate message until the commit. |
 | Staged restore apply endpoint | Restore applies on restart only. |

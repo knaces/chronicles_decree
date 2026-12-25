@@ -394,6 +394,7 @@ func TestRetryAfterHoldsThePool(t *testing.T) {
 
 func TestPoolRecoversForElapsedTime(t *testing.T) {
 	settings := defaultProfileSettings() // one step per 60s
+	settings.Adaptive.PoolMax = 32 // a ceiling to recover to
 	p := &poolState{limit: 1, lastIncrement: 1000}
 	tickPoolLocked(p, settings, 1000+150_000)
 	if p.limit != 3 || p.lastIncrement != 1000+120_000 {
@@ -407,6 +408,7 @@ func TestPoolRecoversForElapsedTime(t *testing.T) {
 
 func TestThrottleLowersPoolBelowRefusedCalls(t *testing.T) {
 	settings := defaultProfileSettings()
+	settings.Adaptive.PoolMax = 32 // a ceiling to recover to
 	env := newTestEnv(t, envConfig{settings: &settings})
 	mgr := env.mgr
 	limit := func(active int) int {
