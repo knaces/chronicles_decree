@@ -5,6 +5,7 @@ import type {
   Account,
   AccountSessionsResponse,
   ChangePasswordRequestStrict,
+  UpdateProfileRequestStrict,
   ClearPasswordRequestStrict,
   ProfileResetRequestStrict,
   ProfileResetResponse,
@@ -37,6 +38,16 @@ export const useAccountStore = defineStore('account', () => {
   /** Load GET /account/sessions once unless `force`; single-flight. */
   function loadSessions(force = false): Promise<void> {
     return sessionsLoader.load(force);
+  }
+
+  /**
+   * Change the display name and note (revision CAS). The account is read again
+   * either way, so a conflict shows what the server holds now.
+   */
+  async function updateProfile(body: UpdateProfileRequestStrict): Promise<StoreResult<Account>> {
+    const result = await runStoreMutation(() => sync.account.updateProfile(body));
+    await loadAccount(true);
+    return result;
   }
 
   /**
@@ -125,6 +136,7 @@ export const useAccountStore = defineStore('account', () => {
     loadAccount,
     loadSessions,
     // actions
+    updateProfile,
     changePassword,
     clearPassword,
     revokeSession,
