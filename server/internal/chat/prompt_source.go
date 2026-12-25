@@ -276,6 +276,7 @@ func mapChatLoreEntries(views []LoreEntryView) []lore.Entry {
 		}
 		entry.Home = view.Home
 		entry.ID = strconv.FormatInt(view.ID, 10)
+		entry.Ref = view.Ref
 		out = append(out, entry)
 	}
 	return out

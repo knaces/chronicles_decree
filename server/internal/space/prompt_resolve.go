@@ -361,6 +361,7 @@ func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.
 			}
 			entry.Home = lore.HomeUniverse
 			entry.ID = strconv.FormatInt(int64(i+1), 10)
+			entry.Ref = "card:" + key
 			entry.Self = cardName
 			out = append(out, entry)
 		}
@@ -384,6 +385,7 @@ func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.
 		}
 		entry.Home = lore.HomeUser
 		entry.ID = strconv.FormatInt(view.ID, 10)
+		entry.Ref = view.Ref
 		entry.Self = ""
 		out = append(out, entry)
 	}

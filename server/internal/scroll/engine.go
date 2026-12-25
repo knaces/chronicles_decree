@@ -36,12 +36,13 @@ type entryState struct {
 
 	loreBakedEntries     []lore.Entry
 	loreBakedTags        map[string]bool
-	loreTagByID          map[string]string
+	sentLore             map[string]sentLore // by entry ref: placed entries and the text last sent
 	loreBakedTokens      int
 	loreBudget           int
 	loreDropped          []string
 	loreWarnings         []string
-	lorePending          map[string]bool
+	recheckStatic        bool // the card changed: rebuild only if the static section did
+	ruleRevision         string
 	loreDeferred         []string
 	loreAppendWarning    string
 	loreAppendNames      []string
@@ -201,8 +202,7 @@ func cloneEntry(src *entryState) *entryState {
 	dst.transientWarnings = append([]string(nil), src.transientWarnings...)
 	dst.mainBlocks = append([]Block(nil), src.mainBlocks...)
 	dst.loreBakedTags = vals.CloneMap(src.loreBakedTags)
-	dst.lorePending = vals.CloneMap(src.lorePending)
-	dst.loreTagByID = vals.CloneMap(src.loreTagByID)
+	dst.sentLore = vals.CloneMap(src.sentLore)
 	dst.loreAppendIgnore = vals.CloneMap(src.loreAppendIgnore)
 	dst.report = src.report
 	dst.report.Warnings = append([]string(nil), src.report.Warnings...)
@@ -692,31 +692,18 @@ func (e *ScrollEngine) ApplyChange(_ context.Context, change Change) {
 		// each pull; it never invalidates prefix, response chain, or rebuild.
 		return
 	case ChangeLorebook:
+		// Every pull compares the live entries with what was sent.
 		if change.Action == LorebookReplaced {
 			for _, entry := range e.entries {
 				markDirty(entry)
 			}
-			return
 		}
-		loreAppendable := change.Action == LorebookAdded ||
-			change.Action == LorebookUpdated || change.Action == LorebookDeleted
-		if !loreAppendable || targetAll || strings.TrimSpace(change.RefID) == "" {
-			for _, entry := range e.entries {
-				if targets(entry) {
-					markDirty(entry)
-				}
-			}
-			return
-		}
+		return
+	case ChangeCard:
 		for _, entry := range e.entries {
-			if !targets(entry) {
-				continue
+			if targets(entry) {
+				entry.recheckStatic = true
 			}
-			if entry.lorePending == nil {
-				entry.lorePending = map[string]bool{}
-			}
-			entry.lorePending[change.RefID] = true
-			entry.response.ResponseID = ""
 		}
 		return
 	default:
@@ -787,6 +774,15 @@ func (e *ScrollEngine) pullEntry(
 	} else {
 		if entry.dirty {
 			needRebuild = true
+		}
+		// A card edit that left the instructions alone, such as one to its
+		// lorebook, keeps what was sent.
+		if entry.recheckStatic {
+			entry.recheckStatic = false
+			if entry.ruleRevision != snap.RequestRuleRevision ||
+				!entry.sameStatic(buildStaticBeforeLore(snap, surface, count)) {
+				needRebuild = true
+			}
 		}
 		// A referenced main strips history from its row on. The volatile turns
 		// are cut from the live rows on every pull, so only a frontier inside
@@ -1112,7 +1108,6 @@ func (e *ScrollEngine) rebuildEntry(
 	entry.loreBudget = sel.Ceiling
 	entry.loreDropped = append([]string(nil), sel.Dropped...)
 	entry.loreWarnings = append([]string(nil), sel.Warnings...)
-	entry.lorePending = nil
 	entry.loreDeferred = nil
 	entry.loreAppendWarning = ""
 	entry.transientBlocks = nil
@@ -1149,12 +1144,14 @@ func (e *ScrollEngine) rebuildEntry(
 	entry.response = ResponseChain{}
 	entry.built = true
 	entry.dirty = false
-	entry.loreTagByID = map[string]string{}
-	for _, en := range eval.entries {
-		if strings.TrimSpace(en.ID) != "" {
-			entry.loreTagByID[en.ID] = en.Tag()
+	entry.sentLore = nil
+	if loreIncluded {
+		for _, en := range sel.Baked {
+			entry.recordSentLore(en)
 		}
 	}
+	entry.recheckStatic = false
+	entry.ruleRevision = snap.RequestRuleRevision
 	entry.budget = budgetCfg
 	return nil
 }
@@ -1367,19 +1364,7 @@ func (e *ScrollEngine) rollAppendEntry(
 	entry.loreDeferred = nil
 	entry.loreAppendWarning = ""
 
-	entries := collectLoreEntries(snap)
-	if entry.loreTagByID == nil {
-		entry.loreTagByID = map[string]string{}
-	}
-	byID := make(map[string]lore.Entry, len(entries))
-	byTag := make(map[string]lore.Entry, len(entries))
-	for _, en := range entries {
-		if strings.TrimSpace(en.ID) != "" {
-			byID[en.ID] = en
-			entry.loreTagByID[en.ID] = en.Tag()
-		}
-		byTag[en.Tag()] = en
-	}
+	entries := entry.keepSentNumbers(collectLoreEntries(snap))
 	scanRows := loreRows(snap.Rows, main)
 	ctx := buildLoreContext(snap, surface, scanRows, count)
 	// The same evaluation as a rebuild, so recursion agrees on both paths and
@@ -1395,58 +1380,8 @@ func (e *ScrollEngine) rollAppendEntry(
 	}
 	entry.reanchorLoreAppends(snap.Rows, anchor)
 
-	// Pending chat lorebook edits.
-	if len(entry.lorePending) > 0 {
-		ids := make([]string, 0, len(entry.lorePending))
-		for id := range entry.lorePending {
-			ids = append(ids, id)
-		}
-		sortRefIDs(ids)
-		for _, refID := range ids {
-			cur, ok := byID[refID]
-			if !ok {
-				cur, ok = byTag[refID]
-			}
-			tag := entry.loreTagByID[refID]
-			if ok {
-				tag = cur.Tag()
-				if strings.TrimSpace(cur.ID) != "" {
-					entry.loreTagByID[cur.ID] = tag
-				}
-			}
-			if tag == "" && strings.HasPrefix(refID, "[") {
-				tag = refID
-			}
-			if !ok || !cur.Enabled || !cur.Surfaces.Includes(surface) {
-				if tag != "" && entry.loreBakedTags[tag] {
-					entry.lorePending = nil
-					return true, nil
-				}
-				if tag != "" {
-					entry.removeLoreAppendTag(tag)
-				}
-				continue
-			}
-			if cur.Transient {
-				// A baked reference becoming transient (or an append becoming
-				// transient/surface-excluded) must not leave stale baked or
-				// appended state behind.
-				if tag != "" && entry.loreBakedTags[tag] {
-					entry.lorePending = nil
-					return true, nil
-				}
-				if tag != "" {
-					entry.removeLoreAppendTag(tag)
-				}
-				continue
-			}
-			if entry.loreBakedTags[tag] || entry.hasLoreAppendTag(tag) {
-				block := makeAppendBlock(cur, lore.RenderUpdate(cur), anchor, count)
-				entry.addLoreAppend(block, loreEntryName(cur), cur.IgnoreBudget)
-			}
-			// An entry not placed yet triggers below like any other.
-		}
-		entry.lorePending = nil
+	if entry.updateSentLore(entries, surface, anchor, count) {
+		return true, nil
 	}
 
 	// Regular entries that trigger and are not in the prompt yet append.
@@ -1477,6 +1412,7 @@ func (e *ScrollEngine) rollAppendEntry(
 			continue
 		}
 		entry.addLoreAppend(block, loreEntryName(en), en.IgnoreBudget)
+		entry.recordSentLore(en)
 		if !en.IgnoreBudget {
 			used += block.Tokens
 		}

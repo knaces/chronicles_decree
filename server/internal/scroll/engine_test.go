@@ -272,7 +272,7 @@ func TestLateCompressedTextWaitsForNextRebuild(t *testing.T) {
 	if next := pull(); next.Rebuilt || next.PrefixHash != first.PrefixHash {
 		t.Fatalf("late compressed text rebuilt=%v", next.Rebuilt)
 	}
-	eng.ApplyChange(ctx, Change{ChatID: "chat1", Kind: ChangeCard})
+	eng.ApplyChange(ctx, Change{ChatID: "chat1", Kind: ChangeSettings})
 	used := false
 	for _, b := range pull().Blocks {
 		used = used || b.Compressed
@@ -1119,7 +1119,7 @@ func TestApplyChangeInvalidationMapping(t *testing.T) {
 	kinds := []ChangeKind{
 		ChangeEdited, ChangeDeleted, ChangeReordered, ChangeSettings,
 		ChangeParty, ChangePromptbook, ChangeCharacter, ChangeProfile,
-		ChangeCard, ChangeScenario, ChangeConnection, ChangeCompression, ChangeSummary,
+		ChangeScenario, ChangeConnection, ChangeCompression, ChangeSummary,
 	}
 	for _, kind := range kinds {
 		eng.RecordResponse(key, "resp-1")
@@ -1135,6 +1135,16 @@ func TestApplyChangeInvalidationMapping(t *testing.T) {
 			t.Fatalf("%s kept response id %q", kind, got.PreviousResponseID)
 		}
 		eng.RecordResponse(key, "resp-1")
+	}
+	// A card change rebuilds only when the instructions changed.
+	eng.ApplyChange(ctx, Change{ChatID: "chat1", Kind: ChangeCard})
+	if same, _ := eng.Pull(ctx, src, PullRequest{Window: win, Connection: conn}); same.Rebuilt {
+		t.Fatal("unchanged card rebuilt")
+	}
+	src.snap.RequestRuleRevision = "rules-2"
+	eng.ApplyChange(ctx, Change{ChatID: "chat1", Kind: ChangeCard})
+	if changed, _ := eng.Pull(ctx, src, PullRequest{Window: win, Connection: conn}); !changed.Rebuilt {
+		t.Fatal("changed card did not rebuild")
 	}
 	// Lorebook replaced is rebuild-shaped; missing chat id invalidates all
 	// entries.
@@ -1304,13 +1314,13 @@ func TestLoreAppendLifecycleAndOrder(t *testing.T) {
 		t.Fatalf("update append = %+v", got)
 	}
 
-	// Delete append-only reference: append blocks disappear without rebuild.
+	// Deleting an entry whose text was sent rebuilds, so no copy stays.
 	snap.ChatLore = nil
 	src.snap = snap
 	eng.ApplyChange(ctx, Change{ChatID: "chat1", Kind: ChangeLorebook, RefID: "5", Action: LorebookDeleted})
 	sixth, _ := eng.Pull(ctx, src, PullRequest{Window: win, Connection: conn})
-	if sixth.Rebuilt {
-		t.Fatal("append-only delete forced rebuild")
+	if !sixth.Rebuilt {
+		t.Fatal("delete of an appended entry did not rebuild")
 	}
 	if got := blocksBySource(sixth.Blocks, SourceLorebookAppend); len(got) != 0 {
 		t.Fatalf("append survived delete: %+v", got)

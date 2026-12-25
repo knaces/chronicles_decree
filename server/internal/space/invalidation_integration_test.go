@@ -108,8 +108,8 @@ func TestInternalSpaceNotifySubscriberInvalidationMapping(t *testing.T) {
 		return p.Rebuilt && p.PreviousResponseID == ""
 	}, "settings rebuild")
 
-	// Lorebook mutation invalidates entries (rebuild) and drops the response
-	// chain; the new lore entry appears in the rebuilt snapshot.
+	// A new lore entry appends behind the sent prompt and drops the response
+	// chain.
 	beforeLore := recordAndVerifyResponse(t, sp, key, "resp-lore", win, connSnap)
 	book, err := sp.Chat.CreateLorebook(ctx, created.ID, "Lore Book")
 	if err != nil {
@@ -121,13 +121,14 @@ func TestInternalSpaceNotifySubscriberInvalidationMapping(t *testing.T) {
 		t.Fatalf("CreateLorebookEntry: %v", err)
 	}
 	afterLore := waitForPull(t, sp, win, connSnap, func(p scroll.Payload) bool {
-		return p.Rebuilt && p.PreviousResponseID == ""
-	}, "lorebook rebuild")
-	if afterLore.LoreActivation == nil || !containsString(afterLore.LoreActivation.Baked, "gate") {
-		t.Fatalf("rebuilt lore activation = %+v, want baked gate", afterLore.LoreActivation)
+		return !p.Rebuilt && p.PreviousResponseID == ""
+	}, "lorebook append")
+	appended := false
+	for _, b := range afterLore.Blocks {
+		appended = appended || (b.Source == scroll.SourceLorebookAppend && strings.Contains(b.Text, "A gate opens."))
 	}
-	if afterLore.PrefixHash == beforeLore.PrefixHash {
-		t.Fatal("lorebook mutation did not change the prefix hash")
+	if !appended || afterLore.PrefixHash != beforeLore.PrefixHash {
+		t.Fatalf("new entry was not appended behind the prefix: %+v", afterLore.Blocks)
 	}
 
 	// Party Put dirties entries and drops the response chain.
@@ -223,9 +224,15 @@ func TestInternalSpaceProfileLibraryConnectionInvalidation(t *testing.T) {
 	}
 
 	// Library manager notifications map to profile-wide typed scroll changes.
+	// A card change rebuilds when the instructions changed.
 	recordAndVerifyResponse(t, sp, key, "resp-card", win, connSnap)
-	if _, err := sp.Universes.Create(ctx, universe.CardInput{Name: "Other World"}); err != nil {
-		t.Fatalf("Universes.Create second: %v", err)
+	if _, err := sp.Universes.Update(ctx, card.ID, card.Revision, universe.CardInput{
+		Name: card.Name,
+		Data: universe.CardData{Instructions: []universe.InstructionSet{
+			{Name: "Tone", Instructions: "Answer grimly.", Required: true, DefaultToggle: true},
+		}},
+	}); err != nil {
+		t.Fatalf("Universes.Update: %v", err)
 	}
 	_ = waitForPull(t, sp, win, connSnap, func(p scroll.Payload) bool {
 		return p.Rebuilt && p.PreviousResponseID == ""
@@ -247,13 +254,17 @@ func TestInternalSpaceProfileLibraryConnectionInvalidation(t *testing.T) {
 		return p.Rebuilt && p.PreviousResponseID == ""
 	}, "promptbook change")
 
+	// A lorebook change that leaves the sent lore alone keeps the entry.
 	recordAndVerifyResponse(t, sp, key, "resp-lore", win, connSnap)
 	if _, err := sp.Lorebooks.CreateBook(ctx, lorebook.BookInput{Name: "Profile Book"}); err != nil {
 		t.Fatalf("Lorebooks.CreateBook: %v", err)
 	}
-	_ = waitForPull(t, sp, win, connSnap, func(p scroll.Payload) bool {
-		return p.Rebuilt && p.PreviousResponseID == ""
-	}, "profile lorebook change")
+	time.Sleep(40 * time.Millisecond)
+	afterBook, err := sp.Scroll.Pull(ctx, sp.promptSource, scroll.PullRequest{Window: win, Connection: connSnap})
+	if err != nil || afterBook.Rebuilt || afterBook.PreviousResponseID != "resp-lore" {
+		t.Fatalf("unused lorebook invalidated entry: rebuilt=%v prev=%q err=%v",
+			afterBook.Rebuilt, afterBook.PreviousResponseID, err)
+	}
 
 	// quick_reply notifications do not affect prompts and never invalidate.
 	recordAndVerifyResponse(t, sp, key, "resp-qr", win, connSnap)

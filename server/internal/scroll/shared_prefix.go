@@ -93,15 +93,10 @@ func (e *entryState) sameStatic(static []Block) bool {
 func (e *entryState) loreFits(entries []lore.Entry, res pullContext) bool {
 	allowed := make(map[string]bool, len(entries))
 	for _, entry := range entries {
-		allowed[entry.Tag()] = entry.Surfaces.Includes(res.surface)
+		allowed[loreRef(entry)] = entry.Surfaces.Includes(res.surface)
 	}
-	for tag := range e.loreBakedTags {
-		if !allowed[tag] {
-			return false
-		}
-	}
-	for _, block := range e.loreAppends {
-		if block.Source != SourceChatRecall && !allowed[block.Name] {
+	for ref := range e.sentLore {
+		if !allowed[ref] {
 			return false
 		}
 	}

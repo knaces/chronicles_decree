@@ -43,13 +43,6 @@ func startChangeSubscriber(bus *NotifyBus, engine *scroll.ScrollEngine) (func(),
 				engine.ForgetChat(change.ChatID)
 				continue
 			}
-			if change.Kind == scroll.ChangeLorebook {
-				// Chat lorebook mutation RefIDs are chat-table row/book ids, while
-				// scroll snapshot lore entry ids are per-read ordinal ids. Forwarding
-				// the RefID would create an unmatched pending edit, so invalidate the
-				// chat's entries as a rebuild; the live snapshot applies the change.
-				change.RefID = ""
-			}
 			engine.ApplyChange(context.Background(), change)
 		}
 	}()

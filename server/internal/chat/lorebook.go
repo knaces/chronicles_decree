@@ -54,6 +54,7 @@ type LoreEntryView struct {
 	Key      string          `json:"key"`
 	Position int             `json:"position"`
 	Spec     json.RawMessage `json:"spec"`
+	Ref      string          `json:"-"`
 }
 
 const (
@@ -613,6 +614,7 @@ func appendLoreViews(out *[]LoreEntryView, book ChatLorebook, entries []ChatLore
 	for _, e := range entries {
 		*out = append(*out, LoreEntryView{
 			ID:       nextID,
+			Ref:      "chat:" + e.ID,
 			Home:     lore.HomeChat,
 			BookID:   book.ID,
 			BookName: book.Name,

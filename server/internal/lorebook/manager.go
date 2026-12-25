@@ -101,6 +101,7 @@ type LoreEntryView struct {
 	Key      string          `json:"key"`
 	Position int             `json:"position"`
 	Spec     json.RawMessage `json:"spec"`
+	Ref      string          `json:"-"`
 }
 
 // Hooks are optional W3 semantic validators wired at integration.
@@ -1141,7 +1142,7 @@ func buildLoreViews(book Book, entries []EntryRecord, startID int64) []LoreEntry
 	for i, entry := range entries {
 		out = append(out, LoreEntryView{
 			ID: startID + int64(i), Home: LoreHome, BookID: book.ID, BookName: book.Name,
-			Key: entry.Key, Position: entry.Position, Spec: entry.Spec,
+			Key: entry.Key, Position: entry.Position, Spec: entry.Spec, Ref: "book:" + entry.ID,
 		})
 	}
 	return out

@@ -1,0 +1,104 @@
+package scroll
+
+import (
+	"sort"
+	"strconv"
+
+	"chronicles-decree/server/internal/lore"
+	"chronicles-decree/server/internal/promptscope"
+)
+
+// sentLore is one entry the prompt already carries: the number it was sent
+// under and the text the model last saw for it.
+type sentLore struct {
+	id   string
+	home string
+	text string
+}
+
+// loreRef identifies an entry across reads. Entry numbers follow list order, so
+// only Ref survives an added or removed neighbor.
+func loreRef(e lore.Entry) string {
+	if e.Ref != "" {
+		return e.Ref
+	}
+	return e.Home + ":" + e.ID
+}
+
+func (e *entryState) recordSentLore(entry lore.Entry) {
+	if e.sentLore == nil {
+		e.sentLore = map[string]sentLore{}
+	}
+	e.sentLore[loreRef(entry)] = sentLore{id: entry.ID, home: entry.Home, text: lore.RenderEntryText(entry)}
+}
+
+// keepSentNumbers gives every entry already in the prompt the number it was
+// sent under, and moves any other entry that now has that number to a free one.
+// An update then names the entry it replaces, and a new entry never passes for
+// one already placed.
+func (e *entryState) keepSentNumbers(entries []lore.Entry) []lore.Entry {
+	highest := 0
+	note := func(id string) {
+		if n, err := strconv.Atoi(id); err == nil && n > highest {
+			highest = n
+		}
+	}
+	taken := map[string]bool{}
+	for _, s := range e.sentLore {
+		taken[lore.Tag(s.home, s.id)] = true
+		note(s.id)
+	}
+	for _, entry := range entries {
+		note(entry.ID)
+	}
+	var moved []int
+	for i := range entries {
+		if s, ok := e.sentLore[loreRef(entries[i])]; ok {
+			entries[i].ID = s.id
+		} else if taken[entries[i].Tag()] {
+			moved = append(moved, i)
+		}
+	}
+	for _, i := range moved {
+		highest++
+		entries[i].ID = strconv.Itoa(highest)
+	}
+	return entries
+}
+
+// updateSentLore compares what the prompt carries with the live entries. An
+// edited entry is appended once as an update, keeping what was sent. It reports
+// true when an entry was deleted or switched off: its text then has to leave
+// the prompt, which takes a rebuild.
+func (e *entryState) updateSentLore(entries []lore.Entry, surface promptscope.Surface, anchor string, count func(string) int) bool {
+	byRef := make(map[string]lore.Entry, len(entries))
+	for _, en := range entries {
+		byRef[loreRef(en)] = en
+	}
+	refs := make([]string, 0, len(e.sentLore))
+	for ref := range e.sentLore {
+		cur, ok := byRef[ref]
+		if !ok || !cur.Enabled || cur.Transient || !cur.Surfaces.Includes(surface) ||
+			lore.RenderEntryText(cur) == "" {
+			return true
+		}
+		refs = append(refs, ref)
+	}
+	sort.Slice(refs, func(i, j int) bool {
+		a, _ := strconv.Atoi(e.sentLore[refs[i]].id)
+		b, _ := strconv.Atoi(e.sentLore[refs[j]].id)
+		if a != b {
+			return a < b
+		}
+		return refs[i] < refs[j]
+	})
+	for _, ref := range refs {
+		cur := byRef[ref]
+		if lore.RenderEntryText(cur) != e.sentLore[ref].text {
+			e.addLoreAppend(makeAppendBlock(cur, lore.RenderUpdate(cur), anchor, count),
+				loreEntryName(cur), cur.IgnoreBudget)
+			e.recordSentLore(cur)
+		}
+	}
+	return false
+}

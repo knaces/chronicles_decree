@@ -130,6 +130,8 @@ type Spec struct {
 type Entry struct {
 	Home string
 	ID   string
+	// Ref identifies the stored entry across reads; ID follows list order.
+	Ref string
 	// Name is the entry name/display label; Self is the owning card or
 	// character name used to expand {{self}}; Character is the character
 	// prefix name for G5 entries (empty for other homes).
