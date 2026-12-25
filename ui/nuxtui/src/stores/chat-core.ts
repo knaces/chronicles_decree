@@ -351,7 +351,8 @@ export function allLiveStages(turns: readonly TurnVM[]): LiveStageVM[] {
 
 /**
  * Drop automatic pictures whose reply is gone: a regenerate deletes them on the
- * server without an event. Judged only once the picture's turn is loaded, and
+ * server. The job reports that (`image_deleted`); this covers one still being
+ * made when its reply was replaced. Judged only once the picture's turn is loaded, and
  * with the server's exceptions (still being made, or has variants).
  */
 export function withoutOrphanedImages(

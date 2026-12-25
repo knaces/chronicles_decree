@@ -145,6 +145,14 @@ const SnapshotEventSchema = z.looseObject({
   code: z.string().optional(),
   // The reply a continue extends; absent otherwise.
   extend_row_id: z.string().optional(),
+  // Reply-stage counts; an absent field means 0.
+  stages_total: z.number().int().optional(),
+  stages_committed: z.number().int().optional(),
+});
+
+const ProgressEventSchema = z.looseObject({
+  stages_total: z.number().int().optional(),
+  stages_committed: z.number().int().optional(),
 });
 
 const JobDoneEventSchema = z.looseObject({
@@ -268,6 +276,13 @@ export interface SnapshotPayload {
   error?: string;
   code?: string;
   extend_row_id?: string;
+  stages_total?: number;
+  stages_committed?: number;
+}
+
+export interface ProgressPayload {
+  stages_total?: number;
+  stages_committed?: number;
 }
 
 export interface JobDonePayload {
@@ -296,6 +311,7 @@ export type StreamEvent =
   | ({ event: 'stage' } & StagePayload)
   | ({ event: 'artifact' } & ArtifactPayload)
   | ({ event: 'snapshot' } & SnapshotPayload)
+  | ({ event: 'progress' } & ProgressPayload)
   | ({ event: 'throttled' } & ThrottledPayload)
   | ({ event: 'job_done' } & JobDonePayload)
   | ({ event: 'cancelled' } & CancelledPayload)
@@ -310,6 +326,7 @@ export const STREAM_EVENT_NAMES = [
   'stage',
   'artifact',
   'snapshot',
+  'progress',
   'throttled',
   'job_done',
   'cancelled',
@@ -411,6 +428,9 @@ export function parseStreamFrame(frame: SseFrame): ParsedStreamFrame | null {
       };
       break;
     }
+    case 'progress':
+      event = { event: 'progress', ...parsePayload(ProgressEventSchema, 'progress', json) };
+      break;
     case 'throttled':
       event = { event: 'throttled', ...parsePayload(ThrottledEventSchema, 'throttled', json) };
       break;
@@ -470,6 +490,7 @@ export interface LiveState {
 export type StreamEffect =
   | { type: 'commit-rows'; rows: ChatRow[]; stageId?: string | null }
   | { type: 'upsert-image'; row: ChatImageResponse }
+  | { type: 'delete-image'; id: string }
   | { type: 'stage-error'; stageId: string; error: string | null; code: string | null }
   | { type: 'throttled'; attempt: number; retryAfter: number; network: boolean };
 
@@ -592,6 +613,16 @@ function artifactFromSnapshot(artifact: ArtifactSnapshot): LiveArtifactDoc | nul
 export interface ApplyStreamOptions {
   seq?: number | null;
   now?: number;
+}
+
+/** A replaced automatic picture: drop it from the job and from the mirror. */
+function removeImageArtifact(next: LiveState, effects: StreamEffect[], row: unknown): void {
+  const id = (row as { id?: unknown } | null)?.id;
+  if (typeof id !== 'string' || id === '') return;
+  next.artifacts = next.artifacts.filter(
+    (artifact) => artifact.kind !== 'image' || artifact.row.id !== id,
+  );
+  effects.push({ type: 'delete-image', id });
 }
 
 /**
@@ -744,6 +775,8 @@ export function applyStreamEvent(
         const doc: LiveArtifactDoc = { kind: 'image', row: image };
         if (index >= 0) next.artifacts[index] = doc;
         else next.artifacts.push(doc);
+      } else if (event.kind === 'image_deleted') {
+        removeImageArtifact(next, effects, event.row);
       } else if (event.kind === 'guided') {
         const guided = { ...(event.row as GuidedArtifactRow) };
         const index = next.artifacts.findIndex((artifact) => artifact.kind === 'guided');
@@ -769,7 +802,12 @@ export function applyStreamEvent(
       });
       next.cursors.stages = {};
       next.artifacts = [];
+      // In order: a removal follows the picture it removes.
       for (const artifact of event.artifacts ?? []) {
+        if (artifact.kind === 'image_deleted') {
+          removeImageArtifact(next, effects, artifact.row);
+          continue;
+        }
         const doc = artifactFromSnapshot(artifact);
         if (!doc) continue;
         next.artifacts.push(doc);
@@ -1138,6 +1176,8 @@ export class StreamSession {
             anchorTurnId: effect.row.anchor_turn_id ?? undefined,
           };
           await db.images.put(imageDoc);
+        } else if (effect.type === 'delete-image') {
+          if (chatId) await db.images.delete([chatId, effect.id]);
         }
       }
 
@@ -1201,21 +1241,17 @@ export class StreamSession {
         chat_id: base.chat_id ?? chatId ?? undefined,
         action_id: state.actionId ?? base.action_id,
         kind: base.kind || state.kind || jobKindForOperation(state.operation),
-        artifacts: state.artifacts.length > 0 ? state.artifacts : base.artifacts,
+        artifacts: (state.artifacts.length > 0 ? state.artifacts : base.artifacts)?.filter(
+          (artifact) =>
+            artifact.kind !== 'image' ||
+            !result.effects.some((e) => e.type === 'delete-image' && e.id === artifact.row.id),
+        ),
         localUpdatedAt: now,
         updated_at: now,
       };
-      // A running job's counts are read from the server only with a snapshot, so
-      // keep them current from the stream.
-      if (event.event === 'commit' && event.stage) {
-        nextJob.stages_committed = (base.stages_committed ?? 0) + 1;
-      }
-      if (state.stages.length > 0) {
-        nextJob.stages_total = Math.max(
-          base.stages_total ?? 0,
-          nextJob.stages_committed ?? 0,
-          state.stages.length,
-        );
+      if (event.event === 'progress' || event.event === 'snapshot') {
+        nextJob.stages_total = event.stages_total ?? 0;
+        nextJob.stages_committed = event.stages_committed ?? 0;
       }
       if (event.event === 'start') {
         nextJob.state = 'running';
