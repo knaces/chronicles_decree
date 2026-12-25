@@ -15,16 +15,8 @@ export interface RecordRouteSpec {
   createRoute?: string;
   updateRoute?: string;
   deleteRoute?: string;
-  idParam?: string;
-  idField?: string;
   /** Named array envelope key in list responses (e.g. `universes`). */
   listItemsKey?: string;
-  /** Query keys forwarded to the route descriptor. */
-  queryKeys?: readonly string[];
-  /** Query keys consumed as path params for list. */
-  listParamKeys?: Record<string, string>;
-  /** Upsert list results without clearing other records of the kind. */
-  upsertOnly?: boolean;
   /** Envelope key whose value is the entity for get/create/update responses. */
   getUnwrapKey?: string;
   createUnwrapKey?: string;
@@ -109,17 +101,6 @@ export const RECORD_ROUTES: Readonly<Record<string, RecordRouteSpec>> = {
     createUnwrapKey: 'api',
     updateUnwrapKey: 'api',
   },
-  backup: {
-    listRoute: 'admin.backups.list',
-    getRoute: 'admin.backups.get',
-    createRoute: 'admin.backups.create',
-    deleteRoute: 'admin.backups.delete',
-    idParam: 'name',
-    idField: 'name',
-    listItemsKey: 'backups',
-    getUnwrapKey: 'backup',
-    createUnwrapKey: 'backup',
-  },
 };
 
 export function getRecordRouteSpec(kind: RecordKind): RecordRouteSpec {
@@ -137,19 +118,12 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return null;
 }
 
-function recordIdOf(item: unknown, spec: RecordRouteSpec, fallback?: string): string {
-  const obj = asRecord(item);
-  const idField = spec.idField ?? 'id';
-  if (obj) {
-    const value = obj[idField];
-    if (typeof value === 'string' && value.length > 0) return value;
-    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  }
+function recordIdOf(item: unknown, fallback?: string): string {
+  const value = asRecord(item)?.id;
+  if (typeof value === 'string' && value.length > 0) return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   if (fallback !== undefined) return fallback;
-  throw new ContractError(
-    'response',
-    `Record item is missing string/number id field "${idField}"`,
-  );
+  throw new ContractError('response', 'Record item is missing string/number id field "id"');
 }
 
 function unwrapEntity(response: unknown, key: string | undefined, kind: string): unknown {
@@ -176,20 +150,6 @@ function extractItems(response: unknown, spec: RecordRouteSpec, kind: string): u
     throw new ContractError('response', `Record list response is missing array "${key}"`);
   }
   return items;
-}
-
-function filterQuery(
-  spec: RecordRouteSpec,
-  query?: Record<string, QueryValue | QueryValue[]>,
-): Record<string, QueryValue | QueryValue[]> | undefined {
-  if (!query) return undefined;
-  if (!spec.queryKeys) return query;
-  const allowed = new Set(spec.queryKeys);
-  const out: Record<string, QueryValue | QueryValue[]> = {};
-  for (const [key, value] of Object.entries(query)) {
-    if (allowed.has(key)) out[key] = value;
-  }
-  return out;
 }
 
 /** Mirror kind holding the favorite ids of one entity kind (record id). */
@@ -225,25 +185,9 @@ export async function fetchRecordList<T = unknown>(
   if (!spec.listRoute) {
     throw new ContractError('route', `Record kind "${kind}" has no list route`);
   }
-  const params: Record<string, string | number> = {};
-  let restQuery: Record<string, QueryValue | QueryValue[]> | undefined = query
-    ? { ...query }
-    : undefined;
-  if (spec.listParamKeys && restQuery) {
-    for (const [queryKey, paramName] of Object.entries(spec.listParamKeys)) {
-      const raw = restQuery[queryKey];
-      if (typeof raw === 'string' || typeof raw === 'number') {
-        params[paramName] = raw;
-      }
-      delete restQuery[queryKey];
-    }
-    if (Object.keys(restQuery).length === 0) restQuery = undefined;
-  }
-  const response = await requestRoute<unknown>(spec.listRoute, {
-    params,
-    query: filterQuery(spec, restQuery),
-  });
-  if (FAVORITE_ROUTES[kind] && restQuery === undefined) {
+  const response = await requestRoute<unknown>(spec.listRoute, { query });
+  const unfiltered = query === undefined || Object.keys(query).length === 0;
+  if (FAVORITE_ROUTES[kind] && unfiltered) {
     const ids = asRecord(response)?.favorite_ids;
     await putRecord(FAVORITES_KIND, kind, { ids: Array.isArray(ids) ? ids.map(String) : [] });
   }
@@ -252,11 +196,10 @@ export async function fetchRecordList<T = unknown>(
     if (!obj) {
       throw new ContractError('response', `Record list item for "${kind}" is not an object`);
     }
-    const id = recordIdOf(item, spec);
+    const id = recordIdOf(item);
     return { id, data: item };
   });
-  const unfiltered = restQuery === undefined || Object.keys(restQuery).length === 0;
-  if (unfiltered && !spec.upsertOnly) {
+  if (unfiltered) {
     await replaceRecords(kind, items);
   } else {
     await putRecords(kind, items);
@@ -274,12 +217,9 @@ export async function fetchRecord<T = unknown>(
   if (!spec.getRoute) {
     throw new ContractError('route', `Record kind "${kind}" has no get route`);
   }
-  const idParam = spec.idParam ?? 'id';
-  const data = await requestRoute<unknown>(spec.getRoute, {
-    params: { ...params, [idParam]: id },
-  });
+  const data = await requestRoute<unknown>(spec.getRoute, { params: { ...params, id } });
   const entity = unwrapEntity(data, spec.getUnwrapKey, kind);
-  const recordId = recordIdOf(entity, spec, id);
+  const recordId = recordIdOf(entity, id);
   await putRecord(kind, recordId, entity);
   return data as T;
 }
@@ -295,7 +235,7 @@ export async function createRecord<T = unknown>(
   }
   const data = await requestRoute<unknown>(spec.createRoute, { params, body });
   const entity = unwrapEntity(data, spec.createUnwrapKey, kind);
-  const recordId = recordIdOf(entity, spec);
+  const recordId = recordIdOf(entity);
   await putRecord(kind, recordId, entity);
   return data as T;
 }
@@ -307,7 +247,7 @@ export async function duplicateRecord<T = unknown>(kind: RecordKind, id: string)
   if (!route) throw new ContractError('route', `Record kind "${kind}" has no duplicate route`);
   const data = await requestRoute<unknown>(route, { params: { id }, body: {} });
   const entity = unwrapEntity(data, spec.createUnwrapKey, kind);
-  await putRecord(kind, recordIdOf(entity, spec), entity);
+  await putRecord(kind, recordIdOf(entity), entity);
   return entity as T;
 }
 
@@ -321,14 +261,13 @@ export async function updateRecord<T = unknown>(
   if (!spec.updateRoute) {
     throw new ContractError('route', `Record kind "${kind}" has no update route`);
   }
-  const idParam = spec.idParam ?? 'id';
   const data = await requestSave<unknown>(
     spec.updateRoute,
-    { params: { ...params, [idParam]: id }, body },
+    { params: { ...params, id }, body },
     (current) => (holdsUpdate(current, body) ? { [spec.updateUnwrapKey ?? kind]: current } : null),
   );
   const entity = unwrapEntity(data, spec.updateUnwrapKey, kind);
-  const recordId = recordIdOf(entity, spec, id);
+  const recordId = recordIdOf(entity, id);
   await putRecord(kind, recordId, entity);
   return data as T;
 }
@@ -392,8 +331,7 @@ export async function deleteRecord<T = unknown>(
   if (!spec.deleteRoute) {
     throw new ContractError('route', `Record kind "${kind}" has no delete route`);
   }
-  const idParam = spec.idParam ?? 'id';
-  const data = await requestDelete(spec.deleteRoute, { ...params, [idParam]: id }, body);
+  const data = await requestDelete(spec.deleteRoute, { ...params, id }, body);
   await removeRecord(kind, id);
   return data as T;
 }

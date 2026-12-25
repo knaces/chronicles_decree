@@ -41,15 +41,11 @@ export const WIRE_RECORD_KINDS = [
   'connection',
   'api',
   'secret',
-  'backup',
-  'account',
-  'session',
   'profile_config',
   'profile_effective',
   'profile_regex',
   'defaults',
   'guided',
-  'system_config',
   'models',
   'chat_extensions',
   'chat_actions',
@@ -58,9 +54,6 @@ export const WIRE_RECORD_KINDS = [
   'party',
   'starred',
   'shared',
-  'admin_audit',
-  'backup_detail',
-  'backup_restore',
 ] as const;
 export type KnownRecordKind = (typeof WIRE_RECORD_KINDS)[number];
 
