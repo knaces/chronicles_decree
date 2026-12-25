@@ -153,7 +153,10 @@ func (m *Manager) speak(ctx context.Context, job *generation.JobHandle, chatID, 
 	var data []byte
 	err = job.ProviderCall(ctx, conn.ProviderIdentityKey, func(ctx context.Context) error {
 		var err error
-		data, err = m.deps.Generate(ctx, provider.SpeechRequest{ConnectionID: conn.ID, Text: part.Text, Voice: part.Voice})
+		data, err = m.deps.Generate(ctx, provider.SpeechRequest{
+			ConnectionID: conn.ID, Text: part.Text, Voice: part.Voice,
+			Tag: provider.CallTag{ChatID: chatID, JobID: job.ID(), Purpose: "speech"},
+		})
 		return err
 	})
 	if err != nil {

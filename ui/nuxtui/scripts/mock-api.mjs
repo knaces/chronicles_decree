@@ -7887,7 +7887,8 @@ function emptyUsageTotals() {
     [
       'calls', 'errors', 'canceled', 'reported_calls', 'prompt_tokens', 'completion_tokens',
       'cache_read_tokens', 'cache_write_tokens', 'reasoning_tokens', 'cache_prompt_tokens',
-      'est_prompt_tokens', 'est_completion_tokens', 'cost_usd', 'cost_calls', 'est_cost_usd',
+      'est_prompt_tokens', 'est_completion_tokens', 'images', 'input_chars', 'audio_seconds',
+      'cost_usd', 'cost_calls', 'est_cost_usd',
       'priced_calls', 'duration_ms', 'first_token_ms', 'first_token_calls',
     ].map((key) => [key, 0]),
   );

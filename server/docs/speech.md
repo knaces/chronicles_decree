@@ -36,4 +36,4 @@
 
 ## Future hooks
 
-- Cost: providers bill per character or per audio token and report no usage with the bytes, so the usage ledger does not list speech calls yet.
+- Cost: each call is in the [usage list](usage.md) by characters and seconds of sound.

@@ -5,13 +5,12 @@ against the provider's own records.
 
 ## Ownership
 
-- `internal/provider` reports each chat-attributed chat call once, when its
-  stream ends (`calls.go`). It is the single point every call passes through,
+- `internal/provider` reports each chat-attributed call once, when it ends
+  (`calls.go`; pictures and speech in `media_calls.go`). It is the single point every call passes through,
   so parallel calls and retries each produce their own record.
 - `internal/usage` alone writes and reads `llm_call` in the chat database.
 - Callers only attribute a call (`provider.CallTag`: chat, purpose, job,
-  stage). A call without a chat is not recorded; image generation itself is not
-  recorded.
+  stage). A call without a chat is not recorded.
 
 ## Guarantees
 
@@ -26,8 +25,17 @@ against the provider's own records.
   from the model catalog at call time and is empty when the price is unknown.
   On a subscription that charges nothing to the balance, the provider's list
   price (OpenCode `list_cost`) is recorded as its cost.
+- Picture and speech calls count what providers bill them by: `images`,
+  `input_chars`, and `audio_seconds` (read from MP3, WAV and Ogg Opus; 0 when
+  the format does not say). They carry no token estimates. A speech reply has no
+  usage object, so its cost is always an estimate; its response id is the
+  provider's `X-Generation-Id` header when sent.
+- Speech is priced per character, or per second plus input tokens; pictures by
+  reported tokens when the model has a picture token price, else per picture. Prices by
+  pixel, size or quality are not known, so those calls have no estimate.
 - The request body (no headers, so no credentials) is kept for the newest 100
-  calls of each chat.
+  calls of each chat that have one; speech calls keep none, as their text is the
+  chat row's.
 
 ## Failure
 

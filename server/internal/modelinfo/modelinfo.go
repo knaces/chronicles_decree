@@ -404,6 +404,41 @@ func (e Entry) Cost(in, out, read, write int, longTTL bool) (float64, bool) {
 		float64(out)*price("output_cost_per_token", e.OutputCostPerToken, 0), true
 }
 
+// SpeechCost prices one speech call by characters or, where the model is billed
+// that way, by its input tokens and the seconds of sound it made.
+func (e Entry) SpeechCost(chars, tokens int, seconds float64) (float64, bool) {
+	if p := positiveFloatPtr(e.Raw, "input_cost_per_character"); p != nil {
+		return float64(chars) * *p, true
+	}
+	perSecond := positiveFloatPtr(e.Raw, "output_cost_per_second")
+	if perSecond == nil || seconds <= 0 {
+		return 0, false
+	}
+	cost := seconds * *perSecond
+	if e.InputCostPerToken != nil {
+		cost += float64(tokens) * *e.InputCostPerToken
+	}
+	return cost, true
+}
+
+// ImageCost prices one image call by the tokens the provider reported (0 = none)
+// when the model has a price for picture tokens, else by the picture.
+func (e Entry) ImageCost(images, in, out, read int) (float64, bool) {
+	if p := positiveFloatPtr(e.Raw, "output_cost_per_image_token"); p != nil && out > 0 && e.InputCostPerToken != nil {
+		e.OutputCostPerToken = p
+		return e.Cost(in, out, read, 0, false)
+	}
+	for _, key := range []string{"output_cost_per_image", "input_cost_per_image"} {
+		if p := positiveFloatPtr(e.Raw, key); p != nil {
+			return float64(images) * *p, true
+		}
+	}
+	if out > 0 {
+		return e.Cost(in, out, read, 0, false)
+	}
+	return 0, false
+}
+
 // positiveFloatPtr returns the parsed value only when it is present and
 // strictly positive; absent, zero, and malformed values are unknown.
 func positiveFloatPtr(row map[string]any, key string) *float64 {

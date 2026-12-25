@@ -30,3 +30,33 @@ func TestEntryCostTiersAndLongCache(t *testing.T) {
 		t.Error("an entry without prices must have no cost")
 	}
 }
+
+func TestSpeechAndImageCost(t *testing.T) {
+	entry := func(raw map[string]any) Entry {
+		e := Entry{Raw: raw}
+		derivePricing(&e)
+		return e
+	}
+	perChar := entry(map[string]any{"input_cost_per_character": 1.5e-5})
+	perSecond := entry(map[string]any{"input_cost_per_token": 6e-7, "output_cost_per_second": 0.00025})
+	perToken := entry(map[string]any{"input_cost_per_token": 5e-6, "output_cost_per_image_token": 4e-5})
+	perImage := entry(map[string]any{"output_cost_per_image": 0.04})
+	cost := func(v float64, ok bool) float64 {
+		if !ok {
+			return -1
+		}
+		return v
+	}
+	for name, tc := range map[string]struct{ got, want float64 }{
+		"characters":          {cost(perChar.SpeechCost(1000, 250, 0)), 0.015},
+		"seconds":             {cost(perSecond.SpeechCost(1000, 250, 60)), 0.01515},
+		"unknown length":      {cost(perSecond.SpeechCost(1000, 250, 0)), -1},
+		"picture tokens":      {cost(perToken.ImageCost(1, 100, 1000, 0)), 0.0405},
+		"tokens not reported": {cost(perToken.ImageCost(1, 0, 0, 0)), -1},
+		"pictures":            {cost(perImage.ImageCost(2, 0, 0, 0)), 0.08},
+	} {
+		if math.Abs(tc.got-tc.want) > 1e-9 {
+			t.Errorf("%s = %v, want %v", name, tc.got, tc.want)
+		}
+	}
+}

@@ -23,7 +23,7 @@ const (
 // CallTag attributes one call to the chat work that made it.
 type CallTag struct {
 	ChatID     string
-	Purpose    string // reply | party | universe | keepalive | image_prompt | guided | compression
+	Purpose    string // reply | party | universe | keepalive | image_prompt | image | speech | guided | compression
 	Operation  string // send | regenerate | continue (replies)
 	JobID      string
 	Stage      string
@@ -56,6 +56,10 @@ type CallReport struct {
 	Reported          *api.Usage
 	EstPromptTokens   int
 	EstCompletionToks int
+	// What picture and speech calls are billed by (0 = none or unknown).
+	Images       int
+	InputChars   int
+	AudioSeconds float64
 	// EstCostUSD prices the call from the model catalog at call time (nil =
 	// unknown price).
 	EstCostUSD *float64
@@ -66,7 +70,8 @@ type CallReport struct {
 
 type callTracker struct {
 	m        *Manager
-	ctx      context.Context
+	ctx      context.Context // outlives the call, for writing the record
+	callCtx  context.Context
 	start    time.Time
 	report   CallReport
 	reply    strings.Builder
@@ -85,6 +90,7 @@ func (m *Manager) trackCall(ctx context.Context, req OpenChatRequest, target ups
 	t := &callTracker{
 		m:        m,
 		ctx:      context.WithoutCancel(ctx),
+		callCtx:  ctx,
 		start:    now,
 		messages: req.Messages,
 		protocol: target.apiRow.Protocol,
@@ -158,9 +164,8 @@ func (m *Manager) estimateCost(protocol, cacheTTL string, r CallReport) *float64
 		return nil
 	}
 	// The catalog lookup drops the suffix and would find the paid model.
-	if strings.HasSuffix(strings.ToLower(strings.TrimSpace(r.Model)), ":free") {
-		free := 0.0
-		return &free
+	if isFreeModel(r.Model) {
+		return new(float64)
 	}
 	entry, ok := m.models.LookupHint(protocol, r.Model)
 	if !ok {
@@ -175,6 +180,10 @@ func (m *Manager) estimateCost(protocol, cacheTTL string, r CallReport) *float64
 		return nil
 	}
 	return &cost
+}
+
+func isFreeModel(model string) bool {
+	return strings.HasSuffix(strings.ToLower(strings.TrimSpace(model)), ":free")
 }
 
 func cacheTTL(req *api.Request) string {

@@ -6000,6 +6000,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `audio_seconds` | AudioSeconds | `float64` | no | - |
 | `cache_key` | CacheKey | `string` | no | - |
 | `cache_read_tokens` | CacheReadTokens | `int` | yes | - |
 | `cache_reported` | CacheReported | `bool` | yes | - |
@@ -6017,6 +6018,8 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `finish_reason` | FinishReason | `string` | no | - |
 | `first_token_ms` | FirstTokenMs | `int64` | no | - |
 | `id` | ID | `string` | yes | - |
+| `images` | Images | `int` | no | - |
+| `input_chars` | InputChars | `int` | no | - |
 | `job_id` | JobID | `string` | no | - |
 | `members` | Members | `int` | no | - |
 | `model` | Model | `string` | yes | - |
@@ -6044,6 +6047,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `audio_seconds` | AudioSeconds | `float64` | yes | - |
 | `cache_prompt_tokens` | CachePromptTokens | `int` | yes | - |
 | `cache_read_tokens` | CacheReadTokens | `int` | yes | - |
 | `cache_write_tokens` | CacheWriteTokens | `int` | yes | - |
@@ -6059,6 +6063,8 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `est_prompt_tokens` | EstPromptTokens | `int` | yes | - |
 | `first_token_calls` | FirstTokenCalls | `int` | yes | - |
 | `first_token_ms` | FirstTokenMs | `int64` | yes | - |
+| `images` | Images | `int` | yes | - |
+| `input_chars` | InputChars | `int` | yes | - |
 | `priced_calls` | PricedCalls | `int` | yes | - |
 | `prompt_tokens` | PromptTokens | `int` | yes | - |
 | `reasoning_tokens` | ReasoningTokens | `int` | yes | - |

@@ -272,6 +272,9 @@ func (c *Client) GenerateImage(ctx context.Context, protocol Protocol, ep Endpoi
 	if err != nil {
 		return nil, fmt.Errorf("api: encode request: %w", err)
 	}
+	if req.OnBody != nil {
+		req.OnBody(payload)
+	}
 	var path string
 	if kind == "images" {
 		path, err = imageProtocol.ImagePath(req)

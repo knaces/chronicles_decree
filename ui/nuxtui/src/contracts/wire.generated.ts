@@ -3132,6 +3132,7 @@ export const UpdateProfileRequestStrictSchema = z.strictObject({
 export type UpdateProfileRequestStrict = z.infer<typeof UpdateProfileRequestStrictSchema>;
 
 export const UsageCallSchema = z.looseObject({
+  audio_seconds: z.number().optional(),
   cache_key: z.string().optional(),
   cache_read_tokens: z.number().int(),
   cache_reported: z.boolean(),
@@ -3149,6 +3150,8 @@ export const UsageCallSchema = z.looseObject({
   finish_reason: z.string().optional(),
   first_token_ms: z.number().int().optional(),
   id: z.string(),
+  images: z.number().int().optional(),
+  input_chars: z.number().int().optional(),
   job_id: z.string().optional(),
   members: z.number().int().optional(),
   model: z.string(),
@@ -3168,6 +3171,7 @@ export const UsageCallSchema = z.looseObject({
 export type UsageCall = z.infer<typeof UsageCallSchema>;
 
 export const UsageTotalsSchema = z.looseObject({
+  audio_seconds: z.number(),
   cache_prompt_tokens: z.number().int(),
   cache_read_tokens: z.number().int(),
   cache_write_tokens: z.number().int(),
@@ -3183,6 +3187,8 @@ export const UsageTotalsSchema = z.looseObject({
   est_prompt_tokens: z.number().int(),
   first_token_calls: z.number().int(),
   first_token_ms: z.number().int(),
+  images: z.number().int(),
+  input_chars: z.number().int(),
   priced_calls: z.number().int(),
   prompt_tokens: z.number().int(),
   reasoning_tokens: z.number().int(),

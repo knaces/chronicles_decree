@@ -19,7 +19,7 @@ import (
 	"chronicles-decree/server/internal/storage"
 )
 
-// keepRequests is how many of a chat's newest calls keep their request body.
+// keepRequests is how many of a chat's newest stored request bodies are kept.
 const keepRequests = 100
 
 // listLimit bounds the calls returned with one chat overview.
@@ -64,6 +64,11 @@ type UsageCall struct {
 	EstCompletionTokens int      `json:"est_completion_tokens"`
 	EstCostUSD          *float64 `json:"est_cost_usd,omitempty"`
 
+	// What picture and speech calls are billed by.
+	Images       int     `json:"images,omitempty"`
+	InputChars   int     `json:"input_chars,omitempty"`
+	AudioSeconds float64 `json:"audio_seconds,omitempty"`
+
 	// RawUsage is the provider's usage object as received.
 	RawUsage json.RawMessage `json:"raw_usage,omitempty"`
 }
@@ -87,6 +92,10 @@ type UsageTotals struct {
 
 	EstPromptTokens     int `json:"est_prompt_tokens"`
 	EstCompletionTokens int `json:"est_completion_tokens"`
+
+	Images       int     `json:"images"`
+	InputChars   int     `json:"input_chars"`
+	AudioSeconds float64 `json:"audio_seconds"`
 
 	CostUSD     float64 `json:"cost_usd"`
 	CostCalls   int     `json:"cost_calls"`
@@ -173,7 +182,7 @@ func (l *Ledger) record(ctx context.Context, report provider.CallReport) error {
 		}
 		_, err := tx.Exec(ctx,
 			`UPDATE llm_call SET request_json = '' WHERE request_json <> '' AND id NOT IN
-			 (SELECT id FROM llm_call ORDER BY created_at DESC, id DESC LIMIT ?)`, keepRequests)
+			 (SELECT id FROM llm_call WHERE request_json <> '' ORDER BY created_at DESC, id DESC LIMIT ?)`, keepRequests)
 		return err
 	})
 }
@@ -201,6 +210,9 @@ func callFrom(r provider.CallReport) UsageCall {
 		EstPromptTokens:     r.EstPromptTokens,
 		EstCompletionTokens: r.EstCompletionToks,
 		EstCostUSD:          r.EstCostUSD,
+		Images:              r.Images,
+		InputChars:          r.InputChars,
+		AudioSeconds:        r.AudioSeconds,
 	}
 	if u := r.Reported; u != nil {
 		out.Reported = true
@@ -238,6 +250,9 @@ func (t *UsageTotals) Add(c UsageCall) {
 	}
 	t.EstPromptTokens += c.EstPromptTokens
 	t.EstCompletionTokens += c.EstCompletionTokens
+	t.Images += c.Images
+	t.InputChars += c.InputChars
+	t.AudioSeconds += c.AudioSeconds
 	if c.CostUSD != nil {
 		t.CostUSD += *c.CostUSD
 		t.CostCalls++
@@ -373,6 +388,9 @@ func (t *UsageTotals) Merge(o UsageTotals) {
 	t.CachePromptTokens += o.CachePromptTokens
 	t.EstPromptTokens += o.EstPromptTokens
 	t.EstCompletionTokens += o.EstCompletionTokens
+	t.Images += o.Images
+	t.InputChars += o.InputChars
+	t.AudioSeconds += o.AudioSeconds
 	t.CostUSD += o.CostUSD
 	t.CostCalls += o.CostCalls
 	t.EstCostUSD += o.EstCostUSD

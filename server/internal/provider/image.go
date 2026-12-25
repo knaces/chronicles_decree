@@ -56,6 +56,7 @@ type GenerateImageRequest struct {
 	Quality        string
 	Style          string
 	ResponseFormat string
+	Tag            CallTag
 }
 
 // GenerateImageResult is the decoded result of one image generation request.
@@ -132,13 +133,20 @@ func (m *Manager) GenerateImage(ctx context.Context, req GenerateImageRequest) (
 	}
 	allowLocal := upstreamBaseAllowsLocalResult(target.apiRow)
 	errs := m.errorReporter(target.auth, target.headers)
+	call := m.trackCall(ctx, OpenChatRequest{Tag: req.Tag}, target, apiReq)
 	result, err := m.client.GenerateImage(ctx, target.protocol, target.endpoint, target.auth, target.headers, apiReq)
+	if err == nil && (result == nil || len(result.Images) == 0) {
+		err = imageParseError("image: provider returned no images")
+	}
 	if err != nil {
-		return GenerateImageResult{}, errs.appError(ctx, err)
+		err = errs.appError(ctx, err)
+		call.finishImages(0, err)
+		return GenerateImageResult{}, err
 	}
-	if result == nil || len(result.Images) == 0 {
-		return GenerateImageResult{}, errs.appError(ctx, imageParseError("image: provider returned no images"))
+	if call != nil {
+		call.report.Reported, call.report.ResponseID = result.Usage, result.ResponseID
 	}
+	call.finishImages(len(result.Images), nil)
 	out := GenerateImageResult{
 		Images:     make([]GeneratedImage, 0, len(result.Images)),
 		Provider:   snap.Protocol,

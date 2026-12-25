@@ -21,7 +21,7 @@ func newAutoImageFixture(t *testing.T, scroll map[string]any) *e2eFixture {
 	png := base64.StdEncoding.EncodeToString([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"))
 	pictures := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, png)
+		fmt.Fprintf(w, `{"data":[{"b64_json":%q}],"usage":{"input_tokens":7,"output_tokens":90,"total_tokens":97}}`, png)
 	}))
 	t.Cleanup(pictures.Close)
 	api, err := f.sp.Providers.CreateAPI(f.ctx, provider.APIInput{Name: "Pictures", Protocol: "openai", BaseURL: pictures.URL, EndpointMode: "api", AuthMode: "bearer"})
@@ -104,6 +104,15 @@ func TestAutomaticPictureFollowsEveryNthReply(t *testing.T) {
 	if first.ReplyRowID != reply.ID || first.Origin != "scene" || first.Prompt != "Answer 3." ||
 		first.AnchorTurnID == nil || *first.AnchorTurnID != rows[len(rows)-2].ID {
 		t.Fatalf("picture = %+v, reply %s", first, reply.ID)
+	}
+
+	// The picture is in the usage list beside the call that wrote its prompt.
+	overview, err := f.sp.Usage.Overview(f.ctx, chatID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if call := overview.Calls[0]; overview.Totals.Images != 1 || call.Purpose != "image" || call.Images != 1 || call.JobID == "" || call.PromptTokens != 7 {
+		t.Fatalf("usage = %+v", overview)
 	}
 
 	// The prompt writer starts with what the reply already sent.

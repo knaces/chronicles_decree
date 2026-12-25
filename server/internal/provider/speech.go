@@ -22,6 +22,7 @@ type SpeechRequest struct {
 	ConnectionID string
 	Text         string
 	Voice        string
+	Tag          CallTag
 }
 
 // CheckSpeechConnection reports whether a connection can generate speech.
@@ -72,13 +73,14 @@ func (m *Manager) GenerateSpeech(ctx context.Context, req SpeechRequest) ([]byte
 		typed["instructions"] = *opts.Instructions
 	}
 	errs := m.errorReporter(target.auth, target.headers)
-	data, err := m.client.GenerateSpeech(ctx, target.protocol, target.endpoint, target.auth, target.headers, &api.Request{
-		Kind: "speech", Model: conn.Model, Typed: typed, Params: vals.CloneMap(opts.ExtraParams),
-	})
+	apiReq := &api.Request{Kind: "speech", Model: conn.Model, Typed: typed, Params: vals.CloneMap(opts.ExtraParams)}
+	call := m.trackCall(ctx, OpenChatRequest{Tag: req.Tag}, target, apiReq)
+	data, id, err := m.client.GenerateSpeech(ctx, target.protocol, target.endpoint, target.auth, target.headers, apiReq)
 	if err != nil {
-		return nil, errs.appError(ctx, err)
+		err = errs.appError(ctx, err)
 	}
-	return data, nil
+	call.finishSpeech(req.Text, data, id, err)
+	return data, err
 }
 
 func normalizeSpeechOptions(opts SpeechOptions) (map[string]any, error) {

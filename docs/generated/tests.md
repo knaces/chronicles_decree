@@ -922,6 +922,7 @@ No test functions.
 - TestLookupPrecedenceAndCorruptCache
 - TestModelsDevFallback
 - TestRefreshTTLAtomicCacheAndLookup
+- TestSpeechAndImageCost
 - TestStartClose
 - TestTypedPricingExtraction
 - TestUpstreamCatalogCacheFallbackAndPersistence
@@ -999,6 +1000,7 @@ No test functions.
 
 - TestAPIValidationAndClosedProtocol
 - TestApiCRUDCASDeleteGuardsAndSecrets
+- TestAudioSeconds
 - TestCacheBreakpointGate
 - TestConcurrentReferenceGuardsStayConsistent
 - TestConnectionPartySchemaValidation

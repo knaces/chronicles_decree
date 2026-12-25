@@ -29,6 +29,7 @@ func newSpeechFixture(t *testing.T) *speechFixture {
 	f := &speechFixture{e2eFixture: newE2EFixture(t)}
 	f.answer = func(w http.ResponseWriter) {
 		w.Header().Set("Content-Type", "audio/mpeg")
+		w.Header().Set("X-Generation-Id", "gen-1")
 		_, _ = io.WriteString(w, "ID3 sound")
 	}
 	voices := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -109,6 +110,18 @@ func TestSpeechReadsARowAloudAndKeepsTheAudio(t *testing.T) {
 		t.Fatalf("bytes = %d %q %v", resp.Status, resp.Body, resp.Header)
 	}
 
+	// Every call is in the usage list with what speech is billed by.
+	overview, err := f.sp.Usage.Overview(f.ctx, chatID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := overview.Totals; got.Calls != 3 || got.InputChars != len("She turns.")+len("\"Yes.\"")+len("She nods.") || got.EstPromptTokens != 0 {
+		t.Fatalf("usage totals = %+v", got)
+	}
+	if call := overview.Calls[0]; call.Purpose != "speech" || call.Model != "kokoro" || call.JobID == "" || call.ResponseID != "gen-1" || call.Status != "ok" {
+		t.Fatalf("usage call = %+v", call)
+	}
+
 	// Playing it again asks the provider for nothing.
 	again, asked := f.speak(t, chatID, row.ID, "a2")
 	if len(asked) != 0 || len(again) != 4 || again[0].ID != parts[0].ID {
@@ -166,6 +179,12 @@ func TestSpeechRefusesWhatItCannotRead(t *testing.T) {
 	if job := e2eWaitJobView(t, f.e2eFixture, act, 5*time.Second); job.Error == "" {
 		t.Fatalf("job = %+v", job)
 	}
+	f.answer = func(w http.ResponseWriter) { http.Error(w, "no", http.StatusBadRequest) }
+	f.submitAction(t, chatID, "speech", map[string]any{"row_id": row.ID}, "r3b").expect(t, http.StatusAccepted)
+	e2eWaitFor(t, 5*time.Second, "the failed call in the usage list", func() bool {
+		totals, err := f.sp.Usage.Totals(f.ctx, chatID)
+		return err == nil && totals.Errors == 1 && totals.PricedCalls == 0
+	})
 
 	f.patchSettings(t, chatID, map[string]any{"speech.connection_id": f.conn.ID}) // a chat model
 	f.submitAction(t, chatID, "speech", map[string]any{"row_id": row.ID}, "r4").expect(t, http.StatusBadRequest)

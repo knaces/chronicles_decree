@@ -13962,6 +13962,13 @@
       "empty": false,
       "fields": [
         {
+          "json": "audio_seconds",
+          "go": "AudioSeconds",
+          "type": "float64",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "cache_key",
           "go": "CacheKey",
           "type": "string",
@@ -14078,6 +14085,20 @@
           "go": "ID",
           "type": "string",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "images",
+          "go": "Images",
+          "type": "int",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "input_chars",
+          "go": "InputChars",
+          "type": "int",
+          "required": false,
           "nested": []
         },
         {
@@ -14278,6 +14299,13 @@
       "empty": false,
       "fields": [
         {
+          "json": "audio_seconds",
+          "go": "AudioSeconds",
+          "type": "float64",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "cache_prompt_tokens",
           "go": "CachePromptTokens",
           "type": "int",
@@ -14379,6 +14407,20 @@
           "json": "first_token_ms",
           "go": "FirstTokenMs",
           "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "images",
+          "go": "Images",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "input_chars",
+          "go": "InputChars",
+          "type": "int",
           "required": true,
           "nested": []
         },
