@@ -1089,7 +1089,10 @@ const outboxExecutor: OutboxExecutor = {
 
 // --- Drain scheduling -------------------------------------------------------
 
-let activeDrainPasses = 0;
+/** A claim is running; at most one at a time. */
+let claiming = false;
+/** Something changed during the running claim: claim once more after it. */
+let claimAgain = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryTimerAt = 0;
 
@@ -1101,7 +1104,12 @@ function clearDrainTimers(): void {
   retryTimerAt = 0;
 }
 
-async function scheduleRetryTimer(): Promise<void> {
+/**
+ * Wake up for the next waiting retry. Rows already due at `claimedAt` were
+ * passed over by that claim: their group is held, and what ends the hold claims
+ * again.
+ */
+async function scheduleRetryTimer(claimedAt: number): Promise<void> {
   if (workerClosed || outboxShutdown.signal.aborted || status.state !== 'authenticated') return;
   const pending = await db.outbox
     .filter((row) => row.state === 'pending' && row.retryAt !== undefined)
@@ -1109,7 +1117,9 @@ async function scheduleRetryTimer(): Promise<void> {
   if (workerClosed || outboxShutdown.signal.aborted || status.state !== 'authenticated') return;
   let earliest = Number.POSITIVE_INFINITY;
   for (const row of pending) {
-    if (row.retryAt !== undefined && row.retryAt < earliest) earliest = row.retryAt;
+    if (row.retryAt !== undefined && row.retryAt > claimedAt && row.retryAt < earliest) {
+      earliest = row.retryAt;
+    }
   }
   if (!Number.isFinite(earliest)) return;
   if (retryTimer !== null && retryTimerAt <= earliest) return;
@@ -1122,27 +1132,41 @@ async function scheduleRetryTimer(): Promise<void> {
   }, Math.max(0, earliest - Date.now()) + 10);
 }
 
-function scheduleSoon(): void {
-  if (workerClosed || outboxShutdown.signal.aborted) return;
-  if (retryTimer !== null && retryTimerAt <= Date.now() + 300) return;
-  if (retryTimer !== null) clearTimeout(retryTimer);
-  retryTimerAt = Date.now() + 300;
-  retryTimer = setTimeout(() => {
-    retryTimer = null;
-    retryTimerAt = 0;
-    kickDrain();
-  }, 300);
-}
-
+/**
+ * Claim every ready row and start it. Rows run on their own: how long one
+ * streams never delays a claim, and each row that ends claims again (the next
+ * row of its group, or its own retry).
+ */
 function kickDrain(): void {
   if (workerClosed || outboxShutdown.signal.aborted || status.state !== 'authenticated') return;
-  if (activeDrainPasses >= 4) {
-    scheduleSoon();
+  if (claiming) {
+    claimAgain = true;
     return;
   }
-  activeDrainPasses++;
+  claiming = true;
+  const claimedAt = Date.now();
+  let claimed = false;
+  const onClaimed = (): void => {
+    if (claimed) return;
+    claimed = true;
+    claiming = false;
+    if (claimAgain) {
+      claimAgain = false;
+      kickDrain();
+      return;
+    }
+    void scheduleRetryTimer(claimedAt).catch((err: unknown) => {
+      void setStatus({ error: errorToShape(err) });
+    });
+  };
   let pass: Promise<void>;
-  pass = drainOutbox(outboxExecutor, { activeTokens, signal: outboxShutdown.signal })
+  pass = drainOutbox(outboxExecutor, {
+    activeTokens,
+    signal: outboxShutdown.signal,
+    maxRounds: 1,
+    onClaimed,
+    onRowEnd: kickDrain,
+  })
     .then(
       () => undefined,
       async (err: unknown) => {
@@ -1153,12 +1177,9 @@ function kickDrain(): void {
       },
     )
     .finally(() => {
-      activeDrainPasses--;
       activeDrainPromises.delete(pass);
-      if (workerClosed || outboxShutdown.signal.aborted) return;
-      void scheduleRetryTimer().catch((err: unknown) => {
-        void setStatus({ error: errorToShape(err) });
-      });
+      // The claim itself failed or was skipped.
+      onClaimed();
     });
   activeDrainPromises.add(pass);
 }
@@ -1249,7 +1270,7 @@ function watchViewed(): void {
 function isBusy(): boolean {
   return (
     jobTasks.size > 0 ||
-    activeDrainPasses > 0 ||
+    activeDrainPromises.size > 0 ||
     retryTimer !== null ||
     activeRequests > 0 ||
     authRefreshFlight !== null ||

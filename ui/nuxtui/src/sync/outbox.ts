@@ -507,6 +507,10 @@ export interface DrainOptions {
   activeTokens?: Set<string>;
   /** Aborted on takeover/shutdown: stop claiming, abort executions/heartbeats, no settlement writes. */
   signal?: AbortSignal;
+  /** A round's rows are claimed (maybe none) and start now; they may stream for long. */
+  onClaimed?: () => void;
+  /** One claimed row ended, while others of its round may still run. */
+  onRowEnd?: () => void;
 }
 
 function classifyError(err: unknown): { error: ApiError; shape: RpcErrorShape; jobLost: boolean } {
@@ -1074,18 +1078,19 @@ export async function drainOutbox(
       activeTokens,
       newLeaseToken: () => makeLeaseToken(nowFn()),
     });
+    for (const row of claimed) if (row.leaseToken) activeTokens.add(row.leaseToken);
+    options.onClaimed?.();
     if (claimed.length === 0) break;
     if (shutdownSignal?.aborted) break;
     counts.claimed += claimed.length;
     const leaseLostBefore = counts.leaseLost;
     await Promise.all(
       claimed.map(async (row) => {
-        const token = row.leaseToken;
-        if (token) activeTokens.add(token);
         try {
           await executeClaimedRow(row, executor, counts, shutdownSignal);
         } finally {
-          if (token) activeTokens.delete(token);
+          if (row.leaseToken) activeTokens.delete(row.leaseToken);
+          options.onRowEnd?.();
         }
       }),
     );
