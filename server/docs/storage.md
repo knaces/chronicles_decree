@@ -24,6 +24,7 @@
 - Writes use immediate transactions. Multi-statement reads use a read transaction (`query_only`) restored before the connection returns.
 - Optimistic concurrency is the standard for durable updates: writes supply the known expected revision/timestamp (absent only for creation); a mismatch fails with a typed 409 conflict returning the current row. This covers entities, config, UI state, extension records, and chat rows/settings; chat state also serializes through per-chat locking.
 - Commit hooks (`storage.CommitHooks`: `AfterCommit`/`AfterRollback`) let an owning manager tie compensating file cleanup (e.g. media bytes) to the transaction outcome; hooks never open handles or run SQL.
+- BEGIN and COMMIT ignore cancellation: a cancelled request stops its statements, but a write that reached COMMIT is reported as what it was, and the connection is never left inside a half-open transaction.
 - Handles open lazily: profile on first space use, chats on demand; idle chats close after a TTL with a checkpoint; idle spaces close when not serving requests or jobs; closing never leaves a handle referenced by another owner. Close blocks in-flight Read/Write operations (lifecycle lock) and rejects new ones as closed; a checkpoint that cannot acquire the database returns the typed busy error rather than ignoring SQLite's busy result.
 - Backup/restore and integrity inspection run through the backup owner's contract; no second handle opens a live database outside the storage manager lifecycle. The integrity check (`storage.DB.QuickCheck`, SQLite `quick_check`) reads an open database through its own connection under the handle's lifecycle lock: writes continue, close waits. The backup owner checks one database at a time with a 10 s limit each and reaches profile and chat databases through the space manager, which refuses an account delete meanwhile.
 - A profile space is a manager stack; active requests and jobs pin it (`BeginUse`/`EndUse`); deletion refuses busy spaces and closes handles before removing files.
@@ -36,7 +37,7 @@
 | Profile config aggregate (`user.config`) | profile-config manager | single writer; domains mutate through it |
 | Profile lifecycle (seeding, materialization, backfills) | profile bootstrap manager | idempotent steps, transactional per step |
 | System config (`system_config`) | system-config manager | one owner for listen/auth/limits keys |
-| Backup/restore state machine | backup manager | snapshot (closed DB snapshots checkpoint WAL into single-file databases; manifest v2 rejects sidecars), manifest, staged restore, apply-pending, validation, rollback |
+| Backup/restore state machine | backup manager | snapshot (files are copied before the databases and again after them when changed, so every file a row names is present; closed DB snapshots checkpoint WAL into single-file databases; manifest v2 rejects sidecars), manifest, staged restore, apply-pending, validation, rollback |
 | Chat log positions | chat manager | single allocator for chat rows and image rows |
 | Card extension data | extension manager | definitions on cards; per-chat records validated/revisioned; branch/delete hooks |
 | Commands/actions | command/action manager | registry/parser; mutate only through owning managers |

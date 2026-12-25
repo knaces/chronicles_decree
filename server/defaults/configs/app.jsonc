@@ -3,7 +3,7 @@
 // Runtime overrides live in system_config and flags/env, never in this file.
 {
   "id": "app",
-  "version": "8",
+  "version": "9",
   "scope": "application",
   "schema": {
     "type": "object",
@@ -163,14 +163,14 @@
         "timeout_secs": 60,
         "max_per_scan": 4,
         // Matched exactly, case included, against single model tokens; a dropped negation reverses the meaning.
-        "force_tokens": ["\n", "\"", "*", "!", "?", "I", "you", "he", "she", "they", "not", "no", "never", "Not", "No", "Never"],
+        "force_tokens": ["\n", "\"", "*", "!", "?", "I", "you", "he", "she", "they", "not", "no", "never", "nor", "neither", "none", "nobody", "nothing", "without", "Not", "No", "Never", "Nor", "Neither", "None", "Nobody", "Nothing", "Without", "NOT", "NO", "NEVER"],
         "drop_consecutive": true
       },
       "browser": {
         "rate": 0.65,
         "quantize": "auto",
         "model": "auto",
-        "force_tokens": ["\n", "\"", "*", "!", "?", "I", "you", "he", "she", "they", "not", "no", "never", "Not", "No", "Never"],
+        "force_tokens": ["\n", "\"", "*", "!", "?", "I", "you", "he", "she", "they", "not", "no", "never", "nor", "neither", "none", "nobody", "nothing", "without", "Not", "No", "Never", "Nor", "Neither", "None", "Nobody", "Nothing", "Without", "NOT", "NO", "NEVER"],
         "drop_consecutive": true
       }
     },

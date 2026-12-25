@@ -486,6 +486,7 @@ func (w *compressionWorker) ScanCompression(ctx context.Context, cfg compressor.
 			return err
 		}
 		cands, serr := w.sp.Chat.ScanCompressed(ctx, chatID, compress.ScanPolicy{
+			Skip:       w.runner.Skip(cfg),
 			KeepTurns:  cfg.KeepTurns,
 			MinChars:   cfg.MinChars,
 			MaxPerScan: cfg.MaxPerScan,
@@ -525,7 +526,7 @@ func (w *compressionWorker) ScanCompression(ctx context.Context, cfg compressor.
 		}
 		if more, err := w.compressLore(ctx, cfg, p, "chat "+chatID,
 			func() ([]lore.CompressionCandidate, error) {
-				return w.sp.Chat.LoreCompressionCandidates(ctx, chatID, cfg.MinChars, cfg.MaxPerScan)
+				return w.sp.Chat.LoreCompressionCandidates(ctx, chatID, cfg.MinChars, cfg.MaxPerScan, w.runner.Skip(cfg))
 			},
 			func(cand lore.CompressionCandidate, text string) (bool, error) {
 				return w.sp.Chat.WriteLoreCompressed(ctx, chatID, cand, text, cfg.Model)
@@ -538,7 +539,7 @@ func (w *compressionWorker) ScanCompression(ctx context.Context, cfg compressor.
 	}
 	_, err = w.compressLore(ctx, cfg, p, "profile",
 		func() ([]lore.CompressionCandidate, error) {
-			return w.sp.Lorebooks.CompressionCandidates(ctx, cfg.MinChars, cfg.MaxPerScan)
+			return w.sp.Lorebooks.CompressionCandidates(ctx, cfg.MinChars, cfg.MaxPerScan, w.runner.Skip(cfg))
 		},
 		func(cand lore.CompressionCandidate, text string) (bool, error) {
 			return w.sp.Lorebooks.WriteCompressed(ctx, cand, text, cfg.Model)

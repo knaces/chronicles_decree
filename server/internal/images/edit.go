@@ -285,6 +285,12 @@ func (m *Manager) Move(ctx context.Context, chatID, imageID string, expectedRevi
 		if err := m.deps.Chat.EnsureHistoryPositionFreeTx(ctx, tx, newPos, ""); err != nil {
 			return err
 		}
+		// A running reply holds positions that no row occupies yet.
+		if held, err := m.deps.Chat.PositionOccupiedTx(ctx, chatID, tx, newPos); err != nil {
+			return err
+		} else if held {
+			return apperr.Conflict("a running reply is using this place; move the image when it is done", current)
+		}
 		now := m.nowMs()
 		updated, err := m.casMutateImageTx(ctx, tx, current.ID, expectedRevision,
 			`UPDATE chat_image SET position = ?, updated_at = ?, revision = revision + 1
@@ -302,39 +308,13 @@ func (m *Manager) Move(ctx context.Context, chatID, imageID string, expectedRevi
 	return out, nil
 }
 
-// registerImageRollbackRestore registers a post-rollback compensation that
-// restores deleted image bytes captured before the in-transaction delete.
-func (m *Manager) registerImageRollbackRestore(tx storage.Tx, ctx context.Context, path string, data []byte) error {
+// deleteImageRowTx deletes one chat image row with revision CAS. Its stored
+// bytes go only once the delete has committed, so a row never outlives its file.
+func (m *Manager) deleteImageRowTx(ctx context.Context, tx storage.Tx, row Image) error {
+	path := strings.TrimSpace(row.StoragePath)
 	hooks, ok := tx.(storage.CommitHooks)
 	if !ok {
 		return apperr.Internal(errors.New("images: transaction does not support commit hooks"))
-	}
-	restoreCtx := context.WithoutCancel(ctx)
-	store := m.deps.Store
-	logger := m.logger
-	hooks.AfterRollback(func() {
-		if err := store.Write(restoreCtx, path, data); err != nil {
-			logger.Error("images: restore image bytes after rollback failed", "path", path, "error", err)
-		}
-	})
-	return nil
-}
-
-// deleteImageRowTx deletes one chat image row with revision CAS and removes its
-// stored bytes inside the caller's transaction. Bytes are backed up first and
-// restored by an AfterRollback compensation if the transaction rolls back.
-func (m *Manager) deleteImageRowTx(ctx context.Context, tx storage.Tx, row Image) error {
-	path := strings.TrimSpace(row.StoragePath)
-	var backup []byte
-	hadBackup := false
-	if path != "" {
-		b, rerr := m.deps.Store.Read(ctx, path)
-		if rerr == nil {
-			backup = b
-			hadBackup = true
-		} else if !apperr.Is(rerr, apperr.CodeNotFound) {
-			return rerr
-		}
 	}
 	matched, err := storage.ExecCAS(ctx, tx, `DELETE FROM chat_image WHERE id = ? AND revision = ?`, row.ID, row.Revision)
 	if err != nil {
@@ -348,14 +328,12 @@ func (m *Manager) deleteImageRowTx(ctx context.Context, tx storage.Tx, row Image
 		return imageRevisionConflict(fresh)
 	}
 	if path != "" {
-		if hadBackup {
-			if err := m.registerImageRollbackRestore(tx, ctx, path, backup); err != nil {
-				return err
+		steady := context.WithoutCancel(ctx)
+		hooks.AfterCommit(func() {
+			if err := m.deps.Store.Delete(steady, path); err != nil {
+				m.logger.Error("images: delete image bytes failed", "path", path, "error", err)
 			}
-		}
-		if err := m.deps.Store.Delete(ctx, path); err != nil {
-			return err
-		}
+		})
 	}
 	return nil
 }

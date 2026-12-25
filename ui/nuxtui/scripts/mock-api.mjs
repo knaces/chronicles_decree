@@ -1014,7 +1014,7 @@ function mockBrowserSettings() {
     force_tokens:
       Array.isArray(forceTokens) && forceTokens.every((token) => typeof token === 'string')
         ? [...forceTokens]
-        : ['\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they', 'not', 'no', 'never', 'Not', 'No', 'Never'],
+        : [],
     drop_consecutive: getPath(app, 'compression.browser.drop_consecutive') !== false,
   };
 }

@@ -12,7 +12,7 @@ import (
 func registerLorebookKind(t *testing.T, f *guidedFixture) {
 	t.Helper()
 	spec := guided.KindSpec{
-		Kind:            "lorebook",
+		Kind:            "timeline",
 		Label:           "Lorebook",
 		AllowedInputs:   []string{"TONE"},
 		ShippedTemplate: "{{SCHEMA}}\n{{BRIEF}}",
@@ -37,7 +37,7 @@ func TestValidateActionRegistryBackedAndStrict(t *testing.T) {
 		t.Fatalf("valid universe card rejected: %v", err)
 	}
 	// Future registered kind (removed generation allowlist) validates.
-	if err := f.mgr.ValidateAction(ctx, generation.OwnerGuided, "card", map[string]any{"kind": "lorebook", "brief": "A book"}); err != nil {
+	if err := f.mgr.ValidateAction(ctx, generation.OwnerGuided, "card", map[string]any{"kind": "timeline", "brief": "A book"}); err != nil {
 		t.Fatalf("registered future kind rejected: %v", err)
 	}
 	// Non-guided owners and non-card types are not owned here.
@@ -96,7 +96,7 @@ func TestValidateProfileOverridesRegistryBacked(t *testing.T) {
 		return map[string]any{
 			"guided": map[string]any{
 				"universe": map[string]any{"template": "SHIP {{SCHEMA}} {{BRIEF}}", "schema": `{"type":"object"}`},
-				"lorebook": map[string]any{"template": template, "schema": schema},
+				"timeline": map[string]any{"template": template, "schema": schema},
 			},
 		}
 	}
@@ -110,7 +110,7 @@ func TestValidateProfileOverridesRegistryBacked(t *testing.T) {
 		t.Fatalf("invalid future-kind schema err = %v, want validation", err)
 	}
 	// Blank overrides are ignored.
-	if err := f.mgr.ValidateProfileOverrides(ctx, map[string]any{"guided": map[string]any{"lorebook": map[string]any{"template": "  ", "schema": ""}}}); err != nil {
+	if err := f.mgr.ValidateProfileOverrides(ctx, map[string]any{"guided": map[string]any{"timeline": map[string]any{"template": "  ", "schema": ""}}}); err != nil {
 		t.Fatalf("blank overrides rejected: %v", err)
 	}
 }

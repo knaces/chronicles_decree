@@ -102,6 +102,9 @@ func (m *Manager) BeginLiveAction(ctx context.Context, chatID string, action Liv
 	if action.ID == "" {
 		return apperr.Validation("invalid live action", "action_id is required")
 	}
+	if err := m.finishSettlement(ctx, chatID); err != nil {
+		return err
+	}
 	sess, err := m.acquireExisting(ctx, chatID)
 	if err != nil {
 		return err
@@ -456,6 +459,7 @@ func (m *Manager) holdPositions(chatID string, rows []Row) {
 func (m *Manager) releaseHeldPositions(chatID string) {
 	m.mu.Lock()
 	delete(m.held, chatID)
+	delete(m.unsettled, chatID)
 	m.mu.Unlock()
 }
 
@@ -475,5 +479,6 @@ func (m *Manager) dropChatState(chatID string) {
 	defer m.mu.Unlock()
 	delete(m.reserved, chatID)
 	delete(m.held, chatID)
+	delete(m.unsettled, chatID)
 	delete(m.live, chatID)
 }

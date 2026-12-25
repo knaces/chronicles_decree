@@ -58,7 +58,7 @@ const installNodeHint = "Install Node.js LTS (on Windows: winget install OpenJS.
 
 // setupCommand is the command that sets the sidecar up: this server binary, so
 // no script has to be allowed to run.
-func setupCommand(exe, dataDir, goos string) string {
+func setupCommand(exe, dataDir, node, goos string) string {
 	command := `chronicles -companion-setup`
 	switch {
 	case exe == "" || strings.Contains(exe, "go-build"):
@@ -75,12 +75,15 @@ func setupCommand(exe, dataDir, goos string) string {
 	if dir := cacheDir(dataDir); dir != "" {
 		command += ` -data "` + filepath.Dir(dir) + `"`
 	}
+	if node = strings.TrimSpace(node); node != "" {
+		command += ` -companion-node "` + node + `"`
+	}
 	return command
 }
 
-func currentSetupCommand(dataDir string) string {
+func currentSetupCommand(dataDir, node string) string {
 	exe, _ := os.Executable()
-	return setupCommand(exe, dataDir, runtime.GOOS)
+	return setupCommand(exe, dataDir, node, runtime.GOOS)
 }
 
 // RunSetup installs or repairs the companion using real process seams.

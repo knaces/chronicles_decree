@@ -170,8 +170,10 @@ type Manager struct {
 	reserved map[string]map[string]*int64
 	live     map[string]LiveAction
 	held     map[string][]int64
-	runner   StageRunner
-	closed   bool
+	// unsettled marks chats whose last regenerate could not settle its rows.
+	unsettled map[string]bool
+	runner    StageRunner
+	closed    bool
 	// onPublish, when set (tests), runs synchronously inside publish before
 	// the notify bus receives the change so lock-order tests can assert the
 	// per-chat session was released first.
@@ -199,6 +201,7 @@ func NewManager(profileDB *storage.DB, store *Store, bus *notify.Bus, clock func
 		reserved:          make(map[string]map[string]*int64),
 		live:              make(map[string]LiveAction),
 		held:              make(map[string][]int64),
+		unsettled:         make(map[string]bool),
 		runner:            opts.StageRunner,
 		settingKeys:       builtinSettingParsers(),
 		connectionRefKeys: make(map[string]bool),
@@ -235,6 +238,12 @@ func (chatRowPositionSource) Occupied(ctx context.Context, tx storage.Tx, pos in
 		return false, nil
 	}
 	return false, err
+}
+
+func (chatRowPositionSource) After(ctx context.Context, tx storage.Tx, pos int64) (int64, bool, error) {
+	var next, count int64
+	err := tx.QueryRow(ctx, `SELECT COALESCE(MIN(position), 0), COUNT(*) FROM chat_row WHERE position > ?`, pos).Scan(&next, &count)
+	return next, count > 0, err
 }
 
 // RegisterPositionSource registers an additional position source (W5 images)

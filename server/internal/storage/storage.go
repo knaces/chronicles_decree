@@ -202,8 +202,9 @@ func (db *DB) Read(ctx context.Context, fn func(tx Tx) error) (err error) {
 	}
 	defer conn.Close()
 
+	// See execImmediate for why BEGIN does not take ctx.
 	cleanupCtx := context.WithoutCancel(ctx)
-	if _, err = conn.ExecContext(ctx, "BEGIN"); err != nil {
+	if _, err = conn.ExecContext(cleanupCtx, "BEGIN"); err != nil {
 		return classify(err)
 	}
 	defer func() {
@@ -247,7 +248,11 @@ func execImmediate(ctx context.Context, sqlDB *sql.DB, fn func(tx Tx) error) (er
 	}
 	defer conn.Close()
 
-	if _, err = conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+	// The driver answers a cancel during BEGIN or COMMIT with ctx.Err() although
+	// the statement took effect: the connection would stay in a transaction, or
+	// a committed write would be reported as failed. Only fn sees the cancel.
+	steady := context.WithoutCancel(ctx)
+	if _, err = conn.ExecContext(steady, "BEGIN IMMEDIATE"); err != nil {
 		return classify(err)
 	}
 	tx := &connTx{conn: conn, writable: true}
@@ -273,7 +278,7 @@ func execImmediate(ctx context.Context, sqlDB *sql.DB, fn func(tx Tx) error) (er
 	if err = fn(tx); err != nil {
 		return err
 	}
-	if _, err = conn.ExecContext(ctx, "COMMIT"); err != nil {
+	if _, err = conn.ExecContext(steady, "COMMIT"); err != nil {
 		return classify(err)
 	}
 	committed = true

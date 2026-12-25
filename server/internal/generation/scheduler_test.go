@@ -136,7 +136,7 @@ func TestAdaptivePoolHelpers(t *testing.T) {
 
 	// Each NoteThrottle call is one throttle: cooldown doubles once per call
 	// and the pool wait is the current cooldown before the doubling.
-	wait := mgr.NoteThrottle(key, 500*time.Millisecond, false)
+	wait := mgr.NoteThrottle(key, 500*time.Millisecond, true)
 	if wait != 2*time.Second {
 		t.Fatalf("first throttle wait = %v, want 2s", wait)
 	}
@@ -158,7 +158,7 @@ func TestAdaptivePoolHelpers(t *testing.T) {
 
 	// A second throttle call doubles the cooldown once (no duplicate dedupe).
 	env.clock.Advance(3 * time.Second)
-	if second := mgr.NoteThrottle(key, 500*time.Millisecond, true); second != 4*time.Second {
+	if second := mgr.NoteThrottle(key, 500*time.Millisecond, false); second != 4*time.Second {
 		t.Fatalf("second throttle wait = %v, want 4s", second)
 	}
 	mgr.mu.Lock()
@@ -173,7 +173,7 @@ func TestAdaptivePoolHelpers(t *testing.T) {
 	mgr.mu.Unlock()
 
 	env.clock.Advance(6 * time.Second)
-	if third := mgr.NoteThrottle(key, 1*time.Second, false); third != 5*time.Second {
+	if third := mgr.NoteThrottle(key, 1*time.Second, true); third != 5*time.Second {
 		t.Fatalf("third throttle wait = %v, want 5s", third)
 	}
 	mgr.mu.Lock()
@@ -184,7 +184,7 @@ func TestAdaptivePoolHelpers(t *testing.T) {
 	mgr.mu.Unlock()
 
 	// Retry-after is clamped by max_retry_wait_secs.
-	if w := mgr.NoteThrottle("pool-clamp", 20*time.Second, false); w != 10*time.Second {
+	if w := mgr.NoteThrottle("pool-clamp", 20*time.Second, true); w != 10*time.Second {
 		t.Fatalf("clamped wait = %v, want 10s", w)
 	}
 
@@ -197,7 +197,10 @@ func TestAdaptivePoolHelpers(t *testing.T) {
 	}
 	mgr.mu.Unlock()
 
-	// Increment timer grows the pool limit up to pool_max.
+	// Increment timer grows a lowered pool limit up to pool_max.
+	mgr.mu.Lock()
+	mgr.pools[key].limit = 1
+	mgr.mu.Unlock()
 	env.clock.Advance(10 * time.Second) // the raise restarts at each refusal
 	mgr.NoteSuccess(key)
 	mgr.mu.Lock()
@@ -252,8 +255,15 @@ func TestAdaptivePoolAdmissionAndGrowth(t *testing.T) {
 	}
 	env := newTestEnv(t, envConfig{settings: &settings, textRun: gate.run, resolver: resolver})
 	ctx := context.Background()
-	// A refusal lowers the new pool to the floor; wait out its cooldown.
-	env.mgr.NoteThrottle("ident1", 0, false)
+	// Two calls, one refused: the pool takes one at a time. Wait out its cooldown.
+	env.mgr.mu.Lock()
+	pool := env.mgr.ensurePoolLocked("ident1", settings, env.mgr.nowMs())
+	pool.active = 2
+	env.mgr.mu.Unlock()
+	env.mgr.NoteThrottle("ident1", 0, true)
+	env.mgr.mu.Lock()
+	pool.active = 0
+	env.mgr.mu.Unlock()
 	env.clock.Advance(3 * time.Second)
 	chatA := env.newChat("pa")
 	chatB := env.newChat("pb")
@@ -343,7 +353,7 @@ func TestSchedulerRunsWhenItsTimerFires(t *testing.T) {
 				resolver: func(context.Context, ConnectionQuery) (ResolvedConnection, error) {
 					return ResolvedConnection{ConnectionID: "c", Snapshot: provider.ConnectionSnapshot{ID: "c", ProviderIdentityKey: "p"}}, nil
 				}})
-			env.mgr.NoteThrottle("p", 0, false)
+			env.mgr.NoteThrottle("p", 0, true)
 			res := env.mustSubmit(SubmitRequest{
 				Owner: chatOwner(env.newChat("cool")), Type: "send",
 				Payload: json.RawMessage(`{"text":"a"}`), IdempotencyKey: "a",
@@ -376,7 +386,7 @@ func TestRetryAfterHoldsThePool(t *testing.T) {
 		{30 * time.Second, 30 * time.Second},
 		{10 * time.Minute, time.Minute},
 	} {
-		if wait := env.mgr.NoteThrottle("p", step.retryAfter, false); wait != step.want || cooling() != step.want {
+		if wait := env.mgr.NoteThrottle("p", step.retryAfter, true); wait != step.want || cooling() != step.want {
 			t.Fatalf("Retry-After %v: wait %v, pool cooling %v, want %v", step.retryAfter, wait, cooling(), step.want)
 		}
 	}
@@ -410,19 +420,26 @@ func TestThrottleLowersPoolBelowRefusedCalls(t *testing.T) {
 		t.Fatalf("new pool limit = %d, want pool_max", got)
 	}
 	// One burst of refusals counts once.
-	mgr.NoteThrottle("p", 0, false)
-	mgr.NoteThrottle("p", 0, false)
+	mgr.NoteThrottle("p", 0, true)
+	mgr.NoteThrottle("p", 0, true)
 	if got := limit(4); got != 3 {
 		t.Fatalf("limit after a burst = %d, want 3", got)
 	}
 	env.clock.Advance(20 * time.Second)
-	mgr.NoteThrottle("p", 0, false)
-	if got := limit(4); got != 2 {
+	limit(3)
+	mgr.NoteThrottle("p", 0, true)
+	if got := limit(1); got != 2 {
 		t.Fatalf("limit after a second burst = %d, want 2", got)
 	}
 	env.clock.Advance(20 * time.Second)
+	mgr.NoteThrottle("p", 0, false)
+	if got := limit(1); got != 2 {
+		t.Fatalf("limit after a failure that was no refusal = %d, want 2", got)
+	}
+	// A call refused on its own says nothing about how many fit.
+	env.clock.Advance(20 * time.Second)
 	mgr.NoteThrottle("p", 0, true)
 	if got := limit(1); got != 2 {
-		t.Fatalf("limit after a network failure = %d, want 2", got)
+		t.Fatalf("limit after a lone refusal = %d, want 2", got)
 	}
 }

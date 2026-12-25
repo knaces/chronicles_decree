@@ -179,13 +179,15 @@ func tickPoolLocked(p *poolState, settings ProfileSettings, now int64) {
 
 // applyThrottleLocked records one throttle on identityKey and returns the wait
 // duration to use (max of retryAfter and the pool cooldown, capped by
-// max_retry_wait_secs). A provider refusal lowers the pool limit below the
-// calls it refused, assigns the cooldown and doubles the next one up to
-// max_cooldown_secs; refusals arriving while the pool is already cooling are
-// the same burst and change neither. The whole pool waits at least the
-// provider's Retry-After, so a longer one extends the cooldown. Caller holds
-// m.mu.
-func (m *Manager) applyThrottleLocked(identityKey string, retryAfter time.Duration, network bool, settings ProfileSettings, now int64) time.Duration {
+// max_retry_wait_secs). A refusal lowers the pool limit to the other calls
+// still at the provider, so a refused burst settles on the number the provider
+// took; a call refused on its own says nothing about how many fit, and neither
+// does a call that failed for another reason. The first throttle assigns the
+// cooldown and doubles the next one up to max_cooldown_secs; throttles arriving
+// while the pool is already cooling are the same burst. The whole pool waits at
+// least the provider's Retry-After, so a longer one extends the cooldown.
+// Caller holds m.mu.
+func (m *Manager) applyThrottleLocked(identityKey string, retryAfter time.Duration, refused bool, settings ProfileSettings, now int64) time.Duration {
 	retryMs := retryAfter.Milliseconds()
 	if retryMs < 0 {
 		retryMs = 0
@@ -193,15 +195,14 @@ func (m *Manager) applyThrottleLocked(identityKey string, retryAfter time.Durati
 	waitMs := clampWaitMs(retryMs, settings).Milliseconds()
 	if identityKey != "" {
 		p := m.ensurePoolLocked(identityKey, settings, now)
+		if others := cmp.Or(p.calls, p.active) - 1; settings.Adaptive.Enabled && refused && others > 0 {
+			p.limit = clampInt(min(p.limit, others), settings.Adaptive.MinConcurrency, settings.Adaptive.PoolMax)
+			p.lastIncrement = now
+		}
 		if settings.Adaptive.Enabled && p.cooldownUntil > now {
 			waitMs = max(waitMs, p.cooldownUntil-now)
 			p.cooldownUntil = now + waitMs
 		} else if settings.Adaptive.Enabled {
-			// A network failure says nothing about how many calls fit.
-			if !network {
-				p.limit = clampInt(min(p.limit, cmp.Or(p.calls, p.active))-1, settings.Adaptive.MinConcurrency, settings.Adaptive.PoolMax)
-				p.lastIncrement = now
-			}
 			if p.currentCooldown < 0 {
 				p.currentCooldown = 0
 			}
@@ -277,19 +278,16 @@ func (m *Manager) EnterPool(ctx context.Context, identityKey string) (leave func
 
 // NoteThrottle applies one provider throttle to the pool identified by
 // identityKey and returns the wait duration to use for the retry. Each call is
-// one throttle: the cooldown doubles once per call and decays on success.
-func (m *Manager) NoteThrottle(identityKey string, retryAfter time.Duration, network bool) time.Duration {
-	return m.applyThrottle(identityKey, retryAfter, network)
-}
-
-func (m *Manager) applyThrottle(identityKey string, retryAfter time.Duration, network bool) time.Duration {
+// one throttle: the cooldown doubles once per burst and decays on success.
+// refused tells a provider that turned the call away from a call that failed.
+func (m *Manager) NoteThrottle(identityKey string, retryAfter time.Duration, refused bool) time.Duration {
 	settings, err := m.currentProfileSettings(context.Background())
 	if err != nil {
 		settings = defaultProfileSettings()
 	}
 	now := m.nowMs()
 	m.mu.Lock()
-	wait := m.applyThrottleLocked(identityKey, retryAfter, network, settings, now)
+	wait := m.applyThrottleLocked(identityKey, retryAfter, refused, settings, now)
 	m.mu.Unlock()
 	return wait
 }

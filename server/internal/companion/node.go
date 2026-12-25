@@ -79,6 +79,10 @@ func ResolveNodeWith(script, configured string, probe NodeProbe) NodeRuntime {
 			return NodeRuntime{Path: path, Note: "its packages are not installed"}
 		}
 	}
+	// npm writes this file last, so a stopped or running install lacks it.
+	if _, err := probe.Stat(filepath.Join(modules, ".package-lock.json")); err != nil {
+		return NodeRuntime{Path: path, Note: "its packages are not completely installed"}
+	}
 	if _, err := probe.Stat(script); err != nil {
 		return NodeRuntime{Path: path, Note: "it has not been built"}
 	}

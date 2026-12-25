@@ -582,11 +582,9 @@ func (m *Manager) AcceptInvitation(ctx context.Context, token, password string, 
 		return Session{}, err
 	}
 	if !found {
-		m.throttle.RecordFailure(key)
 		return Session{}, apperr.Unauthorized("invitation is invalid or expired")
 	}
 	if err := validatePassword(password, m.policy.PasswordMinLength); err != nil {
-		m.throttle.RecordFailure(key)
 		return Session{}, err
 	}
 	passwordHash, err := hashPassword(password, m.policy.PBKDF2Iterations)
@@ -670,7 +668,6 @@ func (m *Manager) AcceptInvitation(ctx context.Context, token, password string, 
 		return nil
 	})
 	if err != nil {
-		m.throttle.RecordFailure(key)
 		return Session{}, normalizeErr(err)
 	}
 	m.throttle.Reset(key)
@@ -711,11 +708,14 @@ func (m *Manager) ClearPassword(ctx context.Context, ac AuthContext, currentPass
 		return err
 	}
 	if !verifyPassword(acct.passwordHash, currentPassword) {
-		m.throttle.RecordFailure(key)
 		return apperr.Unauthorized("current password is incorrect")
 	}
 	nowMs := m.nowMs()
 	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		// An account may have been added while the password was verified.
+		if err := checkClearPasswordTx(ctx, tx, acct); err != nil {
+			return err
+		}
 		matched, err := storage.ExecCAS(ctx, tx,
 			`UPDATE account SET password_hash = '', updated_at = ?, revision = revision + 1 WHERE id = ? AND revision = ?`,
 			nowMs, acct.ID, acct.Revision)

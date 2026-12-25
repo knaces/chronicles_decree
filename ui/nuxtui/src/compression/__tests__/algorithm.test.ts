@@ -3,6 +3,7 @@ import {
   chunkTokenSpans,
   cl100kTokenCount,
   compressText,
+  DEFAULT_FORCE_TOKENS,
   convertTokensToString,
   findForcedOccurrences,
   insertLineBreaks,
@@ -86,7 +87,7 @@ describe('resolveCompressionOptions (sidecar parity)', () => {
   it('defaults match the sidecar contract', () => {
     const resolved = resolveCompressionOptions();
     expect(resolved.rate).toBe(0.65);
-    expect(resolved.forceTokens).toEqual(['\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they', 'not', 'no', 'never', 'Not', 'No', 'Never']);
+    expect(resolved.forceTokens).toEqual([...DEFAULT_FORCE_TOKENS]);
     expect(resolved.dropConsecutive).toBe(true);
   });
 
@@ -95,7 +96,7 @@ describe('resolveCompressionOptions (sidecar parity)', () => {
     expect(resolveCompressionOptions({ rate: 0.001 }).rate).toBe(0.1);
     expect(resolveCompressionOptions({ rate: Number.NaN }).rate).toBe(0.65);
     expect(resolveCompressionOptions({ forceTokens: ['x', 3] as unknown as string[] }).forceTokens)
-      .toEqual(['\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they', 'not', 'no', 'never', 'Not', 'No', 'Never']);
+      .toEqual([...DEFAULT_FORCE_TOKENS]);
     expect(resolveCompressionOptions({ forceTokens: [] }).forceTokens).toEqual([]);
     expect(resolveCompressionOptions({ dropConsecutive: false }).dropConsecutive).toBe(false);
   });

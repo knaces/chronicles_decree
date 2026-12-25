@@ -80,7 +80,7 @@ func (m *Manager) BranchHookTx(ctx context.Context, in chat.BranchHookTx) error 
 				cleanup()
 				return perr
 			}
-			if cerr := m.deps.Store.Copy(ctx, copyRow.StoragePath, dstRel); cerr != nil {
+			if cerr := m.deps.Store.Copy(ctx, copyRow.StoragePath, dstRel); cerr != nil && !apperr.Is(cerr, apperr.CodeNotFound) {
 				cleanup()
 				return cerr
 			}
@@ -129,7 +129,6 @@ func (m *Manager) Recover(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var errs []error
 	for _, c := range chats {
 		now := m.nowMs()
 		err := m.deps.Chat.WriteTx(ctx, c.ID, func(tx storage.Tx) error {
@@ -142,8 +141,9 @@ func (m *Manager) Recover(ctx context.Context) error {
 			if apperr.Is(err, apperr.CodeNotFound) {
 				continue
 			}
-			errs = append(errs, err)
+			// One damaged chat must not keep the whole profile from opening.
+			m.logger.Error("images: recover interrupted images failed", "chat", c.ID, "error", err)
 		}
 	}
-	return errors.Join(errs...)
+	return nil
 }

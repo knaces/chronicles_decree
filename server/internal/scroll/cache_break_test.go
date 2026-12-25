@@ -56,14 +56,17 @@ func TestScenePayloadCacheBreaks(t *testing.T) {
 		t.Fatalf("policy = %+v", payload.Breakpoints)
 	}
 	got := cachedPrefixes(payload.Blocks, RenderRules{})
-	if len(got) != 3 {
-		t.Fatalf("breaks = %d, want static, prefix, rolling: %q", len(got), got)
+	if len(got) != 4 {
+		t.Fatalf("breaks = %d, want instructions, static, prefix, rolling: %q", len(got), got)
 	}
-	if strings.Contains(got[0], "row1") || !strings.Contains(got[0], "Card rules") {
-		t.Fatalf("static prefix = %q", got[0])
+	if strings.Contains(got[0], "Lore text.") || !strings.Contains(got[0], "Card rules") {
+		t.Fatalf("instruction prefix = %q", got[0])
 	}
-	if !strings.HasSuffix(got[2], "row6") {
-		t.Fatalf("rolling prefix must end with the last turn: %q", got[2])
+	if strings.Contains(got[1], "row1") || !strings.HasSuffix(got[1], "Lore text.") {
+		t.Fatalf("static prefix = %q", got[1])
+	}
+	if !strings.HasSuffix(got[3], "row6") {
+		t.Fatalf("rolling prefix must end with the last turn: %q", got[3])
 	}
 	for _, prefix := range got {
 		if strings.Contains(prefix, "Card post") || strings.Contains(prefix, "hp") {
@@ -76,11 +79,11 @@ func TestScenePayloadCacheBreaks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WarmSnapshot: %v", err)
 	}
-	if refresh := cachedPrefixes(warm.PrefixBlocks, RenderRules{}); !reflect.DeepEqual(refresh, got[:2]) {
-		t.Fatalf("refresh prefixes\n got %q\nwant %q", refresh, got[:2])
+	if refresh := cachedPrefixes(warm.PrefixBlocks, RenderRules{}); !reflect.DeepEqual(refresh, got[:3]) {
+		t.Fatalf("refresh prefixes\n got %q\nwant %q", refresh, got[:3])
 	}
-	if probe := cachedPrefixes(warm.BaseBlocks, RenderRules{}); !reflect.DeepEqual(probe, got[:1]) {
-		t.Fatalf("probe prefixes\n got %q\nwant %q", probe, got[:1])
+	if probe := cachedPrefixes(warm.BaseBlocks, RenderRules{}); !reflect.DeepEqual(probe, got[:2]) {
+		t.Fatalf("probe prefixes\n got %q\nwant %q", probe, got[:2])
 	}
 	if warm.Breakpoints != payload.Breakpoints {
 		t.Fatalf("warm policy = %+v, want %+v", warm.Breakpoints, payload.Breakpoints)

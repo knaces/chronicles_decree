@@ -13,7 +13,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -181,7 +183,9 @@ func (s *Service) Start() {
 		if stale {
 			_ = s.Refresh(ctx)
 		}
-		ticker := time.NewTicker(interval)
+		// Refresh itself waits for the TTL; looking more often keeps a tick just
+		// before its end, or a failed download, from costing a whole interval.
+		ticker := time.NewTicker(min(interval, time.Hour))
 		defer ticker.Stop()
 		for {
 			select {
@@ -356,6 +360,48 @@ func derivePricing(entry *Entry) {
 	entry.CacheReadInputTokenCost = positiveFloatPtr(row, "cache_read_input_token_cost")
 	entry.CacheCreationInputTokenCost = positiveFloatPtr(row, "cache_creation_input_token_cost")
 	entry.SupportsPromptCaching = boolPtrField(row, "supports_prompt_caching")
+}
+
+// priceTierSuffix ends the catalog keys that hold the prices of a call whose
+// prompt is longer than N thousand tokens.
+var priceTierSuffix = regexp.MustCompile(`^input_cost_per_token(_above_(\d+)k_tokens)$`)
+
+// Cost prices one call in USD, or reports false when the catalog has no price.
+// in counts the whole prompt, cache reads and writes included; longTTL says the
+// cache was written for an hour.
+func (e Entry) Cost(in, out, read, write int, longTTL bool) (float64, bool) {
+	if e.InputCostPerToken == nil || e.OutputCostPerToken == nil {
+		return 0, false
+	}
+	tier, above := "", 0
+	for key := range e.Raw {
+		if m := priceTierSuffix.FindStringSubmatch(key); m != nil {
+			if limit, err := strconv.Atoi(m[2]); err == nil && limit > above && in > limit*1000 {
+				tier, above = m[1], limit
+			}
+		}
+	}
+	price := func(key string, base *float64, fallback float64) float64 {
+		if tier != "" {
+			if p := positiveFloatPtr(e.Raw, key+tier); p != nil {
+				return *p
+			}
+		}
+		if base != nil {
+			return *base
+		}
+		return fallback
+	}
+	input := price("input_cost_per_token", e.InputCostPerToken, 0)
+	writePrice := price("cache_creation_input_token_cost", e.CacheCreationInputTokenCost, input)
+	if longTTL {
+		const key = "cache_creation_input_token_cost_above_1hr"
+		writePrice = price(key, positiveFloatPtr(e.Raw, key), writePrice)
+	}
+	return float64(max(0, in-read-write))*input +
+		float64(read)*price("cache_read_input_token_cost", e.CacheReadInputTokenCost, input) +
+		float64(write)*writePrice +
+		float64(out)*price("output_cost_per_token", e.OutputCostPerToken, 0), true
 }
 
 // positiveFloatPtr returns the parsed value only when it is present and

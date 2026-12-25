@@ -20,16 +20,13 @@ func TestDeathTTLZeroAndEviction(t *testing.T) {
 	connKeep.Scroll = &ConnectionScroll{Cache: ScrollCacheConfig{TTLSeconds: 0, DeathSeconds: 0, PreviousResponseID: "on"}}
 	win := Window{ChatID: "chat-keep", Profile: ProfileScene, ScopeID: "main"}
 	key := keyOf(t, win, snap, connKeep)
-	snap.LastActivityAt = clock.Now().UnixMilli()
 	src.snap = snap
 	if _, err := eng.Pull(ctx, src, PullRequest{Window: win, Connection: connKeep}); err != nil {
 		t.Fatalf("keep pull: %v", err)
 	}
 	eng.RecordResponse(key, "resp-keep")
-	// Advance past a 1s TTL but keep the activity gap below 300s so only the
-	// disabled idle TTL could expire the chain.
+	// Only the disabled idle TTL could expire the chain.
 	clock.Advance(5 * time.Second)
-	snap.LastActivityAt = clock.Now().UnixMilli()
 	src.snap = snap
 	after, err := eng.Pull(ctx, src, PullRequest{Window: win, Connection: connKeep})
 	if err != nil {

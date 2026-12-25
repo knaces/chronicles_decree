@@ -63,6 +63,9 @@ func TestEventLogRollupStreamReplayAndTerminal(t *testing.T) {
 	j.handle.SetTurnID("turn1")
 	j.handle.SetImageID("img1")
 	j.handle.SetRetry(2, 3)
+	if view, err := env.mgr.GetJob(ctx, jobID); err != nil || view.RetryAttempt != 2 || view.RetryAfter != 3 {
+		t.Fatalf("job view while retrying = %+v err=%v", view, err)
+	}
 	j.handle.AddAttemptError("party", "upstream", "boom")
 
 	row1 := EventRow{ID: "row1", Position: 5, Role: "assistant", Author: "Mira", Text: "hello", Meta: RowMeta{Phase: "reply", JobID: jobID}}
@@ -105,7 +108,7 @@ func TestEventLogRollupStreamReplayAndTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetJob: %v", err)
 	}
-	if view.Phase != "streaming" || view.TurnID != "turn1" || view.ImageID != "img1" || view.RetryAttempt != 2 || view.RetryAfter != 3 {
+	if view.Phase != "streaming" || view.TurnID != "turn1" || view.ImageID != "img1" || view.RetryAttempt != 0 || view.RetryAfter != 0 {
 		t.Fatalf("job view = %+v", view)
 	}
 	if len(view.AttemptErrors) != 1 || view.AttemptErrors[0] != (AttemptError{Stage: "party", Code: "upstream", Message: "boom"}) {

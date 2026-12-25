@@ -170,3 +170,45 @@ func TestShutdownHTTPEndsStreams(t *testing.T) {
 		t.Fatal("stream still open")
 	}
 }
+
+func TestStartupOverrideOptions(t *testing.T) {
+	for _, name := range []string{envPort, envCompanionAuto, envCompanionPort} {
+		t.Setenv(name, "")
+	}
+	opts, err := parseOptions(nil)
+	if err != nil || opts.port != 0 || opts.companionPort != 0 || opts.companionAutolaunch != nil {
+		t.Fatalf("unset options = %+v, %v", opts, err)
+	}
+
+	t.Setenv(envPort, "9000")
+	t.Setenv(envCompanionAuto, "false")
+	t.Setenv(envCompanionPort, "9001")
+	opts, err = parseOptions(nil)
+	if err != nil || opts.port != 9000 || opts.companionPort != 9001 || opts.companionAutolaunch == nil || *opts.companionAutolaunch {
+		t.Fatalf("env options = %+v, %v", opts, err)
+	}
+	opts, err = parseOptions([]string{"-port", "9100", "-companion-autolaunch", "-companion-port", "9101"})
+	if err != nil || opts.port != 9100 || opts.companionPort != 9101 || !*opts.companionAutolaunch {
+		t.Fatalf("flags over env = %+v, %v", opts, err)
+	}
+	for _, args := range [][]string{{"-port", "0"}, {"-companion-port", "70000"}, {"-port", "web"}} {
+		if _, err := parseOptions(args); err == nil {
+			t.Fatalf("%v: expected an error", args)
+		}
+	}
+
+	for address, want := range map[string]string{"127.0.0.1:8080": "127.0.0.1:9", ":8080": ":9", "[::1]:8080": "[::1]:9"} {
+		if got, err := withPort(address, 9); err != nil || got != want {
+			t.Fatalf("withPort(%q) = %q, %v", address, got, err)
+		}
+	}
+}
+
+// The port in a -listen flag wins over the environment's port.
+func TestListenFlagBeatsPortEnv(t *testing.T) {
+	t.Setenv(envPort, "8080")
+	opts, err := parseOptions([]string{"-listen", "0.0.0.0:9000"})
+	if err != nil || opts.port != 0 || opts.listen != "0.0.0.0:9000" {
+		t.Fatalf("listen %q port %d err %v", opts.listen, opts.port, err)
+	}
+}

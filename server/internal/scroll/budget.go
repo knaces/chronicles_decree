@@ -23,7 +23,6 @@ const (
 	DefaultLoreAppendPercent     = 10
 	DefaultTTLSeconds            = 86400
 	DefaultDeathSeconds          = 604800
-	SessionGapSeconds            = int64(300)
 	DefaultRebuildTurnsMin       = 4
 	DefaultRebuildTurnsMax       = 32
 	CompressionProfileOff        = "off"

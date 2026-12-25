@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func writeFiles(t *testing.T, paths ...string) {
@@ -68,7 +69,7 @@ func TestCopyDataTreeToleratesVanishedEntries(t *testing.T) {
 	gone := []string{filepath.Join(data, "b.png"), filepath.Join(data, "c")}
 	writeFiles(t, filepath.Join(data, "a.txt"), gone[0], filepath.Join(gone[1], "d.png"))
 	m := &Manager{dataDir: data}
-	if err := m.copyDataTree(&vanishingContext{Context: context.Background(), paths: gone}, out); err != nil {
+	if err := m.copyDataTree(&vanishingContext{Context: context.Background(), paths: gone}, out, time.Time{}); err != nil {
 		t.Fatalf("copyDataTree: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(out, "a.txt")); err != nil {

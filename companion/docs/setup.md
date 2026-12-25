@@ -12,6 +12,7 @@
 
 | Command | Use |
 |---|---|
+| `install_companion.cmd` (Windows) / `./install_companion.sh` in a bundle | Runs `chronicles -companion-setup`; arguments such as `-data` are passed on |
 | `chronicles -companion-setup` | Install packages, build in a checkout, download and check the default model |
 | `chronicles -companion-setup-check` | Report whether the sidecar can be launched |
 | `chronicles -companion-force -companion-setup` | Reinstall the packages |

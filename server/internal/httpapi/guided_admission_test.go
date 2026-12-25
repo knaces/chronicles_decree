@@ -100,7 +100,7 @@ func TestGuidedFutureRegisteredKindSubmitValidationExecution(t *testing.T) {
 	})
 	f := newGuidedProviderFixture(t, handler)
 	if err := f.sp.Guided.Registry().Register(guided.KindSpec{
-		Kind:            "lorebook",
+		Kind:            "timeline",
 		Label:           "Lorebook",
 		AllowedInputs:   []string{"TONE"},
 		ShippedTemplate: "{{SCHEMA}}\n{{BRIEF}}",
@@ -112,7 +112,7 @@ func TestGuidedFutureRegisteredKindSubmitValidationExecution(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("Register future kind: %v", err)
 	}
-	body := map[string]any{"type": "card", "payload": map[string]any{"kind": "lorebook", "brief": "A book"}}
+	body := map[string]any{"type": "card", "payload": map[string]any{"kind": "timeline", "brief": "A book"}}
 	resp := f.h.jsonReq(t, f.client, http.MethodPost, "/guided/actions", body, map[string]string{
 		"Accept":          "text/event-stream",
 		"Idempotency-Key": "guided-future-kind-1",
@@ -132,7 +132,7 @@ func TestGuidedFutureRegisteredKindSubmitValidationExecution(t *testing.T) {
 	if err := json.Unmarshal([]byte(frames[1].Data), &artifact); err != nil {
 		t.Fatalf("decode artifact: %v", err)
 	}
-	if artifact.Kind != "guided" || artifact.Row["kind"] != "lorebook" {
+	if artifact.Kind != "guided" || artifact.Row["kind"] != "timeline" {
 		t.Fatalf("artifact payload = %+v", artifact)
 	}
 	row, _ := artifact.Row["artifact"].(map[string]any)

@@ -375,6 +375,8 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	chatManager = chat.NewManager(db, chats, bus, m.clock, chat.Options{
 		Hooks: chatOpts,
 	})
+	// Before any chat opens: opening one may put rows back beside its images.
+	chatManager.RegisterPositionSource(images.PositionSource{})
 	if err := chatManager.RegisterSettingKeys(party.SettingKeys()...); err != nil {
 		return fail(fmt.Errorf("space: register party chat settings for %q: %w", accountID, err))
 	}
@@ -446,7 +448,6 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		return fail(fmt.Errorf("space: build generation manager for %q: %w", accountID, err))
 	}
 	chatManager.SetStageRunner(genManager)
-	chatManager.RegisterPositionSource(images.PositionSource{})
 	commandRegistry.SetActionQueue(genManager)
 	guidedMgr, err = newGuidedManager(profile, m.defs, prov, genManager)
 	if err != nil {

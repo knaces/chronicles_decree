@@ -33,6 +33,9 @@ const (
 	maxBackoff               = 30 * time.Second
 	slowBackoff              = 5 * time.Minute
 	slowBackoffAfterFailures = 5
+	// maxMissedProbes is how many health checks in a row a running sidecar may
+	// miss before it is replaced; a busy one can miss a single check.
+	maxMissedProbes = 3
 	// setupRecheckInterval is how often a companion that is not set up is looked
 	// at again, so a finished setup is picked up without a restart.
 	setupRecheckInterval = time.Minute
@@ -97,6 +100,7 @@ type Manager struct {
 	everLaunched   bool
 	restarts       int
 	launchedAt     time.Time
+	missedProbes   int // in a row, from the running process
 	lastProbeAt    time.Time
 	failures       int
 	backoff        time.Duration
@@ -656,8 +660,13 @@ func (m *Manager) reapExited(now time.Time) {
 func (m *Manager) handleAlive(now time.Time, health Health) {
 	m.mu.Lock()
 	prevState := m.status.State
-	m.failures = 0
-	m.backoff = 0
+	m.missedProbes = 0
+	// A sidecar that answers and then dies while loading its model must still
+	// back off, so failures are forgiven only once it has stayed up.
+	if m.process == nil || now.Sub(m.launchedAt) > m.cfg.StartupGrace {
+		m.failures = 0
+		m.backoff = 0
+	}
 	m.backoffUntil = time.Time{}
 	m.status.BackoffUntil = 0
 	managed := m.process != nil
@@ -751,6 +760,12 @@ func (m *Manager) handleNotAlive(ctx context.Context, now time.Time, probeErr er
 			return
 		}
 		m.mu.Lock()
+		if m.missedProbes++; m.missedProbes < maxMissedProbes {
+			m.status.State = StateUnready
+			m.status.Error = errText
+			m.mu.Unlock()
+			return
+		}
 		m.process = nil
 		m.currentToken = ""
 		m.status.Managed = false
@@ -858,7 +873,7 @@ func (m *Manager) launchAttempt(ctx context.Context, now time.Time) {
 	}
 	node := m.resolveNode(script, cfg.Node)
 	if node.Note != "" {
-		m.waitForSetup(now, node, currentSetupCommand(cfg.DataDir))
+		m.waitForSetup(now, node, currentSetupCommand(cfg.DataDir, cfg.Node))
 		return
 	}
 	m.mu.Lock()
@@ -903,6 +918,7 @@ func (m *Manager) launchAttempt(ctx context.Context, now time.Time) {
 	}
 	m.status.Restarts = m.restarts
 	m.launchedAt = now
+	m.missedProbes = 0
 	m.backoffUntil = time.Time{}
 	m.status.BackoffUntil = 0
 	m.status.Managed = true

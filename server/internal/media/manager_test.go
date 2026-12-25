@@ -386,18 +386,17 @@ func TestGalleryTxCompensationRollbackCommitFailureAndDelete(t *testing.T) {
 	}
 	assertOriginal(t, "rollback")
 
-	// Commit failure (canceled context at COMMIT): rollback hooks restore the
-	// same state.
-	commitCtx, cancel := context.WithCancel(ctx)
-	err = f.db.Write(commitCtx, func(tx storage.Tx) error {
-		if ierr := f.mgr.ImportAssetsTx(commitCtx, tx, "character", "char1", importFiles()); ierr != nil {
+	// Commit failure (the transaction is gone at COMMIT): rollback hooks restore
+	// the same state.
+	err = f.db.Write(ctx, func(tx storage.Tx) error {
+		if ierr := f.mgr.ImportAssetsTx(ctx, tx, "character", "char1", importFiles()); ierr != nil {
 			return ierr
 		}
-		cancel()
-		return nil
+		_, rerr := tx.Exec(ctx, "ROLLBACK")
+		return rerr
 	})
 	if err == nil {
-		t.Fatal("canceled commit succeeded")
+		t.Fatal("commit without a transaction succeeded")
 	}
 	assertOriginal(t, "commit failure")
 

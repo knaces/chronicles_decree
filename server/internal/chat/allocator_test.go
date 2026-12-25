@@ -35,6 +35,17 @@ func (f *fakePositionSource) Occupied(ctx context.Context, tx storage.Tx, pos in
 	return f.positions[pos], nil
 }
 
+func (f *fakePositionSource) After(ctx context.Context, tx storage.Tx, pos int64) (next int64, exists bool, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for p := range f.positions {
+		if p > pos && (!exists || p < next) {
+			next, exists = p, true
+		}
+	}
+	return next, exists, nil
+}
+
 func (f *fakePositionSource) Add(pos int64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -59,6 +70,9 @@ func (f fixedPositionSource) Max(ctx context.Context, tx storage.Tx) (int64, boo
 }
 func (f fixedPositionSource) Occupied(ctx context.Context, tx storage.Tx, pos int64) (bool, error) {
 	return f.hit && pos == f.at, nil
+}
+func (f fixedPositionSource) After(ctx context.Context, tx storage.Tx, pos int64) (int64, bool, error) {
+	return f.at, f.hit && f.at > pos, nil
 }
 
 func TestAllocatorGapSourcesAndReservations(t *testing.T) {

@@ -2,6 +2,7 @@ package compressor
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log"
@@ -18,6 +19,9 @@ const (
 	// The pause after other failures doubles between these bounds.
 	minFailurePause = time.Minute
 	maxFailurePause = 10 * time.Minute
+	// The wait before one failed text is tried again doubles between these.
+	minTextPause = 10 * time.Minute
+	maxTextPause = 24 * time.Hour
 )
 
 // AvailableFunc reports whether the sidecar at endpoint is alive and ready,
@@ -43,6 +47,7 @@ type Runner struct {
 	started bool
 	closed  bool
 	fail    failureState
+	texts   map[[sha256.Size]byte]textFailure
 	wake    chan struct{}
 	done    chan struct{}
 	cancel  context.CancelFunc
@@ -279,20 +284,21 @@ func (r *Runner) recordFailure(cfg Config, err error) error {
 		r.fail = failureState{key: key}
 	}
 	f := &r.fail
-	f.streak++
 	if !errors.Is(err, ErrUnavailable) {
-		if f.streak < failureLimit {
+		if f.streak++; f.streak < failureLimit {
 			r.mu.Unlock()
 			return err
 		}
 		err = fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	wait := notReadyPause
+	// A 503 keeps the streak: a model that cannot load alternates between 503
+	// while it tries and the failure itself.
 	if !errors.Is(err, errNotReady) {
 		f.pause = min(max(f.pause*2, minFailurePause), maxFailurePause)
 		wait = f.pause
+		f.streak = 0
 	}
-	f.streak = 0
 	f.until = r.clock().Add(wait)
 	changed := f.reason != err.Error()
 	f.reason = err.Error()
@@ -302,6 +308,51 @@ func (r *Runner) recordFailure(cfg Config, err error) error {
 	}
 	return err
 }
+
+// textFailure delays one text that failed, so it cannot hold back the texts
+// behind it in every scan.
+type textFailure struct {
+	pause time.Duration
+	until time.Time
+}
+
+func textKey(cfg Config, text string) [sha256.Size]byte {
+	return sha256.Sum256([]byte(engineKey(cfg) + "\x00" + text))
+}
+
+func (r *Runner) noteText(cfg Config, text string, failed bool) {
+	key := textKey(cfg, text)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !failed {
+		delete(r.texts, key)
+		return
+	}
+	if r.texts == nil {
+		r.texts = map[[sha256.Size]byte]textFailure{}
+	}
+	f := r.texts[key]
+	f.pause = min(max(f.pause*2, minTextPause), maxTextPause)
+	f.until = r.clock().Add(f.pause)
+	r.texts[key] = f
+}
+
+// Skip reports whether text failed recently and has to wait; scans leave such
+// texts out before they apply their row limit.
+func (r *Runner) Skip(cfg Config) func(text string) bool {
+	return func(text string) bool {
+		if r == nil {
+			return false
+		}
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		f, ok := r.texts[textKey(cfg, text)]
+		return ok && r.clock().Before(f.until)
+	}
+}
+
+// errNotShorter reports output that saves nothing; the text stays as it is.
+var errNotShorter = errors.New("compressed text is not shorter than its source")
 
 // guardedProvider reports each call's outcome to the runner.
 type guardedProvider struct {
@@ -314,10 +365,18 @@ func (p *guardedProvider) Compress(ctx context.Context, text string, rate float6
 	out, err := p.Provider.Compress(ctx, text, rate)
 	if err == nil {
 		p.runner.recordSuccess()
+		if len(out) >= len(text) {
+			p.runner.noteText(p.cfg, text, true)
+			return text, errNotShorter
+		}
+		p.runner.noteText(p.cfg, text, false)
 		return out, nil
 	}
 	if ctx.Err() != nil {
 		return text, err
+	}
+	if !errors.Is(err, ErrUnavailable) {
+		p.runner.noteText(p.cfg, text, true)
 	}
 	return text, p.runner.recordFailure(p.cfg, err)
 }

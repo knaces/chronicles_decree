@@ -139,7 +139,7 @@ func TestSpaceActionValidationReplayAndFutureKind(t *testing.T) {
 	// A future registered kind works through generation admission validation.
 	patchSpaceProfile(t, sp, map[string]any{"guided.connection_id": conn.ID}, nil)
 	if err := sp.Guided.Registry().Register(guided.KindSpec{
-		Kind:            "lorebook",
+		Kind:            "timeline",
 		Label:           "Lorebook",
 		ShippedTemplate: "{{SCHEMA}}\n{{BRIEF}}",
 		ShippedSchema: map[string]any{
@@ -153,7 +153,7 @@ func TestSpaceActionValidationReplayAndFutureKind(t *testing.T) {
 	future, err := sp.Generation.Submit(ctx, generation.SubmitRequest{
 		Owner:          guidedOwner,
 		Type:           "card",
-		Payload:        json.RawMessage(`{"kind":"lorebook","brief":"A book"}`),
+		Payload:        json.RawMessage(`{"kind":"timeline","brief":"A book"}`),
 		IdempotencyKey: "future-kind-1",
 	})
 	if err != nil {
@@ -168,7 +168,7 @@ func TestSpaceGuidedProfileValidatorFutureKindAllowedInputs(t *testing.T) {
 	sp, _, _, _ := newInternalSpace(t)
 	ctx := context.Background()
 	if err := sp.Guided.Registry().Register(guided.KindSpec{
-		Kind:            "lorebook",
+		Kind:            "timeline",
 		Label:           "Lorebook",
 		AllowedInputs:   []string{"TONE"},
 		ShippedTemplate: "{{TONE}} {{SCHEMA}} {{BRIEF}}",
@@ -183,7 +183,7 @@ func TestSpaceGuidedProfileValidatorFutureKindAllowedInputs(t *testing.T) {
 	validator := guidedProfileValidator(func() *guided.Manager { return sp.Guided })
 	values := map[string]any{
 		"guided": map[string]any{
-			"lorebook": map[string]any{
+			"timeline": map[string]any{
 				"template": "{{TONE}} {{IF CONTEXT}}{{CONTEXT}}{{END}} {{SCHEMA}} {{BRIEF}}",
 				"schema":   `{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}`,
 			},
@@ -192,7 +192,7 @@ func TestSpaceGuidedProfileValidatorFutureKindAllowedInputs(t *testing.T) {
 	if err := validator(ctx, values); err != nil {
 		t.Fatalf("future kind profile override with AllowedInputs rejected: %v", err)
 	}
-	values["guided"].(map[string]any)["lorebook"].(map[string]any)["template"] = "{{NOPE}} {{SCHEMA}} {{BRIEF}}"
+	values["guided"].(map[string]any)["timeline"].(map[string]any)["template"] = "{{NOPE}} {{SCHEMA}} {{BRIEF}}"
 	if err := validator(ctx, values); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("future kind unresolved template err = %v, want validation", err)
 	}

@@ -504,6 +504,11 @@ func (m *Manager) appendEventLocked(j *job, event string, data []byte, applyRoll
 		j.events = append([]logEvent(nil), j.events[len(j.events)-capN:]...)
 	}
 	j.updatedAt = now
+	switch event {
+	case "delta", "reasoning", "commit", "artifact":
+		// Output arrived, so the retry it waited for is over.
+		j.retryAttempt, j.retryAfter = 0, 0
+	}
 	if applyRollup {
 		m.applyRollupLocked(j, event, cp)
 	}
@@ -719,9 +724,9 @@ func (j *job) emitThrottled(attempt int, retryAfter int64, network bool) {
 		return
 	}
 	now := m.nowMs()
+	m.flushDeltasLocked(j, now)
 	j.retryAttempt = attempt
 	j.retryAfter = retryAfter
-	m.flushDeltasLocked(j, now)
 	data, err := json.Marshal(ThrottledPayload{JobID: j.id, Attempt: attempt, RetryAfter: retryAfter, Network: network})
 	if err != nil {
 		m.mu.Unlock()
@@ -1080,6 +1085,8 @@ func (m *Manager) finishJob(j *job, res jobResult) {
 		j.deltaTimer.Stop()
 		j.deltaTimer = nil
 	}
+	j.cancel()
+	m.pruneJobsLocked(now)
 	m.notifyActionWaitLocked()
 	m.notifyCapacityLocked()
 	poolKey := j.poolKey

@@ -8,8 +8,8 @@ import (
 )
 
 // LoreCompressionCandidates returns up to limit chat lorebook entries that need
-// compressed text, in book order.
-func (m *Manager) LoreCompressionCandidates(ctx context.Context, chatID string, minChars, limit int) ([]lore.CompressionCandidate, error) {
+// compressed text, in book order, without the texts skip leaves out.
+func (m *Manager) LoreCompressionCandidates(ctx context.Context, chatID string, minChars, limit int, skip func(text string) bool) ([]lore.CompressionCandidate, error) {
 	sess, err := m.acquireExisting(ctx, chatID)
 	if err != nil {
 		return nil, err
@@ -30,7 +30,7 @@ func (m *Manager) LoreCompressionCandidates(ctx context.Context, chatID string, 
 				if limit > 0 && len(out) >= limit {
 					return nil
 				}
-				if text, ok := lore.CompressionText(entry.Spec, minChars); ok {
+				if text, ok := lore.CompressionText(entry.Spec, minChars); ok && !skip(text) {
 					out = append(out, lore.CompressionCandidate{BookID: book.ID, EntryID: entry.ID, Text: text})
 				}
 			}

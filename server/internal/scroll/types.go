@@ -367,10 +367,6 @@ type Snapshot struct {
 	RequestRuleRevision string `json:"request_rule_revision,omitempty"`
 	// Commit metadata: newest committed row id for pending detection.
 	LastCommittedRowID string `json:"last_committed_row_id,omitempty"`
-	// LastActivityAt is the newest chat activity timestamp in unix
-	// milliseconds (W4 fills it). Zero falls back to the engine clock. A gap
-	// over 300s since the entry last saw activity forces a rebuild.
-	LastActivityAt int64 `json:"last_activity_at,omitempty"`
 
 	// loreLastPlaced is the engine's cooldown state for the pulled surface.
 	loreLastPlaced map[string]int

@@ -39,3 +39,10 @@ func (PositionSource) Occupied(ctx context.Context, tx storage.Tx, pos int64) (b
 	}
 	return false, err
 }
+
+// After reports the lowest image position above pos.
+func (PositionSource) After(ctx context.Context, tx storage.Tx, pos int64) (int64, bool, error) {
+	var next, count int64
+	err := tx.QueryRow(ctx, `SELECT COALESCE(MIN(position), 0), COUNT(*) FROM chat_image WHERE position > ?`, pos).Scan(&next, &count)
+	return next, count > 0, err
+}

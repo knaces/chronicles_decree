@@ -62,7 +62,7 @@
 
 - Missing character/connection -> member skipped or stage error; other members proceed.
 - Provider error -> stage `error` terminal (placeholder dropped without a separate `remove`); committed rows stay; job terminal follows the owning operation.
-- Group parse failure -> raw single generic party row + forward error; empty output -> remove only.
+- Group parse failure -> raw single generic party row + forward error; a provider reply without any text is a stage error with no row; text that is empty after transforms -> remove only.
 - 409 guards follow chat rules (edit/delete/move/select refused while generation covers target); duplicate request/live job -> 409 naming the live job.
 - PUT validation/conflict -> no mutation, no publish; stale revision returns current `Party` in conflict details.
 

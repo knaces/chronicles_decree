@@ -41,13 +41,39 @@ func TestThrottleMapIsBounded(t *testing.T) {
 	now := time.UnixMilli(1_700_000_000_000)
 	tr := newThrottle(ThrottlePolicy{MaxAttempts: 5, Window: time.Hour, Lockout: time.Hour}, func() time.Time { return now })
 	for i := 0; i < throttlePruneThreshold+500; i++ {
-		tr.RecordFailure(throttleKey(actionLogin, "acct", "10.0.0."+itoa(i)))
+		if err := tr.Allow(throttleKey(actionLogin, "acct", "10.0.0."+itoa(i))); err != nil {
+			t.Fatal(err)
+		}
 	}
 	tr.mu.Lock()
 	size := len(tr.entries)
 	tr.mu.Unlock()
 	if size > throttlePruneThreshold {
 		t.Fatalf("throttle map size = %d, want <= %d", size, throttlePruneThreshold)
+	}
+}
+
+// Attempts sent at the same moment all pass the check before any of them fails.
+func TestThrottleCountsAttemptsBeforeTheyFail(t *testing.T) {
+	now := time.UnixMilli(1_700_000_000_000)
+	tr := newThrottle(ThrottlePolicy{MaxAttempts: 5, Window: time.Hour, Lockout: time.Hour}, func() time.Time { return now })
+	for i := range throttlePruneThreshold { // a full map must not hide new keys
+		if err := tr.Allow("filler" + itoa(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	allowed := 0
+	for range 20 {
+		if tr.Allow("k") == nil {
+			allowed++
+		}
+	}
+	if allowed != 5 {
+		t.Fatalf("%d attempts allowed, want 5", allowed)
+	}
+	tr.Reset("k")
+	if err := tr.Allow("k"); err != nil {
+		t.Fatalf("after a success: %v", err)
 	}
 }
 

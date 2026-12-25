@@ -1306,7 +1306,7 @@ func TestClaimCompressionLeasesCandidatesAndWritesThroughCAS(t *testing.T) {
 		t.Fatalf("claim result = %+v, want enabled", res)
 	}
 	if res.Settings.Rate != 0.65 || res.Settings.Model != "auto" || res.Settings.Quantize != "auto" ||
-		!res.Settings.DropConsecutive || len(res.Settings.ForceTokens) != 16 {
+		!res.Settings.DropConsecutive || len(res.Settings.ForceTokens) != 31 {
 		t.Fatalf("claim settings = %+v", res.Settings)
 	}
 	if len(res.Claims) != 2 || res.Claims[0].TurnID != rFirst.ID || res.Claims[1].TurnID != rSecond.ID {

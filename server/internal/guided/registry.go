@@ -1,8 +1,11 @@
 package guided
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
+
+	"chronicles-decree/server/internal/lore"
 )
 
 // KindSpec declares one guided scope kind in the registry. New kinds register
@@ -177,6 +180,12 @@ func builtinKindSpecs() []KindSpec {
 			Description: "Generate one reusable character sheet",
 			Validate:    validateCharacterArtifact,
 		},
+		{
+			Kind:        "lorebook",
+			Label:       "Lorebook",
+			Description: "Generate lorebook entries for a world or subject",
+			Validate:    validateLorebookArtifact,
+		},
 	}
 }
 
@@ -226,6 +235,40 @@ func validateCharacterArtifact(a map[string]any) []FieldError {
 		errs = append(errs, FieldError{Path: "description", Message: "expected object"})
 	} else if content, ok := desc["content"].(string); !ok || strings.TrimSpace(content) == "" {
 		errs = append(errs, FieldError{Path: "description.content", Message: "must not be blank"})
+	}
+	return errs
+}
+
+// validateLorebookArtifact checks each entry the way saving the book would, so
+// an accepted artifact can be saved as it is.
+func validateLorebookArtifact(a map[string]any) []FieldError {
+	var errs []FieldError
+	requireNonBlank(&errs, a, "name")
+	validateTags(&errs, a)
+	entries, _ := a["entries"].([]any)
+	if len(entries) == 0 {
+		return append(errs, FieldError{Path: "entries", Message: "at least one entry is required"})
+	}
+	seen := map[string]bool{}
+	for i, item := range entries {
+		path := fmt.Sprintf("entries[%d]", i)
+		entry, _ := item.(map[string]any)
+		key, _ := entry["key"].(string)
+		key = strings.TrimSpace(key)
+		folded := strings.ToLower(key)
+		if key == "" {
+			errs = append(errs, FieldError{Path: path + ".key", Message: "must not be blank"})
+		} else if seen[folded] {
+			errs = append(errs, FieldError{Path: path + ".key", Message: fmt.Sprintf("duplicate key %q", key)})
+		}
+		seen[folded] = true
+		raw, err := json.Marshal(entry["spec"])
+		if err == nil {
+			_, err = lore.NormalizeSpecJSON(key, raw)
+		}
+		if err != nil {
+			errs = append(errs, FieldError{Path: path + ".spec", Message: err.Error()})
+		}
 	}
 	return errs
 }

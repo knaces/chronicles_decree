@@ -209,8 +209,12 @@ for CURRENT_TARGET in "${TARGETS[@]}"; do
   if [ -d "$OVERLAY_DIR" ]; then
     copy_contents "$OVERLAY_DIR" "$TARGET_DIST"
   fi
+  if [ "$GOOS_TARGET" = "darwin" ]; then
+    cp "$PACKAGING_DIR/linux/install_companion.sh" "$TARGET_DIST/"
+  fi
   # Ensure bundle executables keep their exec bits regardless of checkout/builder umask.
   chmod 0755 "$TARGET_DIST/$EXE"
   [ -f "$TARGET_DIST/install.sh" ] && chmod 0755 "$TARGET_DIST/install.sh"
+  [ -f "$TARGET_DIST/install_companion.sh" ] && chmod 0755 "$TARGET_DIST/install_companion.sh"
   echo "built $TARGET_DIST"
 done

@@ -77,7 +77,6 @@ func TestWarmSnapshotDoesNotMutateEntry(t *testing.T) {
 		t.Fatalf("ResolveEntryKey: %v", err)
 	}
 	before := eng.entries[key]
-	beforeActivity := before.lastActivity
 	beforeCacheActivity := before.cacheActivity
 	beforeHash := before.prefixHash
 	beforeBuilt := before.built
@@ -87,9 +86,6 @@ func TestWarmSnapshotDoesNotMutateEntry(t *testing.T) {
 		t.Fatalf("WarmSnapshot: %v", err)
 	}
 	after := eng.entries[key]
-	if after.lastActivity != beforeActivity {
-		t.Fatalf("lastActivity changed: %d -> %d", beforeActivity, after.lastActivity)
-	}
 	if after.cacheActivity != beforeCacheActivity {
 		t.Fatalf("cacheActivity changed: %d -> %d", beforeCacheActivity, after.cacheActivity)
 	}
@@ -168,7 +164,6 @@ func TestTouchCacheWarmOnlyOnMatchingHash(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveEntryKey: %v", err)
 	}
-	beforeActivity := eng.entries[key].lastActivity
 	beforeCache := eng.entries[key].cacheActivity
 
 	clock.Advance(time.Second)
@@ -184,9 +179,6 @@ func TestTouchCacheWarmOnlyOnMatchingHash(t *testing.T) {
 	entry := eng.entries[key]
 	if entry.cacheActivity == beforeCache {
 		t.Fatal("touch did not refresh cache activity")
-	}
-	if entry.lastActivity != beforeActivity {
-		t.Fatalf("touch changed lastActivity: %d -> %d", beforeActivity, entry.lastActivity)
 	}
 	if entry.prefixHash != payload.PrefixHash {
 		t.Fatalf("touch changed prefix hash: %q", entry.prefixHash)

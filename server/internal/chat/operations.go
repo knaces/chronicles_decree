@@ -87,6 +87,9 @@ func (m *Manager) BeginSend(ctx context.Context, chatID, text string) (SendStart
 	if strings.TrimSpace(text) == "" {
 		return SendStart{}, apperr.Validation("send text is required", "text")
 	}
+	if err := m.finishSettlement(ctx, chatID); err != nil {
+		return SendStart{}, err
+	}
 	sess, err := m.acquireExisting(ctx, chatID)
 	if err != nil {
 		return SendStart{}, err
@@ -298,11 +301,8 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 	if err := m.checkLiveAction(ctx, chatID); err != nil {
 		return err
 	}
-	if m.hasHeldPositions(chatID) {
-		// An earlier settlement failed; finish it before replacing more rows.
-		if _, err := m.settleRegenerate(ctx, chatID); err != nil {
-			return err
-		}
+	if err := m.finishSettlement(ctx, chatID); err != nil {
+		return err
 	}
 	sess, err := m.acquireExisting(ctx, chatID)
 	if err != nil {
@@ -419,6 +419,17 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 			}
 			prior = priorVariants(deletedRows[:turnEnd])
 		}
+		if hasMainPlan {
+			vacated := make(map[int64]bool, len(deletedRows))
+			for _, r := range deletedRows {
+				vacated[r.Position] = true
+			}
+			slots, err := m.stageSlotsTx(ctx, tx, boundaryPos, []int64{primaryPos}, vacated)
+			if err != nil {
+				return err
+			}
+			primaryPos = slots[0]
+		}
 		return nil
 	})
 	if err != nil {
@@ -505,6 +516,9 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 		// Settlement must survive a canceled run context.
 		restored, err := m.settleRegenerate(context.WithoutCancel(ctx), chatID)
 		if err != nil {
+			m.mu.Lock()
+			m.unsettled[chatID] = true
+			m.mu.Unlock()
 			return errors.Join(runErr, err)
 		}
 		if restored {
@@ -537,6 +551,20 @@ func (m *Manager) settleRegenerate(ctx context.Context, chatID string) (restored
 	// rebuild again.
 	m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeReordered, OldestTouched: first, RefID: first})
 	return true, nil
+}
+
+// finishSettlement settles a regenerate whose own settlement failed. Everything
+// that adds rows calls it first: a row added before would decide the settlement
+// against the replaced rows and discard them.
+func (m *Manager) finishSettlement(ctx context.Context, chatID string) error {
+	m.mu.Lock()
+	pending := m.unsettled[chatID]
+	m.mu.Unlock()
+	if !pending {
+		return nil
+	}
+	_, err := m.settleRegenerate(ctx, chatID)
+	return err
 }
 
 // recoverReplacedRows settles a regenerate that a process exit interrupted. It
@@ -591,6 +619,18 @@ func (m *Manager) settleReplacedRows(ctx context.Context, db *storage.DB) (strin
 	err = db.Write(ctx, func(tx storage.Tx) error {
 		if restore {
 			for _, row := range replaced {
+				// Another source may have taken the position; the row returns
+				// right after it instead of keeping the chat from opening.
+				for {
+					_, occupied, err := m.alloc.Occupied(ctx, tx, row.Position)
+					if err != nil {
+						return err
+					}
+					if !occupied {
+						break
+					}
+					row.Position++
+				}
 				if err := m.insertRowTx(ctx, tx, row); err != nil {
 					return err
 				}
@@ -615,6 +655,9 @@ func (m *Manager) settleReplacedRows(ctx context.Context, db *storage.DB) (strin
 // StageRunner runs outside the chat session lock and commits via
 // CommitStage/SettleStage. No rows are deleted.
 func (m *Manager) Continue(ctx context.Context, chatID string) error {
+	if err := m.finishSettlement(ctx, chatID); err != nil {
+		return err
+	}
 	sess, err := m.acquireExisting(ctx, chatID)
 	if err != nil {
 		return err

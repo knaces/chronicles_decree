@@ -247,12 +247,10 @@ func (m *Manager) Login(ctx context.Context, username, password string, ci Clien
 		return Session{}, normalizeErr(err)
 	}
 	if !found || !acct.Active || !acct.HasPassword {
-		m.throttle.RecordFailure(key)
 		m.auditLoginFailure(ctx, ci)
 		return Session{}, apperr.Unauthorized("invalid username or password")
 	}
 	if !verifyPassword(acct.passwordHash, password) {
-		m.throttle.RecordFailure(key)
 		m.auditLoginFailure(ctx, ci)
 		return Session{}, apperr.Unauthorized("invalid username or password")
 	}
@@ -571,7 +569,6 @@ func (m *Manager) StepUp(ctx context.Context, ac AuthContext, password string, c
 			return err
 		}
 		if !verifyPassword(acct.passwordHash, password) {
-			m.throttle.RecordFailure(key)
 			return apperr.Unauthorized("invalid password")
 		}
 	}
@@ -608,11 +605,11 @@ func (m *Manager) ChangePassword(ctx context.Context, ac AuthContext, current, n
 	if ac.Account.ID == "" {
 		return apperr.Unauthorized("missing session")
 	}
-	key := throttleKey(actionChangePassword, ac.Account.ID, ci.IP)
-	if err := m.throttle.Allow(key); err != nil {
+	if err := validatePassword(next, m.policy.PasswordMinLength); err != nil {
 		return err
 	}
-	if err := validatePassword(next, m.policy.PasswordMinLength); err != nil {
+	key := throttleKey(actionChangePassword, ac.Account.ID, ci.IP)
+	if err := m.throttle.Allow(key); err != nil {
 		return err
 	}
 	var acct accountRow
@@ -645,7 +642,6 @@ func (m *Manager) ChangePassword(ctx context.Context, ac AuthContext, current, n
 		return apperr.Forbidden("account is inactive")
 	}
 	if !initialSet && !verifyPassword(acct.passwordHash, current) {
-		m.throttle.RecordFailure(key)
 		return apperr.Unauthorized("current password is incorrect")
 	}
 	nextHash, err := hashPassword(next, m.policy.PBKDF2Iterations)

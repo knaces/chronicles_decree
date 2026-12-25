@@ -49,6 +49,7 @@ func (f *fakeMachine) install(script string) {
 	for _, name := range []string{filepath.Join("@huggingface", "transformers"), "onnxruntime-node", "js-tiktoken"} {
 		f.files[filepath.Join(companionDir(script), "node_modules", name, "package.json")] = true
 	}
+	f.files[filepath.Join(companionDir(script), "node_modules", ".package-lock.json")] = true
 }
 
 func TestResolveNode(t *testing.T) {
@@ -80,14 +81,17 @@ func TestResolveNode(t *testing.T) {
 
 func TestSetupCommandNeedsNoScript(t *testing.T) {
 	exe := filepath.Join("C:", "apps", "chronicles.exe")
-	if got := setupCommand(exe, "", "windows"); got != exe+" -companion-setup" {
+	if got := setupCommand(exe, "", "", "windows"); got != exe+" -companion-setup" {
 		t.Fatalf("command = %q", got)
 	}
 	spaced := filepath.Join("C:", "Program Files", "chronicles.exe")
-	if got := setupCommand(spaced, "", "windows"); got != `& "`+spaced+`" -companion-setup` {
+	if got := setupCommand(spaced, "", "", "windows"); got != `& "`+spaced+`" -companion-setup` {
 		t.Fatalf("spaced command = %q", got)
 	}
-	if got := setupCommand(filepath.Join(os.TempDir(), "go-build1", "chronicles.exe"), "", "windows"); !strings.HasPrefix(got, "go run") {
+	if got := setupCommand(exe, "", "D:/my node/node.exe", "windows"); got != exe+` -companion-setup -companion-node "D:/my node/node.exe"` {
+		t.Fatalf("configured node command = %q", got)
+	}
+	if got := setupCommand(filepath.Join(os.TempDir(), "go-build1", "chronicles.exe"), "", "", "windows"); !strings.HasPrefix(got, "go run") {
 		t.Fatalf("go run command = %q", got)
 	}
 }

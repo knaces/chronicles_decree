@@ -20,11 +20,13 @@ type Candidate struct {
 
 // ScanPolicy controls which rows a scan selects. KeepTurns skips the newest N
 // rows of the input; MinChars skips rows whose text is shorter than that many
-// runes; MaxPerScan caps the selected rows (<= 0 is unlimited).
+// runes; Skip leaves out rows by their text (nil skips none); MaxPerScan caps
+// the selected rows (<= 0 is unlimited).
 type ScanPolicy struct {
 	KeepTurns  int
 	MinChars   int
 	MaxPerScan int
+	Skip       func(text string) bool
 }
 
 // SelectScan applies the scan policy to rows in any order and returns the
@@ -52,7 +54,7 @@ func SelectScan(rows []Candidate, policy ScanPolicy) []Candidate {
 		if utf8.RuneCountInString(row.Text) < policy.MinChars {
 			continue
 		}
-		if row.CompressedText != "" || row.Leased {
+		if row.CompressedText != "" || row.Leased || (policy.Skip != nil && policy.Skip(row.Text)) {
 			continue
 		}
 		selected = append(selected, row)
