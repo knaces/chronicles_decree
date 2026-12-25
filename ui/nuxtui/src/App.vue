@@ -63,8 +63,11 @@ onMounted(async () => {
 watch(
   () => session.state,
   () => {
-    if (!session.initialized) return;
-    void router.replace({ ...router.currentRoute.value, force: true }).catch(() => {
+    const current = router.currentRoute.value;
+    // Before the first navigation lands, currentRoute is the router's start
+    // placeholder; the pending navigation runs the guard itself.
+    if (!session.initialized || current.matched.length === 0) return;
+    void router.replace({ ...current, force: true }).catch(() => {
       // Redundant/aborted navigation is harmless here.
     });
   },
