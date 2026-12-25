@@ -1,21 +1,21 @@
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
+import { computed } from 'vue';
 import { sync } from '@/sync';
 import type {
   Account,
+  AccountSessionsResponse,
   ChangePasswordRequestStrict,
   ClearPasswordRequestStrict,
   ProfileResetRequestStrict,
   ProfileResetResponse,
   RevokeOtherSessionsResponse,
   RevokeSessionResponse,
-  SessionInfo,
 } from '../contracts/wire.generated';
-import { toUiError } from './helpers';
 import { runStoreMutation } from './mutation';
+import { createResourceLoader } from './resource';
 import { useSessionStore } from './session';
 import { useSettingsStore } from './settings';
-import type { StoreResult, UiError } from './types';
+import type { StoreResult } from './types';
 
 // Account store: current account profile, session family list, password
 // set/change/clear, session revoke actions, and profile reset. Single owner of
@@ -23,100 +23,21 @@ import type { StoreResult, UiError } from './types';
 // wrapper and refresh session status + affected loaders after success.
 
 export const useAccountStore = defineStore('account', () => {
-  const account = ref<Account | null>(null);
-  const accountLoaded = ref(false);
-  const accountLoading = ref(false);
-  const accountError = ref<UiError | null>(null);
-  let accountPromise: Promise<void> | null = null;
-
-  const sessions = ref<SessionInfo[]>([]);
-  const currentFamilyId = ref<string | null>(null);
-  const sessionsLoaded = ref(false);
-  const sessionsLoading = ref(false);
-  const sessionsError = ref<UiError | null>(null);
-  let sessionsPromise: Promise<void> | null = null;
-
-  /** Invalidates in-flight loader settlements after cached state is dropped. */
-  let stateGeneration = 0;
-
-  async function refreshAccount(generation: number): Promise<void> {
-    try {
-      const next = await sync.account.get();
-      if (generation !== stateGeneration) return;
-      account.value = next;
-      accountLoaded.value = true;
-    } catch (err) {
-      if (generation !== stateGeneration) return;
-      accountError.value = toUiError(err);
-    } finally {
-      if (generation === stateGeneration) accountLoading.value = false;
-    }
-  }
+  const accountLoader = createResourceLoader<Account>({ read: () => sync.account.get() });
+  const sessionsLoader = createResourceLoader<AccountSessionsResponse>({
+    read: () => sync.account.sessions.list(),
+  });
+  const sessions = computed(() => sessionsLoader.value.value?.sessions ?? []);
+  const currentFamilyId = computed(() => sessionsLoader.value.value?.current_family_id ?? null);
 
   /** Load GET /account once unless `force`; concurrent callers share one load. */
   function loadAccount(force = false): Promise<void> {
-    if (!force && accountLoaded.value) return Promise.resolve();
-    if (accountPromise) return accountPromise;
-    const generation = stateGeneration;
-    accountLoading.value = true;
-    accountError.value = null;
-    const promise = refreshAccount(generation);
-    accountPromise = promise;
-    void promise.then(() => {
-      if (accountPromise === promise) accountPromise = null;
-    });
-    return promise;
-  }
-
-  async function refreshSessions(generation: number): Promise<void> {
-    try {
-      const res = await sync.account.sessions.list();
-      if (generation !== stateGeneration) return;
-      sessions.value = res.sessions ?? [];
-      currentFamilyId.value =
-        typeof res.current_family_id === 'string' ? res.current_family_id : null;
-      sessionsLoaded.value = true;
-    } catch (err) {
-      if (generation !== stateGeneration) return;
-      sessionsError.value = toUiError(err);
-    } finally {
-      if (generation === stateGeneration) sessionsLoading.value = false;
-    }
+    return accountLoader.load(force);
   }
 
   /** Load GET /account/sessions once unless `force`; single-flight. */
   function loadSessions(force = false): Promise<void> {
-    if (!force && sessionsLoaded.value) return Promise.resolve();
-    if (sessionsPromise) return sessionsPromise;
-    const generation = stateGeneration;
-    sessionsLoading.value = true;
-    sessionsError.value = null;
-    const promise = refreshSessions(generation);
-    sessionsPromise = promise;
-    void promise.then(() => {
-      if (sessionsPromise === promise) sessionsPromise = null;
-    });
-    return promise;
-  }
-
-  /**
-   * Drop cached account/session data and stale errors from a revoked session.
-   * Bumps the generation so late settlements of in-flight loaders cannot
-   * repopulate the cleared state.
-   */
-  function resetAccountState(): void {
-    stateGeneration++;
-    account.value = null;
-    accountLoaded.value = false;
-    accountLoading.value = false;
-    accountError.value = null;
-    accountPromise = null;
-    sessions.value = [];
-    currentFamilyId.value = null;
-    sessionsLoaded.value = false;
-    sessionsLoading.value = false;
-    sessionsError.value = null;
-    sessionsPromise = null;
+    return sessionsLoader.load(force);
   }
 
   /**
@@ -139,7 +60,9 @@ export const useAccountStore = defineStore('account', () => {
   ): Promise<StoreResult<true>> {
     const result = await runStoreMutation(() => sync.account.password.change(body));
     if (!result.ok) return result;
-    resetAccountState();
+    // Late settlements of in-flight loads must not repopulate a revoked session.
+    accountLoader.reset({ clearValue: true });
+    sessionsLoader.reset({ clearValue: true });
     const session = useSessionStore();
     await session.refreshStatus();
     return { ok: true, value: true };
@@ -200,15 +123,15 @@ export const useAccountStore = defineStore('account', () => {
 
   return {
     // state
-    account,
-    accountLoaded,
-    accountLoading,
-    accountError,
+    account: accountLoader.value,
+    accountLoaded: accountLoader.loaded,
+    accountLoading: accountLoader.loading,
+    accountError: accountLoader.error,
     sessions,
     currentFamilyId,
-    sessionsLoaded,
-    sessionsLoading,
-    sessionsError,
+    sessionsLoaded: sessionsLoader.loaded,
+    sessionsLoading: sessionsLoader.loading,
+    sessionsError: sessionsLoader.error,
     // loaders
     loadAccount,
     loadSessions,
