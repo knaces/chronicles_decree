@@ -585,6 +585,10 @@ function setCastTextField(
   const text = asText(next);
   mutateCastRow(index, (row) => {
     if (field === 'key' || field === 'name') return { ...row, [field]: text };
+    if (field === 'note' && !text) {
+      const { note: _note, ...others } = row;
+      return others as CastRow;
+    }
     if (text.length === 0 && row[field] === undefined) return row;
     return { ...row, [field]: text };
   });

@@ -1053,6 +1053,7 @@ describe('guided merges', () => {
     expect(merged.persona).toBe(true);
     expect(merged.data.description.description).toBe('new description');
     expect(merged.data.notes.description).toBe('new notes');
+    expect(merged.data.note).toBe('innkeeper');
     expect(merged.data.personality).toBe('new personality');
     expect(merged.data.example).toBe('new example');
     // Insertion triggers and extra entries preserved.

@@ -110,6 +110,13 @@ describe('CharacterEditor', () => {
     setInput('[data-character-name]', 'Mara Prime');
     setInput('[data-character-created-date]', '2023-02-03');
     setInput('[data-character-tags]', 'hero, mage');
+    setInput('[data-character-note]', 'Innkeeper');
+    await settle();
+    expect(draftOf()?.value.data.note).toBe('Innkeeper');
+    setInput('[data-character-note]', '');
+    await settle();
+    expect(draftOf()?.value.data).not.toHaveProperty('note');
+    setInput('[data-character-note]', 'Ferrywoman');
     app.findComponent(USwitch).vm.$emit('update:modelValue', true);
     await settle();
 
@@ -185,6 +192,7 @@ describe('CharacterEditor', () => {
     expect(sent.name).not.toContain('_');
     expect(sent.data.description.description).toBe('Mara desc!');
     expect(sent.data.notes.description).toBe('Mara notes!');
+    expect(sent.data.note).toBe('Ferrywoman');
     expect(sent.data.personality).toBe('Brash');
     expect(sent.data.example).toBe('New example');
     expect(sent.data.entries).toHaveLength(2);

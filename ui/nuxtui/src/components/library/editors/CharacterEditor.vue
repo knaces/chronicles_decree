@@ -245,6 +245,14 @@ function setOptionalDataText(field: 'personality' | 'example', next: unknown): v
   });
 }
 
+function setNote(next: unknown): void {
+  const note = asText(next);
+  updateData((data) => {
+    const { note: _note, ...others } = data;
+    return note ? { ...others, note } : others;
+  });
+}
+
 function setVoice(next: unknown): void {
   const voice = asText(next);
   updateData((data) => {
@@ -497,6 +505,14 @@ function requestDelete(): void {
                 
                 class="w-28"
                 @update:model-value="setVersion"
+              />
+            </UFormField>
+            <UFormField label="Note" name="note" help="Never sent to the model.">
+              <UInput
+                data-character-note
+                class="w-full max-w-64"
+                :model-value="value.data.note ?? ''"
+                @update:model-value="setNote"
               />
             </UFormField>
             <UFormField label="Voice" name="voice" help="Reads this character aloud.">
