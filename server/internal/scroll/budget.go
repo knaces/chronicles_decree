@@ -107,6 +107,27 @@ func NormalizedBudgetPreset(preset string) string {
 	return "balanced"
 }
 
+// replyReserveStep is the smallest automatic reply reserve and the step it
+// grows in, so that ordinary differences between replies do not move the
+// prompt's limit.
+const replyReserveStep = 4096
+
+// autoOutputReserve keeps about twice the chat's largest recent reply free, in
+// whole steps and never over limit.
+func autoOutputReserve(limit, largestReply int) int {
+	steps := max(1, (2*largestReply+replyReserveStep-1)/replyReserveStep)
+	return min(steps*replyReserveStep, limit)
+}
+
+// contextWindow is the chat's max_tokens when set, else the connection's
+// context size.
+func contextWindow(settings ChatSettings, conn ConnectionSnapshot) int {
+	if settings.MaxTokens != nil {
+		return *settings.MaxTokens
+	}
+	return conn.ContextSize
+}
+
 // ResolveMCW resolves the prompt's token limit: the context window (chat
 // max_tokens when explicitly set, else connection context size) less the
 // connection's output reserve, because the reply shares the window with the
@@ -114,9 +135,8 @@ func NormalizedBudgetPreset(preset string) string {
 // connection window is used as is. Missing/invalid values are typed errors
 // naming MCW; there is no hidden fallback.
 func ResolveMCW(settings ChatSettings, conn ConnectionSnapshot) (int, error) {
-	window := conn.ContextSize
+	window := contextWindow(settings, conn)
 	if settings.MaxTokens != nil {
-		window = *settings.MaxTokens
 		if window <= 0 {
 			return 0, apperr.Validation(
 				fmt.Sprintf("context window (MCW) must be positive: chat max_tokens is %d", window),

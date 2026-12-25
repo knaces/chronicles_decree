@@ -55,6 +55,9 @@ type PromptSourceDeps struct {
 	// need: the card and profile sets, the card name and the roster sheets.
 	ResolveRules      func(ctx context.Context, settings map[string]any, roster scroll.PartyRoster) (PromptProfileData, error)
 	ExtensionSnapshot func(ctx context.Context, tx storage.Tx, settings map[string]any) (*scroll.ExtensionSnapshot, error)
+	// LargestReply returns the chat's longest recent reply in tokens; nil
+	// leaves it unknown.
+	LargestReply func(ctx context.Context, tx storage.Tx) (int, error)
 }
 
 // PromptSource implements scroll.PromptSource over one chat's committed state.
@@ -132,6 +135,13 @@ func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snap
 			}
 		}
 
+		largestReply := 0
+		if s.deps.LargestReply != nil {
+			if largestReply, err = s.deps.LargestReply(ctx, tx); err != nil {
+				return err
+			}
+		}
+
 		scrollRows := make([]scroll.Row, 0, len(rows))
 		lastCommittedRowID := ""
 		for _, r := range rows {
@@ -176,6 +186,7 @@ func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snap
 
 		out = scroll.Snapshot{
 			Rows:                scrollRows,
+			LargestReply:        largestReply,
 			Settings:            chatSettings,
 			ChatLore:            chatLore,
 			Party:               roster,

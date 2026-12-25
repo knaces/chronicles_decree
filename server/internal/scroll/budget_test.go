@@ -304,6 +304,15 @@ func TestResolveMCWAndRebuildTurns(t *testing.T) {
 		}
 	}
 
+	for _, tc := range []struct{ limit, largest, want int }{
+		{50000, 0, 4096}, {50000, 1500, 4096}, {50000, 2048, 4096}, {50000, 2049, 8192},
+		{50000, 9000, 20480}, {50000, 40000, 50000}, {2048, 0, 2048},
+	} {
+		if got := autoOutputReserve(tc.limit, tc.largest); got != tc.want {
+			t.Fatalf("auto reserve limit=%d largest=%d = %d, want %d", tc.limit, tc.largest, got, tc.want)
+		}
+	}
+
 	if r := ResolveRebuildTurns(ChatSettings{}, ScrollBudgetConfig{RebuildTurns: 9}, 32768); r != 9 {
 		t.Fatalf("connection RBT = %d, want 9", r)
 	}

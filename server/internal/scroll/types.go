@@ -346,16 +346,19 @@ type ImagePrompts struct {
 // Snapshot is the read-only chat/entity input for one prompt build. W4
 // implements PromptSource over chat DB + settings; W3 tests use fixtures.
 type Snapshot struct {
-	Rows       []Row                     `json:"rows,omitempty"`
-	Settings   ChatSettings              `json:"settings"`
-	ChatLore   []lore.Entry              `json:"chat_lore,omitempty"`
-	Party      PartyRoster               `json:"party,omitempty"`
-	Card       *Card                     `json:"card,omitempty"`
-	Scenario   *Scenario                 `json:"scenario,omitempty"`
-	Characters map[string]CharacterSheet `json:"characters,omitempty"`
-	Promptbook []PromptbookEntry         `json:"promptbook,omitempty"`
-	Extensions *ExtensionSnapshot        `json:"extensions,omitempty"`
-	Scroll     ScrollSettings            `json:"scroll"`
+	Rows []Row `json:"rows,omitempty"`
+	// LargestReply is the size of the longest recent reply in tokens, thinking
+	// included (0 = none known).
+	LargestReply int                       `json:"largest_reply,omitempty"`
+	Settings     ChatSettings              `json:"settings"`
+	ChatLore     []lore.Entry              `json:"chat_lore,omitempty"`
+	Party        PartyRoster               `json:"party,omitempty"`
+	Card         *Card                     `json:"card,omitempty"`
+	Scenario     *Scenario                 `json:"scenario,omitempty"`
+	Characters   map[string]CharacterSheet `json:"characters,omitempty"`
+	Promptbook   []PromptbookEntry         `json:"promptbook,omitempty"`
+	Extensions   *ExtensionSnapshot        `json:"extensions,omitempty"`
+	Scroll       ScrollSettings            `json:"scroll"`
 	// ActionWriter is the profile-controlled db-writer instruction; empty
 	// omits the block.
 	ActionWriter string `json:"action_writer,omitempty"`
@@ -465,6 +468,9 @@ type ConnectionSnapshot struct {
 	IdentityResolved bool
 	ContextSize      int
 	OutputReserve    int // window tokens kept free for the reply
+	// AutoReserveLimit is above 0 when no response size is set: the reserve
+	// then follows the chat's replies up to this size.
+	AutoReserveLimit int
 	Tokenizer        Tokenizer
 	Scroll           *ConnectionScroll
 }

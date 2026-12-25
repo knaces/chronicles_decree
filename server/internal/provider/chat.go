@@ -28,6 +28,9 @@ type OpenChatRequest struct {
 	// Tag attributes the call to a chat for usage recording; calls without a
 	// chat are not recorded.
 	Tag CallTag
+	// ReplyReserve is the room the prompt was packed to leave for the reply (0 =
+	// it was not packed for this connection).
+	ReplyReserve int
 }
 
 // ChatOptionOverrides carries strict per-call option overrides. An override
@@ -81,7 +84,7 @@ func (m *Manager) OpenChat(ctx context.Context, req OpenChatRequest) (*ChatStrea
 	}
 	apiReq, err := buildChatRequest(target.connection, req)
 	if err == nil {
-		apiReq.ReplyRoom = m.replyRoom(target, req.Messages)
+		apiReq.ReplyRoom = m.replyRoom(target, req)
 	}
 	if err != nil {
 		return nil, err
@@ -254,21 +257,21 @@ func (m *Manager) resolveUpstreamTarget(ctx context.Context, connectionID string
 // for most local models, and a server trims the prompt when both do not fit, so
 // a quarter of the prompt's count stays out of it, down to the reserve the
 // prompt was packed for.
-func (m *Manager) replyRoom(target upstreamTarget, messages []api.Message) int {
+func (m *Manager) replyRoom(target upstreamTarget, req OpenChatRequest) int {
 	conn := target.connection
 	if target.apiRow.Protocol != api.ProtocolKoboldCpp {
 		return 0
 	}
 	counter := m.tok.ForConnection(conn.Tokenizer, conn.Model)
 	used := 0
-	for _, message := range messages {
+	for _, message := range req.Messages {
 		used += counter.Count(message.Content)
 	}
-	_, maxOutput := m.ModelLimits(target.apiRow.Protocol, conn.Model)
-	reserve := outputReserve(ConnectionSnapshot{
-		ContextSize:    conn.ContextSize,
-		ModelMaxOutput: maxOutput,
-	})
+	reserve := req.ReplyReserve
+	if reserve <= 0 {
+		_, maxOutput := m.ModelLimits(target.apiRow.Protocol, conn.Model)
+		_, reserve = outputReserve(ConnectionSnapshot{ContextSize: conn.ContextSize, ModelMaxOutput: maxOutput})
+	}
 	return max(conn.ContextSize-used-used/4, reserve)
 }
 

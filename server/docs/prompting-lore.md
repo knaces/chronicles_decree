@@ -20,7 +20,7 @@
 | Character `notes` | transient, fuzzy `{{self}}`, chat-only | G5 block; advanced overrides available |
 | Character extra entries | same lore pipeline | G5 advanced defaults per entry |
 | Character `personality`/`example` | party-generation-only | Never insertion entries; profile `prompting.party.example` owns party example (`party_example` dropped) |
-| Author/starred notes | pins over chat G1 lorebook entries for easy access (no fixed cap; no second content store) | Quick-create makes a transient, ignore-budget, every-turn G1 entry placed in the tail (editable scratchpad; edits never affect prefix cache); promote to normal lore by clearing transient/always-on overrides; dangling pins resolve `missing` (remove-only) |
+| Author/starred notes | pins over chat G1 lorebook entries for easy access (no fixed cap; no second content store) | Quick-create makes a transient, ignore-budget, every-turn G1 entry placed in the tail (edits never affect prefix cache); starring an existing entry changes none of its settings; dangling pins resolve `missing` (remove-only) |
 
 ## Trigger evaluation
 

@@ -32,7 +32,7 @@ func (e *ScrollEngine) sharePrefix(entry *entryState, res pullContext, conn Conn
 	for key, s := range e.entries {
 		if key == res.key || key.ChatID != res.key.ChatID || key.ProviderIdentity != res.key.ProviderIdentity ||
 			key.Grouping != res.key.Grouping || !profileIncludesStaticPrefix(key.Profile) ||
-			!current(s) || s.maxWindow != res.mcw || !reflect.DeepEqual(s.budget, budget) ||
+			!current(s) || s.window != contextWindow(res.snap.Settings, conn) || !reflect.DeepEqual(s.budget, budget) ||
 			(res.cacheCfg.TTLSecs > 0 && res.now-s.cacheActivity > int64(res.cacheCfg.TTLSecs)*1000) {
 			continue
 		}

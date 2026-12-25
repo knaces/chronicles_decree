@@ -39,23 +39,23 @@ func decodeConnectionScroll(raw map[string]any) (*scroll.ConnectionScroll, error
 	return &out, nil
 }
 
-// defaultOutputReserveShare is the part of the window (one in this many) kept
+// autoReserveShare is the largest part of the window (one in this many) kept
 // free for a reply with no size set.
-const defaultOutputReserveShare = 4
+const autoReserveShare = 4
 
-// outputReserve is the window space the prompt leaves for the reply: the
-// configured max_tokens, or a quarter of the window when unset, less when the
-// model cannot answer with that much. It is never sent as a limit, and it only
-// depends on the connection and its model, so it does not move between turns.
-func outputReserve(snap ConnectionSnapshot) int {
-	if limit, ok := vals.IntValue(snap.Options["max_tokens"]); ok && limit > 0 {
-		return limit
+// outputReserve is the window space the prompt leaves for the reply. A set
+// max_tokens is the reserve itself; without one, limit bounds the reserve that
+// scroll sizes from the chat's replies: a quarter of the window, less when the
+// model cannot answer with that much. Neither is sent as a limit.
+func outputReserve(snap ConnectionSnapshot) (set, limit int) {
+	if size, ok := vals.IntValue(snap.Options["max_tokens"]); ok && size > 0 {
+		return size, 0
 	}
-	reserve := snap.ContextSize / defaultOutputReserveShare
+	limit = snap.ContextSize / autoReserveShare
 	if snap.ModelMaxOutput > 0 {
-		reserve = min(reserve, snap.ModelMaxOutput)
+		limit = min(limit, snap.ModelMaxOutput)
 	}
-	return reserve
+	return 0, limit
 }
 
 // ScrollConnectionSnapshot maps a resolved provider connection snapshot to the
@@ -66,12 +66,14 @@ func outputReserve(snap ConnectionSnapshot) int {
 // engine defaults); malformed/unknown fields error. Cache lifecycle comes solely
 // from the connection scroll cache block and its shipped profile fallback.
 func ScrollConnectionSnapshot(snap ConnectionSnapshot, fallback *scroll.ConnectionScroll) (scroll.ConnectionSnapshot, error) {
+	reserve, reserveLimit := outputReserve(snap)
 	out := scroll.ConnectionSnapshot{
 		ID:               snap.ID,
 		ProviderIdentity: snap.ProviderIdentityKey,
 		IdentityResolved: strings.TrimSpace(snap.ProviderIdentityKey) != "",
 		ContextSize:      snap.ContextSize,
-		OutputReserve:    outputReserve(snap),
+		OutputReserve:    reserve,
+		AutoReserveLimit: reserveLimit,
 	}
 	if snap.Counter != nil {
 		out.Tokenizer = scrollCounterAdapter{counter: snap.Counter}

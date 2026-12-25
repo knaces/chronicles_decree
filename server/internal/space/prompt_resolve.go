@@ -29,6 +29,7 @@ import (
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/universe"
+	"chronicles-decree/server/internal/usage"
 	vals "chronicles-decree/server/internal/values"
 )
 
@@ -118,7 +119,7 @@ func promptSourceDeps(
 	extMgr *extensions.Manager,
 	universes *universe.Manager,
 ) chat.PromptSourceDeps {
-	deps := chat.PromptSourceDeps{ResolveProfile: resolver.resolve, ResolveRules: resolver.resolveRules}
+	deps := chat.PromptSourceDeps{ResolveProfile: resolver.resolve, ResolveRules: resolver.resolveRules, LargestReply: usage.LargestReplyTx}
 	if partyMgr != nil {
 		deps.PartyRoster = partyMgr.PromptRoster
 	}
