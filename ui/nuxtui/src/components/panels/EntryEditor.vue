@@ -96,6 +96,10 @@ const BM25_HELP =
   'BM25 runs in pass 0 only on a keyword miss; recursion re-tests keywords only. Opens automatically when configured.';
 const PROBABILITY_HELP =
   'Blank leaves the probability method unset; 0 explicitly disables it (never falls back to always-on). Rolls at most once per pull and never in recursion.';
+const GATE_HELP =
+  'The entry rolls once at the start of each pull; a failed roll keeps it out, and a passed roll leaves cadence and keywords to decide. Gated entries are always transient.';
+const COOLDOWN_HELP =
+  'Turns the entry stays out after being placed. 0 is off. Entries with a cooldown are always transient.';
 const RECURSION_HELP =
   'Keyword-only passes scan text activated by earlier passes; recursion_only requires keywords and cannot combine with probability (including 0) or an on-turn count, and cannot exceed recursion max.';
 
@@ -511,6 +515,23 @@ function setProbabilityEnabled(checked: unknown): void {
   }
   patchSpec((next) => {
     delete next.probability;
+    delete next.probability_gate;
+  });
+}
+
+function setProbabilityGate(checked: unknown): void {
+  patchSpec((next) => {
+    if (checked === true) next.probability_gate = true;
+    else delete next.probability_gate;
+  });
+}
+
+function setCooldown(value: unknown): void {
+  const parsed = parseNumericInput(value);
+  if (parsed.kind === 'invalid') return;
+  patchSpec((next) => {
+    if (parsed.kind === 'empty' || parsed.value === 0) delete next.cooldown;
+    else next.cooldown = parsed.value;
   });
 }
 
@@ -1096,6 +1117,15 @@ function onFooterKeydown(event: KeyboardEvent): void {
             data-entry-probability-toggle
             @update:model-value="setProbabilityEnabled"
           />
+          <UFormField :error="err('probability_gate')" :help="GATE_HELP">
+            <USwitch
+              label="Use probability as a gate"
+              :model-value="effectiveSpec.probability_gate === true"
+              :disabled="isReadonly || !hasProbability"
+              data-entry-probability-gate
+              @update:model-value="setProbabilityGate"
+            />
+          </UFormField>
           <UFormField
             label="Probability (0-100)"
             name="probability"
@@ -1122,6 +1152,19 @@ function onFooterKeydown(event: KeyboardEvent): void {
             title="Probability 0 explicitly disables the probability method; it does not fall back to always-on."
           />
         </div>
+
+        <UFormField label="Cooldown (turns)" name="cooldown" :error="err('cooldown')" :help="COOLDOWN_HELP">
+          <UInput
+            data-entry-cooldown
+            type="number"
+            min="0"
+            placeholder="0"
+            :model-value="numberText(effectiveSpec.cooldown)"
+            :disabled="isReadonly"
+            class="w-32"
+            @update:model-value="setCooldown"
+          />
+        </UFormField>
       </UCard>
 
       <UCard as="section" data-entry-recursion :ui="{ body: 'flex min-w-0 flex-col gap-3' }">

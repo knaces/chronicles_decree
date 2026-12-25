@@ -87,6 +87,10 @@ export interface LoreSpecValue {
   turn_type: LoreTurnType;
   on_turn_count?: number;
   probability?: number;
+  /** Probability filters the pull instead of triggering it. */
+  probability_gate?: boolean;
+  /** Turns the entry stays out after a pull placed it. */
+  cooldown?: number;
   match: LoreMatchValue;
   [extra: string]: unknown;
 }
@@ -115,6 +119,8 @@ const SPEC_KEYS = new Set([
   'turn_type',
   'on_turn_count',
   'probability',
+  'probability_gate',
+  'cooldown',
   'match',
 ]);
 const SCOPE_KEYS = new Set([
@@ -371,6 +377,10 @@ export function normalizeLoreSpec(
   if (onTurnCount !== undefined) out.on_turn_count = onTurnCount;
   const probability = readFiniteNumber(record.probability);
   if (probability !== undefined) out.probability = probability;
+  // Both default to off and are omitted then.
+  if (record.probability_gate === true) out.probability_gate = true;
+  const cooldown = readFiniteNumber(record.cooldown);
+  if (cooldown !== undefined && cooldown !== 0) out.cooldown = cooldown;
   copyUnknown(out, record, SPEC_KEYS);
   return out;
 }
@@ -408,12 +418,32 @@ function validateSpecObject(
     errors.description = 'Description is required';
   }
 
-  for (const field of ['enabled', 'transient', 'ignore_budget'] as const) {
+  const booleanFields = {
+    enabled: 'Enabled',
+    transient: 'Transient',
+    ignore_budget: 'Ignore budget',
+    probability_gate: 'Probability gate',
+  };
+  for (const [field, label] of Object.entries(booleanFields)) {
     const value = spec[field];
     if (value !== undefined && value !== null && typeof value !== 'boolean') {
-      const label = field === 'ignore_budget' ? 'Ignore budget' : field === 'enabled' ? 'Enabled' : 'Transient';
       errors[field] = `${label} must be true or false`;
     }
+  }
+
+  if (
+    spec.probability_gate === true &&
+    (spec.probability === undefined || spec.probability === null)
+  ) {
+    errors.probability_gate = 'A probability gate needs a probability';
+  }
+
+  if (
+    spec.cooldown !== undefined &&
+    spec.cooldown !== null &&
+    !isValidNonNegativeInteger(spec.cooldown)
+  ) {
+    errors.cooldown = 'Cooldown must be a whole number (0 or more)';
   }
 
   if (

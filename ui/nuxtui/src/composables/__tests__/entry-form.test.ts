@@ -649,3 +649,18 @@ describe('dirty helpers and form output', () => {
     ).toHaveProperty('description');
   });
 });
+
+describe('probability gate and cooldown', () => {
+  it('omits the off values, keeps set ones and validates them', () => {
+    const off = normalizeLoreSpec({ probability_gate: false, cooldown: 0 }, 'lorebook');
+    expect(off).not.toHaveProperty('probability_gate');
+    expect(off).not.toHaveProperty('cooldown');
+    const on = normalizeLoreSpec({ probability: 50, probability_gate: true, cooldown: 3 }, 'lorebook');
+    expect(on).toMatchObject({ probability_gate: true, cooldown: 3 });
+
+    const spec = { description: 'd', probability_gate: true, cooldown: -1 };
+    const errors = validateEntryForm({ key: 'k', spec } as never, 'lorebook');
+    expect(errors.probability_gate).toBe('A probability gate needs a probability');
+    expect(errors.cooldown).toContain('0 or more');
+  });
+});
