@@ -21,9 +21,9 @@
 | Live debug activity terminal | Live client activity log/debug terminal; unscheduled. Current Debug surface covers toggles, sync/health summary, and diagnostics links only. |
 | Panel-local free arrangement on side panels | Blank side panels can host freely arranged surfaces on top of them (panel-local window-style placement/z-order); unscheduled. |
 | Nuxt UI trailing seams (R9) + deep-dives | Action-type allowlist tightening (client `ActionRequest` vs server allowlist; contract-coordinated) + 3 unstarted deep-dives (card extension authoring, prompt-cache keepalive UI fit, selection-delete semantics). |
-| Guided lorebook kind + chained character (D-158) | Registry kind/define/schema + stepper/merge target UI. |
-| Retrieval/vector/websearch contributor (D-119/D-031) | Embedding/index owner, corpus source for score triggers, top-N/threshold, websearch adapter; large. |
-| Image stage + textgen prefix reuse (D-153/D-134) | Declarative scene image stage in reply/prompt profiles; shared chat prefix for image textgen. |
+| Guided lorebook and character steps: UI (D-158) | The server generates the kinds `lorebook` (saves as it is through the lorebook create route) and `character`, both with a universe as `context` ([guided](../../server/docs/guided.md)). Needed: merge targets in the stepper, then `next_kinds` of `universe` names both. |
+| Retrieval, vectors, web search (D-119/D-031) | Designed: [retrieval.md](retrieval.md). |
+| Automatic images + shared image prompt prefix (D-153/D-134) | Designed: [image-stage.md](image-stage.md). |
 | Lore/extension UI | The server accepts `probability_gate` and `cooldown` on lore entries and runs card-declared commands ([lore](../../server/docs/prompting-lore.md), [extensions](../../server/docs/extensions.md)); the entry editor has no fields for the first two and the slash menu does not offer declared commands. |
 | Continue into the same reply: UI (D-116) | The server extends the tail reply as a new variant and names it in `start.extend_row_id`; the UI and mock still show the streamed text as a separate message until the commit. |
 | View transform (D-112), scripting (D-052), expressions (D-056) | Wait on the user: only seams are named. Undefined: what a view transform may change and who writes its rules; whether scripting is wanted beside regex/commands and what it may reach; how an expression is triggered, how gallery images are tagged, and where the picture shows. |
@@ -32,16 +32,23 @@
 | Search UI | Render `snippet` runs and page empty-query browse via `next_cursor` (server: [chat](../../server/docs/chat.md)). |
 | Favorites/tags/sorts (D-164/D-165) | UI for favorites and the list filter/sort parameters (server: [libraries-sharing](../../server/docs/libraries-sharing.md)). |
 | Gallery UX (D-088) | UI for bulk import, bulk tags, and reorder. Waits on the user: "presets" (saved tag sets, or settings applied to a batch?) and "history" (which changes are recorded, and whether they can be undone) are undefined. |
-| Static image host/links (D-113) | Public/static assets + stable shareable URL contract (private bytes routes exist). |
+| Public image links (D-113) | Designed: [public-images.md](public-images.md). |
 | Image regenerate-in-place: UI (D-110) | The server accepts `image.regenerate {in_place: true}` ([images-media](../../server/docs/images-media.md)); the UI only offers variants. It should warn that the old picture is lost. |
 | Entity CRUD affordances | Entity reset; UI for admin restore cancel (`DELETE /admin/backups/pending`). UI for the database summary (`GET /admin/backups/databases`, `?check=true` adds integrity). Backup download not offered. |
 | Party reaction to silence | Waits on the user: whether a universe reaction runs when every selected party member stayed silent ([party](../../server/docs/party.md), flow 7). The UI does not show the `stages_committed`/`stages_total` job counts yet. |
 | Lore compression follow-ups | User and chat lorebook entries are compressed ([lore](../../server/docs/prompting-lore.md)). Embedded card lore and character sheet blocks are not. Waits on the user: whether lore needs its own switch; it follows the compression engine switches, and stored compressed text keeps replacing the original after compression is turned off. |
 | Outbox full-CRUD coverage (deferred decision) | Optional result-wait contract for records/library/settings/media mutations; currently blueprint narrowed to actual split. |
+| Large galleries | An archive or a duplicate of an entity with more than 256 gallery images fails at import (`maxImportAssets`); export should refuse early or the import cap should follow the archive size limit. |
+| Deleted chat, running image | Deleting a chat drops its queued work, but an image call already sent to the provider runs to its end and is paid for. |
+| Setup beside a running server | `-companion-setup` starts a second sidecar for its check while the server may be loading the same model; it should use the running one when it answers. |
+| Pool ceiling | `pool_max` ships as 32 for APIs without a limit of their own; the ceiling should come from provider refusals alone. |
+| Account table growth | `session_family` and `auth_audit` rows are never pruned. |
+| First account in a container | Check that the first-account setup works through a published container port, where the browser is not on a loopback address. |
+| Retry notice stays (UI) | `ui/nuxtui/src/sync/streams.ts` should clear `throttled` when text, reasoning, a commit, or an artifact arrives, as the server snapshot does. |
 | Staged restore apply endpoint | Restore applies on restart only. |
 | Sidecar device choice | Waits on the user: the sidecar runs the int8 models on the CPU. GPU inference needs other model builds (fp16) and per-platform runtimes, one of which needs an npm install script that setup does not run. |
 | Bundled Node.js runtime (D-087) | Waits on the user: whether bundles and the container image ship Node.js for the sidecar (size, pinned version, who updates it) or keep requiring an installed Node.js 20+. |
-| TTS execution (D-005) | Connection type/protocol, chat action, executor, `audio/<chatID>/...` media path, stream events; deferred. |
+| Speech (D-005) | Designed: [speech.md](speech.md). |
 | Stored-request capture/replay (D-083) | Raw-body replay seam + bounded capture store; optional/deferred. |
 | Universe/chat export/hosted features | Await explicit server support; UI hides until routes exist. |
 | Release tag/publish | Waits on the user: only when they ask. |
