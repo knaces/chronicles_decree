@@ -191,7 +191,7 @@ function waitForChatIdle(id: string, timeoutMs = DELETE_CANCEL_SETTLE_TIMEOUT_MS
 
 const deleteMessage = computed(() => {
   if (!chatId.value) return '';
-  const base = `Delete chat #${chatId.value} "${deleteLabel.value}"? This removes its rows, images, and notes and cannot be undone.`;
+  const base = `Delete "${deleteLabel.value}"? This removes its rows, images, and notes and cannot be undone.`;
   if (deleteLive.value) {
     return `${base}\n\nGeneration is in progress. Deleting will stop the generation first.`;
   }

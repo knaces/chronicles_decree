@@ -2750,7 +2750,7 @@ describe('ChatMainBar in AppTopBar #chat slot', () => {
     const dialog = document.body.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
     expect(dialog?.textContent).toContain(
-      'Delete chat #c1 "The Tavern"? This removes its rows, images, and notes and cannot be undone.',
+      'Delete "The Tavern"? This removes its rows, images, and notes and cannot be undone.',
     );
     document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')?.click();
     await flushPromises();
@@ -2779,7 +2779,7 @@ describe('ChatMainBar in AppTopBar #chat slot', () => {
     await nextTick();
     await nextTick();
     const dialog = document.body.querySelector('[role="dialog"]');
-    expect(dialog?.textContent).toContain('Delete chat #c1 "The Tavern"?');
+    expect(dialog?.textContent).toContain('Delete "The Tavern"?');
     document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')?.click();
     await flushPromises();
     expect(h_state.chats.remove).toHaveBeenCalledWith('c1', 5);
