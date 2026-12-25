@@ -1075,6 +1075,11 @@ const libraryApi = {
     reorder: async (body: QuickReplyReorderRequestStrict): Promise<QuickReply[]> =>
       (await rpc<{ items: QuickReply[] }>('library.quickReplies.reorder', { body })).items,
   },
+  /** Server-side copy of a library entity or connection. */
+  duplicate: async (kind: string, id: string): Promise<{ id: string }> =>
+    (await rpc<{ entity: { id: string } }>('library.duplicate', { kind, id })).entity,
+  setFavorite: (kind: string, id: string, favorite: boolean): Promise<{ favorite: boolean }> =>
+    rpc('library.favorite.set', { kind, id, favorite }),
   templates: {
     list: (): Promise<TemplatesResponse> => rpc('library.templates.list'),
     import: (body: TemplatesImportRequestStrict): Promise<TemplatesImportResponse> =>

@@ -93,6 +93,8 @@ export const RPC_METHOD_IDS = [
   'library.bundles.import',
   'library.bundles.importArchive',
   'library.characters.create',
+  'library.duplicate',
+  'library.favorite.set',
   'library.characters.delete',
   'library.characters.get',
   'library.characters.list',

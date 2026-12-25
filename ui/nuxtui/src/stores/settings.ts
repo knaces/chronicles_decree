@@ -322,6 +322,10 @@ export const useSettingsStore = defineStore('settings', () => {
     return mutate(() => sync.providers.connections.update(id, body), connectionDocs);
   }
 
+  function duplicateConnection(id: string): Promise<StoreResult<{ id: string }>> {
+    return mutate(() => sync.library.duplicate('connection', id), connectionDocs);
+  }
+
   function deleteConnection(
     id: string,
     expectedRevision: number,
@@ -444,6 +448,7 @@ export const useSettingsStore = defineStore('settings', () => {
     createConnection,
     updateConnection,
     deleteConnection,
+    duplicateConnection,
     testConnection,
     patchProfileConfig,
     setDefaultChatConnection,

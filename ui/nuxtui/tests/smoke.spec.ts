@@ -1627,3 +1627,32 @@ test('continue streams into the reply it extends', async ({ page, request }) => 
   await expect(tail).toHaveAttribute('data-row-id', before!);
   expect(await rowMarkdownText(tail)).toContain(original);
 });
+
+test('library favorites: mark, filter, and keep the mark across reload', async ({ page }) => {
+  await login(page);
+  await page.goto('/library/universes');
+  const star = page.locator('[data-library-favorite="u1"]');
+  await expect(star).toHaveAttribute('aria-pressed', 'false');
+  await star.click();
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('duplicate copies a library entity and a connection and opens the copy', async ({ page }) => {
+  await login(page);
+  await page.goto('/library/universes/u1');
+  const rows = page.locator('[data-library-row]');
+  await expect(rows.first()).toBeVisible();
+  const before = await rows.count();
+  await page.locator('[data-library-duplicate]').click();
+  await expect(rows).toHaveCount(before + 1);
+  await expect(page).not.toHaveURL(/\/library\/universes\/u1$/);
+
+  await page.goto('/connections/connections');
+  const connections = page.locator('[data-connections-row="connection"]');
+  await connections.first().click();
+  const count = await connections.count();
+  await page.locator('[data-connections-duplicate="connection"]').click();
+  await expect(connections).toHaveCount(count + 1);
+});

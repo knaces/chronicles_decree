@@ -59,7 +59,7 @@ export { LIBRARY_VIEW_KINDS };
 export type { EntityImageKind, LibraryViewKind };
 export type { EntityMediaKind } from '@/sync';
 
-export type LibrarySort = 'name' | 'updated' | 'created' | 'position';
+export type LibrarySort = 'name' | 'updated' | 'created' | 'position' | 'favorite';
 
 export interface LibraryViewState {
   search: string;

@@ -419,7 +419,12 @@ export interface LibraryListQuery {
   search: string;
   filter: string;
   sort: LibrarySort;
+  /** Favorite ids: the `favorite` filter and sort read them. */
+  favorites?: ReadonlySet<string>;
 }
+
+/** Filter token that keeps favorites only. */
+export const FAVORITE_FILTER = 'favorite';
 
 /** Filter + sort entities for a library kind (pure; input untouched). */
 export function libraryListItems(
@@ -428,13 +433,21 @@ export function libraryListItems(
   query: LibraryListQuery,
 ): LibraryEntity[] {
   const adapter = LIBRARY_ADAPTERS[kind];
+  const favorite = (entity: LibraryEntity): boolean =>
+    query.favorites?.has(base(entity).id) === true;
   return entities
     .filter(
       (entity) =>
         libraryMatchesSearch(adapter, entity, query.search) &&
-        adapter.matchesFilter(entity, query.filter),
+        (query.filter === FAVORITE_FILTER
+          ? favorite(entity)
+          : adapter.matchesFilter(entity, query.filter)),
     )
-    .sort((a, b) => adapter.compare(a, b, query.sort));
+    .sort(
+      (a, b) =>
+        (query.sort === 'favorite' ? Number(favorite(b)) - Number(favorite(a)) : 0) ||
+        adapter.compare(a, b, query.sort),
+    );
 }
 
 export function findLibraryEntity(

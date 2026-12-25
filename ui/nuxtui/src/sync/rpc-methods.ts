@@ -84,6 +84,8 @@ import {
   deleteRecord,
   fetchRecord,
   fetchRecordList,
+  setFavorite,
+  duplicateRecord,
   updateRecord,
 } from './records-api';
 import {
@@ -1629,6 +1631,16 @@ const rpcMethodHandlers = {
           res.entries.map((entry) => ({ id: entry.id, data: entry })),
         );
         return { items: res.entries };
+      },
+      'library.duplicate': async (p) => {
+        return { entity: await duplicateRecord(reqString(p, 'kind'), reqString(p, 'id')) };
+      },
+      'library.favorite.set': async (p) => {
+        const kind = reqString(p, 'kind');
+        const id = reqString(p, 'id');
+        const favorite = p.favorite === true;
+        await setFavorite(kind, id, favorite);
+        return { favorite };
       },
       'library.templates.list': async (p, ctx) => {
         return requestRoute<TemplatesResponse>('library.templates.list');

@@ -18,6 +18,7 @@ import { useCollectionsStore, useLibraryStore } from '@/stores';
 import type { LibrarySort } from '@/stores';
 import LibraryCreateDialog from './LibraryCreateDialog.vue';
 import {
+  FAVORITE_FILTER,
   LIBRARY_ADAPTERS,
   libraryEntitiesForKind,
   libraryEntityId,
@@ -55,11 +56,40 @@ const adapter = computed(() => LIBRARY_ADAPTERS[props.kind]);
 const collectionKind = computed(() => adapter.value.collectionKind);
 const view = computed(() => library.viewFor(props.kind));
 const entities = computed(() => libraryEntitiesForKind(props.kind, collections));
+const duplicating = ref(false);
+const selectedShown = computed(() =>
+  entities.value.some((entity) => libraryEntityId(entity) === props.selectedId),
+);
+
+async function duplicateSelected(): Promise<void> {
+  const id = props.selectedId;
+  if (!id || duplicating.value) return;
+  duplicating.value = true;
+  try {
+    const copy = await collections.duplicate(collectionKind.value, id);
+    if (copy) emit('select', copy);
+  } finally {
+    duplicating.value = false;
+  }
+}
+
+// Quick replies have no favorite mark.
+const canFavorite = computed(() => adapter.value.entityKind !== 'quick_reply');
+const favorites = computed(() => collections.favoriteIds(collectionKind.value));
+
+function isFavorite(item: unknown): boolean {
+  return favorites.value.has(rowEntityId(item));
+}
+
+function toggleFavorite(item: unknown): void {
+  void collections.setFavorite(collectionKind.value, rowEntityId(item), !isFavorite(item));
+}
 const listItems = computed(() =>
   libraryListItems(props.kind, entities.value, {
     search: view.value.search,
     filter: view.value.filter,
     sort: view.value.sort,
+    favorites: favorites.value,
   }),
 );
 
@@ -83,14 +113,20 @@ const scrollResetKey = computed(
   () => `${props.kind}:${view.value.search}:${view.value.filter}:${view.value.sort}`,
 );
 
-const sortItems = computed(() =>
-  adapter.value.sortOptions.map((option) => ({ label: option.label, value: option.value })),
-);
+const sortItems = computed(() => [
+  ...adapter.value.sortOptions.map((option) => ({ label: option.label, value: option.value })),
+  ...(canFavorite.value ? [{ label: 'Favorites first', value: 'favorite' }] : []),
+]);
 const filterItems = computed(() => {
   const options = adapter.value.filterOptions(entities.value);
   const current = view.value.filter;
   if (current && !options.some((option) => option.value === current)) {
     options.unshift({ label: current, value: current });
+  }
+  if (canFavorite.value && current !== FAVORITE_FILTER) {
+    options.unshift({ label: 'Favorites', value: FAVORITE_FILTER });
+  } else if (current === FAVORITE_FILTER) {
+    options[0] = { label: 'Favorites', value: FAVORITE_FILTER };
   }
   return [{ label: 'All', value: FILTER_ALL_VALUE }, ...options];
 });
@@ -204,6 +240,19 @@ async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<
     :full-width="fullWidth"
   >
     <template #actions>
+      <UButton
+        v-if="selectedShown"
+        data-library-duplicate
+        :icon="icons.copy"
+        label="Duplicate"
+        size="sm"
+        color="neutral"
+        variant="outline"
+        class="min-h-11 min-w-11"
+        :aria-label="`Duplicate selected ${adapter.singularLabel}`"
+        :loading="duplicating"
+        @click="duplicateSelected"
+      />
       <UButton
         data-library-create
         :icon="icons.plus"
@@ -377,6 +426,19 @@ async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<
             </span>
           </span>
         </UButton>
+        <UButton
+          v-if="canFavorite"
+          :data-library-favorite="rowEntityId(item)"
+          :icon="icons.star"
+          :aria-label="`${isFavorite(item) ? 'Remove from' : 'Add to'} favorites: ${adapter.label(asEntity(item))}`"
+          :aria-pressed="isFavorite(item) ? 'true' : 'false'"
+          :color="isFavorite(item) ? 'warning' : 'neutral'"
+          :variant="isFavorite(item) ? 'soft' : 'ghost'"
+          size="xs"
+          square
+          class="min-h-11 min-w-11 justify-center"
+          @click.stop="toggleFavorite(item)"
+        />
         <template v-if="isQuickReplyList">
           <UButton
             :data-library-row-move-up="rowEntityId(item)"

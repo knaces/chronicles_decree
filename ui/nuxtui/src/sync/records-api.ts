@@ -1,6 +1,6 @@
 import { ContractError, requestRoute } from './transport';
 import type { QueryValue } from './transport';
-import { putRecord, removeRecord, replaceRecords, putRecords } from './records';
+import { getRecordDoc, putRecord, removeRecord, replaceRecords, putRecords } from './records';
 import type { RecordKind } from './records';
 
 // Generic REST mapping for entity mirror records: kind -> route table.
@@ -190,6 +190,28 @@ function filterQuery(
   return out;
 }
 
+/** Mirror kind holding the favorite ids of one entity kind (record id). */
+export const FAVORITES_KIND = 'favorites';
+
+/** Entity kinds with a favorite mark and the route that sets it. */
+const FAVORITE_ROUTES: Readonly<Record<string, string>> = {
+  universe: 'universes.favorite',
+  character: 'characters.favorite',
+  lorebook: 'lorebooks.favorite',
+  promptbook: 'promptbook.favorite',
+};
+
+/** Set or clear a favorite and update the mirrored ids. */
+export async function setFavorite(kind: string, id: string, favorite: boolean): Promise<void> {
+  const route = FAVORITE_ROUTES[kind];
+  if (!route) throw new ContractError('route', `Record kind "${kind}" has no favorites`);
+  await requestRoute<unknown>(route, { params: { id }, body: { favorite } });
+  const doc = await getRecordDoc<{ ids: string[] }>(FAVORITES_KIND, kind);
+  const ids = (doc?.data.ids ?? []).filter((entry) => entry !== id);
+  if (favorite) ids.push(id);
+  await putRecord(FAVORITES_KIND, kind, { ids });
+}
+
 /** Fetch, validate, mirror and return a record list. */
 export async function fetchRecordList<T = unknown>(
   kind: RecordKind,
@@ -217,6 +239,10 @@ export async function fetchRecordList<T = unknown>(
     params,
     query: filterQuery(spec, restQuery),
   });
+  if (FAVORITE_ROUTES[kind] && restQuery === undefined) {
+    const ids = asRecord(response)?.favorite_ids;
+    await putRecord(FAVORITES_KIND, kind, { ids: Array.isArray(ids) ? ids.map(String) : [] });
+  }
   const items = extractItems(response, spec, kind).map((item) => {
     const obj = asRecord(item);
     if (!obj) {
@@ -268,6 +294,17 @@ export async function createRecord<T = unknown>(
   const recordId = recordIdOf(entity, spec);
   await putRecord(kind, recordId, entity);
   return data as T;
+}
+
+/** Server-side copy (`POST /{plural}/{id}/duplicate`); returns the new entity. */
+export async function duplicateRecord<T = unknown>(kind: RecordKind, id: string): Promise<T> {
+  const spec = getRecordRouteSpec(kind);
+  const route = spec.listRoute?.replace(/\.list$/, '.duplicate');
+  if (!route) throw new ContractError('route', `Record kind "${kind}" has no duplicate route`);
+  const data = await requestRoute<unknown>(route, { params: { id }, body: {} });
+  const entity = unwrapEntity(data, spec.createUnwrapKey, kind);
+  await putRecord(kind, recordIdOf(entity, spec), entity);
+  return entity as T;
 }
 
 export async function updateRecord<T = unknown>(

@@ -5,7 +5,7 @@
 // rows from `groupConnectionsByCache(filtered)`; missing identities or grouping
 // errors show an inline alert and ungrouped fallback. Toggling only updates the
 // connections view-state store and never calls a settings/sync mutation.
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
@@ -38,6 +38,28 @@ const filter = computed(() => connections.filters.connection.filter);
 const cacheGrouping = computed(() => connections.cacheGrouping);
 
 const allConnections = computed(() => settings.connections);
+const selected = computed(
+  () =>
+    allConnections.value.find((connection) =>
+      connections.isSelected('connection', connection.id, false),
+    ) ?? null,
+);
+const duplicating = ref(false);
+const duplicateError = ref('');
+
+async function duplicateSelected(): Promise<void> {
+  const source = selected.value;
+  if (!source || duplicating.value) return;
+  duplicating.value = true;
+  duplicateError.value = '';
+  try {
+    const result = await settings.duplicateConnection(source.id);
+    if (result.ok) emit('select', result.value.id);
+    else duplicateError.value = result.error.message;
+  } finally {
+    duplicating.value = false;
+  }
+}
 const total = computed(() => allConnections.value.length);
 const loadError = computed(() => settings.error?.message ?? null);
 const loading = computed(() => settings.loading);
@@ -222,6 +244,19 @@ function retry(): void {
   >
     <template #actions>
       <UButton
+        v-if="selected"
+        data-connections-duplicate="connection"
+        :icon="icons.copy"
+        label="Duplicate"
+        size="sm"
+        color="neutral"
+        variant="outline"
+        aria-label="Duplicate selected connection"
+        class="min-h-11 min-w-11"
+        :loading="duplicating"
+        @click="duplicateSelected"
+      />
+      <UButton
         data-connections-create="connection"
         :icon="icons.plus"
         label="Create"
@@ -253,6 +288,14 @@ function retry(): void {
              class="min-h-11 min-w-11"/>
           </template>
         </UAlert>
+        <UAlert
+          v-if="duplicateError"
+          data-connections-duplicate-error
+          color="error"
+          variant="subtle"
+          :title="duplicateError"
+          role="alert"
+        />
         <UAlert
           v-if="cacheError"
           data-connections-cache-error

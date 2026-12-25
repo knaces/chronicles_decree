@@ -42,6 +42,8 @@ function sortNamed<T extends NamedCollectionEntity>(items: readonly T[]): T[] {
   });
 }
 
+const NO_FAVORITES: ReadonlySet<string> = new Set();
+
 function sortQuickReplies(items: readonly QuickReply[]): QuickReply[] {
   return [...items].sort((a, b) => {
     if (a.position !== b.position) return a.position - b.position;
@@ -72,6 +74,44 @@ export const useCollectionsStore = defineStore('collections', () => {
     quickReplies: mirror<QuickReply>('quickReplies'),
   };
 
+  const favoriteDocs = useMirror<RecordDoc<{ ids: string[] }>[]>(
+    () => sync.observeRecords<{ ids: string[] }>('favorites'),
+    [],
+    () => {},
+  );
+  /** Favorite ids per entity kind, as the last list or toggle reported them. */
+  const favorites = computed(
+    () => new Map(favoriteDocs.value.value.map((doc) => [doc.id, new Set(doc.data.ids)])),
+  );
+
+  function favoriteIds(kind: CollectionKind): ReadonlySet<string> {
+    return favorites.value.get(entityKindForCollectionKind(kind)) ?? NO_FAVORITES;
+  }
+
+  /** Copy an entity on the server; the new id, or null when it failed. */
+  async function duplicate(kind: CollectionKind, id: string): Promise<string | null> {
+    errors.value = { ...errors.value, [kind]: null };
+    try {
+      const copy = await sync.library.duplicate(entityKindForCollectionKind(kind), id);
+      await mirrors[kind].pull();
+      return copy.id;
+    } catch (err) {
+      errors.value = { ...errors.value, [kind]: toUiError(err) };
+      return null;
+    }
+  }
+
+  /** Mark or unmark an entity; the mark is per profile and not content. */
+  async function setFavorite(kind: CollectionKind, id: string, favorite: boolean): Promise<void> {
+    errors.value = { ...errors.value, [kind]: null };
+    try {
+      await sync.library.setFavorite(entityKindForCollectionKind(kind), id, favorite);
+      await favoriteDocs.pull();
+    } catch (err) {
+      errors.value = { ...errors.value, [kind]: toUiError(err) };
+    }
+  }
+
   const universes = computed(() => sortNamed(mirrors.universes.value.value.map((doc) => doc.data)));
   const characters = computed(() =>
     sortNamed(mirrors.characters.value.value.map((doc) => doc.data)),
@@ -88,6 +128,7 @@ export const useCollectionsStore = defineStore('collections', () => {
     read: async (kind) => {
       await sync.library[kind].list();
       await mirrors[kind].pull();
+      await favoriteDocs.pull();
     },
     isReady: (kind) => loaded.value[kind] === true,
     onStart: (kind) => {
@@ -158,6 +199,9 @@ export const useCollectionsStore = defineStore('collections', () => {
     // actions
     ensureLoaded,
     refresh,
+    favoriteIds,
+    setFavorite,
+    duplicate,
     loadUniverse,
     clearError,
   };

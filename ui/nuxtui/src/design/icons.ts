@@ -36,6 +36,7 @@ export const icons = {
   refreshCw: 'i-lucide-refresh-cw',
   activity: 'i-lucide-activity',
   trash: 'i-lucide-trash',
+  star: 'i-lucide-star',
   loading: 'i-lucide-loader-circle',
   user: 'i-lucide-user',
   logIn: 'i-lucide-log-in',
