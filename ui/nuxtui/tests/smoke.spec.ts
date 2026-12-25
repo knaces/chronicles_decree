@@ -1176,15 +1176,11 @@ test('chat workspace presence: interaction reports cache intent (no console erro
     if (message.type() === 'error') errors.push(`console: ${message.text()}`);
   });
 
-  // First pointerdown inside the chat workspace reports the pointer intent.
-  // Chat-open pin-to-bottom can report a scroll intent first and consume the
-  // 10s presence leading edge, so the pointer report may only land as the
-  // +10s trailing flush: keep the poll window beyond that throttle interval.
+  // The chat scrolling itself to the end is no interaction, so the first
+  // pointerdown inside the workspace is the first report.
   await composer.click();
   await expect
-    .poll(async () => (await readMockState(request)).cacheIntents?.c1?.interaction, {
-      timeout: 16_000,
-    })
+    .poll(async () => (await readMockState(request)).cacheIntents?.c1?.interaction)
     .toBe('pointer');
 
   const report = (await readMockState(request)).cacheIntents?.c1;

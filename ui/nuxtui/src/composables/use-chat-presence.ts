@@ -5,9 +5,11 @@ import { onPageVisibility, pageVisible } from '@/shared/page-visibility';
 import type { PresenceInteractionKind } from '@/shared/presence-gate';
 
 // Chat presence detector: forwards real user interaction inside the chat
-// workspace (composer typing, timeline scroll/wheel/touch, workspace
-// pointer/key activity) to the chat store, which owns the pure gate,
-// throttle, idle expiry, and the direct fire-and-forget intent RPC.
+// workspace (composer typing, timeline wheel/touch, workspace pointer/key
+// activity) to the chat store, which owns the pure gate, throttle, idle
+// expiry, and the direct fire-and-forget intent RPC. `scroll` events are left
+// out: the timeline scrolls itself on open and while a reply streams, and a
+// user scroll always comes with one of the events below.
 // Focus alone is never forwarded as interaction (composer-focus must not
 // qualify server-side). Attach at the ChatView root element for the main
 // workspace; chat-bound popouts pass no root and listen at document scope
@@ -35,17 +37,10 @@ export function useChatPresence(
     chat.recordChatPresenceInteraction?.(kind, { visible: pageVisible() });
   }
 
-  // scroll does not bubble: capture phase at the workspace root still
-  // observes descendant scroller (timeline) scrolls.
-  function onScrollCapture(): void {
-    recordInteraction('scroll');
-  }
-
   function detachInteractionListeners(): void {
     if (!interactionTarget) return;
     const target = interactionTarget;
     interactionTarget = null;
-    target.removeEventListener('scroll', onScrollCapture, { capture: true });
     for (const [type] of INTERACTION_EVENTS) {
       target.removeEventListener(type, mappedHandlerFor(type));
     }
@@ -74,7 +69,6 @@ export function useChatPresence(
         passive: type === 'wheel' || type === 'touchstart' || type === 'pointerdown',
       });
     }
-    target.addEventListener('scroll', onScrollCapture, { capture: true, passive: true });
   }
 
   function onVisibilityChange(): void {

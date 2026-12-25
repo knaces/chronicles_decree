@@ -27,7 +27,7 @@ function fire(target: Element, type: string, bubbles = true): void {
 }
 
 // Harness mirrors the real workspace event surfaces: a composer textarea
-// (input/keydown) and a timeline scroller (scroll/wheel/touch) under one
+// (input/keydown) and a timeline scroller (wheel/touch) under one
 // workspace root, exactly where ChatView attaches the detector.
 const Harness = defineComponent({
   name: 'PresenceHarness',
@@ -74,19 +74,20 @@ describe('useChatPresence detector wiring', () => {
 
     fire(composer, 'input');
     fire(composer, 'keydown');
+    // The timeline scrolls itself (open, streaming); that is no sign of a user.
     fire(timeline, 'scroll', false);
     fire(timeline, 'wheel');
     fire(timeline, 'touchstart');
     fire(turn, 'pointerdown');
 
-    expect(kinds()).toEqual(['typing', 'key', 'scroll', 'wheel', 'pointer', 'pointer']);
+    expect(kinds()).toEqual(['typing', 'key', 'wheel', 'pointer', 'pointer']);
     expect(mocks.chat.recordChatPresenceInteraction).toHaveBeenCalledWith('typing', {
       visible: true,
     });
 
     // Focus alone is never forwarded as an interaction kind.
     fire(composer, 'focusin');
-    expect(kinds()).toHaveLength(6);
+    expect(kinds()).toHaveLength(5);
     expect(kinds()).not.toContain('composer-focus');
 
     // Events outside the workspace root do not count.
@@ -94,7 +95,7 @@ describe('useChatPresence detector wiring', () => {
     document.body.appendChild(outside);
     fire(outside, 'pointerdown');
     fire(outside, 'input');
-    expect(kinds()).toHaveLength(6);
+    expect(kinds()).toHaveLength(5);
     outside.remove();
   });
 
