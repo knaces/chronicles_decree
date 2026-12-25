@@ -1,5 +1,5 @@
-// Package modelinfo owns the model metadata catalog cache (LiteLLM snapshot),
-// lookup precedence, and the per-API upstream provider catalog cache. Caches
+// Package modelinfo owns the model metadata catalog caches (LiteLLM, then the
+// models.dev fallback), lookup precedence, and the per-API upstream provider catalog cache. Caches
 // live under <dataDir>/cache/modelinfo with a 24h TTL; failed refreshes keep
 // the prior cache and record Status.Error.
 package modelinfo
@@ -49,6 +49,9 @@ type Entry struct {
 	CacheCreationInputTokenCost *float64       `json:"cache_creation_input_token_cost,omitempty"`
 	SupportsPromptCaching       *bool          `json:"supports_prompt_caching,omitempty"`
 	Raw                         map[string]any `json:"raw,omitempty"`
+
+	// Source names the catalog(s) that answered a lookup.
+	Source string `json:"source,omitempty"`
 }
 
 // Status is the UI-facing catalog cache state.
@@ -57,6 +60,9 @@ type Status struct {
 	Source     string `json:"source"`
 	Error      string `json:"error,omitempty"`
 	Refreshing bool   `json:"refreshing"`
+	// models.dev fallback cache; zero until a user refreshes it.
+	FallbackFetchedAt int64  `json:"fallback_fetched_at,omitempty"`
+	FallbackError     string `json:"fallback_error,omitempty"`
 }
 
 type cacheFile struct {
@@ -104,6 +110,12 @@ type Service struct {
 
 	mu            sync.RWMutex
 	models        map[string]Entry
+	devSource     string
+	devPath       string
+	devModels     map[string]Entry
+	devFetchedAt  time.Time
+	devErr        string
+	devRefresh    sync.Mutex
 	fetchedAt     time.Time
 	refreshing    bool
 	lastErr       string
@@ -136,8 +148,12 @@ func New(dataDir string, client *http.Client, clock func() time.Time) *Service {
 		models:        map[string]Entry{},
 		upstream:      map[string]upstreamEntry{},
 		upstreamCalls: map[string]*upstreamCall{},
+		devSource:     ModelsDevSource,
+		devPath:       filepath.Join(dir, "modelsdev.json"),
+		devModels:     map[string]Entry{},
 	}
 	svc.loadCache()
+	svc.loadFallbackCache()
 	svc.loadUpstreamCache()
 	return svc
 }
@@ -481,16 +497,38 @@ func lookupCandidates(provider, model string) []string {
 	return candidates
 }
 
+// lookupByCandidates walks the fallback chain: the LiteLLM catalog first, then
+// models.dev, which also fills limits LiteLLM leaves unknown. No match in
+// either means "unknown"; numbers are never invented.
 func (s *Service) lookupByCandidates(candidates []string) (Entry, bool) {
 	s.mu.RLock()
-	models := s.models
+	models, dev := s.models, s.devModels
 	s.mu.RUnlock()
-	seen := make(map[string]bool, len(candidates))
-	for _, key := range candidates {
-		if seen[key] {
-			continue
+	entry, ok := matchCandidates(models, candidates)
+	fallback, devOK := matchCandidates(dev, candidates)
+	switch {
+	case ok:
+		entry.Source = SourceLiteLLM
+		filled := false
+		if devOK && entry.ContextWindow <= 0 && fallback.ContextWindow > 0 {
+			entry.ContextWindow, filled = fallback.ContextWindow, true
 		}
-		seen[key] = true
+		if devOK && entry.MaxOutput <= 0 && fallback.MaxOutput > 0 {
+			entry.MaxOutput, filled = fallback.MaxOutput, true
+		}
+		if filled {
+			entry.Source += "+" + SourceModelsDev
+		}
+		return entry, true
+	case devOK:
+		fallback.Source = SourceModelsDev
+		return fallback, true
+	}
+	return Entry{}, false
+}
+
+func matchCandidates(models map[string]Entry, candidates []string) (Entry, bool) {
+	for _, key := range candidates {
 		if entry, ok := models[key]; ok {
 			return entry, true
 		}
@@ -509,6 +547,10 @@ func (s *Service) Status() Status {
 	}
 	if !s.fetchedAt.IsZero() {
 		status.FetchedAt = s.fetchedAt.Unix()
+	}
+	status.FallbackError = s.devErr
+	if !s.devFetchedAt.IsZero() {
+		status.FallbackFetchedAt = s.devFetchedAt.Unix()
 	}
 	return status
 }

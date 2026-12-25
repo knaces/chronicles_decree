@@ -6,6 +6,7 @@ package extensions
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 
 	"chronicles-decree/server/internal/promptscope"
@@ -67,12 +68,17 @@ type Namespace struct {
 	schema *schemaNode
 }
 
-// Command is one declarative command hint declared by an extension definition.
+// Command is one command declared by an extension definition. A command with a
+// Target runs "/<name> <entry> get|set|delete ..." against that namespace, and
+// ArgsSchema checks its set values on top of the namespace schema. Without a
+// Target it only documents the extension.
 type Command struct {
 	Name        string          `json:"name"`
 	Target      string          `json:"target,omitempty"`
 	Description string          `json:"description,omitempty"`
 	ArgsSchema  json.RawMessage `json:"args_schema,omitempty"`
+
+	args *schemaNode
 }
 
 // PromptConfig is the extension prompt contributor configuration.
@@ -104,6 +110,18 @@ func (d Definition) namespace(name string) (*Namespace, bool) {
 		}
 	}
 	return nil, false
+}
+
+// declaredCommand finds a runnable command by name in card order.
+func declaredCommand(defs []Definition, name string) (extUID string, cmd Command, ok bool) {
+	for _, def := range defs {
+		for _, cmd := range def.Commands {
+			if cmd.Target != "" && strings.EqualFold(cmd.Name, name) {
+				return def.ExtUID, cmd, true
+			}
+		}
+	}
+	return "", Command{}, false
 }
 
 func (d Definition) displayName() string {

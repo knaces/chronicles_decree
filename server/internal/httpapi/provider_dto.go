@@ -242,9 +242,16 @@ type LookupEntryDTO struct {
 	Raw           map[string]any `json:"raw,omitempty"`
 }
 
+// ModelCatalogResponse is POST /models/fallback/refresh.
+type ModelCatalogResponse struct {
+	Status modelinfo.Status `json:"status"`
+}
+
 // LookupResponse is GET /models/lookup.
 type LookupResponse struct {
-	Found    bool            `json:"found"`
+	Found bool `json:"found"`
+	// Source is litellm, models.dev, a "+" join, or default (unknown model).
+	Source   string          `json:"source"`
 	Entry    *LookupEntryDTO `json:"entry,omitempty"`
 	Warnings []string        `json:"warnings"`
 }

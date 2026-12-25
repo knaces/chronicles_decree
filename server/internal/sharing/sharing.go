@@ -1,16 +1,19 @@
-// Package sharing owns read-only shared drop folders: the public root
-// <data>/shared and the per-account root <data>/users/<id>/shared. It lists
-// and reads only regular files with allowed extensions under a size cap; no
-// watcher, traversal, symlink following, auto-import, or export.
+// Package sharing owns the shared drop folders: the public root
+// <data>/shared and the per-account root <data>/users/<id>/shared. It lists,
+// reads, and writes only regular files with allowed extensions under a size
+// cap; no watcher, traversal, symlink following, or automatic import/export.
+// Who may write where is the caller's decision.
 package sharing
 
 import (
 	"context"
+	"crypto/rand"
 	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/safefs"
@@ -43,6 +46,10 @@ var reservedDeviceNames = map[string]bool{
 // afterLstatHook is a test seam invoked between Lstat and Open to exercise the
 // Lstat-open swap check; nil in production.
 var afterLstatHook func()
+
+// writeMu makes the exists-check and rename of a write atomic within the
+// process; the public root is shared by every profile's manager.
+var writeMu sync.Mutex
 
 // FileInfo is one listable shared file.
 type FileInfo struct {
@@ -298,6 +305,77 @@ func (m *Manager) Read(ctx context.Context, root, name string) ([]byte, error) {
 		return nil, err
 	}
 	return data, nil
+}
+
+// Write stores data as name in root, creating the root when missing. The file
+// appears complete or not at all. An existing file is replaced only with
+// overwrite; otherwise the write is a conflict. A non-regular target (symlink,
+// directory) is never replaced.
+func (m *Manager) Write(ctx context.Context, root, name string, data []byte, overwrite bool) (FileInfo, error) {
+	dir, err := m.rootDir(root)
+	if err != nil {
+		return FileInfo{}, err
+	}
+	if err := ValidateName(name); err != nil {
+		return FileInfo{}, err
+	}
+	if !allowedName(name) {
+		return FileInfo{}, apperr.Validation("shared file type is not allowed", filepath.Ext(name))
+	}
+	if int64(len(data)) > m.maxBytes {
+		return FileInfo{}, apperr.Validation("shared file exceeds the size limit", name)
+	}
+	if err := ctx.Err(); err != nil {
+		return FileInfo{}, err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return FileInfo{}, err
+	}
+	if err := verifyRoot(dir, root); err != nil {
+		return FileInfo{}, err
+	}
+	handle, err := os.OpenRoot(dir)
+	if err != nil {
+		return FileInfo{}, err
+	}
+	defer func() { _ = handle.Close() }()
+
+	// The temporary name has no allowed extension, so it is never listed.
+	tmp := ".write-" + rand.Text() + ".tmp"
+	f, err := handle.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return FileInfo{}, err
+	}
+	defer func() { _ = handle.Remove(tmp) }()
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return FileInfo{}, err
+	}
+
+	writeMu.Lock()
+	defer writeMu.Unlock()
+	switch existing, err := handle.Lstat(name); {
+	case err == nil && !existing.Mode().IsRegular():
+		return FileInfo{}, apperr.Validation("shared file must be a regular file", name)
+	case err == nil && !overwrite:
+		return FileInfo{}, apperr.Conflict("shared file already exists", nil)
+	case err != nil && !os.IsNotExist(err):
+		return FileInfo{}, err
+	}
+	if err := handle.Rename(tmp, name); err != nil {
+		return FileInfo{}, err
+	}
+	info, err := handle.Lstat(name)
+	if err != nil {
+		return FileInfo{}, err
+	}
+	return FileInfo{Name: name, Size: info.Size(), ModifiedAt: info.ModTime().UnixMilli()}, nil
 }
 
 func allowedName(name string) bool {

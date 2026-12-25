@@ -42,6 +42,8 @@ sudo ./install.sh
 
 Installer flags: `--bundle DIR` (default: script directory), `--install-dir DIR` (`/opt/chronicles`), `--data-dir DIR` (`/var/lib/chronicles`), `--user NAME` (`chronicles`), `--group NAME` (same as user), `--env-file PATH` (`/etc/chronicles/chronicles.env`), `--unit-dir DIR` (`/etc/systemd/system`), `--no-start`, `--dry-run`, `--check`.
 
+Path values may contain only letters, digits and `. _ / + -`; user and group names start with a letter or `_` and contain only letters, digits, `_` and `-`. Anything else is rejected, because systemd would interpret it inside the unit.
+
 Install actions:
 - create system group/user `chronicles` with a nologin shell when missing;
 - install the bundle to `/opt/chronicles` (root-owned read-only; an existing `companion/node_modules` is preserved on upgrade);

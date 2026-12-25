@@ -441,32 +441,17 @@ func TestDefaultPromptDepsCompressionClearPath(t *testing.T) {
 	fx := setupPromptProductionFixture(t)
 	h, client, sp, ctx, chatID := fx.h, fx.client, fx.sp, fx.ctx, fx.chatID
 
-	// Compression writes go through the server-internal compress pipeline;
-	// the HTTP surface only exposes the /compress command path.
-	resp := h.jsonReq(t, client, http.MethodPost, "/chats/"+chatID+"/commands", map[string]any{
-		"text": "/compress " + fx.assistantRow.ID + " Compressed assistant reply",
-	})
-	resp.expect(t, http.StatusOK)
-	var result commands.Result
-	resp.decode(t, &result)
-	if result.Kind != commands.ResultRowChange || result.Data["row_id"] != fx.assistantRow.ID ||
-		result.Data["field"] != "compressed_text" || result.Data["written"] != true {
-		t.Fatalf("/compress result = %+v", result)
+	// No command writes compressed text; only the compression engines do.
+	for _, text := range []string{
+		"/compress " + fx.assistantRow.ID + " Compressed assistant reply",
+		"/db chat turn " + fx.assistantRow.ID + " compressed_text Compressed assistant reply",
+	} {
+		h.jsonReq(t, client, http.MethodPost, "/chats/"+chatID+"/commands", map[string]any{"text": text}).
+			expect(t, http.StatusBadRequest)
 	}
-	if row := chatRowByID(t, sp, chatID, fx.assistantRow.ID); row.CompressedText != "Compressed assistant reply" ||
-		row.CompressedAt <= 0 || row.CompressedModel != "" || row.Revision != fx.assistantRow.Revision+1 {
-		t.Fatalf("compressed row = %+v", row)
-	}
-
-	// A second /compress is a no-op toast (already compressed).
-	resp = h.jsonReq(t, client, http.MethodPost, "/chats/"+chatID+"/commands", map[string]any{
-		"text": "/compress " + fx.assistantRow.ID + " Another compressed reply",
-	})
-	resp.expect(t, http.StatusOK)
-	var again commands.Result
-	resp.decode(t, &again)
-	if again.Kind != commands.ResultToast || again.Data["written"] != false {
-		t.Fatalf("second /compress result = %+v", again)
+	if written, err := sp.Chat.WriteCompressed(ctx, chatID, fx.assistantRow.ID, fx.assistantRow.Text,
+		"Compressed assistant reply", "", "model"); err != nil || !written {
+		t.Fatalf("WriteCompressed = %v, %v; want true, nil", written, err)
 	}
 
 	// Clear path works through the chat manager owner wrappers without a

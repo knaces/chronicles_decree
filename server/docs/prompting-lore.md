@@ -7,8 +7,8 @@
 - One insertion spec shared by lorebook entries, character sheet blocks, and author/starred notes: description + compressed render text, keywords/triggers, priority/order, surfaces/scope, transient/budget, recursion; per-variant defaults with hidden advanced overrides. Instruction sets are structural instructions, never insertion entries ([prompting.md](prompting.md)).
 - Lore entries live in books owned by a home: `G1` chat, `G2` universe, `G4` user, `G5` character sheet (`G3` reserved). Chat resolution order: G1 snapshot chat lore -> G2 active card embedded lore -> G4 user books, then G5 character sheet entries.
 - Profile lore resolution (`space/prompt_resolve.go`): G2 comes from active card `data.lorebook` ordered position then key with sequential card ids and `Self` = card display name; G4 comes from the user books attached to the chat (`lorebook.refs` creation snapshot, in attachment order, sequential ordinal view ids) with literal `{{self}}`; missing attached books are skipped and malformed stored entries are skipped.
-- Entry fields: description (compressed render text optional), keywords, trigger methods/scope, turn type (user|universe|any), probability, cadence, match depth/token window, recursion settings, transient flag, ignore-budget flag, priority, enabled, surfaces.
-- Field defaults: `description` required; `priority=1000`, `match_turns=4`, `match_token_window=2000`, `turn_type=user`, `transient=false`, `ignore_budget=false`; probability `0..100`; invalid values rejected at write.
+- Entry fields: description (compressed render text optional), keywords, trigger methods/scope, turn type (user|universe|any), probability, probability gate, cooldown, cadence, match depth/token window, recursion settings, transient flag, ignore-budget flag, priority, enabled, surfaces.
+- Field defaults: `description` required; `priority=1000`, `match_turns=4`, `match_token_window=2000`, `turn_type=user`, `transient=false`, `ignore_budget=false`, `probability_gate=false`, `cooldown=0`; probability `0..100`; invalid values rejected at write.
 - Trigger `scope` selects where to scan/look (chat rows, active instructions, rendered party, lore corpus), bounded by `match_turns`/`match_token_window`; `surfaces` (D-161, a first-class field from day one) selects which prompt surfaces the entry may be placed in. They are independent; per-surface evaluation and budgets never share pending state.
 - Malformed stored entries are skipped, never break prompt assembly. Universe/character-authored text expands `{{self}}`; chat/user books leave it literal.
 
@@ -29,6 +29,10 @@
 - No configured method (no turn count, no keywords, probability unset) means always-on. An explicit `probability:0` disables that method without falling back to always-on.
 - Cadence fires on the configured interval using the zero-based main-response index (greeting = 0).
 - Probability rolls at most once per pull, never during recursion; a hit makes the entry transient. Transient entries always stay transient and roll probability first (a failed roll falls through to keyword/score).
+- `probability_gate: true` (needs `probability`) turns probability into a filter: the entry rolls once at the start of the pull, a failed roll keeps it out of the whole pull, and a passed roll leaves cadence/keyword/score (recursion included) to decide. With no other method the gate alone decides.
+- `cooldown: N` keeps an entry out for the N turns after a pull placed it. A turn is one universe main response. The placing turn itself is not suppressed, so a regenerate sees the same lore; an entry dropped by the budget starts no cooldown, and previews never start one. An entry in cooldown has not triggered, so `ignore_budget` does not force it in.
+- Gated entries and entries with a cooldown are always transient, whatever `transient` says, so neither can change the cached prefix.
+- Cooldown state is transient: the scroll engine keeps the last placing turn per entry, chat, and surface in memory. It survives rebuilds and connection changes, forgets placements on deleted turns, and starts empty in a branch or copied chat and after a restart.
 - Recursion: keyword-only passes scan text activated by prior passes; `recursion_only` entries require keywords and cannot combine probability/cadence; later passes never re-test chosen entries or score; max recursion is bounded by config.
 - Scan scope is explicit: chat rows plus the message being sent (`MainText`, scanned as the newest user turn on rebuild and append, so a send and a later regenerate trigger the same lore; never added to history) (bounded by match turns and token window, filtered by turn type/role), active instructions, rendered party, lore corpus. The lore corpus is supplied identically on rebuild and append.
 
@@ -66,7 +70,7 @@
 
 - One insertion spec and per-variant defaults; character description/notes/extra entries and starred notes never fork insertion logic.
 - Explicit `enabled:false` never fires; OR semantics never become AND; a missing method never becomes always-on.
-- Probability rolls at most once per pull and never in recursion; transient rerolls per pull.
+- Probability (trigger or gate) rolls at most once per pull and never in recursion; transient rerolls per pull.
 - Tags are deduped across baked/appended/transient; trigger matching uses original text; rendering uses effective text.
 - Malformed entries skipped; lore never writes chat rows. Baked/compression/book-replacement changes and MCW-forcing append/transient/lorebook overage force a rebuild.
 - Rebuild and append run the same evaluation over the same corpus, recursion included, and agree.
@@ -80,5 +84,4 @@
 
 ## Future hooks
 
-- **D-124 transient cooldown:** last-trigger turn per entry/chat/surface with a suppression window; state behavior across rebuild, branch, and copy defined with the lore manager; starred quick notes remain explicit always-on notes (not subject to cooldown unless configured).
-- **D-119/D-031:** corpus source, top-N/threshold score semantics, vector index owner, websearch tool seam; **D-111:** prompt exposure of `/db ext` as an opt-in contributor, not a lore entry; **D-112:** view transform never changes lore evaluation.
+- **D-119/D-031:** corpus source, top-N/threshold score semantics, vector index owner, websearch tool seam; **D-112:** view transform never changes lore evaluation.

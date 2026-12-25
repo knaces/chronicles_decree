@@ -8,6 +8,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/commands"
+	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/storage"
 )
@@ -50,6 +51,45 @@ func validateStoreTarget(defs []Definition, extUID, namespace, entry string) err
 		return apperr.NotFound("extension namespace not found")
 	}
 	return nil
+}
+
+// ResolveDeclared implements commands.StoreExecutor: it looks name up among the
+// commands the chat's active card declares.
+func (m *Manager) ResolveDeclared(ctx context.Context, chatID, name string) (commands.StoreBinding, bool, error) {
+	hooks := m.storeHooks()
+	if hooks.ReadChat == nil || hooks.Definitions == nil {
+		return commands.StoreBinding{}, false, nil
+	}
+	var (
+		binding commands.StoreBinding
+		ok      bool
+	)
+	err := hooks.ReadChat(ctx, chatID, func(tx storage.Tx) error {
+		defs, err := hooks.Definitions(ctx, tx)
+		if err != nil {
+			return err
+		}
+		extUID, cmd, found := declaredCommand(defs, name)
+		binding, ok = commands.StoreBinding{ExtUID: extUID, Namespace: cmd.Target}, found
+		return nil
+	})
+	return binding, ok, err
+}
+
+// validateDeclaredValue applies the declared command's args_schema.
+func validateDeclaredValue(defs []Definition, cmd commands.StoreCommand) error {
+	if cmd.Declared == "" {
+		return nil
+	}
+	extUID, declared, ok := declaredCommand(defs, cmd.Declared)
+	if !ok || extUID != cmd.ExtUID || declared.Target != cmd.Namespace {
+		return apperr.NotFound("extension command not found")
+	}
+	value, err := library.DecodeStrictJSONValue(cmd.Value)
+	if err != nil {
+		return apperr.Validation("invalid extension value", library.ErrorText(err))
+	}
+	return validateValue(declared.args, value, "invalid extension value", "value")
 }
 
 func storeResult(verb string, rec Record) commands.Result {
@@ -112,6 +152,9 @@ func (m *Manager) ExecuteStore(ctx context.Context, cmd commands.StoreCommand, i
 		err := hooks.WriteChat(ctx, chatID, func(tx storage.Tx) error {
 			defs, err := hooks.Definitions(ctx, tx)
 			if err != nil {
+				return err
+			}
+			if err := validateDeclaredValue(defs, cmd); err != nil {
 				return err
 			}
 			rec, err = m.Set(ctx, tx, defs, cmd.ExtUID, cmd.Namespace, cmd.Entry, cmd.Value, cmd.ExpectedRevision)

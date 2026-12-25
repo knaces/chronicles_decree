@@ -519,11 +519,11 @@ func TestLoreEntryMapping(t *testing.T) {
 	}
 }
 
-func TestLoreProbabilityIsNotAnIndependentTrigger(t *testing.T) {
+func TestLoreProbabilityImportsAsGate(t *testing.T) {
 	entry := func(name string, constant bool, probability int) map[string]any {
 		return map[string]any{
 			"comment": name, "keys": []any{"gate"}, "content": name + " text",
-			"constant": constant, "probability": probability, "useProbability": true,
+			"constant": constant, "probability": probability, "useProbability": true, "cooldown": 3,
 		}
 	}
 	parsed := parseCard(t, mustJSON(t, map[string]any{
@@ -537,7 +537,7 @@ func TestLoreProbabilityIsNotAnIndependentTrigger(t *testing.T) {
 	for _, e := range parsed.Universe.Data.Lorebook {
 		specs[e.Key] = decodeSpec(t, e.Spec)
 	}
-	for _, name := range []string{"full", "half", "never", "always"} {
+	for _, name := range []string{"full", "never", "always"} {
 		if specs[name].Probability != nil {
 			t.Fatalf("%s probability = %v, want omitted", name, *specs[name].Probability)
 		}
@@ -545,10 +545,17 @@ func TestLoreProbabilityIsNotAnIndependentTrigger(t *testing.T) {
 	if never := specs["never"]; never.Enabled == nil || *never.Enabled {
 		t.Fatalf("probability 0 entry stays enabled: %+v", never)
 	}
-	if chance := specs["chance"]; chance.Probability == nil || *chance.Probability != 50 || chance.Match != nil {
-		t.Fatalf("constant 50%% entry = %+v", chance)
+	for _, name := range []string{"half", "chance"} {
+		spec := specs[name]
+		if spec.Probability == nil || *spec.Probability != 50 || spec.ProbabilityGate == nil || !*spec.ProbabilityGate ||
+			(spec.Match == nil) != (name == "chance") {
+			t.Fatalf("%s entry = %+v, want a 50%% gate", name, spec)
+		}
 	}
-	if !hasWarning(parsed.Warnings, "probability below 100") || !hasWarning(parsed.Warnings, "probability 0 never triggers") {
+	if full := specs["full"]; full.Cooldown == nil || *full.Cooldown != 2 {
+		t.Fatalf("cooldown of 3 messages = %v, want 2 turns", full.Cooldown)
+	}
+	if !hasWarning(parsed.Warnings, "probability 0 never triggers") {
 		t.Fatalf("warnings = %v", parsed.Warnings)
 	}
 	// The imported keyword entry stays silent without its keyword.
@@ -853,7 +860,10 @@ func TestLoreEntryUnrepresentableExtensionsAndKeyAliases(t *testing.T) {
 	if spec.IgnoreBudget == nil || !*spec.IgnoreBudget {
 		t.Fatalf("ignore budget = %+v", spec.IgnoreBudget)
 	}
-	for _, knob := range []string{"position", "case_sensitive", "use_regex", "matchWholeWords", "prevent_recursion", "delay_until_recursion", "cooldown", "delay", "group_override", "use_group_scoring"} {
+	if spec.Cooldown == nil || *spec.Cooldown != 1 {
+		t.Fatalf("cooldown of 2 messages = %v, want 1 turn", spec.Cooldown)
+	}
+	for _, knob := range []string{"position", "case_sensitive", "use_regex", "matchWholeWords", "prevent_recursion", "delay_until_recursion", "delay", "group_override", "use_group_scoring"} {
 		if !hasWarning(parsed.Warnings, knob) {
 			t.Fatalf("extensions warning missing %q: %v", knob, parsed.Warnings)
 		}

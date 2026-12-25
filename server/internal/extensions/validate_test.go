@@ -56,7 +56,7 @@ func TestDefaultCapsAndDefinitionEnvelope(t *testing.T) {
 				}
 			}
 		],
-		"commands": [{"name": "store", "target": "stats", "description": "Store", "args_schema": {"type": "object"}}],
+		"commands": [{"name": "hp", "target": "stats", "description": "Store", "args_schema": {"type": "object"}}],
 		"init": {"stats": {"hero": {"hp": 10, "mood": "calm"}}},
 		"display": {"table": true},
 		"surfaces": ["universe", "user"],
@@ -121,8 +121,12 @@ func TestDefinitionValidationRejectsInvalidShapes(t *testing.T) {
 		{"schema bad minimum", `{"ext_uid":"ok","namespaces":[{"name":"stats","schema":{"minimum":"low"}}]}`},
 		{"command missing name", `{"ext_uid":"ok","namespaces":[{"name":"stats"}],"commands":[{"target":"stats"}]}`},
 		{"command blank name", `{"ext_uid":"ok","commands":[{"name":"  "}]}`},
-		{"command unknown target", `{"ext_uid":"ok","namespaces":[{"name":"stats"}],"commands":[{"name":"store","target":"missing"}]}`},
-		{"command args_schema not object", `{"ext_uid":"ok","commands":[{"name":"store","args_schema":[]}]}`},
+		{"command unknown target", `{"ext_uid":"ok","namespaces":[{"name":"stats"}],"commands":[{"name":"hp","target":"missing"}]}`},
+		{"command args_schema not object", `{"ext_uid":"ok","commands":[{"name":"hp","args_schema":[]}]}`},
+		{"command args_schema keyword", `{"ext_uid":"ok","commands":[{"name":"hp","args_schema":{"pattern":"x"}}]}`},
+		{"command reserved name", `{"ext_uid":"ok","namespaces":[{"name":"stats"}],"commands":[{"name":"IMG","target":"stats"}]}`},
+		{"command unusable name", `{"ext_uid":"ok","namespaces":[{"name":"stats"}],"commands":[{"name":"set hp","target":"stats"}]}`},
+		{"command duplicate name", `{"ext_uid":"ok","namespaces":[{"name":"stats"}],"commands":[{"name":"hp","target":"stats"},{"name":"HP","target":"stats"}]}`},
 		{"init unknown namespace", `{"ext_uid":"ok","init":{"stats":{}}}`},
 		{"init empty entry", `{"ext_uid":"ok","namespaces":[{"name":"stats"}],"init":{"stats":{" ":1}}}`},
 		{"init duplicate trimmed entry", `{"ext_uid":"ok","namespaces":[{"name":"stats"}],"init":{"stats":{"hero":1," hero ":2}}}`},

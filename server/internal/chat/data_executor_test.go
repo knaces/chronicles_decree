@@ -293,6 +293,7 @@ func TestExecuteDataValidationErrors(t *testing.T) {
 		{"target row", func() commands.DataCommand { c := validCmd(); c.Target = "row"; return c }, created.ID, apperr.CodeValidation},
 		{"hasField false", func() commands.DataCommand { c := validCmd(); c.HasField = false; return c }, created.ID, apperr.CodeValidation},
 		{"field empty", func() commands.DataCommand { c := validCmd(); c.Field = ""; return c }, created.ID, apperr.CodeValidation},
+		{"field compressed text", func() commands.DataCommand { c := validCmd(); c.Field = "compressed_text"; return c }, created.ID, apperr.CodeValidation},
 		{"field unknown", func() commands.DataCommand { c := validCmd(); c.Field = "text"; return c }, created.ID, apperr.CodeValidation},
 		{"missing chat id", validCmd, "   ", apperr.CodeValidation},
 		{"no selector", func() commands.DataCommand { c := validCmd(); c.Selector = commands.RowSelector{}; return c }, created.ID, apperr.CodeValidation},
@@ -323,31 +324,16 @@ func TestExecuteDataLiveGuardOwnerBypassAndSelectionFlush(t *testing.T) {
 	env.appendRow(created.ID, RowInput{Role: "user", Text: "u", Position: posPtr(0)})
 	a := env.appendRow(created.ID, RowInput{Role: "assistant", Text: "original", Position: posPtr(1000), Meta: RowMeta{Phase: "reply"}})
 	rowCmd := summaryCmd(commands.RowSelector{TurnID: a.ID}, "summary text")
-	compressedCmd := commands.DataCommand{
-		Scope: commands.ScopeChat, Target: "turn", Selector: commands.RowSelector{TurnID: a.ID},
-		Field: "compressed_text", HasField: true, Value: "compressed text",
-	}
 	if err := env.mgr.BeginLiveAction(ctx, created.ID, LiveAction{ID: "act1", JobID: "job1", Kind: "reply"}); err != nil {
 		t.Fatalf("BeginLiveAction: %v", err)
 	}
-	for _, tc := range []struct {
-		name string
-		cmd  commands.DataCommand
-	}{
-		{"summary", rowCmd},
-		{"compressed", compressedCmd},
-	} {
-		_, err := env.mgr.ExecuteData(ctx, tc.cmd, dataInvocation(created.ID))
-		ae := mustAppErr(t, err, apperr.CodeConflict)
-		if ae.Details["action_id"] != "act1" || ae.Details["job_id"] != "job1" || ae.Details["kind"] != "reply" {
-			t.Fatalf("%s live conflict details = %#v", tc.name, ae.Details)
-		}
+	_, err := env.mgr.ExecuteData(ctx, rowCmd, dataInvocation(created.ID))
+	ae := mustAppErr(t, err, apperr.CodeConflict)
+	if ae.Details["action_id"] != "act1" || ae.Details["job_id"] != "job1" || ae.Details["kind"] != "reply" {
+		t.Fatalf("live conflict details = %#v", ae.Details)
 	}
-	if got := env.chatRowInDB(created.ID, a.ID); got.Summary != "" || got.CompressedText != "" || got.Revision != a.Revision {
+	if got := env.chatRowInDB(created.ID, a.ID); got.Summary != "" || got.Revision != a.Revision {
 		t.Fatalf("guarded data commands mutated row: %+v", got)
-	}
-	if env.leaseExists(created.ID, a.ID) {
-		t.Fatal("guarded compressed command created lease")
 	}
 
 	// Owner context bypass permits the owning action's command.
@@ -416,84 +402,6 @@ func TestExecuteDataSummaryPreservesCompressionAndFTSAndHelperConflicts(t *testi
 	}
 	if ae, _ := apperr.From(missingErr); ae.Message != "turn not found" {
 		t.Fatalf("editRowSummaryTx missing message = %q", ae.Message)
-	}
-}
-
-func TestExecuteDataCompressedTextSuccessAndNoOps(t *testing.T) {
-	env := newChatEnv(t)
-	ctx := context.Background()
-	created := env.createChat(CreateInput{Name: "Compress"})
-	env.appendRow(created.ID, RowInput{Role: "user", Text: "user row"})
-	target := env.appendRow(created.ID, RowInput{Role: "assistant", Text: "reply text", Meta: RowMeta{Phase: "reply"}})
-	env.clock.Advance(time.Second)
-	ch, unsub := env.subscribeChanges()
-	defer unsub()
-
-	cmd := commands.DataCommand{
-		Scope: commands.ScopeChat, Target: "turn", Selector: commands.RowSelector{TurnID: target.ID},
-		Field: "compressed_text", HasField: true, Value: "tiny summary",
-	}
-	res, err := env.mgr.ExecuteData(ctx, cmd, dataInvocation(created.ID))
-	if err != nil {
-		t.Fatalf("ExecuteData compressed_text: %v", err)
-	}
-	if res.Kind != commands.ResultRowChange || res.Message != "row compressed text updated" {
-		t.Fatalf("result = %+v", res)
-	}
-	if res.Data["row_id"] != target.ID || res.Data["field"] != "compressed_text" || res.Data["written"] != true {
-		t.Fatalf("result data = %+v", res.Data)
-	}
-	row := env.chatRowInDB(created.ID, target.ID)
-	if row.CompressedText != "tiny summary" || row.CompressedAt != env.nowMs() ||
-		row.CompressedModel != "" || row.UpdatedAt != env.nowMs() || row.Revision != target.Revision+1 {
-		t.Fatalf("compressed row = %+v", row)
-	}
-	changes := drainChanges(ch)
-	if len(changes) != 1 || changes[0].Kind != scroll.ChangeCompression ||
-		changes[0].ChatID != created.ID || changes[0].OldestTouched != target.ID ||
-		changes[0].RefID != target.ID {
-		t.Fatalf("changes = %+v", changes)
-	}
-
-	// Already compressed: toast written:false, no mutation, no publish.
-	if res, err := env.mgr.ExecuteData(ctx, cmd, dataInvocation(created.ID)); err != nil {
-		t.Fatalf("ExecuteData already compressed: %v", err)
-	} else if res.Kind != commands.ResultToast || res.Message != "compressed text not written (stale, already compressed, or leased)" ||
-		res.Data["written"] != false || res.Data["row_id"] != target.ID {
-		t.Fatalf("already compressed result = %+v", res)
-	}
-	if after := env.chatRowInDB(created.ID, target.ID); after.Revision != row.Revision || after.CompressedText != "tiny summary" {
-		t.Fatalf("already compressed mutated row: %+v", after)
-	}
-	if chg := drainChanges(ch); len(chg) != 0 {
-		t.Fatalf("already compressed published %+v", chg)
-	}
-
-	// Active lease without token: toast written:false, no mutation, no publish.
-	leased := env.appendRow(created.ID, RowInput{Role: "assistant", Text: "leased text", Meta: RowMeta{Phase: "reply"}})
-	drainChanges(ch)
-	env.seedRowCompression(created.ID, leased.ID, "", "", "", env.nowMs()+100000)
-	leasedCmd := commands.DataCommand{
-		Scope: commands.ScopeChat, Target: "turn", Selector: commands.RowSelector{TurnID: leased.ID},
-		Field: "compressed_text", HasField: true, Value: "should not write",
-	}
-	if res, err := env.mgr.ExecuteData(ctx, leasedCmd, dataInvocation(created.ID)); err != nil {
-		t.Fatalf("ExecuteData leased: %v", err)
-	} else if res.Kind != commands.ResultToast || res.Data["written"] != false {
-		t.Fatalf("leased result = %+v", res)
-	}
-	if after := env.chatRowInDB(created.ID, leased.ID); after.CompressedText != "" {
-		t.Fatalf("leased row compressed_text = %q, want empty", after.CompressedText)
-	}
-	if chg := drainChanges(ch); len(chg) != 0 {
-		t.Fatalf("leased published %+v", chg)
-	}
-
-	// compress validation errors propagate (empty text).
-	emptyCmd := cmd
-	emptyCmd.Value = ""
-	if _, err := env.mgr.ExecuteData(ctx, emptyCmd, dataInvocation(created.ID)); !apperr.Is(err, apperr.CodeValidation) {
-		t.Fatalf("empty compressed value err = %v, want validation", err)
 	}
 }
 

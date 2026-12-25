@@ -21,6 +21,8 @@ const (
 	KindCharacter  = "character"
 	KindPromptbook = "promptbook"
 	KindLorebook   = "lorebook"
+	KindQuickReply = "quick_reply"
+	KindConnection = "connection"
 )
 
 // KindChat is the export-only tar.zst archive kind for one chat.
@@ -37,7 +39,7 @@ type JSONBundle struct {
 // EncodeJSON builds a validated JSON bundle envelope for kind and items.
 func EncodeJSON(kind string, items []json.RawMessage) (JSONBundle, error) {
 	if !KnownJSONKind(kind) {
-		return JSONBundle{}, apperr.Validation("invalid bundle kind", fmt.Sprintf("kind %q must be universe|character|promptbook|lorebook", kind))
+		return JSONBundle{}, apperr.Validation("invalid bundle kind", fmt.Sprintf("kind %q must be universe|character|promptbook|lorebook|quick_reply|connection", kind))
 	}
 	if len(items) == 0 {
 		return JSONBundle{}, apperr.Validation("bundle has no items", "items")
@@ -87,7 +89,7 @@ func Validate(b JSONBundle, expectKind string) error {
 		return apperr.Validation("invalid JSON bundle", fmt.Sprintf("unsupported version %d", b.Version))
 	}
 	if !KnownJSONKind(b.Kind) {
-		return apperr.Validation("invalid bundle kind", fmt.Sprintf("kind %q must be universe|character|promptbook|lorebook", b.Kind))
+		return apperr.Validation("invalid bundle kind", fmt.Sprintf("kind %q must be universe|character|promptbook|lorebook|quick_reply|connection", b.Kind))
 	}
 	if expectKind != "" && b.Kind != expectKind {
 		return apperr.Validation("invalid bundle kind", fmt.Sprintf("expected kind %q, got %q", expectKind, b.Kind))
@@ -106,7 +108,7 @@ func Validate(b JSONBundle, expectKind string) error {
 // KnownJSONKind reports whether kind is a JSON bundle entity kind.
 func KnownJSONKind(kind string) bool {
 	switch kind {
-	case KindUniverse, KindCharacter, KindPromptbook, KindLorebook:
+	case KindUniverse, KindCharacter, KindPromptbook, KindLorebook, KindQuickReply, KindConnection:
 		return true
 	default:
 		return false

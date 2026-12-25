@@ -21,6 +21,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/admin/audit` | admin | List audit events (newest first; ?account_id=&limit=) |
 | GET | `/admin/backups` | admin | List valid backups, newest first |
 | POST | `/admin/backups` | admin | Create a new data backup snapshot |
+| DELETE | `/admin/backups/pending` | admin | Cancel the staged restore |
 | GET | `/admin/backups/pending` | admin | Read the staged restore pending marker |
 | DELETE | `/admin/backups/{name}` | admin | Delete one backup directory |
 | GET | `/admin/backups/{name}` | admin | Get one backup summary and manifest |
@@ -147,6 +148,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | POST | `/lorebooks/{id}/entries/reorder` | session | Reorder a lorebook's entries (complete id permutation with book revision CAS) |
 | DELETE | `/lorebooks/{id}/entries/{entryId}` | session | Delete a lorebook entry with revision CAS |
 | PUT | `/lorebooks/{id}/entries/{entryId}` | session | Update a lorebook entry with revision CAS |
+| POST | `/models/fallback/refresh` | session | Download the models.dev fallback catalog |
 | GET | `/models/lookup` | session | Look up cached model metadata |
 | GET | `/profile/config` | session | Stored profile config values and revision |
 | PATCH | `/profile/config` | session | Patch stored profile config with revision CAS |
@@ -176,7 +178,10 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | DELETE | `/secrets/{name}` | session | Delete a secret when no API references it |
 | PUT | `/secrets/{name}` | session | Store or rotate an encrypted secret |
 | GET | `/shared-files` | session | List shared drop-folder files (?root=public\|profile) |
+| POST | `/shared-files/export` | session | Export one entity into a shared drop folder |
 | GET | `/shared-files/{name}` | session | Read a shared drop-folder file (?root=public\|profile) |
+| PUT | `/shared-files/{name}` | session | Upload a shared drop-folder file from the raw body (?root=public\|profile&overwrite=) |
+| POST | `/shared-files/{name}/import` | session | Import a .json bundle or .tar.zst archive from a shared drop folder (?root=&mode=) |
 | GET | `/ui-state/events` | session | UI-state change feed (SSE stream of events after a cursor) |
 | POST | `/ui-state/read` | session | Batch-read UI-state rows selected by scopes and namespaces |
 | DELETE | `/ui-state/{ui}/{namespace}` | session | Delete every key in one UI-state namespace scope |

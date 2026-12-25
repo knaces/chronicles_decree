@@ -31,6 +31,7 @@ const (
 	AuditEventBackupCreated       = "backup_created"
 	AuditEventBackupDeleted       = "backup_deleted"
 	AuditEventRestoreStaged       = "restore_staged"
+	AuditEventRestoreCancelled    = "restore_cancelled"
 	AuditEventRestartRequested    = "restart_requested"
 	AuditEventRelistenRequested   = "relisten_requested"
 	AuditEventCompanionControlled = "companion_controlled"

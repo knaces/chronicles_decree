@@ -115,12 +115,18 @@ type Spec struct {
 	IgnoreBudget    *bool  `json:"ignore_budget,omitempty"`
 	// Surfaces are the prompt surfaces the entry may be placed in. Omitted or
 	// empty means every surface; an explicit unknown value rejects the write.
-	Surfaces    []string   `json:"surfaces,omitempty"`
-	Scope       ScopeSpec  `json:"scope,omitempty"`
-	TurnType    string     `json:"turn_type,omitempty"`
-	OnTurnCount *int       `json:"on_turn_count,omitempty"`
-	Probability *float64   `json:"probability,omitempty"` // 0..100
-	Match       *MatchSpec `json:"match,omitempty"`
+	Surfaces    []string  `json:"surfaces,omitempty"`
+	Scope       ScopeSpec `json:"scope,omitempty"`
+	TurnType    string    `json:"turn_type,omitempty"`
+	OnTurnCount *int      `json:"on_turn_count,omitempty"`
+	Probability *float64  `json:"probability,omitempty"` // 0..100
+	// ProbabilityGate makes probability a filter over the other trigger
+	// methods instead of a trigger of its own. Gated entries are transient.
+	ProbabilityGate *bool `json:"probability_gate,omitempty"`
+	// Cooldown is the number of turns the entry stays out after it was placed.
+	// Entries with a cooldown are transient.
+	Cooldown *int       `json:"cooldown,omitempty"`
+	Match    *MatchSpec `json:"match,omitempty"`
 }
 
 // Entry is the normalized engine view of a Spec.
@@ -153,6 +159,8 @@ type Entry struct {
 	BM25Enabled      bool
 	Probability      float64
 	ProbabilitySet   bool
+	ProbabilityGate  bool
+	Cooldown         int
 	UpdatedAtToken   string
 }
 
@@ -178,6 +186,11 @@ type Context struct {
 	// cadence. The greeting is turn 0; a chat with no universe reply is also
 	// turn 0.
 	CurrentTurn int
+	// ReplyCount is the number of universe main responses, the clock cooldowns
+	// count on. LastPlaced maps CooldownKey to the ReplyCount at which the entry
+	// was last placed.
+	ReplyCount int
+	LastPlaced map[string]int
 }
 
 // Match is one triggered reference and its placement.
@@ -209,6 +222,10 @@ func Tag(home, id string) string {
 
 // Tag is the entry's anchor.
 func (e Entry) Tag() string { return Tag(e.Home, e.ID) }
+
+// CooldownKey identifies the entry in cooldown state. Profile entries carry
+// ordinal ids, so the name keeps an inserted neighbor from inheriting it.
+func (e Entry) CooldownKey() string { return e.Tag() + e.Name }
 
 // EffectiveText is the text rendered into the prompt: the optional compressed
 // form when present, otherwise the original description. Trigger matching
@@ -318,6 +335,16 @@ func Normalize(name string, s Spec) (Entry, error) {
 		return Entry{}, apperr.Validation(
 			fmt.Sprintf("lorebook %q: probability must be 0..100", name), "probability")
 	}
+	gate := boolValue(s.ProbabilityGate, false)
+	if gate && s.Probability == nil {
+		return Entry{}, apperr.Validation(
+			fmt.Sprintf("lorebook %q: probability_gate requires probability", name), "probability_gate")
+	}
+	cooldown := intValue(s.Cooldown, 0)
+	if cooldown < 0 {
+		return Entry{}, apperr.Validation(
+			fmt.Sprintf("lorebook %q: cooldown must be >= 0", name), "cooldown")
+	}
 	scope := Scope{
 		Chat:          boolValue(s.Scope.Chat, true),
 		Instructions:  boolValue(s.Scope.Instructions, false),
@@ -377,7 +404,7 @@ func Normalize(name string, s Spec) (Entry, error) {
 		Compressed:       strings.TrimSpace(s.Compressed),
 		CompressedAt:     s.CompressedAt,
 		CompressedModel:  strings.TrimSpace(s.CompressedModel),
-		Transient:        boolValue(s.Transient, false),
+		Transient:        boolValue(s.Transient, false) || gate || cooldown > 0,
 		Priority:         intValue(s.Priority, DefaultPriority),
 		IgnoreBudget:     boolValue(s.IgnoreBudget, false),
 		Surfaces:         surfaces,
@@ -392,5 +419,7 @@ func Normalize(name string, s Spec) (Entry, error) {
 		BM25Enabled:      bm25Enabled,
 		Probability:      probability,
 		ProbabilitySet:   s.Probability != nil,
+		ProbabilityGate:  gate,
+		Cooldown:         cooldown,
 	}, nil
 }

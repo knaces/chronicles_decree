@@ -2354,6 +2354,14 @@ handlers['admin.backups.pending.get'] = () => {
   return ok({ pending: true, restore: cloneJson(state.pendingRestore) });
 };
 
+handlers['admin.backups.pending.cancel'] = (ctx) => {
+  if (!state.pendingRestore) throw notFound('no restore is pending');
+  state.pendingRestore = null;
+  if (state.syscontrol) markRestartReason('restore_pending', false);
+  addAudit(ctx.auth.account.id, 'backup_restore_cancelled', {});
+  return empty();
+};
+
 handlers['admin.backups.restore'] = (ctx) => {
   const name = ctx.params.name;
   const backup = state.backups.find((b) => b.name === name);
@@ -2710,9 +2718,10 @@ handlers['models.lookup'] = (ctx) => {
         (m.model === model || m.id === model) &&
         (!provider || m.provider === provider || m.id === model),
     ) ?? null;
-  if (!entry) return ok({ found: false, warnings: [] });
+  if (!entry) return ok({ found: false, source: 'default', warnings: [] });
   return ok({
     found: true,
+    source: 'litellm',
     entry: {
       provider: entry.provider,
       model: entry.model,
@@ -2724,6 +2733,9 @@ handlers['models.lookup'] = (ctx) => {
     warnings: [],
   });
 };
+
+handlers['models.fallback.refresh'] = () =>
+  ok({ status: { source: 'litellm', refreshing: false, fallback_fetched_at: tick() } });
 
 handlers['profile.config.get'] = () => {
   validateStoredProfileOrThrow();
@@ -4103,6 +4115,63 @@ handlers['shared.files.download'] = (ctx) => {
     'Cache-Control': 'private, no-store',
   });
   return undefined;
+};
+
+function writeSharedFile(ctx, root, name, content, overwrite) {
+  if (root !== 'public' && root !== 'profile') {
+    throw bad('invalid shared root', 'root must be public or profile');
+  }
+  if (!name || /[/\\]/.test(name) || name.startsWith('.') || name.endsWith('.')) {
+    throw bad('invalid shared file name', name);
+  }
+  if (!/\.(json|md|txt|zst)$/i.test(name)) throw bad('shared file type is not allowed', name);
+  if (overwrite && root === 'public' && ctx.auth.account.is_admin !== true) {
+    throw forbidden('replacing a public shared file requires admin');
+  }
+  const entries = (state.sharing[root] ??= new Map());
+  if (entries.has(name) && !overwrite) throw conflict('shared file already exists');
+  const modified_at = tick();
+  entries.set(name, { content, modified_at });
+  return ok({ file: { name, size: content.length, modified_at } });
+}
+
+handlers['shared.files.upload'] = (ctx) => {
+  const raw = ctx.query.get('overwrite') ?? '';
+  if (!['', 'true', 'false'].includes(raw)) throw bad('invalid overwrite flag', raw);
+  return writeSharedFile(ctx, sharedRoot(ctx), ctx.params.name, ctx.rawBody, raw === 'true');
+};
+
+handlers['shared.files.export'] = (ctx) => {
+  const { kind, id, overwrite } = ctx.body;
+  const format = ctx.body.format || 'json';
+  if (format !== 'json' && format !== 'archive') {
+    throw bad('invalid export format', 'format must be json|archive');
+  }
+  if (format === 'archive' && kind !== 'universe' && kind !== 'character') {
+    throw bad('invalid bundle kind', `kind "${kind}" must be universe|character`);
+  }
+  const bundle = buildJSONBundle(kind, id);
+  const name = `${kind}_${slugify(bundle.items[0].name, kind)}${format === 'json' ? '.json' : '.tar.zst'}`;
+  const text = JSON.stringify(bundle);
+  const content = Buffer.from(format === 'json' ? text : `mock-archive\n${text}`, 'utf8');
+  const root = String(ctx.body.root ?? '').trim() || 'public';
+  return writeSharedFile(ctx, root, name, content, overwrite === true);
+};
+
+handlers['shared.files.import'] = (ctx) => {
+  const mode = importMode(ctx.query.get('mode') ?? '');
+  const name = ctx.params.name;
+  if (!/\.(json|zst)$/i.test(name)) throw bad('shared file type cannot be imported', name);
+  const root = sharedRoot(ctx);
+  const info = (state.sharing[root] ?? new Map()).get(name);
+  if (!info) throw notFound('shared file not found');
+  let bundle;
+  try {
+    bundle = JSON.parse(String(info.content).replace(/^mock-archive\n/, ''));
+  } catch (error) {
+    throw bad('invalid JSON bundle', error instanceof Error ? error.message : String(error));
+  }
+  return ok(importJSONBundle(bundle, mode));
 };
 
 function templateItemFor(kind, name) {

@@ -312,11 +312,15 @@ func (m *Manager) CreateTx(ctx context.Context, tx storage.Tx, in Input) (QuickR
 	if err != nil {
 		return QuickReply{}, apperr.Internal(err)
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO quick_reply
+	return m.insertTx(ctx, tx, q, string(tagsJSON))
+}
+
+func (m *Manager) insertTx(ctx context.Context, tx storage.Tx, q QuickReply, tagsJSON string) (QuickReply, error) {
+	_, err := tx.Exec(ctx, `INSERT INTO quick_reply
 		(id, name, display_name, shortcut, text, category, position, created_by, version, tags_json, created_at, updated_at, revision)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		q.ID, q.Name, q.DisplayName, q.Shortcut, q.Text, q.Category, q.Position,
-		q.CreatedBy, q.Version, string(tagsJSON), q.CreatedAt, q.UpdatedAt, q.Revision)
+		q.CreatedBy, q.Version, tagsJSON, q.CreatedAt, q.UpdatedAt, q.Revision)
 	if err != nil {
 		if errors.Is(err, storage.ErrConstraint) {
 			return QuickReply{}, m.constraintConflict(ctx, tx, q, "")

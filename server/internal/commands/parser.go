@@ -54,6 +54,15 @@ func splitCommandName(trimmed string) (name, rest string) {
 	return body[:idx], strings.TrimLeft(body[idx:], " \t\r\n")
 }
 
+// splitToken splits off the first whitespace-delimited token.
+func splitToken(text string) (token, rest string) {
+	text = strings.TrimSpace(text)
+	if idx := strings.IndexAny(text, " \t\r\n"); idx >= 0 {
+		return text[:idx], text[idx:]
+	}
+	return text, ""
+}
+
 // ParseDataCommand parses the positional generic data grammar:
 //
 //	/db <scope> <target> <entry> [field] <value...>

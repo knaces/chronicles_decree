@@ -174,3 +174,19 @@ type BundleImportResponse struct {
 type SharedFilesResponse struct {
 	Files []sharing.FileInfo `json:"files"`
 }
+
+// SharedFileResponse is the file written by PUT /shared-files/{name} and
+// POST /shared-files/export.
+type SharedFileResponse struct {
+	File sharing.FileInfo `json:"file"`
+}
+
+// SharedExportRequest is POST /shared-files/export. Root defaults to public,
+// format to json.
+type SharedExportRequest struct {
+	Root      string `json:"root,omitempty"`
+	Kind      string `json:"kind"`
+	ID        string `json:"id"`
+	Format    string `json:"format,omitempty"`
+	Overwrite bool   `json:"overwrite,omitempty"`
+}

@@ -1791,6 +1791,8 @@ const LORE_SPEC_KEYS = new Set([
   'turn_type',
   'on_turn_count',
   'probability',
+  'probability_gate',
+  'cooldown',
   'match',
 ]);
 const LORE_SURFACES = new Set(['user', 'party', 'universe']);
@@ -1813,12 +1815,12 @@ export function validateLoreSpec(key, rawSpec) {
   if (typeof rawSpec.description !== 'string' || rawSpec.description.trim() === '') {
     return { error: 'description is required' };
   }
-  for (const field of ['enabled', 'transient', 'ignore_budget']) {
+  for (const field of ['enabled', 'transient', 'ignore_budget', 'probability_gate']) {
     if (rawSpec[field] !== undefined && rawSpec[field] !== null && typeof rawSpec[field] !== 'boolean') {
       return { error: `${field} must be a boolean` };
     }
   }
-  for (const field of ['priority', 'on_turn_count', 'compressed_at']) {
+  for (const field of ['priority', 'on_turn_count', 'compressed_at', 'cooldown']) {
     if (rawSpec[field] !== undefined && rawSpec[field] !== null && !Number.isInteger(rawSpec[field])) {
       return { error: `${field} must be an integer` };
     }

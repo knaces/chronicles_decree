@@ -78,6 +78,5 @@ Restart and shutdown cancel request contexts to end streaming responses, drain f
 
 ## Future hooks
 
-- **D-162** model metadata fallback chain (snapshot -> LiteLLM -> models.dev -> explicit surfaced default) with documented precedence and one owner; context-size requirement is explicit and landed.
 - New domains register an owner and a seed unit; reset and listing derive from the registry.
 - New domains (e.g. image stage hooks) add keys by owner + reader entries, not ad hoc reads.

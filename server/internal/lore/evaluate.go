@@ -199,16 +199,51 @@ func (e Entry) triggerDescription() string {
 // (assistant replies to the user, excluding party). The greeting counts as
 // turn 0; a chat with no universe response yet is also turn 0.
 func UniverseTurnIndex(chat []Turn) int {
+	return max(UniverseReplyCount(chat)-1, 0)
+}
+
+// UniverseReplyCount counts the universe main responses, greeting included.
+func UniverseReplyCount(chat []Turn) int {
 	count := 0
 	for _, t := range chat {
 		if turnMatches(t, TurnUniverse) {
 			count++
 		}
 	}
-	if count <= 1 {
-		return 0
+	return count
+}
+
+// coolingDown reports whether the entry was placed on one of the last Cooldown
+// turns. The turn that placed it is not suppressed, so a regenerate sees the
+// same lore; a placement on a since-deleted turn no longer counts.
+func (e Entry) coolingDown(ctx Context) bool {
+	if e.Cooldown <= 0 {
+		return false
 	}
-	return count - 1
+	last, ok := ctx.LastPlaced[e.CooldownKey()]
+	since := ctx.ReplyCount - last
+	return ok && since > 0 && since <= e.Cooldown
+}
+
+// eligible drops entries that cannot fire in this pull whatever their triggers
+// say: disabled, cooling down, or failing their probability gate. The gate is
+// the pull's single roll for the entry, so a passed gate leaves the remaining
+// methods to decide, recursion included.
+func eligible(entries []Entry, ctx Context, rand func() float64) []Entry {
+	out := make([]Entry, 0, len(entries))
+	for _, e := range entries {
+		if !e.Enabled || e.coolingDown(ctx) {
+			continue
+		}
+		if e.ProbabilityGate {
+			if rand() >= e.Probability/100 {
+				continue
+			}
+			e.ProbabilitySet = false
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 func turnTokenCount(t Turn) int {
@@ -251,11 +286,13 @@ func windowTurns(turns []Turn, matchTurns, tokenWindow int) []Turn {
 // corpus for the next pass, and entries that may recurse are re-tested on
 // keywords alone. Cadence and probability are pull-level facts settled in pass
 // 0, score matching runs in pass 0 only, and a probability roll happens at
-// most once per entry per pull.
+// most once per entry per pull. A probability gate and a cooldown are settled
+// before any method runs.
 func Evaluate(entries []Entry, ctx Context, rand func() float64) []Match {
 	if rand == nil {
 		rand = mathrand.Float64
 	}
+	entries = eligible(entries, ctx, rand)
 	// Only keyword entries can extend the chain, so only they raise depth.
 	maxLevel := 0
 	for _, e := range entries {
@@ -276,9 +313,6 @@ func Evaluate(entries []Entry, ctx Context, rand func() float64) []Match {
 		// pass 0 recurse silently.
 		var passText strings.Builder
 		for _, e := range entries {
-			if !e.Enabled {
-				continue
-			}
 			tag := e.Tag()
 			if _, ok := chosen[tag]; ok {
 				continue

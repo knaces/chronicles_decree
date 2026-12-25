@@ -179,12 +179,14 @@ Test functions declared per package, sorted by package and name. Passing state i
 
 - TestArchiveCopyImportNextToSource
 - TestArchiveExportImportAndAssets
+- TestConnectionBundleKeepsSecretsLocal
 - TestDuplicateCopiesContentAndGallery
 - TestExportImportRoundTripAllKinds
 - TestImportDecisionMatrix
 - TestImportPromptbookLorebookNamesAndEntries
 - TestImportValidationAndAtomicPreValidation
 - TestMediaAssetPortArchiveRoundTripAndRollback
+- TestQuickReplyBundleRoundTrip
 - TestSillyTavernAtomicValidationNoWrites
 - TestSillyTavernCodeLikeNameSurvivesArchiveRoundTrip
 - TestSillyTavernLorebookTargetsAndResultsOrder
@@ -242,7 +244,6 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestDeleteWaitsForLockRemovesFilesAndIsIdempotent
 - TestEnsureHistoryPositionFreeTx
 - TestExecuteDataBackRoleOriginOwnerAndTurnFilters
-- TestExecuteDataCompressedTextSuccessAndNoOps
 - TestExecuteDataLastReplySelectorsByOwner
 - TestExecuteDataLiveGuardOwnerBypassAndSelectionFlush
 - TestExecuteDataNeverTargetsUncommittedOverlayTail
@@ -333,6 +334,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestParseRowSelector
 - TestParseStoreCommand
 - TestRegistryParseAndAliases
+- TestStoreGrammarThroughDBExtAndDeclaredCommands
 - TestStoreReservedAndRegistrySeam
 - TestTransformResponse
 - TestTransformResponseAllowBlockCommands
@@ -470,6 +472,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 
 - TestCapAwareDefinitionValidationAndSharedCaps
 - TestCloneConflictRollsBackDestination
+- TestDeclaredCommandWritesItsNamespace
 - TestDefaultCapsAndDefinitionEnvelope
 - TestDefinitionValidationRejectsInvalidShapes
 - TestInitCloneAndSnapshot
@@ -701,6 +704,7 @@ No test functions.
 - TestServerCompressionAvailabilityVisibleToNonAdmin
 - TestSessionCookieFlowRefreshRotationLogout
 - TestSharedFileCacheHeadersAndNameValidation
+- TestSharedFolderUploadExportImport
 - TestSillyTavernPreviewAndImportHappyPaths
 - TestSillyTavernRouteRegistration
 - TestSillyTavernRoutesAuthContentTypeAndErrors
@@ -801,13 +805,17 @@ No test functions.
 - TestCadenceAndUniverseTurnIndex
 - TestCharacterDescriptionVariantDefaults
 - TestCharacterNotesVariantDefaults
+- TestCooldownWindow
 - TestDedupeTags
 - TestEnabledFalseAbsolute
+- TestGateAndCooldownValidation
 - TestKeywordFuzzyAndScoreFallback
 - TestLoreBudgetFor
 - TestMalformedStoredEntrySkipped
 - TestMethodOrderAndAlwaysOn
 - TestNormalizeDefaultsAndValidation
+- TestProbabilityGateFiltersOtherTriggers
+- TestProbabilityGateHoldsInRecursion
 - TestProbabilityRules
 - TestRecursion
 - TestRendering
@@ -858,6 +866,7 @@ No test functions.
 - TestFailedRefreshPreservesCache
 - TestLookupHintAndPrecedence
 - TestLookupPrecedenceAndCorruptCache
+- TestModelsDevFallback
 - TestRefreshTTLAtomicCacheAndLookup
 - TestStartClose
 - TestTypedPricingExtraction
@@ -1057,6 +1066,7 @@ No test functions.
 - TestLoreAppendFollowsRecursionLikeRebuild
 - TestLoreAppendLifecycleAndOrder
 - TestLoreAppendsKeepSentTurnsCached
+- TestLoreCooldownAcrossPulls
 - TestLoreStarvationRecentTrimIgnoreBudgetAndOverage
 - TestLoreTriggersOnMessageBeingSent
 - TestMainReferenceMovesWithoutRebuild
@@ -1132,6 +1142,7 @@ No test functions.
 - TestRootSymlinkRejected
 - TestSizeCapAndSymlink
 - TestValidateNameWindowsUnsafeForms
+- TestWrite
 
 ## internal/sillytavern
 
@@ -1139,7 +1150,7 @@ No test functions.
 - TestLoreEntryMapping
 - TestLoreEntryUnrepresentableExtensionsAndKeyAliases
 - TestLoreKnobWarningsDedupe
-- TestLoreProbabilityIsNotAnIndependentTrigger
+- TestLoreProbabilityImportsAsGate
 - TestLorebookTargetsAndEmptyLore
 - TestMacroMapping
 - TestParseInvalidJSON

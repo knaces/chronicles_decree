@@ -31,8 +31,8 @@ var defaultRegistry = sync.OnceValue(NewRegistry)
 
 // NewRegistry builds a registry with the built-in commands registered:
 // /search, /roll (UI-local), /image (/img), /party (owner actions), /db,
-// /store (extension records), and the generic-data aliases /compress,
-// /summary, and /lastreply. Every registered name and alias is reserved
+// /store (extension records), and the generic-data aliases /summary and
+// /lastreply. Every registered name and alias is reserved
 // against quick-reply shortcuts.
 func NewRegistry() *Registry {
 	r := &Registry{
@@ -60,6 +60,10 @@ func NewRegistry() *Registry {
 		}
 	}
 	dbHandler := func(ctx context.Context, inv Invocation) (Result, error) {
+		// "/db ext ..." is the /store grammar under the generic command.
+		if target, rest := splitToken(inv.ArgText); strings.EqualFold(target, "ext") {
+			return r.executeStore(ctx, rest, inv)
+		}
 		executor := r.dataExecutor()
 		if executor == nil {
 			return Result{}, apperr.NotConfigured("/db requires a data executor")
@@ -96,18 +100,13 @@ func NewRegistry() *Registry {
 	})
 	must(Command{
 		Name: "db", Summary: "Generic data command on committed records",
-		Usage:    "/db <scope> <target> <entry> [field] <value...>",
+		Usage:    "/db <scope> <target> <entry> [field] <value...> | /db ext <store command>",
 		Contexts: allContexts, Handler: dbHandler,
-	})
-	must(Command{
-		Name: "compress", Summary: "Write a turn's compressed text",
-		Usage: "/compress <turnID> <text>", Contexts: allContexts,
-		Handler: r.handleTurnTextField("compressed_text"),
 	})
 	must(Command{
 		Name: "summary", Summary: "Write a turn's summary",
 		Usage: "/summary <turnID> <text>", Contexts: allContexts,
-		Handler: r.handleTurnTextField("summary"),
+		Handler: r.handleSummary,
 	})
 	must(Command{
 		Name: "lastreply", Summary: "Write a committed reply's summary",
@@ -120,15 +119,7 @@ func NewRegistry() *Registry {
 		Usage:    "/store <ext_uid> <namespace> <entry> get|delete | set [--rev <n>] <json>",
 		Contexts: allContexts,
 		Handler: func(ctx context.Context, inv Invocation) (Result, error) {
-			executor := r.storeExecutor()
-			if executor == nil {
-				return Result{}, apperr.NotConfigured("/store requires a store executor")
-			}
-			cmd, err := ParseStoreCommand(inv.ArgText)
-			if err != nil {
-				return Result{}, err
-			}
-			return executor.ExecuteStore(ctx, cmd, inv)
+			return r.executeStore(ctx, inv.ArgText, inv)
 		},
 	})
 	return r
@@ -314,7 +305,7 @@ func (r *Registry) actionQueue() ActionQueue {
 // start with "/" (not a command). Outer whitespace is trimmed; the command
 // name is matched case-insensitively and aliases resolve to the canonical
 // Name while Raw keeps the typed name. Unknown commands return a validation
-// error.
+// error along with the unresolved invocation (Name empty).
 func (r *Registry) Parse(text string) (Invocation, bool, error) {
 	trimmed := strings.TrimSpace(text)
 	if !strings.HasPrefix(trimmed, "/") {
@@ -336,7 +327,7 @@ func (r *Registry) Parse(text string) (Invocation, bool, error) {
 	}
 	r.mu.RUnlock()
 	if !ok {
-		return Invocation{}, true, apperr.Validation("unknown command",
+		return Invocation{Raw: rawName, ArgText: argText}, true, apperr.Validation("unknown command",
 			fmt.Sprintf("/%s is not a registered command", rawName))
 	}
 	return Invocation{
@@ -347,12 +338,20 @@ func (r *Registry) Parse(text string) (Invocation, bool, error) {
 	}, true, nil
 }
 
-// Execute parses and runs one command in meta's context. It checks context
+// Execute parses and runs one command in meta's context. A name that is not
+// registered may still be a store command declared by the chat's active card;
+// registered names always win. It checks context
 // membership (empty Contexts allows no context), runs Gate, then Handler.
 // Handlers commit nothing directly and return typed errors.
 func (r *Registry) Execute(ctx context.Context, text string, meta RequestMeta) (Result, error) {
 	inv, isCommand, err := r.Parse(text)
 	if err != nil {
+		if inv.Raw != "" {
+			inv.Meta = meta
+			if res, declared, derr := r.executeDeclared(ctx, inv); declared || derr != nil {
+				return res, derr
+			}
+		}
 		return Result{}, err
 	}
 	if !isCommand {

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/commands"
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/promptscope"
 )
@@ -329,6 +330,7 @@ func validateDefinition(raw json.RawMessage, caps Caps) (Definition, error) {
 		if err != nil {
 			return Definition{}, err
 		}
+		runnable := map[string]bool{}
 		for i, item := range list {
 			cmdPath := fmt.Sprintf("extension.commands[%d]", i)
 			cmdFields, err := objectFields(item, cmdPath)
@@ -359,15 +361,28 @@ func validateDefinition(raw json.RawMessage, caps Caps) (Definition, error) {
 				return Definition{}, apperr.Validation("invalid extension definition",
 					fmt.Sprintf("%s.target %q does not name a declared namespace", cmdPath, cmd.Target))
 			}
+			if cmd.Target != "" {
+				if err := commands.ValidateShortcut("/" + cmd.Name); err != nil {
+					return Definition{}, apperr.Validation("invalid extension definition",
+						fmt.Sprintf("%s.name %q is reserved or not letters, digits, _ and -", cmdPath, cmd.Name))
+				}
+				key := strings.ToLower(cmd.Name)
+				if runnable[key] {
+					return Definition{}, apperr.Validation("invalid extension definition",
+						fmt.Sprintf("%s.name duplicates command %q", cmdPath, cmd.Name))
+				}
+				runnable[key] = true
+			}
 			if err := optionalString(cmdFields, "description", cmdPath, &cmd.Description); err != nil {
 				return Definition{}, err
 			}
 			if rawArgs, ok := cmdFields["args_schema"]; ok {
-				args, err := validateJSONObject(rawArgs, cmdPath+".args_schema")
+				node, err := parseSchema(rawArgs, cmdPath+".args_schema")
 				if err != nil {
 					return Definition{}, err
 				}
-				cmd.ArgsSchema = args
+				cmd.args = node
+				cmd.ArgsSchema = append(json.RawMessage(nil), bytes.TrimSpace(rawArgs)...)
 			}
 			def.Commands = append(def.Commands, cmd)
 		}

@@ -17,6 +17,8 @@ import (
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/promptbook"
+	"chronicles-decree/server/internal/provider"
+	"chronicles-decree/server/internal/quickreply"
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/universe"
 )
@@ -39,11 +41,15 @@ type TemplateSeedStore interface {
 
 // Deps are the managers and configuration a catalog service needs.
 type Deps struct {
-	DB            *storage.DB
-	Universes     *universe.Manager
-	Characters    *character.Manager
-	Lorebooks     *lorebook.Manager
-	Promptbook    *promptbook.Manager
+	DB         *storage.DB
+	Universes  *universe.Manager
+	Characters *character.Manager
+	Lorebooks  *lorebook.Manager
+	Promptbook *promptbook.Manager
+	// QuickReplies and Providers are optional; their bundle kinds report
+	// not_configured without them.
+	QuickReplies  *quickreply.Manager
+	Providers     *provider.Manager
 	Clock         func() time.Time
 	DefaultsRoot  string
 	Assets        AssetPort
@@ -57,6 +63,8 @@ type Service struct {
 	characters    *character.Manager
 	lorebooks     *lorebook.Manager
 	promptbook    *promptbook.Manager
+	quickReplies  *quickreply.Manager
+	providers     *provider.Manager
 	clock         func() time.Time
 	assets        AssetPort
 	chats         ChatPort
@@ -83,6 +91,8 @@ func New(deps Deps) (*Service, error) {
 		characters:    deps.Characters,
 		lorebooks:     deps.Lorebooks,
 		promptbook:    deps.Promptbook,
+		quickReplies:  deps.QuickReplies,
+		providers:     deps.Providers,
 		clock:         clock,
 		assets:        deps.Assets,
 		templateSeeds: deps.TemplateSeeds,
@@ -147,11 +157,13 @@ const (
 	kindCharacter  = bundle.KindCharacter
 	kindPromptbook = bundle.KindPromptbook
 	kindLorebook   = bundle.KindLorebook
+	kindQuickReply = bundle.KindQuickReply
+	kindConnection = bundle.KindConnection
 )
 
 func validateKind(kind string) error {
 	if !bundle.KnownJSONKind(kind) {
-		return apperr.Validation("invalid bundle kind", fmt.Sprintf("kind %q must be universe|character|promptbook|lorebook", kind))
+		return apperr.Validation("invalid bundle kind", fmt.Sprintf("kind %q must be universe|character|promptbook|lorebook|quick_reply|connection", kind))
 	}
 	return nil
 }
@@ -164,12 +176,20 @@ type preparedItem struct {
 	character *character.PreparedSheet
 	prompt    *promptbook.PreparedEntry
 	lorebook  *lorebook.PreparedBundleItem
+	quick     *preparedQuick
+	conn      *provider.PreparedConnection
 	assets    []bundle.File
 	// plain marks an incoming name with no date code and no created_date: its
 	// canonical code is only today's stamp, so matching goes by display name.
 	plain bool
 	// assetsOnCreate keeps an existing entity's gallery on update/overwrite.
 	assetsOnCreate bool
+}
+
+type preparedQuick struct {
+	quickreply.Input
+	// dropped reports a shortcut left off because another entry holds it.
+	dropped string
 }
 
 // plainName reports whether an incoming name carries no identity date.
@@ -187,6 +207,10 @@ func (p preparedItem) canonicalName() string {
 		return p.prompt.Input.Name
 	case kindLorebook:
 		return p.lorebook.Item.Name
+	case kindQuickReply:
+		return p.quick.Name
+	case kindConnection:
+		return p.conn.Name()
 	}
 	return ""
 }

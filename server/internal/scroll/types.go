@@ -371,6 +371,9 @@ type Snapshot struct {
 	// milliseconds (W4 fills it). Zero falls back to the engine clock. A gap
 	// over 300s since the entry last saw activity forces a rebuild.
 	LastActivityAt int64 `json:"last_activity_at,omitempty"`
+
+	// loreLastPlaced is the engine's cooldown state for the pulled surface.
+	loreLastPlaced map[string]int
 }
 
 // PromptSource provides a read-only snapshot for one chat.
