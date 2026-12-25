@@ -101,7 +101,6 @@ import type { PresenceInteractionKind } from '@/shared/presence-gate';
 import { useChatsStore } from './chats';
 import { useHealthStore } from './health';
 import { conflictFromUi, runStoreMutation } from './mutation';
-import { createEchoGuard } from './persistence';
 import { createLatestRequest } from './resource';
 import { useSessionStore } from './session';
 import { useUiStateStore } from './uiState';
@@ -372,23 +371,17 @@ export const useChatStore = defineStore('chat', () => {
   const draftText = ref('');
   const pendingRestore = ref<{ text: string } | null>(null);
   const attemptRestore = computed(() => pendingRestore.value);
-  // Echo/persistence guard owns the latest local draft edit and in-flight
-  // write counts per chat so stale/echo emissions never overwrite local edits.
-  const draftGuard = createEchoGuard();
-
-  function reportPersistError(err: unknown): void {
-    const ui = toUiError(err);
-    health.noteError(ui);
-  }
+  /** The open chat's latest local edit; older emissions never overwrite it. */
+  let lastEdit: { text: string; at: number } | null = null;
 
   /** Set the composer draft for the active chat (persists to Dexie immediately). */
   function setDraft(text: string): void {
     const id = activeChatId.value;
     if (!id) return;
     draftText.value = text;
-    draftGuard.setLocal(id, text);
+    lastEdit = { text, at: Date.now() };
     const write = text.length === 0 ? sync.clearDraft(id) : sync.setDraft(id, text);
-    void draftGuard.trackWrite(id, write).catch((err: unknown) => reportPersistError(err));
+    void write.catch((err: unknown) => health.noteError(toUiError(err)));
   }
 
   function clearDraft(): void {
@@ -411,17 +404,10 @@ export const useChatStore = defineStore('chat', () => {
     const id = activeChatId.value;
     if (!id || emission.chatId !== id) return;
     const doc = emission.doc;
-    if (draftGuard.hasLocal(id)) {
-      if (!doc) return; // local write in flight (or local clear echo)
-      if (draftGuard.isEcho(id, doc.text)) return; // echo of our own write
-      if (draftGuard.isStale(id, doc.updatedAt)) return; // stale snapshot older than local edit
-    }
+    // Our own write (or clear) coming back, or a snapshot from before it.
+    if (lastEdit && (!doc || doc.text === lastEdit.text || doc.updatedAt <= lastEdit.at)) return;
     const next = doc?.text ?? '';
     if (next !== draftText.value) draftText.value = next;
-  });
-
-  onScopeDispose(() => {
-    draftGuard.dispose();
   });
 
   // --- Pending sends --------------------------------------------------------
@@ -939,7 +925,7 @@ export const useChatStore = defineStore('chat', () => {
     resyncing.value = false;
     draftText.value = '';
     pendingRestore.value = null;
-    draftGuard.reset();
+    lastEdit = null;
     pendingSends.value = [];
     reportedActionFailures.clear();
     clearSearch();

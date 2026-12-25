@@ -3,10 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { computed, nextTick, reactive, ref } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import type { Row } from '../types';
+import type { JsonObject, JsonValue } from '@/contracts/common';
+import { applyMergePatch } from '@/sync/ui-state';
 
 // Store unit test with mocked peer stores: verifies transient selection/search
 // state, per-chat persisted panel layout under `ui.layout`/`panels`/`chat:<id>`
-// (optimistic writes + debounced width + external adoption), default/dedupe
+// (changed fields only, debounced width, external adoption), default/dedupe
 // merging, panel tab actions, side routing, popped placeholder derivation,
 // and the default-left party loading race.
 
@@ -63,10 +65,10 @@ beforeEach(() => {
   mocks.rowsRef = rowsRef;
   mocks.openWindowsRef = openWindowsRef;
 
-  const setValue = vi.fn(
-    async (namespace: string, key: string, scope: string, value: unknown) => {
+  const patchValue = vi.fn(
+    async (namespace: string, key: string, scope: string, patch: JsonObject) => {
       if (namespace !== 'ui.layout' || key !== CHAT_PANELS_ROW_KEY) return false;
-      stored[storedKey(scope)] = JSON.parse(JSON.stringify(value));
+      stored[storedKey(scope)] = applyMergePatch(stored[storedKey(scope)] as JsonValue, patch);
       rowsRef.value = [...rowsRef.value, { scope }];
       return true;
     },
@@ -81,7 +83,7 @@ beforeEach(() => {
       if (value === undefined) return undefined;
       return { namespace, key, scope, value };
     }),
-    setValue,
+    patchValue,
   });
 
   mocks.chat = reactive({
@@ -368,24 +370,11 @@ describe('chat workspace panel mutations + persistence', () => {
 
     workspace.togglePanel('c1', 'left');
     expect(workspace.panelsFor('c1').left.collapsed).toBe(true);
-    expect(mocks.ui.setValue).toHaveBeenCalledWith(
+    expect(mocks.ui.patchValue).toHaveBeenCalledWith(
       'ui.layout',
       'panels',
       'chat:c1',
-      {
-        left: {
-          tabs: ['chat.party'],
-          active: 'chat.party',
-          collapsed: true,
-          width: PANEL_DEFAULT_WIDTH,
-        },
-        right: {
-          tabs: ['chat.context'],
-          active: 'chat.context',
-          collapsed: true,
-          width: PANEL_DEFAULT_WIDTH,
-        },
-      },
+      { left: { collapsed: true } },
     );
 
     workspace.togglePanel('c1', 'right');
@@ -430,10 +419,10 @@ describe('chat workspace panel mutations + persistence', () => {
     workspace.setPanelActive('c1', 'left', 'chat.party');
     expect(workspace.panelsFor('c1').left.active).toBe('chat.party');
 
-    const writesBefore = mocks.ui.setValue.mock.calls.length;
+    const writesBefore = mocks.ui.patchValue.mock.calls.length;
     workspace.setPanelActive('c1', 'left', 'chat.media');
     expect(workspace.panelsFor('c1').left.active).toBe('chat.party');
-    expect(mocks.ui.setValue).toHaveBeenCalledTimes(writesBefore);
+    expect(mocks.ui.patchValue).toHaveBeenCalledTimes(writesBefore);
 
     // Adding to the other side moves the tab (one placement per workspace).
     workspace.addPanelTab('c1', 'right', 'chat.media');
@@ -459,9 +448,9 @@ describe('chat workspace panel mutations + persistence', () => {
     });
 
     // add-and-activate on the same side is idempotent.
-    const writesBeforeIdempotent = mocks.ui.setValue.mock.calls.length;
+    const writesBeforeIdempotent = mocks.ui.patchValue.mock.calls.length;
     workspace.addPanelTab('c1', 'left', 'chat.media');
-    expect(mocks.ui.setValue).toHaveBeenCalledTimes(writesBeforeIdempotent);
+    expect(mocks.ui.patchValue).toHaveBeenCalledTimes(writesBeforeIdempotent);
 
     // add with activate:false keeps the active tab and still expands the side.
     workspace.addPanelTab('c1', 'right', 'chat.activity', { activate: false });
@@ -505,7 +494,7 @@ describe('chat workspace panel mutations + persistence', () => {
       collapsed: true,
       width: PANEL_DEFAULT_WIDTH,
     });
-    expect(mocks.ui.setValue).toHaveBeenLastCalledWith(
+    expect(mocks.ui.patchValue).toHaveBeenLastCalledWith(
       'ui.layout',
       'panels',
       'chat:c1',
@@ -515,25 +504,23 @@ describe('chat workspace panel mutations + persistence', () => {
     );
   });
 
-  it('keeps the optimistic local state when a persist write fails and adopts external persisted changes', async () => {
+  it('shows a change until the mirror has it, then what is stored', async () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
-
-    mocks.ui.setValue.mockResolvedValueOnce(false);
+    let finish!: (ok: boolean) => void;
+    mocks.ui.patchValue.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (finish = resolve)),
+    );
     workspace.togglePanel('c1', 'left');
-    await nextTick();
-    await Promise.resolve();
-    expect(workspace.panelsFor('c1').left.collapsed).toBe(true);
-
-    // An unrelated UI-state row change must not revert the optimistic state.
     touchRows();
     await nextTick();
     expect(workspace.panelsFor('c1').left.collapsed).toBe(true);
 
-    // Another window's write is adopted once the persisted signature differs.
+    // The write ended; another window stored a layout of its own meanwhile.
+    finish(true);
+    await nextTick();
     setStored('chat:c1', {
       left: { tabs: ['chat.lore'], active: 'chat.lore', collapsed: false, width: 300 },
-      right: { tabs: ['chat.context'], active: 'chat.context', collapsed: true, width: 320 },
     });
     touchRows();
     await nextTick();
@@ -545,29 +532,42 @@ describe('chat workspace panel mutations + persistence', () => {
     });
   });
 
+  it('keeps a change made while an earlier one is being written', async () => {
+    const workspace = useChatWorkspaceStore();
+    workspace.bindChat('c1');
+    workspace.openPanelSurface('c1', 'chat.media');
+    workspace.openPanelSurface('c1', 'chat.activity');
+    await nextTick();
+    touchRows();
+    await nextTick();
+    expect(workspace.panelsFor('c1').right.tabs).toEqual([
+      'chat.context',
+      'chat.media',
+      'chat.activity',
+    ]);
+  });
+
   it('applies panel widths locally immediately and debounces persistence (~250ms)', () => {
     vi.useFakeTimers();
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
-    mocks.ui.setValue.mockClear();
+    mocks.ui.patchValue.mockClear();
 
     workspace.setPanelWidth('c1', 'left', 400);
     expect(workspace.panelsFor('c1').left.width).toBe(400);
     workspace.setPanelWidth('c1', 'left', 430);
     expect(workspace.panelsFor('c1').left.width).toBe(430);
-    expect(mocks.ui.setValue).not.toHaveBeenCalled();
+    expect(mocks.ui.patchValue).not.toHaveBeenCalled();
 
     vi.advanceTimersByTime(249);
-    expect(mocks.ui.setValue).not.toHaveBeenCalled();
+    expect(mocks.ui.patchValue).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
-    expect(mocks.ui.setValue).toHaveBeenCalledTimes(1);
-    expect(mocks.ui.setValue).toHaveBeenLastCalledWith(
+    expect(mocks.ui.patchValue).toHaveBeenCalledTimes(1);
+    expect(mocks.ui.patchValue).toHaveBeenLastCalledWith(
       'ui.layout',
       'panels',
       'chat:c1',
-      expect.objectContaining({
-        left: { tabs: ['chat.lore'], active: 'chat.lore', collapsed: false, width: 430 },
-      }),
+      { left: { width: 430 } },
     );
   });
 
@@ -575,7 +575,7 @@ describe('chat workspace panel mutations + persistence', () => {
     vi.useFakeTimers();
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
-    mocks.ui.setValue.mockClear();
+    mocks.ui.patchValue.mockClear();
 
     workspace.setPanelWidth('c1', 'left', 10_000);
     expect(workspace.panelsFor('c1').left.width).toBe(PANEL_MAX_WIDTH);
@@ -583,22 +583,22 @@ describe('chat workspace panel mutations + persistence', () => {
     expect(workspace.panelsFor('c1').right.width).toBe(PANEL_MIN_WIDTH);
 
     workspace.flushPendingWidths();
-    expect(mocks.ui.setValue).toHaveBeenCalledTimes(1);
+    expect(mocks.ui.patchValue).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(500);
-    expect(mocks.ui.setValue).toHaveBeenCalledTimes(1);
+    expect(mocks.ui.patchValue).toHaveBeenCalledTimes(1);
   });
 
   it('clears pending debounced width timers when the store scope is disposed', () => {
     vi.useFakeTimers();
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
-    mocks.ui.setValue.mockClear();
+    mocks.ui.patchValue.mockClear();
 
     workspace.setPanelWidth('c1', 'left', 400);
-    expect(mocks.ui.setValue).not.toHaveBeenCalled();
+    expect(mocks.ui.patchValue).not.toHaveBeenCalled();
     workspace.$dispose();
     vi.advanceTimersByTime(500);
-    expect(mocks.ui.setValue).not.toHaveBeenCalled();
+    expect(mocks.ui.patchValue).not.toHaveBeenCalled();
   });
 });
 
@@ -606,7 +606,7 @@ describe('chat workspace openPanelSurface side rules', () => {
   it('activates/uncollapses placed surfaces idempotently and adds unplaced ones on their mapped side', () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
-    mocks.ui.setValue.mockClear();
+    mocks.ui.patchValue.mockClear();
 
     // Context is already the default right active tab but collapsed -> uncollapse.
     workspace.openPanelSurface('c1', 'chat.context');
@@ -616,10 +616,10 @@ describe('chat workspace openPanelSurface side rules', () => {
       collapsed: false,
       width: PANEL_DEFAULT_WIDTH,
     });
-    expect(mocks.ui.setValue).toHaveBeenCalledTimes(1);
+    expect(mocks.ui.patchValue).toHaveBeenCalledTimes(1);
     // Idempotent re-open does not write again.
     workspace.openPanelSurface('c1', 'chat.context');
-    expect(mocks.ui.setValue).toHaveBeenCalledTimes(1);
+    expect(mocks.ui.patchValue).toHaveBeenCalledTimes(1);
 
     // Party/Lore map to left; context/media/activity map to right.
     workspace.openPanelSurface('c1', 'chat.party');
@@ -653,7 +653,7 @@ describe('chat workspace openPanelSurface side rules', () => {
       width: PANEL_DEFAULT_WIDTH,
     });
 
-    expect(mocks.ui.setValue).toHaveBeenLastCalledWith(
+    expect(mocks.ui.patchValue).toHaveBeenLastCalledWith(
       'ui.layout',
       'panels',
       'chat:c1',
@@ -685,12 +685,12 @@ describe('chat workspace openPanelSurface side rules', () => {
   it('ignores unknown surface ids in adds and opens without writing', () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
-    mocks.ui.setValue.mockClear();
+    mocks.ui.patchValue.mockClear();
 
     workspace.openPanelSurface('c1', 'chat.bogus');
     workspace.addPanelTab('c1', 'left', 'chat.bogus');
     workspace.movePanelTab('c1', 'left', 'chat.bogus');
-    expect(mocks.ui.setValue).not.toHaveBeenCalled();
+    expect(mocks.ui.patchValue).not.toHaveBeenCalled();
     expect(workspace.panelsFor('c1').left.tabs).toEqual(['chat.lore']);
   });
 });
@@ -723,8 +723,8 @@ describe('chat workspace default-left party loading race', () => {
     workspace.bindChat('c1');
 
     workspace.openPanelSurface('c1', 'chat.lore');
-    expect(mocks.ui.setValue).toHaveBeenCalledTimes(1);
-    expect(mocks.ui.setValue).toHaveBeenLastCalledWith(
+    expect(mocks.ui.patchValue).toHaveBeenCalledTimes(1);
+    expect(mocks.ui.patchValue).toHaveBeenLastCalledWith(
       'ui.layout',
       'panels',
       'chat:c1',
@@ -742,7 +742,7 @@ describe('chat workspace default-left party loading race', () => {
     mocks.chat.partyLoaded = true;
     await nextTick();
     expect(workspace.panelsFor('c1').left.tabs).toEqual(['chat.lore']);
-    expect(mocks.ui.setValue).toHaveBeenCalledTimes(1);
+    expect(mocks.ui.patchValue).toHaveBeenCalledTimes(1);
   });
 
   it('marks an explicit left tab add before party load and keeps it after party resolves', async () => {
@@ -753,7 +753,7 @@ describe('chat workspace default-left party loading race', () => {
     workspace.bindChat('c1');
 
     workspace.addPanelTab('c1', 'left', 'chat.activity');
-    expect(mocks.ui.setValue).toHaveBeenCalledTimes(1);
+    expect(mocks.ui.patchValue).toHaveBeenCalledTimes(1);
 
     enableParty();
     mocks.chat.partyLoaded = true;
@@ -764,83 +764,30 @@ describe('chat workspace default-left party loading race', () => {
       collapsed: false,
       width: PANEL_DEFAULT_WIDTH,
     });
-    expect(mocks.ui.setValue).toHaveBeenCalledTimes(1);
+    expect(mocks.ui.patchValue).toHaveBeenCalledTimes(1);
   });
 
-  it('defers a pre-load right toggle and persists the flipped Party default after load', async () => {
+  it('stores only the side that was toggled, so the left default still follows the party', async () => {
     mocks.chat.partyLoaded = false;
-    mocks.chat.party = { members: [] };
-    mocks.chat.hasEnabledParty = false;
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
 
     workspace.togglePanel('c1', 'right');
     expect(workspace.panelsFor('c1').left.tabs).toEqual(['chat.lore']);
-    expect(workspace.panelsFor('c1').right.collapsed).toBe(false);
-    expect(mocks.ui.setValue).not.toHaveBeenCalled();
-
     enableParty();
-    mocks.chat.partyLoaded = true;
     await nextTick();
-    await Promise.resolve();
     expect(workspace.panelsFor('c1').left.tabs).toEqual(['chat.party']);
     expect(workspace.panelsFor('c1').right.collapsed).toBe(false);
-    expect(mocks.ui.setValue).toHaveBeenCalledTimes(1);
-    expect(mocks.ui.setValue).toHaveBeenLastCalledWith(
-      'ui.layout',
-      'panels',
-      'chat:c1',
-      expect.objectContaining({
-        left: {
-          tabs: ['chat.party'],
-          active: 'chat.party',
-          collapsed: false,
-          width: PANEL_DEFAULT_WIDTH,
-        },
-        right: {
-          tabs: ['chat.context'],
-          active: 'chat.context',
-          collapsed: false,
-          width: PANEL_DEFAULT_WIDTH,
-        },
-      }),
-    );
+    expect(mocks.ui.patchValue).toHaveBeenCalledTimes(1);
   });
 
-  it('persists the Lore default when party resolves with no enabled members', async () => {
-    mocks.chat.partyLoaded = false;
-    mocks.chat.party = { members: [] };
-    mocks.chat.hasEnabledParty = false;
+  it('keeps Party where the user put it once members are enabled', () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
-
-    workspace.togglePanel('c1', 'right');
-    expect(mocks.ui.setValue).not.toHaveBeenCalled();
-
-    mocks.chat.partyLoaded = true;
-    await nextTick();
-    await Promise.resolve();
+    workspace.openPanelSurface('c1', 'chat.party', { side: 'right' });
+    enableParty();
     expect(workspace.panelsFor('c1').left.tabs).toEqual(['chat.lore']);
-    expect(mocks.ui.setValue).toHaveBeenCalledTimes(1);
-    expect(mocks.ui.setValue).toHaveBeenLastCalledWith(
-      'ui.layout',
-      'panels',
-      'chat:c1',
-      expect.objectContaining({
-        left: {
-          tabs: ['chat.lore'],
-          active: 'chat.lore',
-          collapsed: false,
-          width: PANEL_DEFAULT_WIDTH,
-        },
-        right: {
-          tabs: ['chat.context'],
-          active: 'chat.context',
-          collapsed: false,
-          width: PANEL_DEFAULT_WIDTH,
-        },
-      }),
-    );
+    expect(workspace.panelsFor('c1').right.active).toBe('chat.party');
   });
 });
 
@@ -866,11 +813,11 @@ describe('chat workspace eviction', () => {
     expect(workspace.selectedIds).toEqual([]);
     expect(workspace.panelsFor('c1').left.width).toBe(PANEL_DEFAULT_WIDTH);
 
-    // Debounced width write and the deferred default-party persist never fire.
+    // The debounced width write never fires.
     await vi.advanceTimersByTimeAsync(PANEL_WIDTH_DEBOUNCE_MS + 20);
     mocks.chat.partyLoaded = true;
     await nextTick();
-    expect(mocks.ui.setValue).not.toHaveBeenCalled();
+    expect(mocks.ui.patchValue).not.toHaveBeenCalled();
 
     // Other chats keep their local panel state.
     workspace.bindChat('c2');
