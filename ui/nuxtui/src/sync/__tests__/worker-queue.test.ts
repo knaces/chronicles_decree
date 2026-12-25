@@ -54,6 +54,9 @@ let sent: string[];
 /** Status for the next save; default 200. */
 let saveStatus: () => number;
 
+/** Answer to a favorite toggle; default accepts it. */
+let favorite: (init?: RequestInit) => Promise<Response>;
+
 /** A request the server never finishes: a long generation. */
 function openEnded(signal: AbortSignal | null | undefined): Promise<Response> {
   return new Promise((_resolve, reject) => {
@@ -73,6 +76,7 @@ beforeEach(async () => {
   await dbMod.setMeta(dbMod.META_MIRROR_SESSION, 'session-1');
   sent = [];
   saveStatus = () => 200;
+  favorite = () => Promise.resolve(jsonResponse({ favorite: true }));
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url === '/capabilities') {
@@ -98,6 +102,10 @@ beforeEach(async () => {
       return Promise.resolve(
         jsonResponse(status === 200 ? {} : { error: 'busy', code: 'unavailable' }, status),
       );
+    }
+    if (url.endsWith('/favorite')) {
+      sent.push(`favorite ${JSON.parse(String(init?.body)).favorite}`);
+      return favorite(init);
     }
     throw new Error(`unexpected fetch ${url}`);
   });
@@ -142,6 +150,35 @@ function save(name: string, group = `ui:${name}`) {
     method: 'DELETE',
     path: uiState.uiStateRowDeletePath({ namespace: 'ui.prefs', key: name }),
   });
+}
+
+/** `SharedWorker` whose instances reach the worker module only once `alive`. */
+function stubSharedWorker(): { alive: boolean } {
+  const state = { alive: false };
+  class Port {
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    onmessageerror = null;
+    peer: Port | null = null;
+    start(): void {}
+    close(): void {}
+    postMessage(message: unknown): void {
+      const data = structuredClone(message);
+      queueMicrotask(() => this.peer?.onmessage?.({ data } as MessageEvent));
+    }
+  }
+  class FakeSharedWorker {
+    port = new Port();
+    onerror = null;
+    constructor() {
+      if (!state.alive) return;
+      const inner = new Port();
+      inner.peer = this.port;
+      this.port.peer = inner;
+      queueMicrotask(() => worker.attachPort(inner as unknown as MessagePort));
+    }
+  }
+  vi.stubGlobal('SharedWorker', FakeSharedWorker);
+  return state;
 }
 
 describe('queue scheduling while generations stream', () => {
@@ -203,35 +240,6 @@ describe('queue scheduling while generations stream', () => {
 });
 
 describe('an action clicked while the worker is dead', () => {
-  /** `SharedWorker` whose instances reach the worker module only once `alive`. */
-  function stubSharedWorker(): { alive: boolean } {
-    const state = { alive: false };
-    class Port {
-      onmessage: ((event: MessageEvent) => void) | null = null;
-      onmessageerror = null;
-      peer: Port | null = null;
-      start(): void {}
-      close(): void {}
-      postMessage(message: unknown): void {
-        const data = structuredClone(message);
-        queueMicrotask(() => this.peer?.onmessage?.({ data } as MessageEvent));
-      }
-    }
-    class FakeSharedWorker {
-      port = new Port();
-      onerror = null;
-      constructor() {
-        if (!state.alive) return;
-        const inner = new Port();
-        inner.peer = this.port;
-        this.port.peer = inner;
-        queueMicrotask(() => worker.attachPort(inner as unknown as MessagePort));
-      }
-    }
-    vi.stubGlobal('SharedWorker', FakeSharedWorker);
-    return state;
-  }
-
   it('is stored at once and goes out exactly once after the restart', async () => {
     const shared = stubSharedWorker();
     const { sync } = await import('../facade');
@@ -273,5 +281,130 @@ describe('an action clicked while the worker is dead', () => {
     } finally {
       client.disconnect();
     }
+  });
+});
+
+describe('a save that waits for its answer', () => {
+  type Sync = (typeof import('../facade'))['sync'];
+  type Client = import('../worker-client').WorkerClient;
+  let sync: Sync;
+  let client: Client;
+  let shared: { alive: boolean };
+  const star = (on = true) => sync.library.setFavorite('character', 'ch1', on);
+  const refuse = (status: number, body: object) => () =>
+    Promise.resolve(jsonResponse(body, status));
+
+  beforeEach(async () => {
+    shared = stubSharedWorker();
+    shared.alive = true;
+    ({ sync } = await import('../facade'));
+    client = (await import('../worker-client')).connectWorkerClient();
+    await vi.waitFor(() => expect(client.latestStatus?.state).toBe('authenticated'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    client.disconnect();
+  });
+
+  it('returns the answer, updates the mirror, and leaves no row', async () => {
+    await expect(star()).resolves.toEqual({ favorite: true });
+    expect((await dbMod.db.records.get(['favorites', 'character']))?.data).toEqual({ ids: ['ch1'] });
+    expect(await dbMod.db.outbox.count()).toBe(0);
+  });
+
+  it('keeps the order of saves of one record', async () => {
+    await Promise.all([star(true), star(false)]);
+    expect(sent).toEqual(['favorite true', 'favorite false']);
+    expect((await dbMod.db.records.get(['favorites', 'character']))?.data).toEqual({ ids: [] });
+  });
+
+  it.each([
+    ['a conflict with the current record', 409, { code: 'conflict', current: { id: 'ch1', revision: 7 } }],
+    ['a validation error with its details', 422, { code: 'validation', details: { field: 'name' } }],
+  ])('rejects with %s', async (_name, status, body) => {
+    favorite = refuse(status, { error: 'refused', ...body });
+    await expect(star()).rejects.toMatchObject({ name: 'ApiError', status, message: 'refused', ...body });
+    expect(await dbMod.db.outbox.count()).toBe(0);
+    expect(await dbMod.db.records.get(['favorites', 'character'])).toBeUndefined();
+  });
+
+  it('asks for the password like a direct call and goes through afterwards', async () => {
+    favorite = refuse(403, { error: 'verify', code: 'step_up_required' });
+    const { isStepUpRequired } = await import('../transport');
+    expect(isStepUpRequired(await star().catch((err: unknown) => err))).toBe(true);
+    favorite = refuse(200, { favorite: true });
+    await expect(star()).resolves.toEqual({ favorite: true });
+  });
+
+  it.each([
+    ['no network', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a server error', refuse(503, { error: 'busy', code: 'unavailable' })],
+  ])('gives up on the first failure: %s', async (_name, answer) => {
+    favorite = answer;
+    await expect(star()).rejects.toMatchObject({ name: 'ApiError', retryable: true });
+    expect(await dbMod.db.outbox.count()).toBe(0);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('is sent and retried by the queue when its window is gone', async () => {
+    const { queueSave } = await import('../actions');
+    favorite = refuse(503, { error: 'busy', code: 'unavailable' });
+    const seq = await queueSave('library.favorite.set', { kind: 'character', id: 'ch1', favorite: true }, 'r');
+    sync.nudgeOutbox();
+    await vi.waitFor(async () => expect((await dbMod.db.outbox.get(seq))?.attempts).toBe(1));
+    favorite = refuse(200, { favorite: true });
+    await vi.waitFor(async () => expect((await dbMod.db.outbox.get(seq))?.state).toBe('done'), {
+      timeout: 3_000,
+    });
+    expect((await dbMod.db.records.get(['favorites', 'character']))?.data).toEqual({ ids: ['ch1'] });
+  });
+
+  it('does not hold later saves of the record behind a refused one nobody waited for', async () => {
+    const { queueSave } = await import('../actions');
+    favorite = refuse(404, { error: 'gone', code: 'not_found' });
+    const seq = await queueSave(
+      'library.favorite.set',
+      { kind: 'character', id: 'ch1', favorite: true },
+      'record:character:ch1',
+    );
+    sync.nudgeOutbox();
+    await vi.waitFor(async () => expect((await dbMod.db.outbox.get(seq))?.state).toBe('failed'));
+    favorite = refuse(200, { favorite: true });
+    await expect(star()).resolves.toEqual({ favorite: true });
+  });
+
+  it('rejects when a restore empties the queue', async () => {
+    favorite = (init) => openEnded(init?.signal);
+    const saving = star();
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    await dbMod.db.transaction('rw', dbMod.db.outbox, dbMod.db.drafts, outbox.withdrawQueueWithin);
+    await expect(saving).rejects.toMatchObject({ code: 'not_saved' });
+  });
+
+  it('is withdrawn when no worker takes it in time', async () => {
+    client.disconnect();
+    shared.alive = false;
+    const { SAVE_WAIT_MS } = await import('../actions');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const saving = star().catch((err: unknown) => err);
+    await vi.waitFor(async () => expect(await dbMod.db.outbox.count()).toBe(1));
+    await vi.advanceTimersByTimeAsync(SAVE_WAIT_MS);
+    vi.useRealTimers();
+    expect(await saving).toMatchObject({ code: 'timeout' });
+    expect(await dbMod.db.outbox.count()).toBe(0);
+  });
+
+  it('is refused, like a UI-state write, once the queue belongs to another session', async () => {
+    await dbMod.setMeta(dbMod.META_MIRROR_SESSION, 'session-2');
+    const address = { namespace: 'ui.prefs', key: 'theme' };
+    for (const act of [
+      () => star(),
+      () => sync.writeUiStateValue(address, 'dark'),
+      () => sync.writeUiStatePatch(address, { a: 1 }),
+      () => sync.deleteUiStateRow(address),
+    ]) {
+      await expect(act()).rejects.toMatchObject({ code: 'session_ended' });
+    }
+    expect((await dbMod.db.outbox.count()) + (await dbMod.db.uiState.count())).toBe(0);
   });
 });

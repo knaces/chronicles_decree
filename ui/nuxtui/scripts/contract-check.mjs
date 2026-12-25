@@ -526,7 +526,7 @@ function collectSourceFiles(dir, out = []) {
   return out;
 }
 
-// Literal ids passed to an `rpc(...)` / `routePath(...)` first argument;
+// Literal ids passed to an `rpc(...)`, `queued(...)` or `routePath(...)` first argument;
 // conditional expressions contribute each literal branch, while
 // dynamic/template arguments contribute none and are skipped.
 function collectFirstArgLiteralIds(expr) {
@@ -584,7 +584,7 @@ function scanSourceUnit(unitName, text, lineOffset, calls, facadeIds) {
         } else {
           calls.routePathDynamic += 1;
         }
-      } else if (name === 'rpc') {
+      } else if (name === 'rpc' || name === 'queued') {
         const arg = node.arguments[0];
         const ids = collectFirstArgLiteralIds(arg);
         if (ids.length > 0) {

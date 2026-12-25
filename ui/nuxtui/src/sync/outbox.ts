@@ -16,7 +16,8 @@ import type { ApiErrorShape, RpcErrorShape } from './transport';
 // `ui:<namespace>`, `record:<kind>:<id>`; guided/character/universe actions use
 // `<owner>:actions` and `<owner>:cancel`.
 // A permanent 4xx/failed row pauses its group until retryFailed/discardFailed
-// (exposed through the sync facade and stores for UI recovery).
+// (exposed through the sync facade and stores for UI recovery). A failed save
+// (`isSaveRow`) pauses nothing: later saves of the record stand on their own.
 
 export const RETRY_BASE_MS = 500;
 export const RETRY_CAP_MS = 30_000;
@@ -58,7 +59,9 @@ export interface OutboxRow {
   path?: string;
   body?: unknown;
   headers?: Record<string, string>;
+  /** Action type, or the RPC method id of a queued save. */
   actionType?: string;
+  /** Action payload, or the RPC params of a queued save. */
   payload?: JsonObject;
   state: OutboxState;
   attempts: number;
@@ -110,6 +113,11 @@ export interface EnqueueIntentInput {
   jobId?: string;
   /** Client-side source patch metadata for a patch-derived create put. */
   sourcePatch?: JsonObject;
+}
+
+/** A queued save: a `request` row that names an RPC method instead of a path. */
+export function isSaveRow(row: OutboxRow): boolean {
+  return row.intentKind === 'request' && row.actionType !== undefined;
 }
 
 /** Exponential backoff with jitter (attempt starts at 1). */
@@ -288,7 +296,8 @@ export interface ClaimOptions {
 /**
  * Transactionally claim the lowest-seq ready pending row of each unblocked
  * group (flipping it to inflight with a lease). A group is blocked while it
- * has a live inflight row, a failed row, or a pending row waiting on retryAt.
+ * has a live inflight row, a failed row (other than a save), or a pending row
+ * waiting on retryAt.
  * Stale inflight rows (dead worker/lease) are returned to pending and claimed.
  */
 export async function claimOutboxRows(options: ClaimOptions): Promise<OutboxRow[]> {
@@ -343,7 +352,7 @@ export async function claimOutboxRows(options: ClaimOptions): Promise<OutboxRow[
             updatedAt: now,
           };
         }
-        if (row.state === 'failed') {
+        if (row.state === 'failed' && !isSaveRow(row)) {
           blocked = true;
           break;
         }
@@ -1026,11 +1035,10 @@ async function handleExecutionError(
     return;
   }
   const now = nowFn();
-  const failedShape: RpcErrorShape = error.toShape();
   const updated = await updateClaimedRow(seq, leaseToken, (current) => ({
     ...current,
     state: 'failed',
-    error: failedShape,
+    error: classified.shape,
     retryAt: undefined,
     leaseToken: undefined,
     leaseAt: undefined,

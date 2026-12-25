@@ -205,7 +205,15 @@ import {
   isSharedWorkerSupported,
 } from './worker-client';
 import type { WorkerClient } from './worker-client';
-import { cancelPayload, queueAction, queueStop, queueStopAndSend } from './actions';
+import {
+  cancelPayload,
+  enqueueInSession,
+  queueAction,
+  queueSave,
+  queueStop,
+  queueStopAndSend,
+  saveResult,
+} from './actions';
 import type { ActionSubmitResult } from './actions';
 import {
   CONNECTION_TICK_MS,
@@ -220,7 +228,7 @@ import type { RecordKind } from './records';
 import { entityMediaBytesUrl, sharedFileDownloadUrl } from './transport';
 import type { EntityMediaKind, QueryValue } from './transport';
 import type { ActionRouteId } from './transport';
-import type { RpcMethodId } from './rpc-contract';
+import type { DirectMethodId, QueuedMethodId } from './rpc-contract';
 
 // Facade consumed by Pinia stores: typed RPC intents, local optimistic drafts /
 // UI-state writes + outbox nudges, and cold/lazy RxJS observables over Dexie
@@ -240,7 +248,7 @@ function bridgeWorkerClient(client: WorkerClient): WorkerClient {
   return client;
 }
 
-function rpc<T = unknown>(method: RpcMethodId, params?: unknown): Promise<T> {
+function rpc<T = unknown>(method: DirectMethodId, params?: unknown): Promise<T> {
   return bridgeWorkerClient(getWorkerClient()).rpc<T>(method, params);
 }
 
@@ -249,12 +257,26 @@ function nudgeOutbox(): void {
   bridgeWorkerClient(getWorkerClient()).nudgeOutbox();
 }
 
+/** Wake the worker for the rows `stored` just wrote. */
+async function nudged<T>(stored: Promise<T>): Promise<T> {
+  const result = await stored;
+  nudgeOutbox();
+  return result;
+}
+
 /**
- * Outbox coverage: action-stream intents and UI-state writes/deletes only.
- * Other mutations (records, library, profile, admin, media, settings CRUD/
- * uploads) are validated direct RPCs through this facade; full-CRUD outbox
- * awaits a result-wait contract.
+ * Save through the outbox and wait for the answer: actions, UI state and the
+ * `QUEUED_METHOD_IDS` go this way, everything else is a direct RPC (reasons in
+ * docs/blueprint.md section 3). `group` names the record: its saves run in order.
  */
+async function queued<T = unknown>(
+  method: QueuedMethodId,
+  params: Record<string, unknown>,
+  { group }: { group: string },
+): Promise<T> {
+  return saveResult<T>(await nudged(queueSave(method, params, group)));
+}
+
 async function retryFailedOutbox(seq: number): Promise<boolean> {
   const row = await db.outbox.get(seq);
   if (!row) return false;
@@ -531,30 +553,24 @@ async function readUiState(options: UiStateReadOptions = {}): Promise<UIStateRea
   });
 }
 
-async function writeUiStateValue(
+function writeUiStateValue(
   address: UiStateAddress,
   value: JsonValue,
   options?: UiStateWriteOptions,
 ): Promise<UiStateWriteResult> {
-  const result = await localWriteUiStateValue(address, value, options);
-  nudgeOutbox();
-  return result;
+  return nudged(enqueueInSession(() => localWriteUiStateValue(address, value, options)));
 }
 
-async function writeUiStatePatch(
+function writeUiStatePatch(
   address: UiStateAddress,
   patch: JsonObject,
   options?: UiStateWriteOptions,
 ): Promise<UiStateWriteResult> {
-  const result = await localWriteUiStatePatch(address, patch, options);
-  nudgeOutbox();
-  return result;
+  return nudged(enqueueInSession(() => localWriteUiStatePatch(address, patch, options)));
 }
 
-async function deleteUiStateRow(address: UiStateAddress) {
-  const result = await localDeleteUiStateRow(address);
-  nudgeOutbox();
-  return result;
+function deleteUiStateRow(address: UiStateAddress) {
+  return nudged(enqueueInSession(() => localDeleteUiStateRow(address)));
 }
 
 // --- Actions ----------------------------------------------------------------
@@ -563,13 +579,6 @@ export interface ChatActionOptions {
   idempotencyKey?: string;
   clientIntentId?: string;
   group?: string;
-}
-
-/** Wake the worker for the rows `queued` just wrote. */
-async function nudged<T>(queued: Promise<T>): Promise<T> {
-  const result = await queued;
-  nudgeOutbox();
-  return result;
 }
 
 function submitChatAction(
@@ -1106,7 +1115,7 @@ const libraryApi = {
   duplicate: async (kind: string, id: string): Promise<{ id: string }> =>
     (await rpc<{ entity: { id: string } }>('library.duplicate', { kind, id })).entity,
   setFavorite: (kind: string, id: string, favorite: boolean): Promise<{ favorite: boolean }> =>
-    rpc('library.favorite.set', { kind, id, favorite }),
+    queued('library.favorite.set', { kind, id, favorite }, { group: `record:${kind}:${id}` }),
   templates: {
     list: (): Promise<TemplatesResponse> => rpc('library.templates.list'),
     import: (body: TemplatesImportRequestStrict): Promise<TemplatesImportResponse> =>

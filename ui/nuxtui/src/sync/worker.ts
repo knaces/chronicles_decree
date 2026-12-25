@@ -43,7 +43,7 @@ import {
   startActionStreamByPath,
   subscribeUiStateFeed,
 } from './transport';
-import { LeaseLostError, drainOutbox, reclaimAllInflight } from './outbox';
+import { LeaseLostError, drainOutbox, isSaveRow, reclaimAllInflight } from './outbox';
 import type {
   OutboxExecutionContext,
   OutboxExecutor,
@@ -1047,7 +1047,7 @@ async function reconcileEndedJob(jobId: string, chatId: string | null): Promise<
 
 const outboxExecutor: OutboxExecutor = {
   isPaused: () => workerClosed || outboxShutdown.signal.aborted || status.state !== 'authenticated',
-  execute: async (row, ctx) => {
+  execute: async (row, execution) => {
     if (workerClosed || outboxShutdown.signal.aborted || status.state !== 'authenticated') {
       throw new ApiError({
         status: 401,
@@ -1057,7 +1057,10 @@ const outboxExecutor: OutboxExecutor = {
       });
     }
     if (row.intentKind === 'action-stream') {
-      return executeStreamAction(row, ctx);
+      return executeStreamAction(row, execution);
+    }
+    if (isSaveRow(row)) {
+      return { result: await rpcMethods(row.actionType ?? '', row.payload, ctx) };
     }
     if (!row.path) {
       throw new ContractError('params', 'Outbox row is missing path');
@@ -1068,7 +1071,7 @@ const outboxExecutor: OutboxExecutor = {
       body: row.body,
       headers: row.headers,
       idempotencyKey: row.messageKey,
-      signal: ctx.signal,
+      signal: execution.signal,
     });
     return { result };
   },

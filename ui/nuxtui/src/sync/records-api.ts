@@ -1,5 +1,6 @@
 import { ContractError, requestRoute } from './transport';
 import type { QueryValue } from './transport';
+import { db } from './db';
 import { getRecordDoc, putRecord, removeRecord, replaceRecords, putRecords } from './records';
 import type { RecordKind } from './records';
 
@@ -206,10 +207,12 @@ export async function setFavorite(kind: string, id: string, favorite: boolean): 
   const route = FAVORITE_ROUTES[kind];
   if (!route) throw new ContractError('route', `Record kind "${kind}" has no favorites`);
   await requestRoute<unknown>(route, { params: { id }, body: { favorite } });
-  const doc = await getRecordDoc<{ ids: string[] }>(FAVORITES_KIND, kind);
-  const ids = (doc?.data.ids ?? []).filter((entry) => entry !== id);
-  if (favorite) ids.push(id);
-  await putRecord(FAVORITES_KIND, kind, { ids });
+  await db.transaction('rw', db.records, async () => {
+    const doc = await getRecordDoc<{ ids: string[] }>(FAVORITES_KIND, kind);
+    const ids = (doc?.data.ids ?? []).filter((entry) => entry !== id);
+    if (favorite) ids.push(id);
+    await putRecord(FAVORITES_KIND, kind, { ids });
+  });
 }
 
 /** Fetch, validate, mirror and return a record list. */

@@ -188,3 +188,13 @@ export const RPC_METHOD_IDS = [
 ] as const;
 
 export type RpcMethodId = (typeof RPC_METHOD_IDS)[number];
+
+/**
+ * Saves that go through the outbox. Their params are stored in Dexie until the
+ * server answers, so nothing that carries a password or key belongs here.
+ */
+export const QUEUED_METHOD_IDS = ['library.favorite.set'] as const satisfies readonly RpcMethodId[];
+
+export type QueuedMethodId = (typeof QUEUED_METHOD_IDS)[number];
+/** Methods a window calls directly; a queued one has no direct call. */
+export type DirectMethodId = Exclude<RpcMethodId, QueuedMethodId>;
