@@ -381,9 +381,10 @@ type CompressionPreview struct {
 	Model string
 }
 
-// PreviewCompression compresses text with the server engine and stores
-// nothing: the caller shows the result and saves it only if the user wants it.
-// Only chat history is compressed on its own.
+// PreviewCompression compresses text with the first method of the profile's list
+// that runs on the server and can work now, the sidecar or a chat model, and
+// stores nothing: the caller shows the result and saves it only if the user
+// wants it. Only chat history is compressed on its own.
 func (s *Space) PreviewCompression(ctx context.Context, text string) (CompressionPreview, error) {
 	if s == nil || s.compressionResolve == nil {
 		return CompressionPreview{}, apperr.NotConfigured("compression is not configured")
@@ -392,12 +393,52 @@ func (s *Space) PreviewCompression(ctx context.Context, text string) (Compressio
 	if err != nil {
 		return CompressionPreview{}, err
 	}
-	if !cfg.EngineEnabled("server") || cfg.Rate <= 0 {
-		return CompressionPreview{}, apperr.NotConfigured("server compression is turned off")
+	problem := "no compression method that runs on the server is turned on"
+	for _, engine := range cfg.Engines {
+		switch {
+		case !engine.Enabled:
+		case engine.ID == "server" && cfg.Rate > 0:
+			ready, reason := s.serverCompressionReady(ctx, cfg)
+			if ready {
+				return s.previewWithSidecar(ctx, cfg, text)
+			}
+			problem = "server compression cannot run: " + reason
+		case engine.ID == "llm" && s.compression != nil:
+			if cfg.LLM.ConnectionID != "" {
+				return s.previewWithLLM(ctx, cfg, text)
+			}
+			problem = "the LLM compression method has no connection"
+		}
 	}
-	if ready, reason := s.serverCompressionReady(ctx, cfg); !ready {
-		return CompressionPreview{}, apperr.NotConfigured("server compression cannot run: " + reason)
+	return CompressionPreview{}, apperr.NotConfigured(problem)
+}
+
+// previewWithLLM always drops filler only: a reference text must keep its facts
+// and wording, whatever the profile does with chat turns. A failure here is
+// shown to the user and does not pause the background engine.
+func (s *Space) previewWithLLM(ctx context.Context, cfg compressor.Config, text string) (CompressionPreview, error) {
+	call, model := s.compression.llmCall(ctx, "", cfg.LLM.ConnectionID)
+	cfg.LLM.Mode = "trim"
+	out, err := compressor.NewLLMProvider(cfg.LLM, nil, call).Compress(ctx, text, 0)
+	var typed *apperr.Error
+	switch {
+	case err == nil && len(out) < len(text):
+		return CompressionPreview{Text: out, Model: model}, nil
+	case err == nil:
+		return CompressionPreview{}, apperr.New(apperr.CodeUpstream, "the model found nothing to shorten in this text", nil)
+	case ctx.Err() != nil:
+		return CompressionPreview{}, ctx.Err()
+	case errors.Is(err, compressor.ErrNoRoom):
+		return CompressionPreview{}, apperr.Busy("the compression connection is busy; try again shortly")
+	case errors.Is(err, compressor.ErrUnavailable):
+		return CompressionPreview{}, apperr.NotConfigured("the LLM compression method's connection cannot be used")
+	case errors.As(err, &typed):
+		return CompressionPreview{}, err
 	}
+	return CompressionPreview{}, apperr.New(apperr.CodeUpstream, "the shortened text was not usable: "+err.Error(), nil)
+}
+
+func (s *Space) previewWithSidecar(ctx context.Context, cfg compressor.Config, text string) (CompressionPreview, error) {
 	out, err := compressor.NewServerProvider(cfg).Compress(ctx, text, cfg.Rate)
 	switch {
 	case errors.Is(err, compressor.ErrUnavailable):
@@ -603,26 +644,32 @@ func enginesForRow(engines []compressor.Engine, cand compress.Candidate, cfg com
 // The call goes through the shared limits of its connection, is dropped when
 // there is no room, and is recorded in the chat's usage as "compression".
 func (w *compressionWorker) llmProvider(ctx context.Context, chatID string, cand compress.Candidate, cfg compressor.Config) (compressor.Provider, string) {
-	snap, err := resolveProviderConnection(ctx, w.sp.Providers, cfg.LLM.ConnectionID)
-	return w.runner.Guard("llm", cfg, compressor.NewLLMProvider(cfg.LLM, cand.Before,
-		func(ctx context.Context, instruction, text string) (string, bool, error) {
-			if err != nil {
-				return "", false, fmt.Errorf("%w: the connection of the llm compression engine: %w", compressor.ErrUnavailable, err)
-			}
-			// End before the lease does, or the answer could not be stored.
-			ctx, cancel := context.WithTimeout(ctx, compressionLeaseMaxTTL-10*time.Second)
-			defer cancel()
-			out, err := w.callLLM(ctx, generation.AuxChatRequest{
-				ChatID:   chatID,
-				Purpose:  "compression",
-				Target:   &generation.ResolvedConnection{ConnectionID: snap.ID, Snapshot: snap},
-				Messages: []api.Message{{Role: "system", Content: instruction}, {Role: "user", Content: text}},
-			})
-			if apperr.Is(err, apperr.CodeBusy) {
-				return "", false, compressor.ErrNoRoom
-			}
-			return out.Text, !provider.OutputCapped(out.FinishReason), err
-		})), snap.Model
+	call, model := w.llmCall(ctx, chatID, cfg.LLM.ConnectionID)
+	return w.runner.Guard("llm", cfg, compressor.NewLLMProvider(cfg.LLM, cand.Before, call)), model
+}
+
+// llmCall sends one text to the llm engine's connection; chatID is empty for a
+// text that belongs to no chat.
+func (w *compressionWorker) llmCall(ctx context.Context, chatID, connectionID string) (compressor.LLMCall, string) {
+	snap, err := resolveProviderConnection(ctx, w.sp.Providers, connectionID)
+	return func(ctx context.Context, instruction, text string) (string, bool, error) {
+		if err != nil {
+			return "", false, fmt.Errorf("%w: the connection of the llm compression engine: %w", compressor.ErrUnavailable, err)
+		}
+		// End before the lease does, or the answer could not be stored.
+		ctx, cancel := context.WithTimeout(ctx, compressionLeaseMaxTTL-10*time.Second)
+		defer cancel()
+		out, err := w.callLLM(ctx, generation.AuxChatRequest{
+			ChatID:   chatID,
+			Purpose:  "compression",
+			Target:   &generation.ResolvedConnection{ConnectionID: snap.ID, Snapshot: snap},
+			Messages: []api.Message{{Role: "system", Content: instruction}, {Role: "user", Content: text}},
+		})
+		if apperr.Is(err, apperr.CodeBusy) {
+			return "", false, compressor.ErrNoRoom
+		}
+		return out.Text, !provider.OutputCapped(out.FinishReason), err
+	}, snap.Model
 }
 
 // compressCandidate offers one candidate to the tick's engines in registry

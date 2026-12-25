@@ -767,6 +767,11 @@ var tierMigrations = map[Tier][]migration{
 				`ALTER TABLE connection DROP COLUMN type_v9`,
 			},
 		},
+		{
+			// v11: usage of calls that belong to no chat.
+			version:    11,
+			statements: []string{createLLMCall, createLLMCallCreatedIndex},
+		},
 	},
 	Chat: {
 		{

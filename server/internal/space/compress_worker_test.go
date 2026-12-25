@@ -1583,3 +1583,67 @@ func mustScrollConnection(t *testing.T, sp *Space, id string) scroll.ConnectionS
 	}
 	return conn
 }
+
+// A profile that set up only the LLM method can still compress a text by hand.
+func TestPreviewCompressionUsesTheMethodThatIsSetUp(t *testing.T) {
+	f := newCompressionTestFixture(t, false, nil)
+	ctx := context.Background()
+	apiID := seedProviderAPIInternal(t, f.sp)
+	cheap := createConnectionInternal(t, f.sp, apiID, "cheap", 8192)
+	f.useSidecar()
+	f.setHealthy(false)
+	f.startWorker()
+	engines := func(ids ...string) {
+		t.Helper()
+		list := []any{}
+		for _, id := range ids {
+			list = append(list, map[string]any{"id": id, "enabled": true})
+		}
+		patchCompressionProfile(t, f.sp, map[string]any{
+			"compression.engines":           list,
+			"compression.llm.connection_id": cheap.ID,
+			"compression.llm.mode":          "summary",
+		})
+	}
+	text := "The old gate of Hollowmere, which is really very old indeed, opens only for the silver key."
+	answer, failure := "The gate of Hollowmere opens only for the silver key.", error(nil)
+	var calls []generation.AuxChatRequest
+	f.sp.compression.callLLM = func(_ context.Context, req generation.AuxChatRequest) (generation.AuxChatResult, error) {
+		calls = append(calls, req)
+		return generation.AuxChatResult{Text: answer, FinishReason: "stop"}, failure
+	}
+
+	engines("llm")
+	out, err := f.sp.PreviewCompression(ctx, text)
+	if err != nil || out.Text != answer || out.Model != cheap.Model {
+		t.Fatalf("llm only = %+v, %v", out, err)
+	}
+	if got := calls[0]; got.ChatID != "" || got.Purpose != "compression" || got.Target.ConnectionID != cheap.ID ||
+		!strings.HasPrefix(got.Messages[0].Content, "Shorten the text") {
+		t.Fatalf("call = %+v, want the instruction that only drops filler", got)
+	}
+
+	// The list's order decides, and a sidecar that is down is passed over.
+	engines("server", "llm")
+	if out, err := f.sp.PreviewCompression(ctx, text); err != nil || out.Model != cheap.Model {
+		t.Fatalf("sidecar down = %+v, %v", out, err)
+	}
+	f.setHealthy(true)
+	if out, err := f.sp.PreviewCompression(ctx, text); err != nil || out.Model != "test-model" {
+		t.Fatalf("sidecar first = %+v, %v", out, err)
+	}
+
+	engines("llm")
+	answer = text
+	if _, err := f.sp.PreviewCompression(ctx, text); !apperr.Is(err, apperr.CodeUpstream) {
+		t.Fatalf("nothing shortened: err = %v", err)
+	}
+	failure = apperr.Busy("full")
+	if _, err := f.sp.PreviewCompression(ctx, text); !apperr.Is(err, apperr.CodeBusy) {
+		t.Fatalf("no room: err = %v", err)
+	}
+	engines("browser")
+	if _, err := f.sp.PreviewCompression(ctx, text); !apperr.Is(err, apperr.CodeNotConfigured) {
+		t.Fatalf("no server method: err = %v", err)
+	}
+}

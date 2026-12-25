@@ -1,6 +1,6 @@
 # Companion supervision and compression service
 
-**Purpose.** Supervise the optional Node.js LLMLingua-2 compression sidecar over loopback and use it to write chat `compressed_text` in the background. It also compresses a text on request for the user to review (`POST /compression/preview`), storing nothing. Only a real model (this sidecar, the browser engine, or a chat model) writes `compressed_text`; while none can run, turns stay uncompressed, prompts use their original text, and they are compressed later. Companion absence never blocks server boot or chat.
+**Purpose.** Supervise the optional Node.js LLMLingua-2 compression sidecar over loopback and use it to write chat `compressed_text` in the background. It also compresses a text on request for the user to review (`POST /compression/preview`), storing nothing; that uses the first method of the profile's list that runs on the server and can work, this sidecar or the [LLM method](#llm-method). Only a real model (this sidecar, the browser engine, or a chat model) writes `compressed_text`; while none can run, turns stay uncompressed, prompts use their original text, and they are compressed later. Companion absence never blocks server boot or chat.
 
 ## Sidecar contract (details in [../../companion/docs/protocol.md](../../companion/docs/protocol.md))
 
@@ -33,6 +33,7 @@ An alternative to LLMLingua, off by default, best with a cheap or local model. I
 - **Paid only when used:** it takes rows that left or will next leave the verbatim part of a prompt built since the start (`ScrollEngine.CompressibleRows`), from `min_chars` on. A chat that fits its window, was not opened, or uses the traditional preset costs nothing. Other rows go to the next engine in the list; a browser engine behind it does not claim.
 - **Checked:** an answer that is empty, cut off, not shorter, too short, or mostly words the model was not given is dropped and the original stays; that text waits a day. Three failures in a row pause the engine as for the sidecar.
 - **Calls** run one at a time as auxiliary calls inside the connection's limits, are dropped while there is no room, and appear in the chat's usage as `compression`.
+- **On request:** a preview always uses `trim`, whatever `mode` says, because a reference text must keep its facts. Its failures are shown to the user and do not pause the engine; its cost is under `other` in the [usage list](usage.md), as the text belongs to no chat.
 
 ## Ownership
 

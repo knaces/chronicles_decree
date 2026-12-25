@@ -654,6 +654,7 @@ No test functions.
 - TestChatStateImagesActionsJobsAndHistoryLimit
 - TestChatStrictDecodeAndErrorEnvelopes
 - TestCompressionClaimWriteReleaseHTTP
+- TestCompressionPreviewWithAChatModelIsInUsage
 - TestCompressionRouteRegistration
 - TestConnectionImportKeepsStoredCredentials
 - TestCreateAccountPasswordActorPasswordAndInvitationLifecycle
@@ -1320,6 +1321,7 @@ No test functions.
 - TestOpenSpaceBuildsChatStoreAndCloseClosesHandles
 - TestPathHelpers
 - TestPreviewCompressionReturnsTextAndStoresNothing
+- TestPreviewCompressionUsesTheMethodThatIsSetUp
 - TestPreviewPartyConnectionErrorsPropagate
 - TestPricingFromEntryPreservesUnknown
 - TestProfilePartyRolePairAndImageTextRoleValidation
