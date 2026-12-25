@@ -4411,6 +4411,9 @@ async function main() {
   check('/expression refuses a feeling without a picture', unknownExpression.status === 400);
   const clearedExpression = await request('POST', '/chats/c1/commands', { body: { text: '/expression none' } });
   check('/expression none answers row_change', clearedExpression.status === 200 && clearedExpression.body.kind === 'row_change');
+  const setChoices = await request('POST', '/chats/c1/commands', { body: { text: '/choices Sit | Leave' } });
+  check('/choices answers row_change', setChoices.status === 200 && setChoices.body.data.choices.length === 2);
+  await request('POST', '/chats/c1/commands', { body: { text: '/choices none' } });
   const storeGet = await request('POST', '/chats/c1/commands', { body: { text: '/store demo.stats stats hero get' } });
   check(
     '/store get returns seeded record',

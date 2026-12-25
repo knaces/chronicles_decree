@@ -41,6 +41,7 @@ Main Bar: [brand -> Chats] [Chats|Library|Connections|Settings nav] [Chat Name +
   - `chat.lore` (default left): Starred notes + chat lorebooks + shared entry editor (Starred lives only in its Starred section).
   - `chat.activity` (default right; also global dialog): active/queued/completed jobs + notifications + media-completion thumbnails with per-job controls; the shared activity opener carries chatId only on the chat route with an active chat, else opens profile-scoped.
   - `chat.media` (default right): chat image gallery grouped by turn + media completion notifications.
+  - `chat.state` (default right; chat menu entry while the card tracks something): stored card records as cards or tables, with buttons that write into the message box.
   - `chat.context` (default right): context inspector, payload preview, extension data viewer, debug links.
 - Panel surface popout leaves a placeholder tile in its panel slot (header, tabs, overflow/move actions, Focus/Dock stay visible; only the popped active tab's body is hidden/inert); "Add/open tab" comes from the registry. No duplicate job/notification panel: Activity is one surface (panel in chat, dialog elsewhere).
 - **No nested scrolls in turns:** timeline + current turn share one scroll; `TurnCard`, media, reasoning never own vertical scroll.
@@ -77,6 +78,7 @@ Main Bar: [brand -> Chats] [Chats|Library|Connections|Settings nav] [Chat Name +
 | `chat.lore` | chat | panel tab | panel, window, overlay | Starred + chat lorebooks + entry editor |
 | `chat.activity` | profile/chat | panel tab (chat) / overlay (global) | panel, overlay, window | jobs/queue/notifications |
 | `chat.media` | chat | panel tab | panel, window | chat images + media completion notifications |
+| `chat.state` | chat | panel tab | panel, window, overlay | tracked card state |
 | `chat.context` | chat | panel tab | panel, window, overlay | context/payload/extension/preview diagnostics |
 | `chat.turn-info` | chat | overlay (dialog) | overlay, window | per-turn metadata/context; optional anchored row in `extra.row` |
 | `media.lightbox` | chat/entity | overlay | overlay, window | fullscreen media/variant viewer |

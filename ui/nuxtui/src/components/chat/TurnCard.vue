@@ -16,6 +16,7 @@ import type { ImageRow, LiveStageVM, TurnVM } from '@/stores';
 import { rowVariants } from '@/stores/chat-core';
 import LiveTurn from './LiveTurn.vue';
 import TurnActions from './TurnActions.vue';
+import TurnChoices from './TurnChoices.vue';
 import TurnImages from './TurnImages.vue';
 import TurnMessage from './TurnMessage.vue';
 
@@ -173,6 +174,8 @@ function onToggleSelect(rowId: string): void {
       :pending="showPendingTail"
       :turn-key="props.turn.key"
     />
+
+    <TurnChoices :turn="props.turn" />
 
     <div class="flex min-h-7 items-center gap-2" data-turn-footer>
       <span class="shrink-0 text-meta text-muted">

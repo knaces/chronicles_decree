@@ -344,6 +344,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestActionRegistryRegisterExtract
 - TestActionRegistryStreamGate
 - TestCapturesAreValues
+- TestChoicesCommand
 - TestDBCommandExecute
 - TestExecuteContextsGatesAndUIOnly
 - TestExpressionsInCommands
@@ -351,12 +352,14 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestInlineTagLeftOpen
 - TestLastReplyAlias
 - TestOwnerActionCommands
+- TestParseChoices
 - TestParseDataCommand
 - TestParseRowSelector
 - TestParseStoreCommand
 - TestRegistryParseAndAliases
 - TestStoreGrammarThroughDBExtAndDeclaredCommands
 - TestStoreReservedAndRegistrySeam
+- TestTailTag
 - TestTransformResponse
 - TestTransformResponseAllowBlockCommands
 - TestTurnTextAliases
@@ -699,6 +702,7 @@ No test functions.
 - TestForwardedClientCannotDodgeThrottle
 - TestGenerationE2ECancelAndFailureInvariants
 - TestGenerationE2ECancelStopAndSend
+- TestGenerationE2EChoicesAndState
 - TestGenerationE2EContinueAndRegenerate
 - TestGenerationE2EEmptyReply
 - TestGenerationE2EExplicitRegenerateStages
@@ -1180,6 +1184,8 @@ No test functions.
 - TestPayloadLoreActivationReportsBakedAndTransient
 - TestPayloadLoreActivationReportsDroppedAndDeferredAppends
 - TestPendingBakedLoreTransientAndSurfaceEdges
+- TestPlaceholderLimits
+- TestPlaceholdersFillTheTailOnly
 - TestPlanBudgetAdvancedExplicitAndFallback
 - TestPlanBudgetHardErrorAndDeficit
 - TestPlanBudgetSimpleDefaultAndCompressionOff

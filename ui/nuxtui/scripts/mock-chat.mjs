@@ -36,6 +36,7 @@ export function rowMetaOut(meta) {
   if (meta && typeof meta.expression === 'string' && meta.expression !== '') {
     out.expression = meta.expression;
   }
+  if (Array.isArray(meta?.choices) && meta.choices.length > 0) out.choices = [...meta.choices];
   return out;
 }
 

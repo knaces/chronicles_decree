@@ -44,7 +44,7 @@ func TestDefaultCapsAndDefinitionEnvelope(t *testing.T) {
 					{"name": "mood", "type": "string"}
 				],
 				"columns": ["hp", "mood"],
-				"display": {"table": true, "title_field": "mood"},
+				"display": {"view": "cards", "meters": {"hp": {"max": 20}}, "actions": [{"label": "Rest", "text": "{entry} rests."}]},
 				"schema": {
 					"type": "object",
 					"properties": {
@@ -58,7 +58,6 @@ func TestDefaultCapsAndDefinitionEnvelope(t *testing.T) {
 		],
 		"commands": [{"name": "hp", "target": "stats", "description": "Store", "args_schema": {"type": "object"}}],
 		"init": {"stats": {"hero": {"hp": 10, "mood": "calm"}}},
-		"display": {"table": true},
 		"surfaces": ["universe", "user"],
 		"prompt": {"enabled": false, "order": 10}
 	}`
@@ -136,7 +135,16 @@ func TestDefinitionValidationRejectsInvalidShapes(t *testing.T) {
 		{"prompt removed section", `{"ext_uid":"ok","prompt":{"section":"volatile_tail"}}`},
 		{"prompt enabled wrong", `{"ext_uid":"ok","prompt":{"enabled":"yes"}}`},
 		{"prompt order wrong", `{"ext_uid":"ok","prompt":{"order":1.5}}`},
-		{"display not object", `{"ext_uid":"ok","display":"table"}`},
+		{"display belongs to a namespace", `{"ext_uid":"ok","display":{"view":"table"}}`},
+		{"display unknown key", `{"ext_uid":"ok","namespaces":[{"name":"stats","display":{"html":"<b>"}}]}`},
+		{"display unknown view", `{"ext_uid":"ok","namespaces":[{"name":"stats","display":{"view":"script"}}]}`},
+		{"meter without field", `{"ext_uid":"ok","namespaces":[{"name":"stats","display":{"meters":{"hp":{"max":5}}}}]}`},
+		{"meter without max", `{"ext_uid":"ok","namespaces":[{"name":"stats","fields":[{"name":"hp"}],"display":{"meters":{"hp":{}}}}]}`},
+		{"meter max not above 0", `{"ext_uid":"ok","namespaces":[{"name":"stats","fields":[{"name":"hp"}],"display":{"meters":{"hp":{"max":0}}}}]}`},
+		{"meter max unknown field", `{"ext_uid":"ok","namespaces":[{"name":"stats","fields":[{"name":"hp"}],"display":{"meters":{"hp":{"max":"top"}}}}]}`},
+		{"action without text", `{"ext_uid":"ok","namespaces":[{"name":"stats","display":{"actions":[{"label":"Go"}]}}]}`},
+		{"action label too long", `{"ext_uid":"ok","namespaces":[{"name":"stats","display":{"actions":[{"label":"` + strings.Repeat("x", 41) + `","text":"a"}]}}]}`},
+		{"too many actions", `{"ext_uid":"ok","namespaces":[{"name":"stats","display":{"actions":[` + strings.Repeat(`{"label":"a","text":"b"},`, 6) + `{"label":"a","text":"b"}]}}]}`},
 		{"non-object top", `[]`},
 	}
 	for _, tc := range cases {

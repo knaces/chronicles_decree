@@ -323,6 +323,16 @@ const chatMenuItems = computed<DropdownMenuItem[]>(() => {
         if (id) openChatSettings(id);
       },
     },
+    // Cards that track nothing have nothing to show there.
+    ...(id && (chat.extensionDefinitions?.length ?? 0) > 0
+      ? [
+          {
+            label: 'State',
+            icon: icons.info,
+            onSelect: () => workspace.openPanelSurface(id, 'chat.state'),
+          },
+        ]
+      : []),
     {
       label: 'Context/Inspect',
       icon: icons.list,

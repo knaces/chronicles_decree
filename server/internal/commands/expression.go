@@ -28,26 +28,18 @@ func (r *Registry) handleExpression(ctx context.Context, inv Invocation) (Result
 	if executor == nil {
 		return Result{}, apperr.NotConfigured("/expression is not available")
 	}
-	args, cmd := inv.Args, ExpressionCommand{}
-	if len(args) > 0 {
-		if id, ok := strings.CutPrefix(args[0], "turn="); ok && id != "" {
-			cmd.RowID, args = id, args[1:]
-		}
-	}
-	if len(args) == 0 {
-		return Result{}, apperr.Validation("invalid /expression command", "usage: /expression [turn=<id>] <name>|none")
-	}
-	name, err := NormalizeCommandText(strings.Join(args, " "))
+	rowID, text, err := replyTarget(inv)
 	if err != nil {
 		return Result{}, err
 	}
-	cmd.Name = strings.ToLower(name)
-	if cmd.RowID == "" && inv.Meta.Context != ContextComposer {
-		if cmd.RowID = inv.Meta.Reply.RowID; cmd.RowID == "" {
-			return Result{}, apperr.Validation("invalid /expression command", "this reply committed no row")
-		}
+	name, err := NormalizeCommandText(text)
+	if err != nil {
+		return Result{}, err
 	}
-	return executor.ExecuteExpression(ctx, cmd, inv)
+	if name == "" {
+		return Result{}, apperr.Validation("invalid /expression command", "usage: /expression [turn=<id>] <name>|none")
+	}
+	return executor.ExecuteExpression(ctx, ExpressionCommand{RowID: rowID, Name: strings.ToLower(name)}, inv)
 }
 
 // SetExpressionExecutor wires /expression.

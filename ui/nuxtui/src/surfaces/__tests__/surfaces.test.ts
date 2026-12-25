@@ -59,6 +59,7 @@ const EXPECTED_IDS = [
   'chat.lore',
   'chat.activity',
   'chat.media',
+  'chat.state',
   'chat.context',
   'chat.turn-info',
   'media.lightbox',
@@ -145,6 +146,7 @@ describe('surface registry', () => {
       'chat.lore',
       'chat.activity',
       'chat.media',
+      'chat.state',
       'chat.context',
     ]);
     expect(defaultPanelSurface(true)).toBe('chat.party');
@@ -157,6 +159,7 @@ describe('surface registry', () => {
       ['chat.lore', icons.book],
       ['chat.activity', icons.activity],
       ['chat.media', icons.image],
+      ['chat.state', icons.info],
       ['chat.context', icons.list],
     ]);
     for (const def of panelSurfaces()) {

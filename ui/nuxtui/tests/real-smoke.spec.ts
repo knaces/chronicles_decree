@@ -1364,3 +1364,90 @@ test('reading aloud: voices, parts in order, stop, and new replies only where th
     expect(await peer.evaluate(() => (window as unknown as { read: number }).read)).toBe(0);
   });
 });
+
+test('choices and tracked state: turned on in chat settings, answered by button, live in the State panel', async ({
+  page,
+}, testInfo) => {
+  await withRealEnvironment(async ({ stub, origin }) => {
+    await page.setViewportSize({ width: 1700, height: 950 });
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    type Universe = { id: string; name: string; revision: number; data: Record<string, any> };
+    const shipped = (await apiOk<{ universes: Universe[] }>(page, 'GET', '/universes')).universes.find(
+      (card) => card.name.includes('CYOA'),
+    )!;
+    const { universe } = await apiOk<{ universe: Universe }>(page, 'GET', `/universes/${shipped.id}`);
+    expect(universe.data.extensions).toHaveLength(1);
+    // The smoke world keeps its own scene and takes over what the shipped card tracks.
+    const own = (await apiOk<{ universe: Universe }>(page, 'GET', `/universes/${world.universeId}`)).universe;
+    await apiOk(page, 'PUT', `/universes/${own.id}`, {
+      body: {
+        name: own.name,
+        expected_revision: own.revision,
+        data: { ...own.data, extensions: universe.data.extensions },
+      },
+    });
+
+    await gotoChat(page, origin, world.chatId);
+    await page.locator('[data-chat-menu-trigger]').click();
+    await page.getByRole('menuitem', { name: 'Chat settings' }).click();
+    const settings = page.getByRole('dialog', { name: 'Chat settings' });
+    await settings.getByText('Add promptbook extras').click();
+    await page.getByRole('option', { name: /Choices/ }).click();
+    await page.keyboard.press('Escape');
+    await settings.locator('[data-footer-save]').click();
+    await expect
+      .poll(async () => JSON.stringify(await apiOk(page, 'GET', `/chats/${world.chatId}/settings`)))
+      .toContain('"choices"');
+    await gotoChat(page, origin, world.chatId);
+
+    const reply = (text: string): void =>
+      stub.enqueue({ steps: [{ kind: 'text', text }, { kind: 'done' }] });
+    const choices = page.locator('[data-turn-choice]');
+    const composer = page.getByRole('textbox', { name: 'Message text' });
+    await page.locator('[data-chat-menu-trigger]').click();
+    await page.getByRole('menuitem', { name: 'State', exact: true }).click();
+    const panel = page.locator('[data-state-panel]');
+    await expect(panel.locator('[data-state-empty]')).toBeVisible();
+
+    reply(
+      'The pier creaks under you.\n<db>/status hero set {"health": 7, "place": "The old pier", "goal": "Find the smuggler", "items": ["lantern", "rope"]}</db>\n<choices>\n1. Follow the wet footprints\n2. Call out to the boat and offer the captain a fair price for passage before the tide turns\n3. Wait <img src=x onerror=alert(1)>\n</choices>',
+    );
+    await sendChatMessage(page, 'I look around.');
+    await expect(choices).toHaveText([
+      'Follow the wet footprints',
+      /^Call out to the boat/,
+      'Wait <img src=x onerror=alert(1)>',
+    ]);
+    await expect(page.locator('[data-row-id][data-role="assistant"]').last()).not.toContainText('health');
+    await expect(panel.locator('[data-state-field="health"]')).toContainText('7 / 10');
+    await expect(panel.locator('[data-state-field="items"]')).toContainText('lantern');
+    await page.screenshot({ path: testInfo.outputPath('wide.png') });
+
+    // A card's button and the pencil only write; the draft survives a choice.
+    await panel.getByRole('button', { name: 'Check my things' }).click();
+    await expect(composer).toHaveValue('I check what I carry: lantern, rope.');
+    await page.locator('[data-turn-choice-edit]').first().click();
+    await expect(composer).toHaveValue('I check what I carry: lantern, rope.\nFollow the wet footprints');
+    reply('They end at a hatch.\n<db>/status hero set {"health": 4, "place": "The hatch"}</db>');
+    await choices.first().click();
+    await expect(page.getByText('They end at a hatch.')).toBeVisible();
+    await expect(choices).toHaveCount(0);
+    await expect(composer).toHaveValue(/lantern, rope/);
+    await expect(panel.locator('[data-state-field="health"]')).toContainText('4 / 10');
+    const rows = await getChatRows(page, world.chatId);
+    expect(rows.at(-2)).toMatchObject({ role: 'user', text: 'Follow the wet footprints' });
+
+    // A command changes both the same way, and a narrow screen keeps them.
+    await composer.fill('/choices Lift the hatch | Listen first');
+    await page.keyboard.press('Escape');
+    await page.locator('[data-composer-primary]').click();
+    await expect(choices).toHaveText(['Lift the hatch', 'Listen first']);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(choices.first()).toBeInViewport();
+    expect((await choices.first().boundingBox())!.height).toBeGreaterThanOrEqual(24);
+    await page.screenshot({ path: testInfo.outputPath('narrow.png') });
+    await page.reload();
+    await expect(choices).toHaveCount(2);
+  });
+});

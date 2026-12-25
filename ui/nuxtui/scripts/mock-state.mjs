@@ -251,7 +251,7 @@ function makeSeedState({ emptyAccounts = false } = {}) {
           { name: 'mood', type: 'string', label: 'Mood', description: 'Current mood', default: 'calm' },
         ],
         columns: ['hp', 'mood'],
-        display: { table: true, title_field: 'mood' },
+        display: { view: 'cards', meters: { hp: { max: 20 } }, actions: [{ label: 'Check on them', text: 'I ask how {entry} is doing.' }] },
         schema: {
           type: 'object',
           properties: { hp: { type: 'number' }, mood: { type: 'string' } },
@@ -268,7 +268,6 @@ function makeSeedState({ emptyAccounts = false } = {}) {
       },
     ],
     init: {},
-    display: { table: true },
     surfaces: ['user', 'universe'],
     prompt: { enabled: true, order: 10 },
   };

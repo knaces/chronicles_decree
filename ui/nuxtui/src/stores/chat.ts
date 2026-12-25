@@ -384,6 +384,12 @@ export const useChatStore = defineStore('chat', () => {
     void write.catch((err: unknown) => health.noteError(toUiError(err)));
   }
 
+  /** Add text below what is already written in the message box. */
+  function addToDraft(text: string): void {
+    const written = draftText.value.trimEnd();
+    setDraft(written ? `${written}\n${text}` : text);
+  }
+
   function clearDraft(): void {
     setDraft('');
     pendingRestore.value = null;
@@ -584,16 +590,23 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  const composerState = computed<ComposerState>(() =>
+  const composerStateFor = (draft: string): ComposerState =>
     deriveComposerState({
-      draft: draftText.value,
+      draft,
       busy: composerBusy.value,
       blockReason: health.sendBlockReason(activeChatId.value),
       offlineBlocked: health.offlineThresholdReached,
       connection: connectionValidity.value,
       failedActionBlocked: failedActionBlocked.value,
-    }),
-  );
+    });
+  const composerState = computed<ComposerState>(() => composerStateFor(draftText.value));
+
+  /** Why this text cannot be sent now (null = it can). */
+  function sendBlockFor(text: string): string | null {
+    const state = composerStateFor(text);
+    if (state.sendState === 'text') return null;
+    return state.sendDisabledReason ?? `Cannot send in state "${state.sendState}"`;
+  }
 
   const sendState = computed<ComposerSendState>(() => composerState.value.sendState);
   const canSend = computed(() => composerState.value.canSend);
@@ -1353,11 +1366,8 @@ export const useChatStore = defineStore('chat', () => {
       error.value = { message: block, code: health.offlineThresholdReached ? 'offline' : 'blocked' };
       return { ok: false, reason: block, error: error.value };
     }
-    const state = composerState.value.sendState;
-    if (state !== 'text') {
-      const reason = composerState.value.sendDisabledReason ?? `Cannot send in state "${state}"`;
-      return { ok: false, reason };
-    }
+    const reason = sendBlockFor(attempt);
+    if (reason !== null) return { ok: false, reason };
 
     const payload = buildSendPayload(trimmed);
     const intentId = prefixedId('intent');
@@ -2198,10 +2208,12 @@ export const useChatStore = defineStore('chat', () => {
     clearSearch,
     // composer actions
     setDraft,
+    addToDraft,
     clearDraft,
     acceptRestore,
     dismissRestore,
     send,
+    sendBlockFor,
     stop,
     stopAndSend,
     // turn actions

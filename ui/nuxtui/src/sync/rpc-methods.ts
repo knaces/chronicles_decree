@@ -774,6 +774,8 @@ const rpcMethodHandlers = {
           if (typeof jobId === 'string' && jobId.length > 0) {
             await ctx.attachJob(jobId, chatId);
           }
+        } else if (result.kind === 'toast') {
+          await refreshExtensions(chatId);
         }
         return result;
       },
@@ -878,30 +880,7 @@ const rpcMethodHandlers = {
         }
         return res.party;
       },
-      'chats.extensions.list': async (p, ctx) => {
-        const chatId = reqString(p, 'chatId');
-        const res = await requestRoute<ChatExtensionsResponse>('chats.extensions.list', {
-          params: { id: chatId },
-        });
-        const now = Date.now();
-        const docs: ExtensionDoc[] = res.records.map((rec: ExtensionRecordView) => ({
-          chatId,
-          extUid: rec.ext_uid,
-          namespace: rec.namespace,
-          entry: rec.entry,
-          value: rec.value as JsonValue,
-          revision: rec.revision,
-          createdAt: rec.created_at,
-          updatedAt: rec.updated_at,
-          storedAt: now,
-        }));
-        await db.transaction('rw', db.extensions, async () => {
-          await db.extensions.filter((doc) => doc.chatId === chatId).delete();
-          if (docs.length > 0) await db.extensions.bulkPut(docs);
-        });
-        await putRecord('chat_extensions', chatId, { definitions: res.definitions });
-        return res;
-      },
+      'chats.extensions.list': async (p) => loadExtensions(reqString(p, 'chatId')),
       'chats.settings.update': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
         const body = reqBody(p) as ChatSettingsPatchRequestStrict;
@@ -1753,6 +1732,41 @@ const rpcMethodHandlers = {
 const rpcMethodMap: ReadonlyMap<string, RpcHandler> = new Map(
   RPC_METHOD_IDS.map((id): [string, RpcHandler] => [id, rpcMethodHandlers[id]]),
 );
+
+/** Read a chat's stored card records and replace their mirror. */
+async function loadExtensions(chatId: string): Promise<ChatExtensionsResponse> {
+  const res = await requestRoute<ChatExtensionsResponse>('chats.extensions.list', {
+    params: { id: chatId },
+  });
+  const now = Date.now();
+  const docs: ExtensionDoc[] = res.records.map((rec: ExtensionRecordView) => ({
+    chatId,
+    extUid: rec.ext_uid,
+    namespace: rec.namespace,
+    entry: rec.entry,
+    value: rec.value as JsonValue,
+    revision: rec.revision,
+    createdAt: rec.created_at,
+    updatedAt: rec.updated_at,
+    storedAt: now,
+  }));
+  await db.transaction('rw', db.extensions, async () => {
+    await db.extensions.filter((doc) => doc.chatId === chatId).delete();
+    if (docs.length > 0) await db.extensions.bulkPut(docs);
+  });
+  await putRecord('chat_extensions', chatId, { definitions: res.definitions });
+  return res;
+}
+
+/**
+ * Records change through commands and have no events of their own, so they are
+ * read again after a command or a reply. A chat whose card declares none costs
+ * no request.
+ */
+export async function refreshExtensions(chatId: string): Promise<void> {
+  const known = await getRecordDoc<{ definitions?: unknown[] }>('chat_extensions', chatId);
+  if (known?.data?.definitions?.length) await loadExtensions(chatId);
+}
 
 export function createRpcMethods(): (
   method: string,

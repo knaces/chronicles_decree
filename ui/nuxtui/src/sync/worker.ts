@@ -68,7 +68,7 @@ import {
   toCloneSafe,
 } from './worker-core';
 import type { JobReconcileInfo } from './worker-core';
-import { createRpcMethods } from './rpc-methods';
+import { createRpcMethods, refreshExtensions } from './rpc-methods';
 import type { WorkerContext } from './rpc-methods';
 import { BOOTING_SYNC_STATUS, WORKER_NAME } from './worker-rpc';
 import {
@@ -1041,7 +1041,12 @@ function maybeReconcileDestructiveJob(
  */
 async function reconcileEndedJob(jobId: string, chatId: string | null): Promise<void> {
   const job = await db.jobs.get(jobId);
-  maybeReconcileDestructiveJob(`${jobId}:end`, chatId ?? job?.chatId ?? null, { kind: job?.kind });
+  const owner = chatId ?? job?.chatId ?? null;
+  maybeReconcileDestructiveJob(`${jobId}:end`, owner, { kind: job?.kind });
+  // The reply's commands may have changed what the card stores.
+  if (owner && !workerClosed) {
+    void refreshExtensions(owner).catch((err: unknown) => setStatus({ error: errorToShape(err) }));
+  }
 }
 
 const outboxExecutor: OutboxExecutor = {

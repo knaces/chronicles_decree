@@ -67,6 +67,9 @@ func (r *ActionRegistry) Register(tag ActionTag) error {
 	tag.Tag = name
 	r.index[name] = len(r.entries)
 	entry := registeredAction{tag: tag, pattern: TagPattern(name), open: openTagPattern(name)}
+	if tag.Tail {
+		entry.pattern = regexp.MustCompile(`(?is)<` + name + `>(.*?)(?:</` + name + `>|\z)`)
+	}
 	if tag.Inline {
 		entry.line = regexp.MustCompile(`(?i)<` + regexp.QuoteMeta(name) + `>[^\n]*`)
 	}

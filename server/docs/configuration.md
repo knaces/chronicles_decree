@@ -39,7 +39,7 @@ Every write to `user.config` goes through the profile-config manager (seed, prom
 
 ## Seeds and provenance
 
-- Units: profile domains (party, image, history, generation, guided, compression, prompting), scroll, and the `promptbook` preset unit (stable seeded ids `user_agency`, `image_trigger` from `defines/promptbook.jsonc`; missing-leaf/provenance semantics). One seed manager owns all of them; no separate marker-based preset seeding.
+- Units: profile domains (party, image, history, generation, guided, compression, prompting), scroll, and the `promptbook` preset unit (stable seeded ids `user_agency`, `image_trigger`, `choices` from `defines/promptbook.jsonc`; missing-leaf/provenance semantics). One seed manager owns all of them; no separate marker-based preset seeding.
 - Apply missing: writes only absent leaves; idempotent; reruns never overwrite an edited leaf.
 - Provenance per leaf: status (`seeded|edited|missing`) plus source version/hash; catalog version is a hash of unit ids and versions.
 - Skip marker: writing a skip marker suppresses prompt-update prompts for that catalog version.
