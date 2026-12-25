@@ -218,3 +218,5 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | PUT | `/universes/{id}/media/{assetID}` | session | Update a universe gallery asset's tags and note with revision CAS |
 | GET | `/universes/{id}/media/{assetID}/bytes` | session | Stream a universe gallery asset's bytes with private cache headers |
 | GET | `/usage` | session | Compare model call usage across chats |
+| GET | `/usage/other` | session | Get the usage of model calls that belong to no chat |
+| GET | `/usage/other/{call}` | session | Get one recorded call that belongs to no chat, with the request that was sent |

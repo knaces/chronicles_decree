@@ -3263,6 +3263,7 @@ export type UsageOverview = z.infer<typeof UsageOverviewSchema>;
 
 export const UsageSummaryResponseSchema = z.looseObject({
   chats: z.array(UsageChatTotalsSchema),
+  other: UsageTotalsSchema,
   totals: UsageTotalsSchema,
 });
 export type UsageSummaryResponse = z.infer<typeof UsageSummaryResponseSchema>;

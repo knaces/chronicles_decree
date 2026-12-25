@@ -4913,7 +4913,50 @@ Type: `UsageSummaryResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `chats` | Chats | `[]UsageChatTotals` | yes | nested shape: UsageChatTotals |
+| `other` | Other | `usage.UsageTotals` | yes | nested shape: usage.UsageTotals |
 | `totals` | Totals | `usage.UsageTotals` | yes | nested shape: usage.UsageTotals |
+
+## GET /usage/other
+
+- Access: `session`
+- Summary: Get the usage of model calls that belong to no chat
+- Request type: `NoRequest`
+- Response type: `usage.UsageOverview`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `usage.UsageOverview`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `by_model` | ByModel | `[]usage.UsageGroup` | yes | nested shape: usage.UsageGroup |
+| `by_purpose` | ByPurpose | `[]usage.UsageGroup` | yes | nested shape: usage.UsageGroup |
+| `calls` | Calls | `[]usage.UsageCall` | yes | nested shape: usage.UsageCall |
+| `totals` | Totals | `usage.UsageTotals` | yes | nested shape: usage.UsageTotals |
+
+## GET /usage/other/{call}
+
+- Access: `session`
+- Summary: Get one recorded call that belongs to no chat, with the request that was sent
+- Request type: `NoRequest`
+- Response type: `usage.UsageDetail`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `usage.UsageDetail`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `call` | Call | `usage.UsageCall` | yes | nested shape: usage.UsageCall |
+| `request` | Request | `json.RawMessage` | no | - |
 
 ## Shapes
 

@@ -173,9 +173,9 @@ No foreign keys.
 
 ## Tier: profile
 
-Schema version: 10
+Schema version: 11
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
 
 ### Tables
 
@@ -312,6 +312,25 @@ No foreign keys.
 |---|---|---|---|
 | idx_entity_media_owner | no | c | entity_kind, entity_id, created_at, id |
 | sqlite_autoindex_entity_media_1 | yes | pk | id |
+
+No foreign keys.
+
+#### llm_call
+
+| Column | Type | Not null | Default | PK |
+|---|---|---|---|---|
+| id | TEXT | no | - | 1 |
+| created_at | INTEGER | yes | - | - |
+| job_id | TEXT | yes | '' | - |
+| stage | TEXT | yes | '' | - |
+| purpose | TEXT | yes | '' | - |
+| record_json | TEXT | yes | - | - |
+| request_json | TEXT | yes | '' | - |
+
+| Index | Unique | Origin | Columns |
+|---|---|---|---|
+| idx_llm_call_created | no | c | created_at, id |
+| sqlite_autoindex_llm_call_1 | yes | pk | id |
 
 No foreign keys.
 

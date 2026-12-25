@@ -1,4 +1,5 @@
-// Package usage owns the per-chat provider call ledger (llm_call): one row
+// Package usage owns the provider call ledger (llm_call), kept in each chat and,
+// for calls that belong to no chat, in the profile: one row
 // per call with what the provider reported, local estimates, timing, and the
 // request body of recent calls. It is diagnostic data: a failed write is
 // logged and dropped, never surfaced to the reply that made the call.
@@ -128,18 +129,32 @@ type UsageDetail struct {
 	Request json.RawMessage `json:"request,omitempty"`
 }
 
-// Ledger records and reads the call ledger through chat store sessions.
+// Ledger records and reads the call ledger. An empty chat id everywhere means
+// the calls that belong to no chat.
 type Ledger struct {
-	store *chat.Store
-	clock func() time.Time
+	profile *storage.DB
+	store   *chat.Store
+	clock   func() time.Time
 }
 
-// New builds a ledger over the space's chat store.
-func New(store *chat.Store, clock func() time.Time) *Ledger {
+// New builds a ledger over the space's profile database and chat store.
+func New(profile *storage.DB, store *chat.Store, clock func() time.Time) *Ledger {
 	if clock == nil {
 		clock = time.Now
 	}
-	return &Ledger{store: store, clock: clock}
+	return &Ledger{profile: profile, store: store, clock: clock}
+}
+
+// open returns the database that holds a chat's calls until release runs.
+func (l *Ledger) open(ctx context.Context, chatID string) (db *storage.DB, release func(), err error) {
+	if chatID == "" {
+		return l.profile, func() {}, nil
+	}
+	sess, err := chat.AcquireExisting(ctx, l.store, chatID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return sess.DB, func() { sess.Release() }, nil
 }
 
 // Record stores one provider call report. A chat that no longer exists is
@@ -163,15 +178,15 @@ func (l *Ledger) record(ctx context.Context, report provider.CallReport) error {
 	if err != nil {
 		return err
 	}
-	sess, err := chat.AcquireExisting(ctx, l.store, report.Tag.ChatID)
+	db, release, err := l.open(ctx, report.Tag.ChatID)
 	if err != nil {
 		if apperr.Is(err, apperr.CodeNotFound) {
 			return nil
 		}
 		return err
 	}
-	defer sess.Release()
-	return sess.DB.Write(ctx, func(tx storage.Tx) error {
+	defer release()
+	return db.Write(ctx, func(tx storage.Tx) error {
 		if _, err := tx.Exec(ctx,
 			`INSERT INTO llm_call (id, created_at, job_id, stage, purpose, record_json, request_json)
 			 VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -270,16 +285,16 @@ func (t *UsageTotals) Add(c UsageCall) {
 
 // calls reads every recorded call of a chat, newest first.
 func (l *Ledger) calls(ctx context.Context, chatID string) ([]UsageCall, error) {
-	sess, err := chat.AcquireExisting(ctx, l.store, chatID)
+	db, release, err := l.open(ctx, chatID)
 	if err != nil {
 		if apperr.Is(err, apperr.CodeNotFound) {
 			return []UsageCall{}, nil
 		}
 		return nil, err
 	}
-	defer sess.Release()
+	defer release()
 	out := []UsageCall{}
-	err = sess.DB.Read(ctx, func(tx storage.Tx) error {
+	err = db.Read(ctx, func(tx storage.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT record_json FROM llm_call ORDER BY created_at DESC, id DESC`)
 		if err != nil {
 			return err
@@ -348,13 +363,13 @@ func (l *Ledger) Totals(ctx context.Context, chatID string) (UsageTotals, error)
 
 // Detail returns one call with its stored request body.
 func (l *Ledger) Detail(ctx context.Context, chatID, callID string) (UsageDetail, error) {
-	sess, err := chat.AcquireExisting(ctx, l.store, chatID)
+	db, release, err := l.open(ctx, chatID)
 	if err != nil {
 		return UsageDetail{}, err
 	}
-	defer sess.Release()
+	defer release()
 	var data, request string
-	err = sess.DB.Read(ctx, func(tx storage.Tx) error {
+	err = db.Read(ctx, func(tx storage.Tx) error {
 		return tx.QueryRow(ctx, `SELECT record_json, request_json FROM llm_call WHERE id = ?`, callID).
 			Scan(&data, &request)
 	})

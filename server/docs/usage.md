@@ -5,12 +5,14 @@ against the provider's own records.
 
 ## Ownership
 
-- `internal/provider` reports each chat-attributed call once, when it ends
+- `internal/provider` reports each tagged call once, when it ends
   (`calls.go`; pictures and speech in `media_calls.go`). It is the single point every call passes through,
   so parallel calls and retries each produce their own record.
-- `internal/usage` alone writes and reads `llm_call` in the chat database.
+- `internal/usage` alone writes and reads `llm_call`: in the chat database, or in
+  the profile database for a call that belongs to no chat (a library entity's
+  picture or guided text, a manual compression).
 - Callers only attribute a call (`provider.CallTag`: chat, purpose, job,
-  stage). A call without a chat is not recorded.
+  stage). A call without a purpose, such as a connection test, is not recorded.
 
 ## Guarantees
 
@@ -34,7 +36,7 @@ against the provider's own records.
   reported tokens when the model has a picture token price, else per picture. Prices by
   pixel, size or quality are not known, so those calls have no estimate.
 - The request body (no headers, so no credentials) is kept for the newest 100
-  calls of each chat that have one; speech calls keep none, as their text is the
+  calls of each database that have one; speech calls keep none, as their text is the
   chat row's.
 
 ## Failure
@@ -44,4 +46,6 @@ the reply. Records are deleted with their chat and are not copied to branches.
 
 ## Routes
 
-`GET /chats/{id}/usage`, `GET /chats/{id}/usage/{call}`, `GET /usage`.
+`GET /chats/{id}/usage`, `GET /chats/{id}/usage/{call}`, `GET /usage`
+(totals per chat, and `other` for calls that belong to no chat), `GET /usage/other`,
+`GET /usage/other/{call}`.

@@ -3605,6 +3605,40 @@
         "type": "UsageSummaryResponse",
         "shape": "UsageSummaryResponse"
       }
+    },
+    {
+      "method": "GET",
+      "path": "/usage/other",
+      "access": "session",
+      "summary": "Get the usage of model calls that belong to no chat",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "usage.UsageOverview",
+        "shape": "usage.UsageOverview"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/usage/other/{call}",
+      "access": "session",
+      "summary": "Get one recorded call that belongs to no chat, with the request that was sent",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "usage.UsageDetail",
+        "shape": "usage.UsageDetail"
+      }
     }
   ],
   "shapes": {
@@ -10873,6 +10907,15 @@
           "required": true,
           "nested": [
             "UsageChatTotals"
+          ]
+        },
+        {
+          "json": "other",
+          "go": "Other",
+          "type": "usage.UsageTotals",
+          "required": true,
+          "nested": [
+            "usage.UsageTotals"
           ]
         },
         {

@@ -332,7 +332,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		IdleTTL: m.opts.IdleTTL,
 		Clock:   m.clock,
 	})
-	ledger := usage.New(chats, m.clock)
+	ledger := usage.New(db, chats, m.clock)
 	prov.SetCallRecorder(ledger.Record)
 	chatOpts := chatHooks(universes, prov, promptbookMgr, lorebooks, profile, m.defs)
 	var partyMgr *party.Manager

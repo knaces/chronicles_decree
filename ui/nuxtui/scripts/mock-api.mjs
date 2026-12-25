@@ -7968,7 +7968,13 @@ handlers['chats.usage.call'] = (ctx) => {
   throw notFound('call not found');
 };
 
-handlers['usage.summary'] = () => ({ totals: emptyUsageTotals(), chats: [] });
+handlers['usage.summary'] = () => ({ totals: emptyUsageTotals(), chats: [], other: emptyUsageTotals() });
+
+handlers['usage.other'] = () => ({ totals: emptyUsageTotals(), by_purpose: [], by_model: [], calls: [] });
+
+handlers['usage.other.call'] = () => {
+  throw notFound('call not found');
+};
 
 handlers['chats.payload.preview'] = (ctx) => {
   const chat = requireChat(ctx.params.id);

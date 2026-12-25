@@ -69,7 +69,7 @@ type Manager struct {
 	onCall               func(context.Context, CallReport)
 }
 
-// SetCallRecorder installs the receiver of one report per chat-attributed
+// SetCallRecorder installs the receiver of one report per tagged
 // provider call.
 func (m *Manager) SetCallRecorder(fn func(context.Context, CallReport)) { m.onCall = fn }
 
