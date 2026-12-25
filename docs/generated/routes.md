@@ -139,6 +139,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/defaults` | session | Shipped catalogs, define metadata, catalog hash, skip state, and provenance |
 | GET | `/guided` | session | Get effective guided kinds and template/schema catalog (read-only) |
 | POST | `/guided/actions` | session | Submit a guided owner action (202 JSON or SSE with Accept: text/event-stream) |
+| POST | `/guided/page` | session | Read one public web page as plain text for a guided request (stores nothing) |
 | POST | `/guided/preview` | session | Render and fit-check a guided prompt synchronously (no provider call) |
 | GET | `/healthz` | public | Liveness check |
 | POST | `/invitations/accept` | public | Accept an invitation by setting a password and opening a session |

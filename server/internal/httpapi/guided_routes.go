@@ -2,8 +2,8 @@ package httpapi
 
 import "net/http"
 
-// RegisterGuidedRoutes registers the guided catalog and synchronous preview
-// routes. POST /guided/actions is registered by RegisterActionRoutes and
+// RegisterGuidedRoutes registers the guided catalog, synchronous preview, and
+// page reading routes. POST /guided/actions is registered by RegisterActionRoutes and
 // validated at generation admission through the space-composed ValidateAction
 // hook (guided manager preflight).
 func RegisterGuidedRoutes(reg *Registry, deps Deps) {
@@ -14,4 +14,7 @@ func RegisterGuidedRoutes(reg *Registry, deps Deps) {
 
 	Register[GuidedPreviewRequest, GuidedPreviewResponse](reg, http.MethodPost, "/guided/preview",
 		"Render and fit-check a guided prompt synchronously (no provider call)", AccessSession, h.guidedPreview)
+
+	Register[GuidedPageRequest, GuidedPageResponse](reg, http.MethodPost, "/guided/page",
+		"Read one public web page as plain text for a guided request (stores nothing)", AccessSession, h.guidedPage)
 }

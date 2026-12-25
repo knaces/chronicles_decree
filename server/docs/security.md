@@ -44,6 +44,12 @@
 - Secret listings expose name/account metadata only; plaintext is write-only. Deleting a secret is blocked while any API or connection references it.
 - Backups include the session signing key and profile secret keys; connection export/import carries secret references/accounts only and reports unresolved references.
 
+## Outbound page and image reads
+
+- `internal/webfetch` is the one client for addresses chosen by a user, a page, or a provider result: guided pages and picture result links. Provider API calls use the provider transport.
+- Only http/https without credentials. The address is checked on the socket about to connect, after name resolution and again for every redirect (at most 5): loopback, private, link-local, carrier NAT, multicast, unspecified, reserved, documentation, and IPv6 forms that wrap an IPv4 address are refused. Proxies are bypassed. Picture results may be local only when the provider API itself is.
+- Pages: 20 s, 4 MB, HTML or plain text, 40,000 characters kept. Scripts, navigation, and text hidden from visitors are dropped; the result is plain text and never rendered as HTML. Errors name the reason and never quote the site.
+
 ## Admin and controls
 
 - Admin endpoints own user management (account PATCH promotes/demotes under the last-active-admin and self-change guards), backups (list/create/delete/stage-restore/apply-restore/cancel-restore, live database sizes and integrity), and system config changes. System config effects are classified: server listen, auth policy values (captured when the auth manager opens), trusted-proxy policy, and companion config record restart-required reasons on the status owner; `http.max_body_bytes` and compression policy apply live. Trusted-proxy entries validate inside the config patch transaction. Account delete validates preflight then runs space delete ordered around the auth transaction; deleting other accounts and clearing the sole password derives single-user auto-login state again.

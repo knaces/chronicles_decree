@@ -93,15 +93,32 @@ type Request struct {
 	ConnectionID string // per-request connection override
 	Context      string // optional {{CONTEXT}} reference context (not persisted)
 	Inputs       map[string]string
+	Sources      []Source // texts the user picked as material
+	WebSearch    bool     // let the provider search the web
 }
 
 type cardPayload struct {
-	Kind         string `json:"kind"`
-	Brief        string `json:"brief"`
-	Template     string `json:"template"`
-	Schema       string `json:"schema"`
-	ConnectionID string `json:"connection_id"`
-	Context      string `json:"context,omitempty"`
+	Kind         string   `json:"kind"`
+	Brief        string   `json:"brief"`
+	Template     string   `json:"template"`
+	Schema       string   `json:"schema"`
+	ConnectionID string   `json:"connection_id"`
+	Context      string   `json:"context,omitempty"`
+	Sources      []Source `json:"sources,omitempty"`
+	WebSearch    bool     `json:"web_search,omitempty"`
+}
+
+func (p cardPayload) request() Request {
+	return Request{
+		Kind:         p.Kind,
+		Brief:        p.Brief,
+		Template:     p.Template,
+		Schema:       p.Schema,
+		ConnectionID: p.ConnectionID,
+		Context:      p.Context,
+		Sources:      p.Sources,
+		WebSearch:    p.WebSearch,
+	}
 }
 
 // Prepared is the resolved, rendered, and fit-checked prompt shared between
@@ -168,6 +185,7 @@ type ScopeInfo struct {
 	ProfileTemplate  bool     `json:"profile_template_override"`
 	ProfileSchema    bool     `json:"profile_schema_override"`
 	ShippedVersion   string   `json:"shipped_version,omitempty"`
+	Research         bool     `json:"research,omitempty"`
 }
 
 // Catalog is the effective guided kind/template/schema catalog.
@@ -178,6 +196,8 @@ type Catalog struct {
 	ProfileOverrides map[string]OverrideState  `json:"overrides"`
 	ConnectionID     string                    `json:"connection_id,omitempty"`
 	CatalogVersion   string                    `json:"catalog_version"`
+	// WebSearchProtocols are the API protocols whose provider can search.
+	WebSearchProtocols []string `json:"web_search_protocols"`
 }
 
 func (m *Manager) profileValues(ctx context.Context) (map[string]any, error) {
@@ -381,10 +401,22 @@ func (m *Manager) Prepare(ctx context.Context, req Request) (*Prepared, error) {
 	if err != nil {
 		return nil, apperr.Validation("invalid guided template", err.Error())
 	}
-	messages := rendered.Messages()
 	snapshot, err := m.resolveConnection(ctx, req.ConnectionID, values)
 	if err != nil {
 		return nil, err
+	}
+	if err := m.checkResearch(entry.spec, req, snapshot); err != nil {
+		return nil, err
+	}
+	research := researchText(req)
+	messages := withResearch(rendered.Messages(), research)
+	prompt := rendered.Prompt
+	if research != "" {
+		parts := make([]string, len(messages))
+		for i, msg := range messages {
+			parts[i] = msg.Content
+		}
+		prompt = strings.Join(parts, "\n\n")
 	}
 	counter := snapshot.Counter
 	if counter == nil {
@@ -417,7 +449,7 @@ func (m *Manager) Prepare(ctx context.Context, req Request) (*Prepared, error) {
 		Compiled:       eff.compiled,
 		Rendered:       rendered,
 		Messages:       messages,
-		Prompt:         rendered.Prompt,
+		Prompt:         prompt,
 		PromptTokens:   promptTokens,
 		Blocks:         blocks,
 		ContextSize:    contextSize,
@@ -491,6 +523,9 @@ func (m *Manager) Catalog(ctx context.Context) (Catalog, error) {
 	if value, ok := profileText(values, "guided.connection_id"); ok {
 		out.ConnectionID = strings.TrimSpace(value)
 	}
+	if m.opts.Providers != nil {
+		out.WebSearchProtocols = m.opts.Providers.WebSearchProtocols()
+	}
 	versions := map[string]bool{}
 	for _, entry := range m.registry.kinds() {
 		kind := entry.spec.Kind
@@ -512,6 +547,7 @@ func (m *Manager) Catalog(ctx context.Context) (Catalog, error) {
 			ProfileTemplate:  profileTemplate,
 			ProfileSchema:    profileSchema,
 			ShippedVersion:   entry.version,
+			Research:         entry.spec.Research,
 		})
 		out.Templates[kind] = eff.template
 		out.Schemas[kind] = eff.schema
@@ -598,14 +634,7 @@ func (m *Manager) preflightCardPayload(ctx context.Context, p cardPayload) error
 	if strings.TrimSpace(p.Brief) == "" {
 		return apperr.Validation("invalid action payload", "brief is required")
 	}
-	_, err := m.Prepare(ctx, Request{
-		Kind:         p.Kind,
-		Brief:        p.Brief,
-		Template:     p.Template,
-		Schema:       p.Schema,
-		ConnectionID: p.ConnectionID,
-		Context:      p.Context,
-	})
+	_, err := m.Prepare(ctx, p.request())
 	return err
 }
 

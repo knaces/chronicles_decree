@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/provider"
@@ -38,19 +39,12 @@ func (e *Executor) Run(ctx context.Context, job *generation.JobHandle) (map[stri
 	if err != nil {
 		return nil, err
 	}
-	prepared, err := e.m.Prepare(ctx, Request{
-		Kind:         payload.Kind,
-		Brief:        payload.Brief,
-		Template:     payload.Template,
-		Schema:       payload.Schema,
-		ConnectionID: payload.ConnectionID,
-		Context:      payload.Context,
-	})
+	prepared, err := e.m.Prepare(ctx, payload.request())
 	if err != nil {
 		return nil, err
 	}
 	job.SetPhase("generating")
-	out, err := e.stream(ctx, job, prepared)
+	out, err := e.stream(ctx, job, prepared, payload.WebSearch)
 	if err != nil {
 		return nil, err
 	}
@@ -78,10 +72,14 @@ func (e *Executor) Run(ctx context.Context, job *generation.JobHandle) (map[stri
 			"guided output did not match the kind contract", out.raw,
 			out.finishReason, out.responseID, false, "", fieldErrors)
 	}
-	job.EmitArtifact(artifactEventKind, map[string]any{
+	row := map[string]any{
 		"kind":     prepared.Kind,
 		"artifact": artifact,
-	})
+	}
+	if pages := consulted(payload.Sources, out.citations); len(pages) > 0 {
+		row["sources"] = pages
+	}
+	job.EmitArtifact(artifactEventKind, row)
 	return map[string]any{
 		"kind":          prepared.Kind,
 		"response_id":   out.responseID,
@@ -93,10 +91,11 @@ type streamResult struct {
 	raw          string
 	responseID   string
 	finishReason string
+	citations    []api.Citation
 	canceled     bool
 }
 
-func (e *Executor) stream(ctx context.Context, job *generation.JobHandle, prepared *Prepared) (streamResult, error) {
+func (e *Executor) stream(ctx context.Context, job *generation.JobHandle, prepared *Prepared, webSearch bool) (streamResult, error) {
 	if e.m.opts.Providers == nil {
 		return streamResult{}, apperr.NotConfigured("guided provider manager is not configured")
 	}
@@ -111,6 +110,7 @@ func (e *Executor) stream(ctx context.Context, job *generation.JobHandle, prepar
 		ConnectionID: prepared.ConnectionID,
 		Messages:     prepared.Messages,
 		Stream:       true,
+		WebSearch:    webSearch,
 		Tag:          provider.CallTag{ChatID: job.ChatID(), JobID: job.ID(), Purpose: "guided"},
 	}
 	out := generation.StreamWithPreDeltaRetry(generation.PreDeltaCall{
@@ -141,6 +141,7 @@ func (e *Executor) stream(ctx context.Context, job *generation.JobHandle, prepar
 		raw:          out.Raw,
 		responseID:   out.ResponseID,
 		finishReason: out.FinishReason,
+		citations:    out.Citations,
 	}, nil
 }
 

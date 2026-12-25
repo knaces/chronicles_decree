@@ -33,14 +33,15 @@ func TestGuidedRouteRegistrationMetadata(t *testing.T) {
 	before := len(base.Routes())
 	httpapi.RegisterGuidedRoutes(base, httpapi.Deps{})
 	added := base.Routes()[before:]
-	if len(added) != 2 {
-		t.Fatalf("guided routes = %d, want 2", len(added))
+	if len(added) != 3 {
+		t.Fatalf("guided routes = %d, want 3", len(added))
 	}
 	wants := map[string]struct {
 		req, res reflect.Type
 	}{
 		"GET /guided":          {noReq, catalogRes},
 		"POST /guided/preview": {previewReq, previewRes},
+		"POST /guided/page":    {reflect.TypeOf(httpapi.GuidedPageRequest{}), reflect.TypeOf(httpapi.GuidedPageResponse{})},
 	}
 	for _, rt := range added {
 		w, ok := wants[rt.Method+" "+rt.Path]

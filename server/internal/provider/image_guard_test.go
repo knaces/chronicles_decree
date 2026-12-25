@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"strings"
 	"testing"
 
@@ -24,30 +23,6 @@ func guardTestPNG(t *testing.T) []byte {
 		t.Fatalf("decode png: %v", err)
 	}
 	return data
-}
-
-func TestImageAddrGuards(t *testing.T) {
-	for _, raw := range []string{
-		"127.0.0.1", "::1", "10.0.0.1", "172.16.0.1", "192.168.1.1",
-		"169.254.1.1", "0.0.0.0", "100.64.0.1", "fc00::1", "fe80::1", "224.0.0.1",
-	} {
-		addr, err := netip.ParseAddr(raw)
-		if err != nil {
-			t.Fatalf("parse %q: %v", raw, err)
-		}
-		if !isForbiddenImageAddr(addr) {
-			t.Errorf("%s was not forbidden", raw)
-		}
-	}
-	for _, raw := range []string{"8.8.8.8", "1.1.1.1", "2001:4860:4860::8888"} {
-		addr, err := netip.ParseAddr(raw)
-		if err != nil {
-			t.Fatalf("parse %q: %v", raw, err)
-		}
-		if isForbiddenImageAddr(addr) {
-			t.Errorf("%s was wrongly forbidden", raw)
-		}
-	}
 }
 
 func TestUpstreamBaseAllowsLocalResult(t *testing.T) {

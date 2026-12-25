@@ -19,6 +19,7 @@
 | Panel-local free arrangement on side panels | Blank side panels can host freely arranged surfaces on top of them (panel-local window-style placement/z-order); unscheduled. |
 | Nuxt UI trailing seams (R9) + deep-dives | Action-type allowlist tightening (client `ActionRequest` vs server allowlist; contract-coordinated) + 3 unstarted deep-dives (card extension authoring, prompt-cache keepalive UI fit, selection-delete semantics). |
 | Vectors, lore by meaning, web search (D-119/D-031) | Designed: [retrieval.md](retrieval.md). Vectors are a low-priority option: the user expects little from them. |
+| Guided research follow-ups | Lorebook steps search the web and read pages ([guided](../../server/docs/guided.md#research-lorebook)). Not tried with a real OpenRouter or NanoGPT account. Not built: a search service the user configures (for local models), research for universe and character steps (`KindSpec.Research`), a separate page reader for wikis that refuse automated readers. |
 | Provider ecosystem | Optional tool-calling adapter; tool capability metadata. |
 | Entity CRUD affordances | Entity reset. Backup download not offered. |
 | Outbox full-CRUD coverage (deferred decision) | Optional result-wait contract for records/library/settings/media mutations; currently blueprint narrowed to actual split. |

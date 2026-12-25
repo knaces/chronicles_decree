@@ -23,6 +23,8 @@ type OpenChatRequest struct {
 	PromptCacheKey     string
 	Breakpoints        scroll.BreakpointPolicy
 	Overrides          *ChatOptionOverrides
+	// WebSearch lets the provider search the web while the model answers.
+	WebSearch bool
 	// Tag attributes the call to a chat for usage recording; calls without a
 	// chat are not recorded.
 	Tag CallTag
@@ -81,6 +83,11 @@ func (m *Manager) OpenChat(ctx context.Context, req OpenChatRequest) (*ChatStrea
 	if err != nil {
 		return nil, err
 	}
+	if req.WebSearch {
+		if err := enableWebSearch(target.protocol, apiReq); err != nil {
+			return nil, err
+		}
+	}
 	apiReq.CacheControl = cacheControlFor(target.protocol, target.connection.Model,
 		connectionOptionsMap(target.connection.Options), req.Breakpoints)
 	target.headers = sessionHeaders(target.headers, target.apiRow.BaseURL, req.Tag.ChatID, req.ConnectionID)
@@ -94,6 +101,26 @@ func (m *Manager) OpenChat(ctx context.Context, req OpenChatRequest) (*ChatStrea
 	}
 	return &ChatStream{stream: stream, errs: errs, call: call}, nil
 }
+
+// enableWebSearch adds the protocol's search field. A connection whose own
+// extra parameters already set that field keeps its choice.
+func enableWebSearch(protocol api.Protocol, req *api.Request) error {
+	if search, ok := protocol.(api.WebSearchProtocol); ok {
+		if key, value, ok := search.WebSearchField(); ok {
+			if _, set := req.Params[key]; !set {
+				if req.Params == nil {
+					req.Params = map[string]any{}
+				}
+				req.Params[key] = value
+			}
+			return nil
+		}
+	}
+	return apperr.Validation("This connection's provider cannot search the web", "web_search")
+}
+
+// WebSearchProtocols lists the API protocols whose provider can search the web.
+func (m *Manager) WebSearchProtocols() []string { return m.reg.WebSearchProtocols() }
 
 // ChatResult is the terminal result of one non-stream provider chat call.
 type ChatResult struct {

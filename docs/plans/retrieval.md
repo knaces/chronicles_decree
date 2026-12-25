@@ -13,7 +13,7 @@
 1. **Keyword recall (built, off by default).** On generated chats of 60 to 1500 turns with ten planted facts it finds 9 of 10 or better and adds about 400 to 500 tokens; roughly two in three messages with no link to the past also bring something. Next: try it on real chats, then decide the shipped default.
 2. **Vectors (optional, low priority).** They match meaning but also bring back more that does not belong; keyword recall comes first. Connection type `embedding` with the OpenAI-style `POST /embeddings` body. Table `chat_row_vector(row_id, model, source_hash, vector)` in the chat database, filled by the per-space background worker that compresses turns, with the same check against the source text. Search compares every vector of the chat in memory; an index extension is not needed at chat size. Results merge with phase 1 by reciprocal rank. The Node.js companion can offer a local model later behind the same type.
 3. **Lore by meaning.** The same vectors score lorebook entries as one more trigger method beside keywords. Off per entry by default.
-4. **Web search.** A command, not a tool call: its result becomes a transient chat lore entry the user can see, edit, and delete. Fetched text is data and never becomes an instruction block.
+4. **Web search in a chat.** Guided lorebooks can already search and read pages ([guided](../../server/docs/guided.md#research-lorebook)); its reader and search switch are the parts to reuse. Here it is a command, not a tool call: its result becomes a transient chat lore entry the user can see, edit, and delete. Fetched text is data and never becomes an instruction block.
 
 ## Risks to test
 

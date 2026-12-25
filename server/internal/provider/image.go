@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -17,6 +16,7 @@ import (
 	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
 	vals "chronicles-decree/server/internal/values"
+	"chronicles-decree/server/internal/webfetch"
 )
 
 // ImageBackend names one closed image generation backend. The backend is
@@ -421,38 +421,27 @@ func validateImagePayload(data []byte, revisedPrompt string) (GeneratedImage, er
 const (
 	maxImageResultBytes     = 32 << 20
 	imageResultFetchTimeout = 30 * time.Second
-	maxImageResultRedirects = 5
 )
 
-var cgnatPrefix = netip.MustParsePrefix("100.64.0.0/10")
-
 // fetchImageURL downloads one provider-returned image URL with a bounded
-// timeout and size. Non-http(s) schemes, redirect overflow, and local targets
-// (unless the upstream API base is itself local) are rejected.
+// timeout and size. Local targets are refused unless the upstream API base is
+// itself local.
 func fetchImageURL(ctx context.Context, rawURL string, maxBytes int64, allowLocal bool) ([]byte, error) {
-	trimmed := strings.TrimSpace(rawURL)
-	u, err := url.Parse(trimmed)
-	if err != nil || u.Host == "" {
-		return nil, imageParseError("image: unsupported result URL")
-	}
-	scheme := strings.ToLower(u.Scheme)
-	if scheme != "http" && scheme != "https" {
+	u, err := webfetch.ParseURL(rawURL)
+	if err != nil {
 		return nil, imageParseError("image: unsupported result URL")
 	}
 	fetchCtx, cancel := context.WithTimeout(ctx, imageResultFetchTimeout)
 	defer cancel()
-	if !allowLocal {
-		if err := rejectLocalImageHost(fetchCtx, u.Hostname()); err != nil {
-			return nil, err
-		}
-	}
-	client := newImageResultClient(allowLocal)
 	req, err := http.NewRequestWithContext(fetchCtx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, imageParseError("image: build result request: %v", err)
 	}
-	res, err := client.Do(req)
+	res, err := webfetch.NewClient(allowLocal).Do(req)
 	if err != nil {
+		if errors.Is(err, webfetch.ErrNotPublic) {
+			return nil, imageParseError("image: refusing local result address")
+		}
 		return nil, imageFetchError(fetchCtx, err)
 	}
 	defer func() { _ = res.Body.Close() }()
@@ -474,103 +463,6 @@ func fetchImageURL(ctx context.Context, rawURL string, maxBytes int64, allowLoca
 		return nil, imageParseError("image: result is empty")
 	}
 	return data, nil
-}
-
-// newImageResultClient builds a client for provider result URLs. Proxies are
-// bypassed so every target is vetted; when local results are not allowed the
-// dialer resolves once and dials only a vetted address, and redirects are
-// re-checked per hop.
-func newImageResultClient(allowLocal bool) *http.Client {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = nil
-	if !allowLocal {
-		dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
-		transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-			host, port, err := net.SplitHostPort(addr)
-			if err != nil {
-				return nil, err
-			}
-			ip, err := allowedImageIP(ctx, host)
-			if err != nil {
-				return nil, err
-			}
-			return dialer.DialContext(ctx, network, net.JoinHostPort(ip, port))
-		}
-	}
-	return &http.Client{
-		Transport: transport,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= maxImageResultRedirects {
-				return fmt.Errorf("image: too many result redirects")
-			}
-			scheme := strings.ToLower(req.URL.Scheme)
-			if scheme != "http" && scheme != "https" {
-				return fmt.Errorf("image: unsupported redirect scheme")
-			}
-			if !allowLocal {
-				if err := rejectLocalImageHost(req.Context(), req.URL.Hostname()); err != nil {
-					return err
-				}
-			}
-			return nil
-		},
-	}
-}
-
-func rejectLocalImageHost(ctx context.Context, host string) error {
-	host = strings.Trim(strings.TrimSpace(host), "[]")
-	if host == "" {
-		return imageParseError("image: result URL host is required")
-	}
-	if strings.EqualFold(host, "localhost") || strings.HasSuffix(strings.ToLower(host), ".localhost") {
-		return imageParseError("image: refusing local result address")
-	}
-	if _, err := allowedImageIP(ctx, host); err != nil {
-		return imageParseError("%s", err.Error())
-	}
-	return nil
-}
-
-// allowedImageIP resolves host once and returns a non-local address, refusing
-// any resolution that includes a local/private/link-local target.
-func allowedImageIP(ctx context.Context, host string) (string, error) {
-	host = strings.Trim(strings.TrimSpace(host), "[]")
-	if addr, err := netip.ParseAddr(host); err == nil {
-		if isForbiddenImageAddr(addr) {
-			return "", fmt.Errorf("image: refusing local result address")
-		}
-		return addr.Unmap().String(), nil
-	}
-	addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-	if err != nil {
-		return "", fmt.Errorf("image: resolve result host: %w", err)
-	}
-	chosen := ""
-	for _, addr := range addrs {
-		ip, ok := netip.AddrFromSlice(addr.IP)
-		if !ok {
-			continue
-		}
-		if isForbiddenImageAddr(ip) {
-			return "", fmt.Errorf("image: refusing local result address")
-		}
-		if chosen == "" {
-			chosen = ip.Unmap().String()
-		}
-	}
-	if chosen == "" {
-		return "", fmt.Errorf("image: refusing local result address")
-	}
-	return chosen, nil
-}
-
-func isForbiddenImageAddr(addr netip.Addr) bool {
-	addr = addr.Unmap()
-	if addr.IsLoopback() || addr.IsPrivate() || addr.IsLinkLocalUnicast() ||
-		addr.IsLinkLocalMulticast() || addr.IsUnspecified() || addr.IsMulticast() {
-		return true
-	}
-	return cgnatPrefix.Contains(addr)
 }
 
 func isLocalImageAddr(addr netip.Addr) bool {

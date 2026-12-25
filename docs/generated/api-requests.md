@@ -3041,6 +3041,7 @@ Type: `GuidedCatalogResponse`
 | `schemas` | Schemas | `map[string]map[string]any` | yes | - |
 | `scopes` | Scopes | `[]GuidedScopeResponse` | yes | nested shape: GuidedScopeResponse |
 | `templates` | Templates | `map[string]string` | yes | - |
+| `web_search_protocols` | WebSearchProtocols | `[]string` | yes | - |
 
 ## POST /guided/actions
 
@@ -3079,6 +3080,32 @@ Type: `ActionResponse`
 | `type` | Type | `string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 
+## POST /guided/page
+
+- Access: `session`
+- Summary: Read one public web page as plain text for a guided request (stores nothing)
+- Request type: `GuidedPageRequest`
+- Response type: `GuidedPageResponse`
+
+### Request
+
+Type: `GuidedPageRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `url` | URL | `string` | yes | - |
+
+### Response
+
+Type: `GuidedPageResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `text` | Text | `string` | yes | - |
+| `title` | Title | `string` | yes | - |
+| `truncated` | Truncated | `bool` | yes | - |
+| `url` | URL | `string` | yes | - |
+
 ## POST /guided/preview
 
 - Access: `session`
@@ -3097,7 +3124,9 @@ Type: `GuidedPreviewRequest`
 | `context` | Context | `string` | no | - |
 | `kind` | Kind | `string` | yes | - |
 | `schema` | Schema | `string` | no | - |
+| `sources` | Sources | `[]GuidedSource` | no | nested shape: GuidedSource |
 | `template` | Template | `string` | no | - |
+| `web_search` | WebSearch | `bool` | no | - |
 
 ### Response
 
@@ -5365,9 +5394,18 @@ Nested struct shapes referenced by route request and response field tables.
 | `profile_schema_override` | ProfileSchema | `bool` | yes | - |
 | `profile_template_override` | ProfileTemplate | `bool` | yes | - |
 | `request_overrides` | RequestOverrides | `bool` | yes | - |
+| `research` | Research | `bool` | no | - |
 | `schema_source` | SchemaSource | `string` | yes | - |
 | `shipped_version` | ShippedVersion | `string` | no | - |
 | `template_source` | TemplateSource | `string` | yes | - |
+
+### GuidedSource
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `text` | Text | `string` | yes | - |
+| `title` | Title | `string` | no | - |
+| `url` | URL | `string` | no | - |
 
 ### JobResponse
 

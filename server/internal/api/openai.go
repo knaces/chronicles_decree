@@ -178,6 +178,7 @@ func (p *openAIProtocol) parseNonStream(r io.Reader, emit func(StreamEvent) erro
 				Thinking         string          `json:"thinking"`
 				ToolCalls        json.RawMessage `json:"tool_calls"`
 				FunctionCall     json.RawMessage `json:"function_call"`
+				Annotations      annotationsWire `json:"annotations"`
 			} `json:"message"`
 			FinishReason string `json:"finish_reason"`
 		} `json:"choices"`
@@ -216,6 +217,11 @@ func (p *openAIProtocol) parseNonStream(r io.Reader, emit func(StreamEvent) erro
 		}
 		if msg.Content != "" {
 			if err := emit(StreamEvent{Kind: "text", Text: msg.Content}); err != nil {
+				return err
+			}
+		}
+		if ev, ok := citationEvent(msg.Annotations); ok {
+			if err := emit(ev); err != nil {
 				return err
 			}
 		}
@@ -276,6 +282,7 @@ func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) 
 					Thinking         string          `json:"thinking"`
 					ToolCalls        json.RawMessage `json:"tool_calls"`
 					FunctionCall     json.RawMessage `json:"function_call"`
+					Annotations      annotationsWire `json:"annotations"`
 				} `json:"delta"`
 				FinishReason string `json:"finish_reason"`
 			} `json:"choices"`
@@ -326,6 +333,11 @@ func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) 
 		}
 		if delta.Content != "" {
 			if err := emit(StreamEvent{Kind: "text", Text: delta.Content}); err != nil {
+				return err
+			}
+		}
+		if ev, ok := citationEvent(delta.Annotations); ok {
+			if err := emit(ev); err != nil {
 				return err
 			}
 		}

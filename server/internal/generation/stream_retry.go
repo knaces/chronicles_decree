@@ -73,6 +73,7 @@ type PreDeltaOutcome struct {
 	Raw          string
 	ResponseID   string
 	FinishReason string
+	Citations    []api.Citation
 	Canceled     bool
 	Err          error
 }
@@ -141,6 +142,7 @@ func StreamWithPreDeltaRetry(call PreDeltaCall) PreDeltaOutcome {
 		rawAttempt := ""
 		respID := ""
 		finishReason := ""
+		var citations []api.Citation
 		gotDelta := false
 		done := false
 		var readErr error
@@ -176,6 +178,8 @@ func StreamWithPreDeltaRetry(call PreDeltaCall) PreDeltaOutcome {
 						call.OnReasoning(ev.Text)
 					}
 				}
+			case "citations":
+				citations = append(citations, ev.Citations...)
 			case "usage":
 				// usage carries no visible text
 			case "done":
@@ -227,7 +231,7 @@ func StreamWithPreDeltaRetry(call PreDeltaCall) PreDeltaOutcome {
 				call.OnText(rawAttempt)
 			}
 		}
-		return PreDeltaOutcome{Raw: rawAttempt, ResponseID: responseID, FinishReason: finishReason}
+		return PreDeltaOutcome{Raw: rawAttempt, ResponseID: responseID, FinishReason: finishReason, Citations: citations}
 	}
 	return PreDeltaOutcome{Err: &apperr.Error{Code: apperr.CodeUpstream, Message: "provider retry attempts exhausted"}}
 }

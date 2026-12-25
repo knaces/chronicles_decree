@@ -618,9 +618,11 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestPreflightCard
 - TestPreviewValidationAndConnectionResolution
 - TestRegistryRegisterNewKind
+- TestResearchValidation
 - TestSchemaParseAndValidate
 - TestSchemaParseStrictErrors
 - TestShippedCatalogAndPreview
+- TestSourcesAreQuotedBeforeTheBrief
 - TestTemplateGrammarErrors
 - TestTemplateParseAndRender
 - TestTemplateRenderUnresolved
@@ -726,6 +728,8 @@ No test functions.
 - TestGuidedCatalogPreviewAndPreflightHTTP
 - TestGuidedFutureRegisteredKindSubmitValidationExecution
 - TestGuidedInvalidStatusMapping
+- TestGuidedLorebookWithSearchAndSources
+- TestGuidedPageRefusesLocalAddress
 - TestGuidedRouteRegistrationMetadata
 - TestGuidedValidationAtAdmissionKeyOrderAndReplay
 - TestHTTPErrorsNeverLogRawUpstreamBody
@@ -1042,6 +1046,7 @@ No test functions.
 - TestConnectionValidationOptionsAndMerge
 - TestDecodeImageDataVariants
 - TestDeleteConnectionReferenceGuard
+- TestEnableWebSearch
 - TestFetchImageURLGuards
 - TestGenerateImageCustomHeadersAndSecret
 - TestGenerateImageDefaultsAndConnectionDimensions
@@ -1050,7 +1055,6 @@ No test functions.
 - TestGenerateImageOpenAIBodyPrecedenceAndDecode
 - TestGenerateImageProviderNoSilentFallback
 - TestGenerateImageURLResultAndDataURL
-- TestImageAddrGuards
 - TestImageBackendCustomRegistry
 - TestImageBackendForClassification
 - TestImageOptionsNAndExplicitZeroOverrides
@@ -1486,4 +1490,13 @@ No test functions.
 - TestIntValue
 - TestNormalizeAndMergeRefs
 - TestStringSliceValue
+
+## internal/webfetch
+
+- TestIsPublic
+- TestPageChecksEveryRedirect
+- TestPageLimits
+- TestPageReadsTheMainText
+- TestPageRefusesLocalAddresses
+- TestParseURL
 

@@ -2265,6 +2265,23 @@
     },
     {
       "method": "POST",
+      "path": "/guided/page",
+      "access": "session",
+      "summary": "Read one public web page as plain text for a guided request (stores nothing)",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "GuidedPageRequest",
+        "shape": "GuidedPageRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "GuidedPageResponse",
+        "shape": "GuidedPageResponse"
+      }
+    },
+    {
+      "method": "POST",
       "path": "/guided/preview",
       "access": "session",
       "summary": "Render and fit-check a guided prompt synchronously (no provider call)",
@@ -7042,6 +7059,13 @@
           "type": "map[string]string",
           "required": true,
           "nested": []
+        },
+        {
+          "json": "web_search_protocols",
+          "go": "WebSearchProtocols",
+          "type": "[]string",
+          "required": true,
+          "nested": []
         }
       ]
     },
@@ -7060,6 +7084,53 @@
           "json": "template",
           "go": "Template",
           "type": "bool",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "GuidedPageRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "url",
+          "go": "URL",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "GuidedPageResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "text",
+          "go": "Text",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "title",
+          "go": "Title",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "truncated",
+          "go": "Truncated",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "url",
+          "go": "URL",
+          "type": "string",
           "required": true,
           "nested": []
         }
@@ -7139,9 +7210,25 @@
           "nested": []
         },
         {
+          "json": "sources",
+          "go": "Sources",
+          "type": "[]GuidedSource",
+          "required": false,
+          "nested": [
+            "GuidedSource"
+          ]
+        },
+        {
           "json": "template",
           "go": "Template",
           "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "web_search",
+          "go": "WebSearch",
+          "type": "bool",
           "required": false,
           "nested": []
         }
@@ -7293,6 +7380,13 @@
           "nested": []
         },
         {
+          "json": "research",
+          "go": "Research",
+          "type": "bool",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "schema_source",
           "go": "SchemaSource",
           "type": "string",
@@ -7311,6 +7405,33 @@
           "go": "TemplateSource",
           "type": "string",
           "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "GuidedSource": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "text",
+          "go": "Text",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "title",
+          "go": "Title",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "url",
+          "go": "URL",
+          "type": "string",
+          "required": false,
           "nested": []
         }
       ]

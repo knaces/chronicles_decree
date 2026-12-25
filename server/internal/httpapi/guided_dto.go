@@ -14,6 +14,8 @@ type GuidedScopeResponse struct {
 	ProfileTemplate  bool     `json:"profile_template_override"`
 	ProfileSchema    bool     `json:"profile_schema_override"`
 	ShippedVersion   string   `json:"shipped_version,omitempty"`
+	// Research marks a kind that takes sources and web search.
+	Research bool `json:"research,omitempty"`
 }
 
 // GuidedOverrideStateResponse reports which profile overrides are active.
@@ -31,17 +33,44 @@ type GuidedCatalogResponse struct {
 	Overrides      map[string]GuidedOverrideStateResponse `json:"overrides"`
 	ConnectionID   string                                 `json:"connection_id,omitempty"`
 	CatalogVersion string                                 `json:"catalog_version"`
+	// WebSearchProtocols are the API protocols whose provider can search the
+	// web for a guided request.
+	WebSearchProtocols []string `json:"web_search_protocols"`
+}
+
+// GuidedSource is one text picked as material: a page read by
+// POST /guided/page, or pasted text without an address.
+type GuidedSource struct {
+	URL   string `json:"url,omitempty"`
+	Title string `json:"title,omitempty"`
+	Text  string `json:"text"`
+}
+
+// GuidedPageRequest is POST /guided/page.
+type GuidedPageRequest struct {
+	URL string `json:"url"`
+}
+
+// GuidedPageResponse is the readable text of one public web page. The text is
+// untrusted and plain, never HTML.
+type GuidedPageResponse struct {
+	URL       string `json:"url"`
+	Title     string `json:"title"`
+	Text      string `json:"text"`
+	Truncated bool   `json:"truncated"`
 }
 
 // GuidedPreviewRequest is POST /guided/preview: strict synchronous render and
 // fit check input. template/schema are one-shot request overrides.
 type GuidedPreviewRequest struct {
-	Kind         string `json:"kind"`
-	Brief        string `json:"brief"`
-	Template     string `json:"template,omitempty"`
-	Schema       string `json:"schema,omitempty"`
-	ConnectionID string `json:"connection_id,omitempty"`
-	Context      string `json:"context,omitempty"`
+	Kind         string         `json:"kind"`
+	Brief        string         `json:"brief"`
+	Template     string         `json:"template,omitempty"`
+	Schema       string         `json:"schema,omitempty"`
+	ConnectionID string         `json:"connection_id,omitempty"`
+	Context      string         `json:"context,omitempty"`
+	Sources      []GuidedSource `json:"sources,omitempty"`
+	WebSearch    bool           `json:"web_search,omitempty"`
 }
 
 // GuidedPreviewBlockResponse is one rendered message block and token count.

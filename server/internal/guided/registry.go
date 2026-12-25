@@ -18,6 +18,7 @@ type KindSpec struct {
 	AllowedInputs   []string // extra template context variable names supplied by the kind
 	ShippedTemplate string
 	ShippedSchema   map[string]any
+	Research        bool // takes source texts and the provider's web search
 	Validate        func(artifact map[string]any) []FieldError
 }
 
@@ -184,6 +185,7 @@ func builtinKindSpecs() []KindSpec {
 			Kind:        "lorebook",
 			Label:       "Lorebook",
 			Description: "Generate lorebook entries for a world or subject",
+			Research:    true,
 			Validate:    validateLorebookArtifact,
 		},
 	}

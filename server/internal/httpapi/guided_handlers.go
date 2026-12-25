@@ -3,6 +3,7 @@ package httpapi
 import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/guided"
+	"chronicles-decree/server/internal/webfetch"
 )
 
 func guidedOf(c *Call) (*guided.Manager, error) {
@@ -22,12 +23,13 @@ func (h *handlers) getGuidedCatalog(c *Call, _ NoRequest) (GuidedCatalogResponse
 		return GuidedCatalogResponse{}, err
 	}
 	out := GuidedCatalogResponse{
-		Scopes:         make([]GuidedScopeResponse, 0, len(catalog.Scopes)),
-		Templates:      catalog.Templates,
-		Schemas:        catalog.Schemas,
-		Overrides:      make(map[string]GuidedOverrideStateResponse, len(catalog.ProfileOverrides)),
-		ConnectionID:   catalog.ConnectionID,
-		CatalogVersion: catalog.CatalogVersion,
+		Scopes:             make([]GuidedScopeResponse, 0, len(catalog.Scopes)),
+		Templates:          catalog.Templates,
+		Schemas:            catalog.Schemas,
+		Overrides:          make(map[string]GuidedOverrideStateResponse, len(catalog.ProfileOverrides)),
+		ConnectionID:       catalog.ConnectionID,
+		CatalogVersion:     catalog.CatalogVersion,
+		WebSearchProtocols: append([]string{}, catalog.WebSearchProtocols...),
 	}
 	for _, scope := range catalog.Scopes {
 		out.Scopes = append(out.Scopes, GuidedScopeResponse{
@@ -42,6 +44,7 @@ func (h *handlers) getGuidedCatalog(c *Call, _ NoRequest) (GuidedCatalogResponse
 			ProfileTemplate:  scope.ProfileTemplate,
 			ProfileSchema:    scope.ProfileSchema,
 			ShippedVersion:   scope.ShippedVersion,
+			Research:         scope.Research,
 		})
 	}
 	for kind, state := range catalog.ProfileOverrides {
@@ -61,6 +64,10 @@ func (h *handlers) guidedPreview(c *Call, req GuidedPreviewRequest) (GuidedPrevi
 	if err != nil {
 		return GuidedPreviewResponse{}, err
 	}
+	sources := make([]guided.Source, 0, len(req.Sources))
+	for _, source := range req.Sources {
+		sources = append(sources, guided.Source(source))
+	}
 	preview, err := mgr.Preview(c.Context, guided.Request{
 		Kind:         req.Kind,
 		Brief:        req.Brief,
@@ -68,6 +75,8 @@ func (h *handlers) guidedPreview(c *Call, req GuidedPreviewRequest) (GuidedPrevi
 		Schema:       req.Schema,
 		ConnectionID: req.ConnectionID,
 		Context:      req.Context,
+		Sources:      sources,
+		WebSearch:    req.WebSearch,
 	})
 	if err != nil {
 		return GuidedPreviewResponse{}, err
@@ -91,4 +100,14 @@ func (h *handlers) guidedPreview(c *Call, req GuidedPreviewRequest) (GuidedPrevi
 		SchemaSource:   preview.SchemaSource,
 		ConnectionID:   preview.ConnectionID,
 	}, nil
+}
+
+// guidedPage reads one public web page as text for the user to pick from. It
+// stores nothing and calls no provider.
+func (h *handlers) guidedPage(c *Call, req GuidedPageRequest) (GuidedPageResponse, error) {
+	page, err := webfetch.NewFetcher().Page(c.Context, req.URL)
+	if err != nil {
+		return GuidedPageResponse{}, err
+	}
+	return GuidedPageResponse(page), nil
 }

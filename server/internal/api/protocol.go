@@ -94,15 +94,16 @@ type ImageResult struct {
 	ResponseID string
 }
 
-// StreamEvent is one normalized stream event: text, reasoning, usage, error,
-// or done. Done events may carry the provider response id and finish reason.
+// StreamEvent is one normalized stream event: text, reasoning, citations,
+// usage, error, or done. Done events may carry the provider response id and finish reason.
 type StreamEvent struct {
 	Kind         string
 	Text         string
 	Usage        any
 	Err          *UpstreamError
-	ResponseID   string `json:"response_id,omitempty"`
-	FinishReason string `json:"finish_reason,omitempty"`
+	Citations    []Citation `json:"citations,omitempty"`
+	ResponseID   string     `json:"response_id,omitempty"`
+	FinishReason string     `json:"finish_reason,omitempty"`
 	// ServedModel and ServedProvider echo what the upstream says answered
 	// (routers may differ from the requested model).
 	ServedModel    string `json:"served_model,omitempty"`

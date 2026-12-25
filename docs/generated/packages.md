@@ -26,9 +26,9 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/expression` | internal/apperr, internal/chat, internal/commands, internal/media, internal/party |
 | `internal/extensions` | internal/apperr, internal/commands, internal/library, internal/promptscope, internal/scroll, internal/storage |
 | `internal/generation` | internal/api, internal/apperr, internal/chat, internal/commands, internal/library, internal/macros, internal/party, internal/promptscope, internal/provider, internal/regex, internal/scroll, internal/storage |
-| `internal/guided` | internal/api, internal/apperr, internal/config, internal/defaults, internal/generation, internal/guided/grammar, internal/jsonschema, internal/lore, internal/provider |
+| `internal/guided` | internal/api, internal/apperr, internal/config, internal/defaults, internal/generation, internal/guided/grammar, internal/jsonschema, internal/lore, internal/provider, internal/webfetch |
 | `internal/guided/grammar` | internal/api, internal/jsonschema |
-| `internal/httpapi` | internal/api, internal/apperr, internal/auth, internal/backup, internal/bundle, internal/cachekeep, internal/catalog, internal/character, internal/chat, internal/commands, internal/companion, internal/config, internal/defaults, internal/expression, internal/extensions, internal/generation, internal/guided, internal/images, internal/library, internal/lorebook, internal/media, internal/modelinfo, internal/party, internal/promptbook, internal/promptscope, internal/provider, internal/publiclink, internal/quickreply, internal/regex, internal/scroll, internal/secrets, internal/seed, internal/sharing, internal/sillytavern, internal/space, internal/statichost, internal/storage, internal/syscontrol, internal/uistate, internal/universe, internal/usage, internal/values |
+| `internal/httpapi` | internal/api, internal/apperr, internal/auth, internal/backup, internal/bundle, internal/cachekeep, internal/catalog, internal/character, internal/chat, internal/commands, internal/companion, internal/config, internal/defaults, internal/expression, internal/extensions, internal/generation, internal/guided, internal/images, internal/library, internal/lorebook, internal/media, internal/modelinfo, internal/party, internal/promptbook, internal/promptscope, internal/provider, internal/publiclink, internal/quickreply, internal/regex, internal/scroll, internal/secrets, internal/seed, internal/sharing, internal/sillytavern, internal/space, internal/statichost, internal/storage, internal/syscontrol, internal/uistate, internal/universe, internal/usage, internal/values, internal/webfetch |
 | `internal/identity` | internal/apperr |
 | `internal/images` | internal/api, internal/apperr, internal/chat, internal/generation, internal/library, internal/media, internal/promptscope, internal/provider, internal/scroll, internal/storage |
 | `internal/jsonschema` | - |
@@ -42,7 +42,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/party` | internal/apperr, internal/chat, internal/notify, internal/promptscope, internal/scroll, internal/storage, internal/values |
 | `internal/promptbook` | internal/apperr, internal/identity, internal/library, internal/promptscope, internal/storage |
 | `internal/promptscope` | internal/apperr |
-| `internal/provider` | internal/api, internal/apperr, internal/library, internal/modelinfo, internal/scroll, internal/secrets, internal/storage, internal/tokenizer, internal/values |
+| `internal/provider` | internal/api, internal/apperr, internal/library, internal/modelinfo, internal/scroll, internal/secrets, internal/storage, internal/tokenizer, internal/values, internal/webfetch |
 | `internal/publiclink` | internal/apperr, internal/library, internal/storage |
 | `internal/quickreply` | internal/apperr, internal/commands, internal/identity, internal/library, internal/storage |
 | `internal/regex` | internal/macros, internal/script |
@@ -63,6 +63,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/universe` | internal/apperr, internal/character, internal/identity, internal/library, internal/storage |
 | `internal/usage` | internal/apperr, internal/chat, internal/library, internal/provider, internal/storage |
 | `internal/values` | - |
+| `internal/webfetch` | internal/apperr |
 
 ## Boundary checks
 
