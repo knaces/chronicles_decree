@@ -49,6 +49,8 @@ export type ProfileFieldControl =
 export interface ProfileFieldOption {
   label: string;
   value: string;
+  /** Other saved values that mean this option. */
+  also?: readonly string[];
 }
 
 export interface ProfileFieldDef {
@@ -208,6 +210,15 @@ export const COMPRESSION_PROFILE_OPTIONS: readonly ProfileFieldOption[] = [
   { label: 'Balanced', value: 'balanced' },
   { label: 'Strong', value: 'strong' },
   { label: 'Custom', value: 'custom' },
+];
+
+/**
+ * For a connection's prompt budget shortened turns are only in or out; how much
+ * a turn is shortened is the compression settings' strength.
+ */
+export const SCROLL_COMPRESSION_OPTIONS: readonly ProfileFieldOption[] = [
+  { label: 'Off', value: 'off' },
+  { label: 'On', value: 'balanced', also: ['light', 'strong', 'custom'] },
 ];
 
 export const SCROLL_TURN_GROUPING_OPTIONS: readonly ProfileFieldOption[] = [
@@ -838,7 +849,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     section: 'Connection budget',
     label: 'Shortened turns in the prompt',
     control: 'select',
-    options: COMPRESSION_PROFILE_OPTIONS,
+    options: SCROLL_COMPRESSION_OPTIONS,
   },
   {
     path: 'scroll.connection.budget.current_turn_percent',
@@ -1298,7 +1309,7 @@ export function validateLeafValue(def: ProfileFieldDef, value: unknown): string 
       const options = def.options ?? [];
       if (
         typeof value !== 'string' ||
-        !options.some((option) => option.value === value)
+        !options.some((option) => option.value === value || option.also?.includes(value))
       ) {
         return `${def.label} must be one of: ${options.map((option) => option.value).join(', ')}.`;
       }

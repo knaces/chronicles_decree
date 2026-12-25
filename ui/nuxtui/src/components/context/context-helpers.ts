@@ -98,7 +98,8 @@ export function budgetSummaryRows(report: BudgetReport | null | undefined): KeyV
     rows.push({ key: 'lore_dropped', label: 'Lore left out', value: String(dropped.length) });
   }
   if (typeof report.compression === 'string' && report.compression.length > 0) {
-    rows.push({ key: 'compression', label: 'Compression', value: report.compression });
+    const value = ['light', 'balanced', 'strong', 'custom'].includes(report.compression) ? 'on' : report.compression;
+    rows.push({ key: 'compression', label: 'Compression', value });
   }
   if (typeof report.summary_on === 'boolean') {
     rows.push({ key: 'summary_on', label: 'Summary', value: report.summary_on ? 'on' : 'off' });

@@ -25,6 +25,8 @@ export interface ConfigFieldController {
 export interface ConfigControlOption {
   label: string;
   value: string;
+  /** Other saved values that mean this option. */
+  also?: readonly string[];
 }
 
 /** Control definition subset consumed by ConfigFieldControl. */

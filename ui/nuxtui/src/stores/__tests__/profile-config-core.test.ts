@@ -320,7 +320,7 @@ describe('profile field defs', () => {
     ]);
     expect(
       byPath.get('scroll.connection.budget.compression')?.options?.map((opt) => opt.value),
-    ).toEqual(['off', 'light', 'balanced', 'strong', 'custom']);
+    ).toEqual(['off', 'balanced']);
     expect(byPath.get('scroll.connection.budget.ramp_max')).toMatchObject({
       control: 'integer',
       integer: true,

@@ -71,21 +71,30 @@ const selectOptions = computed(() =>
   (props.def.options ?? []).map((option) => ({ label: option.label, value: option.value })),
 );
 
+/** The listed value a saved one stands for. */
+function listed(value: unknown): unknown {
+  const match = (props.def.options ?? []).find(
+    (option) => typeof value === 'string' && option.also?.includes(value),
+  );
+  return match ? match.value : value;
+}
+
 const selectValue = computed(() => {
   if (typeof storedValue.value === 'string' && storedValue.value.length > 0) {
-    return storedValue.value;
+    return listed(storedValue.value) as string;
   }
+  const inherited = listed(effective.value);
   if (
-    typeof effective.value === 'string' &&
-    selectOptions.value.some((option) => option.value === effective.value)
+    typeof inherited === 'string' &&
+    selectOptions.value.some((option) => option.value === inherited)
   ) {
-    return effective.value;
+    return inherited;
   }
   return '';
 });
 
 /** The option in force: set here, else the inherited one. */
-const quickValue = computed(() => storedValue.value ?? effective.value);
+const quickValue = computed(() => listed(storedValue.value ?? effective.value));
 
 const listValue = computed(() => {
   if (!Array.isArray(storedValue.value)) return undefined;
