@@ -7,11 +7,13 @@ import (
 	"time"
 
 	"chronicles-decree/server/internal/auth"
+	"chronicles-decree/server/internal/publiclink"
 	"chronicles-decree/server/internal/storage"
 )
 
-// A session signed out after the backup was made stays signed out.
-func TestRestoreEndsSessions(t *testing.T) {
+// A session signed out, or a public link revoked, after the backup was made
+// does not come back with it.
+func TestRestoreEndsSessionsAndLinks(t *testing.T) {
 	ctx := context.Background()
 	dataDir := t.TempDir()
 	open := func() (*storage.DB, *auth.Manager) {
@@ -35,9 +37,17 @@ func TestRestoreEndsSessions(t *testing.T) {
 	if id := restoreID(t, sessions); id != "" {
 		t.Errorf("restore id %q without a restore", id)
 	}
+	link, token, err := publiclink.New(db, nil).Create(ctx, sess.Account.ID,
+		publiclink.Ref{Kind: publiclink.KindChat, OwnerID: "c", MediaID: "m"}, "v", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
 	m := newTestManager(dataDir, db, nil, Options{})
 	created, err := m.Create(ctx)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := publiclink.New(db, nil).Revoke(ctx, sess.Account.ID, link.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := sessions.Logout(ctx, sess.RefreshToken); err != nil {
@@ -59,6 +69,9 @@ func TestRestoreEndsSessions(t *testing.T) {
 	}
 	if _, _, err := sessions.ResolveSession(ctx, sess.AccessToken, sess.DeviceID, ci); err == nil {
 		t.Error("the restore brought back an ended session")
+	}
+	if _, err := publiclink.New(db, nil).Find(ctx, token); err == nil {
+		t.Error("the restore brought back a revoked public link")
 	}
 	if _, err := sessions.Refresh(ctx, sess.RefreshToken, sess.DeviceID, ci); err == nil {
 		t.Error("the restored session was refreshed")

@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('vue-router', () => ({
+  useRoute: () => ({ path: '/', query: {}, params: {} }),
   useRouter: () => ({ push: mocks.push, replace: vi.fn(async () => undefined) }),
 }));
 
@@ -59,6 +60,7 @@ vi.mock('@/stores', async () => {
     remove: vi.fn(async () => true),
     refresh: vi.fn(async () => undefined),
     clearError: vi.fn(),
+    exportArchive: vi.fn(),
     init: vi.fn(),
   });
   const session = reactive({
@@ -198,6 +200,40 @@ describe('ChatsView first run', () => {
     expect(app.findAll('[data-first-run-step][data-done="true"]')).toHaveLength(2);
     await start().trigger('click');
     expect(overlayState.value?.surfaceId).toBe('chats.new');
+  });
+});
+
+describe('ChatsView row menu', () => {
+  async function pick(app: ReturnType<typeof mountView>, label: string): Promise<void> {
+    await app.find('[aria-label="Actions for Alpha Story"]').trigger('click');
+    await settle();
+    const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (node) => node.textContent?.includes(label),
+    );
+    item!.click();
+    await settle();
+  }
+
+  it('renames a chat from its current name', async () => {
+    const app = mountView();
+    await settle();
+    await pick(app, 'Rename');
+    expect(document.body.querySelector<HTMLInputElement>('[data-chat-rename-input]')?.value).toBe(
+      'Alpha Story',
+    );
+  });
+
+  it('says why an export failed', async () => {
+    mocks.chats.exportArchive.mockImplementation(async () => {
+      mocks.chats.error = { message: 'disk full' };
+      return null;
+    });
+    mocks.chats.clearError.mockImplementation(() => (mocks.chats.error = null));
+    const app = mountView();
+    await settle();
+    await pick(app, 'Export');
+    expect(app.find('[data-chats-export-error]').text()).toContain('disk full');
+    expect(app.find('[data-chats-error]').exists()).toBe(false);
   });
 });
 

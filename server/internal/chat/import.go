@@ -211,7 +211,11 @@ func (m *Manager) importRowTx(ctx context.Context, tx storage.Tx, in TranscriptR
 	r.Meta.JobID = "" // names a job of the source chat
 	r.Revision = 1
 	r.Stage, r.Summary = in.Stage, in.Summary
-	r.Expressions = in.Expressions
+	for key, marks := range in.Marks {
+		marks.Choices = NormalizeChoices(marks.Choices)
+		in.Marks[key] = marks
+	}
+	r.Marks = keepMarks(in.Marks, r)
 	r.CompressedText, r.CompressedAt, r.CompressedModel = in.CompressedText, in.CompressedAt, in.CompressedModel
 	return m.insertRowTx(ctx, tx, r)
 }

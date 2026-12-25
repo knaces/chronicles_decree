@@ -295,14 +295,19 @@ describe('TurnActions eligibility and labels', () => {
       'Regenerate primary reply (Turn 1)',
     );
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
-      '3 rows will be replaced (1 primary rows, 2 party rows).',
+      '3 rows will be replaced (1 primary row, 2 party rows).',
     );
 
     const confirm = document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]');
+    const direction = document.body.querySelector<HTMLTextAreaElement>('textarea[data-regen-direction]')
+      ?? document.body.querySelector<HTMLTextAreaElement>('[data-regen-direction] textarea');
+    direction!.value = 'Make it rain';
+    direction!.dispatchEvent(new Event('input'));
+    await nextTick();
     confirm!.click();
     await flushPromises();
     await nextTick();
-    expect(mocks.chat.regeneratePrimary).toHaveBeenCalledWith('turn-regen');
+    expect(mocks.chat.regeneratePrimary).toHaveBeenCalledWith('turn-regen', 'Make it rain');
   });
 });
 
@@ -344,7 +349,7 @@ describe('TurnActions later-turn deletion', () => {
     expect(dialogText()).toContain('later turns 2 -> 3');
     confirmButton().click();
     await flushPromises();
-    expect(mocks.chat.regeneratePrimary).toHaveBeenCalledWith('turn-regen');
+    expect(mocks.chat.regeneratePrimary).toHaveBeenCalledWith('turn-regen', '');
   });
 
   it('does not mention later turns for the newest turn', async () => {
@@ -442,7 +447,7 @@ describe('TurnActions live confirm counts', () => {
     await clickOverflowItem(child, 'Delete turn');
     await nextTick();
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
-      'Delete this entire turn: 2 rows and 1 images.',
+      'Delete this entire turn: 2 rows and 1 image.',
     );
   });
 });

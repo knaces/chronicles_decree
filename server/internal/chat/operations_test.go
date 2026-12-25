@@ -629,7 +629,7 @@ func TestBeginSendSemantics(t *testing.T) {
 		}
 		b := start.Boundary
 		if b.ID == "" || b.Position != 0 || b.Role != "user" || b.Text != "  hello world  " ||
-			b.Origin != "" || b.Meta != (RowMeta{}) || b.Author != "" || b.MemberID != "" ||
+			b.Origin != "" || !reflect.DeepEqual(b.Meta, RowMeta{}) || b.Author != "" || b.MemberID != "" ||
 			b.Parent != "" || b.TurnOrdinal != 0 || b.CreatedAt != env.nowMs() || b.UpdatedAt != env.nowMs() || b.Revision != 1 {
 			t.Fatalf("boundary row = %+v", b)
 		}

@@ -1,6 +1,6 @@
-# Expressions in commands
+# Expressions in commands and instructions
 
-**Purpose.** Give commands arithmetic, comparison, and conditions, so a rule or quick reply can say "take the damage off the hit points" or "only if the door is open". It is an expression language, not a script: imported cards can carry commands, so there are no loops, no assignments, and no way to reach files, the network, or settings. Changes are made only by the commands themselves.
+**Purpose.** Give commands arithmetic, comparison, and conditions, so a rule or quick reply can say "take the damage off the hit points" or "only if the door is open". It is an expression language, not a script: imported cards can carry commands, so there are no loops, no assignments, and no way to reach files, the network, or settings. Changes are made only by the commands themselves. The same expressions put stored state into the instructions that follow the history.
 
 ## Where
 
@@ -8,6 +8,14 @@
 - **`/if <condition> :: /<command> [:: /<other command>]`** runs the first or the second command. The second may be another `/if`; at most 32 in one command. With neither, the result says "condition not met". A `::` between commands stands between spaces and before a `/`.
 - **`/calc <expression>`** shows a result, in the composer only.
 - Expressions work wherever commands run: composer, quick replies, response regex rules, and command tags. They are evaluated when the command runs, after the reply is stored, so a later command of the same reply sees what an earlier one changed.
+
+## In instructions
+
+- `{{= expression }}` works in the text placed after the history: post instructions of cards and scenarios, promptbook entries with `post` placement, and transient lore. Example: `{{= stats.hero.hp < 5 ? "The hero can barely stand." : "" }}`.
+- It is computed for every call and never cached, so a changed record costs no prefix. In cached text (instructions, constant lore, examples) it is sent as written and the context preview warns.
+- `reply.choices` is the list of [choices](choices.md) offered since the user last wrote, unless the card has a namespace called `reply`.
+- `random` and `roll` are not available: the same state gives the same prompt.
+- A failing expression is left out and named in the preview's warnings; the reply is not stopped.
 
 ## Values
 
@@ -42,7 +50,8 @@ A rule that finds `(\d+) damage` in a reply, with this command, lowers the hit p
 |---|---|
 | Language, limits, command template syntax | `internal/script` |
 | `/if`, `/calc`, when arguments are evaluated | `internal/commands` (`script.go`) |
-| Record values | `internal/extensions` (`StoreValues`) |
+| Record values | `internal/extensions` (`StoreValues`, `ReadSnapshot`) |
+| Expressions in instructions | `internal/scroll` (`state.go`) |
 | Captures as values | `internal/regex` (`commandText`) |
 
 ## Invariants
@@ -59,4 +68,4 @@ A rule that finds `(\d+) damage` in a reply, with this command, lowers the hit p
 
 ## Future hooks
 
-- More names to read, such as the turn number or the present party members; expressions in prompt text would need a cache rule first, because they change every turn.
+- More names to read, such as the turn number or the present party members.

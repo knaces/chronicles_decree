@@ -76,8 +76,7 @@ func (m *Manager) ResolveDeclared(ctx context.Context, chatID, name string) (com
 	return binding, ok, err
 }
 
-// StoreValues implements commands.StoreExecutor. When two extensions of the
-// card share a namespace name, the first one owns the short form.
+// StoreValues implements commands.StoreExecutor.
 func (m *Manager) StoreValues(ctx context.Context, chatID string) (map[string]any, error) {
 	hooks := m.storeHooks()
 	out := map[string]any{}
@@ -93,33 +92,42 @@ func (m *Manager) StoreValues(ctx context.Context, chatID string) (map[string]an
 		if err != nil {
 			return err
 		}
-		child := func(parent map[string]any, name string) map[string]any {
-			next, ok := parent[name].(map[string]any)
-			if !ok {
-				next = map[string]any{}
-				parent[name] = next
-			}
-			return next
-		}
-		all := map[string]any{}
-		for _, rec := range records {
-			var value any
-			if err := json.Unmarshal([]byte(rec.ValueJSON), &value); err != nil {
-				return err
-			}
-			child(child(all, rec.ExtUID), rec.Namespace)[rec.Entry] = value
-		}
-		for _, def := range defs {
-			for _, ns := range def.Namespaces {
-				if _, taken := out[ns.Name]; !taken {
-					out[ns.Name] = child(child(all, def.ExtUID), ns.Name)
-				}
-			}
-		}
-		out["store"] = all
-		return nil
+		out, err = recordValues(defs, records)
+		return err
 	})
 	return out, err
+}
+
+// recordValues arranges records under the names expressions use:
+// namespace.entry for the card's own and store[ext_uid].namespace.entry for
+// all. When two extensions of the card share a namespace name, the first one
+// owns the short form.
+func recordValues(defs []Definition, records []Record) (map[string]any, error) {
+	child := func(parent map[string]any, name string) map[string]any {
+		next, ok := parent[name].(map[string]any)
+		if !ok {
+			next = map[string]any{}
+			parent[name] = next
+		}
+		return next
+	}
+	out, all := map[string]any{}, map[string]any{}
+	for _, rec := range records {
+		var value any
+		if err := json.Unmarshal([]byte(rec.ValueJSON), &value); err != nil {
+			return nil, err
+		}
+		child(child(all, rec.ExtUID), rec.Namespace)[rec.Entry] = value
+	}
+	for _, def := range defs {
+		for _, ns := range def.Namespaces {
+			if _, taken := out[ns.Name]; !taken {
+				out[ns.Name] = child(child(all, def.ExtUID), ns.Name)
+			}
+		}
+	}
+	out["store"] = all
+	return out, nil
 }
 
 // validateDeclaredValue applies the declared command's args_schema.

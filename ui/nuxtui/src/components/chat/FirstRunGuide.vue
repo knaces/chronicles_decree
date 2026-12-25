@@ -127,7 +127,7 @@ onMounted(() => {
           size="sm"
           class="touch-target self-start"
           :disabled="!ready"
-          @click="openNewChat"
+          @click="openNewChat()"
         />
       </li>
     </ol>

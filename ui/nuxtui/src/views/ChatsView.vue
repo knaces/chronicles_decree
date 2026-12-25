@@ -24,9 +24,11 @@ import UPage from '@nuxt/ui/components/Page.vue';
 import UPageHeader from '@nuxt/ui/components/PageHeader.vue';
 import UPageBody from '@nuxt/ui/components/PageBody.vue';
 import FirstRunGuide from '@/components/chat/FirstRunGuide.vue';
+import ChatRenameDialog from '@/components/chat/ChatRenameDialog.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { formatTimestamp } from '@/components/chat/helpers';
 import { icons } from '@/design/icons';
+import { downloadBlob, safeExportSlug } from '@/components/library/editors/download';
 import { errorMessage } from '@/shared/errors';
 import { openNewChat } from '@/surfaces/openers';
 import { resolveWorkerBootError, useChatsStore, useSessionStore } from '@/stores';
@@ -196,6 +198,9 @@ function onRowSelect(_event: Event, row: TableRow<Chat>): void {
 
 function rowMenuItems(chat: Chat): DropdownMenuItem[] {
   return [
+    { label: 'Rename', icon: icons.pencil, onSelect: () => openRename(chat.id) },
+    { label: 'Export', icon: icons.download, onSelect: () => void exportChat(chat) },
+    { type: 'separator' },
     {
       label: 'Delete',
       color: 'error',
@@ -203,6 +208,30 @@ function rowMenuItems(chat: Chat): DropdownMenuItem[] {
       onSelect: () => openDelete(chat),
     },
   ];
+}
+
+const renameId = ref<string | null>(null);
+const renameOpen = ref(false);
+// Read live, so a retry after a conflict uses the refreshed revision.
+const renameTarget = computed(() => chats.chats.find((chat) => chat.id === renameId.value) ?? null);
+
+function openRename(id: string): void {
+  renameId.value = id;
+  renameOpen.value = true;
+}
+
+const exportFailure = ref<string | null>(null);
+
+async function exportChat(chat: Chat): Promise<void> {
+  exportFailure.value = null;
+  const blob = await chats.exportArchive(chat.id);
+  if (blob) {
+    downloadBlob(blob, `${safeExportSlug(chatLabel(chat), 'chat')}.tar.zst`);
+    return;
+  }
+  // An export failure is not a list failure: retrying the list cannot help.
+  exportFailure.value = chats.error?.message ?? 'The export did not finish.';
+  chats.clearError();
 }
 
 function openDelete(chat: Chat): void {
@@ -283,7 +312,7 @@ onMounted(() => {
           label="New chat"
           size="sm"
           class="min-h-11"
-          @click="openNewChat"
+          @click="openNewChat()"
         />
       </template>
     </UPageHeader>
@@ -335,6 +364,18 @@ onMounted(() => {
         role="alert"
         close
         @update:open="importFailure = null"
+      />
+
+      <UAlert
+        v-if="exportFailure"
+        data-chats-export-error
+        color="error"
+        variant="subtle"
+        title="This chat could not be exported."
+        :description="exportFailure"
+        role="alert"
+        close
+        @update:open="exportFailure = null"
       />
 
       <UAlert
@@ -449,6 +490,14 @@ onMounted(() => {
       </UTable>
     </UPageBody>
   </UPage>
+
+  <ChatRenameDialog
+    v-if="renameTarget"
+    v-model:open="renameOpen"
+    :chat-id="renameTarget.id"
+    :name="renameTarget.name"
+    :revision="renameTarget.revision"
+  />
 
   <ConfirmDialog
     :open="pendingDelete !== null"

@@ -17,6 +17,7 @@ import { useChatRowUiStore } from '@/stores/chatRowUi';
 const mocks = vi.hoisted(() => ({
   chat: null as any,
   route: null as any,
+  afterEach: null as null | ((to: unknown, from: unknown, failure?: unknown) => void),
 }));
 
 vi.mock('vue-router', async () => {
@@ -25,7 +26,16 @@ vi.mock('vue-router', async () => {
   mocks.route = route;
   return {
     useRoute: () => route,
-    useRouter: () => ({ push: vi.fn(async () => undefined) }),
+    useRouter: () => ({
+      push: vi.fn(async () => undefined),
+      afterEach: (guard: typeof mocks.afterEach) => {
+        mocks.afterEach = guard;
+        return () => undefined;
+      },
+    }),
+    NavigationFailureType: { duplicated: 16 },
+    isNavigationFailure: (failure: unknown, type: number) =>
+      (failure as { type?: number } | undefined)?.type === type,
   };
 });
 

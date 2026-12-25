@@ -68,9 +68,9 @@ export const SLASH_COMMANDS: readonly SlashCommandDef[] = [
     usage: '/summary <turnID> <text>',
   },
   {
-    name: 'expression',
-    summary: 'Choose the feeling a reply shows',
-    usage: '/expression [turn=<id>] <name>|none',
+    name: 'choices',
+    summary: 'Set the answers offered under a reply',
+    usage: '/choices [turn=<row id>] <first> | <second>|none',
   },
 ];
 

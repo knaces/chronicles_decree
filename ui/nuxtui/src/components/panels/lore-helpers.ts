@@ -210,13 +210,22 @@ export function buildEntryToggleUpdateBody(
   };
 }
 
-/** Entry save body from an EntryEditor output (full PUT shape + revision CAS). */
+/** Shown when an entry changed while its editor was open; the next save replaces it. */
+export const ENTRY_CONFLICT_MESSAGE =
+  'This entry was changed somewhere else. Save again to replace that change with your text, or cancel to keep it.';
+
+/**
+ * Entry save body from an EntryEditor output (full PUT shape + revision CAS).
+ * `revision` is the one the editor opened with: the live entry follows other
+ * windows, and its revision would let a save replace a change nobody saw.
+ */
 export function buildEntryUpdateBody(
   entry: ChatLorebookEntry,
   output: EntryEditorOutput,
+  revision: number,
 ): ChatLorebookEntryUpdateRequestStrict {
   return {
-    expected_revision: entry.revision,
+    expected_revision: revision,
     key: output.key,
     position: entry.position,
     spec: output.spec,

@@ -168,6 +168,9 @@ type ActionTag struct {
 	// Inline marks a tag whose body is one short line: when the model leaves
 	// it open, the tag and the rest of its line are dropped instead of shown.
 	Inline bool
+	// Tail marks a tag that closes the reply: when the model leaves it open,
+	// its body is the rest of the text.
+	Tail bool
 	// Gate returns a typed error when the tag is denied for this request.
 	Gate func(req ActionRequest) error
 	// Parse converts block bodies into a handler payload. nil passes

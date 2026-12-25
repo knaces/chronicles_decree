@@ -22,11 +22,15 @@ const error = ref<string | null>(null);
 const trimmed = computed(() => draft.value.trim());
 const canSave = computed(() => trimmed.value.length > 0 && !busy.value);
 
-watch(open, (next) => {
-  if (!next) return;
-  draft.value = props.name;
-  error.value = null;
-});
+watch(
+  open,
+  (next) => {
+    if (!next) return;
+    draft.value = props.name;
+    error.value = null;
+  },
+  { immediate: true },
+);
 
 function onOpen(next: boolean): void {
   if (!next && busy.value) return;

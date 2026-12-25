@@ -260,6 +260,10 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	if err := actionTags.Register(commands.ActionTag{Tag: "expression", Commands: true, Command: "expression", Inline: true}); err != nil {
 		return fail(fmt.Errorf("space: register action tags for %q: %w", accountID, err))
 	}
+	// Last: left open it takes the rest of the reply, but not the tags in it.
+	if err := actionTags.Register(commands.ActionTag{Tag: "choices", Commands: true, Command: "choices", Tail: true}); err != nil {
+		return fail(fmt.Errorf("space: register action tags for %q: %w", accountID, err))
+	}
 	quickReplies := quickreply.New(db, m.clock, quickreplyHooks(commandRegistry))
 	mediaStore := media.NewStore(MediaDir(m.dataDir, accountID))
 	mediaMgr := media.NewManager(db, mediaStore, m.clock, mediaHooks(characters, universes))
@@ -450,6 +454,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		Settings: expressionSettingsFunc(profile, m.defs, chatManager),
 	})
 	commandRegistry.SetExpressionExecutor(expressionMgr)
+	commandRegistry.SetChoicesExecutor(chatManager.SetReplyChoices)
 	var sp *Space
 	genManager, err = generation.New(generation.Options{
 		Clock:              m.clock,

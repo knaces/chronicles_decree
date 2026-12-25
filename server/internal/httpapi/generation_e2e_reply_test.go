@@ -810,7 +810,7 @@ func TestGenerationE2EContinueAndRegenerate(t *testing.T) {
 			Events:      []e2eEvent{{Kind: "text", Text: "Regenerated reply"}},
 		})
 		before := f.fake.RequestCount()
-		resp, _ := f.openActionSSE(t, chatID, "regenerate", map[string]any{"keepThrough": boundary.ID}, "r2-1")
+		resp, _ := f.openActionSSE(t, chatID, "regenerate", map[string]any{"keepThrough": boundary.ID, "direction": " Make it rain. "}, "r2-1")
 		openGate.Close()
 		frames := readE2EFrames(t, resp, nil)
 		if frames[len(frames)-1].Event != "job_done" {
@@ -833,6 +833,9 @@ func TestGenerationE2EContinueAndRegenerate(t *testing.T) {
 		msgs := req.AllMessageText()
 		if !strings.Contains(msgs, "Turn one") || strings.Contains(msgs, "Old reply") {
 			t.Fatalf("R2 prompt messages = %q", msgs)
+		}
+		if !strings.Contains(msgs, "Make it rain.\nTurn one") {
+			t.Fatalf("R2 direction does not close the instructions: %q", msgs)
 		}
 	})
 

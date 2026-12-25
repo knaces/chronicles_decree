@@ -41,6 +41,7 @@ const chatPartyPanel = () => import('@/components/panels/PartyPanel.vue');
 const chatLorePanel = () => import('@/components/panels/LorePanel.vue');
 const chatActivityPanel = () => import('@/components/panels/ActivityPanel.vue');
 const chatMediaPanel = () => import('@/components/panels/MediaPanel.vue');
+const chatStatePanel = () => import('@/components/panels/StatePanel.vue');
 const chatContextPanel = () => import('@/components/panels/ContextPanel.vue');
 const chatTurnInfoPanel = () => import('@/components/panels/TurnInfoPanel.vue');
 const mediaLightbox = () => import('@/components/media/MediaLightbox.vue');
@@ -121,6 +122,16 @@ const SURFACE_LIST: SurfaceDefinition[] = [
     instanceKey: chatInstanceKey,
     icon: icons.image,
     load: chatMediaPanel,
+  },
+  {
+    id: 'chat.state',
+    title: () => 'State',
+    contexts: ['chat'],
+    hosts: ['panel', 'window', 'overlay'],
+    defaultHost: 'panel',
+    instanceKey: chatInstanceKey,
+    icon: icons.info,
+    load: chatStatePanel,
   },
   {
     id: 'chat.context',

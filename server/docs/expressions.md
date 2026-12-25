@@ -27,14 +27,14 @@ The mode is a profile setting with a chat override.
 
 ## Events
 
-The reply's `commit` event goes out before its commands run. When a feeling was chosen, a second `commit` event without a stage carries the same row with `meta.expression` and its new revision; rows are upserts by id. A change by command answers `row_change` with `{row_id, expression}`.
+The reply's `commit` event goes out before its commands run. When a feeling or [choices](choices.md) were set, a second `commit` event without a stage carries the same row with the new `meta`; rows are upserts by id. A change by command answers `row_change` with `{row_id, expression}`.
 
 ## Ownership
 
 | Concern | Owner |
 |---|---|
 | Names, detection, speakers, the command | `internal/expression` |
-| `meta.expression` and its variants | `internal/chat` (`expression.go`) |
+| `meta.expression` and its variants | `internal/chat` (`marks.go`) |
 | Pictures and tags | `internal/media` |
 | Tag, hiding, command order | `internal/commands` |
 | Settings and prompt data | `internal/space` (`expression_hooks.go`) |

@@ -761,10 +761,29 @@ type providerModel struct {
 		Unit       string    `json:"unit"`
 	} `json:"pricing"`
 	Capabilities struct {
-		Vision    bool `json:"vision"`
-		Reasoning bool `json:"reasoning"`
-		Speech    bool `json:"text_to_speech"`
+		Vision    flexBool `json:"vision"`
+		Reasoning flexBool `json:"reasoning"`
+		Speech    flexBool `json:"text_to_speech"`
 	} `json:"capabilities"`
+	// OpenCode's shape: limits, prices per million tokens, and modalities.
+	Limit struct {
+		Context flexInt `json:"context"`
+		Output  flexInt `json:"output"`
+	} `json:"limit"`
+	Cost struct {
+		Text struct {
+			Input struct {
+				Price flexFloat `json:"price"`
+			} `json:"input"`
+			Output struct {
+				Price flexFloat `json:"price"`
+			} `json:"output"`
+		} `json:"text"`
+	} `json:"cost"`
+	Modalities struct {
+		Input  []string `json:"input"`
+		Output []string `json:"output"`
+	} `json:"modalities"`
 	Architecture struct {
 		OutputModalities []string `json:"output_modalities"`
 	} `json:"architecture"`
@@ -779,13 +798,28 @@ func modelsFromProvider(rows []providerModel) []Model {
 			OwnedBy:           strings.TrimSpace(row.OwnedBy),
 			ContextWindow:     int64(row.ContextLength),
 			MaxOutputTokens:   int64(row.MaxOutputTokens),
-			SupportsVision:    row.Capabilities.Vision,
-			SupportsReasoning: row.Capabilities.Reasoning,
+			SupportsVision:    bool(row.Capabilities.Vision),
+			SupportsReasoning: bool(row.Capabilities.Reasoning),
 		}
 		if model.MaxOutputTokens == 0 {
 			model.MaxOutputTokens = int64(row.TopProvider.MaxCompletionTokens)
 		}
-		model.Mode = providerModelMode(row.Category, row.Architecture.OutputModalities)
+		if model.ContextWindow == 0 {
+			model.ContextWindow = int64(row.Limit.Context)
+		}
+		if model.MaxOutputTokens == 0 {
+			model.MaxOutputTokens = int64(row.Limit.Output)
+		}
+		for _, modality := range row.Modalities.Input {
+			if strings.HasPrefix(modality, "image") {
+				model.SupportsVision = true
+			}
+		}
+		outputs := row.Architecture.OutputModalities
+		if len(outputs) == 0 {
+			outputs = row.Modalities.Output
+		}
+		model.Mode = providerModelMode(row.Category, outputs)
 		if row.Capabilities.Speech {
 			model.Mode = ModeSpeech
 		}
@@ -796,6 +830,10 @@ func modelsFromProvider(rows []providerModel) []Model {
 		if model.Mode != ModeSpeech { // speech is not priced by tokens
 			model.InputCostPerMillion = float64(row.Pricing.Prompt) * scale
 			model.OutputCostPerMillion = float64(row.Pricing.Completion) * scale
+		}
+		if model.Mode != ModeSpeech && model.InputCostPerMillion == 0 && model.OutputCostPerMillion == 0 {
+			model.InputCostPerMillion = float64(row.Cost.Text.Input.Price)
+			model.OutputCostPerMillion = float64(row.Cost.Text.Output.Price)
 		}
 		if model.ContextWindow > 0 || model.MaxOutputTokens > 0 ||
 			model.InputCostPerMillion > 0 || model.OutputCostPerMillion > 0 ||
@@ -873,6 +911,25 @@ func (v *flexFloat) UnmarshalJSON(raw []byte) error {
 	}
 	if f, err := strconv.ParseFloat(text, 64); err == nil {
 		*v = flexFloat(f)
+	}
+	return nil
+}
+
+// flexBool accepts a boolean or an object with a "supported" boolean, and
+// ignores other shapes.
+type flexBool bool
+
+func (v *flexBool) UnmarshalJSON(raw []byte) error {
+	var flag bool
+	if json.Unmarshal(raw, &flag) == nil {
+		*v = flexBool(flag)
+		return nil
+	}
+	var object struct {
+		Supported bool `json:"supported"`
+	}
+	if json.Unmarshal(raw, &object) == nil {
+		*v = flexBool(object.Supported)
 	}
 	return nil
 }

@@ -12,6 +12,8 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
+import UFormField from '@nuxt/ui/components/FormField.vue';
+import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { useDisposed } from '@/composables/use-disposed';
@@ -242,7 +244,7 @@ async function branchTurn(): Promise<void> {
   const info = await chat.branchFrom(target.id);
   if (guard.disposed) return;
   if (!info) {
-    setFeedbackError(chat.error?.message ?? 'Could not branch chat');
+    setFeedbackError(chat.actionError?.message ?? 'Could not branch chat');
     return;
   }
   try {
@@ -356,6 +358,11 @@ const overflowItems = computed<DropdownMenuItem[]>(() => {
 });
 
 const confirmState = ref<ConfirmState | null>(null);
+/** One-off guidance for the main reply about to be regenerated. */
+const direction = ref('');
+const takesDirection = computed(
+  () => confirmState.value?.kind === 'regen_primary' || confirmState.value?.kind === 'regen_turn',
+);
 const confirmVisible = computed(() => confirmState.value !== null);
 
 // Every regenerate kind deletes all rows after its kept row on the server,
@@ -378,6 +385,7 @@ function currentCounts(kind: ConfirmKind, turn: TurnVM): ConfirmCounts {
 
 function openConfirm(kind: ConfirmKind): void {
   if (busy.value) return;
+  direction.value = '';
   confirmState.value = {
     kind,
     turnKey: props.turn.key,
@@ -417,6 +425,12 @@ function confirmActionLabel(kind: ConfirmKind): string {
   }
 }
 
+/** "1 row", "2 party rows": the shared labels are plural. */
+function countLabel(kind: string, count: number): string {
+  const label = CONFIRM_LABELS[kind] ?? kind;
+  return `${count} ${count === 1 ? label.replace(/s$/, '') : label}`;
+}
+
 function confirmMessage(kind: ConfirmKind, counts: ConfirmCounts): string {
   const rows = counts.rows ?? 0;
   const primary = counts.primary ?? 0;
@@ -429,15 +443,15 @@ function confirmMessage(kind: ConfirmKind, counts: ConfirmCounts): string {
       : '';
   switch (kind) {
     case 'regen_primary':
-      return `Regenerate the primary reply for this turn. ${rows} ${CONFIRM_LABELS.rows} will be replaced (${primary} ${CONFIRM_LABELS.primary}, ${party} ${CONFIRM_LABELS.party}).${laterText}`;
+      return `Regenerate the primary reply for this turn. ${countLabel('rows', rows)} will be replaced (${countLabel('primary', primary)}, ${countLabel('party', party)}).${laterText}`;
     case 'regen_party':
-      return `Regenerate the party block for this turn. ${party} ${CONFIRM_LABELS.party} will be replaced.${laterText}`;
+      return `Regenerate the party block for this turn. ${countLabel('party', party)} will be replaced.${laterText}`;
     case 'regen_turn':
-      return `Regenerate the whole response for this turn. ${rows} ${CONFIRM_LABELS.rows} will be replaced.${laterText}`;
+      return `Regenerate the whole response for this turn. ${countLabel('rows', rows)} will be replaced.${laterText}`;
     case 'delete_response':
-      return `Delete the response rows of this turn: ${rows} ${CONFIRM_LABELS.rows} and ${images} ${CONFIRM_LABELS.images}. This cannot be undone.`;
+      return `Delete the response rows of this turn: ${countLabel('rows', rows)} and ${countLabel('images', images)}. This cannot be undone.`;
     case 'delete_turn':
-      return `Delete this entire turn: ${rows} ${CONFIRM_LABELS.rows} and ${images} ${CONFIRM_LABELS.images}. This cannot be undone.`;
+      return `Delete this entire turn: ${countLabel('rows', rows)} and ${countLabel('images', images)}. This cannot be undone.`;
     default:
       return 'Are you sure?';
   }
@@ -497,7 +511,7 @@ async function confirmAction(): Promise<void> {
 async function runConfirmed(confirm: ConfirmState, liveTurn: TurnVM): Promise<void> {
   switch (confirm.kind) {
     case 'regen_primary': {
-      const res = await chat.regeneratePrimary(liveTurn.key);
+      const res = await chat.regeneratePrimary(liveTurn.key, direction.value);
       finishConfirmed(
         confirm,
         res.ok,
@@ -517,7 +531,7 @@ async function runConfirmed(confirm: ConfirmState, liveTurn: TurnVM): Promise<vo
       return;
     }
     case 'regen_turn': {
-      const res = await chat.regenerateTurn(liveTurn.key);
+      const res = await chat.regenerateTurn(liveTurn.key, direction.value);
       finishConfirmed(
         confirm,
         res.ok,
@@ -672,5 +686,24 @@ onBeforeUnmount(() => {
     @update:open="onDialogOpen"
     @confirm="confirmAction"
     @cancel="closeConfirmDialog"
-  />
+  >
+    <UFormField
+      v-if="takesDirection"
+      label="Direction (optional)"
+      help="Guides this one reply. It is not saved in the chat."
+    >
+      <UTextarea
+        v-model="direction"
+        data-regen-direction
+        class="w-full"
+        :rows="2"
+        autoresize
+        :maxrows="8"
+        placeholder="Shorter, and let her refuse the offer"
+        :disabled="confirmState?.running === true"
+        @keydown.ctrl.enter.prevent="confirmAction"
+        @keydown.meta.enter.prevent="confirmAction"
+      />
+    </UFormField>
+  </ConfirmDialog>
 </template>

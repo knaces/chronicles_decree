@@ -262,7 +262,13 @@ async function confirmDelete(): Promise<void> {
 
 async function exportChat(id: string): Promise<void> {
   const blob = await chats.exportArchive(id);
-  if (blob) downloadBlob(blob, `${safeExportSlug(chatName.value, 'chat')}.tar.zst`);
+  if (blob) {
+    downloadBlob(blob, `${safeExportSlug(chatName.value, 'chat')}.tar.zst`);
+    return;
+  }
+  if (chats.error) chat.reportActionError(chats.error);
+  // Shown here; keep it out of the Chats list error state.
+  chats.clearError();
 }
 
 function closeChat(): void {
@@ -323,6 +329,16 @@ const chatMenuItems = computed<DropdownMenuItem[]>(() => {
         if (id) openChatSettings(id);
       },
     },
+    // Cards that track nothing have nothing to show there.
+    ...(id && (chat.extensionDefinitions?.length ?? 0) > 0
+      ? [
+          {
+            label: 'State',
+            icon: icons.info,
+            onSelect: () => workspace.openPanelSurface(id, 'chat.state'),
+          },
+        ]
+      : []),
     {
       label: 'Context/Inspect',
       icon: icons.list,

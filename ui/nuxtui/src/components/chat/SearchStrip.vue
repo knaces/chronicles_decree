@@ -17,6 +17,7 @@ import { unrefTimer } from '@/shared/timers';
 import type { ChatSearchHit } from '@/contracts/wire.generated';
 import type { SurfaceContext } from '@/surfaces/types';
 import { useChatStore, useChatsStore } from '@/stores';
+import { injectViewMacros } from '@/composables/view-macros';
 import { formatTimestamp, speakerName } from './helpers';
 
 const props = withDefaults(
@@ -43,6 +44,7 @@ const route = useRoute();
 const router = useRouter();
 const chat = useChatStore();
 const chats = useChatsStore();
+const names = injectViewMacros();
 
 const routeChatId = computed(() => {
   const raw = route.params?.id;
@@ -333,7 +335,7 @@ onBeforeUnmount(() => {
               variant="outline"
               block
               class="touch-target w-full justify-start whitespace-normal text-left"
-              :aria-label="`Jump to turn ${hit.row.turn_ordinal}, ${speakerName(hit.row)}`"
+              :aria-label="`Jump to turn ${hit.row.turn_ordinal}, ${speakerName(hit.row, names)}`"
               data-search-hit
               :data-row-id="hit.row.id"
               @click="jumpTo(hit)"
@@ -341,7 +343,7 @@ onBeforeUnmount(() => {
               <span class="flex min-w-0 flex-1 flex-col items-start gap-0.5 py-0.5">
                 <span class="flex flex-wrap items-center gap-2 text-meta text-muted">
                   <span class="font-semibold text-highlighted">Turn {{ hit.row.turn_ordinal }}</span>
-                  <span>{{ speakerName(hit.row) }}</span>
+                  <span>{{ speakerName(hit.row, names) }}</span>
                   <span v-if="hit.row.role && hit.row.role !== speakerName(hit.row).toLowerCase()">
                     {{ hit.row.role }}
                   </span>

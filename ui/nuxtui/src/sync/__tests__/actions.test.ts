@@ -644,7 +644,7 @@ describe('rpc auth mutations await the post-mutation auth refresh', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse({})));
     try {
       await expect(call('auth.logout', {}, ctx)).resolves.toEqual({});
-      expect(refreshAuth).toHaveBeenCalledWith();
+      expect(refreshAuth).toHaveBeenCalledWith({ rerun: true });
       expect(await db.chats.count()).toBe(0);
       expect(await db.drafts.count()).toBe(0);
       expect(await db.outbox.count()).toBe(0);

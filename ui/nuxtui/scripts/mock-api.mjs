@@ -153,6 +153,7 @@ const RESERVED_SHORTCUTS = new Set([
   'lastreply',
   'store',
   'expression',
+  'choices',
   'if',
   'calc',
 ]);
@@ -7675,6 +7676,20 @@ function executeExpressionCommand(chat, args) {
   });
 }
 
+function executeChoicesCommand(chat, argText) {
+  const [, turn = '', text] = /^(?:turn=(\S+)\s*)?([\s\S]*)$/.exec(argText.trim());
+  const row = [...chat.rows].reverse().find((r) => r.role === 'assistant' && (!turn || r.id === turn));
+  if (!row) throw notFound('reply not found');
+  const choices = text === 'none' ? [] : text.split(text.includes('\n') ? '\n' : '|').map((c) => c.trim()).filter(Boolean);
+  if (text !== 'none' && choices.length === 0) throw bad('invalid /choices command', 'usage: /choices <choice> | <choice>');
+  const { choices: _old, ...meta } = row.meta ?? {};
+  row.meta = choices.length > 0 ? { ...meta, choices } : meta;
+  row.updated_at = tick();
+  row.revision += 1;
+  touchChat(chat);
+  return chatCommandResult('row_change', 'choices set', { row_id: row.id, choices });
+}
+
 handlers['chats.extensions.list'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   const definitions = extensionDefinitionsForChat(chat);
@@ -8749,6 +8764,8 @@ handlers['chats.commands.run'] = (ctx) => {
       return ok(executeDataCommand(chat, parseTurnTextCommand(cmd.args, 'summary')));
     case 'expression':
       return ok(executeExpressionCommand(chat, cmd.args));
+    case 'choices':
+      return ok(executeChoicesCommand(chat, cmd.argText));
     case 'store':
       return ok(executeStoreCommand(chat, parseStoreCommand(cmd.argText)));
     default:

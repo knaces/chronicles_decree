@@ -56,6 +56,8 @@ type runState struct {
 	mainErr        error
 	canceled       bool
 	deferredNotice bool
+	// direction is a regenerate's one-off guidance for the main reply.
+	direction string
 	// replacedAfter is the kept row id once a regenerate deleted its tail.
 	replacedAfter string
 }
@@ -81,8 +83,8 @@ type replyRun struct {
 	chatID string
 	st     *runState
 	// priorVariants are the replaced rows' texts, consumed by settlement.
-	priorVariants    map[string][]string
-	priorExpressions map[string]string
+	priorVariants map[string][]string
+	priorMarks    map[string]chat.TextMarks
 	// extendRowID is the reply a continue extends, consumed by settlement.
 	extendRowID string
 	// partyRowIDs are the party rows committed by this run, in slot order.
@@ -286,8 +288,10 @@ func (r *replyRun) postCommit(stage, bodyText string, out commands.ResponseOutpu
 		if err := follow(execCtx, r.chatID, reply.RowID); err != nil {
 			r.recordAttempt(stage, err)
 		}
-		// The commit event went out before the expression was known.
-		if row, err := r.m.chat.GetRow(execCtx, r.chatID, reply.RowID); err == nil && row.Meta.Expression != "" {
+	}
+	if reply.RowID != "" {
+		// The commit event went out before the expression and choices were known.
+		if row, err := r.m.chat.GetRow(execCtx, r.chatID, reply.RowID); err == nil && (row.Meta.Expression != "" || len(row.Meta.Choices) > 0) {
 			r.j.emitCommit("", []EventRow{RowToEventRow(row)})
 		}
 	}
@@ -410,6 +414,7 @@ func (r *replyRun) runRegenerate(_ actionRecord) jobResult {
 			break
 		}
 	}
+	r.st.direction = strings.TrimSpace(p.Direction)
 	keepThrough := strings.TrimSpace(p.KeepThrough)
 	rows, err := r.m.chat.AllRows(r.ctx, r.chatID)
 	if err != nil {
@@ -657,7 +662,7 @@ func (m *Manager) RunStages(ctx context.Context, req chat.StageRunRequest) error
 		}
 		st = &runState{settings: settings}
 	}
-	r := &replyRun{m: m, j: j, ctx: ctx, chatID: req.ChatID, st: st, priorVariants: req.PriorVariants, priorExpressions: req.PriorExpressions, extendRowID: req.ExtendRowID}
+	r := &replyRun{m: m, j: j, ctx: ctx, chatID: req.ChatID, st: st, priorVariants: req.PriorVariants, priorMarks: req.PriorMarks, extendRowID: req.ExtendRowID}
 	return r.runStageRequest(req)
 }
 
@@ -706,6 +711,7 @@ func (r *replyRun) runPrimaryStage(req chat.StageRunRequest, plan chat.StagePlan
 		r.discardPlaceholder(promptscope.StageMain)
 		return err
 	}
+	snap.FinalInstruction = joinNonEmpty("\n\n", snap.FinalInstruction, r.st.direction)
 	engine := compileRules(snap)
 	profile := resolved.Profile.Normalized()
 	win := scroll.Window{
@@ -877,9 +883,9 @@ func (r *replyRun) commitMainRow(o mainStageOpts, raw, text string) (chat.Row, e
 		Origin:   plan.Origin,
 		Meta:     chat.RowMeta{Phase: phase, JobID: r.j.jobID()},
 
-		PriorVariants:    r.priorVariants,
-		PriorExpressions: r.priorExpressions,
-		ExtendRowID:      r.extendRowID,
+		PriorVariants: r.priorVariants,
+		PriorMarks:    r.priorMarks,
+		ExtendRowID:   r.extendRowID,
 	})
 	if err != nil {
 		return chat.Row{}, err

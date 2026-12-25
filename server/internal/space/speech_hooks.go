@@ -74,7 +74,8 @@ func speechVoiceFunc(chats *chat.Manager, parties *party.Manager, characters *ch
 			sheetID = roster.User.CharacterID
 		}
 		for _, member := range roster.Members {
-			if row.MemberID != "" && member.ID == row.MemberID {
+			// A universe reaction names the member it is about, not its speaker.
+			if row.Origin != "universe" && row.MemberID != "" && member.ID == row.MemberID {
 				sheetID = member.CharacterID
 			}
 		}
