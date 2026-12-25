@@ -35,6 +35,7 @@ const groups = profileSectionGroups('images', IMAGE_SETTING_SECTIONS);
         :key="group.section"
         form
         :title="group.section"
+        :fields="group.defs.length"
         :heading-id="`images-section-${group.section}`"
         :aria-labelledby="`images-section-${group.section}`"
       >
@@ -43,8 +44,7 @@ const groups = profileSectionGroups('images', IMAGE_SETTING_SECTIONS);
             data-images-role-note
             class="m-0 text-xs text-muted"
           >
-            Image and image prompt connection role defaults are owned by the Defaults tab
-            (/connections/defaults).
+            Image and image prompt connection role defaults are set on the Defaults tab.
           </p>
           <ConfigField
             v-for="def in group.defs"

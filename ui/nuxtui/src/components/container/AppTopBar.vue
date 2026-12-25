@@ -29,7 +29,7 @@ const mobileItems = computed<TopBarMenuItem[]>(() => props.mobileMenuItems ?? []
       container: 'h-auto min-h-12 w-full max-w-none flex-wrap items-center gap-x-1 gap-y-0 px-2 sm:gap-x-2 sm:px-3 lg:px-3 md:flex-nowrap md:gap-3 md:h-auto',
       left: 'min-w-0 shrink-0 gap-1 lg:flex-none',
       center: 'contents md:flex md:min-w-0 md:flex-1 md:items-center md:gap-2 md:max-lg:flex-wrap',
-      right: 'shrink-0 gap-1 justify-end lg:flex-none',
+      right: 'ms-auto shrink-0 gap-1 justify-end md:ms-0 lg:flex-none',
     }"
   >
     <template #left>

@@ -1,16 +1,18 @@
 <script setup lang="ts">
-// Left stack of the Connections tab: three compact internal-scroll list
-// panes (Secrets, APIs, Connections) inside a scroll-safe flex column. Each
-// pane keeps a minimum height so its rows region never collapses on short
-// viewports; the stack itself scrolls when the column exceeds the corridor.
-// Selection/create events bubble to ConnectionsTab (which owns the shared
-// leave guard).
+// The three provider list panes (Connections, APIs, Secrets). `columns` lays
+// them side by side for the wide overview; otherwise they stack in a
+// scroll-safe column, each keeping a minimum height so its rows never collapse
+// on short viewports. Selection/create events bubble to ConnectionsTab (which
+// owns the shared leave guard).
 import ConnectionsPane from './ConnectionsPane.vue';
 import SecretsPane from './SecretsPane.vue';
 import ApisPane from './ApisPane.vue';
 import type { ConnectionEntityKind } from '@/stores';
 
-const props = withDefaults(defineProps<{ fullWidth?: boolean }>(), { fullWidth: false });
+const props = withDefaults(defineProps<{ fullWidth?: boolean; columns?: boolean }>(), {
+  fullWidth: false,
+  columns: false,
+});
 const emit = defineEmits<{
   select: [kind: ConnectionEntityKind, id: string];
   create: [kind: ConnectionEntityKind];
@@ -39,23 +41,25 @@ function onConnectionCreate(): void {
 <template>
   <div
     data-connections-list-stack
-    class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
+    :data-connections-list-columns="props.columns ? 'true' : 'false'"
+    class="flex min-h-0 min-w-0 flex-1"
+    :class="props.columns ? 'flex-row divide-x divide-default' : 'flex-col divide-y divide-default overflow-y-auto'"
   >
-    <div class="flex min-h-56 flex-1 flex-col">
-      <SecretsPane
-        :full-width="props.fullWidth"
-        @select="onSecretSelect"
-        @create="onSecretCreate"
-      />
-    </div>
-    <div class="flex min-h-56 flex-1 flex-col border-t border-default">
-      <ApisPane :full-width="props.fullWidth" @select="onApiSelect" @create="onApiCreate" />
-    </div>
-    <div class="flex min-h-72 flex-1 flex-col border-t border-default">
+    <div class="flex min-w-0 flex-1 flex-col" :class="props.columns ? 'min-h-0' : 'min-h-72'">
       <ConnectionsPane
         :full-width="props.fullWidth"
         @select="onConnectionSelect"
         @create="onConnectionCreate"
+      />
+    </div>
+    <div class="flex min-w-0 flex-1 flex-col" :class="props.columns ? 'min-h-0' : 'min-h-56'">
+      <ApisPane :full-width="props.fullWidth" @select="onApiSelect" @create="onApiCreate" />
+    </div>
+    <div class="flex min-w-0 flex-1 flex-col" :class="props.columns ? 'min-h-0' : 'min-h-56'">
+      <SecretsPane
+        :full-width="props.fullWidth"
+        @select="onSecretSelect"
+        @create="onSecretCreate"
       />
     </div>
   </div>

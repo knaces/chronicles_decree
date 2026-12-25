@@ -211,6 +211,7 @@ describe('ChatsView responsive table', () => {
     expect(headerLabels(app)).toEqual(['Name']);
     expect(app.find('thead').text()).not.toContain('Updated');
     expect(app.find('thead').text()).not.toContain('ID');
+
     const updated = app.find('[data-chats-row-updated]');
     expect(updated.exists()).toBe(true);
     expect(updated.text()).not.toBe('');
@@ -226,17 +227,17 @@ describe('ChatsView responsive table', () => {
     expect(mocks.push).toHaveBeenCalledWith('/chat/c2');
   });
 
-  it('keeps the full Name/ID/Updated column set on wide viewports', async () => {
+  it('shows Name and Updated on wide viewports without record ids', async () => {
     mocks.narrow = false;
     const app = mountView();
     await settle();
 
-    expect(headerLabels(app)).toEqual(['Name', 'ID', 'Updated']);
+    expect(headerLabels(app)).toEqual(['Name', 'Updated']);
     expect(app.findAll('tbody tr')).toHaveLength(2);
     expect(app.find('[data-chats-row-updated]').exists()).toBe(false);
-    expect(app.find('tbody').text()).toContain('#c1');
+    expect(app.find('tbody').text()).not.toContain('#c1');
     expect(app.find('tbody').text()).toContain('Beta Story');
-    const action = app.find('button[aria-label="Actions for chat #c1"]');
+    const action = app.find('button[aria-label="Actions for Alpha Story"]');
     expect(action.exists()).toBe(true);
     expect(action.classes()).toContain('min-h-11');
     expect(action.classes()).toContain('min-w-11');
@@ -261,10 +262,7 @@ describe('ChatsView responsive table', () => {
     expect(rows[0]!.classes()).toContain('min-w-0');
     expect(rows[0]!.find('[class*="flex-1"]').classes()).toContain('min-w-0');
     expect(rows[0]!.find('[class*="w-11"]').classes()).toContain('shrink-0');
-    const skeletonId = app.find('[data-chats-skeleton-id]');
     const skeletonUpdated = app.find('[data-chats-skeleton-updated]');
-    expect(skeletonId.classes()).toContain('hidden');
-    expect(skeletonId.classes()).toContain('md:block');
     expect(skeletonUpdated.classes()).toContain('hidden');
     expect(skeletonUpdated.classes()).toContain('md:block');
   });

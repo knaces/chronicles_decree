@@ -143,7 +143,6 @@ describe('ConnectionsView container', () => {
 
     expect(wrapper.find('[data-view="connections"]').exists()).toBe(true);
     expect(wrapper.find('[data-connections-page-body]').exists()).toBe(true);
-    expect(wrapper.text()).toContain('Connections / Connections');
 
     const labels = tabLabels(wrapper);
     expect(labels).toEqual(['Connections', 'Defaults', 'Global Queue', 'Images']);
@@ -166,10 +165,6 @@ describe('ConnectionsView container', () => {
       resetRoute({ tab });
       const wrapper = mountView();
       await settle();
-
-      expect(wrapper.text()).toContain(
-        `Connections / ${tab === 'defaults' ? 'Defaults' : tab === 'global-queue' ? 'Global Queue' : 'Images'}`,
-      );
 
       const region = wrapper.find('[data-connections-tab-content]');
       expect(region.exists(), tab).toBe(true);

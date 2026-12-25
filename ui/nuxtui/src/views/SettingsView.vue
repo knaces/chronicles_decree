@@ -102,7 +102,7 @@ function onTab(id: string): void {
 
 <template>
   <UPage data-view="settings" :data-settings-active-tab="activeTab">
-    <UPageHeader title="Settings" :description="`Settings / ${TAB_LABELS[activeTab]}`" :as="{ title: 'h1' }" />
+    <UPageHeader title="Settings" :as="{ title: 'h1' }" />
     <ContainerTabs :tabs="tabs" :active-id="activeTab" @update:active-id="onTab" />
     <UPageBody :data-settings-tab="activeTab" class="overflow-hidden">
       <component :is="activeComponent" />

@@ -275,8 +275,8 @@ describe('DefaultsTab', () => {
       '__inherit__',
       'img-1',
     ]);
-    expect(roleRow(app, 'chat').text()).toContain('Effective: Chatty');
-    expect(roleRow(app, 'chat').text()).toContain('Source: Stored override');
+    expect(roleRow(app, 'chat').text()).toContain('Chatty');
+    expect(roleRow(app, 'chat').attributes('data-role-source')).toBe('stored');
 
     // Shared settings chrome: single gap-4 scroll panel with section cards,
     // and simple prompt leaves render as compact inline rows like the
@@ -293,7 +293,7 @@ describe('DefaultsTab', () => {
     ).toBe(false);
   });
 
-  it('shows Stored/Inherited, seed provenance, and live Effective badges; field edits update them', async () => {
+  it('exposes stored/seed state and live effective values; field edits update them', async () => {
     const { action_writer: _omit, ...sceneWithoutWriter } = BASE_CONFIG.prompting.scene;
     setup({
       config: {
@@ -305,24 +305,24 @@ describe('DefaultsTab', () => {
     await settleProfile();
 
     const stored = field(app, 'prompting.scene.final_instruction');
-    expect(stored.find('[data-profile-stored="true"]').text()).toBe('Stored');
-    expect(stored.find('[data-profile-seed="edited"]').text()).toBe('Seed: edited');
-    expect(stored.find('[data-profile-effective]').text()).toContain('old final');
+    expect(stored.attributes('data-profile-stored')).toBe('true');
+    expect(stored.attributes('data-profile-seed')).toBe('edited');
+    expect(stored.attributes('data-profile-effective')).toContain('old final');
     expect(stored.find('[data-profile-reset]').exists()).toBe(true);
 
     const inherited = field(app, 'prompting.scene.action_writer');
-    expect(inherited.find('[data-profile-stored="false"]').text()).toBe('Inherited');
-    expect(inherited.find('[data-profile-seed="seeded"]').text()).toBe('Seed: seeded');
-    expect(inherited.find('[data-profile-effective]').text()).toContain('Shipped writer');
+    expect(inherited.attributes('data-profile-stored')).toBe('false');
+    expect(inherited.attributes('data-profile-seed')).toBe('seeded');
+    expect(inherited.attributes('data-profile-effective')).toContain('Shipped writer');
     expect(inherited.find('[data-profile-reset]').exists()).toBe(false);
 
     const missingSeed = field(app, 'prompting.scene.image_model');
-    expect(missingSeed.find('[data-profile-seed="missing"]').text()).toBe('Seed: missing');
+    expect(missingSeed.attributes('data-profile-seed')).toBe('missing');
 
     await inherited.find('[data-profile-input]').setValue('Typed writer');
     await nextTick();
-    expect(inherited.find('[data-profile-stored="true"]').text()).toBe('Stored');
-    expect(inherited.find('[data-profile-effective]').text()).toContain('Typed writer');
+    expect(inherited.attributes('data-profile-stored')).toBe('true');
+    expect(inherited.attributes('data-profile-effective')).toContain('Typed writer');
     expect(inherited.find('[data-profile-reset]').exists()).toBe(true);
     expect(drafts().value.prompting).toBeDefined();
     expect(
@@ -349,14 +349,12 @@ describe('DefaultsTab', () => {
     expect(optionValues).toContain('chat-old');
     expect(optionValues).toContain('chat-1');
     expect(chatRow.find('[data-role-warning]').text()).toContain('requires a chat connection');
-    expect(chatRow.find('[data-role-source]').text()).toContain('Stored override');
+    expect(chatRow.attributes('data-role-source')).toBe('stored');
 
     const imageRow = roleRow(app, 'image');
     await imageRow.findComponent(USelect).vm.$emit('update:modelValue', '__inherit__');
     await nextTick();
-    expect(field(app, 'image.connection_id').find('[data-profile-stored="false"]').text()).toBe(
-      'Inherited',
-    );
+    expect(field(app, 'image.connection_id').attributes('data-profile-stored')).toBe('false');
     expect(
       (drafts().value as { image?: { connection_id?: string } }).image?.connection_id,
     ).toBeUndefined();
@@ -447,8 +445,8 @@ describe('DefaultsTab', () => {
     await generationRow.findComponent(USelect).vm.$emit('update:modelValue', '__inherit__');
     await nextTick();
     expect(drafts().value.party).toBeUndefined();
-    expect(field(app, 'party.role.response_connection_id').find('[data-profile-stored="false"]').exists()).toBe(true);
-    expect(field(app, 'party.role.generation_connection_id').find('[data-profile-stored="false"]').exists()).toBe(true);
+    expect(field(app, 'party.role.response_connection_id').attributes('data-profile-stored')).toBe('false');
+    expect(field(app, 'party.role.generation_connection_id').attributes('data-profile-stored')).toBe('false');
 
     await app.find('[data-footer-cancel]').trigger('click');
     await nextTick();
@@ -474,8 +472,8 @@ describe('DefaultsTab', () => {
     await settleProfile();
 
     const reaction = app.find('[data-role-universe-reaction]');
-    expect(reaction.text()).toContain('Effective: Other');
-    expect(reaction.text()).toContain('Source: Stored override');
+    expect(reaction.text()).toContain('Other');
+    expect(reaction.attributes('data-role-source')).toBe('stored');
     expect(reaction.findAllComponents(USelect)).toHaveLength(0);
     expect(reaction.findAll('button')).toHaveLength(0);
     expect(reaction.find('[data-profile-reset]').exists()).toBe(false);
@@ -484,7 +482,7 @@ describe('DefaultsTab', () => {
       .findComponent(USelect)
       .vm.$emit('update:modelValue', 'chat-1');
     await nextTick();
-    expect(reaction.text()).toContain('Effective: Chatty');
+    expect(reaction.text()).toContain('Chatty');
 
     profileHarness.configPatch.mockResolvedValueOnce(
       makeConfig(
@@ -742,9 +740,7 @@ describe('DefaultsTab', () => {
     expect(reset.exists()).toBe(true);
     await reset.trigger('click');
     await nextTick();
-    expect(field(app, 'chat.connection_id').find('[data-profile-stored="false"]').exists()).toBe(
-      true,
-    );
+    expect(field(app, 'chat.connection_id').attributes('data-profile-stored')).toBe('false');
     expect(field(app, 'chat.connection_id').find('[data-profile-reset]').exists()).toBe(false);
 
     profileHarness.configPatch.mockResolvedValueOnce(

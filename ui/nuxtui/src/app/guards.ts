@@ -83,46 +83,23 @@ export function resolveAuthRedirect(
   const stepUpRoute = to.meta?.authMode === 'step_up' || isStepUpPath(to.path);
   const fullPath = to.fullPath ?? to.path;
 
-  if (isPublic) {
-    if (session.authenticated) {
-      if (!stepUpRoute) return '/';
-      const target = safeRedirectTarget(to.query?.redirect);
-      return isStepUpPath(target) ? '/' : target;
-    }
-    if (stepUpRoute) {
-      return session.stepUpRequired ? null : '/login';
-    }
-    if (session.stepUpRequired) {
-      return { path: '/step-up', query: { redirect: fullPath } };
-    }
-    return null;
+  if (session.authenticated) {
+    if (!isPublic) return null;
+    const target = safeRedirectTarget(to.query?.redirect);
+    return isStepUpPath(target) ? '/' : target;
   }
-  if (session.authenticated) return null;
-
-  if (session.stepUpRequired) {
-    const canRedirect =
-      fullPath.length > 0 &&
-      fullPath.startsWith('/') &&
-      !fullPath.startsWith('//') &&
-      fullPath !== '/' &&
-      !isStepUpPath(fullPath);
-    if (!canRedirect) return '/step-up';
-    return { path: '/step-up', query: { redirect: fullPath } };
-  }
-
+  if (stepUpRoute) return session.stepUpRequired ? null : '/login';
+  if (session.stepUpRequired) return withReturnPath('/step-up', fullPath);
+  if (isPublic) return null;
   if (session.needsSetup || session.state === 'needs_setup') return '/setup';
+  return withReturnPath('/login', fullPath);
+}
 
-  const canRedirect =
-    fullPath.length > 0 &&
-    fullPath.startsWith('/') &&
-    !fullPath.startsWith('//') &&
-    fullPath !== '/' &&
-    fullPath !== '/login' &&
-    !fullPath.startsWith('/login?') &&
-    fullPath !== '/setup' &&
-    !fullPath.startsWith('/setup?');
-  if (!canRedirect) return '/login';
-  return { path: '/login', query: { redirect: fullPath } };
+/** Send to an auth screen, remembering where to come back to when that is worth it. */
+function withReturnPath(path: string, fullPath: string): GuardRedirect {
+  const target = safeRedirectTarget(fullPath);
+  if (target === '/' || /^\/(login|setup|step-up)(\?|$)/.test(target)) return path;
+  return { path, query: { redirect: target } };
 }
 
 /**

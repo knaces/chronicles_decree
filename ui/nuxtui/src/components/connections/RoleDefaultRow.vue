@@ -10,7 +10,7 @@ import { computed } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import ConfigField from '@/components/config-form/ConfigField.vue';
-import { PARTY_PAIR_PATHS, ROLE_INHERIT_VALUE, roleSourceLabel } from '@/composables/profile-form-helpers';
+import { PARTY_PAIR_PATHS, ROLE_INHERIT_VALUE } from '@/composables/profile-form-helpers';
 import type { ProfileConfigFormController } from '@/composables/use-profile-config-form';
 import { PARTY_ROLE_PAIR_MESSAGE } from '@/stores';
 import type { RoleDefaultDef } from '@/stores';
@@ -49,7 +49,12 @@ const options = computed<Array<{ label: string; value: string }>>(() => {
   return items;
 });
 
-const sourceLabel = computed(() => roleSourceLabel(resolution.value.source));
+// Only an inherited default is worth a line: it names what will be used.
+const inheritedName = computed(() =>
+  storedId.value.length === 0 && resolution.value.value.trim().length > 0
+    ? resolution.value.effectiveLabel
+    : '',
+);
 
 const error = computed(() => {
   if (props.def.pairGroup === 'party') {
@@ -81,7 +86,7 @@ function onSelect(value: unknown): void {
 </script>
 
 <template>
-  <div :data-role-default="props.def.kind" class="flex min-w-0 flex-col">
+  <div :data-role-default="props.def.kind" :data-role-source="resolution.source" class="flex min-w-0 flex-col">
     <ConfigField
       :form="props.form"
       :path="props.def.key"
@@ -102,11 +107,9 @@ function onSelect(value: unknown): void {
           class="w-full"
           @update:model-value="onSelect"
         />
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-          <span data-role-source class="text-muted">
-            Source: {{ sourceLabel }}
-          </span>
-        </div>
+        <p v-if="inheritedName" data-role-inherited class="m-0 text-xs text-muted">
+          Using {{ inheritedName }}
+        </p>
         <UAlert
           v-if="resolution.warning"
           data-role-warning

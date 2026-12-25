@@ -361,7 +361,7 @@ describe('scroll cache billing_mode/keepalive typed modes', () => {
 });
 
 describe('validation', () => {
-  it('validates secret drafts: create name/duplicate, value always required', () => {
+  it('validates secret drafts: create name/duplicate, value required on create or replace', () => {
     expect(
       validateSecretDraft({ name: '', account: '', value: '' }, { creating: true }).map((i) => i.path),
     ).toEqual(['name', 'value']);
@@ -384,10 +384,13 @@ describe('validation', () => {
       validateSecretDraft({ name: '', account: '', value: 'new-value' }, { creating: false }),
     ).toEqual([]);
     expect(
-      validateSecretDraft({ name: 'Key', account: 'a', value: '   ' }, { creating: false }).map(
-        (i) => i.path,
-      ),
+      validateSecretDraft(
+        { name: 'Key', account: 'a', value: '   ' },
+        { creating: false, replacing: true },
+      ).map((i) => i.path),
     ).toEqual(['value']);
+    // An untouched stored secret never asks for its value again.
+    expect(validateSecretDraft({ name: 'Key', account: 'a', value: '' }, { creating: false })).toEqual([]);
   });
 
   it('validates API drafts including protocol, endpoint mode, auth, secret refs, concurrency, headers', () => {

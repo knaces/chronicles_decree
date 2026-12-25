@@ -1,11 +1,13 @@
 <script setup lang="ts">
 // Secret editor (`connection.editor` entityKind='secret'): write-only value
-// (never prefilled/returned/displayed in lists), editable name on create
-// (duplicate existing name validation), read-only name on update, prefilled
-// account metadata sent explicitly, Save/Cancel/Reload/Overwrite/Delete via
+// (never prefilled/returned/displayed in lists). A stored secret shows a
+// masked "key saved" state; the value (and account, which is written with it)
+// is asked for only after Replace key. Editable name on create (duplicate
+// existing name validation), read-only name on update, Save/Cancel/Reload/Overwrite/Delete via
 // EntityEditorShell + shared drafts store, and ConfirmDialog delete with
 // inline failure errors in the confirm dialog.
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
+import UButton from '@nuxt/ui/components/Button.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
@@ -117,10 +119,40 @@ const title = computed(() => {
   return `Secret: ${label || 'secret'}`;
 });
 
+// A stored value is never loaded, so the input appears only on request (or
+// while a typed replacement is still unsaved, e.g. after a failed save).
+const replaceRequested = ref(false);
+const valueTouched = ref(false);
+const replacing = computed(
+  () => !creating.value && (replaceRequested.value || (value.value?.value ?? '').length > 0),
+);
+const askValue = computed(() => creating.value || replacing.value);
+
+function resetReplace(): void {
+  replaceRequested.value = false;
+  valueTouched.value = false;
+}
+
+watch(() => target.value?.draftId, resetReplace);
+
+function startReplace(): void {
+  replaceRequested.value = true;
+}
+
+function keepCurrent(): void {
+  resetReplace();
+  updateDraft((prev) => ({
+    ...prev,
+    value: '',
+    account: entity.value?.account ?? prev.account,
+  }));
+}
+
 const issues = computed(() =>
   value.value
     ? validateSecretDraft(value.value, {
         creating: creating.value,
+        replacing: replacing.value,
         existingNames: settings.secrets.map((secret) => secret.name),
       })
     : [],
@@ -138,6 +170,7 @@ const duplicateDraftError = computed(() =>
 
 function fieldError(field: string): string {
   const duplicate = field === 'name' ? (duplicateDraftError.value?.message ?? '') : '';
+  if (field === 'value' && !valueTouched.value) return '';
   return duplicate || fieldErrors.value[field] || '';
 }
 
@@ -173,17 +206,20 @@ function setAccount(next: unknown): void {
 }
 
 function setValue(next: unknown): void {
+  valueTouched.value = true;
   updateDraft((prev) => ({ ...prev, value: asText(next) }));
 }
 
 async function handleSave(): Promise<void> {
   if (saveDisabled.value) return;
-  await draft.save();
+  const result = await draft.save();
+  if (result.ok) resetReplace();
 }
 
 async function handleReload(): Promise<void> {
   if (draft.saving.value) return;
   await draft.reload();
+  resetReplace();
 }
 
 async function handleOverwrite(): Promise<void> {
@@ -193,6 +229,7 @@ async function handleOverwrite(): Promise<void> {
 
 async function handleCancel(): Promise<void> {
   await draft.cancel();
+  resetReplace();
 }
 
 const deletion = useConnectionDeleteAction({
@@ -261,7 +298,7 @@ const deleteMessage = computed(() => {
         <form class="flex min-w-0 flex-col gap-3" novalidate @submit.prevent="handleSave">
           <UCard
             as="section"
-            class="min-w-0 shrink-0"
+            class="min-w-0 max-w-2xl shrink-0"
             :ui="{ header: 'px-3 py-2 sm:px-4', body: 'flex min-w-0 flex-col gap-3 p-3 sm:p-4' }"
           >
             <template #header>
@@ -291,11 +328,13 @@ const deleteMessage = computed(() => {
             <UFormField
               label="Account"
               name="account"
-              help="Optional account metadata sent explicitly with the secret; blank lets the server normalize it."
+              :help="askValue ? 'Optional account label saved with the key.' : 'Saved with the key; replace the key to change it.'"
             >
               <UInput
                 data-secret-account
                 :model-value="value.account"
+                :readonly="!askValue"
+                :aria-readonly="!askValue ? 'true' : undefined"
                 placeholder="Account"
                 class="w-full"
                 @update:model-value="setAccount"
@@ -303,20 +342,33 @@ const deleteMessage = computed(() => {
             </UFormField>
 
             <UFormField
+              v-if="askValue"
               label="Secret value"
               name="value"
               required
-              help="Write-only: the stored value is never displayed. Enter a new value to create or replace this secret."
+              help="Write-only: sent once, never shown again."
               :error="fieldError('value') || undefined">
-              <UInput
-                data-secret-value
-                type="password"
-                autocomplete="new-password"
-                :model-value="value.value"
-                placeholder="Enter secret value"
-                class="w-full"
-                @update:model-value="setValue"
-              />
+              <div class="flex min-w-0 flex-wrap items-center gap-2">
+                <UInput
+                  data-secret-value
+                  type="password"
+                  autocomplete="new-password"
+                  :model-value="value.value"
+                  :placeholder="creating ? 'Enter secret value' : 'Enter the new value'"
+                  class="min-w-0 flex-1 basis-48"
+                  @update:model-value="setValue"
+                />
+                <UButton
+                  v-if="replacing"
+                  data-secret-keep
+                  type="button"
+                  label="Keep current key"
+                  color="neutral"
+                  variant="ghost"
+                  class="min-h-11"
+                  @click="keepCurrent"
+                />
+              </div>
               <template #error v-if="fieldError('value')">
                 <p
                   data-secret-field-error="value"
@@ -327,9 +379,23 @@ const deleteMessage = computed(() => {
                 </p>
               </template>
             </UFormField>
-            <p data-secret-write-only class="text-xs text-muted">
-              Secret values are write-only. They are sent once and never returned by the server or listed here.
-            </p>
+            <div v-else data-secret-stored class="flex min-w-0 flex-col gap-1">
+              <span class="text-sm font-medium text-highlighted">Secret value</span>
+              <div class="flex min-w-0 flex-wrap items-center gap-2">
+                <span class="font-mono text-sm text-muted" aria-hidden="true">••••••••••••</span>
+                <span class="text-sm text-muted">Key saved</span>
+                <UButton
+                  data-secret-replace
+                  type="button"
+                  label="Replace key"
+                  color="neutral"
+                  variant="outline"
+                  size="sm"
+                  class="min-h-11"
+                  @click="startReplace"
+                />
+              </div>
+            </div>
             </UCard>
         </form>
       </div>

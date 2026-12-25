@@ -65,6 +65,9 @@ export interface DraftOpenInput<T = unknown> {
   load?: () => Promise<DraftEcho<T>>;
   /** Optional transform from a conflict/server entity to the draft value. */
   adopt?: (current: unknown) => DraftEcho<T> | null;
+  /** Optional meaning-level equality for dirty tracking (default: deep JSON
+   * equality), e.g. an unset leaf equals its spelled-out default. */
+  equals?: (value: T, baseline: T) => boolean;
 }
 
 export type DraftSaveReason =
@@ -105,10 +108,6 @@ function revisionOf(current: unknown): number | null {
   return null;
 }
 
-function isDraftDirty(draft: DraftState): boolean {
-  return !jsonEqual(draft.value, draft.baseline);
-}
-
 let globalSaveSeq = 0;
 
 export const useDraftsStore = defineStore('drafts', () => {
@@ -116,6 +115,12 @@ export const useDraftsStore = defineStore('drafts', () => {
   const saveFns = new Map<string, SaveFn>();
   const loadFns = new Map<string, LoadFn>();
   const adoptFns = new Map<string, AdoptFn>();
+  const equalsFns = new Map<string, (value: unknown, baseline: unknown) => boolean>();
+
+  function isDraftDirty(draft: DraftState): boolean {
+    if (jsonEqual(draft.value, draft.baseline)) return false;
+    return !equalsFns.get(draft.key)?.(draft.value, draft.baseline);
+  }
   const latestSnapshots = new Map<string, Snapshot>();
 
   const pendingGuard = ref<PendingGuardState | null>(null);
@@ -174,6 +179,10 @@ export const useDraftsStore = defineStore('drafts', () => {
     if (input.adopt) {
       const adopt = input.adopt;
       adoptFns.set(key, (current) => adopt(current) as DraftEcho<unknown> | null);
+    }
+    if (input.equals) {
+      const equals = input.equals;
+      equalsFns.set(key, (value, baseline) => equals(value as T, baseline as T));
     }
     const existing = drafts.value[key];
     if (!existing) {
@@ -392,6 +401,7 @@ export const useDraftsStore = defineStore('drafts', () => {
     saveFns.delete(key);
     loadFns.delete(key);
     adoptFns.delete(key);
+    equalsFns.delete(key);
     latestSnapshots.delete(key);
     return true;
   }

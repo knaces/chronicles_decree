@@ -1,14 +1,14 @@
 <script setup lang="ts">
-// Connections tab (master-detail): wide = SplitPaneLayout with the list stack
-// and a flex detail pane; narrow = a stacked single-pane flow where the list
-// stack stays mounted (inert + aria-hidden while detail is open) and the
-// detail pane covers it opaquely. Detail hosts the `connection.editor` surface body with
-// the selection context; no selection shows a text-only DetailEmpty. Selection
-// changes, create drafts, and deselect go through the shared drafts leave guard.
+// Connections tab (master-detail): wide with no selection shows the three
+// lists side by side across the whole width; selecting one stacks them in a
+// fixed left column beside the editor (the list stack stays mounted, so filter
+// and scroll state and row focus survive). Narrow = a stacked single-pane flow
+// where the list stack stays mounted (inert + aria-hidden while detail is
+// open) and the detail pane covers it opaquely. Detail hosts the
+// `connection.editor` surface body with the selection context. Selection
+// changes, create drafts, and deselect go through the shared drafts leave
+// guard.
 import { computed, ref } from 'vue';
-import DetailEmpty from '@/components/container/DetailEmpty.vue';
-import SplitPaneLayout from '@/components/container/SplitPaneLayout.vue';
-import type { PaneDescriptor } from '@/components/container/types';
 import { useContainerWidth } from '@/composables/use-container-width';
 import {
   findElementByAttributes,
@@ -34,16 +34,6 @@ const drafts = useDraftsStore();
 
 const { target: layoutEl, narrow: detectedNarrow } = useContainerWidth();
 const narrowActive = computed<boolean>(() => props.narrow ?? detectedNarrow.value);
-
-const panes: PaneDescriptor[] = [
-  { id: 'list', title: 'Connections', minWidth: 280, maxWidth: 360 },
-  { id: 'detail', title: 'Detail', minWidth: 300, flex: true },
-];
-const paneWidths = ref<number[]>([320, 800]);
-
-function onResize(payload: { index: number; widths: number[] }): void {
-  paneWidths.value = payload.widths;
-}
 
 // Start the shared settings + provider-list loads during setup so the panes
 // render their first-load skeleton (never a settled-empty flash) before the
@@ -157,21 +147,25 @@ async function onCreate(kind: ConnectionEntityKind): Promise<void> {
         </div>
       </div>
     </template>
-    <SplitPaneLayout v-else :panes="panes" :widths="paneWidths" @resize="onResize">
-      <template #pane-0>
-        <ProviderListStack full-width @select="onSelect" @create="onCreate" />
-      </template>
-      <template #pane-1>
-        <SurfaceHost
-          v-if="detailContext"
-          surface-id="connection.editor"
-          :context="detailContext"
+    <template v-else>
+      <div
+        class="flex min-h-0 min-w-0 flex-col"
+        :class="detailContext ? 'w-80 shrink-0 border-r border-default' : 'flex-1'"
+      >
+        <ProviderListStack
+          full-width
+          :columns="!detailContext"
+          @select="onSelect"
+          @create="onCreate"
         />
-        <DetailEmpty
-          v-else
-          text="Select a secret, API, or connection to open its editor."
-        />
-      </template>
-    </SplitPaneLayout>
+      </div>
+      <div
+        v-if="detailContext"
+        data-connections-detail
+        class="flex min-h-0 min-w-0 flex-1 flex-col"
+      >
+        <SurfaceHost surface-id="connection.editor" :context="detailContext" />
+      </div>
+    </template>
   </div>
 </template>

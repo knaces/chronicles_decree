@@ -4,10 +4,11 @@
 // aria-controls: the router/container body owns the active target, e.g.
 // Settings top-level tabs navigate `/settings/:tab`). It only emits the
 // selected tab id; Admin inner section tabs do not use this row (they are
-// local-state vendor UTabs content panels in SettingsAdminTab). The row is a
-// horizontally scrollable labelled region with non-shrinking 44px triggers so
-// every tab stays reachable at 320px without page overflow.
-import { computed, nextTick, ref, watch } from 'vue';
+// local-state vendor UTabs content panels in SettingsAdminTab). Triggers wrap
+// onto further rows so every tab stays visible at any width; the active tab is
+// marked by its own bottom border (the vendor sliding indicator only tracks
+// one row).
+import { computed } from 'vue';
 import UTabs from '@nuxt/ui/components/Tabs.vue';
 import type { SurfaceTab } from './types';
 
@@ -17,35 +18,6 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{ 'update:activeId': [id: string] }>();
-
-const rowRef = ref<HTMLElement | null>(null);
-
-// Keep the active trigger visible inside the horizontal tab scroller at narrow
-// widths; skip when geometry is unavailable (unit renderers).
-async function revealActiveTab(): Promise<void> {
-  await nextTick();
-  const row = rowRef.value;
-  if (!row) return;
-  const active = row.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
-  if (!active) return;
-  const rowRect = row.getBoundingClientRect();
-  const tabRect = active.getBoundingClientRect();
-  if (rowRect.width <= 0 || tabRect.width <= 0) return;
-  const pad = 8;
-  if (tabRect.left < rowRect.left) {
-    row.scrollLeft = Math.max(0, row.scrollLeft - (rowRect.left - tabRect.left) - pad);
-  } else if (tabRect.right > rowRect.right) {
-    row.scrollLeft += tabRect.right - rowRect.right + pad;
-  }
-}
-
-watch(
-  () => [props.activeId, props.tabs.length] as const,
-  () => {
-    void revealActiveTab();
-  },
-  { flush: 'post', immediate: true },
-);
 
 const items = computed(() =>
   props.tabs.map((tab) => ({
@@ -63,12 +35,8 @@ function onChange(value: string | number) {
 <template>
   <div
     v-if="tabs.length"
-    ref="rowRef"
     data-container-tabs
-    role="region"
-    aria-label="Tabs"
-    tabindex="0"
-    class="min-w-0 max-w-full shrink-0 overflow-x-auto overflow-y-hidden px-2 pt-1"
+    class="min-w-0 max-w-full shrink-0 px-2 pt-1"
   >
     <UTabs
       :items="items"
@@ -78,7 +46,13 @@ function onChange(value: string | number) {
       color="primary"
       size="sm"
       class="min-w-0"
-      :ui="{ root: 'items-stretch', list: 'w-max min-w-full', trigger: 'min-h-11 shrink-0' }"
+      :ui="{
+        root: 'items-stretch',
+        list: 'flex-wrap',
+        indicator: 'hidden',
+        trigger:
+          'min-h-11 shrink-0 rounded-none px-2 sm:px-2.5 border-b-2 border-transparent data-[state=active]:border-primary',
+      }"
       @update:model-value="onChange"
     />
   </div>

@@ -5,7 +5,7 @@
 // and the single root overlay host (Nuxt UI useOverlay stack).
 import { computed, onMounted, watch } from 'vue';
 import { RouterView, useRoute, useRouter } from 'vue-router';
-import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from 'vue-router';
+import type { RouteLocationNormalizedLoaded } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UApp from '@nuxt/ui/components/App.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -13,7 +13,7 @@ import UCard from '@nuxt/ui/components/Card.vue';
 import UProgress from '@nuxt/ui/components/Progress.vue';
 import UMain from '@nuxt/ui/components/Main.vue';
 import { useAppBoot } from '@/app/boot';
-import { routeLayout, safeRedirectTarget } from '@/app/guards';
+import { routeLayout } from '@/app/guards';
 import { modalDialogOpen } from '@/app/hotkeys';
 import { buildDestinationMenuItems, buildTopBarNavItems } from '@/app/menus';
 import { useWindowIntentHandler } from '@/app/window-intents';
@@ -57,54 +57,19 @@ onMounted(async () => {
   await start();
 });
 
-function replaceSafe(target: RouteLocationRaw): void {
-  void router.replace(target).catch(() => {
-    // Redundant/aborted navigation is harmless here.
-  });
-}
-
-// Session changes (login, logout, 401/closing space) drive navigation so every
-// entry point lands on the right auth screen.
+// Guards only run on navigation, so a session change (login, logout, expiry,
+// step-up) re-runs them for the current route. The redirect rules live in
+// app/guards.
 watch(
   () => session.state,
-  (state) => {
-    if (!session.initialized) return;
+  () => {
     const current = router.currentRoute.value;
-    if (state === 'step_up') {
-      if (current.meta.authMode === 'step_up' || current.path === '/step-up') return;
-      const fullPath = current.fullPath;
-      const query =
-        fullPath.length > 0 &&
-        fullPath.startsWith('/') &&
-        !fullPath.startsWith('//') &&
-        fullPath !== '/'
-          ? { redirect: fullPath }
-          : {};
-      replaceSafe({ path: '/step-up', query });
-      return;
-    }
-    if (state === 'anonymous' || state === 'needs_setup') {
-      if (current.meta.public === true) return;
-      if (state === 'needs_setup') {
-        replaceSafe('/setup');
-        return;
-      }
-      const fullPath = current.fullPath;
-      const query =
-        fullPath.length > 0 &&
-        fullPath.startsWith('/') &&
-        !fullPath.startsWith('//') &&
-        fullPath !== '/'
-          ? { redirect: fullPath }
-          : {};
-      replaceSafe({ path: '/login', query });
-      return;
-    }
-    if (state === 'authenticated' && current.meta.public === true) {
-      const target = safeRedirectTarget(current.query.redirect);
-      if (target === '/step-up' || target.startsWith('/step-up?')) return;
-      replaceSafe(target);
-    }
+    // Before the first navigation lands, currentRoute is the router's start
+    // placeholder; the pending navigation runs the guard itself.
+    if (!session.initialized || current.matched.length === 0) return;
+    void router.replace({ ...current, force: true }).catch(() => {
+      // Redundant/aborted navigation is harmless here.
+    });
   },
 );
 

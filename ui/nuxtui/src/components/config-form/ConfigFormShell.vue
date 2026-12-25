@@ -10,6 +10,7 @@
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import { icons } from '@/design/icons';
 
 const props = withDefaults(
   defineProps<{
@@ -79,32 +80,33 @@ const emit = defineEmits<{ retry: []; refresh: [] }>();
     <template v-else>
       <div
         data-profile-toolbar
-        class="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 pt-3 sm:px-4"
+        class="flex shrink-0 items-center justify-end gap-2 px-3 sm:px-4"
       >
-        <div class="flex min-w-0 flex-wrap items-center gap-2">
-          <span
-            v-if="props.refreshing"
-            data-profile-refreshing
-            role="status"
-            aria-live="polite"
-            class="text-xs text-muted"
-          >Refreshing...</span>
-          <span
-            v-if="props.savedMessage"
-            data-profile-saved
-            role="status"
-            aria-live="polite"
-            aria-atomic="true"
-            class="sr-only"
-          >{{ props.savedMessage }}</span>
-        </div>
+        <span
+          v-if="props.refreshing"
+          data-profile-refreshing
+          role="status"
+          aria-live="polite"
+          class="text-xs text-muted"
+        >Refreshing...</span>
+        <span
+          v-if="props.savedMessage"
+          data-profile-saved
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          class="sr-only"
+        >{{ props.savedMessage }}</span>
         <UButton
           data-profile-refresh
           type="button"
-          label="Refresh"
+          :icon="icons.refreshCw"
+          aria-label="Refresh"
+          title="Refresh"
           size="xs"
           color="neutral"
-          variant="outline"
+          variant="ghost"
+          square
           :loading="props.refreshing"
           :disabled="props.refreshing"
           @click="emit('refresh')"

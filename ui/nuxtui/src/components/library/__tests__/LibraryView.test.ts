@@ -203,7 +203,7 @@ describe('LibraryView', () => {
     expect(app.find('[data-view="library"]').exists()).toBe(true);
     expect(app.find('[data-library-layout]').attributes('data-library-layout')).toBe('split');
     expect(app.find('[data-container-header] h1').text()).toBe('Library');
-    expect(app.find('[data-container-context]').text()).toBe('Library / Universes');
+    expect(app.find('[data-container-title]').text()).toBe('Library');
     const tabs = app.findAll('[role="tab"]');
     expect(tabs.map((tab) => tab.text().trim())).toEqual([
       'Universes',
@@ -223,7 +223,6 @@ describe('LibraryView', () => {
     expect(mocks.push).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'library', params: { kind: 'universes', id: 'u1' } }),
     );
-    expect(app.find('[data-container-context]').text()).toBe('Library / Universes / Alpha World');
     const stub = app.find('[data-surface-stub]');
     expect(stub.exists()).toBe(true);
     expect(stub.attributes('data-surface-stub')).toBe('library.editor');
@@ -252,7 +251,7 @@ describe('LibraryView', () => {
     expect(mocks.push).toHaveBeenLastCalledWith(
       expect.objectContaining({ name: 'library', params: { kind: 'characters' } }),
     );
-    expect(app.find('[data-container-context]').text()).toBe('Library / Characters');
+    expect(app.find('[data-library-list]').attributes('data-library-kind')).toBe('character');
     expect(app.findAll('[data-library-row]').map((row) => row.attributes('data-library-row'))).toEqual([
       'c1',
     ]);
