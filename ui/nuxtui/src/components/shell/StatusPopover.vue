@@ -112,7 +112,7 @@ function openActivityPanel(close?: () => void): void {
     <UButton
       :icon="icons.activity"
       color="neutral"
-      variant="outline"
+      variant="soft"
       square
       class="relative min-h-11 min-w-11"
       :aria-label="triggerLabel"
@@ -164,7 +164,7 @@ function openActivityPanel(close?: () => void): void {
                   label="Retry"
                   size="xs"
                   color="error"
-                  variant="outline"
+                  variant="soft"
                   class="min-h-11 min-w-11"
                   :loading="isRowBusy(row)"
                   :disabled="row.seq === undefined || isRowBusy(row)"

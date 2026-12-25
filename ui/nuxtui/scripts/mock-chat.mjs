@@ -662,8 +662,9 @@ function analyzePayload(owner, type, payload) {
     throw badPayload('unknown action type', `action type "${type}" is not allowed for owner "${owner.kind}"`);
   }
   if (type === 'cancel') {
-    if (Object.keys(payload).length > 0) {
-      throw badPayload('invalid action payload', 'unexpected fields in cancel payload');
+    rejectUnknown(payload, ['action_id'], 'invalid action payload');
+    if (payload.action_id !== undefined && (typeof payload.action_id !== 'string' || payload.action_id === '')) {
+      throw badPayload('invalid action payload', 'action_id must be a non-empty string');
     }
     return { kind: 'cancel', isCancel: true, textAction: false, priority: 0 };
   }
@@ -2402,7 +2403,9 @@ function submitCancelLocked(owner, type, idempotencyKey, bodyHash, payload) {
       return { action: existing, replay: true };
     }
   }
-  const head = nonTerminalActions(owner)[0] ?? null;
+  // Named target, or the oldest live action; a finished or unknown id is a no-op.
+  const live = nonTerminalActions(owner);
+  const head = (payload.action_id ? live.find((a) => a.id === payload.action_id) : live[0]) ?? null;
   const outcome = {};
   let headWasQueued = false;
   if (!head) {

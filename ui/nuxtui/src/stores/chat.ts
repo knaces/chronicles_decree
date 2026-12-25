@@ -1533,6 +1533,7 @@ export const useChatStore = defineStore('chat', () => {
       await sync.stopChat(id, {
         ...buildActionOptions(intentId, id, 'cancel'),
         group: `chat:${id}:cancel`,
+        actionId: activeTextJob.value?.action_id ?? undefined,
       });
       return { ok: true };
     } catch (err) {
@@ -1575,7 +1576,7 @@ export const useChatStore = defineStore('chat', () => {
     error.value = null;
     try {
       await discardUnacceptedSends();
-      const res = await sync.stopAndSendChat(id, payload, options);
+      const res = await sync.stopAndSendChat(id, payload, { ...options, actionId: active.action_id ?? undefined });
       registerPendingSend(res.send.messageKey, id, attempt, fromDraft);
       outboxDirty = true;
       void processOutbox();

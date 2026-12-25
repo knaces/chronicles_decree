@@ -581,10 +581,15 @@ function imageRegenerateChat(
   return submitChatAction(chatId, 'image.regenerate', payload, options);
 }
 
-function stopChat(chatId: string, options: ChatActionOptions = {}): Promise<ActionSubmitResult> {
+/** `actionId` names the action to cancel; without it the server takes the oldest live one. */
+function stopChat(
+  chatId: string,
+  options: ChatActionOptions & { actionId?: string } = {},
+): Promise<ActionSubmitResult> {
   const intentId = options.clientIntentId ?? randomToken();
   return rpc<ActionSubmitResult>('action.cancel', {
     chatId,
+    actionId: options.actionId,
     idempotencyKey: options.idempotencyKey ?? `chat:${chatId}:cancel:${intentId}`,
     // Cancel is applied immediately in its own group, preempting the turn lock.
     group: options.group ?? `chat:${chatId}:cancel`,
@@ -594,13 +599,14 @@ function stopChat(chatId: string, options: ChatActionOptions = {}): Promise<Acti
 function stopAndSendChat(
   chatId: string,
   payload: JsonObject,
-  options: ChatActionOptions = {},
+  options: ChatActionOptions & { actionId?: string } = {},
 ): Promise<{ cancel: ActionSubmitResult; send: ActionSubmitResult }> {
   const intentId = options.clientIntentId ?? randomToken();
   const sendKey = options.idempotencyKey ?? `chat:${chatId}:send:${intentId}`;
   const cancelKey = `chat:${chatId}:cancel:${intentId}`;
   return rpc('action.stopAndSend', {
     chatId,
+    actionId: options.actionId,
     send: { type: 'send', payload },
     sendIdempotencyKey: sendKey,
     cancelIdempotencyKey: cancelKey,
@@ -641,8 +647,11 @@ function universeImage(
   return submitAction('universes.actions.submit', { id: universeId }, { type: 'image.generate', payload }, options);
 }
 
-function guidedCancel(options: ChatActionOptions = {}): Promise<ActionSubmitResult> {
+function guidedCancel(
+  options: ChatActionOptions & { actionId?: string } = {},
+): Promise<ActionSubmitResult> {
   return rpc<ActionSubmitResult>('guided.cancel', {
+    actionId: options.actionId,
     idempotencyKey: options.idempotencyKey,
     group: options.group,
   });

@@ -4559,6 +4559,11 @@ async function main() {
     body: { type: 'cancel', payload: { extra: true } },
   });
   expectError('POST action cancel payload extra field -> 400', cancelPayloadBad, 400, 'validation');
+  const cancelUnknown = await request('POST', '/chats/c1/actions', {
+    headers: { 'Idempotency-Key': 'smoke-cancel-unknown' },
+    body: { type: 'cancel', payload: { action_id: 'no-such-action' } },
+  });
+  check('cancel naming an unknown action is a no-op', cancelUnknown.body?.outcome?.noop === true);
 
   const sendText = 'Smoke test: tell me about the silver key.';
   const sendKey = 'smoke-send-1';
