@@ -29,7 +29,7 @@ defineExpose({ rootEl });
     :class="props.padded ? 'p-3 sm:p-4' : undefined"
   >
     <!-- Section cards share a line when they fit and wrap when they don't. -->
-    <div v-if="props.padded" class="flex shrink-0 flex-wrap items-stretch gap-4">
+    <div v-if="props.padded" class="flex shrink-0 flex-wrap items-stretch gap-4 *:flex-[1_1_100%]">
       <slot />
     </div>
     <slot v-else />

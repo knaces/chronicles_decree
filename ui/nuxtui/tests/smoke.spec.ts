@@ -1499,8 +1499,8 @@ test('S7c media/dialogs: settings tabs, lightbox zoom, help/restore/confirm/stat
 
   // Confirm dialog: single header Close; cancel keeps the seeded chat.
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Actions for chat #c1', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Actions for chat #c1', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Actions for Untitled chat', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Actions for Untitled chat', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
   const confirmDialog = page.getByRole('dialog', { name: 'Delete chat' });
   await expect(confirmDialog).toBeVisible();
@@ -1508,7 +1508,7 @@ test('S7c media/dialogs: settings tabs, lightbox zoom, help/restore/confirm/stat
   await expect(confirmDialog.locator('[data-confirm-dialog-cancel]')).toBeVisible();
   await confirmDialog.locator('[data-confirm-dialog-cancel]').click();
   await expect(confirmDialog).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Actions for chat #c1', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Actions for Untitled chat', exact: true })).toBeVisible();
 
   // Entity gallery: seeded empty outcome at desktop, reflows at 375px.
   await page.goto('/library/universes/u1');

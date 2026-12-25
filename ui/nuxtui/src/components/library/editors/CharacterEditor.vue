@@ -426,21 +426,25 @@ function requestDelete(): void {
           v-show="activeTab === 'overview'"
           data-character-tab="overview"
           class="flex min-w-0 flex-col gap-3"
-          :ui="{ body: 'flex min-w-0 flex-col gap-3' }"
+          :ui="{ body: '@container flex min-w-0 flex-col gap-3' }"
         >
-          <UFormField label="Display name" name="name" required>
+          <div class="flex min-w-0 flex-wrap items-start gap-3">
+          <UFormField
+            label="Display name"
+            name="name"
+            help="The server derives the internal name."
+            class="w-full max-w-80"
+            required
+          >
             <UInput
               data-character-name
               :model-value="value.name"
               
               placeholder="Display name"
-              class="w-full max-w-96"
+              class="w-full"
               @update:model-value="setName"
             />
           </UFormField>
-          <p class="text-xs text-muted">
-            The server owns the canonical date-code name; enter the display name only.
-          </p>
           <p
             v-if="nameFieldError"
             data-character-field-error="name"
@@ -453,7 +457,7 @@ function requestDelete(): void {
           <UFormField
             label="Created date"
             name="created_date"
-            help="YYYY-MM-DD UTC (2000-2099). Blank keeps the stored date code; the server recomputes the canonical name."
+            help="UTC. Blank keeps the stored date."
           >
             <UInput
               data-character-created-date
@@ -467,13 +471,12 @@ function requestDelete(): void {
             />
           </UFormField>
 
-          <div class="flex flex-wrap gap-3">
             <UFormField label="Created by" name="created_by">
               <UInput
                 data-character-created-by
                 :model-value="value.created_by"
                 
-                class="w-full max-w-48"
+                class="w-48"
                 @update:model-value="setCreatedBy"
               />
             </UFormField>
@@ -482,11 +485,10 @@ function requestDelete(): void {
                 data-character-version
                 :model-value="value.version"
                 
-                class="w-full max-w-36"
+                class="w-28"
                 @update:model-value="setVersion"
               />
             </UFormField>
-          </div>
 
           <USwitch
             data-character-persona
@@ -496,6 +498,7 @@ function requestDelete(): void {
             
             @update:model-value="setPersona"
           />
+          </div>
 
           <UFormField label="Tags" name="tags">
             <TagListInput

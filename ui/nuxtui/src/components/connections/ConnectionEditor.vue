@@ -616,7 +616,7 @@ const deleteMessage = computed(() => {
           <UCard
             as="section"
             class="min-w-0 shrink-0"
-            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'flex min-w-0 flex-col gap-3 p-3 sm:p-4' }"
+            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] items-start gap-x-6 gap-y-3 p-3 sm:p-4' }"
           >
             <template #header>
               <h3 class="m-0 text-sm font-semibold text-highlighted">Basics</h3>
@@ -947,7 +947,7 @@ const deleteMessage = computed(() => {
           <UCard
             as="section"
             class="min-w-0 shrink-0"
-            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'flex min-w-0 flex-col gap-3 p-3 sm:p-4' }"
+            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] items-start gap-x-6 gap-y-3 p-3 sm:p-4' }"
           >
             <template #header>
               <h3 class="m-0 text-sm font-semibold text-highlighted">Configuration JSON</h3>
@@ -978,7 +978,7 @@ const deleteMessage = computed(() => {
               </UFormField>
               </div>
 
-            <div class="flex flex-wrap gap-3">
+            <div class="contents">
               <div class="flex min-w-0 flex-1 basis-48 flex-col gap-1">
                 <UFormField
                   label="Billing mode"
