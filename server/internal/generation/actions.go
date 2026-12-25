@@ -19,13 +19,14 @@ type actionSpecInfo struct {
 	TextAction bool
 	IsCancel   bool
 	TargetLock TargetLock
-	// CancelTarget is the action a cancel names; empty means the oldest live one, speech last.
+	// CancelTarget is the action a cancel names; empty means the oldest live one,
+	// those of side lanes last.
 	CancelTarget string
 }
 
 func priorityForKind(kind JobKind) int {
 	switch kind {
-	case KindReply, KindContinue, KindRegenerate:
+	case KindReply, KindContinue, KindRegenerate, KindDraft:
 		return 0
 	case KindTTS, KindGuided:
 		return 1
@@ -288,6 +289,18 @@ func analyzeChatAction(owner Owner, typ string, canonical []byte) (actionSpecInf
 		}
 		return actionSpecInfo{
 			Kind: KindImage, Priority: priorityForKind(KindImage),
+		}, nil
+	case "draft":
+		var p draftPayload
+		if err := decodeStrict(canonical, &p); err != nil {
+			return actionSpecInfo{}, err
+		}
+		if len(p.Text) > maxActionTextBytes {
+			return actionSpecInfo{}, apperr.Validation("invalid action payload", "text is too long")
+		}
+		return actionSpecInfo{
+			Kind: KindDraft, Priority: priorityForKind(KindDraft),
+			TargetLock: TargetLock{ChatID: owner.ID, Type: "draft"},
 		}, nil
 	case "speech":
 		var p SpeechPayload

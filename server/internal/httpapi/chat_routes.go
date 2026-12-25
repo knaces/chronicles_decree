@@ -26,6 +26,8 @@ func RegisterChatRoutes(reg *Registry, deps Deps) {
 		"List one ascending page of chat rows (?before_position, ?limit)", AccessSession, h.chatRows)
 	Register[ChatRowEditRequest, ChatRowResponse](reg, http.MethodPut, "/chats/{id}/rows/{rowID}",
 		"Edit a row's text with revision CAS, clearing compression state", AccessSession, h.editChatRow)
+	Register[ChatRowHiddenRequest, ChatRowResponse](reg, http.MethodPut, "/chats/{id}/rows/{rowID}/hidden",
+		"Hide a row from every prompt, or show it again, with revision CAS", AccessSession, h.hideChatRow)
 	Register[ChatRowDeleteRequest, Empty](reg, http.MethodDelete, "/chats/{id}/rows/{rowID}",
 		"Delete a row with revision CAS (boundary deletes its turn)", AccessSession, h.deleteChatRow)
 	Register[ChatRowDeleteRangeRequest, Empty](reg, http.MethodPost, "/chats/{id}/rows/delete-range",

@@ -60,6 +60,7 @@ const SAVE_LABELS: Record<QueuedMethodId, string> = {
   'rows.delete': 'Deleting a message',
   'rows.deleteRange': 'Deleting messages',
   'rows.move': 'Moving a message',
+  'rows.hidden': 'Hiding a message from the prompt',
   'rows.variants.select': 'Message version',
   'rows.variants.remove': 'Deleting a message version',
   'images.update': 'Picture details',

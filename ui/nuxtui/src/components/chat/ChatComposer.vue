@@ -29,12 +29,14 @@ import { icons } from '@/design/icons';
 import {
   useChatStore,
   useCollectionsStore,
+  useMessageDraftStore,
   useSettingsStore,
   useSpeechStore,
   useUiStateStore,
 } from '@/stores';
 import CommandsHelpDialog from './CommandsHelpDialog.vue';
 import ConnectionPicker from './ConnectionPicker.vue';
+import DraftNotice from './DraftNotice.vue';
 import ImageJobDialog from './ImageJobDialog.vue';
 import SlashMenu from './SlashMenu.vue';
 import TokenCount from '@/components/tokens/TokenCount.vue';
@@ -92,6 +94,7 @@ const chat = useChatStore();
 const settings = useSettingsStore();
 const uiState = useUiStateStore();
 const speech = useSpeechStore();
+const messageDraft = useMessageDraftStore();
 const collections = useCollectionsStore();
 const router = useRouter();
 const guard = useDisposed();
@@ -276,6 +279,25 @@ watch(
     if (reading) dictation.finish();
   },
 );
+
+// --- Draft my next message ----------------------------------------------------
+
+const DRAFT_LABEL = 'Draft my next message';
+const draftTooltip = computed(() => {
+  if (messageDraft.writing) return 'Stop drafting';
+  if (messageDraft.blockedReason) return `${DRAFT_LABEL}. ${messageDraft.blockedReason}`;
+  return hasText.value ? `${DRAFT_LABEL} from what you typed` : DRAFT_LABEL;
+});
+
+function toggleDraft(): void {
+  if (messageDraft.writing) {
+    messageDraft.stop();
+    return;
+  }
+  // What is not recognized yet would count as typed meanwhile.
+  dictation.cancel();
+  messageDraft.start();
+}
 
 // --- Draft restore chip -----------------------------------------------------
 
@@ -1082,6 +1104,15 @@ const overflowItems = computed<TopBarMenuItem[]>(() => {
       })),
     );
   }
+  // A narrow control row has no room for its button.
+  if (isNarrow.value) {
+    items.unshift({
+      label: DRAFT_LABEL,
+      icon: icons.draftMessage,
+      disabled: messageDraft.writing || messageDraft.blockedReason !== null,
+      onSelect: toggleDraft,
+    });
+  }
   items.push(
     { type: 'separator' },
     {
@@ -1216,6 +1247,8 @@ onMounted(() => {
       </template>
     </UAlert>
 
+    <DraftNotice />
+
     <div
       v-if="showInlineQuickReplies"
       class="flex min-w-0 flex-wrap items-center gap-1.5"
@@ -1333,6 +1366,23 @@ onMounted(() => {
               aria-label="Stop reading aloud"
               data-composer-stop-reading
               @click="speech.stop()"
+            />
+          </UTooltip>
+
+          <UTooltip v-if="!isNarrow || messageDraft.writing" :text="draftTooltip">
+            <UButton
+              type="button"
+              :icon="messageDraft.writing ? icons.stop : icons.draftMessage"
+              :color="messageDraft.writing ? 'primary' : 'neutral'"
+              variant="ghost"
+              size="sm"
+              square
+              class="touch-target touch-square"
+              :class="messageDraft.writing ? 'animate-pulse' : ''"
+              :aria-label="messageDraft.writing ? 'Stop drafting' : DRAFT_LABEL"
+              :disabled="!messageDraft.writing && messageDraft.blockedReason !== null"
+              data-composer-draft
+              @click="toggleDraft"
             />
           </UTooltip>
 

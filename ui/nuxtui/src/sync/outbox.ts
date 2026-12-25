@@ -1,5 +1,6 @@
 import type { HttpMethod, JsonObject } from '../contracts/common';
 import { prefixedId } from '../shared/ids';
+import { isSideJobKind } from '../shared/jobs';
 import { db } from './db';
 import {
   ApiError,
@@ -12,7 +13,7 @@ import type { ApiErrorShape, RpcErrorShape } from './transport';
 // Outbox state machine: unique semantic messageKey (dedupe/idempotency) plus
 // group lock (one inflight row per group, lowest seq first) over Dexie.
 // IndexedDB transactions serialize claims across tabs/popouts.
-// Group vocabulary: `chat:<id>:turn`, `chat:<id>:cancel`, `chat:<id>:speech`, `chat:<id>:saves`,
+// Group vocabulary: `chat:<id>:turn`, `chat:<id>:cancel`, `chat:<id>:speech`, `chat:<id>:draft`, `chat:<id>:saves`,
 // `ui:<namespace>`, `record:<kind>:<id>`; guided/character/universe actions use
 // `<owner>:actions` and `<owner>:cancel`, voice previews `guided:speech`.
 // A permanent 4xx/failed row pauses its group until retryFailed/discardFailed
@@ -243,7 +244,7 @@ export async function enqueueStopIntent(input: StopIntentInput): Promise<OutboxR
       (await db.jobs
         .where('chatId')
         .equals(input.chatId)
-        .filter((job) => job.kind !== 'tts' && (job.state === 'queued' || job.state === 'running'))
+        .filter((job) => !isSideJobKind(job.kind) && (job.state === 'queued' || job.state === 'running'))
         .count()) > 0;
     const remaining: OutboxRow[] = [];
     let withdrawn = false;

@@ -37,6 +37,7 @@ export function rowMetaOut(meta) {
     out.expression = meta.expression;
   }
   if (Array.isArray(meta?.choices) && meta.choices.length > 0) out.choices = [...meta.choices];
+  if (meta?.hidden === true) out.hidden = true;
   return out;
 }
 
@@ -442,7 +443,7 @@ export function chatCommandResult(kind, message, data) {
 
 const TEXT_ACTION_TYPES = new Set(['send', 'regenerate', 'continue', 'party']);
 const ACTION_TYPES_BY_OWNER = {
-  chat: new Set(['send', 'regenerate', 'continue', 'party', 'cancel', 'image', 'image.regenerate', 'speech']),
+  chat: new Set(['send', 'regenerate', 'continue', 'party', 'cancel', 'image', 'image.regenerate', 'speech', 'draft']),
   character: new Set(['image.generate', 'cancel']),
   universe: new Set(['image.generate', 'cancel']),
   guided: new Set(['card', 'speech.preview', 'cancel']),
@@ -716,6 +717,18 @@ function analyzePayload(owner, type, payload) {
           image: fields,
         };
       }
+      case 'draft':
+        rejectUnknown(payload, ['text'], 'invalid action payload');
+        if (payload.text !== undefined && typeof payload.text !== 'string') {
+          throw badPayload('invalid action payload', 'text must be a string');
+        }
+        return {
+          kind: 'draft',
+          priority: 0,
+          textAction: false,
+          lock: { chat_id: owner.id, type: 'draft' },
+          draft: { text: (payload.text ?? '').trim() },
+        };
       case 'speech': {
         const rowId = typeof payload.row_id === 'string' ? payload.row_id.trim() : '';
         if (!rowId) throw badPayload('invalid action payload', 'row_id is required');
@@ -1083,6 +1096,21 @@ function runSpeechJob(job, action, spec) {
   });
 }
 
+/** Announces a draft of the user's next message; no row is written. */
+function runDraftJob(job, action, spec) {
+  scheduleStep(job, 15, () => {
+    jobEmit(job, 'start', startPayload(job, action, { operation: 'draft', stages: [] }));
+    scheduleStep(job, 400, () => {
+      if (job.cancelRequested) return;
+      const text = spec.draft.text
+        ? `I take a slow breath. "${spec.draft.text}," I say, and wait for an answer.`
+        : 'I step closer and look around. "What happened here?"';
+      jobEmit(job, 'artifact', { kind: 'draft', row: { text } });
+      jobDone(job, {});
+    });
+  });
+}
+
 function validateImageAdmission(owner, type, spec) {
   if (type === 'image' || type === 'image.generate') {
     const chatConnId = resolveImageConnectionId(spec.image, owner.kind === 'chat' ? owner.id : null);
@@ -1155,7 +1183,7 @@ function isTextActionType(type) {
 }
 
 function checkTextGuard(owner) {
-  const active = nonTerminalActions(owner);
+  const active = nonTerminalActions(owner).filter((a) => laneOf(a) === 'main');
   if (active.length === 0) return;
   const textRows = active.filter((a) => isTextActionType(a.type));
   if (textRows.length === 0) return;
@@ -2293,12 +2321,13 @@ function runGuidedJob(job, action, spec) {
   });
 }
 
-const isSpeech = (action) => action.type === 'speech' || action.type === 'speech.preview';
+/** The queue lane of an action: reading aloud and drafts run beside the rest. */
+const SIDE_LANES = { speech: 'speech', 'speech.preview': 'speech', draft: 'draft' };
+const laneOf = (action) => SIDE_LANES[action.type] ?? 'main';
 
 function scheduleOwner(owner) {
-  // Reading aloud runs beside the rest of the owner's queue.
-  for (const speech of [false, true]) {
-    const lane = nonTerminalActions(owner).filter((a) => isSpeech(a) === speech);
+  for (const name of ['main', 'speech', 'draft']) {
+    const lane = nonTerminalActions(owner).filter((a) => laneOf(a) === name);
     if (lane.some((a) => a.state === 'running')) continue;
     if (lane.length > 0) startAction(lane[0]);
   }
@@ -2369,6 +2398,9 @@ function startAction(action) {
       case 'tts':
         if (spec.preview) runSpeechPreviewJob(job, action, spec);
         else runSpeechJob(job, action, spec);
+        break;
+      case 'draft':
+        runDraftJob(job, action, spec);
         break;
       case 'image':
         runImageJob(job, action, spec);
@@ -2599,9 +2631,9 @@ function submitCancelLocked(owner, type, idempotencyKey, bodyHash, payload) {
       return { action: existing, replay: true };
     }
   }
-  // Named target, or the oldest live action (speech last); a finished or unknown id is a no-op.
+  // Named target, or the oldest live action (side lanes last); a finished or unknown id is a no-op.
   const live = nonTerminalActions(owner);
-  const head = (payload.action_id ? live.find((a) => a.id === payload.action_id) : live.find((a) => !isSpeech(a)) ?? live[0]) ?? null;
+  const head = (payload.action_id ? live.find((a) => a.id === payload.action_id) : live.find((a) => laneOf(a) === 'main') ?? live[0]) ?? null;
   const outcome = {};
   let headWasQueued = false;
   if (!head) {
@@ -2736,8 +2768,8 @@ export function submitOwnerAction(ctx, owner, body) {
   if (type === 'speech') validateSpeechAdmission(owner.id, spec);
   validateImageAdmission(owner, type, spec);
 
-  if (spec.textAction) checkTextGuard(owner);
-  else if (spec.lock) checkTargetLockGuard(owner, spec.lock);
+  if (spec.textAction || spec.kind === 'draft') checkTextGuard(owner);
+  if (!spec.textAction && spec.lock) checkTargetLockGuard(owner, spec.lock);
 
   const limits = queueLimits();
   const nonTerminal = nonTerminalActions(owner);

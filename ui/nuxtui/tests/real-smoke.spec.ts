@@ -1230,6 +1230,60 @@ test('guided lorebook and character join a universe and save to the library', as
   });
 });
 
+test('a draft fills the box without sending, and a hidden message reaches no model', async ({ page }) => {
+  await withRealEnvironment(async ({ stub, origin }) => {
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    const answer = (text: string) => stub.enqueue({ steps: [{ kind: 'text', text }, { kind: 'done' }] });
+    const box = page.getByRole('textbox', { name: 'Message text' });
+    const sent = () => JSON.stringify(stub.requests.at(-1)?.body?.messages ?? []);
+
+    await gotoChat(page, origin, world.chatId);
+    answer('The vault door stands open.');
+    await sendChatMessage(page, 'I reach the vault.');
+    await waitForRows(page, world.chatId, 2);
+    const reply = page.locator('[data-row-id][data-role="assistant"]').last();
+    await expect(reply.getByRole('button', { name: 'Edit message' })).toBeEnabled();
+
+    // The typed words guide the draft and stay one click away.
+    answer('"Careful," I whisper, and lift the lantern.');
+    await box.fill('careful, lantern');
+    await page.locator('[data-composer-draft]').click();
+    await expect(box).toHaveValue('"Careful," I whisper, and lift the lantern.');
+    expect(sent()).toContain('careful, lantern');
+    expect(sent()).toContain('The vault door stands open.');
+    await page.locator('[data-draft-swap]').click();
+    await expect(box).toHaveValue('careful, lantern');
+    await page.locator('[data-draft-swap]').click();
+    await expect(box).toHaveValue('"Careful," I whisper, and lift the lantern.');
+    expect(await getChatRows(page, world.chatId)).toHaveLength(2);
+
+    // Hidden: marked on screen, gone from the next prompt.
+    await reply.getByRole('button', { name: 'More message actions' }).click();
+    await page.getByRole('menuitem', { name: 'Hide from prompt' }).click();
+    await expect(reply.getByText('Hidden from prompt')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continue', exact: true })).toHaveCount(0);
+    answer('Dust falls.');
+    await page.locator('[data-composer-primary]').click();
+    await waitForRows(page, world.chatId, 4);
+    await expect(page.locator('[data-draft-notice]')).toHaveCount(0);
+    expect(sent()).toContain('lift the lantern');
+    expect(sent()).not.toContain('The vault door stands open.');
+
+    // Shown again after a reload, and back in the prompt.
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    const first = page.locator('[data-row-id][data-role="assistant"]').first();
+    await expect(first.getByText('Hidden from prompt')).toBeVisible();
+    await first.getByRole('button', { name: 'More message actions' }).click();
+    await page.getByRole('menuitem', { name: 'Show to the model again' }).click();
+    await expect(first.getByText('Hidden from prompt')).toHaveCount(0);
+    answer('Silence.');
+    await sendChatMessage(page, 'I wait.');
+    await waitForRows(page, world.chatId, 6);
+    expect(sent()).toContain('The vault door stands open.');
+  });
+});
+
 test('reading aloud: voices, parts in order, stop, and new replies only where they were sent', async ({
   page,
 }) => {

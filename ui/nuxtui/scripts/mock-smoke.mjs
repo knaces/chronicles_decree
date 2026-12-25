@@ -591,7 +591,7 @@ async function main() {
     defaults.status === 200 &&
       defaults.body.configs.map((c) => c.id).join(',') === 'app,profile,scroll,cache' &&
       defaults.body.configs.find((c) => c.id === 'app').values.compression.server.quantize === 'auto' &&
-      defaults.body.configs.find((c) => c.id === 'profile').version === '17' &&
+      defaults.body.configs.find((c) => c.id === 'profile').version === '18' &&
       defaults.body.configs.find((c) => c.id === 'cache').version === '2' &&
       defaults.body.configs.find((c) => c.id === 'cache').scope === 'reference' &&
       defaults.body.defines.length === 6 &&
@@ -6358,6 +6358,25 @@ async function main() {
   assertSchema('JobResponseSchema', regenJob.body, 'regenerate job');
 
   // Speech: one job announces its parts; each part has bytes; a repeat reuses them.
+  const draftChat = await newFixtureChat('Draft Chat');
+  const hideRow = draftChat.rows[0];
+  const hiddenPath = `/chats/${draftChat.id}/rows/${hideRow.id}/hidden`;
+  const hiddenRes = await request('PUT', hiddenPath, { body: { expected_revision: hideRow.revision, hidden: true } });
+  assertSchema('ChatRowResponseSchema', hiddenRes.body, 'hide row');
+  check('PUT row hidden marks the row', hiddenRes.status === 200 && hiddenRes.body.row.meta.hidden === true);
+  expectError('PUT row hidden stale revision -> 409', await request('PUT', hiddenPath, {
+    body: { expected_revision: hiddenRes.body.row.revision - 1, hidden: false },
+  }), 409, 'conflict');
+  const shownRes = await request('PUT', hiddenPath, { body: { expected_revision: hiddenRes.body.row.revision, hidden: false } });
+  check('PUT row hidden false shows it again', shownRes.status === 200 && !shownRes.body.row.meta?.hidden);
+  const draftRows = draftChat.rows.length;
+  const draftSse = await fetchSse(`/chats/${draftChat.id}/actions`, {
+    method: 'POST', headers: { 'Idempotency-Key': 'smoke-draft-1' }, body: { type: 'draft', payload: { text: 'hello' } },
+  });
+  const draftArtifact = (await draftSse.reader.all(10000)).find((frame) => frame.event === 'artifact')?.data;
+  check('draft announces the text and writes no row',
+    draftArtifact?.kind === 'draft' && draftArtifact.row.text.includes('hello') && draftChat.rows.length === draftRows);
+
   const speechChat = await newFixtureChat('Speech Chat');
   const speechRow = speechChat.rows[0];
   const speak = async (key, rowId = speechRow.id) => {

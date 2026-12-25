@@ -83,6 +83,7 @@ const DEFAULT_PATHS = [
   'prompting.scene.final_instruction',
   'prompting.scene.final_role',
   'prompting.scene.continue_instruction',
+  'prompting.scene.draft_instruction',
   'prompting.scene.expression_writer',
   'expressions.mode',
   'expressions.keywords',
@@ -200,7 +201,7 @@ describe('profile field defs', () => {
     expect(images.map((def) => def.path).sort()).toEqual([...IMAGE_PATHS].sort());
     expect(scroll.map((def) => def.path).sort()).toEqual([...SCROLL_PATHS].sort());
     expect(compression.map((def) => def.path).sort()).toEqual([...COMPRESSION_PATHS].sort());
-    expect(defaults).toHaveLength(47);
+    expect(defaults).toHaveLength(48);
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(17);
     expect(scroll).toHaveLength(29);
@@ -209,7 +210,7 @@ describe('profile field defs', () => {
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(47 + 12 + 17 + 29 + 12);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(48 + 12 + 17 + 29 + 12);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([

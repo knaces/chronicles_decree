@@ -24,7 +24,7 @@ const (
 // without a purpose is not recorded.
 type CallTag struct {
 	ChatID     string
-	Purpose    string // reply | party | universe | keepalive | image_prompt | image | speech | guided | compression
+	Purpose    string // reply | draft | party | universe | keepalive | image_prompt | image | speech | guided | compression
 	Operation  string // send | regenerate | continue (replies)
 	JobID      string
 	Stage      string

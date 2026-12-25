@@ -205,7 +205,7 @@ export const useSoundStore = defineStore('sound', () => {
 
   function cancelPreview(run: Preview): void {
     // Best effort, and a no-op once the voice was made.
-    if (run.messageKey) void sync.stopSpeaking(null, run.messageKey).catch(() => undefined);
+    if (run.messageKey) void sync.stopAction(null, run.messageKey).catch(() => undefined);
   }
 
   async function loadPreview(run: Preview, id: string): Promise<void> {

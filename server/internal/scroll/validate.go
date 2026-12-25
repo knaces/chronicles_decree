@@ -13,11 +13,11 @@ import (
 func ValidateProfileKind(k ProfileKind) error {
 	switch ProfileKind(strings.TrimSpace(string(k))) {
 	case "", ProfileScene, ProfilePartyPiggyback, ProfilePartyShort,
-		ProfileUniverseParty, ProfileUniverseShort, ProfileImageTextgen:
+		ProfileUniverseParty, ProfileUniverseShort, ProfileImageTextgen, ProfileDraft:
 		return nil
 	default:
 		return apperr.Validation(
-			fmt.Sprintf("invalid profile %q: must be scene|party-piggyback|party-short|universe-party|universe-short|image-textgen", string(k)),
+			fmt.Sprintf("invalid profile %q: must be scene|party-piggyback|party-short|universe-party|universe-short|image-textgen|draft", string(k)),
 			"profile")
 	}
 }

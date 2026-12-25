@@ -165,6 +165,7 @@ func New(opts Options) (*Manager, error) {
 		return nil, err
 	}
 
+	m.executors[KindDraft] = draftExecutor{m}
 	m.wg.Add(1)
 	go m.schedulerLoop()
 	return m, nil
@@ -427,11 +428,13 @@ func (m *Manager) Submit(ctx context.Context, req SubmitRequest) (SubmitResult, 
 		if err != nil {
 			return err
 		}
-		if spec.TextAction {
+		// A draft answers the newest reply, so it waits for none in progress.
+		if spec.TextAction || spec.Kind == KindDraft {
 			if err := m.checkTextGuard(rows); err != nil {
 				return err
 			}
-		} else if lock != (TargetLock{}) {
+		}
+		if !spec.TextAction && lock != (TargetLock{}) {
 			if err := m.checkTargetLockGuard(ctx, tx, rows, owner, lock); err != nil {
 				return err
 			}
@@ -510,8 +513,8 @@ func (m *Manager) checkTextGuard(rows []Action) error {
 		return t == "send" || t == "regenerate" || t == "continue" || t == "party"
 	}
 	var textRows []Action
-	// Speech runs in its own lane, so it is never ahead of a text action.
-	rows = slices.DeleteFunc(slices.Clone(rows), func(r Action) bool { return r.Type == "speech" })
+	// Side lanes are never ahead of a text action.
+	rows = slices.DeleteFunc(slices.Clone(rows), func(r Action) bool { return r.Type == "speech" || r.Type == "draft" })
 	for _, r := range rows {
 		if isText(r.Type) {
 			textRows = append(textRows, r)

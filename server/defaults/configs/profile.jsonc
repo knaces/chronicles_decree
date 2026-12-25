@@ -2,7 +2,7 @@
 // (provenance paths are dotted under the section id in user.config).
 {
   "id": "profile",
-  "version": "17",
+  "version": "18",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -306,7 +306,8 @@
               "image_model": { "type": "string" },
               "final_instruction": { "type": "string" },
               "final_role": { "type": "string", "enum": ["system", "user", "assistant"] },
-              "continue_instruction": { "type": "string" }
+              "continue_instruction": { "type": "string" },
+              "draft_instruction": { "type": "string" }
             }
           },
           "party": {
@@ -548,7 +549,9 @@ Keep the block under 60 words, in compact factual fragments with full names. Clo
 >>>,
         "final_role": "system",
         // Sent as the newest user message by Continue.
-        "continue_instruction": "[Continue the scene from where the last message ends. Do not repeat or summarize what is already written.]"
+        "continue_instruction": "[Continue the scene from where the last message ends. Do not repeat or summarize what is already written.]",
+        // Sent as the newest user message by "Draft my next message".
+        "draft_instruction": "[Out of character: stop narrating and write the next message {{user}} would send in this story. Match the person, tense, style and length of {{user}}'s earlier messages. Write only what {{user}} says, does or thinks. Do not write for any other character, do not tell what happens next, and add no notes, labels, plans or tags. Reply with the message text alone.]"
       },
       "party": {
         "single": <<<It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a <turn> block using their exact name:

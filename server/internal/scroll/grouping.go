@@ -176,6 +176,8 @@ func DefaultScopeID(profile ProfileKind) string {
 	switch profile.Normalized() {
 	case ProfileImageTextgen:
 		return promptscope.ScopeImage
+	case ProfileDraft:
+		return promptscope.ScopeDraft
 	case ProfilePartyPiggyback, ProfilePartyShort:
 		return promptscope.ScopePartyGroup
 	case ProfileUniverseParty, ProfileUniverseShort:

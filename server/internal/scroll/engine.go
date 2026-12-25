@@ -1815,6 +1815,13 @@ func (e *ScrollEngine) buildPayload(
 		plan.TrimPrefix = len(leading)
 		plan.HashPrefix = len(leading)
 		plan.BasePrefixHash = ""
+	case ProfileDraft:
+		plan.Prefix = prefix
+		plan.Transient = transient
+		plan.Turns = volatileTurns
+		plan.Extension = keptExt.Blocks
+		plan.BasePrefixHash = entry.prefixHash
+		plan.TrimPrefix = len(prefix)
 	default:
 		plan.Prefix = prefix
 		plan.Transient = transient

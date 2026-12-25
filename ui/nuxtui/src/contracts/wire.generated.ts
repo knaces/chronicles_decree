@@ -1174,6 +1174,7 @@ export type ChatResponse = z.infer<typeof ChatResponseSchema>;
 export const ChatRowMetaSchema = z.looseObject({
   choices: z.array(z.string()).optional(),
   expression: z.string().optional(),
+  hidden: z.boolean().optional(),
   job_id: z.string().optional(),
   phase: z.string().optional(),
 });
@@ -1231,6 +1232,18 @@ export const ChatRowEditRequestStrictSchema = z.strictObject({
   text: z.string(),
 });
 export type ChatRowEditRequestStrict = z.infer<typeof ChatRowEditRequestStrictSchema>;
+
+export const ChatRowHiddenRequestSchema = z.looseObject({
+  expected_revision: z.number().int(),
+  hidden: z.boolean(),
+});
+export type ChatRowHiddenRequest = z.infer<typeof ChatRowHiddenRequestSchema>;
+
+export const ChatRowHiddenRequestStrictSchema = z.strictObject({
+  expected_revision: z.number().int(),
+  hidden: z.boolean(),
+});
+export type ChatRowHiddenRequestStrict = z.infer<typeof ChatRowHiddenRequestStrictSchema>;
 
 export const ChatRowMoveRequestSchema = z.looseObject({
   after_row_id: z.string(),

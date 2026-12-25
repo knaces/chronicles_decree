@@ -137,7 +137,7 @@ export const useSpeechStore = defineStore('speech', () => {
   function cancel(run: Reading): void {
     if (!run.messageKey) return;
     // Best effort: an unstopped job only makes audio that is kept for next time.
-    void sync.stopSpeaking(run.chatId, run.messageKey).catch(() => undefined);
+    void sync.stopAction(run.chatId, run.messageKey).catch(() => undefined);
   }
 
   function follow(run: Reading, { row, job }: ActionProgress): void {

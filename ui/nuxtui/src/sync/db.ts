@@ -79,9 +79,15 @@ export interface AudioPartRow {
   parts: number;
 }
 
+/** A finished draft of the user's next message. */
+export interface MessageDraftRow {
+  text: string;
+}
+
 export type LiveArtifactDoc =
   | { kind: 'image'; row: ChatImageResponse }
   | { kind: 'audio'; row: AudioPartRow }
+  | { kind: 'draft'; row: MessageDraftRow }
   | { kind: 'guided'; row: GuidedArtifactRow };
 
 /** Materialized live turn document for one active job stream. */

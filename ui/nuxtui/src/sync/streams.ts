@@ -18,6 +18,7 @@ import {
 import type {
   AudioPartRow,
   GuidedArtifactRow,
+  MessageDraftRow,
   ImageDoc,
   JobDoc,
   LiveArtifactDoc,
@@ -184,6 +185,8 @@ const AudioPartRowSchema = z.looseObject({
   part: z.number().int(),
   parts: z.number().int(),
 });
+
+const MessageDraftRowSchema = z.looseObject({ text: z.string() });
 
 export interface StartStageSpec {
   stage: string;
@@ -368,6 +371,11 @@ function validateArtifactRow(kind: string, row: unknown, name: string): unknown 
   }
   if (kind === 'audio') {
     const parsed = AudioPartRowSchema.safeParse(row);
+    if (!parsed.success) throw payloadError(name, parsed.error);
+    return parsed.data;
+  }
+  if (kind === 'draft') {
+    const parsed = MessageDraftRowSchema.safeParse(row);
     if (!parsed.success) throw payloadError(name, parsed.error);
     return parsed.data;
   }
@@ -621,6 +629,10 @@ function artifactFromSnapshot(artifact: ArtifactSnapshot): LiveArtifactDoc | nul
     if (!artifact.row || typeof artifact.row !== 'object') return null;
     return { kind: 'audio', row: { ...(artifact.row as AudioPartRow) } };
   }
+  if (artifact.kind === 'draft') {
+    if (!artifact.row || typeof artifact.row !== 'object') return null;
+    return { kind: 'draft', row: { ...(artifact.row as MessageDraftRow) } };
+  }
   if (artifact.kind === 'guided') {
     if (!artifact.row || typeof artifact.row !== 'object') return null;
     return { kind: 'guided', row: { ...(artifact.row as GuidedArtifactRow) } };
@@ -802,6 +814,8 @@ export function applyStreamEvent(
           (artifact) => artifact.kind !== 'audio' || artifact.row.part !== row.part,
         );
         next.artifacts.push({ kind: 'audio', row });
+      } else if (event.kind === 'draft') {
+        next.artifacts = [{ kind: 'draft', row: { ...(event.row as MessageDraftRow) } }];
       } else if (event.kind === 'guided') {
         const guided = { ...(event.row as GuidedArtifactRow) };
         const index = next.artifacts.findIndex((artifact) => artifact.kind === 'guided');

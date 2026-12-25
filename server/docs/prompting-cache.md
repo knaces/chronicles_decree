@@ -15,9 +15,10 @@
 | `party-short` | party | party_rows | hashes its own leading prefix blocks (`HashPrefix`); universe instructions excluded | specialized party format/connection/window cap |
 | `universe-party` | universe | chat default | reuses the universe-surface payload prefix | universe reaction sharing the chat's identity |
 | `universe-short` | universe | party_rows | own leading prefix hash (lore prefix) | specialized universe reaction |
+| `draft` | user | full_round | takes over the scene's prefix; then history, transient lore, extension state, and `scene.draft_instruction` as main. No post instructions, action writer, or final instruction | draft of the user's next message |
 | `image-textgen` | user | chat default | own prefix; user surface with scenario instruction | image prompt-writing call |
 
-- **Scope ID (party id system):** the stable caller id inside a profile: `main` for scene; `party:<memberId>` per party member; `party:group` for grouped party; `universe:user`, `universe:party:<memberId>`, `universe:party:group` for reactions; `image` for the chat image prompt-writing call. It is not part of the prefix hash or prompt cache key; it separates cache entries and response-id chains for different parties in the same profile.
+- **Scope ID (party id system):** the stable caller id inside a profile: `main` for scene; `party:<memberId>` per party member; `party:group` for grouped party; `universe:user`, `universe:party:<memberId>`, `universe:party:group` for reactions; `image` for the chat image prompt-writing call; `draft` for a draft of the user's message. It is not part of the prefix hash or prompt cache key; it separates cache entries and response-id chains for different parties in the same profile.
 
 ## Cache entry
 

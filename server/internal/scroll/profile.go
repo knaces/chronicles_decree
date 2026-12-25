@@ -154,6 +154,14 @@ func (p ProfilePlan) Blocks() []Block {
 		blocks = appendProfileImageTailBlock(blocks, "image-focus", p.Focus)
 		blocks = appendProfileImageTailBlock(blocks, "image-post", p.ImagePost)
 		return blocks
+	case ProfileDraft:
+		// Post instructions, the action writer and the final instruction are
+		// about the reply, so a draft of the user's message goes without them.
+		blocks := append([]Block{}, p.Prefix...)
+		blocks = append(blocks, p.Turns...)
+		blocks = append(blocks, p.Transient...)
+		blocks = append(blocks, p.Extension...)
+		return blocks
 	default:
 		return append([]Block{}, p.Prefix...)
 	}

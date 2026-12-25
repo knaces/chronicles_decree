@@ -139,6 +139,7 @@ export function totalsStats(totals: UsageTotals): UsageStat[] {
 
 const PURPOSE_LABELS: Record<string, string> = {
   reply: 'Reply',
+  draft: 'Message draft',
   party: 'Party',
   universe: 'Universe',
   keepalive: 'Cache keepalive',

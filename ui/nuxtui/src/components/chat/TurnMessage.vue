@@ -166,6 +166,24 @@ const branchDisabledReason = computed(() =>
   busy.value ? 'Unavailable during generation' : 'Branch chat from this message',
 );
 
+// --- Hiding from the prompt ---------------------------------------------------
+
+const hidden = computed(() => props.row.meta?.hidden === true);
+const hideDescription = computed(() => {
+  if (busy.value) return 'Unavailable during generation';
+  if (hidden.value) return undefined;
+  return 'Stays in the chat, but no model reads it';
+});
+
+async function toggleHidden(): Promise<void> {
+  const id = chatId.value;
+  const rowId = props.row.id;
+  rowUi.clearInlineError(id, rowId);
+  const ok = await chat.setRowHidden(rowId, !hidden.value);
+  if (guard.disposed || ok) return;
+  rowUi.setInlineError(id, rowId, chat.actionError?.message ?? 'Could not change the message');
+}
+
 // --- Reading aloud -----------------------------------------------------------
 
 const reading = computed(() =>
@@ -254,6 +272,13 @@ const overflowItems = computed<DropdownMenuItem[]>(() => [
   { label: 'Copy row id', icon: icons.copy, onSelect: () => void copyRowId() },
   { label: 'Copy details', icon: icons.info, onSelect: () => void copyDetails() },
   { type: 'separator' },
+  {
+    label: hidden.value ? 'Show to the model again' : 'Hide from prompt',
+    icon: hidden.value ? icons.eye : icons.eyeOff,
+    disabled: deleteDisabled.value,
+    description: hideDescription.value,
+    onSelect: () => void toggleHidden(),
+  },
   {
     label: 'Branch chat from this message',
     icon: icons.branch,
@@ -662,7 +687,11 @@ onBeforeUnmount(() => {
           :auto-open="false"
           :default-open="false"
         />
-        <div class="flex min-w-0 gap-3">
+        <div
+          class="flex min-w-0 gap-3"
+          :class="hidden ? 'border-l-2 border-dashed border-warning pl-3 opacity-70' : ''"
+          :data-hidden-from-prompt="hidden ? 'true' : undefined"
+        >
           <ExpressionPortrait
             v-if="feeling?.src"
             :src="feeling.src"

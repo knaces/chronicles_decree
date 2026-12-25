@@ -72,6 +72,7 @@ export type {
   LiveStageDoc,
   LiveArtifactDoc,
   GuidedArtifactRow,
+  MessageDraftRow,
   StageState,
 } from './db';
 export type { ActionSubmitResult } from './actions';

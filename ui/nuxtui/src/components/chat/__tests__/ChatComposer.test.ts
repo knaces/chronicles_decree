@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   settings: null as any,
   collections: null as any,
   uiState: null as any,
+  draft: null as any,
   narrow: false,
 }));
 
@@ -115,11 +116,24 @@ vi.mock('@/stores', async () => {
   mocks.settings = settings;
   mocks.collections = collections;
   mocks.uiState = uiState;
+  const draft = reactive({
+    writing: false,
+    error: '',
+    other: null,
+    blockedReason: null,
+    start: vi.fn(),
+    stop: vi.fn(),
+    swap: vi.fn(),
+    dropOther: vi.fn(),
+    clearError: vi.fn(),
+  });
+  mocks.draft = draft;
   return {
     useChatStore: () => chat,
     useSettingsStore: () => settings,
     useCollectionsStore: () => collections,
     useUiStateStore: () => uiState,
+    useMessageDraftStore: () => draft,
     useSpeechStore: () => ({ current: null, available: false, play: vi.fn(), resume: vi.fn(), stop: vi.fn() }),
   };
 });
@@ -1224,6 +1238,52 @@ describe('ChatComposer copy request id timer safety', () => {
       if (originalClipboard) Object.defineProperty(navigator, 'clipboard', originalClipboard);
       else delete (navigator as unknown as { clipboard?: unknown }).clipboard;
     }
+  });
+});
+
+describe('ChatComposer message draft', () => {
+  const button = () => query<HTMLButtonElement>('[data-composer-draft]');
+  beforeEach(() => {
+    Object.assign(mocks.draft, { writing: false, error: '', other: null, blockedReason: null });
+  });
+
+  it('asks for a draft, stops it, and waits for a reply', async () => {
+    mountComposer();
+    await settle();
+    button()!.click();
+    expect(mocks.draft.start).toHaveBeenCalledTimes(1);
+    mocks.draft.writing = true;
+    await settle();
+    expect(button()!.getAttribute('aria-label')).toBe('Stop drafting');
+    expect(query('[data-draft-writing]')).not.toBeNull();
+    button()!.click();
+    expect(mocks.draft.stop).toHaveBeenCalled();
+    mocks.draft.writing = false;
+    mocks.draft.blockedReason = 'Wait for the reply to finish.';
+    await settle();
+    expect(button()!.disabled).toBe(true);
+    expect(mocks.chat.send).not.toHaveBeenCalled();
+  });
+
+  it('offers the way back to the typed text', async () => {
+    mountComposer();
+    mocks.draft.other = { text: 'my own words', of: 'user' };
+    await settle();
+    expect(query('[data-draft-notice]')!.textContent).toContain('my own words');
+    query<HTMLButtonElement>('[data-draft-swap]')!.click();
+    expect(mocks.draft.swap).toHaveBeenCalled();
+    query<HTMLButtonElement>('[data-draft-dismiss]')!.click();
+    expect(mocks.draft.dropOther).toHaveBeenCalled();
+  });
+
+  it('moves to the menu when narrow', async () => {
+    mocks.narrow = true;
+    mountComposer();
+    await settle();
+    expect(button()).toBeNull();
+    mocks.draft.writing = true;
+    await settle();
+    expect(button()).not.toBeNull();
   });
 });
 

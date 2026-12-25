@@ -843,7 +843,14 @@ func TestScanDB(t *testing.T) {
 	putLeaseRow(t, db, Lease{TurnID: "u2", Owner: "worker", Token: "active", GrantedAt: nowMs - 1000, ExpiresAt: nowMs + 10_000})
 	insertRow(t, db, "a3", 5, "assistant", "expired lease reply")
 	putLeaseRow(t, db, Lease{TurnID: "a3", Owner: "worker", Token: "expired", GrantedAt: nowMs - 2000, ExpiresAt: nowMs})
-	insertRow(t, db, "u3", 6, "user", "newest user long enough")
+	insertRow(t, db, "h1", 6, "assistant", "hidden reply long enough")
+	if err := db.Write(ctx, func(tx storage.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE chat_row SET meta_json = '{"hidden":true}' WHERE id = 'h1'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	insertRow(t, db, "u3", 7, "user", "newest user long enough")
 
 	got, err := Scan(ctx, db, ScanPolicy{KeepTurns: 1, MinChars: 4}, now)
 	if err != nil {

@@ -20,9 +20,17 @@ const ACTION_JOB_KIND_TABLE: Readonly<Record<string, string>> = {
   'image.regenerate': 'image',
   'image.generate': 'entity_image',
   speech: 'tts',
+  draft: 'draft',
   'speech.preview': 'tts',
   card: 'guided',
 };
+
+/** Work with a queue lane of its own: it never counts as the chat being busy. */
+const SIDE_JOB_KINDS: ReadonlySet<string> = new Set(['tts', 'draft']);
+
+export function isSideJobKind(kind: string | null | undefined): boolean {
+  return kind != null && SIDE_JOB_KINDS.has(kind);
+}
 
 /**
  * Server job kind for an action/operation type. Unknown types (including the

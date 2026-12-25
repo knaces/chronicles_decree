@@ -25,6 +25,7 @@ const (
 	ProfileUniverseParty  ProfileKind = "universe-party"
 	ProfileUniverseShort  ProfileKind = "universe-short"
 	ProfileImageTextgen   ProfileKind = "image-textgen"
+	ProfileDraft          ProfileKind = "draft" // the user's next message
 )
 
 // Normalized treats an empty kind as the scene shape. Callers validate explicit
@@ -370,6 +371,9 @@ type Snapshot struct {
 	// ContinueInstruction is the user message that asks for more when the
 	// newest message is already a reply.
 	ContinueInstruction string `json:"continue_instruction,omitempty"`
+	// DraftInstruction is the user message that asks for a draft of the user's
+	// next message.
+	DraftInstruction string `json:"draft_instruction,omitempty"`
 	// PartyPrompts/UniversePrompts/ImagePrompts supply profile surface pieces.
 	PartyPrompts    PartyPrompts    `json:"party_prompts,omitempty"`
 	UniversePrompts UniversePrompts `json:"universe_prompts,omitempty"`

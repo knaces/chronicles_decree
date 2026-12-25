@@ -6736,6 +6736,25 @@ function writeRowText(chat, row, text) {
   return ok({ row: chatRowDto(row) });
 }
 
+handlers['chats.rows.hidden'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const row = findRow(chat, chatParamsRow(ctx));
+  if (!row) throw notFound('chat row not found');
+  throwLiveActionConflict(chat.id);
+  if (ctx.body.expected_revision !== row.revision) {
+    throw conflict('chat row revision conflict', chatRowDto(row));
+  }
+  if (row.role === 'system') throw bad('invalid chat row', 'system rows are never part of the prompt');
+  const { hidden: before = false, ...meta } = row.meta ?? {};
+  if (before !== ctx.body.hidden) {
+    row.meta = ctx.body.hidden ? { ...meta, hidden: true } : meta;
+    row.updated_at = tick();
+    row.revision += 1;
+    touchChat(chat);
+  }
+  return ok({ row: chatRowDto(row) });
+};
+
 function changeRowVariant(ctx, change) {
   const chat = requireChat(ctx.params.id);
   const row = findRow(chat, chatParamsRow(ctx));

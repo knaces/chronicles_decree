@@ -82,6 +82,8 @@ function roleBadge(role: RowRole): BadgeVM | null {
 /** All canonical row badges in priority order (header shows first 3). */
 export function rowBadges(row: Row): BadgeVM[] {
   const badges: BadgeVM[] = [];
+  // First, so it is never folded away.
+  if (row.meta?.hidden) badges.push({ label: 'Hidden from prompt', severity: 'warning' });
   const origin = originBadge(row.origin);
   if (origin) badges.push(origin);
   const role = roleBadge(row.role);

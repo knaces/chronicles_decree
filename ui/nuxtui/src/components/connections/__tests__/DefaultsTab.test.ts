@@ -241,6 +241,7 @@ describe('DefaultsTab', () => {
       'prompting.scene.final_instruction',
       'prompting.scene.final_role',
       'prompting.scene.continue_instruction',
+      'prompting.scene.draft_instruction',
       'prompting.universe.party_final',
       'prompting.universe.party_final_name',
       'prompting.universe.party_footer',

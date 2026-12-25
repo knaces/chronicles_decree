@@ -250,6 +250,7 @@ func applyPromptProfilePieces(effective map[string]any, out *chat.PromptProfileD
 	out.FinalInstruction = promptStringPath(effective, "prompting.scene.final_instruction")
 	out.FinalRole = promptStringPath(effective, "prompting.scene.final_role")
 	out.ContinueInstruction = promptStringPath(effective, "prompting.scene.continue_instruction")
+	out.DraftInstruction = promptStringPath(effective, "prompting.scene.draft_instruction")
 
 	single := promptStringPath(effective, "prompting.party.single")
 	out.PartyPrompts = scroll.PartyPrompts{

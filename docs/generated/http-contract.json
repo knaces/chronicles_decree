@@ -1788,6 +1788,23 @@
       }
     },
     {
+      "method": "PUT",
+      "path": "/chats/{id}/rows/{rowID}/hidden",
+      "access": "session",
+      "summary": "Hide a row from every prompt, or show it again, with revision CAS",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "ChatRowHiddenRequest",
+        "shape": "ChatRowHiddenRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "ChatRowResponse",
+        "shape": "ChatRowResponse"
+      }
+    },
+    {
       "method": "POST",
       "path": "/chats/{id}/rows/{rowID}/move",
       "access": "session",
@@ -5812,6 +5829,26 @@
         }
       ]
     },
+    "ChatRowHiddenRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "expected_revision",
+          "go": "ExpectedRevision",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "hidden",
+          "go": "Hidden",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "ChatRowMeta": {
       "custom": false,
       "empty": false,
@@ -5827,6 +5864,13 @@
           "json": "expression",
           "go": "Expression",
           "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "hidden",
+          "go": "Hidden",
+          "type": "bool",
           "required": false,
           "nested": []
         },

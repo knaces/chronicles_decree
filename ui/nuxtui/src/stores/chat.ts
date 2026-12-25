@@ -74,6 +74,7 @@ import {
   stepVariantIndex,
   unsettledSendText,
 } from './chat-core';
+import { isSideJobKind, jobKindFor } from '@/shared/jobs';
 import { isTerminalJob } from './jobs-core';
 import type {
   ComposerBusy,
@@ -292,10 +293,10 @@ export const useChatStore = defineStore('chat', () => {
     return row ? stepVariantIndex(rowVariants(row), delta) : null;
   }
 
-  async function changeVariant(
+  /** Save a change of one message against the revision on screen. */
+  async function changeRow(
     rowId: string,
-    index: number,
-    change: typeof sync.chats.selectVariant,
+    change: (chatId: string, revision: number) => Promise<Row>,
   ): Promise<boolean> {
     const id = activeChatId.value;
     const row = rows.value.find((candidate) => candidate.id === rowId);
@@ -308,7 +309,7 @@ export const useChatStore = defineStore('chat', () => {
       if (normalized.status === 409) void resyncChat();
     };
     const result = await runStoreMutation(
-      () => change(id, rowId, { expected_revision: row.revision, index }),
+      () => change(id, row.revision),
       { isCurrent: () => activeChatId.value === id, onError: fail, onConflict: fail },
     );
     return result.ok;
@@ -316,12 +317,23 @@ export const useChatStore = defineStore('chat', () => {
 
   /** R1: make another variant the reply's text, on any turn. */
   function selectVariant(rowId: string, index: number): Promise<boolean> {
-    return changeVariant(rowId, index, sync.chats.selectVariant);
+    return changeRow(rowId, (id, expected_revision) =>
+      sync.chats.selectVariant(id, rowId, { expected_revision, index }),
+    );
   }
 
   /** R6: remove one variant of a reply. */
   function removeVariant(rowId: string, index: number): Promise<boolean> {
-    return changeVariant(rowId, index, sync.chats.removeVariant);
+    return changeRow(rowId, (id, expected_revision) =>
+      sync.chats.removeVariant(id, rowId, { expected_revision, index }),
+    );
+  }
+
+  /** Keep a message in the chat but out of everything sent to a model, or undo that. */
+  function setRowHidden(rowId: string, hidden: boolean): Promise<boolean> {
+    return changeRow(rowId, (id, expected_revision) =>
+      sync.chats.setRowHidden(id, rowId, { expected_revision, hidden }),
+    );
   }
 
   // --- Text job / busy / composer -------------------------------------------
@@ -448,8 +460,8 @@ export const useChatStore = defineStore('chat', () => {
         (row.chatId === id ||
           row.group === `chat:${id}:turn` ||
           row.group === `chat:${id}:cancel`) &&
-        // Reading aloud reports on its message, where it was asked for.
-        row.actionType !== 'speech',
+        // These report where they were asked for.
+        !isSideJobKind(jobKindFor(row.actionType ?? '')),
     );
   });
 
@@ -616,14 +628,14 @@ export const useChatStore = defineStore('chat', () => {
   const composerPhase = computed<ComposerPhase>(() => {
     const id = activeChatId.value;
     const rowsGroup = outboxRowsForActiveChat();
-    // Ending a reading is not a Stop of the reply.
-    const speechActions = new Set(
-      chatJobs.value.filter((job) => job.kind === 'tts').map((job) => job.action_id),
+    // Ending a reading or a draft is not a Stop of the reply.
+    const sideActions = new Set(
+      chatJobs.value.filter((job) => isSideJobKind(job.kind)).map((job) => job.action_id),
     );
     const cancelPending = outboxRows.value.some(
       (row) =>
         row.actionType === 'cancel' &&
-        !speechActions.has(String(row.payload?.action_id ?? '')) &&
+        !sideActions.has(String(row.payload?.action_id ?? '')) &&
         (row.chatId === id || (id !== null && row.group === `chat:${id}:turn`)) &&
         (row.state === 'pending' || row.state === 'inflight'),
     );
@@ -644,7 +656,12 @@ export const useChatStore = defineStore('chat', () => {
     return 'idle';
   });
 
-  const canContinue = computed(() => canContinueTail(tailState.value, isGenerating.value));
+  const canContinue = computed(
+    () =>
+      canContinueTail(tailState.value, isGenerating.value) &&
+      // The model cannot see what it would continue.
+      rows.value.at(-1)?.meta?.hidden !== true,
+  );
   const canGenerateReply = computed(() =>
     canGenerateReplyTail(tailState.value, isGenerating.value),
   );
@@ -2129,6 +2146,7 @@ export const useChatStore = defineStore('chat', () => {
     swipeVariant,
     selectVariant,
     removeVariant,
+    setRowHidden,
     jobErrorNotice,
     dismissJobError,
     // greeting

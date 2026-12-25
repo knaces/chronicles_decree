@@ -374,6 +374,14 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     help: 'Sent as your message when you continue a reply.',
   },
   {
+    path: 'prompting.scene.draft_instruction',
+    tab: 'defaults',
+    section: 'Scene prompt',
+    label: 'Draft instruction',
+    control: 'textarea',
+    help: 'Asks the model for "Draft my next message" in the composer.',
+  },
+  {
     path: 'prompting.scene.expression_writer',
     tab: 'defaults',
     section: 'Scene prompt',

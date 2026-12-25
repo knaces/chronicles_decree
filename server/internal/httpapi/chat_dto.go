@@ -21,6 +21,8 @@ type ChatRowMeta struct {
 	JobID      string   `json:"job_id,omitempty"`
 	Expression string   `json:"expression,omitempty"`
 	Choices    []string `json:"choices,omitempty"`
+	// Hidden messages stay in the chat but are never sent to a model.
+	Hidden bool `json:"hidden,omitempty"`
 }
 
 // ChatRow is the public committed chat row view. Summary/compression columns
@@ -131,6 +133,12 @@ type ChatDeleteRequest struct {
 type ChatRowEditRequest struct {
 	ExpectedRevision int64  `json:"expected_revision"`
 	Text             string `json:"text"`
+}
+
+// ChatRowHiddenRequest is PUT /chats/{id}/rows/{rowID}/hidden.
+type ChatRowHiddenRequest struct {
+	ExpectedRevision int64 `json:"expected_revision"`
+	Hidden           bool  `json:"hidden"`
 }
 
 // ChatRowVariantRequest is POST /chats/{id}/rows/{rowID}/variants/select and
@@ -294,7 +302,7 @@ type ChatRowsResponse struct {
 	HasMore bool      `json:"has_more"`
 }
 
-// ChatRowResponse is PUT /chats/{id}/rows/{rowID} and POST /chats/{id}/rows/{rowID}/move.
+// ChatRowResponse is PUT /chats/{id}/rows/{rowID}, PUT /chats/{id}/rows/{rowID}/hidden, and POST /chats/{id}/rows/{rowID}/move.
 type ChatRowResponse struct {
 	Row ChatRow `json:"row"`
 }
@@ -365,7 +373,7 @@ func chatRowDTO(r chat.Row) ChatRow {
 		MemberID:     r.MemberID,
 		Text:         r.Text,
 		Origin:       r.Origin,
-		Meta:         ChatRowMeta{Phase: r.Meta.Phase, JobID: r.Meta.JobID, Expression: r.Meta.Expression, Choices: r.Meta.Choices},
+		Meta:         ChatRowMeta(r.Meta),
 		TurnOrdinal:  r.TurnOrdinal,
 		Variants:     append([]string{}, r.Variants...),
 		VariantIndex: r.VariantIndex,

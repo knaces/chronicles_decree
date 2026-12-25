@@ -357,6 +357,7 @@ func (m *Manager) resolveAdmissionHint(ctx context.Context, rec *actionRecord) A
 	if rec == nil || rec.Kind == "" || rec.IsCancel {
 		return AdmissionHint{}
 	}
+	scene := rec.TextAction || rec.Kind == KindDraft // calls the chat's own connection
 	if m.opts.AdmissionHint != nil {
 		hint, err := m.opts.AdmissionHint(ctx, AdmissionHintRequest{
 			Owner:      rec.Owner,
@@ -367,11 +368,11 @@ func (m *Manager) resolveAdmissionHint(ctx context.Context, rec *actionRecord) A
 		if err == nil && (hint.PoolKey != "" || hint.ConnBucket != "") {
 			return hint
 		}
-		if !rec.TextAction {
+		if !scene {
 			return AdmissionHint{}
 		}
 	}
-	if !rec.TextAction || m.opts.ConnectionResolver == nil {
+	if !scene || m.opts.ConnectionResolver == nil {
 		return AdmissionHint{}
 	}
 	resolved, err := m.opts.ConnectionResolver(ctx, ConnectionQuery{

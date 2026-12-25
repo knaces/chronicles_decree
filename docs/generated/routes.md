@@ -111,6 +111,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | POST | `/chats/{id}/rows/delete-range` | session | Delete an inclusive row range bounded to one turn |
 | DELETE | `/chats/{id}/rows/{rowID}` | session | Delete a row with revision CAS (boundary deletes its turn) |
 | PUT | `/chats/{id}/rows/{rowID}` | session | Edit a row's text with revision CAS, clearing compression state |
+| PUT | `/chats/{id}/rows/{rowID}/hidden` | session | Hide a row from every prompt, or show it again, with revision CAS |
 | POST | `/chats/{id}/rows/{rowID}/move` | session | Move a row relative to a neighbor row |
 | POST | `/chats/{id}/rows/{rowID}/variants/remove` | session | Remove one variant of a reply row with revision CAS |
 | POST | `/chats/{id}/rows/{rowID}/variants/select` | session | Select one variant of a reply row with revision CAS |

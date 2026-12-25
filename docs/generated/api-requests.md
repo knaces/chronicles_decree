@@ -2404,6 +2404,30 @@ Type: `ChatRowResponse`
 |---|---|---|---|---|
 | `row` | Row | `ChatRow` | yes | nested shape: ChatRow |
 
+## PUT /chats/{id}/rows/{rowID}/hidden
+
+- Access: `session`
+- Summary: Hide a row from every prompt, or show it again, with revision CAS
+- Request type: `ChatRowHiddenRequest`
+- Response type: `ChatRowResponse`
+
+### Request
+
+Type: `ChatRowHiddenRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `expected_revision` | ExpectedRevision | `int64` | yes | - |
+| `hidden` | Hidden | `bool` | yes | - |
+
+### Response
+
+Type: `ChatRowResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `row` | Row | `ChatRow` | yes | nested shape: ChatRow |
+
 ## POST /chats/{id}/rows/{rowID}/move
 
 - Access: `session`
@@ -5287,6 +5311,7 @@ Nested struct shapes referenced by route request and response field tables.
 |---|---|---|---|---|
 | `choices` | Choices | `[]string` | no | - |
 | `expression` | Expression | `string` | no | - |
+| `hidden` | Hidden | `bool` | no | - |
 | `job_id` | JobID | `string` | no | - |
 | `phase` | Phase | `string` | no | - |
 

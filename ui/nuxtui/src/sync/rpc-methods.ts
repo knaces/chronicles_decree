@@ -16,6 +16,7 @@ import type {
   ChatLorebooksResponse,
   ChatRow,
   ChatRowResponse,
+  ChatRowHiddenRequestStrict,
   ChatRowVariantRequestStrict,
   ChatSearchResponse,
   ChatSettings,
@@ -709,6 +710,15 @@ const rpcMethodHandlers = {
         await rereadMirror(ctx, () => ctx.openChat(reqString(p, 'chatId'), { olderRows: true }));
         return row;
       },
+      'rows.hidden': async (p) =>
+        saveRow(
+          'chats.rows.hidden',
+          p,
+          (current) =>
+            isRecord(current) &&
+            (isRecord(current.meta) && current.meta.hidden === true) ===
+              (reqBody(p) as ChatRowHiddenRequestStrict).hidden,
+        ),
       'rows.variants.select': async (p) =>
         saveRow(
           'chats.rows.variants.select',

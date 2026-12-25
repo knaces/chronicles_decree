@@ -876,7 +876,7 @@ func universeProfileBlocks(snap Snapshot, surface promptscope.Surface, count fun
 // prefix (card instructions/example/promptbook/scenario/chat define/cast).
 func profileIncludesStaticPrefix(profile ProfileKind) bool {
 	switch profile.Normalized() {
-	case ProfileScene, ProfilePartyPiggyback, ProfileUniverseParty:
+	case ProfileScene, ProfilePartyPiggyback, ProfileUniverseParty, ProfileDraft:
 		return true
 	default:
 		return false
@@ -961,6 +961,8 @@ func profileTailBlocks(snap Snapshot, profile ProfileKind, surface promptscope.S
 			Focus:     expandImageModel(snap.ImagePrompts.Focus, snap.ImageModel),
 			ImagePost: expandImageModel(snap.ImagePrompts.Post, snap.ImageModel),
 		}
+	case ProfileDraft:
+		plan = ProfilePlan{Kind: ProfileDraft, Surface: surface}
 	default:
 		plan = ProfilePlan{Kind: profile, Surface: surface, PostInstructions: postInstructions, PromptbookPost: pbPost, ActionWriter: action}
 	}

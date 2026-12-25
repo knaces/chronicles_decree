@@ -23,6 +23,7 @@ import (
 const (
 	ScopeMain               = "main"
 	ScopeImage              = "image"
+	ScopeDraft              = "draft"
 	ScopePartyGroup         = "party:group"
 	ScopeUniverseUser       = "universe:user"
 	ScopeUniversePartyGroup = "universe:party:group"

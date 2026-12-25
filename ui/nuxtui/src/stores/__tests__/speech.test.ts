@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   prefs: { readReplies: false },
   actions: new Map<string, any>(),
   speakRow: vi.fn(),
-  stopSpeaking: vi.fn(async () => undefined),
+  stopAction: vi.fn(async () => undefined),
   discardFailed: vi.fn(async () => true),
   setInlineError: vi.fn(),
   storedRows: [] as any[],
@@ -21,7 +21,7 @@ vi.mock('@/sync', async () => ({
   sync: {
     observeChatRows: () => new BehaviorSubject(mocks.storedRows),
     speakRow: mocks.speakRow,
-    stopSpeaking: mocks.stopSpeaking,
+    stopAction: mocks.stopAction,
     discardFailed: mocks.discardFailed,
     observeAction: (key: string) => subject(key),
   },
@@ -130,7 +130,7 @@ describe('speech store', () => {
     expect(FakeAudio.played).toEqual(['a0', 'a1']);
     await ended();
     expect(speech.current).toBeNull();
-    expect(mocks.stopSpeaking).not.toHaveBeenCalled();
+    expect(mocks.stopAction).not.toHaveBeenCalled();
   });
 
   it('stops the sound and the making of more, also when another message starts', async () => {
@@ -141,13 +141,13 @@ describe('speech store', () => {
     speech.play('r2');
     await flush();
     expect(FakeAudio.last.pause).toHaveBeenCalled();
-    expect(mocks.stopSpeaking).toHaveBeenCalledWith('c1', 'say:r1');
+    expect(mocks.stopAction).toHaveBeenCalledWith('c1', 'say:r1');
     expect(speech.current?.rowId).toBe('r2');
 
     mocks.chat.activeChatId = 'c2';
     await nextTick();
     expect(speech.current).toBeNull();
-    expect(mocks.stopSpeaking).toHaveBeenCalledWith('c1', 'say:r2');
+    expect(mocks.stopAction).toHaveBeenCalledWith('c1', 'say:r2');
   });
 
   it('waits for a click when the browser blocks the sound', async () => {
@@ -256,7 +256,7 @@ describe('reading by a voice of the browser', () => {
     expect(synth.said).toEqual([['She turns.', 'Mark'], ['"Stay close."', 'Zira'], ['Then she runs.', 'Mark']]);
     expect(speech.current).toBeNull();
     expect(mocks.speakRow).not.toHaveBeenCalled();
-    expect(mocks.stopSpeaking).not.toHaveBeenCalled();
+    expect(mocks.stopAction).not.toHaveBeenCalled();
   });
 
   it('uses the sheet of the speaker, and dialogue only when set', () => {

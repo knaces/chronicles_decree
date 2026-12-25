@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   actions: new Map<string, any>(),
   previewVoice: vi.fn(),
   previewSound: vi.fn(async (id: string) => id),
-  stopSpeaking: vi.fn(async () => undefined),
+  stopAction: vi.fn(async () => undefined),
   discardFailed: vi.fn(async () => true),
 }));
 
@@ -15,7 +15,7 @@ vi.mock('@/sync', () => ({
   sync: {
     previewVoice: mocks.previewVoice,
     previewSound: mocks.previewSound,
-    stopSpeaking: mocks.stopSpeaking,
+    stopAction: mocks.stopAction,
     discardFailed: mocks.discardFailed,
     observeAction: (key: string) => mocks.actions.get(key),
   },
@@ -95,12 +95,12 @@ describe('voice previews', () => {
     await flush();
     const second = sound.previewVoice({ connectionId: 's1', voice: 'bella' });
     expect(await first).toEqual({ ok: true, value: false });
-    expect(mocks.stopSpeaking).toHaveBeenLastCalledWith(null, 'p1');
+    expect(mocks.stopAction).toHaveBeenLastCalledWith(null, 'p1');
     // Stopped before the queue answered: cancelled as soon as it has a name.
     sound.stopPreview();
     expect(await second).toEqual({ ok: true, value: false });
     await flush();
-    expect(mocks.stopSpeaking).toHaveBeenLastCalledWith(null, 'p2');
+    expect(mocks.stopAction).toHaveBeenLastCalledWith(null, 'p2');
     expect(FakeAudio.played).toEqual([]);
   });
 

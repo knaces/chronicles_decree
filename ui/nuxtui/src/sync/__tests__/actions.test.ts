@@ -72,7 +72,7 @@ describe('reading aloud', () => {
     expect(row).toMatchObject({ actionType: 'speech.preview', payload: { connection_id: 's1', voice: 'sky' } });
     await db.jobs.put({ id: 'j1', action_id: 'act1', kind: 'tts', state: 'running', chatId: null } as never);
     await db.outbox.update(row.seq!, { state: 'inflight', dispatched: true, jobId: 'j1' });
-    await sync.stopSpeaking(null, messageKey);
+    await sync.stopAction(null, messageKey);
     expect(await db.outbox.where('group').equals('guided:cancel').toArray()).toMatchObject([
       { path: '/guided/actions', actionType: 'cancel', payload: { action_id: 'act1' } },
     ]);
@@ -80,13 +80,13 @@ describe('reading aloud', () => {
 
   it('withdraws what was never sent, and cancels by name what was', async () => {
     const first = await sync.speakRow('c1', 'r1');
-    await sync.stopSpeaking('c1', first.messageKey);
+    await sync.stopAction('c1', first.messageKey);
     expect(await db.outbox.count()).toBe(0);
 
     const { messageKey } = await sync.speakRow('c1', 'r1');
     const row = (await db.outbox.where('messageKey').equals(messageKey).first())!;
     await db.outbox.update(row.seq!, { state: 'inflight', dispatched: true });
-    const stopped = sync.stopSpeaking('c1', messageKey);
+    const stopped = sync.stopAction('c1', messageKey);
     await db.jobs.put({ id: 'j1', action_id: 'act1', kind: 'tts', state: 'running', chatId: 'c1' } as never);
     await db.outbox.update(row.seq!, { jobId: 'j1' });
     await stopped;

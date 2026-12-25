@@ -23,6 +23,8 @@ type RowMeta struct {
 	Expression string `json:"expression,omitempty"`
 	// Choices are the answers the selected text offers the user.
 	Choices []string `json:"choices,omitempty"`
+	// Hidden keeps the row in the chat and out of everything sent to a model.
+	Hidden bool `json:"hidden,omitempty"`
 }
 
 // Row is one committed chat log row plus derived parent/turn fields. Author is
@@ -60,6 +62,8 @@ type rowMetaRecord struct {
 	JobID  string `json:"job_id,omitempty"`
 	Author string `json:"author,omitempty"`
 	Stage  string `json:"stage,omitempty"`
+	// Hidden is also read by the compression scan (compress.Scan).
+	Hidden bool `json:"hidden,omitempty"`
 
 	Marks map[string]TextMarks `json:"marks,omitempty"`
 }
@@ -104,7 +108,7 @@ func validateRowFields(role, origin string, meta RowMeta) error {
 }
 
 func encodeRowMeta(r Row) (string, error) {
-	raw, err := json.Marshal(rowMetaRecord{Phase: r.Meta.Phase, JobID: r.Meta.JobID, Author: r.Author, Stage: r.Stage, Marks: r.Marks})
+	raw, err := json.Marshal(rowMetaRecord{Phase: r.Meta.Phase, JobID: r.Meta.JobID, Author: r.Author, Stage: r.Stage, Hidden: r.Meta.Hidden, Marks: r.Marks})
 	if err != nil {
 		return "", apperr.Internal(err)
 	}
@@ -130,7 +134,7 @@ func scanRow(sc storage.Row) (Row, error) {
 		if err := json.Unmarshal([]byte(metaJSON), &meta); err != nil {
 			return Row{}, apperr.Internal(fmt.Errorf("chat row meta: %w", err))
 		}
-		r.Meta = RowMeta{Phase: meta.Phase, JobID: meta.JobID}
+		r.Meta = RowMeta{Phase: meta.Phase, JobID: meta.JobID, Hidden: meta.Hidden}
 		if r.Marks = meta.Marks; len(r.Marks) > 0 {
 			marks := r.Marks[textKey(r.Text)]
 			r.Meta.Expression, r.Meta.Choices = marks.Expression, marks.Choices
@@ -570,6 +574,58 @@ func (m *Manager) EditRow(ctx context.Context, chatID, rowID string, expectedRev
 	}
 	sess.Release()
 	m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeEdited, OldestTouched: out.ID, RefID: out.ID})
+	return out, nil
+}
+
+// SetRowHidden hides one message from the prompt, or shows it again, with
+// revision CAS. The row, its variants and its compressed text stay as they are;
+// only PromptSource and the compression scan leave a hidden row out. To the
+// scroll engine a hidden row is an edited one: a cached prefix that holds it is
+// rebuilt, any other stays.
+func (m *Manager) SetRowHidden(ctx context.Context, chatID, rowID string, expectedRevision int64, hidden bool) (Row, error) {
+	sess, err := m.acquireExisting(ctx, chatID)
+	if err != nil {
+		return Row{}, err
+	}
+	defer sess.Release()
+	if err := m.checkLiveAction(ctx, chatID); err != nil {
+		return Row{}, err
+	}
+	changed := false
+	var out Row
+	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
+		row, err := m.currentRowTx(ctx, tx, rowID, expectedRevision)
+		if err != nil {
+			return err
+		}
+		if row.Role == "system" {
+			return apperr.Validation("invalid chat row", "system rows are never part of the prompt")
+		}
+		if changed = row.Meta.Hidden != hidden; changed {
+			row.Meta.Hidden = hidden
+			raw, err := encodeRowMeta(row)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx,
+				`UPDATE chat_row SET meta_json = ?, updated_at = ?, revision = revision + 1 WHERE id = ?`,
+				raw, m.nowMs(), row.ID); err != nil {
+				return err
+			}
+			if err := compress.RevokeLeaseTx(ctx, tx, row.ID); err != nil {
+				return err
+			}
+		}
+		out, err = m.deriveRowTx(ctx, tx, row.ID)
+		return err
+	})
+	if err != nil {
+		return Row{}, err
+	}
+	sess.Release()
+	if changed {
+		m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeEdited, OldestTouched: out.ID, RefID: out.ID})
+	}
 	return out, nil
 }
 

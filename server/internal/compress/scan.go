@@ -76,9 +76,9 @@ func SelectScan(rows []Candidate, policy ScanPolicy) []Candidate {
 	return selected
 }
 
-// Scan reads compressible chat rows (user and assistant roles) with active
-// lease state joined in, then applies the scan policy. It runs in a read-only
-// transaction and never mutates rows or leases.
+// Scan reads compressible chat rows (user and assistant roles, not hidden from
+// the prompt) with active lease state joined in, then applies the scan policy.
+// It runs in a read-only transaction and never mutates rows or leases.
 func Scan(ctx context.Context, db *storage.DB, policy ScanPolicy, now time.Time) ([]Candidate, error) {
 	nowMs := now.UnixMilli()
 	var rows []Candidate
@@ -88,7 +88,7 @@ func Scan(ctx context.Context, db *storage.DB, policy ScanPolicy, now time.Time)
 			        CASE WHEN l.turn_id IS NOT NULL AND l.expires_at > ? THEN 1 ELSE 0 END
 			 FROM chat_row r
 			 LEFT JOIN compression_lease l ON l.turn_id = r.id
-			 WHERE r.role IN ('user', 'assistant')
+			 WHERE r.role IN ('user', 'assistant') AND COALESCE(json_extract(r.meta_json, '$.hidden'), 0) = 0
 			 ORDER BY r.position ASC, r.id ASC`, nowMs)
 		if err != nil {
 			return err

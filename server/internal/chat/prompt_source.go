@@ -35,6 +35,7 @@ type PromptProfileData struct {
 	FinalInstruction    string
 	FinalRole           string
 	ContinueInstruction string
+	DraftInstruction    string
 	PartyPrompts        scroll.PartyPrompts
 	UniversePrompts     scroll.UniversePrompts
 	ImagePrompts        scroll.ImagePrompts
@@ -74,9 +75,9 @@ func NewPromptSource(manager *Manager, deps PromptSourceDeps) *PromptSource {
 // Snapshot returns the read-only prompt input for chatID from committed rows,
 // chat settings, chat G1 lore plus profile lore carried by the resolver, the
 // party roster, resolved profile data, and the extension snapshot. System
-// rows are stored/searchable chat data and are excluded from prompt rows,
-// LastCommittedRowID, and row activity; settings activity still counts. It
-// reads the settings row once, never reads the uncommitted tail, and
+// rows are stored/searchable chat data and, like rows hidden by the user, are
+// excluded from prompt rows, LastCommittedRowID, and row activity; settings
+// activity still counts. It reads the settings row once, never reads the uncommitted tail, and
 // performs no writes. A nil source/manager/profile resolver returns
 // apperr.Internal.
 func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snapshot, error) {
@@ -134,6 +135,10 @@ func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snap
 				// Non-message system rows are chat data, never prompt history.
 				continue
 			}
+			if r.Meta.Hidden {
+				// The user left this message out of every prompt.
+				continue
+			}
 			scrollRows = append(scrollRows, scroll.Row{
 				ID:              r.ID,
 				Position:        int(r.Position),
@@ -181,6 +186,7 @@ func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snap
 			FinalInstruction:    profileData.FinalInstruction,
 			FinalRole:           profileData.FinalRole,
 			ContinueInstruction: profileData.ContinueInstruction,
+			DraftInstruction:    profileData.DraftInstruction,
 			PartyPrompts:        profileData.PartyPrompts,
 			UniversePrompts:     profileData.UniversePrompts,
 			ImagePrompts:        profileData.ImagePrompts,

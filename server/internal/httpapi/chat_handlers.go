@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"errors"
 	"strconv"
 	"strings"
@@ -234,34 +233,30 @@ func (h *handlers) chatRows(c *Call, _ NoRequest) (ChatRowsResponse, error) {
 }
 
 func (h *handlers) editChatRow(c *Call, req ChatRowEditRequest) (ChatRowResponse, error) {
-	chatID, err := chatIDParam(c)
-	if err != nil {
-		return ChatRowResponse{}, err
-	}
-	rowID, err := chatParam(c, "rowID", "row id")
-	if err != nil {
-		return ChatRowResponse{}, err
-	}
-	m, err := chatManagerOf(c)
-	if err != nil {
-		return ChatRowResponse{}, err
-	}
-	row, err := m.EditRow(c.Context, chatID, rowID, req.ExpectedRevision, req.Text)
-	if err != nil {
-		return ChatRowResponse{}, err
-	}
-	return ChatRowResponse{Row: chatRowDTO(row)}, nil
+	return changeChatRow(c, func(m *chat.Manager, chatID, rowID string) (chat.Row, error) {
+		return m.EditRow(c.Context, chatID, rowID, req.ExpectedRevision, req.Text)
+	})
+}
+
+func (h *handlers) hideChatRow(c *Call, req ChatRowHiddenRequest) (ChatRowResponse, error) {
+	return changeChatRow(c, func(m *chat.Manager, chatID, rowID string) (chat.Row, error) {
+		return m.SetRowHidden(c.Context, chatID, rowID, req.ExpectedRevision, req.Hidden)
+	})
 }
 
 func (h *handlers) selectChatRowVariant(c *Call, req ChatRowVariantRequest) (ChatRowResponse, error) {
-	return changeChatRowVariant(c, req, (*chat.Manager).SelectVariant)
+	return changeChatRow(c, func(m *chat.Manager, chatID, rowID string) (chat.Row, error) {
+		return m.SelectVariant(c.Context, chatID, rowID, req.ExpectedRevision, req.Index)
+	})
 }
 
 func (h *handlers) removeChatRowVariant(c *Call, req ChatRowVariantRequest) (ChatRowResponse, error) {
-	return changeChatRowVariant(c, req, (*chat.Manager).RemoveVariant)
+	return changeChatRow(c, func(m *chat.Manager, chatID, rowID string) (chat.Row, error) {
+		return m.RemoveVariant(c.Context, chatID, rowID, req.ExpectedRevision, req.Index)
+	})
 }
 
-func changeChatRowVariant(c *Call, req ChatRowVariantRequest, change func(*chat.Manager, context.Context, string, string, int64, int) (chat.Row, error)) (ChatRowResponse, error) {
+func changeChatRow(c *Call, change func(m *chat.Manager, chatID, rowID string) (chat.Row, error)) (ChatRowResponse, error) {
 	chatID, err := chatIDParam(c)
 	if err != nil {
 		return ChatRowResponse{}, err
@@ -274,7 +269,7 @@ func changeChatRowVariant(c *Call, req ChatRowVariantRequest, change func(*chat.
 	if err != nil {
 		return ChatRowResponse{}, err
 	}
-	row, err := change(m, c.Context, chatID, rowID, req.ExpectedRevision, req.Index)
+	row, err := change(m, chatID, rowID)
 	if err != nil {
 		return ChatRowResponse{}, err
 	}

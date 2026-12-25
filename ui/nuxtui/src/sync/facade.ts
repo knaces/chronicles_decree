@@ -56,6 +56,7 @@ import type {
   ChatRowDeleteRangeRequestStrict,
   ChatRowDeleteRequestStrict,
   ChatRowEditRequestStrict,
+  ChatRowHiddenRequestStrict,
   ChatRowVariantRequestStrict,
   ChatRowMoveRequestStrict,
   ChatRowsResponse,
@@ -672,6 +673,11 @@ function speakRow(chatId: string, rowId: string): Promise<ActionSubmitResult> {
   return submitChatAction(chatId, 'speech', { row_id: rowId });
 }
 
+/** Draft the user's next message; the text arrives as the job's `draft` artifact. */
+function draftMessage(chatId: string, text: string): Promise<ActionSubmitResult> {
+  return submitChatAction(chatId, 'draft', { text });
+}
+
 /** Let a speech connection say a short text. Every submit is a new paid call. */
 function previewVoice(payload: SpeechPreviewPayload): Promise<ActionSubmitResult> {
   return submitAction('guided.actions.submit', {}, { type: 'speech.preview', payload: { ...payload } });
@@ -684,11 +690,11 @@ async function previewSound(id: string): Promise<Blob> {
 }
 
 /**
- * Stop making the audio of `speakRow`, or of `previewVoice` when no chat is
- * given. The cancel must name its action, or the server would stop the oldest
+ * Stop one action by its message: the audio of `speakRow`, a `draftMessage`, or
+ * a `previewVoice` when no chat is given. The cancel must name its action, or the server would stop the oldest
  * other one instead, so it waits until the action is known.
  */
-async function stopSpeaking(chatId: string | null, messageKey: string): Promise<void> {
+async function stopAction(chatId: string | null, messageKey: string): Promise<void> {
   if (await withdrawUnsent(messageKey)) return;
   const { row, job } = await firstValueFrom(
     observeAction(messageKey).pipe(
@@ -871,6 +877,11 @@ const chatsApi = {
     rowId: string,
     body: ChatRowMoveRequestStrict,
   ): Promise<ChatRow> => queued('rows.move', { chatId, rowId, body }, inChat(chatId)),
+  setRowHidden: (
+    chatId: string,
+    rowId: string,
+    body: ChatRowHiddenRequestStrict,
+  ): Promise<ChatRow> => queued('rows.hidden', { chatId, rowId, body }, inChat(chatId)),
   selectVariant: (
     chatId: string,
     rowId: string,
@@ -1707,7 +1718,8 @@ export const sync = {
   partyChat,
   imageChat,
   speakRow,
-  stopSpeaking,
+  draftMessage,
+  stopAction,
   previewVoice,
   previewSound,
   imageRegenerateChat,
@@ -1787,6 +1799,7 @@ export type {
   LiveArtifactDoc,
   AudioPartRow,
   GuidedArtifactRow,
+  MessageDraftRow,
   StageState,
 } from './db';
 export type {

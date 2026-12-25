@@ -87,6 +87,7 @@ const (
 	KindEntityImage JobKind = "entity_image"
 	KindGuided      JobKind = "guided"
 	KindTTS         JobKind = "tts"
+	KindDraft       JobKind = "draft"
 )
 
 // JobView is the read-only job view exposed to transports and state snapshots.
@@ -307,6 +308,7 @@ type RowMeta struct {
 	JobID      string   `json:"job_id,omitempty"`
 	Expression string   `json:"expression,omitempty"`
 	Choices    []string `json:"choices,omitempty"`
+	Hidden     bool     `json:"hidden,omitempty"`
 }
 
 // RowToEventRow converts a committed chat row to its event projection.

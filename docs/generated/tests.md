@@ -692,6 +692,8 @@ No test functions.
 - TestDeletingAChatStopsItsImageCall
 - TestDeletingAChatStopsItsSpeech
 - TestDerivedAuthStatusOptionalSetupAndLoopbackAutoEnter
+- TestDraftBesideAReply
+- TestDraftWritesTheUsersNextMessageOutsideTheChat
 - TestDuplicateAndAccountProfileRoutes
 - TestEmptyBodyOptionalRoutes
 - TestEntityMediaLifecycleAndBytes
@@ -739,6 +741,8 @@ No test functions.
 - TestGuidedValidationAtAdmissionKeyOrderAndReplay
 - TestHTTPErrorsNeverLogRawUpstreamBody
 - TestHealthCapabilitiesAndSecurityHeaders
+- TestHiddenRowLeavesEveryPrompt
+- TestHiddenRowSurvivesExportAndImport
 - TestImageRouteRegistrationMetadata
 - TestInvitationAcceptFlow
 - TestLibraryCreatedDateHTTP
@@ -1163,6 +1167,7 @@ No test functions.
 - TestDeathTTLZeroAndEviction
 - TestDerivedTextChangeRebuildsOnlyWhenPlaced
 - TestDraftShares
+- TestDraftSharesTheScenePrefixAndStaysOutOfItsEntry
 - TestDroppedSynthesizedEntryNames
 - TestEntryIsolationAcrossScopesAndProfiles
 - TestExplicitZeroBudgetSettings

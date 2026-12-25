@@ -706,6 +706,9 @@ func (m *Manager) Continue(ctx context.Context, chatID string) error {
 		if lastRow.Role == "user" {
 			return generateRequired("tail is user-ended")
 		}
+		if lastRow.Meta.Hidden {
+			return apperr.Validation("the last message is hidden from the prompt", "show it to the model again to continue it")
+		}
 		tailRowID = lastRow.ID
 		if isPrimaryReplyRow(lastRow) && strings.TrimSpace(lastRow.Text) != "" {
 			extendRowID = lastRow.ID

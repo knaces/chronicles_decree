@@ -57,6 +57,7 @@ vi.mock('@/stores', async () => {
     nextVariantIndex: vi.fn(() => null as number | null),
     selectVariant: vi.fn(async () => true),
     removeVariant: vi.fn(async () => true),
+    setRowHidden: vi.fn(async () => true),
     stepGreeting: vi.fn(async () => true),
     resyncChat: vi.fn(async () => null),
   });
@@ -497,6 +498,22 @@ describe('TurnMessage accessibility', () => {
     ]) {
       expect(labels.some((text) => text.includes(label))).toBe(true);
     }
+  });
+
+  it('hides a message from the prompt, marks it, and shows it to the model again', async () => {
+    const row = makeRow({ id: 'row-hide', position: 1, author: 'Aria' });
+    const open = mountInAppReactive(TurnMessage, { row });
+    await flushPromises();
+    expect(open.child.text()).not.toContain('Hidden from prompt');
+    await clickMessageAction(open.child, 'Hide from prompt');
+    expect(h_mocks.chat.setRowHidden).toHaveBeenLastCalledWith('row-hide', true);
+
+    const hidden = mountInAppReactive(TurnMessage, { row: { ...row, meta: { hidden: true } } });
+    await flushPromises();
+    expect(hidden.child.text()).toContain('Hidden from prompt');
+    expect(hidden.child.find('[data-hidden-from-prompt]').exists()).toBe(true);
+    await clickMessageAction(hidden.child, 'Show to the model again');
+    expect(h_mocks.chat.setRowHidden).toHaveBeenLastCalledWith('row-hide', false);
   });
 
   it('opens the turn info surface anchored to the row from Message info', async () => {
