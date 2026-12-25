@@ -57,9 +57,35 @@ function costStat(totals: UsageTotals): UsageStat {
   };
 }
 
+/** What picture and speech calls are billed by, for calls or totals that have any. */
+export function mediaParts(of: {
+  images?: number;
+  input_chars?: number;
+  audio_seconds?: number;
+}): string[] {
+  const parts: string[] = [];
+  if (of.images) parts.push(`${formatCount(of.images)} ${of.images === 1 ? 'picture' : 'pictures'}`);
+  if (of.input_chars) parts.push(`${formatCount(of.input_chars)} characters`);
+  if (of.audio_seconds) parts.push(`${Number(of.audio_seconds.toFixed(1))} s audio`);
+  return parts;
+}
+
+/** Picture and speech calls carry no token counts unless the provider sent some. */
+function hasTokens(call: UsageCall): boolean {
+  return call.reported || call.est_prompt_tokens > 0 || call.est_completion_tokens > 0;
+}
+
 export function totalsStats(totals: UsageTotals): UsageStat[] {
   const reported = `${totals.reported_calls} of ${totals.calls} calls reported`;
+  const media: Array<[string, string, number]> = [
+    ['images', 'Pictures', totals.images],
+    ['chars', 'Characters spoken', totals.input_chars],
+    ['audio', 'Audio seconds', Math.round(totals.audio_seconds * 10) / 10],
+  ];
   return [
+    ...media
+      .filter(([, , value]) => value > 0)
+      .map(([key, label, value]) => ({ key, label, value: formatCount(value) })),
     {
       key: 'calls',
       label: 'Calls',
@@ -112,6 +138,8 @@ const PURPOSE_LABELS: Record<string, string> = {
   universe: 'Universe',
   keepalive: 'Cache keepalive',
   image_prompt: 'Image prompt',
+  image: 'Picture',
+  speech: 'Speech',
   guided: 'Guided',
   compression: 'Compression',
 };
@@ -122,8 +150,10 @@ export function purposeLabel(purpose: string): string {
 
 /** One-line token/timing summary of a call. */
 export function callSummary(call: UsageCall): string {
-  const parts: string[] = [];
-  if (call.reported) {
+  const parts: string[] = mediaParts(call);
+  if (!hasTokens(call)) {
+    // nothing to say about tokens
+  } else if (call.reported) {
     parts.push(`${formatCount(call.prompt_tokens)} in`, `${formatCount(call.completion_tokens)} out`);
     if (call.cache_reported) {
       parts.push(`${cacheHitRate(call.cache_read_tokens, call.prompt_tokens)} cached`);
@@ -147,7 +177,9 @@ export function callSummary(call: UsageCall): string {
 
 /** Every recorded field of a call, for comparing with provider records. */
 export function callRows(call: UsageCall): Array<{ label: string; value: string }> {
-  const counted = (value: number) => (call.reported ? formatCount(value) : 'not reported');
+  const tokens = hasTokens(call);
+  const counted = (value: number) =>
+    !tokens ? undefined : call.reported ? formatCount(value) : 'not reported';
   const rows: Array<[string, string | undefined]> = [
     ['Time', new Date(call.created_at).toISOString()],
     ['Response id', call.response_id],
@@ -157,12 +189,15 @@ export function callRows(call: UsageCall): Array<{ label: string; value: string 
     ['Served by', call.served_provider],
     ['Finish reason', call.finish_reason],
     ['Error', call.error],
+    ['Pictures', call.images ? formatCount(call.images) : undefined],
+    ['Input characters', call.input_chars ? formatCount(call.input_chars) : undefined],
+    ['Audio seconds', call.audio_seconds ? String(call.audio_seconds) : undefined],
     ['Input (provider)', counted(call.prompt_tokens)],
-    ['Input (estimate)', `~${formatCount(call.est_prompt_tokens)}`],
+    ['Input (estimate)', tokens ? `~${formatCount(call.est_prompt_tokens)}` : undefined],
     ['Output (provider)', counted(call.completion_tokens)],
-    ['Output (estimate)', `~${formatCount(call.est_completion_tokens)}`],
+    ['Output (estimate)', tokens ? `~${formatCount(call.est_completion_tokens)}` : undefined],
     ['Reasoning tokens', call.reasoning_tokens > 0 ? formatCount(call.reasoning_tokens) : undefined],
-    ['Cache read', call.cache_reported ? formatCount(call.cache_read_tokens) : 'not reported'],
+    ['Cache read', !tokens ? undefined : call.cache_reported ? formatCount(call.cache_read_tokens) : 'not reported'],
     ['Cache write', counted(call.cache_write_tokens)],
     ['Cost (provider)', call.cost_usd != null ? formatUsd(call.cost_usd) : undefined],
     ['Cost (estimate)', call.est_cost_usd != null ? formatUsd(call.est_cost_usd) : undefined],
@@ -205,7 +240,7 @@ const CSV_COLUMNS = [
   'created_at', 'purpose', 'status', 'model', 'served_model', 'served_provider', 'response_id',
   'reported', 'prompt_tokens', 'completion_tokens', 'cache_read_tokens', 'cache_write_tokens',
   'reasoning_tokens', 'cost_usd', 'est_prompt_tokens', 'est_completion_tokens', 'est_cost_usd',
-  'first_token_ms', 'duration_ms', 'finish_reason',
+  'first_token_ms', 'duration_ms', 'finish_reason', 'images', 'input_chars', 'audio_seconds',
 ] as const;
 
 /** Calls as CSV, for lining up against a provider's export. */

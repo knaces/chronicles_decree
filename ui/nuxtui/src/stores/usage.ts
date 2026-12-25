@@ -17,6 +17,8 @@ export const useUsageStore = defineStore('usage', () => {
   const overviews = ref<Record<string, UsageOverview>>({});
   const details = ref<Record<string, UsageDetail>>({});
   const summary = ref<UsageSummaryResponse | null>(null);
+  /** Calls that belong to no chat. */
+  const other = ref<UsageOverview | null>(null);
   const loading = ref(false);
   const error = ref<UiError | null>(null);
   const latest: Record<string, number> = {};
@@ -40,8 +42,9 @@ export const useUsageStore = defineStore('usage', () => {
       overviews.value = { ...overviews.value, [chatId]: value };
     });
 
-  const loadCall = (chatId: string, callId: string): Promise<void> =>
-    guarded(`call:${callId}`, () => sync.chats.usageCall(chatId, callId), (value) => {
+  /** Call detail; a null chat id reads a call that belongs to no chat. */
+  const loadCall = (chatId: string | null, callId: string): Promise<void> =>
+    guarded(`call:${callId}`, () => (chatId === null ? sync.chats.usageOtherCall(callId) : sync.chats.usageCall(chatId, callId)), (value) => {
       details.value = { ...details.value, [callId]: value };
     });
 
@@ -50,5 +53,10 @@ export const useUsageStore = defineStore('usage', () => {
       summary.value = value;
     });
 
-  return { overviews, details, summary, loading, error, loadChat, loadCall, loadSummary };
+  const loadOther = (): Promise<void> =>
+    guarded('other', () => sync.chats.usageOther(), (value) => {
+      other.value = value;
+    });
+
+  return { overviews, details, summary, other, loading, error, loadChat, loadCall, loadSummary, loadOther };
 });

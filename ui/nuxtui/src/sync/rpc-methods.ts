@@ -1050,6 +1050,12 @@ const rpcMethodHandlers = {
         requestRoute<import('../contracts/wire.generated').UsageDetail>('chats.usage.call', {
           params: { id: reqString(p, 'chatId'), call: reqString(p, 'callId') },
         }),
+      'usage.other': async () =>
+        requestRoute<import('../contracts/wire.generated').UsageOverview>('usage.other'),
+      'usage.otherCall': async (p) =>
+        requestRoute<import('../contracts/wire.generated').UsageDetail>('usage.other.call', {
+          params: { call: reqString(p, 'callId') },
+        }),
       'usage.summary': async () =>
         requestRoute<import('../contracts/wire.generated').UsageSummaryResponse>('usage.summary'),
       'chats.payload.preview': async (p, ctx) => {

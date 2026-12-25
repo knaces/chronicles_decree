@@ -846,6 +846,9 @@ const chatsApi = {
   usageCall: (chatId: string, callId: string): Promise<UsageDetail> =>
     rpc('chats.usage.call', { chatId, callId }),
   usageSummary: (): Promise<UsageSummaryResponse> => rpc('usage.summary', {}),
+  /** Calls that belong to no chat (library cards, manual compression). */
+  usageOther: (): Promise<UsageOverview> => rpc('usage.other', {}),
+  usageOtherCall: (callId: string): Promise<UsageDetail> => rpc('usage.otherCall', { callId }),
   // Direct fire-and-forget presence intent (204); never queued in the outbox.
   cacheIntent: (chatId: string, body: CacheIntentRequestStrict): Promise<void> =>
     rpc<void>('chats.cacheIntent', { chatId, body }),

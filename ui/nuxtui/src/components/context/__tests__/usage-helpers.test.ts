@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { UsageCall, UsageTotals } from '@/contracts/wire.generated';
 import {
+  callRows,
   callSummary,
   callsCsv,
   purposeLabel,
@@ -57,6 +58,24 @@ const call: UsageCall = {
 const stat = (key: string, from: UsageTotals) => totalsStats(from).find((entry) => entry.key === key);
 
 describe('usage helpers', () => {
+  it('shows what picture and speech calls are billed by, without token figures', () => {
+    const picture: UsageCall = {
+      ...call,
+      purpose: 'image',
+      images: 1,
+      est_prompt_tokens: 0,
+      est_completion_tokens: 0,
+      first_token_ms: 0,
+    };
+    expect(callSummary(picture)).toBe('1 picture · total 3.0 s');
+    expect(callRows(picture).map((row) => row.label)).not.toContain('Input (provider)');
+    expect(callSummary({ ...picture, images: 0, purpose: 'speech', input_chars: 1200, audio_seconds: 8.25 }))
+      .toContain('1,200 characters · 8.3 s audio');
+    expect(purposeLabel('speech')).toBe('Speech');
+    expect(stat('images', { ...totals, images: 2 })?.value).toBe('2');
+    expect(callsCsv([picture]).split('\n')[0]).toContain('images,input_chars,audio_seconds');
+  });
+
   it('labels cost as estimate unless the provider reported it', () => {
     expect(stat('cost', totals)).toMatchObject({ label: 'Cost (estimate)', value: '$0.250' });
     expect(stat('cost', { ...totals, cost_calls: 1, cost_usd: 0.002 })?.label).toBe('Cost (provider)');

@@ -13,7 +13,7 @@ import type { UsageCall } from '@/contracts/wire.generated';
 import { copyToClipboard, prettyJson } from './context-helpers';
 import { callRows, callSummary, purposeLabel, sentMessages } from './usage-helpers';
 
-const props = defineProps<{ chatId: string; calls: readonly UsageCall[] }>();
+const props = defineProps<{ chatId: string | null; calls: readonly UsageCall[] }>();
 
 const usage = useUsageStore();
 const open = ref<Record<string, boolean>>({});

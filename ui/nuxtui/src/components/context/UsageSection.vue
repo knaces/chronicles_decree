@@ -10,7 +10,7 @@ import { icons } from '@/design/icons';
 import { useChatStore } from '@/stores';
 import { useUsageStore } from '@/stores/usage';
 import UsageCallList from './UsageCallList.vue';
-import { cacheHitRate, callsCsv, formatCount, formatUsd, purposeLabel, totalsStats } from './usage-helpers';
+import { cacheHitRate, callsCsv, formatCount, formatUsd, mediaParts, purposeLabel, totalsStats } from './usage-helpers';
 import type { UsageTotals } from '@/contracts/wire.generated';
 
 const props = defineProps<{ chatId: string }>();
@@ -19,6 +19,8 @@ const chat = useChatStore();
 const usage = useUsageStore();
 const comparing = ref(false);
 const shown = ref(20);
+const showOther = ref(false);
+const otherShown = ref(20);
 
 const overview = computed(() => usage.overviews[props.chatId] ?? null);
 const stats = computed(() => (overview.value ? totalsStats(overview.value.totals) : []));
@@ -34,15 +36,28 @@ function line(totals: UsageTotals): string {
       : totals.priced_calls > 0
         ? `~${formatUsd(totals.est_cost_usd)}`
         : 'no price';
-  return `${formatCount(totals.calls)} calls · ${formatCount(totals.prompt_tokens)} in · ${formatCount(
-    totals.completion_tokens,
-  )} out · ${cacheHitRate(totals.cache_read_tokens, totals.cache_prompt_tokens)} cached · ${cost}`;
+  const media = mediaParts(totals);
+  // Totals of picture and speech calls only have no token figures to show.
+  const tokens =
+    media.length === 0 || totals.prompt_tokens > 0 || totals.completion_tokens > 0
+      ? [
+          `${formatCount(totals.prompt_tokens)} in`,
+          `${formatCount(totals.completion_tokens)} out`,
+          `${cacheHitRate(totals.cache_read_tokens, totals.cache_prompt_tokens)} cached`,
+        ]
+      : [];
+  return [`${formatCount(totals.calls)} calls`, ...media, ...tokens, cost].join(' · ');
 }
 
 function refresh(): void {
   void usage.loadChat(props.chatId);
   if (comparing.value) void usage.loadSummary();
+  if (comparing.value && showOther.value) void usage.loadOther();
 }
+
+watch(showOther, (on) => {
+  if (on) void usage.loadOther();
+});
 
 function exportCsv(): void {
   const blob = new Blob([callsCsv(overview.value?.calls ?? [])], { type: 'text/csv' });
@@ -96,6 +111,34 @@ watch(comparing, (on) => {
             <span class="text-toned">{{ line(entry.totals) }}</span>
           </li>
         </ul>
+        <div v-if="usage.summary.other.calls > 0" class="flex min-w-0 flex-col gap-1" data-usage-other>
+          <div class="flex flex-wrap items-center gap-2">
+            <p class="m-0 min-w-0 text-meta text-toned">
+              <strong class="text-highlighted">Outside chats</strong> (library cards, manual compression):
+              {{ line(usage.summary.other) }}
+            </p>
+            <UButton
+              :label="showOther ? 'Hide calls' : 'Show calls'"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              data-usage-other-toggle
+              @click="showOther = !showOther"
+            />
+          </div>
+          <template v-if="showOther && usage.other">
+            <UsageCallList :chat-id="null" :calls="usage.other.calls.slice(0, otherShown)" />
+            <UButton
+              v-if="usage.other.calls.length > otherShown"
+              label="Show more"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              class="self-start"
+              @click="otherShown += 20"
+            />
+          </template>
+        </div>
       </template>
     </template>
 

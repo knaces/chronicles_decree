@@ -48,6 +48,8 @@ export const RPC_METHOD_IDS = [
   'chats.context.get',
   'chats.usage.call',
   'chats.usage.get',
+  'usage.other',
+  'usage.otherCall',
   'usage.summary',
   'chats.create',
   'chats.delete',
