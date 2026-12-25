@@ -50,6 +50,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestOpenChatResponseIDAndMetadata
 - TestOpenChatStatusErrorsAndRetryable
 - TestOpenChatUsesSingleParseChatPath
+- TestParseModelsWithObjectCapabilities
 - TestPerCallOverrideIsProtocolTranslated
 - TestPerCallOverrideWinsOverTypedParamsAndRaw
 - TestProviderTextExtractsTheReason
@@ -142,7 +143,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestCreateSnapshotReadableWithWAL
 - TestDatabases
 - TestPendingRejectsInvalidMarkers
-- TestRestoreEndsSessions
+- TestRestoreEndsSessionsAndLinks
 - TestSnapshotManifestJSON
 - TestStageRestoreLatestWinsAndKeepsPreviousOnFailure
 - TestStageRestorePendingSidecarsAndApplyHappy
@@ -1201,6 +1202,7 @@ No test functions.
 - TestProfilePrefixStableAppendVoiceChangeAndPreview
 - TestQuickNoteTransientEditKeepsPrefix
 - TestRebuildPredicateClockRBTAndPending
+- TestRecallDropsAQuoteAtTheTopOfTheTail
 - TestRecallFollowsAnEditedMessage
 - TestRecallQuotesTurnsThatLeftThePrompt
 - TestRecallStaysOutOfTheWay
