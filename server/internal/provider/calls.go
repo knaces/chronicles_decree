@@ -73,6 +73,7 @@ type callTracker struct {
 	messages []api.Message
 	protocol string
 	tokName  string
+	cacheTTL string
 	done     bool
 }
 
@@ -88,6 +89,7 @@ func (m *Manager) trackCall(ctx context.Context, req OpenChatRequest, target ups
 		messages: req.Messages,
 		protocol: target.apiRow.Protocol,
 		tokName:  target.connection.Tokenizer,
+		cacheTTL: cacheTTL(apiReq),
 		report: CallReport{
 			Tag:          req.Tag,
 			ConnectionID: target.connection.ID,
@@ -144,34 +146,40 @@ func (t *callTracker) finish(stream *api.ChatStream, status string, err error) {
 		r.EstPromptTokens += counter.Count(msg.Content)
 	}
 	r.EstCompletionToks = counter.Count(t.reply.String())
-	r.EstCostUSD = t.m.estimateCost(t.protocol, *r)
+	r.EstCostUSD = t.m.estimateCost(t.protocol, t.cacheTTL, *r)
 	t.m.onCall(t.ctx, *r)
 }
 
 // estimateCost prices one call from the model catalog, using provider token
-// counts when present and local estimates otherwise. A call that never
-// reached output (error before usage) is not priced.
-func (m *Manager) estimateCost(protocol string, r CallReport) *float64 {
-	if m.models == nil || (r.Status == CallError && r.Reported == nil) {
+// counts when present and local estimates otherwise. A call that failed before
+// any output or usage is not priced; one that broke off later is.
+func (m *Manager) estimateCost(protocol, cacheTTL string, r CallReport) *float64 {
+	if m.models == nil || (r.Status == CallError && r.Reported == nil && r.EstCompletionToks == 0) {
 		return nil
 	}
+	// The catalog lookup drops the suffix and would find the paid model.
+	if strings.HasSuffix(strings.ToLower(strings.TrimSpace(r.Model)), ":free") {
+		free := 0.0
+		return &free
+	}
 	entry, ok := m.models.LookupHint(protocol, r.Model)
-	if !ok || entry.InputCostPerToken == nil || entry.OutputCostPerToken == nil {
+	if !ok {
 		return nil
 	}
 	in, out, read, write := r.EstPromptTokens, r.EstCompletionToks, 0, 0
 	if u := r.Reported; u != nil {
 		in, out, read, write = u.PromptTokens, u.CompletionTokens, u.CacheReadTokens, u.CacheCreationTokens
 	}
-	price := *entry.InputCostPerToken
-	readPrice, writePrice := price, price
-	if entry.CacheReadInputTokenCost != nil {
-		readPrice = *entry.CacheReadInputTokenCost
+	cost, ok := entry.Cost(in, out, read, write, cacheTTL == api.CacheTTLLong)
+	if !ok {
+		return nil
 	}
-	if entry.CacheCreationInputTokenCost != nil {
-		writePrice = *entry.CacheCreationInputTokenCost
-	}
-	cost := float64(max(0, in-read-write))*price + float64(read)*readPrice +
-		float64(write)*writePrice + float64(out)**entry.OutputCostPerToken
 	return &cost
+}
+
+func cacheTTL(req *api.Request) string {
+	if req == nil || req.CacheControl == nil {
+		return ""
+	}
+	return req.CacheControl.TTL
 }

@@ -98,14 +98,14 @@ Catalog hash: `73bcbfaf12ddfc0cf63c1399bb015fadac8a4ad08c98f2236691e2046c42ed3b`
 | companion.preload | [] |
 | companion.startup_grace_seconds | 120 |
 | compression.browser.drop_consecutive | true |
-| compression.browser.force_tokens | ["\n","\"","*","!","?","I","you","he","she","they","not","no","never","Not","No","Never"] |
+| compression.browser.force_tokens | ["\n","\"","*","!","?","I","you","he","she","they","not","no","never","nor","neither","none","nobody","nothing","without","Not","No","Never","Nor","Neither","None","Nobody","Nothing","Without","NOT","NO","NEVER"] |
 | compression.browser.model | "auto" |
 | compression.browser.quantize | "auto" |
 | compression.browser.rate | 0.65 |
 | compression.server.drop_consecutive | true |
 | compression.server.enabled | true |
 | compression.server.endpoint | "" |
-| compression.server.force_tokens | ["\n","\"","*","!","?","I","you","he","she","they","not","no","never","Not","No","Never"] |
+| compression.server.force_tokens | ["\n","\"","*","!","?","I","you","he","she","they","not","no","never","nor","neither","none","nobody","nothing","without","Not","No","Never","Nor","Neither","None","Nobody","Nothing","Without","NOT","NO","NEVER"] |
 | compression.server.limits.max_keep_turns | 64 |
 | compression.server.limits.max_min_chars | 4000 |
 | compression.server.max_per_scan | 4 |

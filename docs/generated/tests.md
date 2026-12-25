@@ -8,6 +8,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 
 - TestCompressionStatusEngines
 - TestCompressionStatusFollowsSidecar
+- TestListenFlagBeatsPortEnv
 - TestParseOptionsTrustedProxies
 - TestPolicyFromAppExplicitGraceZero
 - TestShutdownHTTPEndsStreams
@@ -41,6 +42,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestInBandErrorsKeepProviderText
 - TestKoboldFramingAndStreaming
 - TestListModelsAndHealth
+- TestLocalGenerationCallsWaitLonger
 - TestMalformed200ModelsAndHealth
 - TestNonStreamingAndHTTPErrors
 - TestOpenChatCancelCloseAndPostDeltaError
@@ -53,6 +55,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestProviderTextExtractsTheReason
 - TestProviderTextIsBounded
 - TestProviderTextRemovesCredentials
+- TestReasoningOutsideCompletionIsOutput
 - TestRegistryClosedAndDefaults
 - TestRetryAfterBodyAndPastDate
 - TestSSEPartialTCPChunksCRLFCommentOnlyAndOversized
@@ -60,7 +63,9 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestStalledBodyAndStreamTimeouts
 - TestStreamingErrors
 - TestStreamingTolerantSSE
+- TestUnexpectedUsageShapeKeepsReply
 - TestUpstreamProviders
+- TestUsageCostShapes
 - TestUsageWireRouterAndDeepSeekShapes
 
 ## internal/apperr
@@ -103,6 +108,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestSetupPasswordOptionalAndLoginRules
 - TestStepUpSignalDrift
 - TestThrottle
+- TestThrottleCountsAttemptsBeforeTheyFail
 - TestThrottleMapIsBounded
 - TestTokenEnvelope
 - TestUpdateAccountLockoutGuards
@@ -118,6 +124,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestApplyPendingRejectsInvalidStage
 - TestApplyPendingRollbackFailurePreservesUnjournaledOldEntry
 - TestApplyPendingRollbackFailureWritesFailedMarker
+- TestBackupKeepsFilesItsRowsName
 - TestBackupRestoreRoundtripPreservesWALCommittedData
 - TestCheckCompatibleBehavior
 - TestCheckDuringWrite
@@ -281,6 +288,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestRefreshGreetingFollowsRosterUntilTheStoryStarts
 - TestRegenerateCarriesVariantsByWhoSpeaks
 - TestRegeneratePrimitives
+- TestRegenerateStoppedAtDeleteKeepsRows
 - TestRegenerateSurvivesProcessExit
 - TestRegenerateTargetValidationRemediation
 - TestRegisterSettingKeysExtendsSingleRegistry
@@ -354,7 +362,9 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestCompanionLaunchEnvCarriesShutdownToken
 - TestConfigFromValuesStrict
 - TestConfigFromValuesValid
+- TestCrashAfterHealthBacksOff
 - TestEndpointNormalization
+- TestInterruptedInstallIsNotReady
 - TestLaunchArgsCarryResidency
 - TestManagerCloseBlocksProbeAndPreventsPostCloseStatusWrites
 - TestManagerCloseGracefulAndKillTimeout
@@ -375,6 +385,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestManagerStartLoopAndClose
 - TestManagerUnreadyNeverKilled
 - TestManagerWaitsQuietlyForSetup
+- TestOneMissedProbeKeepsSidecar
 - TestResolveNode
 - TestResolveScriptSeam
 - TestRunSetup
@@ -419,11 +430,15 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestEnginesForLeavesOutServerWithoutProvider
 - TestEnginesForOrderingAndFiltering
 - TestExpandNegations
+- TestExpandNegationsCannot
+- TestFailingTextsDoNotStarveOthers
 - TestKeepForProfile
 - TestLLMLinguaCompressSuccess
 - TestLLMLinguaErrorsAndEmpty
 - TestLLMLinguaUnreachableIsUnavailable
+- TestLoadFailureBacksOff
 - TestNewServerProviderCarriesConfig
+- TestOutputNotShorterIsDeferred
 - TestRunnerCloseCancelsInFlightAndIdempotent
 - TestRunnerConfigAndScanErrorsLogged
 - TestRunnerEnqueueWakesLoop
@@ -512,12 +527,15 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestConcurrentSubmitFinishCancelAndRestMutations
 - TestConnectionCapIgnoresOtherConnectionsInThePool
 - TestConnectionSlotsAndMaxConcurrency
+- TestCooldownEndingDuringPassSetsTimer
+- TestDeletedChatDropsQueuedAction
 - TestDeltaRetractRunesAndFlushOrder
 - TestDuplicateQueuedImageTargetConflict
 - TestEmitThrottledDoesNotDoubleAccountPool
 - TestEnterPoolHoldsRetriesToTheLoweredLimit
 - TestEventLogRollupStreamReplayAndTerminal
 - TestExecutorRegistrationAndGuidedJob
+- TestFinishedJobDropsEventLog
 - TestGapSnapshotAndTerminalReplay
 - TestGroupedSectionMatchesResolvedDisplayName
 - TestIdempotencyExpiryPrunes
@@ -525,18 +543,21 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestJobHoldCoversAsyncJobLifetime
 - TestLastRefusalStillThrottlesThePool
 - TestLiveActionRegisteredBeforeStartAndReleasedAfterTerminal
+- TestLoneRefusalKeepsPartyParallel
 - TestOwnerActionCleanupTx
 - TestParseTurnSectionsAndWrappers
 - TestPartyDisabledValidation
 - TestPartyPromptLayering
 - TestPoolRecoversForElapsedTime
 - TestPreStartTerminalActionReplayShape
+- TestProfileResetDropsQueuedGuided
 - TestPromptMacroValuesAndCommandExpansion
 - TestProviderJobAdmissionHintsApplyConnectionAndPoolCaps
 - TestProviderMessagesFinalRoleWithMain
 - TestQueueLimits
 - TestQueuedNonTextLockBlocksLaterSchedulerCandidate
 - TestReasoningRollupCoalesceFlushAndClear
+- TestRefusedBurstSettlesOnAcceptedCalls
 - TestReplaceExecutor
 - TestReplayResolvesBeforePartyGateValidation
 - TestReplyStubNotConfigured
@@ -629,7 +650,9 @@ No test functions.
 - TestChatStrictDecodeAndErrorEnvelopes
 - TestCompressionClaimWriteReleaseHTTP
 - TestCompressionRouteRegistration
+- TestConnectionImportKeepsStoredCredentials
 - TestCreateAccountPasswordActorPasswordAndInvitationLifecycle
+- TestCrossSiteGetDoesNotAutoEnter
 - TestDefaultPromptDepsCommandRoutes
 - TestDefaultPromptDepsCompressionClearPath
 - TestDefaultPromptDepsPreviewRoutes
@@ -644,6 +667,8 @@ No test functions.
 - TestExtensionRouteIntegrationFlow
 - TestExtensionRouteRegistrationMetadata
 - TestFavoritesAndBulkGalleryRoutes
+- TestForwardedClientCannotClaimLoopback
+- TestForwardedClientCannotDodgeThrottle
 - TestGenerationE2ECancelAndFailureInvariants
 - TestGenerationE2ECancelStopAndSend
 - TestGenerationE2EContinueAndRegenerate
@@ -687,6 +712,9 @@ No test functions.
 - TestOriginCheck
 - TestPartyRouteRegistrationMetadata
 - TestPartyRoutesRoundtripAndEnvelopes
+- TestPartySpeaksBeforeImageInItsPlace
+- TestPartyStaysParallelAfterOneRefusal
+- TestPartyWaitsPerConnection
 - TestProfileCompressionOwnershipBoundary
 - TestProfileConfigDefaultsAndSeedsFlow
 - TestProfileResetIntegrationFlow
@@ -765,12 +793,13 @@ No test functions.
 - TestAnchorDefaultsNoBoundaryRowsIsNull
 - TestBranchHookCopiesMediaRollsBackAndDeleteChat
 - TestBranchHookErrorCompensatesDestinationDir
+- TestBranchWithMissingImageFile
 - TestCapTextgenSnapshot
 - TestCleanupCanceledEntityAssetSurfacesFailure
 - TestDeleteImageGroup
-- TestDeleteImageGroupRollsBackBytes
+- TestDeleteImageRollbackKeepsBytes
 - TestDeleteImageRow
-- TestDeleteImageRowStoreReadErrorKeepsRow
+- TestDeleteImageRowWithBadPath
 - TestExecutorChatFailureCancelAndLateTransitions
 - TestExecutorChatRawExplicitPersistsBeforeProvider
 - TestExecutorChatSceneTextgenAndExplicitSkip
@@ -779,8 +808,11 @@ No test functions.
 - TestExecutorStyleLayerPrecedence
 - TestExecutorUniverseEntityImageGenerate
 - TestExecutorUnsupportedProviderImageTypesRejectedTyped
+- TestImageAfterUnansweredMessageAllowsRetry
 - TestImagePayloadValidationParity
 - TestLayeredImageStylePrecedence
+- TestMoveDuringRegenerateKeepsRows
+- TestMoveDuringReplyKeepsReply
 - TestMoveImageRow
 - TestPositionSourceRegistrationAndAllocator
 - TestQueuedRegenerateOfDeletedSourceExplainsItself
@@ -876,6 +908,7 @@ No test functions.
 ## internal/modelinfo
 
 - TestCacheReloadCarriesTypedFields
+- TestEntryCostTiersAndLongCache
 - TestFailedRefreshPreservesCache
 - TestLookupHintAndPrecedence
 - TestLookupPrecedenceAndCorruptCache
@@ -1085,6 +1118,8 @@ No test functions.
 - TestMainReferenceMovesWithoutRebuild
 - TestMarkCacheColdClearsChainAndForcesRebuild
 - TestNilExtensionsContributorOmitted
+- TestPartyCallsKeepTheirOwnPrefixWhenContentDiffers
+- TestPartyCallsReadThePrefixTheSceneSent
 - TestPartyScopesSharePromptCacheKeyIsolatedChains
 - TestPayloadLoreActivationReportsBakedAndTransient
 - TestPayloadLoreActivationReportsDroppedAndDeferredAppends
@@ -1308,6 +1343,8 @@ No test functions.
 ## internal/storage
 
 - TestBusyMapping
+- TestCancelDuringBeginKeepsHandle
+- TestCancelDuringCommitReportsTheCommit
 - TestCheckpointAndClose
 - TestCheckpointReportsBusy
 - TestCloseWaitsForInFlightAndRejectsNewOps

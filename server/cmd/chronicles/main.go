@@ -70,6 +70,7 @@ type options struct {
 	companionSetup      bool
 	companionSetupCheck bool
 	companionForce      bool
+	companionNode       string
 	// Zero and nil leave the configured value in place.
 	port                int
 	companionAutolaunch *bool
@@ -95,6 +96,7 @@ func run(args []string) error {
 	if opts.companionSetup || opts.companionSetupCheck || opts.companionForce {
 		script := companion.ResolveScript(opts.dataDir)
 		setupOpts := companion.SetupOptions{
+			Node:    opts.companionNode,
 			DataDir: opts.dataDir,
 			Force:   opts.companionForce,
 			Check:   opts.companionSetupCheck,
@@ -507,6 +509,7 @@ func parseOptions(args []string) (options, error) {
 	versionFlag := fs.Bool("version", false, "print version and exit")
 	companionSetupFlag := fs.Bool("companion-setup", false, "install the optional compression sidecar (needs Node.js) and exit")
 	companionSetupCheckFlag := fs.Bool("companion-setup-check", false, "report whether the compression sidecar is set up and exit")
+	companionNodeFlag := fs.String("companion-node", "", "node executable the companion setup uses (default: found on PATH)")
 	companionForceFlag := fs.Bool("companion-force", false, "reinstall the compression sidecar packages")
 
 	if err := fs.Parse(args); err != nil {
@@ -520,6 +523,7 @@ func parseOptions(args []string) (options, error) {
 	opts.companionSetup = *companionSetupFlag
 	opts.companionSetupCheck = *companionSetupCheckFlag
 	opts.companionForce = *companionForceFlag
+	opts.companionNode = strings.TrimSpace(*companionNodeFlag)
 
 	opts.dataDir = resolveString("data", visited, *dataFlag, envData, defaultDataDir())
 	opts.defaultsDir = resolveString("defaults", visited, *defaultsFlag, envDefaults, defaultDir("defaults"))
@@ -560,8 +564,11 @@ func parseOptions(args []string) (options, error) {
 		}
 		opts.companionAutolaunch = &auto
 	}
-	if opts.port, err = resolvePort("port", visited, *portFlag, envPort); err != nil {
-		return options{}, err
+	// A -listen flag names its port and wins over the environment.
+	if visited["port"] || !visited["listen"] {
+		if opts.port, err = resolvePort("port", visited, *portFlag, envPort); err != nil {
+			return options{}, err
+		}
 	}
 	if opts.companionPort, err = resolvePort("companion-port", visited, *companionPortFlag, envCompanionPort); err != nil {
 		return options{}, err

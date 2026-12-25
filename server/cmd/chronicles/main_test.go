@@ -203,3 +203,12 @@ func TestStartupOverrideOptions(t *testing.T) {
 		}
 	}
 }
+
+// The port in a -listen flag wins over the environment's port.
+func TestListenFlagBeatsPortEnv(t *testing.T) {
+	t.Setenv(envPort, "8080")
+	opts, err := parseOptions([]string{"-listen", "0.0.0.0:9000"})
+	if err != nil || opts.port != 0 || opts.listen != "0.0.0.0:9000" {
+		t.Fatalf("listen %q port %d err %v", opts.listen, opts.port, err)
+	}
+}

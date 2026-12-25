@@ -398,9 +398,14 @@ func TestManagerLivenessFailureBackoffSequence(t *testing.T) {
 		t.Fatalf("grace state = %+v killed=%v", st, proc.wasKilled())
 	}
 
-	// Past grace: kill and begin 2s backoff.
+	// Past grace: the third missed check kills it and begins a 2s backoff.
 	h.clock.Advance(200 * time.Second)
-	h.step()
+	for range maxMissedProbes {
+		if proc.wasKilled() {
+			t.Fatal("child killed before it missed enough checks")
+		}
+		h.step()
+	}
 	if !proc.wasKilled() {
 		t.Fatal("unhealthy child was not killed")
 	}
@@ -432,7 +437,9 @@ func TestManagerLivenessFailureBackoffSequence(t *testing.T) {
 
 	for i, wantBackoff := range []time.Duration{4 * time.Second, 8 * time.Second, 16 * time.Second, 5 * time.Minute} {
 		h.clock.Advance(200 * time.Second)
-		h.step()
+		for range maxMissedProbes {
+			h.step()
+		}
 		st = h.mgr.Status()
 		wantUntil := h.clock.Now().Add(wantBackoff).UnixMilli()
 		if st.State != StateBackoff || st.BackoffUntil != wantUntil {

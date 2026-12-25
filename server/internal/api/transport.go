@@ -9,6 +9,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,11 +19,16 @@ import (
 	"chronicles-decree/server/internal/apperr"
 )
 
-// Default timeout bounds.
+// Default timeout bounds. The header and idle bounds find a provider that hangs;
+// the overall one only stops a stream that never ends, so a long reply fits.
 const (
 	DefaultHeaderTimeout  = 120 * time.Second
 	DefaultIdleTimeout    = 180 * time.Second
-	DefaultOverallTimeout = 10 * time.Minute
+	DefaultOverallTimeout = time.Hour
+	// localSilence replaces the header and idle bounds of generation calls to
+	// the user's own network: a model on local hardware can read a long prompt
+	// for many minutes before it sends anything.
+	localSilence = 20 * time.Minute
 )
 
 // Options configures outbound transport timeouts and the HTTP client.
@@ -38,6 +45,8 @@ type Client struct {
 	HeaderTimeout  time.Duration
 	IdleTimeout    time.Duration
 	OverallTimeout time.Duration
+
+	local *http.Client // for local generation calls; nil uses HTTP
 }
 
 // NewClient builds a transport with bounded header/idle/overall timeouts.
@@ -46,22 +55,27 @@ func NewClient(opts Options) *Client {
 	idle := durationOrDefault(opts.IdleTimeout, DefaultIdleTimeout)
 	overall := durationOrDefault(opts.OverallTimeout, DefaultOverallTimeout)
 	httpClient := opts.HTTP
+	var local *http.Client
 	if httpClient == nil {
-		httpClient = &http.Client{
-			Transport: &http.Transport{
-				Proxy: http.ProxyFromEnvironment,
-				DialContext: (&net.Dialer{
-					Timeout:   30 * time.Second,
-					KeepAlive: 30 * time.Second,
-				}).DialContext,
-				ForceAttemptHTTP2:     true,
-				MaxIdleConns:          100,
-				MaxIdleConnsPerHost:   10,
-				IdleConnTimeout:       90 * time.Second,
-				TLSHandshakeTimeout:   10 * time.Second,
-				ExpectContinueTimeout: 1 * time.Second,
-				ResponseHeaderTimeout: header,
-			},
+		transport := &http.Transport{
+			Proxy: http.ProxyFromEnvironment,
+			DialContext: (&net.Dialer{
+				Timeout:   30 * time.Second,
+				KeepAlive: 30 * time.Second,
+			}).DialContext,
+			ForceAttemptHTTP2:     true,
+			MaxIdleConns:          100,
+			MaxIdleConnsPerHost:   10,
+			IdleConnTimeout:       90 * time.Second,
+			TLSHandshakeTimeout:   10 * time.Second,
+			ExpectContinueTimeout: 1 * time.Second,
+			ResponseHeaderTimeout: header,
+		}
+		httpClient = &http.Client{Transport: transport}
+		if opts.HeaderTimeout <= 0 && opts.IdleTimeout <= 0 {
+			patient := transport.Clone()
+			patient.ResponseHeaderTimeout = localSilence
+			local = &http.Client{Transport: patient}
 		}
 	}
 	return &Client{
@@ -69,7 +83,31 @@ func NewClient(opts Options) *Client {
 		HeaderTimeout:  header,
 		IdleTimeout:    idle,
 		OverallTimeout: overall,
+		local:          local,
 	}
+}
+
+// localHost reports a host on the user's own machine or network.
+func localHost(host string) bool {
+	if ip, err := netip.ParseAddr(host); err == nil {
+		ip = ip.Unmap()
+		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || sharedAddresses.Contains(ip)
+	}
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	for _, suffix := range []string{".localhost", ".local", ".lan", ".internal"} {
+		if strings.HasSuffix(host, suffix) {
+			return true
+		}
+	}
+	return !strings.Contains(host, ".")
+}
+
+// sharedAddresses is the range VPNs such as Tailscale give their machines.
+var sharedAddresses = netip.MustParsePrefix("100.64.0.0/10")
+
+// patientWith reports whether req is a generation call to a local host.
+func (c *Client) patientWith(req *http.Request) bool {
+	return c != nil && c.local != nil && req != nil && req.Method == http.MethodPost && localHost(req.URL.Hostname())
 }
 
 func (c *Client) httpClient() *http.Client {
@@ -79,7 +117,10 @@ func (c *Client) httpClient() *http.Client {
 	return http.DefaultClient
 }
 
-func (c *Client) idleTimeout() time.Duration {
+func (c *Client) idleTimeout(res *http.Response) time.Duration {
+	if c.patientWith(res.Request) {
+		return localSilence
+	}
 	if c != nil && c.IdleTimeout > 0 {
 		return c.IdleTimeout
 	}
@@ -114,7 +155,7 @@ func (c *Client) Chat(ctx context.Context, protocol Protocol, ep Endpoint, auth 
 	if err != nil {
 		return "", err
 	}
-	respBody := newIdleReader(res.Body, c.idleTimeout())
+	respBody := newIdleReader(res.Body, c.idleTimeout(res))
 	defer func() { _ = respBody.Close() }()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		bodyText := readSnippet(respBody, errorBodyLimit)
@@ -174,7 +215,7 @@ func (c *Client) ListModels(ctx context.Context, protocol Protocol, ep Endpoint,
 		return nil, err
 	}
 	defer func() { _ = res.Body.Close() }()
-	bodyReader := newIdleReader(res.Body, c.idleTimeout())
+	bodyReader := newIdleReader(res.Body, c.idleTimeout(res))
 	defer func() { _ = bodyReader.Close() }()
 	body, readErr := io.ReadAll(io.LimitReader(bodyReader, 4<<20))
 	if readErr != nil {
@@ -247,7 +288,7 @@ func (c *Client) GenerateImage(ctx context.Context, protocol Protocol, ep Endpoi
 		return nil, err
 	}
 	defer func() { _ = res.Body.Close() }()
-	bodyReader := newIdleReader(res.Body, c.idleTimeout())
+	bodyReader := newIdleReader(res.Body, c.idleTimeout(res))
 	defer func() { _ = bodyReader.Close() }()
 	responseBody, readErr := io.ReadAll(io.LimitReader(bodyReader, 64<<20))
 	if readErr != nil {
@@ -304,7 +345,7 @@ func (c *Client) CheckHealth(ctx context.Context, protocol Protocol, ep Endpoint
 	defer func() { _ = res.Body.Close() }()
 	result.Reachable = true
 	result.Status = res.StatusCode
-	bodyReader := newIdleReader(res.Body, c.idleTimeout())
+	bodyReader := newIdleReader(res.Body, c.idleTimeout(res))
 	defer func() { _ = bodyReader.Close() }()
 	body, readErr := io.ReadAll(io.LimitReader(bodyReader, 1<<20))
 	if readErr != nil {
@@ -345,7 +386,7 @@ func (c *Client) ListProviders(ctx context.Context, protocol Protocol, ep Endpoi
 		return nil, err
 	}
 	defer func() { _ = res.Body.Close() }()
-	bodyReader := newIdleReader(res.Body, c.idleTimeout())
+	bodyReader := newIdleReader(res.Body, c.idleTimeout(res))
 	defer func() { _ = bodyReader.Close() }()
 	body, readErr := io.ReadAll(io.LimitReader(bodyReader, 4<<20))
 	if readErr != nil {
@@ -416,7 +457,11 @@ func (c *Client) do(ctx context.Context, protocol Protocol, ep Endpoint, auth Au
 	if err := applyAuth(hreq, auth); err != nil {
 		return nil, &UpstreamError{Message: err.Error(), Type: "validation"}
 	}
-	res, err := c.httpClient().Do(hreq)
+	client := c.httpClient()
+	if c.patientWith(hreq) {
+		client = c.local
+	}
+	res, err := client.Do(hreq)
 	if err != nil {
 		return nil, timeoutError(ctx, err)
 	}
@@ -552,7 +597,7 @@ type usageWire struct {
 	OutputTokensDetails *struct {
 		ReasoningTokens *int `json:"reasoning_tokens"`
 	} `json:"output_tokens_details"`
-	Cost *float64 `json:"cost"`
+	Cost usageCost `json:"cost"`
 	// OpenCode adds its own billed breakdown; input there excludes cache.
 	OpenCode *struct {
 		ListCost *float64 `json:"list_cost"`
@@ -573,13 +618,29 @@ type usageWire struct {
 }
 
 // UnmarshalJSON keeps the provider's usage object verbatim beside the typed
-// fields.
+// fields. Usage only informs, so a field of an unexpected type is skipped and
+// never fails the reply it came with.
 func (w *usageWire) UnmarshalJSON(data []byte) error {
 	type plain usageWire
-	if err := json.Unmarshal(data, (*plain)(w)); err != nil {
-		return err
-	}
+	_ = json.Unmarshal(data, (*plain)(w))
 	w.raw = append(json.RawMessage(nil), data...)
+	return nil
+}
+
+// usageCost reads a cost given as a number, a numeric string, or an object
+// with a total_cost; any other shape is no cost.
+type usageCost struct{ usd *float64 }
+
+func (c *usageCost) UnmarshalJSON(data []byte) error {
+	var object struct {
+		Total json.RawMessage `json:"total_cost"`
+	}
+	if json.Unmarshal(data, &object) == nil && len(object.Total) > 0 {
+		data = object.Total
+	}
+	if value, err := strconv.ParseFloat(strings.Trim(string(data), `"`), 64); err == nil {
+		c.usd = &value
+	}
 	return nil
 }
 
@@ -616,7 +677,7 @@ func (w *usageWire) usage() *Usage {
 		// prompt_cache_miss_tokens is uncached input, not a cache write.
 		CacheCreationTokens: pick(w.CacheCreationInputTokens, detailsWrite),
 		ReasoningTokens:     pick(reasoning),
-		CostUSD:             w.Cost,
+		CostUSD:             w.Cost.usd,
 		Raw:                 w.raw,
 		cacheReadReported: w.CacheReadInputTokens != nil || w.PromptCacheHitTokens != nil ||
 			w.CachedTokens != nil || detailsCached != nil,
@@ -650,6 +711,11 @@ func (w *usageWire) usage() *Usage {
 				u.PromptTokens, u.TotalTokens = whole, 0
 			}
 		}
+	}
+	// CompletionTokens always means all billed output. Some providers report
+	// reasoning beside it; their total shows that.
+	if u.ReasoningTokens > 0 && u.TotalTokens == u.PromptTokens+u.CompletionTokens+u.ReasoningTokens {
+		u.CompletionTokens += u.ReasoningTokens
 	}
 	if u.TotalTokens == 0 {
 		u.TotalTokens = u.PromptTokens + u.CompletionTokens

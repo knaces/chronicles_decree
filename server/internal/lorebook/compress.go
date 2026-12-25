@@ -8,8 +8,8 @@ import (
 )
 
 // CompressionCandidates returns up to limit entries that need compressed text,
-// in book order.
-func (m *Manager) CompressionCandidates(ctx context.Context, minChars, limit int) ([]lore.CompressionCandidate, error) {
+// in book order, without the texts skip leaves out.
+func (m *Manager) CompressionCandidates(ctx context.Context, minChars, limit int, skip func(text string) bool) ([]lore.CompressionCandidate, error) {
 	out := []lore.CompressionCandidate{}
 	err := m.db.Read(ctx, func(tx storage.Tx) error {
 		books, err := m.ListBooksTx(ctx, tx)
@@ -25,7 +25,7 @@ func (m *Manager) CompressionCandidates(ctx context.Context, minChars, limit int
 				if limit > 0 && len(out) >= limit {
 					return nil
 				}
-				if text, ok := lore.CompressionText(entry.Spec, minChars); ok {
+				if text, ok := lore.CompressionText(entry.Spec, minChars); ok && !skip(text) {
 					out = append(out, lore.CompressionCandidate{BookID: book.ID, EntryID: entry.ID, Text: text})
 				}
 			}

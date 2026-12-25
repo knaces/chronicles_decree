@@ -74,9 +74,24 @@ export const DEFAULT_FORCE_TOKENS: readonly string[] = [
   'not',
   'no',
   'never',
+  'nor',
+  'neither',
+  'none',
+  'nobody',
+  'nothing',
+  'without',
   'Not',
   'No',
   'Never',
+  'Nor',
+  'Neither',
+  'None',
+  'Nobody',
+  'Nothing',
+  'Without',
+  'NOT',
+  'NO',
+  'NEVER',
 ];
 export const DEFAULT_DROP_CONSECUTIVE = true;
 export const MAX_SEQ_LEN = 512;
@@ -550,11 +565,12 @@ export async function compressText(
 }
 
 /**
- * Rewrite "n't" contractions before compression so the negation is a whole word
+ * Rewrite "n't" contractions and "cannot" before compression so the negation is a whole word
  * the force-token list can keep (mirrors the server's expandNegations).
  */
 export function expandNegations(text: string): string {
-  return text.replace(/\b([a-z]+)n['\u2019]t\b/gi, (_, stem: string) => {
+  const spaced = text.replace(/\b(can)(not)\b/gi, '$1 $2');
+  return spaced.replace(/\b([a-z]+)n['\u2019]t\b/gi, (_, stem: string) => {
     const special: Record<string, string> = { ca: 'can', wo: 'will', sha: 'shall', ai: 'is' };
     const full = special[stem.toLowerCase()];
     if (!full) return `${stem} not`;

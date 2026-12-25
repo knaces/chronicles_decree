@@ -2,7 +2,7 @@
 // compression algorithm and the pinned ONNX models are the browser engine's
 // (ui/nuxtui/src/compression); nothing here reimplements them.
 
-import { rm, stat } from 'node:fs/promises';
+import { readFile, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { CompressionOptions } from '../../ui/nuxtui/src/compression/algorithm';
 import {
@@ -38,9 +38,13 @@ export function modelId(tier: CompressionTierId): string {
   return tier === 'large' ? LARGE_MODEL : DEFAULT_MODEL;
 }
 
+/** A file changed this recently may still be downloading in another process. */
+const SETTLED_MS = 60_000;
+
 /**
- * Removes cached weights whose size differs from the manifest. A download cut
- * off part-way would otherwise be reused and fail to load for good.
+ * Removes cached weights whose size differs from the manifest and cached JSON
+ * that does not parse. A download cut off part-way would otherwise be reused
+ * and fail to load for good.
  */
 export async function dropPartialDownloads(cacheDir: string, tierId: CompressionTierId): Promise<void> {
   const tier = MODEL_MANIFEST[tierId];
@@ -50,10 +54,22 @@ export async function dropPartialDownloads(cacheDir: string, tierId: Compression
   if (entry.externalDataFile && entry.externalDataSizeBytes) {
     wanted.push([entry.externalDataFile, entry.externalDataSizeBytes]);
   }
+  const root = join(cacheDir, ...tier.repo.split('/'), tier.revision);
+  const settled = (modified: number) => Date.now() - modified > SETTLED_MS;
   for (const [file, size] of wanted) {
-    const path = join(cacheDir, ...tier.repo.split('/'), tier.revision, ...file.split('/'));
+    const path = join(root, ...file.split('/'));
     const found = await stat(path).catch(() => null);
-    if (found && found.size !== size) await rm(path, { force: true });
+    if (found && found.size !== size && settled(found.mtimeMs)) await rm(path, { force: true });
+  }
+  for (const name of await readdir(root).catch(() => [])) {
+    if (!name.endsWith('.json')) continue;
+    const path = join(root, name);
+    try {
+      JSON.parse(await readFile(path, 'utf8'));
+    } catch (err) {
+      const found = await stat(path).catch(() => null);
+      if (err instanceof SyntaxError && found && settled(found.mtimeMs)) await rm(path, { force: true });
+    }
   }
 }
 

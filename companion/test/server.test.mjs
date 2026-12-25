@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, stat, writeFile, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -139,7 +139,19 @@ test('a cut-off model download is removed', async (t) => {
   t.after(() => rm(cache, { recursive: true, force: true }));
   const file = join(cache, 'clarenceorg', 'llmlingua-2-onnx', '487fa3b1f6412ec331c5bed27c4b5ea50d604b55', 'onnx', 'model_quantized.onnx');
   await mkdir(dirname(file), { recursive: true });
+  const root = dirname(dirname(file));
+  const cut = join(root, 'tokenizer.json');
+  const whole = join(root, 'config.json');
   await writeFile(file, 'partial');
+  await writeFile(cut, '{"model": {"vo');
+  await writeFile(whole, '{}');
+  await dropPartialDownloads(cache, 'base');
+  await stat(file); // may still be downloading
+  await stat(cut);
+  const old = new Date(Date.now() - 600_000);
+  for (const path of [file, cut, whole]) await utimes(path, old, old);
   await dropPartialDownloads(cache, 'base');
   await assert.rejects(stat(file));
+  await assert.rejects(stat(cut));
+  await stat(whole);
 });
