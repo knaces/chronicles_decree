@@ -92,6 +92,7 @@ type stageRollup struct {
 	provisional  string
 	reasoningSeq int64
 	reasoning    string
+	committed    bool // at least one row was committed under the stage
 }
 
 type job struct {
@@ -139,6 +140,7 @@ type job struct {
 	wait                  chan struct{}
 	stageMap              map[string]*stageRollup
 	stageOrder            []string
+	plannedStages         []string // reserved stages, some of them not announced yet
 	committedMap          map[string]EventRow
 	committedOrder        []string
 	artifacts             []ArtifactSnapshot
@@ -419,6 +421,7 @@ func (m *Manager) applyRollupLocked(j *job, event string, data []byte) {
 			st := m.ensureStageLocked(j, p.Stage)
 			st.provisional = ""
 			st.reasoning = ""
+			st.committed = st.committed || len(p.Rows) > 0
 		}
 	case "delta":
 		var p DeltaPayload
@@ -787,6 +790,18 @@ func (j *job) setRetry(attempt int, retryAfter int64) {
 	j.updatedAt = m.nowMs()
 }
 
+// planStages records the stages a phase is about to run, so progress counts
+// include those that still wait for their turn.
+func (j *job) planStages(stages []string) {
+	j.m.mu.Lock()
+	defer j.m.mu.Unlock()
+	if j.state != stateRunning {
+		return
+	}
+	j.plannedStages = stages
+	j.updatedAt = j.m.nowMs()
+}
+
 func (j *job) addAttemptError(stage, code, message string) {
 	m := j.m
 	m.mu.Lock()
@@ -882,6 +897,17 @@ func (m *Manager) jobViewLocked(j *job) JobView {
 		StartedAt:    j.startedAt,
 		UpdatedAt:    j.updatedAt,
 		FinishedAt:   j.finishedAt,
+	}
+	v.StagesTotal = len(j.stageOrder)
+	for _, stage := range j.plannedStages {
+		if j.stageMap[stage] == nil {
+			v.StagesTotal++
+		}
+	}
+	for _, st := range j.stageMap {
+		if st.committed {
+			v.StagesCommitted++
+		}
 	}
 	if len(j.attemptErrors) > 0 {
 		v.AttemptErrors = append([]AttemptError(nil), j.attemptErrors...)

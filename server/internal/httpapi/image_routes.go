@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"net/http"
 	"strconv"
@@ -26,7 +28,7 @@ func RegisterImageRoutes(reg *Registry, deps Deps) {
 	Register[LibraryDeleteRequest, ChatImageGroupDeleteResponse](reg, http.MethodPost, "/chats/{id}/images/{imageID}/group-delete",
 		"Delete a chat image variant group with target revision CAS", AccessSession, h.deleteChatImageGroup)
 	RegisterStream[NoRequest, []byte](reg, http.MethodGet, "/chats/{id}/images/{imageID}/bytes",
-		"Stream a chat image's bytes with private cache headers", AccessSession, h.chatImageBytes)
+		"Stream a chat image's bytes; cached copies revalidate by ETag", AccessSession, h.chatImageBytes)
 }
 
 func imageManagerOf(c *Call) (*images.Manager, error) {
@@ -193,7 +195,16 @@ func (h *handlers) chatImageBytes(c *Call, _ NoRequest) error {
 	if err != nil {
 		return err
 	}
-	w.Header().Set("Cache-Control", "private, max-age=3600")
+	// An in-place regenerate puts another picture behind the same URL, so a
+	// cached copy is checked before each use. The file name is new each time.
+	tag := sha256.Sum256([]byte(img.StoragePath))
+	etag := `"` + hex.EncodeToString(tag[:8]) + `"`
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("ETag", etag)
+	if c.Request.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return nil
+	}
 	w.Header().Set("Content-Type", img.MIME)
 	w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
 	w.WriteHeader(http.StatusOK)

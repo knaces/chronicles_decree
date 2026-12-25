@@ -62,10 +62,19 @@ export interface Backend {
   /** Rejects when the runtime libraries cannot be loaded. */
   check(): Promise<void>;
   load(tier: CompressionTierId): Promise<void>;
+  unload(tier: CompressionTierId): Promise<void>;
   compress(tier: CompressionTierId, text: string, options: CompressionOptions): Promise<string>;
 }
 
 export class NotReadyError extends Error {}
+
+/** Which models may be held, and how many at once. */
+export interface Residency {
+  /** Unset or empty allows every shipped tier. */
+  allowed?: readonly CompressionTierId[];
+  /** Loaded models kept before the least recently used is unloaded; 0 is no limit. */
+  maxResident?: number;
+}
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -77,6 +86,7 @@ function message(err: unknown): string {
  * and answers not ready. A failed load is reported once, then tried again.
  */
 export class Models {
+  // Insertion order is use order: the first entry is the least recently used.
   private readonly loadedTiers = new Set<CompressionTierId>();
   private readonly loading = new Set<CompressionTierId>();
   private readonly failed = new Map<CompressionTierId, string>();
@@ -85,10 +95,30 @@ export class Models {
   private settled = false;
   private runtimeError = '';
   private checking: Promise<void> | null = null;
+  private readonly residency: Residency;
 
-  constructor(backend: Backend, log: (line: string) => void = () => {}) {
+  constructor(backend: Backend, log: (line: string) => void = () => {}, residency: Residency = {}) {
     this.backend = backend;
     this.log = log;
+    this.residency = residency;
+  }
+
+  allows(tier: CompressionTierId): boolean {
+    const allowed = this.residency.allowed;
+    return !allowed?.length || allowed.includes(tier);
+  }
+
+  private evict(): void {
+    const max = this.residency.maxResident ?? 0;
+    for (const tier of this.loadedTiers) {
+      if (max < 1 || this.loadedTiers.size <= max) return;
+      this.loadedTiers.delete(tier);
+      // The backend runs calls in order, so work already queued on it finishes first.
+      this.backend.unload(tier).then(
+        () => this.log(`model ${modelId(tier)} unloaded`),
+        (err: unknown) => this.log(`unloading ${modelId(tier)} failed: ${message(err)}`),
+      );
+    }
   }
 
   /** Imports the runtime once; the outcome holds for the life of the process. */
@@ -127,6 +157,7 @@ export class Models {
         this.loading.delete(tier);
         this.loadedTiers.add(tier);
         this.log(`model ${modelId(tier)} loaded`);
+        this.evict();
       },
       (err: unknown) => {
         this.loading.delete(tier);
@@ -146,6 +177,8 @@ export class Models {
       this.preload(tier);
       throw new NotReadyError(`loading model ${modelId(tier)}`);
     }
+    this.loadedTiers.delete(tier);
+    this.loadedTiers.add(tier);
     return this.backend.compress(tier, text, options);
   }
 }

@@ -707,47 +707,87 @@ func TestGenerationE2ETransformsAndCommands(t *testing.T) {
 func TestGenerationE2EContinueAndRegenerate(t *testing.T) {
 	f := newE2EFixture(t)
 
-	t.Run("continue appends row and sends prior reply in prompt", func(t *testing.T) {
+	t.Run("continue extends the reply as a new variant", func(t *testing.T) {
 		chatID := f.newChat(t, "Continue Chat")
 		user := f.appendRow(t, chatID, chat.RowInput{Role: "user", Text: "First message"})
-		_ = f.appendRow(t, chatID, chat.RowInput{
-			Role: "assistant", Text: "First reply", Meta: chat.RowMeta{Phase: "reply"},
+		// Command markup already in the reply must not run again.
+		original := "First reply <db>/summary " + user.ID + " stale</db> goes"
+		first := f.appendRow(t, chatID, chat.RowInput{
+			Role: "assistant", Text: original, Meta: chat.RowMeta{Phase: "reply"},
 		})
-		openGate := f.fake.NewGate()
 		f.fake.Queue(e2eReply{
-			ResponseID:  "resp-continue",
-			BeforeFirst: openGate,
-			Events:      []e2eEvent{{Kind: "text", Text: "Continued text"}},
+			ResponseID: "resp-continue",
+			Events:     []e2eEvent{{Kind: "text", Text: "on <db>/lastreply self fresh</db>and on."}},
 		})
 		before := f.fake.RequestCount()
 		resp, _ := f.openActionSSE(t, chatID, "continue", map[string]any{}, "continue-1")
-		openGate.Close()
 		frames := readE2EFrames(t, resp, nil)
 		if frames[len(frames)-1].Event != "job_done" {
 			t.Fatalf("last frame = %s, want job_done", frames[len(frames)-1].Event)
 		}
+		start := e2eFrameData[generation.StartPayload](t, frames[e2eFindEvent(t, frames, "start")])
+		if start.ExtendRowID != first.ID || start.PrimaryPosition != first.Position {
+			t.Fatalf("start = %+v", start)
+		}
+		want := original + " on and on."
 		commits := e2eCommitRows(t, frames)
-		for _, row := range commits {
-			if row.Role == "user" {
-				t.Fatalf("continue committed a user boundary: %+v", row)
-			}
+		if len(commits) != 1 || commits[0].ID != first.ID || commits[0].Text != want {
+			t.Fatalf("commits = %+v", commits)
 		}
 		rows := f.dbRows(t, chatID)
-		if len(rows) != 3 {
-			t.Fatalf("rows after continue = %d, want 3: %+v", len(rows), rows)
+		if len(rows) != 2 || rows[0].Summary != "" {
+			t.Fatalf("rows after continue = %+v", rows)
 		}
-		if rows[0].ID != user.ID || rows[1].Text != "First reply" {
-			t.Fatalf("prior rows changed: %+v", rows[:2])
+		got := rows[1]
+		if got.ID != first.ID || got.Text != want || got.Meta.Phase != "reply" || got.Meta.JobID == "" ||
+			got.Summary != "fresh" || got.VariantIndex != 1 || len(got.Variants) != 2 || got.Variants[0] != original {
+			t.Fatalf("extended row = %+v", got)
 		}
-		cont := rows[2]
-		if cont.Role != "assistant" || cont.Text != "Continued text" || cont.Origin != "" ||
-			cont.Meta.Phase != "continue" || cont.Meta.JobID == "" ||
-			cont.Parent != user.ID || cont.TurnOrdinal != 0 || cont.Position <= rows[1].Position {
-			t.Fatalf("continued row = %+v", cont)
-		}
-		req := f.fake.RequestAt(before)
-		if !strings.Contains(req.AllMessageText(), "First reply") {
+		if req := f.fake.RequestAt(before); !strings.Contains(req.AllMessageText(), "First reply") {
 			t.Fatalf("continue prompt missing prior assistant text: %s", req.AllMessageText())
+		}
+	})
+
+	t.Run("failed continue leaves the reply unchanged", func(t *testing.T) {
+		chatID := f.newChat(t, "Continue Fail")
+		f.appendRow(t, chatID, chat.RowInput{Role: "user", Text: "Hi"})
+		first := f.appendRow(t, chatID, chat.RowInput{Role: "assistant", Text: "Original", Meta: chat.RowMeta{Phase: "reply"}})
+		f.fake.Queue(e2eReply{Status: http.StatusBadRequest})
+		resp, _ := f.openActionSSE(t, chatID, "continue", map[string]any{}, "continue-fail")
+		frames := readE2EFrames(t, resp, nil)
+		if frames[len(frames)-1].Event != "error" {
+			t.Fatalf("last frame = %s, want error", frames[len(frames)-1].Event)
+		}
+		rows := f.dbRows(t, chatID)
+		if len(rows) != 2 || rows[1].Text != "Original" || rows[1].Revision != first.Revision || len(rows[1].Variants) != 0 {
+			t.Fatalf("rows after failed continue = %+v", rows)
+		}
+		if len(f.sp.Chat.Stages(chatID)) != 0 {
+			t.Fatal("failed continue left a reservation")
+		}
+	})
+
+	t.Run("stopped continue keeps the written text", func(t *testing.T) {
+		chatID := f.newChat(t, "Continue Stop")
+		f.appendRow(t, chatID, chat.RowInput{Role: "user", Text: "Hi"})
+		f.appendRow(t, chatID, chat.RowInput{Role: "assistant", Text: "Original", Meta: chat.RowMeta{Phase: "reply"}})
+		hold := f.fake.NewGate()
+		f.fake.Queue(e2eReply{Events: []e2eEvent{{Kind: "text", Text: " plus part"}, {Kind: "text", Text: " never"}}, AfterEvent: 1, AfterGate: hold})
+		resp, _ := f.openActionSSE(t, chatID, "continue", map[string]any{}, "continue-stop")
+		canceled := false
+		frames := readE2EFrames(t, resp, func(fr actionSSEFrame) {
+			if fr.Event == "delta" && !canceled {
+				canceled = true
+				f.submitAction(t, chatID, "cancel", map[string]any{}, "continue-stop-cancel").expect(t, http.StatusAccepted)
+			}
+		})
+		hold.Close()
+		if frames[len(frames)-1].Event != "cancelled" {
+			t.Fatalf("last frame = %s, want cancelled", frames[len(frames)-1].Event)
+		}
+		rows := f.dbRows(t, chatID)
+		if len(rows) != 2 || rows[1].Text != "Original plus part" || len(rows[1].Variants) != 2 || rows[1].Variants[0] != "Original" {
+			t.Fatalf("rows after stopped continue = %+v", rows)
 		}
 	})
 

@@ -14,6 +14,7 @@ import (
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/compress"
 	"chronicles-decree/server/internal/compressor"
+	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/scroll"
 )
 
@@ -522,8 +523,69 @@ func (w *compressionWorker) ScanCompression(ctx context.Context, cfg compressor.
 				w.log("compression: chat %s turn %s: %v", chatID, cand.TurnID, err)
 			}
 		}
+		if more, err := w.compressLore(ctx, cfg, p, "chat "+chatID,
+			func() ([]lore.CompressionCandidate, error) {
+				return w.sp.Chat.LoreCompressionCandidates(ctx, chatID, cfg.MinChars, cfg.MaxPerScan)
+			},
+			func(cand lore.CompressionCandidate, text string) (bool, error) {
+				return w.sp.Chat.WriteLoreCompressed(ctx, chatID, cand, text, cfg.Model)
+			}); err != nil || !more {
+			return err
+		}
 	}
-	return nil
+	if w.sp.Lorebooks == nil {
+		return nil
+	}
+	_, err = w.compressLore(ctx, cfg, p, "profile",
+		func() ([]lore.CompressionCandidate, error) {
+			return w.sp.Lorebooks.CompressionCandidates(ctx, cfg.MinChars, cfg.MaxPerScan)
+		},
+		func(cand lore.CompressionCandidate, text string) (bool, error) {
+			return w.sp.Lorebooks.WriteCompressed(ctx, cand, text, cfg.Model)
+		})
+	return err
+}
+
+// compressLore writes compressed text for one owner's lorebook entries. Only
+// the server engine does this: the browser claim contract covers chat turns.
+// Entries need no lease, because the space's single runner is their only writer
+// and the write checks the source text. more is false when the engine became
+// unavailable, which ends the scan.
+func (w *compressionWorker) compressLore(
+	ctx context.Context,
+	cfg compressor.Config,
+	p compressor.Provider,
+	owner string,
+	scan func() ([]lore.CompressionCandidate, error),
+	write func(lore.CompressionCandidate, string) (bool, error),
+) (more bool, err error) {
+	if p == nil || !cfg.EngineEnabled("server") {
+		return true, nil
+	}
+	cands, err := scan()
+	if err != nil {
+		if cerr := ctx.Err(); cerr != nil {
+			return false, cerr
+		}
+		w.log("compression: scan %s lore: %v", owner, err)
+		return true, nil
+	}
+	for _, cand := range cands {
+		text, err := p.Compress(ctx, cand.Text, cfg.Rate)
+		if err == nil {
+			_, err = write(cand, text)
+		}
+		if cerr := ctx.Err(); cerr != nil {
+			return false, cerr
+		}
+		if errors.Is(err, compressor.ErrUnavailable) {
+			return false, nil
+		}
+		if err != nil {
+			w.log("compression: %s lore entry %s: %v", owner, cand.EntryID, err)
+		}
+	}
+	return true, nil
 }
 
 // compressCandidate offers one candidate to the tick's engines in registry
@@ -663,7 +725,7 @@ func (w *compressionWorker) log(format string, args ...any) {
 
 // startCompressionWake subscribes once per space to chat.TopicChanged and
 // wakes the compression runner for wake-worthy mutations: profile changes and
-// row append/edit/delete/reorder. ChangeCompression is ignored to avoid
+// row append/edit/delete/reorder, and chat lorebook edits. ChangeCompression is ignored to avoid
 // self-wake churn. The subscriber is non-blocking (runner wake is coalesced)
 // and Close stops it by unsubscribing and waiting for the goroutine.
 func startCompressionWake(bus *NotifyBus, runner *compressor.Runner) (func(), <-chan struct{}) {
@@ -685,7 +747,8 @@ func startCompressionWake(bus *NotifyBus, runner *compressor.Runner) (func(), <-
 				scroll.ChangeAppended,
 				scroll.ChangeEdited,
 				scroll.ChangeDeleted,
-				scroll.ChangeReordered:
+				scroll.ChangeReordered,
+				scroll.ChangeLorebook:
 				runner.Enqueue("")
 			}
 		}

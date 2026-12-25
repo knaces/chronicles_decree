@@ -263,9 +263,10 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 	compMgr.Start()
 
 	backupMgr := backup.New(opts.dataDir, sysDB, spaceMgr, backup.Options{
-		AppVersion:   version,
-		Clock:        clock,
-		ChatSnapshot: spaceMgr.SnapshotChat,
+		AppVersion:    version,
+		Clock:         clock,
+		ChatSnapshot:  spaceMgr.SnapshotChat,
+		DatabaseCheck: spaceMgr.CheckDatabase,
 	})
 	sys := syscontrol.New(version, listenAddr, clock)
 	sys.SetCompanionStatus(compMgr.Status)

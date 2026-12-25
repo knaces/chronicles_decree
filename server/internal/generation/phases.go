@@ -379,6 +379,11 @@ func (r *replyRun) runPhaseStages(req chat.StageRunRequest, primaryRef string, m
 		return err
 	}
 	defer r.discardReservedCalls(calls)
+	planned := make([]string, len(calls))
+	for i, call := range calls {
+		planned[i] = call.stage
+	}
+	r.j.planStages(planned)
 	if !hasMain {
 		if req.BoundaryID != "" {
 			r.j.setTurnID(req.BoundaryID)

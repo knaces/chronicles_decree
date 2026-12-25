@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -362,27 +361,17 @@ func getAssetTx(ctx context.Context, tx storage.Tx, kind, entityID, assetID stri
 	return asset, nil
 }
 
-// List returns an entity's gallery assets ordered by creation time then id.
+// List returns an entity's gallery assets in gallery order.
 func (m *Manager) List(ctx context.Context, kind, id string) ([]Asset, error) {
 	m.retryPendingBestEffort(ctx)
 	if err := m.requireEntity(ctx, kind, id); err != nil {
 		return nil, err
 	}
-	out := []Asset{}
+	var out []Asset
 	err := m.db.Read(ctx, func(tx storage.Tx) error {
-		rows, err := tx.Query(ctx, assetColumns+` FROM entity_media WHERE entity_kind = ? AND entity_id = ? ORDER BY created_at, id`, kind, id)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			asset, err := scanAsset(rows)
-			if err != nil {
-				return err
-			}
-			out = append(out, asset)
-		}
-		return rows.Err()
+		var err error
+		out, err = listAssetsTx(ctx, tx, kind, id)
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -410,61 +399,13 @@ func (m *Manager) Get(ctx context.Context, kind, id, assetID string) (Asset, err
 	return out, nil
 }
 
-// Add validates and stores image bytes, then inserts the entity_media row.
-// The file is removed when the row insert fails.
+// Add validates and stores one image at the end of the gallery.
 func (m *Manager) Add(ctx context.Context, kind, id string, data []byte, tags []string, note string) (Asset, error) {
-	m.retryPendingBestEffort(ctx)
-	store, err := m.requireStore()
+	assets, err := m.AddMany(ctx, kind, id, [][]byte{data}, tags, note)
 	if err != nil {
 		return Asset{}, err
 	}
-	if err := m.requireEntity(ctx, kind, id); err != nil {
-		return Asset{}, err
-	}
-	mime, ext, err := prepareGalleryImage(data)
-	if err != nil {
-		return Asset{}, err
-	}
-	assetID := library.NewID()
-	rel, err := GalleryAssetRelPath(kind, id, assetID, ext)
-	if err != nil {
-		return Asset{}, err
-	}
-	now := m.now().UnixMilli()
-	asset := Asset{
-		ID: assetID, EntityKind: kind, EntityID: id, StoragePath: rel, MIME: mime,
-		SizeBytes: int64(len(data)), Tags: normalizeGalleryTags(tags), Note: normalizeGalleryNote(note),
-		CreatedAt: now, UpdatedAt: now, Revision: 1,
-	}
-	tagsJSON, err := json.Marshal(asset.Tags)
-	if err != nil {
-		return Asset{}, apperr.Internal(err)
-	}
-	if err := store.Write(ctx, rel, data); err != nil {
-		return Asset{}, err
-	}
-	err = m.db.Write(ctx, func(tx storage.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO entity_media
-			(id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, created_at, updated_at, revision)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			asset.ID, asset.EntityKind, asset.EntityID, asset.StoragePath, asset.MIME, asset.SizeBytes,
-			string(tagsJSON), asset.Note, asset.CreatedAt, asset.UpdatedAt, asset.Revision)
-		if err != nil {
-			if errors.Is(err, storage.ErrConstraint) {
-				return apperr.Conflict("media asset already exists", nil)
-			}
-			return err
-		}
-		cleanupRel := rel
-		return registerTxCompensation(tx, nil, func() {
-			_ = store.Delete(context.WithoutCancel(ctx), cleanupRel)
-		})
-	})
-	if err != nil {
-		_ = store.Delete(context.WithoutCancel(ctx), rel)
-		return Asset{}, err
-	}
-	return asset, nil
+	return assets[0], nil
 }
 
 // Update replaces asset tags/note metadata with CAS on expectedRevision.
@@ -643,21 +584,11 @@ func (m *Manager) ExportAssets(ctx context.Context, kind, id string) ([]bundle.F
 	if err := validateSegment("entity id", id); err != nil {
 		return nil, err
 	}
-	assets := []Asset{}
+	var assets []Asset
 	err = m.db.Read(ctx, func(tx storage.Tx) error {
-		rows, err := tx.Query(ctx, assetColumns+` FROM entity_media WHERE entity_kind = ? AND entity_id = ? ORDER BY id`, kind, id)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			asset, err := scanAsset(rows)
-			if err != nil {
-				return err
-			}
-			assets = append(assets, asset)
-		}
-		return rows.Err()
+		var err error
+		assets, err = listAssetsTx(ctx, tx, kind, id)
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -665,7 +596,6 @@ func (m *Manager) ExportAssets(ctx context.Context, kind, id string) ([]bundle.F
 	if len(assets) == 0 {
 		return []bundle.File{}, nil
 	}
-	sort.Slice(assets, func(i, j int) bool { return assets[i].ID < assets[j].ID })
 	files := make([]bundle.File, 0, len(assets)+1)
 	manifest := exportManifest{Version: mediaManifestVersion, Assets: make([]exportManifestAsset, 0, len(assets))}
 	for _, asset := range assets {
@@ -818,7 +748,7 @@ func (m *Manager) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id st
 		written = append(written, w)
 		newPaths[rel] = true
 	}
-	for _, asset := range planned {
+	for i, asset := range planned {
 		rel, err := GalleryAssetRelPath(kind, id, asset.id, asset.ext)
 		if err != nil {
 			rollbackLocal()
@@ -830,10 +760,10 @@ func (m *Manager) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id st
 			return apperr.Internal(err)
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO entity_media
-			(id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, created_at, updated_at, revision)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			(id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, position, created_at, updated_at, revision)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			asset.id, kind, id, rel, asset.mime, int64(len(asset.data)),
-			string(tagsJSON), asset.note, now, now, 1)
+			string(tagsJSON), asset.note, i+1, now, now, 1)
 		if err != nil {
 			rollbackLocal()
 			if errors.Is(err, storage.ErrConstraint) {

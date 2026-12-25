@@ -22,7 +22,8 @@ type Stage struct {
 
 // StageCommitInput is the final settlement input for a stage. PriorVariants is
 // StageRunRequest.PriorVariants: settling a row takes the texts of the replaced
-// row it stands in for.
+// row it stands in for. ExtendRowID is StageRunRequest.ExtendRowID: Text is then
+// only the new part, and leading whitespace in it is kept as the joint.
 type StageCommitInput struct {
 	Text     string
 	Role     string
@@ -32,6 +33,7 @@ type StageCommitInput struct {
 	Meta     RowMeta
 
 	PriorVariants map[string][]string
+	ExtendRowID   string
 }
 
 // LiveAction identifies the generation action currently registered on a chat
@@ -348,6 +350,7 @@ func (m *Manager) dropStagesLocked(chatID string, stages []string) {
 // SettleStage ends a stage reservation. Non-empty text commits one row at the
 // reserved position, with the texts of the replaced row it stands in for as its
 // earlier variants (the new text is selected), and publishes ChangeAppended.
+// With ExtendRowID it instead extends that row and publishes ChangeEdited.
 // Empty text releases the reservation without a row, and is a no-op once the
 // stage has settled. CommitStage is the identical completion-name alias.
 func (m *Manager) SettleStage(ctx context.Context, chatID, stage string, in StageCommitInput) (Row, bool, error) {
@@ -382,6 +385,17 @@ func (m *Manager) SettleStage(ctx context.Context, chatID, stage string, in Stag
 	m.mu.Unlock()
 	if !ok {
 		return Row{}, false, apperr.Validation("invalid stage settlement", "stage is not reserved")
+	}
+
+	if in.ExtendRowID != "" {
+		out, err := m.extendRowHeld(ctx, sess, in)
+		if err != nil {
+			return Row{}, false, err
+		}
+		m.dropStages(chatID, []string{stage})
+		sess.Release()
+		m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeEdited, OldestTouched: out.ID, RefID: out.ID})
+		return out, true, nil
 	}
 
 	now := m.nowMs()

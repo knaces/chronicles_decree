@@ -25,22 +25,22 @@
 | Retrieval/vector/websearch contributor (D-119/D-031) | Embedding/index owner, corpus source for score triggers, top-N/threshold, websearch adapter; large. |
 | Image stage + textgen prefix reuse (D-153/D-134) | Declarative scene image stage in reply/prompt profiles; shared chat prefix for image textgen. |
 | Lore/extension UI | The server accepts `probability_gate` and `cooldown` on lore entries and runs card-declared commands ([lore](../../server/docs/prompting-lore.md), [extensions](../../server/docs/extensions.md)); the entry editor has no fields for the first two and the slash menu does not offer declared commands. |
-| Continue into the same reply (D-116) | Waits on the user: Continue adds a new row today. Extending the tail row instead leaves open whether the longer text replaces the selected variant or becomes a new one, and what happens when the tail is a party or universe row. |
+| Continue into the same reply: UI (D-116) | The server extends the tail reply as a new variant and names it in `start.extend_row_id`; the UI and mock still show the streamed text as a separate message until the commit. |
 | View transform (D-112), scripting (D-052), expressions (D-056) | Wait on the user: only seams are named. Undefined: what a view transform may change and who writes its rules; whether scripting is wanted beside regex/commands and what it may reach; how an expression is triggered, how gallery images are tagged, and where the picture shows. |
 | Provider ecosystem | Optional tool-calling adapter; tool capability metadata. |
 | Editor token counters | Reuse `POST /prompting/tokens`; decide connection context for editors (lorebook/promptbook/character/universe/chat settings/quick replies/guided). |
 | Search UI | Render `snippet` runs and page empty-query browse via `next_cursor` (server: [chat](../../server/docs/chat.md)). |
-| Favorites/tags/sorts (D-164/D-165) | Entity favorites model/routes, list query params/filter/sort, UI. |
-| Gallery UX (D-088) | Bulk import, bulk tags/presets, reorder, history. |
+| Favorites/tags/sorts (D-164/D-165) | UI for favorites and the list filter/sort parameters (server: [libraries-sharing](../../server/docs/libraries-sharing.md)). |
+| Gallery UX (D-088) | UI for bulk import, bulk tags, and reorder. Waits on the user: "presets" (saved tag sets, or settings applied to a batch?) and "history" (which changes are recorded, and whether they can be undone) are undefined. |
 | Static image host/links (D-113) | Public/static assets + stable shareable URL contract (private bytes routes exist). |
-| Image regenerate-in-place (D-110 remaining) | True in-place overwrite preserving/rebuilding variant semantics; variant rows via `image.regenerate` remain the current path. |
-| Entity CRUD affordances | Entity reset; UI for admin restore cancel (`DELETE /admin/backups/pending`). Admin backup SQLite summary waits on the user: what it shows (live database sizes/integrity, or per-backup database counts) is undefined. Backup download not offered. |
-| Party target-flow seams (`party.md` unverified) | Grouped-reaction ordered `parent_ids`, empty/suppressed-main reaction suppression, stage progress counts. |
-| Lore compression writer | Lore entries have `Compressed` render field but no server writer (compressor scans chat rows only). |
+| Image regenerate-in-place: UI (D-110) | The server accepts `image.regenerate {in_place: true}` ([images-media](../../server/docs/images-media.md)); the UI only offers variants. It should warn that the old picture is lost. |
+| Entity CRUD affordances | Entity reset; UI for admin restore cancel (`DELETE /admin/backups/pending`). UI for the database summary (`GET /admin/backups/databases`, `?check=true` adds integrity). Backup download not offered. |
+| Party reaction to silence | Waits on the user: whether a universe reaction runs when every selected party member stayed silent ([party](../../server/docs/party.md), flow 7). The UI does not show the `stages_committed`/`stages_total` job counts yet. |
+| Lore compression follow-ups | User and chat lorebook entries are compressed ([lore](../../server/docs/prompting-lore.md)). Embedded card lore and character sheet blocks are not. Waits on the user: whether lore needs its own switch; it follows the compression engine switches, and stored compressed text keeps replacing the original after compression is turned off. |
 | Outbox full-CRUD coverage (deferred decision) | Optional result-wait contract for records/library/settings/media mutations; currently blueprint narrowed to actual split. |
 | Staged restore apply endpoint | Restore applies on restart only. |
-| Sidecar residency/eviction policy | Companion manager allowed models/max resident/LRU/preload/device (CLI preload/device + lazy cache only today). |
-| Packaging options (D-087) | Bundled Node.js runtime; Docker + Windows zip CI coverage. |
+| Sidecar device choice | Waits on the user: the sidecar runs the int8 models on the CPU. GPU inference needs other model builds (fp16) and per-platform runtimes, one of which needs an npm install script that setup does not run. |
+| Bundled Node.js runtime (D-087) | Waits on the user: whether bundles and the container image ship Node.js for the sidecar (size, pinned version, who updates it) or keep requiring an installed Node.js 20+. |
 | TTS execution (D-005) | Connection type/protocol, chat action, executor, `audio/<chatID>/...` media path, stream events; deferred. |
 | Stored-request capture/replay (D-083) | Raw-body replay seam + bounded capture store; optional/deferred. |
 | Universe/chat export/hosted features | Await explicit server support; UI hides until routes exist. |
@@ -49,4 +49,4 @@
 
 ## ID notes
 
-- D-170: compression ownership split; C1-C3 landed (residuals in the open-issues row above); sidecar residency/eviction is open backlog without D-170.
+- D-170: compression ownership split; C1-C3 landed (residuals in the open-issues row above); sidecar residency is described in [companion.md](../../server/docs/companion.md).

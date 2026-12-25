@@ -10,6 +10,8 @@ node dist/compressor_server.mjs --host 127.0.0.1 --port 8099 --preload mbert
 
 - `--host` defaults to loopback (`127.0.0.1`); non-loopback binds log a warning because the sidecar has no auth or TLS.
 - `--port` defaults to 8099; `--preload` is repeatable (models otherwise load on first request); `--prepare` downloads and checks the models, then exits.
+- `--allow` (repeatable) limits the models served; others get 400. Default: all.
+- `--max-resident <n>` unloads the least recently used model once more than `n` are loaded; 0 (default) is no limit. A new model loads before the old one is unloaded, and `--preload` loads at most `n`.
 - Inference runs on the CPU, on a worker thread, one request at a time.
 - `CHRONICLES_COMPANION_CACHE` sets the model folder (default `companion/models`; the server passes `<data>/companion-models`).
 - `CHRONICLES_SHUTDOWN_TOKEN=<token>` in the environment enables `POST /shutdown`; absent/empty disables the endpoint (403); the token is never passed on argv.
@@ -46,5 +48,5 @@ node dist/compressor_server.mjs --host 127.0.0.1 --port 8099 --preload mbert
 
 ## Future hooks
 
-- **D-170** eviction/preload/device policy belongs to this CLI and server supervision.
+- A device choice (GPU inference) would be a flag here, set by server supervision.
 - **D-087** packaging may bundle a Node.js runtime; the protocol stays identical.

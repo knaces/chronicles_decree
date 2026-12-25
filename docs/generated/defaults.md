@@ -10,14 +10,14 @@ Catalog hash: `73bcbfaf12ddfc0cf63c1399bb015fadac8a4ad08c98f2236691e2046c42ed3b`
 
 | ID | Version | Scope | Source |
 |---|---|---|---|
-| app | 7 | application | configs/app.jsonc |
+| app | 8 | application | configs/app.jsonc |
 | profile | 12 | profile | configs/profile.jsonc |
 | scroll | 4 | profile | configs/scroll.jsonc |
 | cache | 2 | reference | configs/cache.jsonc |
 
 ## Catalog: app
 
-- Version: 7
+- Version: 8
 - Scope: application
 - Source: configs/app.jsonc
 
@@ -36,12 +36,15 @@ Catalog hash: `73bcbfaf12ddfc0cf63c1399bb015fadac8a4ad08c98f2236691e2046c42ed3b`
 | auth.throttle.max_attempts | integer | yes | minimum: 1 |
 | auth.throttle.window_seconds | integer | yes | minimum: 1 |
 | companion | object | yes | additionalProperties: false |
+| companion.allowed_models | array(string) | yes | items enum: ["base", "large"] |
 | companion.autolaunch | boolean | yes | - |
 | companion.health_timeout_seconds | integer | yes | minimum: 1 |
 | companion.interval_seconds | integer | yes | minimum: 1 |
 | companion.listen | string | yes | - |
+| companion.max_resident | integer | yes | minimum: 0 |
 | companion.node | string | yes | - |
 | companion.port | integer | yes | minimum: 1, maximum: 65535 |
+| companion.preload | array(string) | yes | items enum: ["base", "large"] |
 | companion.startup_grace_seconds | integer | yes | minimum: 0 |
 | compression | object | yes | additionalProperties: false |
 | compression.browser | object | yes | additionalProperties: false |
@@ -84,12 +87,15 @@ Catalog hash: `73bcbfaf12ddfc0cf63c1399bb015fadac8a4ad08c98f2236691e2046c42ed3b`
 | auth.throttle.lockout_seconds | 900 |
 | auth.throttle.max_attempts | 5 |
 | auth.throttle.window_seconds | 300 |
+| companion.allowed_models | [] |
 | companion.autolaunch | true |
 | companion.health_timeout_seconds | 5 |
 | companion.interval_seconds | 15 |
 | companion.listen | "127.0.0.1" |
+| companion.max_resident | 0 |
 | companion.node | "" |
 | companion.port | 8099 |
+| companion.preload | [] |
 | companion.startup_grace_seconds | 120 |
 | compression.browser.drop_consecutive | true |
 | compression.browser.force_tokens | ["\n","\"","*","!","?","I","you","he","she","they","not","no","never","Not","No","Never"] |

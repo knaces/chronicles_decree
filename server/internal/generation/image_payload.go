@@ -28,9 +28,11 @@ type ImagePayload struct {
 
 // ImageRegeneratePayload is the chat image.regenerate action payload.
 type ImageRegeneratePayload struct {
-	ImageID   string                  `json:"image_id"`
-	Overrides map[string]any          `json:"overrides"`
-	Snapshot  *ImageAdmissionSnapshot `json:"snapshot,omitempty"`
+	ImageID   string         `json:"image_id"`
+	Overrides map[string]any `json:"overrides"`
+	// InPlace replaces the picture of the named row instead of adding a variant.
+	InPlace  bool                    `json:"in_place,omitempty"`
+	Snapshot *ImageAdmissionSnapshot `json:"snapshot,omitempty"`
 }
 
 // ImageAdmissionSnapshot is the effective image configuration resolved once at
@@ -155,6 +157,9 @@ func DecodeImageRegeneratePayloadJSON(canonical []byte) (ImageRegeneratePayload,
 	ov, err := DecodeImageOverrides(p.Overrides)
 	if err != nil {
 		return ImageRegeneratePayload{}, ImageOverrides{}, err
+	}
+	if p.InPlace && ov.AnchorTurnID != nil {
+		return ImageRegeneratePayload{}, ImageOverrides{}, apperr.Validation("invalid action payload", "an in_place regenerate keeps the anchor; overrides.anchor_turn_id is not allowed")
 	}
 	return p, ov, nil
 }

@@ -7,7 +7,7 @@
 | Tier | File | Owns |
 |---|---|---|
 | System | `App_Core.db` | accounts, roles, sessions/token families, invitations, system config |
-| Profile | `users/<id>/profile.db` | profile config, chat registry (`chat`, profile migration 3), secrets, API/connection rows, promptbook, quick replies, universes/characters/lorebooks (including card extension definitions), media index (`entity_media` gallery + `owner_action` durable action rows, profile migration 4), seed provenance, generic UI-state rows (`ui_state`, compound key `(ui, namespace, key, scope)`) |
+| Profile | `users/<id>/profile.db` | profile config, chat registry (`chat`, profile migration 3), secrets, API/connection rows, promptbook, quick replies, universes/characters/lorebooks (including card extension definitions), favorites (`entity_favorite`, profile migration 8), media index (`entity_media` gallery, ordered by `position` + `owner_action` durable action rows, profile migration 4), seed provenance, generic UI-state rows (`ui_state`, compound key `(ui, namespace, key, scope)`) |
 | Chat | `users/<id>/chats/Chat_<id>.db` | chat settings (sparse overrides + creation snapshots), chat log rows, chat lorebook, party roster, images (`chat_image`) and durable chat action rows (`chat_action`) added by chat migration 3, favorites/starred refs, rows held by a running regenerate (`replaced_row`), search index, card extension data (extension store compound key `(ext_uid, namespace, entry)`) |
 
 - **System tier stays SQLite:** small, but accounts/session rotation/invitations/system config need atomic transactions; a JSON file would add locking/rewrite risk for no benefit.
@@ -25,7 +25,7 @@
 - Optimistic concurrency is the standard for durable updates: writes supply the known expected revision/timestamp (absent only for creation); a mismatch fails with a typed 409 conflict returning the current row. This covers entities, config, UI state, extension records, and chat rows/settings; chat state also serializes through per-chat locking.
 - Commit hooks (`storage.CommitHooks`: `AfterCommit`/`AfterRollback`) let an owning manager tie compensating file cleanup (e.g. media bytes) to the transaction outcome; hooks never open handles or run SQL.
 - Handles open lazily: profile on first space use, chats on demand; idle chats close after a TTL with a checkpoint; idle spaces close when not serving requests or jobs; closing never leaves a handle referenced by another owner. Close blocks in-flight Read/Write operations (lifecycle lock) and rejects new ones as closed; a checkpoint that cannot acquire the database returns the typed busy error rather than ignoring SQLite's busy result.
-- Backup/restore and integrity inspection run through the backup owner's contract; no second handle opens a live database outside the storage manager lifecycle.
+- Backup/restore and integrity inspection run through the backup owner's contract; no second handle opens a live database outside the storage manager lifecycle. The integrity check (`storage.DB.QuickCheck`, SQLite `quick_check`) reads an open database through its own connection under the handle's lifecycle lock: writes continue, close waits. The backup owner checks one database at a time with a 10 s limit each and reaches profile and chat databases through the space manager, which refuses an account delete meanwhile.
 - A profile space is a manager stack; active requests and jobs pin it (`BeginUse`/`EndUse`); deletion refuses busy spaces and closes handles before removing files.
 
 ## Owners beyond repositories

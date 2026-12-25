@@ -92,3 +92,55 @@ jobs:
           bash packaging/archive.sh --target linux-amd64
           version="$(head -n 1 dist/linux-amd64/VERSION)"
           test -f "dist/chronicles-$version-linux-amd64.tar.gz"
+      - name: Build and smoke the container image
+        run: |
+          set -euo pipefail
+          version="$(head -n 1 dist/linux-amd64/VERSION)"
+          docker build -f packaging/container/Dockerfile -t chronicles:ci .
+          test "$(docker run --rm chronicles:ci -version)" = "$version"
+          docker run -d --name chronicles-ci -p 127.0.0.1:8080:8080 chronicles:ci
+          curl --fail --silent --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/healthz \
+            || { docker logs chronicles-ci; exit 1; }
+          docker rm -f chronicles-ci
+
+  release-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache-dependency-path: server/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/nuxtui/package-lock.json
+      - name: Install UI dependencies
+        working-directory: ui/nuxtui
+        run: npm ci
+      - name: Companion tests
+        working-directory: companion
+        run: |
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm test
+      - name: Build release bundle (windows-amd64)
+        run: ./scripts/build.ps1 -Target windows-amd64
+      - name: Create and validate the zip
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./packaging/archive.ps1 -Target windows-amd64
+          $version = (Get-Content dist/windows-amd64/VERSION -TotalCount 1).Trim()
+          $name = "chronicles-$version-windows-amd64"
+          Expand-Archive "dist/$name.zip" -DestinationPath dist/unzipped
+          $root = "dist/unzipped/$name"
+          foreach ($path in 'chronicles.exe', 'VERSION', 'defaults', 'themes/nuxtui/index.html', 'companion/package.json', 'companion/package-lock.json', 'companion/dist/compressor_server.mjs') {
+            if (-not (Test-Path "$root/$path")) { throw "missing zip path: $path" }
+          }
+          if (Test-Path "$root/defaults/AGENTS.md") { throw 'zip defaults must not ship AGENTS.md' }
+          $actual = & "$root/chronicles.exe" -version
+          if ($actual -ne $version) { throw "binary -version '$actual' does not match VERSION '$version'" }

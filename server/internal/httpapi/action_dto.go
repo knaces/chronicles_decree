@@ -43,27 +43,29 @@ type ActionResponse struct {
 // JobResponse is GET /jobs/{jobID} and one entry in the chat state snapshot's
 // jobs array.
 type JobResponse struct {
-	ID            string                 `json:"id"`
-	ActionID      string                 `json:"action_id"`
-	Kind          string                 `json:"kind"`
-	Priority      int                    `json:"priority"`
-	State         string                 `json:"state"`
-	Phase         string                 `json:"phase,omitempty"`
-	Owner         ActionOwner            `json:"owner"`
-	ChatID        string                 `json:"chat_id,omitempty"`
-	TurnID        string                 `json:"turn_id,omitempty"`
-	ImageID       string                 `json:"image_id,omitempty"`
-	RequestID     string                 `json:"request_id,omitempty"`
-	Error         string                 `json:"error,omitempty"`
-	Code          string                 `json:"code,omitempty"`
-	AttemptErrors []AttemptErrorResponse `json:"attempt_errors,omitempty"`
-	RetryAttempt  int                    `json:"retry_attempt,omitempty"`
-	RetryAfter    int64                  `json:"retry_after,omitempty"`
-	TargetLock    *JobTargetLockResponse `json:"target_lock,omitempty"`
-	CreatedAt     int64                  `json:"created_at"`
-	StartedAt     int64                  `json:"started_at,omitempty"`
-	UpdatedAt     int64                  `json:"updated_at"`
-	FinishedAt    int64                  `json:"finished_at,omitempty"`
+	ID              string                 `json:"id"`
+	ActionID        string                 `json:"action_id"`
+	Kind            string                 `json:"kind"`
+	Priority        int                    `json:"priority"`
+	State           string                 `json:"state"`
+	Phase           string                 `json:"phase,omitempty"`
+	Owner           ActionOwner            `json:"owner"`
+	ChatID          string                 `json:"chat_id,omitempty"`
+	TurnID          string                 `json:"turn_id,omitempty"`
+	ImageID         string                 `json:"image_id,omitempty"`
+	RequestID       string                 `json:"request_id,omitempty"`
+	Error           string                 `json:"error,omitempty"`
+	Code            string                 `json:"code,omitempty"`
+	AttemptErrors   []AttemptErrorResponse `json:"attempt_errors,omitempty"`
+	StagesTotal     int                    `json:"stages_total,omitempty"`
+	StagesCommitted int                    `json:"stages_committed,omitempty"`
+	RetryAttempt    int                    `json:"retry_attempt,omitempty"`
+	RetryAfter      int64                  `json:"retry_after,omitempty"`
+	TargetLock      *JobTargetLockResponse `json:"target_lock,omitempty"`
+	CreatedAt       int64                  `json:"created_at"`
+	StartedAt       int64                  `json:"started_at,omitempty"`
+	UpdatedAt       int64                  `json:"updated_at"`
+	FinishedAt      int64                  `json:"finished_at,omitempty"`
 }
 
 // AttemptErrorResponse is one non-fatal or fatal job stage attempt failure.
@@ -156,27 +158,29 @@ func attemptErrorDTOs(errs []generation.AttemptError) []AttemptErrorResponse {
 
 func jobDTO(view generation.JobView) JobResponse {
 	return JobResponse{
-		ID:            view.ID,
-		ActionID:      view.ActionID,
-		Kind:          string(view.Kind),
-		Priority:      view.Priority,
-		State:         view.State,
-		Phase:         view.Phase,
-		Owner:         actionOwnerDTO(view.Owner),
-		ChatID:        view.ChatID,
-		TurnID:        view.TurnID,
-		ImageID:       view.ImageID,
-		RequestID:     view.RequestID,
-		Error:         view.Error,
-		Code:          view.Code,
-		AttemptErrors: attemptErrorDTOs(view.AttemptErrors),
-		RetryAttempt:  view.RetryAttempt,
-		RetryAfter:    view.RetryAfter,
-		TargetLock:    jobTargetLockDTO(view.TargetLock),
-		CreatedAt:     view.CreatedAt,
-		StartedAt:     view.StartedAt,
-		UpdatedAt:     view.UpdatedAt,
-		FinishedAt:    view.FinishedAt,
+		ID:              view.ID,
+		ActionID:        view.ActionID,
+		Kind:            string(view.Kind),
+		Priority:        view.Priority,
+		State:           view.State,
+		Phase:           view.Phase,
+		Owner:           actionOwnerDTO(view.Owner),
+		ChatID:          view.ChatID,
+		TurnID:          view.TurnID,
+		ImageID:         view.ImageID,
+		RequestID:       view.RequestID,
+		Error:           view.Error,
+		Code:            view.Code,
+		AttemptErrors:   attemptErrorDTOs(view.AttemptErrors),
+		StagesTotal:     view.StagesTotal,
+		StagesCommitted: view.StagesCommitted,
+		RetryAttempt:    view.RetryAttempt,
+		RetryAfter:      view.RetryAfter,
+		TargetLock:      jobTargetLockDTO(view.TargetLock),
+		CreatedAt:       view.CreatedAt,
+		StartedAt:       view.StartedAt,
+		UpdatedAt:       view.UpdatedAt,
+		FinishedAt:      view.FinishedAt,
 	}
 }
 

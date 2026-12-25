@@ -359,8 +359,12 @@ func TestChatImageRoutesProductionIntegration(t *testing.T) {
 	if got := resp.Header.Get("Content-Type"); got != "image/png" {
 		t.Fatalf("bytes Content-Type = %q", got)
 	}
-	if got := resp.Header.Get("Cache-Control"); got != "private, max-age=3600" {
+	if got := resp.Header.Get("Cache-Control"); got != "private, no-cache" {
 		t.Fatalf("bytes Cache-Control = %q", got)
+	}
+	etag := resp.Header.Get("ETag")
+	if etag == "" {
+		t.Fatal("bytes have no ETag")
 	}
 	if got := resp.Header.Get("Content-Length"); got != strconv.Itoa(len(png)) {
 		t.Fatalf("bytes Content-Length = %q", got)
@@ -368,6 +372,8 @@ func TestChatImageRoutesProductionIntegration(t *testing.T) {
 	if !bytes.Equal(resp.Body, png) {
 		t.Fatalf("bytes mismatch: got %d want %d", len(resp.Body), len(png))
 	}
+	resp = h.request(t, client, http.MethodGet, imagesPath+"/"+first.ID+"/bytes", nil, "", map[string]string{"If-None-Match": etag})
+	resp.expect(t, http.StatusNotModified)
 
 	// Second image plus history limits drive the default older page and state
 	// newest page.

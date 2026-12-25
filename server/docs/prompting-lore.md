@@ -41,6 +41,9 @@
 - An entry renders as its tag line (`[G1,R4]`) then its text, so an update can name the entry it replaces. Character entries carry no tag line: the `Character / Name:` heading identifies them, and their tag is a storage id.
 - Static/baked entries render once at rebuild (grouped references section, order group -> priority -> id); living entries append or update on later turns, each placed after the last history turn at the pull that triggered it and kept there until the next rebuild (if that turn is deleted, the append moves to the end of the history once); transient entries render in the transient section every pull (order priority -> tag) and re-evaluate/reroll on regeneration.
 - Tags (`[G#,R#]`) identify entries; baked/appended entries never repeat in transient. Rendering uses effective text (compressed when present); trigger matching always uses the original description.
+- **Compressed text:** Only a model writes `compressed`, `compressed_at`, and `compressed_model`. The space compression scan ([companion.md](companion.md)) handles chat lorebook entries, then user lorebook entries, with the same engine switches, rate, `min_chars`, and per-scan limit as chat turns. There is no separate switch for lore. The server engine does this alone; the browser claim protocol covers chat turns only. Skipped: disabled entries, texts under `min_chars`, entries that already have compressed text, and texts with macros (`{{`), which a model can damage. Embedded card lore and character sheet blocks have no writer.
+- The writers (`lorebook.WriteCompressed`, `chat.WriteLoreCompressed`) check that the description is still the compressed source. They keep the entry revision and publish nothing: derived text never conflicts with an open editor and never rebuilds a sent prefix.
+- An entry update keeps the stored compressed text while the description is the same and clears it when the description changes; values sent by a client are ignored. Create and import keep the values they carry. Book fingerprints leave compressed text out, so a re-import still matches.
 - Surfaces: each entry declares which prompt surfaces it participates in (D-161); evaluation and budget state are per surface.
 
 ## Budgets and selection
@@ -55,7 +58,7 @@
 - Transient references are lore (`LB`), re-rendered every pull bounded by remaining global lore budget; transient growth and deferred appends shrink history at the next compose/rebuild. Transient or lorebook entries that cannot be trimmed and would force MCW overage trigger a rebuild; never silently exceed MCW.
 - `allow_lore_overage` keeps regular entries above the allocation: excess is actual `LB` and shrinks `AT`; it relaxes the lore pool, never MCW, and with overage only configured append sides limit appends.
 - MCW trim order: non-`ignore_budget` regular lore trimmed first, then recent rounds down to the retention floor `floor(recent_rounds/2)`; if mandatory content (instructions + `CT` + `ignore_budget` lore + retention floor) still exceeds MCW, hard error naming the components. `AT = 0` is a warning, not an error.
-- Deleting/compressing baked entries or replacing a book forces rebuild; a baked edit to transient or surface-excluded text forces rebuild; ordinary lore edits append/update without a full rebuild.
+- Deleting baked entries or replacing a book forces rebuild; compressed text that arrives does not, and shows from the next rebuild on; a baked edit to transient or surface-excluded text forces rebuild; ordinary lore edits append/update without a full rebuild.
 
 ## Ownership
 
@@ -72,7 +75,7 @@
 - Explicit `enabled:false` never fires; OR semantics never become AND; a missing method never becomes always-on.
 - Probability (trigger or gate) rolls at most once per pull and never in recursion; transient rerolls per pull.
 - Tags are deduped across baked/appended/transient; trigger matching uses original text; rendering uses effective text.
-- Malformed entries skipped; lore never writes chat rows. Baked/compression/book-replacement changes and MCW-forcing append/transient/lorebook overage force a rebuild.
+- Malformed entries skipped; lore never writes chat rows. Baked deletes, book replacement, and MCW-forcing append/transient/lorebook overage force a rebuild.
 - Rebuild and append run the same evaluation over the same corpus, recursion included, and agree.
 
 ## Failure modes

@@ -93,6 +93,9 @@ type Options struct {
 	// ChatSnapshot snapshots one open chat database. Nil copies closed chat
 	// files (main plus WAL/SHM sidecars when present).
 	ChatSnapshot func(ctx context.Context, accountID, chatPath, destPath string) error
+	// DatabaseCheck checks one account database through its owner. Nil checks
+	// the closed file.
+	DatabaseCheck func(ctx context.Context, accountID, dbPath string) ([]string, error)
 }
 
 // Manager owns the backup directory for one data root.
@@ -105,6 +108,8 @@ type Manager struct {
 	clock    func() time.Time
 
 	mu sync.Mutex
+	// checkMu admits one database check at a time.
+	checkMu sync.Mutex
 }
 
 // New builds a backup manager rooted at <dataDir>/backups.

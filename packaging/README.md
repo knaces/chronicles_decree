@@ -83,4 +83,4 @@ The unit's `ProtectHome=true` and `ProtectSystem=full` require the data director
 
 ## Verification
 
-Local checks without a full release build: build bundles with `scripts/build.*`, then run `linux/install.sh --bundle <bundle> --check`, `--dry-run`, `archive.ps1 -Dist <fixture-dist>`, `bash -n` on shell assets, and `docker build` when a Docker daemon is available. Release checks: both target bundles assembled from one UI build with base `/assets/`, no `AGENTS.md` under `defaults/`, `VERSION` equals binary `-version`, archives created under `dist/`.
+Local checks without a full release build: build bundles with `scripts/build.*`, then run `linux/install.sh --bundle <bundle> --check`, `--dry-run`, `archive.ps1 -Dist <fixture-dist>`, `bash -n` on shell assets, and `docker build` when a Docker daemon is available. CI builds both bundles, archives them, unpacks and checks the Windows zip, and builds and starts the container image. Release checks: both target bundles assembled from one UI build with base `/assets/`, no `AGENTS.md` under `defaults/`, `VERSION` equals binary `-version`, archives created under `dist/`.

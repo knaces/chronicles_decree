@@ -65,22 +65,19 @@ func TestContinueSemantics(t *testing.T) {
 		}
 	})
 
-	t.Run("success appends continue row after tail", func(t *testing.T) {
+	t.Run("reply tail is extended as a new variant", func(t *testing.T) {
 		env := newChatEnv(t)
 		chat := env.createChat(CreateInput{Name: "Cont"})
 		u := env.appendRow(chat.ID, RowInput{Role: "user", Text: "u", Position: posPtr(0)})
-		a := env.appendRow(chat.ID, RowInput{Role: "assistant", Text: "partial", Position: posPtr(1000), Meta: RowMeta{Phase: "reply"}})
+		a := env.appendRow(chat.ID, RowInput{Role: "assistant", Text: "She walks", Position: posPtr(1000), Meta: RowMeta{Phase: "reply", JobID: "j1"}})
 		if err := env.mgr.Continue(ctx, chat.ID); !apperr.Is(err, apperr.CodeNotConfigured) {
 			t.Fatalf("Continue without runner err = %v", err)
 		}
-		if len(env.rows(chat.ID)) != 2 {
-			t.Fatal("Continue without runner mutated rows")
-		}
-
+		text := "home."
 		runner := &recordingRunner{}
 		runner.fn = func(ctx context.Context, req StageRunRequest) error {
 			_, _, err := env.mgr.CommitStage(ctx, req.ChatID, "main", StageCommitInput{
-				Text: "continued text", Role: "assistant", Origin: "", Meta: RowMeta{Phase: "continue"},
+				Text: text, Role: "assistant", Meta: RowMeta{Phase: "continue", JobID: "j2"}, ExtendRowID: req.ExtendRowID,
 			})
 			return err
 		}
@@ -91,33 +88,68 @@ func TestContinueSemantics(t *testing.T) {
 		if err := env.mgr.Continue(ctx, chat.ID); err != nil {
 			t.Fatalf("Continue: %v", err)
 		}
-		reqs := runner.requests()
-		if len(reqs) != 1 {
-			t.Fatalf("runner requests = %d", len(reqs))
-		}
-		req := reqs[0]
-		if req.Operation != "continue" || req.ChatID != chat.ID || req.KeepThroughRowID != a.ID ||
-			req.TailRowID != a.ID || req.BoundaryID != u.ID || req.BoundaryPosition != 0 ||
-			req.PrimaryPosition != 2000 || len(req.Stages) != 1 {
+		req := runner.requests()[0]
+		if req.Operation != "continue" || req.ExtendRowID != a.ID || req.KeepThroughRowID != a.ID ||
+			req.TailRowID != a.ID || req.BoundaryID != u.ID || req.PrimaryPosition != 1000 || len(req.Stages) != 1 {
 			t.Fatalf("continue request = %+v", req)
 		}
-		plan := req.Stages[0]
-		if plan.Stage != "main" || plan.Kind != "continue" || plan.Role != "assistant" ||
-			plan.Origin != "" || plan.Meta.Phase != "continue" {
-			t.Fatalf("continue plan = %+v", plan)
-		}
 		rows := env.rows(chat.ID)
-		if len(rows) != 3 {
+		if len(rows) != 2 {
 			t.Fatalf("rows after continue = %v", rowIDs(rows))
 		}
-		cont := rows[2]
-		if cont.Text != "continued text" || cont.Position != 2000 || cont.Role != "assistant" ||
-			cont.Origin != "" || cont.Meta.Phase != "continue" || cont.Parent != u.ID || cont.TurnOrdinal != 0 {
-			t.Fatalf("continue row = %+v", cont)
+		got := rows[1]
+		if got.ID != a.ID || got.Position != 1000 || got.Text != "She walks home." || got.Meta.Phase != "reply" ||
+			got.Meta.JobID != "j2" || got.VariantIndex != 1 ||
+			!reflect.DeepEqual(got.Variants, []string{"She walks", "She walks home."}) {
+			t.Fatalf("extended row = %+v", got)
 		}
 		changes := drainChanges(ch)
-		if len(changes) != 1 || changes[0].Kind != scroll.ChangeAppended || changes[0].RefID != cont.ID {
+		if len(changes) != 1 || changes[0].Kind != scroll.ChangeEdited || changes[0].RefID != a.ID {
 			t.Fatalf("continue changes = %+v", changes)
+		}
+		if len(env.mgr.Stages(chat.ID)) != 0 {
+			t.Fatal("continue left a reservation")
+		}
+
+		// Continuing an earlier variant extends that one and keeps the others.
+		if _, err := env.mgr.SelectVariant(ctx, chat.ID, a.ID, got.Revision, 0); err != nil {
+			t.Fatal(err)
+		}
+		text = "\n\nLater."
+		if err := env.mgr.Continue(ctx, chat.ID); err != nil {
+			t.Fatal(err)
+		}
+		got = env.rows(chat.ID)[1]
+		if !reflect.DeepEqual(got.Variants, []string{"She walks", "She walks home.", "She walks\n\nLater."}) || got.VariantIndex != 2 {
+			t.Fatalf("second continue = %+v", got)
+		}
+	})
+
+	t.Run("party tail gets a new row", func(t *testing.T) {
+		env := newChatEnv(t)
+		chat := env.createChat(CreateInput{Name: "PartyTail"})
+		u := env.appendRow(chat.ID, RowInput{Role: "user", Text: "u", Position: posPtr(0)})
+		env.appendRow(chat.ID, RowInput{Role: "assistant", Text: "a", Position: posPtr(1000), Meta: RowMeta{Phase: "reply"}})
+		p := env.appendRow(chat.ID, RowInput{Role: "assistant", MemberID: "1", Text: "p", Origin: "party", Position: posPtr(2000), Meta: RowMeta{Phase: "party"}})
+		runner := &recordingRunner{}
+		runner.fn = func(ctx context.Context, req StageRunRequest) error {
+			_, _, err := env.mgr.CommitStage(ctx, req.ChatID, "main", StageCommitInput{
+				Text: "continued text", Role: "assistant", Meta: RowMeta{Phase: "continue"}, ExtendRowID: req.ExtendRowID,
+			})
+			return err
+		}
+		env.mgr.SetStageRunner(runner)
+		if err := env.mgr.Continue(ctx, chat.ID); err != nil {
+			t.Fatal(err)
+		}
+		req := runner.requests()[0]
+		if req.ExtendRowID != "" || req.TailRowID != p.ID || req.PrimaryPosition != 3000 {
+			t.Fatalf("party tail request = %+v", req)
+		}
+		rows := env.rows(chat.ID)
+		if len(rows) != 4 || rows[2].Text != "p" || rows[3].Text != "continued text" ||
+			rows[3].Meta.Phase != "continue" || rows[3].Parent != u.ID || len(rows[3].Variants) != 0 {
+			t.Fatalf("party tail rows = %+v", rows)
 		}
 	})
 
@@ -125,7 +157,7 @@ func TestContinueSemantics(t *testing.T) {
 		env := newChatEnv(t)
 		chat := env.createChat(CreateInput{Name: "Slot"})
 		u := env.appendRow(chat.ID, RowInput{Role: "user", Text: "u", Position: posPtr(0)})
-		a := env.appendRow(chat.ID, RowInput{Role: "assistant", Text: "a", Position: posPtr(1000), Meta: RowMeta{Phase: "reply"}})
+		a := env.appendRow(chat.ID, RowInput{Role: "assistant", Text: "a", Position: posPtr(1000), Origin: "universe", Meta: RowMeta{Phase: "universe"}})
 		if _, err := env.mgr.ReserveStage(ctx, chat.ID, "blocker", 2000); err != nil {
 			t.Fatal(err)
 		}
@@ -172,6 +204,21 @@ func TestContinueSemantics(t *testing.T) {
 			t.Fatalf("slot not released after failed continue: %v", err)
 		}
 	})
+}
+
+func TestJoinContinuation(t *testing.T) {
+	for _, tc := range []struct{ text, next, want string }{
+		{"She walks", "home. ", "She walks home."},
+		{"She walks", ", then runs.", "She walks, then runs."},
+		{"She walks.", "Then rain.", "She walks.\n\nThen rain."},
+		{"She walks.", " Then rain.", "She walks. Then rain."},
+		{"*waves*", "Hi", "*waves*\n\nHi"},
+		{"She walks\n", "\nhome", "She walks\nhome"},
+	} {
+		if got := joinContinuation(tc.text, tc.next); got != tc.want {
+			t.Errorf("join(%q, %q) = %q, want %q", tc.text, tc.next, got, tc.want)
+		}
+	}
 }
 
 func TestRegeneratePrimitives(t *testing.T) {

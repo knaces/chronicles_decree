@@ -317,6 +317,28 @@ Type: `BackupResponse`
 |---|---|---|---|---|
 | `backup` | Backup | `backup.Backup` | yes | nested shape: backup.Backup |
 
+## GET /admin/backups/databases
+
+- Access: `admin`
+- Summary: Live database sizes; check=true adds an integrity check
+- Request type: `NoRequest`
+- Response type: `backup.DatabaseSummary`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `backup.DatabaseSummary`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `bytes` | Bytes | `int64` | yes | - |
+| `checked_at` | CheckedAt | `int64` | no | - |
+| `databases` | Databases | `[]backup.Database` | yes | nested shape: backup.Database |
+| `integrity` | Integrity | `backup.Integrity` | no | - |
+
 ## DELETE /admin/backups/pending
 
 - Access: `admin`
@@ -1040,6 +1062,7 @@ Type: `CharactersResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `characters` | Characters | `[]character.Sheet` | yes | nested shape: character.Sheet |
+| `favorite_ids` | FavoriteIDs | `[]string` | no | - |
 
 ## POST /characters
 
@@ -1194,6 +1217,29 @@ Type: `CharacterResponse`
 |---|---|---|---|---|
 | `character` | Character | `character.Sheet` | yes | nested shape: character.Sheet |
 
+## PUT /characters/{id}/favorite
+
+- Access: `session`
+- Summary: Mark or unmark a character as a favorite
+- Request type: `FavoriteRequest`
+- Response type: `FavoriteRequest`
+
+### Request
+
+Type: `FavoriteRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `favorite` | Favorite | `bool` | yes | - |
+
+### Response
+
+Type: `FavoriteRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `favorite` | Favorite | `bool` | yes | - |
+
 ## GET /characters/{id}/media
 
 - Access: `session`
@@ -1241,6 +1287,73 @@ Type: `EntityMediaAssetResponse`
 | `size_bytes` | SizeBytes | `int64` | yes | - |
 | `tags` | Tags | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
+
+## POST /characters/{id}/media/bulk
+
+- Access: `session`
+- Summary: Import several character gallery images at once (multipart file/image parts + shared tags/note)
+- Request type: `NoRequest`
+- Response type: `EntityMediaListResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `EntityMediaListResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `assets` | Assets | `[]EntityMediaAssetResponse` | yes | nested shape: EntityMediaAssetResponse |
+
+## POST /characters/{id}/media/reorder
+
+- Access: `session`
+- Summary: Reorder a character gallery (complete asset id permutation)
+- Request type: `EntityMediaReorderRequest`
+- Response type: `EntityMediaListResponse`
+
+### Request
+
+Type: `EntityMediaReorderRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `asset_ids` | AssetIDs | `[]string` | yes | - |
+
+### Response
+
+Type: `EntityMediaListResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `assets` | Assets | `[]EntityMediaAssetResponse` | yes | nested shape: EntityMediaAssetResponse |
+
+## POST /characters/{id}/media/tags
+
+- Access: `session`
+- Summary: Add and remove tags on several character gallery assets
+- Request type: `EntityMediaTagsRequest`
+- Response type: `EntityMediaListResponse`
+
+### Request
+
+Type: `EntityMediaTagsRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `add` | Add | `[]string` | no | - |
+| `asset_ids` | AssetIDs | `[]string` | yes | - |
+| `remove` | Remove | `[]string` | no | - |
+
+### Response
+
+Type: `EntityMediaListResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `assets` | Assets | `[]EntityMediaAssetResponse` | yes | nested shape: EntityMediaAssetResponse |
 
 ## DELETE /characters/{id}/media/{assetID}
 
@@ -1708,7 +1821,7 @@ Type: `ChatImageResponse`
 ## GET /chats/{id}/images/{imageID}/bytes
 
 - Access: `session`
-- Summary: Stream a chat image's bytes with private cache headers
+- Summary: Stream a chat image's bytes; cached copies revalidate by ETag
 - Request type: `NoRequest`
 - Response type: `[]uint8`
 
@@ -2954,6 +3067,8 @@ Type: `JobResponse`
 | `request_id` | RequestID | `string` | no | - |
 | `retry_after` | RetryAfter | `int64` | no | - |
 | `retry_attempt` | RetryAttempt | `int` | no | - |
+| `stages_committed` | StagesCommitted | `int` | no | - |
+| `stages_total` | StagesTotal | `int` | no | - |
 | `started_at` | StartedAt | `int64` | no | - |
 | `state` | State | `string` | yes | - |
 | `target_lock` | TargetLock | `*JobTargetLockResponse` | no | nested shape: JobTargetLockResponse |
@@ -3104,6 +3219,7 @@ Type: `LorebooksResponse`
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `favorite_ids` | FavoriteIDs | `[]string` | no | - |
 | `lorebooks` | Lorebooks | `[]lorebook.Book` | yes | nested shape: lorebook.Book |
 
 ## POST /lorebooks
@@ -3331,6 +3447,29 @@ Type: `LorebookEntryResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `entry` | Entry | `lorebook.EntryRecord` | yes | nested shape: lorebook.EntryRecord |
+
+## PUT /lorebooks/{id}/favorite
+
+- Access: `session`
+- Summary: Mark or unmark a lorebook as a favorite
+- Request type: `FavoriteRequest`
+- Response type: `FavoriteRequest`
+
+### Request
+
+Type: `FavoriteRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `favorite` | Favorite | `bool` | yes | - |
+
+### Response
+
+Type: `FavoriteRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `favorite` | Favorite | `bool` | yes | - |
 
 ## POST /models/fallback/refresh
 
@@ -3596,6 +3735,7 @@ Type: `PromptbookEntriesResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `entries` | Entries | `[]promptbook.Entry` | yes | nested shape: promptbook.Entry |
+| `favorite_ids` | FavoriteIDs | `[]string` | no | - |
 
 ## POST /promptbook
 
@@ -3712,6 +3852,29 @@ Type: `PromptbookEntryResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `entry` | Entry | `promptbook.Entry` | yes | nested shape: promptbook.Entry |
+
+## PUT /promptbook/{id}/favorite
+
+- Access: `session`
+- Summary: Mark or unmark a promptbook as a favorite
+- Request type: `FavoriteRequest`
+- Response type: `FavoriteRequest`
+
+### Request
+
+Type: `FavoriteRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `favorite` | Favorite | `bool` | yes | - |
+
+### Response
+
+Type: `FavoriteRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `favorite` | Favorite | `bool` | yes | - |
 
 ## POST /prompting/tokens
 
@@ -4252,6 +4415,7 @@ Type: `UniversesResponse`
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `favorite_ids` | FavoriteIDs | `[]string` | no | - |
 | `universes` | Universes | `[]universe.Card` | yes | nested shape: universe.Card |
 
 ## POST /universes
@@ -4405,6 +4569,29 @@ Type: `UniverseResponse`
 |---|---|---|---|---|
 | `universe` | Universe | `universe.Card` | yes | nested shape: universe.Card |
 
+## PUT /universes/{id}/favorite
+
+- Access: `session`
+- Summary: Mark or unmark a universe as a favorite
+- Request type: `FavoriteRequest`
+- Response type: `FavoriteRequest`
+
+### Request
+
+Type: `FavoriteRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `favorite` | Favorite | `bool` | yes | - |
+
+### Response
+
+Type: `FavoriteRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `favorite` | Favorite | `bool` | yes | - |
+
 ## GET /universes/{id}/media
 
 - Access: `session`
@@ -4452,6 +4639,73 @@ Type: `EntityMediaAssetResponse`
 | `size_bytes` | SizeBytes | `int64` | yes | - |
 | `tags` | Tags | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
+
+## POST /universes/{id}/media/bulk
+
+- Access: `session`
+- Summary: Import several universe gallery images at once (multipart file/image parts + shared tags/note)
+- Request type: `NoRequest`
+- Response type: `EntityMediaListResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `EntityMediaListResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `assets` | Assets | `[]EntityMediaAssetResponse` | yes | nested shape: EntityMediaAssetResponse |
+
+## POST /universes/{id}/media/reorder
+
+- Access: `session`
+- Summary: Reorder a universe gallery (complete asset id permutation)
+- Request type: `EntityMediaReorderRequest`
+- Response type: `EntityMediaListResponse`
+
+### Request
+
+Type: `EntityMediaReorderRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `asset_ids` | AssetIDs | `[]string` | yes | - |
+
+### Response
+
+Type: `EntityMediaListResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `assets` | Assets | `[]EntityMediaAssetResponse` | yes | nested shape: EntityMediaAssetResponse |
+
+## POST /universes/{id}/media/tags
+
+- Access: `session`
+- Summary: Add and remove tags on several universe gallery assets
+- Request type: `EntityMediaTagsRequest`
+- Response type: `EntityMediaListResponse`
+
+### Request
+
+Type: `EntityMediaTagsRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `add` | Add | `[]string` | no | - |
+| `asset_ids` | AssetIDs | `[]string` | yes | - |
+| `remove` | Remove | `[]string` | no | - |
+
+### Response
+
+Type: `EntityMediaListResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `assets` | Assets | `[]EntityMediaAssetResponse` | yes | nested shape: EntityMediaAssetResponse |
 
 ## DELETE /universes/{id}/media/{assetID}
 
@@ -4853,6 +5107,8 @@ Nested struct shapes referenced by route request and response field tables.
 | `request_id` | RequestID | `string` | no | - |
 | `retry_after` | RetryAfter | `int64` | no | - |
 | `retry_attempt` | RetryAttempt | `int` | no | - |
+| `stages_committed` | StagesCommitted | `int` | no | - |
+| `stages_total` | StagesTotal | `int` | no | - |
 | `started_at` | StartedAt | `int64` | no | - |
 | `state` | State | `string` | yes | - |
 | `target_lock` | TargetLock | `*JobTargetLockResponse` | no | nested shape: JobTargetLockResponse |
@@ -5094,6 +5350,18 @@ Nested struct shapes referenced by route request and response field tables.
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `files` | Files | `int` | yes | - |
 | `name` | Name | `string` | yes | - |
+
+### backup.Database
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `account_id` | AccountID | `string` | no | - |
+| `bytes` | Bytes | `int64` | yes | - |
+| `integrity` | Integrity | `backup.Integrity` | no | - |
+| `path` | Path | `string` | yes | - |
+| `problems` | Problems | `[]string` | no | - |
+| `tier` | Tier | `storage.Tier` | yes | - |
+| `wal_bytes` | WALBytes | `int64` | yes | - |
 
 ### backup.FileEntry
 

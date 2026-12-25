@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"chronicles-decree/server/internal/backup"
 )
 
 func TestProviderIntegrationFlow(t *testing.T) {
@@ -605,6 +607,31 @@ func TestAdminStatusAndBackupIntegrationFlow(t *testing.T) {
 	resp.decode(t, &list)
 	if len(list.Backups) != 1 || list.Backups[0].Name != name {
 		t.Fatalf("backups list = %+v", list.Backups)
+	}
+
+	resp = h.jsonReq(t, bob, http.MethodGet, "/admin/backups/databases", nil)
+	resp.expect(t, http.StatusForbidden)
+	resp = h.jsonReq(t, admin, http.MethodGet, "/admin/backups/databases?check=maybe", nil)
+	resp.expect(t, http.StatusBadRequest)
+	for _, check := range []bool{false, true} {
+		path := "/admin/backups/databases"
+		want := backup.Integrity("")
+		if check {
+			path += "?check=true"
+			want = backup.IntegrityOK
+		}
+		resp = h.jsonReq(t, admin, http.MethodGet, path, nil)
+		resp.expect(t, http.StatusOK)
+		var summary backup.DatabaseSummary
+		resp.decode(t, &summary)
+		if len(summary.Databases) < 2 || summary.Bytes == 0 || summary.Integrity != want {
+			t.Fatalf("databases (check=%v) = %+v", check, summary)
+		}
+		for _, db := range summary.Databases {
+			if db.Bytes == 0 || db.Integrity != want {
+				t.Fatalf("database (check=%v) = %+v", check, db)
+			}
+		}
 	}
 
 	resp = h.jsonReq(t, admin, http.MethodGet, "/admin/backups/pending", nil)

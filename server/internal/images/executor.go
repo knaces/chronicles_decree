@@ -9,6 +9,7 @@ import (
 	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/generation"
+	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/promptscope"
 	"chronicles-decree/server/internal/provider"
@@ -98,7 +99,9 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		return nil, err
 	}
 
-	// Create the queued row in one chat write transaction.
+	// Create the queued row in one chat write transaction. An in-place
+	// regenerate creates none and works on a copy of its source row.
+	inPlace := isRegenerate && regen.InPlace
 	now := m.nowMs()
 	var created Image
 	writeErr := m.deps.Chat.WriteTx(ctx, chatID, func(tx storage.Tx) error {
@@ -157,6 +160,9 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		if err != nil {
 			return err
 		}
+		if inPlace && isActiveImageStatus(source.Status) {
+			return imageActiveConflict(source)
+		}
 		anchor, err := m.resolveRegenerateAnchorTx(ctx, tx, source, overrides)
 		if err != nil {
 			return err
@@ -175,6 +181,13 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		}
 		if mode == "raw" && strings.TrimSpace(prompt) == "" {
 			return apperr.Validation("invalid action payload", "raw mode requires a prompt")
+		}
+		if inPlace {
+			// The stored row keeps its picture until the new one is ready.
+			row.Origin = originForMode(mode)
+			row.Prompt = strings.TrimSpace(prompt)
+			created = row
+			return nil
 		}
 		root := imageGroupRoot(source)
 		row.ID = newImageRow(now).ID
@@ -200,64 +213,88 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		return nil, writeErr
 	}
 	job.SetImageID(created.ID)
-	job.EmitArtifact("image", created)
+	row := created
+	fail := func(cause error) (map[string]any, error) {
+		if inPlace {
+			code, msg := errorCodeMessage(cause)
+			job.AddAttemptError("image", code, msg)
+			return nil, cause
+		}
+		return m.failImage(ctx, chatID, created.ID, cause, job)
+	}
+	cancel := func() error {
+		if inPlace {
+			return cancelErr(ctx)
+		}
+		return m.cancelImage(ctx, chatID, created.ID, job)
+	}
+	if !inPlace {
+		job.EmitArtifact("image", created)
+	}
 
 	if ctx.Err() != nil {
-		return nil, m.cancelImage(ctx, chatID, created.ID, job)
+		return nil, cancel()
 	}
 
 	// queued -> generating
-	generatingRow, matched, err := m.transitionStatus(ctx, chatID, created.ID, StatusQueued, StatusGenerating)
-	if err != nil {
-		return nil, err
-	}
-	if !matched {
-		return nil, m.transitionMiss(ctx, chatID, created.ID)
+	if !inPlace {
+		generatingRow, matched, err := m.transitionStatus(ctx, chatID, created.ID, StatusQueued, StatusGenerating)
+		if err != nil {
+			return nil, err
+		}
+		if !matched {
+			return nil, m.transitionMiss(ctx, chatID, created.ID)
+		}
+		row = generatingRow
 	}
 	job.SetPhase("generating")
-	job.EmitArtifact("image", generatingRow)
-	row := generatingRow
+	if !inPlace {
+		job.EmitArtifact("image", row)
+	}
 
 	// Prompt resolution: explicit/raw skips textgen; empty triggers chat textgen.
 	prompt := strings.TrimSpace(row.Prompt)
 	if prompt == "" {
 		if row.Origin == OriginRaw {
-			return m.failImage(ctx, chatID, row.ID, apperr.Validation("invalid action payload", "raw mode requires a prompt"), job)
+			return fail(apperr.Validation("invalid action payload", "raw mode requires a prompt"))
 		}
 		if ctx.Err() != nil {
-			return nil, m.cancelImage(ctx, chatID, row.ID, job)
+			return nil, cancel()
 		}
 		resolved, terr := m.resolveChatPrompt(ctx, job, chatID, admit)
 		if terr != nil {
 			if ctx.Err() != nil || errors.Is(terr, context.Canceled) {
-				return nil, m.cancelImage(ctx, chatID, row.ID, job)
+				return nil, cancel()
 			}
-			return m.failImage(ctx, chatID, row.ID, terr, job)
+			return fail(terr)
 		}
 		prompt = resolved
 	}
 	if ctx.Err() != nil {
-		return nil, m.cancelImage(ctx, chatID, row.ID, job)
+		return nil, cancel()
 	}
 
 	// Persist resolved prompt and fields before the provider call.
 	row.Prompt = prompt
 	row.Provider = strings.TrimSpace(snap.Protocol)
 	row.Model = strings.TrimSpace(snap.Model)
-	row, matched, err = m.persistResolved(ctx, chatID, row)
-	if err != nil {
-		return nil, err
+	if !inPlace {
+		resolved, matched, err := m.persistResolved(ctx, chatID, row)
+		if err != nil {
+			return nil, err
+		}
+		if !matched {
+			return nil, m.transitionMiss(ctx, chatID, row.ID)
+		}
+		row = resolved
+		job.EmitArtifact("image", row)
 	}
-	if !matched {
-		return nil, m.transitionMiss(ctx, chatID, row.ID)
-	}
-	job.EmitArtifact("image", row)
 	if ctx.Err() != nil {
-		return nil, m.cancelImage(ctx, chatID, row.ID, job)
+		return nil, cancel()
 	}
 
 	if m.deps.GenerateImage == nil {
-		return m.failImage(ctx, chatID, row.ID, apperr.NotConfigured("image generation provider is not configured"), job)
+		return fail(apperr.NotConfigured("image generation provider is not configured"))
 	}
 	cfg := row.Cfg
 	var seed *int64
@@ -282,40 +319,45 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 	result, genErr := m.generateImage(ctx, job, snap, req)
 	if genErr != nil {
 		if ctx.Err() != nil || errors.Is(genErr, context.Canceled) {
-			return nil, m.cancelImage(ctx, chatID, row.ID, job)
+			return nil, cancel()
 		}
-		return m.failImage(ctx, chatID, row.ID, genErr, job)
+		return fail(genErr)
 	}
 	if ctx.Err() != nil {
-		return nil, m.cancelImage(ctx, chatID, row.ID, job)
+		return nil, cancel()
 	}
 	if len(result.Images) == 0 {
-		return m.failImage(ctx, chatID, row.ID, apperr.New(apperr.CodeUpstream, "image provider returned no images", nil), job)
+		return fail(apperr.New(apperr.CodeUpstream, "image provider returned no images", nil))
 	}
 	generated := result.Images[0]
 	if len(generated.Data) == 0 {
-		return m.failImage(ctx, chatID, row.ID, apperr.New(apperr.CodeUpstream, "image provider returned empty image data", nil), job)
+		return fail(apperr.New(apperr.CodeUpstream, "image provider returned empty image data", nil))
 	}
 	mime, ext, mimeErr := validateGeneratedImageData(generated.Data)
 	if mimeErr != nil {
-		return m.failImage(ctx, chatID, row.ID, mimeErr, job)
+		return fail(mimeErr)
 	}
-	rel, err := media.ChatImageRelPath(chatID, row.ID, ext)
+	fileName := row.ID
+	if inPlace {
+		// A new name keeps the old picture intact until the row points here.
+		fileName += "-" + library.NewID()
+	}
+	rel, err := media.ChatImageRelPath(chatID, fileName, ext)
 	if err != nil {
-		return m.failImage(ctx, chatID, row.ID, err, job)
+		return fail(err)
 	}
 	if err := m.deps.Store.Write(ctx, rel, generated.Data); err != nil {
 		settleCtx := context.WithoutCancel(ctx)
 		_ = m.deps.Store.Delete(settleCtx, rel)
 		if ctx.Err() != nil || errors.Is(err, context.Canceled) {
-			return nil, m.cancelImage(ctx, chatID, row.ID, job)
+			return nil, cancel()
 		}
-		return m.failImage(ctx, chatID, row.ID, err, job)
+		return fail(err)
 	}
 	settleCtx := context.WithoutCancel(ctx)
 	if ctx.Err() != nil {
 		_ = m.deps.Store.Delete(settleCtx, rel)
-		return nil, m.cancelImage(ctx, chatID, row.ID, job)
+		return nil, cancel()
 	}
 
 	finalProvider := strings.TrimSpace(result.Provider)
@@ -328,8 +370,12 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 	}
 	row.Provider = finalProvider
 	row.Model = finalModel
+	replacedPath := row.StoragePath
 	row.StoragePath = rel
 	row.MIME = mime
+	if inPlace {
+		return m.commitInPlace(settleCtx, job, chatID, row, replacedPath)
+	}
 
 	var ready Image
 	readyMatched := false
@@ -371,6 +417,49 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 			return nil, ctx.Err()
 		}
 		return nil, context.Canceled
+	}
+	job.EmitArtifact("image", ready)
+	return map[string]any{"image_id": ready.ID, "status": StatusReady}, nil
+}
+
+// commitInPlace points an existing row at its new picture and removes the old
+// file. The id, position, anchor, and variant group stay as they are. A row that
+// was deleted, or whose picture was replaced meanwhile, is left alone and the
+// new bytes are dropped.
+func (m *Manager) commitInPlace(ctx context.Context, job *generation.JobHandle, chatID string, row Image, replacedPath string) (map[string]any, error) {
+	var ready Image
+	err := m.deps.Chat.WriteTx(ctx, chatID, func(tx storage.Tx) error {
+		ok, err := storage.ExecCAS(ctx, tx,
+			`UPDATE chat_image SET status = 'ready', origin = ?, prompt = ?, negative = ?, focus = ?, width = ?,
+			 height = ?, seed = ?, steps = ?, cfg = ?, provider = ?, model = ?,
+			 storage_path = ?, mime = ?, error = '', updated_at = ?, revision = revision + 1
+			 WHERE id = ? AND storage_path = ? AND status NOT IN ('queued', 'generating')`,
+			row.Origin, row.Prompt, row.Negative, row.Focus, row.Width, row.Height, row.Seed, row.Steps, row.Cfg,
+			row.Provider, row.Model, row.StoragePath, row.MIME, m.nowMs(), row.ID, replacedPath)
+		if err != nil {
+			return err
+		}
+		current, err := getImageTx(ctx, tx, row.ID)
+		if apperr.Is(err, apperr.CodeNotFound) {
+			return apperr.NotFound("the image to regenerate was deleted")
+		}
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return apperr.Conflict("image state changed", current)
+		}
+		ready = current
+		return nil
+	})
+	if err != nil {
+		_ = m.deps.Store.Delete(ctx, row.StoragePath)
+		return nil, err
+	}
+	if replacedPath != "" {
+		if derr := m.deps.Store.Delete(ctx, replacedPath); derr != nil {
+			m.logger.Error("images: delete replaced image bytes failed", "path", replacedPath, "error", derr)
+		}
 	}
 	job.EmitArtifact("image", ready)
 	return map[string]any{"image_id": ready.ID, "status": StatusReady}, nil

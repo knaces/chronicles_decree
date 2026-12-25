@@ -826,6 +826,20 @@ func (m *Manager) recordFailure(now time.Time) {
 	}
 }
 
+func launchArgs(script string, cfg Config) []string {
+	args := []string{script, "--host", cfg.Host, "--port", strconv.Itoa(cfg.Port)}
+	for _, name := range cfg.AllowedModels {
+		args = append(args, "--allow", name)
+	}
+	for _, name := range cfg.Preload {
+		args = append(args, "--preload", name)
+	}
+	if cfg.MaxResident > 0 {
+		args = append(args, "--max-resident", strconv.Itoa(cfg.MaxResident))
+	}
+	return args
+}
+
 func (m *Manager) launchAttempt(ctx context.Context, now time.Time) {
 	m.mu.Lock()
 	cfg := m.cfg
@@ -859,7 +873,7 @@ func (m *Manager) launchAttempt(ctx context.Context, now time.Time) {
 	if m.newToken != nil {
 		token = m.newToken()
 	}
-	args := []string{script, "--host", cfg.Host, "--port", strconv.Itoa(cfg.Port)}
+	args := launchArgs(script, cfg)
 	spec := launchSpec{
 		Path:          node.Path,
 		Args:          args,

@@ -35,7 +35,8 @@
 3. Grouped parse policy: an empty block is silence (drop that member, no row); non-blank grouped text that parses to zero valid sections commits as one generic party row plus a forward-facing attempt error (never fabricate a speaker, never drop silently); untagged single replies are accepted.
 4. Universe reaction runs when configured and after the party (`user` mode only adds the deferred notice; only when members are selected). Party/universe failure never removes the committed main; failures are attempt events on the stage.
 5. Runner contract: reserve party then universe slots via `ReserveStageSlots` (rollback on failure), run calls, and settle/drop stages through the chat stage helpers (`Stages`/`DropStages`); persist entering sticky presence through `ApplyPresence` and `OFFSTAGE` through `ApplyOffstage` then `SetPresent(false)`. Roster writes publish one `ChangeParty` and flow writes one `ChangePartyFlow` only after releasing the chat session; same-value `RecordLastSpoke`/`SetToggleState`/`SetPresent`/`ApplyPresence` are no-ops (no revision/updated_at bump, no publish). `party.enabled` is sparse: absent defaults enabled (opt-out), only explicit false disables.
-6. Open seam (unverified): ordered grouped-reaction `parent_ids`, empty/suppressed main suppressing reactions, and stage progress counts (stages with a committed row) -- `server/internal/generation`, `server/internal/party`.
+6. A universe reaction prompt refers to the primary row first, then to the party rows this run committed, in slot order. A main reply that commits no row (empty or fully suppressed) starts no party or universe stage. Job views count progress as `stages_committed` (stages with a committed row) of `stages_total` (stages known so far; party and universe stages join once they are reserved). Silent, failed, and suppressed stages never count as committed.
+7. Open: whether a universe reaction still runs when every selected member stayed silent. It runs today, with the primary reply as its only main.
 
 ## Ownership
 
@@ -67,4 +68,4 @@
 
 ## Future hooks
 
-- **D-116** same-group continuation extends the tail group; **D-056** expressions via command/action registry; **D-005** TTS per member shares stages; **D-110** image anchors per member/turn; **D-153** image stages; **D-134** and other profiles reuse cache rules.
+- **D-056** expressions via command/action registry; **D-005** TTS per member shares stages; **D-110** image anchors per member/turn; **D-153** image stages; **D-134** and other profiles reuse cache rules.

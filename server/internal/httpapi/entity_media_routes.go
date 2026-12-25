@@ -25,6 +25,35 @@ const (
 func RegisterEntityMediaRoutes(reg *Registry, deps Deps) {
 	h := &handlers{deps: deps}
 
+	// Bulk gallery operations.
+	for _, g := range []struct{ path, kind string }{
+		{"/characters", entityKindCharacter}, {"/universes", entityKindUniverse},
+	} {
+		Register[NoRequest, EntityMediaListResponse](reg, http.MethodPost, g.path+"/{id}/media/bulk",
+			"Import several "+g.kind+" gallery images at once (multipart file/image parts + shared tags/note)", AccessSession,
+			func(c *Call, _ NoRequest) (EntityMediaListResponse, error) {
+				return h.bulkEntityMedia(c, g.kind)
+			})
+		Register[EntityMediaTagsRequest, EntityMediaListResponse](reg, http.MethodPost, g.path+"/{id}/media/tags",
+			"Add and remove tags on several "+g.kind+" gallery assets", AccessSession,
+			func(c *Call, req EntityMediaTagsRequest) (EntityMediaListResponse, error) {
+				mgr, err := entityMediaManager(c)
+				if err != nil {
+					return EntityMediaListResponse{}, err
+				}
+				return entityMediaList(mgr.TagMany(c.Context, g.kind, c.Params["id"], req.AssetIDs, req.Add, req.Remove))
+			})
+		Register[EntityMediaReorderRequest, EntityMediaListResponse](reg, http.MethodPost, g.path+"/{id}/media/reorder",
+			"Reorder a "+g.kind+" gallery (complete asset id permutation)", AccessSession,
+			func(c *Call, req EntityMediaReorderRequest) (EntityMediaListResponse, error) {
+				mgr, err := entityMediaManager(c)
+				if err != nil {
+					return EntityMediaListResponse{}, err
+				}
+				return entityMediaList(mgr.Reorder(c.Context, g.kind, c.Params["id"], req.AssetIDs))
+			})
+	}
+
 	// Characters.
 	Register[NoRequest, EntityMediaListResponse](reg, http.MethodGet, "/characters/{id}/media",
 		"List a character's gallery media assets", AccessSession,
@@ -92,7 +121,10 @@ func (h *handlers) listEntityMedia(c *Call, kind string) (EntityMediaListRespons
 	if err != nil {
 		return EntityMediaListResponse{}, err
 	}
-	assets, err := mgr.List(c.Context, kind, c.Params["id"])
+	return entityMediaList(mgr.List(c.Context, kind, c.Params["id"]))
+}
+
+func entityMediaList(assets []media.Asset, err error) (EntityMediaListResponse, error) {
 	if err != nil {
 		return EntityMediaListResponse{}, err
 	}
@@ -101,6 +133,27 @@ func (h *handlers) listEntityMedia(c *Call, kind string) (EntityMediaListRespons
 		out = append(out, entityMediaAssetFrom(asset))
 	}
 	return EntityMediaListResponse{Assets: out}, nil
+}
+
+func (h *handlers) bulkEntityMedia(c *Call, kind string) (EntityMediaListResponse, error) {
+	mgr, err := entityMediaManager(c)
+	if err != nil {
+		return EntityMediaListResponse{}, err
+	}
+	mediaType, params, err := rawBodyContentType(c)
+	if err != nil {
+		return EntityMediaListResponse{}, err
+	}
+	if mediaType != "multipart/form-data" {
+		return EntityMediaListResponse{}, newStatusError(http.StatusUnsupportedMediaType, apperr.CodeValidation,
+			"Content-Type must be multipart/form-data", nil)
+	}
+	// The server body limit bounds the whole batch.
+	upload, err := parseEntityMediaMultipart(c, params["boundary"], 0)
+	if err != nil {
+		return EntityMediaListResponse{}, err
+	}
+	return entityMediaList(mgr.AddMany(c.Context, kind, c.Params["id"], upload.files, upload.tags, upload.note))
 }
 
 func (h *handlers) uploadEntityMedia(c *Call, kind string) (EntityMediaAssetResponse, error) {
@@ -166,9 +219,10 @@ func (h *handlers) entityMediaBytes(c *Call, kind string) error {
 }
 
 type entityMediaUpload struct {
-	data []byte
-	tags []string
-	note string
+	files [][]byte // file/image parts in order
+	data  []byte   // the single-upload image (first file)
+	tags  []string
+	note  string
 }
 
 // parseEntityMediaUpload parses the hand-written upload body: multipart form
@@ -181,7 +235,7 @@ func parseEntityMediaUpload(c *Call) (entityMediaUpload, error) {
 	}
 	switch mediaType {
 	case "multipart/form-data":
-		return parseEntityMediaMultipart(c, params["boundary"])
+		return parseEntityMediaMultipart(c, params["boundary"], media.MaxGalleryFileBytes+entityMediaFormOverheadBytes)
 	case media.MIMEPNG, media.MIMEJPEG, media.MIMEWEBP, media.MIMEGIF, "":
 		return parseEntityMediaRaw(c)
 	default:
@@ -203,18 +257,17 @@ func parseEntityMediaRaw(c *Call) (entityMediaUpload, error) {
 	}, nil
 }
 
-func parseEntityMediaMultipart(c *Call, boundary string) (entityMediaUpload, error) {
+func parseEntityMediaMultipart(c *Call, boundary string, maxBody int64) (entityMediaUpload, error) {
 	if strings.TrimSpace(boundary) == "" {
 		return entityMediaUpload{}, newStatusError(http.StatusUnsupportedMediaType, apperr.CodeValidation,
 			"multipart/form-data boundary is required", nil)
 	}
-	body, err := readRawBody(c, media.MaxGalleryFileBytes+entityMediaFormOverheadBytes)
+	body, err := readRawBody(c, maxBody)
 	if err != nil {
 		return entityMediaUpload{}, err
 	}
 	reader := multipart.NewReader(bytes.NewReader(body), boundary)
 	out := entityMediaUpload{tags: []string{}}
-	haveFile := false
 	for {
 		part, err := reader.NextPart()
 		if err == io.EOF {
@@ -225,10 +278,6 @@ func parseEntityMediaMultipart(c *Call, boundary string) (entityMediaUpload, err
 		}
 		switch part.FormName() {
 		case "file", "image":
-			if haveFile {
-				_ = part.Close()
-				continue
-			}
 			data, rerr := io.ReadAll(io.LimitReader(part, int64(media.MaxGalleryFileBytes)+1))
 			_ = part.Close()
 			if rerr != nil {
@@ -238,8 +287,8 @@ func parseEntityMediaMultipart(c *Call, boundary string) (entityMediaUpload, err
 				return entityMediaUpload{}, newStatusError(http.StatusRequestEntityTooLarge, apperr.CodeValidation,
 					"image file is too large", map[string]any{"limit": media.MaxGalleryFileBytes})
 			}
-			out.data = data
-			haveFile = true
+			out.files = append(out.files, data)
+			out.data = out.files[0]
 		case "tags":
 			raw, rerr := io.ReadAll(part)
 			_ = part.Close()

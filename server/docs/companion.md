@@ -9,6 +9,7 @@
 
 ## Server supervision
 
+- Model residency is app `companion.allowed_models` (`base`, `large`; empty = all), `preload`, and `max_resident` (0 = no limit), passed to a launched sidecar as `--allow`, `--preload`, and `--max-resident`; a change needs a restart. An external sidecar takes its operator's own flags.
 - Startup is asynchronous and never blocks listening. The sidecar is launched only when it can run: Node.js 20 or newer (`app.companion.node`, else `node` on PATH, else the Windows default folder), its installed packages, and the built script ([../../companion/docs/setup.md](../../companion/docs/setup.md)).
 - Otherwise the state is `not_set_up`: it is logged once with the setup command (`companion.setup_command` in the admin status), is not an error, and is checked again every minute, so a finished setup needs no restart. The server never installs packages by itself.
 - The supervisor probes `/health` periodically, separates liveness from readiness, applies startup grace, restarts a dead sidecar with backoff (2 s doubling to 30 s, then every 5 minutes, without a limit), launches with a random shutdown token passed by environment (`CHRONICLES_SHUTDOWN_TOKEN`, never argv) and the model folder (`CHRONICLES_COMPANION_CACHE`), and cleans up via job object on Windows; external sidecars are never killed or shut down.
@@ -49,6 +50,6 @@
 
 ## Future hooks
 
-- Companion sidecar model residency/eviction policy (allowed models, max resident, LRU/preload/device) owned by the companion manager; currently only `--preload`/`--device` flags and a lazy per-model cache exist.
+- A device choice (GPU inference); the sidecar runs on the CPU ([backlog](../../docs/plans/backlog.md)).
 - **D-087** packaging options (a bundled Node.js runtime).
 - Browser compression execution and claim/write/release routes are implemented; follow-up constraints and residuals live in `../../docs/plans/backlog.md`.

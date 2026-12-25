@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -523,7 +522,6 @@ func TestGalleryExportImportRoundTripAndValidation(t *testing.T) {
 		}
 	}
 	expected := []media.Asset{a1, a2}
-	sort.Slice(expected, func(i, j int) bool { return expected[i].ID < expected[j].ID })
 	extFor := map[string]string{"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
 	var manifestData []byte
 	fileByPath := map[string][]byte{}

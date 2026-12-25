@@ -100,6 +100,21 @@ func ConfigFromValues(values map[string]any, dataDir string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	allowed, err := readModels(section, "allowed_models")
+	if err != nil {
+		return Config{}, err
+	}
+	preload, err := readModels(section, "preload")
+	if err != nil {
+		return Config{}, err
+	}
+	maxResident, err := readInt(section, "companion", "max_resident")
+	if err != nil {
+		return Config{}, err
+	}
+	if maxResident < 0 {
+		return Config{}, fieldErr("companion.max_resident", "must be >= 0")
+	}
 	interval, err := readInt(section, "companion", "interval_seconds")
 	if err != nil {
 		return Config{}, err
@@ -127,11 +142,28 @@ func ConfigFromValues(values map[string]any, dataDir string) (Config, error) {
 		Port:          port,
 		Script:        ResolveScript(dataDir),
 		Node:          node,
+		AllowedModels: allowed,
+		Preload:       preload,
+		MaxResident:   maxResident,
 		Interval:      time.Duration(interval) * time.Second,
 		HealthTimeout: time.Duration(healthTimeout) * time.Second,
 		StartupGrace:  time.Duration(startupGrace) * time.Second,
 		DataDir:       dataDir,
 	}, nil
+}
+
+// readModels reads a list of the model tiers the sidecar ships.
+func readModels(section map[string]any, key string) ([]string, error) {
+	list, err := readStringList(section, "companion", key)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range list {
+		if name != "base" && name != "large" {
+			return nil, fieldErr("companion."+key, `entries must be "base" or "large"`)
+		}
+	}
+	return list, nil
 }
 
 func fieldErr(path, detail string) error {

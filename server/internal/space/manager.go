@@ -88,6 +88,8 @@ type Manager struct {
 	// deleting reserves an account while its auth row is being deleted and
 	// its space directory cleanup is running; BeginUse/Delete report Busy.
 	deleting map[string]bool
+	// checking counts running database checks per account; Delete reports Busy.
+	checking map[string]int
 }
 
 // NewManager builds a space manager rooted at dataDir. The clock is used for
@@ -120,6 +122,7 @@ func NewManager(dataDir string, defs *defaults.Manager, clock func() time.Time, 
 		tokenizers:    tokenizers,
 		spaces:        make(map[string]*spaceEntry),
 		deleting:      make(map[string]bool),
+		checking:      make(map[string]int),
 	}
 }
 
@@ -564,6 +567,10 @@ func (m *Manager) DeleteWithCommit(ctx context.Context, accountID string, commit
 	if m.deleting[accountID] {
 		m.mu.Unlock()
 		return apperr.Busy("space is being deleted")
+	}
+	if m.checking[accountID] > 0 {
+		m.mu.Unlock()
+		return apperr.Busy("space databases are being checked")
 	}
 	var entry *spaceEntry
 	if existing, ok := m.spaces[accountID]; ok {
