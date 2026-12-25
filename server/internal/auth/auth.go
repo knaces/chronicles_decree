@@ -24,6 +24,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base32"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -62,6 +63,8 @@ const (
 	actionChangePassword     = "change_password"
 	actionClearPassword      = "clear_password"
 	actionAcceptInvitation   = "accept_invitation"
+	actionSetupCode          = "setup_code"
+	setupCodeBytes           = 10
 )
 
 // Auth modes are derived from account rows, never stored or configured:
@@ -199,6 +202,10 @@ type Manager struct {
 	activeKeyID  string
 	keysRotateMu sync.Mutex
 
+	// setupCode lets a client that is not on this machine create the first
+	// account. It lives for this process only and is useless once one exists.
+	setupCode string
+
 	throttle *throttle
 	// linkMisses is kept apart so public traffic cannot push sign-in lockouts
 	// out of the bounded map.
@@ -226,6 +233,11 @@ func Open(db *storage.DB, policy Policy, clock func() time.Time) (*Manager, erro
 	if err := m.loadOrCreateSigningKey(context.Background()); err != nil {
 		return nil, err
 	}
+	code := make([]byte, setupCodeBytes)
+	if _, err := rand.Read(code); err != nil {
+		return nil, fmt.Errorf("auth: setup code: %w", err)
+	}
+	m.setupCode = base32.StdEncoding.EncodeToString(code)
 	return m, nil
 }
 

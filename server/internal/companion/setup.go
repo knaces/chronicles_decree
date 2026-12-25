@@ -74,9 +74,21 @@ func (e SetupEnv) withDefaults() SetupEnv {
 	return e
 }
 
-const installNodeHint = "Install Node.js LTS (on Windows: winget install OpenJS.NodeJS.LTS, or the installer " +
-	"from https://nodejs.org), then run this again. The browser compression engine (Settings > Compression) " +
-	"needs no install at all."
+// nodeMissingText tells someone who has never used Node.js what to do.
+func nodeMissingText(note, goos string) string {
+	other := "or install it with your package manager"
+	if goos == "windows" {
+		other = "or run: winget install OpenJS.NodeJS.LTS"
+	}
+	return fmt.Sprintf(`The companion runs on Node.js %d or newer. %s.
+
+  1. Download the LTS version from https://nodejs.org/en/download (%s).
+  2. Install it with the default options.
+  3. Run this again.
+
+The companion is optional: the browser compression engine (Settings > Compression) needs nothing installed.
+`, minNodeMajor, note, other)
+}
 
 // setupCommand is the command that sets the sidecar up: this server binary, so
 // no script has to be allowed to run.
@@ -133,8 +145,8 @@ func RunSetupWith(ctx context.Context, script string, opts SetupOptions, out io.
 		return nil
 	}
 	if _, note := findNode(ctx, opts.Node, env.Probe); note != "" {
-		say("%s", installNodeHint)
-		return fmt.Errorf("companion setup needs Node.js: %s", note)
+		say("%s", nodeMissingText(note, env.Probe.GOOS))
+		return fmt.Errorf("Node.js is needed first")
 	}
 	npm, err := findNPM(node.Path, env.Probe)
 	if err != nil {

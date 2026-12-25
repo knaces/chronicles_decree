@@ -309,6 +309,23 @@
       }
     },
     {
+      "method": "POST",
+      "path": "/admin/backups/pending/apply",
+      "access": "admin",
+      "summary": "Apply the staged restore now: the server reloads itself and everyone signs in again",
+      "stream": false,
+      "request": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "AdminOpsAcceptedResponse",
+        "shape": "AdminOpsAcceptedResponse"
+      }
+    },
+    {
       "method": "DELETE",
       "path": "/admin/backups/{name}",
       "access": "admin",
@@ -4450,6 +4467,13 @@
           "go": "SetupAllowed",
           "type": "bool",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "setup_code_required",
+          "go": "SetupCodeRequired",
+          "type": "bool",
+          "required": false,
           "nested": []
         },
         {
@@ -9699,6 +9723,13 @@
           "nested": []
         },
         {
+          "json": "setup_code",
+          "go": "SetupCode",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "username",
           "go": "Username",
           "type": "string",
@@ -13739,6 +13770,13 @@
           "go": "RestartRequired",
           "type": "bool",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "restore_error",
+          "go": "RestoreError",
+          "type": "string",
+          "required": false,
           "nested": []
         },
         {

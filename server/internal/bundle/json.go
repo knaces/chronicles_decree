@@ -25,7 +25,7 @@ const (
 	KindConnection = "connection"
 )
 
-// KindChat is the export-only tar.zst archive kind for one chat.
+// KindChat is the tar.zst archive kind for one chat.
 const KindChat = "chat"
 
 // JSONBundle is the portable JSON envelope for entity items.

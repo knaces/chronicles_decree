@@ -15,6 +15,9 @@ import (
 // in the lorebook bundle item shape.
 type ChatPort interface {
 	ExportChat(ctx context.Context, chatID string) (name string, document any, err error)
+	// ImportChat adds the exported document as a new chat. unresolved lists
+	// references this profile does not have.
+	ImportChat(ctx context.Context, document []byte) (id, name string, unresolved []string, err error)
 	ChatLorebook(ctx context.Context, chatID, bookID string) (lorebook.BundleItem, error)
 }
 
@@ -24,7 +27,7 @@ func (s *Service) SetChatPort(port ChatPort) { s.chats = port }
 
 func (s *Service) chatPort() (ChatPort, error) {
 	if s.chats == nil {
-		return nil, apperr.Validation("chat export is not available", "chat")
+		return nil, apperr.Validation("chat export and import are not available", "chat")
 	}
 	return s.chats, nil
 }
@@ -37,6 +40,24 @@ func (s *Service) chatArchiveEntity(ctx context.Context, id string) (any, string
 	}
 	name, document, err := port.ExportChat(ctx, id)
 	return document, name, err
+}
+
+// importChat always adds a new chat, so the import mode does not apply.
+func (s *Service) importChat(ctx context.Context, document []byte) (ImportResult, error) {
+	port, err := s.chatPort()
+	if err != nil {
+		return ImportResult{}, err
+	}
+	id, name, unresolved, err := port.ImportChat(ctx, document)
+	if err != nil {
+		return ImportResult{}, err
+	}
+	out := ImportResult{
+		Results:    []Result{{Action: library.ActionAdded, Name: name, ID: id}},
+		Unresolved: append([]string{}, unresolved...),
+	}
+	out.Tally.Add(library.ActionAdded)
+	return out, nil
 }
 
 // ExportChatLorebook exports one chat lorebook as an importable lorebook JSON

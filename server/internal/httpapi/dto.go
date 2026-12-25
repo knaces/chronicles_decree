@@ -56,6 +56,9 @@ type AuthStatusResponse struct {
 	LoginRequired  bool     `json:"login_required"`
 	AutoLogin      bool     `json:"auto_login"`
 	SetupAllowed   bool     `json:"setup_allowed"`
+	// SetupCodeRequired: this client is not on the server's machine, so the
+	// first setup needs the code from the server's log and a password.
+	SetupCodeRequired bool `json:"setup_code_required,omitempty"`
 	Authenticated  bool     `json:"authenticated"`
 	StepUpRequired bool     `json:"step_up_required"`
 	// SessionID names the caller's session: another id means a new sign-in.
@@ -68,6 +71,8 @@ type AuthStatusResponse struct {
 type SetupRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password,omitempty"`
+	// SetupCode is the code from the server's log, needed from another machine.
+	SetupCode string `json:"setup_code,omitempty"`
 }
 
 // LoginRequest is POST /auth/login.

@@ -12,11 +12,21 @@ type TranscriptBook struct {
 	Entries []ChatLorebookEntry `json:"entries"`
 }
 
+// TranscriptRow is one committed row with the fields the row API leaves out.
+type TranscriptRow struct {
+	Row
+	Stage           string `json:"stage,omitempty"`
+	Summary         string `json:"summary,omitempty"`
+	CompressedText  string `json:"compressed_text,omitempty"`
+	CompressedAt    int64  `json:"compressed_at,omitempty"`
+	CompressedModel string `json:"compressed_model,omitempty"`
+}
+
 // Transcript is the portable view of the chat-owned data for export.
 type Transcript struct {
 	Chat      Chat             `json:"chat"`
 	Settings  map[string]any   `json:"settings"`
-	Rows      []Row            `json:"rows"`
+	Rows      []TranscriptRow  `json:"rows"`
 	Lorebooks []TranscriptBook `json:"lorebooks"`
 	Starred   []StarredNote    `json:"starred"`
 }
@@ -39,10 +49,16 @@ func (m *Manager) Export(ctx context.Context, chatID string, extra func(tx stora
 		for _, key := range m.ConnectionRefKeys() {
 			delete(out.Settings, key)
 		}
-		if out.Rows, err = m.listAllRowsTx(ctx, tx); err != nil {
+		rows, err := m.listAllRowsTx(ctx, tx)
+		if err != nil {
 			return err
 		}
-		deriveRows(out.Rows)
+		deriveRows(rows)
+		out.Rows = make([]TranscriptRow, len(rows))
+		for i, r := range rows {
+			out.Rows[i] = TranscriptRow{Row: r, Stage: r.Stage, Summary: r.Summary,
+				CompressedText: r.CompressedText, CompressedAt: r.CompressedAt, CompressedModel: r.CompressedModel}
+		}
 		books, err := m.listBooksTx(ctx, tx)
 		if err != nil {
 			return err

@@ -44,14 +44,15 @@ func (h *handlers) authStatus(c *Call, _ NoRequest) (AuthStatusResponse, error) 
 		return AuthStatusResponse{}, err
 	}
 	resp := AuthStatusResponse{
-		Mode:           summary.Mode,
-		HasAccounts:    summary.HasAccounts,
-		UserCount:      summary.UserCount,
-		LoginRequired:  summary.LoginRequired,
-		AutoLogin:      summary.AutoLogin,
-		SetupAllowed:   c.Client.Loopback && !summary.HasAccounts,
-		Authenticated:  c.Authenticated,
-		StepUpRequired: c.StepUpRequired,
+		Mode:              summary.Mode,
+		HasAccounts:       summary.HasAccounts,
+		UserCount:         summary.UserCount,
+		LoginRequired:     summary.LoginRequired,
+		AutoLogin:         summary.AutoLogin,
+		SetupAllowed:      !summary.HasAccounts,
+		SetupCodeRequired: !summary.HasAccounts && !c.Client.Loopback,
+		Authenticated:     c.Authenticated,
+		StepUpRequired:    c.StepUpRequired,
 	}
 	if c.Authenticated {
 		acct := accountFromAuth(c.Auth.Account)
@@ -65,15 +66,23 @@ func (h *handlers) setup(c *Call, req SetupRequest) (SessionResponse, error) {
 	if h.deps.Auth == nil {
 		return SessionResponse{}, apperr.Internal(errors.New("httpapi: auth manager is not configured"))
 	}
-	if !c.Client.Loopback {
-		return SessionResponse{}, apperr.Forbidden("setup is only allowed from loopback")
-	}
 	hasAccounts, err := h.deps.Auth.HasAccounts(c.Context)
 	if err != nil {
 		return SessionResponse{}, err
 	}
 	if hasAccounts {
 		return SessionResponse{}, apperr.Conflict("setup has already been completed", nil)
+	}
+	if !c.Client.Loopback {
+		if req.SetupCode == "" {
+			return SessionResponse{}, apperr.Forbidden("a setup code is required from another machine or a container port; it is in the server's log")
+		}
+		if err := h.deps.Auth.CheckSetupCode(req.SetupCode, c.Client); err != nil {
+			return SessionResponse{}, err
+		}
+		if req.Password == "" {
+			return SessionResponse{}, apperr.Validation("a password is required", "only a browser on this machine can use an account without one")
+		}
 	}
 	sess, err := h.deps.Auth.Setup(c.Context, req.Username, req.Password, c.Client)
 	if err != nil {

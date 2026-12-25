@@ -516,6 +516,40 @@ func (m *Manager) Clone(ctx context.Context, srcTx, dstTx storage.Tx) error {
 	return nil
 }
 
+// ImportTx writes exported records into a new chat. Like Clone it keeps records
+// whose definition is missing here; values must be JSON and fit the caps.
+func (m *Manager) ImportTx(ctx context.Context, tx storage.Tx, records []Record) error {
+	now := m.nowMs()
+	for _, rec := range records {
+		extUID, namespace, entry, err := normalizeRecordKey(rec.ExtUID, rec.Namespace, rec.Entry)
+		if err != nil {
+			return err
+		}
+		decoded, err := library.DecodeStrictJSONValue([]byte(rec.ValueJSON))
+		if err != nil {
+			return apperr.Validation("invalid extension value", library.ErrorText(err))
+		}
+		value, err := json.Marshal(decoded)
+		if err != nil {
+			return apperr.Internal(fmt.Errorf("extensions: canonicalize value: %w", err))
+		}
+		if err := m.checkCapsTx(ctx, tx, extUID, int64(len(value)), storedRecord{}, false); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx,
+			`INSERT INTO extension_store (ext_uid, namespace, entry, value_json, bytes, created_at, updated_at, revision)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
+			extUID, namespace, entry, string(value), len(value), now, now)
+		if errors.Is(err, storage.ErrConstraint) {
+			return apperr.Validation("invalid extension record", "duplicate record "+extUID+"/"+namespace+"/"+entry)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ReadSnapshot builds the scroll extension snapshot: ordered valid definitions
 // and current records ordered by (ext_uid, namespace, entry). Records under
 // missing definitions are preserved for raw display but never render because

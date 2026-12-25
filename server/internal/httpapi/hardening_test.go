@@ -197,21 +197,21 @@ func TestTrustedProxyConfigAndBehavior(t *testing.T) {
 	client := newRawClient()
 	resp := h.jsonReq(t, client, http.MethodGet, "/auth/status", nil)
 	resp.expect(t, http.StatusOK)
-	resp = h.jsonReq(t, client, http.MethodPost, "/auth/setup", map[string]any{
-		"username": "admin", "password": "password123",
-	}, map[string]string{"X-Forwarded-Proto": "https"})
-	resp.expect(t, http.StatusOK)
-	if setCookies := rawSetCookies(resp); !strings.Contains(setCookies, "Secure") {
-		t.Fatalf("trusted X-Forwarded-Proto did not set Secure cookies: %s", setCookies)
-	}
 	// Forwarded client IP is trusted and resolved as non-loopback, so setup
-	// from that client is refused.
+	// from that client is refused without the setup code.
 	resp = h.jsonReq(t, newRawClient(), http.MethodPost, "/auth/setup", map[string]any{
 		"username": "second", "password": "password123",
 	}, map[string]string{"X-Forwarded-For": "203.0.113.9"})
 	resp.expect(t, http.StatusForbidden)
 	if e := resp.errorBody(t); e.Code != "forbidden" {
 		t.Fatalf("forwarded setup code = %q", e.Code)
+	}
+	resp = h.jsonReq(t, client, http.MethodPost, "/auth/setup", map[string]any{
+		"username": "admin", "password": "password123",
+	}, map[string]string{"X-Forwarded-Proto": "https"})
+	resp.expect(t, http.StatusOK)
+	if setCookies := rawSetCookies(resp); !strings.Contains(setCookies, "Secure") {
+		t.Fatalf("trusted X-Forwarded-Proto did not set Secure cookies: %s", setCookies)
 	}
 
 	// Untrusted peer ignores X-Forwarded-Proto.

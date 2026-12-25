@@ -936,6 +936,23 @@ func (m *Manager) planPut(ctx context.Context, lp loadedParty, in PutInput, now 
 	}, nil
 }
 
+// insertMemberTx writes one new roster row; the reserved id is the user row.
+func insertMemberTx(ctx context.Context, tx storage.Tx, position int, mem Member) error {
+	triggers, toggles, toggleState, overrides, err := encodeMemberJSON(mem)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx,
+		`INSERT INTO party_member (member_id, position, is_user, name, character_id, enabled, present,
+		                           trigger_mode, triggers_json, toggles_json, toggle_state_json,
+		                           last_spoke_turn, connection_id, overrides_json, created_at, updated_at, revision)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		mem.ID, position, boolToInt(mem.ID == UserMemberID), mem.Name, mem.CharacterID, boolToInt(mem.Enabled),
+		boolToInt(mem.Present), mem.TriggerMode, triggers, toggles, toggleState, mem.LastSpokeTurn,
+		mem.ConnectionID, overrides, mem.CreatedAt, mem.UpdatedAt, mem.Revision)
+	return err
+}
+
 // Put applies a full roster replacement with revision CAS on
 // party_state.revision. A stale revision returns apperr.Conflict carrying the
 // current Party as the conflict detail.
@@ -1000,13 +1017,7 @@ func (m *Manager) Put(ctx context.Context, chatID string, in PutInput) (Party, e
 				return err
 			}
 		} else {
-			if _, err := tx.Exec(ctx,
-				`INSERT INTO party_member (member_id, position, is_user, name, character_id, enabled, present,
-				                           trigger_mode, triggers_json, toggles_json, toggle_state_json,
-				                           last_spoke_turn, connection_id, overrides_json, created_at, updated_at, revision)
-				 VALUES (?, 0, 1, ?, ?, 1, 1, ?, ?, ?, ?, 0, '', ?, ?, ?, ?)`,
-				u.ID, u.Name, u.CharacterID, u.TriggerMode, ut, utog, uts, uov,
-				u.CreatedAt, u.UpdatedAt, u.Revision); err != nil {
+			if err := insertMemberTx(ctx, tx, 0, u); err != nil {
 				return err
 			}
 		}
@@ -1030,14 +1041,7 @@ func (m *Manager) Put(ctx context.Context, chatID string, in PutInput) (Party, e
 					return err
 				}
 			} else {
-				if _, err := tx.Exec(ctx,
-					`INSERT INTO party_member (member_id, position, is_user, name, character_id, enabled, present,
-					                           trigger_mode, triggers_json, toggles_json, toggle_state_json,
-					                           last_spoke_turn, connection_id, overrides_json, created_at, updated_at, revision)
-					 VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-					mem.ID, mp.Position, mem.Name, mem.CharacterID, boolToInt(mem.Enabled),
-					boolToInt(mem.Present), mem.TriggerMode, tj, tog, ts, mem.LastSpokeTurn,
-					mem.ConnectionID, ov, mem.CreatedAt, mem.UpdatedAt, mem.Revision); err != nil {
+				if err := insertMemberTx(ctx, tx, mp.Position, mem); err != nil {
 					return err
 				}
 			}

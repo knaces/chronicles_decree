@@ -42,6 +42,9 @@ type Status struct {
 	Companion       companion.Status  `json:"companion"`
 	Compression     CompressionStatus `json:"compression"`
 	PendingRestore  any               `json:"pending_restore,omitempty"`
+	// RestoreError says why the last staged restore was not applied; the server
+	// runs on the data it had.
+	RestoreError string `json:"restore_error,omitempty"`
 }
 
 // Manager owns the runtime status snapshot and restart signals.
@@ -57,6 +60,7 @@ type Manager struct {
 	companionFn      func() companion.Status
 	compressionFn    func() CompressionStatus
 	pendingRestoreFn func() (any, bool, error)
+	restoreError     string
 
 	restartCh   chan struct{}
 	restartOnce sync.Once
@@ -157,6 +161,16 @@ func (m *Manager) SetPendingRestore(fn func() (any, bool, error)) {
 	m.mu.Unlock()
 }
 
+// SetRestoreError records why a staged restore was not applied by a reload.
+func (m *Manager) SetRestoreError(msg string) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.restoreError = msg
+	m.mu.Unlock()
+}
+
 // Status assembles the current runtime status snapshot.
 func (m *Manager) Status(ctx context.Context) Status {
 	_ = ctx
@@ -170,6 +184,7 @@ func (m *Manager) Status(ctx context.Context) Status {
 		StartedAt:       m.startedAt,
 		RestartReasons:  append([]string{}, m.reasons...),
 		RestartRequired: len(m.reasons) > 0,
+		RestoreError:    m.restoreError,
 	}
 	companionFn := m.companionFn
 	compressionFn := m.compressionFn

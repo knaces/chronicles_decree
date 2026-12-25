@@ -24,6 +24,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/admin/backups/databases` | admin | Live database sizes; check=true adds an integrity check |
 | DELETE | `/admin/backups/pending` | admin | Cancel the staged restore |
 | GET | `/admin/backups/pending` | admin | Read the staged restore pending marker |
+| POST | `/admin/backups/pending/apply` | admin | Apply the staged restore now: the server reloads itself and everyone signs in again |
 | DELETE | `/admin/backups/{name}` | admin | Delete one backup directory |
 | GET | `/admin/backups/{name}` | admin | Get one backup summary and manifest |
 | POST | `/admin/backups/{name}/restore` | admin | Stage a backup restore to apply on the next server start |

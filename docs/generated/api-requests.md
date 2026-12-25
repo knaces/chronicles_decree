@@ -374,6 +374,25 @@ Type: `PendingBackupResponse`
 | `pending` | Pending | `bool` | yes | - |
 | `restore` | Restore | `*backup.PendingRestore` | no | nested shape: backup.PendingRestore |
 
+## POST /admin/backups/pending/apply
+
+- Access: `admin`
+- Summary: Apply the staged restore now: the server reloads itself and everyone signs in again
+- Request type: `Empty`
+- Response type: `AdminOpsAcceptedResponse`
+
+### Request
+
+Optional empty JSON object `{}`; the request body may be omitted or `{}`.
+
+### Response
+
+Type: `AdminOpsAcceptedResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `accepted` | Accepted | `bool` | yes | - |
+
 ## DELETE /admin/backups/{name}
 
 - Access: `admin`
@@ -547,6 +566,7 @@ Type: `syscontrol.Status`
 | `pending_restore` | PendingRestore | `any` | no | - |
 | `restart_reasons` | RestartReasons | `[]string` | yes | - |
 | `restart_required` | RestartRequired | `bool` | yes | - |
+| `restore_error` | RestoreError | `string` | no | - |
 | `started_at` | StartedAt | `int64` | yes | - |
 | `version` | Version | `string` | yes | - |
 
@@ -876,6 +896,7 @@ Type: `SetupRequest`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `password` | Password | `string` | no | - |
+| `setup_code` | SetupCode | `string` | no | - |
 | `username` | Username | `string` | yes | - |
 
 ### Response
@@ -913,6 +934,7 @@ Type: `AuthStatusResponse`
 | `mode` | Mode | `string` | yes | - |
 | `session_id` | SessionID | `string` | no | - |
 | `setup_allowed` | SetupAllowed | `bool` | yes | - |
+| `setup_code_required` | SetupCodeRequired | `bool` | no | - |
 | `step_up_required` | StepUpRequired | `bool` | yes | - |
 | `user_count` | UserCount | `int64` | yes | - |
 

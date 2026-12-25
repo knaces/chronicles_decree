@@ -1606,7 +1606,8 @@ handlers['auth.status'] = (ctx) => {
   const out = {
     mode: summary.mode,
     has_accounts: summary.hasAccounts,
-    setup_allowed: isLoopbackRequest(ctx.req) && !summary.hasAccounts,
+    setup_allowed: !summary.hasAccounts,
+    ...(!isLoopbackRequest(ctx.req) && !summary.hasAccounts ? { setup_code_required: true } : {}),
     login_required: summary.loginRequired,
     auto_login: summary.autoLogin,
     user_count: summary.userCount,
@@ -1620,9 +1621,16 @@ handlers['auth.status'] = (ctx) => {
   return ok(out);
 };
 
+const MOCK_SETUP_CODE = 'MOCKSETUPCODE234';
+
 handlers['auth.setup'] = (ctx) => {
-  if (!isLoopbackRequest(ctx.req)) throw forbidden('setup is only allowed from loopback');
   if (state.accounts.length > 0) throw conflict('setup has already been completed');
+  if (!isLoopbackRequest(ctx.req)) {
+    if (String(ctx.body.setup_code ?? '').toUpperCase() !== MOCK_SETUP_CODE) {
+      throw forbidden("a setup code is required from another machine or a container port; it is in the server's log");
+    }
+    if (!ctx.body.password) throw validation('a password is required', 'password');
+  }
   const username = validateUsername(ctx.body.username);
   const rawPassword = typeof ctx.body.password === 'string' ? ctx.body.password : '';
   let password = '';
@@ -2372,6 +2380,15 @@ handlers['admin.backups.delete'] = (ctx) => {
 handlers['admin.backups.pending.get'] = () => {
   if (!state.pendingRestore) return ok({ pending: false });
   return ok({ pending: true, restore: cloneJson(state.pendingRestore) });
+};
+
+// The mock keeps its data: applying only ends the pending state.
+handlers['admin.backups.pending.apply'] = (ctx) => {
+  if (!state.pendingRestore) throw conflict('no restore is staged');
+  state.pendingRestore = null;
+  if (state.syscontrol) markRestartReason('restore_pending', false);
+  addAudit(ctx.auth.account.id, 'restart_requested', { reason: 'apply_restore' });
+  return ok({ accepted: true });
 };
 
 handlers['admin.backups.pending.cancel'] = (ctx) => {
