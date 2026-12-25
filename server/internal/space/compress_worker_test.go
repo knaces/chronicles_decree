@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/compress"
@@ -1641,6 +1642,12 @@ func TestPreviewCompressionUsesTheMethodThatIsSetUp(t *testing.T) {
 	failure = apperr.Busy("full")
 	if _, err := f.sp.PreviewCompression(ctx, text); !apperr.Is(err, apperr.CodeBusy) {
 		t.Fatalf("no room: err = %v", err)
+	}
+	failure = &api.UpstreamError{Status: 200, Type: "parse", Message: "provider response could not be decoded"}
+	_, err = f.sp.PreviewCompression(ctx, text)
+	if !apperr.Is(err, apperr.CodeUpstream) || !strings.Contains(err.Error(), "compression connection failed") ||
+		strings.Contains(err.Error(), "not usable") {
+		t.Fatalf("unreadable provider answer: err = %v", err)
 	}
 	engines("browser")
 	if _, err := f.sp.PreviewCompression(ctx, text); !apperr.Is(err, apperr.CodeNotConfigured) {
