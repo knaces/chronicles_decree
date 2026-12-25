@@ -438,8 +438,9 @@ describe('LibraryView', () => {
 
     await clickTab(app, 'Quick replies');
     expect(app.find('[data-library-import-open]').exists()).toBe(false);
-    expect(app.findAll('[data-library-overflow-trigger]')).toHaveLength(0);
-    expect(app.findAll('[data-overflow-item]')).toHaveLength(0);
+    expect(app.findAll('[data-overflow-item]').map((item) => item.attributes('data-overflow-item'))).toEqual([
+      'Export',
+    ]);
   });
 
   it('renders a narrow single-pane list/detail flow that keeps the list mounted with preserved state and header Back', async () => {

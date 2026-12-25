@@ -1669,6 +1669,10 @@ test('duplicate copies a library entity and a connection and opens the copy', as
   const count = await connections.count();
   await page.locator('[data-connections-duplicate="connection"]').click();
   await expect(connections).toHaveCount(count + 1);
+
+  const download = page.waitForEvent('download');
+  await page.locator('[data-connections-export="connection"]').click();
+  expect((await download).suggestedFilename()).toMatch(/\.json$/);
 });
 
 test('chat search marks the match and browses messages by page', async ({ page }) => {

@@ -15,12 +15,14 @@ import USwitch from '@nuxt/ui/components/Switch.vue';
 import ListPane from '@/components/container/ListPane.vue';
 import { useListLoadState } from '@/composables/list-load-state';
 import { icons } from '@/design/icons';
+import { downloadJson, safeExportSlug } from '@/components/library/editors/download';
 import {
   apiDisplayName,
   effectiveConcurrency,
   filterConnections,
   groupConnectionsByCache,
   useConnectionsStore,
+  useLibraryStore,
   useSettingsStore,
 } from '@/stores';
 import type { ConnectionDTO } from '@/contracts/wire.generated';
@@ -59,6 +61,17 @@ async function duplicateSelected(): Promise<void> {
   } finally {
     duplicating.value = false;
   }
+}
+
+/** Download the selected connection as a bundle; it carries no secrets. */
+async function exportSelected(): Promise<void> {
+  const source = selected.value;
+  if (!source) return;
+  duplicateError.value = '';
+  const library = useLibraryStore(); // created on demand: it observes jobs
+  const bundle = await library.exportBundle('connection', source.id);
+  if (!bundle) duplicateError.value = library.error?.message ?? 'Failed to export the connection.';
+  else downloadJson(bundle, `${safeExportSlug(source.name || source.id, 'connection')}.json`);
 }
 const total = computed(() => allConnections.value.length);
 const loadError = computed(() => settings.error?.message ?? null);
@@ -255,6 +268,18 @@ function retry(): void {
         class="min-h-11 min-w-11"
         :loading="duplicating"
         @click="duplicateSelected"
+      />
+      <UButton
+        v-if="selected"
+        data-connections-export="connection"
+        :icon="icons.download"
+        label="Export"
+        size="sm"
+        color="neutral"
+        variant="outline"
+        aria-label="Export selected connection"
+        class="min-h-11 min-w-11"
+        @click="exportSelected"
       />
       <UButton
         data-connections-create="connection"

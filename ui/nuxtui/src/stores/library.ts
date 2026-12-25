@@ -158,7 +158,13 @@ export interface EntityImagePayload {
   variant_of?: string;
 }
 
-export type BundleExportKind = 'universe' | 'character' | 'promptbook' | 'lorebook';
+export type BundleExportKind =
+  | 'universe'
+  | 'character'
+  | 'promptbook'
+  | 'lorebook'
+  | 'quick_reply'
+  | 'connection';
 export type ArchiveExportKind = 'universe' | 'character';
 
 // --- Import / templates / SillyTavern flow state ---------------------------

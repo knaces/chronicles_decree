@@ -574,13 +574,13 @@ describe('LibraryImportDialog export flow', () => {
   it('renders an explicit unavailable reason for non-exportable or missing context (no universe fallback)', async () => {
     setupExportCollections();
     const quick = mountDialog({
-      entityKind: 'quick_reply',
+      entityKind: 'lorebook_entry',
       entityId: 'q1',
       extra: { flow: 'export' },
     });
     await settle();
     expect(q('[data-export-unavailable]').textContent).toContain(
-      'Export is available only from the Universe, Character, Lorebook, or Promptbook collections',
+      'Export is available only from a library collection',
     );
     expect(maybe('[data-export-bundle]')).toBeNull();
     expect(maybe('[data-export-archive]')).toBeNull();

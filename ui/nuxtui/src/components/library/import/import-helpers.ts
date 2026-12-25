@@ -40,6 +40,8 @@ export const BUNDLE_EXPORT_KINDS: readonly BundleExportKind[] = [
   'character',
   'lorebook',
   'promptbook',
+  'quick_reply',
+  'connection',
 ] as const;
 export const ARCHIVE_EXPORT_KINDS: readonly ArchiveExportKind[] = ['universe', 'character'] as const;
 
@@ -48,6 +50,8 @@ export const BUNDLE_KIND_LABELS: Record<BundleExportKind, string> = {
   character: 'Character',
   lorebook: 'Lorebook',
   promptbook: 'Promptbook',
+  quick_reply: 'Quick reply',
+  connection: 'Connection',
 };
 
 export const BUNDLE_KIND_OPTIONS: Array<{ label: string; value: BundleExportKind }> =
@@ -64,11 +68,16 @@ export function isArchiveExportKind(kind: BundleExportKind): kind is ArchiveExpo
 export const ARCHIVE_DISABLED_REASON =
   'Archives are available for universes and characters only.';
 
-export const BUNDLE_KIND_COLLECTIONS: Record<BundleExportKind, CollectionKind> = {
+/** The library collection of a kind; connections are not a library collection. */
+export const BUNDLE_KIND_COLLECTIONS: Record<
+  Exclude<BundleExportKind, 'connection'>,
+  CollectionKind
+> = {
   universe: 'universes',
   character: 'characters',
   lorebook: 'lorebooks',
   promptbook: 'promptbook',
+  quick_reply: 'quickReplies',
 };
 
 /**
@@ -82,7 +91,7 @@ export function bundleKindForLibraryContext(entityKind?: string): BundleExportKi
 }
 
 export const EXPORT_KIND_UNAVAILABLE_REASON =
-  'Export is available only from the Universe, Character, Lorebook, or Promptbook collections.';
+  'Export is available only from a library collection.';
 
 export const IMPORT_ACCEPT_ATTR = '.json,.tar.zst,.zst,application/json,application/zstd';
 
@@ -154,7 +163,7 @@ export function parseJsonBundleText(text: string): JsonBundleParseResult {
     return { bundle: null, error: `Bundle version must be ${BUNDLE_VERSION}.` };
   }
   if (!isBundleExportKind(record.kind)) {
-    return { bundle: null, error: 'Bundle kind must be universe, character, lorebook, or promptbook.' };
+    return { bundle: null, error: 'Bundle kind must be universe, character, lorebook, promptbook, quick_reply, or connection.' };
   }
   if (!Array.isArray(record.items)) {
     return { bundle: null, error: 'Bundle items must be an array.' };

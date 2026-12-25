@@ -1657,7 +1657,13 @@ const rpcMethodHandlers = {
         });
       },
       'library.bundles.import': async (p, ctx) => {
-        return requestRoute<BundleImportResponse>('bundles.import', { body: reqBody(p) });
+        const body = reqBody(p) as { bundle?: { kind?: string } };
+        const res = await requestRoute<BundleImportResponse>('bundles.import', { body });
+        // The library reads its collections again; connections are mirrored here.
+        if (body.bundle?.kind === 'connection') {
+          await rereadMirror(ctx, () => fetchRecordList('api'), readConnections);
+        }
+        return res;
       },
       'library.bundles.export': async (p, ctx) => {
         const kind = reqString(p, 'kind');

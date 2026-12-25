@@ -13,6 +13,7 @@ export const icons = {
   chevronRight: 'i-lucide-chevron-right',
   plus: 'i-lucide-plus',
   upload: 'i-lucide-upload',
+  download: 'i-lucide-download',
   menu: 'i-lucide-menu',
 
   // Panel toggles / window chrome

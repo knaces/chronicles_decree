@@ -4844,11 +4844,23 @@ function exportItemFor(kind, id) {
       tags: cleanTags(entry.tags),
     };
   }
+  if (kind === 'quick_reply') {
+    const entry = state.quickReplies.find((e) => e.id === id);
+    if (!entry) throw notFound('quick reply not found');
+    return { name: entry.name, shortcut: entry.shortcut ?? '', text: entry.text };
+  }
+  if (kind === 'connection') {
+    const conn = state.connections.find((c) => c.id === id);
+    if (!conn) throw notFound('connection not found');
+    return { name: conn.name, model: conn.model };
+  }
   throw bad('invalid bundle kind', `kind "${kind}" must be universe|character|promptbook|lorebook`);
 }
 
 function buildJSONBundle(kind, id) {
-  if (!['universe', 'character', 'promptbook', 'lorebook'].includes(kind)) {
+  if (
+    !['universe', 'character', 'promptbook', 'lorebook', 'quick_reply', 'connection'].includes(kind)
+  ) {
     throw bad('invalid bundle kind', `kind "${kind}" must be universe|character|promptbook|lorebook`);
   }
   return {

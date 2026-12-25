@@ -54,7 +54,7 @@ const OVERFLOW_FLOWS: Record<LibraryRouteKind, readonly LibraryImportFlow[]> = {
   characters: ['export', 'templates'],
   lorebooks: ['export', 'sillytavern'],
   promptbook: ['export'],
-  'quick-replies': [],
+  'quick-replies': ['export'],
 };
 
 const KIND_LABELS: Record<LibraryKind, string> = LIBRARY_KIND_LABELS;

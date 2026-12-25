@@ -11,9 +11,10 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
-import { useCollectionsStore, useLibraryStore } from '@/stores';
+import { useCollectionsStore, useLibraryStore, useSettingsStore } from '@/stores';
 import type { CollectionKind } from '@/stores';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
+import { entityDisplayName } from '@/shared/entities';
 import {
   downloadBlob,
   downloadJson,
@@ -35,6 +36,8 @@ const props = defineProps<{ entityKind?: string; entityId?: string }>();
 
 const collections = useCollectionsStore();
 const library = useLibraryStore();
+// Created only for connections: it loads profile state of its own.
+const settingsStore = () => useSettingsStore();
 
 const kind = ref<BundleExportKind | null>(bundleKindForLibraryContext(props.entityKind));
 const selectedId = ref(props.entityId ?? '');
@@ -44,15 +47,13 @@ const failedAction = ref<'bundle' | 'archive' | null>(null);
 
 function entitiesFor(kindValue: BundleExportKind): Array<{ label: string; value: string }> {
   const list =
-    kindValue === 'universe'
-      ? collections.universes
-      : kindValue === 'character'
-        ? collections.characters
-        : kindValue === 'lorebook'
-          ? collections.lorebooks
-          : collections.promptbookEntries;
+    kindValue === 'connection'
+      ? (settingsStore().connections ?? [])
+      : kindValue === 'promptbook'
+        ? collections.promptbookEntries
+        : collections[BUNDLE_KIND_COLLECTIONS[kindValue] as Exclude<CollectionKind, 'promptbook'>];
   return list.map((entity) => ({
-    label: entity.display_name || entity.name || entity.id,
+    label: entityDisplayName(entity) || entity.id,
     value: entity.id,
   }));
 }
@@ -61,7 +62,7 @@ const kindOptions = BUNDLE_KIND_OPTIONS;
 const kindLabel = computed(() => (kind.value ? BUNDLE_KIND_LABELS[kind.value] : ''));
 const entityOptions = computed(() => (kind.value ? entitiesFor(kind.value) : []));
 const collectionKind = computed<CollectionKind | null>(() =>
-  kind.value ? BUNDLE_KIND_COLLECTIONS[kind.value] : null,
+  kind.value && kind.value !== 'connection' ? BUNDLE_KIND_COLLECTIONS[kind.value] : null,
 );
 const selectedEntity = computed(
   () => entityOptions.value.find((option) => option.value === selectedId.value) ?? null,
@@ -101,7 +102,8 @@ const archiveDisabledReason = computed(() => {
 const { target: footerTarget } = useOverlayDialogFooter(busy);
 
 function ensureKind(kindValue: BundleExportKind): void {
-  void collections.ensureLoaded(BUNDLE_KIND_COLLECTIONS[kindValue]);
+  if (kindValue === 'connection') void settingsStore().ensureLoaded();
+  else void collections.ensureLoaded(BUNDLE_KIND_COLLECTIONS[kindValue]);
 }
 
 onMounted(() => {
