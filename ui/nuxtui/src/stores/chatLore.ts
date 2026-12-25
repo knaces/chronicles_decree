@@ -14,6 +14,7 @@ import type {
   ChatLorebookUpdateRequestStrict,
   StarredCreateRequestStrict,
   StarredListResponse,
+  JSONBundle,
   StarredNote,
   StarredPatchRequestStrict,
 } from '../contracts/wire.generated';
@@ -324,6 +325,11 @@ export const useChatLoreStore = defineStore('chatLore', () => {
     return result.ok ? result.value : null;
   }
 
+  /** The book as a lorebook bundle; the component downloads it. */
+  async function exportBook(bookId: string): Promise<JSONBundle | null> {
+    return mutate((id) => sync.chats.lorebooks.export(id, bookId));
+  }
+
   async function createStarred(input: StarredCreateRequestStrict): Promise<StarredNote | null> {
     return mutate((id) => sync.chats.starredCreate(id, input));
   }
@@ -401,6 +407,7 @@ export const useChatLoreStore = defineStore('chatLore', () => {
   }
 
   return {
+    exportBook,
     // context
     activeChatId,
     // derived

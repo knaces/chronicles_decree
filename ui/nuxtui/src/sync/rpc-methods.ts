@@ -1066,6 +1066,11 @@ const rpcMethodHandlers = {
         await putRecord('chat_lorebook', chatBookKey(chatId, res.book.id), res.book);
         return res.book;
       },
+      'chats.lorebooks.export': async (p) => {
+        return requestRoute('chats.lorebooks.export', {
+          params: { id: reqString(p, 'chatId'), bookID: reqString(p, 'bookId') },
+        });
+      },
       'chats.lorebooks.get': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
         const bookId = reqString(p, 'bookId');

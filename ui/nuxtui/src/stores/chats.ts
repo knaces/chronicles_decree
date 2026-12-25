@@ -169,6 +169,17 @@ export const useChatsStore = defineStore('chats', () => {
     return true;
   }
 
+  /** The whole chat as a tar.zst archive; the component downloads it. */
+  async function exportArchive(id: string): Promise<Blob | null> {
+    error.value = null;
+    const result = await runStoreMutation(() => sync.library.bundles.exportArchive('chat', id), {
+      onError: (ui) => {
+        error.value = ui;
+      },
+    });
+    return result.ok ? result.value : null;
+  }
+
   /** Remember the last-opened chat (ui.prefs.lastChatId, no rows created by reads). */
   async function recordLastChat(id: string): Promise<boolean> {
     return uiState.setPref('lastChatId', id);
@@ -265,6 +276,7 @@ export const useChatsStore = defineStore('chats', () => {
     create,
     update,
     remove,
+    exportArchive,
     searchGlobalChats,
     recordLastChat,
     clearLastChat,

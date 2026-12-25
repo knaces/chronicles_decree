@@ -60,6 +60,7 @@ export const RPC_METHOD_IDS = [
   'chats.lorebooks.entries.create',
   'chats.lorebooks.entries.delete',
   'chats.lorebooks.entries.update',
+  'chats.lorebooks.export',
   'chats.lorebooks.get',
   'chats.lorebooks.list',
   'chats.lorebooks.update',

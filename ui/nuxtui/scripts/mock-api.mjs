@@ -4985,6 +4985,12 @@ handlers['bundles.import'] = (ctx) => {
 handlers['bundles.archive.export'] = (ctx) => {
   const kind = ctx.params.kind;
   const id = ctx.params.id;
+  if (kind === 'chat') {
+    sendBytes(ctx.res, 200, ctx.reqId, Buffer.from(`mock-chat ${id}`, 'utf8'), 'application/zstd', {
+      'Content-Disposition': `attachment; filename="chat_${slugify(id, 'chat')}.tar.zst"`,
+    });
+    return;
+  }
   if (kind !== 'universe' && kind !== 'character') {
     throw bad('invalid bundle kind', `kind "${kind}" must be universe|character`);
   }

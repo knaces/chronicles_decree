@@ -18,6 +18,7 @@ import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import EntryEditor from './EntryEditor.vue';
 import { useEntryLeaveGuard } from '@/composables/use-entry-leave-guard';
 import { icons } from '@/design/icons';
+import { downloadJson, safeExportSlug } from '@/components/library/editors/download';
 import { useChatLoreStore } from '@/stores';
 import type { ChatLorebook, ChatLorebookEntry } from '@/contracts/wire.generated';
 import { variantDefaults } from '@/composables/entry-form';
@@ -67,6 +68,11 @@ const entriesBusy = computed<boolean>(() => {
   if (!book) return false;
   return lore.entriesLoading?.[book.id] === true;
 });
+
+async function exportBook(book: ChatLorebook): Promise<void> {
+  const bundle = await lore.exportBook(book.id);
+  if (bundle) downloadJson(bundle, `${safeExportSlug(bookLabel(book), 'lorebook')}.json`);
+}
 
 // --- Local state ------------------------------------------------------------
 
@@ -550,6 +556,17 @@ function dismissError(): void {
             :disabled="interactionLocked"
             :aria-pressed="selectedBook?.id === book.id ? 'true' : 'false'"
             @click="selectBook(book.id)"
+          />
+          <UButton
+            :data-lorebooks-book-export="book.id"
+            :icon="icons.download"
+            :aria-label="`Export lorebook ${bookLabel(book)}`"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            square
+            class="min-h-11 min-w-11 justify-center"
+            @click="exportBook(book)"
           />
           <UButton
             :data-lorebooks-book-delete="book.id"

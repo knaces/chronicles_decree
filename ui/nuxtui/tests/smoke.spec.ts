@@ -1675,6 +1675,15 @@ test('duplicate copies a library entity and a connection and opens the copy', as
   expect((await download).suggestedFilename()).toMatch(/\.json$/);
 });
 
+test('a chat can be exported as an archive', async ({ page }) => {
+  await login(page);
+  await openChat(page, 'c1');
+  await page.locator('[aria-label^="Chat menu"]').click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('menuitem', { name: 'Export chat' }).click();
+  expect((await download).suggestedFilename()).toMatch(/\.tar\.zst$/);
+});
+
 test('chat search marks the match and browses messages by page', async ({ page }) => {
   await login(page);
   await openChat(page, 'c3');

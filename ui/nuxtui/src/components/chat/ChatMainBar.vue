@@ -14,6 +14,7 @@ import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { useChatPanelToggle } from '@/components/chat/chat-panel-drawer';
 import { icons } from '@/design/icons';
+import { downloadBlob, safeExportSlug } from '@/components/library/editors/download';
 import ChatRenameDialog from '@/components/chat/ChatRenameDialog.vue';
 import ChatScenarioDialog from '@/components/chat/ChatScenarioDialog.vue';
 import { openChatSettings, openNewChat } from '@/surfaces';
@@ -259,6 +260,11 @@ async function confirmDelete(): Promise<void> {
   }
 }
 
+async function exportChat(id: string): Promise<void> {
+  const blob = await chats.exportArchive(id);
+  if (blob) downloadBlob(blob, `${safeExportSlug(chatName.value, 'chat')}.tar.zst`);
+}
+
 function closeChat(): void {
   void router.push('/');
 }
@@ -323,6 +329,14 @@ const chatMenuItems = computed<DropdownMenuItem[]>(() => {
       disabled: !id,
       onSelect: () => {
         if (id) workspace.openPanelSurface(id, 'chat.context');
+      },
+    },
+    {
+      label: 'Export chat',
+      icon: icons.download,
+      disabled: !id,
+      onSelect: () => {
+        void exportChat(id);
       },
     },
     { type: 'separator' },

@@ -689,6 +689,8 @@ const chatLorebooksApi = {
     rpc<{ items: ChatLorebook[] }>('chats.lorebooks.list', { chatId }).then((res) => res.items),
   get: (chatId: string, bookId: string): Promise<ChatLorebookResponse> =>
     rpc('chats.lorebooks.get', { chatId, bookId }),
+  export: (chatId: string, bookId: string): Promise<JSONBundle> =>
+    rpc('chats.lorebooks.export', { chatId, bookId }),
   create: (chatId: string, body: ChatLorebookCreateRequestStrict): Promise<ChatLorebook> =>
     rpc('chats.lorebooks.create', { chatId, body }),
   update: (
