@@ -21,7 +21,9 @@ interface FailedRowLike {
   seq?: number;
   messageKey?: string;
   path?: string;
-  error?: { code?: string; message?: string } | null;
+  /** Readable name of a failed save. */
+  save?: string;
+  error?: { status?: number; code?: string; message?: string } | null;
 }
 
 const route = useRoute();
@@ -32,7 +34,7 @@ const ui = useUiStateStore();
 const workspace = useChatWorkspaceStore();
 const busy = reactive<Record<number, boolean>>({});
 
-const failedRows = computed<FailedRowLike[]>(() => ui.failedOutboxRows);
+const failedRows = computed<FailedRowLike[]>(() => ui.failedOutboxRows as FailedRowLike[]);
 // Same signal as the connection bar, so the two never disagree.
 const online = computed(() => health.isOnline && health.connection !== 'stale');
 const onlineLabel = computed(() => (online.value ? 'Online' : 'Offline'));
@@ -68,7 +70,12 @@ const triggerLabel = computed(() => {
 });
 
 function rowLabel(row: FailedRowLike): string {
-  return row.path ?? row.messageKey ?? 'write';
+  return row.save ?? row.path ?? row.messageKey ?? 'write';
+}
+
+/** A 409 is refused every time: the record is not what this save was made from. */
+function isOutdatedSave(row: FailedRowLike): boolean {
+  return row.save !== undefined && row.error?.status === 409;
 }
 
 function isRowBusy(row: FailedRowLike): boolean {
@@ -150,7 +157,7 @@ function openActivityPanel(close?: () => void): void {
 
           <div v-if="failedRows.length > 0" class="flex min-w-0 flex-col gap-1" data-failed-writes>
             <p class="font-medium text-highlighted">
-              Failed outbox writes ({{ failedRows.length }})
+              Not saved ({{ failedRows.length }})
             </p>
             <div
               v-for="row in failedRows"
@@ -158,11 +165,15 @@ function openActivityPanel(close?: () => void): void {
               class="flex min-w-0 flex-col gap-1 rounded border border-default p-2"
             >
               <span class="break-words text-meta text-muted">{{ rowLabel(row) }}</span>
-              <span v-if="row.error?.message" class="break-words text-meta text-muted">
+              <span v-if="isOutdatedSave(row)" class="break-words text-meta text-muted">
+                Refused: {{ row.error?.message }}. Discard your change to see the current version.
+              </span>
+              <span v-else-if="row.error?.message" class="break-words text-meta text-muted">
                 {{ row.error.message }}
               </span>
               <div class="flex flex-wrap gap-1">
                 <UButton
+                  v-if="!isOutdatedSave(row)"
                   label="Retry"
                   size="xs"
                   color="error"

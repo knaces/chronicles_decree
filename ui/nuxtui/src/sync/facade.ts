@@ -197,6 +197,7 @@ import type {
 } from './ui-state';
 import {
   discardFailed as outboxDiscardFailed,
+  isSaveRow,
   retryFailed as outboxRetryFailed,
 } from './outbox';
 import {
@@ -421,8 +422,14 @@ function observeJob(jobId: string): Observable<JobDoc | undefined> {
   );
 }
 
+/** The queue without saves on their way: those belong to the window that waits. */
 function observeOutbox() {
-  return fromLiveQuery(() => db.outbox.orderBy('seq').toArray());
+  return fromLiveQuery(() =>
+    db.outbox
+      .orderBy('seq')
+      .filter((row) => !isSaveRow(row) || row.state === 'failed')
+      .toArray(),
+  );
 }
 
 function observeUiState(namespace?: string): Observable<UiStateDoc[]> {
@@ -1203,6 +1210,19 @@ export interface SillyTavernImportOptions {
   name?: string;
 }
 
+/** Reads that bring back every record a save of this kind may have changed. */
+const SAVED_RECORD_READS: Record<string, () => Promise<unknown>> = {
+  universe: libraryApi.universes.list,
+  character: libraryApi.characters.list,
+  lorebook: libraryApi.lorebooks.list,
+  promptbook: libraryApi.promptbook.list,
+};
+
+/** Read what a discarded save was about; `group` is the row's `record:<kind>:<id>`. */
+async function rereadSaved(group: string): Promise<void> {
+  await SAVED_RECORD_READS[group.split(':')[1] ?? '']?.();
+}
+
 const adminApi = {
   accounts: {
     list: async (
@@ -1547,6 +1567,7 @@ export const sync = {
     retryFailed: retryFailedOutbox,
     discardFailed: discardFailedOutbox,
   },
+  rereadSaved,
 
   // auth / account
   ...authApi,

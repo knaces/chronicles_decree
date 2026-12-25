@@ -369,6 +369,8 @@ describe('a save that waits for its answer', () => {
     );
     sync.nudgeOutbox();
     await vi.waitFor(async () => expect((await dbMod.db.outbox.get(seq))?.state).toBe('failed'));
+    const { firstValueFrom } = await import('rxjs');
+    expect(await firstValueFrom(sync.observeOutbox())).toMatchObject([{ seq, state: 'failed' }]);
     favorite = refuse(200, { favorite: true });
     await expect(star()).resolves.toEqual({ favorite: true });
   });
@@ -377,6 +379,8 @@ describe('a save that waits for its answer', () => {
     favorite = (init) => openEnded(init?.signal);
     const saving = star();
     await vi.waitFor(() => expect(sent).toHaveLength(1));
+    const { firstValueFrom } = await import('rxjs');
+    expect(await firstValueFrom(sync.observeOutbox())).toEqual([]);
     await dbMod.db.transaction('rw', dbMod.db.outbox, dbMod.db.drafts, outbox.withdrawQueueWithin);
     await expect(saving).rejects.toMatchObject({ code: 'not_saved' });
   });

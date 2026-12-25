@@ -2,7 +2,7 @@ import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
 import { useObservable } from '@vueuse/rxjs';
 import { sync } from '@/sync';
-import type { OutboxRow, UiStateAddress, UiStateDoc } from '@/sync';
+import type { OutboxRow, QueuedMethodId, UiStateAddress, UiStateDoc } from '@/sync';
 import type { JsonObject, JsonValue } from '../contracts/common';
 import { applyColorMode } from '@/app/color-mode';
 import { toJsonValue, toUiError } from './helpers';
@@ -32,6 +32,21 @@ import type { UiError } from './types';
 // (revision/patch/outbox owned by sync/ui-state). The synced ui.prefs.theme
 // row is applied to Nuxt UI's @vueuse color mode through the color-mode bridge.
 
+/** What the user was saving, per queued RPC method. */
+const SAVE_LABELS: Record<QueuedMethodId, string> = {
+  'library.favorite.set': 'Favorite mark',
+};
+
+/** A write the queue gave up on; `save` names it when it was a save of a record. */
+export type FailedWrite = OutboxRow & { save?: string };
+
+function describeSave(row: OutboxRow): string | undefined {
+  if (row.intentKind !== 'request' || !row.actionType) return undefined;
+  const label = SAVE_LABELS[row.actionType as QueuedMethodId] ?? 'Save';
+  const name = (row.payload?.body as { name?: unknown } | undefined)?.name;
+  return typeof name === 'string' && name !== '' ? `${label}: ${name}` : label;
+}
+
 export const useUiStateStore = defineStore('uiState', () => {
   const initialized = ref(false);
   /** Last write error for each address (keyed namespace|key|scope). */
@@ -57,15 +72,11 @@ export const useUiStateStore = defineStore('uiState', () => {
   /** True once the sync worker's initial UI-state read has completed. */
   const hydrated = computed<boolean>(() => hydratedObs.value ?? false);
 
-  /** Failed UI-state outbox rows (paused group; recover via retry/discard). */
-  const failedOutboxRows = computed<OutboxRow[]>(() =>
-    (outboxObs.value ?? []).filter(
-      (row) =>
-        row.state === 'failed' &&
-        (row.intentKind === 'uistate-patch' ||
-          row.intentKind === 'uistate-put' ||
-          row.group?.startsWith('ui:') === true),
-    ),
+  /** Failed UI-state writes, and failed saves no window waited for. */
+  const failedOutboxRows = computed<FailedWrite[]>(() =>
+    (outboxObs.value ?? [])
+      .filter((row) => row.state === 'failed' && row.intentKind !== 'action-stream')
+      .map((row) => ({ ...row, save: describeSave(row) })),
   );
 
   async function retryFailedWrite(seq: number): Promise<boolean> {
@@ -80,11 +91,14 @@ export const useUiStateStore = defineStore('uiState', () => {
   }
 
   async function discardFailedWrite(seq: number): Promise<boolean> {
+    const saved = failedOutboxRows.value.find((row) => row.seq === seq && row.save);
     const ok = await sync.discardFailed(seq);
     if (!ok) return false;
     clearError('_outbox');
     try {
-      await withStepUp(() => sync.readUiState({ replace: true }));
+      await withStepUp<unknown>(() =>
+        saved ? sync.rereadSaved(saved.group) : sync.readUiState({ replace: true }),
+      );
     } catch (err) {
       errors.value = { ...errors.value, _outbox: toUiError(err) };
     }

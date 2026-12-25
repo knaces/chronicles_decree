@@ -134,6 +134,28 @@ describe('StatusPopover failed-write recovery', () => {
     expect(mocks.ui.discardFailedWrite).toHaveBeenCalledWith(2);
   });
 
+  it('offers only Discard for a save made from an old revision', async () => {
+    const save = { save: 'Save character: Aria', messageKey: 'library.characters.update:1' };
+    mocks.ui.failedOutboxRows = [{ seq: 5, ...save, error: { status: 409, message: 'character revision conflict' } }];
+    await openPopover();
+    const list = document.body.querySelector('[data-failed-writes]');
+    expect(list?.textContent).toContain('Save character: Aria');
+    expect(list?.textContent).toContain('character revision conflict. Discard your change');
+    expect(list?.textContent).not.toContain('Retry');
+    buttonWithText('Discard').click();
+    await flushPromises();
+    expect(mocks.ui.discardFailedWrite).toHaveBeenCalledWith(5);
+
+    mocks.ui.failedOutboxRows = [
+      { seq: 6, ...save, error: { status: 422, code: 'validation', message: 'Name is required' } },
+    ];
+    await flushPromises();
+    expect(list?.textContent).toContain('Name is required');
+    buttonWithText('Retry').click();
+    await flushPromises();
+    expect(mocks.ui.retryFailedWrite).toHaveBeenCalledWith(6);
+  });
+
   it('keeps recovery controls reachable in a viewport-constrained scroll region with 44px targets', async () => {
     mocks.ui.failedOutboxRows = [
       {

@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   retryFailed: vi.fn(),
   discardFailed: vi.fn(),
   readUiState: vi.fn(),
+  rereadSaved: vi.fn(),
   writeUiStateValue: vi.fn(),
   writeUiStatePatch: vi.fn(),
   deleteUiStateRow: vi.fn(),
@@ -60,6 +61,7 @@ vi.mock('@/sync', async () => {
     retryFailed: mocks.retryFailed,
     discardFailed: mocks.discardFailed,
     readUiState: mocks.readUiState,
+    rereadSaved: mocks.rereadSaved,
     writeUiStateValue: mocks.writeUiStateValue,
     writeUiStatePatch: mocks.writeUiStatePatch,
     deleteUiStateRow: mocks.deleteUiStateRow,
@@ -125,7 +127,7 @@ describe('uiState store failed outbox recovery', () => {
       makeRow({ seq: 2, state: 'pending' }),
       makeRow({
         seq: 3,
-        intentKind: 'request',
+        intentKind: 'action-stream',
         group: 'chat:c1:turn',
         messageKey: 'chat:c1:send',
       }),
@@ -149,6 +151,25 @@ describe('uiState store failed outbox recovery', () => {
     expect(mocks.discardFailed).toHaveBeenCalledWith(7);
     expect(mocks.readUiState).toHaveBeenCalledWith({ replace: true });
     expect(ui.errors._outbox).toBeUndefined();
+  });
+
+  it('names a failed save and reads its record again when it is discarded', async () => {
+    const ui = useUiStateStore();
+    mocks.outbox$.next([
+      makeRow({
+        seq: 4,
+        intentKind: 'request',
+        actionType: 'library.favorite.set',
+        payload: { kind: 'character', id: 'ch1', favorite: true },
+        group: 'record:character:ch1',
+      }),
+    ]);
+    await nextTick();
+    expect(ui.failedOutboxRows.map((row) => row.save)).toEqual(['Favorite mark']);
+    mocks.discardFailed.mockResolvedValueOnce(true);
+    await expect(ui.discardFailedWrite(4)).resolves.toBe(true);
+    expect(mocks.rereadSaved).toHaveBeenCalledWith('record:character:ch1');
+    expect(mocks.readUiState).not.toHaveBeenCalled();
   });
 
   it('records the refresh error after discard and still returns the discard result', async () => {

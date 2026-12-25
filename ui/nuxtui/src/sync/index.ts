@@ -35,7 +35,7 @@ export type {
 } from './transport';
 export { BOOTING_SYNC_STATUS, normalizeSyncStatus } from './worker-rpc';
 export { RPC_METHOD_IDS } from './rpc-contract';
-export type { RpcMethodId } from './rpc-contract';
+export type { QueuedMethodId, RpcMethodId } from './rpc-contract';
 export type {
   SyncStatus,
   SyncState,
