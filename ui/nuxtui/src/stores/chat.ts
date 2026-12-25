@@ -2017,6 +2017,8 @@ export const useChatStore = defineStore('chat', () => {
   async function loadContextPreview(chatIdArg?: string): Promise<PromptContextResponse | null> {
     const id = chatIdArg ?? activeChatId.value;
     if (!id) return null;
+    // The preview's panels name party members from the roster.
+    if (!partyLoaded.value && id === activeChatId.value) void loadParty(id);
     return contextRequest.run(
       () => sync.chats.contextPreview(id),
       (res) => {

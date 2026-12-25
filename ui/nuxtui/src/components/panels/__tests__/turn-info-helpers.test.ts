@@ -105,17 +105,17 @@ describe('turn info overview and row helpers', () => {
       'a2',
     );
     const byKey = Object.fromEntries(rows.map((entry) => [entry.key, entry]));
-    expect(byKey.chat?.value).toBe('c1');
+    expect(byKey.chat?.value).toBe('Untitled chat');
     expect(byKey.ordinal?.value).toBe('4');
     expect(byKey.key?.value).toBe('boundary:b1');
     expect(byKey.grouping?.value).toBe('Boundary + tail');
-    expect(byKey.boundary?.value).toBe('b1 (Reader)');
+    expect(byKey.boundary?.value).toBe('Reader, position 1');
     expect(byKey.tail?.value).toBe('Current tail');
     expect(byKey.rows?.value).toBe('2 total (1 tail)');
     expect(byKey.positions?.value).toBe('1 to 2');
     expect(byKey.variants?.value).toBe('1');
     expect(byKey.live?.value).toBe('1');
-    expect(byKey.anchored?.value).toBe('a2');
+    expect(byKey.anchored?.value).toBe('Aria, position 2');
 
     // Anchors not in the turn and absent chat ids are omitted.
     const plain = turnOverviewRows(turn(), null, 'missing-row');

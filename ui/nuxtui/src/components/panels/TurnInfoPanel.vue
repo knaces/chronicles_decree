@@ -18,7 +18,7 @@ import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import BlocksList from '@/components/context/BlocksList.vue';
 import BudgetReport from '@/components/context/BudgetReport.vue';
 import MetaList from '@/components/context/MetaList.vue';
-import { contextMetaRows } from '@/components/context/context-helpers';
+import { contextMetaRows, partyMemberName } from '@/components/context/context-helpers';
 import { icons } from '@/design/icons';
 import { useChatStore } from '@/stores';
 import UsageCallList from '@/components/context/UsageCallList.vue';
@@ -71,11 +71,15 @@ const anchoredRow = computed<string>(() => {
   return turn.value.rows.some((row) => row.id === anchor) ? anchor : '';
 });
 
+const names = computed(() => ({
+  chat: chat.chat?.name,
+  member: (id: string) => partyMemberName(chat.party, id),
+}));
 const rowViews = computed(() =>
-  turn.value ? turnRowViewModels(turn.value, anchoredRow.value) : [],
+  turn.value ? turnRowViewModels(turn.value, anchoredRow.value, names.value) : [],
 );
 const overviewRows = computed(() =>
-  turn.value ? turnOverviewRows(turn.value, chatId.value, anchoredRow.value) : [],
+  turn.value ? turnOverviewRows(turn.value, chatId.value, anchoredRow.value, names.value) : [],
 );
 const turnMissingTitle = computed(() =>
   turnOrdinal.value !== null ? `Turn ${turnOrdinal.value} is not available` : 'Turn is not available',

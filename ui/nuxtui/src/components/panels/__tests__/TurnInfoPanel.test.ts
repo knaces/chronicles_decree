@@ -300,12 +300,12 @@ describe('TurnInfoPanel turn metadata', () => {
     expect(overview.find('[data-meta-value="ordinal"]').text()).toBe('2');
     expect(overview.find('[data-meta-value="key"]').text()).toBe('boundary:b1');
     expect(overview.find('[data-meta-value="grouping"]').text()).toBe('Boundary + tail');
-    expect(overview.find('[data-meta-value="boundary"]').text()).toBe('b1 (Reader)');
+    expect(overview.find('[data-meta-value="boundary"]').text()).toBe('Reader, position 1');
     expect(overview.find('[data-meta-value="tail"]').text()).toBe('History');
     expect(overview.find('[data-meta-value="rows"]').text()).toBe('3 total (2 tail)');
     expect(overview.find('[data-meta-value="positions"]').text()).toBe('1 to 3');
     expect(overview.find('[data-meta-value="variants"]').text()).toBe('1');
-    expect(overview.find('[data-meta-value="anchored"]').text()).toBe('a2');
+    expect(overview.find('[data-meta-value="anchored"]').text()).toMatch(/, position 3$/);
 
     const rows = app.findAll('[data-turn-info-row]');
     expect(rows.map((row) => row.attributes('data-turn-info-row'))).toEqual(['b1', 'p1', 'a2']);

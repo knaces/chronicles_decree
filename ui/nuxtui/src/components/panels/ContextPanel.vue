@@ -25,6 +25,7 @@ import {
   buildPayloadRequest,
   contextMetaRows,
   partyPromptSummaries,
+  partyPromptTitle,
   payloadBadges,
   payloadMetaRows,
 } from '@/components/context/context-helpers';
@@ -269,7 +270,7 @@ function loadPayload(): void {
               >
                 <div class="flex min-w-0 flex-wrap items-center gap-2">
                   <strong class="min-w-0 break-all text-meta font-semibold text-highlighted">
-                    {{ entry.key }}
+                    {{ partyPromptTitle(chat.party, entry.key) }}
                   </strong>
                   <span class="text-meta text-muted">{{ entry.summary }}</span>
                 </div>

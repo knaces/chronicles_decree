@@ -424,6 +424,24 @@ export function partyPromptSummary(
   };
 }
 
+/** A party member's name for lists; the id when the roster does not know it. */
+export function partyMemberName(
+  party: { members?: ReadonlyArray<{ id: string; name: string }> } | null | undefined,
+  id: string,
+): string {
+  return party?.members?.find((member) => member.id === id)?.name || id;
+}
+
+/** Party prompts are keyed `party:group` or `party:<member id>`. */
+export function partyPromptTitle(
+  party: Parameters<typeof partyMemberName>[0],
+  key: string,
+): string {
+  const id = key.replace(/^party:/, '');
+  if (id === key) return key;
+  return id === 'group' ? 'Party group' : partyMemberName(party, id);
+}
+
 export function partyPromptSummaries(
   partyPrompts: Record<string, Payload> | null | undefined,
 ): PartyPromptSummary[] {
