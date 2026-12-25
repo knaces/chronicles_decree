@@ -375,15 +375,26 @@ func (r *replyRun) runPhaseStages(req chat.StageRunRequest, primaryRef string, m
 	if len(calls) == 0 {
 		return nil
 	}
+	planned := make([]int64, len(calls))
+	for i, call := range calls {
+		planned[i] = call.position
+	}
+	slots, err := r.m.chat.StageSlots(r.ctx, r.chatID, mainPosition, planned)
+	if err != nil {
+		return err
+	}
+	for i := range calls {
+		calls[i].position = slots[i]
+	}
 	if err := r.reservePhaseSlots(calls); err != nil {
 		return err
 	}
 	defer r.discardReservedCalls(calls)
-	planned := make([]string, len(calls))
+	stages := make([]string, len(calls))
 	for i, call := range calls {
-		planned[i] = call.stage
+		stages[i] = call.stage
 	}
-	r.j.planStages(planned)
+	r.j.planStages(stages)
 	if !hasMain {
 		if req.BoundaryID != "" {
 			r.j.setTurnID(req.BoundaryID)

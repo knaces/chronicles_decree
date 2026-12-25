@@ -461,6 +461,9 @@ func (m *Manager) AppendRow(ctx context.Context, chatID string, in RowInput) (Ro
 	if err := validateRowFields(in.Role, in.Origin, in.Meta); err != nil {
 		return Row{}, err
 	}
+	if err := m.finishSettlement(ctx, chatID); err != nil {
+		return Row{}, err
+	}
 	sess, err := m.acquireExisting(ctx, chatID)
 	if err != nil {
 		return Row{}, err

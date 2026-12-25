@@ -3,7 +3,6 @@ package images
 import (
 	"bytes"
 	"context"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -300,10 +299,10 @@ func TestBranchHookErrorCompensatesDestinationDir(t *testing.T) {
 	ctx := context.Background()
 	src := env.createChat("branch-fail")
 	r1 := env.appendRow(src.ID, "user", "u1", posPtr(1000))
-	// Storage path points at a missing file so Copy fails after partial work.
+	// An unusable storage path makes Copy fail after partial work.
 	env.seedImage(src.ID, Image{
 		ID: "broken", Position: 500, AnchorTurnID: &r1.ID, Status: StatusReady,
-		StoragePath: "images/" + src.ID + "/broken.png", MIME: "image/png",
+		StoragePath: "../broken.png", MIME: "image/png",
 	}, nil)
 	destID := "destfail"
 	// Pre-create a destination file to prove compensating cleanup removes the dir.
@@ -331,9 +330,9 @@ func TestBranchHookErrorCompensatesDestinationDir(t *testing.T) {
 	destSess.Release()
 	srcSess.Release()
 	if hookErr == nil {
-		t.Fatalf("BranchHookTx succeeded with missing source file")
+		t.Fatalf("BranchHookTx succeeded with an unusable source path")
 	}
-	if !apperr.Is(hookErr, apperr.CodeNotFound) && !errors.Is(hookErr, os.ErrNotExist) {
+	if !apperr.Is(hookErr, apperr.CodeValidation) {
 		t.Fatalf("BranchHookTx err = %v", hookErr)
 	}
 	if _, err := os.Stat(filepath.Join(env.mediaStore.Root(), "images", destID)); !os.IsNotExist(err) {

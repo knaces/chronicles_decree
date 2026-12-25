@@ -3,6 +3,7 @@ package images
 import (
 	"bytes"
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -598,21 +599,22 @@ func TestDeleteImageGroup(t *testing.T) {
 	}
 }
 
-func TestDeleteImageGroupRollsBackBytes(t *testing.T) {
+func TestDeleteImageRollbackKeepsBytes(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()
 	ch := env.createChat("rollback")
 
 	root := env.seedImage(ch.ID, Image{ID: "root", Position: 1000}, testPNG)
-	bad := env.seedImage(ch.ID, Image{ID: "bad", Position: 2000, VariantOf: root.ID}, nil)
-	// An invalid storage path fails the second member's backup read after the
-	// first member's bytes were deleted, forcing the rollback compensation to
-	// restore the first member's bytes along with the rolled-back rows.
-	setRawStoragePath(t, env, ch.ID, bad.ID, "../escape")
-
-	_, err := env.mgr.DeleteGroup(ctx, ch.ID, root.ID, root.Revision)
-	if !apperr.Is(err, apperr.CodeValidation) {
-		t.Fatalf("DeleteGroup err = %v, want validation", err)
+	env.seedImage(ch.ID, Image{ID: "other", Position: 2000, VariantOf: root.ID}, nil)
+	failed := errors.New("later step failed")
+	err := env.chat.WriteTx(ctx, ch.ID, func(tx storage.Tx) error {
+		if err := env.mgr.deleteImageRowTx(ctx, tx, root); err != nil {
+			return err
+		}
+		return failed
+	})
+	if !errors.Is(err, failed) {
+		t.Fatalf("delete err = %v", err)
 	}
 	remaining := env.rawImages(ch.ID)
 	if len(remaining) != 2 {
@@ -628,17 +630,16 @@ func TestDeleteImageGroupRollsBackBytes(t *testing.T) {
 	}
 }
 
-func TestDeleteImageRowStoreReadErrorKeepsRow(t *testing.T) {
+// A row whose stored path is unusable can still be removed.
+func TestDeleteImageRowWithBadPath(t *testing.T) {
 	env := newTestEnv(t)
-	ctx := context.Background()
-	ch := env.createChat("delete-read-error")
+	ch := env.createChat("delete-bad-path")
 	img := env.seedImage(ch.ID, Image{ID: "img", Position: 1000}, nil)
 	setRawStoragePath(t, env, ch.ID, img.ID, "../escape")
-	err := env.mgr.Delete(ctx, ch.ID, img.ID, img.Revision)
-	if !apperr.Is(err, apperr.CodeValidation) {
-		t.Fatalf("Delete err = %v, want validation", err)
+	if err := env.mgr.Delete(context.Background(), ch.ID, img.ID, img.Revision); err != nil {
+		t.Fatal(err)
 	}
-	if got := env.rawImages(ch.ID); len(got) != 1 || got[0].ID != img.ID || got[0].Status != StatusReady {
-		t.Fatalf("row after failed delete = %+v", got)
+	if got := env.rawImages(ch.ID); len(got) != 0 {
+		t.Fatalf("rows after delete = %+v", got)
 	}
 }

@@ -37,11 +37,83 @@ const MaxHistoryPosition int64 = maxPosition
 // PositionSource reports one history position source (committed chat rows, W5
 // image rows). Max reports the maximum existing position and whether the
 // source has any rows; Occupied reports whether any row of the source occupies
-// pos. SourceName identifies the source in conflict details.
+// pos; After reports the lowest position above pos. SourceName identifies the source in conflict details.
 type PositionSource interface {
 	SourceName() string
 	Max(ctx context.Context, tx storage.Tx) (max int64, exists bool, err error)
 	Occupied(ctx context.Context, tx storage.Tx, pos int64) (bool, error)
+	After(ctx context.Context, tx storage.Tx, pos int64) (next int64, exists bool, err error)
+}
+
+// after returns the lowest occupied position above pos over every source.
+func (a *Allocator) after(ctx context.Context, tx storage.Tx, pos int64) (next int64, exists bool, err error) {
+	for _, src := range a.snapshotSources() {
+		n, ok, err := src.After(ctx, tx, pos)
+		if err != nil {
+			return 0, false, err
+		}
+		if ok && (!exists || n < next) {
+			next, exists = n, true
+		}
+	}
+	return next, exists, nil
+}
+
+// stageSlotsTx returns positions for the planned stages that follow anchor. The
+// planned ones stay while nothing occupies them. Otherwise, for example when an
+// image was made before the reply it follows, the stages share the room between
+// anchor and the next occupied position, so they keep their order and never
+// collide. vacated names positions whose rows the caller is about to delete.
+func (m *Manager) stageSlotsTx(ctx context.Context, tx storage.Tx, anchor int64, planned []int64, vacated map[int64]bool) ([]int64, error) {
+	free := true
+	for _, pos := range planned {
+		if vacated[pos] {
+			continue
+		}
+		_, occupied, err := m.alloc.Occupied(ctx, tx, pos)
+		if err != nil {
+			return nil, err
+		}
+		free = free && !occupied
+	}
+	if free {
+		return planned, nil
+	}
+	next, exists := anchor, true
+	for exists {
+		var err error
+		if next, exists, err = m.alloc.after(ctx, tx, next); err != nil {
+			return nil, err
+		}
+		if !vacated[next] {
+			break
+		}
+	}
+	step := (next - anchor) / int64(len(planned)+1)
+	if step < 1 {
+		return nil, apperr.New(apperr.CodeConflict, "no room for the reply before the next message", map[string]any{"position": next})
+	}
+	slots := make([]int64, len(planned))
+	for i := range slots {
+		slots[i] = anchor + step*int64(i+1)
+	}
+	return slots, nil
+}
+
+// StageSlots is stageSlotsTx for stages that follow a committed row.
+func (m *Manager) StageSlots(ctx context.Context, chatID string, anchor int64, planned []int64) ([]int64, error) {
+	sess, err := m.acquireExisting(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	defer sess.Release()
+	var slots []int64
+	err = sess.DB.Read(ctx, func(tx storage.Tx) error {
+		var err error
+		slots, err = m.stageSlotsTx(ctx, tx, anchor, planned, nil)
+		return err
+	})
+	return slots, err
 }
 
 // Allocator is the single chat position allocator shared by chat rows and

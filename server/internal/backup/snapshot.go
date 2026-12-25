@@ -13,20 +13,27 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"chronicles-decree/server/internal/storage"
 )
 
 // snapshotInto writes the system DB snapshot, profile/chat databases, and all
-// remaining regular data files into outDir.
+// remaining regular data files into outDir. Files are copied before the
+// databases, so one deleted meanwhile is still there for the rows that name it,
+// and once more after them for files that came or changed meanwhile.
 func (m *Manager) snapshotInto(ctx context.Context, outDir string) error {
+	started := time.Now().Add(-2 * time.Second) // file times can be this coarse
+	if err := m.copyDataTree(ctx, outDir, time.Time{}); err != nil {
+		return err
+	}
 	if err := m.systemDB.SnapshotTo(ctx, filepath.Join(outDir, systemFile)); err != nil {
 		return fmt.Errorf("snapshot %s: %w", systemFile, err)
 	}
 	if err := m.snapshotSpaces(ctx, outDir); err != nil {
 		return err
 	}
-	return m.copyDataTree(ctx, outDir)
+	return m.copyDataTree(ctx, outDir, started)
 }
 
 func (m *Manager) snapshotSpaces(ctx context.Context, outDir string) error {
@@ -127,8 +134,9 @@ func (m *Manager) snapshotChats(ctx context.Context, accountID, liveDir, outDir 
 // copyDataTree copies remaining regular files (secret keys, shared folders,
 // etc.) while skipping backups, cache, restore artifacts, temp files, known
 // databases (handled above), stray *.db files (restore rejects them),
-// sidecars, non-regular/symlink entries, and files removed during the walk.
-func (m *Manager) copyDataTree(ctx context.Context, outDir string) error {
+// sidecars, non-regular/symlink entries, and files removed during the walk. A
+// file already copied is copied again only when it changed after since.
+func (m *Manager) copyDataTree(ctx context.Context, outDir string, since time.Time) error {
 	return filepath.WalkDir(m.dataDir, func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			if p != m.dataDir && errors.Is(walkErr, os.ErrNotExist) {
@@ -185,6 +193,9 @@ func (m *Manager) copyDataTree(ctx context.Context, outDir string) error {
 		target, err := joinUnder(outDir, relSlash)
 		if err != nil {
 			return err
+		}
+		if _, serr := os.Lstat(target); serr == nil && info.ModTime().Before(since) {
+			return nil
 		}
 		err = copyRegularFile(p, target)
 		if errors.Is(err, os.ErrNotExist) {
