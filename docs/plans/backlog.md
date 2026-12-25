@@ -8,7 +8,7 @@
 |---|---|---|
 | Browser compression residuals (C1-C3 landed) | Engine registry/arbitration (C1), browser ONNX runtime (C2), and wiring/claim/status/config (C3) are landed and verified; see `docs/archive/plans/browser-compression*.md`. Remaining open: (1) one manual real-browser reload cache-survival confirmation (headless Chromium `Cache.put` env failure only) -- if it fails, open an OPFS-backed model store issue; (2) fp16/WebGPU path blocked until an ORT >= 1.30 webgpu build is bundled (q8 always WASM per EP policy); (3) browser model cache eviction policy unspecified. | Residuals open |
 | General review follow-ups | Account transition fencing (multi-user only) and the partly checked [RP verification targets](../reviews/2026-12-21-review-triage.md#rp-verification-targets-unverified-not-confirmed-defects). | Unscheduled |
-| Authoring follow-ups | New-connection detour (Create API/secret) does not return to the draft; shipped-default reimport has no UI (`/profile/seeds/reimport`). | Unscheduled |
+| Authoring follow-ups | New-connection detour (Create API/secret) does not return to the draft. | Unscheduled |
 | Nuxt UI vendor reuse | Built ([S1-S8](ui-vendor-layout.md)); only the manual visual checks of S7c and S8 are left. | Visual checks open |
 
 ## Backlog (unscheduled)

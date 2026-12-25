@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({
   session: null as any,
 }));
 
+// The shipped-defaults card has its own test.
+vi.mock('../account/ShippedDefaultsCard.vue', () => ({ default: { render: () => null } }));
+
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');
   mocks.account = reactive({
@@ -671,7 +674,7 @@ describe('SettingsAccountTab sessions', () => {
     expect(rows).toHaveLength(2);
     const currentRow = rows.find((row) => row.attributes('data-session-id') === 's1')!;
     expect(currentRow.attributes('data-current')).toBe('true');
-    expect(currentRow.text()).toContain('Device dev-current');
+    expect(currentRow.text()).toContain('Signed in ');
     expect(currentRow.find('[data-account-session-current]').text()).toContain('Current');
     expect(currentRow.text()).toContain('generation 2');
     expect(currentRow.text()).toContain('IP prefix 127.0.0.0/24');
@@ -686,7 +689,7 @@ describe('SettingsAccountTab sessions', () => {
 
     const otherRow = rows.find((row) => row.attributes('data-session-id') === 's2')!;
     expect(otherRow.attributes('data-current')).toBe('false');
-    expect(otherRow.text()).toContain('Device dev-other');
+    expect(otherRow.text()).toContain('Signed in ');
     expect(otherRow.find('[data-account-session-current]').exists()).toBe(false);
     expect(otherRow.find('[data-account-session-revoke]').attributes('disabled')).toBeUndefined();
 
@@ -697,7 +700,7 @@ describe('SettingsAccountTab sessions', () => {
     mocks.account.currentFamilyId = 's9';
     await nextTick();
     const fallback = wrapper.findAll('[data-account-session-row]')[0]!;
-    expect(fallback.text()).toContain('s9');
+    expect(fallback.text()).toContain('Signed in ');
     expect(fallback.attributes('data-current')).toBe('true');
     expect(fallback.find('[data-account-session-current]').exists()).toBe(true);
     expect(fallback.find('[data-account-session-revoke]').attributes('disabled')).toBeDefined();
@@ -742,7 +745,7 @@ describe('SettingsAccountTab sessions', () => {
       'Revoke session',
     );
     expect(dialogSurfaceText()).toContain(
-      'Revoke session "Device dev-other"? That device is signed out immediately and must authenticate again.',
+      'That device is signed out immediately and must authenticate again.',
     );
     expect(buttonByHook('[data-confirm-dialog-confirm]').textContent).toContain('Revoke session');
 

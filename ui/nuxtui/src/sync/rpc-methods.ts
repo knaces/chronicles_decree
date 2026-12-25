@@ -1225,6 +1225,8 @@ const rpcMethodHandlers = {
           revision: res.revision,
           values: res.values,
         });
+        // Provenance, effective values, and restored promptbook entries changed.
+        await rereadMirror(ctx, readEffective, readDefaults, () => fetchRecordList('promptbook'));
         return res;
       },
       'defaults.get': async () => readDefaults(),

@@ -16,6 +16,7 @@ import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import { formatTimestamp } from '@/components/chat/helpers';
 import DialogContainer from '@/components/container/DialogContainer.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
+import ShippedDefaultsCard from './account/ShippedDefaultsCard.vue';
 import { icons } from '@/design/icons';
 import { throttleRetryMessage } from '@/stores/helpers';
 import {
@@ -801,6 +802,8 @@ onMounted(() => {
         </ul>
       </div>
     </SettingsSectionCard>
+
+    <ShippedDefaultsCard />
 
     <!-- Reset profile -->
     <SettingsSectionCard form title="Reset profile" data-account-reset-profile data-account-tab>
