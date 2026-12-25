@@ -30,6 +30,7 @@ import {
   attachJobStream,
   errorFromShape,
   errorToShape,
+  lastServerContactAt,
   onSessionExpired,
   requestByPath,
   requestRoute,
@@ -67,11 +68,13 @@ import type { WorkerContext } from './rpc-methods';
 import {
   BOOTING_SYNC_STATUS,
   SYNC_SCHEMA_VERSION,
+  WORKER_NAME,
   WORKER_PROTOCOL_VERSION,
 } from './worker-rpc';
 import { WORKER_BUILD_ID } from './build-id';
 import {
   HEARTBEAT_INTERVAL_MS,
+  SERVER_CHECK_TIMEOUT_MS,
   evaluateBootOwnership,
   evaluateHeartbeatTick,
   openBroadcastChannel,
@@ -133,6 +136,9 @@ let bootAbortController: AbortController | null = null;
 let workerClosed = false;
 let shutdownPromise: Promise<void> | null = null;
 let claimedAt = Date.now();
+/** Last contact recorded by the previous owner, so a restart is not an outage. */
+let inheritedSyncAt = 0;
+let beatRunning = false;
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 let takeoverChannel: TakeoverChannelLike | null = null;
 const outboxShutdown = new AbortController();
@@ -1171,6 +1177,7 @@ function heartbeatRow(now: number): WorkerHeartbeat {
     buildId: WORKER_BUILD_ID,
     lastActiveAt: now,
     claimedAt,
+    lastSyncAt: Math.max(inheritedSyncAt, lastServerContactAt()),
   };
 }
 
@@ -1185,7 +1192,7 @@ function startHeartbeatTimer(): void {
   stopHeartbeatTimer();
   if (workerClosed || typeof setInterval !== 'function') return;
   heartbeatTimer = setInterval(() => {
-    void heartbeatTick().catch(() => undefined);
+    void syncBeat().catch(() => undefined);
   }, HEARTBEAT_INTERVAL_MS);
   const unref = (heartbeatTimer as { unref?: () => void }).unref;
   if (typeof unref === 'function') unref.call(heartbeatTimer);
@@ -1239,7 +1246,7 @@ function announceTakeover(): void {
 }
 
 /** Shared takeover cleanup: stop all work, close Dexie, self.close() once. */
-function shutdownForTakeover(): Promise<void> {
+function shutdownForTakeover(ownerBuildId: string): Promise<void> {
   if (shutdownPromise) return shutdownPromise;
   if (workerClosed) return Promise.resolve();
   workerClosed = true;
@@ -1259,7 +1266,10 @@ function shutdownForTakeover(): Promise<void> {
       // Already aborted.
     }
     for (const pass of activeDrainPromises) pending.push(pass);
-    for (const port of [...ports]) removePort(port);
+    for (const port of [...ports]) {
+      sendToPort(port, { kind: 'retired', buildId: ownerBuildId });
+      removePort(port);
+    }
     await Promise.allSettled(pending);
     try {
       db.close();
@@ -1285,7 +1295,46 @@ function handleTakeoverMessage(raw: unknown): void {
   const message = parseTakeoverMessage(raw);
   if (!message) return;
   if (!shouldYieldToTakeover(WORKER_INSTANCE_ID, claimedAt, message)) return;
-  void shutdownForTakeover();
+  void shutdownForTakeover(message.buildId);
+}
+
+/**
+ * One beat of the main syncer: confirm the server is there, then record both
+ * timestamps (worker alive, server last reached) in the heartbeat row every
+ * window reads.
+ */
+async function syncBeat(): Promise<void> {
+  if (workerClosed || beatRunning) return;
+  beatRunning = true;
+  try {
+    await checkServer();
+    await heartbeatTick();
+  } finally {
+    beatRunning = false;
+  }
+}
+
+/**
+ * Any answer counts as contact, so a check stuck behind busy streams is not an
+ * outage. Status changes only when the answer does; the first answer after an
+ * outage resumes what it interrupted.
+ */
+async function checkServer(): Promise<void> {
+  await runWithDeadline((signal) => requestRoute('health.get', { signal }), {
+    label: 'health.get',
+    timeoutMs: SERVER_CHECK_TIMEOUT_MS,
+  }).catch(() => undefined);
+  if (Date.now() - lastServerContactAt() >= HEARTBEAT_INTERVAL_MS) {
+    if (status.online && status.state !== 'booting') await setStatus({ online: false });
+    return;
+  }
+  if (workerClosed || status.online || status.state === 'booting') return;
+  if (bootSettled) {
+    await setStatus({ online: true, error: null });
+    kickDrain();
+  } else {
+    void ensureBoot().catch(() => undefined);
+  }
 }
 
 async function heartbeatTick(now = Date.now()): Promise<HeartbeatTickOutcome> {
@@ -1295,7 +1344,7 @@ async function heartbeatTick(now = Date.now()): Promise<HeartbeatTickOutcome> {
     if (workerClosed) return 'closed';
     const action = evaluateHeartbeatTick(previous, WORKER_INSTANCE_ID, now);
     if (action === 'yield') {
-      await shutdownForTakeover();
+      await shutdownForTakeover(previous?.buildId ?? '');
       return 'yield';
     }
     if (action === 'refresh') {
@@ -1317,6 +1366,7 @@ async function claimWorkerOwnershipAtBoot(): Promise<{ reclaimInflight: boolean 
   if (workerClosed) return null;
   const decision = evaluateBootOwnership(previous, WORKER_INSTANCE_ID, now);
   claimedAt = now;
+  inheritedSyncAt = previous?.lastSyncAt ?? 0;
   await setMeta(META_WORKER_HEARTBEAT, heartbeatRow(now));
   if (workerClosed) return null;
   startHeartbeatTimer();
@@ -1665,14 +1715,6 @@ async function handleBootHardTimeout(): Promise<void> {
   }).catch(() => undefined);
 }
 
-function restartBoot(): void {
-  if (workerClosed) return;
-  bootSettled = false;
-  abortActiveBootAttempt();
-  boot.reset();
-  void ensureBoot().catch(() => undefined);
-}
-
 async function runBootSteps(attemptId: number, signal: AbortSignal): Promise<boolean> {
   if (!isActiveBootAttempt(attemptId, signal)) return false;
   await openMirrorDatabase(signal);
@@ -1821,9 +1863,9 @@ async function handlePortMessage(port: MessagePort, raw: unknown): Promise<void>
   if (message.kind === 'reconnect') {
     if (workerClosed) return;
     // Explicit same-instance tab reconnect: one forced auth/resync pass once
-    // boot settled; an unsettled/failed boot is restarted (never a no-op).
+    // boot settled; a running boot is joined and a failed one retried.
     if (bootSettled) void refreshAuth({ forceResync: true }).catch(() => undefined);
-    else restartBoot();
+    else void ensureBoot().catch(() => undefined);
     return;
   }
   if (message.kind === 'outbox-nudge') {
@@ -1835,11 +1877,7 @@ async function handlePortMessage(port: MessagePort, raw: unknown): Promise<void>
   try {
     let ready = await ensureBoot();
     if (workerClosed) return;
-    if (
-      ready &&
-      request.method === 'boot.status' &&
-      (status.state === 'error' || status.error !== null)
-    ) {
+    if (ready && request.method === 'boot.status' && status.state === 'error') {
       // Explicit boot handshake against a settled-but-errored worker retries
       // boot (Retry path); a failed boot latch was already cleared.
       bootSettled = false;
@@ -1890,6 +1928,16 @@ async function handlePortMessage(port: MessagePort, raw: unknown): Promise<void>
   }
 }
 
+function workerHello(): WorkerHelloMessage {
+  return {
+    kind: 'hello',
+    epoch: WORKER_EPOCH,
+    protocol: WORKER_PROTOCOL_VERSION,
+    schemaVersion: SYNC_SCHEMA_VERSION,
+    buildId: WORKER_BUILD_ID,
+  };
+}
+
 /**
  * Attach a tab port: always replay hello + full status (including the worker
  * epoch) even for a same-instance reattach, then register message handlers.
@@ -1917,14 +1965,7 @@ function attachPort(port: MessagePort): void {
   } catch {
     // onmessage assignment already starts the port in some implementations.
   }
-  const hello: WorkerHelloMessage = {
-    kind: 'hello',
-    epoch: WORKER_EPOCH,
-    protocol: WORKER_PROTOCOL_VERSION,
-    schemaVersion: SYNC_SCHEMA_VERSION,
-    buildId: WORKER_BUILD_ID,
-  };
-  if (!sendToPort(port, hello)) return;
+  if (!sendToPort(port, workerHello())) return;
   sendToPort(port, { kind: 'status', status } satisfies StatusPushMessage);
 }
 
@@ -1933,6 +1974,7 @@ function attachedPortCount(): number {
 }
 
 interface SharedWorkerScopeLike {
+  name?: string;
   onconnect: ((event: MessageEvent) => void) | null;
 }
 
@@ -1947,13 +1989,21 @@ function isWorkerRuntime(): boolean {
 
 function bootstrapWorker(): void {
   const scope = globalThis as unknown as SharedWorkerScopeLike;
+  if (typeof scope.name === 'string' && scope.name !== WORKER_NAME) {
+    // A window of another build asked for its own worker and was served this
+    // script (an update replaces `assets/worker.js`). Say who we are and stay
+    // out of the way: booting would take syncing from the current windows.
+    scope.onconnect = (event: MessageEvent) => {
+      for (const port of event.ports) port.postMessage(workerHello());
+    };
+    return;
+  }
   scope.onconnect = (event: MessageEvent) => {
     for (const port of event.ports) attachPort(port);
     if (workerClosed) return;
-    // A new connection ensures boot; an unsettled/failed boot is retried
-    // rather than latching forever.
-    if (bootSettled) void ensureBoot().catch(() => undefined);
-    else restartBoot();
+    // A new connection joins the running boot or retries a failed one; it never
+    // cancels a boot other windows are waiting on.
+    void ensureBoot().catch(() => undefined);
   };
   ensureRuntimeTakeoverChannel();
 }
@@ -1967,6 +2017,7 @@ export {
   attachPort,
   attachStreamOnce,
   attachedPortCount,
+  bootstrapWorker,
   errorMessage as errorShapeMessage,
   executeStreamAction,
   handleChatScopeRemoved,
@@ -1982,5 +2033,6 @@ export {
   stopChatJobs,
   stopFeed,
   stopWorkerRuntime,
+  syncBeat,
   WORKER_EPOCH as workerEpoch,
 };

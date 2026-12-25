@@ -12,6 +12,7 @@ import { CompressionClient } from '@/compression/client';
 import type { CompressionCallResult, CompressionState } from '@/compression/client';
 import { canonicalModel, canonicalQuantize } from '@/compression/manifest';
 import type { ModelRequest, QuantizeRequest } from '@/compression/manifest';
+import { randomToken } from '@/shared/ids';
 import { unrefTimer } from '@/shared/timers';
 import { getByPath } from './helpers';
 import { browserEngineEnabled } from './profile-config-core';
@@ -106,7 +107,7 @@ function canonicalSettings(result: CompressionClaimResult): BrowserSettings {
  * client and gates the loop on session + profile engines config.
  */
 export function createCompressionEngine(deps: CompressionEngineDeps) {
-  const sessionId = deps.sessionId ?? crypto.randomUUID();
+  const sessionId = deps.sessionId ?? randomToken();
   const now = deps.now ?? (() => Date.now());
   const pollMs = deps.pollMs ?? COMPRESSION_POLL_MS;
   const leaseMarginMs = deps.leaseMarginMs ?? COMPRESSION_LEASE_MARGIN_MS;

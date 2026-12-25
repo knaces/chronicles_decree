@@ -74,6 +74,7 @@ vi.mock('@/stores', async () => {
     CONNECTION_ENTITY_KINDS: ['secret', 'api', 'connection'],
     connectionNewEntityId: (kind: string) => `${kind}:__new__`,
     useSessionStore: () => session,
+    useHealthStore: () => ({ connection: 'ok' }),
     useChatWorkspaceStore: () => workspace,
     useUiStateStore: () => ui,
     useConnectionsStore: () => connections,

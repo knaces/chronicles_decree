@@ -235,37 +235,85 @@ describe('worker boot deadline and recovery', () => {
     });
   });
 
-  it('restarts an unsettled boot on reconnect without waiting for the deadline', async () => {
+  it('joins a running boot on reconnect instead of cancelling it for the other windows', async () => {
     let authCalls = 0;
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === '/capabilities') return Promise.resolve(jsonResponse(CAPABILITIES));
-      if (url === '/auth/status') {
-        authCalls++;
-        if (authCalls === 1) return new Promise<Response>(() => undefined);
-        return Promise.resolve(jsonResponse(ANONYMOUS));
-      }
-      throw new Error(`unexpected fetch ${url}`);
-    });
-    vi.stubGlobal('fetch', fetchMock);
+    let answer!: (response: Response) => void;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/capabilities') return Promise.resolve(jsonResponse(CAPABILITIES));
+        if (url === '/auth/status') {
+          authCalls++;
+          return new Promise<Response>((resolve) => (answer = resolve));
+        }
+        throw new Error(`unexpected fetch ${url}`);
+      }),
+    );
     const port = mountPort();
     port.send({ kind: 'rpc', id: 'boot-1', method: 'boot.status' });
     await waitForFlag(() => authCalls >= 1);
 
-    port.send({ kind: 'reconnect' });
-    await waitForFlag(() => authCalls >= 2);
-    await settleAsync(15);
-    const persisted = await dbMod.db.meta.get(dbMod.META_SYNC_STATUS);
-    expect(persisted?.value).toMatchObject({ state: 'anonymous', error: null });
+    const second = mountPort();
+    second.send({ kind: 'reconnect' });
+    second.send({ kind: 'rpc', id: 'boot-2', method: 'boot.status' });
+    await settleAsync(10);
+    expect(authCalls).toBe(1);
 
-    port.send({ kind: 'rpc', id: 'boot-2', method: 'boot.status' });
-    await waitForFlag(() => rpcResults(port).length >= 2);
-    await settleAsync(4);
-    const results = rpcResults(port);
-    expect(results[results.length - 1]).toMatchObject({
-      ok: true,
-      data: { state: 'anonymous', error: null },
-    });
+    answer(jsonResponse(ANONYMOUS));
+    await waitForFlag(() => rpcResults(port).length + rpcResults(second).length >= 2);
+    expect(rpcResults(port)[0]).toMatchObject({ ok: true, data: { state: 'anonymous' } });
+    expect(rpcResults(second)[0]).toMatchObject({ ok: true, data: { state: 'anonymous' } });
+  });
+
+  it('checks the server without touching status until the answer changes, and never reboots a settled worker', async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    let up = true;
+    let health = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/healthz') health++;
+        if (!up) return Promise.reject(new TypeError('Failed to fetch'));
+        if (url === '/healthz') return Promise.resolve(jsonResponse({ status: 'ok' }));
+        if (url === '/capabilities') return Promise.resolve(jsonResponse(CAPABILITIES));
+        if (url === '/auth/status') return Promise.resolve(jsonResponse(ANONYMOUS));
+        throw new Error(`unexpected fetch ${url}`);
+      }),
+    );
+    const port = mountPort();
+    port.send({ kind: 'rpc', id: 'boot-1', method: 'boot.status' });
+    await waitForFlag(() => rpcResults(port).length >= 1);
+    port.posted.length = 0;
+
+    const beat = async (): Promise<number> => {
+      now += 5_000;
+      await worker!.syncBeat();
+      const row = await dbMod.db.meta.get(dbMod.META_WORKER_HEARTBEAT);
+      return (row?.value as { lastSyncAt: number }).lastSyncAt;
+    };
+    expect(await beat()).toBe(now);
+    expect(await beat()).toBe(now);
+    expect(health).toBe(2);
+    expect(statusPushes(port)).toEqual([]);
+
+    const lastGood = now;
+    up = false;
+    for (let i = 0; i < 4; i++) expect(await beat()).toBe(lastGood);
+    expect(statusPushes(port).map((status) => status.online)).toEqual([false]);
+
+    // A window opening mid-outage gets the known state, not a new boot.
+    const second = mountPort();
+    second.send({ kind: 'rpc', id: 'boot-2', method: 'boot.status' });
+    await waitForFlag(() => rpcResults(second).length >= 1);
+
+    up = true;
+    expect(await beat()).toBe(now);
+    const pushed = statusPushes(port);
+    expect(pushed.map((status) => status.online)).toEqual([false, true]);
+    expect(pushed.every((status) => status.state === 'anonymous')).toBe(true);
   });
 
   it('surfaces worker_unavailable when Dexie open is blocked and recovers after unblock', async () => {

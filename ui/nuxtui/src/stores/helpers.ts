@@ -160,6 +160,7 @@ const WORKER_LIVENESS_ERROR_CODES = new Set([
   'worker_unsupported',
   'worker_start_failed',
   'worker_closed',
+  'worker_superseded',
   'timeout',
 ]);
 
@@ -174,6 +175,8 @@ export function isWorkerLivenessError(
 export interface WorkerBootErrorSource {
   workerError?: UiError | null;
   bootFailure?: UiError | null;
+  /** The window already shows its page. */
+  loaded?: boolean;
   state?: string | null;
   statusError?: UiError | null;
   error?: UiError | null;
@@ -190,6 +193,8 @@ export function resolveWorkerBootError(
   source: WorkerBootErrorSource | null | undefined,
 ): UiError | null {
   if (!source) return null;
+  // Trouble after loading belongs to the connection bar, never to the page.
+  if (source.loaded && source.state !== 'error') return null;
   if (source.workerError) return source.workerError;
   if (source.bootFailure) return source.bootFailure;
   if (source.state === 'error') {

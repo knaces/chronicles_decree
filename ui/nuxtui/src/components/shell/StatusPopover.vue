@@ -33,7 +33,9 @@ const workspace = useChatWorkspaceStore();
 const busy = reactive<Record<number, boolean>>({});
 
 const failedRows = computed<FailedRowLike[]>(() => ui.failedOutboxRows);
-const onlineLabel = computed(() => (health.isOnline ? 'Online' : 'Offline'));
+// Same signal as the connection bar, so the two never disagree.
+const online = computed(() => health.isOnline && health.connection !== 'stale');
+const onlineLabel = computed(() => (online.value ? 'Online' : 'Offline'));
 
 // At-a-glance trigger state from the same health store + failed rows the
 // popover already reads: offline and a sync `error` state are errors (red),
@@ -41,7 +43,7 @@ const onlineLabel = computed(() => (health.isOnline ? 'Online' : 'Offline'));
 // otherwise healthy.
 type TriggerState = 'healthy' | 'degraded' | 'error' | 'offline';
 const triggerState = computed<TriggerState>(() => {
-  if (!health.isOnline) return 'offline';
+  if (!online.value) return 'offline';
   if (health.syncState === 'error') return 'error';
   if (failedRows.value.length > 0 || health.syncState !== 'authenticated') return 'degraded';
   return 'healthy';
@@ -54,12 +56,12 @@ const triggerDotClass = computed(() =>
       : 'bg-error',
 );
 const triggerLabel = computed(() => {
-  const parts = [`Status and health: ${health.isOnline ? 'online' : 'offline'}`];
-  if (health.isOnline && failedRows.value.length > 0) {
+  const parts = [`Status and health: ${online.value ? 'online' : 'offline'}`];
+  if (online.value && failedRows.value.length > 0) {
     const count = failedRows.value.length;
     parts.push(`${count} failed write${count === 1 ? '' : 's'}`);
   }
-  if (health.isOnline && health.syncState !== 'authenticated') {
+  if (online.value && health.syncState !== 'authenticated') {
     parts.push(`sync ${health.syncState}`);
   }
   return parts.join(', ');
@@ -139,7 +141,7 @@ function openActivityPanel(close?: () => void): void {
             <span class="font-medium text-highlighted">Connection</span>
             <UBadge
               :label="onlineLabel"
-              :color="health.isOnline ? 'success' : 'error'"
+              :color="online ? 'success' : 'error'"
               variant="subtle"
               size="sm"
             />

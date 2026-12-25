@@ -65,6 +65,7 @@ vi.mock('@/sync', async () => {
     isSupported: () => true,
     connect: vi.fn(async () => status),
     status$: of(status),
+    connection$: of('ok'),
     nudgeOutbox: vi.fn(),
     observeChats: empty,
     observeJobs: empty,

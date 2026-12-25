@@ -16,6 +16,9 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   use: {
     browserName: 'chromium',
+    // A plain-HTTP origin that is not localhost (no secure context), without DNS
+    // or listening beyond loopback.
+    launchOptions: { args: ['--host-resolver-rules=MAP chronicles.test 127.0.0.1'] },
     viewport: { width: 1280, height: 900 },
     screenshot: 'off',
     video: 'off',

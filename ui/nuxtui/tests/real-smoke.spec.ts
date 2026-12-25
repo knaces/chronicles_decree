@@ -13,6 +13,7 @@ import {
   openChatFromList,
   openDeleteChatDialog,
   readJobEventFrames,
+  replaceableTheme,
   seedStubWorld,
   sendChatMessage,
   setupAccountViaApi,
@@ -24,6 +25,7 @@ import {
   waitForActiveJob,
   waitForJobState,
   waitForRows,
+  watchForBootScreens,
   withRealEnvironment,
 } from './real-smoke-helpers';
 import type { ChatRow, ChatStateResponse, ChatSummary, JobResponse } from './real-smoke-helpers';
@@ -449,5 +451,100 @@ test('password change transitions to login and accepts the new password', async 
     await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeVisible();
 
     await loginViaUI(page, origin, SMOKE_NEW_PASSWORD);
+  });
+});
+
+test('a server restart shows one connection bar over the open pages, then clears by itself', async ({
+  context,
+  page,
+}) => {
+  await withRealEnvironment(async ({ stub, origin, stopServer }) => {
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    // Library is visited first: its code is fetched on first use.
+    await page.goto(`${origin}/library`);
+    await expect(page.locator('#app-main')).toBeVisible();
+    await page.getByRole('link', { name: 'Chats' }).first().click();
+    await page.getByText('Smoke Chat', { exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/chat/${world.chatId}$`));
+    const popup = await context.newPage();
+    await popup.goto(`${origin}/popout/chat.settings?chat=${world.chatId}`);
+    await expect(popup.locator('[data-view="popout"]').first()).toBeVisible();
+    await page.locator('textarea').first().fill('Unsent words');
+
+    const windows = [page, popup];
+    const bootScreens = await Promise.all(windows.map(watchForBootScreens));
+    const startServer = await stopServer();
+    for (const window of windows) {
+      await expect(window.locator('[data-connection-bar]')).toContainText("Can't reach the server", {
+        timeout: 40_000,
+      });
+    }
+    // The page under the bar still works on saved data.
+    await page.getByRole('link', { name: 'Library' }).first().click();
+    await expect(page).toHaveURL(/\/library/);
+
+    await startServer();
+    for (const window of windows) {
+      await expect(window.locator('[data-connection-bar]')).toHaveCount(0, { timeout: 40_000 });
+    }
+    for (const seen of bootScreens) expect(await seen()).toEqual([]);
+
+    // Work resumes without a reload, with the draft intact.
+    await page.getByRole('link', { name: 'Chats' }).first().click();
+    await page.getByText('Smoke Chat', { exact: true }).click();
+    await expect(page.locator('textarea').first()).toHaveValue('Unsent words');
+    await sendChatMessage(page, 'Back again');
+    await waitForRows(page, world.chatId, 2);
+  });
+});
+
+test('an update under an open window asks it to reload and leaves the new window alone', async ({
+  context,
+  page,
+}) => {
+  const theme = replaceableTheme();
+  await withRealEnvironment(
+    async ({ stub, origin }) => {
+      await setupAccountViaApi(page, origin);
+      const world = await seedStubWorld(page, stub);
+      await gotoChat(page, origin, world.chatId);
+      const oldScreens = await watchForBootScreens(page);
+
+      theme.install('next');
+      const updated = await context.newPage();
+      await gotoChat(updated, origin, world.chatId);
+      const newScreens = await watchForBootScreens(updated);
+      const bar = page.locator('[data-connection-bar]');
+      await expect(bar).toContainText('different version');
+
+      // The old window asking for data must not take syncing back.
+      await page.getByRole('link', { name: 'Library' }).first().click();
+      await sendChatMessage(updated, 'From the new window');
+      await waitForRows(updated, world.chatId, 2);
+      await expect(updated.locator('[data-connection-bar]')).toHaveCount(0);
+      expect(await oldScreens()).toEqual([]);
+      expect(await newScreens()).toEqual([]);
+
+      await bar.getByRole('button', { name: 'Reload' }).click();
+      await expect(page.locator('[data-connection-bar]')).toHaveCount(0);
+      await page.goto(`${origin}/chat/${world.chatId}`);
+      await expect(page.getByText('From the new window')).toBeVisible();
+      await expect(updated.locator('[data-connection-bar]')).toHaveCount(0);
+    },
+    { themes: theme.themes },
+  );
+});
+
+test('runs over plain HTTP on another host name', async ({ page }) => {
+  await withRealEnvironment(async ({ stub, origin }) => {
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    const remote = origin.replace('127.0.0.1', 'chronicles.test');
+    await loginViaUI(page, remote);
+    expect(await page.evaluate(() => window.isSecureContext)).toBe(false);
+    await gotoChat(page, remote, world.chatId);
+    await sendChatMessage(page, 'Hello from another machine');
+    await waitForRows(page, world.chatId, 2);
   });
 });

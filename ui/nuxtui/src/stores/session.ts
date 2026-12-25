@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useObservable } from '@vueuse/rxjs';
 import { BOOTING_SYNC_STATUS, sync } from '@/sync';
 import type { SyncStatus } from '@/sync';
@@ -30,6 +30,7 @@ export const useSessionStore = defineStore('session', () => {
   const error = ref<UiError | null>(null);
   /** Last bootstrap/connect failure (boot/worker liveness), distinct from auth action errors. */
   const bootFailure = ref<UiError | null>(null);
+  let bootFailedAt = 0;
   const loading = ref(false);
   const initialized = ref(false);
   const supported = ref(true);
@@ -59,8 +60,8 @@ export const useSessionStore = defineStore('session', () => {
 
   const liveWorkerKey = computed(() => workerKeyOf(liveStatus.value));
 
-  /** Effective sync status: newest of the Dexie-backed stream and the boot RPC. */
-  const syncStatus = computed<SyncStatus>(() => {
+  /** Newest of the Dexie-backed stream and the boot RPC, as reported. */
+  const reportedStatus = computed<SyncStatus>(() => {
     const live = liveStatus.value ?? BOOTING_SYNC_STATUS;
     const boot = bootStatus.value;
     if (!boot) return live;
@@ -73,6 +74,48 @@ export const useSessionStore = defineStore('session', () => {
     }
     if (boot.updatedAt > live.updatedAt) return boot;
     return live;
+  });
+
+  /**
+   * The last status this window had while its page was up. Set once the first
+   * boot succeeds; from then on trouble reaching the worker or the server
+   * changes only the connection bar.
+   */
+  const heldStatus = shallowRef<SyncStatus | null>(null);
+  const loaded = computed(() => heldStatus.value !== null);
+
+  function holdStatus(): void {
+    const next = reportedStatus.value;
+    if (next.state === 'booting' || next.state === 'error') return;
+    if (bootFailure.value) {
+      // The worker recovered by itself after this window's first boot failed.
+      if (next.updatedAt <= bootFailedAt) return;
+      bootFailure.value = null;
+      error.value = null;
+    } else if (!initialized.value) return;
+    heldStatus.value = next;
+  }
+
+  /**
+   * Effective sync status. A worker that is starting over or cannot get through
+   * does not know who is signed in, so the window keeps its last answer. Only a
+   * server this build cannot talk to is allowed to take the page away.
+   */
+  const syncStatus = computed<SyncStatus>(() => {
+    const next = reportedStatus.value;
+    const held = heldStatus.value;
+    if (!held) return next;
+    const unknown =
+      next.state === 'booting' ||
+      (next.state === 'error' && next.error?.code !== 'api_incompatible');
+    if (!unknown) return next;
+    return {
+      ...held,
+      online: next.online,
+      error: next.error,
+      updatedAt: next.updatedAt,
+      epoch: next.epoch || held.epoch,
+    };
   });
 
   const state = computed(() => syncStatus.value.state);
@@ -119,6 +162,7 @@ export const useSessionStore = defineStore('session', () => {
   const workerError = computed<UiError | null>(() =>
     resolveWorkerBootError({
       bootFailure: bootFailure.value,
+      loaded: loaded.value,
       state: syncStatus.value.state,
       statusError: statusError.value,
       error: error.value,
@@ -130,6 +174,8 @@ export const useSessionStore = defineStore('session', () => {
    * the server remains the authority.
    */
   const stepUpPasswordRequired = computed(() => account.value?.has_password === true);
+
+  watch(reportedStatus, holdStatus, { flush: 'sync' });
 
   let bootstrapPromise: Promise<SyncStatus | null> | null = null;
   let rebootstrapTask: Promise<void> | null = null;
@@ -159,6 +205,7 @@ export const useSessionStore = defineStore('session', () => {
         const status = await sync.connect();
         bootStatus.value = status;
         if (status.state === 'error') {
+          bootFailedAt = status.updatedAt;
           bootFailure.value = status.error
             ? toUiError(status.error)
             : { message: 'Unable to start the sync worker.', code: 'boot_error' };
@@ -169,10 +216,12 @@ export const useSessionStore = defineStore('session', () => {
       } catch (err) {
         const ui = toUiError(err);
         error.value = ui;
+        bootFailedAt = Date.now();
         bootFailure.value = ui;
         return null;
       } finally {
         initialized.value = true;
+        holdStatus();
         loading.value = false;
         bootstrapPromise = null;
       }
@@ -448,6 +497,7 @@ export const useSessionStore = defineStore('session', () => {
     mirrorEpoch,
     workerProtocol,
     statusError,
+    loaded,
     workerError,
     bootFailure,
     supported,

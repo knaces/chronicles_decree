@@ -580,6 +580,7 @@ vi.mock('@/stores', async () => {
 
   const health = reactive({
     isOnline: true,
+    connection: 'ok',
     getChatHealth: vi.fn(() => 'ok'),
   });
   h_state.health = health;
