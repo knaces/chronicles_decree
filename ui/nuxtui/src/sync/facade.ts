@@ -60,6 +60,8 @@ import type {
   CommandsResult,
   CompanionActionResponse,
   CompressionClaimRequestStrict,
+  CompressionPreviewRequestStrict,
+  CompressionPreviewResponse,
   CompressionClaimResult,
   CompressionReleaseRequestStrict,
   CompressionWriteRequestStrict,
@@ -954,6 +956,9 @@ const compressionApi = {
     rpc('compression.write', { body }),
   release: (body: CompressionReleaseRequestStrict): Promise<void> =>
     rpc<void>('compression.release', { body }),
+  // Compresses one text for review; stores nothing.
+  preview: (body: CompressionPreviewRequestStrict): Promise<CompressionPreviewResponse> =>
+    rpc('compression.preview', { body }),
 };
 
 const promptedTokensApi = {

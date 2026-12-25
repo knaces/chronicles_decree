@@ -16,6 +16,7 @@ import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ListPane from '@/components/container/ListPane.vue';
+import LorebookCompressDialog from './LorebookCompressDialog.vue';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { icons } from '@/design/icons';
 import { useDraftsStore, useLibraryStore } from '@/stores';
@@ -63,6 +64,7 @@ const togglingId = ref<string | null>(null);
 const reordering = ref(false);
 const creating = ref(false);
 const retrying = ref(false);
+const compressOpen = ref(false);
 const deleteProgress = ref<{ current: number; total: number } | null>(null);
 const partialFailure = ref<{ ids: string[]; message: string } | null>(null);
 const localError = ref<string | null>(null);
@@ -270,6 +272,16 @@ async function selectEntry(entry: EntryRecord): Promise<void> {
   const proceed = await leaveCurrentDraft();
   if (!proceed) return;
   emit('select', entry.id);
+}
+
+// --- Compress whole book (advanced) -----------------------------------------
+
+async function openCompress(): Promise<void> {
+  if (controlsLocked.value) return;
+  const proceed = await leaveCurrentDraft();
+  if (!proceed) return;
+  emit('select', null);
+  compressOpen.value = true;
 }
 
 // --- Enable / disable ------------------------------------------------------
@@ -482,6 +494,7 @@ watch(
     reordering.value = false;
     creating.value = false;
     retrying.value = false;
+    compressOpen.value = false;
     deletion.reset();
     deleteProgress.value = null;
     partialFailure.value = null;
@@ -702,6 +715,17 @@ watch(
             @update:model-value="setEnabledFilter"
           />
 
+          <UButton
+            data-lorebook-compress-open
+            label="Advanced: compress all entries"
+            size="xs"
+            color="neutral"
+            variant="link"
+            class="min-h-11 self-start px-0"
+            :disabled="controlsLocked || loading || entries.length === 0"
+            @click="openCompress"
+          />
+
           <div class="flex flex-wrap items-center justify-between gap-2">
             <p data-lorebook-entries-summary class="text-xs text-muted">
               {{ summaryText }}
@@ -852,6 +876,13 @@ watch(
         </div>
       </template>
     </ListPane>
+
+    <LorebookCompressDialog
+      v-if="compressOpen"
+      :book-id="bookId"
+      :entries="entries"
+      @close="compressOpen = false"
+    />
 
     <ConfirmDialog
       :open="deleteConfirmOpen"

@@ -23,6 +23,7 @@ import (
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/httpapi"
 	"chronicles-decree/server/internal/modelinfo"
+	"chronicles-decree/server/internal/publiclink"
 	"chronicles-decree/server/internal/space"
 	"chronicles-decree/server/internal/statichost"
 	"chronicles-decree/server/internal/storage"
@@ -179,6 +180,7 @@ func newHarness(t *testing.T, opts harnessOptions) *testHarness {
 		ModelInfo:     modelInfo,
 		Prompt:        httpapi.DefaultPromptDeps(),
 		Backup:        backupMgr,
+		Links:         publiclink.New(sysDB, clock),
 		SysControl:    sys,
 		Companion:     comp,
 		Version:       "test-build",

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { enableAutoUnmount } from '@vue/test-utils';
+import USelect from '@nuxt/ui/components/Select.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import ConfigField from '@/components/config-form/ConfigField.vue';
 import { useDraftsStore } from '@/stores';
@@ -188,6 +189,44 @@ describe('SettingsCompressionTab', () => {
       { id: 'browser', enabled: true },
       { id: 'server', enabled: true },
     ] } });
+  });
+
+  it('adds the LLM method behind the others and saves its connection and engine entry', async () => {
+    setup({ config: {}, effective: { compression: {
+      ...COMPRESSION_CONFIG.compression, engines: SHIPPED_ENGINES,
+      llm: { connection_id: '', mode: 'trim', min_chars: 400, context_rows: 6 },
+    } } });
+    profileHarness.connectionsList.mockResolvedValue([
+      { id: 'cheap', name: 'Cheap model', type: 'chat' },
+      { id: 'img', name: 'Painter', type: 'image' },
+    ]);
+    const { app } = mountProfileComponent(SettingsCompressionTab);
+    await settleProfile();
+    expect(field(app, 'compression.llm.connection_id').exists()).toBe(false);
+
+    const add = app.find('[data-compression-add-llm]');
+    expect(add.element.parentElement?.textContent).toContain('paid call');
+    await add.trigger('click');
+    await nextTick();
+    expect(app.find('[data-compression-add-llm]').exists()).toBe(false);
+    expect(app.find('[data-compression-llm-note]').text()).toContain('alternative');
+    expect(app.find('[data-compression-llm-no-connection]').exists()).toBe(true);
+
+    const select = field(app, 'compression.llm.connection_id').findComponent(USelect) as any;
+    expect(select.props('items').map((item: { label: string }) => item.label).join()).not.toContain('Painter');
+    await select.vm.$emit('update:modelValue', 'cheap');
+    await nextTick();
+    expect(app.find('[data-compression-llm-no-connection]').exists()).toBe(false);
+
+    profileHarness.configPatch.mockResolvedValueOnce(makeConfig({}, 3));
+    await clickSave(app);
+    expect(profileHarness.configPatch).toHaveBeenCalledWith({
+      expected_revision: 2,
+      patch: { compression: {
+        engines: [...SHIPPED_ENGINES, { id: 'llm', enabled: true }],
+        llm: { connection_id: 'cheap' },
+      } },
+    });
   });
 
   it('shows server compression as unavailable while the administrator has it off', async () => {

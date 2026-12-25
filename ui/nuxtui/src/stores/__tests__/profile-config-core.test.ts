@@ -143,6 +143,7 @@ const SCROLL_PATHS = [
   'scroll.lore.append_percent',
   'scroll.lore.append_tokens',
   'scroll.lore.transient_percent',
+  'scroll.recall.max_tokens',
   'scroll.connection.budget.mode',
   'scroll.connection.budget.preset',
   'scroll.connection.budget.compression',
@@ -167,6 +168,12 @@ const SCROLL_PATHS = [
 
 const COMPRESSION_PATHS = [
   'compression.engines',
+  'compression.llm.connection_id',
+  'compression.llm.mode',
+  'compression.llm.min_chars',
+  'compression.llm.context_rows',
+  'compression.llm.trim_prompt',
+  'compression.llm.summary_prompt',
   'compression.keep_turns',
   'compression.min_chars',
   'compression.use_server',
@@ -189,13 +196,13 @@ describe('profile field defs', () => {
     expect(defaults).toHaveLength(41);
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(16);
-    expect(scroll).toHaveLength(28);
-    expect(compression).toHaveLength(6);
+    expect(scroll).toHaveLength(29);
+    expect(compression).toHaveLength(12);
     expect(compression.find((def) => def.path === 'compression.engines')).toMatchObject({
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(41 + 12 + 16 + 28 + 6);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(41 + 12 + 16 + 29 + 12);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([
@@ -1139,6 +1146,7 @@ describe('scroll and compression config forms', () => {
             keepalive: 'sometimes',
           },
         },
+        recall: { max_tokens: 70000 },
       },
     };
     const scrollIssues = validateProfileTab('scroll', {
@@ -1188,7 +1196,15 @@ describe('scroll and compression config forms', () => {
         min_chars: -1,
         use_server: 'yes' as never,
         server_profile: 'max',
-        server_rate: 1.01,
+        server_rate: 1.5,
+        llm: {
+          connection_id: 'nope',
+          mode: 'shrink',
+          min_chars: -1,
+          context_rows: 51,
+          trim_prompt: 1 as never,
+          summary_prompt: 2 as never,
+        },
       },
     };
     const compressionIssues = validateProfileTab('compression', {
@@ -1222,7 +1238,7 @@ describe('scroll and compression config forms', () => {
     expect(run([{ id: 'bogus', enabled: true }])).toEqual([
       {
         path: 'compression.engines',
-        message: 'Compression engines[0].id must be one of: server, browser.',
+        message: 'Compression engines[0].id must be one of: server, browser, llm.',
       },
     ]);
     expect(run([{ id: 'server', enabled: true, rate: 0.5 }])).toEqual([

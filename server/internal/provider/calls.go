@@ -20,7 +20,8 @@ const (
 	CallCanceled = "canceled"
 )
 
-// CallTag attributes one call to the chat work that made it.
+// CallTag names the work that made one call, and its chat if it has one. A call
+// without a purpose is not recorded.
 type CallTag struct {
 	ChatID     string
 	Purpose    string // reply | party | universe | keepalive | image_prompt | image | speech | guided | compression
@@ -83,7 +84,7 @@ type callTracker struct {
 }
 
 func (m *Manager) trackCall(ctx context.Context, req OpenChatRequest, target upstreamTarget, apiReq *api.Request) *callTracker {
-	if m.onCall == nil || req.Tag.ChatID == "" {
+	if m.onCall == nil || req.Tag.Purpose == "" {
 		return nil
 	}
 	now := time.Now()

@@ -6,9 +6,9 @@ Each tier is opened with `storage.Open` on a new temporary database so migration
 
 ## Tier: system
 
-Schema version: 5
+Schema version: 6
 
-Applied migrations: 1, 2, 3, 4, 5
+Applied migrations: 1, 2, 3, 4, 5, 6
 
 ### Tables
 
@@ -70,6 +70,30 @@ No foreign keys.
 | idx_invitation_account | no | c | account_id |
 | sqlite_autoindex_invitation_1 | yes | pk | id |
 | sqlite_autoindex_invitation_2 | yes | u | token_hash |
+
+| Foreign key from | References | On update | On delete |
+|---|---|---|---|
+| account_id | account(id) | NO ACTION | CASCADE |
+
+#### public_link
+
+| Column | Type | Not null | Default | PK |
+|---|---|---|---|---|
+| id | TEXT | no | - | 1 |
+| account_id | TEXT | yes | - | - |
+| token_hash | TEXT | yes | - | - |
+| kind | TEXT | yes | - | - |
+| owner_id | TEXT | yes | - | - |
+| media_id | TEXT | yes | - | - |
+| version | TEXT | yes | - | - |
+| created_at | INTEGER | yes | - | - |
+| expires_at | INTEGER | yes | 0 | - |
+
+| Index | Unique | Origin | Columns |
+|---|---|---|---|
+| idx_public_link_account | no | c | account_id |
+| sqlite_autoindex_public_link_1 | yes | pk | id |
+| sqlite_autoindex_public_link_2 | yes | u | token_hash |
 
 | Foreign key from | References | On update | On delete |
 |---|---|---|---|
@@ -149,9 +173,9 @@ No foreign keys.
 
 ## Tier: profile
 
-Schema version: 10
+Schema version: 11
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
 
 ### Tables
 
@@ -288,6 +312,25 @@ No foreign keys.
 |---|---|---|---|
 | idx_entity_media_owner | no | c | entity_kind, entity_id, created_at, id |
 | sqlite_autoindex_entity_media_1 | yes | pk | id |
+
+No foreign keys.
+
+#### llm_call
+
+| Column | Type | Not null | Default | PK |
+|---|---|---|---|---|
+| id | TEXT | no | - | 1 |
+| created_at | INTEGER | yes | - | - |
+| job_id | TEXT | yes | '' | - |
+| stage | TEXT | yes | '' | - |
+| purpose | TEXT | yes | '' | - |
+| record_json | TEXT | yes | - | - |
+| request_json | TEXT | yes | '' | - |
+
+| Index | Unique | Origin | Columns |
+|---|---|---|---|
+| idx_llm_call_created | no | c | created_at, id |
+| sqlite_autoindex_llm_call_1 | yes | pk | id |
 
 No foreign keys.
 

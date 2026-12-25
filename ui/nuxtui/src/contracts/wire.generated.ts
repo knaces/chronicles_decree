@@ -2497,6 +2497,44 @@ export const ProvidersResponseSchema = z.looseObject({
 });
 export type ProvidersResponse = z.infer<typeof ProvidersResponseSchema>;
 
+export const PublicLinkCreateRequestSchema = z.looseObject({
+  expires_at: z.number().int().optional(),
+  kind: z.string(),
+  media_id: z.string(),
+  owner_id: z.string(),
+});
+export type PublicLinkCreateRequest = z.infer<typeof PublicLinkCreateRequestSchema>;
+
+export const PublicLinkCreateRequestStrictSchema = z.strictObject({
+  expires_at: z.number().int().optional(),
+  kind: z.string(),
+  media_id: z.string(),
+  owner_id: z.string(),
+});
+export type PublicLinkCreateRequestStrict = z.infer<typeof PublicLinkCreateRequestStrictSchema>;
+
+export const PublicLinkResponseSchema = z.looseObject({
+  created_at: z.number().int(),
+  expires_at: z.number().int(),
+  id: z.string(),
+  kind: z.string(),
+  media_id: z.string(),
+  owner_id: z.string(),
+});
+export type PublicLinkResponse = z.infer<typeof PublicLinkResponseSchema>;
+
+export const PublicLinkCreatedResponseSchema = z.looseObject({
+  link: PublicLinkResponseSchema,
+  path: z.string(),
+});
+export type PublicLinkCreatedResponse = z.infer<typeof PublicLinkCreatedResponseSchema>;
+
+export const PublicLinksResponseSchema = z.looseObject({
+  allowed: z.boolean(),
+  links: z.array(PublicLinkResponseSchema),
+});
+export type PublicLinksResponse = z.infer<typeof PublicLinksResponseSchema>;
+
 export const PutSecretRequestSchema = z.looseObject({
   account: z.string().optional(),
   value: z.string(),
@@ -3226,6 +3264,7 @@ export type UsageOverview = z.infer<typeof UsageOverviewSchema>;
 
 export const UsageSummaryResponseSchema = z.looseObject({
   chats: z.array(UsageChatTotalsSchema),
+  other: UsageTotalsSchema,
   totals: UsageTotalsSchema,
 });
 export type UsageSummaryResponse = z.infer<typeof UsageSummaryResponseSchema>;

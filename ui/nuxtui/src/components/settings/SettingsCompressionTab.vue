@@ -4,6 +4,8 @@
 // model, limits, scope) is owned by Admin > Compression server; this tab
 // only edits profile leaves.
 import { computed } from 'vue';
+import UAlert from '@nuxt/ui/components/Alert.vue';
+import USelect from '@nuxt/ui/components/Select.vue';
 import ConfigField from '@/components/config-form/ConfigField.vue';
 import ConfigFieldControl from '@/components/config-form/ConfigFieldControl.vue';
 import ConfigFormShell from '@/components/config-form/ConfigFormShell.vue';
@@ -11,9 +13,17 @@ import { isSimpleConfigControl } from '@/components/config-form/config-form-help
 import FormFooter from '@/components/container/FormFooter.vue';
 import SettingsSectionCard from './SettingsSectionCard.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
-import { COMPRESSION_SETTING_SECTIONS, profileSectionGroups } from '@/composables/profile-form-helpers';
+import {
+  COMPRESSION_SETTING_SECTIONS,
+  ROLE_INHERIT_VALUE,
+  profileSectionGroups,
+} from '@/composables/profile-form-helpers';
 import { useProfileConfigForm } from '@/composables/use-profile-config-form';
-import { useSettingsStore } from '@/stores';
+import {
+  COMPRESSION_LLM_CONNECTION_PATH,
+  parseCompressionEngines,
+  useSettingsStore,
+} from '@/stores';
 
 const form = useProfileConfigForm('compression');
 const settings = useSettingsStore();
@@ -21,7 +31,41 @@ const serverUnavailable = computed(() => settings.serverCompressionAvailable ===
 const serverNotReady = computed(
   () => !serverUnavailable.value && settings.serverCompressionReady === false,
 );
-const groups = profileSectionGroups('compression', COMPRESSION_SETTING_SECTIONS);
+const allGroups = profileSectionGroups('compression', COMPRESSION_SETTING_SECTIONS);
+
+// The LLM method card appears once that method is in the engine list.
+const llmEntry = computed(() =>
+  parseCompressionEngines(form.effectiveValue('compression.engines'))?.find(
+    (entry) => entry.id === 'llm',
+  ),
+);
+const groups = computed(() =>
+  allGroups.filter((group) => group.section !== 'LLM method' || llmEntry.value !== undefined),
+);
+
+const llmConnectionId = computed(() => {
+  const value = form.effectiveValue(COMPRESSION_LLM_CONNECTION_PATH);
+  return typeof value === 'string' ? value.trim() : '';
+});
+const llmConnectionOptions = computed(() => {
+  const items = [{ label: 'None', value: ROLE_INHERIT_VALUE }];
+  for (const option of form.roleOptions('chat', llmConnectionId.value)) {
+    items.push({ label: option.label, value: option.value });
+  }
+  if (llmConnectionId.value && !items.some((item) => item.value === llmConnectionId.value)) {
+    items.push({
+      label: `Unavailable connection "${llmConnectionId.value}"`,
+      value: llmConnectionId.value,
+    });
+  }
+  return items;
+});
+
+function onLlmConnection(value: unknown): void {
+  if (typeof value !== 'string') return;
+  if (value === ROLE_INHERIT_VALUE) form.resetField(COMPRESSION_LLM_CONNECTION_PATH);
+  else form.setField(COMPRESSION_LLM_CONNECTION_PATH, value);
+}
 </script>
 
 <template>
@@ -51,10 +95,29 @@ const groups = profileSectionGroups('compression', COMPRESSION_SETTING_SECTIONS)
           data-compression-engines-note
           class="m-0 text-xs text-muted"
         >
+          Automatic compression shortens older chat turns only; lore and instructions are left
+          as written.
           The browser engine compresses in this tab and is off by default because it
           downloads a 179 to 561 MB model on first use. When it is on, the server engine is
           the fallback if the administrator offers it and you opt in below.
         </p>
+        <p
+          v-if="group.section === 'LLM method'"
+          data-compression-llm-note
+          class="m-0 text-xs text-muted"
+        >
+          An alternative compression method that uses a chat model. It takes older turns in the
+          order set under Engines; what it does not take goes to the next method. Every turn it
+          handles is a paid call, so a cheap or local model fits best.
+        </p>
+        <UAlert
+          v-if="group.section === 'LLM method' && llmEntry?.enabled && !llmConnectionId"
+          data-compression-llm-no-connection
+          color="warning"
+          variant="subtle"
+          title="Pick a connection. Until then this method does nothing."
+          role="status"
+        />
         <p
           v-if="group.section === 'Server compression'"
           data-compression-admin-note
@@ -91,7 +154,18 @@ const groups = profileSectionGroups('compression', COMPRESSION_SETTING_SECTIONS)
           :inline="isSimpleConfigControl(def.control)"
           @reset="form.resetField(def.path)"
         >
+          <USelect
+            v-if="def.control === 'connection'"
+            :data-profile-input="def.path"
+            :model-value="llmConnectionId || ROLE_INHERIT_VALUE"
+            :items="llmConnectionOptions"
+            :aria-label="def.label"
+            :disabled="form.saving"
+            class="min-h-11 w-full"
+            @update:model-value="onLlmConnection"
+          />
           <ConfigFieldControl
+            v-else
             :form="form"
             :def="def"
             :min="def.min"

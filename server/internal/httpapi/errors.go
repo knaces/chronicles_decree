@@ -103,7 +103,7 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, requestID st
 		s.logger().Error("http request failed",
 			"request_id", requestID,
 			"method", r.Method,
-			"path", r.URL.Path,
+			"path", loggedPath(r),
 			"status", status,
 			"error_code", string(code),
 			"error", sanitizeLogError(cause),

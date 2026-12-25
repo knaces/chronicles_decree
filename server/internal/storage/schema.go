@@ -79,6 +79,21 @@ const createInvitation = `CREATE TABLE invitation (
 
 const createInvitationAccountIndex = `CREATE INDEX idx_invitation_account ON invitation(account_id)`
 
+// createPublicLink keeps only the token's hash. A link goes with its account.
+const createPublicLink = `CREATE TABLE public_link (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL CHECK (kind IN ('chat', 'character', 'universe')),
+    owner_id TEXT NOT NULL,
+    media_id TEXT NOT NULL,
+    version TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL DEFAULT 0
+)`
+
+const createPublicLinkAccountIndex = `CREATE INDEX idx_public_link_account ON public_link(account_id)`
+
 const createProfileConfig = `CREATE TABLE profile_config (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     data_json TEXT NOT NULL,
@@ -626,6 +641,11 @@ var tierMigrations = map[Tier][]migration{
 				`ALTER TABLE account ADD COLUMN note TEXT NOT NULL DEFAULT ''`,
 			},
 		},
+		{
+			// v6: links that show one picture without an account.
+			version:    6,
+			statements: []string{createPublicLink, createPublicLinkAccountIndex},
+		},
 	},
 	Profile: {
 		{
@@ -746,6 +766,11 @@ var tierMigrations = map[Tier][]migration{
 				`UPDATE connection SET type = type_v9`,
 				`ALTER TABLE connection DROP COLUMN type_v9`,
 			},
+		},
+		{
+			// v11: usage of calls that belong to no chat.
+			version:    11,
+			statements: []string{createLLMCall, createLLMCallCreatedIndex},
 		},
 	},
 	Chat: {

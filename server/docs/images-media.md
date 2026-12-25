@@ -22,6 +22,14 @@
 3. Every committed row transition (`queued`, `generating`, `ready`, `error`, `cancelled`) emits an `artifact` event and is included in the job snapshot without `storage_path`; finish writes bytes to the media store then conditionally transitions the row to `ready`; cancel records `cancelled` and suppresses `image_error`; a late finish/error never overwrites `cancelled`; provider image bytes are sniffed by the provider without a parallel allowlist and validated against media's closed MIME set at the executor (unsupported formats map to a typed upstream error with no bytes/asset persisted); entity `image.generate` creates the gallery asset on success and leaves no asset on failure; canceled entity asset cleanup failures are logged and joined onto the cancel error.
 4. Reads: paged rows by position/turn (chat state snapshot carries newest page; older pages via REST); image bytes served with a private cache header.
 
+## Public links
+
+- A link shows one picture (chat image or gallery asset) to anyone who has it: `GET /public/media/{token}`, no account. It is the only route that serves profile content without a session, so it is off until an administrator sets `sharing.public_links`; switched off, no link works, and switching it on again revives those not revoked.
+- `POST /public-links {kind: chat|character|universe, owner_id, media_id, expires_at?}` returns the address once; only the hash of its 256-bit token is kept. `GET /public-links` lists live links and drops dead ones; `DELETE /public-links/{id}` revokes.
+- Rows live in the system database (`public_link`): the request has only a token, which must name the account before a profile can be opened. Deleting the account deletes them; a disabled account's do not work.
+- Each row records which picture it was made for. A deleted picture or chat, an in-place regenerate, or an import over a gallery ends the link at once, because the recorded picture no longer matches.
+- The answer is the picture's bytes only, `noindex`, cached one minute. Every link that does not work answers the same 404; too many from one address answer 429, while working links are always served. Logs never contain a token.
+
 ## History positions
 
 - Image rows share the chat's REAL position scale with chat rows; the chat manager owns one position allocator for both tables, defaulting to a gap after the current maximum.
@@ -33,6 +41,7 @@
 |---|---|---|
 | Image rows, status transitions, history positions | chat/image manager | single writer; conditional status updates |
 | Generation execution | generation + image pipeline | job-owned; settings snapshotted at admission |
+| Public links | `internal/publiclink` | sole writer of `public_link`; holds no picture |
 | Bytes and paths | media store | relative paths, containment guard, owner cleanup |
 | Entity gallery assets | entity-media manager | asset normalization and entity-owned collection |
 
@@ -57,4 +66,3 @@
 ## Future hooks
 
 - **D-088 gallery UX:** in-place edit, tag presets, history.
-- **D-113 static host/links:** public/static image hosting and shareable links; byte delivery routes already keep stable URL contracts (private cache).

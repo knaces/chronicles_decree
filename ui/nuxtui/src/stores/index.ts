@@ -41,6 +41,8 @@ export type {
   CompanionControlAction,
 } from './admin';
 export { useSharedStore } from './shared';
+export { previewCompression } from './compressPreview';
+export type { CompressPreviewResult } from './compressPreview';
 export { useCompressionStore } from './compression';
 export type { CompressionCounters } from './compression';
 export type { SharedScope } from './shared';
@@ -85,6 +87,7 @@ export {
   BUDGET_SHARE_PATHS,
   BUDGET_SHARES_SUM_MESSAGE,
   COMPRESSION_ENGINE_IDS,
+  COMPRESSION_LLM_CONNECTION_PATH,
   COMPRESSION_PROFILE_OPTIONS,
   browserEngineEnabled,
   compressionEnginesError,

@@ -270,6 +270,12 @@ describe('block view models', () => {
     expect(blockTitle(1, baseBlock({ name: undefined, source: ' ' }))).toBe('2. Block');
   });
 
+  it('names recalled turns instead of showing their internal tag', () => {
+    const recall = baseBlock({ source: 'chat-recall', name: 'recall:0a1b2c3d' });
+    expect(blockTitle(3, recall)).toBe('4. Recalled old turns');
+    expect(blockBadges(recall)).toContainEqual({ label: 'Recalled old turns', color: 'info' });
+  });
+
   it('builds ordered badges for section/source/role/scope/member/turn/tokens/compressed', () => {
     expect(blockBadges(baseBlock())).toEqual([
       { label: 'instructions', color: 'secondary' },

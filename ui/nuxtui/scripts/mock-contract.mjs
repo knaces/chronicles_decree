@@ -1116,7 +1116,7 @@ function connectionRefsError(values, { connections = [] } = {}) {
   return null;
 }
 
-/** Mirrors server reqEngines: strict ids server|browser, no duplicates. */
+/** Mirrors server reqEngines: strict ids server|browser|llm, no duplicates. */
 function compressionEnginesError(values) {
   const engines = values?.compression?.engines;
   if (engines === undefined) return null;
@@ -1130,8 +1130,8 @@ function compressionEnginesError(values) {
       if (key !== 'id' && key !== 'enabled') return `${itemPath}.${key}: unknown key`;
     }
     const id = typeof entry.id === 'string' ? entry.id.trim() : entry.id;
-    if (id !== 'server' && id !== 'browser') {
-      return `${itemPath}.id: must be server|browser`;
+    if (id !== 'server' && id !== 'browser' && id !== 'llm') {
+      return `${itemPath}.id: must be server|browser|llm`;
     }
     if (seen.has(id)) return `${itemPath}.id: duplicate engine id`;
     seen.add(id);

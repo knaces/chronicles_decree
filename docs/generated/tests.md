@@ -655,6 +655,7 @@ No test functions.
 - TestChatStateImagesActionsJobsAndHistoryLimit
 - TestChatStrictDecodeAndErrorEnvelopes
 - TestCompressionClaimWriteReleaseHTTP
+- TestCompressionPreviewWithAChatModelIsInUsage
 - TestCompressionRouteRegistration
 - TestConnectionImportKeepsStoredCredentials
 - TestCreateAccountPasswordActorPasswordAndInvitationLifecycle
@@ -736,6 +737,9 @@ No test functions.
 - TestProviderErrorTextVisibility
 - TestProviderIntegrationFlow
 - TestProviderRouteCoverage
+- TestPublicLinkExpiresAndFollowsItsOwner
+- TestPublicLinkLimitsMissesAndKeepsItsSecretOutOfTheLog
+- TestPublicLinkShowsOnePictureUntilItEnds
 - TestPumpEventSourceFailureEmitsErrorThenTerminal
 - TestRouteRegistrationMetadata
 - TestSSEWriterConcurrentWriteAndHeartbeat
@@ -1052,6 +1056,10 @@ No test functions.
 - TestUpstreamBaseAllowsLocalResult
 - TestUpstreamErrorSanitizationInProvider
 
+## internal/publiclink
+
+No test functions.
+
 ## internal/quickreply
 
 - TestQuickReplyCRUDShortcutsReorder
@@ -1314,6 +1322,7 @@ No test functions.
 - TestOpenSpaceBuildsChatStoreAndCloseClosesHandles
 - TestPathHelpers
 - TestPreviewCompressionReturnsTextAndStoresNothing
+- TestPreviewCompressionUsesTheMethodThatIsSetUp
 - TestPreviewPartyConnectionErrorsPropagate
 - TestPricingFromEntryPreservesUnknown
 - TestProfilePartyRolePairAndImageTextRoleValidation

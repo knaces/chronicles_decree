@@ -79,9 +79,6 @@ export interface LoreMatchValue {
 export interface LoreSpecValue {
   enabled: boolean;
   description: string;
-  compressed?: string;
-  compressed_at?: number;
-  compressed_model?: string;
   transient: boolean;
   priority: number;
   ignore_budget: boolean;
@@ -110,9 +107,6 @@ export type SpecJsonParseResult =
 const SPEC_KEYS = new Set([
   'enabled',
   'description',
-  'compressed',
-  'compressed_at',
-  'compressed_model',
   'transient',
   'priority',
   'ignore_budget',
@@ -373,17 +367,6 @@ export function normalizeLoreSpec(
     turn_type: readTurnType(record.turn_type, defaults.turn_type),
     match: normalizeMatch(record.match, defaults.match),
   };
-  if (typeof record.compressed === 'string' && record.compressed.trim().length > 0) {
-    out.compressed = record.compressed;
-  }
-  const compressedAt = readFiniteNumber(record.compressed_at);
-  if (compressedAt !== undefined) out.compressed_at = compressedAt;
-  if (
-    typeof record.compressed_model === 'string' &&
-    record.compressed_model.trim().length > 0
-  ) {
-    out.compressed_model = record.compressed_model;
-  }
   const onTurnCount = readFiniteNumber(record.on_turn_count);
   if (onTurnCount !== undefined) out.on_turn_count = onTurnCount;
   const probability = readFiniteNumber(record.probability);

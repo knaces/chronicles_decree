@@ -10,14 +10,14 @@ Catalog hash: `78d0d4eb5d403391924514c86514b20d7492450c872c1eba294cf016026cafc5`
 
 | ID | Version | Scope | Source |
 |---|---|---|---|
-| app | 9 | application | configs/app.jsonc |
+| app | 10 | application | configs/app.jsonc |
 | profile | 16 | profile | configs/profile.jsonc |
 | scroll | 5 | profile | configs/scroll.jsonc |
 | cache | 2 | reference | configs/cache.jsonc |
 
 ## Catalog: app
 
-- Version: 9
+- Version: 10
 - Scope: application
 - Source: configs/app.jsonc
 
@@ -74,6 +74,8 @@ Catalog hash: `78d0d4eb5d403391924514c86514b20d7492450c872c1eba294cf016026cafc5`
 | http.trusted_proxies | array(string) | yes | - |
 | server | object | yes | additionalProperties: false |
 | server.listen | string | yes | - |
+| sharing | object | yes | additionalProperties: false |
+| sharing.public_links | boolean | yes | - |
 
 ### Shipped values
 
@@ -118,6 +120,7 @@ Catalog hash: `78d0d4eb5d403391924514c86514b20d7492450c872c1eba294cf016026cafc5`
 | http.max_body_bytes | 67108864 |
 | http.trusted_proxies | [] |
 | server.listen | "127.0.0.1:8080" |
+| sharing.public_links | false |
 
 ## Catalog: profile
 

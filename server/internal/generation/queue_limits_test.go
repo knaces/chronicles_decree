@@ -176,6 +176,7 @@ func TestProfileResetDropsQueuedGuided(t *testing.T) {
 	}))
 	ctx := context.Background()
 	env.mustSubmit(SubmitRequest{Owner: chatOwner(env.newChat("b")), Type: "send", Payload: json.RawMessage(`{"text":"a"}`), IdempotencyKey: "b"})
+	env.waitFor("the blocking job", func() bool { return gate.count() == 1 }) // else release(0) finds nothing
 	g := func(key string) (SubmitResult, error) {
 		return env.mgr.Submit(ctx, SubmitRequest{Owner: Owner{Kind: OwnerGuided}, Type: "card", Payload: json.RawMessage(`{"kind":"x"}`), IdempotencyKey: key})
 	}

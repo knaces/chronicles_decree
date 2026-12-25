@@ -3945,6 +3945,84 @@ Type: `PromptTokensResponse`
 | `counts` | Counts | `[]int` | yes | - |
 | `encoding` | Encoding | `string` | yes | - |
 
+## GET /public-links
+
+- Access: `session`
+- Summary: List the account's live picture links
+- Request type: `NoRequest`
+- Response type: `PublicLinksResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `PublicLinksResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `allowed` | Allowed | `bool` | yes | - |
+| `links` | Links | `[]PublicLinkResponse` | yes | nested shape: PublicLinkResponse |
+
+## POST /public-links
+
+- Access: `session`
+- Summary: Create a link that shows one picture to anyone who has it
+- Request type: `PublicLinkCreateRequest`
+- Response type: `PublicLinkCreatedResponse`
+
+### Request
+
+Type: `PublicLinkCreateRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `expires_at` | ExpiresAt | `int64` | no | - |
+| `kind` | Kind | `string` | yes | - |
+| `media_id` | MediaID | `string` | yes | - |
+| `owner_id` | OwnerID | `string` | yes | - |
+
+### Response
+
+Type: `PublicLinkCreatedResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `link` | Link | `PublicLinkResponse` | yes | nested shape: PublicLinkResponse |
+| `path` | Path | `string` | yes | - |
+
+## DELETE /public-links/{id}
+
+- Access: `session`
+- Summary: Revoke one picture link
+- Request type: `NoRequest`
+- Response type: `Empty`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Empty JSON object `{}`.
+
+## GET /public/media/{token}
+
+- Access: `public`
+- Summary: Show the picture of a link; every link that does not work answers the same 404
+- Request type: `NoRequest`
+- Response type: `[]uint8`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `[]uint8`
+
+
 ## GET /quick-replies
 
 - Access: `session`
@@ -4836,7 +4914,50 @@ Type: `UsageSummaryResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `chats` | Chats | `[]UsageChatTotals` | yes | nested shape: UsageChatTotals |
+| `other` | Other | `usage.UsageTotals` | yes | nested shape: usage.UsageTotals |
 | `totals` | Totals | `usage.UsageTotals` | yes | nested shape: usage.UsageTotals |
+
+## GET /usage/other
+
+- Access: `session`
+- Summary: Get the usage of model calls that belong to no chat
+- Request type: `NoRequest`
+- Response type: `usage.UsageOverview`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `usage.UsageOverview`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `by_model` | ByModel | `[]usage.UsageGroup` | yes | nested shape: usage.UsageGroup |
+| `by_purpose` | ByPurpose | `[]usage.UsageGroup` | yes | nested shape: usage.UsageGroup |
+| `calls` | Calls | `[]usage.UsageCall` | yes | nested shape: usage.UsageCall |
+| `totals` | Totals | `usage.UsageTotals` | yes | nested shape: usage.UsageTotals |
+
+## GET /usage/other/{call}
+
+- Access: `session`
+- Summary: Get one recorded call that belongs to no chat, with the request that was sent
+- Request type: `NoRequest`
+- Response type: `usage.UsageDetail`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `usage.UsageDetail`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `call` | Call | `usage.UsageCall` | yes | nested shape: usage.UsageCall |
+| `request` | Request | `json.RawMessage` | no | - |
 
 ## Shapes
 
@@ -5290,6 +5411,17 @@ Nested struct shapes referenced by route request and response field tables.
 | `description` | Description | `string` | no | - |
 | `id` | ID | `string` | yes | - |
 | `name` | Name | `string` | no | - |
+
+### PublicLinkResponse
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `created_at` | CreatedAt | `int64` | yes | - |
+| `expires_at` | ExpiresAt | `int64` | yes | - |
+| `id` | ID | `string` | yes | - |
+| `kind` | Kind | `string` | yes | - |
+| `media_id` | MediaID | `string` | yes | - |
+| `owner_id` | OwnerID | `string` | yes | - |
 
 ### SecretDTO
 

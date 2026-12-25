@@ -113,6 +113,7 @@ const PURPOSE_LABELS: Record<string, string> = {
   keepalive: 'Cache keepalive',
   image_prompt: 'Image prompt',
   guided: 'Guided',
+  compression: 'Compression',
 };
 
 export function purposeLabel(purpose: string): string {

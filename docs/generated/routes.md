@@ -175,6 +175,10 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | POST | `/promptbook/{id}/duplicate` | session | Duplicate a promptbook entry |
 | PUT | `/promptbook/{id}/favorite` | session | Mark or unmark a promptbook as a favorite |
 | POST | `/prompting/tokens` | session | Count tokens for texts using a connection tokenizer |
+| GET | `/public-links` | session | List the account's live picture links |
+| POST | `/public-links` | session | Create a link that shows one picture to anyone who has it |
+| DELETE | `/public-links/{id}` | session | Revoke one picture link |
+| GET | `/public/media/{token}` | public | Show the picture of a link; every link that does not work answers the same 404 |
 | GET | `/quick-replies` | session | List quick replies |
 | POST | `/quick-replies` | session | Create a quick reply |
 | POST | `/quick-replies/reorder` | session | Reorder quick replies (listed first, unlisted keep relative order) |
@@ -214,3 +218,5 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | PUT | `/universes/{id}/media/{assetID}` | session | Update a universe gallery asset's tags and note with revision CAS |
 | GET | `/universes/{id}/media/{assetID}/bytes` | session | Stream a universe gallery asset's bytes with private cache headers |
 | GET | `/usage` | session | Compare model call usage across chats |
+| GET | `/usage/other` | session | Get the usage of model calls that belong to no chat |
+| GET | `/usage/other/{call}` | session | Get one recorded call that belongs to no chat, with the request that was sent |

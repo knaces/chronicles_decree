@@ -11,6 +11,7 @@ describe('scroll/compression form sections', () => {
     expect(SCROLL_SETTING_SECTIONS).toEqual([
       'Turn grouping',
       'Lore budget',
+      'Recall',
       'Connection budget',
       'Budget shares',
       'Prompt cache',
@@ -42,6 +43,7 @@ describe('scroll/compression form sections', () => {
   it('orders every compression section with non-empty groups covering all compression defs', () => {
     expect(COMPRESSION_SETTING_SECTIONS).toEqual([
       'Engines',
+      'LLM method',
       'Compression defaults',
       'Server compression',
     ]);

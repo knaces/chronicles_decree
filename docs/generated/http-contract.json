@@ -2877,6 +2877,74 @@
     },
     {
       "method": "GET",
+      "path": "/public-links",
+      "access": "session",
+      "summary": "List the account's live picture links",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "PublicLinksResponse",
+        "shape": "PublicLinksResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/public-links",
+      "access": "session",
+      "summary": "Create a link that shows one picture to anyone who has it",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "PublicLinkCreateRequest",
+        "shape": "PublicLinkCreateRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "PublicLinkCreatedResponse",
+        "shape": "PublicLinkCreatedResponse"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/public-links/{id}",
+      "access": "session",
+      "summary": "Revoke one picture link",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/public/media/{token}",
+      "access": "public",
+      "summary": "Show the picture of a link; every link that does not work answers the same 404",
+      "stream": true,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "[]uint8",
+        "shape": null
+      }
+    },
+    {
+      "method": "GET",
       "path": "/quick-replies",
       "access": "session",
       "summary": "List quick replies",
@@ -3536,6 +3604,40 @@
         "kind": "json",
         "type": "UsageSummaryResponse",
         "shape": "UsageSummaryResponse"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/usage/other",
+      "access": "session",
+      "summary": "Get the usage of model calls that belong to no chat",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "usage.UsageOverview",
+        "shape": "usage.UsageOverview"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/usage/other/{call}",
+      "access": "session",
+      "summary": "Get one recorded call that belongs to no chat, with the request that was sent",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "usage.UsageDetail",
+        "shape": "usage.UsageDetail"
       }
     }
   ],
@@ -8947,6 +9049,132 @@
         }
       ]
     },
+    "PublicLinkCreateRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "expires_at",
+          "go": "ExpiresAt",
+          "type": "int64",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "kind",
+          "go": "Kind",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "media_id",
+          "go": "MediaID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "owner_id",
+          "go": "OwnerID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "PublicLinkCreatedResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "link",
+          "go": "Link",
+          "type": "PublicLinkResponse",
+          "required": true,
+          "nested": [
+            "PublicLinkResponse"
+          ]
+        },
+        {
+          "json": "path",
+          "go": "Path",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "PublicLinkResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "created_at",
+          "go": "CreatedAt",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "expires_at",
+          "go": "ExpiresAt",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "id",
+          "go": "ID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "kind",
+          "go": "Kind",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "media_id",
+          "go": "MediaID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "owner_id",
+          "go": "OwnerID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "PublicLinksResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "allowed",
+          "go": "Allowed",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "links",
+          "go": "Links",
+          "type": "[]PublicLinkResponse",
+          "required": true,
+          "nested": [
+            "PublicLinkResponse"
+          ]
+        }
+      ]
+    },
     "PutSecretRequest": {
       "custom": false,
       "empty": false,
@@ -10686,6 +10914,15 @@
           "required": true,
           "nested": [
             "UsageChatTotals"
+          ]
+        },
+        {
+          "json": "other",
+          "go": "Other",
+          "type": "usage.UsageTotals",
+          "required": true,
+          "nested": [
+            "usage.UsageTotals"
           ]
         },
         {

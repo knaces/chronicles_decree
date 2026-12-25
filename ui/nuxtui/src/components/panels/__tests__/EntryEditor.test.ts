@@ -6,8 +6,11 @@ import type { VueWrapper } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import EntryEditor from '../EntryEditor.vue';
+import { previewCompression } from '@/stores/compressPreview';
 import { variantDefaults } from '@/composables/entry-form';
 import type { EntryEditorOutput, EntryEditorValue, EntryVariant } from '@/composables/entry-form';
+
+vi.mock('@/stores/compressPreview', () => ({ previewCompression: vi.fn() }));
 
 enableAutoUnmount(afterEach);
 
@@ -949,5 +952,91 @@ describe('EntryEditor draft flow', () => {
     mountLive({ embedded: true });
     await flush();
     expect(document.querySelector('[data-entry-footer-host]')).toBeNull();
+  });
+});
+
+describe('manual compression', () => {
+  const sync = () => vi.mocked(previewCompression);
+
+  async function open(spec: Record<string, unknown>, options: { embedded?: boolean } = {}) {
+    const value = baselineEntry('lorebook', { ...variantDefaults('lorebook'), ...spec });
+    const app = mount(UApp, {
+      props: { toaster: null },
+      slots: { default: () => h(EntryEditor, { value, variant: 'lorebook', ...options }) },
+      attachTo: document.body,
+    });
+    const editor = app.findComponent(EntryEditor);
+    await editor.find('[data-entry-compress]').trigger('click');
+    await flush();
+    return { editor, value };
+  }
+
+  const textareaAt = (editor: VueWrapper, selector: string) => {
+    const node = editor.find(selector);
+    return node.element.tagName === 'TEXTAREA' ? node : node.find('textarea');
+  };
+  const resultBox = (editor: VueWrapper) => textareaAt(editor, '[data-compress-result]');
+
+  it('shows the original beside an editable result and saves only on confirm', async () => {
+    sync().mockResolvedValue({ ok: true, text: 'Short.', model: 'm' });
+    const { editor, value } = await open({ description: 'A very long {{char}} description.' });
+    expect(sync()).toHaveBeenCalledWith('A very long {{char}} description.');
+    expect((textareaAt(editor, '[data-compress-original]').element as HTMLTextAreaElement).value)
+      .toBe('A very long {{char}} description.');
+    expect(editor.find('[data-compress-macros]').exists()).toBe(true);
+    expect(editor.find('[data-compress-notice]').text()).toContain('no version history');
+    await resultBox(editor).setValue('Short {{char}}.');
+    expect(editor.emitted('save')).toBeUndefined();
+
+    await editor.find('[data-compress-apply]').trigger('click');
+    await flush();
+    const saved = editor.emitted('save')?.[0]?.[0] as EntryEditorOutput;
+    expect(saved.spec.description).toBe('Short {{char}}.');
+    expect((value.spec as { description: string }).description).toBe('A very long {{char}} description.');
+    expect(editor.find('[data-compress-review]').exists()).toBe(false);
+  });
+
+  it('keeps the original when dismissed', async () => {
+    sync().mockResolvedValue({ ok: true, text: 'Short.', model: 'm' });
+    const { editor } = await open({ description: 'Long description.' });
+    expect(editor.find('[data-compress-macros]').exists()).toBe(false);
+    await editor.find('[data-compress-dismiss]').trigger('click');
+    await flush();
+    expect(editor.emitted('save')).toBeUndefined();
+    expect(editor.emitted('change')).toBeUndefined();
+  });
+
+  it('only updates the draft in an embedded editor', async () => {
+    sync().mockResolvedValue({ ok: true, text: 'Short.', model: 'm' });
+    const { editor } = await open({ description: 'Long description.' }, { embedded: true });
+    expect(editor.find('[data-compress-apply]').text()).toContain('Use compressed text');
+    await editor.find('[data-compress-apply]').trigger('click');
+    await flush();
+    expect(editor.emitted('save')).toBeUndefined();
+    const changed = editor.emitted('change')?.at(-1)?.[0] as EntryEditorOutput;
+    expect(changed.spec.description).toBe('Short.');
+  });
+
+  it.each([
+    ['not_configured', 'Compression is not set up'],
+    ['busy', 'The compression model is not ready yet'],
+  ])('reports a %s error and retries', async (code, title) => {
+    sync().mockResolvedValueOnce({ ok: false, error: { code, message: 'server says why' } });
+    sync().mockResolvedValueOnce({ ok: true, text: 'Short.', model: 'm' });
+    const { editor } = await open({ description: 'Long description.' });
+    expect(editor.find('[data-compress-error]').text()).toContain(title);
+    expect(editor.find('[data-compress-error]').text()).toContain('server says why');
+    expect(editor.find('[data-compress-apply]').exists()).toBe(false);
+    await editor.find('[data-compress-retry]').trigger('click');
+    await flush();
+    expect(resultBox(editor).exists()).toBe(true);
+  });
+
+  it('refuses a result for text that changed in the meantime', async () => {
+    sync().mockResolvedValue({ ok: true, text: 'Short.', model: 'm' });
+    const { editor } = await open({ description: 'Long description.' });
+    await setValue(editor, '[data-entry-description]', 'Another description.');
+    expect(editor.find('[data-compress-changed]').exists()).toBe(true);
+    expect(editor.find('[data-compress-apply]').exists()).toBe(false);
   });
 });

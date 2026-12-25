@@ -18,10 +18,12 @@ type UsageChatTotals struct {
 	Totals usage.UsageTotals `json:"totals"`
 }
 
-// UsageSummaryResponse compares usage across the profile's chats.
+// UsageSummaryResponse compares usage across the profile's chats. Other is the
+// calls that belong to no chat; Totals covers both.
 type UsageSummaryResponse struct {
 	Totals usage.UsageTotals `json:"totals"`
 	Chats  []UsageChatTotals `json:"chats"`
+	Other  usage.UsageTotals `json:"other"`
 }
 
 // RegisterUsageRoutes registers the read-only usage routes.
@@ -36,6 +38,12 @@ func RegisterUsageRoutes(reg *Registry, deps Deps) {
 
 	Register[NoRequest, UsageSummaryResponse](reg, http.MethodGet, "/usage",
 		"Compare model call usage across chats", AccessSession, h.usageSummary)
+
+	Register[NoRequest, usage.UsageOverview](reg, http.MethodGet, "/usage/other",
+		"Get the usage of model calls that belong to no chat", AccessSession, h.otherUsage)
+
+	Register[NoRequest, usage.UsageDetail](reg, http.MethodGet, "/usage/other/{call}",
+		"Get one recorded call that belongs to no chat, with the request that was sent", AccessSession, h.otherUsageCall)
 }
 
 func usageLedger(c *Call) (*usage.Ledger, error) {
@@ -79,6 +87,22 @@ func (h *handlers) chatUsageCall(c *Call, _ NoRequest) (usage.UsageDetail, error
 	return ledger.Detail(c.Context, chatID, c.Params["call"])
 }
 
+func (h *handlers) otherUsage(c *Call, _ NoRequest) (usage.UsageOverview, error) {
+	ledger, err := usageLedger(c)
+	if err != nil {
+		return usage.UsageOverview{}, err
+	}
+	return ledger.Overview(c.Context, "")
+}
+
+func (h *handlers) otherUsageCall(c *Call, _ NoRequest) (usage.UsageDetail, error) {
+	ledger, err := usageLedger(c)
+	if err != nil {
+		return usage.UsageDetail{}, err
+	}
+	return ledger.Detail(c.Context, "", c.Params["call"])
+}
+
 func (h *handlers) usageSummary(c *Call, _ NoRequest) (UsageSummaryResponse, error) {
 	ledger, err := usageLedger(c)
 	if err != nil {
@@ -100,6 +124,10 @@ func (h *handlers) usageSummary(c *Call, _ NoRequest) (UsageSummaryResponse, err
 		out.Chats = append(out.Chats, UsageChatTotals{ChatID: chat.ID, Name: chat.Name, Totals: totals})
 		out.Totals.Merge(totals)
 	}
+	if out.Other, err = ledger.Totals(c.Context, ""); err != nil {
+		return UsageSummaryResponse{}, err
+	}
+	out.Totals.Merge(out.Other)
 	sort.SliceStable(out.Chats, func(i, j int) bool {
 		return out.Chats[i].Totals.EstPromptTokens > out.Chats[j].Totals.EstPromptTokens
 	})

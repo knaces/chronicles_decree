@@ -26,6 +26,8 @@ vi.mock('vue-router', async () => {
   };
 });
 
+vi.mock('@/stores/compressPreview', () => ({ previewCompression: vi.fn() }));
+
 vi.mock('@/sync', async () => (await import('../../__tests__/sync-harness')).createSyncModule());
 
 vi.mock('@/components/panels/EntryEditor.vue', async () => {
@@ -99,6 +101,7 @@ vi.mock('@/components/panels/EntryEditor.vue', async () => {
 });
 
 import LorebookEditor from '../LorebookEditor.vue';
+import { previewCompression } from '@/stores/compressPreview';
 import LorebookBookDialog from '../LorebookBookDialog.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
 import { harness, emitRecords, resetSyncHarness } from '../../__tests__/sync-harness';
@@ -1511,5 +1514,47 @@ describe('LorebookEditor', () => {
     expect(
       document.body.querySelector('[role="dialog"] h2')?.textContent,
     ).toContain('Canonical Lore');
+  });
+
+  it('compresses a whole book entry by entry, saving only the reviewed ones', async () => {
+    const server = makeServer([
+      entryFixture('e1', 'Alpha', 0, { description: 'First long clue' }),
+      entryFixture('e2', 'Beta', 1, { description: 'Second long clue' }),
+    ]);
+    vi.mocked(previewCompression).mockImplementation(async (text) => ({
+      ok: true,
+      text: text.replace(' long', ''),
+      model: 'm',
+    }));
+    const { app } = mountEditor();
+    await settle();
+
+    await app.find('[data-lorebook-compress-open]').trigger('click');
+    await settle();
+    expect(document.body.querySelector('[data-lorebook-compress-progress]')?.textContent).toContain(
+      'Entry 1 of 2: Alpha',
+    );
+    expect(harness.library.lorebooks.entries.update).not.toHaveBeenCalled();
+
+    bodyButton('[data-compress-apply]').click();
+    await settle();
+    expect(harness.library.lorebooks.entries.update).toHaveBeenCalledTimes(1);
+    expect((server.server.entries[0]!.spec as { description: string }).description).toBe(
+      'First clue',
+    );
+    expect((server.server.entries[0]!.spec as { priority: number }).priority).toBe(1000);
+
+    expect(document.body.querySelector('[data-lorebook-compress-progress]')?.textContent).toContain(
+      'Beta',
+    );
+    bodyButton('[data-compress-dismiss]').click();
+    await settle();
+    expect(document.body.querySelector('[data-lorebook-compress-summary]')?.textContent).toContain(
+      'Replaced 1, skipped 1',
+    );
+    expect(harness.library.lorebooks.entries.update).toHaveBeenCalledTimes(1);
+    bodyButton('[data-lorebook-compress-close]').click();
+    await settle();
+    expect(document.body.querySelector('[data-lorebook-compress]')).toBeNull();
   });
 });
