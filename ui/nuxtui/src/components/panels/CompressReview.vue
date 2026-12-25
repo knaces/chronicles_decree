@@ -8,7 +8,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
-import { previewCompression } from '@/stores';
+import { previewCompression, useManualCompression } from '@/stores';
 import type { UiError } from '@/stores';
 import { formatUiErrorText } from '@/shared/errors';
 
@@ -27,6 +27,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{ apply: [text: string]; dismiss: [] }>();
 
+const manual = useManualCompression();
 const sent = ref('');
 const result = ref('');
 const loading = ref(false);
@@ -76,6 +77,9 @@ function onResult(value: unknown): void {
   >
     <p v-if="loading" data-compress-loading class="m-0 text-sm text-muted" role="status">
       Compressing...
+      <template v-if="manual.method === 'browser'">
+        This runs in your browser; the first use downloads the model and can take a while.
+      </template>
     </p>
     <UAlert
       v-else-if="failure"

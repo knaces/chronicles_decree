@@ -26,7 +26,10 @@ vi.mock('@/stores', async () => {
     updateEntry: vi.fn(),
     clearError: vi.fn(),
   });
-  return { useChatLoreStore: () => mocks.lore };
+  return {
+    useManualCompression: () => ({ method: 'preview', hint: '' }),
+    useChatLoreStore: () => mocks.lore,
+  };
 });
 
 import StarredSection from '../StarredSection.vue';

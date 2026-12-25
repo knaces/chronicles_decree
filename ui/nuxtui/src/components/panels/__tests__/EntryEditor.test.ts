@@ -10,7 +10,14 @@ import { previewCompression } from '@/stores/compressPreview';
 import { variantDefaults } from '@/composables/entry-form';
 import type { EntryEditorOutput, EntryEditorValue, EntryVariant } from '@/composables/entry-form';
 
-vi.mock('@/stores/compressPreview', () => ({ previewCompression: vi.fn() }));
+const manual = vi.hoisted(() => ({
+  method: 'preview' as 'preview' | 'browser' | null,
+  hint: '',
+}));
+vi.mock('@/stores/compressPreview', () => ({
+  previewCompression: vi.fn(),
+  useManualCompression: () => manual,
+}));
 
 enableAutoUnmount(afterEach);
 
@@ -1030,6 +1037,24 @@ describe('manual compression', () => {
     await editor.find('[data-compress-retry]').trigger('click');
     await flush();
     expect(resultBox(editor).exists()).toBe(true);
+  });
+
+  it('explains what to set up instead of offering the button', () => {
+    manual.method = null;
+    manual.hint = 'Turn a compression method on in Settings > Compression.';
+    const { editor } = mountEditor();
+    expect(editor.find('[data-entry-compress]').exists()).toBe(false);
+    expect(editor.find('[data-compress-unavailable]').text()).toContain(manual.hint);
+    manual.method = 'preview';
+    manual.hint = '';
+  });
+
+  it('says that the browser engine may download its model first', async () => {
+    manual.method = 'browser';
+    sync().mockReturnValue(new Promise(() => undefined));
+    const { editor } = await open({ description: 'Long description.' });
+    expect(editor.find('[data-compress-loading]').text()).toContain('downloads the model');
+    manual.method = 'preview';
   });
 
   it('refuses a result for text that changed in the meantime', async () => {

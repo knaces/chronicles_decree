@@ -19,7 +19,7 @@ import ListPane from '@/components/container/ListPane.vue';
 import LorebookCompressDialog from './LorebookCompressDialog.vue';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { icons } from '@/design/icons';
-import { useDraftsStore, useLibraryStore } from '@/stores';
+import { useDraftsStore, useLibraryStore, useManualCompression } from '@/stores';
 import type { EntryRecord } from '@/contracts/wire.generated';
 import {
   BULK_DELETE_CAP,
@@ -65,6 +65,7 @@ const reordering = ref(false);
 const creating = ref(false);
 const retrying = ref(false);
 const compressOpen = ref(false);
+const manualCompression = useManualCompression();
 const deleteProgress = ref<{ current: number; total: number } | null>(null);
 const partialFailure = ref<{ ids: string[]; message: string } | null>(null);
 const localError = ref<string | null>(null);
@@ -715,7 +716,15 @@ watch(
             @update:model-value="setEnabledFilter"
           />
 
+          <p
+            v-if="manualCompression.method === null"
+            data-compress-unavailable
+            class="m-0 text-xs text-muted"
+          >
+            Compressing entries is not available. {{ manualCompression.hint }}
+          </p>
           <UButton
+            v-else
             data-lorebook-compress-open
             label="Advanced: compress all entries"
             size="xs"

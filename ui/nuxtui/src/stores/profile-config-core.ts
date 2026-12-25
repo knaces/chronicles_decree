@@ -143,6 +143,57 @@ export function browserEngineEnabled(
   return engines?.some((entry) => entry.id === 'browser' && entry.enabled) ?? false;
 }
 
+export interface ManualCompressionInput {
+  /** Effective profile values. */
+  values: Record<string, unknown>;
+  /** Administrator's server switch and server readiness; null until loaded. */
+  serverAvailable: boolean | null;
+  serverReady: boolean | null;
+  /** This browser can run the compression worker. */
+  browserSupported: boolean;
+}
+
+export type ManualCompressionChoice =
+  /** `preview`: the server compresses (server engine or LLM method). */
+  { method: 'preview' | 'browser'; hint: '' } | { method: null; hint: string };
+
+/**
+ * The method a manual compression uses: the first usable entry of
+ * `compression.engines`, mirroring which engines the server would run. Unknown
+ * (not yet loaded) settings leave the decision to the server.
+ */
+export function selectManualCompression(input: ManualCompressionInput): ManualCompressionChoice {
+  const { values, serverAvailable } = input;
+  const engines = parseCompressionEngines(getByPath(values, 'compression.engines'));
+  if (serverAvailable === null || engines === null) return { method: 'preview', hint: '' };
+  let hint = 'Turn a compression method on in Settings > Compression.';
+  for (const { id, enabled } of engines) {
+    if (!enabled) continue;
+    if (id === 'browser') {
+      if (input.browserSupported) return { method: 'browser', hint: '' };
+      hint = 'This browser cannot run the browser engine. Turn another method on in Settings > Compression.';
+    } else if (id === 'llm') {
+      const connection = getByPath(values, COMPRESSION_LLM_CONNECTION_PATH);
+      if (typeof connection === 'string' && connection.trim()) return { method: 'preview', hint: '' };
+      hint = 'Pick a connection for the LLM method in Settings > Compression.';
+    } else if (!serverAvailable) {
+      hint =
+        'Server compression is turned off by the administrator. Turn another method on in Settings > Compression.';
+    } else if (
+      getByPath(values, 'compression.use_server') === false ||
+      getByPath(values, 'compression.server_profile') === 'off'
+    ) {
+      hint = 'Turn server compression or another method on in Settings > Compression.';
+    } else if (input.serverReady === false) {
+      hint =
+        'Server compression is not working right now. Try again later, or turn another method on in Settings > Compression.';
+    } else {
+      return { method: 'preview', hint: '' };
+    }
+  }
+  return { method: null, hint };
+}
+
 export const COMPRESSION_PROFILE_OPTIONS: readonly ProfileFieldOption[] = [
   { label: 'Off', value: 'off' },
   { label: 'Light', value: 'light' },
