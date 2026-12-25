@@ -11725,6 +11725,13 @@
           "nested": []
         },
         {
+          "json": "note",
+          "go": "Note",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "notes",
           "go": "Notes",
           "type": "character.Entry",

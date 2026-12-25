@@ -42,6 +42,8 @@ type LoreEntry struct {
 
 // SheetData is the validated card content stored in data_json.
 type SheetData struct {
+	// Note is a one-line label for people; it never reaches a prompt.
+	Note        string      `json:"note,omitempty"`
 	Description Entry       `json:"description"`
 	Notes       Entry       `json:"notes"`
 	Entries     []LoreEntry `json:"entries,omitempty"`

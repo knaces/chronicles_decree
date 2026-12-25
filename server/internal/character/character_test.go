@@ -35,6 +35,7 @@ func TestCharacterCRUDAndIdentity(t *testing.T) {
 	sheet, err := m.Create(ctx, character.SheetInput{
 		Name: "Mira", CreatedBy: "Alice", Version: "1.0", Tags: []string{"scout"}, Persona: true,
 		Data: character.SheetData{
+			Note:        "Scout of the north road.",
 			Description: character.Entry{Spec: lore.Spec{Description: "A scout."}},
 			Notes:       character.Entry{Spec: lore.Spec{Description: "Quiet."}},
 			Entries:     []character.LoreEntry{{Key: "gear", Position: 0, Spec: json.RawMessage(`{"description":"bow"}`)}},
@@ -51,6 +52,9 @@ func TestCharacterCRUDAndIdentity(t *testing.T) {
 	if sheet.Data.Entries[0].Key != "gear" || sheet.Data.Description.Description != "A scout." ||
 		sheet.Data.Personality != "calm" || sheet.Data.Example != "hello" {
 		t.Fatalf("data = %+v", sheet.Data)
+	}
+	if stored, err := m.Get(ctx, sheet.ID); err != nil || stored.Data.Note != "Scout of the north road." {
+		t.Fatalf("stored note = %q, %v", stored.Data.Note, err)
 	}
 	// Variant defaults materialize at write.
 	if sheet.Data.Description.Enabled == nil || !*sheet.Data.Description.Enabled ||

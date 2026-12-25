@@ -239,6 +239,12 @@ describe('UniverseEditor', () => {
       .vm.$emit('update:modelValue', 'char-9');
     setInput('[data-universe-cast-name="1"]', 'Newbie');
     setInput('[data-universe-cast-description="1"]', 'New desc');
+    setInput('[data-universe-cast-note="1"]', 'Deckhand');
+    await settle();
+    expect(draftOf()!.value.data.cast![1]!.note).toBe('Deckhand');
+    setInput('[data-universe-cast-note="1"]', '');
+    await settle();
+    expect(draftOf()!.value.data.cast![1]!).not.toHaveProperty('note');
     setInput('[data-universe-cast-tags="1"]', 'a\nb');
     setInput('[data-object-json="universe-cast-1"]', '{"mode":"x"}');
     await settle();

@@ -1290,8 +1290,8 @@ export function mergeGreetingsIntoUniverse(
 
 /**
  * Character artifact merge: replaces shell fields (`name`, `created_by`,
- * `version`, `tags`, `persona`, description/notes text, `personality`,
- * `example`) while preserving existing `data.entries` and the insertion fields
+ * `version`, `tags`, `persona`, description/notes text, `note`,
+ * `personality`, `example`) while preserving existing `data.entries` and the insertion fields
  * of the description/notes entries. The artifact name is required (validated
  * by Finish); the host draft name is replaced with the artifact name (the
  * server canonicalizes the code prefix on Save).
@@ -1303,6 +1303,7 @@ export function mergeCharacterIntoSheet(
   const data: Record<string, unknown> = {
     ...cloneValue(host.data as unknown as Record<string, unknown>),
   };
+  if (typeof artifact.note === 'string') data.note = artifact.note;
   if (typeof artifact.personality === 'string') data.personality = artifact.personality;
   if (typeof artifact.example === 'string') data.example = artifact.example;
   if (isRecord(artifact.description) && typeof artifact.description.content === 'string') {
