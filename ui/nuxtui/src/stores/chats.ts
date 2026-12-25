@@ -5,6 +5,7 @@ import type { Observable } from 'rxjs';
 import { sync } from '@/sync';
 import type { ChatDoc } from '@/sync';
 import type {
+  BundleImportResponse,
   Chat,
   ChatCreateRequestStrict,
   ChatSearchHit,
@@ -180,6 +181,29 @@ export const useChatsStore = defineStore('chats', () => {
     return result.ok ? result.value : null;
   }
 
+  /**
+   * Add an exported chat (tar.zst) as a new chat. `results[0].id` is the new
+   * chat and `unresolved` names what this profile does not have.
+   */
+  async function importArchive(file: Blob): Promise<BundleImportResponse | null> {
+    error.value = null;
+    const data = await file.arrayBuffer();
+    const result = await runStoreMutation(
+      () => sync.library.bundles.importArchive(data, 'skip', 'application/zstd'),
+      {
+        onError: (ui) => {
+          error.value = ui;
+        },
+        onConflict: (ui) => {
+          error.value = ui;
+        },
+      },
+    );
+    if (!result.ok) return null;
+    await refreshList({ preserveError: true });
+    return result.value;
+  }
+
   /** Remember the last-opened chat (ui.prefs.lastChatId, no rows created by reads). */
   async function recordLastChat(id: string): Promise<boolean> {
     return uiState.setPref('lastChatId', id);
@@ -277,6 +301,7 @@ export const useChatsStore = defineStore('chats', () => {
     update,
     remove,
     exportArchive,
+    importArchive,
     searchGlobalChats,
     recordLastChat,
     clearLastChat,

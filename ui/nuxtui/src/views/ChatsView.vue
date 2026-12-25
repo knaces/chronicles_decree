@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Chats home (`/`): compact header (title, New chat CTA); body toolbar
+// Chats home (`/`): compact header (title, Import and New chat); body toolbar
 // (client search + local sort only, contract has no server sort), loading
 // skeleton rows, inline error + Retry, guided first-run empty state, no-match
 // state, and a vendor UTable list with row open and overflow Delete ->
@@ -51,6 +51,31 @@ const navError = ref<string | null>(null);
 const pendingDelete = ref<Chat | null>(null);
 const deleteBusy = ref(false);
 const deleteError = ref<string | null>(null);
+
+// --- Import -----------------------------------------------------------------
+
+const importInput = ref<HTMLInputElement | null>(null);
+const importing = ref(false);
+/** What the last imported chat refers to but this profile does not have. */
+const imported = ref<{ id: string; unresolved: string[] } | null>(null);
+
+async function onImportFile(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file || importing.value) return;
+  importing.value = true;
+  imported.value = null;
+  try {
+    const result = await chats.importArchive(file);
+    const id = result?.results[0]?.id;
+    if (!result || !id) return;
+    if (result.unresolved.length === 0) await router.push(`/chat/${id}`);
+    else imported.value = { id, unresolved: result.unresolved };
+  } finally {
+    importing.value = false;
+  }
+}
 
 const hasChats = computed(() => chats.chats.length > 0);
 const workerError = computed<UiError | null>(() => resolveWorkerBootError(session));
@@ -225,6 +250,25 @@ onMounted(() => {
   <UPage data-view="chats">
     <UPageHeader title="Chats" :as="{ title: 'h1' }">
       <template #links>
+        <input
+          ref="importInput"
+          type="file"
+          accept=".zst,application/zstd"
+          class="hidden"
+          data-chats-import-file
+          @change="onImportFile"
+        />
+        <UButton
+          data-chats-import
+          :icon="icons.upload"
+          label="Import chat"
+          size="sm"
+          color="neutral"
+          variant="outline"
+          class="min-h-11"
+          :loading="importing"
+          @click="importInput?.click()"
+        />
         <UButton
           :icon="icons.plus"
           label="New chat"
@@ -252,6 +296,25 @@ onMounted(() => {
         />
         <span data-chats-count class="text-meta text-muted">{{ chatCountLabel }}</span>
       </div>
+
+      <UAlert
+        v-if="imported"
+        data-chats-imported
+        color="warning"
+        variant="subtle"
+        title="Chat imported; some things it used are not in this profile"
+        :description="imported.unresolved.join(', ')"
+        :actions="[
+          {
+            label: 'Open chat',
+            color: 'neutral',
+            variant: 'outline',
+            onClick: () => void router.push(`/chat/${imported?.id}`),
+          },
+        ]"
+        close
+        @update:open="imported = null"
+      />
 
       <UAlert
         v-if="listError"

@@ -5037,6 +5037,16 @@ handlers['bundles.importArchive'] = (ctx) => {
     throw new HttpError(413, 'validation', 'request body is too large', { limit: MAX_BODY });
   }
   const text = ctx.rawBody.toString('utf8');
+  if (text.startsWith('mock-chat ')) {
+    const created = handlers['chats.create']({ ...ctx, body: { name: 'Imported chat' } });
+    const tally = emptyTally();
+    addTally(tally, 'added');
+    return ok({
+      tally,
+      results: [{ index: 0, action: 'added', name: 'Imported chat', id: created.body.chat.id }],
+      unresolved: ['universe card "u-elsewhere"'],
+    });
+  }
   const prefix = 'mock-archive\n';
   if (!text.startsWith(prefix)) {
     throw bad('invalid archive', 'unrecognized archive format');

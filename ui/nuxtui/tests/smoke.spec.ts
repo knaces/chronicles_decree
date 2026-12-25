@@ -1684,6 +1684,20 @@ test('a chat can be exported as an archive', async ({ page }) => {
   expect((await download).suggestedFilename()).toMatch(/\.tar\.zst$/);
 });
 
+test('an exported chat imports as a new chat and names what is missing', async ({ page }) => {
+  await login(page);
+  await page.goto('/');
+  await page.locator('[data-chats-import-file]').setInputFiles({
+    name: 'night-watch.tar.zst',
+    mimeType: 'application/zstd',
+    buffer: Buffer.from('mock-chat c1'),
+  });
+  const notice = page.locator('[data-chats-imported]');
+  await expect(notice).toContainText('u-elsewhere');
+  await notice.getByRole('button', { name: 'Open chat' }).click();
+  await expect(page).toHaveURL(/\/chat\/[^/]+$/);
+});
+
 test('chat search marks the match and browses messages by page', async ({ page }) => {
   await login(page);
   await openChat(page, 'c3');
