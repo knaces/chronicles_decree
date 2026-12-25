@@ -69,6 +69,57 @@ describe('withdrawQueueWithin', () => {
   });
 });
 
+describe('accepted send and the saved draft', () => {
+  const job = async (ctx: OutboxExecutionContext) => {
+    await ctx.setJobId('j1');
+    return { result: { kind: 'done' } };
+  };
+  const refused = async () => {
+    throw new ApiError({ status: 400, code: 'bad', message: 'no', retryable: false, network: false });
+  };
+  it.each<[string, (ctx: OutboxExecutionContext) => Promise<{ result?: unknown }>, string, string | undefined]>([
+    ['removes the sent text', job, 'hello', undefined],
+    ['removes it when the send settles without a job', async () => ({ result: {} }), 'hello', undefined],
+    ['keeps text typed after it', job, 'hello\nmore', 'more'],
+    ['keeps other text', job, 'hellos', 'hellos'],
+    ['keeps a refused message', refused, 'hello', 'hello'],
+    ['keeps a message stopped before it was written', async () => ({ result: { kind: 'cancelled' } }), 'hello', 'hello'],
+  ])('%s', async (_, execute, draft, expected) => {
+    await db.drafts.put({ key: 'chat:c1', chatId: 'c1', text: draft, updatedAt: 1 });
+    await enqueueIntent({
+      messageKey: 's1',
+      group: 'chat:c1:turn',
+      intentKind: 'action-stream',
+      actionType: 'send',
+      chatId: 'c1',
+      payload: { text: 'hello' },
+    });
+    await drainOutbox(successExecutor((_row, ctx) => execute(ctx)));
+    expect((await db.drafts.get('chat:c1'))?.text).toBe(expected);
+  });
+
+  it('leaves the same text alone when it is typed again during the reply', async () => {
+    await db.drafts.put({ key: 'chat:c1', chatId: 'c1', text: 'hello', updatedAt: 1 });
+    await enqueueIntent({
+      messageKey: 's1',
+      group: 'chat:c1:turn',
+      intentKind: 'action-stream',
+      actionType: 'send',
+      chatId: 'c1',
+      payload: { text: 'hello' },
+    });
+    await drainOutbox(
+      successExecutor(async (_row, ctx) => {
+        await ctx.setJobId('j1');
+        expect(await db.drafts.get('chat:c1')).toBeUndefined();
+        await db.drafts.put({ key: 'chat:c1', chatId: 'c1', text: 'hello', updatedAt: 2 });
+        return { result: { kind: 'done' } };
+      }),
+    );
+    expect((await db.drafts.get('chat:c1'))?.text).toBe('hello');
+  });
+});
+
 describe('nextRetryDelay / canClaim', () => {
   it('applies exponential backoff with jitter bounds and a cap', () => {
     expect(nextRetryDelay(1, () => 1)).toBe(500);

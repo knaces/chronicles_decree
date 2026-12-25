@@ -564,18 +564,42 @@ function revisionOfResult(result: unknown): number | null {
   return null;
 }
 
+/** The server took the message: its job started, or the send settled uncancelled. */
+function sendAccepted(row: OutboxRow): boolean {
+  if (row.actionType !== 'send') return false;
+  if (row.jobId) return true;
+  return row.state === 'done' && (row.result as { kind?: unknown } | null)?.kind !== 'cancelled';
+}
+
+/**
+ * Take an accepted message out of its chat's saved draft, keeping text typed
+ * after it. Part of the transaction that records the acceptance, so it happens
+ * once and needs no window that watched the send (a reload may be under way).
+ */
+async function dropSentTextWithin(row: OutboxRow): Promise<void> {
+  const text = row.payload?.text;
+  if (!row.chatId || typeof text !== 'string' || text === '') return;
+  const key = `chat:${row.chatId}`;
+  const draft = await db.drafts.get(key);
+  if (!draft || !draftHolds(draft.text, text)) return;
+  const rest = draft.text.trimStart().slice(text.length).trimStart();
+  if (rest === '') await db.drafts.delete(key);
+  else await db.drafts.put({ ...draft, text: rest, updatedAt: Date.now() });
+}
+
 async function updateClaimedRow(
   seq: number,
   leaseToken: string,
   update: (current: OutboxRow) => OutboxRow,
 ): Promise<OutboxRow | null> {
-  return db.transaction('rw', db.outbox, async () => {
+  return db.transaction('rw', db.outbox, db.drafts, async () => {
     const current = await db.outbox.get(seq);
     if (!current || current.state !== 'inflight' || current.leaseToken !== leaseToken) {
       return null;
     }
     const next = update(current);
     await db.outbox.put(next);
+    if (!sendAccepted(current) && sendAccepted(next)) await dropSentTextWithin(next);
     return next;
   });
 }

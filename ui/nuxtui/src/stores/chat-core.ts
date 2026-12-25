@@ -672,8 +672,8 @@ export interface RehydratedPendingSend {
 /**
  * Rebuild tracked pending-send state from an outbox row after reload or
  * window switch. Only unresolved (`pending`/`inflight`/`failed`) send intents
- * for the chat with a non-empty text payload are rehydrated; completed sends
- * were already applied by the window that processed their acceptance.
+ * for the chat with a non-empty text payload are rehydrated; for completed sends
+ * the sync worker already took the text out of the saved draft.
  */
 export function pendingSendFromOutboxRow(
   row: PendingSendOutboxRow,
