@@ -424,7 +424,13 @@ describe('CommandPaletteDialog selection', () => {
 describe('CommandPaletteDialog profile-wide chat search', () => {
   it('adds a Chat matches group from the chats store and navigates to the hit turn', async () => {
     mocks.chats.searchGlobalChats.mockResolvedValue([
-      searchHit('c2', 'r7', 'Fog drifted over the quiet harbor.', 7),
+      {
+        ...searchHit('c2', 'r7', 'Fog drifted over the quiet harbor.', 7),
+        snippet: [
+          { text: 'Fog', match: true },
+          { text: ' drifted over the quiet harbor.', match: false },
+        ],
+      },
     ]);
     const { router } = await mountPalette();
     typeQuery('fog');
@@ -439,6 +445,10 @@ describe('CommandPaletteDialog profile-wide chat search', () => {
     const matches = groupsByLabel().get('Chat matches') ?? [];
     expect(matches[0]).toContain('Quiet Harbor');
     expect(matches[0]).toContain('Turn 7: Fog drifted over the quiet harbor.');
+
+    expect([...document.body.querySelectorAll('mark')].map((node) => node.textContent)).toEqual([
+      'Fog',
+    ]);
 
     await clickItem('Chat matches', 'Quiet Harbor');
     expect(commandPaletteOpen.value).toBe(false);

@@ -4,6 +4,8 @@
 // chat store; hits jump to the turn/row route query; an empty query lists
 // recent chats locally. No fabricated totals, filters, or duplicate search
 // field.
+import SearchSnippet from './SearchSnippet.vue';
+import { searchHitParts } from '@/shared/search';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';
@@ -131,16 +133,6 @@ const resultCountLabel = computed(() => {
   const count = results.value.length;
   return `${count} ${count === 1 ? 'result' : 'results'}`;
 });
-
-function hitExcerpt(hit: ChatSearchHit): string {
-  const text = (hit.row.text ?? '').replace(/\s+/g, ' ').trim();
-  return text.length > 160 ? `${text.slice(0, 157)}...` : text;
-}
-
-/** The server's matched runs; without them (browsing) the start of the row. */
-function hitParts(hit: ChatSearchHit): { text: string; match: boolean }[] {
-  return hit.snippet?.length ? hit.snippet : [{ text: hitExcerpt(hit), match: false }];
-}
 
 const browsing = computed(() => !hasQuery.value && chat.searchBrowsing === true);
 
@@ -354,13 +346,7 @@ onBeforeUnmount(() => {
                   <span v-if="hit.row.origin">{{ hit.row.origin }}</span>
                   <span v-if="hit.row.created_at">{{ formatTimestamp(hit.row.created_at) }}</span>
                 </span>
-                <span class="line-clamp-2 w-full text-sm text-default" data-search-snippet><template
-                    v-for="(part, index) in hitParts(hit)"
-                    :key="index"
-                  ><mark
-                      v-if="part.match"
-                      class="bg-primary/20 text-highlighted"
-                    >{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
+                <SearchSnippet :parts="searchHitParts(hit)" class="line-clamp-2 w-full text-sm text-default" />
               </span>
             </UButton>
           </li>

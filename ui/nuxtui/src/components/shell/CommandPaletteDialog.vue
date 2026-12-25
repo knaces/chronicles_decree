@@ -16,7 +16,9 @@ import type {
   CommandPaletteItem,
 } from '@nuxt/ui/components/CommandPalette.vue';
 import { useToast } from '@nuxt/ui/composables/useToast';
-import type { ChatSearchHit } from '@/contracts/wire.generated';
+import type { ChatSearchHit, ChatSearchSnippetPart } from '@/contracts/wire.generated';
+import SearchSnippet from '@/components/chat/SearchSnippet.vue';
+import { searchHitParts } from '@/shared/search';
 import DialogContainer from '@/components/container/DialogContainer.vue';
 import { icons } from '@/design/icons';
 import { unrefTimer } from '@/shared/timers';
@@ -194,15 +196,19 @@ function hitRoute(hit: ChatSearchHit): string {
   return suffix ? `${base}?${suffix}` : base;
 }
 
-function hitItem(hit: ChatSearchHit): CommandPaletteItem {
+type MatchItem = CommandPaletteItem & { turn: number; parts: ChatSearchSnippetPart[] };
+
+function hitItem(hit: ChatSearchHit): MatchItem {
   const chatName = chats.get(hit.chat_id)?.name || `Chat #${hit.chat_id}`;
-  const text = hit.row.text.replace(/\s+/g, ' ').trim();
-  const snippet = text.length > 120 ? `${text.slice(0, 117)}...` : text;
   const turn = hit.row.turn_ordinal;
+  const parts = searchHitParts(hit);
   return {
     id: `match:${hit.chat_id}:${hit.row.id}`,
+    slot: 'match',
+    turn,
+    parts,
     label: chatName,
-    description: `Turn ${turn}: ${snippet || `#${hit.chat_id}`}`,
+    description: `Turn ${turn}: ${parts.map((part) => part.text).join('')}`,
     keywords: `match chat ${hit.chat_id} turn ${turn} ${hit.row.author}`,
     icon: icons.messageSquare,
     onSelect: () => navigateTo(hitRoute(hit)),
@@ -350,7 +356,11 @@ const groups = computed<CommandPaletteGroup[]>(() => {
           :back="false"
           placeholder="Search pages, chats, and actions..."
           @update:open="onPaletteOpen"
-        />
+        >
+          <template #match-description="{ item }">
+            Turn {{ (item as MatchItem).turn }}: <SearchSnippet :parts="(item as MatchItem).parts" />
+          </template>
+        </UCommandPalette>
       </div>
     </template>
   </DialogContainer>
