@@ -13,6 +13,8 @@ import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import type { ConfigControlController, ConfigControlDef } from './types';
 import ConfigJsonTextarea from './ConfigJsonTextarea.vue';
+import ConfigKeywordsTextarea from './ConfigKeywordsTextarea.vue';
+import { formatKeywords, type ExpressionKeyword } from './config-form-helpers';
 import ConfigNumberField from './ConfigNumberField.vue';
 
 const props = defineProps<{
@@ -86,6 +88,16 @@ const listValue = computed(() => {
     ? storedValue.value
     : undefined;
 });
+
+const keywordsValue = computed(() =>
+  Array.isArray(storedValue.value) ? (storedValue.value as ExpressionKeyword[]) : undefined,
+);
+// The shipped keywords are long: show the first lines of what applies.
+const keywordsPlaceholder = computed(() =>
+  Array.isArray(effective.value)
+    ? formatKeywords((effective.value as ExpressionKeyword[]).slice(0, 4))
+    : 'name: word, word',
+);
 
 const ENGINE_NAMES: Record<string, string> = {
   server: 'Server',
@@ -176,6 +188,11 @@ function onNumber(value: number | null): void {
 function onNumberInvalid(message: string | null): void {
   if (controlDisabled.value) return;
   props.form.setLocalErrors(props.def.path, message ? [message] : []);
+}
+
+function onKeywords(value: ExpressionKeyword[] | undefined): void {
+  if (controlDisabled.value) return;
+  props.form.setField(props.def.path, value);
 }
 
 function onList(value: string[] | undefined): void {
@@ -342,6 +359,17 @@ function onSelect(value: unknown): void {
       :disabled="controlDisabled"
       :sync-token="props.form.syncToken"
       @update:model-value="onList"
+      @update:invalid="onListInvalid"
+    />
+    <ConfigKeywordsTextarea
+      v-else-if="props.def.control === 'keyword-list'"
+      :data-profile-input="props.def.path"
+      :model-value="keywordsValue"
+      :aria-label="props.def.label"
+      :placeholder="keywordsPlaceholder"
+      :disabled="controlDisabled"
+      :sync-token="props.form.syncToken"
+      @update:model-value="onKeywords"
       @update:invalid="onListInvalid"
     />
   </div>

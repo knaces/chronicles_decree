@@ -19,6 +19,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
+import UInput from '@nuxt/ui/components/Input.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
@@ -27,6 +28,7 @@ import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { icons } from '@/design/icons';
 import { useLibraryStore } from '@/stores';
 import type { EntityMediaAssetResponse } from '@/contracts/wire.generated';
+import { expressionTag, withExpressionTag } from '@/shared/expressions';
 import { initials } from '@/shared/initials';
 import {
   GALLERY_ACCEPT_ATTR,
@@ -283,6 +285,12 @@ function assetBusy(asset: EntityMediaAssetResponse): boolean {
 function setAssetTags(asset: EntityMediaAssetResponse, value: string[]): void {
   const nextTags = [...value];
   galleryDrafts.updateAsset(asset, (prev) => ({ ...prev, tags: nextTags }));
+}
+
+/** Committed on change, so typing is not rewritten into a tag mid-word. */
+function setAssetExpression(asset: EntityMediaAssetResponse, event: Event): void {
+  const name = (event.target as HTMLInputElement).value;
+  setAssetTags(asset, withExpressionTag(assetValue(asset).tags, name));
 }
 
 function setAssetNote(asset: EntityMediaAssetResponse, value: unknown): void {
@@ -835,6 +843,15 @@ function dismissError(): void {
             :aria-label="`Tags for asset ${asset.id}`"
             :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
             @update:model-value="setAssetTags(asset, $event)"
+          />
+          <UInput
+            :data-gallery-asset-expression="asset.id"
+            :model-value="expressionTag(assetValue(asset).tags)"
+            placeholder="Expression, such as joy"
+            :aria-label="`Expression shown by asset ${asset.id}`"
+            :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
+            class="w-full"
+            @change="setAssetExpression(asset, $event)"
           />
           <p
             v-if="draftTagError(asset)"

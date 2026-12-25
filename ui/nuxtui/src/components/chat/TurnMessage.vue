@@ -46,6 +46,8 @@ import {
 } from './helpers';
 import MarkdownProse from './MarkdownProse.vue';
 import { injectViewMacros } from '@/composables/view-macros';
+import { injectViewExpressions } from '@/composables/view-expressions';
+import ExpressionPortrait from './ExpressionPortrait.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -86,6 +88,23 @@ const editCancelHint = formatKeyCombo(editCancelKeys, platform);
 const chatId = computed(() => chat.activeChatId ?? '');
 const viewMacros = injectViewMacros();
 const speaker = computed(() => speakerName(props.row));
+
+const expressions = injectViewExpressions();
+const feeling = computed(() => expressions.value?.row(props.row.id) ?? null);
+const feelingItems = computed<DropdownMenuItem[]>(() => {
+  const view = feeling.value;
+  if (!view) return [];
+  const set = (name: string): void =>
+    void chat.runCommand(`/expression turn=${props.row.id} ${name}`);
+  return [
+    ...view.choices.map((choice) => ({
+      label: choice.name,
+      avatar: { src: choice.src, alt: '' },
+      onSelect: () => set(choice.name),
+    })),
+    { label: 'No expression', onSelect: () => set('none') },
+  ];
+});
 const badgeParts = computed(() => splitBadges(rowBadges(props.row)));
 const isUserRow = computed(() => props.row.role === 'user');
 // Role mapping is explicit and presentation-only (`data-role`): user rows keep
@@ -204,6 +223,9 @@ const overflowItems = computed<DropdownMenuItem[]>(() => [
     onSelect: () => openRowInfo(),
   },
   { type: 'separator' },
+  ...(feeling.value
+    ? [{ label: 'Set expression', icon: icons.image, children: feelingItems.value }]
+    : []),
   { label: 'Copy message text', icon: icons.copy, onSelect: () => void copyText() },
   { label: 'Copy row id', icon: icons.copy, onSelect: () => void copyRowId() },
   { label: 'Copy details', icon: icons.info, onSelect: () => void copyDetails() },
@@ -601,11 +623,21 @@ onBeforeUnmount(() => {
           :auto-open="false"
           :default-open="false"
         />
-        <MarkdownProse
-          :text="bodyText"
-          :macros="viewMacros"
-          :streaming="props.continuation !== null"
-        />
+        <div class="flex min-w-0 gap-3">
+          <ExpressionPortrait
+            v-if="feeling?.src"
+            :src="feeling.src"
+            :name="feeling.name"
+            :speaker="speaker"
+            :items="feelingItems"
+          />
+          <MarkdownProse
+            class="flex-1"
+            :text="bodyText"
+            :macros="viewMacros"
+            :streaming="props.continuation !== null"
+          />
+        </div>
         <span v-if="props.continuation" class="text-meta text-muted" data-continuing>
           Continuing &middot; not saved yet
         </span>

@@ -40,6 +40,7 @@ export type ProfileFieldControl =
   | 'promptbook-refs'
   | 'lorebook-refs'
   | 'string-list'
+  | 'keyword-list'
   | 'engines';
 
 export interface ProfileFieldOption {
@@ -286,6 +287,13 @@ const IMAGE_FOCUS_INSTRUCTION_FIELDS: ProfileFieldDef[] = IMAGE_FOCUS_OPTIONS.ma
   control: 'textarea',
 }));
 
+export const EXPRESSION_MODE_OPTIONS = [
+  { label: 'Model, else keywords', value: 'auto' },
+  { label: 'Model only', value: 'model' },
+  { label: 'Keywords only', value: 'keywords' },
+  { label: 'Off (by hand only)', value: 'off' },
+];
+
 const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   // Defaults tab -------------------------------------------------------------
   ...ROLE_FIELD_DEFS,
@@ -358,6 +366,31 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     label: 'Continue instruction',
     control: 'textarea',
     help: 'Sent as your message when you continue a reply.',
+  },
+  {
+    path: 'prompting.scene.expression_writer',
+    tab: 'defaults',
+    section: 'Scene prompt',
+    label: 'Expression instruction',
+    control: 'textarea',
+    help: 'Added when a speaker has expression pictures. {{expressions}} lists what each one can show.',
+  },
+  {
+    path: 'expressions.mode',
+    tab: 'defaults',
+    section: 'Expressions',
+    label: 'Who picks the expression',
+    control: 'select',
+    options: EXPRESSION_MODE_OPTIONS,
+    help: 'Pictures are gallery pictures of a character or universe card with an expression name.',
+  },
+  {
+    path: 'expressions.keywords',
+    tab: 'defaults',
+    section: 'Expressions',
+    label: 'Expression keywords',
+    control: 'keyword-list',
+    help: 'One feeling per line: "joy: smile*, grin". A trailing * matches the start of a word.',
   },
   {
     path: 'prompting.universe.reactions',
@@ -1185,6 +1218,16 @@ function validateLeafValue(def: ProfileFieldDef, value: unknown): string | null 
     case 'string-list':
       if (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string')) {
         return `${def.label} must be a list of strings.`;
+      }
+      return null;
+    case 'keyword-list':
+      if (
+        !Array.isArray(value) ||
+        !value.every(
+          (entry) => typeof entry?.name === 'string' && Array.isArray(entry.words),
+        )
+      ) {
+        return `${def.label} must be a list of names with words.`;
       }
       return null;
     case 'engines':

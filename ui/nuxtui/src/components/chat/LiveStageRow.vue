@@ -28,6 +28,9 @@ import {
 } from './helpers';
 import MarkdownProse from './MarkdownProse.vue';
 import { injectViewMacros } from '@/composables/view-macros';
+import { injectViewExpressions } from '@/composables/view-expressions';
+import ExpressionPortrait from './ExpressionPortrait.vue';
+import { speakerIdOf } from '@/shared/expressions';
 
 const props = withDefaults(
   defineProps<{
@@ -53,6 +56,18 @@ const memberNames = computed<Record<string, string>>(() => {
 });
 
 const displayName = computed(() => stageDisplayName(props.stage, memberNames.value));
+
+const expressions = injectViewExpressions();
+// The speaker's last picture holds the place while the new reply streams.
+const feeling = computed(() => {
+  if (props.stage.kind === 'party_group') return null;
+  const member = speakerIdOf({
+    role: 'assistant',
+    origin: props.stage.memberId ? 'party' : props.stage.origin,
+    member_id: props.stage.memberId ?? '',
+  });
+  return member === null ? null : (expressions.value?.speaker(member) ?? null);
+});
 const avatar = computed(() => avatarFor(displayName.value, props.avatarSrc));
 const active = computed(
   () => props.stage.state === 'start' || props.stage.state === 'streaming',
@@ -296,12 +311,20 @@ onBeforeUnmount(() => {
             {{ props.stage.state === 'start' ? 'Waiting to start...' : 'Generating...' }}
           </span>
         </div>
-        <MarkdownProse
-          v-else-if="showSingleText"
-          :text="props.stage.text"
-          :macros="viewMacros"
-          :streaming="active"
-        />
+        <div v-else-if="showSingleText" class="flex min-w-0 gap-3">
+          <ExpressionPortrait
+            v-if="feeling?.src"
+            :src="feeling.src"
+            :name="feeling.name"
+            :speaker="displayName"
+          />
+          <MarkdownProse
+            class="flex-1"
+            :text="props.stage.text"
+            :macros="viewMacros"
+            :streaming="active"
+          />
+        </div>
         <div
           v-else-if="active"
           class="flex flex-col gap-2 rounded-md border border-default p-2"

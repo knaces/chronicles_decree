@@ -52,6 +52,8 @@ export interface ChatSettingDef {
   min?: number;
   /** Connection reference kind for `image.*` connection keys. */
   connectionKind?: 'any' | 'chat';
+  /** Choices of a `string` setting shown as a select. */
+  choices?: readonly { label: string; value: string }[];
   /** Suggestion catalog for ref-array keys. */
   optionSource?: 'promptbook';
 }
@@ -140,6 +142,19 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
   },
 
   // Images.
+  {
+    key: 'expressions.mode',
+    section: 'general',
+    type: 'string',
+    label: 'Expression pictures',
+    hint: 'Who picks the expression of a reply.',
+    choices: [
+      { label: 'Model, else keywords', value: 'auto' },
+      { label: 'Model only', value: 'model' },
+      { label: 'Keywords only', value: 'keywords' },
+      { label: 'Off (by hand only)', value: 'off' },
+    ],
+  },
   {
     key: 'image.connection_id',
     section: 'images',

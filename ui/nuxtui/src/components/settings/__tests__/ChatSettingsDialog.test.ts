@@ -940,7 +940,9 @@ describe('ChatSettingsDialog', () => {
     await flushPromises();
     await selectTab(wrapper, 'Images');
 
-    const selects = wrapper.findAllComponents(USelect) as any[];
+    const selects = (wrapper.findAllComponents(USelect) as any[]).filter(
+      (select) => select.props('items').some((item: any) => item.value === INHERIT_SELECT_VALUE),
+    );
     expect(selects).toHaveLength(2);
     const anySelect = selects[0]!;
     const chatSelect = selects[1]!;

@@ -1169,6 +1169,7 @@ export const ChatResponseSchema = z.looseObject({
 export type ChatResponse = z.infer<typeof ChatResponseSchema>;
 
 export const ChatRowMetaSchema = z.looseObject({
+  expression: z.string().optional(),
   job_id: z.string().optional(),
   phase: z.string().optional(),
 });

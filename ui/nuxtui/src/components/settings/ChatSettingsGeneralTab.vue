@@ -8,6 +8,7 @@ import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
+import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
@@ -54,6 +55,7 @@ const promptbookDef = chatSettingDef('promptbook.refs') as ChatSettingDef;
 const contextDefs = chatTabDefs('general').filter((def) => def.type === 'int');
 const boolMapDefs = chatTabDefs('general').filter((def) => def.type === 'bool-map');
 const boolDefs = chatTabDefs('general').filter((def) => def.type === 'bool');
+const choiceDefs = chatTabDefs('general').filter((def) => def.choices);
 
 const promptbookSelected = computed<string[]>(() => {
   if (!hasOverride(promptbookDef.key, props.draft)) return [];
@@ -260,6 +262,23 @@ function overrideFor(key: string): boolean {
             {{ overrideFor(def.key) ? (props.draft[def.key] === true ? 'On for this chat' : 'Off for this chat') : 'Inherited' }}
           </span>
         </div>
+      </ChatSettingsField>
+      <ChatSettingsField
+        v-for="def in choiceDefs"
+        :key="def.key"
+        :def="def"
+        :override="overrideFor(def.key)"
+        :error="props.errors[def.key]"
+        @clear="clearValue(def.key)"
+      >
+        <USelect
+          :data-setting-input="def.key"
+          :model-value="(props.draft[def.key] as string | undefined) ?? undefined"
+          :items="[...(def.choices ?? [])]"
+          placeholder="Inherited"
+          class="w-full"
+          @update:model-value="(value) => setValue(def.key, value)"
+        />
       </ChatSettingsField>
     </section>
   </div>

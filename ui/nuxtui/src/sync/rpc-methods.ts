@@ -5,6 +5,7 @@ import type {
   AccountSessionsResponse,
   AdminAuditResponse,
   BundleImportResponse,
+  ChatExpressionsResponse,
   ChatExtensionsResponse,
   ChatImageGroupDeleteResponse,
   ChatImageResponse,
@@ -967,6 +968,14 @@ const rpcMethodHandlers = {
           body: reqBody(p),
         });
         await putRecord('starred', chatId, res);
+        return res;
+      },
+      'chats.expressions.list': async (p) => {
+        const chatId = reqString(p, 'chatId');
+        const res = await requestRoute<ChatExpressionsResponse>('chats.expressions.list', {
+          params: { id: chatId },
+        });
+        await putRecord('chat_expressions', chatId, res);
         return res;
       },
       'chats.party.get': async (p, ctx) => {

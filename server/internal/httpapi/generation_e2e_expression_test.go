@@ -116,6 +116,14 @@ func TestGenerationE2EExpressions(t *testing.T) {
 		want(t, last(), "One.", "")
 		command(t, "/expression turn="+last().ID+" joy", http.StatusOK)
 		want(t, last(), "One.", "joy")
+		// The row the UI reads back carries the choice too.
+		var listed struct {
+			Rows []chat.Row `json:"rows"`
+		}
+		f.h.jsonReq(t, f.client, http.MethodGet, "/chats/"+chatID+"/rows", nil).decode(t, &listed)
+		if n := len(listed.Rows); n == 0 || listed.Rows[n-1].Meta.Expression != "joy" {
+			t.Errorf("listed rows lack the expression: %+v", listed.Rows)
+		}
 		command(t, "/expression bored", http.StatusBadRequest)
 		command(t, "/expression", http.StatusBadRequest)
 	})

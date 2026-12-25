@@ -83,6 +83,7 @@ describe('slash menu items', () => {
     expect(all.filter((item) => item.kind === 'command').map((item) => item.label)).toEqual([
       '/image',
       '/party',
+      '/expression',
       '/db',
       '/search',
       '/roll',
