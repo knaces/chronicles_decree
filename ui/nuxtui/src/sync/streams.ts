@@ -75,6 +75,7 @@ const StartEventSchema = z.looseObject({
   primary_position: z.number().int().optional(),
   keep_through_row_id: z.string().optional(),
   tail_row_id: z.string().optional(),
+  extend_row_id: z.string().optional(),
 });
 
 const CommitEventSchema = z.looseObject({
@@ -194,6 +195,7 @@ export interface StartPayload {
   primary_position?: number;
   keep_through_row_id?: string;
   tail_row_id?: string;
+  extend_row_id?: string;
 }
 
 export interface CommitPayload {
@@ -452,6 +454,8 @@ export interface LiveState {
   committedRowIds: string[];
   committedRows: ChatRow[];
   cursors: { job: number; stages: Record<string, number> };
+  /** Committed reply a continue extends (named by `start`). */
+  extendRowId?: string;
   throttled?: LiveThrottleState;
   outcome?: Record<string, unknown>;
   error?: string;
@@ -617,6 +621,7 @@ export function applyStreamEvent(
       if (event.chat_id !== undefined && event.chat_id !== '') next.chatId = event.chat_id;
       next.kind = next.kind ?? jobKindForOperation(event.operation);
       next.stages = event.stages.map(mapIncomingStage);
+      next.extendRowId = event.extend_row_id || undefined;
       next.throttled = undefined;
       next.outcome = undefined;
       next.error = undefined;
@@ -635,6 +640,7 @@ export function applyStreamEvent(
       next.cursors.stages[stage.id] = Math.max(next.cursors.stages[stage.id] ?? 0, event.sequence);
       if (stage.state === 'start') stage.state = 'streaming';
       stage.text += event.text;
+      next.throttled = undefined;
       break;
     }
     case 'reasoning': {
@@ -648,6 +654,7 @@ export function applyStreamEvent(
       stage.reasoningSeq = event.sequence;
       if (stage.state === 'start') stage.state = 'streaming';
       stage.reasoning = (stage.reasoning ?? '') + event.text;
+      next.throttled = undefined;
       break;
     }
     case 'retract': {
@@ -705,6 +712,7 @@ export function applyStreamEvent(
     }
     case 'commit': {
       const rows = event.rows;
+      next.throttled = undefined;
       effects.push({ type: 'commit-rows', rows, stageId: event.stage ?? null });
       const committedById = new Map(next.committedRows.map((row) => [row.id, row]));
       for (const row of rows) {
@@ -722,6 +730,7 @@ export function applyStreamEvent(
       break;
     }
     case 'artifact': {
+      next.throttled = undefined;
       if (event.kind === 'image') {
         const row = event.row as ChatImageResponse;
         effects.push({ type: 'upsert-image', row });
@@ -849,6 +858,7 @@ export function liveStateToDoc(state: LiveState, updatedAt = state.updatedAt): L
     committedRowIds: [...state.committedRowIds],
     committedRows: [...state.committedRows],
     cursors: { job: state.cursors.job, stages: { ...state.cursors.stages } },
+    extendRowId: state.extendRowId,
     throttled: state.throttled ? { ...state.throttled } : undefined,
     outcome: state.outcome ? { ...state.outcome } : undefined,
     error: state.error,
@@ -872,6 +882,7 @@ export function liveDocToState(doc: LiveDoc): LiveState {
     committedRowIds: [...doc.committedRowIds],
     committedRows: [...doc.committedRows],
     cursors: { job: doc.cursors.job, stages: { ...doc.cursors.stages } },
+    extendRowId: doc.extendRowId,
     throttled: doc.throttled ? { ...doc.throttled } : undefined,
     outcome: doc.outcome ? { ...doc.outcome } : undefined,
     error: doc.error,
@@ -1205,7 +1216,14 @@ export class StreamSession {
         nextJob.throttled = true;
         nextJob.retry_attempt = event.attempt;
         nextJob.retry_after = event.retry_after;
-      } else if (event.event === 'start' || event.event === 'snapshot') {
+      } else if (
+        event.event === 'start' ||
+        event.event === 'snapshot' ||
+        event.event === 'delta' ||
+        event.event === 'reasoning' ||
+        event.event === 'commit' ||
+        event.event === 'artifact'
+      ) {
         nextJob.throttled = false;
         nextJob.retry_after = undefined;
       }

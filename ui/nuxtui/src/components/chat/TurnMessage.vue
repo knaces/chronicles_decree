@@ -16,6 +16,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UChatMessage from '@nuxt/ui/components/ChatMessage.vue';
+import UChatReasoning from '@nuxt/ui/components/ChatReasoning.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
@@ -33,7 +34,8 @@ import { useDisposed } from '@/composables/use-disposed';
 import { icons } from '@/design/icons';
 import { openChatTurnInfo } from '@/surfaces/openers';
 import { useChatRowUiStore, useChatStore } from '@/stores';
-import type { Row, RowVariants } from '@/stores';
+import type { LiveStageVM, Row, RowVariants } from '@/stores';
+import { joinContinuation } from '@/shared/turns';
 import {
   EMPTY_MESSAGE_PARTS,
   avatarFor,
@@ -52,12 +54,15 @@ const props = withDefaults(
     variantInfo?: RowVariants | null;
     /** Optional portrait source supplied by the host; no avatar when absent. */
     avatarSrc?: string | null;
+    /** Live continue stage extending this reply, shown as part of its text. */
+    continuation?: LiveStageVM | null;
   }>(),
   {
     selectionMode: false,
     selected: false,
     variantInfo: null,
     avatarSrc: null,
+    continuation: null,
   },
 );
 
@@ -88,6 +93,9 @@ const presentationRole = computed(() => (isUserRow.value ? 'user' : 'assistant')
 const avatar = computed(() => avatarFor(speaker.value, props.avatarSrc));
 const timestamp = computed(() => formatTimestamp(props.row.created_at));
 
+const bodyText = computed(() =>
+  joinContinuation(props.row.text, props.continuation?.text ?? ''),
+);
 const saving = computed(() => chat.saving?.[`row:${props.row.id}`] === true);
 const busy = computed(() => chat.isGenerating === true);
 const rowError = computed(() => chat.rowErrors?.[props.row.id] ?? '');
@@ -584,7 +592,17 @@ onBeforeUnmount(() => {
       </div>
 
       <template v-else>
-        <MarkdownProse :text="props.row.text" :streaming="false" />
+        <UChatReasoning
+          v-if="props.continuation?.reasoning"
+          :text="props.continuation.reasoning"
+          :streaming="true"
+          :auto-open="false"
+          :default-open="false"
+        />
+        <MarkdownProse :text="bodyText" :streaming="props.continuation !== null" />
+        <span v-if="props.continuation" class="text-meta text-muted" data-continuing>
+          Continuing &middot; not saved yet
+        </span>
 
         <div
           v-if="props.variantInfo && (props.variantInfo.total > 1 || canSwipe)"

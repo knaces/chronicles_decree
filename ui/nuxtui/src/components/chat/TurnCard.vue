@@ -12,7 +12,7 @@ import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import { icons } from '@/design/icons';
 import { useDisposed } from '@/composables/use-disposed';
 import { useChatRowUiStore, useChatStore } from '@/stores';
-import type { ImageRow, TurnVM } from '@/stores';
+import type { ImageRow, LiveStageVM, TurnVM } from '@/stores';
 import { rowVariants } from '@/stores/chat-core';
 import LiveTurn from './LiveTurn.vue';
 import TurnActions from './TurnActions.vue';
@@ -54,7 +54,23 @@ const showPendingTail = computed(
     props.turn.liveStages.length === 0 &&
     chat.isGenerating === true,
 );
-const showLive = computed(() => props.turn.liveStages.length > 0 || showPendingTail.value);
+// A continue that extends a committed reply streams inside that message. A
+// failed stage keeps its own card, which carries the error.
+const continuations = computed(() => {
+  const out = new Map<string, LiveStageVM>();
+  for (const stage of props.turn.liveStages) {
+    const rowId = stage.extendRowId;
+    if (!rowId || stage.state === 'error' || stage.error) continue;
+    if (props.turn.tailRows.some((row) => row.id === rowId)) out.set(rowId, stage);
+  }
+  return out;
+});
+const separateStages = computed(() =>
+  props.turn.liveStages.filter(
+    (stage) => continuations.value.get(stage.extendRowId ?? '') !== stage,
+  ),
+);
+const showLive = computed(() => separateStages.value.length > 0 || showPendingTail.value);
 
 const tailItems = computed(() =>
   props.turn.tailRows.map((row) => {
@@ -145,6 +161,7 @@ function onToggleSelect(rowId: string): void {
       :selection-mode="props.selectionMode"
       :selected="selectedSet.has(item.row.id)"
       :variant-info="item.variantInfo"
+      :continuation="continuations.get(item.row.id) ?? null"
       @toggle-select="onToggleSelect"
     />
 
@@ -152,7 +169,7 @@ function onToggleSelect(rowId: string): void {
 
     <LiveTurn
       v-if="showLive"
-      :stages="props.turn.liveStages"
+      :stages="separateStages"
       :pending="showPendingTail"
       :turn-key="props.turn.key"
     />

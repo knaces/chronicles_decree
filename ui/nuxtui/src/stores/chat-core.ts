@@ -47,6 +47,8 @@ export interface LiveStageVM {
   phase: Phase;
   /** Parsed `<turn character="Name">` sections for grouped party stages. */
   sections?: GroupedPartySection[];
+  /** Committed reply this stage extends; its text is shown in that message. */
+  extendRowId?: string;
   index: number;
 }
 
@@ -205,6 +207,7 @@ function stageToVM(
     phase,
     index,
   };
+  if (kind === 'continue' && live.extendRowId) vm.extendRowId = live.extendRowId;
   if (kind === 'party_group') {
     vm.sections = parseGroupedPartyText(text);
   }

@@ -5,6 +5,24 @@
 // Live overlay membership is the tail: provisional/live stages replace nothing
 // canonical; stores overlay them on the derived tail.
 
+const SENTENCE_ENDS = ".!?\"'*_~`)]}>\u2026\u201d\u2019\u3002\uff01\uff1f\u300d\u300f";
+const LEADING_PUNCTUATION = ',.;:!?)]}\u2026\u201d\u2019';
+
+/**
+ * A reply plus its streaming continuation, joined as the server joins them on
+ * commit (internal/chat/variants.go joinContinuation), so the text does not
+ * jump when the commit arrives.
+ */
+export function joinContinuation(text: string, next: string): string {
+  const tail = next.trimEnd();
+  if (!tail) return text;
+  if (/\s$/u.test(text)) return text + tail.trimStart();
+  if (/^\s/u.test(tail)) return text + tail;
+  if (SENTENCE_ENDS.includes(text.slice(-1))) return `${text}\n\n${tail}`;
+  if (LEADING_PUNCTUATION.includes(tail.charAt(0))) return text + tail;
+  return `${text} ${tail}`;
+}
+
 export interface TurnRowLike {
   id: string;
   position: number;

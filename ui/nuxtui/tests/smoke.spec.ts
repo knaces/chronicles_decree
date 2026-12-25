@@ -1602,3 +1602,28 @@ test('S7c media/dialogs: settings tabs, lightbox zoom, help/restore/confirm/stat
   expect(overflow.docOverflow).toBeLessThanOrEqual(1);
   expect(overflow.bodyOverflow).toBeLessThanOrEqual(1);
 });
+
+test('continue streams into the reply it extends', async ({ page, request }) => {
+  await login(page);
+  await openChat(page, 'c3');
+  const log = page.getByRole('log', { name: 'Chat history' });
+  const replies = log.locator('[data-row-id][data-role="assistant"]');
+  await expect(replies.first()).toBeVisible();
+  const tail = replies.last();
+  const before = await tail.getAttribute('data-row-id');
+  const original = await rowMarkdownText(tail);
+
+  await holdStream(request, 2);
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  const job = await waitForParkedJob(request, 'c3', 'continue');
+  await expect(tail.locator('[data-continuing]')).toBeVisible();
+  await expect.poll(() => rowMarkdownText(tail)).toContain(normalizeText(job.provisional));
+  await expect(liveStages(page)).toHaveCount(0);
+  await expect(tail).toHaveAttribute('data-row-id', before!);
+
+  await releaseStream(request);
+  await waitForJobState(request, job.id, 'done');
+  await expect(log.locator('[data-continuing]')).toHaveCount(0);
+  await expect(tail).toHaveAttribute('data-row-id', before!);
+  expect(await rowMarkdownText(tail)).toContain(original);
+});

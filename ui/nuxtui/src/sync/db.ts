@@ -87,6 +87,7 @@ export interface LiveDoc {
   committedRowIds: string[];
   committedRows: ChatRow[];
   cursors: { job: number; stages: Record<string, number> };
+  extendRowId?: string;
   throttled?: { attempt: number; retryAfter: number; network: boolean };
   outcome?: Record<string, unknown>;
   error?: string;

@@ -24,7 +24,6 @@
 | Vectors, lore by meaning, web search (D-119/D-031) | Designed: [retrieval.md](retrieval.md). Vectors are a low-priority option: the user expects little from them. |
 | Automatic images: UI (D-153) | The server makes a picture after every `image.auto_every` main replies ([images-media](../../server/docs/images-media.md)). Needed: the number field in the image settings (profile and chat, 0 = off) with a note that each picture costs a text call and an image, and dropping a picture whose `reply_row_id` is no longer in the chat, because a regenerate deletes it on the server without an event. |
 | Lore/extension UI | The server accepts `probability_gate` and `cooldown` on lore entries and runs card-declared commands ([lore](../../server/docs/prompting-lore.md), [extensions](../../server/docs/extensions.md)); the entry editor has no fields for the first two and the slash menu does not offer declared commands. |
-| Continue into the same reply: UI (D-116) | The server extends the tail reply as a new variant and names it in `start.extend_row_id`; the UI and mock still show the streamed text as a separate message until the commit. |
 | View transform (D-112), scripting (D-052), expressions (D-056) | Wait on the user: only seams are named. Undefined: what a view transform may change and who writes its rules; whether scripting is wanted beside regex/commands and what it may reach; how an expression is triggered, how gallery images are tagged, and where the picture shows. |
 | Provider ecosystem | Optional tool-calling adapter; tool capability metadata. |
 | Editor token counters | Reuse `POST /prompting/tokens`; decide connection context for editors (lorebook/promptbook/character/universe/chat settings/quick replies/guided). |
@@ -42,7 +41,7 @@
 | Pool ceiling | `pool_max` ships as 32 for APIs without a limit of their own; the ceiling should come from provider refusals alone. |
 | Account table growth | `session_family` and `auth_audit` rows are never pruned. |
 | First account in a container | Check that the first-account setup works through a published container port, where the browser is not on a loopback address. |
-| Retry notice stays (UI) | `ui/nuxtui/src/sync/streams.ts` should clear `throttled` when text, reasoning, a commit, or an artifact arrives, as the server snapshot does. |
+| Continue row id in snapshots | A job snapshot does not repeat `start.extend_row_id`, so a window that has only the snapshot shows the continuation as a separate message until the commit. |
 | Staged restore apply endpoint | Restore applies on restart only. |
 | Sidecar device choice | Waits on the user: the sidecar runs the int8 models on the CPU. GPU inference needs other model builds (fp16) and per-platform runtimes, one of which needs an npm install script that setup does not run. |
 | Bundled Node.js runtime (D-087) | Waits on the user: whether bundles and the container image ship Node.js for the sidecar (size, pinned version, who updates it) or keep requiring an installed Node.js 20+. |
