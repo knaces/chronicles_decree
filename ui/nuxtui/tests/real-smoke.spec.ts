@@ -1243,6 +1243,16 @@ test('reading aloud: voices, parts in order, stop, and new replies only where th
     };
     const last = page.locator('[data-row-id][data-role="assistant"]').last();
     const inputs = () => stub.spoken.map(({ input, voice }) => [input, voice]);
+    const readNewReplies = async (next: 'On' | 'Off'): Promise<void> => {
+      const item = page.getByRole('menuitem', { name: 'Read new replies aloud' });
+      await page.locator('[data-composer-overflow]').click();
+      await item.click();
+      // Leaving the page before the switch is stored would lose it.
+      await page.locator('[data-composer-overflow]').click();
+      await expect(item).toContainText(next);
+      await page.keyboard.press('Escape');
+      await expect(item).toHaveCount(0);
+    };
 
     // Without a speech connection the browser reads, and the server hears nothing of it.
     await gotoChat(page, origin, world.chatId);
@@ -1253,13 +1263,11 @@ test('reading aloud: voices, parts in order, stop, and new replies only where th
     await expect(last.locator('[data-reading]')).toHaveCount(0);
     expect(await saidByBrowser(page)).toEqual([['Before any voice.', 'Ada']]);
     // So does a new reply, once it is there in full.
-    await page.locator('[data-composer-overflow]').click();
-    await page.getByRole('menuitem', { name: 'Read new replies aloud: Off' }).click();
+    await readNewReplies('On');
     await say('A gull lands.');
     await expect.poll(async () => (await saidByBrowser(page)).at(-1)).toEqual(['A gull lands.', 'Ada']);
     await expect(last.locator('[data-reading]')).toHaveCount(0);
-    await page.locator('[data-composer-overflow]').click();
-    await page.getByRole('menuitem', { name: 'Read new replies aloud: On' }).click();
+    await readNewReplies('Off');
     expect(stub.spoken).toHaveLength(0);
 
     // The connection, its voice, and the default role are set on screen.
@@ -1365,8 +1373,7 @@ test('reading aloud: voices, parts in order, stop, and new replies only where th
     expect(stub.spoken).toHaveLength(5);
 
     // New replies are read in the window that sent the message only.
-    await page.locator('[data-composer-overflow]').click();
-    await page.getByRole('menuitem', { name: 'Read new replies aloud: Off' }).click();
+    await readNewReplies('On');
     const peer = await page.context().newPage();
     await gotoChat(peer, origin, world.chatId);
     await peer.evaluate(() => {
