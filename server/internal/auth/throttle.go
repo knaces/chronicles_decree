@@ -38,48 +38,29 @@ func throttleKey(action, account, ip string) string {
 	return action + "|" + account + "|" + ip
 }
 
-// Allow reports whether an attempt may proceed, or returns a throttled error
-// with the remaining lockout in whole seconds (rounded up).
+// Allow counts an attempt that is about to be verified, or returns a throttled
+// error with the remaining lockout in whole seconds (rounded up). Counting
+// before the check keeps attempts sent at the same moment inside the limit.
+// Attempt number MaxAttempts still runs and starts the lockout; a success
+// clears it through Reset.
 func (t *throttle) Allow(key string) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	e := t.entries[key]
-	if e == nil {
-		return nil
-	}
 	now := t.now()
-	if !e.lockedUntil.IsZero() && now.Before(e.lockedUntil) {
-		retryAfter := int(math.Ceil(e.lockedUntil.Sub(now).Seconds()))
-		if retryAfter < 1 {
-			retryAfter = 1
+	e := t.entries[key]
+	if e != nil && !e.lockedUntil.IsZero() {
+		if now.Before(e.lockedUntil) {
+			retryAfter := int(math.Ceil(e.lockedUntil.Sub(now).Seconds()))
+			return apperr.Throttled("too many attempts; try again later", max(retryAfter, 1))
 		}
-		return apperr.Throttled("too many attempts; try again later", retryAfter)
+		*e = throttleEntry{}
 	}
-	if !e.lockedUntil.IsZero() || (!e.windowStart.IsZero() && now.Sub(e.windowStart) >= t.policy.Window) {
-		delete(t.entries, key)
-	}
-	return nil
-}
-
-// RecordFailure counts one failed attempt; reaching MaxAttempts starts a
-// lockout. Calls while already locked are ignored (no extension).
-func (t *throttle) RecordFailure(key string) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	now := t.now()
-	e := t.entries[key]
 	if e == nil {
-		e = &throttleEntry{}
+		e = &throttleEntry{windowStart: now} // set first: pruning evicts the oldest
 		t.entries[key] = e
 		if len(t.entries) > throttlePruneThreshold {
 			t.pruneLocked(now)
 		}
-	}
-	if !e.lockedUntil.IsZero() {
-		if now.Before(e.lockedUntil) {
-			return
-		}
-		*e = throttleEntry{}
 	}
 	if e.windowStart.IsZero() || now.Sub(e.windowStart) >= t.policy.Window {
 		e.windowStart = now
@@ -87,10 +68,9 @@ func (t *throttle) RecordFailure(key string) {
 	}
 	e.attempts++
 	if e.attempts >= t.policy.MaxAttempts {
-		e.attempts = 0
-		e.windowStart = time.Time{}
-		e.lockedUntil = now.Add(t.policy.Lockout)
+		*e = throttleEntry{lockedUntil: now.Add(t.policy.Lockout)}
 	}
+	return nil
 }
 
 // Reset clears the counter for a key after a successful verification.

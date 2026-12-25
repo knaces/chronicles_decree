@@ -582,11 +582,9 @@ func (m *Manager) AcceptInvitation(ctx context.Context, token, password string, 
 		return Session{}, err
 	}
 	if !found {
-		m.throttle.RecordFailure(key)
 		return Session{}, apperr.Unauthorized("invitation is invalid or expired")
 	}
 	if err := validatePassword(password, m.policy.PasswordMinLength); err != nil {
-		m.throttle.RecordFailure(key)
 		return Session{}, err
 	}
 	passwordHash, err := hashPassword(password, m.policy.PBKDF2Iterations)
@@ -670,7 +668,6 @@ func (m *Manager) AcceptInvitation(ctx context.Context, token, password string, 
 		return nil
 	})
 	if err != nil {
-		m.throttle.RecordFailure(key)
 		return Session{}, normalizeErr(err)
 	}
 	m.throttle.Reset(key)
@@ -711,7 +708,6 @@ func (m *Manager) ClearPassword(ctx context.Context, ac AuthContext, currentPass
 		return err
 	}
 	if !verifyPassword(acct.passwordHash, currentPassword) {
-		m.throttle.RecordFailure(key)
 		return apperr.Unauthorized("current password is incorrect")
 	}
 	nowMs := m.nowMs()
