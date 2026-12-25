@@ -235,9 +235,6 @@ func TestPromptSourceSnapshotMapsState(t *testing.T) {
 	if snap.LastCommittedRowID != a.ID {
 		t.Fatalf("LastCommittedRowID = %q, want %q", snap.LastCommittedRowID, a.ID)
 	}
-	if snap.LastActivityAt != activity {
-		t.Fatalf("LastActivityAt=%d, want %d", snap.LastActivityAt, activity)
-	}
 }
 
 func TestPromptSourceSkipsSystemRowsFromPromptHistory(t *testing.T) {
@@ -275,9 +272,6 @@ func TestPromptSourceSkipsSystemRowsFromPromptHistory(t *testing.T) {
 	if snap.LastCommittedRowID != a.ID {
 		t.Fatalf("LastCommittedRowID = %q, want %q (system row must not advance)", snap.LastCommittedRowID, a.ID)
 	}
-	if snap.LastActivityAt != visibleActivity {
-		t.Fatalf("LastActivityAt=%d, want %d (system row must not advance)", snap.LastActivityAt, visibleActivity)
-	}
 
 	// Stored rows API and search still include system rows.
 	rows := env.rows(created.ID)
@@ -288,19 +282,6 @@ func TestPromptSourceSkipsSystemRowsFromPromptHistory(t *testing.T) {
 		t.Fatalf("search system row = %+v, %v; want hit", hits, err)
 	}
 
-	// Settings activity still contributes when newer than visible rows.
-	env.clock.Advance(time.Second)
-	settingsTime := env.nowMs()
-	if _, err := env.mgr.PatchSettings(ctx, created.ID, 1, map[string]any{"actions.toggles.db": true}, nil); err != nil {
-		t.Fatalf("PatchSettings: %v", err)
-	}
-	snap, err = src.Snapshot(ctx, created.ID)
-	if err != nil {
-		t.Fatalf("Snapshot after settings: %v", err)
-	}
-	if snap.LastCommittedRowID != a.ID || snap.LastActivityAt != settingsTime {
-		t.Fatalf("after settings LastCommittedRowID=%q LastActivityAt=%d, want %q/%d", snap.LastCommittedRowID, snap.LastActivityAt, a.ID, settingsTime)
-	}
 	// A chat with only system rows has no prompt rows or last committed row.
 	sysChat := env.createChat(CreateInput{Name: "OnlySystem"})
 	env.appendRow(sysChat.ID, RowInput{Role: "system", Text: "only system"})

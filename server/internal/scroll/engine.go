@@ -68,7 +68,6 @@ type entryState struct {
 	prefixEndRowID     string          // newest of them
 	groupsAtRebuild    int
 	turnsSinceRebuild  int
-	lastActivity       int64
 	derivedRowIDs      map[string]bool // rows placed as summary or compressed text
 	compressedRowIDs   map[string]bool // rows whose placed text came from compressed text
 
@@ -339,9 +338,10 @@ func (e *ScrollEngine) Pull(ctx context.Context, source PromptSource, req PullRe
 		e.entries[res.key] = entry
 	}
 	refreshLifecycle(entry, res.cacheCfg, res.now)
+	e.sharePrefix(entry, res, req.Connection)
 	scope := cooldownScope{chatID: res.key.ChatID, surface: res.surface}
 	res.snap.loreLastPlaced = e.cooldowns[scope]
-	payload, err := e.pullEntry(entry, res.snap, req, res.key, res.profile, res.surface, res.grouping, res.mcw, res.count, res.cacheCfg, res.now)
+	payload, err := e.pullEntry(entry, res.snap, req, res.key, res.profile, res.surface, res.grouping, res.mcw, res.count, res.cacheCfg)
 	if err != nil {
 		if !exists && !entry.built {
 			delete(e.entries, res.key)
@@ -385,17 +385,22 @@ func (e *ScrollEngine) Preview(ctx context.Context, source PromptSource, req Pul
 	}
 
 	e.mu.Lock()
-	var clone *entryState
-	if existing, ok := e.entries[res.key]; ok {
-		clone = cloneEntry(existing)
-	}
+	clone := e.predictEntry(res, req.Connection)
 	res.snap.loreLastPlaced = vals.CloneMap(e.cooldowns[cooldownScope{chatID: res.key.ChatID, surface: res.surface}])
 	e.mu.Unlock()
-	if clone == nil {
-		clone = &entryState{key: res.key, dirty: true}
+	return e.pullEntry(clone, res.snap, req, res.key, res.profile, res.surface, res.grouping, res.mcw, res.count, res.cacheCfg)
+}
+
+// predictEntry returns a copy of the entry as the next pull would find it. The
+// caller holds the lock.
+func (e *ScrollEngine) predictEntry(res pullContext, conn ConnectionSnapshot) *entryState {
+	entry := &entryState{key: res.key, dirty: true}
+	if existing, ok := e.entries[res.key]; ok {
+		entry = cloneEntry(existing)
 	}
-	refreshLifecycle(clone, res.cacheCfg, res.now)
-	return e.pullEntry(clone, res.snap, req, res.key, res.profile, res.surface, res.grouping, res.mcw, res.count, res.cacheCfg, res.now)
+	refreshLifecycle(entry, res.cacheCfg, res.now)
+	e.sharePrefix(entry, res, conn)
+	return entry
 }
 
 // prefixBoundaryBlocks returns the exact prefix boundary blocks for the
@@ -418,7 +423,7 @@ func baseBoundaryBlocks(profile ProfileKind, entry *entryState, snap Snapshot, c
 	case ProfilePartyShort, ProfileUniverseShort, ProfileImageTextgen:
 		return profileLeadingBlocks(profile, entry, snap, count)
 	default:
-		return entry.staticBlocks
+		return markStaticBreaks(entry.staticBlocks)
 	}
 }
 
@@ -435,17 +440,10 @@ func (e *ScrollEngine) WarmSnapshot(ctx context.Context, source PromptSource, re
 	rules := RuntimeRenderRules(res.snap, res.profile)
 
 	e.mu.Lock()
-	var clone *entryState
-	if existing, ok := e.entries[res.key]; ok {
-		clone = cloneEntry(existing)
-	}
+	clone := e.predictEntry(res, req.Connection)
 	res.snap.loreLastPlaced = vals.CloneMap(e.cooldowns[cooldownScope{chatID: res.key.ChatID, surface: res.surface}])
 	e.mu.Unlock()
-	if clone == nil {
-		clone = &entryState{key: res.key, dirty: true}
-	}
-	refreshLifecycle(clone, res.cacheCfg, res.now)
-	if _, err := e.pullEntry(clone, res.snap, req, res.key, res.profile, res.surface, res.grouping, res.mcw, res.count, res.cacheCfg, res.now); err != nil {
+	if _, err := e.pullEntry(clone, res.snap, req, res.key, res.profile, res.surface, res.grouping, res.mcw, res.count, res.cacheCfg); err != nil {
 		return WarmSnapshot{}, err
 	}
 
@@ -500,8 +498,8 @@ func (e *ScrollEngine) WarmSnapshot(ctx context.Context, source PromptSource, re
 }
 
 // TouchCacheWarm refreshes the cache activity clocks of an entry whose prefix
-// hash still matches. It never touches lastActivity, the built/dirty flags,
-// the blocks, the prefix hash, or the response chain.
+// hash still matches. It never touches the built/dirty flags, the
+// blocks, the prefix hash, or the response chain.
 func (e *ScrollEngine) TouchCacheWarm(key EntryKey, expectedPrefixHash string, now int64) bool {
 	expectedPrefixHash = strings.TrimSpace(expectedPrefixHash)
 	if expectedPrefixHash == "" {
@@ -530,7 +528,9 @@ func (e *ScrollEngine) TouchCacheWarm(key EntryKey, expectedPrefixHash string, n
 
 // MarkCacheCold clears the entry's response chain and marks it dirty and
 // unbuilt so the next pull performs its normal rebuild. The expected prefix
-// hash must match, so a changed prefix is never acted on.
+// hash must match, so a changed prefix is never acted on. The chat's other
+// entries at the provider went idle with it and are marked too, so the rebuild
+// does not take over one of their old prefixes.
 func (e *ScrollEngine) MarkCacheCold(key EntryKey, expectedPrefixHash string, now int64) bool {
 	expectedPrefixHash = strings.TrimSpace(expectedPrefixHash)
 	if expectedPrefixHash == "" {
@@ -545,9 +545,13 @@ func (e *ScrollEngine) MarkCacheCold(key EntryKey, expectedPrefixHash string, no
 	if entry.prefixHash != expectedPrefixHash {
 		return false
 	}
-	entry.response = ResponseChain{}
-	entry.dirty = true
-	entry.built = false
+	for _, other := range e.entries {
+		if other.key.ChatID == key.ChatID && other.key.ProviderIdentity == key.ProviderIdentity {
+			other.response = ResponseChain{}
+			other.dirty = true
+			other.built = false
+		}
+	}
 	return true
 }
 
@@ -746,7 +750,6 @@ func (e *ScrollEngine) pullEntry(
 	mcw int,
 	count func(string) int,
 	cacheCfg resolvedCache,
-	now int64,
 ) (Payload, error) {
 	budgetCfg := connectionBudgetConfig(req.Connection)
 	rbt := ResolveRebuildTurns(snap.Settings, budgetCfg, mcw)
@@ -755,10 +758,6 @@ func (e *ScrollEngine) pullEntry(
 	rawMainTokens := tokensOfBlocks(planMain.Blocks)
 	planMain.Blocks = measureBlockTokens(planMain.Blocks, renderRules, count)
 	planMain.CT += tokensOfBlocks(planMain.Blocks) - rawMainTokens
-	activity := snap.LastActivityAt
-	if activity <= 0 {
-		activity = now
-	}
 
 	needRebuild := false
 	pendingTokens := 0
@@ -775,14 +774,10 @@ func (e *ScrollEngine) pullEntry(
 			needRebuild = true
 		}
 		// The rows the scroll section covers must still lead the chat.
-		if n := entry.volatileStartIndex; n > 0 && (n > len(snap.Rows) || snap.Rows[n-1].ID != entry.prefixEndRowID) {
+		if !entry.leadsRows(snap.Rows) {
 			needRebuild = true
 		}
 		pendingTokens = pendingCommittedTokens(snap.Rows, entry.lastSeenRowID, count, req.Window.Main)
-		// Activity gap (>300s) forces rebuild.
-		if entry.lastActivity > 0 && activity > 0 && activity-entry.lastActivity > SessionGapSeconds*1000 {
-			needRebuild = true
-		}
 		// Turn cadence RBT.
 		currentGroups := len(GroupRows(snap.Rows, grouping))
 		entry.turnsSinceRebuild = currentGroups - entry.groupsAtRebuild
@@ -815,17 +810,17 @@ func (e *ScrollEngine) pullEntry(
 		return Payload{}, err
 	}
 	if needRebuild {
-		if err := e.rebuildEntry(entry, snap, req, profile, surface, grouping, mcw, rbt, planMain, count, activity); err != nil {
+		if err := e.rebuildEntry(entry, snap, req, profile, surface, grouping, mcw, rbt, planMain, count); err != nil {
 			return failRebuild(err)
 		}
 		rebuilt = true
 	} else {
-		needRebuildAfterAppend, err := e.rollAppendEntry(entry, snap, req.Window.Main, planMain.History, surface, mcw, count, activity)
+		needRebuildAfterAppend, err := e.rollAppendEntry(entry, snap, req.Window.Main, planMain.History, surface, mcw, count)
 		if err != nil {
 			return Payload{}, err
 		}
 		if needRebuildAfterAppend {
-			if err := e.rebuildEntry(entry, snap, req, profile, surface, grouping, mcw, rbt, planMain, count, activity); err != nil {
+			if err := e.rebuildEntry(entry, snap, req, profile, surface, grouping, mcw, rbt, planMain, count); err != nil {
 				return failRebuild(err)
 			}
 			rebuilt = true
@@ -839,7 +834,6 @@ func (e *ScrollEngine) pullEntry(
 			entry.mainKey = req.Window.Main.Key()
 			entry.mainBlocks = append([]Block(nil), planMain.Blocks...)
 			entry.mainTokens = tokensOfBlocks(planMain.Blocks)
-			entry.lastActivity = activity
 			currentGroups := len(GroupRows(snap.Rows, grouping))
 			entry.turnsSinceRebuild = currentGroups - entry.groupsAtRebuild
 			if entry.turnsSinceRebuild < 0 {
@@ -854,7 +848,7 @@ func (e *ScrollEngine) pullEntry(
 				// rebuild and re-allocate inside MCW instead of accepting
 				// silent overage, or a hole where trimming dropped turns
 				// between the scroll section and the recent ones.
-				if err := e.rebuildEntry(entry, snap, req, profile, surface, grouping, mcw, rbt, planMain, count, activity); err != nil {
+				if err := e.rebuildEntry(entry, snap, req, profile, surface, grouping, mcw, rbt, planMain, count); err != nil {
 					return failRebuild(err)
 				}
 				rebuilt = true
@@ -940,7 +934,6 @@ func (e *ScrollEngine) rebuildEntry(
 	rbt int,
 	planMain ResolvedMain,
 	count func(string) int,
-	activity int64,
 ) error {
 	budgetCfg := connectionBudgetConfig(req.Connection)
 	staticBefore := buildStaticBeforeLore(snap, surface, count)
@@ -1116,7 +1109,6 @@ func (e *ScrollEngine) rebuildEntry(
 	entry.compressedRowIDs = alloc.CompressedRowIDs
 	entry.groupsAtRebuild = len(GroupRows(snap.Rows, grouping))
 	entry.turnsSinceRebuild = 0
-	entry.lastActivity = activity
 	entry.mainRef = req.Window.Main
 	entry.mainKey = req.Window.Main.Key()
 	entry.mainBlocks = append([]Block(nil), planMain.Blocks...)
@@ -1339,7 +1331,6 @@ func (e *ScrollEngine) rollAppendEntry(
 	surface promptscope.Surface,
 	mcw int,
 	count func(string) int,
-	activity int64,
 ) (bool, error) {
 	entry.loreDeferred = nil
 	entry.loreAppendWarning = ""
@@ -1466,7 +1457,6 @@ func (e *ScrollEngine) rollAppendEntry(
 
 	// Transient lore re-evaluates and re-rolls on every pull.
 	e.refreshTransient(entry, matches, settings, mcw, count)
-	entry.lastActivity = activity
 	return false, nil
 }
 
@@ -1532,15 +1522,10 @@ func (e *entryState) prefixBlocks() []Block {
 	return out
 }
 
-// cacheablePrefixBlocks is prefixBlocks with cache breaks at the end of the
-// static section and at the end of the whole prefix. The static break keeps
-// the instructions reusable when a rebuild changes the scroll section.
+// cacheablePrefixBlocks is prefixBlocks with the static section's cache breaks
+// and one at the end of the whole prefix.
 func (e *entryState) cacheablePrefixBlocks() []Block {
-	out := markCacheBreak(e.prefixBlocks())
-	if n := len(e.staticBlocks); n > 0 {
-		out[n-1].cacheBreak = true
-	}
-	return out
+	return markCacheBreak(append(markStaticBreaks(e.staticBlocks), e.scrollHistory...))
 }
 
 func (e *entryState) loreBlocksForShort() []Block {

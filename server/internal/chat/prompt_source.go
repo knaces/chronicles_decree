@@ -124,7 +124,6 @@ func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snap
 
 		scrollRows := make([]scroll.Row, 0, len(rows))
 		lastCommittedRowID := ""
-		var lastActivity int64
 		for _, r := range rows {
 			if r.Role == "system" {
 				// Non-message system rows are chat data, never prompt history.
@@ -142,16 +141,7 @@ func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snap
 				CompressedAt:    r.CompressedAt,
 				CompressedModel: r.CompressedModel,
 			})
-			if r.CreatedAt > lastActivity {
-				lastActivity = r.CreatedAt
-			}
-			if r.UpdatedAt > lastActivity {
-				lastActivity = r.UpdatedAt
-			}
 			lastCommittedRowID = r.ID
-		}
-		if settingsRow.updatedAt > lastActivity {
-			lastActivity = settingsRow.updatedAt
 		}
 
 		chatSettings := mapPromptChatSettings(settingsValues)
@@ -190,7 +180,6 @@ func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snap
 			ProfileRules:        profileData.ProfileRules,
 			RequestRuleRevision: profileData.RequestRuleRevision,
 			LastCommittedRowID:  lastCommittedRowID,
-			LastActivityAt:      lastActivity,
 		}
 		return nil
 	})

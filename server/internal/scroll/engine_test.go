@@ -985,28 +985,10 @@ func TestRebuildPredicateClockRBTAndPending(t *testing.T) {
 		t.Fatalf("no-change pull did not roll append: rebuilt=%v cached=%v", second.Rebuilt, second.Cached)
 	}
 
-	// Activity gap >300s from snapshot activity.
-	snap.LastActivityAt = clock.Now().UnixMilli()
-	src.snap = snap
-	_, _ = eng.Pull(ctx, src, PullRequest{Window: win, Connection: conn})
-	snap.LastActivityAt += 301 * 1000
-	src.snap = snap
-	gap, err := eng.Pull(ctx, src, PullRequest{Window: win, Connection: conn})
-	if err != nil {
-		t.Fatalf("activity gap: %v", err)
-	}
-	if !gap.Rebuilt {
-		t.Fatal("activity gap >300s did not rebuild")
-	}
-
-	// Activity gap via injected clock when snapshot timestamp is zero.
-	snap.LastActivityAt = 0
-	src.snap = snap
-	_, _ = eng.Pull(ctx, src, PullRequest{Window: win, Connection: conn})
-	clock.Advance(301 * time.Second)
-	clockGap, _ := eng.Pull(ctx, src, PullRequest{Window: win, Connection: conn})
-	if !clockGap.Rebuilt {
-		t.Fatal("clock activity gap did not rebuild")
+	// A pause keeps the prefix: only the provider's cache lifetime ends it.
+	clock.Advance(2 * time.Hour)
+	if paused, err := eng.Pull(ctx, src, PullRequest{Window: win, Connection: conn}); err != nil || paused.Rebuilt {
+		t.Fatalf("pause: rebuilt=%v err=%v", paused.Rebuilt, err)
 	}
 
 	// RBT via chat setting explicit 1 (full_round consecutive users -> new group).

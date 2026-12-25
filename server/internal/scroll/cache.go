@@ -42,6 +42,18 @@ func markCacheBreak(blocks []Block) []Block {
 	return out
 }
 
+// markStaticBreaks returns the static section with a cache break at its end,
+// so it stays reusable when a rebuild changes the scroll section, and one
+// before the baked lore, so the instructions stay reusable when a rebuild
+// changes the lore.
+func markStaticBreaks(static []Block) []Block {
+	out := markCacheBreak(static)
+	if n := len(out); n > 1 && out[n-1].Source == SourceLorebookBaked {
+		out[n-2].cacheBreak = true
+	}
+	return out
+}
+
 // PromptCacheKey derives the provider prompt cache key from chat and provider
 // identity. The provider matches the prefix itself and uses the key to route
 // related requests to the same cache, so the key must stay the same while the

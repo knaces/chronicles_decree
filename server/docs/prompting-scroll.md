@@ -18,12 +18,12 @@ Cache identity, profiles, prefix hash, prompt cache key, and response-id chains 
 
 ## Rebuild and rolling append
 
-- Rebuild triggers: never built, dirty, TTL expiry, activity gap (>300s), turns-since-rebuild reached (RBT), `total + pending > MCW`, or an append/transient/lorebook selection that would exceed MCW after trimming. Otherwise rolling append reuses the entry's static+scroll prefix. The append path never drops history: a payload that only fits by trimming turns rebuilds instead, so no hole opens between the scroll section and the recent turns.
+- Rebuild triggers: never built, dirty, TTL expiry, turns-since-rebuild reached (RBT), `total + pending > MCW`, or an append/transient/lorebook selection that would exceed MCW after trimming. Otherwise rolling append reuses the entry's static+scroll prefix. The append path never drops history: a payload that only fits by trimming turns rebuilds instead, so no hole opens between the scroll section and the recent turns.
 - RBT = chat rebuild setting -> connection scroll setting -> auto function of MCW (`clamp((MCW+2000)/4000, 4, 32)`; `rebuild_turns: 0` means auto).
 - Rebuild recomputes all buckets, lore baking, and the entry's prefix hash; append runs the same lore evaluation and places newly triggered living lore after the last history turn, where it stays until the next rebuild, so turns already sent keep their cache. Pending counts committed turns newer than the entry's last seen row; the new user row does not exist yet.
 - A referenced main (`MainTurnRefs`) cuts the volatile turns on every pull; it rebuilds only when the reference lies inside the built history.
 - Cache TTL expiry rebuilds and drops the response id; death TTL resets the entry; chat reset/forget drops entries. `ttl_secs:0` disables idle chain reset; `death_secs:0` keeps entries until forgotten.
-- Warm/cold seam: `WarmSnapshot` reports an entry's cache state and the prefix the next pull would emit without touching the entry; `TouchCacheWarm` refreshes only the cache activity/death clocks of a matching entry; `MarkCacheCold` clears the response chain and marks the entry for the next pull's normal rebuild (the only rebuild trigger this seam causes).
+- Warm/cold seam: `WarmSnapshot` reports an entry's cache state and the prefix the next pull would emit without touching the entry; `TouchCacheWarm` refreshes only the cache activity/death clocks of a matching entry; `MarkCacheCold` clears the response chains and marks the chat's entries at that provider for the next pull's normal rebuild (the only rebuild trigger this seam causes).
 
 ## Cache invalidation
 

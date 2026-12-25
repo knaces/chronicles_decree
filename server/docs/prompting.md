@@ -66,7 +66,7 @@ Related: cache identity/profiles in [prompting-cache.md](prompting-cache.md); br
 
 - Instructions + main exceed context -> hard error naming tokens/context; never silent instruction truncation.
 - Unresolved template tag -> error; invalid regex rule -> skipped/reported; invalid scope -> write rejected; malformed lore entry -> skipped.
-- Stale cache -> rebuild on dirty/TTL/activity gap/turns-since-rebuild/budget overflow; transient lore rerolls per pull.
+- Stale cache -> rebuild on dirty/TTL/turns-since-rebuild/budget overflow; transient lore rerolls per pull.
 - Missing contributor source -> omit the block; never substitute a hidden copy.
 
 ## Future hooks
