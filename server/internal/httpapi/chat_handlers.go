@@ -364,11 +364,7 @@ func (h *handlers) searchChat(c *Call, _ NoRequest) (ChatSearchResponse, error) 
 	if err != nil {
 		return ChatSearchResponse{}, err
 	}
-	hits, err := m.SearchChat(c.Context, chatID, c.Request.URL.Query().Get("q"), limit)
-	if err != nil {
-		return ChatSearchResponse{}, err
-	}
-	return ChatSearchResponse{Hits: chatSearchHitsDTO(hits)}, nil
+	return runSearch(c, m, chatID, limit)
 }
 
 func (h *handlers) searchProfile(c *Call, _ NoRequest) (ChatSearchResponse, error) {
@@ -380,11 +376,16 @@ func (h *handlers) searchProfile(c *Call, _ NoRequest) (ChatSearchResponse, erro
 	if err != nil {
 		return ChatSearchResponse{}, err
 	}
-	hits, err := m.SearchProfile(c.Context, c.Request.URL.Query().Get("q"), limit)
+	return runSearch(c, m, "", limit)
+}
+
+func runSearch(c *Call, m *chat.Manager, chatID string, limit int) (ChatSearchResponse, error) {
+	query := c.Request.URL.Query()
+	page, err := m.Search(c.Context, chatID, query.Get("q"), query.Get("cursor"), limit)
 	if err != nil {
 		return ChatSearchResponse{}, err
 	}
-	return ChatSearchResponse{Hits: chatSearchHitsDTO(hits)}, nil
+	return ChatSearchResponse{Hits: chatSearchHitsDTO(page.Hits), NextCursor: page.NextCursor}, nil
 }
 
 func (h *handlers) getChatSettings(c *Call, _ NoRequest) (ChatSettingsResponse, error) {

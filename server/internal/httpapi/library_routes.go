@@ -99,21 +99,95 @@ func RegisterLibraryRoutes(reg *Registry, deps Deps) {
 	Register[QuickReplyReorderRequest, QuickRepliesResponse](reg, http.MethodPost, "/quick-replies/reorder",
 		"Reorder quick replies (listed first, unlisted keep relative order)", AccessSession, h.reorderQuickReplies)
 
+	// Duplicates.
+	Register[Empty, UniverseResponse](reg, http.MethodPost, "/universes/{id}/duplicate",
+		"Duplicate a universe card and its gallery", AccessSession, h.duplicateUniverse)
+	Register[Empty, CharacterResponse](reg, http.MethodPost, "/characters/{id}/duplicate",
+		"Duplicate a character sheet and its gallery", AccessSession, h.duplicateCharacter)
+	Register[Empty, LorebookResponse](reg, http.MethodPost, "/lorebooks/{id}/duplicate",
+		"Duplicate a lorebook and its entries", AccessSession, h.duplicateLorebook)
+	Register[Empty, PromptbookEntryResponse](reg, http.MethodPost, "/promptbook/{id}/duplicate",
+		"Duplicate a promptbook entry", AccessSession, h.duplicatePromptbook)
+	Register[Empty, QuickReplyResponse](reg, http.MethodPost, "/quick-replies/{id}/duplicate",
+		"Duplicate a quick reply (without its shortcut)", AccessSession, h.duplicateQuickReply)
+
 	// Bundles and archives.
 	Register[NoRequest, bundle.JSONBundle](reg, http.MethodGet, "/bundles/export/{kind}/{id}",
 		"Export one entity as a JSON bundle", AccessSession, h.exportBundle)
 	RegisterStream[NoRequest, []byte](reg, http.MethodGet, "/bundles/archive/{kind}/{id}",
-		"Export one universe or character as a tar.zst archive", AccessSession, h.exportArchive)
+		"Export one universe, character, or chat as a tar.zst archive", AccessSession, h.exportArchive)
 	Register[BundleImportRequest, BundleImportResponse](reg, http.MethodPost, "/bundles/import",
 		"Import a JSON bundle atomically", AccessSession, h.importBundle)
 	RegisterStream[NoRequest, BundleImportResponse](reg, http.MethodPost, "/bundles/import-archive",
 		"Import a tar.zst archive atomically (?mode=)", AccessSession, h.importArchive)
+
+	// Chat lorebook export and copy to the user library.
+	Register[NoRequest, bundle.JSONBundle](reg, http.MethodGet, "/chats/{id}/lorebooks/{bookID}/export",
+		"Export a chat lorebook as a lorebook JSON bundle", AccessSession, h.exportChatLorebook)
+	Register[NoRequest, BundleImportResponse](reg, http.MethodPost, "/chats/{id}/lorebooks/{bookID}/copy",
+		"Copy a chat lorebook into the user library", AccessSession, h.copyChatLorebook)
 
 	// Shared drop folders.
 	Register[NoRequest, SharedFilesResponse](reg, http.MethodGet, "/shared-files",
 		"List shared drop-folder files (?root=public|profile)", AccessSession, h.listSharedFiles)
 	RegisterStream[NoRequest, []byte](reg, http.MethodGet, "/shared-files/{name}",
 		"Read a shared drop-folder file (?root=public|profile)", AccessSession, h.readSharedFile)
+}
+
+func (h *handlers) duplicateUniverse(c *Call, _ Empty) (UniverseResponse, error) {
+	id, err := c.Space.Catalog.Duplicate(c.Context, bundle.KindUniverse, c.Params["id"])
+	if err != nil {
+		return UniverseResponse{}, err
+	}
+	out, err := c.Space.Universes.Get(c.Context, id)
+	if err != nil {
+		return UniverseResponse{}, err
+	}
+	return UniverseResponse{Universe: out}, nil
+}
+
+func (h *handlers) duplicateCharacter(c *Call, _ Empty) (CharacterResponse, error) {
+	id, err := c.Space.Catalog.Duplicate(c.Context, bundle.KindCharacter, c.Params["id"])
+	if err != nil {
+		return CharacterResponse{}, err
+	}
+	out, err := c.Space.Characters.Get(c.Context, id)
+	if err != nil {
+		return CharacterResponse{}, err
+	}
+	return CharacterResponse{Character: out}, nil
+}
+
+func (h *handlers) duplicateLorebook(c *Call, _ Empty) (LorebookResponse, error) {
+	id, err := c.Space.Catalog.Duplicate(c.Context, bundle.KindLorebook, c.Params["id"])
+	if err != nil {
+		return LorebookResponse{}, err
+	}
+	out, err := c.Space.Lorebooks.GetBook(c.Context, id)
+	if err != nil {
+		return LorebookResponse{}, err
+	}
+	return LorebookResponse{Lorebook: out}, nil
+}
+
+func (h *handlers) duplicatePromptbook(c *Call, _ Empty) (PromptbookEntryResponse, error) {
+	id, err := c.Space.Catalog.Duplicate(c.Context, bundle.KindPromptbook, c.Params["id"])
+	if err != nil {
+		return PromptbookEntryResponse{}, err
+	}
+	out, err := c.Space.Promptbook.Get(c.Context, id)
+	if err != nil {
+		return PromptbookEntryResponse{}, err
+	}
+	return PromptbookEntryResponse{Entry: out}, nil
+}
+
+func (h *handlers) duplicateQuickReply(c *Call, _ Empty) (QuickReplyResponse, error) {
+	entry, err := c.Space.QuickReplies.Duplicate(c.Context, c.Params["id"])
+	if err != nil {
+		return QuickReplyResponse{}, err
+	}
+	return QuickReplyResponse{Entry: entry}, nil
 }
 
 func (h *handlers) listTemplates(c *Call, _ NoRequest) (TemplatesResponse, error) {
@@ -415,20 +489,53 @@ func (h *handlers) reorderQuickReplies(c *Call, req QuickReplyReorderRequest) (Q
 }
 
 func (h *handlers) exportBundle(c *Call, _ NoRequest) (bundle.JSONBundle, error) {
-	return c.Space.Catalog.ExportJSON(c.Context, c.Params["kind"], c.Params["id"])
+	out, filename, err := c.Space.Catalog.ExportJSON(c.Context, c.Params["kind"], c.Params["id"])
+	if err != nil {
+		return bundle.JSONBundle{}, err
+	}
+	setAttachment(c, filename)
+	return out, nil
+}
+
+func setAttachment(c *Call, filename string) {
+	c.ResponseWriter.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
+}
+
+func (h *handlers) exportChatLorebook(c *Call, _ NoRequest) (bundle.JSONBundle, error) {
+	chatID, err := chatIDParam(c)
+	if err != nil {
+		return bundle.JSONBundle{}, err
+	}
+	out, filename, err := c.Space.Catalog.ExportChatLorebook(c.Context, chatID, c.Params["bookID"])
+	if err != nil {
+		return bundle.JSONBundle{}, err
+	}
+	setAttachment(c, filename)
+	return out, nil
+}
+
+func (h *handlers) copyChatLorebook(c *Call, _ NoRequest) (BundleImportResponse, error) {
+	chatID, err := chatIDParam(c)
+	if err != nil {
+		return BundleImportResponse{}, err
+	}
+	res, err := c.Space.Catalog.CopyChatLorebook(c.Context, chatID, c.Params["bookID"])
+	if err != nil {
+		return BundleImportResponse{}, err
+	}
+	return BundleImportResponse{Tally: res.Tally, Results: res.Results, Unresolved: res.Unresolved}, nil
 }
 
 func (h *handlers) exportArchive(c *Call, _ NoRequest) error {
 	kind := c.Params["kind"]
 	id := c.Params["id"]
-	data, err := c.Space.Catalog.ExportArchive(c.Context, kind, id, h.deps.Version)
+	data, filename, err := c.Space.Catalog.ExportArchive(c.Context, kind, id, h.deps.Version)
 	if err != nil {
 		return err
 	}
-	filename := kind + "_" + library.Slug(id, "entity") + ".tar.zst"
 	w := c.ResponseWriter
 	w.Header().Set("Content-Type", catalog.ArchiveContentType)
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
+	setAttachment(c, filename)
 	w.WriteHeader(http.StatusOK)
 	_, err = w.Write(data)
 	return err

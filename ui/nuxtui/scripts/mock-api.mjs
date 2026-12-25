@@ -535,6 +535,8 @@ function accountDto(account) {
   return {
     id: account.id,
     username: account.username,
+    ...(account.display_name ? { display_name: account.display_name } : {}),
+    ...(account.note ? { note: account.note } : {}),
     is_admin: account.is_admin === true,
     active: account.active !== false,
     has_password: account.has_password === true,
@@ -1779,6 +1781,23 @@ handlers['auth.stepUp'] = (ctx) => {
 
 handlers['account.get'] = (ctx) => ok({ account: accountDto(ctx.auth.account) });
 
+handlers['account.profile.update'] = (ctx) => {
+  const { account } = ctx.auth;
+  const { expected_revision: expected, display_name: displayName, note } = ctx.body;
+  const name = typeof displayName === 'string' ? displayName.trim() : null;
+  const text = typeof note === 'string' ? note.trim() : null;
+  if (name !== null && ([...name].length > 64 || /\p{Cc}/u.test(name))) {
+    throw bad('display name must be at most 64 characters without control characters', 'display_name');
+  }
+  if (text !== null && [...text].length > 2000) throw bad('note must be at most 2000 characters', 'note');
+  if (expected !== account.revision) throw conflict('account was modified', accountDto(account));
+  if (name !== null) account.display_name = name;
+  if (text !== null) account.note = text;
+  account.updated_at = tick();
+  account.revision += 1;
+  return ok({ account: accountDto(account) });
+};
+
 handlers['account.password.change'] = (ctx) => {
   const { account } = ctx.auth;
   const key = throttleKey('change_password', account.id, requestClientIp(ctx.req));
@@ -2609,6 +2628,16 @@ handlers['connections.get'] = (ctx) => {
   const conn = state.connections.find((c) => c.id === ctx.params.id);
   if (!conn) throw notFound('connection not found');
   return ok({ connection: connectionDto(conn) });
+};
+
+handlers['connections.duplicate'] = (ctx) => {
+  const source = state.connections.find((c) => c.id === ctx.params.id);
+  if (!source) throw notFound('connection not found');
+  const name = String(ctx.body?.name ?? '').trim() || (source.name ? `${source.name} (copy)` : '');
+  const now = tick();
+  const copy = { ...cloneJson(source), id: allocId('conn'), name, created_at: now, updated_at: now, revision: 1 };
+  state.connections.push(copy);
+  return ok({ connection: connectionDto(copy) });
 };
 
 handlers['connections.update'] = (ctx) => {
@@ -4669,6 +4698,72 @@ function importJSONBundle(bundle, mode) {
   return { tally, results, unresolved: [] };
 }
 
+/** Library duplicate: a copy-named clone with fresh ids and revision 1. */
+function duplicateEntity(kind, list, prefix, id) {
+  const source = list.find((entry) => entry.id === id);
+  if (!source) throw notFound(`${kind === 'promptbook' ? 'promptbook entry' : kind} not found`);
+  const now = tick();
+  const name = copyImportName(kind, source);
+  const copy = { ...cloneJson(source), id: allocId(prefix), name, created_at: now, updated_at: now, revision: 1 };
+  if (source.display_name !== undefined) copy.display_name = identityDisplayName(name);
+  list.push(copy);
+  return copy;
+}
+
+handlers['universes.duplicate'] = (ctx) =>
+  ok({ universe: cardDto(duplicateEntity('universe', state.universes, 'u', ctx.params.id)) });
+
+handlers['characters.duplicate'] = (ctx) =>
+  ok({ character: sheetDto(duplicateEntity('character', state.characters, 'ch', ctx.params.id)) });
+
+handlers['lorebooks.duplicate'] = (ctx) => {
+  const copy = duplicateEntity('lorebook', state.lorebooks, 'lb', ctx.params.id);
+  state.lorebookEntries[copy.id] = (state.lorebookEntries[ctx.params.id] ?? []).map((entry) => ({
+    ...cloneJson(entry),
+    id: allocId('le'),
+    book_id: copy.id,
+  }));
+  return ok({ lorebook: bookDto(copy) });
+};
+
+handlers['promptbook.duplicate'] = (ctx) =>
+  ok({ entry: promptbookDto(duplicateEntity('promptbook', state.promptbook, 'pb', ctx.params.id)) });
+
+handlers['quickReplies.duplicate'] = (ctx) => {
+  const source = state.quickReplies.find((q) => q.id === ctx.params.id);
+  if (!source) throw notFound('quick reply not found');
+  let n = 2;
+  while (state.quickReplies.some((q) => q.name === `${source.name} (${n})`)) n += 1;
+  const now = tick();
+  const entry = {
+    ...cloneJson(source),
+    id: allocId('qr'),
+    name: `${source.name} (${n})`,
+    shortcut: '',
+    position: nextQuickReplyPosition(),
+    created_at: now,
+    updated_at: now,
+    revision: 1,
+  };
+  entry.display_name = humanDisplayName(entry.name);
+  state.quickReplies.push(entry);
+  return ok({ entry: quickReplyDto(entry) });
+};
+
+function chatLorebookBundle(ctx) {
+  const chat = requireChat(ctx.params.id);
+  const book = (chat.lorebooks ?? []).find((b) => b.id === ctx.params.bookID);
+  if (!book) throw notFound('chat lorebook not found');
+  const entries = [...(chat.entries?.[book.id] ?? [])]
+    .sort((a, b) => a.position - b.position)
+    .map((e) => ({ key: e.key, position: e.position, spec: cloneJson(e.spec) }));
+  return { format: 'chronicles-decree', version: 1, kind: 'lorebook', items: [{ name: book.name, entries }] };
+}
+
+handlers['chats.lorebooks.export'] = (ctx) => ok(chatLorebookBundle(ctx));
+
+handlers['chats.lorebooks.copy'] = (ctx) => ok(importJSONBundle(chatLorebookBundle(ctx), 'copy'));
+
 handlers['bundles.export'] = (ctx) =>
   ok(buildJSONBundle(ctx.params.kind, ctx.params.id));
 
@@ -6543,10 +6638,10 @@ function derivChatRowsOn(chat) {
 }
 
 handlers['chats.search'] = (ctx) =>
-  ok(searchChat(ctx.params.id, ctx.query.get('q'), ctx.query.get('limit')));
+  ok(searchChat(ctx.params.id, ctx.query.get('q'), ctx.query.get('limit'), ctx.query.get('cursor')));
 
 handlers['search.global'] = (ctx) =>
-  ok(searchProfile(ctx.query.get('q'), ctx.query.get('limit')));
+  ok(searchProfile(ctx.query.get('q'), ctx.query.get('limit'), ctx.query.get('cursor')));
 
 handlers['chats.settings.get'] = (ctx) => {
   const chat = requireChat(ctx.params.id);

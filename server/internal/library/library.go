@@ -239,6 +239,16 @@ func Slug(name, fallback string) string {
 	return out
 }
 
+// ShareName is the deterministic shared filename for one exported entity:
+// <kind>_<name slug><ext>.
+func ShareName(kind, name, ext string) string {
+	slug := Slug(name, kind)
+	if len(slug) > 80 {
+		slug = slug[:80]
+	}
+	return kind + "_" + slug + ext
+}
+
 // CleanTags returns a non-nil copy of tags with surrounding whitespace trimmed.
 func CleanTags(tags []string) []string {
 	out := make([]string, 0, len(tags))

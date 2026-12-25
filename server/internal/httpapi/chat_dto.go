@@ -54,6 +54,14 @@ type ChatSettings struct {
 type ChatSearchHit struct {
 	ChatID string  `json:"chat_id"`
 	Row    ChatRow `json:"row"`
+	// Snippet is the matched excerpt of a query search; absent when browsing.
+	Snippet []ChatSearchSnippetPart `json:"snippet,omitempty"`
+}
+
+// ChatSearchSnippetPart is one run of a search excerpt.
+type ChatSearchSnippetPart struct {
+	Text  string `json:"text"`
+	Match bool   `json:"match"`
 }
 
 // ChatLorebook is one chat-scope lorebook.
@@ -289,7 +297,8 @@ type ChatRowResponse struct {
 
 // ChatSearchResponse is GET /chats/{id}/search and GET /search.
 type ChatSearchResponse struct {
-	Hits []ChatSearchHit `json:"hits"`
+	Hits       []ChatSearchHit `json:"hits"`
+	NextCursor string          `json:"next_cursor,omitempty"`
 }
 
 // ChatSettingsResponse is GET and PATCH /chats/{id}/settings.
@@ -381,7 +390,11 @@ func chatSettingsDTO(s chat.Settings) ChatSettings {
 func chatSearchHitsDTO(hits []chat.SearchHit) []ChatSearchHit {
 	out := make([]ChatSearchHit, 0, len(hits))
 	for _, h := range hits {
-		out = append(out, ChatSearchHit{ChatID: h.ChatID, Row: chatRowDTO(h.Row)})
+		hit := ChatSearchHit{ChatID: h.ChatID, Row: chatRowDTO(h.Row)}
+		for _, part := range h.Snippet {
+			hit.Snippet = append(hit.Snippet, ChatSearchSnippetPart(part))
+		}
+		out = append(out, hit)
 	}
 	return out
 }

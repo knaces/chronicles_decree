@@ -768,6 +768,17 @@ func (m *Manager) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id st
 		return err
 	}
 	now := m.now().UnixMilli()
+	// Asset ids are unique per install: an id still held by another entity (an
+	// archive copy imported next to its source) is replaced with a fresh one.
+	for i := range planned {
+		var held int
+		err := tx.QueryRow(ctx, `SELECT 1 FROM entity_media WHERE id = ?`, planned[i].id).Scan(&held)
+		if err == nil {
+			planned[i].id = library.NewID()
+		} else if !errors.Is(err, storage.ErrNoRows) {
+			return err
+		}
+	}
 	written := make([]writtenImportFile, 0, len(planned))
 	newPaths := make(map[string]bool, len(planned))
 	cleanupCtx := context.WithoutCancel(ctx)

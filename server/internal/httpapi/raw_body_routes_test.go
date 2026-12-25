@@ -21,7 +21,7 @@ func TestArchiveImportRawBodyRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Universes.Create: %v", err)
 	}
-	archive, err := sp.Catalog.ExportArchive(ctx, "universe", card.ID, "test-build")
+	archive, _, err := sp.Catalog.ExportArchive(ctx, "universe", card.ID, "test-build")
 	if err != nil {
 		t.Fatalf("ExportArchive: %v", err)
 	}

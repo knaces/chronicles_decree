@@ -59,6 +59,7 @@ type Service struct {
 	promptbook    *promptbook.Manager
 	clock         func() time.Time
 	assets        AssetPort
+	chats         ChatPort
 	templateSeeds TemplateSeedStore
 	templates     []templateItem
 }

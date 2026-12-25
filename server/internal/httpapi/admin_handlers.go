@@ -47,6 +47,8 @@ func (h *handlers) updateAccount(c *Call, req UpdateAccountRequest) (AccountResp
 	}
 	patch := auth.AccountPatch{
 		Username:      req.Username,
+		DisplayName:   req.DisplayName,
+		Note:          req.Note,
 		IsAdmin:       req.IsAdmin,
 		Active:        req.Active,
 		Password:      req.Password,

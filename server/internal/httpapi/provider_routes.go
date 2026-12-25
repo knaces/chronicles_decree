@@ -49,6 +49,8 @@ func RegisterProviderRoutes(reg *Registry, deps Deps) {
 		"Patch a connection with revision CAS", AccessSession, h.patchConnection)
 	Register[DeleteRequest, Empty](reg, http.MethodDelete, "/connections/{id}",
 		"Delete a connection", AccessSession, h.deleteConnection)
+	Register[ConnectionDuplicateRequest, ConnectionResponse](reg, http.MethodPost, "/connections/{id}/duplicate",
+		"Copy a connection; the copy shares the API and secret reference", AccessSession, h.duplicateConnection)
 	Register[Empty, TestConnectionResponse](reg, http.MethodPost, "/connections/{id}/test",
 		"Probe the API behind a connection", AccessSession, h.testConnection)
 
@@ -249,6 +251,21 @@ func (h *handlers) createConnection(c *Call, req ConnectionInput) (ConnectionRes
 		return ConnectionResponse{}, err
 	}
 	row, err := c.Space.Providers.CreateConnection(c.Context, connectionInputFromDTO(req))
+	if err != nil {
+		return ConnectionResponse{}, err
+	}
+	dto, err := h.connectionDTOWithCacheIdentity(c, row)
+	if err != nil {
+		return ConnectionResponse{}, err
+	}
+	return ConnectionResponse{Connection: dto}, nil
+}
+
+func (h *handlers) duplicateConnection(c *Call, req ConnectionDuplicateRequest) (ConnectionResponse, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return ConnectionResponse{}, err
+	}
+	row, err := c.Space.Providers.DuplicateConnection(c.Context, c.Params["id"], req.Name)
 	if err != nil {
 		return ConnectionResponse{}, err
 	}

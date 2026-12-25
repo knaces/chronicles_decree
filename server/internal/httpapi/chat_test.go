@@ -189,7 +189,7 @@ func TestChatStrictDecodeAndErrorEnvelopes(t *testing.T) {
 			t.Fatalf("%s code = %q, want not_found", path, e.Code)
 		}
 	}
-	for _, path := range []string{"/search", "/search?q=", "/search?q=%20%20"} {
+	for _, path := range []string{"/search?cursor=bogus", "/search?q=x&cursor=bogus"} {
 		resp = h.jsonReq(t, client, http.MethodGet, path, nil)
 		resp.expect(t, http.StatusBadRequest)
 		if e := resp.errorBody(t); e.Code != "validation" {
@@ -1348,13 +1348,20 @@ func TestChatSearchRoutes(t *testing.T) {
 		t.Fatalf("limited chat hits = %d, want 1", len(hits.Hits))
 	}
 
-	// Empty query validation.
-	for _, path := range []string{"/chats/" + chatA.ID + "/search", "/chats/" + chatA.ID + "/search?q=%20"} {
-		resp = h.jsonReq(t, client, http.MethodGet, path, nil)
-		resp.expect(t, http.StatusBadRequest)
-		if e := resp.errorBody(t); e.Code != "validation" {
-			t.Fatalf("%s code = %q, want validation", path, e.Code)
-		}
+	// Empty query browses newest first with a cursor.
+	var first httpapi.ChatSearchResponse
+	resp = h.jsonReq(t, client, http.MethodGet, "/chats/"+chatA.ID+"/search?limit=1", nil)
+	resp.expect(t, http.StatusOK)
+	resp.decode(t, &first)
+	if len(first.Hits) != 1 || first.Hits[0].Row.Text != "common bridge" || first.NextCursor == "" || first.Hits[0].Snippet != nil {
+		t.Fatalf("browse page 1 = %+v", first)
+	}
+	var second httpapi.ChatSearchResponse
+	resp = h.jsonReq(t, client, http.MethodGet, "/chats/"+chatA.ID+"/search?q=%20&cursor="+url.QueryEscape(first.NextCursor), nil)
+	resp.expect(t, http.StatusOK)
+	resp.decode(t, &second)
+	if len(second.Hits) != 1 || second.Hits[0].Row.ID != aUser.ID || second.NextCursor != "" {
+		t.Fatalf("browse page 2 = %+v", second)
 	}
 
 	// Search never mutates chat state.

@@ -142,6 +142,17 @@ func (h *handlers) account(c *Call, _ NoRequest) (AccountResponse, error) {
 	return AccountResponse{Account: accountFromAuth(c.Auth.Account)}, nil
 }
 
+func (h *handlers) updateProfile(c *Call, req UpdateProfileRequest) (AccountResponse, error) {
+	if h.deps.Auth == nil {
+		return AccountResponse{}, apperr.Internal(errors.New("httpapi: auth manager is not configured"))
+	}
+	acct, err := h.deps.Auth.UpdateProfile(c.Context, c.Auth, req.ExpectedRevision, req.DisplayName, req.Note)
+	if err != nil {
+		return AccountResponse{}, err
+	}
+	return AccountResponse{Account: accountFromAuth(acct)}, nil
+}
+
 func (h *handlers) stepUp(c *Call, req StepUpRequest) (StepUpResponse, error) {
 	if h.deps.Auth == nil {
 		return StepUpResponse{}, apperr.Internal(errors.New("httpapi: auth manager is not configured"))

@@ -110,6 +110,11 @@ type DeleteRequest struct {
 	ExpectedRevision int64 `json:"expected_revision"`
 }
 
+// ConnectionDuplicateRequest is POST /connections/{id}/duplicate.
+type ConnectionDuplicateRequest struct {
+	Name string `json:"name,omitempty"`
+}
+
 // ProviderConfigDTO is the connection provider_config JSON shape.
 type ProviderConfigDTO struct {
 	Allow          []string `json:"allow,omitempty"`

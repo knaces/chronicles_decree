@@ -177,7 +177,9 @@ Test functions declared per package, sorted by package and name. Passing state i
 
 ## internal/catalog
 
+- TestArchiveCopyImportNextToSource
 - TestArchiveExportImportAndAssets
+- TestDuplicateCopiesContentAndGallery
 - TestExportImportRoundTripAllKinds
 - TestImportDecisionMatrix
 - TestImportPromptbookLorebookNamesAndEntries
@@ -284,9 +286,11 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestRowMoveSemanticsAndValidation
 - TestRowPositionTx
 - TestScenarioSwitchGreetingSemantics
+- TestSearchBrowsePaging
 - TestSearchChatDerivationLimitsAndReadOnly
 - TestSearchProfileIsolationAndOrdering
 - TestSearchQueryValidationAndEscaping
+- TestSearchRankingAndSnippet
 - TestSettingsGreetingVariantUpdatesNewestGreeting
 - TestSettingsPatchGreetingClearingLeavesNewestRowUntouched
 - TestSettingsPatchGreetingCreatesRowWhenMissing
@@ -606,6 +610,7 @@ No test functions.
 - TestCacheIntentRouteRegistration
 - TestChangePasswordClearsCookiesAndRevokesSessions
 - TestChatCRUDAndLifecycle
+- TestChatExportAndLorebookCopy
 - TestChatImageRoutesProductionIntegration
 - TestChatImageRowActiveGuardRoutes
 - TestChatImageRowDeleteAndGroupDeleteRoutes
@@ -629,6 +634,7 @@ No test functions.
 - TestDefaultPromptDepsTokensRoute
 - TestDefaultRouteModulesRegisterWithoutDuplicates
 - TestDerivedAuthStatusOptionalSetupAndLoopbackAutoEnter
+- TestDuplicateAndAccountProfileRoutes
 - TestEmptyBodyOptionalRoutes
 - TestEntityMediaLifecycleAndBytes
 - TestEntityMediaRouteRegistrationMetadata

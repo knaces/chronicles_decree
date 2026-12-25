@@ -81,4 +81,4 @@
 ## Future hooks
 
 - **D-124 transient cooldown:** last-trigger turn per entry/chat/surface with a suppression window; state behavior across rebuild, branch, and copy defined with the lore manager; starred quick notes remain explicit always-on notes (not subject to cooldown unless configured).
-- **D-121:** copy chat book to user (G1 -> G4 remap, id and attachment rules) and export; **D-119/D-031:** corpus source, top-N/threshold score semantics, vector index owner, websearch tool seam; **D-111:** prompt exposure of `/db ext` as an opt-in contributor, not a lore entry; **D-112:** view transform never changes lore evaluation.
+- **D-119/D-031:** corpus source, top-N/threshold score semantics, vector index owner, websearch tool seam; **D-111:** prompt exposure of `/db ext` as an opt-in contributor, not a lore entry; **D-112:** view transform never changes lore evaluation.

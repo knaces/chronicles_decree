@@ -535,7 +535,7 @@ func TestSillyTavernCodeLikeNameSurvivesArchiveRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	archive, err := f.service.ExportArchive(ctx, "universe", res.Results[0].ID, "test")
+	archive, _, err := f.service.ExportArchive(ctx, "universe", res.Results[0].ID, "test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -579,4 +579,8 @@ func TestSillyTavernPlainNameNeverPicksTheWrongNamesake(t *testing.T) {
 type sillyResult struct {
 	action library.Action
 	id     string
+}
+
+func (r *recordingAssets) ExportAssetsForCopy(context.Context, string, string) ([]bundle.File, error) {
+	return nil, nil
 }
