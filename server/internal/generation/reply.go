@@ -81,7 +81,8 @@ type replyRun struct {
 	chatID string
 	st     *runState
 	// priorVariants are the replaced rows' texts, consumed by settlement.
-	priorVariants map[string][]string
+	priorVariants    map[string][]string
+	priorExpressions map[string]string
 	// extendRowID is the reply a continue extends, consumed by settlement.
 	extendRowID string
 	// partyRowIDs are the party rows committed by this run, in slot order.
@@ -234,6 +235,15 @@ func (r *replyRun) finalTransform(text string, engine *regex.Engine, target stri
 	})
 }
 
+// cutInterrupted drops the end of an interrupted reply that the stream was
+// still hiding, so it is not committed.
+func (r *replyRun) cutInterrupted(engine *regex.Engine, raw, target string) string {
+	if r.m.actionTags != nil {
+		raw = r.m.actionTags.WithholdPartial(raw)
+	}
+	return engine.CutUnclosed(raw, target)
+}
+
 // mainReplyContext identifies the primary reply; rowID is empty when the output
 // was suppressed and nothing committed.
 func mainReplyContext(rowID string) commands.ReplyContext {
@@ -270,6 +280,15 @@ func (r *replyRun) postCommit(stage, bodyText string, out commands.ResponseOutpu
 		})
 		for _, err := range res.Errors {
 			r.recordAttempt(stage, err)
+		}
+	}
+	if follow := r.m.opts.FollowExpression; follow != nil && reply.RowID != "" {
+		if err := follow(execCtx, r.chatID, reply.RowID); err != nil {
+			r.recordAttempt(stage, err)
+		}
+		// The commit event went out before the expression was known.
+		if row, err := r.m.chat.GetRow(execCtx, r.chatID, reply.RowID); err == nil && row.Meta.Expression != "" {
+			r.j.emitCommit("", []EventRow{RowToEventRow(row)})
 		}
 	}
 }
@@ -638,7 +657,7 @@ func (m *Manager) RunStages(ctx context.Context, req chat.StageRunRequest) error
 		}
 		st = &runState{settings: settings}
 	}
-	r := &replyRun{m: m, j: j, ctx: ctx, chatID: req.ChatID, st: st, priorVariants: req.PriorVariants, extendRowID: req.ExtendRowID}
+	r := &replyRun{m: m, j: j, ctx: ctx, chatID: req.ChatID, st: st, priorVariants: req.PriorVariants, priorExpressions: req.PriorExpressions, extendRowID: req.ExtendRowID}
 	return r.runStageRequest(req)
 }
 
@@ -858,8 +877,9 @@ func (r *replyRun) commitMainRow(o mainStageOpts, raw, text string) (chat.Row, e
 		Origin:   plan.Origin,
 		Meta:     chat.RowMeta{Phase: phase, JobID: r.j.jobID()},
 
-		PriorVariants: r.priorVariants,
-		ExtendRowID:   r.extendRowID,
+		PriorVariants:    r.priorVariants,
+		PriorExpressions: r.priorExpressions,
+		ExtendRowID:      r.extendRowID,
 	})
 	if err != nil {
 		return chat.Row{}, err
@@ -884,8 +904,7 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 	}
 
 	if res.canceled || res.err != nil {
-		// An interrupted reply must not commit a block the stream was hiding.
-		res.raw = o.engine.CutUnclosed(res.raw, o.responseTarget)
+		res.raw = r.cutInterrupted(o.engine, res.raw, o.responseTarget)
 	}
 
 	if res.canceled {

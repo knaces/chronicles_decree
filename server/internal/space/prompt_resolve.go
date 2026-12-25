@@ -21,6 +21,7 @@ import (
 	"chronicles-decree/server/internal/extensions"
 	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/lorebook"
+	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/promptbook"
 	"chronicles-decree/server/internal/promptscope"
@@ -42,6 +43,7 @@ type promptProfileResolver struct {
 	characters  *character.Manager
 	lorebooks   *lorebook.Manager
 	promptbooks *promptbook.Manager
+	media       *media.Manager
 }
 
 func newPromptProfileResolver(
@@ -51,10 +53,11 @@ func newPromptProfileResolver(
 	characters *character.Manager,
 	lorebooks *lorebook.Manager,
 	promptbooks *promptbook.Manager,
+	mediaMgr *media.Manager,
 ) *promptProfileResolver {
 	return &promptProfileResolver{
 		profile: profile, defaults: defs, universes: universes,
-		characters: characters, lorebooks: lorebooks, promptbooks: promptbooks,
+		characters: characters, lorebooks: lorebooks, promptbooks: promptbooks, media: mediaMgr,
 	}
 }
 
@@ -145,6 +148,10 @@ func (r *promptProfileResolver) resolve(
 
 	out.Characters, err = r.characterSheets(ctx, roster)
 	if err != nil {
+		return chat.PromptProfileData{}, err
+	}
+
+	if err := r.expressions(ctx, effective, settings, card, cardName, roster, &out); err != nil {
 		return chat.PromptProfileData{}, err
 	}
 

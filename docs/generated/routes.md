@@ -83,6 +83,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | POST | `/chats/{id}/cache/intent` | session | Report one window's cache-warm activity intent for a chat |
 | POST | `/chats/{id}/commands` | session | Execute one composer slash command against committed chat data |
 | GET | `/chats/{id}/context` | session | Preview the effective prompt context for a chat (read-only) |
+| GET | `/chats/{id}/expressions` | session | List the expression pictures of the chat's speakers |
 | GET | `/chats/{id}/extensions` | session | List active card extension definitions and chat extension records |
 | GET | `/chats/{id}/images` | session | List one ascending page of chat images (?before_position, ?limit) |
 | DELETE | `/chats/{id}/images/{imageID}` | session | Delete one chat image row (root-with-variants requires group delete) with revision CAS |

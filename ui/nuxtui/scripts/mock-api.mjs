@@ -150,6 +150,7 @@ const RESERVED_SHORTCUTS = new Set([
   'summary',
   'lastreply',
   'store',
+  'expression',
 ]);
 
 // --- Error + response helpers -----------------------------------------------
@@ -7532,6 +7533,55 @@ handlers['chats.party.put'] = (ctx) => {
   return ok({ party: partyDto(chat) });
 };
 
+function expressionSpeakers(chat) {
+  const speaker = (memberId, kind, id) => ({
+    member_id: memberId,
+    entity_kind: kind,
+    entity_id: id,
+    pictures: (state.media[kind][id] ?? []).flatMap((asset) =>
+      asset.tags
+        .filter((tag) => /^expression:\S/i.test(tag))
+        .map((tag) => ({
+          name: tag.slice('expression:'.length).trim().toLowerCase().replace(/\s+/g, '_'),
+          media_id: asset.id,
+        })),
+    ),
+  });
+  const out = [];
+  const universeId = chat.settings?.values?.universe_id;
+  if (universeId && entityExists('universe', universeId)) out.push(speaker('', 'universe', universeId));
+  for (const member of chat.party.members ?? []) {
+    if (member.character_id && entityExists('character', member.character_id)) {
+      out.push(speaker(member.id, 'character', member.character_id));
+    }
+  }
+  return out;
+}
+
+handlers['chats.expressions.list'] = (ctx) => ok({ speakers: expressionSpeakers(requireChat(ctx.params.id)) });
+
+function executeExpressionCommand(chat, args) {
+  const turn = args[0]?.startsWith('turn=') ? args[0].slice('turn='.length) : '';
+  const name = args.slice(turn ? 1 : 0).join('_').toLowerCase();
+  if (!name) throw bad('invalid /expression command', 'usage: /expression [turn=<id>] <name>|none');
+  const row = [...chat.rows].reverse().find((r) => r.role === 'assistant' && (!turn || r.id === turn));
+  if (!row) throw notFound('reply not found');
+  const memberId = row.origin === 'party' ? row.member_id : '';
+  const speaker = expressionSpeakers(chat).find((s) => s.member_id === memberId);
+  if (name !== 'none' && !speaker?.pictures.some((p) => p.name === name)) {
+    throw bad(`unknown expression "${name}"`, "the speaker's gallery has no picture tagged expression:<name>");
+  }
+  const { expression: _old, ...meta } = row.meta ?? {};
+  row.meta = name === 'none' ? meta : { ...meta, expression: name };
+  row.updated_at = tick();
+  row.revision += 1;
+  touchChat(chat);
+  return chatCommandResult('row_change', 'expression set', {
+    row_id: row.id,
+    expression: name === 'none' ? '' : name,
+  });
+}
+
 handlers['chats.extensions.list'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   const definitions = extensionDefinitionsForChat(chat);
@@ -8598,6 +8648,8 @@ handlers['chats.commands.run'] = (ctx) => {
       return ok(executeDataCommand(chat, parseTurnTextCommand(cmd.args, 'compressed_text')));
     case 'summary':
       return ok(executeDataCommand(chat, parseTurnTextCommand(cmd.args, 'summary')));
+    case 'expression':
+      return ok(executeExpressionCommand(chat, cmd.args));
     case 'store':
       return ok(executeStoreCommand(chat, parseStoreCommand(cmd.argText)));
     default:

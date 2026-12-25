@@ -687,7 +687,7 @@ func (e *ScrollEngine) ApplyChange(_ context.Context, change Change) {
 			}
 		}
 		return
-	case ChangeExtension:
+	case ChangeExtension, ChangeExpression:
 		// Extension state renders in the volatile tail from the live snapshot
 		// each pull; it never invalidates prefix, response chain, or rebuild.
 		return
@@ -1687,7 +1687,7 @@ func (e *ScrollEngine) buildPayload(
 	// Rolling history break: everything that changes per turn follows the
 	// turns, so the next turn only appends after it.
 	volatileTurns = markCacheBreak(volatileTurns)
-	action := buildActionWriter(snap, count)
+	action := buildActionWriter(snap, surface, count)
 	cardPost, scenPost, pbPost := buildPostBlocks(snap, surface, count)
 	postInstructions := make([]Block, 0, len(cardPost)+len(scenPost))
 	postInstructions = append(postInstructions, cardPost...)

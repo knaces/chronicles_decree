@@ -20,6 +20,8 @@ type TranscriptRow struct {
 	CompressedText  string `json:"compressed_text,omitempty"`
 	CompressedAt    int64  `json:"compressed_at,omitempty"`
 	CompressedModel string `json:"compressed_model,omitempty"`
+
+	Expressions map[string]string `json:"expressions,omitempty"`
 }
 
 // Transcript is the portable view of the chat-owned data for export.
@@ -57,7 +59,7 @@ func (m *Manager) Export(ctx context.Context, chatID string, extra func(tx stora
 		out.Rows = make([]TranscriptRow, len(rows))
 		for i, r := range rows {
 			out.Rows[i] = TranscriptRow{Row: r, Stage: r.Stage, Summary: r.Summary,
-				CompressedText: r.CompressedText, CompressedAt: r.CompressedAt, CompressedModel: r.CompressedModel}
+				CompressedText: r.CompressedText, CompressedAt: r.CompressedAt, CompressedModel: r.CompressedModel, Expressions: r.Expressions}
 		}
 		books, err := m.listBooksTx(ctx, tx)
 		if err != nil {

@@ -2,7 +2,7 @@
 // (provenance paths are dotted under the section id in user.config).
 {
   "id": "profile",
-  "version": "16",
+  "version": "17",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -83,6 +83,25 @@
           "connection_id": { "type": "string" },
           "read": { "type": "string", "enum": ["all", "dialogue"] },
           "narrator_voice": { "type": "string" }
+        }
+      },
+      "expressions": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          // Pictures for the feeling of a reply (expressions.md).
+          "mode": { "type": "string", "enum": ["auto", "model", "keywords", "off"] },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": { "type": "string" },
+                "words": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          }
         }
       },
       "history": {
@@ -256,6 +275,7 @@
             "additionalProperties": false,
             "properties": {
               "action_writer_enabled": { "type": "boolean" },
+              "expression_writer": { "type": "string" },
               "action_writer": { "type": "string" },
               "image_model": { "type": "string" },
               "final_instruction": { "type": "string" },
@@ -369,6 +389,28 @@
       // Voice for text outside quotes; empty = the speaker's voice.
       "narrator_voice": ""
     },
+    "expressions": {
+      // auto = the model chooses, keywords when it did not; model; keywords;
+      // off. Nothing is sent or searched for a speaker without pictures.
+      "mode": "auto",
+      // A feeling's own name always counts. "laugh*" also matches "laughed".
+      "keywords": [
+        { "name": "amusement", "words": ["chuckl*", "giggl*", "smirk*", "grin", "grins", "grinned", "laugh*"] },
+        { "name": "anger", "words": ["angry", "angrily", "furious*", "glare*", "scowl*", "snarl*", "growl*", "rage"] },
+        { "name": "annoyance", "words": ["annoyed", "irritated", "rolls her eyes", "rolls his eyes", "rolls their eyes", "huffs", "scoffs"] },
+        { "name": "confusion", "words": ["confused", "puzzled", "tilts her head", "tilts his head", "tilts their head", "bewildered"] },
+        { "name": "curiosity", "words": ["curious*", "intrigued", "wonders"] },
+        { "name": "disgust", "words": ["disgusted", "grimac*", "recoil*", "revolted"] },
+        { "name": "embarrassment", "words": ["embarrassed", "blush*", "flustered", "sheepish*"] },
+        { "name": "excitement", "words": ["excited*", "thrilled", "eagerly", "beaming"] },
+        { "name": "fear", "words": ["afraid", "scared", "terrified", "trembl*", "frightened", "panic*"] },
+        { "name": "joy", "words": ["happy", "happily", "joyful*", "smile", "smiles", "smiled", "smiling", "cheerful*"] },
+        { "name": "love", "words": ["loving*", "adoring*", "tenderly", "affectionate*", "kiss*"] },
+        { "name": "nervousness", "words": ["nervous*", "anxious*", "fidget*", "gulp*", "uneasy", "uneasily"] },
+        { "name": "sadness", "words": ["sad", "sadly", "tears", "sob", "sobs", "sobbed", "weep*", "crying", "mournful*"] },
+        { "name": "surprise", "words": ["surprised", "gasp*", "startled", "astonished", "eyes widen*", "shocked"] }
+      ]
+    },
     "history": {
       "main_turns": 200,
       "older_turns": 100,
@@ -465,6 +507,9 @@ Write only the summary.>>>
 </db>
 
 Commands: /db chat turn <selector> summary <text> where selector is a comma-separated list of turn=<id>, back=<n>, owner=universe|user|party|<memberId>, role=user|assistant|system, origin=normal|party|universe, lastreply=true, or a bare turn id or owner. /summary <turnID> <text> writes a turn summary; /lastreply <identity> <text> writes the summary of the newest committed reply for universe|party|<memberId>, or of the reply holding the command for self. Text must be last; whitespace is normalized.>>>,
+        // Added while a speaker of the call has expression pictures.
+        "expression_writer": <<<At the very end of each character's reply, write one tag for the feeling that character shows as the reply ends: <expression>name</expression>. Use a name from that character's list and nothing else in the tag. The reader never sees it.
+{{expressions}}>>>,
         "image_model": "",
         "final_instruction": <<<Before writing the reply, open a <preplan> block: a brief plan of this reply that is also kept as the story record once the turn is old.
 

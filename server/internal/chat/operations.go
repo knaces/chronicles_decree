@@ -47,6 +47,7 @@ type StageRunRequest struct {
 	TailRowID        string              `json:"tail_row_id"`
 	Stages           []StagePlan         `json:"stages"`
 	PriorVariants    map[string][]string `json:"prior_variants,omitempty"`
+	PriorExpressions map[string]string   `json:"prior_expressions,omitempty"`
 	ExtendRowID      string              `json:"extend_row_id,omitempty"`
 }
 
@@ -321,6 +322,7 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 		deletedIDs  []string
 		deletedRows []Row
 		prior       map[string][]string
+		expressions map[string]string
 		primaryPos  int64
 	)
 	// Resolve and validate the target under the chat session. The session
@@ -418,6 +420,7 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 				turnEnd = len(deletedRows)
 			}
 			prior = priorVariants(deletedRows[:turnEnd])
+			expressions = priorExpressions(deletedRows[:turnEnd])
 		}
 		if hasMainPlan {
 			vacated := make(map[int64]bool, len(deletedRows))
@@ -502,6 +505,7 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 		TailRowID:        tailRowID,
 		Stages:           plans,
 		PriorVariants:    prior,
+		PriorExpressions: expressions,
 	}
 	// Provider execution must not run under the chat session lock.
 	sess.Release()

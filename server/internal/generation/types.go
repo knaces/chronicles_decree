@@ -259,6 +259,8 @@ type Options struct {
 	// must not run). The profile space uses it to pin itself for the lifetime
 	// of async jobs so idle sweeps and account deletion wait.
 	JobHold func() (release func(), ok bool)
+	// FollowExpression runs for each committed reply row after its commands.
+	FollowExpression func(ctx context.Context, chatID, rowID string) error
 	// AfterReply runs once a reply action committed its main reply without an
 	// error. Its own error is noted on the job and never fails the reply.
 	AfterReply func(ctx context.Context, chatID, replyRowID string) error
@@ -296,8 +298,9 @@ type EventRow struct {
 
 // RowMeta mirrors chat.RowMeta for event payloads.
 type RowMeta struct {
-	Phase string `json:"phase,omitempty"`
-	JobID string `json:"job_id,omitempty"`
+	Phase      string `json:"phase,omitempty"`
+	JobID      string `json:"job_id,omitempty"`
+	Expression string `json:"expression,omitempty"`
 }
 
 // RowToEventRow converts a committed chat row to its event projection.
@@ -311,7 +314,7 @@ func RowToEventRow(r chat.Row) EventRow {
 		MemberID:     r.MemberID,
 		Text:         r.Text,
 		Origin:       r.Origin,
-		Meta:         RowMeta{Phase: r.Meta.Phase, JobID: r.Meta.JobID},
+		Meta:         RowMeta(r.Meta),
 		TurnOrdinal:  r.TurnOrdinal,
 		Variants:     append([]string{}, r.Variants...),
 		VariantIndex: r.VariantIndex,

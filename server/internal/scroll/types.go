@@ -290,20 +290,30 @@ type ScrollSettings struct {
 	Promptbook        []string     `json:"promptbook,omitempty"`
 }
 
+// SpeakerExpressions are the feelings one speaker has pictures for. MemberID is
+// empty for the universe card.
+type SpeakerExpressions struct {
+	MemberID string   `json:"member_id,omitempty"`
+	Speaker  string   `json:"speaker"`
+	Names    []string `json:"names"`
+}
+
 // PartyPrompts carries profile-supplied party prompt pieces for the party
 // profiles. Text is already resolved by the caller/profile.
 type PartyPrompts struct {
-	Pre               string  `json:"pre,omitempty"`
-	Example           string  `json:"example,omitempty"`
-	Profile           []Block `json:"profile,omitempty"`
-	MemberInfo        string  `json:"member_info,omitempty"`
-	Post              string  `json:"post,omitempty"`
-	Single            string  `json:"single,omitempty"`
-	SingleSticky      string  `json:"single_sticky,omitempty"`
-	Group             string  `json:"group,omitempty"`
-	GroupSticky       string  `json:"group_sticky,omitempty"`
-	PostPiggyback     string  `json:"post_piggyback,omitempty"`
-	InstructionAppend string  `json:"instruction_append,omitempty"`
+	// Speakers are the member ids that a party call writes for.
+	Speakers          []string `json:"-"`
+	Pre               string   `json:"pre,omitempty"`
+	Example           string   `json:"example,omitempty"`
+	Profile           []Block  `json:"profile,omitempty"`
+	MemberInfo        string   `json:"member_info,omitempty"`
+	Post              string   `json:"post,omitempty"`
+	Single            string   `json:"single,omitempty"`
+	SingleSticky      string   `json:"single_sticky,omitempty"`
+	Group             string   `json:"group,omitempty"`
+	GroupSticky       string   `json:"group_sticky,omitempty"`
+	PostPiggyback     string   `json:"post_piggyback,omitempty"`
+	InstructionAppend string   `json:"instruction_append,omitempty"`
 }
 
 // UniversePrompts carries universe reaction prompt pieces.
@@ -343,6 +353,10 @@ type Snapshot struct {
 	// ActionWriter is the profile-controlled db-writer instruction; empty
 	// omits the block.
 	ActionWriter string `json:"action_writer,omitempty"`
+	// ExpressionWriter tells the model how to choose a feeling, with
+	// {{expressions}} for the list; Expressions are what each speaker can show.
+	ExpressionWriter string               `json:"expression_writer,omitempty"`
+	Expressions      []SpeakerExpressions `json:"expressions,omitempty"`
 	// ImageModel expands {{image_model}} in image-textgen.
 	ImageModel string `json:"image_model,omitempty"`
 	// FinalInstruction/FinalRole are the profile final anchor (scene profile).
@@ -610,6 +624,8 @@ const (
 	// no prompt block renders.
 	ChangePartyFlow ChangeKind = "party_flow"
 	ChangeExtension ChangeKind = "extension"
+	// ChangeExpression: a reply shows another feeling; prompts never read it.
+	ChangeExpression ChangeKind = "expression"
 )
 
 // ChangeAction describes a lorebook mutation (ChangeLorebook only).

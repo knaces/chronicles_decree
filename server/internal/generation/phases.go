@@ -1070,7 +1070,7 @@ func (r *replyRun) commitPhaseRows(call phaseCall, plans []phaseRowPlan) ([]comm
 			}
 			stageName = tempName
 		}
-		plan.input.PriorVariants = r.priorVariants
+		plan.input.PriorVariants, plan.input.PriorExpressions = r.priorVariants, r.priorExpressions
 		row, _, err := r.m.chat.SettleStage(r.settleCtx(), r.chatID, stageName, plan.input)
 		if tempName != "" {
 			if derr := r.m.chat.DropStage(r.settleCtx(), r.chatID, tempName); derr != nil {
@@ -1178,7 +1178,7 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 	gate, res := run.gate, run.res
 	stage := call.stage
 	if res.canceled || res.err != nil || r.ctx.Err() != nil {
-		res.raw = engine.CutUnclosed(res.raw, responseTarget)
+		res.raw = r.cutInterrupted(engine, res.raw, responseTarget)
 	}
 	if res.canceled || r.ctx.Err() != nil {
 		r.st.canceled = true

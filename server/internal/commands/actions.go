@@ -24,6 +24,7 @@ type registeredAction struct {
 	tag     ActionTag
 	pattern *regexp.Regexp
 	open    *regexp.Regexp
+	line    *regexp.Regexp // Inline: an unclosed tag and the rest of its line
 }
 
 // NewActionRegistry constructs an empty action tag registry.
@@ -65,11 +66,11 @@ func (r *ActionRegistry) Register(tag ActionTag) error {
 	}
 	tag.Tag = name
 	r.index[name] = len(r.entries)
-	r.entries = append(r.entries, registeredAction{
-		tag:     tag,
-		pattern: TagPattern(name),
-		open:    openTagPattern(name),
-	})
+	entry := registeredAction{tag: tag, pattern: TagPattern(name), open: openTagPattern(name)}
+	if tag.Inline {
+		entry.line = regexp.MustCompile(`(?i)<` + regexp.QuoteMeta(name) + `>[^\n]*`)
+	}
+	r.entries = append(r.entries, entry)
 	return nil
 }
 
@@ -110,6 +111,7 @@ func (r *ActionRegistry) Extract(text string) (visible string, blocks []ActionBl
 	for _, entry := range entries {
 		matches := entry.pattern.FindAllStringSubmatch(visible, -1)
 		if len(matches) == 0 {
+			visible, spans = entry.cutOpenLines(visible, spans)
 			continue
 		}
 		bodies := make([]string, 0, len(matches))
@@ -121,12 +123,38 @@ func (r *ActionRegistry) Extract(text string) (visible string, blocks []ActionBl
 				}
 			}
 		}
-		visible = entry.pattern.ReplaceAllString(visible, "")
+		visible, spans = entry.cutOpenLines(entry.pattern.ReplaceAllString(visible, ""), spans)
 		if len(bodies) > 0 {
 			blocks = append(blocks, ActionBlock{Tag: entry.tag.Tag, Bodies: bodies})
 		}
 	}
 	return strings.TrimSpace(visible), blocks, spans
+}
+
+func (e registeredAction) cutOpenLines(text string, spans int) (string, int) {
+	if e.line == nil {
+		return text, spans
+	}
+	if n := len(e.line.FindAllStringIndex(text, -1)); n > 0 {
+		return e.line.ReplaceAllString(text, ""), spans + n
+	}
+	return text, spans
+}
+
+// WithholdPartial cuts a trailing piece of a registered opening tag, which is
+// not known to be a tag yet.
+func (r *ActionRegistry) WithholdPartial(text string) string {
+	idx := strings.LastIndex(text, "<")
+	if idx < 0 || idx < strings.LastIndex(text, ">") {
+		return text
+	}
+	suffix := strings.ToLower(text[idx:])
+	for _, tag := range r.Tags() {
+		if strings.HasPrefix("<"+tag+">", suffix) {
+			return text[:idx]
+		}
+	}
+	return text
 }
 
 // Process extracts registered tags then dispatches their handlers in
@@ -195,8 +223,16 @@ func (r *ActionRegistry) StreamGate(partial string) (visible string, hidden bool
 			if coveredBySpan(complete, loc[0]) {
 				continue
 			}
-			spans = append(spans, span{loc[0], len(partial)})
-			break
+			end := len(partial)
+			if entry.line != nil {
+				if nl := strings.IndexByte(partial[loc[0]:], '\n'); nl >= 0 {
+					end = loc[0] + nl
+				}
+			}
+			spans = append(spans, span{loc[0], end})
+			if end == len(partial) {
+				break
+			}
 		}
 	}
 	if len(spans) == 0 {

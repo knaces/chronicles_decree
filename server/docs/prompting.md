@@ -21,7 +21,7 @@ Related: cache identity/profiles in [prompting-cache.md](prompting-cache.md); br
 | Card example, chat define, party cast | every surface | Chat define is "The user is <name>." (persona or profile name) |
 | Promptbook entries | placement instruction/post + scope set | Referenced from profile config/chat settings, never from cards; merged profile-first then chat, deduped; per-chat toggles/mutes |
 | Lore entries | every surface + per-entry `surfaces` (D-161) | Trigger scope (where to look) is separate from surfaces (where it applies); see [prompting-lore.md](prompting-lore.md) |
-| Action writer | profile-controlled, every surface | Optional db-writer instruction, off unless `prompting.scene.action_writer_enabled` is true; never in the cached prefix |
+| Action writer | profile-controlled, every surface | Optional db-writer instruction, off unless `prompting.scene.action_writer_enabled` is true, and the expression instruction while a speaker of the call has expression pictures ([expressions.md](expressions.md)); never in the cached prefix |
 | Extension state (extension store) | every surface or per-definition scope | Current tracked records regenerated each pull; volatile tail; never in prefix hash ([extensions.md](extensions.md)) |
 | History and main | every surface | Grouping full_round/party_rows; main excluded from prefix hash |
 
@@ -72,4 +72,4 @@ Related: cache identity/profiles in [prompting-cache.md](prompting-cache.md); br
 ## Future hooks
 
 - **D-112** view pipeline reuses renderer/macro/regex definitions on a read-only history view; no second prompt pipeline or storage; display never fires commands.
-- **D-119/D-031** retrieval/score and websearch contribute through contributor contracts; **D-052/D-056** command/expression hooks use the command/action registry; **D-083** replay bypasses prompt building.
+- **D-119/D-031** retrieval/score and websearch contribute through contributor contracts; **D-052** command hooks use the command/action registry; **D-083** replay bypasses prompt building.

@@ -29,6 +29,8 @@ type PromptProfileData struct {
 	ProfileLore         []lore.Entry
 	Scroll              scroll.ScrollSettings
 	ActionWriter        string
+	ExpressionWriter    string
+	Expressions         []scroll.SpeakerExpressions
 	ImageModel          string
 	FinalInstruction    string
 	FinalRole           string
@@ -169,6 +171,8 @@ func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snap
 			Extensions:          extensions,
 			Scroll:              profileData.Scroll,
 			ActionWriter:        profileData.ActionWriter,
+			ExpressionWriter:    profileData.ExpressionWriter,
+			Expressions:         profileData.Expressions,
 			ImageModel:          profileData.ImageModel,
 			FinalInstruction:    profileData.FinalInstruction,
 			FinalRole:           profileData.FinalRole,

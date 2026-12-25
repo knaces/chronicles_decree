@@ -1707,6 +1707,25 @@ Type: `PromptContextResponse`
 | `token_estimate` | TokenEstimate | `int` | yes | - |
 | `warnings` | Warnings | `[]string` | yes | - |
 
+## GET /chats/{id}/expressions
+
+- Access: `session`
+- Summary: List the expression pictures of the chat's speakers
+- Request type: `NoRequest`
+- Response type: `ChatExpressionsResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `ChatExpressionsResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `speakers` | Speakers | `[]expression.Speaker` | yes | nested shape: expression.Speaker |
+
 ## GET /chats/{id}/extensions
 
 - Access: `session`
@@ -5722,6 +5741,22 @@ Nested struct shapes referenced by route request and response field tables.
 ### defaults.Schema
 
 Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced by the type's `MarshalJSON` method.
+
+### expression.Picture
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `media_id` | MediaID | `string` | yes | - |
+| `name` | Name | `string` | yes | - |
+
+### expression.Speaker
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `entity_id` | EntityID | `string` | yes | - |
+| `entity_kind` | EntityKind | `string` | yes | - |
+| `member_id` | MemberID | `string` | yes | - |
+| `pictures` | Pictures | `[]expression.Picture` | yes | nested shape: expression.Picture |
 
 ### library.Tally
 

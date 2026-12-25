@@ -161,6 +161,11 @@ type ActionTag struct {
 	// Commands marks bodies as command texts collected by the response
 	// transform for post-commit execution (e.g. <db> action bodies).
 	Commands bool
+	// Command makes each body the arguments of this command.
+	Command string
+	// Inline marks a tag whose body is one short line: when the model leaves
+	// it open, the tag and the rest of its line are dropped instead of shown.
+	Inline bool
 	// Gate returns a typed error when the tag is denied for this request.
 	Gate func(req ActionRequest) error
 	// Parse converts block bodies into a handler payload. nil passes

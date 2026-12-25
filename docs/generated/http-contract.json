@@ -1313,6 +1313,23 @@
     },
     {
       "method": "GET",
+      "path": "/chats/{id}/expressions",
+      "access": "session",
+      "summary": "List the expression pictures of the chat's speakers",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "ChatExpressionsResponse",
+        "shape": "ChatExpressionsResponse"
+      }
+    },
+    {
+      "method": "GET",
       "path": "/chats/{id}/extensions",
       "access": "session",
       "summary": "List active card extension definitions and chat extension records",
@@ -4900,6 +4917,21 @@
           "type": "int64",
           "required": true,
           "nested": []
+        }
+      ]
+    },
+    "ChatExpressionsResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "speakers",
+          "go": "Speakers",
+          "type": "[]expression.Speaker",
+          "required": true,
+          "nested": [
+            "expression.Speaker"
+          ]
         }
       ]
     },
@@ -11859,6 +11891,62 @@
       "custom": true,
       "empty": false,
       "fields": []
+    },
+    "expression.Picture": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "media_id",
+          "go": "MediaID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "expression.Speaker": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "entity_id",
+          "go": "EntityID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "entity_kind",
+          "go": "EntityKind",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "member_id",
+          "go": "MemberID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "pictures",
+          "go": "Pictures",
+          "type": "[]expression.Picture",
+          "required": true,
+          "nested": [
+            "expression.Picture"
+          ]
+        }
+      ]
     },
     "library.Tally": {
       "custom": false,

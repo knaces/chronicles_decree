@@ -1694,6 +1694,7 @@ export const CHAT_SETTING_SPECS = new Map([
   ['party.enabled', { type: 'bool' }],
   ['party.response_connection_id', { type: 'string', ref: 'chat' }],
   ['party.generation_connection_id', { type: 'string', ref: 'chat' }],
+  ['expressions.mode', { type: 'string', values: ['auto', 'model', 'keywords', 'off'] }],
   ['speech.connection_id', { type: 'string', ref: 'any' }],
   ['speech.read', { type: 'string', values: ['all', 'dialogue'] }],
   ['speech.narrator_voice', { type: 'string' }],

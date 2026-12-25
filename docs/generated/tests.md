@@ -346,6 +346,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestDBCommandExecute
 - TestExecuteContextsGatesAndUIOnly
 - TestGeneratedDBRelativeSelectorsNeedReplyRow
+- TestInlineTagLeftOpen
 - TestLastReplyAlias
 - TestOwnerActionCommands
 - TestParseDataCommand
@@ -496,6 +497,11 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestShippedRegexRulesCompileAndCommandsParse
 - TestValidatePatch
 - TestValidateValueSchema
+
+## internal/expression
+
+- TestDetect
+- TestPicturesAndNames
 
 ## internal/extensions
 
@@ -690,6 +696,7 @@ No test functions.
 - TestGenerationE2EContinueAndRegenerate
 - TestGenerationE2EEmptyReply
 - TestGenerationE2EExplicitRegenerateStages
+- TestGenerationE2EExpressions
 - TestGenerationE2EGroupedReactionOrderAndProgress
 - TestGenerationE2EInterruptedHiddenPlan
 - TestGenerationE2EJobsResumeStateSnapshotAndIdempotency

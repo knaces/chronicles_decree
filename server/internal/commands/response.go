@@ -67,6 +67,9 @@ func TransformResponse(rt ResponseTransform, in ResponseInput) ResponseOutput {
 				continue
 			}
 			for _, body := range block.Bodies {
+				if tag.Command != "" {
+					body = "/" + tag.Command + " " + body
+				}
 				appendCommand(body)
 			}
 		}
