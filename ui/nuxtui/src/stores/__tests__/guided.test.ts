@@ -933,6 +933,31 @@ describe('guided request correlation, live docs, terminals, and diagnostics', ()
     expect(current.error).toBeNull();
   });
 
+  it('keeps showing the result, and the edits to it, after the outbox drops the finished row', async () => {
+    const store = useGuidedStore();
+    await prepareReady(store, 'a city');
+    await store.generateCard();
+    await flush();
+    pushOutboxRow(store.requests[0]!, { actionId: 'act-p', jobId: 'job-p', state: 'done' });
+    mocks.jobs$?.next([
+      jobDoc({
+        id: 'job-p',
+        action_id: 'act-p',
+        state: 'done',
+        artifacts: guidedArtifacts(UNIVERSE_ARTIFACT, 'universe'),
+      }),
+    ]);
+    await flush();
+    store.setRequestDraft(store.requests[0]!.id, '{"name":"Mine"}');
+    mocks.outbox$?.next([]);
+    await flush();
+    expect(store.requests[0]).toMatchObject({
+      state: 'done',
+      artifact: UNIVERSE_ARTIFACT,
+      draftJson: '{"name":"Mine"}',
+    });
+  });
+
   it('correlates a job whose action_id matches the outbox action id even without row.jobId', async () => {
     const store = useGuidedStore();
     await prepareReady(store, 'a city');
@@ -1218,7 +1243,6 @@ describe('guided Accept, draft JSON editing, and no host writes', () => {
       }),
     ]);
     await flush();
-    store.requests = [];
     const opened = await store.openGuidedJob('job-orphan');
     expect(opened.ok).toBe(true);
     const recovered = store.requests.find((request) => request.recovered)!;
@@ -1614,11 +1638,11 @@ describe('guided job recovery', () => {
   });
 
   it('opens the dialog bound to the job id and recovers outbox body for a linked session request', async () => {
-    const store = useGuidedStore();
-    await prepareReady(store, 'recover me');
-    await store.generateCard();
+    const before = useGuidedStore();
+    await prepareReady(before, 'recover me');
+    await before.generateCard();
     await flush();
-    const request = store.requests[0]!;
+    const request = before.requests[0]!;
     const key = request.outboxMessageKey!;
     const row = pushOutboxRow(request, { actionId: 'act-out', jobId: 'job-out', state: 'done' });
     await flush();
@@ -1633,8 +1657,9 @@ describe('guided job recovery', () => {
       }),
     ]);
     await flush();
-    store.requests = [];
-    store.close();
+    // The page reloads: another window's store starts empty.
+    setActivePinia(createPinia());
+    const store = useGuidedStore();
     const opened = await store.openGuidedJob('job-out');
     expect(opened.ok).toBe(true);
     expect(store.requests).toHaveLength(1);
