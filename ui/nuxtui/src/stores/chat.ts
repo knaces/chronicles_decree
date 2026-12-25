@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { computed, onScopeDispose, reactive, ref, watch } from 'vue';
+import { computed, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue';
 import { useDebounceFn } from '@vueuse/core';
 import { useObservable } from '@vueuse/rxjs';
 import { BehaviorSubject, of, switchMap, startWith, map } from 'rxjs';
@@ -514,7 +514,9 @@ export const useChatStore = defineStore('chat', () => {
         row.state === 'failed' &&
         (row.chatId === id ||
           row.group === `chat:${id}:turn` ||
-          row.group === `chat:${id}:cancel`),
+          row.group === `chat:${id}:cancel`) &&
+        // Reading aloud reports on its message, where it was asked for.
+        row.actionType !== 'speech',
     );
   });
 
@@ -1463,6 +1465,9 @@ export const useChatStore = defineStore('chat', () => {
 
   // --- Send / stop / stop&send ----------------------------------------------
 
+  /** The newest reply asked for in this window; other windows' never show here. */
+  const lastReplyRequest = shallowRef<{ chatId: string; messageKey: string } | null>(null);
+
   function buildActionOptions(intentId: string, chatId: string, type: string) {
     return {
       clientIntentId: intentId,
@@ -1501,6 +1506,7 @@ export const useChatStore = defineStore('chat', () => {
     try {
       await discardUnacceptedSends();
       const result: ActionSubmitResult = await sync.sendChat(id, payload, options);
+      lastReplyRequest.value = { chatId: id, messageKey: result.messageKey };
       registerPendingSend(result.messageKey, id, attempt, fromDraft);
       outboxDirty = true;
       void processOutbox();
@@ -1569,6 +1575,7 @@ export const useChatStore = defineStore('chat', () => {
     try {
       await discardUnacceptedSends();
       const res = await sync.stopAndSendChat(id, payload, { ...options, actionId: active.action_id ?? undefined });
+      lastReplyRequest.value = { chatId: id, messageKey: res.send.messageKey };
       registerPendingSend(res.send.messageKey, id, attempt, fromDraft);
       outboxDirty = true;
       void processOutbox();
@@ -1625,6 +1632,9 @@ export const useChatStore = defineStore('chat', () => {
       onError: fail,
       onConflict: fail,
     });
+    if (result.ok && (actionType === 'send' || actionType === 'regenerate')) {
+      lastReplyRequest.value = { chatId: id, messageKey: result.value.messageKey };
+    }
     return result.ok
       ? { ok: true, value: result.value.messageKey }
       : { ok: false, error: normalizedError ?? result.error };
@@ -2413,6 +2423,7 @@ export const useChatStore = defineStore('chat', () => {
     clearRowErrors,
     // outbox recovery
     failedActionRows,
+    lastReplyRequest,
     retryFailedAction,
     discardFailedAction,
   };

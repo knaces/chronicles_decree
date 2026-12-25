@@ -7,6 +7,7 @@ import type { DOMWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import UApp from '@nuxt/ui/components/App.vue';
 import UChatMessage from '@nuxt/ui/components/ChatMessage.vue';
+import { useSpeechStore } from '@/stores';
 import type { LiveStageVM, Row, TurnVM } from '@/stores';
 import { closeOverlay, overlayState } from '@/surfaces/overlay';
 import { EMPTY_MESSAGE_PARTS, formatTimestamp } from '../helpers';
@@ -61,7 +62,8 @@ vi.mock('@/stores', async () => {
   });
   h_mocks.chat = chat;
   const { useChatRowUiStore } = await import('@/stores/chatRowUi');
-  return { useChatStore: () => chat, useChatRowUiStore };
+  const speech = makeReactive({ current: null, available: false, play: vi.fn(), resume: vi.fn(), stop: vi.fn() });
+  return { useChatStore: () => chat, useChatRowUiStore, useSpeechStore: () => speech };
 });
 
 enableAutoUnmount(afterEach);
@@ -438,6 +440,31 @@ describe('TurnMessage accessibility', () => {
     await clickMessageAction(child, 'Branch chat from this message');
     expect(child.text()).toContain('Could not branch right now');
     expect(h_mocks.push).not.toHaveBeenCalled();
+  });
+
+  it('reads a message aloud from the header once a speech connection is set', async () => {
+    const speech = useSpeechStore() as any;
+    const row = makeRow({ id: 'row-read', position: 1 });
+    const { child } = mountInAppReactive(TurnMessage, { row });
+    await flushPromises();
+    const button = (label: string) => child.find(`button[aria-label="${label}"]`);
+    expect(button('Read aloud').exists()).toBe(false);
+
+    speech.available = true;
+    await flushPromises();
+    await button('Read aloud').trigger('click');
+    expect(speech.play).toHaveBeenCalledWith('row-read');
+
+    speech.current = { chatId: 'c1', rowId: 'row-read', status: 'playing' };
+    await flushPromises();
+    await button('Stop reading').trigger('click');
+    expect(speech.stop).toHaveBeenCalled();
+
+    speech.current = { chatId: 'c1', rowId: 'row-read', status: 'blocked' };
+    await flushPromises();
+    await button('Start reading').trigger('click');
+    expect(speech.resume).toHaveBeenCalled();
+    Object.assign(speech, { available: false, current: null });
   });
 
   it('promotes Edit as a direct icon button and condenses secondary actions into overflow', async () => {

@@ -29,6 +29,7 @@ import {
   useChatStore,
   useCollectionsStore,
   useSettingsStore,
+  useSpeechStore,
   useUiStateStore,
 } from '@/stores';
 import CommandsHelpDialog from './CommandsHelpDialog.vue';
@@ -89,6 +90,7 @@ const PRIMARY_LABELS = {
 const chat = useChatStore();
 const settings = useSettingsStore();
 const uiState = useUiStateStore();
+const speech = useSpeechStore();
 const collections = useCollectionsStore();
 const router = useRouter();
 const guard = useDisposed();
@@ -1043,6 +1045,16 @@ const overflowItems = computed<TopBarMenuItem[]>(() => {
         void uiState.setPref('confirmStop', !confirmStop);
       },
     },
+    ...(speech.available
+      ? [
+          {
+            label: `Read new replies aloud: ${uiState.prefs.readReplies ? 'On' : 'Off'}`,
+            onSelect: () => {
+              void uiState.setPref('readReplies', !uiState.prefs.readReplies);
+            },
+          },
+        ]
+      : []),
     {
       label: `Select posts: ${props.selectionMode ? 'On' : 'Off'}`,
       onSelect: () => {
@@ -1262,6 +1274,21 @@ onMounted(() => {
           <ConnectionPicker compact />
 
           <span class="min-w-0 flex-1" aria-hidden="true" />
+
+          <UTooltip v-if="speech.current" text="Stop reading aloud">
+            <UButton
+              type="button"
+              :icon="icons.stopReading"
+              color="primary"
+              variant="ghost"
+              size="sm"
+              square
+              class="touch-target touch-square"
+              aria-label="Stop reading aloud"
+              data-composer-stop-reading
+              @click="speech.stop()"
+            />
+          </UTooltip>
 
           <span class="inline-flex shrink-0 items-center" data-composer-token>
             <TokenMeter :text="chat.draftText" :connection-id="chat.selectedConnectionId" />
