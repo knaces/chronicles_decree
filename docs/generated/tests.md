@@ -11,6 +11,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestParseOptionsTrustedProxies
 - TestPolicyFromAppExplicitGraceZero
 - TestShutdownHTTPEndsStreams
+- TestStartupOverrideOptions
 
 ## cmd/docsgen
 

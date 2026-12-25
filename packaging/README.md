@@ -53,6 +53,8 @@ Install actions:
 
 Manage the service: `systemctl status chronicles`, `journalctl -u chronicles -f`, `systemctl stop chronicles`.
 
+A portable bundle has `install_companion.cmd` (Windows) or `install_companion.sh`; the systemd install below uses the installed binary instead.
+
 Optional companion (Node.js 20+): run `sudo /opt/chronicles/chronicles -companion-setup -data /var/lib/chronicles` once (installs `/opt/chronicles/companion/node_modules` and downloads the model), then `sudo chown -R chronicles:chronicles /var/lib/chronicles`; the running server picks it up. Without it server compression is unavailable and turns stay uncompressed; boot and chat never block.
 
 ## Container
@@ -72,7 +74,7 @@ docker run -d --name chronicles -p 8080:8080 -v chronicles-data:/var/lib/chronic
 
 ## Env and flags precedence
 
-Binary (`server/cmd/chronicles/main.go`): CLI flags > environment (`CHRONICLES_*`) > built-in/exe-relative defaults. Flags: `-data`, `-listen`, `-defaults`, `-themes`, `-default-theme`, `-static-fallback`, `-version`, plus companion setup flags (`-companion-setup`, `-companion-setup-check`, `-companion-uv`, `-companion-cuda`, `-companion-force`). Env: `CHRONICLES_DATA`, `CHRONICLES_LISTEN`, `CHRONICLES_DEFAULTS`, `CHRONICLES_THEMES`, `CHRONICLES_DEFAULT_THEME`, `CHRONICLES_STATIC_FALLBACK`. `server.listen` resolves shipped app defaults <- `system_config` (admin) <- flag/env; details in [../server/docs/configuration.md](../server/docs/configuration.md).
+Binary (`server/cmd/chronicles/main.go`): CLI flags > environment (`CHRONICLES_*`) > built-in/exe-relative defaults. Flags: `-data`, `-listen`, `-port`, `-companion-autolaunch`, `-companion-port`, `-defaults`, `-themes`, `-default-theme`, `-static-fallback`, `-version`, plus companion setup flags (`-companion-setup`, `-companion-setup-check`, `-companion-force`). Env: `CHRONICLES_DATA`, `CHRONICLES_LISTEN`, `CHRONICLES_PORT`, `CHRONICLES_COMPANION_AUTOLAUNCH`, `CHRONICLES_COMPANION_PORT`, `CHRONICLES_DEFAULTS`, `CHRONICLES_THEMES`, `CHRONICLES_DEFAULT_THEME`, `CHRONICLES_STATIC_FALLBACK`. `server.listen` resolves shipped app defaults <- `system_config` (admin) <- flag/env; details in [../server/docs/configuration.md](../server/docs/configuration.md).
 
 | Deployment | Base env | Overrides |
 |---|---|---|

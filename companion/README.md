@@ -4,7 +4,7 @@ Optional LLMLingua-2 sidecar for Chronicles Decree. It serves prompt compression
 
 Most single-user installs do not need it: the browser engine (Settings > Compression) does the same compression with nothing to install. The sidecar is for compressing on the server, for example when the devices that open the UI are weak.
 
-It needs [Node.js](https://nodejs.org) 20 or newer. Set it up once with the server binary:
+It needs [Node.js](https://nodejs.org) 20 or newer. Set it up once: run `install_companion.cmd` (Windows) or `./install_companion.sh` in the bundle, or use the server binary:
 
 ```bash
 chronicles -companion-setup

@@ -253,5 +253,8 @@ foreach ($currentTarget in $targets) {
     if (Test-Path -LiteralPath $overlayDir -PathType Container) {
         Copy-Tree -SourceDir $overlayDir -DestDir $targetDist
     }
+    if ($goos -eq 'darwin') {
+        Copy-Item -LiteralPath (Join-Path $PackagingDir 'linux/install_companion.sh') -Destination $targetDist -Force
+    }
     Write-Host "built $targetDist"
 }

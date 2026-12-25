@@ -47,6 +47,9 @@ const (
 	envThemes         = "CHRONICLES_THEMES"
 	envDefaultTheme   = "CHRONICLES_DEFAULT_THEME"
 	envStaticFallback = "CHRONICLES_STATIC_FALLBACK"
+	envPort           = "CHRONICLES_PORT"
+	envCompanionAuto  = "CHRONICLES_COMPANION_AUTOLAUNCH"
+	envCompanionPort  = "CHRONICLES_COMPANION_PORT"
 	shutdownTimeout   = 10 * time.Second
 	// defaultSpaceIdleTTL is the production idle space sweep threshold.
 	// space.Options{} with a zero IdleTTL disables sweeping (tests rely on it).
@@ -67,6 +70,10 @@ type options struct {
 	companionSetup      bool
 	companionSetupCheck bool
 	companionForce      bool
+	// Zero and nil leave the configured value in place.
+	port                int
+	companionAutolaunch *bool
+	companionPort       int
 }
 
 func main() {
@@ -192,9 +199,16 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 
 	// 4. System config, resolver (application = defaults <- system <- flags/env).
 	sysCfg := config.NewSystemConfig(sysDB, clock, appCatalog.Schema)
-	var overrides map[string]any
+	// Flags and environment override the configuration for this run only.
+	overrides := map[string]any{}
 	if opts.listenSet {
-		overrides = map[string]any{"server.listen": opts.listen}
+		overrides["server.listen"] = opts.listen
+	}
+	if opts.companionAutolaunch != nil {
+		overrides["companion.autolaunch"] = *opts.companionAutolaunch
+	}
+	if opts.companionPort != 0 {
+		overrides["companion.port"] = float64(opts.companionPort)
 	}
 	if opts.trustedProxiesSet {
 		proxies := make([]any, 0, len(opts.trustedProxies))
@@ -204,6 +218,18 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 		overrides["http.trusted_proxies"] = proxies
 	}
 	resolver := config.NewResolver(defs, sysCfg, overrides)
+	if opts.port != 0 {
+		// -port replaces only the port, so it needs the resolved address first.
+		values, err := resolver.Application(ctx)
+		if err != nil {
+			return false, fmt.Errorf("resolve application config: %w", err)
+		}
+		address, _ := configString(values, "server.listen")
+		if overrides["server.listen"], err = withPort(address, opts.port); err != nil {
+			return false, err
+		}
+		resolver = config.NewResolver(defs, sysCfg, overrides)
+	}
 	appValues, err := resolver.Application(ctx)
 	if err != nil {
 		return false, fmt.Errorf("resolve application config: %w", err)
@@ -441,6 +467,28 @@ func compressionStatus(values map[string]any, comp *companion.Manager, agg space
 	}
 }
 
+// withPort replaces the port of a host:port listen address.
+func withPort(address string, port int) (string, error) {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return "", fmt.Errorf("listen address %q: %w", address, err)
+	}
+	return net.JoinHostPort(host, strconv.Itoa(port)), nil
+}
+
+// resolvePort reads an optional port from a flag or the environment; 0 means unset.
+func resolvePort(flagName string, visited map[string]bool, flagVal, envName string) (int, error) {
+	value := strings.TrimSpace(resolveString(flagName, visited, flagVal, envName, ""))
+	if value == "" {
+		return 0, nil
+	}
+	port, err := strconv.Atoi(value)
+	if err != nil || port < 1 || port > 65535 {
+		return 0, fmt.Errorf("invalid -%s / %s value %q: want a port from 1 to 65535", flagName, envName, value)
+	}
+	return port, nil
+}
+
 // parseOptions resolves flags over env over built-in defaults.
 func parseOptions(args []string) (options, error) {
 	fs := flag.NewFlagSet("chronicles", flag.ContinueOnError)
@@ -448,6 +496,9 @@ func parseOptions(args []string) (options, error) {
 
 	dataFlag := fs.String("data", "", "data directory")
 	listenFlag := fs.String("listen", "", "listen address (host:port)")
+	portFlag := fs.String("port", "", "listen port, keeping the host of the listen address")
+	companionAutoFlag := fs.Bool("companion-autolaunch", true, "start and watch the compression sidecar; =false only connects to one already running")
+	companionPortFlag := fs.String("companion-port", "", "compression sidecar port")
 	trustedProxiesFlag := fs.String("trusted-proxies", "", "comma-separated trusted proxy IPs/CIDRs for forwarded headers")
 	defaultsFlag := fs.String("defaults", "", "shipped defaults directory")
 	themesFlag := fs.String("themes", "", "themes root directory")
@@ -500,6 +551,21 @@ func parseOptions(args []string) (options, error) {
 		return options{}, err
 	}
 	opts.staticFallback = fallback
+
+	_, autoInEnv := os.LookupEnv(envCompanionAuto)
+	if visited["companion-autolaunch"] || (autoInEnv && strings.TrimSpace(os.Getenv(envCompanionAuto)) != "") {
+		auto, err := resolveBool("companion-autolaunch", visited, *companionAutoFlag, envCompanionAuto, true)
+		if err != nil {
+			return options{}, err
+		}
+		opts.companionAutolaunch = &auto
+	}
+	if opts.port, err = resolvePort("port", visited, *portFlag, envPort); err != nil {
+		return options{}, err
+	}
+	if opts.companionPort, err = resolvePort("companion-port", visited, *companionPortFlag, envCompanionPort); err != nil {
+		return options{}, err
+	}
 	return opts, nil
 }
 

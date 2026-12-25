@@ -31,6 +31,7 @@ node dist/compressor_server.mjs --host 127.0.0.1 --port 8099 --preload mbert
 ## Server-managed mode
 
 - Defaults for autolaunch, listen address, port, and the node path live in `server/defaults/configs/app.jsonc` under `app.companion`.
+- For one run, `chronicles -companion-autolaunch=false` only connects to a sidecar that is already running, and `-companion-port <n>` moves it (environment: `CHRONICLES_COMPANION_AUTOLAUNCH`, `CHRONICLES_COMPANION_PORT`). Neither is written to the configuration.
 - When launched by the server, the supervisor passes `--host`/`--port`, supplies a random `CHRONICLES_SHUTDOWN_TOKEN` environment variable, probes `/health`, restarts on liveness failure with backoff, and sends `POST /shutdown` on exit. On Windows the child is bound to a kill-on-close job object.
 - External sidecars are never killed or shut down; set `app.companion.autolaunch: false` when another process manages the companion.
 
