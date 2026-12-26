@@ -22,5 +22,8 @@ export default defineConfig({
     // Heavy happy-dom mounts run under full-suite parallel load; keep headroom
     // above the default 5s so worker contention never reads as a hang.
     testTimeout: 30000,
+    // Its CommonJS build is marked as an ES module, which Node cannot import;
+    // inlined, Vite takes the ES build as the app does.
+    server: { deps: { inline: ['@panzoom/panzoom'] } },
   },
 });

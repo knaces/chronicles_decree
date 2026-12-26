@@ -1,13 +1,13 @@
 <script setup lang="ts">
 // MediaLightbox.vue: fullscreen image viewer, stepping through a chat's
 // pictures turn by turn (with a jump to the turn), bound to
-// the media store (root host) or the pinned popout context. Zoom/pan, variant
-// arrows within the variant group, missing/404 retry, status placeholders, and
-// Inspect opener. Overlay Close comes from DialogContainer; window Close is
-// provided by the page frame. Global +/-/0/ArrowLeft/ArrowRight/Escape keys
-// apply only while this lightbox is the topmost visible dialog and no editable
-// field or inspector is in front; prevented keys stop here so the vendor
-// overlay does not double-handle Escape.
+// the media store (root host) or the pinned popout context. ZoomStage owns zoom
+// and pan. Here: variant arrows within the variant group, missing/404 retry,
+// status placeholders, and Inspect opener. Overlay Close comes from
+// DialogContainer; window Close is provided by the page frame. Global
+// +/-/0/ArrowLeft/ArrowRight/Escape keys apply only while this lightbox is the
+// topmost visible dialog and no editable field or inspector is in front;
+// prevented keys stop here so the vendor overlay does not double-handle Escape.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -16,6 +16,8 @@ import { useRouter } from 'vue-router';
 import ImageTile from './ImageTile.vue';
 import PublicLinkButton from './PublicLinkButton.vue';
 import MediaSurfaceFrame from './MediaSurfaceFrame.vue';
+import ZoomControls from './ZoomControls.vue';
+import ZoomStage from './ZoomStage.vue';
 import { isEditableTarget, isTopmostDialog, shortcutBlocked, topmostDialog } from '@/app/hotkeys';
 import { useImageLoadState } from '@/composables/use-image-load-state';
 import { useMediaDialogFrame } from '@/composables/use-media-dialog-frame';
@@ -23,13 +25,10 @@ import { icons } from '@/design/icons';
 import { useChatStore, useMediaStore } from '@/stores';
 import type { SurfaceContext } from '@/surfaces/types';
 import {
-  clampPan,
-  clampZoom,
   galleryTurnLabel,
   galleryTurns,
   imageAriaLabel,
   imageErrorLabel,
-  nextZoom,
   statusLabel,
   turnLocation,
   variantGroup,
@@ -135,14 +134,8 @@ function goToTurn(): void {
   void router.push(location);
 }
 
+const stage = ref<InstanceType<typeof ZoomStage> | null>(null);
 const zoom = ref(1);
-const panX = ref(0);
-const panY = ref(0);
-const dragging = ref(false);
-
-let activePointer: number | null = null;
-let lastX = 0;
-let lastY = 0;
 
 const {
   src: imgSrc,
@@ -156,24 +149,6 @@ const {
   status: () => image.value?.status ?? '',
   chatId: () => resolvedChatId.value,
   baseUrl: () => (image.value ? chat.imageUrl(image.value, resolvedChatId.value) : null),
-});
-
-const canPan = computed(() => zoom.value > 1);
-const zoomPercent = computed(() => `${Math.round(zoom.value * 100)}%`);
-const imgStyle = computed(() => ({
-  transform: `translate(${panX.value}px, ${panY.value}px) scale(${zoom.value})`,
-}));
-
-function resetTransform(): void {
-  zoom.value = 1;
-  panX.value = 0;
-  panY.value = 0;
-}
-
-watch([currentId, resolvedChatId], () => {
-  resetTransform();
-  dragging.value = false;
-  activePointer = null;
 });
 
 function stepImage(delta: -1 | 1): void {
@@ -190,55 +165,6 @@ function openInspector(): void {
   media.openInspector(resolvedChatId.value, currentId.value);
 }
 
-function applyZoom(next: number): void {
-  const clamped = clampZoom(next);
-  zoom.value = clamped;
-  if (clamped <= 1) {
-    panX.value = 0;
-    panY.value = 0;
-    return;
-  }
-  const pan = clampPan(panX.value, panY.value, clamped);
-  panX.value = pan.x;
-  panY.value = pan.y;
-}
-
-function zoomBy(delta: number): void {
-  applyZoom(nextZoom(zoom.value, delta));
-}
-
-function onWheel(event: WheelEvent): void {
-  if (!image.value || image.value.status !== 'ready') return;
-  zoomBy(event.deltaY < 0 ? 1 : -1);
-}
-
-function onPointerDown(event: PointerEvent): void {
-  if (!canPan.value || event.button !== 0) return;
-  dragging.value = true;
-  activePointer = event.pointerId;
-  lastX = event.clientX;
-  lastY = event.clientY;
-  const target = event.currentTarget as HTMLElement | null;
-  target?.setPointerCapture?.(event.pointerId);
-}
-
-function onPointerMove(event: PointerEvent): void {
-  if (!dragging.value || event.pointerId !== activePointer) return;
-  const dx = event.clientX - lastX;
-  const dy = event.clientY - lastY;
-  lastX = event.clientX;
-  lastY = event.clientY;
-  const clamped = clampPan(panX.value + dx, panY.value + dy, zoom.value);
-  panX.value = clamped.x;
-  panY.value = clamped.y;
-}
-
-function onPointerUp(event: PointerEvent): void {
-  if (event.pointerId !== activePointer) return;
-  dragging.value = false;
-  activePointer = null;
-}
-
 function handleKey(event: KeyboardEvent, action: () => void): void {
   event.preventDefault();
   event.stopPropagation();
@@ -252,15 +178,15 @@ function onKeydown(event: KeyboardEvent): void {
   if (windowHost.value ? topmostDialog() !== null : !isTopmostDialog(rootRef.value)) return;
   if (isEditableTarget(event.target)) return;
   if (!shortcutBlocked(event, '+') || !shortcutBlocked(event, '=')) {
-    handleKey(event, () => zoomBy(1));
+    handleKey(event, () => stage.value?.zoomIn());
     return;
   }
   if (!shortcutBlocked(event, '-') || !shortcutBlocked(event, '_')) {
-    handleKey(event, () => zoomBy(-1));
+    handleKey(event, () => stage.value?.zoomOut());
     return;
   }
   if (!shortcutBlocked(event, '0')) {
-    handleKey(event, resetTransform);
+    handleKey(event, () => stage.value?.reset());
     return;
   }
   if (!shortcutBlocked(event, 'ArrowLeft')) {
@@ -343,39 +269,11 @@ onBeforeUnmount(() => {
 
           <span class="grow" />
 
-          <span data-lightbox-zoom-level class="text-meta text-muted tabular-nums">
-            {{ zoomPercent }}
-          </span>
-          <UButton
-            data-lightbox-zoom-out
-            label="Zoom out"
-            aria-label="Zoom out"
-            size="sm"
-            color="neutral"
-            variant="ghost"
-            class="touch-target touch-square"
-            :disabled="zoom <= 1"
-            @click="zoomBy(-1)"
-          />
-          <UButton
-            data-lightbox-zoom-in
-            label="Zoom in"
-            aria-label="Zoom in"
-            size="sm"
-            color="neutral"
-            variant="ghost"
-            class="touch-target touch-square"
-            @click="zoomBy(1)"
-          />
-          <UButton
-            data-lightbox-zoom-reset
-            label="Reset zoom"
-            aria-label="Reset zoom"
-            size="sm"
-            color="neutral"
-            variant="ghost"
-            class="touch-target touch-square"
-            @click="resetTransform"
+          <ZoomControls
+            :scale="zoom"
+            @in="stage?.zoomIn()"
+            @out="stage?.zoomOut()"
+            @reset="stage?.reset()"
           />
           <UButton
             v-if="image && resolvedChatId"
@@ -434,19 +332,15 @@ onBeforeUnmount(() => {
 
         <div
           class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-md bg-elevated"
-          :class="canPan ? (dragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'"
           data-lightbox-stage
-          @wheel.prevent="onWheel"
-          @pointerdown="onPointerDown"
-          @pointermove="onPointerMove"
-          @pointerup="onPointerUp"
-          @pointercancel="onPointerUp"
         >
           <template v-if="image">
             <template v-if="image.status === 'ready'">
-              <div
+              <ZoomStage
                 v-if="imgSrc && !loadFailed"
-                class="flex h-full w-full items-center justify-center"
+                ref="stage"
+                v-model:scale="zoom"
+                :reset-key="`${resolvedChatId}:${currentId}`"
                 data-lightbox-viewer
               >
                 <img
@@ -454,14 +348,13 @@ onBeforeUnmount(() => {
                   :alt="imageAriaLabel(image)"
                   draggable="false"
                   data-lightbox-img
-                  class="max-h-full max-w-full object-contain transition-transform duration-75 motion-reduce:transition-none"
+                  class="max-h-full max-w-full object-contain"
                   :class="loaded ? '' : 'opacity-0'"
-                  :style="imgStyle"
                   @load="onLoad"
                   @error="onError"
                 />
                 <USkeleton v-if="!loaded" class="absolute h-40 w-40" />
-              </div>
+              </ZoomStage>
               <div
                 v-else
                 data-lightbox-missing

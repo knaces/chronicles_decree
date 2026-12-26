@@ -14,6 +14,11 @@
   - `UDashboardGroup`/`UDashboardPanel`: they own and store the panel size themselves, with no controlled size or update event. Widths belong to the app's stores, so `USplitter` does the resizing.
   - `UListbox`, `UPageList`, `UTable` for `ListPane`: rows carry their own buttons and checkboxes, which a listbox option may not contain, and the list needs its own virtualization and selection.
   - `UCarousel` for image variants: picking a variant is app state keyed by image id, with zoom and anchor; a slide position would be a second owner of the selection.
+  - `UScrollArea` for `ListPane` and `ChatTimeline`: `ListPane` mixes full-width rows with lines of cards, the timeline needs the native scroll root (below). The regex rule list does use it.
+- Outside Nuxt UI:
+  - Nuxt modules (`nuxt-*`, `@nuxtjs/*`) cannot be installed: this is a plain Vite app. Only the plain Vue or JavaScript library behind one can.
+  - `vue-easy-lightbox` (behind `nuxt-easy-lightbox`) for picture viewing: it brings its own overlay and keys beside the dialog stack, has no slot for picture states, turns or the popout window, and had no release since March 2024. Only zoom and pan were worth handing over: `ZoomStage` wraps `@panzoom/panzoom` (MIT, no dependencies, about 4 KB) for the chat viewer and the card gallery.
+  - `@nuxtjs/style-resources`: there is no SASS, LESS or Stylus; shared values are tokens in `src/design/theme.css`. `@nuxtjs/axios`: every request already goes through the one `fetch` in `src/sync/transport.ts`.
 - One theme owner: `src/design/theme.css` + Vite `ui` option + `src/design/theme.ts`. Feature components use semantic tokens/utilities only (`bg-default`, `bg-elevated`, `bg-muted`, `text-highlighted`, `text-muted`, `border-default`, `ring-primary`, semantic `color`/`variant` props). Raw palette utilities (`bg-slate-800`, `text-red-500`, directional `border-t-red-500`, arbitrary raw colors) and hex values are banned outside the design layer.
 - Palette defaults (tuned in foundation visual proof): neutral slate/stone, primary violet/indigo, standard success/warning/error/info; explicit light/dark surface pairs; >=4.5:1 text contrast, >=3:1 controls/focus; focus rings use accent; status never color-only. Light = warm paper neutrals; dark = ink/charcoal neutrals; no decorative gradients/glass/heavy shadows.
 

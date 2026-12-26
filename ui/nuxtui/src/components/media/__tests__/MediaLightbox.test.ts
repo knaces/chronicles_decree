@@ -139,13 +139,13 @@ describe('MediaLightbox viewer', () => {
     q<HTMLButtonElement>('[data-lightbox-zoom-in]')!.click();
     await flush();
     expect(q('[data-lightbox-zoom-level]')?.textContent).toContain('125%');
-    expect(q<HTMLElement>('[data-lightbox-img]')?.style.transform).toContain('scale(1.25)');
+    expect(q<HTMLElement>('[data-zoom-layer]')?.style.transform).toContain('scale(1.25)');
     expect(q<HTMLButtonElement>('[data-lightbox-zoom-out]')?.disabled).toBe(false);
 
     q<HTMLButtonElement>('[data-lightbox-zoom-reset]')!.click();
     await flush();
     expect(q('[data-lightbox-zoom-level]')?.textContent).toContain('100%');
-    expect(q<HTMLElement>('[data-lightbox-img]')?.style.transform).toContain('scale(1)');
+    expect(q<HTMLElement>('[data-zoom-layer]')?.style.transform).toContain('scale(1)');
   });
 
   it('supports keyboard zoom and pan clamping while zoomed', async () => {

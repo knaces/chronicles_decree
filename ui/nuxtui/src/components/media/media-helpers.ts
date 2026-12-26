@@ -439,37 +439,6 @@ export function parseMoveNeighborValue(value: string | null | undefined): MoveNe
   return { kind, id };
 }
 
-// --- Lightbox zoom/pan --------------------------------------------------------------------
-
-export const MEDIA_MIN_ZOOM = 1;
-export const MEDIA_MAX_ZOOM = 8;
-export const MEDIA_ZOOM_STEP = 1.25;
-export const MEDIA_PAN_LIMIT_PER_ZOOM = 240;
-
-export function clampZoom(zoom: number): number {
-  if (!Number.isFinite(zoom)) return MEDIA_MIN_ZOOM;
-  return Math.min(MEDIA_MAX_ZOOM, Math.max(MEDIA_MIN_ZOOM, zoom));
-}
-
-/** Step zoom in (delta > 0) or out (delta < 0) by the 1.25 factor, clamped. */
-export function nextZoom(zoom: number, delta: number): number {
-  const base = clampZoom(zoom);
-  if (!Number.isFinite(delta) || delta === 0) return base;
-  return clampZoom(delta > 0 ? base * MEDIA_ZOOM_STEP : base / MEDIA_ZOOM_STEP);
-}
-
-/** Clamp pan offsets; zoom 1 always resets to zero. */
-export function clampPan(x: number, y: number, zoom: number): { x: number; y: number } {
-  const clampedZoom = clampZoom(zoom);
-  if (clampedZoom <= MEDIA_MIN_ZOOM) return { x: 0, y: 0 };
-  const limit = (clampedZoom - MEDIA_MIN_ZOOM) * MEDIA_PAN_LIMIT_PER_ZOOM;
-  const clampAxis = (value: number): number => {
-    if (!Number.isFinite(value)) return 0;
-    return Math.min(limit, Math.max(-limit, value));
-  };
-  return { x: clampAxis(x), y: clampAxis(y) };
-}
-
 // --- Regenerate overrides -----------------------------------------------------------------
 
 export interface RegenerateDraft {

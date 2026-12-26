@@ -143,9 +143,7 @@ describe('EntityGallery', () => {
     const app = mountGallery();
     await settle();
     expect(harness.media.list).toHaveBeenCalledWith('characters', 'ch1');
-    const avatar = q('[data-gallery-avatar]');
-    expect(avatar.getAttribute('data-gallery-avatar-fallback')).toBe('true');
-    expect(q('[data-gallery-avatar-initials]').textContent?.trim()).toBe('MV');
+    expect(q('span[data-gallery-avatar]').textContent?.trim()).toBe('MV');
     expect(q('[data-gallery-empty]').textContent).toContain('No gallery images yet');
     expect(q('[data-gallery-count]').textContent?.trim()).toBe('0 assets');
 
@@ -201,12 +199,46 @@ describe('EntityGallery', () => {
     expect(q('[data-gallery-asset="a1"]')).not.toBeNull();
     expect(q('[data-gallery-asset="a1"]').tagName).toBe('ARTICLE');
     expect(app.findAllComponents(UCard)).toHaveLength(1);
-    expect(q('[data-gallery-avatar]').getAttribute('data-gallery-avatar-fallback')).toBe('false');
-    expect(q('[data-gallery-avatar-image]').getAttribute('src')).toBe(
+    expect(q('img[data-gallery-avatar]').getAttribute('src')).toBe(
       '/characters/ch1/media/a1/bytes',
     );
     expect((q<HTMLInputElement>('[data-gallery-upload-tags]') as HTMLInputElement).value).toBe('');
     expect(document.body.querySelector('[data-gallery-upload-file]')).toBeNull();
+    app.unmount();
+  });
+
+  it('opens a picture at full size and steps through the others', async () => {
+    harness.media.list.mockResolvedValue([
+      assetFixture('a1', { note: 'At the gate' }),
+      assetFixture('a2', { note: 'By the sea' }),
+    ]);
+    const app = mountGallery();
+    await settle();
+    const shown = () => q('[data-gallery-viewer-img]').getAttribute('src');
+    const press = async (key: string) => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      await settle();
+    };
+
+    expect(document.body.querySelector('[data-gallery-viewer]')).toBeNull();
+    q<HTMLButtonElement>('[data-gallery-asset-open="a1"]').click();
+    await settle();
+    expect(shown()).toBe('/characters/ch1/media/a1/bytes');
+    expect(q('[data-gallery-viewer]').textContent).toContain('At the gate');
+
+    await press('ArrowRight');
+    expect(shown()).toBe('/characters/ch1/media/a2/bytes');
+    await press('ArrowRight');
+    expect(shown()).toBe('/characters/ch1/media/a2/bytes');
+    await press('ArrowLeft');
+    expect(shown()).toBe('/characters/ch1/media/a1/bytes');
+
+    q('[data-gallery-viewer-img]').dispatchEvent(new Event('error'));
+    await settle();
+    expect(q('[data-gallery-viewer]').textContent).toContain('Image unavailable');
+    q<HTMLButtonElement>('[role="dialog"] button[aria-label="Close"]').click();
+    await settle();
+    expect(document.body.querySelector('[data-gallery-viewer]')).toBeNull();
     app.unmount();
   });
 
@@ -216,11 +248,10 @@ describe('EntityGallery', () => {
     const app = mountGallery();
     await settle();
 
-    expect(document.body.querySelector('[data-gallery-avatar-image]')).not.toBeNull();
-    q('[data-gallery-avatar-image]').dispatchEvent(new Event('error'));
+    expect(document.body.querySelector('img[data-gallery-avatar]')).not.toBeNull();
+    q('img[data-gallery-avatar]').dispatchEvent(new Event('error'));
     await settle();
-    expect(q('[data-gallery-avatar]').getAttribute('data-gallery-avatar-fallback')).toBe('true');
-    expect(q('[data-gallery-avatar-initials]').textContent?.trim()).toBe('MV');
+    expect(q('span[data-gallery-avatar]').textContent?.trim()).toBe('MV');
 
     setInput('[data-gallery-asset-tags="a1"]', 'new, tags');
     setInput('[data-gallery-asset-note="a1"]', 'new note');
@@ -506,11 +537,11 @@ describe('EntityGallery', () => {
     const app = mountGallery({ entityKind: 'universe', entityId: 'u1', entityLabel: 'World' });
     await settle();
     expect(harness.media.list).toHaveBeenCalledWith('universes', 'u1');
-    expect(q('[data-gallery-avatar-image]').getAttribute('src')).toBe(
+    expect(q('img[data-gallery-avatar]').getAttribute('src')).toBe(
       '/universes/u1/media/u-asset/bytes',
     );
     expect(q('[data-gallery-job]')).not.toBeNull();
-    expect(document.body.querySelector('[data-gallery-avatar-image]')).not.toBeNull();
+    expect(document.body.querySelector('img[data-gallery-avatar]')).not.toBeNull();
     app.unmount();
   });
 
@@ -940,8 +971,7 @@ describe('EntityGallery', () => {
       const app = mountGallery(props);
       await settle();
       expect(q('[data-gallery-entity-label]').textContent?.trim()).toBe(expected);
-      expect(q('[data-gallery-avatar]').getAttribute('aria-label')).toBe(`${expected} avatar`);
-      expect(q('[data-gallery-avatar-initials]').textContent?.trim()).toBe(expectedInitials);
+      expect(q('span[data-gallery-avatar]').textContent?.trim()).toBe(expectedInitials);
       app.unmount();
     }
 

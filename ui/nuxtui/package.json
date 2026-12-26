@@ -27,6 +27,7 @@
     "@comark/vue": "0.10.1",
     "@huggingface/transformers": "3.8.1",
     "@nuxt/ui": "4.13.3",
+    "@panzoom/panzoom": "4.6.2",
     "@tanstack/vue-virtual": "3.14.4",
     "@vueuse/core": "15.1.0",
     "@vueuse/rxjs": "15.1.0",

@@ -1753,8 +1753,20 @@ test('media/dialogs: settings tabs, lightbox zoom, help/restore/confirm/status, 
   await page.locator('[data-lightbox-zoom-in]').click();
   await expect(page.locator('[data-lightbox-zoom-level]')).toContainText('125%');
   await page.keyboard.press('+');
-  // Multiplicative 1.25 zoom steps (media-helpers nextZoom): 125% -> 156.25 -> 156%.
+  // Every press is a quarter more: 125% -> 156.25 -> 156%.
   await expect(page.locator('[data-lightbox-zoom-level]')).toContainText('156%');
+  // A long drag stops exactly at the edge, so every part can be reached.
+  const frame = (await page.locator('[data-zoom-stage]').boundingBox())!;
+  await page.mouse.move(frame.x + 20, frame.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(frame.x + 1200, frame.y + 700, { steps: 5 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => {
+      const layer = (await page.locator('[data-zoom-layer]').boundingBox())!;
+      return [Math.round(layer.x - frame.x), Math.round(layer.y - frame.y)];
+    })
+    .toEqual([0, 0]);
   await page.locator('[data-lightbox-zoom-reset]').click();
   await expect(page.locator('[data-lightbox-zoom-level]')).toContainText('100%');
   const lightboxDialog = page

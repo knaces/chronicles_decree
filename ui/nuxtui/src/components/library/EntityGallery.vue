@@ -4,7 +4,7 @@
 // UFileUpload with client-side type/size/tag/note validation (server remains
 // authoritative), per-asset tag/note edit + delete with revision CAS, inline
 // conflict Reload/Overwrite, asset bytes via the library store URL accessor
-// (never fetch here), initials avatar fallback, and entity_image job indicator
+// (never fetch here), a full-size viewer, and entity_image job indicator
 // with terminal-success refresh + failed/completed Regenerate action.
 // Asset edits and the upload form are channel-scoped draft records managed by
 // useGalleryDrafts over the shared draft binding (baseline revision CAS, never
@@ -14,6 +14,7 @@
 // with an inline error); tags edit through the shared TagListInput parser.
 import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
+import UAvatar from '@nuxt/ui/components/Avatar.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
@@ -26,6 +27,7 @@ import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import GalleryTagBar from '@/components/library/GalleryTagBar.vue';
+import GalleryViewer from '@/components/library/GalleryViewer.vue';
 import TagSetPicker from '@/components/library/TagSetPicker.vue';
 import PublicLinkButton from '@/components/media/PublicLinkButton.vue';
 import TagListInput from '@/components/library/editors/TagListInput.vue';
@@ -86,7 +88,6 @@ const displayLabel = computed(() =>
 
 // --- Avatar chip ------------------------------------------------------------
 
-const avatarFailed = ref(false);
 const avatarAsset = computed(() => assets.value[0] ?? null);
 const avatarUrl = computed(() =>
   avatarAsset.value
@@ -94,15 +95,17 @@ const avatarUrl = computed(() =>
     : '',
 );
 const avatarInitials = computed(() => initials(displayLabel.value || 'Entity'));
-const showAvatarImage = computed(
-  () => avatarAsset.value !== null && avatarUrl.value.length > 0 && !avatarFailed.value,
-);
 
-watch(
-  () => avatarAsset.value?.id ?? '',
-  () => {
-    avatarFailed.value = false;
-  },
+// --- Full-size viewer -------------------------------------------------------
+
+const viewedId = ref<string | null>(null);
+const pictures = computed(() =>
+  assets.value.map((asset) => ({
+    id: asset.id,
+    src: library.entityMediaBytesUrl(mediaKind.value, props.entityId, asset.id),
+    label: galleryAssetLabel(asset),
+    note: asset.note,
+  })),
 );
 
 // --- Draft-backed asset edits + upload form ---------------------------------
@@ -175,7 +178,6 @@ watch(
         selected.value = [];
       }
     }
-    avatarFailed.value = false;
     failedThumbs.value = {};
     thumbRetries.value = {};
     seenJobStates.clear();
@@ -570,22 +572,14 @@ function dismissError(): void {
     class="flex min-w-0 flex-col gap-4"
   >
     <header class="flex flex-wrap items-center gap-3">
-      <span
+      <UAvatar
         data-gallery-avatar
-        :data-gallery-avatar-fallback="showAvatarImage ? 'false' : 'true'"
-        class="inline-flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-default bg-elevated text-sm font-semibold text-highlighted"
-        :aria-label="`${displayLabel} avatar`"
-      >
-        <img
-          v-if="showAvatarImage"
-          data-gallery-avatar-image
-          :src="avatarUrl"
-          :alt="`${displayLabel} avatar`"
-          class="size-full object-cover"
-          @error="avatarFailed = true"
-        />
-        <span v-else data-gallery-avatar-initials>{{ avatarInitials }}</span>
-      </span>
+        :src="avatarUrl || undefined"
+        :alt="`${displayLabel} avatar`"
+        :text="avatarInitials"
+        size="3xl"
+        class="shrink-0"
+      />
       <div class="min-w-0 flex-1">
         <p data-gallery-entity-label class="min-w-0 truncate text-sm font-medium text-highlighted">
           {{ displayLabel }}
@@ -870,16 +864,25 @@ function dismissError(): void {
             @click="retryThumb(asset.id)"
            class="touch-target touch-square"/>
         </div>
-        <img
+        <button
           v-else
-          :key="thumbKey(asset.id)"
-          :data-gallery-asset-thumb="asset.id"
-          :src="library.entityMediaBytesUrl(mediaKind, entityId, asset.id)"
-          :alt="galleryAssetLabel(asset)"
-          loading="lazy"
-          class="size-28 shrink-0 rounded-md border border-default object-cover"
-          @error="onThumbError(asset.id)"
-        />
+          type="button"
+          :data-gallery-asset-open="asset.id"
+          :aria-label="`View picture ${index + 1} at full size`"
+          title="View at full size"
+          class="size-28 shrink-0 cursor-zoom-in overflow-hidden rounded-md border border-default p-0 focus-visible:outline-2 focus-visible:outline-primary"
+          @click="viewedId = asset.id"
+        >
+          <img
+            :key="thumbKey(asset.id)"
+            :data-gallery-asset-thumb="asset.id"
+            :src="library.entityMediaBytesUrl(mediaKind, entityId, asset.id)"
+            :alt="galleryAssetLabel(asset)"
+            loading="lazy"
+            class="size-full object-cover"
+            @error="onThumbError(asset.id)"
+          />
+        </button>
         <div class="flex min-w-0 flex-1 flex-col gap-2">
           <div class="flex flex-wrap items-center gap-2">
             <UCheckbox
@@ -1073,6 +1076,8 @@ function dismissError(): void {
         </div>
       </UCard>
     </div>
+
+    <GalleryViewer v-model:shown-id="viewedId" :pictures="pictures" />
 
     <ConfirmDialog
       :open="deleteDialogOpen"

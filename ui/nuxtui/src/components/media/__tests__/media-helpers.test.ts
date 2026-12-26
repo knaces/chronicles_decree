@@ -10,8 +10,6 @@ import {
   buildMoveNeighborOptions,
   buildRegenerateOverrides,
   canMutateImage,
-  clampPan,
-  clampZoom,
   compareImages,
   groupImagesByTurn,
   groupRootId,
@@ -21,7 +19,6 @@ import {
   imageUrlWithRetry,
   isImageActive,
   moveNeighborValue,
-  nextZoom,
   parseMoveNeighborValue,
   regenDraftFromImage,
   sortImages,
@@ -296,29 +293,6 @@ describe('anchor and move neighbor helpers', () => {
     expect(parseMoveNeighborValue('turn:b1')).toBeNull();
     expect(parseMoveNeighborValue('row:')).toBeNull();
     expect(parseMoveNeighborValue(null)).toBeNull();
-  });
-});
-
-describe('lightbox zoom and pan helpers', () => {
-  it('clamps zoom to 1..8 and steps by 1.25', () => {
-    expect(clampZoom(0.25)).toBe(1);
-    expect(clampZoom(42)).toBe(8);
-    expect(clampZoom(Number.NaN)).toBe(1);
-    expect(clampZoom(2)).toBe(2);
-
-    expect(nextZoom(1, 1)).toBe(1.25);
-    expect(nextZoom(1.25, -1)).toBe(1);
-    expect(nextZoom(1, -1)).toBe(1);
-    expect(nextZoom(8, 1)).toBe(8);
-    expect(nextZoom(Number.NaN, 1)).toBe(1.25);
-  });
-
-  it('clamps pan to zero at zoom 1 and to a zoom-scaled bound above', () => {
-    expect(clampPan(50, -50, 1)).toEqual({ x: 0, y: 0 });
-    expect(clampPan(50, -50, 2)).toEqual({ x: 50, y: -50 });
-    // limit = (2 - 1) * 240 = 240
-    expect(clampPan(500, -500, 2)).toEqual({ x: 240, y: -240 });
-    expect(clampPan(Number.NaN, 10, 2)).toEqual({ x: 0, y: 10 });
   });
 });
 
