@@ -34,6 +34,7 @@ import type {
   ChatSettings,
   ChatSettingsPatchRequestStrict,
   CommandsResult,
+  ExtensionLayoutView,
   ExtensionRecordView,
   Party,
   PartyPutRequestStrict,
@@ -2101,22 +2102,19 @@ export const useChatStore = defineStore('chat', () => {
       },
     },
   );
+  type ExtensionsMeta = { definitions: unknown[]; layouts?: ExtensionLayoutView[] };
   const extensionDefinitionsObs = useObservable(
     chatId$.pipe(
       switchMap((id) =>
         id
           ? sync
-              .observeRecord<{ definitions: unknown[] }>('chat_extensions', id)
-              .pipe(
-                startWith(
-                  undefined as RecordDoc<{ definitions: unknown[] }> | undefined,
-                ),
-              )
-          : of(undefined as RecordDoc<{ definitions: unknown[] }> | undefined),
+              .observeRecord<ExtensionsMeta>('chat_extensions', id)
+              .pipe(startWith(undefined as RecordDoc<ExtensionsMeta> | undefined))
+          : of(undefined as RecordDoc<ExtensionsMeta> | undefined),
       ),
     ),
     {
-      initialValue: undefined as RecordDoc<{ definitions: unknown[] }> | undefined,
+      initialValue: undefined as RecordDoc<ExtensionsMeta> | undefined,
       onError: (err: unknown) => {
         extensionsRequest.error.value = toUiError(err);
       },
@@ -2141,6 +2139,9 @@ export const useChatStore = defineStore('chat', () => {
     const data = extensionDefinitionsObs.value?.data;
     return data && Array.isArray(data.definitions) ? data.definitions : [];
   });
+
+  /** Displays that bring their own layout, filled in by the server. */
+  const extensionLayouts = computed<ExtensionLayoutView[]>(() => extensionDefinitionsObs.value?.data?.layouts ?? []);
 
   /** Load extension definitions/records for a chat (`chats.extensions.list`). */
   async function loadExtensions(chatIdArg?: string): Promise<void> {
@@ -2317,6 +2318,7 @@ export const useChatStore = defineStore('chat', () => {
     loadPayloadPreview,
     extensionRecords,
     extensionDefinitions,
+    extensionLayouts,
     extensionsLoading: extensionsRequest.loading,
     extensionsError: extensionsRequest.error,
     extensionsLoaded,

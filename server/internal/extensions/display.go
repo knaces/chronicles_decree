@@ -13,12 +13,12 @@ import (
 
 // A card lists its displays: each names the namespace it shows, whether it is
 // open by default, which of a fixed set of views and fields it uses, and which
-// buttons put a text into the message box. It is data from a card, so it has no
-// markup and nothing to run.
+// buttons put a text into the message box. It is data from a card, so there is
+// nothing to run. It may bring its own layout (layout.go).
 
 var (
 	displayViews = []string{"cards", "table"}
-	displayKeys  = keySet("name", "data", "label", "show", "view", "fields", "actions")
+	displayKeys  = keySet("name", "data", "label", "show", "view", "fields", "actions", "layout")
 	actionKeys   = keySet("label", "text")
 )
 
@@ -106,6 +106,15 @@ func validateDisplay(display map[string]json.RawMessage, path string, ns Namespa
 				return displayError(path+".fields", "%q does not name a declared field", name)
 			}
 		}
+	}
+	// A mistake inside a layout does not refuse the card: the display falls back
+	// to the plain list and says what is wrong.
+	var layout string
+	if err := optionalString(display, "layout", path, &layout); err != nil {
+		return err
+	}
+	if len(layout) > maxLayoutBytes {
+		return displayError(path+".layout", "longer than %d bytes", maxLayoutBytes)
 	}
 	if rawActions, ok := display["actions"]; ok {
 		return validateActions(rawActions, path+".actions")

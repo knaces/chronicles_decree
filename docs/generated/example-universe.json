@@ -47,6 +47,7 @@
                   "qty"
                 ],
                 "label": "Bag",
+                "layout": "\n<div class=\"row\"><b>{{= entry }}</b> <span>x {{= value.qty }}</span></div>\n",
                 "name": "bag",
                 "show": true,
                 "view": "table"

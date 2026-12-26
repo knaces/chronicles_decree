@@ -212,6 +212,12 @@
                 "show": true,           // false: closed until the user opens it
                 "view": "table",        // cards or table
                 "fields": ["qty"],      // which fields to show, in order; default: all
+                // [optional] Draws each entry this way instead of in a table or
+                // list. universe-custom-layout.jsonc has a larger example, and
+                // server/docs/card-layout.md lists the tags.
+                "layout": <<<
+<div class="row"><b>{{= entry }}</b> <span>x {{= value.qty }}</span></div>
+>>>,
                 "actions": [            // up to 6 buttons that fill the message box
                   { "label": "Use", "text": "I use the {entry}." }
                 ]

@@ -7841,7 +7841,7 @@ handlers['chats.extensions.list'] = (ctx) => {
         (a.entry < b.entry ? -1 : a.entry > b.entry ? 1 : 0),
     )
     .map(extensionRecordDto);
-  return ok({ definitions: cloneJson(definitions), records });
+  return ok({ definitions: cloneJson(definitions), records, layouts: [] });
 };
 
 handlers['chats.images.list'] = (ctx) => {

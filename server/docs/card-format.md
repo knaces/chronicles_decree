@@ -67,7 +67,7 @@ A field's `default` is what a new entry starts with. A removal that fits no item
 
 ## Displays
 
-`displays` lists what the State panel shows, in order; without it the panel shows everything. Each names a namespace (`data`) and may set `label`, `show` (`false`: closed until opened), `view` (`cards` or `table`), `fields`, and `actions`. A number with a `max` gets a bar. Every value can be edited there.
+`displays` lists what the State panel shows, in order; without it the panel shows everything. Each names a namespace (`data`) and may set `label`, `show` (`false`: closed until opened), `view` (`cards` or `table`), `fields`, and `actions`. A number with a `max` gets a bar. Every value can be edited there. With `layout` the card draws the entries itself, in a few HTML tags ([card-layout.md](card-layout.md)).
 
 ## Worked example: an inventory
 

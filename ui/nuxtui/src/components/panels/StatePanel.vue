@@ -5,6 +5,7 @@
 import { computed, h, ref, watch } from 'vue';
 import PanelEmpty from '@/components/panels/PanelEmpty.vue';
 import StateFields from '@/components/panels/StateFields.vue';
+import StateLayout from '@/components/panels/StateLayout.vue';
 import StateValue from '@/components/panels/StateValue.vue';
 import { icons } from '@/design/icons';
 import UAlert from '@nuxt/ui/components/Alert.vue';
@@ -23,7 +24,7 @@ const props = defineProps<{ context?: SurfaceContext }>();
 
 const chat = useChatStore();
 const chatId = computed(() => props.context?.chatId ?? chat.activeChatId ?? null);
-const sections = computed(() => stateSections(chat.extensionRecords, chat.extensionDefinitions));
+const sections = computed(() => stateSections(chat.extensionRecords, chat.extensionDefinitions, chat.extensionLayouts));
 /** What the person opened or closed; the card decides the rest. */
 const toggled = ref<Record<string, boolean>>({});
 const saveError = ref<string | null>(null);
@@ -152,6 +153,14 @@ function tableColumns(section: StateSection): TableColumn<StateEntry>[] {
         <p v-if="section.undeclared" class="m-0 text-meta text-muted" data-state-undeclared>
           The card no longer declares these, so the model does not see them.
         </p>
+        <UAlert
+          v-if="section.layoutError"
+          color="warning"
+          variant="subtle"
+          title="The card's layout has a mistake, so this is the plain list"
+          :description="section.layoutError"
+          data-state-layout-error
+        />
         <UTable
           v-if="section.view === 'table'"
           :data="section.entries"
@@ -165,8 +174,11 @@ function tableColumns(section: StateSection): TableColumn<StateEntry>[] {
           :ui="{ body: 'flex min-w-0 flex-col gap-2 p-3 sm:p-3' }"
           :data-state-entry="entry.entry"
         >
-          <h4 v-if="entry.entry" class="m-0 break-words text-compact font-medium text-highlighted">{{ entry.entry }}</h4>
-          <StateFields :fields="entry.fields" :disabled="locked" @save="save" />
+          <StateLayout v-if="entry.layout" :nodes="entry.layout" :entry="entry" :disabled="locked" @save="save" />
+          <template v-else>
+            <h4 v-if="entry.entry" class="m-0 break-words text-compact font-medium text-highlighted">{{ entry.entry }}</h4>
+            <StateFields :fields="entry.fields" :disabled="locked" @save="save" />
+          </template>
           <div v-if="entry.actions.length > 0" class="flex flex-wrap gap-2">
             <component :is="actionButton(action, index)" v-for="(action, index) in entry.actions" :key="index" />
           </div>

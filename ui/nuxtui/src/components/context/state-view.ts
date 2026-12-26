@@ -1,10 +1,10 @@
 // View model of the State panel: stored records shown through a fixed set of
 // parts (text, badges, meters, groups, buttons). A card lists its `displays`;
 // without that list every record shows in a general way. A card supplies data
-// only, never markup or code.
+// only; its own layout arrives as a tree the server has read (StateLayout).
 import { humanizeFieldName } from '@/shared/field-name';
 import { displaysOf } from '@/shared/state-displays';
-import type { ExtensionRecordView } from '@/contracts/wire.generated';
+import type { ExtensionLayoutView, ExtensionRecordView } from '@/contracts/wire.generated';
 import {
   extensionColumns,
   extensionDisplayTitle,
@@ -43,8 +43,25 @@ export interface StateAction {
   text: string;
 }
 
+/** One part of a card's own layout: a tag with children, or text. */
+export interface StateLayoutNode {
+  tag?: string;
+  class?: string[];
+  value?: number;
+  max?: number;
+  children?: StateLayoutNode[];
+  text?: string;
+  /** Where the text is in the entry's value, when it is that value alone. */
+  field?: string[];
+}
+
 export interface StateEntry {
   key: string;
+  /** The stored record, and its declared field labels, for a layout. */
+  record: ExtensionRecordView | null;
+  labels: ExtensionColumn[];
+  /** The card's own layout filled in for this entry. */
+  layout: StateLayoutNode[] | null;
   /** Empty for the card that gathers entries holding a single value. */
   entry: string;
   fields: StateField[];
@@ -62,6 +79,8 @@ export interface StateSection {
   /** Open until the person closes it. */
   show: boolean;
   view: 'cards' | 'table';
+  /** What is wrong with the card's own layout; the plain list shows instead. */
+  layoutError: string;
   columns: { key: string; label: string }[];
   entries: StateEntry[];
 }
@@ -123,6 +142,18 @@ function stateField(
   return { ...field, cell: { kind: 'text', text } };
 }
 
+/** The stored value a layout shows at `path`, or null when it is not one to edit. */
+export function layoutField(entry: StateEntry, path: readonly string[]): StateField | null {
+  if (!entry.record) return null;
+  let value: unknown = entry.record.value;
+  for (const key of path) value = own(plainObject(value), key);
+  if (value === undefined) return null;
+  const last = path.at(-1);
+  const label = path.length === 1 ? entry.labels.find((column) => column.key === last)?.label : undefined;
+  const field = stateField(entry.record, [...path], label ?? (last ? humanizeFieldName(last) : entry.entry), value);
+  return field.cell.kind === 'group' ? null : field;
+}
+
 /** A record's value with the part at `path` replaced. */
 export function withValueAt(value: unknown, path: readonly (string | number)[], next: unknown): unknown {
   const [key, ...rest] = path;
@@ -182,18 +213,23 @@ function stateSection(
   group: ExtensionRecordGroup,
   definition: ExtensionDefinition | null,
   display: PlainObject | null,
+  layout: ExtensionLayoutView | undefined,
 ): StateSection {
   const namespace = namespaceForDefinition(definition, group.namespace);
   const actions = parseActions(display);
-  const columns = sectionColumns(extensionColumns(namespace), own(display, 'fields'), group.records);
+  const columnsOf = extensionColumns(namespace);
+  const columns = sectionColumns(columnsOf, own(display, 'fields'), group.records);
   const label = own(display, 'label');
-  const view = own(display, 'view') === 'table' ? 'table' : 'cards';
+  const layoutError = layout?.error ?? '';
+  const filled = new Map(layout && !layoutError ? layout.entries.map((item) => [item.entry, item.nodes]) : []);
+  const view = filled.size === 0 && own(display, 'view') === 'table' ? 'table' : 'cards';
   const entries: StateEntry[] = [];
   // Entries that hold one value each read as one list, not a card apiece.
-  const single: StateEntry = { key: `${group.key}\u0000`, entry: '', fields: [], actions: [] };
+  const single: StateEntry = { key: `${group.key}\u0000`, entry: '', record: null, labels: [], layout: null, fields: [], actions: [] };
   for (const record of group.records) {
     const value = plainObject(record.value);
-    if (!value && view === 'cards' && actions.length === 0) {
+    const nodes = filled.get(record.entry);
+    if (!value && !nodes && view === 'cards' && actions.length === 0) {
       if (single.fields.length === 0) entries.push(single);
       single.fields.push(stateField(record, [], record.entry, record.value));
       continue;
@@ -201,6 +237,9 @@ function stateSection(
     entries.push({
       key: extensionRecordKey(record),
       entry: record.entry,
+      record,
+      labels: columnsOf,
+      layout: Array.isArray(nodes) ? (nodes as StateLayoutNode[]) : null,
       fields: value
         ? columns.flatMap((column) => {
             const item = own(value, column.key);
@@ -230,6 +269,7 @@ function stateSection(
     undeclared: !namespace,
     show: own(display, 'show') !== false,
     view,
+    layoutError,
     columns: valueOnly ? [...columns, { key: 'value', label: 'Value' }] : columns,
     entries,
   };
@@ -238,6 +278,7 @@ function stateSection(
 export function stateSections(
   records: readonly ExtensionRecordView[] | null | undefined,
   rawDefinitions: readonly unknown[] | null | undefined,
+  layouts: readonly ExtensionLayoutView[] | null | undefined = [],
 ): StateSection[] {
   const definitions = parseExtensionDefinitions(rawDefinitions);
   const groups = groupExtensionRecords(records);
@@ -245,12 +286,19 @@ export function stateSections(
     (displaysOf(definition?.raw) ?? []).flatMap((display) =>
       groups
         .filter((group) => group.extUid === definition.extUid && group.namespace === own(display, 'data'))
-        .map((group) => stateSection(group, definition, display)),
+        .map((group) =>
+          stateSection(
+            group,
+            definition,
+            display,
+            layouts?.find((item) => item.ext_uid === group.extUid && item.display === own(display, 'name')),
+          ),
+        ),
     ),
   );
   const others = groups.flatMap((group) => {
     const definition = definitionForExtUid(definitions, group.extUid);
-    return displaysOf(definition?.raw) ? [] : stateSection(group, definition, null);
+    return displaysOf(definition?.raw) ? [] : stateSection(group, definition, null, undefined);
   });
   return [...listed, ...others];
 }

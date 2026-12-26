@@ -2358,7 +2358,8 @@ async function main() {
         extensions: [
           {
             ext_uid: 'demo.bad',
-            namespaces: [{ name: 'stats', columns: ['undeclared'], fields: [{ name: 'hp', type: 'number' }] }],
+            namespaces: [{ name: 'stats', fields: [{ name: 'hp', type: 'number' }] }],
+            displays: [{ name: 'stats', data: 'stats', fields: ['undeclared'] }],
           },
         ],
       },

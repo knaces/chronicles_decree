@@ -534,6 +534,8 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestDefinitionValidationRejectsInvalidShapes
 - TestFieldDefaultsAndBounds
 - TestInitCloneAndSnapshot
+- TestLayoutIsFilledIn
+- TestLayoutMistakesAreNamed
 - TestManagerCRUDCASAndOrdering
 - TestManagerCapsAndRollback
 - TestPluralItems
@@ -1420,6 +1422,7 @@ No test functions.
 - TestConcurrentBeginUseAndNotify
 - TestConnectionResolverPrecedenceAndProfiles
 - TestCreateChatWithUniverseCharacters
+- TestCustomLayoutExample
 - TestDecodeScrollFallbackAbsentBlocks
 - TestDecodeScrollFallbackRoundTripsCacheKeepaliveFields
 - TestDecodeScrollFallbackStrictErrors

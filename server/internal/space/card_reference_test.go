@@ -18,6 +18,7 @@ import (
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/regex"
+	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/universe"
 )
 
@@ -268,6 +269,78 @@ func TestRPStatsExample(t *testing.T) {
 		if string(stats) != step.stats || string(world) != step.world {
 			t.Errorf("%s: %s %s", step.name, stats, world)
 		}
+	}
+}
+
+// The example with its own layout stores every kind of line, and each of its
+// layouts can be drawn.
+func TestCustomLayoutExample(t *testing.T) {
+	ctx := context.Background()
+	sp, _, _, _ := newInternalSpace(t)
+	res, err := sp.Catalog.ImportBundle(ctx, readCardExample(t, "universe-custom-layout"), library.ModeSkip)
+	if err != nil || res.Tally.Added != 1 {
+		t.Fatalf("import = %+v, %v", res, err)
+	}
+	card, err := sp.Universes.Get(ctx, res.Results[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := sp.CreateChat(ctx, chat.CreateInput{Name: "Road", UniverseID: card.ID, Scenario: "the first lamp"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rules regex.RuleSet
+	if err := json.Unmarshal(card.Data.Regex, &rules); err != nil {
+		t.Fatal(err)
+	}
+	engine, errs := regex.CompileSet(rules, "User", card.DisplayName)
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	shown, cmds := engine.ApplyResponse("Rain.\n\n<log>\nUser | hp -6\nUser | + rope x2\nMira | status: soaked\nMira | xp +110\nroad | day 2 | noon | Old Mill | rain\nroad | miles +60\njob | Find the ferryman | 1/3 | No trace.\n</log>", regex.TargetToUserResponse)
+	if strings.TrimSpace(shown) != "Rain." || len(cmds) != 7 {
+		t.Errorf("shown %q, %d commands", shown, len(cmds))
+	}
+	for _, cmd := range cmds {
+		if _, err := sp.Commands.Execute(ctx, cmd.Text, commands.RequestMeta{ChatID: created.ID, Context: commands.ContextGenerated}); err != nil {
+			t.Errorf("%s: %v", cmd.Text, err)
+		}
+	}
+	values, err := sp.Extensions.StoreValues(ctx, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	road, _ := json.Marshal(values["road"])
+	jobs, _ := json.Marshal(values["jobs"])
+	if string(road) != `{"now":{"day":2,"miles":40,"place":"Old Mill","time":"noon","weather":"rain"}}` ||
+		string(jobs) != `{"Find the ferryman":{"done":1,"note":"No trace.","steps":3}}` {
+		t.Errorf("stored %s %s", road, jobs)
+	}
+	var layouts []extensions.Layout
+	err = sp.Chat.ReadTx(ctx, created.ID, func(tx storage.Tx) error {
+		defs, err := ActiveExtensionDefinitionsTx(ctx, tx, sp.Universes, sp.Extensions)
+		if err != nil {
+			return err
+		}
+		records, err := sp.Extensions.ListRecords(ctx, tx)
+		if err != nil {
+			return err
+		}
+		layouts, err = extensions.Layouts(defs, records)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	drawn := map[string]int{}
+	for _, layout := range layouts {
+		if layout.Error != "" {
+			t.Errorf("%s: %s", layout.Display, layout.Error)
+		}
+		drawn[layout.Display] = len(layout.Entries)
+	}
+	if want := map[string]int{"journey": 1, "travelers": 2, "jobs": 1}; !reflect.DeepEqual(drawn, want) {
+		t.Errorf("drawn %v, want %v", drawn, want)
 	}
 }
 

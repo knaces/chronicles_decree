@@ -19,6 +19,7 @@ Writing one by hand: [card-format.md](card-format.md).
 - **Prompt injection:** a built-in extension contributor renders current stored records in the volatile tail each pull, after volatile history turns and before post instructions; definitions render in card order with declared namespaces in order and records under undeclared namespaces as sorted extra sections. `prompt.enabled: false` keeps an extension's records out of every prompt; `surfaces` narrows where they appear. Regenerated each pull, never appended to history, excluded from the prefix hash, bounded by contributor budget/surface rules. `ChangeExtension` is a no-op for scroll entries: extension-state changes never dirty entries or drop the prefix hash/response chain.
 - **Text instead of a dump:** post instructions and transient lore can read single records with `{{= expression }}` ([command-expressions.md](command-expressions.md)); `prompt.enabled: false` then drops the full dump.
 - **Displays:** the card lists what the State panel (`chat.state`) shows. Each display names one namespace; data no display names stays out of the panel, and the Context panel still lists it. A card without the list shows every record in the general way: field labels, lists as badges, nested values grouped under their name. A display is data for a fixed set of parts, so any UI can draw it and an imported card brings no markup or code:
+  - `layout` draws each entry the card's own way: a few HTML tags and `{{= }}` expressions that the server reads into a tree, never markup for the browser ([card-layout.md](card-layout.md)).
   - `name`, `data` (the namespace), `label`, and `show`: open by default unless `false`. A chat whose card has an open display starts with the State panel open.
   - `view`: `cards` (default) or `table`; `fields` chooses and orders the fields of both. A number with a `max` is drawn as a bar.
   - `actions`: up to 6 `{label, text}` buttons per record (40 and 500 characters). `{entry}` and `{field}` in the text stand for the record's values. A button only adds the text to the message box; the user reads and sends it.
@@ -61,6 +62,6 @@ Writing one by hand: [card-format.md](card-format.md).
 
 ## Future hooks
 
-- Profile/entity-scoped extension storage reuses the compound-key store envelope; a card's own layout under a display (`layout`, not accepted yet); sorting; card export/import with data; scenario-defined extensions.
+- Profile/entity-scoped extension storage reuses the compound-key store envelope; sorting; card export/import with data; scenario-defined extensions.
 - [Command expressions](command-expressions.md) use the same command/store registry; retrieval may query extension data.
 - Physical per-extension tables (`ext_<uid>`) are not used by default; revisit only with a measured need after the generic table exists.

@@ -1792,6 +1792,7 @@ Type: `ChatExtensionsResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `definitions` | Definitions | `[]json.RawMessage` | yes | - |
+| `layouts` | Layouts | `[]ExtensionLayoutView` | yes | nested shape: ExtensionLayoutView |
 | `records` | Records | `[]ExtensionRecordView` | yes | nested shape: ExtensionRecordView |
 
 ## GET /chats/{id}/images
@@ -5434,6 +5435,22 @@ Nested struct shapes referenced by route request and response field tables.
 | `size_bytes` | SizeBytes | `int64` | yes | - |
 | `tags` | Tags | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
+
+### ExtensionLayoutEntryView
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `entry` | Entry | `string` | yes | - |
+| `nodes` | Nodes | `json.RawMessage` | yes | - |
+
+### ExtensionLayoutView
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `display` | Display | `string` | yes | - |
+| `entries` | Entries | `[]ExtensionLayoutEntryView` | yes | nested shape: ExtensionLayoutEntryView |
+| `error` | Error | `string` | no | - |
+| `ext_uid` | ExtUID | `string` | yes | - |
 
 ### ExtensionRecordView
 

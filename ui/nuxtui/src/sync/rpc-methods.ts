@@ -1893,7 +1893,7 @@ async function loadExtensions(chatId: string): Promise<ChatExtensionsResponse> {
     await db.extensions.filter((doc) => doc.chatId === chatId).delete();
     if (docs.length > 0) await db.extensions.bulkPut(docs);
   });
-  await putRecord('chat_extensions', chatId, { definitions: res.definitions });
+  await putRecord('chat_extensions', chatId, { definitions: res.definitions, layouts: res.layouts });
   return res;
 }
 

@@ -988,6 +988,20 @@ export const ChatExpressionsResponseSchema = z.looseObject({
 });
 export type ChatExpressionsResponse = z.infer<typeof ChatExpressionsResponseSchema>;
 
+export const ExtensionLayoutEntryViewSchema = z.looseObject({
+  entry: z.string(),
+  nodes: z.unknown(),
+});
+export type ExtensionLayoutEntryView = z.infer<typeof ExtensionLayoutEntryViewSchema>;
+
+export const ExtensionLayoutViewSchema = z.looseObject({
+  display: z.string(),
+  entries: z.array(ExtensionLayoutEntryViewSchema),
+  error: z.string().optional(),
+  ext_uid: z.string(),
+});
+export type ExtensionLayoutView = z.infer<typeof ExtensionLayoutViewSchema>;
+
 export const ExtensionRecordViewSchema = z.looseObject({
   created_at: z.number().int(),
   entry: z.string(),
@@ -1001,6 +1015,7 @@ export type ExtensionRecordView = z.infer<typeof ExtensionRecordViewSchema>;
 
 export const ChatExtensionsResponseSchema = z.looseObject({
   definitions: z.array(z.unknown()),
+  layouts: z.array(ExtensionLayoutViewSchema),
   records: z.array(ExtensionRecordViewSchema),
 });
 export type ChatExtensionsResponse = z.infer<typeof ChatExtensionsResponseSchema>;

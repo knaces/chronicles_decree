@@ -71,7 +71,7 @@ function finish(): void {
       :type="isNumber ? 'number' : 'text'"
       :step="isNumber ? 'any' : undefined"
       size="sm"
-      class="w-full min-w-24"
+      :class="isNumber ? 'w-20' : 'w-full min-w-24'"
       :aria-label="field.label"
       @keydown.enter.prevent="finish"
       @keydown.esc.stop="editing = false"

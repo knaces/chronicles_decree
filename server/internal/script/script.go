@@ -44,7 +44,10 @@ func Eval(src string, env Env) (any, error) {
 // marker outside of quotes, and returns the text after the marker. An empty
 // marker reads as far as the expression goes.
 func EvalPrefix(src, end string, env Env) (any, string, error) {
-	p := &parser{src: src, env: env, run: true}
+	return (&parser{src: src, env: env, run: true}).prefix(end)
+}
+
+func (p *parser) prefix(end string) (any, string, error) {
 	value, err := p.expression(0)
 	if err != nil {
 		return nil, "", err
@@ -60,6 +63,13 @@ func EvalPrefix(src, end string, env Env) (any, string, error) {
 		return nil, "", fail("unexpected %q", clip(p.src[p.pos:]))
 	}
 	return value, p.src[p.pos+len(end):], nil
+}
+
+// Skip checks the expression at the start of src without running it, and returns
+// the text after the end marker.
+func Skip(src, end string) (string, error) {
+	_, rest, err := (&parser{src: src}).prefix(end)
+	return rest, err
 }
 
 // Truthy is the condition rule: null, false, 0, and empty text, lists, and

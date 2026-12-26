@@ -6,7 +6,6 @@ import { computed, inject, onMounted, provide, type ComputedRef, type InjectionK
 import type { ViewMacros } from '@/components/chat/view-transforms';
 import { useChatStore, useCollectionsStore } from '@/stores';
 
-const USER_MEMBER_ID = 'user';
 const NO_COMPANION = 'a companion';
 const VIEW_MACROS: InjectionKey<ComputedRef<ViewMacros>> = Symbol('view-macros');
 
@@ -46,21 +45,18 @@ export function provideViewMacros(): void {
     const universe = (card?.display_name || card?.name || '').trim();
     if (universe) values.universe = universe;
 
-    const members = chat.party?.members ?? [];
-    if (members.length === 0) return values;
-    const nameOf = (member: (typeof members)[number]): string =>
-      member.name.trim() ||
+    const party = chat.party;
+    if (!party) return values;
+    const nameOf = (person: { name: string; character_id: string }): string =>
+      person.name.trim() ||
       (collections.characters ?? [])
-        .find((entry) => entry.id === member.character_id)
+        .find((entry) => entry.id === person.character_id)
         ?.name?.trim() ||
       '';
-    const user = members.find((member) => member.id === USER_MEMBER_ID);
-    values.user = (user && nameOf(user)) || 'User';
-    const others = members
-      .filter((member) => member !== user)
-      .map(nameOf)
-      .filter(Boolean);
-    values.allparty = (user ? [values.user, ...others] : others).join(', ');
+    // The user is not one of the members.
+    values.user = nameOf(party.user) || 'User';
+    const others = party.members.map(nameOf).filter(Boolean);
+    values.allparty = [values.user, ...others].join(', ');
     values.allnotuser = others.join(', ') || NO_COMPANION;
     if (others[0]) values.firstnotuser = others[0];
     return values;

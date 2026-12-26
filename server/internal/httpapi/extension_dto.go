@@ -20,10 +20,44 @@ type ExtensionRecordView struct {
 
 // ChatExtensionsResponse is GET /chats/{id}/extensions: active card
 // definitions (raw envelopes in card order; disabled included, malformed
-// skipped) plus all stored records ordered by (ext_uid, namespace, entry).
+// skipped), all stored records ordered by (ext_uid, namespace, entry), and the
+// displays with their own layout.
 type ChatExtensionsResponse struct {
 	Definitions []json.RawMessage     `json:"definitions"`
 	Records     []ExtensionRecordView `json:"records"`
+	Layouts     []ExtensionLayoutView `json:"layouts"`
+}
+
+// ExtensionLayoutView is the own layout of one display, filled in for each of
+// its entries. Nodes are a tree of tags and text (extensions.LayoutNode). With
+// error set the display shows as a plain list.
+type ExtensionLayoutView struct {
+	ExtUID  string                     `json:"ext_uid"`
+	Display string                     `json:"display"`
+	Error   string                     `json:"error,omitempty"`
+	Entries []ExtensionLayoutEntryView `json:"entries"`
+}
+
+// ExtensionLayoutEntryView is a filled-in layout of one entry.
+type ExtensionLayoutEntryView struct {
+	Entry string          `json:"entry"`
+	Nodes json.RawMessage `json:"nodes"`
+}
+
+func extensionLayoutViews(layouts []extensions.Layout) ([]ExtensionLayoutView, error) {
+	out := make([]ExtensionLayoutView, 0, len(layouts))
+	for _, layout := range layouts {
+		view := ExtensionLayoutView{ExtUID: layout.ExtUID, Display: layout.Display, Error: layout.Error, Entries: []ExtensionLayoutEntryView{}}
+		for _, entry := range layout.Entries {
+			nodes, err := json.Marshal(entry.Nodes)
+			if err != nil {
+				return nil, err
+			}
+			view.Entries = append(view.Entries, ExtensionLayoutEntryView{Entry: entry.Entry, Nodes: nodes})
+		}
+		out = append(out, view)
+	}
+	return out, nil
 }
 
 func extensionRecordViewDTO(rec extensions.Record) ExtensionRecordView {

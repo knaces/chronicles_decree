@@ -43,5 +43,13 @@ func (h *handlers) chatExtensions(c *Call, _ NoRequest) (ChatExtensionsResponse,
 	for _, rec := range records {
 		views = append(views, extensionRecordViewDTO(rec))
 	}
-	return ChatExtensionsResponse{Definitions: rawDefs, Records: views}, nil
+	filled, err := extensions.Layouts(defs, records)
+	if err != nil {
+		return ChatExtensionsResponse{}, err
+	}
+	layouts, err := extensionLayoutViews(filled)
+	if err != nil {
+		return ChatExtensionsResponse{}, err
+	}
+	return ChatExtensionsResponse{Definitions: rawDefs, Records: views, Layouts: layouts}, nil
 }

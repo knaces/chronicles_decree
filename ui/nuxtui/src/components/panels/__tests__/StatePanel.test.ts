@@ -22,6 +22,7 @@ vi.mock('@/stores', async () => {
         ],
       },
     ],
+    extensionLayouts: [] as unknown[],
     extensionsLoading: false,
     extensionsError: null,
     loadExtensions: vi.fn(),
@@ -98,5 +99,36 @@ describe('StatePanel', () => {
     expect(wrapper.find('[data-state-locked]').exists()).toBe(true);
     expect(wrapper.find('[data-state-edit]').exists()).toBe(false);
     mocks.chat.isGenerating = false;
+  });
+
+  it("draws a card's own layout, edits in it, and falls back when it has a mistake", async () => {
+    const mira = { ext_uid: 'demo', namespace: 'stats', entry: 'Mira', value: { hp: 7, note: '<img src=x>' }, revision: 1 };
+    mocks.chat.extensionRecords = [mira];
+    const nodes = [
+      { tag: 'div', class: ['row', 'nope'], children: [{ text: '<b>Mira</b>' }, { text: '7', field: ['hp'] }] },
+      { tag: 'mark', class: ['bad'], children: [{ text: '<img src=x>', field: ['note'] }] },
+      { tag: 'progress', value: 7, max: 10 },
+      { tag: 'script', children: [{ text: 'plain' }] },
+    ];
+    mocks.chat.extensionLayouts = [{ ext_uid: 'demo', display: 'party', entries: [{ entry: 'Mira', nodes }] }];
+    const wrapper = mountInApp(StatePanel, { props: { context: { surfaceId: 'chat.state', chatId: 'c1' } } });
+    const layout = wrapper.find('[data-state-layout]');
+    expect(layout.text()).toContain('<b>Mira</b>');
+    expect(layout.find('img, script').exists()).toBe(false);
+    expect(layout.find('[role="progressbar"]').exists()).toBe(true);
+    expect(layout.html()).not.toContain('nope');
+
+    await layout.find('[data-state-field="hp"] [data-state-edit]').trigger('click');
+    await nextTick();
+    const input = layout.find('[data-state-field="hp"] input');
+    await input.setValue('3');
+    await input.trigger('keydown', { key: 'Enter' });
+    expect(mocks.chat.setStoredValue).toHaveBeenLastCalledWith(mira, { hp: 3, note: '<img src=x>' });
+
+    mocks.chat.extensionLayouts = [{ ext_uid: 'demo', display: 'party', entries: [], error: 'line 2: <b> is not closed' }];
+    await nextTick();
+    expect(wrapper.find('[data-state-layout-error]').text()).toContain('line 2: <b> is not closed');
+    expect(wrapper.find('[data-state-layout]').exists()).toBe(false);
+    expect(wrapper.find('[data-state-entry="Mira"]').text()).toContain('Health');
   });
 });

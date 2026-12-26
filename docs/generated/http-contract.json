@@ -5100,6 +5100,15 @@
           "nested": []
         },
         {
+          "json": "layouts",
+          "go": "Layouts",
+          "type": "[]ExtensionLayoutView",
+          "required": true,
+          "nested": [
+            "ExtensionLayoutView"
+          ]
+        },
+        {
           "json": "records",
           "go": "Records",
           "type": "[]ExtensionRecordView",
@@ -7116,6 +7125,62 @@
           "json": "tags",
           "go": "Tags",
           "type": "[]string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "ExtensionLayoutEntryView": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "entry",
+          "go": "Entry",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "nodes",
+          "go": "Nodes",
+          "type": "json.RawMessage",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "ExtensionLayoutView": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "display",
+          "go": "Display",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "entries",
+          "go": "Entries",
+          "type": "[]ExtensionLayoutEntryView",
+          "required": true,
+          "nested": [
+            "ExtensionLayoutEntryView"
+          ]
+        },
+        {
+          "json": "error",
+          "go": "Error",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "ext_uid",
+          "go": "ExtUID",
+          "type": "string",
           "required": true,
           "nested": []
         }
