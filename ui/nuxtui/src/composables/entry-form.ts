@@ -94,7 +94,8 @@ export interface LoreSpecValue {
   probability?: number;
   /** Probability filters the pull instead of triggering it. */
   probability_gate?: boolean;
-  /** Turns the entry stays out after a pull placed it. */
+  /** Turns the entry stays after it joined, and then stays out: see `entryComesAndGoes`. */
+  sticky?: number;
   cooldown?: number;
   match: LoreMatchValue;
   [extra: string]: unknown;
@@ -108,6 +109,14 @@ export interface EntryEditorOutput {
 
 /** Map of field path -> human message (UX validation only). */
 export type EntryFormErrors = Record<string, string>;
+
+/**
+ * Whether `sticky` and `cooldown` have a say, like the server: ordinary lore
+ * stays in the prompt once sent, so there is nothing to keep or to hold back.
+ */
+export function entryComesAndGoes(spec: Pick<LoreSpecValue, 'transient' | 'probability' | 'probability_gate'>): boolean {
+  return spec.transient || spec.probability_gate === true || (spec.probability ?? 0) > 0;
+}
 
 export type SpecJsonParseResult =
   | { ok: true; spec: LoreSpecValue }
@@ -125,6 +134,7 @@ const SPEC_KEYS = new Set([
   'on_turn_count',
   'probability',
   'probability_gate',
+  'sticky',
   'cooldown',
   'match',
 ]);
@@ -382,8 +392,10 @@ export function normalizeLoreSpec(
   if (onTurnCount !== undefined) out.on_turn_count = onTurnCount;
   const probability = readFiniteNumber(record.probability);
   if (probability !== undefined) out.probability = probability;
-  // Both default to off and are omitted then.
+  // These default to off and are omitted then.
   if (record.probability_gate === true) out.probability_gate = true;
+  const sticky = readFiniteNumber(record.sticky);
+  if (sticky !== undefined && sticky !== 0) out.sticky = sticky;
   const cooldown = readFiniteNumber(record.cooldown);
   if (cooldown !== undefined && cooldown !== 0) out.cooldown = cooldown;
   copyUnknown(out, record, SPEC_KEYS);
@@ -443,12 +455,11 @@ function validateSpecObject(
     errors.probability_gate = '"Chance decides first" needs a chance';
   }
 
-  if (
-    spec.cooldown !== undefined &&
-    spec.cooldown !== null &&
-    !isValidNonNegativeInteger(spec.cooldown)
-  ) {
-    errors.cooldown = 'Rest after use must be a whole number (0 or more)';
+  for (const field of ['sticky', 'cooldown'] as const) {
+    const turns = spec[field];
+    if (turns !== undefined && turns !== null && !isValidNonNegativeInteger(turns)) {
+      errors[field] = 'Turns must be a whole number (0 or more)';
+    }
   }
 
   if (

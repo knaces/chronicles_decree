@@ -1004,6 +1004,9 @@ No test functions.
 - TestSelectUncappedOverageAndIgnoreBudget
 - TestSizerEstimatesUntilTheTokenizerIsReady
 - TestSizerGroupsEntriesAndCountsEachTextOnce
+- TestStayAndCooldownNeedATransientEntry
+- TestStayAndCooldownRollNoChance
+- TestStayThenCooldown
 - TestSurfacesIndependent
 
 ## internal/lorebook
@@ -1291,6 +1294,7 @@ No test functions.
 - TestLoreIsSentOnce
 - TestLoreOncePerPartyCall
 - TestLoreStarvationRecentTrimIgnoreBudgetAndOverage
+- TestLoreStayAcrossPulls
 - TestLoreSwitchedBetweenTransientAndNormal
 - TestLoreTriggersOnMessageBeingSent
 - TestMacroGrowthLeavesNoHole

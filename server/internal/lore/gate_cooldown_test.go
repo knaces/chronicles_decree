@@ -56,12 +56,9 @@ func TestProbabilityGateHoldsInRecursion(t *testing.T) {
 }
 
 func TestCooldownWindow(t *testing.T) {
-	entry, err := Normalize("Rumor", Spec{Description: "text", Cooldown: ptr(2)})
+	entry, err := Normalize("Rumor", Spec{Description: "text", Transient: ptr(true), Cooldown: ptr(2)})
 	if err != nil {
 		t.Fatal(err)
-	}
-	if !entry.Transient {
-		t.Fatal("an entry with a cooldown must be transient")
 	}
 	last := map[string]int{entry.CooldownKey(): 5}
 	// 5 is the placing turn, 6 and 7 the window, 4 a chat rolled back past it.
@@ -76,9 +73,105 @@ func TestGateAndCooldownValidation(t *testing.T) {
 	for name, spec := range map[string]Spec{
 		"gate without probability": {Description: "x", ProbabilityGate: ptr(true)},
 		"negative cooldown":        {Description: "x", Cooldown: ptr(-1)},
+		"negative sticky":          {Description: "x", Sticky: ptr(-1)},
 	} {
 		if err := ValidateSpec(spec); !apperr.Is(err, apperr.CodeValidation) {
 			t.Fatalf("%s = %v, want validation", name, err)
+		}
+	}
+}
+
+// Ordinary lore keeps the numbers in its spec and ignores them; a chance makes
+// an entry that has them transient throughout.
+func TestStayAndCooldownNeedATransientEntry(t *testing.T) {
+	keyword := &MatchSpec{Keyword: &Keyword{List: []string{"storm"}}}
+	for name, tc := range map[string]struct {
+		spec Spec
+		used bool
+	}{
+		"ordinary":    {Spec{Match: keyword}, false},
+		"no chance":   {Spec{Match: keyword, Probability: ptr(0.0)}, false},
+		"transient":   {Spec{Match: keyword, Transient: ptr(true)}, true},
+		"chance":      {Spec{Match: keyword, Probability: ptr(10.0)}, true},
+		"chance gate": {Spec{Match: keyword, Probability: ptr(10.0), ProbabilityGate: ptr(true)}, true},
+	} {
+		tc.spec.Description, tc.spec.Sticky, tc.spec.Cooldown = "text", ptr(2), ptr(3)
+		e, err := Normalize("e", tc.spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (e.Sticky == 2 && e.Cooldown == 3) != tc.used || (e.Sticky != 0) != tc.used || e.Transient != tc.used {
+			t.Errorf("%s: sticky %d cooldown %d transient %v, want used %v", name, e.Sticky, e.Cooldown, e.Transient, tc.used)
+		}
+	}
+}
+
+// The entry fires on turn 3 (two replies before it), stays 2 turns, rests 1,
+// and then fires on new text only.
+func TestStayThenCooldown(t *testing.T) {
+	entry, err := Normalize("Rumor", Spec{
+		Description: "text", Transient: ptr(true), TurnType: TurnAny, Sticky: ptr(2), Cooldown: ptr(1),
+		Match: &MatchSpec{MatchTurns: ptr(20), Keyword: &Keyword{List: []string{"storm"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := map[string]int{entry.CooldownKey(): 2}
+	// storms are the turns whose user message has the keyword.
+	at := func(replies int, storms ...int) []Match {
+		var chat []Turn
+		for turn := 1; turn <= replies+1; turn++ {
+			text := "calm"
+			for _, storm := range storms {
+				if storm == turn {
+					text = "a storm"
+				}
+			}
+			chat = append(chat, Turn{Role: "user", Text: text})
+			if turn <= replies {
+				chat = append(chat, Turn{Role: "assistant", Text: "it goes on"})
+			}
+		}
+		return Evaluate([]Entry{entry}, Context{Chat: chat, ReplyCount: replies, LastPlaced: last}, nil)
+	}
+	for _, tc := range []struct {
+		name    string
+		replies int
+		storms  []int
+		want    bool
+		staying bool
+	}{
+		{"the turn itself again", 2, []int{3}, true, false},
+		{"stays", 3, nil, true, true},
+		{"stays, triggered or not", 4, []int{5}, true, true},
+		{"rests", 5, []int{6}, false, false},
+		{"old text is used up", 6, []int{3, 5, 6}, false, false},
+		{"new text", 6, []int{7}, true, false},
+		{"new text is still in range later", 8, []int{7}, true, false},
+	} {
+		got := at(tc.replies, tc.storms...)
+		if (len(got) == 1) != tc.want || tc.want && (got[0].Entry.Staying != tc.staying || got[0].Placement != PlacementTransient) {
+			t.Errorf("%s: %+v", tc.name, got)
+		}
+	}
+}
+
+// A chance is not rolled while the entry stays or rests.
+func TestStayAndCooldownRollNoChance(t *testing.T) {
+	for _, gate := range []bool{false, true} {
+		entry, err := Normalize("Event", Spec{
+			Description: "text", Probability: ptr(50.0), ProbabilityGate: ptr(gate), Sticky: ptr(1), Cooldown: ptr(1),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		last := map[string]int{entry.CooldownKey(): 0}
+		for replies, want := range map[int][2]int{0: {1, 1}, 1: {1, 0}, 2: {0, 0}, 3: {1, 1}} {
+			rolls := 0
+			got := Evaluate([]Entry{entry}, Context{ReplyCount: replies, LastPlaced: last}, func() float64 { rolls++; return 0 })
+			if len(got) != want[0] || rolls != want[1] {
+				t.Errorf("gate %v, %d replies: %d matches, %d rolls, want %v", gate, replies, len(got), rolls, want)
+			}
 		}
 	}
 }

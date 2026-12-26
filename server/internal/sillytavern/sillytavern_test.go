@@ -549,7 +549,7 @@ func TestLoreProbabilityImportsAsGate(t *testing.T) {
 	entry := func(name string, constant bool, probability int) map[string]any {
 		return map[string]any{
 			"comment": name, "keys": []any{"gate"}, "content": name + " text",
-			"constant": constant, "probability": probability, "useProbability": true, "cooldown": 3,
+			"constant": constant, "probability": probability, "useProbability": true, "sticky": 2, "cooldown": 3,
 		}
 	}
 	parsed := parseCard(t, mustJSON(t, map[string]any{
@@ -577,6 +577,12 @@ func TestLoreProbabilityImportsAsGate(t *testing.T) {
 			(spec.Match == nil) != (name == "chance") {
 			t.Fatalf("%s entry = %+v, want a 50%% gate", name, spec)
 		}
+	}
+	if half := specs["half"]; half.Sticky == nil || *half.Sticky != 1 {
+		t.Fatalf("sticky of 2 messages = %v, want 1 turn", half.Sticky)
+	}
+	if hasWarning(parsed.Warnings, `"half": sticky`) || !hasWarning(parsed.Warnings, `"full": sticky`) {
+		t.Fatalf("only the entry without a chance ignores them: %v", parsed.Warnings)
 	}
 	if full := specs["full"]; full.Cooldown == nil || *full.Cooldown != 2 {
 		t.Fatalf("cooldown of 3 messages = %v, want 2 turns", full.Cooldown)
@@ -885,6 +891,9 @@ func TestLoreEntryUnrepresentableExtensionsAndKeyAliases(t *testing.T) {
 	}
 	if spec.IgnoreBudget == nil || !*spec.IgnoreBudget {
 		t.Fatalf("ignore budget = %+v", spec.IgnoreBudget)
+	}
+	if !hasWarning(parsed.Warnings, `"ExtEntry": sticky and cooldown are kept but not used`) {
+		t.Fatalf("no word about the unused cooldown: %v", parsed.Warnings)
 	}
 	if spec.Cooldown == nil || *spec.Cooldown != 1 {
 		t.Fatalf("cooldown of 2 messages = %v, want 1 turn", spec.Cooldown)

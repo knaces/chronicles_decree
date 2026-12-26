@@ -17,8 +17,8 @@ import (
 // regexKeyRe is SillyTavern's /pattern/flags key syntax.
 var regexKeyRe = regexp.MustCompile(`^/(\\.|[^\\/])+/[dgimsuvy]*$`)
 
-// maxCooldownMessages bounds an imported cooldown to a sane integer.
-const maxCooldownMessages = 1_000_000
+// maxTimedMessages bounds an imported sticky or cooldown to a sane integer.
+const maxTimedMessages = 1_000_000
 
 type loreEntryRaw struct {
 	raw    json.RawMessage
@@ -330,13 +330,17 @@ func mapLoreEntry(raw loreEntryRaw, used map[string]bool, names loreMacros, warn
 	if reader.boolTrue("delay_until_recursion", "delayUntilRecursion") {
 		warn.add(`ignored lore entry field "delay_until_recursion"`)
 	}
-	if reader.positive("sticky") {
-		warn.add(`ignored lore entry field "sticky"`)
+	// SillyTavern counts sticky and cooldown in messages, two to a turn.
+	turns := func(field string) int {
+		value, present, valid := reader.number(field)
+		if !present || !valid || value <= 0 {
+			return 0
+		}
+		return int(math.Ceil(math.Min(value, maxTimedMessages) / 2))
 	}
-	// SillyTavern counts cooldown in messages, two to a turn.
-	cooldown := 0
-	if value, present, valid := reader.number("cooldown"); present && valid && value > 0 {
-		cooldown = int(math.Ceil(math.Min(value, maxCooldownMessages) / 2))
+	sticky, cooldown := turns("sticky"), turns("cooldown")
+	if (sticky > 0 || cooldown > 0) && !probabilitySet {
+		warn.add(fmt.Sprintf("lore entry %q: sticky and cooldown are kept but not used, because ordinary lore stays in the prompt once sent; turn on \"Keep at the end of the prompt\" to use them", label))
 	}
 	if reader.positive("delay") {
 		warn.add(`ignored lore entry field "delay"`)
@@ -392,6 +396,9 @@ func mapLoreEntry(raw loreEntryRaw, used map[string]bool, names loreMacros, warn
 		value := probability
 		gate := true
 		spec.Probability, spec.ProbabilityGate = &value, &gate
+	}
+	if sticky > 0 {
+		spec.Sticky = &sticky
 	}
 	if cooldown > 0 {
 		spec.Cooldown = &cooldown

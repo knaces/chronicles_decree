@@ -1815,6 +1815,7 @@ const LORE_SPEC_KEYS = new Set([
   'on_turn_count',
   'probability',
   'probability_gate',
+  'sticky',
   'cooldown',
   'match',
 ]);
@@ -1843,7 +1844,7 @@ export function validateLoreSpec(key, rawSpec) {
       return { error: `${field} must be a boolean` };
     }
   }
-  for (const field of ['priority', 'on_turn_count', 'compressed_at', 'cooldown']) {
+  for (const field of ['priority', 'on_turn_count', 'compressed_at', 'sticky', 'cooldown']) {
     if (rawSpec[field] !== undefined && rawSpec[field] !== null && !Number.isInteger(rawSpec[field])) {
       return { error: `${field} must be an integer` };
     }

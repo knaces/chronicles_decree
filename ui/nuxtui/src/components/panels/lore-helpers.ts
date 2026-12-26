@@ -11,7 +11,7 @@ import type {
   StarredNote,
   StarredPatchRequestStrict,
 } from '@/contracts/wire.generated';
-import { IGNORE_BUDGET_HELP, IGNORE_BUDGET_LABEL, normalizeLoreSpec } from '@/composables/entry-form';
+import { IGNORE_BUDGET_HELP, IGNORE_BUDGET_LABEL, entryComesAndGoes, normalizeLoreSpec } from '@/composables/entry-form';
 import type { EntryEditorOutput, EntryVariant } from '@/composables/entry-form';
 import { idsAfterMove } from '@/shared/list-order';
 
@@ -281,7 +281,12 @@ export function entryLabels(entry: LoreEntryText): string[] {
 /** Every label of an entry for someone who only reads, "Always active" included. */
 export function entryReadingLabels(entry: LoreEntryText, variant: EntryVariant = 'lorebook'): string[] {
   const spec = normalizeLoreSpec(entry.spec, variant, entry.key);
-  const triggers = [...entryTriggers(entry, variant), ...(spec.cooldown ? ['Rests after use'] : [])];
+  const timed = entryComesAndGoes(spec);
+  const triggers = [
+    ...entryTriggers(entry, variant),
+    ...(timed && spec.sticky ? ['Stays a while'] : []),
+    ...(timed && spec.cooldown ? ['Does not repeat at once'] : []),
+  ];
   const labels = [
     ...(spec.ignore_budget ? [IGNORE_BUDGET_LABEL] : []),
     ...(spec.transient ? ['At the end'] : []),

@@ -241,10 +241,17 @@ func (e Entry) firedBefore(ctx Context) (since int, ok bool) {
 	return since, ok && since > 0
 }
 
-// CoolingDown reports whether the entry fired on one of the last Cooldown turns.
+// staying reports whether the entry fired on one of the last Sticky turns.
+func (e Entry) staying(ctx Context) bool {
+	since, ok := e.firedBefore(ctx)
+	return ok && since <= e.Sticky
+}
+
+// CoolingDown reports whether the entry is in the Cooldown turns that follow
+// the turn it fired on and those it stayed.
 func (e Entry) CoolingDown(ctx Context) bool {
 	since, ok := e.firedBefore(ctx)
-	return ok && since <= e.Cooldown
+	return ok && since > e.Sticky && since <= e.Sticky+e.Cooldown
 }
 
 // usedThrough is the last turn, counted from 1, whose text can no longer fire
@@ -255,7 +262,7 @@ func (e Entry) usedThrough(ctx Context) int {
 	if !ok || (e.Cooldown <= 0 && !e.Once) {
 		return 0
 	}
-	return ctx.ReplyCount - since + 1 + e.Cooldown
+	return ctx.ReplyCount - since + 1 + e.Sticky + e.Cooldown
 }
 
 // turnsAfter returns the messages written after the given turn. A turn ends
@@ -278,11 +285,16 @@ func turnsAfter(turns []Turn, turn int) []Turn {
 // eligible drops entries that cannot fire in this pull whatever their triggers
 // say: disabled, cooling down, or failing their probability gate. The gate is
 // the pull's single roll for the entry, so a passed gate leaves the remaining
-// methods to decide, recursion included.
+// methods to decide, recursion included. An entry that stays has nothing left
+// to decide.
 func eligible(entries []Entry, ctx Context, rand func() float64) []Entry {
 	out := make([]Entry, 0, len(entries))
 	for _, e := range entries {
 		if !e.Enabled || e.CoolingDown(ctx) {
+			continue
+		}
+		if e.Staying = e.staying(ctx); e.Staying {
+			out = append(out, e)
 			continue
 		}
 		if e.ProbabilityGate {
@@ -336,7 +348,7 @@ func windowTurns(turns []Turn, matchTurns, tokenWindow int) []Turn {
 // corpus for the next pass, and entries that may recurse are re-tested on
 // keywords alone. Cadence and probability are pull-level facts settled in pass
 // 0, score matching runs in pass 0 only, and a probability roll happens at
-// most once per entry per pull. A probability gate and a cooldown are settled
+// most once per entry per pull. A probability gate, a stay and a cooldown are settled
 // before any method runs.
 func Evaluate(entries []Entry, ctx Context, rand func() float64) []Match {
 	if rand == nil {
@@ -366,6 +378,13 @@ func Evaluate(entries []Entry, ctx Context, rand func() float64) []Match {
 		for _, e := range entries {
 			tag := e.Tag()
 			if _, ok := chosen[tag]; ok {
+				continue
+			}
+			if level == 0 && e.Staying {
+				chosen[tag] = Match{Entry: e, Placement: PlacementTransient}
+				passText.WriteString(e.triggerDescription())
+				passText.WriteString("\n")
+				added = true
 				continue
 			}
 			if level == 0 {

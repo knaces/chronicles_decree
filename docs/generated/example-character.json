@@ -48,6 +48,7 @@
                 "recursion_max": 1,
                 "recursion_only": 0
               },
+              "sticky": 0,
               "surfaces": [
                 "user",
                 "party",

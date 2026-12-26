@@ -119,9 +119,11 @@ type Spec struct {
 	// ProbabilityGate makes probability a filter over the other trigger
 	// methods instead of a trigger of its own. Gated entries are transient.
 	ProbabilityGate *bool `json:"probability_gate,omitempty"`
-	// Cooldown is the number of turns the entry stays out after it was placed;
-	// only text written after them can bring it back.
-	// Entries with a cooldown are transient.
+	// Sticky is the number of turns the entry stays after it fired, triggered
+	// or not. Cooldown is the number of turns it then stays out; only text
+	// written after them can bring it back. Both count only for an entry that is
+	// transient or has a chance, and such an entry is transient throughout.
+	Sticky   *int       `json:"sticky,omitempty"`
 	Cooldown *int       `json:"cooldown,omitempty"`
 	Match    *MatchSpec `json:"match,omitempty"`
 }
@@ -161,7 +163,10 @@ type Entry struct {
 	Probability      float64
 	ProbabilitySet   bool
 	ProbabilityGate  bool
+	Sticky           int
 	Cooldown         int
+	// Staying marks an entry that Evaluate kept by Sticky, not by a trigger.
+	Staying bool
 	// Once uses up the text of a match even without a cooldown. Party members
 	// set it: the same words never make a member speak twice.
 	Once bool
@@ -336,10 +341,20 @@ func Normalize(name string, s Spec) (Entry, error) {
 		return Entry{}, apperr.Validation(
 			fmt.Sprintf("lorebook %q: probability_gate requires probability", name), "probability_gate")
 	}
-	cooldown := intValue(s.Cooldown, 0)
+	sticky, cooldown := intValue(s.Sticky, 0), intValue(s.Cooldown, 0)
+	if sticky < 0 {
+		return Entry{}, apperr.Validation(
+			fmt.Sprintf("lorebook %q: sticky must be >= 0", name), "sticky")
+	}
 	if cooldown < 0 {
 		return Entry{}, apperr.Validation(
 			fmt.Sprintf("lorebook %q: cooldown must be >= 0", name), "cooldown")
+	}
+	transient := boolValue(s.Transient, false) || gate
+	if !transient && probability <= 0 {
+		// Ordinary lore stays in the prompt once sent: there is nothing to keep
+		// or to hold back, and at a rebuild it would only drop out.
+		sticky, cooldown = 0, 0
 	}
 	scope := Scope{
 		Chat:          boolValue(s.Scope.Chat, true),
@@ -397,7 +412,7 @@ func Normalize(name string, s Spec) (Entry, error) {
 		Name:             name,
 		Enabled:          boolValue(s.Enabled, true),
 		Description:      strings.TrimSpace(s.Description),
-		Transient:        boolValue(s.Transient, false) || gate || cooldown > 0,
+		Transient:        transient || sticky > 0 || cooldown > 0,
 		Priority:         intValue(s.Priority, DefaultPriority),
 		IgnoreBudget:     boolValue(s.IgnoreBudget, false),
 		Surfaces:         surfaces,
@@ -413,6 +428,7 @@ func Normalize(name string, s Spec) (Entry, error) {
 		Probability:      probability,
 		ProbabilitySet:   s.Probability != nil,
 		ProbabilityGate:  gate,
+		Sticky:           sticky,
 		Cooldown:         cooldown,
 	}, nil
 }

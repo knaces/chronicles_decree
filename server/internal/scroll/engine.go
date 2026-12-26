@@ -49,7 +49,7 @@ type entryState struct {
 	loreAppendWarning    string
 	loreAppendNames      []string
 	loreTransientNames   []string
-	loreCooldownKeys     []string // placed transient entries that have a cooldown
+	loreFiredKeys        []string // placed transient entries that fired and stay or rest after it
 	loreTransientDropped []string
 	// Regular vs ignore_budget accounting (ignore entries stay out of the lore
 	// pool and append cap while still counting in LB/MCW).
@@ -93,7 +93,7 @@ type entryState struct {
 type ScrollEngine struct {
 	mu      sync.Mutex
 	entries map[EntryKey]*entryState
-	// cooldowns holds the reply counts at which each entry with a cooldown was
+	// cooldowns holds the reply counts at which each entry that stays or rests fired and was
 	// last placed. It outlives cache entries, so a rebuild keeps it.
 	cooldowns map[cooldownScope]map[string][]int
 	clock     func() time.Time
@@ -352,7 +352,7 @@ func (e *ScrollEngine) Pull(ctx context.Context, source PromptSource, req PullRe
 		return Payload{}, err
 	}
 	if profileIncludesLore(res.profile) {
-		e.recordCooldowns(scope, entry.loreCooldownKeys, res.snap.Rows)
+		e.recordCooldowns(scope, entry.loreFiredKeys, res.snap.Rows)
 	}
 	payload.Build.BuildMs = float64(time.Since(started).Microseconds()) / 1000
 	return payload, nil
@@ -1199,7 +1199,7 @@ func (e *ScrollEngine) rebuildEntry(
 	entry.loreAppendIgnore = nil
 	entry.loreBakedEntries = append([]lore.Entry(nil), sel.Baked...)
 	entry.loreTransientNames = loreEntryNames(sel.Transient)
-	entry.loreCooldownKeys = cooldownKeys(sel.Transient)
+	entry.loreFiredKeys = firedKeys(sel.Transient)
 	entry.loreTransientDropped = nil
 	entry.loreBakedTags = tagsOfLore(sel.Baked)
 	entry.loreBakedTokens = sel.BakedTokens
@@ -1297,10 +1297,11 @@ func loreEntryNames(entries []lore.Entry) []string {
 	return out
 }
 
-func cooldownKeys(entries []lore.Entry) []string {
+// firedKeys names the entries whose stay or cooldown starts with this pull.
+func firedKeys(entries []lore.Entry) []string {
 	var out []string
 	for _, e := range entries {
-		if e.Cooldown > 0 {
+		if (e.Cooldown > 0 || e.Sticky > 0) && !e.Staying {
 			out = append(out, e.CooldownKey())
 		}
 	}
@@ -1552,7 +1553,7 @@ func (e *ScrollEngine) refreshTransient(
 	}
 	sel := selectTransientCandidates(candidates, count, mcw, targetCap, unbounded)
 	entry.loreTransientNames = loreEntryNames(sel.Transient)
-	entry.loreCooldownKeys = cooldownKeys(sel.Transient)
+	entry.loreFiredKeys = firedKeys(sel.Transient)
 	if len(sel.Dropped) > 0 {
 		entry.loreTransientDropped = append([]string(nil), sel.Dropped...)
 	} else {

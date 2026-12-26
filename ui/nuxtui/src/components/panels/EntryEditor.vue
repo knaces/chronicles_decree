@@ -39,6 +39,7 @@ import {
   IGNORE_BUDGET_HELP,
   IGNORE_BUDGET_LABEL,
   LORE_SURFACES,
+  entryComesAndGoes,
   entryFormDirty,
   entryFormOutput,
   entryRecordsDirty,
@@ -110,7 +111,9 @@ const HELP = {
   probability:
     'Chance, in percent, that the entry joins on a turn. Empty means chance plays no part; 0 means it never joins by chance.',
   gate: 'The chance is rolled first, and the entry stays out when it fails. When it passes, keywords and turns still decide.',
-  cooldown: 'Turns the entry stays out after it was used. 0 lets it come back at once.',
+  sticky: 'Once it joined, the entry stays for this many more turns, triggered or not. Triggering again meanwhile does not make it longer.',
+  cooldown:
+    'After the entry joined, and after the turns it stays, nothing brings it in for this many turns and no chance is rolled. Then only something new does: words from before or during the wait do not count.',
   recursionMax:
     'Entries that joined can bring in others whose keywords they contain. This is how many such steps may happen; 0 turns it off.',
   recursionOnly:
@@ -211,7 +214,7 @@ const bm25Value = computed<LoreBm25Value | undefined>(
 );
 /** What makes the entry join, in words. */
 const joinSummary = computed(() => {
-  const { match, on_turn_count: every, probability, cooldown } = effectiveSpec.value;
+  const { match, on_turn_count: every, probability, sticky, cooldown } = effectiveSpec.value;
   const ways = [
     every ? `every ${every} turns` : '',
     match.keyword.list.length > 0 ? 'on keywords' : '',
@@ -219,7 +222,16 @@ const joinSummary = computed(() => {
     probability ? `${probability}% chance` : '',
   ].filter(Boolean);
   const how = ways.length > 0 ? ways.join(', ') : 'Always';
-  return cooldown ? `${how}, then rests ${cooldown} turns` : how;
+  if (!entryComesAndGoes(effectiveSpec.value)) return how;
+  return [how, sticky ? `stays ${sticky} turns` : '', cooldown ? `no repeat for ${cooldown} turns` : ''].filter(Boolean).join(', ');
+});
+/** A chance places the entry at the end without the switch for it; say so. */
+const chancePlace = computed(() => {
+  const spec = effectiveSpec.value;
+  if (spec.transient || !entryComesAndGoes(spec)) return '';
+  return spec.probability_gate || spec.sticky || spec.cooldown
+    ? 'Because of its chance, this entry is always sent at the end of the prompt.'
+    : 'On turns when its chance brings it in, this entry is sent at the end of the prompt.';
 });
 const placeSummary = computed(() => {
   const spec = effectiveSpec.value;
@@ -497,12 +509,12 @@ function setProbabilityGate(checked: unknown): void {
   });
 }
 
-function setCooldown(value: unknown): void {
+function setTurns(field: 'sticky' | 'cooldown', value: unknown): void {
   const parsed = parseNumericInput(value);
   if (parsed.kind === 'invalid') return;
   patchSpec((next) => {
-    if (parsed.kind === 'empty' || parsed.value === 0) delete next.cooldown;
-    else next.cooldown = parsed.value;
+    if (parsed.kind === 'empty' || parsed.value === 0) delete next[field];
+    else next[field] = parsed.value;
   });
 }
 
@@ -843,7 +855,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
               </FormField>
             </template>
           </FieldGroup>
-          <FieldGroup title="How often" :fields="4">
+          <FieldGroup title="How often" :fields="entryComesAndGoes(effectiveSpec) ? 5 : 3" :hint="chancePlace">
             <FormField label="Every so many turns" name="on_turn_count" :error="err('on_turn_count')" :help="HELP.cadence">
               <UInput
                 data-entry-on-turn-count
@@ -878,18 +890,32 @@ function onFooterKeydown(event: KeyboardEvent): void {
                 @update:model-value="setProbabilityGate"
               />
             </FormField>
-            <FormField label="Rest after use, in turns" name="cooldown" :error="err('cooldown')" :help="HELP.cooldown">
-              <UInput
-                data-entry-cooldown
-                type="number"
-                min="0"
-                placeholder="0"
-                :model-value="numberText(effectiveSpec.cooldown)"
-                :disabled="isReadonly"
-                class="w-28"
-                @update:model-value="setCooldown"
-              />
-            </FormField>
+            <template v-if="entryComesAndGoes(effectiveSpec)">
+              <FormField label="Stay for, in turns" name="sticky" :error="err('sticky')" :help="HELP.sticky">
+                <UInput
+                  data-entry-sticky
+                  type="number"
+                  min="0"
+                  placeholder="0"
+                  :model-value="numberText(effectiveSpec.sticky)"
+                  :disabled="isReadonly"
+                  class="w-28"
+                  @update:model-value="setTurns('sticky', $event)"
+                />
+              </FormField>
+              <FormField label="Don't repeat for, in turns" name="cooldown" :error="err('cooldown')" :help="HELP.cooldown">
+                <UInput
+                  data-entry-cooldown
+                  type="number"
+                  min="0"
+                  placeholder="0"
+                  :model-value="numberText(effectiveSpec.cooldown)"
+                  :disabled="isReadonly"
+                  class="w-28"
+                  @update:model-value="setTurns('cooldown', $event)"
+                />
+              </FormField>
+            </template>
           </FieldGroup>
         </div>
       </FormSection>

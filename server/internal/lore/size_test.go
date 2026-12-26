@@ -17,7 +17,7 @@ func TestSizerGroupsEntriesAndCountsEachTextOnce(t *testing.T) {
 		json.RawMessage(`{"description":"off","enabled":false,"ignore_budget":true}`),
 		json.RawMessage(`{"description":"chance","probability":0}`),
 		json.RawMessage(`{"description":"every other","on_turn_count":2}`),
-		json.RawMessage(`{"description":"pauses","cooldown":3}`),
+		json.RawMessage(`{"description":"pauses","transient":true,"cooldown":3}`),
 		json.RawMessage(`{"description":`),
 	}
 	want := BookSize{

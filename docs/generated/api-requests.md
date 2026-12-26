@@ -6064,6 +6064,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `probability` | Probability | `*float64` | no | - |
 | `probability_gate` | ProbabilityGate | `*bool` | no | - |
 | `scope` | Scope | `lore.ScopeSpec` | no | nested shape: lore.ScopeSpec |
+| `sticky` | Sticky | `*int` | no | - |
 | `surfaces` | Surfaces | `[]string` | no | - |
 | `transient` | Transient | `*bool` | no | - |
 | `turn_type` | TurnType | `string` | no | - |

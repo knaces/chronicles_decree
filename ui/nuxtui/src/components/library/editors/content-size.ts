@@ -1,6 +1,6 @@
 // What a card or character puts into the prompt, for the summary on top of its
 // editor. It informs the author; the server alone decides what a prompt holds.
-import { normalizeLoreSpec } from '@/composables/entry-form';
+import { entryComesAndGoes, normalizeLoreSpec } from '@/composables/entry-form';
 import type { LoreSpecValue } from '@/composables/entry-form';
 import { displaysOf } from '@/shared/state-displays';
 import type { CardData, InstructionSet, SheetData } from '@/contracts/wire.generated';
@@ -49,7 +49,7 @@ function alwaysActive(spec: LoreSpecValue): boolean {
     spec.match.keyword.list.length === 0 &&
     !spec.on_turn_count &&
     spec.probability === undefined &&
-    !spec.cooldown
+    !(spec.cooldown && entryComesAndGoes(spec))
   );
 }
 

@@ -74,3 +74,32 @@ func TestLoreCooldownAcrossPulls(t *testing.T) {
 		t.Fatal("ForgetChat kept cooldown state")
 	}
 }
+
+// Staying does not start the clock again, and writing a turn again, also after
+// going back, gives what it gave the first time.
+func TestLoreStayAcrossPulls(t *testing.T) {
+	eng := newEngineForTest(newTestClock(), func() float64 { return 0.5 })
+	rumor := alwaysOnLore("1", "Rumor", "A rumor spreads.")
+	rumor.Transient, rumor.Sticky, rumor.Cooldown = true, 1, 1
+	pull := func(replies int) bool {
+		var rows []Row
+		for i := range replies {
+			rows = append(rows, Row{ID: fmt.Sprintf("u%d", i), Position: 2 * i, Role: "user", Text: "go on"},
+				Row{ID: fmt.Sprintf("a%d", i), Position: 2*i + 1, Role: "assistant", Text: "it goes on"})
+		}
+		snap := Snapshot{ChatLore: []lore.Entry{rumor}, Rows: rows}
+		p, _ := pullOnce(t, eng, snap, testConn(8192), Main{Kind: MainText, Text: "go on"}, ProfileScene)
+		return len(p.LoreActivation.Transient) == 1
+	}
+	// Fires at 0, stays at 1, rests at 2, fires at 3.
+	want := []bool{true, true, false, true, true, false, true}
+	for _, start := range []int{0, 4, 2} {
+		for replies := start; replies < len(want); replies++ {
+			for range 2 {
+				if got := pull(replies); got != want[replies] {
+					t.Errorf("from %d, %d replies: placed %v, want %v", start, replies, got, want[replies])
+				}
+			}
+		}
+	}
+}

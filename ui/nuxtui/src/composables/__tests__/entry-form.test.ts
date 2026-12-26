@@ -650,17 +650,19 @@ describe('dirty helpers and form output', () => {
   });
 });
 
-describe('probability gate and cooldown', () => {
+describe('probability gate, stay and cooldown', () => {
   it('omits the off values, keeps set ones and validates them', () => {
-    const off = normalizeLoreSpec({ probability_gate: false, cooldown: 0 }, 'lorebook');
+    const off = normalizeLoreSpec({ probability_gate: false, sticky: 0, cooldown: 0 }, 'lorebook');
     expect(off).not.toHaveProperty('probability_gate');
     expect(off).not.toHaveProperty('cooldown');
-    const on = normalizeLoreSpec({ probability: 50, probability_gate: true, cooldown: 3 }, 'lorebook');
-    expect(on).toMatchObject({ probability_gate: true, cooldown: 3 });
+    expect(off).not.toHaveProperty('sticky');
+    const on = normalizeLoreSpec({ probability: 50, probability_gate: true, sticky: 2, cooldown: 3 }, 'lorebook');
+    expect(on).toMatchObject({ probability_gate: true, sticky: 2, cooldown: 3 });
 
-    const spec = { description: 'd', probability_gate: true, cooldown: -1 };
+    const spec = { description: 'd', probability_gate: true, sticky: 1.5, cooldown: -1 };
     const errors = validateEntryForm({ key: 'k', spec } as never, 'lorebook');
     expect(errors.probability_gate).toBe('"Chance decides first" needs a chance');
     expect(errors.cooldown).toContain('0 or more');
+    expect(errors.sticky).toContain('0 or more');
   });
 });

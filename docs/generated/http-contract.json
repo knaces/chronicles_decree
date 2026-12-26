@@ -12211,6 +12211,13 @@
           ]
         },
         {
+          "json": "sticky",
+          "go": "Sticky",
+          "type": "*int",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "surfaces",
           "go": "Surfaces",
           "type": "[]string",

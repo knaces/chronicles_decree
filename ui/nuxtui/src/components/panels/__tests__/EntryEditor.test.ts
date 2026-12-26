@@ -96,6 +96,28 @@ function savePayload(editor: VueWrapper): EntryEditorOutput {
 }
 
 describe('EntryEditor', () => {
+  it('offers staying and not repeating only to an entry that comes and goes', async () => {
+    const { editor } = mountEditor();
+    await flush();
+    expect(editor.find('[data-entry-sticky]').exists()).toBe(false);
+    expect(editor.find('[data-entry-cooldown]').exists()).toBe(false);
+    await toggle(editor, '[data-entry-transient]');
+    await setValue(editor, '[data-entry-sticky]', '2');
+    await setValue(editor, '[data-entry-cooldown]', '3');
+    expect(editor.text()).toContain('stays 2 turns, no repeat for 3 turns');
+
+    // An ordinary entry keeps the numbers but says nothing of them.
+    await toggle(editor, '[data-entry-transient]');
+    expect(editor.find('[data-entry-sticky]').exists()).toBe(false);
+    expect(editor.text()).not.toContain('stays 2 turns');
+
+    // A chance alone brings them back, and the form says where the entry goes.
+    expect(editor.text()).not.toContain('Because of its chance');
+    await setValue(editor, '[data-entry-probability]', '50');
+    expect(editor.find('[data-entry-cooldown]').exists()).toBe(true);
+    expect(editor.text()).toContain('Because of its chance, this entry is always sent at the end of the prompt.');
+  });
+
   it('uses the supplied footer target and keeps editor shortcuts active from the teleported footer', async () => {
     const footerTarget = document.createElement('div');
     document.body.append(footerTarget);

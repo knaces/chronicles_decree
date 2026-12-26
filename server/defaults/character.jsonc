@@ -72,7 +72,8 @@ She says "twice is once, and once is never.">>> // [model]
               },
               "probability": 100,       // percent chance; default: not set
               "probability_gate": true, // true: the chance must ALSO pass; default: false
-              "cooldown": 0,            // turns to stay out after being sent
+              "sticky": 0,              // turns to stay after it triggered; only with transient or a chance
+              "cooldown": 0,            // turns before it can trigger again, on new text; same condition
 
               "turn_type": "user",      // whose messages are searched: user, universe, any
               "scope": {                // what is searched for keywords
