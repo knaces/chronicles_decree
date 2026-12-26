@@ -15,10 +15,14 @@ const props = defineProps<{
 const model = defineModel<string>({ required: true });
 
 const defaults = computed(() => connectionDefaultLabels(props.uses.defaults).join(', '));
+// Enough names to recognize what it is about; the number says the rest.
+const SHOWN = 6;
 const chatCount = computed(() => {
   const count = props.uses.chats.length;
   return `${count} ${count === 1 ? 'chat' : 'chats'}`;
 });
+const chats = computed(() => props.uses.chats.slice(0, SHOWN));
+const more = computed(() => props.uses.chats.length - chats.value.length);
 </script>
 
 <template>
@@ -28,8 +32,9 @@ const chatCount = computed(() => {
     </p>
     <div v-if="uses.chats.length > 0" data-connection-uses-chats>
       <p class="m-0 text-muted">Used by {{ chatCount }}:</p>
-      <ul class="m-0 max-h-40 list-disc overflow-y-auto pl-5">
-        <li v-for="chat in uses.chats" :key="chat.id">{{ chat.name || chat.id }}</li>
+      <ul class="m-0 list-disc pl-5">
+        <li v-for="chat in chats" :key="chat.id" class="wrap-anywhere">{{ chat.name || chat.id }}</li>
+        <li v-if="more > 0" class="text-muted">and {{ more }} more</li>
       </ul>
     </div>
     <FormField label="Move them to" name="replacement">
