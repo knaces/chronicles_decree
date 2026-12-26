@@ -104,7 +104,7 @@ vi.mock('@/sync', async () => {
   const partyFixture: Party = {
     created_at: 1,
     members: [],
-    order: 'roster',
+    fallback: 'none', order: 'roster',
     response_mode: 'parallel',
     revision: 1,
     universe_reaction: 'off',
@@ -519,7 +519,7 @@ describe('pending send rehydration from outbox', () => {
       updatedAt: 1,
       data: {
         members: [{ id: 'm1', name: 'Mira', enabled: true }],
-        order: 'roster',
+        fallback: 'none', order: 'roster',
         response_mode: 'parallel',
         universe_reaction: 'off',
         user: { character_id: '', name: 'User' },

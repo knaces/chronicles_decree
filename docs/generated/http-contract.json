@@ -8593,6 +8593,13 @@
           "nested": []
         },
         {
+          "json": "fallback",
+          "go": "Fallback",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "members",
           "go": "Members",
           "type": "[]PartyMember",
@@ -8683,13 +8690,6 @@
           "json": "id",
           "go": "ID",
           "type": "string",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "last_spoke_turn",
-          "go": "LastSpokeTurn",
-          "type": "int",
           "required": true,
           "nested": []
         },
@@ -8791,13 +8791,6 @@
           "nested": []
         },
         {
-          "json": "last_spoke_turn",
-          "go": "LastSpokeTurn",
-          "type": "*int",
-          "required": false,
-          "nested": []
-        },
-        {
           "json": "name",
           "go": "Name",
           "type": "string",
@@ -8856,6 +8849,13 @@
           "json": "expected_revision",
           "go": "ExpectedRevision",
           "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "fallback",
+          "go": "Fallback",
+          "type": "string",
           "required": true,
           "nested": []
         },

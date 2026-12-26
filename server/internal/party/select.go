@@ -15,11 +15,16 @@ func normalizeOrderMode(mode string) string {
 	switch strings.TrimSpace(mode) {
 	case OrderRandom:
 		return OrderRandom
-	case OrderRotate:
-		return OrderRotate
 	default:
 		return OrderRoster
 	}
+}
+
+func normalizeFallback(mode string) string {
+	if strings.TrimSpace(mode) == FallbackLongestWaiting {
+		return FallbackLongestWaiting
+	}
+	return FallbackNone
 }
 
 func normalizeResponseMode(mode string) string {
@@ -146,7 +151,6 @@ func shuffleMembers(list []Member, rng func() float64) {
 // mutating p. It is pure and deterministic for a fixed context (including Seed
 // or an injected Rand).
 func SelectParty(p Party, tc TriggerContext) Selection {
-	orderMode := normalizeOrderMode(p.Order)
 	responseMode := normalizeResponseMode(p.ResponseMode)
 	universeMode := normalizeUniverseReaction(p.UniverseReaction)
 
@@ -161,7 +165,6 @@ func SelectParty(p Party, tc TriggerContext) Selection {
 	}
 
 	sel := Selection{
-		OrderMode:       orderMode,
 		ResponseMode:    responseMode,
 		UniverseMode:    universeMode,
 		Members:         []Member{},
@@ -176,7 +179,8 @@ func SelectParty(p Party, tc TriggerContext) Selection {
 		}
 	}
 
-	triggered := make([]Member, 0, len(p.Members))
+	selected := make([]Member, 0, len(p.Members))
+	waiting := make([]Member, 0, len(p.Members)) // everyone who could reply
 	for _, m := range p.Members {
 		if !m.Enabled {
 			continue
@@ -184,36 +188,34 @@ func SelectParty(p Party, tc TriggerContext) Selection {
 		if tc.Unresolvable != nil && tc.Unresolvable[m.ID] {
 			continue
 		}
+		waiting = append(waiting, m)
 		sticky := m.TriggerMode == TriggerModeSticky
-		selected := false
-		entering := false
-		if sticky && m.Present {
-			// Sticky members already present speak every turn regardless of
-			// triggers/toggles until OFFSTAGE, removal, or config change.
-			selected = true
-		} else if memberFires(m, tc, rng) {
-			selected = true
-			entering = sticky && !m.Present
+		// Sticky members already present speak every turn regardless of
+		// triggers/toggles until OFFSTAGE, removal, or config change.
+		if !(sticky && m.Present) {
+			if !memberFires(m, tc, rng) {
+				continue
+			}
+			if sticky {
+				sel.PresenceChanges[m.ID] = true
+			}
 		}
-		if !selected {
-			continue
-		}
-		if entering {
-			sel.PresenceChanges[m.ID] = true
-		}
-		triggered = append(triggered, m)
+		selected = append(selected, m)
 	}
 
-	switch {
-	case orderMode == OrderRandom:
-		shuffleMembers(triggered, rng)
-	case orderMode == OrderRotate && len(triggered) > 1:
-		// The first of equals wins, so the roster breaks ties.
-		triggered = []Member{slices.MinFunc(triggered, func(a, b Member) int {
-			return cmp.Compare(a.LastSpokeTurn, b.LastSpokeTurn)
-		})}
+	if len(selected) == 0 && len(waiting) > 0 && normalizeFallback(p.Fallback) == FallbackLongestWaiting {
+		// The first in the roster wins among members that never spoke.
+		m := slices.MinFunc(waiting, func(a, b Member) int {
+			return cmp.Compare(tc.LastSpoke[a.ID], tc.LastSpoke[b.ID])
+		})
+		// One reply: entering and leaving the scene belong to the triggers.
+		m.TriggerMode = TriggerModeNormal
+		selected = append(selected, m)
 	}
-	sel.Members = triggered
+	if normalizeOrderMode(p.Order) == OrderRandom {
+		shuffleMembers(selected, rng)
+	}
+	sel.Members = selected
 	sel.Grouped = responseMode == ResponseGrouped
 
 	switch universeMode {
@@ -280,7 +282,6 @@ func (m *Manager) SelectAsked(ctx context.Context, chatID string, memberIDs []st
 		mode = ResponseSequential
 	}
 	sel := Selection{
-		OrderMode:       OrderRoster,
 		ResponseMode:    mode,
 		UniverseMode:    UniverseReactionOff,
 		Asked:           true,

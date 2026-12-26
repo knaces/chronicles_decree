@@ -1088,13 +1088,13 @@ No test functions.
 - TestPutToggleStateTrimsKeysAndSanitizesPreservedCorruption
 - TestPutTriggerValidationTable
 - TestPutValidation
-- TestRecordLastSpoke
 - TestReserveStageSlotsGroupedUniverseSharedAllocator
 - TestReserveStageSlotsRollbackSharedAllocator
 - TestReserveStageSlotsSharedChatAllocator
 - TestReserveStageSlotsStub
 - TestResolveConnectionPrecedence
 - TestSelectDoesNotMutateChatRowsOrNotify
+- TestSelectPartyFallback
 - TestSelectPartyNormalAndSticky
 - TestSelectPartyResponseModesAndOrdering
 - TestSelectPartyStickyPresenceSemantics

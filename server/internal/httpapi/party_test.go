@@ -205,7 +205,8 @@ func TestPartyRoutesRoundtripAndEnvelopes(t *testing.T) {
 				"id": "", "name": "Newcomer", "trigger_mode": "normal",
 			},
 		},
-		"order":             "rotate",
+		"fallback":          "longest_waiting",
+		"order":             "random",
 		"response_mode":     "sequential",
 		"universe_reaction": "individual",
 	})
@@ -245,7 +246,7 @@ func TestPartyRoutesRoundtripAndEnvelopes(t *testing.T) {
 	resp = h.jsonReq(t, client, http.MethodGet, basePath, nil)
 	resp.expect(t, http.StatusOK)
 	resp.decode(t, &got)
-	if got.Party.Revision != 3 || got.Party.Order != "rotate" ||
+	if got.Party.Revision != 3 || got.Party.Order != "random" || got.Party.Fallback != "longest_waiting" ||
 		got.Party.ResponseMode != "sequential" || got.Party.UniverseReaction != "individual" ||
 		len(got.Party.Members) != 2 || got.Party.Members[1].ID != "3" {
 		t.Fatalf("get roundtrip = %+v", got.Party)

@@ -79,9 +79,6 @@ func TestPublishReleasesChatSessionBeforeNotify(t *testing.T) {
 		return env.mgr.SetPresent(ctx, "chat1", "1", true)
 	})
 	runPublishCallback(t, env, "chat1", func() error {
-		return env.mgr.RecordLastSpoke(ctx, "chat1", "1", 3)
-	})
-	runPublishCallback(t, env, "chat1", func() error {
 		return env.mgr.SetToggleState(ctx, "chat1", "1", "alert", true)
 	})
 	env.put("chat1", PutInput{

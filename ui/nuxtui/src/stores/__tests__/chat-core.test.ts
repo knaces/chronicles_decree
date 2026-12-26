@@ -30,6 +30,7 @@ import {
   normalizeChatActionError,
   parseGroupedPartyText,
   unsettledSendText,
+  partyActivity,
   projectTurns,
   rowVariants,
   searchQueryParams,
@@ -632,5 +633,46 @@ describe('searchQueryParams', () => {
     expect(searchQueryParams({ q: 'key' })).toEqual({ q: 'key' });
     expect(searchQueryParams({ q: 'key', limit: 25 })).toEqual({ q: 'key', limit: 25 });
     expect(searchQueryParams({ q: '' })).toEqual({ q: '' });
+  });
+});
+
+describe('what the members of the party are doing', () => {
+  const members = [{ id: '1', name: 'Mira' }, { id: '2', name: 'Nolan' }];
+  const live = (stages: Record<string, unknown>[], operation = 'send') =>
+    [{ jobId: 'j', operation, stages: stages.map((stage) => ({ text: '', ...stage })) }] as unknown as LiveDoc[];
+
+  it('tells who writes from who waits, also when a stage has only its name', () => {
+    const docs = live([
+      { id: 'main', state: 'done' },
+      { id: 'party:1', kind: 'party', member_id: '1', state: 'streaming', text: 'Hi' },
+      { id: 'party:2', state: 'start' },
+      { id: 'universe:1', kind: 'universe', member_id: '2', state: 'streaming' },
+    ]);
+    expect(partyActivity(members, docs, [], null)).toEqual({
+      '1': { state: 'writing', alone: false },
+      '2': { state: 'waiting', alone: false },
+    });
+    expect(partyActivity(members, live([{ id: 'party:1', state: 'start' }], 'party'), [], null)['1']!.alone).toBe(true);
+    expect(partyActivity(members, live([{ id: 'party:1', state: 'done' }]), [], null)).toEqual({});
+  });
+
+  it('follows the member a consolidated call is writing', () => {
+    const at = (text: string) => partyActivity(members, live([{ id: 'party:group', state: 'streaming', text }]), [], null);
+    expect(at('<turn character="Mira">Hel')).toEqual({ '1': { state: 'writing' } });
+    expect(at('<turn character="Mira">Hello</turn><turn character="nolan">So')).toEqual({ '2': { state: 'writing' } });
+  });
+
+  it('keeps how the last try ended until the member writes again', () => {
+    const job = {
+      id: 'j1', state: 'done', outcome: { silent: ['2'] },
+      attempt_errors: [{ stage: 'party:1', message: 'Rate limited' }],
+    };
+    expect(partyActivity(members, [], [], job)).toEqual({
+      '1': { state: 'failed', message: 'Rate limited' },
+      '2': { state: 'silent' },
+    });
+    const wrote = [{ id: 'r1', member_id: '1', meta: { job_id: 'j1' } }] as unknown as ChatRow[];
+    expect(partyActivity(members, [], wrote, job)['1']).toBeUndefined();
+    expect(partyActivity(members, [], [], { ...job, state: 'running' })).toEqual({});
   });
 });

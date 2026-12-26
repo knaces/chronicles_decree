@@ -155,7 +155,6 @@ export function partyMemberDto(m) {
     triggers: Array.isArray(m.triggers) ? [...m.triggers] : [],
     toggles: cloneJson(m.toggles ?? {}),
     toggle_state: cloneJson(m.toggle_state ?? {}),
-    last_spoke_turn: Number.isInteger(m.last_spoke_turn) ? m.last_spoke_turn : 0,
     connection_id: m.connection_id ?? '',
     overrides: cloneJson(m.overrides ?? {}),
     created_at: m.created_at,
@@ -169,6 +168,7 @@ export function partyDto(chat) {
   return {
     user: { name: p.user?.name ?? '', character_id: p.user?.character_id ?? '' },
     members: (p.members ?? []).map(partyMemberDto),
+    fallback: p.fallback ?? 'none',
     order: p.order ?? 'roster',
     response_mode: p.response_mode ?? 'parallel',
     universe_reaction: p.universe_reaction ?? 'off',

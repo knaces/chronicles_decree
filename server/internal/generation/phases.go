@@ -27,16 +27,26 @@ import (
 // triggerContextForRows derives deterministic turn counters from committed
 // rows: Any and Round count boundary rows (turns); Universe counts primary
 // scene replies (assistant, normal origin, no member). The seed is stable for
-// retries of a chat turn and differs across chats and later turns.
+// retries of a chat turn and differs across chats and later turns. LastSpoke
+// stops at the newest primary reply, so a regenerate, whatever party replies it
+// replaces or keeps, picks from the state the turn started with.
 func triggerContextForRows(chatID string, rows []chat.Row, latestReply string) party.TriggerContext {
 	boundaries := 0
 	primaryReplies := 0
-	for _, row := range rows {
+	newestReply := len(rows)
+	for i, row := range rows {
 		if chat.IsBoundary(row) {
 			boundaries++
 		}
 		if chat.IsPrimaryReplyRow(row) {
 			primaryReplies++
+			newestReply = i
+		}
+	}
+	lastSpoke := map[string]int{}
+	for i, row := range rows[:newestReply] {
+		if row.Origin == "party" && row.MemberID != "" {
+			lastSpoke[row.MemberID] = i + 1
 		}
 	}
 	h := fnv.New64a()
@@ -48,6 +58,7 @@ func triggerContextForRows(chatID string, rows []chat.Row, latestReply string) p
 	return party.TriggerContext{
 		Counts:      party.TurnCounts{Universe: primaryReplies, Round: boundaries, Any: boundaries},
 		LatestReply: latestReply,
+		LastSpoke:   lastSpoke,
 		Seed:        int64(seed),
 	}
 }
@@ -1148,9 +1159,6 @@ func (r *replyRun) applyPhaseSideEffects(call phaseCall, out phasePlanOut, commi
 			continue
 		}
 		committedIDs[cr.plan.memberID] = true
-		if err := r.m.party.RecordLastSpoke(ctx, r.chatID, cr.plan.memberID, cr.row.TurnOrdinal); err != nil {
-			r.recordAttempt(call.stage, err)
-		}
 	}
 	presence := party.Selection{PresenceChanges: map[string]bool{}}
 	for id, entering := range call.presenceChanges {

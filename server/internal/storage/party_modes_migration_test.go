@@ -6,13 +6,13 @@ import (
 	"testing"
 )
 
-// A v11 chat keeps its party settings: one member per turn becomes an order.
+// A v11 chat keeps its party settings: one member per turn is gone.
 func TestPartyModesMigration(t *testing.T) {
 	ctx := context.Background()
-	for old, want := range map[string][2]string{
-		"individual":      {"random", "parallel"},
-		"individual-turn": {"rotate", "parallel"},
-		"grouped":         {"random", "grouped"},
+	for old, want := range map[string][3]string{
+		"individual":      {"random", "parallel", "none"},
+		"individual-turn": {"roster", "parallel", "none"},
+		"grouped":         {"random", "grouped", "none"},
 	} {
 		path := filepath.Join(t.TempDir(), "chat.db")
 		raw, err := newSQLDB(ctx, path)
@@ -33,12 +33,12 @@ func TestPartyModesMigration(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: open: %v", old, err)
 		}
-		var got [2]string
+		var got [3]string
 		var reaction string
 		var seq, revision int
 		err = db.Read(ctx, func(tx Tx) error {
-			return tx.QueryRow(ctx, `SELECT order_mode, response_mode, universe_reaction, next_member_seq, revision FROM party_state`).
-				Scan(&got[0], &got[1], &reaction, &seq, &revision)
+			return tx.QueryRow(ctx, `SELECT order_mode, response_mode, fallback, universe_reaction, next_member_seq, revision FROM party_state`).
+				Scan(&got[0], &got[1], &got[2], &reaction, &seq, &revision)
 		})
 		if err != nil || got != want || reaction != "user" || seq != 4 || revision != 7 {
 			t.Errorf("%s = %v %s %d %d, %v; want %v", old, got, reaction, seq, revision, err, want)

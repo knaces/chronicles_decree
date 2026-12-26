@@ -287,7 +287,7 @@ func TestRewriteLoreIgnoresOldText(t *testing.T) {
 	}
 }
 
-// Held: values and version switching, 409 while running, last_spoke/presence.
+// Held: values and version switching, 409 while running, presence.
 func TestRewriteKeepsAndRestoresValues(t *testing.T) {
 	f := newE2EFixture(t)
 	card, err := f.sp.Universes.Create(f.ctx, universe.CardInput{Name: "Tracked", Data: universe.CardData{Extensions: []universe.ExtensionDefinition{{

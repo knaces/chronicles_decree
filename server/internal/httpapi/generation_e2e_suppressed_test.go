@@ -79,7 +79,7 @@ func TestGenerationE2ESuppressedPhaseOutputRunsCommands(t *testing.T) {
 				e2ePartyMember("Alice", alice.ID, false, []string{"always"}),
 				e2ePartyMember("Bob", bob.ID, false, []string{"always"}),
 			}[:tc.members]
-			roster := f.putParty(t, chatID, tc.mode, tc.universe, members)
+			f.putParty(t, chatID, tc.mode, tc.universe, members)
 			for _, text := range tc.replies("<tag>" + main.ID + " noted</tag>") {
 				f.fake.Queue(e2eReply{Events: []e2eEvent{{Kind: "text", Text: text}}})
 			}
@@ -103,8 +103,8 @@ func TestGenerationE2ESuppressedPhaseOutputRunsCommands(t *testing.T) {
 				if err != nil {
 					t.Fatalf("Party.Get: %v", err)
 				}
-				if m := p.Members[0]; m.Present || m.LastSpokeTurn != roster.Members[0].LastSpokeTurn {
-					t.Fatalf("suppressed member gained presence/last spoke: %+v", m)
+				if m := p.Members[0]; m.Present {
+					t.Fatalf("suppressed member gained presence: %+v", m)
 				}
 			}
 		})

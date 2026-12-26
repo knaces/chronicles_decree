@@ -69,6 +69,7 @@ import {
   isUnacceptedFailedSend,
   isTextJobKind,
   normalizeChatActionError,
+  partyActivity as derivePartyActivity,
   projectTurns,
   withoutOrphanedImages,
   searchQueryParams,
@@ -733,6 +734,11 @@ export const useChatStore = defineStore('chat', () => {
       rowId: job.kind === 'regenerate' ? String(job.outcome?.row_id ?? '') : '',
     };
   });
+
+  /** What each party member is doing, by member id. */
+  const partyActivity = computed(() =>
+    derivePartyActivity(party.value?.members ?? [], liveDocs.value, rows.value, newestTextJob.value),
+  );
 
   function dismissJobError(jobId?: string): void {
     const chatId = activeChatId.value;
@@ -2267,6 +2273,7 @@ export const useChatStore = defineStore('chat', () => {
     jobErrorNotice,
     dismissJobError,
     silentReplyNotice,
+    partyActivity,
     // greeting
     greetingVariants: greetingList,
     greetingIndex,

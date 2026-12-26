@@ -62,59 +62,6 @@ func TestSetPresent(t *testing.T) {
 	}
 }
 
-func TestRecordLastSpoke(t *testing.T) {
-	env := newPartyEnv(t)
-	env.createChat("chat1")
-	env.put("chat1", PutInput{
-		ExpectedRevision: 1,
-		User:             UserInput{Name: "User"},
-		Order:            OrderRoster,
-		ResponseMode:     ResponseParallel,
-		UniverseReaction: UniverseReactionOff,
-		Members:          []MemberInput{{Name: "Alice"}},
-	})
-	ctx := context.Background()
-	if err := env.mgr.RecordLastSpoke(ctx, "chat1", "1", -1); !apperr.Is(err, apperr.CodeValidation) {
-		t.Fatalf("negative turn = %v, want validation", err)
-	}
-	if err := env.mgr.RecordLastSpoke(ctx, "chat1", UserMemberID, 1); !apperr.Is(err, apperr.CodeValidation) {
-		t.Fatalf("user turn = %v, want validation", err)
-	}
-	if err := env.mgr.RecordLastSpoke(ctx, "chat1", "999", 1); !apperr.Is(err, apperr.CodeNotFound) {
-		t.Fatalf("unknown member = %v, want not found", err)
-	}
-
-	ch, unsub := env.bus.Subscribe(chat.TopicChanged)
-	defer unsub()
-	before := env.get("chat1")
-	env.advance(time.Second)
-	if err := env.mgr.RecordLastSpoke(ctx, "chat1", "1", 7); err != nil {
-		t.Fatalf("RecordLastSpoke: %v", err)
-	}
-	after := env.get("chat1")
-	if after.Members[0].LastSpokeTurn != 7 ||
-		after.Members[0].Revision != before.Members[0].Revision+1 ||
-		after.Members[0].UpdatedAt != env.nowMs() {
-		t.Fatalf("member after RecordLastSpoke = %+v", after.Members[0])
-	}
-	changes := drainPartyChanges(ch)
-	if len(changes) != 1 || changes[0].Kind != scroll.ChangePartyFlow || changes[0].ChatID != "chat1" {
-		t.Fatalf("changes = %+v", changes)
-	}
-
-	// Recording the same turn is a no-op (no revision/updated_at bump/publish).
-	env.advance(time.Second)
-	if err := env.mgr.RecordLastSpoke(ctx, "chat1", "1", 7); err != nil {
-		t.Fatalf("RecordLastSpoke same turn: %v", err)
-	}
-	if got := env.get("chat1"); !reflect.DeepEqual(got, after) {
-		t.Fatalf("same-turn RecordLastSpoke mutated party: %+v", got)
-	}
-	if extra := drainPartyChanges(ch); len(extra) != 0 {
-		t.Fatalf("same-turn RecordLastSpoke published: %+v", extra)
-	}
-}
-
 func TestSetToggleState(t *testing.T) {
 	env := newPartyEnv(t)
 	env.createChat("chat1")

@@ -44,16 +44,15 @@ func TestCloneCopiesStateAndBranchesIndependently(t *testing.T) {
 		UniverseReaction: UniverseReactionUser,
 		Members: []MemberInput{
 			{
-				Name:          "Alice",
-				CharacterID:   "c1",
-				Present:       boolPtr(true),
-				TriggerMode:   TriggerModeSticky,
-				Triggers:      []string{"keyword:hi"},
-				Toggles:       map[string]bool{"alert": true},
-				ToggleState:   map[string]any{"alert": true},
-				LastSpokeTurn: intPtr(3),
-				ConnectionID:  "conn1",
-				Overrides:     map[string]any{"response_connection_id": "conn1"},
+				Name:         "Alice",
+				CharacterID:  "c1",
+				Present:      boolPtr(true),
+				TriggerMode:  TriggerModeSticky,
+				Triggers:     []string{"keyword:hi"},
+				Toggles:      map[string]bool{"alert": true},
+				ToggleState:  map[string]any{"alert": true},
+				ConnectionID: "conn1",
+				Overrides:    map[string]any{"response_connection_id": "conn1"},
 			},
 			{Name: "Bob"},
 			{Name: "Carol"},
@@ -91,7 +90,6 @@ func TestCloneCopiesStateAndBranchesIndependently(t *testing.T) {
 		id                string
 		position, isUser  int64
 		enabled, present  int64
-		lastSpoke         int64
 		createdAt, updAt  int64
 		revision          int64
 		triggers, toggles string
@@ -106,7 +104,7 @@ func TestCloneCopiesStateAndBranchesIndependently(t *testing.T) {
 				t.Fatalf("next_member_seq: %v", err)
 			}
 			qrows, err := tx.Query(ctx,
-				`SELECT member_id, position, is_user, enabled, present, last_spoke_turn,
+				`SELECT member_id, position, is_user, enabled, present,
 				        created_at, updated_at, revision, triggers_json, toggles_json,
 				        toggle_state_json, overrides_json
 				 FROM party_member ORDER BY position ASC, member_id ASC`)
@@ -117,7 +115,7 @@ func TestCloneCopiesStateAndBranchesIndependently(t *testing.T) {
 			for qrows.Next() {
 				var r rawRow
 				if err := qrows.Scan(&r.id, &r.position, &r.isUser, &r.enabled,
-					&r.present, &r.lastSpoke, &r.createdAt, &r.updAt, &r.revision,
+					&r.present, &r.createdAt, &r.updAt, &r.revision,
 					&r.triggers, &r.toggles, &r.toggleState, &r.ovr); err != nil {
 					t.Fatalf("scan member: %v", err)
 				}

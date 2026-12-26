@@ -68,7 +68,7 @@ vi.mock('@/sync', async () => {
   const partyFixture: Party = {
     created_at: 1,
     members: [],
-    order: 'roster',
+    fallback: 'none', order: 'roster',
     response_mode: 'parallel',
     revision: 1,
     universe_reaction: 'off',

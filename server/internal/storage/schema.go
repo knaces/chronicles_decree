@@ -974,6 +974,17 @@ FROM party_state_v11`,
 				`DROP TABLE party_state_v11`,
 			},
 		},
+		{
+			// v13: only the members' triggers decide who replies, with an optional
+			// fallback for a turn that triggers nobody. Who spoke when is read
+			// from the messages, which a regenerate or a rewind takes back.
+			version: 13,
+			statements: []string{
+				`ALTER TABLE party_state ADD COLUMN fallback TEXT NOT NULL DEFAULT 'none' CHECK (fallback IN ('none', 'longest_waiting'))`,
+				`UPDATE party_state SET order_mode = 'roster' WHERE order_mode = 'rotate'`,
+				`ALTER TABLE party_member DROP COLUMN last_spoke_turn`,
+			},
+		},
 	},
 }
 

@@ -6,6 +6,7 @@ import type {
   ChatImageResponse,
   ChatRow,
   ChatSettings,
+  JobResponse,
 } from '../contracts/wire.generated';
 import { cloneValue, isDefinitiveError, isRecord, toUiError } from './helpers';
 import type { SearchQuery, UiError } from './types';
@@ -306,6 +307,63 @@ export function projectTurns(
     turn.hasLive = turn.liveStages.length > 0;
   }
   return turns;
+}
+
+/** What one party member is doing right now, or how their last try ended. */
+export interface PartyMemberActivity {
+  state: 'waiting' | 'writing' | 'silent' | 'failed';
+  /** Nobody else is part of the running call, so Stop stops only them. */
+  alone?: boolean;
+  message?: string;
+}
+
+/** The member of a stage; a stage seen first after a reconnect has only its name. */
+function stageMemberId(stage: LiveStageDoc): string {
+  if (stage.member_id && isPartyKind(stageKindOf(stage))) return stage.member_id;
+  return /^party:(?!group$)(.+)$/.exec(stage.id)?.[1] ?? '';
+}
+
+/**
+ * Activity by member id. A consolidated call names its members only as it
+ * writes them, so each shows while their part is being written.
+ */
+export function partyActivity(
+  members: readonly { id: string; name: string }[],
+  liveDocs: readonly LiveDoc[],
+  rows: readonly Row[],
+  lastJob: (Pick<JobResponse, 'id' | 'state' | 'attempt_errors'> & Partial<Pick<JobResponse, 'outcome'>>) | null,
+): Record<string, PartyMemberActivity> {
+  const out: Record<string, PartyMemberActivity> = {};
+  if (lastJob && (lastJob.state === 'done' || lastJob.state === 'error')) {
+    const silent = (lastJob.outcome as { silent?: unknown } | undefined)?.silent;
+    for (const { id } of members) {
+      const failure = lastJob.attempt_errors?.find((attempt) => attempt.stage === `party:${id}`);
+      const wrote = rows.some((row) => row.member_id === id && row.meta?.job_id === lastJob.id);
+      if (failure && !wrote) out[id] = { state: 'failed', message: failure.message ?? '' };
+      else if (Array.isArray(silent) && silent.includes(id)) out[id] = { state: 'silent' };
+    }
+  }
+  for (const doc of liveDocs) {
+    if (!isTextOperation(doc.operation)) continue;
+    for (const stage of doc.stages) {
+      if (stage.state !== 'start' && stage.state !== 'streaming') continue;
+      const id = stageMemberId(stage);
+      if (id) {
+        out[id] = {
+          state: stage.state === 'start' ? 'waiting' : 'writing',
+          alone: doc.stages.length === 1,
+        };
+      } else if (stage.id === 'party:group') {
+        const name = parseGroupedPartyText(stage.text)
+          .find((section) => !section.complete && section.character)
+          ?.character.trim()
+          .toLowerCase();
+        const member = name && members.find((one) => one.name.trim().toLowerCase() === name);
+        if (member) out[member.id] = { state: 'writing' };
+      }
+    }
+  }
+  return out;
 }
 
 /** Determine the conversation tail state (drives continue/generate-reply). */

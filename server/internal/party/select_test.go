@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
 
@@ -239,29 +240,18 @@ func TestTriggerTokens(t *testing.T) {
 
 func TestSelectPartyResponseModesAndOrdering(t *testing.T) {
 	members := []Member{
-		{ID: "1", Name: "A", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"always"}, LastSpokeTurn: 5},
-		{ID: "2", Name: "B", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"always"}, LastSpokeTurn: 2},
-		{ID: "3", Name: "C", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"always"}, LastSpokeTurn: 2},
-		{ID: "4", Name: "D", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"always"}, LastSpokeTurn: 7},
+		{ID: "1", Name: "A", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"always"}},
+		{ID: "2", Name: "B", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"always"}},
+		{ID: "3", Name: "C", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"always"}},
+		{ID: "4", Name: "D", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"always"}},
 	}
 	p := Party{Order: OrderRoster, ResponseMode: ResponseParallel, UniverseReaction: UniverseReactionOff, Members: members}
 	sel := SelectParty(p, TriggerContext{})
 	if got := selectionIDs(sel.Members); !reflect.DeepEqual(got, []string{"1", "2", "3", "4"}) {
 		t.Fatalf("individual members = %v", got)
 	}
-	if sel.OrderMode != OrderRoster || sel.ResponseMode != ResponseParallel || sel.Grouped {
+	if sel.ResponseMode != ResponseParallel || sel.Grouped {
 		t.Fatalf("individual mode flags = %+v", sel)
-	}
-
-	// Rotation picks who spoke longest ago, in every response mode; the roster
-	// breaks the tie of members 2 and 3.
-	p.Order = OrderRotate
-	for _, mode := range []string{ResponseParallel, ResponseSequential, ResponseGrouped} {
-		p.ResponseMode = mode
-		sel = SelectParty(p, TriggerContext{})
-		if got := selectionIDs(sel.Members); !reflect.DeepEqual(got, []string{"2"}) || sel.Grouped != (mode == ResponseGrouped) {
-			t.Fatalf("%s rotation = %v grouped=%v, want [2]", mode, got, sel.Grouped)
-		}
 	}
 
 	p.Order = OrderRoster
@@ -274,7 +264,7 @@ func TestSelectPartyResponseModesAndOrdering(t *testing.T) {
 	// Normalize empty modes to defaults.
 	pDefaults := Party{Members: members}
 	selDefaults := SelectParty(pDefaults, TriggerContext{})
-	if selDefaults.OrderMode != OrderRoster || selDefaults.ResponseMode != ResponseParallel ||
+	if selDefaults.ResponseMode != ResponseParallel ||
 		selDefaults.Grouped || selDefaults.UniverseMode != UniverseReactionOff {
 		t.Fatalf("default modes = %+v", selDefaults)
 	}
@@ -506,4 +496,41 @@ func TestSelectDoesNotMutateChatRowsOrNotify(t *testing.T) {
 	if changes := drainPartyChanges(ch); len(changes) != 0 {
 		t.Fatalf("Select published changes: %+v", changes)
 	}
+}
+
+// The fallback runs only in a turn that triggers nobody, and lets one member
+// reply once: the one who waited longest among those who could.
+func TestSelectPartyFallback(t *testing.T) {
+	never := []string{"keyword:never"}
+	p := Party{Order: OrderRandom, Members: []Member{
+		{ID: "1", Enabled: true, Triggers: never},
+		{ID: "2", Enabled: false},
+		{ID: "3", Enabled: true, TriggerMode: TriggerModeSticky, Triggers: never},
+		{ID: "4", Enabled: true, Triggers: []string{"keyword:storm"}},
+		{ID: "5", Enabled: true, Triggers: never},
+	}}
+	tc := TriggerContext{Unresolvable: map[string]bool{"5": true}, LastSpoke: map[string]int{"1": 9, "4": 4}}
+	check := func(what string, want ...string) {
+		t.Helper()
+		for _, mode := range []string{ResponseParallel, ResponseSequential, ResponseGrouped} {
+			p.ResponseMode = mode
+			sel := SelectParty(p, tc)
+			if got := selectionIDs(sel.Members); !slices.Equal(got, want) {
+				t.Errorf("%s, %s = %v, want %v", what, mode, got, want)
+			}
+			if len(sel.PresenceChanges) != 0 || len(sel.Members) > 0 && sel.Members[0].TriggerMode == TriggerModeSticky {
+				t.Errorf("%s, %s touches who is in the scene: %+v", what, mode, sel)
+			}
+		}
+	}
+	check("off")
+	p.Fallback = FallbackLongestWaiting
+	check("never spoke goes first", "3")
+	tc.LastSpoke["3"] = 7
+	check("longest ago", "4")
+	delete(tc.LastSpoke, "1")
+	delete(tc.LastSpoke, "3")
+	check("the list breaks ties", "1")
+	tc.LatestReply = "A storm rises"
+	check("a trigger fired", "4")
 }

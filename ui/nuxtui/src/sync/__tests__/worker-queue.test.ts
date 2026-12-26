@@ -526,10 +526,10 @@ describe('a save that waits for its answer', () => {
       };
       const party = {
         user: { name: 'Me', character_id: '' }, members: [member],
-        order: 'fixed', response_mode: 'one', universe_reaction: 'off',
+        order: 'fixed', response_mode: 'one', universe_reaction: 'off', fallback: 'none',
       };
       const stored = {
-        ...party, members: [{ ...member, last_spoke_turn: 3, created_at: 1, updated_at: 1, revision: 1 }],
+        ...party, members: [{ ...member, created_at: 1, updated_at: 1, revision: 1 }],
         created_at: 1, updated_at: 1, revision: 2,
       };
       routes['PUT /chats/c1/party'] = conflict(stored);

@@ -186,6 +186,7 @@ func inputFromParty(p Party) PutInput {
 	in := PutInput{
 		ExpectedRevision: p.Revision,
 		User:             UserInput{Name: p.User.Name, CharacterID: p.User.CharacterID},
+		Fallback:         p.Fallback,
 		Order:            p.Order,
 		ResponseMode:     p.ResponseMode,
 		UniverseReaction: p.UniverseReaction,
@@ -193,18 +194,17 @@ func inputFromParty(p Party) PutInput {
 	}
 	for _, m := range p.Members {
 		in.Members = append(in.Members, MemberInput{
-			ID:            m.ID,
-			Name:          m.Name,
-			CharacterID:   m.CharacterID,
-			Enabled:       boolPtr(m.Enabled),
-			Present:       boolPtr(m.Present),
-			TriggerMode:   m.TriggerMode,
-			Triggers:      vals.CloneSliceNonNil(m.Triggers),
-			Toggles:       vals.CloneMapNonNil(m.Toggles),
-			ToggleState:   vals.CloneMapNonNil(m.ToggleState),
-			LastSpokeTurn: intPtr(m.LastSpokeTurn),
-			ConnectionID:  m.ConnectionID,
-			Overrides:     vals.CloneMapNonNil(m.Overrides),
+			ID:           m.ID,
+			Name:         m.Name,
+			CharacterID:  m.CharacterID,
+			Enabled:      boolPtr(m.Enabled),
+			Present:      boolPtr(m.Present),
+			TriggerMode:  m.TriggerMode,
+			Triggers:     vals.CloneSliceNonNil(m.Triggers),
+			Toggles:      vals.CloneMapNonNil(m.Toggles),
+			ToggleState:  vals.CloneMapNonNil(m.ToggleState),
+			ConnectionID: m.ConnectionID,
+			Overrides:    vals.CloneMapNonNil(m.Overrides),
 		})
 	}
 	return in

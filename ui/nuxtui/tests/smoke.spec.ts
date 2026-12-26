@@ -1467,14 +1467,16 @@ test('party members reply when asked, alone and together', async ({ page }) => {
 
   await party.locator('[data-party-member-ask]').last().click();
   await expect.poll(async () => (await rows()).length).toBe(before.length + 1);
-  const together = party.locator('[data-party-ask-reply]');
+  const together = page.locator('[data-party-ask-reply]');
+  const several = party.locator('[data-party-ask-open]');
+  await several.click();
   await expect(together).toBeDisabled();
-  for (const box of await party.locator('[data-party-ask] [role="checkbox"]').all()) await box.click();
+  for (const box of await page.locator('[data-party-ask] [role="checkbox"]').all()) await box.click();
   await expect(together).toBeEnabled();
   await together.click();
-  await expect(together).toBeDisabled();
+  await expect(together).toHaveCount(0);
   await expect.poll(async () => (await rows()).length).toBe(before.length + 3);
-  await expect(together).toBeEnabled();
+  await expect(party.locator('[data-party-member-ask]').last()).toBeEnabled();
 
   const added = (await rows()).slice(before.length);
   expect(added.every((row) => row.role === 'assistant')).toBe(true);

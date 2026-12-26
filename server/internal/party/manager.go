@@ -19,7 +19,7 @@ import (
 )
 
 const memberColumns = `member_id, position, is_user, name, character_id, enabled, present,
-	trigger_mode, triggers_json, toggles_json, toggle_state_json, last_spoke_turn,
+	trigger_mode, triggers_json, toggles_json, toggle_state_json,
 	connection_id, overrides_json, created_at, updated_at, revision`
 
 // Manager owns party state and roster rows. It is the single SQL writer for
@@ -69,7 +69,7 @@ func (m *Manager) acquireExisting(ctx context.Context, chatID string) (*chat.Ses
 }
 
 type rawMemberRow struct {
-	position, isUser, enabled, present, lastSpokeTurn         int64
+	position, isUser, enabled, present                        int64
 	createdAt, updatedAt, revision                            int64
 	id, name, characterID, triggerMode                        string
 	triggersJSON, togglesJSON, toggleStateJSON, overridesJSON string
@@ -80,7 +80,7 @@ func scanRawMember(sc storage.Row) (rawMemberRow, error) {
 	var r rawMemberRow
 	err := sc.Scan(&r.id, &r.position, &r.isUser, &r.name, &r.characterID,
 		&r.enabled, &r.present, &r.triggerMode, &r.triggersJSON, &r.togglesJSON,
-		&r.toggleStateJSON, &r.lastSpokeTurn, &r.connectionID, &r.overridesJSON,
+		&r.toggleStateJSON, &r.connectionID, &r.overridesJSON,
 		&r.createdAt, &r.updatedAt, &r.revision)
 	return r, err
 }
@@ -136,21 +136,20 @@ func decodeStoredMember(r rawMemberRow) (storedMember, error) {
 		tm = TriggerModeNormal
 	}
 	member := Member{
-		ID:            r.id,
-		Name:          r.name,
-		CharacterID:   r.characterID,
-		Enabled:       r.enabled != 0,
-		Present:       r.present != 0,
-		TriggerMode:   tm,
-		Triggers:      vals.CloneSliceNonNil(triggers),
-		Toggles:       vals.CloneMapNonNil(toggles),
-		ToggleState:   vals.CloneMapNonNil(toggleState),
-		LastSpokeTurn: int(r.lastSpokeTurn),
-		ConnectionID:  r.connectionID,
-		Overrides:     vals.CloneMapNonNil(overrides),
-		CreatedAt:     r.createdAt,
-		UpdatedAt:     r.updatedAt,
-		Revision:      r.revision,
+		ID:           r.id,
+		Name:         r.name,
+		CharacterID:  r.characterID,
+		Enabled:      r.enabled != 0,
+		Present:      r.present != 0,
+		TriggerMode:  tm,
+		Triggers:     vals.CloneSliceNonNil(triggers),
+		Toggles:      vals.CloneMapNonNil(toggles),
+		ToggleState:  vals.CloneMapNonNil(toggleState),
+		ConnectionID: r.connectionID,
+		Overrides:    vals.CloneMapNonNil(overrides),
+		CreatedAt:    r.createdAt,
+		UpdatedAt:    r.updatedAt,
+		Revision:     r.revision,
 	}
 	return storedMember{Position: r.position, IsUser: r.isUser != 0, Member: member}, nil
 }
@@ -165,6 +164,7 @@ func scanMember(sc storage.Row) (storedMember, error) {
 
 type partyStateRow struct {
 	NextMemberSeq    int64
+	Fallback         string
 	Order            string
 	ResponseMode     string
 	UniverseReaction string
@@ -183,10 +183,10 @@ type loadedParty struct {
 func (m *Manager) loadPartyTx(ctx context.Context, tx storage.Tx) (loadedParty, error) {
 	var st partyStateRow
 	err := tx.QueryRow(ctx,
-		`SELECT next_member_seq, order_mode, response_mode, universe_reaction,
+		`SELECT next_member_seq, fallback, order_mode, response_mode, universe_reaction,
 		        created_at, updated_at, revision
 		 FROM party_state WHERE id = 1`).
-		Scan(&st.NextMemberSeq, &st.Order, &st.ResponseMode, &st.UniverseReaction,
+		Scan(&st.NextMemberSeq, &st.Fallback, &st.Order, &st.ResponseMode, &st.UniverseReaction,
 			&st.CreatedAt, &st.UpdatedAt, &st.Revision)
 	if errors.Is(err, storage.ErrNoRows) {
 		return loadedParty{}, apperr.NotFound("party state not found")
@@ -217,6 +217,7 @@ func (m *Manager) loadPartyTx(ctx context.Context, tx storage.Tx) (loadedParty, 
 	}
 	p := Party{
 		Members:          []Member{},
+		Fallback:         st.Fallback,
 		Order:            st.Order,
 		ResponseMode:     st.ResponseMode,
 		UniverseReaction: st.UniverseReaction,
@@ -284,8 +285,8 @@ func insertDefaultsTx(ctx context.Context, tx storage.Tx, name, charID string, n
 	_, err := tx.Exec(ctx,
 		`INSERT INTO party_member (member_id, position, is_user, name, character_id, enabled, present,
 		                           trigger_mode, triggers_json, toggles_json, toggle_state_json,
-		                           last_spoke_turn, connection_id, overrides_json, created_at, updated_at, revision)
-		 VALUES (?, 0, 1, ?, ?, 1, 1, ?, '[]', '{}', '{}', 0, '', '{}', ?, ?, 1)`,
+		                           connection_id, overrides_json, created_at, updated_at, revision)
+		 VALUES (?, 0, 1, ?, ?, 1, 1, ?, '[]', '{}', '{}', '', '{}', ?, ?, 1)`,
 		UserMemberID, name, charID, TriggerModeNormal, now, now)
 	return err
 }
@@ -340,14 +341,15 @@ func (m *Manager) SeedMembersTx(ctx context.Context, tx storage.Tx, characterIDs
 func (m *Manager) Clone(ctx context.Context, srcTx, dstTx storage.Tx) error {
 	var (
 		nextSeq                        int64
-		order, response, universe      string
+		fallback, order                string
+		response, universe             string
 		createdAt, updatedAt, revision int64
 	)
 	err := srcTx.QueryRow(ctx,
-		`SELECT next_member_seq, order_mode, response_mode, universe_reaction,
+		`SELECT next_member_seq, fallback, order_mode, response_mode, universe_reaction,
 		        created_at, updated_at, revision
 		 FROM party_state WHERE id = 1`).
-		Scan(&nextSeq, &order, &response, &universe, &createdAt, &updatedAt, &revision)
+		Scan(&nextSeq, &fallback, &order, &response, &universe, &createdAt, &updatedAt, &revision)
 	if errors.Is(err, storage.ErrNoRows) {
 		return m.initDefaultsTx(ctx, dstTx, m.nowMs())
 	}
@@ -355,10 +357,10 @@ func (m *Manager) Clone(ctx context.Context, srcTx, dstTx storage.Tx) error {
 		return err
 	}
 	if _, err := dstTx.Exec(ctx,
-		`INSERT INTO party_state (id, next_member_seq, order_mode, response_mode, universe_reaction,
-		                          created_at, updated_at, revision)
-		 VALUES (1, ?, ?, ?, ?, ?, ?, ?)`,
-		nextSeq, order, response, universe, createdAt, updatedAt, revision); err != nil {
+		`INSERT INTO party_state (id, next_member_seq, fallback, order_mode, response_mode,
+		                          universe_reaction, created_at, updated_at, revision)
+		 VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		nextSeq, fallback, order, response, universe, createdAt, updatedAt, revision); err != nil {
 		return err
 	}
 	rows, err := srcTx.Query(ctx,
@@ -386,10 +388,10 @@ func (m *Manager) Clone(ctx context.Context, srcTx, dstTx storage.Tx) error {
 		if _, err := dstTx.Exec(ctx,
 			`INSERT INTO party_member (member_id, position, is_user, name, character_id, enabled, present,
 			                           trigger_mode, triggers_json, toggles_json, toggle_state_json,
-			                           last_spoke_turn, connection_id, overrides_json, created_at, updated_at, revision)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			                           connection_id, overrides_json, created_at, updated_at, revision)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			r.id, r.position, r.isUser, r.name, r.characterID, r.enabled, r.present, r.triggerMode,
-			r.triggersJSON, r.togglesJSON, r.toggleStateJSON, r.lastSpokeTurn, r.connectionID,
+			r.triggersJSON, r.togglesJSON, r.toggleStateJSON, r.connectionID,
 			r.overridesJSON, r.createdAt, r.updatedAt, r.revision); err != nil {
 			return err
 		}
@@ -448,13 +450,27 @@ func encodeMemberJSON(m Member) (triggers, toggles, toggleState, overrides strin
 	return
 }
 
+// normalizeFallbackInput takes an empty value as the default, like an empty
+// trigger mode.
+func normalizeFallbackInput(raw string) (string, error) {
+	v := strings.TrimSpace(raw)
+	switch v {
+	case "":
+		return FallbackNone, nil
+	case FallbackNone, FallbackLongestWaiting:
+		return v, nil
+	default:
+		return "", apperr.Validation("invalid party", "fallback: must be none or longest_waiting")
+	}
+}
+
 func normalizeOrderModeInput(raw string) (string, error) {
 	v := strings.TrimSpace(raw)
 	switch v {
-	case OrderRoster, OrderRandom, OrderRotate:
+	case OrderRoster, OrderRandom:
 		return v, nil
 	default:
-		return "", apperr.Validation("invalid party", "order: must be roster, random, or rotate")
+		return "", apperr.Validation("invalid party", "order: must be roster or random")
 	}
 }
 
@@ -653,6 +669,7 @@ type memberPlan struct {
 }
 
 type putPlan struct {
+	Fallback         string
 	Order            string
 	ResponseMode     string
 	UniverseReaction string
@@ -679,6 +696,10 @@ func (m *Manager) normalizeUserInput(ctx context.Context, in UserInput) (User, e
 }
 
 func (m *Manager) planPut(ctx context.Context, lp loadedParty, in PutInput, now int64) (putPlan, error) {
+	fallback, err := normalizeFallbackInput(in.Fallback)
+	if err != nil {
+		return putPlan{}, err
+	}
 	order, err := normalizeOrderModeInput(in.Order)
 	if err != nil {
 		return putPlan{}, err
@@ -805,16 +826,6 @@ func (m *Manager) planPut(ctx context.Context, lp loadedParty, in PutInput, now 
 			triggers = []string{}
 		}
 
-		lastSpoke := 0
-		if mi.LastSpokeTurn != nil {
-			if *mi.LastSpokeTurn < 0 {
-				return putPlan{}, apperr.Validation("invalid party member", "last_spoke_turn must be >= 0")
-			}
-			lastSpoke = *mi.LastSpokeTurn
-		} else if exists {
-			lastSpoke = cur.Member.LastSpokeTurn
-		}
-
 		connID := strings.TrimSpace(mi.ConnectionID)
 		if err := m.validateConnectionForWrite(ctx, connID); err != nil {
 			return putPlan{}, err
@@ -857,21 +868,20 @@ func (m *Manager) planPut(ctx context.Context, lp loadedParty, in PutInput, now 
 			revision = cur.Member.Revision + 1
 		}
 		member := Member{
-			ID:            id,
-			Name:          name,
-			CharacterID:   charID,
-			Enabled:       enabled,
-			Present:       present,
-			TriggerMode:   triggerMode,
-			Triggers:      triggers,
-			Toggles:       toggles,
-			ToggleState:   toggleState,
-			LastSpokeTurn: lastSpoke,
-			ConnectionID:  connID,
-			Overrides:     overrides,
-			CreatedAt:     createdAt,
-			UpdatedAt:     now,
-			Revision:      revision,
+			ID:           id,
+			Name:         name,
+			CharacterID:  charID,
+			Enabled:      enabled,
+			Present:      present,
+			TriggerMode:  triggerMode,
+			Triggers:     triggers,
+			Toggles:      toggles,
+			ToggleState:  toggleState,
+			ConnectionID: connID,
+			Overrides:    overrides,
+			CreatedAt:    createdAt,
+			UpdatedAt:    now,
+			Revision:     revision,
 		}
 		plans = append(plans, memberPlan{Existing: exists, Position: i + 1, Member: member})
 	}
@@ -885,21 +895,20 @@ func (m *Manager) planPut(ctx context.Context, lp loadedParty, in PutInput, now 
 
 	userExists := lp.UserRow != nil
 	userMember := Member{
-		ID:            UserMemberID,
-		Name:          user.Name,
-		CharacterID:   user.CharacterID,
-		Enabled:       true,
-		Present:       true,
-		TriggerMode:   TriggerModeNormal,
-		Triggers:      []string{},
-		Toggles:       map[string]bool{},
-		ToggleState:   map[string]any{},
-		LastSpokeTurn: 0,
-		ConnectionID:  "",
-		Overrides:     map[string]any{},
-		CreatedAt:     now,
-		UpdatedAt:     now,
-		Revision:      1,
+		ID:           UserMemberID,
+		Name:         user.Name,
+		CharacterID:  user.CharacterID,
+		Enabled:      true,
+		Present:      true,
+		TriggerMode:  TriggerModeNormal,
+		Triggers:     []string{},
+		Toggles:      map[string]bool{},
+		ToggleState:  map[string]any{},
+		ConnectionID: "",
+		Overrides:    map[string]any{},
+		CreatedAt:    now,
+		UpdatedAt:    now,
+		Revision:     1,
 	}
 	if userExists {
 		userMember.CreatedAt = lp.UserRow.Member.CreatedAt
@@ -907,6 +916,7 @@ func (m *Manager) planPut(ctx context.Context, lp loadedParty, in PutInput, now 
 	}
 
 	return putPlan{
+		Fallback:         fallback,
 		Order:            order,
 		ResponseMode:     responseMode,
 		UniverseReaction: universeReaction,
@@ -927,10 +937,10 @@ func insertMemberTx(ctx context.Context, tx storage.Tx, position int, mem Member
 	_, err = tx.Exec(ctx,
 		`INSERT INTO party_member (member_id, position, is_user, name, character_id, enabled, present,
 		                           trigger_mode, triggers_json, toggles_json, toggle_state_json,
-		                           last_spoke_turn, connection_id, overrides_json, created_at, updated_at, revision)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		                           connection_id, overrides_json, created_at, updated_at, revision)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		mem.ID, position, boolToInt(mem.ID == UserMemberID), mem.Name, mem.CharacterID, boolToInt(mem.Enabled),
-		boolToInt(mem.Present), mem.TriggerMode, triggers, toggles, toggleState, mem.LastSpokeTurn,
+		boolToInt(mem.Present), mem.TriggerMode, triggers, toggles, toggleState,
 		mem.ConnectionID, overrides, mem.CreatedAt, mem.UpdatedAt, mem.Revision)
 	return err
 }
@@ -959,10 +969,10 @@ func (m *Manager) Put(ctx context.Context, chatID string, in PutInput) (Party, e
 		}
 
 		matched, err := storage.ExecCAS(ctx, tx,
-			`UPDATE party_state SET next_member_seq = ?, order_mode = ?, response_mode = ?,
+			`UPDATE party_state SET next_member_seq = ?, fallback = ?, order_mode = ?, response_mode = ?,
 			        universe_reaction = ?, updated_at = ?, revision = revision + 1
 			 WHERE id = 1 AND revision = ?`,
-			plan.NextMemberSeq, plan.Order, plan.ResponseMode, plan.UniverseReaction,
+			plan.NextMemberSeq, plan.Fallback, plan.Order, plan.ResponseMode, plan.UniverseReaction,
 			now, in.ExpectedRevision)
 		if err != nil {
 			return err
@@ -991,7 +1001,7 @@ func (m *Manager) Put(ctx context.Context, chatID string, in PutInput) (Party, e
 			if _, err := tx.Exec(ctx,
 				`UPDATE party_member SET position = 0, is_user = 1, name = ?, character_id = ?,
 				        enabled = 1, present = 1, trigger_mode = ?, triggers_json = ?,
-				        toggles_json = ?, toggle_state_json = ?, last_spoke_turn = 0,
+				        toggles_json = ?, toggle_state_json = ?,
 				        connection_id = '', overrides_json = ?, updated_at = ?, revision = ?
 				 WHERE member_id = ?`,
 				u.Name, u.CharacterID, u.TriggerMode, ut, utog, uts, uov,
@@ -1014,11 +1024,11 @@ func (m *Manager) Put(ctx context.Context, chatID string, in PutInput) (Party, e
 				if _, err := tx.Exec(ctx,
 					`UPDATE party_member SET position = ?, name = ?, character_id = ?, enabled = ?,
 					        present = ?, trigger_mode = ?, triggers_json = ?, toggles_json = ?,
-					        toggle_state_json = ?, last_spoke_turn = ?, connection_id = ?,
+					        toggle_state_json = ?, connection_id = ?,
 					        overrides_json = ?, updated_at = ?, revision = ?
 					 WHERE member_id = ? AND is_user = 0`,
 					mp.Position, mem.Name, mem.CharacterID, boolToInt(mem.Enabled),
-					boolToInt(mem.Present), mem.TriggerMode, tj, tog, ts, mem.LastSpokeTurn,
+					boolToInt(mem.Present), mem.TriggerMode, tj, tog, ts,
 					mem.ConnectionID, ov, mem.UpdatedAt, mem.Revision, mem.ID); err != nil {
 					return err
 				}
@@ -1032,6 +1042,7 @@ func (m *Manager) Put(ctx context.Context, chatID string, in PutInput) (Party, e
 		out = Party{
 			User:             User{Name: u.Name, CharacterID: u.CharacterID},
 			Members:          make([]Member, 0, len(plan.Members)),
+			Fallback:         plan.Fallback,
 			Order:            plan.Order,
 			ResponseMode:     plan.ResponseMode,
 			UniverseReaction: plan.UniverseReaction,

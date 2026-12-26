@@ -2292,7 +2292,6 @@ export const PartyMemberSchema = z.looseObject({
   created_at: z.number().int(),
   enabled: z.boolean(),
   id: z.string(),
-  last_spoke_turn: z.number().int(),
   name: z.string(),
   overrides: z.record(z.string(), z.unknown()),
   present: z.boolean(),
@@ -2313,6 +2312,7 @@ export type PartyUser = z.infer<typeof PartyUserSchema>;
 
 export const PartySchema = z.looseObject({
   created_at: z.number().int(),
+  fallback: z.string(),
   members: z.array(PartyMemberSchema),
   order: z.string(),
   response_mode: z.string(),
@@ -2328,7 +2328,6 @@ export const PartyMemberInputSchema = z.looseObject({
   connection_id: z.string(),
   enabled: z.boolean().nullable().optional(),
   id: z.string(),
-  last_spoke_turn: z.number().int().nullable().optional(),
   name: z.string(),
   overrides: z.record(z.string(), z.unknown()),
   present: z.boolean().nullable().optional(),
@@ -2344,7 +2343,6 @@ export const PartyMemberInputStrictSchema = z.strictObject({
   connection_id: z.string(),
   enabled: z.boolean().nullable().optional(),
   id: z.string(),
-  last_spoke_turn: z.number().int().nullable().optional(),
   name: z.string(),
   overrides: z.record(z.string(), z.unknown()),
   present: z.boolean().nullable().optional(),
@@ -2369,6 +2367,7 @@ export type PartyUserInputStrict = z.infer<typeof PartyUserInputStrictSchema>;
 
 export const PartyPutRequestSchema = z.looseObject({
   expected_revision: z.number().int(),
+  fallback: z.string(),
   members: z.array(PartyMemberInputSchema),
   order: z.string(),
   response_mode: z.string(),
@@ -2379,6 +2378,7 @@ export type PartyPutRequest = z.infer<typeof PartyPutRequestSchema>;
 
 export const PartyPutRequestStrictSchema = z.strictObject({
   expected_revision: z.number().int(),
+  fallback: z.string(),
   members: z.array(PartyMemberInputStrictSchema),
   order: z.string(),
   response_mode: z.string(),

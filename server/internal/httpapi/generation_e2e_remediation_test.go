@@ -628,13 +628,6 @@ func TestGenerationE2ECancelAndFailureInvariants(t *testing.T) {
 			rows[4].Text != "Partial party line" || rows[4].TurnOrdinal != 1 {
 			t.Fatalf("rows after canceled party = %+v", rows)
 		}
-		gotParty, err := f.sp.Party.Get(f.ctx, chatID)
-		if err != nil {
-			t.Fatalf("Party.Get: %v", err)
-		}
-		if len(gotParty.Members) != 1 || gotParty.Members[0].ID != aliceID || gotParty.Members[0].LastSpokeTurn != 1 {
-			t.Fatalf("party after canceled phase = %+v, want last_spoke_turn 1", gotParty.Members)
-		}
 	})
 
 	t.Run("explicit filtered stage does not persist sticky presence for excluded members", func(t *testing.T) {

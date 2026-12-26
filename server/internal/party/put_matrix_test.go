@@ -36,8 +36,8 @@ func TestPutOmissionMatrixTable(t *testing.T) {
 			Name: "Alice", CharacterID: "c1", Enabled: boolPtr(false), Present: boolPtr(true),
 			TriggerMode: TriggerModeSticky, Triggers: []string{"keyword:hi"},
 			Toggles: map[string]bool{"alert": false}, ToggleState: map[string]any{"alert": true},
-			LastSpokeTurn: intPtr(4), ConnectionID: "conn1",
-			Overrides: map[string]any{"instruction_append": "be brief"},
+			ConnectionID: "conn1",
+			Overrides:    map[string]any{"instruction_append": "be brief"},
 		}},
 	})
 
@@ -57,7 +57,6 @@ func TestPutOmissionMatrixTable(t *testing.T) {
 					!reflect.DeepEqual(m.Triggers, []string{"keyword:hi"}) ||
 					!reflect.DeepEqual(m.Toggles, map[string]bool{"alert": false}) ||
 					!reflect.DeepEqual(m.ToggleState, map[string]any{"alert": true}) ||
-					m.LastSpokeTurn != 4 ||
 					!reflect.DeepEqual(m.Overrides, map[string]any{"instruction_append": "be brief"}) ||
 					m.ConnectionID != "" || m.CharacterID != "" || m.Name != "Alice" ||
 					m.Revision != before.Members[0].Revision+1 {
@@ -71,7 +70,7 @@ func TestPutOmissionMatrixTable(t *testing.T) {
 				return scaffold(p, []MemberInput{{
 					ID: "1", Name: "Alice", Enabled: boolPtr(true), Present: boolPtr(false),
 					Triggers: []string{}, Toggles: map[string]bool{},
-					ToggleState: map[string]any{}, LastSpokeTurn: intPtr(0),
+					ToggleState:  map[string]any{},
 					ConnectionID: "", Overrides: map[string]any{},
 				}})
 			},
@@ -80,7 +79,7 @@ func TestPutOmissionMatrixTable(t *testing.T) {
 				if !m.Enabled || m.Present || m.Triggers == nil || len(m.Triggers) != 0 ||
 					m.Toggles == nil || len(m.Toggles) != 0 ||
 					m.ToggleState == nil || len(m.ToggleState) != 0 ||
-					m.Overrides == nil || len(m.Overrides) != 0 || m.LastSpokeTurn != 0 {
+					m.Overrides == nil || len(m.Overrides) != 0 {
 					t.Fatalf("member after non-nil empty = %+v", m)
 				}
 			},
@@ -154,7 +153,7 @@ func TestPutOmissionMatrixTable(t *testing.T) {
 					m.Triggers == nil || len(m.Triggers) != 0 ||
 					m.Toggles == nil || len(m.Toggles) != 0 ||
 					m.ToggleState == nil || len(m.ToggleState) != 0 ||
-					m.LastSpokeTurn != 0 || m.ConnectionID != "" ||
+					m.ConnectionID != "" ||
 					m.Overrides == nil || len(m.Overrides) != 0 || m.Revision != 1 ||
 					m.CreatedAt != env.nowMs() || m.UpdatedAt != env.nowMs() {
 					t.Fatalf("new member defaults = %+v", m)

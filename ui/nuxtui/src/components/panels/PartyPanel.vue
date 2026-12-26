@@ -9,30 +9,29 @@
 // The server owns selection and
 // triggers; this panel never opens or advances turns. Pure model/validation
 // lives in `party-helpers.ts`.
-import { computed, onMounted, reactive, ref, useId, watch } from 'vue';
-import WithHelp from '@/components/container/WithHelp.vue';
+import { computed, onMounted, ref, useId, watch } from 'vue';
 import PanelEmpty from '@/components/panels/PanelEmpty.vue';
+import PartyMemberRow from '@/components/panels/PartyMemberRow.vue';
+import PartyRow from '@/components/panels/PartyRow.vue';
 import PartyUniverseCharacters from '@/components/panels/PartyUniverseCharacters.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
-import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import UCheckboxGroup from '@nuxt/ui/components/CheckboxGroup.vue';
 import UForm from '@nuxt/ui/components/Form.vue';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
+import UPopover from '@nuxt/ui/components/Popover.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
-import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import FormFooter from '@/components/container/FormFooter.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import { usePanelSurfaceActive } from '@/composables/panel-surface-active';
 import { useDraftBinding } from '@/composables/use-draft-binding';
-import { isInteractiveTarget, shortcutBlocked } from '@/app/hotkeys';
 import type { ChatSettings, Party, Sheet } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
 import { prefixedId } from '@/shared/ids';
@@ -41,10 +40,9 @@ import type { SurfaceContext } from '@/surfaces/types';
 import { useChatStore, useCollectionsStore, useSettingsStore } from '@/stores';
 import type { UiError } from '@/stores';
 import {
+  PARTY_FALLBACK_OPTIONS,
   PARTY_ORDER_OPTIONS,
   PARTY_RESPONSE_MODE_OPTIONS,
-  PARTY_TRIGGER_MODE_OPTIONS,
-  PARTY_TRIGGER_TURN_BASIS_OPTIONS,
   PARTY_UNIVERSE_REACTION_OPTIONS,
   addableCharacters,
   buildPartyDraft,
@@ -59,7 +57,6 @@ import {
   connectionSelectValue,
   connectionValueFromSelect,
   createMemberFromCharacter,
-  declaredToggleNames,
   emptyPartyDraft,
   emptyPartySettingsDraft,
   partyDraftDirty,
@@ -71,16 +68,11 @@ import {
 import type {
   PartyDraft,
   PartyDraftMember,
-  PartyDraftToggle,
-  PartyOrderMode,
   PartyResponseMode,
   PartySettingsDraft,
-  PartyTriggerMode,
-  PartyTriggerTurnBasis,
   PartyUniverseReaction,
 } from './party-helpers';
 
-type QuickGroup = 'keyword' | 'turn' | 'probability' | 'toggle';
 type PartyViewState = 'unavailable' | 'loading' | 'error' | 'ready';
 
 const props = defineProps<{ context?: SurfaceContext }>();
@@ -198,6 +190,7 @@ const settingsUnsaved = computed(() => {
   return (
     (party !== null &&
       (party.order !== draftParty.value.order ||
+        party.fallback !== draftParty.value.fallback ||
         party.responseMode !== draftParty.value.responseMode ||
         party.universeReaction !== draftParty.value.universeReaction)) ||
     (own !== null &&
@@ -267,34 +260,6 @@ watch(
   },
 );
 
-function memberCharacterItems(member: PartyDraftMember) {
-  return characterSelectItems(collections.characters, 'No character', member.characterId);
-}
-
-function memberConnectionItems(member: PartyDraftMember) {
-  return connectionSelectItems(
-    settings.chatConnections,
-    'Inherit chat party connection',
-    member.connectionId,
-  );
-}
-
-function responseOverrideItems(member: PartyDraftMember) {
-  return connectionSelectItems(
-    settings.chatConnections,
-    'None (inherit)',
-    member.overrides.responseConnectionId,
-  );
-}
-
-function generationOverrideItems(member: PartyDraftMember) {
-  return connectionSelectItems(
-    settings.chatConnections,
-    'None (inherit)',
-    member.overrides.generationConnectionId,
-  );
-}
-
 const settingsResponseConnectionItems = computed(() =>
   connectionSelectItems(
     settings.chatConnections,
@@ -329,7 +294,7 @@ function toText(value: unknown): string {
 
 const userCharacterText = computed(() => {
   const id = draftParty.value.user.characterId.trim();
-  if (!id) return 'No persona character';
+  if (!id) return '';
   const character = characterFor(id);
   return character ? characterLabel(character) : `${id} (unavailable)`;
 });
@@ -341,13 +306,6 @@ const userInitials = computed(() => {
   return initials(character ? characterLabel(character) : '');
 });
 
-function memberCharacterText(member: PartyDraftMember): string {
-  const id = member.characterId.trim();
-  if (!id) return 'No character';
-  const character = characterFor(id);
-  return character ? characterLabel(character) : `${id} (unavailable)`;
-}
-
 function memberDisplayLabel(member: PartyDraftMember): string {
   const name = member.name.trim();
   if (name) return name;
@@ -356,78 +314,10 @@ function memberDisplayLabel(member: PartyDraftMember): string {
   return member.id ? `Member ${member.id}` : 'New member';
 }
 
-function memberInitials(member: PartyDraftMember): string {
-  const name = member.name.trim();
-  if (name) return initials(name);
-  const character = characterFor(member.characterId);
-  return initials(character ? characterLabel(character) : '');
-}
-
-function toggleStateLabel(toggle: PartyDraftToggle): string {
-  const name = toggle.name.trim();
-  return name ? `${name} on` : 'Toggle state on';
-}
-
-// --- Composer-local state (never persisted) --------------------------------
-
-const triggerInputs = reactive<Record<string, string>>({});
-const quickModes = reactive<Record<string, QuickGroup | ''>>({});
-const quickKeywords = reactive<Record<string, string>>({});
-const quickTurnBases = reactive<Record<string, PartyTriggerTurnBasis>>({});
-const quickTurnEvers = reactive<Record<string, string>>({});
-const quickProbabilities = reactive<Record<string, string>>({});
-const quickToggleNames = reactive<Record<string, string>>({});
-
-function clearRecord(map: Record<string, unknown>): void {
-  for (const key of Object.keys(map)) delete map[key];
-}
-
-function clearComposerInputs(): void {
-  addCharacterId.value = '';
-  clearRecord(triggerInputs);
-  clearRecord(quickModes);
-  clearRecord(quickKeywords);
-  clearRecord(quickTurnBases);
-  clearRecord(quickTurnEvers);
-  clearRecord(quickProbabilities);
-  clearRecord(quickToggleNames);
-}
-
-function triggerInput(member: PartyDraftMember): string {
-  return triggerInputs[member.key] ?? '';
-}
-
-function quickMode(member: PartyDraftMember): QuickGroup | '' {
-  return quickModes[member.key] ?? '';
-}
-
-function quickKeyword(member: PartyDraftMember): string {
-  return quickKeywords[member.key] ?? '';
-}
-
-function quickTurnBasis(member: PartyDraftMember): PartyTriggerTurnBasis {
-  return quickTurnBases[member.key] ?? 'universe';
-}
-
-function quickTurnEvery(member: PartyDraftMember): string {
-  return quickTurnEvers[member.key] ?? '1';
-}
-
-function quickProbability(member: PartyDraftMember): string {
-  return quickProbabilities[member.key] ?? '';
-}
-
-function quickToggleItems(member: PartyDraftMember) {
-  return declaredToggleNames(member.toggles).map((name) => ({ label: name, value: name }));
-}
-
-function quickToggleName(member: PartyDraftMember): string {
-  const value = quickToggleNames[member.key] ?? '';
-  return declaredToggleNames(member.toggles).includes(value) ? value : '';
-}
-
 // Selection-driven reload; the drafts follow the selected chat by themselves.
-watch(chatId, clearComposerInputs);
+watch(chatId, () => {
+  addCharacterId.value = '';
+});
 watch(
   () => [props.context?.chatId ?? '', chat.activeChatId ?? ''] as const,
   () => {
@@ -447,10 +337,11 @@ function setUserCharacter(value: unknown): void {
 }
 
 function setOrder(value: unknown): void {
-  if (value !== 'roster' && value !== 'random' && value !== 'rotate') return;
-  const next: PartyOrderMode = value;
-  if (draftParty.value.order === next) return;
-  draftParty.value.order = next;
+  if (value === 'roster' || value === 'random') draftParty.value.order = value;
+}
+
+function setFallback(value: unknown): void {
+  if (value === 'none' || value === 'longest_waiting') draftParty.value.fallback = value;
 }
 
 function setResponseMode(value: unknown): void {
@@ -477,45 +368,6 @@ function setSettingsResponseConnection(value: unknown): void {
 
 function setSettingsGenerationConnection(value: unknown): void {
   draftSettings.value.generationConnectionId = connectionValueFromSelect(value);
-}
-
-function setMemberName(member: PartyDraftMember, value: unknown): void {
-  member.name = toText(value);
-}
-
-function setMemberCharacter(member: PartyDraftMember, value: unknown): void {
-  member.characterId = characterValueFromSelect(value);
-}
-
-function setMemberConnection(member: PartyDraftMember, value: unknown): void {
-  member.connectionId = connectionValueFromSelect(value);
-}
-
-function setMemberEnabled(member: PartyDraftMember, value: unknown): void {
-  member.enabled = value === true;
-}
-
-function setMemberPresent(member: PartyDraftMember, value: unknown): void {
-  member.present = value === true;
-}
-
-function setMemberTriggerMode(member: PartyDraftMember, value: unknown): void {
-  if (value !== 'normal' && value !== 'sticky') return;
-  const next: PartyTriggerMode = value;
-  if (member.triggerMode === next) return;
-  member.triggerMode = next;
-}
-
-function setOverrideResponse(member: PartyDraftMember, value: unknown): void {
-  member.overrides.responseConnectionId = connectionValueFromSelect(value);
-}
-
-function setOverrideGeneration(member: PartyDraftMember, value: unknown): void {
-  member.overrides.generationConnectionId = connectionValueFromSelect(value);
-}
-
-function setOverrideInstruction(member: PartyDraftMember, value: unknown): void {
-  member.overrides.instructionAppend = toText(value);
 }
 
 // --- Roster editing (draft-only until Save) ---------------------------------
@@ -554,6 +406,31 @@ function moveMember(index: number, delta: -1 | 1): void {
   members.splice(target, 0, moved);
 }
 
+/**
+ * Mute and scene switches are saved at once, on what the server holds, while
+ * other edits stay unsaved: the draft store keeps what is typed during a save.
+ */
+async function changeNow(
+  member: PartyDraftMember,
+  change: Partial<Pick<PartyDraftMember, 'enabled' | 'present'>>,
+): Promise<void> {
+  const known = member.id && partyDraft.baseline.value?.members.some((one) => one.id === member.id);
+  if (!known || saving.value) {
+    Object.assign(member, change);
+    return;
+  }
+  const apply = (party: PartyDraft): PartyDraft => ({
+    ...party,
+    members: party.members.map((one) => (one.id === member.id ? { ...one, ...change } : one)),
+  });
+  const edited = apply(draftParty.value);
+  chat.clearPartyError();
+  partyDraft.setValue(apply(partyDraft.baseline.value!));
+  const saved = partyDraft.save();
+  partyDraft.setValue(edited);
+  await saved;
+}
+
 // --- Reply now --------------------------------------------------------------
 
 /** Members the server knows, in the panel's order. */
@@ -584,133 +461,21 @@ async function askForReply(memberIds: string[]): Promise<void> {
   if (!res.ok) askError.value = res.reason ?? res.error?.message ?? 'The reply could not be started';
 }
 
+const askOpen = ref(false);
+function askTogether(): void {
+  askOpen.value = false;
+  void askForReply(pickedMembers.value);
+}
+
+/** Members are matched by id; one not saved yet has nothing running. */
+function activityOf(member: PartyDraftMember) {
+  return chat.activeChatId === chatId.value ? chat.partyActivity[member.id] : undefined;
+}
+
 watch(chatId, () => {
   picked.value = [];
   askError.value = '';
 });
-
-// --- Triggers --------------------------------------------------------------
-
-function addTriggerToken(member: PartyDraftMember, token: string): void {
-  const trimmed = typeof token === 'string' ? token.trim() : '';
-  if (!trimmed) return;
-  member.triggers.push(trimmed);
-}
-
-function setTriggerValue(member: PartyDraftMember, index: number, value: unknown): void {
-  if (index < 0 || index >= member.triggers.length) return;
-  member.triggers[index] = toText(value);
-}
-
-function removeTrigger(member: PartyDraftMember, index: number): void {
-  if (index < 0 || index >= member.triggers.length) return;
-  member.triggers.splice(index, 1);
-}
-
-function setTriggerInput(member: PartyDraftMember, value: unknown): void {
-  triggerInputs[member.key] = toText(value);
-}
-
-function addRawTrigger(member: PartyDraftMember): boolean {
-  const raw = triggerInput(member).trim();
-  if (!raw) return false;
-  addTriggerToken(member, raw);
-  triggerInputs[member.key] = '';
-  return true;
-}
-
-function onTriggerEnter(member: PartyDraftMember, event: KeyboardEvent): void {
-  if (shortcutBlocked(event, 'Enter')) return;
-  if (isInteractiveTarget(event.target)) return;
-  if (!addRawTrigger(member)) return;
-  event.preventDefault();
-}
-
-function setQuickMode(member: PartyDraftMember, mode: QuickGroup): void {
-  quickModes[member.key] = mode;
-}
-
-function setQuickKeyword(member: PartyDraftMember, value: unknown): void {
-  quickKeywords[member.key] = toText(value);
-}
-
-function setQuickTurnBasis(member: PartyDraftMember, value: unknown): void {
-  if (value === 'universe' || value === 'round' || value === 'any') {
-    quickTurnBases[member.key] = value;
-  }
-}
-
-function setQuickTurnEvery(member: PartyDraftMember, value: unknown): void {
-  quickTurnEvers[member.key] = toText(value);
-}
-
-function setQuickProbability(member: PartyDraftMember, value: unknown): void {
-  quickProbabilities[member.key] = toText(value);
-}
-
-function setQuickToggleName(member: PartyDraftMember, value: unknown): void {
-  quickToggleNames[member.key] = toText(value);
-}
-
-function addKeywordQuick(member: PartyDraftMember): void {
-  const raw = quickKeyword(member);
-  const keywords = raw
-    .split(',')
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
-  if (keywords.length === 0) return;
-  addTriggerToken(member, `keyword:${keywords.join(', ')}`);
-  quickKeywords[member.key] = '';
-}
-
-function addTurnQuick(member: PartyDraftMember): void {
-  const every = quickTurnEvery(member).trim();
-  if (!every) return;
-  addTriggerToken(member, `turn:${quickTurnBasis(member)}:${every}`);
-}
-
-function addProbabilityQuick(member: PartyDraftMember): void {
-  const raw = quickProbability(member).trim();
-  if (!raw) return;
-  addTriggerToken(member, `probability:${raw}`);
-  quickProbabilities[member.key] = '';
-}
-
-function addToggleQuick(member: PartyDraftMember): void {
-  const name = quickToggleName(member);
-  if (!name) return;
-  addTriggerToken(member, `toggle:${name}`);
-  quickToggleNames[member.key] = '';
-}
-
-// --- Toggles ---------------------------------------------------------------
-
-function addToggle(member: PartyDraftMember): void {
-  member.toggles.push({
-    key: prefixedId('new-toggle'),
-    name: '',
-    defaultActive: false,
-    state: false,
-  });
-}
-
-function setToggleName(member: PartyDraftMember, toggle: PartyDraftToggle, value: unknown): void {
-  toggle.name = toText(value);
-}
-
-function setToggleState(
-  member: PartyDraftMember,
-  toggle: PartyDraftToggle,
-  value: unknown,
-): void {
-  toggle.state = value === true;
-}
-
-function removeToggle(member: PartyDraftMember, toggle: PartyDraftToggle): void {
-  const index = member.toggles.indexOf(toggle);
-  if (index < 0) return;
-  member.toggles.splice(index, 1);
-}
 
 // --- Save / cancel / reload ------------------------------------------------
 
@@ -744,9 +509,6 @@ function keepSavedMembers(saved: PartyDraft, attempt: PartyDraft): void {
     const entry = savedByKey.get(member.key);
     if (!entry) continue;
     member.id = entry.saved.id;
-    if (typeof entry.saved.lastSpokeTurn === 'number') {
-      member.lastSpokeTurn = entry.saved.lastSpokeTurn;
-    }
     if (entry.attempt.name.trim() === member.name.trim()) {
       member.name = entry.saved.name;
     }
@@ -794,7 +556,7 @@ async function reload(): Promise<void> {
   if (chatId.value !== id || chat.partyError || chat.error) return;
   adoptServer(partyDraft);
   adoptServer(settingsDraft);
-  clearComposerInputs();
+  addCharacterId.value = '';
 }
 
 onMounted(() => {
@@ -807,68 +569,61 @@ onMounted(() => {
   <UForm data-party-panel class="flex min-w-0 flex-col" @submit="save">
     <template v-if="viewState === 'ready'">
       <div class="flex min-w-0 flex-col gap-4 p-3">
-        <section :aria-labelledby="`${uid}-roster`" class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-3">
-          <h3 :id="`${uid}-roster`" class="col-span-full text-sm font-semibold text-highlighted">Roster</h3>
-
-          <!-- Several members at once; one member has the button on its card -->
-          <div
-            v-if="askItems.length > 1"
-            data-party-ask
-            class="col-span-full flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-md bg-elevated px-3 py-2"
-          >
-            <UCheckboxGroup
-              v-model="picked"
-              data-party-ask-members
-              :items="askItems"
-              orientation="horizontal"
-              aria-label="Who replies now"
-              :ui="{ fieldset: 'flex-wrap gap-x-4 gap-y-1' }"
-              class="min-w-0"
-            />
-            <UButton
-              data-party-ask-reply
-              :label="pickedMembers.length > 1 ? 'Reply now together' : 'Reply now'"
-              :icon="icons.messagesSquare"
-              color="primary"
-              variant="soft"
-              size="sm"
-              class="touch-target ms-auto shrink-0"
-              :disabled="!canAsk || pickedMembers.length === 0"
-              :title="askBlockedReason || (pickedMembers.length === 0 ? 'Pick who replies first' : 'Lets them reply to the story as it stands, muted or not')"
-              @click="askForReply(pickedMembers)"
-            />
+        <section :aria-labelledby="`${uid}-roster`" class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-2">
+          <div class="col-span-full flex min-w-0 items-center justify-between gap-2">
+            <h3 :id="`${uid}-roster`" class="text-sm font-semibold text-highlighted">Roster</h3>
+            <!-- Several members at once; one member has the button on its row -->
+            <UPopover v-if="askItems.length > 1" v-model:open="askOpen" :content="{ side: 'bottom', align: 'end' }">
+              <UButton
+                data-party-ask-open
+                label="Reply together"
+                :icon="icons.messagesSquare"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                class="touch-target"
+                title="Let several members reply now, in one go"
+              />
+              <template #content>
+                <div data-party-ask class="flex max-w-[calc(100vw-2rem)] flex-col gap-3 p-3">
+                  <UCheckboxGroup
+                    v-model="picked"
+                    data-party-ask-members
+                    :items="askItems"
+                    aria-label="Who replies now"
+                  />
+                  <UButton
+                    data-party-ask-reply
+                    label="Reply now"
+                    :icon="icons.messagesSquare"
+                    color="primary"
+                    variant="soft"
+                    size="sm"
+                    class="touch-target self-end"
+                    :disabled="!canAsk || pickedMembers.length === 0"
+                    :title="askBlockedReason || (pickedMembers.length === 0 ? 'Pick who replies first' : 'Lets them reply to the story as it stands, muted or not')"
+                    @click="askTogether"
+                  />
+                </div>
+              </template>
+            </UPopover>
           </div>
           <p v-if="askError" data-party-ask-error class="col-span-full text-meta text-error" role="alert">
             {{ askError }}
           </p>
 
-          <!-- User / persona row -->
-          <UCard
+          <PartyRow
             data-party-user
-            :ui="{ body: 'flex min-w-0 flex-col gap-3 p-3 sm:p-3' }"
-            class="min-w-0"
+            class="col-span-full"
+            :name="draftParty.user.name.trim() || userCharacterText || 'You'"
+            :initials="userInitials"
+            :character="characterFor(draftParty.user.characterId)"
           >
-            <div class="flex min-w-0 items-start gap-2">
-              <span
-                data-party-avatar
-                class="flex size-8 shrink-0 items-center justify-center rounded-full bg-elevated text-xs font-semibold text-highlighted"
-                aria-hidden="true"
-              >
-                {{ userInitials }}
+            <template #line>
+              <span data-party-user-role class="truncate text-meta text-muted">
+                {{ userCharacterText ? `You, playing ${userCharacterText}` : 'You, without a persona' }}
               </span>
-              <div data-party-user-identity class="flex min-w-0 flex-1 flex-col gap-1">
-                <span class="min-w-0 break-words text-sm font-medium text-highlighted">
-                  User / persona
-                </span>
-                <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <UBadge label="User" size="sm" color="neutral" variant="subtle" />
-                  <span data-party-user-role class="min-w-0 break-words text-meta text-muted">
-                    {{ userCharacterText }}
-                  </span>
-                </div>
-              </div>
-            </div>
-
+            </template>
             <FormField
               label="Your name"
               name="party-user-name"
@@ -882,7 +637,6 @@ onMounted(() => {
                 @update:model-value="setUserName"
               />
             </FormField>
-
             <FormField label="Your persona" help="The character you play. The AI gets their description." name="party-user-character">
               <USelectMenu
                 data-party-user-character
@@ -894,530 +648,26 @@ onMounted(() => {
                 @update:model-value="setUserCharacter"
               />
             </FormField>
-          </UCard>
+          </PartyRow>
 
-          <!-- LLM member cards -->
-          <UCard
+          <PartyMemberRow
             v-for="(member, memberIndex) in draftParty.members"
             :key="member.key"
-            data-party-member
-            :data-member-id="member.id"
-            :data-member-key="member.key"
-            :ui="{ body: 'flex min-w-0 flex-col gap-3 p-3 sm:p-3' }"
-            class="min-w-0"
-          >
-            <div data-party-member-header class="flex min-w-0 flex-wrap items-start gap-2">
-              <span
-                data-party-avatar
-                class="flex size-8 shrink-0 items-center justify-center rounded-full bg-elevated text-xs font-semibold text-highlighted"
-                aria-hidden="true"
-              >
-                {{ memberInitials(member) }}
-              </span>
-              <div
-                data-party-member-identity
-                class="flex min-w-28 flex-1 flex-col gap-1"
-              >
-                <span
-                  data-party-member-label
-                  class="min-w-0 break-words text-sm font-medium text-highlighted"
-                >
-                  {{ memberDisplayLabel(member) }}
-                </span>
-                <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <UBadge label="LLM member" size="sm" color="neutral" variant="subtle" />
-                  <span data-party-member-role class="min-w-0 break-words text-meta text-muted">
-                    {{ memberCharacterText(member) }}
-                  </span>
-                </div>
-              </div>
-              <div data-party-member-actions class="ms-auto flex shrink-0 flex-wrap items-center gap-0.5">
-                <UButton
-                  data-party-member-up
-                  :icon="icons.chevronUp"
-                  color="neutral"
-                  variant="ghost"
-                  square
-                  size="xs"
-                  class="hit-target size-8 shrink-0"
-                  :disabled="memberIndex === 0"
-                  :aria-label="`Move ${memberDisplayLabel(member)} up`"
-                  :title="`Move ${memberDisplayLabel(member)} up`"
-                  @click="moveMember(memberIndex, -1)"
-                />
-                <UButton
-                  data-party-member-down
-                  :icon="icons.chevronDown"
-                  color="neutral"
-                  variant="ghost"
-                  square
-                  size="xs"
-                  class="hit-target size-8 shrink-0"
-                  :disabled="memberIndex === draftParty.members.length - 1"
-                  :aria-label="`Move ${memberDisplayLabel(member)} down`"
-                  :title="`Move ${memberDisplayLabel(member)} down`"
-                  @click="moveMember(memberIndex, 1)"
-                />
-                <UButton
-                  data-party-member-remove
-                  :icon="icons.trash"
-                  color="error"
-                  variant="ghost"
-                  square
-                  size="xs"
-                  class="hit-target size-8 shrink-0"
-                  :aria-label="`Remove ${memberDisplayLabel(member)}`"
-                  :title="`Remove ${memberDisplayLabel(member)}`"
-                  @click="removeMember(memberIndex)"
-                />
-              </div>
-            </div>
-
-            <FormField
-              label="Name"
-              :name="`party-member-${member.key}-name`"
-              help="Blank resolves from the character sheet when one is selected."
-            >
-              <UInput
-                data-party-member-name
-                :model-value="member.name"
-                placeholder="Member name"
-                class="w-full"
-                @update:model-value="setMemberName(member, $event)"
-              />
-            </FormField>
-
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <UButton
-                data-party-member-ask
-                label="Reply now"
-                :icon="icons.messageSquare"
-                color="primary"
-                variant="soft"
-                size="sm"
-                class="touch-target shrink-0"
-                :disabled="!canAsk || !member.id"
-                :aria-label="`Reply now: ${memberDisplayLabel(member)}`"
-                :title="!member.id ? 'Save the party first' : askBlockedReason || 'Replies to the story as it stands, muted or not'"
-                @click="askForReply([member.id])"
-              />
-              <WithHelp
-                label="Replies automatically"
-                :text="member.enabled ? 'Replies automatically' : 'Muted: stays in the story, replies only when you ask'"
-              >
-                <USwitch
-                  data-party-member-enabled
-                  :label="member.enabled ? 'Replies automatically' : 'Muted'"
-                  aria-label="Replies automatically"
-                  :checked-icon="icons.readAloud"
-                  :unchecked-icon="icons.stopReading"
-                  :model-value="member.enabled"
-                  @update:model-value="setMemberEnabled(member, $event)"
-                />
-              </WithHelp>
-              <WithHelp
-                v-if="member.triggerMode === 'sticky'"
-                label="In the scene"
-                text="They reply every turn until they leave the scene."
-              >
-                <USwitch
-                  data-party-member-present
-                  label="In the scene"
-                  :model-value="member.present"
-                  @update:model-value="setMemberPresent(member, $event)"
-                />
-              </WithHelp>
-            </div>
-
-            <div class="flex min-w-0 flex-col gap-3">
-              <FormField
-                label="Character"
-                help="The character sheet this member plays. The AI gets its description."
-                :name="`party-member-${member.key}-character`"
-              >
-                <USelectMenu
-                  data-party-member-character
-                  value-key="value"
-                  :items="memberCharacterItems(member)"
-                  :model-value="characterSelectValue(member.characterId)"
-                  :loading="collections.loading.characters && !collections.loaded.characters"
-                  class="w-full"
-                  @update:model-value="setMemberCharacter(member, $event)"
-                />
-              </FormField>
-
-              <FormField
-                label="Connection"
-                :name="`party-member-${member.key}-connection`"
-                :error="allErrors[`members.${member.key}.connectionId`]"
-                help="Blank inherits the chat party connection."
-              >
-                <USelectMenu
-                  data-party-member-connection
-                  value-key="value"
-                  :items="memberConnectionItems(member)"
-                  :model-value="connectionSelectValue(member.connectionId)"
-                  :loading="settings.loading && !settings.loaded"
-                  class="w-full"
-                  @update:model-value="setMemberConnection(member, $event)"
-                />
-              </FormField>
-
-              <FormField label="Speaks" help="When a trigger matches: this character answers that turn. Stays in the scene: once triggered they answer every turn until they leave." :name="`party-member-${member.key}-trigger-mode`">
-                <USelect
-                  data-party-member-trigger-mode
-                  :items="PARTY_TRIGGER_MODE_OPTIONS"
-                  :model-value="member.triggerMode"
-                  class="w-full"
-                  @update:model-value="setMemberTriggerMode(member, $event)"
-                />
-              </FormField>
-            </div>
-
-            <!-- Triggers editor -->
-            <div data-party-triggers class="flex min-w-0 flex-col gap-2">
-              <span class="text-sm font-medium text-highlighted">Triggers</span>
-              <p class="text-meta text-muted">
-                Any one of these brings the member in. With none, they answer every turn.
-              </p>
-              <ul v-if="member.triggers.length > 0" class="flex min-w-0 flex-col gap-2">
-                <li
-                  v-for="(token, triggerIndex) in member.triggers"
-                  :key="triggerIndex"
-                  data-party-trigger-token
-                  :data-trigger-index="triggerIndex"
-                  class="flex min-w-0 flex-col gap-1"
-                >
-                  <div class="flex min-w-0 items-center gap-1">
-                    <UInput
-                      data-party-trigger-value
-                      :model-value="token"
-                      :aria-label="`Trigger ${triggerIndex + 1} for ${memberDisplayLabel(member)}`"
-                      placeholder="Trigger token"
-                      class="min-w-0 flex-1"
-                      @update:model-value="setTriggerValue(member, triggerIndex, $event)"
-                    />
-                    <UButton
-                      data-party-trigger-remove
-                      :icon="icons.close"
-                      color="neutral"
-                      variant="ghost"
-                      square
-                      size="sm"
-                      class="touch-target touch-square"
-                      :aria-label="`Remove trigger ${triggerIndex + 1} for ${memberDisplayLabel(member)}`"
-                      :title="`Remove trigger ${triggerIndex + 1} for ${memberDisplayLabel(member)}`"
-                      @click="removeTrigger(member, triggerIndex)"
-                    />
-                  </div>
-                  <p
-                    v-if="allErrors[`members.${member.key}.triggers.${triggerIndex}`]"
-                    data-party-trigger-error
-                    class="text-meta text-error"
-                    role="alert"
-                  >
-                    {{ allErrors[`members.${member.key}.triggers.${triggerIndex}`] }}
-                  </p>
-                </li>
-              </ul>
-              <p
-                v-if="allErrors[`members.${member.key}.triggers`]"
-                data-party-trigger-count-error
-                class="text-meta text-error"
-                role="alert"
-              >
-                {{ allErrors[`members.${member.key}.triggers`] }}
-              </p>
-
-              <div class="flex min-w-0 items-center gap-1">
-                <UInput
-                  data-party-trigger-input
-                  :model-value="triggerInput(member)"
-                  :aria-label="`New trigger for ${memberDisplayLabel(member)}`"
-                  placeholder="e.g. keyword:sword, magic"
-                  class="min-w-0 flex-1"
-                  @update:model-value="setTriggerInput(member, $event)"
-                  @keydown.enter="onTriggerEnter(member, $event)"
-                />
-                <UButton
-                  data-party-trigger-add
-                  label="Add"
-                  color="neutral"
-                  variant="outline"
-                  :disabled="triggerInput(member).trim().length === 0"
-                  @click="addRawTrigger(member)"
-                />
-              </div>
-
-              <div
-                data-party-trigger-helper
-                class="flex min-w-0 flex-col gap-2 rounded-md border border-default p-2"
-              >
-                <span class="text-meta font-medium text-muted">Quick add</span>
-                <div class="flex flex-wrap gap-1">
-                  <UButton
-                    data-party-quick="always"
-                    label="Always"
-                    size="xs"
-                    color="neutral"
-                    variant="soft"
-                    @click="addTriggerToken(member, 'always')"
-                  />
-                  <UButton
-                    data-party-quick="keyword"
-                    label="Keyword"
-                    size="xs"
-                    color="neutral"
-                    :variant="quickMode(member) === 'keyword' ? 'solid' : 'soft'"
-                    @click="setQuickMode(member, 'keyword')"
-                  />
-                  <UButton
-                    data-party-quick="turn"
-                    label="Turn cadence"
-                    size="xs"
-                    color="neutral"
-                    :variant="quickMode(member) === 'turn' ? 'solid' : 'soft'"
-                    @click="setQuickMode(member, 'turn')"
-                  />
-                  <UButton
-                    data-party-quick="probability"
-                    label="Probability"
-                    size="xs"
-                    color="neutral"
-                    :variant="quickMode(member) === 'probability' ? 'solid' : 'soft'"
-                    @click="setQuickMode(member, 'probability')"
-                  />
-                  <UButton
-                    data-party-quick="toggle"
-                    label="Toggle"
-                    size="xs"
-                    color="neutral"
-                    :variant="quickMode(member) === 'toggle' ? 'solid' : 'soft'"
-                    @click="setQuickMode(member, 'toggle')"
-                  />
-                </div>
-
-                <div
-                  v-if="quickMode(member) === 'keyword'"
-                  class="flex min-w-0 flex-wrap items-center gap-1"
-                >
-                  <UInput
-                    data-party-quick-keyword
-                    :model-value="quickKeyword(member)"
-                    :aria-label="`Keywords for ${memberDisplayLabel(member)}`"
-                    placeholder="keywords, comma separated"
-                    class="min-w-0 flex-1"
-                    @update:model-value="setQuickKeyword(member, $event)"
-                  />
-                  <UButton
-                    data-party-quick-add
-                    label="Add keyword"
-                    size="xs"
-                    color="neutral"
-                    variant="outline"
-                    :disabled="quickKeyword(member).trim().length === 0"
-                    @click="addKeywordQuick(member)"
-                  />
-                </div>
-                <div
-                  v-else-if="quickMode(member) === 'turn'"
-                  class="flex min-w-0 flex-wrap items-center gap-1"
-                >
-                  <USelect
-                    data-party-quick-turn-basis
-                    :items="PARTY_TRIGGER_TURN_BASIS_OPTIONS"
-                    :model-value="quickTurnBasis(member)"
-                    class="w-32"
-                    @update:model-value="setQuickTurnBasis(member, $event)"
-                  />
-                  <UInput
-                    data-party-quick-turn-every
-                    type="number"
-                    min="1"
-                    :model-value="quickTurnEvery(member)"
-                    :aria-label="`Turn interval for ${memberDisplayLabel(member)}`"
-                    placeholder="Every N"
-                    class="w-20"
-                    @update:model-value="setQuickTurnEvery(member, $event)"
-                  />
-                  <UButton
-                    data-party-quick-add
-                    label="Add turn cadence"
-                    size="xs"
-                    color="neutral"
-                    variant="outline"
-                    :disabled="quickTurnEvery(member).trim().length === 0"
-                    @click="addTurnQuick(member)"
-                  />
-                </div>
-                <div
-                  v-else-if="quickMode(member) === 'probability'"
-                  class="flex min-w-0 flex-wrap items-center gap-1"
-                >
-                  <UInput
-                    data-party-quick-probability
-                    :model-value="quickProbability(member)"
-                    :aria-label="`Probability for ${memberDisplayLabel(member)}`"
-                    placeholder="Chance 0-1"
-                    class="min-w-0 flex-1"
-                    @update:model-value="setQuickProbability(member, $event)"
-                  />
-                  <UButton
-                    data-party-quick-add
-                    label="Add probability"
-                    size="xs"
-                    color="neutral"
-                    variant="outline"
-                    :disabled="quickProbability(member).trim().length === 0"
-                    @click="addProbabilityQuick(member)"
-                  />
-                </div>
-                <div
-                  v-else-if="quickMode(member) === 'toggle'"
-                  class="flex min-w-0 flex-col gap-1"
-                >
-                  <div class="flex min-w-0 flex-wrap items-center gap-1">
-                    <USelect
-                      data-party-quick-toggle
-                      :items="quickToggleItems(member)"
-                      :model-value="quickToggleName(member)"
-                      placeholder="Declared toggle"
-                      :disabled="quickToggleItems(member).length === 0"
-                      class="min-w-0 flex-1"
-                      @update:model-value="setQuickToggleName(member, $event)"
-                    />
-                    <UButton
-                      data-party-quick-add
-                      label="Add toggle trigger"
-                      size="xs"
-                      color="neutral"
-                      variant="outline"
-                      :disabled="quickToggleName(member).length === 0"
-                      @click="addToggleQuick(member)"
-                    />
-                  </div>
-                  <p v-if="quickToggleItems(member).length === 0" class="text-meta text-muted">
-                    Declare a toggle first.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <!-- Toggles -->
-            <div data-party-toggles class="flex min-w-0 flex-col gap-2">
-              <span class="text-sm font-medium text-highlighted">Toggles</span>
-              <p class="text-meta text-muted">
-                Toggle names must be non-empty and unique; toggle state seeds each declared toggle
-                and removed toggles drop their state.
-              </p>
-              <p v-if="member.toggles.length === 0" class="text-meta text-muted">
-                No toggles declared.
-              </p>
-              <div
-                v-for="toggle in member.toggles"
-                :key="toggle.key"
-                data-party-toggle
-                :data-toggle-key="toggle.key"
-                class="flex min-w-0 flex-col gap-1"
-              >
-                <div class="flex min-w-0 flex-wrap items-center gap-2">
-                  <UInput
-                    data-party-toggle-name
-                    :model-value="toggle.name"
-                    :aria-label="`Toggle name for ${memberDisplayLabel(member)}`"
-                    placeholder="Toggle name"
-                    class="min-w-0 flex-1"
-                    @update:model-value="setToggleName(member, toggle, $event)"
-                  />
-                  <USwitch
-                    data-party-toggle-state
-                    :label="toggleStateLabel(toggle)"
-                    :model-value="toggle.state"
-                    @update:model-value="setToggleState(member, toggle, $event)"
-                  />
-                  <UButton
-                    data-party-toggle-remove
-                    :icon="icons.close"
-                    color="neutral"
-                    variant="ghost"
-                    square
-                    size="sm"
-                    class="touch-target touch-square"
-                    :aria-label="`Remove toggle ${toggle.name.trim() || 'unnamed'}`"
-                    :title="`Remove toggle ${toggle.name.trim() || 'unnamed'}`"
-                    @click="removeToggle(member, toggle)"
-                  />
-                </div>
-                <p
-                  v-if="allErrors[`members.${member.key}.toggles.${toggle.key}`]"
-                  data-party-toggle-error
-                  class="text-meta text-error"
-                  role="alert"
-                >
-                  {{ allErrors[`members.${member.key}.toggles.${toggle.key}`] }}
-                </p>
-              </div>
-              <UButton
-                data-party-toggle-add
-                label="Add toggle"
-                :icon="icons.plus"
-                size="sm"
-                color="neutral"
-                variant="outline"
-                class="self-start"
-                @click="addToggle(member)"
-              />
-            </div>
-
-            <!-- Overrides -->
-            <div data-party-overrides class="flex min-w-0 flex-col gap-2">
-              <span class="text-sm font-medium text-highlighted">Only for this member</span>
-              <FormField
-                label="Connection for their replies" help="A model of their own for what they say. Goes before the connection above."
-                :name="`party-member-${member.key}-override-response`"
-                :error="allErrors[`members.${member.key}.overrides.responseConnectionId`]"
-              >
-                <USelectMenu
-                  data-party-override-response
-                  value-key="value"
-                  :items="responseOverrideItems(member)"
-                  :model-value="connectionSelectValue(member.overrides.responseConnectionId)"
-                  :loading="settings.loading && !settings.loaded"
-                  class="w-full"
-                  @update:model-value="setOverrideResponse(member, $event)"
-                />
-              </FormField>
-              <FormField
-                label="Connection for reactions to them" help="Used when the world answers this character alone."
-                :name="`party-member-${member.key}-override-generation`"
-                :error="allErrors[`members.${member.key}.overrides.generationConnectionId`]"
-              >
-                <USelectMenu
-                  data-party-override-generation
-                  value-key="value"
-                  :items="generationOverrideItems(member)"
-                  :model-value="connectionSelectValue(member.overrides.generationConnectionId)"
-                  :loading="settings.loading && !settings.loaded"
-                  class="w-full"
-                  @update:model-value="setOverrideGeneration(member, $event)"
-                />
-              </FormField>
-              <FormField
-                label="Extra instructions"
-                :name="`party-member-${member.key}-override-instruction`"
-                help="Added to the party instructions, for this member only."
-              >
-                <UTextarea
-                  data-party-override-instruction
-                  :model-value="member.overrides.instructionAppend"
-                  :rows="3"
-                  placeholder="Additional instructions"
-                  class="w-full"
-                  @update:model-value="setOverrideInstruction(member, $event)"
-                />
-              </FormField>
-            </div>
-          </UCard>
+            :member="member"
+            :name="memberDisplayLabel(member)"
+            :character="characterFor(member.characterId)"
+            :errors="allErrors"
+            :activity="activityOf(member)"
+            :can-ask="canAsk"
+            :ask-blocked-reason="askBlockedReason"
+            :first="memberIndex === 0"
+            :last="memberIndex === draftParty.members.length - 1"
+            @ask="askForReply([member.id])"
+            @stop="chat.stop()"
+            @now="changeNow(member, $event)"
+            @move="moveMember(memberIndex, $event)"
+            @remove="removeMember(memberIndex)"
+          />
 
           <PanelEmpty
             v-if="draftParty.members.length === 0"
@@ -1425,7 +675,7 @@ onMounted(() => {
             class="order-last col-span-full"
             :icon="icons.users"
             title="Party"
-            text="Nobody has joined yet. Add a character and the AI plays them beside the story, each with their own turn."
+            text="Nobody has joined yet. Add a character and the AI plays them beside the story. Each member has triggers of their own that say when they reply."
           />
 
           <!-- Add member (characters not already in the roster) -->
@@ -1519,9 +769,23 @@ onMounted(() => {
             body-class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] items-start gap-3"
           >
             <FormField
-              label="Who replies"
+              label="Generation"
+              name="party-response-mode"
+              help="Individual writes each member on their own, which costs more. Parallel: all at the same time, without seeing each other's reply of this turn; a connection limited to one call still goes in order. Sequential: one after another, each seeing the replies before; you wait longer. Single consolidated: one generation, after the main reply, writes all members."
+            >
+              <USelect
+                data-party-response-mode
+                :items="PARTY_RESPONSE_MODE_OPTIONS"
+                :model-value="draftParty.responseMode"
+                class="w-full"
+                @update:model-value="setResponseMode($event)"
+              />
+            </FormField>
+
+            <FormField
+              label="Order"
               name="party-order"
-              help="All: every member who is due this turn, in the order of the list or shuffled each turn. One per turn: only the one who has waited longest."
+              help="Each member's own triggers decide who replies. When several do, they reply in the order of the list or shuffled each turn."
             >
               <USelect
                 data-party-order
@@ -1533,16 +797,16 @@ onMounted(() => {
             </FormField>
 
             <FormField
-              label="Generation"
-              name="party-response-mode"
-              help="Individual writes each member on their own, which costs more. Parallel: all at the same time, without seeing each other's reply of this turn; a connection limited to one call still goes in order. Sequential: one after another, each seeing the replies before; you wait longer. Single consolidated: one generation, after the main reply, writes all members."
+              label="If nobody is triggered"
+              name="party-fallback"
+              help="Only for a turn in which no member's trigger matches: nobody replies, or the one who has been silent the longest does. Muted members are skipped."
             >
               <USelect
-                data-party-response-mode
-                :items="PARTY_RESPONSE_MODE_OPTIONS"
-                :model-value="draftParty.responseMode"
+                data-party-fallback
+                :items="PARTY_FALLBACK_OPTIONS"
+                :model-value="draftParty.fallback"
                 class="w-full"
-                @update:model-value="setResponseMode($event)"
+                @update:model-value="setFallback($event)"
               />
             </FormField>
 

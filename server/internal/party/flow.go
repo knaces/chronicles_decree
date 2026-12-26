@@ -69,55 +69,6 @@ func (m *Manager) SetPresent(ctx context.Context, chatID, memberID string, prese
 	return nil
 }
 
-// RecordLastSpoke records the turn on which one NPC member last spoke.
-// Recording the stored turn is a no-op (no revision/updated_at, no publish).
-func (m *Manager) RecordLastSpoke(ctx context.Context, chatID, memberID string, turn int) error {
-	memberID = strings.TrimSpace(memberID)
-	if memberID == "" {
-		return apperr.Validation("invalid party member update", "member_id is required")
-	}
-	if memberID == UserMemberID {
-		return apperr.Validation("invalid party member update", "user last spoke turn is fixed")
-	}
-	if turn < 0 {
-		return apperr.Validation("invalid party member update", "turn must be >= 0")
-	}
-	sess, err := m.acquireExisting(ctx, chatID)
-	if err != nil {
-		return err
-	}
-	now := m.nowMs()
-	changed := false
-	werr := sess.DB.Write(ctx, func(tx storage.Tx) error {
-		st, gerr := m.getMemberRowTx(ctx, tx, memberID)
-		if gerr != nil {
-			return gerr
-		}
-		if st.IsUser {
-			return apperr.Validation("invalid party member update", "user last spoke turn is fixed")
-		}
-		if st.Member.LastSpokeTurn == turn {
-			return nil
-		}
-		if _, uerr := tx.Exec(ctx,
-			`UPDATE party_member SET last_spoke_turn = ?, updated_at = ?, revision = revision + 1
-			 WHERE member_id = ? AND is_user = 0`,
-			turn, now, memberID); uerr != nil {
-			return uerr
-		}
-		changed = true
-		return nil
-	})
-	sess.Release()
-	if werr != nil {
-		return werr
-	}
-	if changed {
-		m.publishFlow(chatID)
-	}
-	return nil
-}
-
 // SetToggleState updates one declared toggle's active state for a member.
 // Setting the stored bool to the same value is a no-op (no revision/updated_at,
 // no publish).

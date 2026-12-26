@@ -5,8 +5,11 @@ import { defineComponent, h, nextTick, reactive, ref } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
+import UInputNumber from '@nuxt/ui/components/InputNumber.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
+import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
+import TagListInput from '@/components/library/editors/TagListInput.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import type { SurfaceContext } from '@/surfaces/types';
 
@@ -28,6 +31,8 @@ vi.mock('@/stores', async () => {
     settings: null as any,
     error: null as any,
     canGenerateParty: true,
+    partyActivity: {} as any,
+    stop: vi.fn(async () => ({ ok: true }) as any),
     generateParty: vi.fn(async () => ({ ok: true }) as any),
     loadParty: vi.fn(async () => null as any),
     updateParty: vi.fn(async () => null as any),
@@ -99,7 +104,6 @@ function makeMember(overrides: Record<string, unknown> = {}) {
     toggles: { focus: false },
     toggle_state: { focus: false },
     overrides: {},
-    last_spoke_turn: 2,
     created_at: 1,
     updated_at: 1,
     revision: 1,
@@ -112,7 +116,7 @@ function makeParty(overrides: Record<string, unknown> = {}) {
     created_at: 1,
     updated_at: 1,
     revision: 7,
-    order: 'roster',
+    fallback: 'none', order: 'roster',
     response_mode: 'parallel',
     universe_reaction: 'off',
     user: { name: 'Alex', character_id: '' },
@@ -125,7 +129,6 @@ function makeParty(overrides: Record<string, unknown> = {}) {
         triggers: [],
         toggles: {},
         toggle_state: {},
-        last_spoke_turn: 0,
       }),
     ],
     ...overrides,
@@ -141,14 +144,13 @@ function echoPartyFromBody(body: any, revision: number) {
     created_at: 1,
     updated_at: 2,
     revision,
-    order: body.order,
+    fallback: body.fallback, order: body.order,
     response_mode: body.response_mode,
     universe_reaction: body.universe_reaction,
     user: { name: body.user.name, character_id: body.user.character_id },
     members: body.members.map((member: any, index: number) => ({
       ...member,
       id: member.id || String(index + 10),
-      last_spoke_turn: member.last_spoke_turn ?? 0,
       created_at: 1,
       updated_at: 2,
       revision: 1,
@@ -188,6 +190,7 @@ function resetMocks(options: ResetOptions = {}) {
   mocks.chat.error = options.error ?? null;
 
   mocks.chat.canGenerateParty = true;
+  mocks.chat.partyActivity = {};
   mocks.chat.generateParty.mockReset();
   mocks.chat.generateParty.mockResolvedValue({ ok: true });
   mocks.chat.loadParty.mockReset();
@@ -332,6 +335,19 @@ function memberIds(wrapper: VueWrapper): Array<string | undefined> {
   return memberCards(wrapper).map((card) => card.attributes('data-member-id'));
 }
 
+function menuItems(wrapper: VueWrapper, index: number): any[] {
+  return (wrapper.findAllComponents(UDropdownMenu)[index]!.props() as { items: any[][] }).items.flat();
+}
+
+function menuLabels(wrapper: VueWrapper, index: number): string[] {
+  return menuItems(wrapper, index).map((item) => item.label);
+}
+
+async function pickMenu(wrapper: VueWrapper, index: number, label: string): Promise<void> {
+  menuItems(wrapper, index).find((item) => item.label === label).onSelect();
+  await flush();
+}
+
 function saveButton(wrapper: VueWrapper) {
   return wrapper.find('[data-footer-save]');
 }
@@ -364,30 +380,31 @@ describe('PartyPanel', () => {
     expect(cards).toHaveLength(2);
     expect(cards[0]!.find('[data-slot="root"]').exists()).toBe(true);
     expect(cards[0]!.find('[data-party-avatar]').text()).toBe('MI');
-    expect(cards[0]!.find('[data-party-member-role]').text()).toBe('Mira');
-    expect(cards[0]!.findAll('[data-party-trigger-token]')).toHaveLength(1);
+    // Closed rows: name, when they reply, and what is at hand.
+    expect(cards.map((card) => card.attributes('data-open'))).toEqual(['false', 'false']);
+    expect(cards[0]!.find('[data-party-member-label]').text()).toBe('Mira');
+    expect(wrapper.findAll('[data-party-member-when]').map((line) => line.text())).toEqual([
+      'Keywords: hi or while "focus" is on',
+      'Every turn',
+    ]);
+    expect(cards[0]!.find('[data-party-member-actions]').findAll('button').map((button) => button.attributes('aria-label'))).toEqual([
+      'Mira replies automatically',
+      'Reply now: Mira',
+      'More for Mira',
+    ]);
+    expect(menuLabels(wrapper, 0)).toEqual([
+      'When they reply', 'Connection', 'Extra instructions', 'Move up', 'Move down', 'Remove',
+    ]);
+    expect(cards[0]!.findAll('[data-party-trigger]')).toHaveLength(1);
     expect((cards[0]!.find('[data-party-member-name]').element as HTMLInputElement).value).toBe(
       'Mira',
     );
-    const memberHeader = cards[0]!.find('[data-party-member-header]');
-    expect(memberHeader.exists()).toBe(true);
-    expect(memberHeader.find('[data-party-member-label]').text()).toBe('Mira');
-    expect(memberHeader.find('[data-party-member-identity]').text()).toContain('LLM member');
-    expect(memberHeader.find('[data-party-member-identity]').text()).toContain('Mira');
-    const memberActions = memberHeader.find('[data-party-member-actions]');
-    expect(memberActions.findAll('button')).toHaveLength(3);
-    expect(memberActions.findAll('button').map((button) => button.attributes('aria-label'))).toEqual([
-      'Move Mira up',
-      'Move Mira down',
-      'Remove Mira',
-    ]);
-    // User/persona card shares the identity block + badge/role line structure.
-    expect(wrapper.find('[data-party-user] [data-party-user-identity]').exists()).toBe(true);
     expect(switchState(wrapper, 'data-party-member-enabled', 0)).toBe(true);
     expect(componentProp(wrapper, USelect, 'data-party-member-trigger-mode', 'modelValue', 0)).toBe(
       'normal',
     );
     expect(componentProp(wrapper, USelect, 'data-party-order', 'modelValue')).toBe('roster');
+    expect(componentProp(wrapper, USelect, 'data-party-fallback', 'modelValue')).toBe('none');
     expect(componentProp(wrapper, USelect, 'data-party-response-mode', 'modelValue')).toBe(
       'parallel',
     );
@@ -420,12 +437,15 @@ describe('PartyPanel', () => {
     expect(mocks.chat.generateParty).toHaveBeenLastCalledWith(['1']);
 
     // Ticked last to first, they still reply in the panel's order.
-    const together = wrapper.find('[data-party-ask-reply]');
-    expect(together.attributes('disabled')).toBeDefined();
-    const boxes = wrapper.findAll('[data-party-ask] [role="checkbox"]');
-    await boxes[1]!.trigger('click');
-    await boxes[0]!.trigger('click');
-    await together.trigger('click');
+    await click(wrapper, '[data-party-ask-open]');
+    const together = document.querySelector<HTMLButtonElement>('[data-party-ask-reply]')!;
+    expect(together.disabled).toBe(true);
+    const boxes = document.querySelectorAll<HTMLElement>('[data-party-ask] [role="checkbox"]');
+    boxes[1]!.click();
+    await flush();
+    boxes[0]!.click();
+    await flush();
+    together.click();
     await flush();
     expect(mocks.chat.generateParty).toHaveBeenLastCalledWith(['1', '2']);
     expect(mocks.chat.updateParty).not.toHaveBeenCalled();
@@ -491,7 +511,7 @@ describe('PartyPanel', () => {
     expect(componentProp(wrapper, USelectMenu, 'data-party-member-connection', 'modelValue', 2)).toBe(
       INHERIT_CONNECTION_VALUE,
     );
-    expect(added.findAll('[data-party-trigger-token]')).toHaveLength(0);
+    expect(added.findAll('[data-party-trigger]')).toHaveLength(0);
     expect(added.findAll('[data-party-toggle]')).toHaveLength(0);
     expect(
       (added.find('[data-party-override-instruction]').element as HTMLTextAreaElement).value,
@@ -509,20 +529,20 @@ describe('PartyPanel', () => {
     await flush();
 
     expect(memberIds(wrapper)).toEqual(['1', '2']);
-    expect(wrapper.findAll('[data-party-member-up]')[0]!.attributes('disabled')).toBeDefined();
-    expect(wrapper.findAll('[data-party-member-down]')[1]!.attributes('disabled')).toBeDefined();
+    expect(menuItems(wrapper, 0).find((item) => item.label === 'Move up').disabled).toBe(true);
+    expect(menuItems(wrapper, 1).find((item) => item.label === 'Move down').disabled).toBe(true);
 
-    await click(wrapper, '[data-party-member-down]', 0);
+    await pickMenu(wrapper, 0, 'Move down');
     expect(memberIds(wrapper)).toEqual(['2', '1']);
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
     expect(wrapper.find('[data-footer-cancel]').exists()).toBe(true);
 
     // Moving back restores order; canonical dirty clears.
-    await click(wrapper, '[data-party-member-up]', 1);
+    await pickMenu(wrapper, 1, 'Move up');
     expect(memberIds(wrapper)).toEqual(['1', '2']);
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
 
-    await click(wrapper, '[data-party-member-remove]', 0);
+    await pickMenu(wrapper, 0, 'Remove');
     expect(memberIds(wrapper)).toEqual(['2']);
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
     expect(mocks.chat.updateParty).not.toHaveBeenCalled();
@@ -547,26 +567,23 @@ describe('PartyPanel', () => {
     await setInput(wrapper, '[data-party-user-name]', 'Alexis');
     await chooseSelect(wrapper, 'data-party-user-character', 'char-3');
     await setInput(wrapper, '[data-party-member-name]', 'Mira Prime', 0);
-    await click(wrapper, '[data-party-member-enabled]', 0);
     // Only a member who stays has a place in the scene to leave.
     expect(wrapper.find('[data-party-member-present]').exists()).toBe(false);
     await chooseSelect(wrapper, 'data-party-member-trigger-mode', 'sticky', 0);
-    await click(wrapper, '[data-party-member-present]', 0);
+    expect(wrapper.find('[data-party-member-present]').exists()).toBe(true);
     await chooseSelect(wrapper, 'data-party-member-connection', 'conn-2', 0);
-    await chooseSelect(wrapper, 'data-party-override-response', 'conn-1', 0);
+    // The one model covers their replies; no second field asks for it.
+    expect(wrapper.find('[data-party-override-response]').exists()).toBe(false);
     await chooseSelect(wrapper, 'data-party-override-generation', 'conn-2', 0);
     await setInput(wrapper, '[data-party-override-instruction]', 'Be concise', 0);
 
-    // Triggers: raw token then quick "Always".
-    await setInput(wrapper, '[data-party-trigger-input]', 'turn:any:2', 0);
-    await click(wrapper, '[data-party-trigger-add]', 0);
-    await click(wrapper, '[data-party-quick="always"]', 0);
+    await click(wrapper, '[data-party-trigger-add="turn"]', 0);
 
     // Toggles: flip existing state, add a declared toggle, name it, toggle on.
     await click(wrapper, '[data-party-toggle-state]', 0);
     await click(wrapper, '[data-party-toggle-add]', 0);
     expect(wrapper.findAll('[data-party-toggle-error]')[0]!.text()).toContain(
-      'Toggle name is required.',
+      'Give the switch a name.',
     );
     await setInput(wrapper, '[data-party-toggle-name]', 'alert', 1);
     expect(wrapper.findAll('[data-party-toggle-error]')).toHaveLength(0);
@@ -580,7 +597,7 @@ describe('PartyPanel', () => {
     expect(mocks.chat.updateParty).toHaveBeenCalledTimes(1);
     expect(mocks.chat.updateParty).toHaveBeenCalledWith({
       expected_revision: 7,
-      order: 'roster',
+      fallback: 'none', order: 'roster',
       response_mode: 'parallel',
       universe_reaction: 'off',
       user: { name: 'Alexis', character_id: 'char-3' },
@@ -590,18 +607,16 @@ describe('PartyPanel', () => {
           name: 'Mira Prime',
           character_id: 'char-1',
           connection_id: 'conn-2',
-          enabled: false,
-          present: true,
+          enabled: true,
+          present: false,
           trigger_mode: 'sticky',
-          triggers: ['keyword:hi', 'turn:any:2', 'always'],
+          triggers: ['keyword:hi', 'turn:universe:3'],
           toggles: { focus: false, alert: false },
           toggle_state: { focus: true, alert: true },
           overrides: {
-            response_connection_id: 'conn-1',
             generation_connection_id: 'conn-2',
             instruction_append: 'Be concise',
           },
-          last_spoke_turn: 2,
         },
         {
           id: '2',
@@ -615,7 +630,6 @@ describe('PartyPanel', () => {
           toggles: {},
           toggle_state: {},
           overrides: {},
-          last_spoke_turn: 0,
         },
       ],
     });
@@ -716,7 +730,7 @@ describe('PartyPanel', () => {
     const section = wrapper.find('[data-form-section="party-settings"]');
     expect(section.attributes('data-open')).toBe('false');
     expect(section.find('[data-section-summary]').text()).toBe(
-      'All, as listed; Individual (parallel); World reacts: Off; Own connections',
+      'Individual (parallel); As listed; World reacts: Off; Own connections',
     );
     expect(section.find('[data-party-settings-enabled]').exists()).toBe(false);
 
@@ -769,7 +783,7 @@ describe('PartyPanel', () => {
     expect(mocks.chat.updateParty).toHaveBeenCalledTimes(1);
     expect(mocks.chat.updateParty).toHaveBeenCalledWith({
       expected_revision: 7,
-      order: 'random',
+      fallback: 'none', order: 'random',
       response_mode: 'grouped',
       universe_reaction: 'user',
       user: { name: 'Alex', character_id: '' },
@@ -786,7 +800,6 @@ describe('PartyPanel', () => {
           toggles: { focus: false },
           toggle_state: { focus: false },
           overrides: {},
-          last_spoke_turn: 2,
         },
         {
           id: '2',
@@ -800,7 +813,6 @@ describe('PartyPanel', () => {
           toggles: {},
           toggle_state: {},
           overrides: {},
-          last_spoke_turn: 0,
         },
       ],
     });
@@ -847,124 +859,99 @@ describe('PartyPanel', () => {
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
   });
 
-  it('adds common trigger groups through the quick composer without hiding raw editing', async () => {
-    resetMocks();
+  it('gives each kind of trigger a field of its own, without a syntax to type', async () => {
+    resetMocks({ party: makeParty({ members: [makeMember({ triggers: ['always', 'toggle:focus'] })] }) });
+    mocks.chat.updateParty.mockImplementation(async (body: any) => echoPartyFromBody(body, 8));
     const wrapper = mountPanel();
     await flush();
-
-    // Always adds directly.
-    await click(wrapper, '[data-party-quick="always"]', 0);
-    // Keyword group.
-    await click(wrapper, '[data-party-quick="keyword"]', 0);
-    await setInput(wrapper, '[data-party-quick-keyword]', 'sword, magic', 0);
-    await click(wrapper, '[data-party-quick-add]', 0);
-    // Turn cadence group.
-    await click(wrapper, '[data-party-quick="turn"]', 0);
-    await chooseSelect(wrapper, 'data-party-quick-turn-basis', 'round', 0);
-    await setInput(wrapper, '[data-party-quick-turn-every]', '2', 0);
-    await click(wrapper, '[data-party-quick-add]', 0);
-    // Probability group.
-    await click(wrapper, '[data-party-quick="probability"]', 0);
-    await setInput(wrapper, '[data-party-quick-probability]', '0.25', 0);
-    await click(wrapper, '[data-party-quick-add]', 0);
-    // Toggle group (uses declared toggle names).
-    await click(wrapper, '[data-party-quick="toggle"]', 0);
-    expect(selectItems(wrapper, 'data-party-quick-toggle', 0)).toEqual([
-      { label: 'focus', value: 'focus' },
+    expect(wrapper.findAll('[data-party-trigger-text]').map((text) => text.text())).toEqual([
+      'every turn',
+      'while "focus" is on',
     ]);
-    await chooseSelect(wrapper, 'data-party-quick-toggle', 'focus', 0);
-    await click(wrapper, '[data-party-quick-add]', 0);
+    for (const kind of ['keyword', 'turn', 'probability']) await click(wrapper, `[data-party-trigger-add="${kind}"]`);
+    expect(wrapper.find('[data-party-trigger-add]').exists()).toBe(false);
+    // Keywords without a word are not ready, and the closed row opens to say so.
+    expect(wrapper.find('[data-party-trigger-error]').text()).toBe('Add at least one keyword.');
+    expect(memberCards(wrapper)[0]!.attributes('data-open')).toBe('true');
+    expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
 
-    const tokens = wrapper
-      .findAll('[data-party-trigger-value]')
-      .map((input) => (input.element as HTMLInputElement).value);
-    expect(tokens).toEqual([
-      'keyword:hi',
-      'always',
-      'keyword:sword, magic',
-      'turn:round:2',
-      'probability:0.25',
-      'toggle:focus',
-    ]);
-    // Raw editing still works next to the helpers.
-    await setInput(wrapper, '[data-party-trigger-input]', 'angry', 0);
-    await click(wrapper, '[data-party-trigger-add]', 0);
-    expect(wrapper.findAll('[data-party-trigger-token]')).toHaveLength(7);
+    wrapper.findComponent(TagListInput).vm.$emit('update:modelValue', ['iron sword', 'magic']);
+    componentByAttr(wrapper, UInputNumber, 'data-party-trigger-every').vm.$emit('update:modelValue', 4);
+    await flush();
+    await chooseSelect(wrapper, 'data-party-trigger-basis', 'round');
+    componentByAttr(wrapper, UInputNumber, 'data-party-trigger-chance').vm.$emit('update:modelValue', 25);
+    await flush();
+    await click(wrapper, '[data-party-trigger-remove]', 0);
     expect(wrapper.find('[data-party-trigger-error]').exists()).toBe(false);
+    await clickSave(wrapper);
+    expect(mocks.chat.updateParty.mock.calls[0]![0].members[0].triggers).toEqual([
+      'toggle:focus',
+      'keyword:iron sword, magic',
+      'turn:round:4',
+      'probability:0.25',
+    ]);
   });
 
-  it('adds a raw trigger on unmodified Enter with IME, modifier, and prevented guards', async () => {
+  it('mutes at once and leaves other edits unsaved', async () => {
     resetMocks();
+    let resolveSave!: (value: any) => void;
+    mocks.chat.updateParty.mockReturnValueOnce(new Promise((resolve) => (resolveSave = resolve)));
     const wrapper = mountPanel();
     await flush();
-    await setInput(wrapper, '[data-party-trigger-input]', 'angry', 0);
-    const input = wrapper.findAll('[data-party-trigger-input]')[0]!.element as HTMLInputElement;
-    expect(wrapper.findAll('[data-party-trigger-token]')).toHaveLength(1);
+    await setInput(wrapper, '[data-party-member-name]', 'Typed', 1);
+    await click(wrapper, '[data-party-member-enabled]', 0);
+    const body = mocks.chat.updateParty.mock.calls[0]![0];
+    expect(body.members.map((member: any) => [member.name, member.enabled])).toEqual([['Mira', false], ['Nolan', true]]);
+    expect(wrapper.findAll('[data-party-member-when]')[0]!.text()).toBe('Muted');
 
-    const dispatch = (init: KeyboardEventInit): KeyboardEvent => {
-      const event = new KeyboardEvent('keydown', {
-        bubbles: true,
-        cancelable: true,
-        ...init,
-      });
-      input.dispatchEvent(event);
-      return event;
-    };
-
-    const composing = dispatch({ key: 'Enter', isComposing: true });
+    resolveSave(echoPartyFromBody(body, 8));
     await flush();
-    expect(composing.defaultPrevented).toBe(false);
-    expect(wrapper.findAll('[data-party-trigger-token]')).toHaveLength(1);
+    expect((wrapper.findAll('[data-party-member-name]')[1]!.element as HTMLInputElement).value).toBe('Typed');
+    expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
+    mocks.chat.updateParty.mockImplementation(async (next: any) => echoPartyFromBody(next, 9));
+    await clickSave(wrapper);
+    expect(mocks.chat.updateParty).toHaveBeenLastCalledWith(expect.objectContaining({
+      expected_revision: 8,
+      members: [expect.objectContaining({ enabled: false }), expect.objectContaining({ name: 'Typed' })],
+    }));
+    expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
 
-    const legacy = new KeyboardEvent('keydown', {
-      key: 'Enter',
-      bubbles: true,
-      cancelable: true,
+    // A refused change stays visible as unsaved instead of looking done.
+    mocks.chat.updateParty.mockImplementation(async () => {
+      mocks.chat.partyError = { message: 'No connection', code: 'error' };
+      return null;
     });
-    Object.defineProperty(legacy, 'keyCode', { value: 229 });
-    input.dispatchEvent(legacy);
-    await flush();
-    expect(legacy.defaultPrevented).toBe(false);
+    await click(wrapper, '[data-party-member-enabled]', 0);
+    expect(switchState(wrapper, 'data-party-member-enabled', 0)).toBe(true);
+    expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
+    expect(wrapper.text()).toContain('No connection');
+  });
 
-    for (const init of [
-      { ctrlKey: true },
-      { metaKey: true },
-      { altKey: true },
-      { shiftKey: true },
-    ]) {
-      const modified = dispatch({ key: 'Enter', ...init });
-      await flush();
-      expect(modified.defaultPrevented).toBe(false);
-    }
-    expect(wrapper.findAll('[data-party-trigger-token]')).toHaveLength(1);
-
-    const prevented = new KeyboardEvent('keydown', {
-      key: 'Enter',
-      bubbles: true,
-      cancelable: true,
-    });
-    prevented.preventDefault();
-    input.dispatchEvent(prevented);
+  it('sends a member out of the scene from the row', async () => {
+    resetMocks({ party: makeParty({ members: [makeMember({ trigger_mode: 'sticky', present: true })] }) });
+    mocks.chat.updateParty.mockImplementation(async (body: any) => echoPartyFromBody(body, 8));
+    const wrapper = mountPanel();
     await flush();
-    expect(prevented.defaultPrevented).toBe(true);
-    expect(wrapper.findAll('[data-party-trigger-token]')).toHaveLength(1);
+    await click(wrapper, '[data-party-member-leave]');
+    expect(mocks.chat.updateParty.mock.calls[0]![0].members[0]).toMatchObject({ present: false, trigger_mode: 'sticky' });
+    expect(wrapper.find('[data-party-member-leave]').exists()).toBe(false);
+    expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
+  });
 
-    const unrelated = dispatch({ key: 'Escape' });
+  it('shows on the row what a member is doing and stops one who writes alone', async () => {
+    resetMocks();
+    mocks.chat.partyActivity = { '1': { state: 'writing', alone: true }, '2': { state: 'waiting' } };
+    mocks.chat.canGenerateParty = false;
+    const wrapper = mountPanel();
     await flush();
-    expect(unrelated.defaultPrevented).toBe(false);
-    expect(wrapper.findAll('[data-party-trigger-token]')).toHaveLength(1);
-
-    const enter = dispatch({ key: 'Enter' });
+    expect(wrapper.findAll('[data-party-member-status]').map((line) => line.text())).toEqual(['Writing', 'Waiting to write']);
+    expect(wrapper.findAll('[data-party-member-stop]')).toHaveLength(1);
+    await click(wrapper, '[data-party-member-stop]');
+    expect(mocks.chat.stop).toHaveBeenCalledTimes(1);
+    mocks.chat.partyActivity = { '1': { state: 'failed', message: 'Rate limited' } };
     await flush();
-    expect(enter.defaultPrevented).toBe(true);
-    expect(wrapper.findAll('[data-party-trigger-token]')).toHaveLength(2);
-    expect(input.value).toBe('');
-
-    // Empty input Enter is a no-op and stays unhandled.
-    const empty = dispatch({ key: 'Enter' });
-    await flush();
-    expect(empty.defaultPrevented).toBe(false);
-    expect(wrapper.findAll('[data-party-trigger-token]')).toHaveLength(2);
+    expect(wrapper.find('[data-party-member-status]').attributes('title')).toBe('Rate limited');
+    expect(wrapper.findAll('[data-party-member-ask]')).toHaveLength(2);
   });
 
   it('adopts clean external observable updates and holds dirty edits until Cancel', async () => {
@@ -1073,7 +1060,7 @@ describe('PartyPanel', () => {
     resetMocks({
       party: makeParty({
         members: [
-          makeMember({ connection_id: 'ghost', overrides: { response_connection_id: 'ghost2' } }),
+          makeMember({ connection_id: 'ghost', triggers: ['probability:2'], overrides: { response_connection_id: 'ghost2' } }),
         ],
       }),
     });
@@ -1089,12 +1076,11 @@ describe('PartyPanel', () => {
     expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
 
     await chooseSelect(wrapper, 'data-party-member-connection', 'conn-1');
-    await chooseSelect(wrapper, 'data-party-override-response', 'conn-1');
+    await chooseSelect(wrapper, 'data-party-override-response', INHERIT_CONNECTION_VALUE);
+    expect(wrapper.find('[data-party-override-response]').exists()).toBe(false);
     expect(wrapper.text()).not.toContain('Connection "ghost" not found.');
-    expect(saveButton(wrapper).attributes('disabled')).toBeUndefined();
 
-    // Bad trigger token: inline error + Save blocked, never calls the store.
-    await setInput(wrapper, '[data-party-trigger-value]', 'probability:2', 0);
+    // A stored trigger the app cannot read is shown as it is and can only go.
     text = wrapper.text();
     expect(wrapper.find('[data-party-trigger-error]').exists()).toBe(true);
     expect(wrapper.find('[data-party-trigger-error]').text()).toContain('Probability');
@@ -1103,34 +1089,24 @@ describe('PartyPanel', () => {
     await clickSave(wrapper);
     expect(mocks.chat.updateParty).not.toHaveBeenCalled();
 
-    await setInput(wrapper, '[data-party-trigger-value]', 'probability:0.5', 0);
+    await click(wrapper, '[data-party-trigger-remove]', 0);
     expect(wrapper.find('[data-party-trigger-error]').exists()).toBe(false);
     expect(saveButton(wrapper).attributes('disabled')).toBeUndefined();
 
     // Blank and duplicate toggle names; undeclared toggle trigger after removal.
     await click(wrapper, '[data-party-toggle-add]', 0);
     expect(wrapper.findAll('[data-party-toggle-error]')[0]!.text()).toContain(
-      'Toggle name is required.',
+      'Give the switch a name.',
     );
     expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
     await setInput(wrapper, '[data-party-toggle-name]', 'focus', 1);
     expect(wrapper.findAll('[data-party-toggle-error]')[0]!.text()).toContain(
-      'Duplicate toggle name "focus".',
+      'Two switches are called "focus".',
     );
     await setInput(wrapper, '[data-party-toggle-name]', 'alert', 1);
     expect(wrapper.findAll('[data-party-toggle-error]')).toHaveLength(0);
 
-    await setInput(wrapper, '[data-party-trigger-input]', 'toggle:alert', 0);
-    await click(wrapper, '[data-party-trigger-add]', 0);
-    expect(wrapper.find('[data-party-trigger-error]').exists()).toBe(false);
-    // Remove the declared alert toggle (index 1; focus is index 0).
     await click(wrapper, '[data-party-toggle-remove]', 1);
-    expect(wrapper.find('[data-party-trigger-error]').text()).toContain('Undeclared toggle');
-    expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
-
-    // Fix the trigger and save again.
-    await setInput(wrapper, '[data-party-trigger-value]', 'always', 1);
-    expect(wrapper.find('[data-party-trigger-error]').exists()).toBe(false);
     expect(saveButton(wrapper).attributes('disabled')).toBeUndefined();
   });
 

@@ -3886,10 +3886,10 @@ async function main() {
       triggers: m.triggers,
       toggles: m.toggles,
       toggle_state: m.toggle_state,
-      last_spoke_turn: m.last_spoke_turn,
       connection_id: m.connection_id,
       overrides: m.overrides,
     })),
+    fallback: party0.body.party.fallback,
     order: party0.body.party.order,
     response_mode: party0.body.party.response_mode,
     universe_reaction: 'off',
@@ -3965,7 +3965,6 @@ async function main() {
           triggers: ['always', 'keyword:lantern,key', 'turn:round:2', 'probability:0.5', 'toggle:alert'],
           toggles: { alert: true },
           toggle_state: { alert: false },
-          last_spoke_turn: 1,
           connection_id: 'conn1',
           overrides: {
             response_connection_id: 'conn2',
@@ -3987,6 +3986,7 @@ async function main() {
           overrides: {},
         },
       ],
+      fallback: 'longest_waiting',
       order: 'random',
       response_mode: 'grouped',
       universe_reaction: 'individual',
@@ -3996,6 +3996,7 @@ async function main() {
     'PUT chat party full roster persists triggers/toggles/overrides/modes',
     partyFull.status === 200 &&
       partyFull.body.party.revision === 4 &&
+      partyFull.body.party.fallback === 'longest_waiting' &&
       partyFull.body.party.order === 'random' &&
       partyFull.body.party.response_mode === 'grouped' &&
       partyFull.body.party.universe_reaction === 'individual' &&
@@ -4006,7 +4007,6 @@ async function main() {
         'always|keyword:lantern,key|turn:round:2|probability:0.5|toggle:alert' &&
       partyFull.body.party.members[0].toggles.alert === true &&
       partyFull.body.party.members[0].toggle_state.alert === false &&
-      partyFull.body.party.members[0].last_spoke_turn === 1 &&
       partyFull.body.party.members[0].overrides.response_connection_id === 'conn2' &&
       partyFull.body.party.members[0].overrides.generation_connection_id === 'conn1' &&
       partyFull.body.party.members[0].overrides.instruction_append === 'Speak with a river accent.' &&
@@ -4042,10 +4042,10 @@ async function main() {
       triggers: m.triggers,
       toggles: m.toggles,
       toggle_state: m.toggle_state,
-      last_spoke_turn: m.last_spoke_turn,
       connection_id: m.connection_id,
       overrides: m.overrides,
     })),
+    fallback: partyFull.body.party.fallback,
     order: partyFull.body.party.order,
     response_mode: partyFull.body.party.response_mode,
     universe_reaction: partyFull.body.party.universe_reaction,

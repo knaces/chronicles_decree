@@ -6,7 +6,7 @@ import type { WorkerContext } from '../rpc-methods';
 import { replaceChatFromSnapshot } from '../resync';
 import { jsonResponse, makeChatState, makeSettings } from './fixtures';
 
-const roster = { members: [], order: 'roster', response_mode: 'parallel', universe_reaction: 'off' };
+const roster = { members: [], fallback: 'none', order: 'roster', response_mode: 'parallel', universe_reaction: 'off' };
 const rosterBody = { ...roster, expected_revision: 1, user: { name: 'Aria', character_id: '' } };
 const party = {
   ...roster,

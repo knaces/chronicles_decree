@@ -148,15 +148,6 @@ func TestGenerationE2EPartyParallel(t *testing.T) {
 			}
 			at = next
 		}
-		party, err := f.sp.Party.Get(f.ctx, chatID)
-		if err != nil {
-			t.Fatalf("Party.Get: %v", err)
-		}
-		for _, m := range party.Members {
-			if m.LastSpokeTurn == 0 {
-				t.Fatalf("last_spoke_turn not recorded: %+v", m)
-			}
-		}
 	})
 
 	t.Run("stop keeps the text of every streaming member", func(t *testing.T) {

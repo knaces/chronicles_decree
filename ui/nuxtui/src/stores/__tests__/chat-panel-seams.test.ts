@@ -134,7 +134,7 @@ vi.mock('@/sync', async () => {
   const partyFixture: Party = {
     created_at: 1,
     members: [],
-    order: 'roster',
+    fallback: 'none', order: 'roster',
     response_mode: 'parallel',
     revision: 1,
     universe_reaction: 'off',
@@ -380,7 +380,7 @@ beforeEach(async () => {
   mocks.partyGet.mockResolvedValue({
     created_at: 1,
     members: [],
-    order: 'roster',
+    fallback: 'none', order: 'roster',
     response_mode: 'parallel',
     revision: 1,
     universe_reaction: 'off',
@@ -390,7 +390,7 @@ beforeEach(async () => {
   mocks.partyUpdate.mockResolvedValue({
     created_at: 1,
     members: [],
-    order: 'roster',
+    fallback: 'none', order: 'roster',
     response_mode: 'parallel',
     revision: 2,
     universe_reaction: 'off',
@@ -446,7 +446,7 @@ describe('chat store party writes', () => {
     const input = {
       expected_revision: 1,
       members: [],
-      order: 'roster',
+      fallback: 'none', order: 'roster',
       response_mode: 'parallel',
       universe_reaction: 'off',
       user: { character_id: '', name: 'User' },
@@ -454,7 +454,7 @@ describe('chat store party writes', () => {
     const updated = {
       created_at: 1,
       members: [],
-      order: 'roster',
+      fallback: 'none', order: 'roster',
       response_mode: 'parallel',
       revision: 2,
       universe_reaction: 'off',

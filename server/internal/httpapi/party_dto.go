@@ -13,27 +13,27 @@ type PartyUser struct {
 
 // PartyMember is one NPC party roster member view.
 type PartyMember struct {
-	ID            string          `json:"id"`
-	Name          string          `json:"name"`
-	CharacterID   string          `json:"character_id"`
-	Enabled       bool            `json:"enabled"`
-	Present       bool            `json:"present"`
-	TriggerMode   string          `json:"trigger_mode"`
-	Triggers      []string        `json:"triggers"`
-	Toggles       map[string]bool `json:"toggles"`
-	ToggleState   map[string]any  `json:"toggle_state"`
-	LastSpokeTurn int             `json:"last_spoke_turn"`
-	ConnectionID  string          `json:"connection_id"`
-	Overrides     map[string]any  `json:"overrides"`
-	CreatedAt     int64           `json:"created_at"`
-	UpdatedAt     int64           `json:"updated_at"`
-	Revision      int64           `json:"revision"`
+	ID           string          `json:"id"`
+	Name         string          `json:"name"`
+	CharacterID  string          `json:"character_id"`
+	Enabled      bool            `json:"enabled"`
+	Present      bool            `json:"present"`
+	TriggerMode  string          `json:"trigger_mode"`
+	Triggers     []string        `json:"triggers"`
+	Toggles      map[string]bool `json:"toggles"`
+	ToggleState  map[string]any  `json:"toggle_state"`
+	ConnectionID string          `json:"connection_id"`
+	Overrides    map[string]any  `json:"overrides"`
+	CreatedAt    int64           `json:"created_at"`
+	UpdatedAt    int64           `json:"updated_at"`
+	Revision     int64           `json:"revision"`
 }
 
 // Party is the full chat party aggregate view.
 type Party struct {
 	User             PartyUser     `json:"user"`
 	Members          []PartyMember `json:"members"`
+	Fallback         string        `json:"fallback"`
 	Order            string        `json:"order"`
 	ResponseMode     string        `json:"response_mode"`
 	UniverseReaction string        `json:"universe_reaction"`
@@ -50,18 +50,17 @@ type PartyUserInput struct {
 
 // PartyMemberInput configures one NPC member on PUT /chats/{id}/party.
 type PartyMemberInput struct {
-	ID            string          `json:"id"`
-	Name          string          `json:"name"`
-	CharacterID   string          `json:"character_id"`
-	Enabled       *bool           `json:"enabled,omitempty"`
-	Present       *bool           `json:"present,omitempty"`
-	TriggerMode   string          `json:"trigger_mode"`
-	Triggers      []string        `json:"triggers"`
-	Toggles       map[string]bool `json:"toggles"`
-	ToggleState   map[string]any  `json:"toggle_state"`
-	LastSpokeTurn *int            `json:"last_spoke_turn,omitempty"`
-	ConnectionID  string          `json:"connection_id"`
-	Overrides     map[string]any  `json:"overrides"`
+	ID           string          `json:"id"`
+	Name         string          `json:"name"`
+	CharacterID  string          `json:"character_id"`
+	Enabled      *bool           `json:"enabled,omitempty"`
+	Present      *bool           `json:"present,omitempty"`
+	TriggerMode  string          `json:"trigger_mode"`
+	Triggers     []string        `json:"triggers"`
+	Toggles      map[string]bool `json:"toggles"`
+	ToggleState  map[string]any  `json:"toggle_state"`
+	ConnectionID string          `json:"connection_id"`
+	Overrides    map[string]any  `json:"overrides"`
 }
 
 // PartyPutRequest is PUT /chats/{id}/party.
@@ -69,6 +68,7 @@ type PartyPutRequest struct {
 	ExpectedRevision int64              `json:"expected_revision"`
 	User             PartyUserInput     `json:"user"`
 	Members          []PartyMemberInput `json:"members"`
+	Fallback         string             `json:"fallback"`
 	Order            string             `json:"order"`
 	ResponseMode     string             `json:"response_mode"`
 	UniverseReaction string             `json:"universe_reaction"`
@@ -83,21 +83,20 @@ func partyDTO(p party.Party) Party {
 	members := make([]PartyMember, 0, len(p.Members))
 	for _, m := range p.Members {
 		members = append(members, PartyMember{
-			ID:            m.ID,
-			Name:          m.Name,
-			CharacterID:   m.CharacterID,
-			Enabled:       m.Enabled,
-			Present:       m.Present,
-			TriggerMode:   m.TriggerMode,
-			Triggers:      vals.CloneSliceNonNil(m.Triggers),
-			Toggles:       vals.CloneMapNonNil(m.Toggles),
-			ToggleState:   vals.CloneMapNonNil(m.ToggleState),
-			LastSpokeTurn: m.LastSpokeTurn,
-			ConnectionID:  m.ConnectionID,
-			Overrides:     vals.CloneMapNonNil(m.Overrides),
-			CreatedAt:     m.CreatedAt,
-			UpdatedAt:     m.UpdatedAt,
-			Revision:      m.Revision,
+			ID:           m.ID,
+			Name:         m.Name,
+			CharacterID:  m.CharacterID,
+			Enabled:      m.Enabled,
+			Present:      m.Present,
+			TriggerMode:  m.TriggerMode,
+			Triggers:     vals.CloneSliceNonNil(m.Triggers),
+			Toggles:      vals.CloneMapNonNil(m.Toggles),
+			ToggleState:  vals.CloneMapNonNil(m.ToggleState),
+			ConnectionID: m.ConnectionID,
+			Overrides:    vals.CloneMapNonNil(m.Overrides),
+			CreatedAt:    m.CreatedAt,
+			UpdatedAt:    m.UpdatedAt,
+			Revision:     m.Revision,
 		})
 	}
 	return Party{
@@ -106,6 +105,7 @@ func partyDTO(p party.Party) Party {
 			CharacterID: p.User.CharacterID,
 		},
 		Members:          members,
+		Fallback:         p.Fallback,
 		Order:            p.Order,
 		ResponseMode:     p.ResponseMode,
 		UniverseReaction: p.UniverseReaction,
@@ -119,16 +119,15 @@ func partyPutInput(req PartyPutRequest) party.PutInput {
 	members := make([]party.MemberInput, 0, len(req.Members))
 	for _, m := range req.Members {
 		in := party.MemberInput{
-			ID:            m.ID,
-			Name:          m.Name,
-			CharacterID:   m.CharacterID,
-			TriggerMode:   m.TriggerMode,
-			Triggers:      vals.CloneSlice(m.Triggers),
-			Toggles:       vals.CloneMap(m.Toggles),
-			ToggleState:   vals.CloneMap(m.ToggleState),
-			LastSpokeTurn: m.LastSpokeTurn,
-			ConnectionID:  m.ConnectionID,
-			Overrides:     vals.CloneMap(m.Overrides),
+			ID:           m.ID,
+			Name:         m.Name,
+			CharacterID:  m.CharacterID,
+			TriggerMode:  m.TriggerMode,
+			Triggers:     vals.CloneSlice(m.Triggers),
+			Toggles:      vals.CloneMap(m.Toggles),
+			ToggleState:  vals.CloneMap(m.ToggleState),
+			ConnectionID: m.ConnectionID,
+			Overrides:    vals.CloneMap(m.Overrides),
 		}
 		if m.Enabled != nil {
 			v := *m.Enabled
@@ -137,10 +136,6 @@ func partyPutInput(req PartyPutRequest) party.PutInput {
 		if m.Present != nil {
 			v := *m.Present
 			in.Present = &v
-		}
-		if m.LastSpokeTurn != nil {
-			v := *m.LastSpokeTurn
-			in.LastSpokeTurn = &v
 		}
 		members = append(members, in)
 	}
@@ -151,6 +146,7 @@ func partyPutInput(req PartyPutRequest) party.PutInput {
 			CharacterID: req.User.CharacterID,
 		},
 		Members:          members,
+		Fallback:         req.Fallback,
 		Order:            req.Order,
 		ResponseMode:     req.ResponseMode,
 		UniverseReaction: req.UniverseReaction,

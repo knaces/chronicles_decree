@@ -2437,6 +2437,7 @@ Type: `PartyPutRequest`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
+| `fallback` | Fallback | `string` | yes | - |
 | `members` | Members | `[]PartyMemberInput` | yes | nested shape: PartyMemberInput |
 | `order` | Order | `string` | yes | - |
 | `response_mode` | ResponseMode | `string` | yes | - |
@@ -5740,6 +5741,7 @@ Nested struct shapes referenced by route request and response field tables.
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `created_at` | CreatedAt | `int64` | yes | - |
+| `fallback` | Fallback | `string` | yes | - |
 | `members` | Members | `[]PartyMember` | yes | nested shape: PartyMember |
 | `order` | Order | `string` | yes | - |
 | `response_mode` | ResponseMode | `string` | yes | - |
@@ -5757,7 +5759,6 @@ Nested struct shapes referenced by route request and response field tables.
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `enabled` | Enabled | `bool` | yes | - |
 | `id` | ID | `string` | yes | - |
-| `last_spoke_turn` | LastSpokeTurn | `int` | yes | - |
 | `name` | Name | `string` | yes | - |
 | `overrides` | Overrides | `map[string]any` | yes | - |
 | `present` | Present | `bool` | yes | - |
@@ -5776,7 +5777,6 @@ Nested struct shapes referenced by route request and response field tables.
 | `connection_id` | ConnectionID | `string` | yes | - |
 | `enabled` | Enabled | `*bool` | no | - |
 | `id` | ID | `string` | yes | - |
-| `last_spoke_turn` | LastSpokeTurn | `*int` | no | - |
 | `name` | Name | `string` | yes | - |
 | `overrides` | Overrides | `map[string]any` | yes | - |
 | `present` | Present | `*bool` | no | - |

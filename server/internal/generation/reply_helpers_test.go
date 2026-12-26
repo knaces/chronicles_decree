@@ -336,6 +336,17 @@ func TestTriggerContextRows(t *testing.T) {
 	if tc.LatestReply != "latest" || tc.Seed == 0 || tc.Rand != nil {
 		t.Fatalf("trigger context = %+v", tc)
 	}
+	// Party replies after the newest reply are this turn's own: a regenerate
+	// or Reply now must not change whose turn it is.
+	if tc.LastSpoke["1"] != 4 {
+		t.Fatalf("last spoke = %v, want member 1 at row 4", tc.LastSpoke)
+	}
+	spoken := append(append([]chat.Row(nil), rows...),
+		chat.Row{Role: "assistant", Origin: "party", MemberID: "1", Meta: chat.RowMeta{Phase: "party"}},
+		chat.Row{Role: "assistant", Origin: "party", MemberID: "2", Meta: chat.RowMeta{Phase: "party"}})
+	if again := triggerContextForRows("chat1", spoken, "latest"); len(again.LastSpoke) != 1 || again.LastSpoke["1"] != 4 {
+		t.Fatalf("last spoke after this turn's replies = %v", again.LastSpoke)
+	}
 	if retry := triggerContextForRows("chat1", rows, "latest"); retry.Seed != tc.Seed {
 		t.Fatalf("same-turn retry seed = %d, want %d", retry.Seed, tc.Seed)
 	}

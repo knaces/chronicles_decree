@@ -16,7 +16,8 @@ import { chatConnectionLabel } from '@/components/chat/connection-helpers';
 import { isRecord, jsonEqual } from '@/stores/helpers';
 
 export type PartyTriggerMode = 'normal' | 'sticky';
-export type PartyOrderMode = 'roster' | 'random' | 'rotate';
+export type PartyOrderMode = 'roster' | 'random';
+export type PartyFallback = 'none' | 'longest_waiting';
 export type PartyResponseMode = 'parallel' | 'sequential' | 'grouped';
 export type PartyUniverseReaction = 'off' | 'user' | 'grouped' | 'individual';
 export type PartyTriggerTurnBasis = 'universe' | 'round' | 'any';
@@ -34,9 +35,13 @@ export const NO_CHARACTER_VALUE = '__no_character__';
 export const MAX_PARTY_TRIGGERS = 64;
 
 export const PARTY_ORDER_OPTIONS: PartySelectOption<PartyOrderMode>[] = [
-  { label: 'All, as listed', value: 'roster' },
-  { label: 'All, shuffled', value: 'random' },
-  { label: 'One per turn', value: 'rotate' },
+  { label: 'As listed', value: 'roster' },
+  { label: 'Shuffled', value: 'random' },
+];
+
+export const PARTY_FALLBACK_OPTIONS: PartySelectOption<PartyFallback>[] = [
+  { label: 'Nobody replies', value: 'none' },
+  { label: 'Whoever waited longest', value: 'longest_waiting' },
 ];
 
 export const PARTY_RESPONSE_MODE_OPTIONS: PartySelectOption<PartyResponseMode>[] = [
@@ -53,20 +58,20 @@ export const PARTY_UNIVERSE_REACTION_OPTIONS: PartySelectOption<PartyUniverseRea
 ];
 
 export const PARTY_TRIGGER_MODE_OPTIONS: PartySelectOption<PartyTriggerMode>[] = [
-  { label: 'When a trigger matches', value: 'normal' },
-  { label: 'Stays in the scene', value: 'sticky' },
+  { label: 'Reply once', value: 'normal' },
+  { label: 'Join and stay in the scene', value: 'sticky' },
 ];
 
 export const PARTY_TRIGGER_TURN_BASIS_OPTIONS: PartySelectOption<PartyTriggerTurnBasis>[] = [
-  { label: 'Replies', value: 'universe' },
-  { label: 'Rounds', value: 'round' },
-  { label: 'Any turns', value: 'any' },
+  { label: 'story replies', value: 'universe' },
+  { label: 'turns', value: 'round' },
 ];
 
 export function emptyPartyDraft(): PartyDraft {
   return {
     user: { name: '', characterId: '' },
     members: [],
+    fallback: 'none',
     order: 'roster',
     responseMode: 'parallel',
     universeReaction: 'off',
@@ -111,14 +116,14 @@ export interface PartyDraftMember {
   triggerMode: PartyTriggerMode;
   triggers: string[];
   toggles: PartyDraftToggle[];
-  /** Existing members preserve `last_spoke_turn`; omitted for new members. */
-  lastSpokeTurn?: number;
   overrides: PartyMemberOverridesDraft;
 }
 
 export interface PartyDraft {
   user: PartyDraftUser;
   members: PartyDraftMember[];
+  /** Who replies in a turn that triggers nobody. */
+  fallback: PartyFallback;
   order: PartyOrderMode;
   responseMode: PartyResponseMode;
   universeReaction: PartyUniverseReaction;
@@ -149,7 +154,11 @@ function stringValue(value: unknown): string {
 }
 
 function normalizeOrder(value: unknown): PartyOrderMode {
-  return value === 'random' || value === 'rotate' ? value : 'roster';
+  return value === 'random' ? value : 'roster';
+}
+
+function normalizeFallback(value: unknown): PartyFallback {
+  return value === 'longest_waiting' ? value : 'none';
 }
 
 function normalizeResponseMode(value: unknown): PartyResponseMode {
@@ -181,7 +190,7 @@ function buildDraftMember(raw: unknown, index: number): PartyDraftMember {
       return { key: `toggle:${name}`, name, defaultActive, state };
     });
   const triggersRaw = Array.isArray(record.triggers) ? record.triggers : [];
-  const member: PartyDraftMember = {
+  return {
     key: id.length > 0 ? `existing:${id}` : `member:${index}`,
     id,
     name: stringValue(record.name),
@@ -198,10 +207,6 @@ function buildDraftMember(raw: unknown, index: number): PartyDraftMember {
       instructionAppend: stringValue(overridesRaw['instruction_append']),
     },
   };
-  if (typeof record.last_spoke_turn === 'number' && Number.isFinite(record.last_spoke_turn)) {
-    member.lastSpokeTurn = Math.trunc(record.last_spoke_turn);
-  }
-  return member;
 }
 
 /** Build the editable draft from a server party aggregate (empty defaults when absent). */
@@ -215,6 +220,7 @@ export function buildPartyDraft(party: Party | null | undefined): PartyDraft {
       characterId: stringValue(user.character_id).trim(),
     },
     members: members.map((member, index) => buildDraftMember(member, index)),
+    fallback: normalizeFallback(party.fallback),
     order: normalizeOrder(party.order),
     responseMode: normalizeResponseMode(party.response_mode),
     universeReaction: normalizeUniverseReaction(party.universe_reaction),
@@ -283,9 +289,8 @@ function buildOverrides(overrides: PartyMemberOverridesDraft): Record<string, un
 }
 
 function toMemberInput(member: PartyDraftMember): PartyMemberInputStrict {
-  const id = member.id.trim();
-  const input: PartyMemberInputStrict = {
-    id,
+  return {
+    id: member.id.trim(),
     name: member.name.trim(),
     character_id: member.characterId.trim(),
     connection_id: member.connectionId.trim(),
@@ -297,10 +302,6 @@ function toMemberInput(member: PartyDraftMember): PartyMemberInputStrict {
     toggle_state: buildToggleStateMap(member.toggles),
     overrides: buildOverrides(member.overrides),
   };
-  if (id.length > 0 && typeof member.lastSpokeTurn === 'number' && Number.isFinite(member.lastSpokeTurn)) {
-    input.last_spoke_turn = Math.trunc(member.lastSpokeTurn);
-  }
-  return input;
 }
 
 /** Build the strict whole-roster PUT body with aggregate expected_revision CAS. */
@@ -310,6 +311,7 @@ export function buildPartyPutBody(
 ): PartyPutRequestStrict {
   return {
     expected_revision: expectedRevision,
+    fallback: party.fallback,
     order: party.order,
     response_mode: party.responseMode,
     universe_reaction: party.universeReaction,
@@ -321,18 +323,19 @@ export function buildPartyPutBody(
   };
 }
 
-/** What the closed settings section says, such as "All, as listed; World reacts: Off". */
+/** What the closed settings section says, such as "Individual (parallel); As listed; World reacts: Off". */
 export function partySettingsSummary(
-  party: Pick<PartyDraft, 'order' | 'responseMode' | 'universeReaction'>,
+  party: Pick<PartyDraft, 'fallback' | 'order' | 'responseMode' | 'universeReaction'>,
   settings: PartySettingsDraft,
 ): string {
   const label = (options: readonly PartySelectOption[], value: string): string =>
     options.find((option) => option.value === value)?.label ?? value;
   const parts = [
-    label(PARTY_ORDER_OPTIONS, party.order),
     label(PARTY_RESPONSE_MODE_OPTIONS, party.responseMode),
+    label(PARTY_ORDER_OPTIONS, party.order),
     `World reacts: ${label(PARTY_UNIVERSE_REACTION_OPTIONS, party.universeReaction)}`,
   ];
+  if (party.fallback !== 'none') parts.push('Longest waiting as backup');
   if (settings.responseConnectionId || settings.generationConnectionId) parts.push('Own connections');
   return parts.join('; ');
 }
@@ -483,7 +486,7 @@ export function validateTriggerToken(raw: string, declaredToggles: readonly stri
     if (colon >= 0) {
       const prefix = token.slice(0, colon);
       if (!TRIGGER_PREFIXES.has(prefix)) return `Unknown trigger prefix "${prefix}".`;
-      if (prefix === 'keyword') return 'Keyword trigger requires at least one non-empty keyword.';
+      if (prefix === 'keyword') return 'Add at least one keyword.';
       if (prefix === 'turn') return 'Turn trigger must be turn:<universe|round|any>:<N> with N >= 1.';
       if (prefix === 'probability') return 'Probability must be a number from 0 to 1.';
       if (prefix === 'toggle') return 'Toggle trigger requires a toggle name.';
@@ -491,9 +494,50 @@ export function validateTriggerToken(raw: string, declaredToggles: readonly stri
     return 'Invalid trigger token.';
   }
   if (parsed.kind === 'toggle' && !declaredToggles.includes(parsed.toggle)) {
-    return `Undeclared toggle "${parsed.toggle}".`;
+    return `There is no switch called "${parsed.toggle}".`;
   }
   return null;
+}
+
+/** One trigger in words, such as "every 3 turns"; what the app cannot read shows as it is. */
+export function triggerText(token: string): string {
+  const parsed = parseTriggerToken(token);
+  switch (parsed?.kind) {
+    case 'always':
+      return 'every turn';
+    case 'keyword':
+      return `keywords: ${parsed.keywords.join(', ')}`;
+    case 'turn':
+      return parsed.every === 1 ? 'every turn' : `every ${parsed.every} turns`;
+    case 'probability':
+      return `${Math.round(parsed.chance * 1000) / 10}% chance`;
+    case 'toggle':
+      return `while "${parsed.toggle}" is on`;
+    default:
+      return token.trim();
+  }
+}
+
+/** When a member replies by themself, in plain words, such as "Keywords: storm, ship or 30% chance". */
+export function memberRepliesWhen(
+  member: Pick<PartyDraftMember, 'present' | 'triggerMode' | 'triggers' | 'toggles'>,
+): string {
+  const parts: string[] = [];
+  const add = (part: string): void => {
+    if (part && !parts.includes(part)) parts.push(part);
+  };
+  const switches = member.toggles.filter((toggle) => toggle.name.trim());
+  const on = switches.find((toggle) => toggle.state);
+  if (member.triggerMode === 'sticky' && member.present) add('every turn while in the scene');
+  else if (on) add(`every turn while "${on.name.trim()}" is on`);
+  else if (member.triggers.length === 0 && switches.length === 0) add('every turn');
+  else {
+    member.triggers.forEach((token) => add(triggerText(token)));
+    for (const toggle of switches) add(`while "${toggle.name.trim()}" is on`);
+    if (parts.includes('every turn')) parts.splice(0, parts.length, 'every turn');
+  }
+  const text = parts.join(' or ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 // --- Draft validation -------------------------------------------------------
@@ -549,11 +593,11 @@ export function validatePartyDraft(
       const key = `${prefix}.toggles.${toggle.key}`;
       const name = toggle.name.trim();
       if (name.length === 0) {
-        errors[key] = 'Toggle name is required.';
+        errors[key] = 'Give the switch a name.';
         continue;
       }
       if (seenToggleNames.has(name)) {
-        errors[key] = `Duplicate toggle name "${name}".`;
+        errors[key] = `Two switches are called "${name}".`;
         continue;
       }
       seenToggleNames.add(name);

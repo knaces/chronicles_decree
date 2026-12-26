@@ -51,6 +51,7 @@ func (m *Manager) ImportTx(ctx context.Context, tx storage.Tx, p Party, used []s
 	}
 	in := PutInput{
 		User:             UserInput{Name: p.User.Name, CharacterID: p.User.CharacterID},
+		Fallback:         p.Fallback,
 		Order:            p.Order,
 		ResponseMode:     p.ResponseMode,
 		UniverseReaction: p.UniverseReaction,
@@ -72,7 +73,7 @@ func (m *Manager) ImportTx(ctx context.Context, tx storage.Tx, p Party, used []s
 			Enabled: &mem.Enabled, Present: &mem.Present,
 			TriggerMode: mem.TriggerMode, Triggers: mem.Triggers,
 			Toggles: mem.Toggles, ToggleState: mem.ToggleState,
-			LastSpokeTurn: &mem.LastSpokeTurn, Overrides: mem.Overrides,
+			Overrides: mem.Overrides,
 		})
 	}
 	next := int64(1)
@@ -87,10 +88,10 @@ func (m *Manager) ImportTx(ctx context.Context, tx storage.Tx, p Party, used []s
 		return nil, err
 	}
 	if _, err := tx.Exec(ctx,
-		`INSERT INTO party_state (id, next_member_seq, order_mode, response_mode, universe_reaction,
-		                          created_at, updated_at, revision)
-		 VALUES (1, ?, ?, ?, ?, ?, ?, 1)`,
-		plan.NextMemberSeq, plan.Order, plan.ResponseMode, plan.UniverseReaction, now, now); err != nil {
+		`INSERT INTO party_state (id, next_member_seq, fallback, order_mode, response_mode,
+		                          universe_reaction, created_at, updated_at, revision)
+		 VALUES (1, ?, ?, ?, ?, ?, ?, ?, 1)`,
+		plan.NextMemberSeq, plan.Fallback, plan.Order, plan.ResponseMode, plan.UniverseReaction, now, now); err != nil {
 		return nil, err
 	}
 	if err := insertMemberTx(ctx, tx, 0, plan.User.Member); err != nil {

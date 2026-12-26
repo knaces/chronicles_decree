@@ -15,10 +15,13 @@ import (
 const (
 	UserMemberID = "user"
 
+	// FallbackLongestWaiting lets the member who spoke longest ago reply in a
+	// turn that triggers nobody.
+	FallbackNone           = "none"
+	FallbackLongestWaiting = "longest_waiting"
+
 	OrderRoster = "roster"
 	OrderRandom = "random"
-	// OrderRotate lets one member reply per turn: who spoke longest ago.
-	OrderRotate = "rotate"
 
 	// ResponseParallel and ResponseSequential give each member a call of its
 	// own; sequential calls always run in turn and see the replies before them.
@@ -80,27 +83,27 @@ type User struct {
 
 // Member is one NPC party roster row with its persisted flow state.
 type Member struct {
-	ID            string          `json:"id"`
-	Name          string          `json:"name"`
-	CharacterID   string          `json:"character_id"`
-	Enabled       bool            `json:"enabled"`
-	Present       bool            `json:"present"`
-	TriggerMode   string          `json:"trigger_mode"`
-	Triggers      []string        `json:"triggers"`
-	Toggles       map[string]bool `json:"toggles"`
-	ToggleState   map[string]any  `json:"toggle_state"`
-	LastSpokeTurn int             `json:"last_spoke_turn"`
-	ConnectionID  string          `json:"connection_id"`
-	Overrides     map[string]any  `json:"overrides"`
-	CreatedAt     int64           `json:"created_at"`
-	UpdatedAt     int64           `json:"updated_at"`
-	Revision      int64           `json:"revision"`
+	ID           string          `json:"id"`
+	Name         string          `json:"name"`
+	CharacterID  string          `json:"character_id"`
+	Enabled      bool            `json:"enabled"`
+	Present      bool            `json:"present"`
+	TriggerMode  string          `json:"trigger_mode"`
+	Triggers     []string        `json:"triggers"`
+	Toggles      map[string]bool `json:"toggles"`
+	ToggleState  map[string]any  `json:"toggle_state"`
+	ConnectionID string          `json:"connection_id"`
+	Overrides    map[string]any  `json:"overrides"`
+	CreatedAt    int64           `json:"created_at"`
+	UpdatedAt    int64           `json:"updated_at"`
+	Revision     int64           `json:"revision"`
 }
 
 // Party is the full party aggregate returned by Get/Put.
 type Party struct {
 	User             User     `json:"user"`
 	Members          []Member `json:"members"`
+	Fallback         string   `json:"fallback"`
 	Order            string   `json:"order"`
 	ResponseMode     string   `json:"response_mode"`
 	UniverseReaction string   `json:"universe_reaction"`
@@ -119,18 +122,17 @@ type UserInput struct {
 // allocates a new member id; pointer fields preserve existing flow state when
 // nil.
 type MemberInput struct {
-	ID            string          `json:"id"`
-	Name          string          `json:"name"`
-	CharacterID   string          `json:"character_id"`
-	Enabled       *bool           `json:"enabled,omitempty"`
-	Present       *bool           `json:"present,omitempty"`
-	TriggerMode   string          `json:"trigger_mode"`
-	Triggers      []string        `json:"triggers"`
-	Toggles       map[string]bool `json:"toggles"`
-	ToggleState   map[string]any  `json:"toggle_state"`
-	LastSpokeTurn *int            `json:"last_spoke_turn,omitempty"`
-	ConnectionID  string          `json:"connection_id"`
-	Overrides     map[string]any  `json:"overrides"`
+	ID           string          `json:"id"`
+	Name         string          `json:"name"`
+	CharacterID  string          `json:"character_id"`
+	Enabled      *bool           `json:"enabled,omitempty"`
+	Present      *bool           `json:"present,omitempty"`
+	TriggerMode  string          `json:"trigger_mode"`
+	Triggers     []string        `json:"triggers"`
+	Toggles      map[string]bool `json:"toggles"`
+	ToggleState  map[string]any  `json:"toggle_state"`
+	ConnectionID string          `json:"connection_id"`
+	Overrides    map[string]any  `json:"overrides"`
 }
 
 // PutInput is a roster replacement with revision CAS.
@@ -138,6 +140,7 @@ type PutInput struct {
 	ExpectedRevision int64         `json:"expected_revision"`
 	User             UserInput     `json:"user"`
 	Members          []MemberInput `json:"members"`
+	Fallback         string        `json:"fallback"`
 	Order            string        `json:"order"`
 	ResponseMode     string        `json:"response_mode"`
 	UniverseReaction string        `json:"universe_reaction"`
@@ -160,15 +163,17 @@ type TriggerContext struct {
 	ActiveToggles map[string]bool
 	Explicit      map[string]bool
 	Unresolvable  map[string]bool
-	Seed          int64
-	Rand          func() float64
+	// LastSpoke ranks members by when they last spoke before this turn's party
+	// replies; a member that never spoke is absent.
+	LastSpoke map[string]int
+	Seed      int64
+	Rand      func() float64
 }
 
 // Selection is the per-turn party selection. It is computed, never stored.
 // PresenceChanges maps member ids newly entering sticky presence this turn
 // (entries are true only); callers persist it with Manager.ApplyPresence.
 type Selection struct {
-	OrderMode    string
 	ResponseMode string
 	Grouped      bool
 	// Asked marks members the user asked to reply (SelectAsked). Their replies

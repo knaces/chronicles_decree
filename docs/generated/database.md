@@ -648,9 +648,9 @@ No foreign keys.
 
 ## Tier: chat
 
-Schema version: 12
+Schema version: 13
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13
 
 ### Tables
 
@@ -972,7 +972,6 @@ No foreign keys.
 | triggers_json | TEXT | yes | '[]' | - |
 | toggles_json | TEXT | yes | '{}' | - |
 | toggle_state_json | TEXT | yes | '{}' | - |
-| last_spoke_turn | INTEGER | yes | 0 | - |
 | connection_id | TEXT | yes | '' | - |
 | overrides_json | TEXT | yes | '{}' | - |
 | created_at | INTEGER | yes | - | - |
@@ -998,6 +997,7 @@ No foreign keys.
 | created_at | INTEGER | yes | - | - |
 | updated_at | INTEGER | yes | - | - |
 | revision | INTEGER | yes | 1 | - |
+| fallback | TEXT | yes | 'none' | - |
 
 No indexes.
 

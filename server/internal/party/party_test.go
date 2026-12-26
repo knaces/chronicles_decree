@@ -49,27 +49,27 @@ func TestInitDefaultsAndPersona(t *testing.T) {
 			t.Fatalf("party_state row = %d %q %q %q %d %d %d",
 				nextSeq, order, response, universe, createdAt, updatedAt, revision)
 		}
-		var position, isUser, enabled, present, lastSpoke, mCreated, mUpdated, mRev int64
+		var position, isUser, enabled, present, mCreated, mUpdated, mRev int64
 		var id, name, charID, triggerMode, triggersJSON, togglesJSON, toggleStateJSON, connID, overridesJSON string
 		if err := tx.QueryRow(ctx,
 			`SELECT member_id, position, is_user, name, character_id, enabled, present,
 			        trigger_mode, triggers_json, toggles_json, toggle_state_json,
-			        last_spoke_turn, connection_id, overrides_json, created_at, updated_at, revision
+			        connection_id, overrides_json, created_at, updated_at, revision
 			 FROM party_member WHERE member_id = 'user'`).
 			Scan(&id, &position, &isUser, &name, &charID, &enabled, &present,
 				&triggerMode, &triggersJSON, &togglesJSON, &toggleStateJSON,
-				&lastSpoke, &connID, &overridesJSON, &mCreated, &mUpdated, &mRev); err != nil {
+				&connID, &overridesJSON, &mCreated, &mUpdated, &mRev); err != nil {
 			t.Fatalf("read user row: %v", err)
 		}
 		if id != UserMemberID || position != 0 || isUser != 1 || name != "Mira" ||
 			charID != "char-persona" || enabled != 1 || present != 1 ||
 			triggerMode != TriggerModeNormal || triggersJSON != "[]" ||
-			togglesJSON != "{}" || toggleStateJSON != "{}" || lastSpoke != 0 ||
+			togglesJSON != "{}" || toggleStateJSON != "{}" ||
 			connID != "" || overridesJSON != "{}" || mCreated != env.nowMs() ||
 			mUpdated != env.nowMs() || mRev != 1 {
-			t.Fatalf("user row = %q %d %d %q %q %d %d %q %q %q %q %d %q %q %d %d %d",
+			t.Fatalf("user row = %q %d %d %q %q %d %d %q %q %q %q %q %q %d %d %d",
 				id, position, isUser, name, charID, enabled, present, triggerMode,
-				triggersJSON, togglesJSON, toggleStateJSON, lastSpoke, connID,
+				triggersJSON, togglesJSON, toggleStateJSON, connID,
 				overridesJSON, mCreated, mUpdated, mRev)
 		}
 		return nil
@@ -167,16 +167,15 @@ func TestPutRoundtripAndRosterLifecycle(t *testing.T) {
 		UniverseReaction: UniverseReactionGrouped,
 		Members: []MemberInput{
 			{
-				Name:          "Alice",
-				CharacterID:   "char1",
-				Enabled:       boolPtr(false),
-				Present:       boolPtr(true),
-				TriggerMode:   TriggerModeSticky,
-				Triggers:      []string{"keyword:hi", "always"},
-				Toggles:       map[string]bool{"alert": false, "mood": true},
-				ToggleState:   map[string]any{"alert": true, "mood": false},
-				LastSpokeTurn: intPtr(4),
-				ConnectionID:  "conn1",
+				Name:         "Alice",
+				CharacterID:  "char1",
+				Enabled:      boolPtr(false),
+				Present:      boolPtr(true),
+				TriggerMode:  TriggerModeSticky,
+				Triggers:     []string{"keyword:hi", "always"},
+				Toggles:      map[string]bool{"alert": false, "mood": true},
+				ToggleState:  map[string]any{"alert": true, "mood": false},
+				ConnectionID: "conn1",
 				Overrides: map[string]any{
 					"response_connection_id":   "conn2",
 					"generation_connection_id": " conn1 ",
@@ -204,7 +203,7 @@ func TestPutRoundtripAndRosterLifecycle(t *testing.T) {
 		!reflect.DeepEqual(m1.Triggers, []string{"keyword:hi", "always"}) ||
 		!reflect.DeepEqual(m1.Toggles, map[string]bool{"alert": false, "mood": true}) ||
 		!reflect.DeepEqual(m1.ToggleState, map[string]any{"alert": true, "mood": false}) ||
-		m1.LastSpokeTurn != 4 || m1.ConnectionID != "conn1" ||
+		m1.ConnectionID != "conn1" ||
 		!reflect.DeepEqual(m1.Overrides, map[string]any{
 			"response_connection_id":   "conn2",
 			"generation_connection_id": "conn1",
@@ -217,7 +216,7 @@ func TestPutRoundtripAndRosterLifecycle(t *testing.T) {
 		!m2.Enabled || m2.Present || m2.TriggerMode != TriggerModeNormal ||
 		m2.Triggers == nil || len(m2.Triggers) != 0 || m2.Toggles == nil ||
 		m2.ToggleState == nil || len(m2.ToggleState) != 0 || m2.Overrides == nil ||
-		m2.LastSpokeTurn != 0 || m2.CreatedAt != firstNow || m2.Revision != 1 {
+		m2.CreatedAt != firstNow || m2.Revision != 1 {
 		t.Fatalf("p1 member[1] = %+v", m2)
 	}
 
@@ -272,7 +271,7 @@ func TestPutRoundtripAndRosterLifecycle(t *testing.T) {
 		!reflect.DeepEqual(u1.Triggers, []string{"keyword:hi", "always"}) ||
 		!reflect.DeepEqual(u1.Toggles, map[string]bool{"alert": false, "mood": true}) ||
 		!reflect.DeepEqual(u1.ToggleState, map[string]any{"alert": true, "mood": false}) ||
-		u1.LastSpokeTurn != 4 || u1.ConnectionID != "" ||
+		u1.ConnectionID != "" ||
 		!reflect.DeepEqual(u1.Overrides, map[string]any{
 			"response_connection_id":   "conn2",
 			"generation_connection_id": "conn1",
@@ -440,9 +439,8 @@ func TestPutValidation(t *testing.T) {
 	expectInvalid("generation override missing connection", func(in *PutInput) {
 		in.Members[0].Overrides = map[string]any{"generation_connection_id": "missing"}
 	})
-	expectInvalid("negative last spoke", func(in *PutInput) {
-		in.Members[0].LastSpokeTurn = intPtr(-1)
-	})
+	expectInvalid("retired order", func(in *PutInput) { in.Order = "rotate" })
+	expectInvalid("unknown fallback", func(in *PutInput) { in.Fallback = "dice" })
 
 	// Valid cases: empty trigger mode defaults to normal; empty strings clear.
 	in := inputFromParty(p)
@@ -486,12 +484,12 @@ func TestPutConflictReturnsCurrentParty(t *testing.T) {
 	if !reflect.DeepEqual(cur, p2) {
 		t.Fatalf("conflict current = %+v, want %+v", cur, p2)
 	}
-	mustJSONContainsAll(t, cur, "user", "members", "order", "response_mode",
+	mustJSONContainsAll(t, cur, "user", "members", "fallback", "order", "response_mode",
 		"universe_reaction", "created_at", "updated_at", "revision")
 	mustJSONContainsAll(t, cur.User, "name", "character_id")
 	mustJSONContainsAll(t, cur.Members[0], "id", "name", "character_id", "enabled",
 		"present", "trigger_mode", "triggers", "toggles", "toggle_state",
-		"last_spoke_turn", "connection_id", "overrides", "created_at", "updated_at", "revision")
+		"connection_id", "overrides", "created_at", "updated_at", "revision")
 	if got := env.get("chat1"); !reflect.DeepEqual(got, p2) {
 		t.Fatalf("conflict mutated party: %+v", got)
 	}

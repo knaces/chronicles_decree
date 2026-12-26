@@ -6764,7 +6764,6 @@ handlers['chats.create'] = (ctx) => {
       triggers: [],
       toggles: {},
       toggle_state: {},
-      last_spoke_turn: 0,
       connection_id: '',
       overrides: {},
       created_at: now,
@@ -7650,7 +7649,8 @@ handlers['chats.party.get'] = (ctx) => {
   return ok({ party: partyDto(chat) });
 };
 
-const PARTY_ORDERS = new Set(['roster', 'random', 'rotate']);
+const PARTY_ORDERS = new Set(['roster', 'random']);
+const PARTY_FALLBACKS = new Set(['none', 'longest_waiting']);
 const PARTY_RESPONSE_MODES = new Set(['parallel', 'sequential', 'grouped']);
 const PARTY_UNIVERSE_REACTIONS = new Set(['off', 'user', 'grouped', 'individual']);
 const PARTY_TRIGGER_MODES = new Set(['normal', 'sticky']);
@@ -7713,9 +7713,11 @@ handlers['chats.party.put'] = (ctx) => {
   }
   const b = ctx.body;
   const order = String(b.order ?? '').trim();
+  const fallback = String(b.fallback ?? '').trim() || 'none';
   const responseMode = String(b.response_mode ?? '').trim();
   const universeReaction = String(b.universe_reaction ?? '').trim();
-  if (!PARTY_ORDERS.has(order)) throw bad('invalid party', 'order must be roster, random, or rotate');
+  if (!PARTY_ORDERS.has(order)) throw bad('invalid party', 'order must be roster or random');
+  if (!PARTY_FALLBACKS.has(fallback)) throw bad('invalid party', 'fallback must be none or longest_waiting');
   if (!PARTY_RESPONSE_MODES.has(responseMode)) {
     throw bad('invalid party', 'response_mode must be parallel, sequential, or grouped');
   }
@@ -7807,10 +7809,6 @@ handlers['chats.party.put'] = (ctx) => {
       triggers,
       toggles,
       toggle_state: toggleState,
-      last_spoke_turn:
-        m.last_spoke_turn !== undefined && m.last_spoke_turn !== null
-          ? m.last_spoke_turn
-          : prev?.last_spoke_turn ?? 0,
       connection_id: connectionId,
       overrides,
       created_at: prev?.created_at ?? now,
@@ -7821,6 +7819,7 @@ handlers['chats.party.put'] = (ctx) => {
   chat.party = {
     user: { name: userName, character_id: userCharacterId },
     members,
+    fallback,
     order,
     response_mode: responseMode,
     universe_reaction: universeReaction,
