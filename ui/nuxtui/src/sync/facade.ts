@@ -66,6 +66,8 @@ import type {
   ChatUpdateRequestStrict,
   CommandsResult,
   CompanionActionResponse,
+  HomeAccessRequestStrict,
+  HomeaccessStatus,
   CompressionClaimRequestStrict,
   CompressionPreviewRequestStrict,
   CompressionPreviewResponse,
@@ -1407,6 +1409,15 @@ const adminApi = {
     rotateKey: (): Promise<RotateSigningKeyResponse> => rpc('admin.keys.rotate'),
     companion: (action: string): Promise<CompanionActionResponse> =>
       rpc('admin.companion.control', { action }),
+  },
+  homeAccess: {
+    get: (): Promise<HomeaccessStatus> => rpc('admin.homeAccess.get'),
+    update: (body: HomeAccessRequestStrict): Promise<HomeaccessStatus> =>
+      rpc('admin.homeAccess.update', { body }),
+    forget: (): Promise<HomeaccessStatus> => rpc('admin.homeAccess.forget'),
+    check: (): Promise<HomeaccessStatus> => rpc('admin.homeAccess.check'),
+    tailscale: (on: boolean): Promise<HomeaccessStatus> =>
+      rpc('admin.homeAccess.tailscale', { body: { on } }),
   },
   backups: {
     list: async (): Promise<Backup[]> =>

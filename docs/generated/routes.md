@@ -29,6 +29,11 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/admin/backups/{name}` | admin | Get one backup summary and manifest |
 | POST | `/admin/backups/{name}/restore` | admin | Stage a backup restore to apply on the next server start |
 | POST | `/admin/companion/{action}` | admin | Control the managed companion sidecar (start\|stop\|restart) |
+| DELETE | `/admin/home-access` | admin | Turn HTTPS for other devices off and forget its settings and token |
+| GET | `/admin/home-access` | admin | HTTPS for other devices: settings and what is happening (never the token) |
+| PUT | `/admin/home-access` | admin | Save and apply HTTPS for other devices (409 when the name points elsewhere, unless replace) |
+| POST | `/admin/home-access/check` | admin | Look the name up again now |
+| PUT | `/admin/home-access/tailscale` | admin | Turn Tailscale Serve for this server on or off |
 | POST | `/admin/keys/rotate` | admin | Retire the active signing key and activate a new one |
 | POST | `/admin/relisten` | admin | Request a clean re-listen/rebind restart |
 | POST | `/admin/restart` | admin | Request a clean soft restart |

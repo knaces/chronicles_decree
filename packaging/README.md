@@ -69,6 +69,7 @@ docker run -d --name chronicles -p 8080:8080 -v chronicles-data:/var/lib/chronic
 - Image runs as uid/gid `10001` (`chronicles`); bundle is installed under `/opt/chronicles`; `/var/lib/chronicles` is a named volume.
 - First account: the server log prints a `setup_code` (`docker logs chronicles`) that the setup page asks for, because a browser that comes through a published port is not on the server's own network address. An account made this way needs a password.
 - `-p 8080:8080` also opens the port to other machines; `-p 127.0.0.1:8080:8080` keeps it to this one.
+- HTTPS for other devices (Settings > Admin > Other devices): the container sees only its own address, so choose "Another address", enter the host's, use a port above 1023 such as 8443, and publish it with `-p 8443:8443`.
 - Bind mount: make the host directory writable by uid `10001`.
 - Args after the image name are passed to the server and override env: `docker run ... chronicles:<version> -listen 0.0.0.0:9090 -static-fallback=false`.
 - `container/entrypoint.sh` verifies binary `-version` equals `VERSION`, checks the effective data directory is writable, then execs the server.
@@ -76,7 +77,7 @@ docker run -d --name chronicles -p 8080:8080 -v chronicles-data:/var/lib/chronic
 
 ## Env and flags precedence
 
-Binary (`server/cmd/chronicles/main.go`): CLI flags > environment (`CHRONICLES_*`) > built-in/exe-relative defaults. Flags: `-data`, `-listen`, `-port`, `-companion-autolaunch`, `-companion-port`, `-defaults`, `-themes`, `-default-theme`, `-static-fallback`, `-version`, plus companion setup flags (`-companion-setup`, `-companion-setup-check`, `-companion-force`). Env: `CHRONICLES_DATA`, `CHRONICLES_LISTEN`, `CHRONICLES_PORT`, `CHRONICLES_COMPANION_AUTOLAUNCH`, `CHRONICLES_COMPANION_PORT`, `CHRONICLES_DEFAULTS`, `CHRONICLES_THEMES`, `CHRONICLES_DEFAULT_THEME`, `CHRONICLES_STATIC_FALLBACK`. `server.listen` resolves shipped app defaults <- `system_config` (admin) <- flag/env; details in [../server/docs/configuration.md](../server/docs/configuration.md).
+Binary (`server/cmd/chronicles/main.go`): CLI flags > environment (`CHRONICLES_*`) > built-in/exe-relative defaults. Flags: `-data`, `-listen`, `-port`, `-companion-autolaunch`, `-companion-port`, `-defaults`, `-themes`, `-default-theme`, `-static-fallback`, `-version`, plus companion setup flags (`-companion-setup`, `-companion-setup-check`, `-companion-force`). Env: `CHRONICLES_DATA`, `CHRONICLES_LISTEN`, `CHRONICLES_PORT`, `CHRONICLES_COMPANION_AUTOLAUNCH`, `CHRONICLES_COMPANION_PORT`, `CHRONICLES_DEFAULTS`, `CHRONICLES_THEMES`, `CHRONICLES_DEFAULT_THEME`, `CHRONICLES_STATIC_FALLBACK`, and `CHRONICLES_ACME_DIRECTORY` (no flag; certificate trials). `server.listen` resolves shipped app defaults <- `system_config` (admin) <- flag/env; details in [../server/docs/configuration.md](../server/docs/configuration.md).
 
 | Deployment | Base env | Overrides |
 |---|---|---|

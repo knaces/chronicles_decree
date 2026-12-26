@@ -7,6 +7,7 @@ Cross-cutting: [../../docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) | [gloss
 | [storage.md](storage.md) | SQLite tiers, handles, transactions, backups, owners |
 | [configuration.md](configuration.md) | Scope chain, owner per key, sparse merge, seeds/provenance |
 | [security.md](security.md) | Accounts, sessions, spaces, secrets, admin |
+| [home-access.md](home-access.md) | HTTPS for other devices: own name, certificate, Tailscale |
 | [providers.md](providers.md) | Protocol registry, transport, connections, tokenizer, models |
 | [usage.md](usage.md) | Per-call usage ledger, timing, cost, sent requests |
 | [prompting.md](prompting.md) | Prompt building in plain words: layout top to bottom, first build, normal turn, rebuild; start here |

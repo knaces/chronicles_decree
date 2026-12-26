@@ -1025,8 +1025,8 @@ func TestCheckCompatibleBehavior(t *testing.T) {
 			t.Fatal(err)
 		}
 		version, err := storage.SchemaVersion(ctx, path)
-		if err != nil || version != 6 {
-			t.Fatalf("SchemaVersion = %d, %v; want 6", version, err)
+		if err != nil || version != 7 {
+			t.Fatalf("SchemaVersion = %d, %v; want 7", version, err)
 		}
 		if err := storage.CheckCompatible(ctx, path, storage.System); err != nil {
 			t.Fatalf("CheckCompatible valid = %v", err)

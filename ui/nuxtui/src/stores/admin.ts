@@ -11,6 +11,8 @@ import type {
   CompanionActionResponse,
   CreateAccountRequestStrict,
   DeleteAccountRequestStrict,
+  HomeAccessRequestStrict,
+  HomeaccessStatus,
   InvitationResponse,
   KickAllSessionsResponse,
   DatabaseSummary,
@@ -70,6 +72,34 @@ export const useAdminStore = defineStore('admin', () => {
     loading: statusLoading,
     error: statusError,
   } = statusLoader;
+
+  // --- HTTPS for other devices -------------------------------------------------
+  const homeAccessLoader = createResourceLoader<HomeaccessStatus>({
+    read: () => sync.admin.homeAccess.get(),
+  });
+  const {
+    value: homeAccess,
+    loading: homeAccessLoading,
+    error: homeAccessError,
+  } = homeAccessLoader;
+
+  /** Load GET /admin/home-access once unless `force`; single-flight. */
+  function loadHomeAccess(force = false): Promise<void> {
+    return homeAccessLoader.load(force);
+  }
+
+  async function changeHomeAccess(
+    call: () => Promise<HomeaccessStatus>,
+  ): Promise<StoreResult<HomeaccessStatus>> {
+    const result = await runStoreMutation(call);
+    if (result.ok) homeAccess.value = result.value;
+    return result;
+  }
+  const saveHomeAccess = (body: HomeAccessRequestStrict) =>
+    changeHomeAccess(() => sync.admin.homeAccess.update(body));
+  const forgetHomeAccess = () => changeHomeAccess(() => sync.admin.homeAccess.forget());
+  const checkHomeAccess = () => changeHomeAccess(() => sync.admin.homeAccess.check());
+  const setTailscale = (on: boolean) => changeHomeAccess(() => sync.admin.homeAccess.tailscale(on));
 
   // --- Backups ---------------------------------------------------------------
   const backupsLoader = createResourceLoader<Backup[]>({
@@ -378,6 +408,14 @@ export const useAdminStore = defineStore('admin', () => {
   }
 
   return {
+    homeAccess,
+    homeAccessLoading,
+    homeAccessError,
+    loadHomeAccess,
+    saveHomeAccess,
+    forgetHomeAccess,
+    checkHomeAccess,
+    setTailscale,
     // state
     systemConfig,
     systemConfigLoaded,

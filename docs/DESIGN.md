@@ -71,6 +71,7 @@ Rule, then reason. The linked page owns how it works.
 
 **Connection and setup**
 - Everything works over plain HTTP on a home network, so nothing depends on a Service Worker or Web Locks. Dictation is the exception: browsers give the microphone only to HTTPS or localhost.
+- HTTPS for other devices is built in and optional: no separate proxy, no certificate to install, and no port opened to the internet. The DNS provider list stays small, so each one can be explained and checked ([home-access](../server/docs/home-access.md)).
 - Windows of the UI read and write only the local database; one SharedWorker talks to the server, over REST and SSE ([blueprint](../ui/nuxtui/docs/blueprint.md)).
 - An ended session is the only signal to reload the UI. A server update ends every session, so no version checks are needed. A lost connection never blocks an open page.
 - A model on the user's computer is called by the server directly, without a bridge in the browser ([providers](../server/docs/providers.md)).

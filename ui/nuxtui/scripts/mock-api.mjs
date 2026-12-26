@@ -2269,6 +2269,71 @@ handlers['admin.relisten'] = (ctx) => {
   return ok({ accepted: true });
 };
 
+// HTTPS for other devices: turning on succeeds at once; a name starting with
+// "taken" already points elsewhere, and the token "wrong" is refused.
+const homeAccessOff = () => ({ enabled: false, provider: '', name: '', address_mode: 'lan', fixed_address: '', port: 443 });
+
+function homeAccessDto() {
+  const h = (state.homeAccess ??= { settings: homeAccessOff(), token: false, tailscale: false });
+  const { settings: s } = h;
+  return {
+    settings: cloneJson(s),
+    token_saved: h.token,
+    state: s.enabled ? 'on' : 'off',
+    url: s.enabled ? `https://${s.name}${s.port === 443 ? '' : `:${s.port}`}` : '',
+    address: s.enabled ? '192.168.1.20' : '',
+    lan_address: '192.168.1.20',
+    tailscale_address: '100.101.102.103',
+    error: '',
+    certificate_expires_at: s.enabled ? Date.now() + 80 * 86_400_000 : 0,
+    certificate_error: '',
+    name_check: s.enabled ? 'ok' : 'unknown',
+    tailscale: {
+      state: h.tailscale ? 'on' : 'off',
+      url: h.tailscale ? 'https://desk.tail1234.ts.net' : '',
+      approve_url: '',
+      error: '',
+    },
+  };
+}
+
+function needPassword(ctx) {
+  if (!ctx.auth.account.has_password) {
+    throw bad('set a password for your account first; other devices need it to sign in', 'password');
+  }
+}
+
+handlers['admin.homeAccess.get'] = () => ok(homeAccessDto());
+handlers['admin.homeAccess.check'] = () => ok(homeAccessDto());
+handlers['admin.homeAccess.forget'] = () => {
+  homeAccessDto();
+  state.homeAccess.settings = homeAccessOff();
+  state.homeAccess.token = false;
+  return ok(homeAccessDto());
+};
+handlers['admin.homeAccess.update'] = (ctx) => {
+  homeAccessDto();
+  const { token = '', replace = false, ...settings } = ctx.body;
+  if (settings.enabled) {
+    needPassword(ctx);
+    if (!token && !state.homeAccess.token) throw bad('enter the token', 'token');
+    if (token === 'wrong') throw bad('DuckDNS refused this name or token. Check both on duckdns.org.');
+    if (settings.name.startsWith('taken') && !replace) {
+      throw conflict(`${settings.name} already points to 203.0.113.2; turning this on points it at this computer instead`, { address: '203.0.113.2' });
+    }
+    if (settings.provider === 'duckdns' && !settings.name.includes('.')) settings.name += '.duckdns.org';
+    state.homeAccess.token = true;
+  }
+  state.homeAccess.settings = { ...settings, port: settings.port || 443 };
+  return ok(homeAccessDto());
+};
+handlers['admin.homeAccess.tailscale'] = (ctx) => {
+  homeAccessDto();
+  if (ctx.body.on) needPassword(ctx);
+  state.homeAccess.tailscale = ctx.body.on;
+  return ok(homeAccessDto());
+};
+
 handlers['admin.companion.control'] = (ctx) => {
   const action = ctx.params.action;
   if (!['start', 'stop', 'restart'].includes(action)) {

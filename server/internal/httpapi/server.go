@@ -23,6 +23,7 @@ import (
 	"chronicles-decree/server/internal/companion"
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/defaults"
+	"chronicles-decree/server/internal/homeaccess"
 	"chronicles-decree/server/internal/modelinfo"
 	"chronicles-decree/server/internal/publiclink"
 	"chronicles-decree/server/internal/space"
@@ -173,6 +174,7 @@ type Deps struct {
 	Links        *publiclink.Manager
 	SysControl   *syscontrol.Manager
 	Companion    *companion.Manager
+	HomeAccess   *homeaccess.Manager
 	Prompt       *PromptDeps
 	Version      string
 	Clock        func() time.Time

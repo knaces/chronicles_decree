@@ -20,6 +20,7 @@ enableAutoUnmount(afterEach);
 
 const SECTION_IDS = [
   'system',
+  'devices',
   'companion',
   'compression-server',
   'backup',
@@ -29,6 +30,7 @@ const SECTION_IDS = [
 
 const SECTION_LABELS: Record<(typeof SECTION_IDS)[number], string> = {
   system: 'System',
+  devices: 'Other devices',
   companion: 'Companion',
   'compression-server': 'Compression server',
   backup: 'Backup',
@@ -142,17 +144,17 @@ describe('SettingsAdminTab', () => {
     await system.trigger('focus');
     await settle();
     expect(sectionTab(wrapper, 'system')?.attributes('tabindex')).toBe('0');
-    expect(sectionTab(wrapper, 'companion')?.attributes('tabindex')).toBe('-1');
+    expect(sectionTab(wrapper, 'devices')?.attributes('tabindex')).toBe('-1');
 
     await system.trigger('keydown', { key: 'ArrowRight' });
     await settle();
     expect(wrapper.find('[data-admin-active-section]').attributes('data-admin-active-section')).toBe(
-      'companion',
+      'devices',
     );
-    expect(sectionTab(wrapper, 'companion')?.attributes('aria-selected')).toBe('true');
-    expect(sectionTab(wrapper, 'companion')?.attributes('tabindex')).toBe('0');
+    expect(sectionTab(wrapper, 'devices')?.attributes('aria-selected')).toBe('true');
+    expect(sectionTab(wrapper, 'devices')?.attributes('tabindex')).toBe('0');
 
-    await sectionTab(wrapper, 'companion')!.trigger('keydown', { key: 'End' });
+    await sectionTab(wrapper, 'devices')!.trigger('keydown', { key: 'End' });
     await settle();
     expect(wrapper.find('[data-admin-active-section]').attributes('data-admin-active-section')).toBe(
       'audit',

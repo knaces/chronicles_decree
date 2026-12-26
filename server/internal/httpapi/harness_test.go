@@ -21,6 +21,7 @@ import (
 	"chronicles-decree/server/internal/companion"
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/defaults"
+	"chronicles-decree/server/internal/homeaccess"
 	"chronicles-decree/server/internal/httpapi"
 	"chronicles-decree/server/internal/modelinfo"
 	"chronicles-decree/server/internal/publiclink"
@@ -171,7 +172,12 @@ func newHarness(t *testing.T, opts harnessOptions) *testHarness {
 		return p, true, nil
 	})
 
+	home, err := homeaccess.New(context.Background(), sysDB, homeaccess.Options{DataDir: dataDir, Clock: clock, Logger: logger})
+	if err != nil {
+		t.Fatalf("open home access: %v", err)
+	}
 	deps := httpapi.Deps{
+		HomeAccess:    home,
 		Auth:          authMgr,
 		Spaces:        spaces,
 		SystemConfig:  sysCfg,

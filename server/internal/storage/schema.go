@@ -94,6 +94,20 @@ const createPublicLink = `CREATE TABLE public_link (
 
 const createPublicLinkAccountIndex = `CREATE INDEX idx_public_link_account ON public_link(account_id)`
 
+// home_access is one row: how other devices reach this server over HTTPS.
+const createHomeAccess = `CREATE TABLE home_access (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    enabled INTEGER NOT NULL DEFAULT 0,
+    provider TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL DEFAULT '',
+    address_mode TEXT NOT NULL DEFAULT 'lan',
+    fixed_address TEXT NOT NULL DEFAULT '',
+    port INTEGER NOT NULL DEFAULT 443,
+    published_address TEXT NOT NULL DEFAULT '',
+    tailscale_on INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+)`
+
 const createProfileConfig = `CREATE TABLE profile_config (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     data_json TEXT NOT NULL,
@@ -645,6 +659,11 @@ var tierMigrations = map[Tier][]migration{
 			// v6: links that show one picture without an account.
 			version:    6,
 			statements: []string{createPublicLink, createPublicLinkAccountIndex},
+		},
+		{
+			// v7: HTTPS for other devices, and the tokens it needs.
+			version:    7,
+			statements: []string{createSecret, createHomeAccess},
 		},
 	},
 	Profile: {

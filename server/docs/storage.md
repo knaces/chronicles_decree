@@ -6,7 +6,7 @@
 
 | Tier | File | Owns |
 |---|---|---|
-| System | `App_Core.db` | accounts, roles, sessions/token families, invitations, system config |
+| System | `App_Core.db` | accounts, roles, sessions/token families, invitations, system config, home access settings and its token (`home_access`, `secret`, system migration 7) |
 | Profile | `users/<id>/profile.db` | profile config, chat registry (`chat`, profile migration 3), secrets, API/connection rows, promptbook, quick replies, universes/characters/lorebooks (including card extension definitions), favorites (`entity_favorite`, profile migration 8), media index (`entity_media` gallery, ordered by `position` + `owner_action` durable action rows, profile migration 4), seed provenance, generic UI-state rows (`ui_state`, compound key `(ui, namespace, key, scope)`) |
 | Chat | `users/<id>/chats/Chat_<id>.db` | chat settings (sparse overrides + creation snapshots), chat log rows, chat lorebook, party roster, images (`chat_image`) and durable chat action rows (`chat_action`) added by chat migration 3, favorites/starred refs, rows held by a running regenerate (`replaced_row`), search index, card extension data (extension store compound key `(ext_uid, namespace, entry)`) |
 

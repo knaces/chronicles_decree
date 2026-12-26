@@ -394,6 +394,91 @@
       }
     },
     {
+      "method": "DELETE",
+      "path": "/admin/home-access",
+      "access": "admin",
+      "summary": "Turn HTTPS for other devices off and forget its settings and token",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "homeaccess.Status",
+        "shape": "homeaccess.Status"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/admin/home-access",
+      "access": "admin",
+      "summary": "HTTPS for other devices: settings and what is happening (never the token)",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "homeaccess.Status",
+        "shape": "homeaccess.Status"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/home-access",
+      "access": "admin",
+      "summary": "Save and apply HTTPS for other devices (409 when the name points elsewhere, unless replace)",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "HomeAccessRequest",
+        "shape": "HomeAccessRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "homeaccess.Status",
+        "shape": "homeaccess.Status"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/admin/home-access/check",
+      "access": "admin",
+      "summary": "Look the name up again now",
+      "stream": false,
+      "request": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "homeaccess.Status",
+        "shape": "homeaccess.Status"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/home-access/tailscale",
+      "access": "admin",
+      "summary": "Turn Tailscale Serve for this server on or off",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "HomeAccessTailscaleRequest",
+        "shape": "HomeAccessTailscaleRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "homeaccess.Status",
+        "shape": "homeaccess.Status"
+      }
+    },
+    {
       "method": "POST",
       "path": "/admin/keys/rotate",
       "access": "admin",
@@ -7693,6 +7778,81 @@
         }
       ]
     },
+    "HomeAccessRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "address_mode",
+          "go": "AddressMode",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "enabled",
+          "go": "Enabled",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "fixed_address",
+          "go": "FixedAddress",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "port",
+          "go": "Port",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "provider",
+          "go": "Provider",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "replace",
+          "go": "Replace",
+          "type": "bool",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "token",
+          "go": "Token",
+          "type": "string",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
+    "HomeAccessTailscaleRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "on",
+          "go": "On",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "InvitationResponse": {
       "custom": false,
       "empty": false,
@@ -12546,6 +12706,182 @@
           "nested": [
             "expression.Picture"
           ]
+        }
+      ]
+    },
+    "homeaccess.Settings": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "address_mode",
+          "go": "AddressMode",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "enabled",
+          "go": "Enabled",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "fixed_address",
+          "go": "FixedAddress",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "port",
+          "go": "Port",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "provider",
+          "go": "Provider",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "homeaccess.Status": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "address",
+          "go": "Address",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "certificate_error",
+          "go": "CertificateError",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "certificate_expires_at",
+          "go": "CertificateExpiresAt",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "error",
+          "go": "Error",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "lan_address",
+          "go": "LANAddress",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "name_check",
+          "go": "NameCheck",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "settings",
+          "go": "Settings",
+          "type": "homeaccess.Settings",
+          "required": true,
+          "nested": [
+            "homeaccess.Settings"
+          ]
+        },
+        {
+          "json": "state",
+          "go": "State",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "tailscale",
+          "go": "Tailscale",
+          "type": "homeaccess.TailscaleStatus",
+          "required": true,
+          "nested": [
+            "homeaccess.TailscaleStatus"
+          ]
+        },
+        {
+          "json": "tailscale_address",
+          "go": "TailscaleAddress",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "token_saved",
+          "go": "TokenSaved",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "url",
+          "go": "URL",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "homeaccess.TailscaleStatus": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "approve_url",
+          "go": "ApproveURL",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "error",
+          "go": "Error",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "state",
+          "go": "State",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "url",
+          "go": "URL",
+          "type": "string",
+          "required": true,
+          "nested": []
         }
       ]
     },

@@ -662,6 +662,18 @@ Test functions declared per package, sorted by package and name. Passing state i
 
 No test functions.
 
+## internal/homeaccess
+
+- TestCertificateFailureIsShown
+- TestDuckDNSErrorsHideTheToken
+- TestJudgeName
+- TestNameInUseNeedsConfirmation
+- TestRefusedChangesLeaveThingsAsTheyWere
+- TestTailscaleButton
+- TestTailscaleConsent
+- TestTurnOnRestartMoveAndTurnOff
+- TestZoneProviderReplacesOnlyItsOwnName
+
 ## internal/httpapi
 
 - TestAPITestRouteHealthFailureMissingAndMetadata
@@ -778,6 +790,7 @@ No test functions.
 - TestHealthCapabilitiesAndSecurityHeaders
 - TestHiddenRowLeavesEveryPrompt
 - TestHiddenRowSurvivesExportAndImport
+- TestHomeAccessNeedsAPasswordAndHidesTheToken
 - TestImageRouteRegistrationMetadata
 - TestInvitationAcceptFlow
 - TestLibraryCreatedDateHTTP

@@ -30,6 +30,7 @@ import (
 	"chronicles-decree/server/internal/compressor"
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/defaults"
+	"chronicles-decree/server/internal/homeaccess"
 	"chronicles-decree/server/internal/httpapi"
 	"chronicles-decree/server/internal/modelinfo"
 	"chronicles-decree/server/internal/publiclink"
@@ -54,7 +55,10 @@ const (
 	envPort           = "CHRONICLES_PORT"
 	envCompanionAuto  = "CHRONICLES_COMPANION_AUTOLAUNCH"
 	envCompanionPort  = "CHRONICLES_COMPANION_PORT"
-	shutdownTimeout   = 10 * time.Second
+	// envACMEDirectory asks another certificate authority than Let's Encrypt,
+	// such as its staging one.
+	envACMEDirectory = "CHRONICLES_ACME_DIRECTORY"
+	shutdownTimeout  = 10 * time.Second
 	// defaultSpaceIdleTTL is the production idle space sweep threshold.
 	// space.Options{} with a zero IdleTTL disables sweeping (tests rely on it).
 	defaultSpaceIdleTTL = 30 * time.Minute
@@ -178,12 +182,16 @@ func runOnce(ctx context.Context, opts options, version, exeHash string, reload 
 		modelInfo *modelinfo.Service
 		compMgr   *companion.Manager
 		spaceMgr  *space.Manager
+		home      *homeaccess.Manager
+		sys       *syscontrol.Manager
+		edge      *httpapi.Server
 	)
 	var cleanupOnce sync.Once
 	var cleanupErr error
 	cleanup := func(cctx context.Context) error {
 		cleanupOnce.Do(func() {
 			var errs []error
+			home.Close(cctx)
 			if spaceMgr != nil {
 				if err := spaceMgr.Close(cctx); err != nil {
 					errs = append(errs, fmt.Errorf("close spaces: %w", err))
@@ -310,13 +318,25 @@ func runOnce(ctx context.Context, opts options, version, exeHash string, reload 
 	})
 	compMgr.Start()
 
+	home, err = homeaccess.New(ctx, sysDB, homeaccess.Options{
+		DataDir:       opts.dataDir,
+		Clock:         clock,
+		Logger:        logger,
+		NewServer:     func() *http.Server { return newHTTPServer(edge.Handler()) },
+		LocalPort:     func() int { return loopbackPort(sys.Listen()) },
+		ACMEDirectory: strings.TrimSpace(os.Getenv(envACMEDirectory)),
+	})
+	if err != nil {
+		return false, fmt.Errorf("open home access: %w", err)
+	}
+
 	backupMgr := backup.New(opts.dataDir, sysDB, spaceMgr, backup.Options{
 		AppVersion:    version,
 		Clock:         clock,
 		ChatSnapshot:  spaceMgr.SnapshotChat,
 		DatabaseCheck: spaceMgr.CheckDatabase,
 	})
-	sys := syscontrol.New(version, listenAddr, clock)
+	sys = syscontrol.New(version, listenAddr, clock)
 	sys.SetRestoreError(restoreError)
 	sys.SetCompanionStatus(compMgr.Status)
 	sys.SetCompressionStatus(func() syscontrol.CompressionStatus {
@@ -346,23 +366,26 @@ func runOnce(ctx context.Context, opts options, version, exeHash string, reload 
 		Default:  opts.defaultTheme,
 		Fallback: opts.staticFallback,
 	})
-	edge := httpapi.NewServer(httpapi.Deps{
-		Auth:          authMgr,
-		Spaces:        spaceMgr,
-		SystemConfig:  sysCfg,
-		Resolver:      resolver,
-		Defaults:      defs,
-		Static:        staticHost,
-		ModelInfo:     modelInfo,
-		Backup:        backupMgr,
-		Links:         publiclink.New(sysDB, clock),
-		SysControl:    sys,
-		Companion:     compMgr,
-		Prompt:        httpapi.DefaultPromptDeps(),
-		Version:       version,
-		Clock:         clock,
-		Logger:        logger,
-		TrustedProxy:  trustedProxy,
+	edge = httpapi.NewServer(httpapi.Deps{
+		Auth:         authMgr,
+		Spaces:       spaceMgr,
+		SystemConfig: sysCfg,
+		Resolver:     resolver,
+		Defaults:     defs,
+		Static:       staticHost,
+		ModelInfo:    modelInfo,
+		Backup:       backupMgr,
+		Links:        publiclink.New(sysDB, clock),
+		SysControl:   sys,
+		Companion:    compMgr,
+		HomeAccess:   home,
+		Prompt:       httpapi.DefaultPromptDeps(),
+		Version:      version,
+		Clock:        clock,
+		Logger:       logger,
+		TrustedProxy: func(remoteIP string) bool {
+			return (trustedProxy != nil && trustedProxy(remoteIP)) || home.TrustsProxy(remoteIP)
+		},
 		ConfigEffects: config.DefaultAppConfigEffects(),
 	})
 
@@ -390,6 +413,7 @@ func runOnce(ctx context.Context, opts options, version, exeHash string, reload 
 	go func() {
 		serveErrCh <- httpSrv.Serve(ln)
 	}()
+	home.Start()
 	logger.Info("chronicles server listening",
 		"addr", ln.Addr().String(),
 		"data", opts.dataDir,
@@ -425,6 +449,9 @@ func runOnce(ctx context.Context, opts options, version, exeHash string, reload 
 	if serveErr != nil {
 		shutdownErrs = append(shutdownErrs, fmt.Errorf("serve: %w", serveErr))
 	}
+	homeCtx, cancelHome := context.WithTimeout(context.Background(), shutdownTimeout)
+	home.Close(homeCtx)
+	cancelHome()
 	if err := shutdownHTTP(httpSrv, shutdownTimeout, logger); err != nil {
 		shutdownErrs = append(shutdownErrs, fmt.Errorf("shutdown http server: %w", err))
 	}
@@ -531,6 +558,20 @@ func compressionStatus(values map[string]any, comp *companion.Manager, agg space
 			{ID: "browser", Enabled: agg.BrowserEnabled, Ready: agg.BrowserReady},
 		},
 	}
+}
+
+// loopbackPort is the port of a listen address that answers on 127.0.0.1, else 0.
+func loopbackPort(address string) int {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return 0
+	}
+	ip := net.ParseIP(host)
+	if host != "" && (ip == nil || !(ip.IsUnspecified() || ip.Equal(net.IPv4(127, 0, 0, 1)))) {
+		return 0
+	}
+	n, _ := strconv.Atoi(port)
+	return n
 }
 
 // withPort replaces the port of a host:port listen address.

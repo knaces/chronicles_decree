@@ -7380,6 +7380,20 @@ async function main() {
   const companionBad = await request('POST', '/admin/companion/explode', { body: {} });
   expectError('POST /admin/companion invalid action -> 400', companionBad, 400, 'validation');
 
+  const homeOff = await request('GET', '/admin/home-access');
+  check('GET /admin/home-access starts off', homeOff.status === 200 && homeOff.body.state === 'off');
+  assertSchema('HomeaccessStatusSchema', homeOff.body);
+  const homeCheck = await request('POST', '/admin/home-access/check', { body: {} });
+  check('POST /admin/home-access/check', homeCheck.status === 200);
+  const homeTailscaleOff = await request('PUT', '/admin/home-access/tailscale', { body: { on: false } });
+  check('PUT /admin/home-access/tailscale off', homeTailscaleOff.status === 200 && homeTailscaleOff.body.tailscale.state === 'off');
+  const homeSaved = await request('PUT', '/admin/home-access', {
+    body: { enabled: false, provider: 'duckdns', name: 'tale.duckdns.org', address_mode: 'lan', fixed_address: '', port: 443 },
+  });
+  check('PUT /admin/home-access keeps settings while off', homeSaved.status === 200 && homeSaved.body.settings.name === 'tale.duckdns.org');
+  const homeForgotten = await request('DELETE', '/admin/home-access');
+  check('DELETE /admin/home-access forgets', homeForgotten.status === 200 && homeForgotten.body.settings.name === '');
+
   const backups = await request('GET', '/admin/backups');
   check('GET /admin/backups lists summaries', backups.status === 200 && backups.body.backups.length === 1 && backups.body.backups[0].name && !('manifest' in backups.body.backups[0]));
   assertSchema('BackupsResponseSchema', backups.body);

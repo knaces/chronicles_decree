@@ -1827,6 +1827,11 @@ const rpcMethodHandlers = {
       'admin.keys.rotate': async (p, ctx) => {
         return requestRoute('admin.keys.rotate', { body: {} });
       },
+      'admin.homeAccess.get': async () => requestRoute('admin.homeAccess.get'),
+      'admin.homeAccess.update': async (p) => requestRoute('admin.homeAccess.update', { body: reqBody(p) }),
+      'admin.homeAccess.forget': async () => requestRoute('admin.homeAccess.forget'),
+      'admin.homeAccess.check': async () => requestRoute('admin.homeAccess.check', { body: {} }),
+      'admin.homeAccess.tailscale': async (p) => requestRoute('admin.homeAccess.tailscale', { body: reqBody(p) }),
       'admin.companion.control': async (p, ctx) => {
         const action = reqString(p, 'action');
         return requestRoute('admin.companion.control', {

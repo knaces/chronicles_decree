@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Settings > Admin: hosts the landed admin sections (System, Companion,
+// Settings > Admin: hosts the landed admin sections (System, Other devices, Companion,
 // Compression server, Backup, Users, Audit) behind an in-page vendor UTabs.
 // Section tabs are local component state (not routes); the settings
 // top-level tabs (/settings/:tab) are route tabs owned by SettingsView +
@@ -17,12 +17,14 @@ import AdminAuditSection from './admin/AdminAuditSection.vue';
 import AdminBackupSection from './admin/AdminBackupSection.vue';
 import AdminCompanionSection from './admin/AdminCompanionSection.vue';
 import AdminCompressionServerSection from './admin/AdminCompressionServerSection.vue';
+import AdminDevicesSection from './admin/AdminDevicesSection.vue';
 import AdminSystemSection from './admin/AdminSystemSection.vue';
 import AdminUsersSection from './admin/AdminUsersSection.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
 
 type AdminSectionId =
   | 'system'
+  | 'devices'
   | 'companion'
   | 'compression-server'
   | 'backup'
@@ -31,6 +33,7 @@ type AdminSectionId =
 
 const ADMIN_SECTION_TABS: ReadonlyArray<{ id: AdminSectionId; label: string }> = [
   { id: 'system', label: 'System' },
+  { id: 'devices', label: 'Other devices' },
   { id: 'companion', label: 'Companion' },
   { id: 'compression-server', label: 'Compression server' },
   { id: 'backup', label: 'Backup' },
@@ -40,6 +43,7 @@ const ADMIN_SECTION_TABS: ReadonlyArray<{ id: AdminSectionId; label: string }> =
 
 const SECTION_COMPONENTS: Record<AdminSectionId, Component> = {
   system: AdminSystemSection,
+  devices: AdminDevicesSection,
   companion: AdminCompanionSection,
   'compression-server': AdminCompressionServerSection,
   backup: AdminBackupSection,
@@ -49,7 +53,7 @@ const SECTION_COMPONENTS: Record<AdminSectionId, Component> = {
 
 // Config form sections own their scroll body and sibling footer. Companion
 // renders its own inset; Backup/Users/Audit use the host's padded scroll body.
-const PADDED_SECTIONS = new Set<AdminSectionId>(['backup', 'users', 'audit']);
+const PADDED_SECTIONS = new Set<AdminSectionId>(['devices', 'backup', 'users', 'audit']);
 
 const DEFAULT_SECTION: AdminSectionId = 'system';
 const section = ref<AdminSectionId>(DEFAULT_SECTION);
@@ -95,7 +99,8 @@ function onSectionChange(value: string | number): void {
       class="min-h-0 min-w-0 flex-1 flex-col items-stretch gap-0"
       :ui="{
         list: 'relative flex w-full max-w-full shrink-0 flex-wrap items-center border-b border-default px-3 py-1',
-        trigger: 'touch-target shrink-0',
+        indicator: 'hidden',
+        trigger: 'touch-target shrink-0 rounded-none border-b-2 border-transparent data-[state=active]:border-primary',
         content: 'flex min-h-0 min-w-0 flex-1 flex-col',
       }"
       @update:model-value="onSectionChange"

@@ -6,9 +6,9 @@ Each tier is opened with `storage.Open` on a new temporary database so migration
 
 ## Tier: system
 
-Schema version: 6
+Schema version: 7
 
-Applied migrations: 1, 2, 3, 4, 5, 6
+Applied migrations: 1, 2, 3, 4, 5, 6, 7
 
 ### Tables
 
@@ -49,6 +49,25 @@ No foreign keys.
 | idx_auth_audit_account | no | c | account_id, created_at |
 | idx_auth_audit_created | no | c | created_at |
 | sqlite_autoindex_auth_audit_1 | yes | pk | id |
+
+No foreign keys.
+
+#### home_access
+
+| Column | Type | Not null | Default | PK |
+|---|---|---|---|---|
+| id | INTEGER | no | - | 1 |
+| enabled | INTEGER | yes | 0 | - |
+| provider | TEXT | yes | '' | - |
+| name | TEXT | yes | '' | - |
+| address_mode | TEXT | yes | 'lan' | - |
+| fixed_address | TEXT | yes | '' | - |
+| port | INTEGER | yes | 443 | - |
+| published_address | TEXT | yes | '' | - |
+| tailscale_on | INTEGER | yes | 0 | - |
+| updated_at | INTEGER | yes | 0 | - |
+
+No indexes.
 
 No foreign keys.
 
@@ -107,6 +126,24 @@ No foreign keys.
 | applied_at | INTEGER | yes | - | - |
 
 No indexes.
+
+No foreign keys.
+
+#### secret
+
+| Column | Type | Not null | Default | PK |
+|---|---|---|---|---|
+| name | TEXT | no | - | 1 |
+| account | TEXT | yes | '' | - |
+| nonce | BLOB | yes | - | - |
+| ciphertext | BLOB | yes | - | - |
+| created_at | INTEGER | yes | - | - |
+| updated_at | INTEGER | yes | - | - |
+| revision | INTEGER | yes | 1 | - |
+
+| Index | Unique | Origin | Columns |
+|---|---|---|---|
+| sqlite_autoindex_secret_1 | yes | pk | name |
 
 No foreign keys.
 

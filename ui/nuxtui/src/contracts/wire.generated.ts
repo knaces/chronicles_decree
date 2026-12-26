@@ -2014,6 +2014,74 @@ export const HealthResponseSchema = z.looseObject({
 });
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 
+export const HomeAccessRequestSchema = z.looseObject({
+  address_mode: z.string(),
+  enabled: z.boolean(),
+  fixed_address: z.string(),
+  name: z.string(),
+  port: z.number().int(),
+  provider: z.string(),
+  replace: z.boolean().optional(),
+  token: z.string().optional(),
+});
+export type HomeAccessRequest = z.infer<typeof HomeAccessRequestSchema>;
+
+export const HomeAccessRequestStrictSchema = z.strictObject({
+  address_mode: z.string(),
+  enabled: z.boolean(),
+  fixed_address: z.string(),
+  name: z.string(),
+  port: z.number().int(),
+  provider: z.string(),
+  replace: z.boolean().optional(),
+  token: z.string().optional(),
+});
+export type HomeAccessRequestStrict = z.infer<typeof HomeAccessRequestStrictSchema>;
+
+export const HomeAccessTailscaleRequestSchema = z.looseObject({
+  on: z.boolean(),
+});
+export type HomeAccessTailscaleRequest = z.infer<typeof HomeAccessTailscaleRequestSchema>;
+
+export const HomeAccessTailscaleRequestStrictSchema = z.strictObject({
+  on: z.boolean(),
+});
+export type HomeAccessTailscaleRequestStrict = z.infer<typeof HomeAccessTailscaleRequestStrictSchema>;
+
+export const SettingsSchema = z.looseObject({
+  address_mode: z.string(),
+  enabled: z.boolean(),
+  fixed_address: z.string(),
+  name: z.string(),
+  port: z.number().int(),
+  provider: z.string(),
+});
+export type Settings = z.infer<typeof SettingsSchema>;
+
+export const TailscaleStatusSchema = z.looseObject({
+  approve_url: z.string(),
+  error: z.string(),
+  state: z.string(),
+  url: z.string(),
+});
+export type TailscaleStatus = z.infer<typeof TailscaleStatusSchema>;
+
+export const HomeaccessStatusSchema = z.looseObject({
+  address: z.string(),
+  certificate_error: z.string(),
+  certificate_expires_at: z.number().int(),
+  error: z.string(),
+  lan_address: z.string(),
+  name_check: z.string(),
+  settings: SettingsSchema,
+  state: z.string(),
+  tailscale: TailscaleStatusSchema,
+  tailscale_address: z.string(),
+  token_saved: z.boolean(),
+  url: z.string(),
+});
+export type HomeaccessStatus = z.infer<typeof HomeaccessStatusSchema>;
+
 export const InvitationResponseSchema = z.looseObject({
   expires_at: z.number().int(),
   token: z.string(),

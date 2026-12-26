@@ -467,6 +467,171 @@ Type: `CompanionActionResponse`
 |---|---|---|---|---|
 | `status` | Status | `companion.Status` | yes | nested shape: companion.Status |
 
+## DELETE /admin/home-access
+
+- Access: `admin`
+- Summary: Turn HTTPS for other devices off and forget its settings and token
+- Request type: `NoRequest`
+- Response type: `homeaccess.Status`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `homeaccess.Status`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `address` | Address | `string` | yes | - |
+| `certificate_error` | CertificateError | `string` | yes | - |
+| `certificate_expires_at` | CertificateExpiresAt | `int64` | yes | - |
+| `error` | Error | `string` | yes | - |
+| `lan_address` | LANAddress | `string` | yes | - |
+| `name_check` | NameCheck | `string` | yes | - |
+| `settings` | Settings | `homeaccess.Settings` | yes | nested shape: homeaccess.Settings |
+| `state` | State | `string` | yes | - |
+| `tailscale` | Tailscale | `homeaccess.TailscaleStatus` | yes | nested shape: homeaccess.TailscaleStatus |
+| `tailscale_address` | TailscaleAddress | `string` | yes | - |
+| `token_saved` | TokenSaved | `bool` | yes | - |
+| `url` | URL | `string` | yes | - |
+
+## GET /admin/home-access
+
+- Access: `admin`
+- Summary: HTTPS for other devices: settings and what is happening (never the token)
+- Request type: `NoRequest`
+- Response type: `homeaccess.Status`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `homeaccess.Status`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `address` | Address | `string` | yes | - |
+| `certificate_error` | CertificateError | `string` | yes | - |
+| `certificate_expires_at` | CertificateExpiresAt | `int64` | yes | - |
+| `error` | Error | `string` | yes | - |
+| `lan_address` | LANAddress | `string` | yes | - |
+| `name_check` | NameCheck | `string` | yes | - |
+| `settings` | Settings | `homeaccess.Settings` | yes | nested shape: homeaccess.Settings |
+| `state` | State | `string` | yes | - |
+| `tailscale` | Tailscale | `homeaccess.TailscaleStatus` | yes | nested shape: homeaccess.TailscaleStatus |
+| `tailscale_address` | TailscaleAddress | `string` | yes | - |
+| `token_saved` | TokenSaved | `bool` | yes | - |
+| `url` | URL | `string` | yes | - |
+
+## PUT /admin/home-access
+
+- Access: `admin`
+- Summary: Save and apply HTTPS for other devices (409 when the name points elsewhere, unless replace)
+- Request type: `HomeAccessRequest`
+- Response type: `homeaccess.Status`
+
+### Request
+
+Type: `HomeAccessRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `address_mode` | AddressMode | `string` | yes | - |
+| `enabled` | Enabled | `bool` | yes | - |
+| `fixed_address` | FixedAddress | `string` | yes | - |
+| `name` | Name | `string` | yes | - |
+| `port` | Port | `int` | yes | - |
+| `provider` | Provider | `string` | yes | - |
+| `replace` | Replace | `bool` | no | - |
+| `token` | Token | `string` | no | - |
+
+### Response
+
+Type: `homeaccess.Status`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `address` | Address | `string` | yes | - |
+| `certificate_error` | CertificateError | `string` | yes | - |
+| `certificate_expires_at` | CertificateExpiresAt | `int64` | yes | - |
+| `error` | Error | `string` | yes | - |
+| `lan_address` | LANAddress | `string` | yes | - |
+| `name_check` | NameCheck | `string` | yes | - |
+| `settings` | Settings | `homeaccess.Settings` | yes | nested shape: homeaccess.Settings |
+| `state` | State | `string` | yes | - |
+| `tailscale` | Tailscale | `homeaccess.TailscaleStatus` | yes | nested shape: homeaccess.TailscaleStatus |
+| `tailscale_address` | TailscaleAddress | `string` | yes | - |
+| `token_saved` | TokenSaved | `bool` | yes | - |
+| `url` | URL | `string` | yes | - |
+
+## POST /admin/home-access/check
+
+- Access: `admin`
+- Summary: Look the name up again now
+- Request type: `Empty`
+- Response type: `homeaccess.Status`
+
+### Request
+
+Optional empty JSON object `{}`; the request body may be omitted or `{}`.
+
+### Response
+
+Type: `homeaccess.Status`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `address` | Address | `string` | yes | - |
+| `certificate_error` | CertificateError | `string` | yes | - |
+| `certificate_expires_at` | CertificateExpiresAt | `int64` | yes | - |
+| `error` | Error | `string` | yes | - |
+| `lan_address` | LANAddress | `string` | yes | - |
+| `name_check` | NameCheck | `string` | yes | - |
+| `settings` | Settings | `homeaccess.Settings` | yes | nested shape: homeaccess.Settings |
+| `state` | State | `string` | yes | - |
+| `tailscale` | Tailscale | `homeaccess.TailscaleStatus` | yes | nested shape: homeaccess.TailscaleStatus |
+| `tailscale_address` | TailscaleAddress | `string` | yes | - |
+| `token_saved` | TokenSaved | `bool` | yes | - |
+| `url` | URL | `string` | yes | - |
+
+## PUT /admin/home-access/tailscale
+
+- Access: `admin`
+- Summary: Turn Tailscale Serve for this server on or off
+- Request type: `HomeAccessTailscaleRequest`
+- Response type: `homeaccess.Status`
+
+### Request
+
+Type: `HomeAccessTailscaleRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `on` | On | `bool` | yes | - |
+
+### Response
+
+Type: `homeaccess.Status`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `address` | Address | `string` | yes | - |
+| `certificate_error` | CertificateError | `string` | yes | - |
+| `certificate_expires_at` | CertificateExpiresAt | `int64` | yes | - |
+| `error` | Error | `string` | yes | - |
+| `lan_address` | LANAddress | `string` | yes | - |
+| `name_check` | NameCheck | `string` | yes | - |
+| `settings` | Settings | `homeaccess.Settings` | yes | nested shape: homeaccess.Settings |
+| `state` | State | `string` | yes | - |
+| `tailscale` | Tailscale | `homeaccess.TailscaleStatus` | yes | nested shape: homeaccess.TailscaleStatus |
+| `tailscale_address` | TailscaleAddress | `string` | yes | - |
+| `token_saved` | TokenSaved | `bool` | yes | - |
+| `url` | URL | `string` | yes | - |
+
 ## POST /admin/keys/rotate
 
 - Access: `admin`
@@ -5972,6 +6137,26 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `entity_kind` | EntityKind | `string` | yes | - |
 | `member_id` | MemberID | `string` | yes | - |
 | `pictures` | Pictures | `[]expression.Picture` | yes | nested shape: expression.Picture |
+
+### homeaccess.Settings
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `address_mode` | AddressMode | `string` | yes | - |
+| `enabled` | Enabled | `bool` | yes | - |
+| `fixed_address` | FixedAddress | `string` | yes | - |
+| `name` | Name | `string` | yes | - |
+| `port` | Port | `int` | yes | - |
+| `provider` | Provider | `string` | yes | - |
+
+### homeaccess.TailscaleStatus
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `approve_url` | ApproveURL | `string` | yes | - |
+| `error` | Error | `string` | yes | - |
+| `state` | State | `string` | yes | - |
+| `url` | URL | `string` | yes | - |
 
 ### library.Tally
 

@@ -92,6 +92,16 @@ func (m *Manager) SetListen(addr string) {
 	m.mu.Unlock()
 }
 
+// Listen returns the bound listen address.
+func (m *Manager) Listen() string {
+	if m == nil {
+		return ""
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.listen
+}
+
 // MarkRestartRequired records a reason the process needs a clean restart;
 // idempotent per reason.
 func (m *Manager) MarkRestartRequired(reason string) {
