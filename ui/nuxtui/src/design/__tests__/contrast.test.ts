@@ -18,10 +18,12 @@ import {
   relativeLuminance,
   type Rgba,
 } from '../contrast';
+import { LOOKS } from '@/shared/theme';
 import { appConfigUi } from '../theme';
 
 const require = createRequire(import.meta.url);
 const themeCss = readFileSync(new URL('../theme.css', import.meta.url), 'utf8');
+const looksCss = readFileSync(new URL('../looks.css', import.meta.url), 'utf8');
 const tailwindThemeCss = readFileSync(require.resolve('tailwindcss/theme.css'), 'utf8');
 
 type TokenMap = Map<string, string>;
@@ -72,6 +74,8 @@ const colorMap = appConfigUi.colors as Record<string, string>;
 
 /** Resolve a raw token literal (direct CSS color or `var(--ui-color-<key>-<shade>)`). */
 function rawColor(value: string): Rgba {
+  const direct = /^var\(--color-([a-z]+)-(\d+)\)$/.exec(value.trim());
+  if (direct) return parseCssColor(palette[direct[1]!]![direct[2]!]!);
   const alias = /^var\(--ui-color-([a-z]+)-(\d+)\)$/.exec(value.trim());
   if (!alias) return parseCssColor(value);
   const [, key, shade] = alias;
@@ -94,10 +98,24 @@ function surfaceColor(mode: TokenMap, name: string): Rgba {
   return flattenBackground([tokenColor(mode, name)], WHITE_CANVAS);
 }
 
-const MODES = [
+/** A look's block over the tokens it leaves to theme.css. */
+function lookModes(look: string): (readonly [string, TokenMap])[] {
+  const block = (selector: string): TokenMap => {
+    const at = stripCssComments(looksCss).split(`${selector} {`)[1]?.split('}')[0];
+    return parseDeclarations(at, selector);
+  };
+  return [
+    [`${look} light`, new Map([...tokens.light, ...block(`:root[data-look='${look}']`)])],
+    [`${look} dark`, new Map([...tokens.dark, ...block(`.dark[data-look='${look}']`)])],
+    [`${look} bar`, new Map([...tokens.dark, ...block(`[data-look='${look}'] [data-app-top-bar]`)])],
+  ];
+}
+
+const MODES: (readonly [string, TokenMap])[] = [
   ['light', tokens.light],
   ['dark', tokens.dark],
-] as const;
+  ...LOOKS.filter((look) => look.value !== 'plain').flatMap((look) => lookModes(look.value)),
+];
 
 const NEUTRAL_TEXT_TOKENS = [
   '--ui-text-dimmed',
@@ -285,27 +303,28 @@ describe('design token contrast contract', () => {
   });
 });
 
+/** Distance as the eye sees it (OKLab). */
+const oklab = ({ r, g, b }: Rgba): number[] => {
+  const [x, y, z] = [r, g, b].map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+  const l = Math.cbrt(0.4122214708 * x + 0.5363325363 * y + 0.0514459929 * z);
+  const m = Math.cbrt(0.2119034982 * x + 0.6806995451 * y + 0.1073969566 * z);
+  const s = Math.cbrt(0.0883024619 * x + 0.2817188376 * y + 0.6299787005 * z);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+};
+const distance = (a: Rgba, b: Rgba): number => {
+  const other = oklab(b);
+  return Math.hypot(...oklab(a).map((value, index) => value - other[index]!));
+};
+
 describe('prompt part colors', () => {
   const parts = (block: RegExp): [string, Rgba][] =>
     [...(block.exec(stripCssComments(themeCss))?.[1] ?? '').matchAll(/--part-([a-z]+):\s*([^;]+);/g)].map(
       (match) => [match[1]!, parseCssColor(match[2]!)],
     );
-  /** Distance as the eye sees it (OKLab). */
-  const oklab = ({ r, g, b }: Rgba): number[] => {
-    const [x, y, z] = [r, g, b].map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as [number, number, number];
-    const l = Math.cbrt(0.4122214708 * x + 0.5363325363 * y + 0.0514459929 * z);
-    const m = Math.cbrt(0.2119034982 * x + 0.6806995451 * y + 0.1073969566 * z);
-    const s = Math.cbrt(0.0883024619 * x + 0.2817188376 * y + 0.6299787005 * z);
-    return [
-      0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-      1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-      0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-    ];
-  };
-  const distance = (a: Rgba, b: Rgba): number => {
-    const other = oklab(b);
-    return Math.hypot(...oklab(a).map((value, index) => value - other[index]!));
-  };
 
   it.each([
     ['light', tokens.light, /:root,\s*:host,\s*\.light\s*\{([^}]*)\}/],
@@ -456,3 +475,16 @@ describe('color parsing and alpha compositing', () => {
 function transparentLayer(): Rgba {
   return { r: 0, g: 0, b: 0, a: 0 };
 }
+
+describe('looks', () => {
+  it('keeps the primary color apart from every state color', () => {
+    const close: string[] = [];
+    for (const [modeName, mode] of MODES) {
+      for (const state of ['--ui-success', '--ui-info', '--ui-warning', '--ui-error']) {
+        const gap = distance(tokenColor(mode, '--ui-primary'), tokenColor(mode, state));
+        if (gap < 0.07) close.push(`${modeName} ${state}: ${gap.toFixed(3)}`);
+      }
+    }
+    expect(close).toEqual([]);
+  });
+});

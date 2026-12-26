@@ -1,7 +1,8 @@
 import type { JsonValue } from '../contracts/common';
 import { UI_NAMESPACES } from '../contracts/uistate';
 import { cloneValue, isRecord } from '@/shared/json';
-import type { ThemePreference } from '@/shared/theme';
+import { DEFAULT_LOOK, isLook } from '@/shared/theme';
+import type { LookPreference, ThemePreference } from '@/shared/theme';
 
 // Pure UI-state defaults, value validation, and key/address builders. Reads
 // never create rows: defaults live here and are merged in memory only.
@@ -43,6 +44,8 @@ export interface TagSet {
 
 export interface PrefsState {
   theme: ThemePreference;
+  /** Color set of the app. */
+  look: LookPreference;
   confirmStop: boolean;
   /** Read each new reply aloud in the window that asked for it. */
   readReplies: boolean;
@@ -65,6 +68,7 @@ export interface PrefsState {
 
 export const PREF_KEYS = [
   'theme',
+  'look',
   'confirmStop',
   'readReplies',
   'rebuildHint',
@@ -81,6 +85,7 @@ export type PrefKey = (typeof PREF_KEYS)[number];
 
 export const DEFAULT_PREFS: PrefsState = {
   theme: 'system',
+  look: DEFAULT_LOOK,
   confirmStop: true,
   readReplies: false,
   rebuildHint: true,
@@ -167,6 +172,7 @@ function stringOrUndefined(value: unknown): string | undefined {
 export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): PrefsState {
   const out: PrefsState = {
     theme: DEFAULT_PREFS.theme,
+    look: DEFAULT_PREFS.look,
     confirmStop: DEFAULT_PREFS.confirmStop,
     readReplies: DEFAULT_PREFS.readReplies,
     rebuildHint: DEFAULT_PREFS.rebuildHint,
@@ -189,6 +195,7 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
   }
   const theme = rowValues.theme;
   if (theme === 'light' || theme === 'dark' || theme === 'system') out.theme = theme;
+  if (isLook(rowValues.look)) out.look = rowValues.look;
   if (typeof rowValues.confirmStop === 'boolean') out.confirmStop = rowValues.confirmStop;
   if (typeof rowValues.readReplies === 'boolean') out.readReplies = rowValues.readReplies;
   if (typeof rowValues.rebuildHint === 'boolean') out.rebuildHint = rowValues.rebuildHint;

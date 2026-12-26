@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
+@import "./looks.css";
 
 /* Design tokens for ui/nuxtui. Single theme owner: src/design/theme.css +
    src/design/theme.ts + the Vite `ui` option. Feature code uses semantic

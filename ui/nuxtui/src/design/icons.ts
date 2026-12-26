@@ -47,6 +47,7 @@ export const icons = {
   // Chat / turns / composer
   copy: 'i-lucide-copy',
   check: 'i-lucide-check',
+  palette: 'i-lucide-palette',
   clock: 'i-lucide-clock',
   pencil: 'i-lucide-pencil',
   branch: 'i-lucide-git-branch',

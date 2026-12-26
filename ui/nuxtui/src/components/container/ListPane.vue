@@ -88,7 +88,7 @@ const gridStyle = computed(() => ({
   gridTemplateColumns: `repeat(${columns.value}, minmax(0, 1fr))`,
 }));
 const cardClass = computed(() =>
-  columns.value > 1 && !props.frameless ? 'rounded-lg border border-default bg-default p-1' : '',
+  columns.value > 1 && !props.frameless ? 'rounded-lg border border-default bg-elevated p-1' : '',
 );
 
 /** Row indexes of each line on screen: one row, or a line of cards. */

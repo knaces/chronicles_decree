@@ -111,6 +111,8 @@ export const appConfigUi: AppConfigUI = {
   chatReasoning: chatReasoningUi,
   // The vendor fills a soft or subtle neutral button with `bg-elevated`, which
   // is white on near-white paper here; `bg-accented` reads as a button.
+  // Cards stand on the page instead of being outlines on it.
+  card: { variants: { variant: { outline: { root: 'bg-elevated' } } } },
   button: {
     compoundVariants: [
       { color: 'neutral', variant: 'soft', class: neutralButtonFill },

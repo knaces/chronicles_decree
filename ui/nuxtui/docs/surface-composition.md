@@ -83,7 +83,7 @@
 | Role defaults | Connections > Defaults | read-only inherited summaries in pickers; no duplicate selectors |
 | Profile behavior defaults | Connections > Defaults/Global Queue/Images; Scroll/Compression in Settings tabs | single field owner; clear/inherit shows source only |
 | Entity records/editors | Library container (`library.editor`) | references elsewhere read-only or via owned dialog flows |
-| Theme preference | Top bar ThemeToggle (`ui.prefs` via `uiState.setPref('theme')`) | no settings tab; no duplicate control |
+| Theme and look | Top bar ThemeToggle (`ui.prefs` `theme` and `look` via `uiState.setPref`) | no settings tab; no duplicate control |
 | Theme scope/color, surfaces/nav/hotkeys | one registry each | consumers read registries only |
 | Global health/outbox recovery | Top bar status trigger dot + popover | no duplicate banners; inline errors stay in owning surface; terminal toasts only |
 

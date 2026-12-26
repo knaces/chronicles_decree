@@ -1,0 +1,215 @@
+/* Looks: color sets chosen in the Display menu (`ui.prefs.look`, set as
+   `data-look` on <html> by src/app/color-mode.ts). The look without a block here is
+   the plain one in theme.css. A look changes surfaces, neutral text, primary
+   and secondary; success, info, warning and error stay those of theme.css, so
+   states read the same in every look. Each look has light, dark, and the top
+   bar, which is deep-colored in both modes and so carries the dark state
+   colors. Every block meets the contrast contract
+   (src/design/__tests__/contrast.test.ts). */
+
+/* dusk: violet on lavender, night-blue dark. */
+:root[data-look='dusk'] {
+  --ui-bg: oklch(97.6% 0.012 300);
+  --ui-bg-muted: oklch(94.6% 0.024 300);
+  --ui-bg-elevated: #ffffff;
+  --ui-bg-accented: oklch(91.5% 0.036 300);
+  --ui-bg-inverted: oklch(28% 0.06 300);
+  --ui-border: oklch(89% 0.032 300);
+  --ui-border-muted: oklch(91.5% 0.026 300);
+  --ui-border-accented: oklch(56% 0.05 300);
+  --ui-border-inverted: oklch(28% 0.06 300);
+  --ui-text-dimmed: oklch(45% 0.03 300);
+  --ui-text-muted: oklch(39% 0.035 300);
+  --ui-text-toned: oklch(31% 0.035 300);
+  --ui-text: oklch(24% 0.03 300);
+  --ui-text-highlighted: oklch(18% 0.03 300);
+  --ui-text-inverted: #ffffff;
+  --ui-primary: oklch(50% 0.26 292);
+  --ui-secondary: oklch(47% 0.2 325);
+}
+.dark[data-look='dusk'] {
+  --ui-bg: oklch(18.5% 0.032 293);
+  --ui-bg-muted: oklch(23% 0.042 293);
+  --ui-bg-elevated: oklch(24.5% 0.046 293);
+  --ui-bg-accented: oklch(32% 0.06 293);
+  --ui-bg-inverted: oklch(97% 0.012 293);
+  --ui-border: oklch(33% 0.05 293);
+  --ui-border-muted: oklch(30% 0.045 293);
+  --ui-border-accented: oklch(60% 0.06 293);
+  --ui-border-inverted: oklch(97% 0.012 293);
+  --ui-text-dimmed: oklch(75% 0.03 293);
+  --ui-text-muted: oklch(83% 0.025 293);
+  --ui-text-toned: oklch(89% 0.02 293);
+  --ui-text: oklch(94% 0.012 293);
+  --ui-text-highlighted: #ffffff;
+  --ui-text-inverted: oklch(17% 0.03 293);
+  --ui-primary: oklch(80% 0.12 294);
+  --ui-secondary: oklch(83% 0.14 325);
+}
+[data-look='dusk'] [data-app-top-bar] {
+  --ui-bg: oklch(29% 0.1 288);
+  --ui-bg-muted: oklch(32% 0.1 288);
+  --ui-bg-elevated: oklch(33% 0.1 288);
+  --ui-bg-accented: oklch(38% 0.1 288);
+  --ui-bg-inverted: oklch(97% 0.012 293);
+  --ui-border: oklch(37% 0.1 288);
+  --ui-border-muted: oklch(30% 0.045 293);
+  --ui-border-accented: oklch(70% 0.06 288);
+  --ui-border-inverted: oklch(97% 0.012 293);
+  --ui-text-dimmed: oklch(82% 0.03 288);
+  --ui-text-muted: oklch(88% 0.025 288);
+  --ui-text-toned: oklch(89% 0.02 293);
+  --ui-text: oklch(94% 0.012 293);
+  --ui-text-highlighted: #ffffff;
+  --ui-text-inverted: oklch(17% 0.03 293);
+  --ui-primary: oklch(80% 0.12 294);
+  --ui-secondary: oklch(83% 0.14 325);
+  --ui-success: var(--ui-color-success-400);
+  --ui-info: var(--ui-color-info-300);
+  --ui-warning: var(--ui-color-warning-400);
+  --ui-error: var(--ui-color-error-300);
+  --part-instructions: oklch(94% 0.01 60);
+  --part-lore: oklch(74% 0.19 150);
+  --part-older: oklch(70% 0.21 338);
+  --part-turns: oklch(66% 0.18 256);
+  --part-summary: oklch(82% 0.12 200);
+  color: var(--ui-text);
+}
+
+/* lagoon: teal on sea-mist, deep-water dark. */
+:root[data-look='lagoon'] {
+  --ui-bg: oklch(97.6% 0.012 205);
+  --ui-bg-muted: oklch(94.6% 0.024 205);
+  --ui-bg-elevated: #ffffff;
+  --ui-bg-accented: oklch(91.5% 0.036 205);
+  --ui-bg-inverted: oklch(28% 0.06 205);
+  --ui-border: oklch(89% 0.032 205);
+  --ui-border-muted: oklch(91.5% 0.026 205);
+  --ui-border-accented: oklch(56% 0.05 205);
+  --ui-border-inverted: oklch(28% 0.06 205);
+  --ui-text-dimmed: oklch(45% 0.03 205);
+  --ui-text-muted: oklch(39% 0.035 205);
+  --ui-text-toned: oklch(31% 0.035 205);
+  --ui-text: oklch(24% 0.03 205);
+  --ui-text-highlighted: oklch(18% 0.03 205);
+  --ui-text-inverted: #ffffff;
+  --ui-primary: oklch(46.5% 0.09 195);
+  --ui-secondary: oklch(49% 0.24 292);
+}
+.dark[data-look='lagoon'] {
+  --ui-bg: oklch(18.5% 0.032 225);
+  --ui-bg-muted: oklch(23% 0.042 225);
+  --ui-bg-elevated: oklch(24.5% 0.046 225);
+  --ui-bg-accented: oklch(32% 0.06 225);
+  --ui-bg-inverted: oklch(97% 0.012 225);
+  --ui-border: oklch(33% 0.05 225);
+  --ui-border-muted: oklch(30% 0.045 225);
+  --ui-border-accented: oklch(60% 0.06 225);
+  --ui-border-inverted: oklch(97% 0.012 225);
+  --ui-text-dimmed: oklch(75% 0.03 225);
+  --ui-text-muted: oklch(83% 0.025 225);
+  --ui-text-toned: oklch(89% 0.02 225);
+  --ui-text: oklch(94% 0.012 225);
+  --ui-text-highlighted: #ffffff;
+  --ui-text-inverted: oklch(17% 0.03 225);
+  --ui-primary: oklch(83% 0.13 188);
+  --ui-secondary: oklch(81% 0.11 294);
+}
+[data-look='lagoon'] [data-app-top-bar] {
+  --ui-bg: oklch(31% 0.055 210);
+  --ui-bg-muted: oklch(34% 0.055 210);
+  --ui-bg-elevated: oklch(35% 0.055 210);
+  --ui-bg-accented: oklch(40% 0.055 210);
+  --ui-bg-inverted: oklch(97% 0.012 225);
+  --ui-border: oklch(39% 0.055 210);
+  --ui-border-muted: oklch(30% 0.045 225);
+  --ui-border-accented: oklch(70% 0.06 210);
+  --ui-border-inverted: oklch(97% 0.012 225);
+  --ui-text-dimmed: oklch(82% 0.03 210);
+  --ui-text-muted: oklch(88% 0.025 210);
+  --ui-text-toned: oklch(89% 0.02 225);
+  --ui-text: oklch(94% 0.012 225);
+  --ui-text-highlighted: #ffffff;
+  --ui-text-inverted: oklch(17% 0.03 225);
+  --ui-primary: oklch(83% 0.13 188);
+  --ui-secondary: oklch(81% 0.11 294);
+  --ui-success: var(--ui-color-success-400);
+  --ui-info: var(--ui-color-info-300);
+  --ui-warning: var(--ui-color-warning-400);
+  --ui-error: var(--ui-color-error-300);
+  --part-instructions: oklch(94% 0.01 60);
+  --part-lore: oklch(74% 0.19 150);
+  --part-older: oklch(70% 0.21 338);
+  --part-turns: oklch(66% 0.18 256);
+  --part-summary: oklch(82% 0.12 200);
+  color: var(--ui-text);
+}
+
+/* velvet: magenta on warm cream, wine dark. */
+:root[data-look='velvet'] {
+  --ui-bg: oklch(97.6% 0.012 60);
+  --ui-bg-muted: oklch(94.6% 0.024 60);
+  --ui-bg-elevated: #ffffff;
+  --ui-bg-accented: oklch(91.5% 0.036 60);
+  --ui-bg-inverted: oklch(28% 0.06 60);
+  --ui-border: oklch(89% 0.032 60);
+  --ui-border-muted: oklch(91.5% 0.026 60);
+  --ui-border-accented: oklch(56% 0.05 60);
+  --ui-border-inverted: oklch(28% 0.06 60);
+  --ui-text-dimmed: oklch(45% 0.03 60);
+  --ui-text-muted: oklch(39% 0.035 60);
+  --ui-text-toned: oklch(31% 0.035 60);
+  --ui-text: oklch(24% 0.03 60);
+  --ui-text-highlighted: oklch(18% 0.03 60);
+  --ui-text-inverted: #ffffff;
+  --ui-primary: oklch(49.5% 0.22 345);
+  --ui-secondary: oklch(48% 0.23 280);
+}
+.dark[data-look='velvet'] {
+  --ui-bg: oklch(18.5% 0.032 345);
+  --ui-bg-muted: oklch(23% 0.042 345);
+  --ui-bg-elevated: oklch(24.5% 0.046 345);
+  --ui-bg-accented: oklch(32% 0.06 345);
+  --ui-bg-inverted: oklch(97% 0.012 345);
+  --ui-border: oklch(33% 0.05 345);
+  --ui-border-muted: oklch(30% 0.045 345);
+  --ui-border-accented: oklch(60% 0.06 345);
+  --ui-border-inverted: oklch(97% 0.012 345);
+  --ui-text-dimmed: oklch(75% 0.03 345);
+  --ui-text-muted: oklch(83% 0.025 345);
+  --ui-text-toned: oklch(89% 0.02 345);
+  --ui-text: oklch(94% 0.012 345);
+  --ui-text-highlighted: #ffffff;
+  --ui-text-inverted: oklch(17% 0.03 345);
+  --ui-primary: oklch(80% 0.15 332);
+  --ui-secondary: oklch(79% 0.11 280);
+}
+[data-look='velvet'] [data-app-top-bar] {
+  --ui-bg: oklch(29% 0.095 345);
+  --ui-bg-muted: oklch(32% 0.095 345);
+  --ui-bg-elevated: oklch(33% 0.095 345);
+  --ui-bg-accented: oklch(38% 0.095 345);
+  --ui-bg-inverted: oklch(97% 0.012 345);
+  --ui-border: oklch(37% 0.095 345);
+  --ui-border-muted: oklch(30% 0.045 345);
+  --ui-border-accented: oklch(70% 0.06 345);
+  --ui-border-inverted: oklch(97% 0.012 345);
+  --ui-text-dimmed: oklch(82% 0.03 345);
+  --ui-text-muted: oklch(88% 0.025 345);
+  --ui-text-toned: oklch(89% 0.02 345);
+  --ui-text: oklch(94% 0.012 345);
+  --ui-text-highlighted: #ffffff;
+  --ui-text-inverted: oklch(17% 0.03 345);
+  --ui-primary: oklch(80% 0.15 332);
+  --ui-secondary: oklch(79% 0.11 280);
+  --ui-success: var(--ui-color-success-400);
+  --ui-info: var(--ui-color-info-300);
+  --ui-warning: var(--ui-color-warning-400);
+  --ui-error: var(--ui-color-error-300);
+  --part-instructions: oklch(94% 0.01 60);
+  --part-lore: oklch(74% 0.19 150);
+  --part-older: oklch(70% 0.21 338);
+  --part-turns: oklch(66% 0.18 256);
+  --part-summary: oklch(82% 0.12 200);
+  color: var(--ui-text);
+}
