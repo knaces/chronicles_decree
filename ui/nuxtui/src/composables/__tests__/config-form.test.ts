@@ -492,6 +492,31 @@ describe('useConfigForm', () => {
     wrapper.unmount();
   });
 
+  it('asks before a field with unfinished text is left, and its Save stays', async () => {
+    const harness = makeHarness();
+    const { form, wrapper } = mountForm(harness.source);
+    const drafts = useDraftsStore();
+    form.setLocalErrors('name', ['Invalid JSON: end of text']);
+    expect(drafts.dirtyKeys).toEqual([form.key]);
+
+    form.setField('extra', 7);
+    const leave = drafts.requestLeave();
+    expect(await drafts.guardSave()).toBe(false);
+    expect(drafts.pendingGuard?.error?.message).toContain('Invalid JSON: end of text');
+    expect(harness.save).not.toHaveBeenCalled();
+    drafts.guardStay();
+    expect(await leave).toBe(false);
+
+    form.setLocalErrors('name', []);
+    void drafts.requestLeave();
+    expect(await drafts.guardSave()).toBe(true);
+    expect(harness.save).toHaveBeenCalledTimes(1);
+
+    form.setLocalErrors('name', ['Bad']);
+    wrapper.unmount();
+    expect(drafts.dirtyKeys).toEqual([]);
+  });
+
   it('surfaces refresh failures inline without hiding content or discarding local edits', async () => {
     const harness = makeHarness();
     const { form, wrapper } = mountForm(harness.source);

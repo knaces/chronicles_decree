@@ -17,6 +17,7 @@ import type { SurfaceContext } from '@/surfaces/types';
 import type { ConfigControlController, ConfigFieldController } from '@/components/config-form/types';
 import { WINDOW_CHROME_KEY } from '@/components/container/window-chrome';
 import { useDraftBinding } from '@/composables/use-draft-binding';
+import { useUnfinishedText } from '@/composables/use-unfinished-text';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import type { ConfirmDelete } from '@/composables/use-confirm-delete';
 import {
@@ -586,6 +587,7 @@ export type ConnectionBudgetForm = ConfigFieldController &
  * Advanced values there count only while Settings itself is on Advanced.
  */
 export function useConnectionBudgetForm(source: {
+  draftKey: ComputedRef<string>;
   scroll: () => Record<string, unknown> | undefined;
   update: (mutator: (scroll: Record<string, unknown>) => Record<string, unknown>) => void;
   saving: () => boolean;
@@ -601,6 +603,10 @@ export function useConnectionBudgetForm(source: {
     path !== modePath &&
     path !== `${BUDGET_PREFIX}budget.preset`;
   const localErrors = ref<Record<string, string>>({});
+  useUnfinishedText(() => {
+    const problems = Object.values(localErrors.value);
+    return problems.length > 0 ? `${problems.join(' ')} Stay to fix it, or discard it.` : '';
+  }, source.draftKey);
   const syncToken = ref(0);
 
   const leafValue = (path: string): unknown =>

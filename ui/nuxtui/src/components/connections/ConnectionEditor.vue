@@ -202,6 +202,7 @@ const maxConcurrencyField = useConnectionNumberField({
   },
 });
 const budget = useConnectionBudgetForm({
+  draftKey: draft.key,
   scroll: () => value.value?.scroll,
   update: (mutator) => updateDraft((prev) => ({ ...prev, scroll: mutator(prev.scroll) })),
   saving: () => draft.saving.value,

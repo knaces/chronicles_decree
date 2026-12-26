@@ -10,6 +10,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { ComputedRef, Ref } from 'vue';
 import type { FooterConflict } from '@/components/container/types';
+import { useUnfinishedText } from '@/composables/use-unfinished-text';
 import { draftKey, useDraftsStore } from '@/stores';
 import type { DraftEcho, DraftSaveResult, DraftState, FieldIssue, UiError } from '@/stores';
 import { cloneValue, isRecord, jsonEqual, toUiError } from '@/stores/helpers';
@@ -244,6 +245,15 @@ export function useConfigForm<V extends Record<string, unknown>>(
 
   const hasLocalErrors = computed<boolean>(() =>
     Object.values(localErrors.value).some((entries) => entries.length > 0),
+  );
+
+  // What a field could not put into the draft is lost with the page.
+  useUnfinishedText(
+    () =>
+      hasLocalErrors.value
+        ? `${Object.values(localErrors.value).flat().join(' ')} Stay to fix it, or discard it.`
+        : '',
+    ref(key),
   );
 
   function fieldError(path: string): string {

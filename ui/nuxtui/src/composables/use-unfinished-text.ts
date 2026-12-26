@@ -13,9 +13,14 @@ export function provideDraftKey(key: Readonly<Ref<string | null>>): void {
   provide(DRAFT_KEY, key);
 }
 
-/** `problem` is empty while the draft holds all of the text. */
-export function useUnfinishedText(problem: () => string): void {
-  const key = inject(DRAFT_KEY, null);
+/**
+ * `problem` is empty while the draft holds all of the text. A form that collects
+ * the errors of its fields passes its own draft key and reports for all of them.
+ */
+export function useUnfinishedText(
+  problem: () => string,
+  key: Readonly<Ref<string | null>> | null = inject(DRAFT_KEY, null),
+): void {
   if (!key) return;
   const drafts = useDraftsStore();
   const field = useId();
