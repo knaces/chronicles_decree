@@ -69,6 +69,7 @@ func (r *replyRun) streamStageMessages(resolved ResolvedConnection, messages []a
 		return streamOutcome{err: err}
 	}
 	tag.ChatID, tag.JobID, tag.PrefixHash = r.chatID, r.j.jobID(), payload.PrefixHash
+	tag.Build = payload.Build
 	req := provider.OpenChatRequest{
 		Tag:                tag,
 		ConnectionID:       resolved.ConnectionID,

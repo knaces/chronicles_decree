@@ -3,6 +3,7 @@ package space
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
@@ -41,6 +42,7 @@ type PromptContextPreview struct {
 	PreviousResponseID string                    `json:"previous_response_id"`
 	TokenEstimate      int                       `json:"token_estimate"`
 	Warnings           []string                  `json:"warnings"`
+	RebuildHint        *scroll.BudgetHint        `json:"rebuild_hint,omitempty"` // recent turns keep running out of room
 	PartyPrompts       map[string]scroll.Payload `json:"party_prompts"`
 }
 
@@ -197,6 +199,12 @@ func (s *Space) ContextPreview(ctx context.Context, chatID string) (PromptContex
 		TokenEstimate:      payload.TotalTokens,
 		Warnings:           vals.CloneSliceNonNil(payload.Warnings),
 		PartyPrompts:       map[string]scroll.Payload{},
+	}
+	if s.Usage != nil {
+		// The hint is a bonus: the preview stands without it.
+		if out.RebuildHint, err = s.Usage.RebuildHint(ctx, chatID); err != nil {
+			slog.Warn("prompt preview: rebuild hint not read", "chat", chatID, "error", err)
+		}
 	}
 	partyPrompts, perr := s.partyPrompts(ctx, chatID, connID, conn, settings.Values)
 	if perr != nil {

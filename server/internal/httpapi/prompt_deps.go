@@ -101,6 +101,7 @@ func promptContextResponseFrom(src space.PromptContextPreview) PromptContextResp
 		PreviousResponseID: src.PreviousResponseID,
 		TokenEstimate:      src.TokenEstimate,
 		Warnings:           vals.CloneSliceNonNil(src.Warnings),
+		RebuildHint:        src.RebuildHint,
 		PartyPrompts:       promptPartyPrompts(src.PartyPrompts),
 	}
 	if src.LoreActivation != nil {

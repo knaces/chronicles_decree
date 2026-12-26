@@ -20,6 +20,7 @@ type PromptContextResponse struct {
 	PreviousResponseID string                    `json:"previous_response_id"`
 	TokenEstimate      int                       `json:"token_estimate"`
 	Warnings           []string                  `json:"warnings"`
+	RebuildHint        *scroll.BudgetHint        `json:"rebuild_hint,omitempty"` // recent turns keep running out of room
 	PartyPrompts       map[string]scroll.Payload `json:"party_prompts"`
 }
 

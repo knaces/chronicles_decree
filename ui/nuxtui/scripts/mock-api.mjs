@@ -8206,9 +8206,14 @@ function emptyUsageTotals() {
   );
 }
 
+function emptyPromptBuilds() {
+  const time = { build_ms: 0, first_token_ms: 0, first_token_turns: 0 };
+  return { turns: 0, rebuilds: 0, appends: 0, reasons: [], rebuild_time: time, append_time: time };
+}
+
 handlers['chats.usage.get'] = (ctx) => {
   requireChat(ctx.params.id);
-  return ok({ totals: emptyUsageTotals(), by_purpose: [], by_model: [], calls: [] });
+  return ok({ totals: emptyUsageTotals(), by_purpose: [], by_model: [], builds: emptyPromptBuilds(), calls: [] });
 };
 
 handlers['chats.usage.call'] = (ctx) => {
@@ -8218,7 +8223,7 @@ handlers['chats.usage.call'] = (ctx) => {
 
 handlers['usage.summary'] = () => ok({ totals: emptyUsageTotals(), chats: [], other: emptyUsageTotals() });
 
-handlers['usage.other'] = () => ok({ totals: emptyUsageTotals(), by_purpose: [], by_model: [], calls: [] });
+handlers['usage.other'] = () => ok({ totals: emptyUsageTotals(), by_purpose: [], by_model: [], builds: emptyPromptBuilds(), calls: [] });
 
 handlers['usage.other.call'] = () => {
   throw notFound('call not found');

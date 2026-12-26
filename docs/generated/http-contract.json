@@ -8879,6 +8879,15 @@
           "nested": []
         },
         {
+          "json": "rebuild_hint",
+          "go": "RebuildHint",
+          "type": "*scroll.BudgetHint",
+          "required": false,
+          "nested": [
+            "scroll.BudgetHint"
+          ]
+        },
+        {
           "json": "token_estimate",
           "go": "TokenEstimate",
           "type": "int",
@@ -13930,6 +13939,61 @@
         }
       ]
     },
+    "scroll.PromptBuild": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "build_ms",
+          "go": "BuildMs",
+          "type": "float64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "context_limit",
+          "go": "ContextLimit",
+          "type": "int",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "context_size",
+          "go": "ContextSize",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "instructions",
+          "go": "Instructions",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "lore",
+          "go": "Lore",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "reason",
+          "go": "Reason",
+          "type": "scroll.BuildReason",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "rebuilt",
+          "go": "Rebuilt",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "scroll.ShareDraftRequest": {
       "custom": false,
       "empty": false,
@@ -14801,6 +14865,130 @@
         }
       ]
     },
+    "usage.BuildReasonCount": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "count",
+          "go": "Count",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "reason",
+          "go": "Reason",
+          "type": "scroll.BuildReason",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "usage.BuildTiming": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "build_ms",
+          "go": "BuildMs",
+          "type": "float64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "first_token_ms",
+          "go": "FirstTokenMs",
+          "type": "float64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "first_token_turns",
+          "go": "FirstTokenTurns",
+          "type": "int",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "usage.PromptBuilds": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "append_time",
+          "go": "AppendTime",
+          "type": "usage.BuildTiming",
+          "required": true,
+          "nested": [
+            "usage.BuildTiming"
+          ]
+        },
+        {
+          "json": "appends",
+          "go": "Appends",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "hint",
+          "go": "Hint",
+          "type": "*scroll.BudgetHint",
+          "required": false,
+          "nested": [
+            "scroll.BudgetHint"
+          ]
+        },
+        {
+          "json": "reasons",
+          "go": "Reasons",
+          "type": "[]usage.BuildReasonCount",
+          "required": true,
+          "nested": [
+            "usage.BuildReasonCount"
+          ]
+        },
+        {
+          "json": "rebuild_time",
+          "go": "RebuildTime",
+          "type": "usage.BuildTiming",
+          "required": true,
+          "nested": [
+            "usage.BuildTiming"
+          ]
+        },
+        {
+          "json": "rebuilds",
+          "go": "Rebuilds",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "since",
+          "go": "Since",
+          "type": "int64",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "turns",
+          "go": "Turns",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "turns_between",
+          "go": "TurnsBetween",
+          "type": "float64",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
     "usage.UsageCall": {
       "custom": false,
       "empty": false,
@@ -14811,6 +14999,15 @@
           "type": "float64",
           "required": false,
           "nested": []
+        },
+        {
+          "json": "build",
+          "go": "Build",
+          "type": "*scroll.PromptBuild",
+          "required": false,
+          "nested": [
+            "scroll.PromptBuild"
+          ]
         },
         {
           "json": "cache_key",
@@ -15100,6 +15297,15 @@
       "custom": false,
       "empty": false,
       "fields": [
+        {
+          "json": "builds",
+          "go": "Builds",
+          "type": "usage.PromptBuilds",
+          "required": true,
+          "nested": [
+            "usage.PromptBuilds"
+          ]
+        },
         {
           "json": "by_model",
           "go": "ByModel",

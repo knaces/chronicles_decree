@@ -602,6 +602,7 @@ type Payload struct {
 	Cached             bool                `json:"cached,omitempty"`
 	Rebuilt            bool                `json:"rebuilt,omitempty"`
 	Breakpoints        BreakpointPolicy    `json:"-"`
+	Build              *PromptBuild        `json:"-"` // for the usage record
 	trimOver           bool
 	trimmed            int // blocks the final window trim dropped
 }

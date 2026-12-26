@@ -51,7 +51,7 @@ Order of giving way: older history shrinks, then normal lore is trimmed (added l
 | Hard error | `INSTRUCT` + `CT` + `ignore_budget` lore + the kept half of the recent rounds exceed `MCW` | typed error naming `MCW` and each part that is too large |
 | No context size | `MCW` unset or not positive | validation error before anything is built |
 
-- **Hints** (`budget.hints`: `kind`, `cause`, message with what helps): `append` means the finished prompt has less free room than one recent round takes. The cause is `lore` or `instructions` when they take half of `MCW`, else `context`. The chat context bar shows them; nothing is stopped.
+- **Hints** (`budget.hints`: `kind`, `cause`, message with what helps): `append` means the finished prompt has less free room than one recent round takes. `rebuilds` (`RebuildHint`) looks back instead: recent turns kept rebuilding for lack of room ([usage.md](usage.md#rebuilds-and-appends)). The cause is `lore` or `instructions` when they take half of `MCW`, else `context`. A larger context is advised only while the model takes one. The chat context bar shows `append`; nothing is stopped.
 - **Warnings** in the payload, never fatal: tight context, hard blocks exceed `MCW`, lore trimmed by N tokens with the dropped entries, added lore deferred.
 
 ## Rebuild or append
@@ -65,6 +65,19 @@ Order of giving way: older history shrinks, then normal lore is trimmed (added l
 - A main that refers to rows (`MainTurnRefs`) cuts the recent turns on every pull; it rebuilds only when the row lies inside the built history.
 - Clocks: `ttl_secs` rebuilds and drops the response id (0 = off); `death_secs` drops the entry (0 = keep until forgotten); chat reset and forget drop entries.
 - The cache keeper reads and marks entries through `WarmSnapshot`, `TouchCacheWarm`, and `MarkCacheCold` ([prompting-cache.md](prompting-cache.md#reuse-rebuild-invalidation)); only `MarkCacheCold` leads to a rebuild.
+
+**Reasons.** Each sent prompt reports whether it was rebuilt and the first reason that held (`PromptBuild`, recorded in [usage.md](usage.md#rebuilds-and-appends)). A rebuild that was due anyway is never put down to room. Reporting never changes the decision.
+
+| Reason | Meaning |
+|---|---|
+| `new` | no earlier prompt in memory: first turn, app restart, other model |
+| `expired` | the cache lifetime ran out |
+| `history` | older turns were edited, deleted, or moved |
+| `summary` | a summary or shortened text in use was replaced |
+| `lore` | lore already sent was switched off or deleted |
+| `settings` | settings, instructions, cast, or connection changed |
+| `interval` | `RBT` turns have passed |
+| `room` | the next turn did not fit |
 
 ## Recall
 

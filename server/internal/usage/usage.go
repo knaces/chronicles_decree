@@ -17,6 +17,7 @@ import (
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/provider"
+	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/storage"
 )
 
@@ -70,6 +71,10 @@ type UsageCall struct {
 	InputChars   int     `json:"input_chars,omitempty"`
 	AudioSeconds float64 `json:"audio_seconds,omitempty"`
 
+	// Build is how the prompt came about; nil for calls recorded before it was
+	// tracked and calls without a chat prompt.
+	Build *scroll.PromptBuild `json:"build,omitempty"`
+
 	// RawUsage is the provider's usage object as received.
 	RawUsage json.RawMessage `json:"raw_usage,omitempty"`
 }
@@ -120,6 +125,7 @@ type UsageOverview struct {
 	Totals    UsageTotals  `json:"totals"`
 	ByPurpose []UsageGroup `json:"by_purpose"`
 	ByModel   []UsageGroup `json:"by_model"`
+	Builds    PromptBuilds `json:"builds"`
 	Calls     []UsageCall  `json:"calls"`
 }
 
@@ -217,6 +223,7 @@ func callFrom(r provider.CallReport) UsageCall {
 		ResponseID:          r.ResponseID,
 		FinishReason:        r.FinishReason,
 		PrefixHash:          r.Tag.PrefixHash,
+		Build:               r.Tag.Build,
 		CacheKey:            r.CacheKey,
 		Status:              r.Status,
 		Error:               r.Error,
@@ -285,6 +292,10 @@ func (t *UsageTotals) Add(c UsageCall) {
 
 // calls reads every recorded call of a chat, newest first.
 func (l *Ledger) calls(ctx context.Context, chatID string) ([]UsageCall, error) {
+	return l.query(ctx, chatID, `SELECT record_json FROM llm_call ORDER BY created_at DESC, id DESC`)
+}
+
+func (l *Ledger) query(ctx context.Context, chatID, query string, args ...any) ([]UsageCall, error) {
 	db, release, err := l.open(ctx, chatID)
 	if err != nil {
 		if apperr.Is(err, apperr.CodeNotFound) {
@@ -295,7 +306,7 @@ func (l *Ledger) calls(ctx context.Context, chatID string) ([]UsageCall, error) 
 	defer release()
 	out := []UsageCall{}
 	err = db.Read(ctx, func(tx storage.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT record_json FROM llm_call ORDER BY created_at DESC, id DESC`)
+		rows, err := tx.Query(ctx, query, args...)
 		if err != nil {
 			return err
 		}
@@ -322,7 +333,7 @@ func (l *Ledger) Overview(ctx context.Context, chatID string) (UsageOverview, er
 	if err != nil {
 		return UsageOverview{}, err
 	}
-	out := UsageOverview{Calls: calls}
+	out := UsageOverview{Calls: calls, Builds: summarizeBuilds(calls)}
 	purposes, models := map[string]*UsageTotals{}, map[string]*UsageTotals{}
 	add := func(m map[string]*UsageTotals, key string, c UsageCall) {
 		if m[key] == nil {

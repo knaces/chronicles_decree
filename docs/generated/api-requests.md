@@ -1724,6 +1724,7 @@ Type: `PromptContextResponse`
 | `prefix_hash` | PrefixHash | `string` | yes | - |
 | `previous_response_id` | PreviousResponseID | `string` | yes | - |
 | `prompt_cache_key` | PromptCacheKey | `string` | yes | - |
+| `rebuild_hint` | RebuildHint | `*scroll.BudgetHint` | no | nested shape: scroll.BudgetHint |
 | `token_estimate` | TokenEstimate | `int` | yes | - |
 | `warnings` | Warnings | `[]string` | yes | - |
 
@@ -2727,6 +2728,7 @@ Type: `usage.UsageOverview`
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `builds` | Builds | `usage.PromptBuilds` | yes | nested shape: usage.PromptBuilds |
 | `by_model` | ByModel | `[]usage.UsageGroup` | yes | nested shape: usage.UsageGroup |
 | `by_purpose` | ByPurpose | `[]usage.UsageGroup` | yes | nested shape: usage.UsageGroup |
 | `calls` | Calls | `[]usage.UsageCall` | yes | nested shape: usage.UsageCall |
@@ -5103,6 +5105,7 @@ Type: `usage.UsageOverview`
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `builds` | Builds | `usage.PromptBuilds` | yes | nested shape: usage.PromptBuilds |
 | `by_model` | ByModel | `[]usage.UsageGroup` | yes | nested shape: usage.UsageGroup |
 | `by_purpose` | ByPurpose | `[]usage.UsageGroup` | yes | nested shape: usage.UsageGroup |
 | `calls` | Calls | `[]usage.UsageCall` | yes | nested shape: usage.UsageCall |
@@ -6215,6 +6218,18 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `turns_since_rebuild` | TurnsSinceRebuild | `int` | yes | - |
 | `warnings` | Warnings | `[]string` | no | - |
 
+### scroll.PromptBuild
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `build_ms` | BuildMs | `float64` | yes | - |
+| `context_limit` | ContextLimit | `int` | no | - |
+| `context_size` | ContextSize | `int` | yes | - |
+| `instructions` | Instructions | `int` | yes | - |
+| `lore` | Lore | `int` | yes | - |
+| `reason` | Reason | `scroll.BuildReason` | no | - |
+| `rebuilt` | Rebuilt | `bool` | yes | - |
+
 ### seed.Provenance
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -6366,11 +6381,41 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `note` | Note | `string` | no | - |
 | `post_instruction` | PostInstruction | `string` | no | - |
 
+### usage.BuildReasonCount
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `count` | Count | `int` | yes | - |
+| `reason` | Reason | `scroll.BuildReason` | yes | - |
+
+### usage.BuildTiming
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `build_ms` | BuildMs | `float64` | yes | - |
+| `first_token_ms` | FirstTokenMs | `float64` | yes | - |
+| `first_token_turns` | FirstTokenTurns | `int` | yes | - |
+
+### usage.PromptBuilds
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `append_time` | AppendTime | `usage.BuildTiming` | yes | nested shape: usage.BuildTiming |
+| `appends` | Appends | `int` | yes | - |
+| `hint` | Hint | `*scroll.BudgetHint` | no | nested shape: scroll.BudgetHint |
+| `reasons` | Reasons | `[]usage.BuildReasonCount` | yes | nested shape: usage.BuildReasonCount |
+| `rebuild_time` | RebuildTime | `usage.BuildTiming` | yes | nested shape: usage.BuildTiming |
+| `rebuilds` | Rebuilds | `int` | yes | - |
+| `since` | Since | `int64` | no | - |
+| `turns` | Turns | `int` | yes | - |
+| `turns_between` | TurnsBetween | `float64` | no | - |
+
 ### usage.UsageCall
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `audio_seconds` | AudioSeconds | `float64` | no | - |
+| `build` | Build | `*scroll.PromptBuild` | no | nested shape: scroll.PromptBuild |
 | `cache_key` | CacheKey | `string` | no | - |
 | `cache_read_tokens` | CacheReadTokens | `int` | yes | - |
 | `cache_reported` | CacheReported | `bool` | yes | - |

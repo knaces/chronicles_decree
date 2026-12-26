@@ -61,7 +61,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/tokenizer` | - |
 | `internal/uistate` | internal/apperr, internal/notify, internal/storage |
 | `internal/universe` | internal/apperr, internal/character, internal/identity, internal/library, internal/storage |
-| `internal/usage` | internal/apperr, internal/chat, internal/library, internal/provider, internal/storage |
+| `internal/usage` | internal/apperr, internal/chat, internal/library, internal/provider, internal/scroll, internal/storage |
 | `internal/values` | - |
 | `internal/webfetch` | internal/apperr |
 

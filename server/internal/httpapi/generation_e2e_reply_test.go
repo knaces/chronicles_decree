@@ -1631,6 +1631,10 @@ func e2eAssertUsage(t *testing.T, f *e2eFixture, chatID, jobID string) {
 		call.EstCompletionTokens <= 0 || call.ResponseID != "resp-send-1" {
 		t.Fatalf("usage call = %+v", call)
 	}
+	if b := call.Build; b == nil || !b.Rebuilt || b.Reason != scroll.BuildNew || b.ContextSize <= 0 ||
+		overview.Builds.Turns != 1 || overview.Builds.Rebuilds != 1 || overview.Builds.Hint != nil {
+		t.Fatalf("prompt build = %+v, overview = %+v", b, overview.Builds)
+	}
 	var detail usage.UsageDetail
 	detailResp := f.h.jsonReq(t, f.client, http.MethodGet, "/chats/"+chatID+"/usage/"+call.ID, nil)
 	detailResp.expect(t, http.StatusOK)

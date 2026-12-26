@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"chronicles-decree/server/internal/api"
+	"chronicles-decree/server/internal/scroll"
 )
 
 // Call outcomes.
@@ -30,6 +31,7 @@ type CallTag struct {
 	Stage      string
 	Members    int
 	PrefixHash string
+	Build      *scroll.PromptBuild // how the prompt came about (nil = not a chat prompt)
 }
 
 // CallReport is one finished provider call. Token fields under Reported come

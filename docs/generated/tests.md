@@ -1227,7 +1227,9 @@ No test functions.
 - TestProfileGoldenBlockOrder
 - TestProfileLoreHomeOrderAndSelfExpansion
 - TestProfilePrefixStableAppendVoiceChangeAndPreview
+- TestPromptBuildReasons
 - TestQuickNoteTransientEditKeepsPrefix
+- TestRebuildHintCountsOnlyRoom
 - TestRebuildPredicateClockRBTAndPending
 - TestRecallDropsAQuoteAtTheTopOfTheTail
 - TestRecallFollowsAnEditedMessage
@@ -1250,6 +1252,7 @@ No test functions.
 - TestShortAndImageHashBoundaries
 - TestSimpleSplitIgnoresSavedAdvancedValues
 - TestSplitFixtureMatchesTheBrowser
+- TestTightCauseRespectsTheModelLimit
 - TestTouchCacheWarmOnlyOnMatchingHash
 - TestTransientLoreDropsRollingCacheBreak
 - TestTransientRerollsEachPull
@@ -1525,7 +1528,8 @@ No test functions.
 
 ## internal/usage
 
-No test functions.
+- TestSummarizeBuilds
+- TestSummarizeBuildsWithoutTrackedTurns
 
 ## internal/values
 

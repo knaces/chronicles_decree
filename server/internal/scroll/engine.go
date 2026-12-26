@@ -1,6 +1,7 @@
 package scroll
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	mathrand "math/rand/v2"
@@ -29,6 +30,8 @@ type entryState struct {
 
 	built bool
 	dirty bool
+	// staleReason says why a dirty or unbuilt entry has to rebuild.
+	staleReason BuildReason
 
 	staticBlocks  []Block // instructions..party cast + baked lore last
 	scrollHistory []Block // summary head, compressed middle, verbatim turns
@@ -221,9 +224,10 @@ func refreshLifecycle(e *entryState, cacheCfg resolvedCache, now int64) {
 	if e.cacheActivity > 0 {
 		if cacheCfg.DeathSecs > 0 && now-e.cacheActivity > int64(cacheCfg.DeathSecs)*1000 {
 			resetEntry(e)
+			e.staleReason = BuildExpired
 		} else if cacheCfg.TTLSecs > 0 && now-e.cacheActivity > int64(cacheCfg.TTLSecs)*1000 {
 			e.built = false
-			e.dirty = true
+			e.markStale(BuildExpired)
 			e.prefixHash = ""
 			e.promptCacheKey = ""
 			e.response = ResponseChain{}
@@ -334,6 +338,7 @@ func (e *ScrollEngine) Pull(ctx context.Context, source PromptSource, req PullRe
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	started := time.Now()
 	e.pruneDeadLocked(res.now)
 	entry, exists := e.entries[res.key]
 	if !exists {
@@ -354,6 +359,7 @@ func (e *ScrollEngine) Pull(ctx context.Context, source PromptSource, req PullRe
 	if profileIncludesLore(res.profile) {
 		e.recordCooldowns(scope, entry.loreCooldownKeys, res.snap.Rows)
 	}
+	payload.Build.BuildMs = float64(time.Since(started).Microseconds()) / 1000
 	return payload, nil
 }
 
@@ -551,7 +557,7 @@ func (e *ScrollEngine) MarkCacheCold(key EntryKey, expectedPrefixHash string, no
 	for _, other := range e.entries {
 		if other.key.ChatID == key.ChatID && other.key.ProviderIdentity == key.ProviderIdentity {
 			other.response = ResponseChain{}
-			other.dirty = true
+			other.markStale(BuildExpired)
 			other.built = false
 		}
 	}
@@ -668,7 +674,7 @@ func (e *ScrollEngine) ApplyChange(_ context.Context, change Change) {
 				placed = entry.compressedRowIDs
 			}
 			if targets(entry) && (change.RefID == "" || placed[change.RefID]) {
-				markDirty(entry)
+				markDirty(entry, BuildSummary)
 			}
 		}
 		return
@@ -683,7 +689,7 @@ func (e *ScrollEngine) ApplyChange(_ context.Context, change Change) {
 				continue
 			}
 			if unknown || entry.prefixRowIDs[change.RefID] || entry.prefixRowIDs[change.OldestTouched] {
-				markDirty(entry)
+				markDirty(entry, BuildHistory)
 			} else {
 				entry.response = ResponseChain{}
 			}
@@ -697,7 +703,7 @@ func (e *ScrollEngine) ApplyChange(_ context.Context, change Change) {
 		// Every pull compares the live entries with what was sent.
 		if change.Action == LorebookReplaced {
 			for _, entry := range e.entries {
-				markDirty(entry)
+				markDirty(entry, BuildLore)
 			}
 		}
 		return
@@ -709,16 +715,20 @@ func (e *ScrollEngine) ApplyChange(_ context.Context, change Change) {
 		}
 		return
 	default:
+		reason := BuildSettings
+		if change.Kind == ChangeReordered {
+			reason = BuildHistory
+		}
 		for _, entry := range e.entries {
 			if targets(entry) {
-				markDirty(entry)
+				markDirty(entry, reason)
 			}
 		}
 	}
 }
 
-func markDirty(entry *entryState) {
-	entry.dirty = true
+func markDirty(entry *entryState, reason BuildReason) {
+	entry.markStale(reason)
 	entry.response.ResponseID = ""
 }
 
@@ -769,13 +779,20 @@ func (e *ScrollEngine) pullEntry(
 	planMain.Blocks = measureBlockTokens(planMain.Blocks, renderRules, count)
 	planMain.CT += tokensOfBlocks(planMain.Blocks) - rawMainTokens
 
-	needRebuild := false
+	// The first reason that holds is the one reported: a rebuild that was due
+	// anyway is not blamed on room.
+	var reason BuildReason
+	rebuildFor := func(why BuildReason) {
+		if reason == "" {
+			reason = why
+		}
+	}
 	pendingTokens := 0
 	if !entry.built {
-		needRebuild = true
+		rebuildFor(cmp.Or(entry.staleReason, BuildNew))
 	} else {
 		if entry.dirty {
-			needRebuild = true
+			rebuildFor(cmp.Or(entry.staleReason, BuildSettings))
 		}
 		// A card edit that left the instructions alone, such as one to its
 		// lorebook, keeps what was sent.
@@ -783,18 +800,18 @@ func (e *ScrollEngine) pullEntry(
 			entry.recheckStatic = false
 			if entry.ruleRevision != snap.RequestRuleRevision ||
 				!entry.sameStatic(buildStaticBeforeLore(snap, surface, count)) {
-				needRebuild = true
+				rebuildFor(BuildSettings)
 			}
 		}
 		// A referenced main strips history from its row on. The volatile turns
 		// are cut from the live rows on every pull, so only a frontier inside
 		// the built scroll section needs a rebuild.
 		if len(planMain.History) < entry.volatileStartIndex {
-			needRebuild = true
+			rebuildFor(BuildHistory)
 		}
 		// The rows the scroll section covers must still lead the chat.
 		if !entry.leadsRows(snap.Rows) {
-			needRebuild = true
+			rebuildFor(BuildHistory)
 		}
 		pendingTokens = pendingCommittedTokens(snap.Rows, entry.lastSeenRowID, count, req.Window.Main)
 		// Turn cadence RBT.
@@ -804,7 +821,7 @@ func (e *ScrollEngine) pullEntry(
 			entry.turnsSinceRebuild = 0
 		}
 		if rbt > 0 && entry.turnsSinceRebuild >= rbt {
-			needRebuild = true
+			rebuildFor(BuildInterval)
 		}
 		// Overflow: projected payload with the new main and pending committed
 		// rows exceeds MCW. The previous main is replaced (not additive) so a
@@ -815,7 +832,7 @@ func (e *ScrollEngine) pullEntry(
 			baseTokens = 0
 		}
 		if baseTokens+newMainTokens+pendingTokens > mcw {
-			needRebuild = true
+			rebuildFor(BuildRoom)
 		}
 	}
 
@@ -826,10 +843,11 @@ func (e *ScrollEngine) pullEntry(
 	failRebuild := func(err error) (Payload, error) {
 		entry.built = false
 		entry.dirty = true
+		entry.staleReason = reason
 		entry.response = ResponseChain{}
 		return Payload{}, err
 	}
-	if needRebuild {
+	if reason != "" {
 		if err := e.rebuildEntry(entry, snap, req, profile, surface, grouping, mcw, rbt, planMain, count); err != nil {
 			return failRebuild(err)
 		}
@@ -840,6 +858,7 @@ func (e *ScrollEngine) pullEntry(
 			return Payload{}, err
 		}
 		if needRebuildAfterAppend {
+			reason = BuildLore
 			if err := e.rebuildEntry(entry, snap, req, profile, surface, grouping, mcw, rbt, planMain, count); err != nil {
 				return failRebuild(err)
 			}
@@ -862,6 +881,7 @@ func (e *ScrollEngine) pullEntry(
 			}
 			entry.built = true
 			entry.dirty = false
+			entry.staleReason = ""
 			candidate := e.buildPayload(entry, snap, req, key, profile, surface, grouping, planMain, count, cacheCfg, rebuilt, renderRules)
 			if candidate.trimmed > 0 || candidate.OverWindow() || candidate.TotalTokens > mcw {
 				// Growth (rows, living appends, transient/uncapped lorebook
@@ -869,6 +889,7 @@ func (e *ScrollEngine) pullEntry(
 				// rebuild and re-allocate inside MCW instead of accepting
 				// silent overage, or a hole where trimming dropped turns
 				// between the scroll section and the recent ones.
+				reason = BuildRoom
 				if err := e.rebuildEntry(entry, snap, req, profile, surface, grouping, mcw, rbt, planMain, count); err != nil {
 					return failRebuild(err)
 				}
@@ -897,6 +918,14 @@ func (e *ScrollEngine) pullEntry(
 	}
 	entry.totalTokens = payload.TotalTokens
 	entry.promptCacheKey = payload.PromptCacheKey
+	payload.Build = &PromptBuild{
+		Rebuilt:      rebuilt,
+		Reason:       reason,
+		ContextSize:  mcw,
+		ContextLimit: req.Connection.InputLimit,
+		Instructions: payload.Budget.Hard.Instructions,
+		Lore:         payload.Budget.Hard.Lore,
+	}
 	return payload, nil
 }
 
@@ -1091,7 +1120,7 @@ func (e *ScrollEngine) rebuildEntry(
 	report.Hard.Lore = loreTokens
 	report.Used.Lore = loreTokens
 	round := recentRoundSize(planMain.Groups[:mrtEnd], count)
-	if hint, tight := appendHint(report, round); tight {
+	if hint, tight := appendHint(report, round, req.Connection.InputLimit); tight {
 		report.Hints = []BudgetHint{hint}
 	}
 	report.LoreCeiling = sel.Ceiling
@@ -1150,6 +1179,7 @@ func (e *ScrollEngine) rebuildEntry(
 	entry.response = ResponseChain{}
 	entry.built = true
 	entry.dirty = false
+	entry.staleReason = ""
 	entry.sentLore = nil
 	entry.passedOver = nil
 	if loreIncluded {

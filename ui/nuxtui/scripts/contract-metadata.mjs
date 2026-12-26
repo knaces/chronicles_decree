@@ -35,6 +35,7 @@ export const SCALAR_ALIASES = new Set([
   'backup.Integrity',
   'commands.ResultKind',
   'promptscope.Surface',
+  'scroll.BuildReason',
   'scroll.Grouping',
   'scroll.MainKind',
   'scroll.ProfileKind',

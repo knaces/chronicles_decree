@@ -39,6 +39,25 @@ against the provider's own records.
   calls of each database that have one; speech calls keep none, as their text is the
   chat row's.
 
+## Rebuilds and appends
+
+- Every call with a chat prompt carries `build`: whether the prompt was rebuilt
+  and why (reasons: [prompting-scroll.md](prompting-scroll.md#rebuild-or-append)),
+  `build_ms` (the engine's time to put the prompt together), the context size and
+  model limit, and the instruction and lore tokens. Older records have none and are
+  not counted, so a chat counts from its first tracked turn (`since`).
+- `builds` in the chat overview counts turns of the main reply. A turn is a sent
+  message with its retries, swipes and continues; a send that got no answer and
+  the next one are the same turn. It is a rebuild when any of its calls rebuilt.
+- `rebuild_time` and `append_time` take one measurement per turn, from the call
+  that set its kind, so fast swipes do not flatter the averages.
+  `first_token_ms` is the provider's part of the wait, `build_ms` the app's.
+- `hint` (also `rebuild_hint` in the context preview) appears while recent turns
+  keep rebuilding for `room`; no other reason counts. `scroll.RebuildHint` owns the
+  rule: at least 3 such turns, closer together than half the automatic interval of
+  the context size (2 to 8 turns), at the current context size. It is information
+  only; a client may offer to hide it.
+
 ## Failure
 
 Recording is diagnostic: a failed write is logged and dropped and never fails

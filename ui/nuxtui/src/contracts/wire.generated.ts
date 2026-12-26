@@ -406,6 +406,19 @@ export const BudgetSharesStrictSchema = z.strictObject({
 });
 export type BudgetSharesStrict = z.infer<typeof BudgetSharesStrictSchema>;
 
+export const BuildReasonCountSchema = z.looseObject({
+  count: z.number().int(),
+  reason: z.string(),
+});
+export type BuildReasonCount = z.infer<typeof BuildReasonCountSchema>;
+
+export const BuildTimingSchema = z.looseObject({
+  build_ms: z.number(),
+  first_token_ms: z.number(),
+  first_token_turns: z.number().int(),
+});
+export type BuildTiming = z.infer<typeof BuildTimingSchema>;
+
 export const JSONBundleSchema = z.looseObject({
   format: z.string(),
   items: z.array(z.unknown()),
@@ -2422,6 +2435,30 @@ export const ProfileResetResponseSchema = z.looseObject({
 });
 export type ProfileResetResponse = z.infer<typeof ProfileResetResponseSchema>;
 
+export const PromptBuildSchema = z.looseObject({
+  build_ms: z.number(),
+  context_limit: z.number().int().optional(),
+  context_size: z.number().int(),
+  instructions: z.number().int(),
+  lore: z.number().int(),
+  reason: z.string().optional(),
+  rebuilt: z.boolean(),
+});
+export type PromptBuild = z.infer<typeof PromptBuildSchema>;
+
+export const PromptBuildsSchema = z.looseObject({
+  append_time: BuildTimingSchema,
+  appends: z.number().int(),
+  hint: BudgetHintSchema.nullable().optional(),
+  reasons: z.array(BuildReasonCountSchema),
+  rebuild_time: BuildTimingSchema,
+  rebuilds: z.number().int(),
+  since: z.number().int().optional(),
+  turns: z.number().int(),
+  turns_between: z.number().optional(),
+});
+export type PromptBuilds = z.infer<typeof PromptBuildsSchema>;
+
 export const PromptCommandsRequestSchema = z.looseObject({
   text: z.string(),
 });
@@ -2454,6 +2491,7 @@ export const PromptContextResponseSchema = z.looseObject({
   prefix_hash: z.string(),
   previous_response_id: z.string(),
   prompt_cache_key: z.string(),
+  rebuild_hint: BudgetHintSchema.nullable().optional(),
   token_estimate: z.number().int(),
   warnings: z.array(z.string()),
 });
@@ -3304,6 +3342,7 @@ export type UpdateProfileRequestStrict = z.infer<typeof UpdateProfileRequestStri
 
 export const UsageCallSchema = z.looseObject({
   audio_seconds: z.number().optional(),
+  build: PromptBuildSchema.nullable().optional(),
   cache_key: z.string().optional(),
   cache_read_tokens: z.number().int(),
   cache_reported: z.boolean(),
@@ -3387,6 +3426,7 @@ export const UsageGroupSchema = z.looseObject({
 export type UsageGroup = z.infer<typeof UsageGroupSchema>;
 
 export const UsageOverviewSchema = z.looseObject({
+  builds: PromptBuildsSchema,
   by_model: z.array(UsageGroupSchema),
   by_purpose: z.array(UsageGroupSchema),
   calls: z.array(UsageCallSchema),
