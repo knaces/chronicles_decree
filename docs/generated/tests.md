@@ -931,6 +931,7 @@ No test functions.
 - TestSelectMatchesCountingTheWholeBlock
 - TestSelectPicksByPriorityAcrossBooks
 - TestSelectSharedPoolAndAppendPriority
+- TestSelectSharesBorrowBothWays
 - TestSelectSoftSplitAndLeftover
 - TestSelectTokenAccountingAndUnderuse
 - TestSelectUncappedOverageAndIgnoreBudget
