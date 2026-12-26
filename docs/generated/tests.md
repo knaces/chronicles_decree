@@ -1541,6 +1541,7 @@ No test functions.
 - TestRewriteWithSameTextStoresOnce
 - TestScanCompressionDefersToReadyBrowser
 - TestScenarioImageStyleIgnoresLegacyScopeFields
+- TestSendIsAcceptedWhileTheTokenizerTableLoads
 - TestSharedEntryUndoUnderLaterReply
 - TestShippedTemplatesLoadAndImport
 - TestSnapshotChatClosedSpaceFallback

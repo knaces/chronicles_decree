@@ -31,8 +31,8 @@ func TestExplicitModelAndDefaultResolution(t *testing.T) {
 	if c.Encoding() != EncCl100k {
 		t.Fatalf("explicit encoding = %q, want %q", c.Encoding(), EncCl100k)
 	}
-	if _, ok := c.(*fakeCounter); !ok {
-		t.Fatalf("explicit BPE counter type = %T", c)
+	if got := c.Count("abcd"); got != 4 {
+		t.Fatalf("explicit BPE count = %d, want 4", got)
 	}
 
 	cases := []struct {
@@ -73,14 +73,14 @@ func TestBPECacheAndLoadFailureFallback(t *testing.T) {
 	})
 	c1 := f.ForConnection(EncO200k, "")
 	c2 := f.ForConnection(EncO200k, "gpt-4o")
-	if c1 != c2 {
-		t.Fatalf("BPE counter not cached: %p vs %p", c1, c2)
+	if c1.Encoding() != EncO200k || c2.Encoding() != EncO200k {
+		t.Fatalf("encodings = %q and %q, want %q", c1.Encoding(), c2.Encoding(), EncO200k)
 	}
 	if loads != 1 {
 		t.Fatalf("loader calls = %d, want 1", loads)
 	}
-	if _, ok := f.ForConnection(EncCl100k, "").(*fakeCounter); !ok {
-		t.Fatal("cl100k counter not BPE")
+	if got := f.ForConnection(EncCl100k, "").Encoding(); got != EncCl100k {
+		t.Fatalf("encoding = %q, want %q", got, EncCl100k)
 	}
 	if loads != 2 {
 		t.Fatalf("loader calls after two encodings = %d, want 2", loads)
@@ -119,12 +119,12 @@ func TestFactoryConcurrentRepeatedLoad(t *testing.T) {
 	})
 	const callers = 16
 	var wg sync.WaitGroup
-	counters := make([]Counter, callers)
+	encodings := make([]string, callers)
 	for i := 0; i < callers; i++ {
 		wg.Add(1)
 		go func(idx int) {
 			defer wg.Done()
-			counters[idx] = f.ForConnection(EncCl100k, "gpt-4o")
+			encodings[idx] = f.ForConnection(EncCl100k, "gpt-4o").Encoding()
 		}(i)
 	}
 	<-started
@@ -133,19 +133,15 @@ func TestFactoryConcurrentRepeatedLoad(t *testing.T) {
 	if got := loads.Load(); got != 1 {
 		t.Fatalf("loader calls = %d, want 1", got)
 	}
-	first := counters[0]
-	if first == nil || first.Encoding() != EncCl100k {
-		t.Fatalf("first counter = %v", first)
-	}
-	for i := 1; i < callers; i++ {
-		if counters[i] != first {
-			t.Fatalf("counter[%d] = %p, want shared %p", i, counters[i], first)
+	for i, enc := range encodings {
+		if enc != EncCl100k {
+			t.Fatalf("encoding[%d] = %q, want %q", i, enc, EncCl100k)
 		}
 	}
 	// Repeated sequential resolution reuses the cache.
 	for i := 0; i < 5; i++ {
-		if got := f.ForConnection(EncCl100k, "anything"); got != first {
-			t.Fatalf("repeat %d returned %p, want %p", i, got, first)
+		if got := f.ForConnection(EncCl100k, "anything").Encoding(); got != EncCl100k {
+			t.Fatalf("repeat %d encoding = %q, want %q", i, got, EncCl100k)
 		}
 	}
 	if got := loads.Load(); got != 1 {

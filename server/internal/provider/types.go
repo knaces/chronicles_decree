@@ -153,7 +153,6 @@ type ConnectionSnapshot struct {
 	ContextSize         int
 	// ModelWindow is the most the model takes (0 = not known).
 	ModelWindow    int
-	TokenizerName  string
 	Counter        tokenizer.Counter
 	Options        map[string]any
 	ProviderConfig ProviderConfig

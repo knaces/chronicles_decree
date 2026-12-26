@@ -1243,7 +1243,6 @@ func (m *Manager) ResolveConnection(ctx context.Context, id string) (ConnectionS
 		account = info.Account
 	}
 	options := connectionOptionsMap(conn.Options)
-	counter := m.tok.ForConnection(conn.Tokenizer, conn.Model)
 	extraHeaders := map[string]string{}
 	for k, v := range apiRow.ExtraHeaders {
 		extraHeaders[k] = v
@@ -1272,8 +1271,7 @@ func (m *Manager) ResolveConnection(ctx context.Context, id string) (ConnectionS
 		SecretAccount:       account,
 		ContextSize:         conn.ContextSize,
 		ModelWindow:         window,
-		TokenizerName:       counter.Encoding(),
-		Counter:             counter,
+		Counter:             m.tok.ForConnection(conn.Tokenizer, conn.Model),
 		Options:             vals.CloneMap(options),
 		ProviderConfig:      conn.ProviderConfig,
 		ExtraHeaders:        extraHeaders,

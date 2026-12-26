@@ -49,12 +49,20 @@ type runeCounter struct{}
 func (c *runeCounter) Count(text string) int { return len([]rune(text)) }
 func (c *runeCounter) Encoding() string      { return RuneEncoding }
 
+// lazyCounter loads its table at the first count, not when it is resolved: a
+// load reads and parses megabytes, or downloads them, and callers that only
+// need the rest of a connection must not wait for that. The first outcome stays,
+// so one counter never mixes BPE and rune counts.
+type lazyCounter struct{ resolve func() Counter }
+
+func (c *lazyCounter) Count(text string) int { return c.resolve().Count(text) }
+func (c *lazyCounter) Encoding() string      { return c.resolve().Encoding() }
+
 // Factory shares lazy BPE encoding tables across connections in one space.
 type Factory struct {
-	mu      sync.Mutex
-	cache   map[string]Counter
-	load    func(name string) (Counter, error)
-	runeCtr Counter
+	mu    sync.Mutex
+	cache map[string]Counter
+	load  func(name string) (Counter, error)
 	// warming is set while ReadyDefault loads the default encoding.
 	warming atomic.Bool
 }
@@ -75,9 +83,8 @@ func newFactoryWithLoader(load func(name string) (Counter, error)) *Factory {
 		load = func(string) (Counter, error) { return nil, errors.New("tokenizer: encoding loader unavailable") }
 	}
 	return &Factory{
-		cache:   make(map[string]Counter),
-		load:    load,
-		runeCtr: &runeCounter{},
+		cache: make(map[string]Counter),
+		load:  load,
 	}
 }
 
@@ -94,20 +101,21 @@ func IsBPEEncoding(name string) bool {
 // ForConnection resolves the counter: explicit tokenizer name (a known BPE
 // name counts exactly, any other non-empty value uses rune counts) -> model
 // name inference -> default cl100k_base BPE -> rune fallback on load failure.
+// It never waits; the first Count or Encoding of a BPE counter may.
 func (f *Factory) ForConnection(tokenizerName, model string) Counter {
 	if f == nil {
 		f = NewFactory()
 	}
-	if f.runeCtr == nil {
-		f.runeCtr = &runeCounter{}
-	}
 	enc := pickEncoding(tokenizerName, model)
-	if IsBPEEncoding(enc) {
+	if !IsBPEEncoding(enc) {
+		return &runeCounter{}
+	}
+	return &lazyCounter{resolve: sync.OnceValue(func() Counter {
 		if c := f.bpeCounter(enc); c != nil {
 			return c
 		}
-	}
-	return f.runeCtr
+		return &runeCounter{}
+	})}
 }
 
 func (f *Factory) bpeCounter(enc string) Counter {
