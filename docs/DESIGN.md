@@ -74,6 +74,10 @@ Rule, then reason. The linked page owns how it works.
 - A star on lore is only a link. Starring changes no setting of the entry, and the prompt build does not read it ([chat](../server/docs/chat.md)).
 - Versions of a reply can be switched only on the last turn, because later turns were written after the chosen text ([chat](../server/docs/chat.md)).
 
+**Settings**
+- Settings in the profile are the start of a new chat, and the chat holds its own from there on, because a change made for new chats should not alter a running story. What nobody would set for one chat (prompt texts, regex rules, the queue, looks) is read from the profile directly, so a corrected text reaches every chat. The test for each setting: would someone want to change it for one chat? A connection holds its context split the same way ([creation defaults](../server/docs/configuration.md#creation-defaults)).
+- Picture style stays with the profile although a chat can set its own: the card's style comes before the profile's, and a copy in the chat would come before the card's.
+
 **Connection and setup**
 - Everything works over plain HTTP on a home network, so nothing depends on a Service Worker or Web Locks. Dictation is the exception: browsers give the microphone only to HTTPS or localhost.
 - HTTPS for other devices is built in and optional: no separate proxy, no certificate to install, and no port opened to the internet. The DNS provider list stays small, so each one can be explained and checked ([home-access](../server/docs/home-access.md)).

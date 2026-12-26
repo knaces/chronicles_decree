@@ -18,7 +18,7 @@
 | `keywords` | keywords |
 | `off` | nobody; only the command by hand |
 
-The mode is a profile setting with a chat override.
+The mode belongs to the chat, copied from the profile when it is made ([creation defaults](configuration.md#creation-defaults)).
 
 - **Model:** while a speaker of the call has pictures, `prompting.scene.expression_writer` is added to the volatile tail after the action writer, with `{{expressions}}` listing what each speaker of this call can show. It is never part of the cached prefix. The model answers `<expression>name</expression>`, a registered action tag ([actions.md](actions.md)) that runs `/expression name` on the reply after its commit.
 - **Keywords:** `expressions.keywords` is a list of `{name, words}` in the profile. The feeling whose words occur most often in the reply wins, the later one on a tie. A name is a keyword of itself, `laugh*` matches the start of a word, and only feelings the speaker has pictures for are considered.

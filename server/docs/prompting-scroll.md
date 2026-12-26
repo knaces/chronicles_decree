@@ -34,7 +34,7 @@ Fixed order: `INSTRUCT -> CT -> MRT -> LB`, then `AT` is split.
 | Traditional preset | No compressed turns, no summary: `C = 0`, `S = 0`, `V = AT - R` |
 | Advanced | The three shares `R`, `V`, `C` by hand: fractions when all are <= 1 (sum <= 1), else percents (sum <= 100). Missing or too large values fall back to Simple with a warning |
 
-- **Only the mode in use counts** (`ScrollBudgetConfig.InForce`): in Simple, saved Advanced values (shares, compression, recent rounds, rebuild turns) are kept but take no part. A connection inherits those of Settings only while Settings is on Advanced.
+- **Only the mode in use counts** (`ScrollBudgetConfig.InForce`): in Simple, saved Advanced values (shares, compression, recent rounds, rebuild turns) are kept but take no part. A new connection copies those of Settings only while Settings is on Advanced.
 - **Filling:** `V` takes the newest turns older than `MRT`; `C` the next older ones, as `compressed_text` where it exists; `S` the oldest rest, up to `AT - R - V_used - C_used`. Room one share does not use stays usable. When turns do not fit, the oldest of `V` and `C` move to the summary.
 - **Sizes are those of the text as sent**, with macros and `{{= }}` filled in. When request rules lengthen the history or lore beyond the plan, the build repeats with that much less room, so older turns or regular lore give way instead of turns out of the middle.
 - **A share of 0 is final:** stored `compressed_text` or `summary` is then never sent. A share above 0 without stored text uses the original text.
@@ -98,7 +98,7 @@ General rules are in [prompting-cache.md](prompting-cache.md#reuse-rebuild-inval
 - A row edit or delete (regenerate, swipe) rebuilds only entries whose built older history covers that row. Otherwise it only drops the response id, since newer rows are read fresh on every pull.
 - A delete that takes the end of the chat away also rebuilds when lore or a recall quote joined for one of the removed messages: that text stood for a story that no longer happened. Without such an append it costs no rebuild.
 - A new summary dirties only entries that placed that row as summary or compressed text (`derivedRowIDs`); new compressed text only those that placed its compressed text (`compressedRowIDs`). Text that arrives late waits for the next rebuild instead of costing a sent prefix.
-- Connection scroll settings lie over the profile's `scroll.connection.*` key by key; a key left out follows the profile. They are not part of the provider identity.
+- A connection holds its own context split, copied from the profile when it is made; its cache settings lie over the profile's `scroll.connection.cache` key by key. The lore cap and recall size belong to the chat ([creation defaults](configuration.md#creation-defaults)). They are not part of the provider identity.
 
 ## Token counts
 
