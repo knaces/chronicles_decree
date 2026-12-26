@@ -880,11 +880,12 @@ func (e *chatEnv) replacedRowCount(chatID string) int {
 
 func TestRegenerateSurvivesProcessExit(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		commit bool
+		name          string
+		commit, asked bool
 	}{
-		{"before a commit restores", false},
-		{"after a commit discards", true},
+		{"before a commit restores", false, false},
+		{"after a commit discards", true, false},
+		{"an asked reply that stayed does not count as a commit", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := newChatEnv(t)
@@ -893,6 +894,11 @@ func TestRegenerateSurvivesProcessExit(t *testing.T) {
 			user := env.appendRow(chat.ID, RowInput{Role: "user", Text: "u", Position: posPtr(0)})
 			reply := env.commitVariants(chat.ID, 1000, "alpha", "beta")
 			env.seedRowCompression(chat.ID, reply.ID, "sum", "comp", "model", 0)
+			kept := 1
+			if tc.asked {
+				kept = 2
+				env.appendRow(chat.ID, RowInput{Role: "assistant", Text: "asked", Origin: "party", MemberID: "bob", Meta: RowMeta{Phase: "party", Asked: true}})
+			}
 			env.appendRow(chat.ID, RowInput{Role: "user", Text: "u2"})
 			env.appendRow(chat.ID, RowInput{Role: "assistant", Text: "later", Meta: RowMeta{Phase: "reply"}})
 			before := env.rows(chat.ID)
@@ -941,7 +947,7 @@ func TestRegenerateSurvivesProcessExit(t *testing.T) {
 				assertVariants(t, after[1], 2, "alpha", "beta", "gamma")
 				return
 			}
-			if len(live) != 1 {
+			if len(live) != kept {
 				t.Fatalf("rows while running = %v", rowIDs(live))
 			}
 			if !reflect.DeepEqual(after, before) {

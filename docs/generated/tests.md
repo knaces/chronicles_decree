@@ -142,6 +142,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestCreateSkipsStrayDatabasesAndMediaTemps
 - TestCreateSnapshotReadableWithWAL
 - TestDatabases
+- TestFailedCheckRollsBackAndCanBeRetried
 - TestPendingRejectsInvalidMarkers
 - TestRestoreEndsSessionsAndLinks
 - TestSnapshotManifestJSON
@@ -671,7 +672,9 @@ No test functions.
 - TestAskedReplyWithHiddenMain
 - TestAuthStatusSetupLoopbackOnly
 - TestAutomaticPictureFollowsEveryNthReply
+- TestBackupDetailAndSharedFileList
 - TestBrowserHTMLNavigationServesSPABeforeAPIRoutes
+- TestCacheIntentRoute
 - TestCacheIntentRouteRegistration
 - TestChangePasswordClearsCookiesAndRevokesSessions
 - TestChatCRUDAndLifecycle
@@ -718,6 +721,7 @@ No test functions.
 - TestEntityMediaUploadValidationAndOversize
 - TestExtensionRouteIntegrationFlow
 - TestExtensionRouteRegistrationMetadata
+- TestFailedPartyCallKeepsTheOthers
 - TestFailedRegenerateAnnouncesLaterAsked
 - TestFavoritesAndBulkGalleryRoutes
 - TestFirstSetupThroughContainerPort
@@ -752,6 +756,7 @@ No test functions.
 - TestGenerationE2ETransformsAndCommands
 - TestGenerationE2EUncommittedMainStartsNoReactions
 - TestGenerationE2EVariantsSelectAndRemove
+- TestGroupedReplyWithUnknownName
 - TestGuidedCardActionStreamSuccessAndDiagnostics
 - TestGuidedCardRetryBeforeDeltaAndCancel
 - TestGuidedCatalogPreviewAndPreflightHTTP
@@ -775,6 +780,7 @@ No test functions.
 - TestLoopbackRequiresLocalHost
 - TestLorebookEntriesReorderHTTP
 - TestLorebookSizes
+- TestMemberRemovedWhileReplying
 - TestMethodNotAllowedJSONWithAllow
 - TestModelListFollowsTheConnectionType
 - TestNoStaticHostReturnsJSON404
@@ -838,13 +844,16 @@ No test functions.
 - TestStatusSignsInOnlyItsOwnPages
 - TestStepUpGateSignalDrift
 - TestStepUpSpaceLessAndSpaceOpenFailures503
+- TestStopWithSeveralAsked
 - TestStrictDecodeErrors
 - TestStrictDecodeOversize
 - TestSystemConfigPatchRestartAndAuthMode
 - TestSystemConfigRejectsAuthModeSwitchAndAdminActor
 - TestSystemConfigRuntimeEffectsAndAtomicAuthMode
+- TestTemplatesImportAndBundledCharacters
 - TestTransparentAccessRefreshOnSessionRoutes
 - TestTrustedProxyConfigAndBehavior
+- TestUIStateFeedReportsDelete
 - TestUIStateIntegrationFlow
 - TestUnclosedThinkingAtLimit
 - TestUniverseActionRouteSubmission
