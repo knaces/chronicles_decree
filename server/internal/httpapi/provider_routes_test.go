@@ -24,6 +24,9 @@ func TestProviderRouteCoverage(t *testing.T) {
 			_, _ = io.WriteString(w, `{"data":[{"slug":"openai","name":"OpenAI"},{"slug":"anthropic","name":"Anthropic"}]}`)
 		case strings.HasSuffix(r.URL.Path, "/models"):
 			_, _ = io.WriteString(w, `{"data":[{"id":"prov-model","context_length":8192}]}`)
+		case strings.HasSuffix(r.URL.Path, "/chat/completions"):
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"OK\"}}]}\n\ndata: [DONE]\n\n")
 		default:
 			http.NotFound(w, r)
 		}
@@ -285,8 +288,8 @@ func TestProviderRouteCoverage(t *testing.T) {
 		t.Fatalf("providers = %+v", providers.Providers)
 	}
 
-	// Connection test probes the upstream health endpoint; API test probes the
-	// stored API row directly with the same response shape.
+	// Connection test asks the model; API test reads the model list. Both have
+	// the same response shape.
 	resp = h.jsonReq(t, client, http.MethodPost, "/connections/"+connID+"/test", nil)
 	resp.expect(t, http.StatusOK)
 	var testResp struct {

@@ -1384,7 +1384,7 @@ func TestConnectionPartySchemaValidation(t *testing.T) {
 	}
 }
 
-func TestTestConnectionAndListProviders(t *testing.T) {
+func TestTestAPIAndListProviders(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t, nil)
 	ctx := context.Background()
@@ -1415,21 +1415,17 @@ func TestTestConnectionAndListProviders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)
 	}
-	conn, err := env.m.CreateConnection(ctx, validConnectionInput(apiRow.ID))
+	health, err := env.m.TestAPI(ctx, apiRow.ID)
 	if err != nil {
-		t.Fatalf("CreateConnection: %v", err)
-	}
-	health, err := env.m.TestConnection(ctx, conn.ID)
-	if err != nil {
-		t.Fatalf("TestConnection: %v", err)
+		t.Fatalf("TestAPI: %v", err)
 	}
 	if !health.OK || !health.Reachable || health.Models != 2 || health.Error != "" || health.LatencyMS < 0 {
 		t.Fatalf("health = %+v", health)
 	}
 	atomic.StoreInt32(&failHealth, 1)
-	badHealth, err := env.m.TestConnection(ctx, conn.ID)
+	badHealth, err := env.m.TestAPI(ctx, apiRow.ID)
 	if err != nil {
-		t.Fatalf("TestConnection auth fail: %v", err)
+		t.Fatalf("TestAPI auth fail: %v", err)
 	}
 	if badHealth.OK || !badHealth.Reachable || !strings.Contains(badHealth.Error, "401") {
 		t.Fatalf("bad health = %+v", badHealth)

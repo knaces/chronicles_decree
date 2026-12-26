@@ -479,9 +479,8 @@ describe('ApiEditor', () => {
     });
     clickButton('[data-editor-test]');
     await settle();
-    const failure = query('[data-editor-test-result]');
-    expect(failure.textContent).toContain('api not found');
-    expect(failure.getAttribute('role')).toBe('alert');
+    expect(toastText()).toContain('api not found');
+    expect(query('[data-editor-test-group]').textContent).not.toContain('api not found');
   });
 
   it('auto-opens Advanced once when a max_concurrency error appears from closed, keeps a manual close while errored, and badges the toggle', async () => {

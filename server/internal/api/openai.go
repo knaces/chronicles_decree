@@ -140,19 +140,6 @@ func (p *openAIProtocol) TypedModelsPath(connectionType string) string {
 	return ""
 }
 
-func (p *openAIProtocol) HealthPath() string { return p.kind.modelsPath }
-
-func (p *openAIProtocol) HealthOK(status int, body []byte) (bool, int, string) {
-	if status < 200 || status >= 300 {
-		return false, 0, ""
-	}
-	models, err := p.ParseModels(body)
-	if err != nil {
-		return false, 0, "API provider returned a malformed model catalog"
-	}
-	return true, len(models), ""
-}
-
 func (p *openAIProtocol) ParseChat(stream bool, r io.Reader, emit func(StreamEvent) error) error {
 	if stream {
 		return p.parseStream(r, emit)
@@ -422,39 +409,56 @@ func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) 
 }
 
 // ParseModels accepts the OpenAI envelope {"data":[...]} and a bare array.
-// Malformed 2xx bodies (missing/non-array data, non-JSON) fail explicitly
-// instead of silently becoming an empty model list.
+// Malformed 2xx bodies fail with the reason instead of yielding an empty
+// catalog; one odd entry does not cost the others.
 func (p *openAIProtocol) ParseModels(body []byte) ([]Model, error) {
-	trimmed := bytes.TrimSpace(body)
-	if len(trimmed) == 0 {
-		return nil, fmt.Errorf("api: decode models: empty response")
+	list := bytes.TrimSpace(body)
+	if len(list) == 0 {
+		return nil, listError("The provider sent an empty answer instead of a model list")
 	}
-	switch trimmed[0] {
-	case '[':
-		var bare []providerModel
-		if err := json.Unmarshal(trimmed, &bare); err != nil {
-			return nil, fmt.Errorf("api: decode models: %v", err)
+	if !json.Valid(list) {
+		if list[0] == '{' || list[0] == '[' {
+			return nil, listError("The provider's model list is incomplete or damaged")
 		}
-		return sortedModels(modelsFromProvider(bare)), nil
-	case '{':
+		return nil, listError("The provider sent something other than a model list, such as a web page. Check the API address")
+	}
+	if list[0] == '{' {
 		var envelope struct {
 			Data json.RawMessage `json:"data"`
 		}
-		if err := json.Unmarshal(trimmed, &envelope); err != nil {
-			return nil, fmt.Errorf("api: decode models: %v", err)
+		_ = json.Unmarshal(list, &envelope)
+		envelope.Data = bytes.TrimSpace(envelope.Data)
+		if len(envelope.Data) == 0 || envelope.Data[0] != '[' {
+			err := listError("The provider's answer has no list of models. Check the API address")
+			err.providerText = providerErrorText(list)
+			return nil, err
 		}
-		data := bytes.TrimSpace(envelope.Data)
-		if len(data) == 0 || string(data) == "null" || data[0] != '[' {
-			return nil, fmt.Errorf("api: decode models: response object is missing a data array")
-		}
-		var rows []providerModel
-		if err := json.Unmarshal(data, &rows); err != nil {
-			return nil, fmt.Errorf("api: decode models: %v", err)
-		}
-		return sortedModels(modelsFromProvider(rows)), nil
-	default:
-		return nil, fmt.Errorf("api: decode models: expected an object or array")
+		list = envelope.Data
 	}
+	var entries []json.RawMessage
+	if err := json.Unmarshal(list, &entries); err != nil {
+		return nil, listError("The provider's answer has no list of models. Check the API address")
+	}
+	rows := make([]providerModel, 0, len(entries))
+	for _, entry := range entries {
+		var row providerModel
+		if json.Unmarshal(entry, &row) != nil {
+			// Something in it has an unexpected shape: its name is enough to use it.
+			var named struct {
+				ID string `json:"id"`
+			}
+			if json.Unmarshal(entry, &named) != nil {
+				continue
+			}
+			row = providerModel{ID: named.ID}
+		}
+		rows = append(rows, row)
+	}
+	models := sortedModels(modelsFromProvider(rows))
+	if len(entries) > 0 && len(models) == 0 {
+		return nil, listError("The provider's model list has no model names in it")
+	}
+	return models, nil
 }
 
 func (p *openAIProtocol) UpstreamProvidersPath(baseURL, model string) (string, bool) {

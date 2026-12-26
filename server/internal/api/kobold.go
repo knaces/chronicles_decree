@@ -56,19 +56,6 @@ func (p *koboldProtocol) MapRouting(map[string]any) (string, any, bool) {
 
 func (p *koboldProtocol) ModelsPath() string { return "/api/v1/model" }
 
-func (p *koboldProtocol) HealthPath() string { return "/api/v1/model" }
-
-func (p *koboldProtocol) HealthOK(status int, body []byte) (bool, int, string) {
-	if status < 200 || status >= 300 {
-		return false, 0, ""
-	}
-	name, err := parseKoboldModel(body)
-	if err != nil {
-		return false, 0, "Kobold provider returned a malformed model response"
-	}
-	return name != "", 1, ""
-}
-
 func (p *koboldProtocol) ParseChat(stream bool, r io.Reader, emit func(StreamEvent) error) error {
 	if !stream {
 		return parseKoboldResult(r, emit)

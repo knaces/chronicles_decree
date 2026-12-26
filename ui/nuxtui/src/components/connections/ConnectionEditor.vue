@@ -804,7 +804,7 @@ const testAction = useConnectionTestAction({
   saving: draft.saving,
   test: (id) => (isSpeech.value ? testSpeech(id) : settings.testConnection(id)),
 });
-const { testing, resultText, resultOk, disabled: testDisabled, reason: testReason, runTest } = testAction;
+const { testing, disabled: testDisabled, reason: testReason, runTest } = testAction;
 const testNote = computed(() => {
   if (testReason.value || !canHear.value || !draft.dirty.value) return testReason.value;
   return 'Unsaved edits other than the voice are not tested.';
@@ -814,7 +814,6 @@ const testNote = computed(() => {
 
 async function handleSave(): Promise<void> {
   if (saveDisabled.value) return;
-  testAction.clear();
   await draft.save();
 }
 
@@ -894,7 +893,6 @@ const deleteMessage = computed(() => {
         :testing="testing"
         :disabled="testDisabled"
         :note="testNote"
-        :failure="resultOk === false ? resultText : ''"
         @run="runTest"
       />
     </template>

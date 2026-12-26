@@ -41,10 +41,12 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestGenerateImageStatusErrorsAndUnsupported
 - TestInBandErrorsKeepProviderText
 - TestKoboldFramingAndStreaming
+- TestLargeModelListPassesTheAPITest
 - TestListModelsAndHealth
 - TestLocalGenerationCallsWaitLonger
 - TestMalformed200ModelsAndHealth
 - TestNonStreamingAndHTTPErrors
+- TestOddModelEntriesDoNotCostTheOthers
 - TestOpenChatCancelCloseAndPostDeltaError
 - TestOpenChatOpenBeforeDelta
 - TestOpenChatResponseIDAndMetadata
@@ -65,6 +67,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestStreamingErrors
 - TestStreamingTolerantSSE
 - TestUnexpectedUsageShapeKeepsReply
+- TestUnusableModelListSaysWhy
 - TestUpstreamProviders
 - TestUsageCostShapes
 - TestUsageWireRouterAndDeepSeekShapes
@@ -719,6 +722,7 @@ No test functions.
 - TestCompressionPreviewWithAChatModelIsInUsage
 - TestCompressionRouteRegistration
 - TestConnectionImportKeepsStoredCredentials
+- TestConnectionTestAsksTheModel
 - TestCreateAccountPasswordActorPasswordAndInvitationLifecycle
 - TestCrossSiteGetDoesNotAutoEnter
 - TestCutOffThinkingIsNotSilence
@@ -1171,8 +1175,8 @@ No test functions.
 - TestSnapshotExcludesSecretPlaintext
 - TestStoredClientEndpointModeFailsLoud
 - TestStoredEndpointModeValidation
+- TestTestAPIAndListProviders
 - TestTestAPIHealthAndConfigErrors
-- TestTestConnectionAndListProviders
 - TestUpstreamBaseAllowsLocalResult
 - TestUpstreamErrorSanitizationInProvider
 

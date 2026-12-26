@@ -204,25 +204,38 @@ func (c *Client) Chat(ctx context.Context, protocol Protocol, ep Endpoint, auth 
 	return accumulated.String(), nil
 }
 
-// getList fetches one JSON catalog (models, providers, voices).
-func (c *Client) getList(ctx context.Context, protocol Protocol, ep Endpoint, auth Auth, headers map[string]string, path string) ([]byte, error) {
+// listLimit bounds a provider catalog. Routers list hundreds of models with
+// long descriptions, several MiB in all.
+const listLimit = 32 << 20
+
+// getList fetches one JSON catalog (models, providers, voices). The status is
+// 0 when the provider did not answer at all.
+func (c *Client) getList(ctx context.Context, protocol Protocol, ep Endpoint, auth Auth, headers map[string]string, path string) ([]byte, int, error) {
 	reqCtx, cancel := c.requestContext(ctx)
 	defer cancel()
 	res, err := c.do(reqCtx, protocol, ep, auth, headers, http.MethodGet, path, nil, "application/json")
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer func() { _ = res.Body.Close() }()
 	bodyReader := newIdleReader(res.Body, c.idleTimeout(res))
 	defer func() { _ = bodyReader.Close() }()
-	body, readErr := io.ReadAll(io.LimitReader(bodyReader, 4<<20))
+	body, readErr := io.ReadAll(io.LimitReader(bodyReader, listLimit+1))
 	if readErr != nil {
-		return nil, timeoutError(reqCtx, readErr)
+		return nil, res.StatusCode, timeoutError(reqCtx, readErr)
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return nil, upstreamStatusErrorWithHeader(res.StatusCode, string(body), res.Header)
+		return nil, res.StatusCode, upstreamStatusErrorWithHeader(res.StatusCode, string(body), res.Header)
 	}
-	return body, nil
+	if len(body) > listLimit {
+		return nil, res.StatusCode, listError(fmt.Sprintf("The provider's list is larger than %d MB", listLimit>>20))
+	}
+	return body, res.StatusCode, nil
+}
+
+// listError is a catalog that arrived but cannot be used, in words for the user.
+func listError(message string) *UpstreamError {
+	return &UpstreamError{Message: message, Type: "parse"}
 }
 
 // TypedModelsProtocol is the optional protocol capability for providers that
@@ -248,7 +261,7 @@ func (c *Client) ListModelsFor(ctx context.Context, protocol Protocol, ep Endpoi
 			path, typed = own, true
 		}
 	}
-	body, err := c.getList(ctx, protocol, ep, auth, headers, path)
+	body, _, err := c.getList(ctx, protocol, ep, auth, headers, path)
 	if err != nil {
 		return nil, err
 	}
@@ -357,46 +370,30 @@ func (c *Client) GenerateImage(ctx context.Context, protocol Protocol, ep Endpoi
 	return result, nil
 }
 
-// CheckHealth probes the provider and returns a classified health result.
+// CheckHealth reports whether the provider answers with a usable model list.
 func (c *Client) CheckHealth(ctx context.Context, protocol Protocol, ep Endpoint, auth Auth, headers map[string]string) HealthResult {
-	start := time.Now()
-	result := HealthResult{}
 	if protocol == nil {
-		result.Error = "protocol is not registered"
+		return HealthResult{Error: "protocol is not registered"}
+	}
+	start := time.Now()
+	body, status, err := c.getList(ctx, protocol, ep, auth, headers, protocol.ModelsPath())
+	result := HealthResult{Reachable: status > 0, Status: status, LatencyMS: time.Since(start).Milliseconds()}
+	var models []Model
+	if err == nil {
+		models, err = protocol.ParseModels(body)
+	}
+	if err == nil {
+		result.OK, result.Models = true, len(models)
 		return result
 	}
-	reqCtx, cancel := c.requestContext(ctx)
-	defer cancel()
-	res, err := c.do(reqCtx, protocol, ep, auth, headers, http.MethodGet, protocol.HealthPath(), nil, "application/json")
-	result.LatencyMS = time.Since(start).Milliseconds()
-	if err != nil {
-		if ue, ok := err.(*UpstreamError); ok {
-			result.Error = ue.Error()
-		} else {
-			result.Error = err.Error()
-		}
-		return result
-	}
-	defer func() { _ = res.Body.Close() }()
-	result.Reachable = true
-	result.Status = res.StatusCode
-	bodyReader := newIdleReader(res.Body, c.idleTimeout(res))
-	defer func() { _ = bodyReader.Close() }()
-	body, readErr := io.ReadAll(io.LimitReader(bodyReader, 1<<20))
-	if readErr != nil {
-		result.Error = timeoutError(reqCtx, readErr).Error()
-		return result
-	}
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		ue := upstreamStatusErrorWithHeader(res.StatusCode, string(body), res.Header)
-		result.Error = ue.Error()
+	result.Error = err.Error()
+	var ue *UpstreamError
+	if errors.As(err, &ue) {
 		result.Upstream = ue
-		return result
+		if ue.Type == "parse" {
+			result.Error = ue.Message
+		}
 	}
-	ok, models, msg := protocol.HealthOK(res.StatusCode, body)
-	result.OK = ok
-	result.Models = models
-	result.Error = SanitizeSummary(msg)
 	return result
 }
 
@@ -414,7 +411,7 @@ func (c *Client) ListProviders(ctx context.Context, protocol Protocol, ep Endpoi
 	if !ok || strings.TrimSpace(path) == "" {
 		return []ProviderInfo{}, nil
 	}
-	body, err := c.getList(ctx, protocol, ep, auth, headers, path)
+	body, _, err := c.getList(ctx, protocol, ep, auth, headers, path)
 	if err != nil {
 		return nil, err
 	}

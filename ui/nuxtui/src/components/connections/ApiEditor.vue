@@ -329,13 +329,12 @@ const testAction = useConnectionTestAction({
   saving: draft.saving,
   test: (id) => settings.testApi(id),
 });
-const { testing, resultText, resultOk, disabled: testDisabled, reason: testReason, runTest } = testAction;
+const { testing, disabled: testDisabled, reason: testReason, runTest } = testAction;
 
 // --- Footer / delete ---------------------------------------------------------
 
 async function handleSave(): Promise<void> {
   if (saveDisabled.value) return;
-  testAction.clear();
   await draft.save();
 }
 
@@ -414,7 +413,6 @@ const deleteMessage = computed(() => {
         :testing="testing"
         :disabled="testDisabled"
         :note="testReason"
-        :failure="resultOk === false ? resultText : ''"
         @run="runTest"
       />
     </template>

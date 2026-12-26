@@ -249,8 +249,7 @@ type HealthResult struct {
 	Models    int    `json:"models,omitempty"`
 	Error     string `json:"error,omitempty"`
 
-	// Upstream is the typed failure behind Error when the provider answered
-	// with an error status.
+	// Upstream is the typed failure behind Error, when there is one.
 	Upstream *UpstreamError `json:"-"`
 }
 
@@ -273,10 +272,6 @@ type Protocol interface {
 	// ModelsPath is the model listing path relative to the base URL.
 	ModelsPath() string
 	ParseModels(body []byte) ([]Model, error)
-	// HealthPath is the health probe path relative to the base URL.
-	HealthPath() string
-	// HealthOK interprets a 2xx health response.
-	HealthOK(status int, body []byte) (ok bool, models int, message string)
 	// UpstreamProvidersPath returns the provider catalog path. ok is false for
 	// protocols without upstream provider selection; an empty path with ok true
 	// means the request is not applicable (for example a model-scoped catalog

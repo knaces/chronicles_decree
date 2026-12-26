@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"strings"
 	"time"
@@ -289,6 +290,8 @@ func (m *Manager) ListAPIModels(ctx context.Context, apiID, connectionType strin
 	return result, nil
 }
 
+const clientHostHint = " (the model program on your computer must accept network connections)"
+
 // probeAPI runs the health check for a stored API row using the resolved
 // protocol, endpoint, secret, auth, and merged extra headers. Configuration
 // and secret resolution failures return ok:false with the error rather than
@@ -309,9 +312,11 @@ func (m *Manager) probeAPI(ctx context.Context, apiRow API, headers map[string]s
 		return HealthResult{OK: false, Error: err.Error()}
 	}
 	auth := authFor(apiRow, secretValue)
+	ctx, cancel := context.WithTimeout(ctx, testPatience)
+	defer cancel()
 	result := m.client.CheckHealth(ctx, protocol, m.endpointFor(apiRow), auth, headers)
 	if !result.OK && !result.Reachable && usesClientHost(apiRow) {
-		result.Error += " (the model program on your computer must accept network connections)"
+		result.Error += clientHostHint
 	}
 	if result.Upstream != nil {
 		result.Error = m.errorReporter(auth, headers).describe(ctx, result.Error, result.Upstream)
@@ -328,7 +333,12 @@ func (m *Manager) TestAPI(ctx context.Context, id string) (HealthResult, error) 
 	return m.probeAPI(ctx, apiRow, mergedHeaders(apiRow, nil)), nil
 }
 
-// TestConnection probes the API behind one connection.
+// testPatience bounds a test. The UI waits 30 seconds for any answer.
+const testPatience = 25 * time.Second
+
+// TestConnection asks a chat connection's own model for a word, the way a chat
+// would, and stops at the first piece of the answer. Pictures cost too much to
+// ask for, so other connections only have their API checked.
 func (m *Manager) TestConnection(ctx context.Context, id string) (HealthResult, error) {
 	conn, err := m.GetConnection(ctx, id)
 	if err != nil {
@@ -338,7 +348,52 @@ func (m *Manager) TestConnection(ctx context.Context, id string) (HealthResult, 
 	if err != nil {
 		return HealthResult{}, err
 	}
-	return m.probeAPI(ctx, apiRow, mergedHeaders(apiRow, &conn)), nil
+	if conn.Type != "chat" {
+		return m.probeAPI(ctx, apiRow, mergedHeaders(apiRow, &conn)), nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, testPatience)
+	defer cancel()
+	start := time.Now()
+	err = m.askForWord(ctx, id)
+	result := HealthResult{OK: err == nil, LatencyMS: time.Since(start).Milliseconds()}
+	switch {
+	case err == nil:
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		result.Error = fmt.Sprintf("%s did not answer within %d seconds", conn.Model, int(testPatience.Seconds()))
+	default:
+		result.Error = err.Error()
+		if ae, ok := apperr.From(err); ok {
+			result.Error = ae.Message
+			if ae.Details["upstream_type"] == "network" && usesClientHost(apiRow) {
+				result.Error += clientHostHint
+			}
+		}
+	}
+	return result, nil
+}
+
+func (m *Manager) askForWord(ctx context.Context, connectionID string) error {
+	stream, err := m.OpenChat(ctx, OpenChatRequest{
+		ConnectionID: connectionID,
+		Messages:     []api.Message{{Role: "user", Content: "Reply with the word OK."}},
+		Stream:       true,
+	})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = stream.Close() }()
+	for {
+		ev, err := stream.Next(ctx)
+		if errors.Is(err, io.EOF) {
+			return &apperr.Error{Code: apperr.CodeUpstream, Message: "The model sent an empty reply"}
+		}
+		if err != nil {
+			return err
+		}
+		if (ev.Kind == "text" || ev.Kind == "reasoning") && ev.Text != "" {
+			return nil
+		}
+	}
 }
 
 // ListAPIProviders returns the cached upstream provider catalog for an API.

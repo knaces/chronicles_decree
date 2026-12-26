@@ -52,7 +52,7 @@ func (c *Client) ListVoices(ctx context.Context, protocol Protocol, ep Endpoint,
 	if !ok {
 		return nil, apperr.NotConfigured("this API's protocol does not support speech")
 	}
-	body, err := c.getList(ctx, protocol, ep, auth, headers, speech.VoicesPath())
+	body, _, err := c.getList(ctx, protocol, ep, auth, headers, speech.VoicesPath())
 	var upstream *UpstreamError
 	if errors.As(err, &upstream) && (upstream.Status == http.StatusNotFound || upstream.Status == http.StatusMethodNotAllowed || upstream.Status == http.StatusNotImplemented) {
 		return nil, nil

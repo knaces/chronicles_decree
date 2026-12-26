@@ -1480,8 +1480,6 @@ test('reading aloud: voices, parts in order, stop, and new replies only where th
     await page.getByRole('option', { name: 'teller' }).click();
     await editor.locator('[data-connection-test-sentence]').fill('Is this on?');
     await page.locator('[data-editor-test]').click();
-    // The outcome is a toast; only a failure stays in the footer.
-    await expect(page.locator('[data-editor-test-result]')).toHaveCount(0);
     const again = editor.getByRole('button', { name: 'Hear this voice again' });
     await again.click();
     await expect(editor.locator('[data-voice-preview-status="playing"]')).toBeVisible();

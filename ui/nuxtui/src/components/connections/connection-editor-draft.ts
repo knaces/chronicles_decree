@@ -682,22 +682,15 @@ export interface ConnectionTestActionOptions {
 
 export interface ConnectionTestActionResult {
   testing: Ref<boolean>;
-  result: Ref<TestConnectionResponse | null>;
-  error: Ref<string | null>;
   disabled: ComputedRef<boolean>;
   reason: ComputedRef<string>;
-  resultText: ComputedRef<string>;
-  resultOk: ComputedRef<boolean | null>;
   runTest(): Promise<void>;
-  clear(): void;
 }
 
 export function useConnectionTestAction(
   options: ConnectionTestActionOptions,
 ): ConnectionTestActionResult {
   const testing = ref(false);
-  const result = ref<TestConnectionResponse | null>(null);
-  const error = ref<string | null>(null);
 
   const reason = computed<string>(() => {
     if (options.saving.value) return 'Wait for the save to finish before testing.';
@@ -710,46 +703,24 @@ export function useConnectionTestAction(
   });
   const disabled = computed<boolean>(() => reason.value.length > 0 || testing.value);
 
-  /** The last result; a failure also stays beside the Test button. */
-  const resultText = computed<string>(() => {
-    if (error.value) return error.value;
-    const current = result.value;
-    if (!current) return '';
-    const base = describeConnectionTest(current);
-    if (current.ok) return base;
-    return `${base} (${Math.round(current.latency_ms)} ms)`;
-  });
   const toasts = useOutcomeToasts();
-  const resultOk = computed<boolean | null>(() => {
-    if (error.value) return false;
-    if (!result.value) return null;
-    return result.value.ok === true;
-  });
 
   async function runTest(): Promise<void> {
     if (disabled.value) return;
     const id = options.entityId.value;
     if (!id) return;
     testing.value = true;
-    result.value = null;
-    error.value = null;
     try {
       const outcome = await options.test(id);
-      if (outcome.ok) result.value = outcome.value;
-      else error.value = outcome.error.message || 'Connection test failed';
-      if (resultOk.value) toasts.done(resultText.value);
-      else toasts.failed(resultText.value);
+      if (!outcome.ok) toasts.failed(outcome.error.message || 'Connection test failed');
+      else if (outcome.value.ok) toasts.done(describeConnectionTest(outcome.value));
+      else toasts.failed(describeConnectionTest(outcome.value));
     } finally {
       testing.value = false;
     }
   }
 
-  function clear(): void {
-    result.value = null;
-    error.value = null;
-  }
-
-  return { testing, result, error, disabled, reason, resultText, resultOk, runTest, clear };
+  return { testing, disabled, reason, runTest };
 }
 
 // --- Delete action -----------------------------------------------------------
