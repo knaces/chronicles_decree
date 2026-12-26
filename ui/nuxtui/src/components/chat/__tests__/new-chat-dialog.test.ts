@@ -467,7 +467,7 @@ describe('NewChatDialog', () => {
       state.pickedPersona = 'ch1';
       state.pickUniverse('u1');
       await flushPromises();
-      expect(app.findAll('[data-greeting-line]').map((line) => line.text())).toEqual(['1Empty', '2Hello Zel.']);
+      expect(app.findAll('[data-greeting-line]').map((line) => line.text())).toEqual(['Empty', 'Hello Zel.']);
       expect(app.find('[data-greeting-empty]').text()).toBe('This greeting is empty.');
       await app.find('[data-greeting-line="1"]').trigger('click');
       expect(state.greetingIndex).toBe(1);

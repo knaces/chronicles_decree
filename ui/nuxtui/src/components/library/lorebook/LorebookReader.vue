@@ -6,6 +6,7 @@ import { computed, onMounted, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import ListPane from '@/components/container/ListPane.vue';
@@ -143,12 +144,15 @@ function entryKey(item: unknown): string {
       </p>
     </template>
     <template #row="{ item }">
-      <div :data-lorebook-reader-entry="asEntry(item).key" class="min-w-0 border-b border-default py-1">
+      <UCollapsible
+        :data-lorebook-reader-entry="asEntry(item).key"
+        class="min-w-0 border-b border-default py-1"
+        :open="open.has(entryKey(item))"
+        @update:open="toggle(asEntry(item))"
+      >
         <button
           type="button"
           class="touch-target flex w-full min-w-0 cursor-pointer items-start gap-2 rounded-md px-1.5 py-1.5 text-left hover:bg-elevated/50 focus-visible:outline-2 focus-visible:outline-primary"
-          :aria-expanded="open.has(entryKey(item))"
-          @click="toggle(asEntry(item))"
         >
           <UIcon
             :name="icons.chevronRight"
@@ -181,12 +185,13 @@ function entryKey(item: unknown): string {
             <template v-if="entryDescription(asEntry(item)).trim()">tokens</template>
           </span>
         </button>
-        <p
-          v-if="open.has(entryKey(item))"
-          data-lorebook-reader-text
-          class="m-0 px-7.5 pb-2 text-sm whitespace-pre-wrap wrap-anywhere text-default"
-        >{{ entryDescription(asEntry(item)) || 'This entry has no text.' }}</p>
-      </div>
+        <template #content>
+          <p
+            data-lorebook-reader-text
+            class="m-0 px-7.5 pb-2 text-sm whitespace-pre-wrap wrap-anywhere text-default"
+          >{{ entryDescription(asEntry(item)) || 'This entry has no text.' }}</p>
+        </template>
+      </UCollapsible>
     </template>
   </ListPane>
 </template>

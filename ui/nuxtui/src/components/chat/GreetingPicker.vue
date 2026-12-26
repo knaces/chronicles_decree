@@ -4,9 +4,13 @@
 // of a fixed height: pointing at a line or moving to it with the arrow keys shows
 // it there, a click or Enter picks it. In a narrow place the picked line opens
 // its text below itself. A single greeting is only its text.
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { useTimeoutFn } from '@vueuse/core';
+import UAccordion from '@nuxt/ui/components/Accordion.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
+import UListbox from '@nuxt/ui/components/Listbox.vue';
 import FieldHelp from '@/components/container/FieldHelp.vue';
+import ScrollPane from '@/components/container/ScrollPane.vue';
 import { firstLine } from '@/components/library/editors/editor-helpers';
 import { useContainerWidth } from '@/composables/use-container-width';
 import { useGreetingMacros } from '@/composables/view-macros';
@@ -42,33 +46,50 @@ const lines = computed(() =>
 const { target: root, width } = useContainerWidth();
 const sideBySide = computed(() => width.value >= SIDE_BY_SIDE_WIDTH);
 
-/** The line under the pointer or the focus. */
+const items = computed(() =>
+  lines.value.map((label, i) => ({ label, value: String(i), number: i + 1 })),
+);
+
+/** The line under the pointer or the arrow keys. */
 const looked = ref<number | null>(null);
 const shown = computed(() => (sideBySide.value ? looked.value : null) ?? picked.value);
-const shownText = computed(() => props.greetings[shown.value]?.trim() ?? '');
+const shownText = computed(() => textOf(shown.value));
 
-const list = ref<HTMLElement | null>(null);
-const panel = ref<HTMLElement | null>(null);
+function textOf(index: number): string {
+  return props.greetings[index]?.trim() ?? '';
+}
 
-watch(() => props.greetings, () => (looked.value = null));
-watch(shown, async () => {
-  await nextTick();
-  if (panel.value) panel.value.scrollTop = 0;
-});
+// On the way to the text beside the list the pointer crosses other lines. A line
+// passed while moving towards the text shows only once the pointer rests on it.
+const showSoon = useTimeoutFn((index: number) => (looked.value = index), 200, { immediate: false });
+
+function onPointerMove(event: PointerEvent): void {
+  showSoon.stop();
+  const line = (event.target as Element).closest('[role="option"]')?.querySelector<HTMLElement>('[data-greeting-line]');
+  if (!line) return;
+  const index = Number(line.dataset.greetingLine);
+  if (event.movementX > 0) showSoon.start(index);
+  else looked.value = index;
+}
+
+function onHighlight(line: { value: unknown } | undefined): void {
+  if (line) looked.value = Number(line.value);
+}
+
+function reset(): void {
+  showSoon.stop();
+  looked.value = null;
+}
 
 function onFocusOut(event: FocusEvent): void {
-  if (!root.value?.contains(event.relatedTarget as Node | null)) looked.value = null;
+  if (!root.value?.contains(event.relatedTarget as Node | null)) reset();
 }
 
-function moveFocus(event: KeyboardEvent, from: number): void {
-  const last = props.greetings.length - 1;
-  const to = { ArrowDown: from + 1, ArrowUp: from - 1, Home: 0, End: last }[event.key];
-  if (to === undefined) return;
-  event.preventDefault();
-  list.value
-    ?.querySelector<HTMLElement>(`[data-greeting-line="${Math.min(last, Math.max(0, to))}"]`)
-    ?.focus();
+function pick(value: unknown): void {
+  if (typeof value === 'string') picked.value = Number(value);
 }
+
+watch(() => props.greetings, reset);
 </script>
 
 <template>
@@ -76,7 +97,7 @@ function moveFocus(event: KeyboardEvent, from: number): void {
     ref="root"
     data-greeting-picker
     class="flex min-w-0 flex-col gap-1.5"
-    @mouseleave="looked = null"
+    @mouseleave="reset"
     @focusout="onFocusOut"
   >
     <div class="flex items-center gap-1 text-sm font-medium text-default">
@@ -96,61 +117,73 @@ function moveFocus(event: KeyboardEvent, from: number): void {
     </template>
 
     <div
-      v-else
-      class="min-w-0 overflow-hidden rounded-md border border-default"
-      :class="sideBySide && 'grid h-72 grid-cols-[minmax(0,2fr)_minmax(0,3fr)]'"
+      v-else-if="sideBySide"
+      class="grid h-72 min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] overflow-hidden rounded-md border border-default"
     >
-      <ul
-        ref="list"
+      <UListbox
+        :model-value="String(picked)"
+        :items="items"
+        value-key="value"
+        selection-behavior="replace"
+        :highlight-on-hover="false"
+        :disabled="disabled"
         aria-label="Greetings"
-        class="m-0 min-h-0 list-none p-1"
-        :class="sideBySide && 'overflow-y-auto border-e border-default'"
+        class="rounded-none border-e border-default ring-0"
+        :ui="{ content: 'max-h-none', item: 'cursor-pointer items-center hover:before:bg-elevated/50 data-[state=checked]:font-medium data-[state=checked]:before:bg-primary/10', itemTrailingIcon: 'text-primary' }"
+        @pointermove="onPointerMove"
+        @highlight="onHighlight"
+        @update:model-value="pick"
       >
-        <li v-for="(line, i) in lines" :key="i" class="min-w-0">
-          <button
-            type="button"
-            :data-greeting-line="i"
-            class="touch-target flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default"
-            :class="[
-              i === picked ? 'bg-primary/10 font-medium text-highlighted' : 'text-default',
-              i !== picked && i === shown && 'bg-elevated',
-            ]"
-            :aria-pressed="i === picked"
-            :tabindex="i === picked ? 0 : -1"
-            :disabled="disabled"
-            @mouseenter="looked = i"
-            @focus="looked = i"
-            @keydown="moveFocus($event, i)"
-            @click="picked = i"
-          >
-            <span class="w-5 shrink-0 text-end text-meta tabular-nums text-muted">{{ i + 1 }}</span>
-            <span class="min-w-0 flex-1 truncate" :class="!line && 'text-muted italic'">{{ line || 'Empty' }}</span>
-            <UIcon v-if="i === picked" :name="icons.check" class="size-4 shrink-0 text-primary" aria-hidden="true" />
-          </button>
-          <div v-if="!sideBySide && i === picked" class="px-2 pt-1 pb-2">
-            <GreetingPreview
-              v-if="shownText"
-              data-greeting-text
-              :text="shownText"
-              :universe="universe"
-              :user-name="userName"
-            />
-            <p v-else data-greeting-empty class="m-0 text-sm text-muted">{{ EMPTY_TEXT }}</p>
-          </div>
-        </li>
-      </ul>
-      <div
-        v-if="sideBySide"
-        ref="panel"
+        <template #item-leading="{ item }">
+          <span class="w-5 shrink-0 text-end text-meta tabular-nums text-muted">{{ item.number }}</span>
+        </template>
+        <template #item-label="{ item }">
+          <span :data-greeting-line="item.value" :class="!item.label && 'text-muted italic'">{{ item.label || 'Empty' }}</span>
+        </template>
+      </UListbox>
+      <ScrollPane
+        :key="shown"
         data-greeting-panel
         role="region"
         :aria-label="`Text of greeting ${shown + 1}`"
         tabindex="0"
-        class="min-h-0 min-w-0 overflow-y-auto p-3 text-sm wrap-anywhere focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+        class="p-3 text-sm wrap-anywhere focus-visible:-outline-offset-2"
+        @pointerenter="showSoon.stop()"
       >
         <MarkdownProse v-if="shownText" data-greeting-text :text="shownText" :macros="macros" />
         <p v-else data-greeting-empty class="m-0 text-muted">{{ EMPTY_TEXT }}</p>
-      </div>
+      </ScrollPane>
     </div>
+
+    <UAccordion
+      v-else
+      :model-value="String(picked)"
+      :items="items"
+      :collapsible="false"
+      :disabled="disabled"
+      class="min-w-0 rounded-md border border-default px-3"
+      :ui="{ label: 'truncate', trigger: 'touch-target py-2' }"
+      @update:model-value="pick"
+    >
+      <template #leading="{ item }">
+        <span class="w-5 shrink-0 text-end text-meta tabular-nums text-muted">{{ item.number }}</span>
+      </template>
+      <template #default="{ item }">
+        <span :data-greeting-line="item.value" :class="!item.label && 'text-muted italic'">{{ item.label || 'Empty' }}</span>
+      </template>
+      <template #trailing="{ open }">
+        <UIcon v-if="open" :name="icons.check" class="ms-auto size-4 shrink-0 text-primary" aria-hidden="true" />
+      </template>
+      <template #body="{ index }">
+        <GreetingPreview
+          v-if="textOf(index)"
+          data-greeting-text
+          :text="textOf(index)"
+          :universe="universe"
+          :user-name="userName"
+        />
+        <p v-else data-greeting-empty class="m-0 text-sm text-muted">{{ EMPTY_TEXT }}</p>
+      </template>
+    </UAccordion>
   </div>
 </template>

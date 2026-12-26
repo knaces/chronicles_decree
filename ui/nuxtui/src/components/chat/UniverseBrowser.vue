@@ -10,6 +10,8 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import ULink from '@nuxt/ui/components/Link.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import UToggle from '@nuxt/ui/components/Toggle.vue';
+import UToggleGroup from '@nuxt/ui/components/ToggleGroup.vue';
 import ListPane from '@/components/container/ListPane.vue';
 import {
   FAVORITE_FILTER,
@@ -62,6 +64,9 @@ const shownTags = computed(() =>
     ? allTags.value.filter((tag, i) => i < FOLDED_TAGS || tags.value.includes(tag))
     : allTags.value,
 );
+const tagItems = computed(() =>
+  shownTags.value.map((tag) => ({ label: tag, value: tag, 'data-universe-tag': tag })),
+);
 
 const loading = computed(() => collections.loading.universes);
 const error = computed(() => collections.errors.universes?.message ?? null);
@@ -77,12 +82,6 @@ const marked = computed(() =>
   Math.max(0, shown.value.findIndex((card) => card.id === markedId.value)),
 );
 watch(listKey, () => (markedId.value = ''));
-
-function toggleTag(tag: string): void {
-  tags.value = tags.value.includes(tag)
-    ? tags.value.filter((other) => other !== tag)
-    : [...tags.value, tag];
-}
 
 function clearFilters(): void {
   search.value = '';
@@ -178,16 +177,15 @@ function contents(card: Card): string {
             class="min-w-0 flex-1 basis-72"
             @keydown="onKeydown"
           />
-          <UButton
+          <UToggle
+            v-model="favoritesOnly"
             data-universe-favorites
             :icon="icons.star"
             label="Favorites"
             title="Show only favorites"
-            :color="favoritesOnly ? 'warning' : 'neutral'"
-            :variant="favoritesOnly ? 'soft' : 'outline'"
-            :aria-pressed="favoritesOnly"
+            variant="outline"
+            active-color="warning"
             class="touch-target"
-            @click="favoritesOnly = !favoritesOnly"
           />
           <USelect
             v-model="sort"
@@ -201,21 +199,18 @@ function contents(card: Card): string {
         <div
           v-if="allTags.length > 0"
           data-universe-tags
-          role="group"
-          aria-label="Filter by tags"
           class="flex min-w-0 flex-wrap items-center gap-1"
         >
-          <UButton
-            v-for="tag in shownTags"
-            :key="tag"
-            :data-universe-tag="tag"
-            :label="tag"
+          <UToggleGroup
+            v-model="tags"
+            type="multiple"
+            :items="tagItems"
+            aria-label="Filter by tags"
             size="xs"
-            :color="tags.includes(tag) ? 'primary' : 'neutral'"
-            :variant="tags.includes(tag) ? 'solid' : 'outline'"
-            :aria-pressed="tags.includes(tag)"
-            class="touch-target"
-            @click="toggleTag(tag)"
+            variant="outline"
+            active-variant="solid"
+            class="flex min-w-0 flex-wrap"
+            :ui="{ item: 'touch-target' }"
           />
           <UButton
             v-if="foldsTags"

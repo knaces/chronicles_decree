@@ -20,6 +20,7 @@ import type { ComponentPublicInstance } from 'vue';
 import { measureElement as defaultMeasureElement, useVirtualizer } from '@tanstack/vue-virtual';
 import type { Virtualizer } from '@tanstack/vue-virtual';
 import type { IconRef } from '@/design/icons';
+import ScrollPane from './ScrollPane.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -66,7 +67,8 @@ if (props.rows !== undefined && !slots.row) {
   throw new Error('ListPane: the rows prop requires the row slot');
 }
 
-const rowsEl = ref<HTMLElement | null>(null);
+const rowsPane = ref<InstanceType<typeof ScrollPane> | null>(null);
+const rowsEl = computed(() => rowsPane.value?.element ?? null);
 
 /**
  * Tailwind `p-2` (0.5rem at the 16px root). Virtualizer options take the
@@ -234,10 +236,10 @@ defineExpose({ columns, reveal });
       <slot name="filters" />
     </div>
 
-    <div
-      ref="rowsEl"
+    <ScrollPane
+      ref="rowsPane"
       data-list-pane-rows
-      class="min-h-0 min-w-0 flex-1 overflow-y-auto px-2"
+      class="flex-1 px-2"
     >
       <template v-if="rows !== undefined">
         <div
@@ -338,6 +340,6 @@ defineExpose({ columns, reveal });
       <div v-else class="py-2">
         <slot name="rows" />
       </div>
-    </div>
+    </ScrollPane>
   </div>
 </template>

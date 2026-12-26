@@ -13,6 +13,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UForm from '@nuxt/ui/components/Form.vue';
 import FormField from '@/components/container/FormField.vue';
+import ScrollPane from '@/components/container/ScrollPane.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import ULink from '@nuxt/ui/components/Link.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
@@ -433,279 +434,281 @@ onMounted(() => {
 </script>
 
 <template>
-  <UForm
-    id="new-chat-form"
-    data-new-chat-form
-    class="grid min-w-0 items-start gap-4 sm:grid-cols-2"
-    @submit="submit"
-  >
-    <UniverseBrowser
-      v-if="browsing"
-      class="col-span-full"
-      :selected="selectedUniverse"
-      @pick="pickUniverse"
-      @keep="closeBrowser"
-    />
-    <template v-else-if="selectedUniverse">
-      <div
-        data-new-chat-universe
-        class="col-span-full flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-default bg-elevated/40 px-3 py-2"
-      >
-        <div class="min-w-0 flex-1 basis-56">
-          <p class="m-0 font-semibold wrap-anywhere text-highlighted">{{ LIBRARY_ADAPTERS.universes.label(selectedUniverse) }}</p>
-          <p class="m-0 text-xs wrap-anywhere text-muted">{{ LIBRARY_ADAPTERS.universes.metaText(selectedUniverse) }}</p>
-        </div>
-        <UButton
-          ref="changeButton"
-          data-new-chat-universe-change
-          label="Change"
-          title="Pick another universe; what you entered stays"
-          aria-label="Change universe"
-          size="sm"
-          color="neutral"
-          variant="outline"
-          class="touch-target"
-          :disabled="creating"
-          @click="changingUniverse = true"
-        />
-      </div>
-
-      <FormField label="Scenario" help="One way to start this card, with its own rules and greetings." name="scenario">
-        <USelectMenu
-          :model-value="scenarioValue"
-          value-key="value"
-          :items="scenarioOptions"
-          placeholder="No scenario"
-          :disabled="creating"
-          class="w-full"
-          @update:model-value="pickScenario"
-        />
-        <p
-          v-if="scenarioNote"
-          data-new-chat-scenario-note
-          class="mt-2 whitespace-pre-wrap break-words text-sm text-muted"
-        >
-          {{ scenarioNote }}
-        </p>
-      </FormField>
-
-      <FormField label="Your persona" help="The character you play. The AI gets their description, and {{user}} becomes their name." name="persona">
-        <PersonaPicker
-          :model-value="personaId ?? ''"
-          :loading="personaId === null"
-          :disabled="creating || !charactersLoaded"
-          @update:model-value="pickedPersona = $event"
-        />
-      </FormField>
-
-      <GreetingPicker
-        v-if="greetingChoices.length > 0"
-        v-model:index="greetingIndex"
-        data-new-chat-greeting
+  <ScrollPane class="flex-1">
+    <UForm
+      id="new-chat-form"
+      data-new-chat-form
+      class="grid min-w-0 items-start gap-4 p-1 pe-3 sm:grid-cols-2"
+      @submit="submit"
+    >
+      <UniverseBrowser
+        v-if="browsing"
         class="col-span-full"
-        :greetings="greetingChoices"
-        :universe="selectedUniverse"
-        :user-name="personaName"
-        :disabled="creating"
+        :selected="selectedUniverse"
+        @pick="pickUniverse"
+        @keep="closeBrowser"
       />
-
-      <FormField label="Name" name="name" :help="nameHelp">
-        <UInput
-          v-model="chatName"
-          placeholder="Untitled chat"
-          maxlength="200"
-          :disabled="creating"
-          class="w-full"
-        />
-      </FormField>
-
-      <FormField label="Connection" help="The model that writes the replies. You can change it in the chat." name="connection">
-        <USelectMenu
-          v-model="selectedConnectionId"
-          value-key="value"
-          :items="connectionOptions"
-          :placeholder="settingsLoading && !settings.loaded ? 'Loading connections...' : 'Select a connection'"
-          :loading="settingsLoading"
-          :disabled="creating || settingsLoading || !settings.loaded"
-          class="w-full"
-        />
-        <div v-if="settingsError" class="mt-2">
-          <UAlert color="error" variant="subtle" title="Connections unavailable" :description="settingsError" role="alert">
-            <template #actions>
-              <UButton
-                label="Retry"
-                size="xs"
-                color="neutral"
-                variant="outline"
-                class="touch-target"
-                :loading="settingsLoading"
-                @click="retrySettings"
-              />
-            </template>
-          </UAlert>
+      <template v-else-if="selectedUniverse">
+        <div
+          data-new-chat-universe
+          class="col-span-full flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-default bg-elevated/40 px-3 py-2"
+        >
+          <div class="min-w-0 flex-1 basis-56">
+            <p class="m-0 font-semibold wrap-anywhere text-highlighted">{{ LIBRARY_ADAPTERS.universes.label(selectedUniverse) }}</p>
+            <p class="m-0 text-xs wrap-anywhere text-muted">{{ LIBRARY_ADAPTERS.universes.metaText(selectedUniverse) }}</p>
+          </div>
+          <UButton
+            ref="changeButton"
+            data-new-chat-universe-change
+            label="Change"
+            title="Pick another universe; what you entered stays"
+            aria-label="Change universe"
+            size="sm"
+            color="neutral"
+            variant="outline"
+            class="touch-target"
+            :disabled="creating"
+            @click="changingUniverse = true"
+          />
         </div>
-        <div v-else-if="noChatConnection" class="mt-2">
-          <UAlert
-            color="warning"
-            variant="subtle"
-            title="No chat connection is configured."
+
+        <FormField label="Scenario" help="One way to start this card, with its own rules and greetings." name="scenario">
+          <USelectMenu
+            :model-value="scenarioValue"
+            value-key="value"
+            :items="scenarioOptions"
+            placeholder="No scenario"
+            :disabled="creating"
+            class="w-full"
+            @update:model-value="pickScenario"
+          />
+          <p
+            v-if="scenarioNote"
+            data-new-chat-scenario-note
+            class="mt-2 whitespace-pre-wrap break-words text-sm text-muted"
           >
-            <template #description>
-              Add a chat connection before creating a chat.
-              <ULink to="/connections/connections" :active="true" class="underline">
-                Configure connections
-              </ULink>
-            </template>
-          </UAlert>
-        </div>
-        <p v-else-if="noNormalChatRole" data-new-chat-no-default class="mt-1 text-xs text-muted">
-          No default is set.
-          <ULink to="/connections/defaults" :active="true" class="underline">Choose one</ULink>
-          to have it filled in here.
-        </p>
-      </FormField>
+            {{ scenarioNote }}
+          </p>
+        </FormField>
 
-      <NewChatUniverseParts
-        v-model:lorebook="universeLorebook"
-        v-model:characters="universeCharacters"
-        :universe="selectedUniverse"
-        :connection-id="selectedConnectionId"
-        :disabled="creating"
-        @view-lorebook="reading = { kind: 'universe', id: selectedUniverse.id }"
+        <FormField label="Your persona" help="The character you play. The AI gets their description, and {{user}} becomes their name." name="persona">
+          <PersonaPicker
+            :model-value="personaId ?? ''"
+            :loading="personaId === null"
+            :disabled="creating || !charactersLoaded"
+            @update:model-value="pickedPersona = $event"
+          />
+        </FormField>
+
+        <GreetingPicker
+          v-if="greetingChoices.length > 0"
+          v-model:index="greetingIndex"
+          data-new-chat-greeting
+          class="col-span-full"
+          :greetings="greetingChoices"
+          :universe="selectedUniverse"
+          :user-name="personaName"
+          :disabled="creating"
+        />
+
+        <FormField label="Name" name="name" :help="nameHelp">
+          <UInput
+            v-model="chatName"
+            placeholder="Untitled chat"
+            maxlength="200"
+            :disabled="creating"
+            class="w-full"
+          />
+        </FormField>
+
+        <FormField label="Connection" help="The model that writes the replies. You can change it in the chat." name="connection">
+          <USelectMenu
+            v-model="selectedConnectionId"
+            value-key="value"
+            :items="connectionOptions"
+            :placeholder="settingsLoading && !settings.loaded ? 'Loading connections...' : 'Select a connection'"
+            :loading="settingsLoading"
+            :disabled="creating || settingsLoading || !settings.loaded"
+            class="w-full"
+          />
+          <div v-if="settingsError" class="mt-2">
+            <UAlert color="error" variant="subtle" title="Connections unavailable" :description="settingsError" role="alert">
+              <template #actions>
+                <UButton
+                  label="Retry"
+                  size="xs"
+                  color="neutral"
+                  variant="outline"
+                  class="touch-target"
+                  :loading="settingsLoading"
+                  @click="retrySettings"
+                />
+              </template>
+            </UAlert>
+          </div>
+          <div v-else-if="noChatConnection" class="mt-2">
+            <UAlert
+              color="warning"
+              variant="subtle"
+              title="No chat connection is configured."
+            >
+              <template #description>
+                Add a chat connection before creating a chat.
+                <ULink to="/connections/connections" :active="true" class="underline">
+                  Configure connections
+                </ULink>
+              </template>
+            </UAlert>
+          </div>
+          <p v-else-if="noNormalChatRole" data-new-chat-no-default class="mt-1 text-xs text-muted">
+            No default is set.
+            <ULink to="/connections/defaults" :active="true" class="underline">Choose one</ULink>
+            to have it filled in here.
+          </p>
+        </FormField>
+
+        <NewChatUniverseParts
+          v-model:lorebook="universeLorebook"
+          v-model:characters="universeCharacters"
+          :universe="selectedUniverse"
+          :connection-id="selectedConnectionId"
+          :disabled="creating"
+          @view-lorebook="reading = { kind: 'universe', id: selectedUniverse.id }"
+        />
+
+        <fieldset
+          data-new-chat-extras
+          class="col-span-full m-0 grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] items-start gap-4 rounded-md border border-default px-3 pt-1 pb-3"
+        >
+          <legend class="px-1 text-sm font-semibold text-toned">Add from your library</legend>
+          <FormField label="Promptbook entries" name="promptbook" :help="promptbookHelp">
+            <USelectMenu
+              v-model="selectedPromptbookRefs"
+              :items="promptbookOptions"
+              multiple
+              value-key="value"
+              label-key="label"
+              search-input
+              clear
+              :placeholder="promptbookLoading && !promptbookLoaded ? 'Loading promptbook...' : 'Add entries'"
+              :loading="promptbookLoading"
+              :disabled="creating || promptbookLoading || !promptbookLoaded"
+              class="w-full"
+            />
+            <div v-if="promptbookError" class="mt-2">
+              <UAlert color="error" variant="subtle" title="Promptbook unavailable" :description="promptbookError" role="alert">
+                <template #actions>
+                  <UButton
+                    label="Retry"
+                    size="xs"
+                    color="neutral"
+                    variant="outline"
+                    class="touch-target"
+                    :loading="promptbookLoading"
+                    @click="retryPromptbook"
+                  />
+                </template>
+              </UAlert>
+            </div>
+          </FormField>
+
+          <FormField label="Lorebooks" name="lorebooks" :help="lorebookHelp">
+            <USelectMenu
+              v-model="selectedLorebookRefs"
+              :items="lorebookOptions"
+              multiple
+              value-key="value"
+              label-key="label"
+              search-input
+              clear
+              :placeholder="lorebooksLoading && !lorebooksLoaded ? 'Loading lorebooks...' : 'Add lorebooks'"
+              :loading="lorebooksLoading"
+              :disabled="creating || lorebooksLoading || !lorebooksLoaded"
+              class="w-full"
+            />
+            <ul v-if="pickedLorebooks.length > 0" data-new-chat-lorebooks class="mt-2 mb-0 flex list-none flex-col gap-1 p-0">
+              <li v-for="book in pickedLorebooks" :key="book.id" class="flex min-w-0 items-center gap-2 text-xs">
+                <span class="min-w-0 flex-1 wrap-anywhere text-muted">
+                  <span class="text-default">{{ entityDisplayName(book) || book.id }}</span>
+                  <template v-if="book.size">: {{ bookSizeText(book.size.entries, book.size.tokens) }}</template>
+                </span>
+                <UButton
+                  :data-new-chat-lorebook-view="book.id"
+                  label="View"
+                  title="Read its entries"
+                  :aria-label="`View ${entityDisplayName(book) || book.id}`"
+                  :icon="icons.eye"
+                  size="xs"
+                  color="neutral"
+                  variant="outline"
+                  class="touch-target"
+                  @click="reading = { kind: 'lorebook', id: book.id }"
+                />
+              </li>
+            </ul>
+            <div v-if="lorebookError" class="mt-2">
+              <UAlert color="error" variant="subtle" title="Lorebooks unavailable" :description="lorebookError" role="alert">
+                <template #actions>
+                  <UButton
+                    label="Retry"
+                    size="xs"
+                    color="neutral"
+                    variant="outline"
+                    class="touch-target"
+                    :loading="lorebooksLoading"
+                    @click="retryLorebooks"
+                  />
+                </template>
+              </UAlert>
+            </div>
+          </FormField>
+
+          <FormField label="Your characters" name="characters" help="Characters of your library that join the party and speak for themselves.">
+            <USelectMenu
+              v-model="selectedCharacterIds"
+              data-new-chat-characters
+              :items="characterOptions"
+              multiple
+              value-key="value"
+              label-key="label"
+              search-input
+              clear
+              :placeholder="charactersLoading && !charactersLoaded ? 'Loading characters...' : 'Add characters'"
+              :loading="charactersLoading"
+              :disabled="creating || charactersLoading || !charactersLoaded"
+              class="w-full"
+            />
+            <div v-if="charactersError" class="mt-2">
+              <UAlert color="error" variant="subtle" title="Characters unavailable" :description="charactersError" role="alert">
+                <template #actions>
+                  <UButton
+                    label="Retry"
+                    size="xs"
+                    color="neutral"
+                    variant="outline"
+                    class="touch-target"
+                    :loading="charactersLoading"
+                    @click="retryCharacters"
+                  />
+                </template>
+              </UAlert>
+            </div>
+          </FormField>
+
+        </fieldset>
+      </template>
+
+      <UAlert
+        v-if="createError"
+        class="col-span-full"
+        color="error"
+        variant="subtle"
+        :title="createError"
+        :description="createErrorRequestId ? `Request ID: ${createErrorRequestId}` : undefined"
+        role="alert"
       />
-
-      <fieldset
-        data-new-chat-extras
-        class="col-span-full m-0 grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] items-start gap-4 rounded-md border border-default px-3 pt-1 pb-3"
-      >
-        <legend class="px-1 text-sm font-semibold text-toned">Add from your library</legend>
-        <FormField label="Promptbook entries" name="promptbook" :help="promptbookHelp">
-          <USelectMenu
-            v-model="selectedPromptbookRefs"
-            :items="promptbookOptions"
-            multiple
-            value-key="value"
-            label-key="label"
-            search-input
-            clear
-            :placeholder="promptbookLoading && !promptbookLoaded ? 'Loading promptbook...' : 'Add entries'"
-            :loading="promptbookLoading"
-            :disabled="creating || promptbookLoading || !promptbookLoaded"
-            class="w-full"
-          />
-          <div v-if="promptbookError" class="mt-2">
-            <UAlert color="error" variant="subtle" title="Promptbook unavailable" :description="promptbookError" role="alert">
-              <template #actions>
-                <UButton
-                  label="Retry"
-                  size="xs"
-                  color="neutral"
-                  variant="outline"
-                  class="touch-target"
-                  :loading="promptbookLoading"
-                  @click="retryPromptbook"
-                />
-              </template>
-            </UAlert>
-          </div>
-        </FormField>
-
-        <FormField label="Lorebooks" name="lorebooks" :help="lorebookHelp">
-          <USelectMenu
-            v-model="selectedLorebookRefs"
-            :items="lorebookOptions"
-            multiple
-            value-key="value"
-            label-key="label"
-            search-input
-            clear
-            :placeholder="lorebooksLoading && !lorebooksLoaded ? 'Loading lorebooks...' : 'Add lorebooks'"
-            :loading="lorebooksLoading"
-            :disabled="creating || lorebooksLoading || !lorebooksLoaded"
-            class="w-full"
-          />
-          <ul v-if="pickedLorebooks.length > 0" data-new-chat-lorebooks class="mt-2 mb-0 flex list-none flex-col gap-1 p-0">
-            <li v-for="book in pickedLorebooks" :key="book.id" class="flex min-w-0 items-center gap-2 text-xs">
-              <span class="min-w-0 flex-1 wrap-anywhere text-muted">
-                <span class="text-default">{{ entityDisplayName(book) || book.id }}</span>
-                <template v-if="book.size">: {{ bookSizeText(book.size.entries, book.size.tokens) }}</template>
-              </span>
-              <UButton
-                :data-new-chat-lorebook-view="book.id"
-                label="View"
-                title="Read its entries"
-                :aria-label="`View ${entityDisplayName(book) || book.id}`"
-                :icon="icons.eye"
-                size="xs"
-                color="neutral"
-                variant="outline"
-                class="touch-target"
-                @click="reading = { kind: 'lorebook', id: book.id }"
-              />
-            </li>
-          </ul>
-          <div v-if="lorebookError" class="mt-2">
-            <UAlert color="error" variant="subtle" title="Lorebooks unavailable" :description="lorebookError" role="alert">
-              <template #actions>
-                <UButton
-                  label="Retry"
-                  size="xs"
-                  color="neutral"
-                  variant="outline"
-                  class="touch-target"
-                  :loading="lorebooksLoading"
-                  @click="retryLorebooks"
-                />
-              </template>
-            </UAlert>
-          </div>
-        </FormField>
-
-        <FormField label="Your characters" name="characters" help="Characters of your library that join the party and speak for themselves.">
-          <USelectMenu
-            v-model="selectedCharacterIds"
-            data-new-chat-characters
-            :items="characterOptions"
-            multiple
-            value-key="value"
-            label-key="label"
-            search-input
-            clear
-            :placeholder="charactersLoading && !charactersLoaded ? 'Loading characters...' : 'Add characters'"
-            :loading="charactersLoading"
-            :disabled="creating || charactersLoading || !charactersLoaded"
-            class="w-full"
-          />
-          <div v-if="charactersError" class="mt-2">
-            <UAlert color="error" variant="subtle" title="Characters unavailable" :description="charactersError" role="alert">
-              <template #actions>
-                <UButton
-                  label="Retry"
-                  size="xs"
-                  color="neutral"
-                  variant="outline"
-                  class="touch-target"
-                  :loading="charactersLoading"
-                  @click="retryCharacters"
-                />
-              </template>
-            </UAlert>
-          </div>
-        </FormField>
-
-      </fieldset>
-    </template>
-
-    <UAlert
-      v-if="createError"
-      class="col-span-full"
-      color="error"
-      variant="subtle"
-      :title="createError"
-      :description="createErrorRequestId ? `Request ID: ${createErrorRequestId}` : undefined"
-      role="alert"
-    />
-  </UForm>
+    </UForm>
+  </ScrollPane>
 
   <LorebookReaderDialog v-model="reading" />
 

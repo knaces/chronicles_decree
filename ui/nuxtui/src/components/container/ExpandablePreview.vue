@@ -26,7 +26,7 @@ useResizeObserver([box, content], () => {
       role="region"
       :aria-label="props.label"
       class="min-w-0 rounded-md border border-default p-3 text-sm text-default wrap-anywhere"
-      :class="expanded ? undefined : 'max-h-56 overflow-hidden'"
+      :class="!expanded && ['max-h-56 overflow-hidden', overflows && 'mask-b-from-75%']"
     >
       <div ref="content"><slot /></div>
     </div>
