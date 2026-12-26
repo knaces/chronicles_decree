@@ -12,7 +12,7 @@ import type {
   StarredPatchRequestStrict,
 } from '@/contracts/wire.generated';
 import { IGNORE_BUDGET_HELP, IGNORE_BUDGET_LABEL, normalizeLoreSpec } from '@/composables/entry-form';
-import type { EntryEditorOutput } from '@/composables/entry-form';
+import type { EntryEditorOutput, EntryVariant } from '@/composables/entry-form';
 import { idsAfterMove } from '@/shared/list-order';
 
 /** The chat lorebook the server keeps quick notes in; it is storage, not a book to browse. */
@@ -231,8 +231,8 @@ export function buildEntryCreateBody(
   };
 }
 
-export function entryKeywords(entry: LoreEntryText): string[] {
-  return normalizeLoreSpec(entry.spec, 'lorebook', entry.key).match.keyword.list;
+export function entryKeywords(entry: LoreEntryText, variant: EntryVariant = 'lorebook'): string[] {
+  return normalizeLoreSpec(entry.spec, variant, entry.key).match.keyword.list;
 }
 
 export function entryDescription(entry: LoreEntryText): string {
@@ -242,8 +242,8 @@ export function entryDescription(entry: LoreEntryText): string {
 }
 
 /** What decides that an entry joins the prompt; empty when it is always in. */
-function entryTriggers(entry: LoreEntryText): string[] {
-  const spec = normalizeLoreSpec(entry.spec, 'lorebook', entry.key);
+function entryTriggers(entry: LoreEntryText, variant: EntryVariant = 'lorebook'): string[] {
+  const spec = normalizeLoreSpec(entry.spec, variant, entry.key);
   const labels: string[] = [];
   if (spec.match.keyword.list.length > 0) labels.push('Keyword');
   if (spec.match.score_match?.enabled) labels.push('Similar wording');
@@ -279,11 +279,14 @@ export function entryLabels(entry: LoreEntryText): string[] {
 }
 
 /** Every label of an entry for someone who only reads, "Always active" included. */
-export function entryReadingLabels(entry: LoreEntryText): string[] {
-  const { cooldown } = normalizeLoreSpec(entry.spec, 'lorebook', entry.key);
-  const triggers = [...entryTriggers(entry), ...(cooldown ? ['Rests after use'] : [])];
-  const labels = entryLabels(entry).filter((label) => !triggers.includes(label));
-  if (!entrySpecFlags(entry).enabled) return ['Off', ...triggers, ...labels];
+export function entryReadingLabels(entry: LoreEntryText, variant: EntryVariant = 'lorebook'): string[] {
+  const spec = normalizeLoreSpec(entry.spec, variant, entry.key);
+  const triggers = [...entryTriggers(entry, variant), ...(spec.cooldown ? ['Rests after use'] : [])];
+  const labels = [
+    ...(spec.ignore_budget ? [IGNORE_BUDGET_LABEL] : []),
+    ...(spec.transient ? ['At the end'] : []),
+  ];
+  if (!spec.enabled) return ['Off', ...triggers, ...labels];
   return [...(triggers.length > 0 ? triggers : ['Always active']), ...labels];
 }
 

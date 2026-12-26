@@ -4,22 +4,18 @@
 // its text when opened. The same body serves a dialog and a window of its own.
 import { computed, onMounted, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
-import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
-import UIcon from '@nuxt/ui/components/Icon.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import ListPane from '@/components/container/ListPane.vue';
+import ReadingRow from '@/components/library/ReadingRow.vue';
 import LorebookSize from '@/components/panels/LorebookSize.vue';
 import {
   entryDescription,
   entryKeywords,
-  entryLabelHelp,
   entryReadingLabels,
   entrySpecFlags,
   filterBookEntries,
 } from '@/components/panels/lore-helpers';
-import TokenCount from '@/components/tokens/TokenCount.vue';
 import type { EntryRecord, UniverseLoreEntry } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
 import { entityDisplayName } from '@/shared/entities';
@@ -144,54 +140,16 @@ function entryKey(item: unknown): string {
       </p>
     </template>
     <template #row="{ item }">
-      <UCollapsible
+      <ReadingRow
         :data-lorebook-reader-entry="asEntry(item).key"
-        class="min-w-0 border-b border-default py-1"
+        :name="asEntry(item).key"
+        :text="entryDescription(asEntry(item))"
+        :labels="entryReadingLabels(asEntry(item))"
+        :keywords="entryKeywords(asEntry(item))"
+        :off="!entrySpecFlags(asEntry(item)).enabled"
         :open="open.has(entryKey(item))"
         @update:open="toggle(asEntry(item))"
-      >
-        <button
-          type="button"
-          class="touch-target flex w-full min-w-0 cursor-pointer items-start gap-2 rounded-md px-1.5 py-1.5 text-left hover:bg-elevated/50 focus-visible:outline-2 focus-visible:outline-primary"
-        >
-          <UIcon
-            :name="icons.chevronRight"
-            class="mt-0.5 size-4 shrink-0 text-muted transition-transform"
-            :class="open.has(entryKey(item)) && 'rotate-90'"
-            aria-hidden="true"
-          />
-          <span class="flex min-w-0 flex-1 flex-col gap-1">
-            <span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <span
-                class="min-w-0 text-sm font-medium wrap-anywhere"
-                :class="entrySpecFlags(asEntry(item)).enabled ? 'text-highlighted' : 'text-muted'"
-              >{{ asEntry(item).key }}</span>
-              <UBadge
-                v-for="label in entryReadingLabels(asEntry(item))"
-                :key="label"
-                :label="label"
-                :title="entryLabelHelp(label)"
-                color="neutral"
-                variant="subtle"
-                size="sm"
-              />
-            </span>
-            <span v-if="entryKeywords(asEntry(item)).length > 0" class="text-xs wrap-anywhere text-muted">
-              Keywords: {{ entryKeywords(asEntry(item)).join(', ') }}
-            </span>
-          </span>
-          <span class="flex shrink-0 items-center gap-1 text-meta text-muted">
-            <TokenCount compact :text="entryDescription(asEntry(item))" />
-            <template v-if="entryDescription(asEntry(item)).trim()">tokens</template>
-          </span>
-        </button>
-        <template #content>
-          <p
-            data-lorebook-reader-text
-            class="m-0 px-7.5 pb-2 text-sm whitespace-pre-wrap wrap-anywhere text-default"
-          >{{ entryDescription(asEntry(item)) || 'This entry has no text.' }}</p>
-        </template>
-      </UCollapsible>
+      />
     </template>
   </ListPane>
 </template>

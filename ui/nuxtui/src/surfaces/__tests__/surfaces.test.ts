@@ -67,6 +67,7 @@ const EXPECTED_IDS = [
   'guided.dialog',
   'library.editor',
   'lorebook.view',
+  'character.view',
   'library.import',
   'connection.editor',
   'app.command-palette',

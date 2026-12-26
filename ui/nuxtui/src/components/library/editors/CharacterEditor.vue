@@ -38,7 +38,7 @@ import { useEditorDraft } from './use-editor-draft';
 import { useEditorTab } from './use-editor-tab';
 import { useCharacterDraftJson } from './use-draft-json';
 import ContentSize from './ContentSize.vue';
-import { sheetSizeParts } from './content-size';
+import { CHARACTER_SIZE_HELP, CHARACTER_SIZE_WHEN, sheetSizeParts } from './content-size';
 
 const props = defineProps<{ context?: SurfaceContext }>();
 
@@ -305,8 +305,8 @@ function requestDelete(): void {
         >
           <ContentSize
             :parts="sheetSizeParts(value.data)"
-            when="with every message while this character is in a chat"
-            help="Personality and example are sent only when the AI plays this character. Notes and other entries are sent when something in the chat triggers them."
+            :when="CHARACTER_SIZE_WHEN"
+            :help="CHARACTER_SIZE_HELP"
             @open="onTab"
           />
           <CharacterIdentityFields

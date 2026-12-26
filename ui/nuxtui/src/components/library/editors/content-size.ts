@@ -130,6 +130,11 @@ export function cardSizeParts(data: CardData): ContentSizeParts {
   };
 }
 
+/** Texts of the summary for a character, in its editor and where it is only read. */
+export const CHARACTER_SIZE_WHEN = 'with every message while this character is in a chat';
+export const CHARACTER_SIZE_HELP =
+  'Personality and example are sent only when the AI plays this character. Notes and other entries are sent when something in the chat triggers them.';
+
 export function sheetSizeParts(data: SheetData): ContentSizeParts {
   const entries = (data.entries ?? []).map((entry) => ({ key: entry.key, spec: entry.spec }));
   const split = splitEntries(entries);

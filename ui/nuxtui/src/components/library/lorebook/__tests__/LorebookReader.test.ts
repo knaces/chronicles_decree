@@ -65,9 +65,9 @@ describe('LorebookReader', () => {
 
     await app.find('input[type="search"]').setValue('gate');
     expect(rows()).toHaveLength(1);
-    expect(app.find('[data-lorebook-reader-text]').exists()).toBe(false);
+    expect(app.find('[data-reading-text]').exists()).toBe(false);
     await rows()[0]!.find('button').trigger('click');
-    expect(app.find('[data-lorebook-reader-text]').text()).toBe('Nobody leaves.');
+    expect(app.find('[data-reading-text]').text()).toBe('Nobody leaves.');
   });
 
   it('loads a library lorebook and says when that fails', async () => {

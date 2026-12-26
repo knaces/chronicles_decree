@@ -54,6 +54,7 @@ const mediaLightbox = () => import('@/components/media/MediaLightbox.vue');
 const mediaInspector = () => import('@/components/media/MediaInspector.vue');
 const libraryEditorHost = () => import('@/components/library/LibraryEditorHost.vue');
 const connectionEditorHost = () => import('@/components/connections/ConnectionEditorHost.vue');
+const characterReader = () => import('@/components/library/CharacterReader.vue');
 const lorebookReader = () => import('@/components/library/lorebook/LorebookReader.vue');
 const libraryImportDialog = () => import('@/components/library/LibraryImportDialog.vue');
 const guidedDialog = () => import('@/components/guided/GuidedDialog.vue');
@@ -204,7 +205,7 @@ const SURFACE_LIST: SurfaceDefinition[] = [
     load: libraryEditorHost,
   },
   {
-    // In the app it is the body of LorebookReaderDialog, on top of what opened it.
+    // In the app it is the body of ReaderDialog, on top of what opened it.
     id: 'lorebook.view',
     title: () => 'Lorebook',
     contexts: ['kind+id'],
@@ -212,6 +213,17 @@ const SURFACE_LIST: SurfaceDefinition[] = [
     defaultHost: 'window',
     instanceKey: contextInstanceKey,
     load: lorebookReader,
+  },
+  {
+    // A character of a universe: the universe is the entity, `extra.character`
+    // its key. In the app it is the body of ReaderDialog too.
+    id: 'character.view',
+    title: () => 'Character',
+    contexts: ['kind+id'],
+    hosts: ['window'],
+    defaultHost: 'window',
+    instanceKey: (ctx) => `${contextInstanceKey(ctx)}:character:${ctx?.extra?.character ?? ''}`,
+    load: characterReader,
   },
   {
     id: 'library.import',

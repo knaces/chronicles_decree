@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // The summary on top of a card or character editor: what goes along with every
 // message, its share of the context, and what is only sent when it is chosen or
-// triggered. Each part opens the tab that holds it.
+// triggered. In an editor each part opens the tab that holds it.
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useDebounceFn } from '@vueuse/core';
+import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import FieldHelp from '@/components/container/FieldHelp.vue';
 import { aboutTokens } from '@/components/panels/lore-helpers';
@@ -15,6 +16,8 @@ const props = defineProps<{
   /** Completes "About 900 tokens go along ...". */
   when: string;
   help: string;
+  /** Where nothing can be edited: the parts are plain labels. */
+  reading?: boolean;
 }>();
 const emit = defineEmits<{ open: [tab: string] }>();
 
@@ -132,17 +135,29 @@ function label(part: SizePart): string {
     </div>
     <div class="flex min-w-0 flex-wrap items-center gap-1.5">
       <span class="text-meta text-muted">Always sent</span>
-      <UButton
-        v-for="part in shown.always"
-        :key="part.key"
-        :data-content-size-part="part.key"
-        :label="label(part)"
-        size="xs"
-        color="neutral"
-        variant="outline"
-        class="touch-target"
-        @click="emit('open', part.tab)"
-      />
+      <template v-if="props.reading">
+        <UBadge
+          v-for="part in shown.always"
+          :key="part.key"
+          :data-content-size-part="part.key"
+          :label="label(part)"
+          color="neutral"
+          variant="subtle"
+        />
+      </template>
+      <template v-else>
+        <UButton
+          v-for="part in shown.always"
+          :key="part.key"
+          :data-content-size-part="part.key"
+          :label="label(part)"
+          size="xs"
+          color="neutral"
+          variant="outline"
+          class="touch-target"
+          @click="emit('open', part.tab)"
+        />
+      </template>
       <UButton
         v-if="largest"
         data-content-size-part="scenario"
@@ -158,17 +173,29 @@ function label(part: SizePart): string {
     </div>
     <div v-if="shown.chosen.length > 0" class="flex min-w-0 flex-wrap items-center gap-1.5">
       <span class="text-meta text-muted">Only when chosen or triggered</span>
-      <UButton
-        v-for="part in shown.chosen"
-        :key="part.key"
-        :data-content-size-part="part.key"
-        :label="label(part)"
-        size="xs"
-        color="neutral"
-        variant="ghost"
-        class="touch-target"
-        @click="emit('open', part.tab)"
-      />
+      <template v-if="props.reading">
+        <UBadge
+          v-for="part in shown.chosen"
+          :key="part.key"
+          :data-content-size-part="part.key"
+          :label="label(part)"
+          color="neutral"
+          variant="subtle"
+        />
+      </template>
+      <template v-else>
+        <UButton
+          v-for="part in shown.chosen"
+          :key="part.key"
+          :data-content-size-part="part.key"
+          :label="label(part)"
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          class="touch-target"
+          @click="emit('open', part.tab)"
+        />
+      </template>
     </div>
   </section>
 </template>

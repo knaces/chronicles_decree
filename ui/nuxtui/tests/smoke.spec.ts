@@ -2106,3 +2106,48 @@ test('a voice is picked from the list and heard, and a typed name stays', async 
   await expect(page.getByRole('button', { name: 'Hear this voice (paid call)' })).toBeVisible();
   await expect(voice).toHaveValue('my own');
 });
+
+test('a character of a universe is read from New chat, on top or in its own window', async ({ page, context }) => {
+  await login(page);
+  await page.evaluate(async () => {
+    const response = await fetch('/universes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Lighthouse',
+        data: {
+          characters: [
+            {
+              key: 'mira',
+              name: 'Mira',
+              data: {
+                description: { description: '{{self}} keeps the light.' },
+                notes: { description: 'Afraid of fog.' },
+                personality: 'Dry and patient.',
+              },
+            },
+          ],
+        },
+      }),
+    });
+    if (!response.ok) throw new Error(await response.text());
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New chat', exact: true }).click();
+  await page.locator('input[data-universe-search], [data-universe-search] input').fill('Lighthouse');
+  await page.keyboard.press('Enter');
+  await page.locator('[data-new-chat-universe-characters-toggle]').click();
+  await page.getByRole('button', { name: 'View Mira' }).click();
+  const reader = page.locator('[data-character-reader]');
+  await expect(reader.locator('[data-reading-text]')).toHaveText('Mira keeps the light.');
+  await expect(reader.locator('[data-content-size-total]')).toContainText('tokens go along');
+  await reader.getByRole('button', { name: /^Personality/ }).click();
+  await expect(reader.getByText('Dry and patient.')).toBeVisible();
+  const [own] = await Promise.all([
+    context.waitForEvent('page'),
+    page.locator('[data-reader-popout]').click(),
+  ]);
+  await expect(own.locator('[data-reading-text]')).toHaveText('Mira keeps the light.');
+  await expect(reader).toHaveCount(0);
+  await expect(page.locator('[data-new-chat-universe-characters-toggle]')).toBeVisible();
+});

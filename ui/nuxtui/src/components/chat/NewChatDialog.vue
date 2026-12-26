@@ -17,8 +17,8 @@ import ScrollPane from '@/components/container/ScrollPane.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import ULink from '@nuxt/ui/components/Link.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
-import LorebookReaderDialog from '@/components/library/lorebook/LorebookReaderDialog.vue';
-import type { LorebookToRead } from '@/components/library/lorebook/LorebookReaderDialog.vue';
+import ReaderDialog from '@/components/library/ReaderDialog.vue';
+import type { ToRead } from '@/components/library/ReaderDialog.vue';
 import { LIBRARY_ADAPTERS } from '@/components/library/library-helpers';
 import { bookSizeText } from '@/components/panels/lore-helpers';
 import GreetingPicker from './GreetingPicker.vue';
@@ -200,8 +200,8 @@ const lorebookOptions = computed(() =>
   })),
 );
 
-/** The lorebook open for reading on top of the form. */
-const reading = ref<LorebookToRead | null>(null);
+/** The lorebook or character open for reading on top of the form. */
+const reading = ref<ToRead | null>(null);
 const pickedLorebooks = computed(() =>
   collections.lorebooks.filter((book) => selectedLorebookRefs.value.includes(book.id)),
 );
@@ -574,6 +574,7 @@ onMounted(() => {
           :connection-id="selectedConnectionId"
           :disabled="creating"
           @view-lorebook="reading = { kind: 'universe', id: selectedUniverse.id }"
+          @view-character="reading = { kind: 'character', universeId: selectedUniverse.id, key: $event }"
         />
 
         <fieldset
@@ -710,7 +711,7 @@ onMounted(() => {
     </UForm>
   </ScrollPane>
 
-  <LorebookReaderDialog v-model="reading" />
+  <ReaderDialog v-model="reading" />
 
   <Teleport v-if="footerTarget" :to="footerTarget">
     <div

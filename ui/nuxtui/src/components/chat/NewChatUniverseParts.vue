@@ -13,7 +13,7 @@ import type { Card } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
 import { useSettingsStore } from '@/stores';
 
-const emit = defineEmits<{ viewLorebook: [] }>();
+const emit = defineEmits<{ viewLorebook: []; viewCharacter: [key: string] }>();
 const settings = useSettingsStore();
 const props = withDefaults(defineProps<{ universe: Card; connectionId?: string; disabled?: boolean }>(), {
   connectionId: '',
@@ -102,14 +102,27 @@ function pick(key: string, on: boolean): void {
         />
         <template #content>
           <ul class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-3 p-0">
-            <li v-for="item in items" :key="item.key" class="min-w-0">
+            <li v-for="item in items" :key="item.key" class="flex min-w-0 items-start justify-between gap-2">
               <USwitch
+                class="min-w-0"
                 :data-new-chat-universe-character="item.key"
                 :label="item.name"
                 :description="item.summary"
                 :model-value="picked.includes(item.key)"
                 :disabled="props.disabled"
                 @update:model-value="pick(item.key, $event === true)"
+              />
+              <UButton
+                :data-new-chat-universe-character-view="item.key"
+                label="View"
+                title="Read what this character sends to the model"
+                :aria-label="`View ${item.name}`"
+                :icon="icons.eye"
+                size="xs"
+                color="neutral"
+                variant="outline"
+                class="touch-target shrink-0"
+                @click="emit('viewCharacter', item.key)"
               />
             </li>
           </ul>
