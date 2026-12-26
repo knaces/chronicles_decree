@@ -82,7 +82,7 @@ func checkFields(t *testing.T, path string, typ reflect.Type, values []any, raw 
 			}
 		}
 		if len(found) == 0 {
-			t.Errorf("server/docs/cards does not explain %s", at)
+			t.Errorf("server/defaults does not explain %s", at)
 			continue
 		}
 		checkFields(t, at, field.Type, found, raw)

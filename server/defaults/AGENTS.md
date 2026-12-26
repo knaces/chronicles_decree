@@ -1,6 +1,6 @@
 # Defaults
 
-Shipped JSON/JSONC content owned by the server: prompt templates, system defaults, seed universes/scenarios/characters/lorebooks, settings catalogs. Layout: `configs/` (strict catalogs), `defines/` (optional prompt/guided definitions), `universes/` and `characters/` (strict template catalogs).
+Shipped JSON/JSONC content owned by the server: prompt templates, system defaults, seed universes/scenarios/characters/lorebooks, settings catalogs. Layout: `configs/` (strict catalogs), `defines/` (optional prompt/guided definitions), `universes/` and `characters/` (strict template catalogs). `universe.jsonc` and `character.jsonc` beside them are commented references for people ([card-format](../docs/card-format.md)); the server never loads them.
 
 - Strict content: unknown keys or broken templates fail startup; no silent fallbacks.
 - Schema, catalog, and seed flow: [../docs/defaults-seed.md](../docs/defaults-seed.md)

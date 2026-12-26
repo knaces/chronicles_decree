@@ -20,7 +20,6 @@ var skipDocDirs = map[string]bool{
 	"docs/archive":   true,
 	"docs/changelog": true,
 	"docs/generated": true,
-	"archive":        true,
 }
 
 var designDocFiles = map[string]bool{

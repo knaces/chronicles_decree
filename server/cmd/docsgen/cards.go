@@ -11,11 +11,11 @@ import (
 )
 
 // generateCardExamples writes the commented card references in
-// server/docs/cards as plain JSON bundles the library can import.
+// server/defaults as plain JSON bundles the library can import.
 func generateCardExamples(root string) (map[string][]byte, error) {
 	out := map[string][]byte{}
 	for _, kind := range []string{"character", "universe"} {
-		rel := "server/docs/cards/" + kind + ".jsonc"
+		rel := "server/defaults/" + kind + ".jsonc"
 		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
 		if err != nil {
 			return nil, err

@@ -1,6 +1,7 @@
 // Character sheet: a person who can join the party or be the user's persona.
-// This file explains every field. The same sheet without comments, ready to
-// import, is docs/generated/example-character.json.
+// This file explains every field. It is only for reading: the app loads cards
+// from the characters and universes folders, never from here. To use it, copy
+// it, change it, remove the comments, and import it in the library.
 //
 // [required]  must be present       [optional]  leave it out for the default
 // [model]     reaches the model     [app]       only for people and the app

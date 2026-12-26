@@ -4,9 +4,10 @@
 
 | Card | Commented | Ready to import |
 |---|---|---|
-| Character | [character.jsonc](cards/character.jsonc) | [example-character.json](../../docs/generated/example-character.json) |
-| Universe | [universe.jsonc](cards/universe.jsonc) | [example-universe.json](../../docs/generated/example-universe.json) |
+| Character | [character.jsonc](../defaults/character.jsonc) | [example-character.json](../../docs/generated/example-character.json) |
+| Universe | [universe.jsonc](../defaults/universe.jsonc) | [example-universe.json](../../docs/generated/example-universe.json) |
 
+- The commented files ship with the app, loose in its `defaults` folder. The app never loads them: it reads cards only from `defaults/characters` and `defaults/universes`.
 - Import takes plain JSON, without comments. The plain files are generated from the commented ones (`scripts/docs.ps1`).
 - In the app, the Advanced tab of the character and universe editors shows the same `data` as JSON. Regex rules and storage of a card have no form yet.
 
@@ -58,7 +59,7 @@ Use one entry per item, not one entry holding the whole bag. In a single shared 
 | Concern | Owner |
 |---|---|
 | Field shapes | `internal/character/types.go`, `internal/universe/types.go`, `internal/regex/schema.go`, `internal/extensions/types.go`, `internal/lore/spec.go` |
-| Commented files | `server/docs/cards/` |
+| Commented files | `server/defaults/character.jsonc`, `server/defaults/universe.jsonc` |
 | Plain files | `cmd/docsgen/cards.go` |
 
 ## Invariants

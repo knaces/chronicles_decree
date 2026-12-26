@@ -1,7 +1,8 @@
 // Universe card: instructions, scenarios, lore, regex rules, and storage.
 // This file explains every field, with an inventory that follows the story as
-// the worked example. The same card without comments, ready to import, is
-// docs/generated/example-universe.json.
+// the worked example. It is only for reading: the app loads cards from the
+// characters and universes folders, never from here. To use it, copy it, change
+// it, remove the comments, and import it in the library.
 //
 // [required]  must be present       [optional]  leave it out for the default
 // [model]     reaches the model     [app]       only for people and the app
