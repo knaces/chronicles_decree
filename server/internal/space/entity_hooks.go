@@ -22,13 +22,12 @@ import (
 // Entity manager hooks wiring the W3 semantic validators into W2 storage
 // managers. All hooks share these helpers so stored shapes stay canonical.
 
-// universeHooks builds the universe semantic validators. An optional extension
-// manager supplies its cap-aware definition validation; without one, package
-// default caps apply.
-func universeHooks(extMgrs ...*extensions.Manager) universe.Hooks {
+// universeHooks builds the universe semantic validators. The extension manager
+// supplies its cap-aware definition validation; with nil, as when the shipped
+// templates are checked before any profile opens, package default caps apply.
+func universeHooks(extMgr *extensions.Manager) universe.Hooks {
 	var validateExtensions func([]json.RawMessage) error
-	if len(extMgrs) > 0 && extMgrs[0] != nil {
-		extMgr := extMgrs[0]
+	if extMgr != nil {
 		validateExtensions = func(raws []json.RawMessage) error {
 			_, err := extMgr.ValidateDefinitions(raws)
 			return err

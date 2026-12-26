@@ -12,5 +12,5 @@ func ValidateShippedTemplates(defs *defaults.Manager) error {
 	if defs == nil {
 		return nil
 	}
-	return catalog.ValidateTemplates(defs.Dirs(), universeHooks(), characterHooks())
+	return catalog.ValidateTemplates(defs.Dirs(), universeHooks(nil), characterHooks())
 }

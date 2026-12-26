@@ -16,13 +16,9 @@ import (
 // definitions in card order. A missing card or universe id yields no
 // definitions; malformed stored definitions are skipped. It is the single
 // shared active-definition resolver for store hooks, chat hooks, PromptSource,
-// and the GET extensions route. An optional extension manager makes validation
-// use its caps; without one, package DefaultCaps apply.
-func ActiveExtensionDefinitionsTx(ctx context.Context, tx storage.Tx, universes *universe.Manager, extMgrs ...*extensions.Manager) ([]extensions.Definition, error) {
-	var extMgr *extensions.Manager
-	if len(extMgrs) > 0 {
-		extMgr = extMgrs[0]
-	}
+// and the GET extensions route. The extension manager makes validation
+// use its caps; with nil, package DefaultCaps apply.
+func ActiveExtensionDefinitionsTx(ctx context.Context, tx storage.Tx, universes *universe.Manager, extMgr *extensions.Manager) ([]extensions.Definition, error) {
 	values, err := chat.SettingsValuesTx(ctx, tx)
 	if err != nil {
 		return nil, err
@@ -70,13 +66,9 @@ func extensionChatHooks(extMgr *extensions.Manager, universes *universe.Manager)
 }
 
 // extensionStoreHooks wires the /store executor's chat transaction access and
-// active definition resolution. When an extension manager is supplied its caps
-// govern active-definition validation; otherwise package DefaultCaps apply.
-func extensionStoreHooks(universes *universe.Manager, chatMgr *chat.Manager, extMgrs ...*extensions.Manager) extensions.StoreHooks {
-	var extMgr *extensions.Manager
-	if len(extMgrs) > 0 {
-		extMgr = extMgrs[0]
-	}
+// active definition resolution. The extension manager's caps
+// govern active-definition validation; with nil, package DefaultCaps apply.
+func extensionStoreHooks(universes *universe.Manager, chatMgr *chat.Manager, extMgr *extensions.Manager) extensions.StoreHooks {
 	return extensions.StoreHooks{
 		ReadChat:   chatMgr.ReadTx,
 		RowVersion: chatMgr.RowVersionTx,
