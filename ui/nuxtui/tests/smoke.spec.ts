@@ -1479,6 +1479,16 @@ test('party members reply when asked, alone and together', async ({ page }) => {
   const added = (await rows()).slice(before.length);
   expect(added.every((row) => row.role === 'assistant')).toBe(true);
   expect(added.map((row) => row.member_id)).toEqual([added[0]!.member_id, added[1]!.member_id, added[0]!.member_id]);
+
+  // A member who answers with nothing leaves a note to try again from.
+  await page.request.post('/__mock/stream', { data: { script: { silent: true } } });
+  await party.locator('[data-party-member-ask]').last().click();
+  const note = page.locator('[data-silent-reply]');
+  await expect(note).toContainText('had nothing to say');
+  expect((await rows()).length).toBe(before.length + 3);
+  await note.getByRole('button', { name: 'Try again' }).click();
+  await expect.poll(async () => (await rows()).length).toBe(before.length + 4);
+  await expect(note).toHaveCount(0);
 });
 
 // S7a chat side bodies: Party/Lore(+Starred/ChatLorebooks)/Context/Activity/

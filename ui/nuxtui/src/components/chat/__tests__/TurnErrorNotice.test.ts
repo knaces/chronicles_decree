@@ -14,6 +14,9 @@ vi.mock('@/stores', async () => {
     failedActionRows: [] as any[],
     actionError: null as any,
     jobErrorNotice: null as any,
+    silentReplyNotice: null as any,
+    canGenerateParty: true,
+    generateParty: vi.fn(async () => ({ ok: true })),
     draftText: '',
     attemptRestore: null as { text: string } | null,
     resyncing: false,
@@ -71,6 +74,8 @@ beforeEach(() => {
     failedActionRows: [],
     actionError: null,
     jobErrorNotice: null,
+    silentReplyNotice: null,
+    canGenerateParty: true,
     draftText: '',
     attemptRestore: null,
     resyncing: false,
@@ -84,6 +89,26 @@ beforeEach(() => {
   Object.defineProperty(navigator, 'clipboard', {
     value: { writeText },
     configurable: true,
+  });
+});
+
+describe('TurnErrorNotice silent replies', () => {
+  it('names the silent members, asks them again, and can be dismissed', async () => {
+    const wrapper = mountNotice();
+    expect(wrapper.find('[data-silent-reply]').exists()).toBe(false);
+    mocks.chat.silentReplyNotice = { jobId: 'job-s', memberIds: ['m1', 'm2'], names: ['Mira', 'Bob'] };
+    await nextTick();
+    const note = wrapper.find('[data-silent-reply]');
+    expect(note.text()).toContain('Mira and Bob had nothing to say.');
+    const [again, dismiss] = note.findAll('button');
+    await again!.trigger('click');
+    expect(mocks.chat.generateParty).toHaveBeenCalledWith(['m1', 'm2']);
+    await dismiss!.trigger('click');
+    expect(mocks.chat.dismissJobError).toHaveBeenCalledWith('job-s');
+
+    mocks.chat.canGenerateParty = false;
+    await nextTick();
+    expect(again!.attributes('disabled')).toBeDefined();
   });
 });
 

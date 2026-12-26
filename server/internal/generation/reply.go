@@ -56,6 +56,8 @@ type runState struct {
 	mainErr        error
 	canceled       bool
 	deferredNotice bool
+	// silent holds the ids of asked members that answered without writing anything.
+	silent []string
 	// direction is a regenerate's one-off guidance for the main reply.
 	direction string
 	// replacedAfter is the kept row id once a regenerate deleted its tail.
@@ -156,6 +158,9 @@ func (r *replyRun) finalizeResult(opErr error) jobResult {
 	}
 	if st.deferredNotice {
 		outcome["deferred_notice"] = true
+	}
+	if len(st.silent) > 0 {
+		outcome["silent"] = st.silent
 	}
 	jctxErr := r.j.context().Err()
 	canceled := st.canceled || errors.Is(opErr, context.Canceled) || jctxErr != nil

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Inline, non-persisted turn error notices: busy/409, job failures, paused
-// pending-action rows, and other guarded-action errors. All feedback is inline
+// pending-action rows, and other guarded-action errors, plus the note that a
+// member asked to reply now said nothing. All feedback is inline
 // or aria-live (no global toasts).
 import { computed, onBeforeUnmount, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
@@ -22,6 +23,13 @@ const actionError = computed(() => {
   const err = chat.actionError;
   return err && !isBusyActionError(err) ? err : null;
 });
+
+const silent = computed(() => chat.silentReplyNotice);
+const silentText = computed(() =>
+  silent.value
+    ? `${new Intl.ListFormat('en').format(silent.value.names)} had nothing to say.`
+    : '',
+);
 
 const failedRows = computed(() => chat.failedActionRows ?? []);
 
@@ -101,6 +109,10 @@ async function copyRequestId(requestId: string): Promise<void> {
 
 function refresh(): void {
   void chat.resyncChat();
+}
+
+function askAgain(): void {
+  if (silent.value) void chat.generateParty(silent.value.memberIds);
 }
 
 function dismissJobError(): void {
@@ -232,6 +244,31 @@ onBeforeUnmount(() => {
         />
       </template>
     </UAlert>
+
+    <div
+      v-if="silent"
+      data-silent-reply
+      class="chat-column flex flex-wrap items-center gap-2 text-sm text-muted"
+    >
+      <span class="break-words">{{ silentText }}</span>
+      <UButton
+        :icon="icons.refreshCw"
+        label="Try again"
+        size="xs"
+        color="neutral"
+        variant="ghost"
+        :disabled="!chat.canGenerateParty"
+        @click="askAgain"
+      />
+      <UButton
+        label="Dismiss"
+        aria-label="Dismiss the note about a silent reply"
+        size="xs"
+        color="neutral"
+        variant="ghost"
+        @click="chat.dismissJobError(silent.jobId)"
+      />
+    </div>
 
     <UAlert
       v-for="row in failedRows"

@@ -102,6 +102,7 @@ const DEFAULT_PATHS = [
   'prompting.universe.party_pacing_index',
   'prompting.party.single',
   'prompting.party.single_sticky',
+  'prompting.party.single_asked',
   'prompting.party.group',
   'prompting.party.group_sticky',
   'prompting.party.post',
@@ -201,7 +202,7 @@ describe('profile field defs', () => {
     expect(images.map((def) => def.path).sort()).toEqual([...IMAGE_PATHS].sort());
     expect(scroll.map((def) => def.path).sort()).toEqual([...SCROLL_PATHS].sort());
     expect(compression.map((def) => def.path).sort()).toEqual([...COMPRESSION_PATHS].sort());
-    expect(defaults).toHaveLength(52);
+    expect(defaults).toHaveLength(53);
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(17);
     expect(scroll).toHaveLength(25);
@@ -210,7 +211,7 @@ describe('profile field defs', () => {
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(52 + 12 + 17 + 25 + 12);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(53 + 12 + 17 + 25 + 12);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([

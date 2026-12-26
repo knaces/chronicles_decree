@@ -1983,6 +1983,16 @@ function runTextPlan(job, action, initial) {
         rt.mainCommitted = false;
         jobEmit(job, 'stage', { stage: stage.stage, state: 'start' });
         const last = index === stages.length - 1;
+        // Scripted: every asked member answers with nothing.
+        if (rt.script?.silent) {
+          scheduleStep(job, 15, () => {
+            (rt.outcome.silent ??= []).push(stage.member_id);
+            jobEmit(job, 'stage', { stage: stage.stage, state: 'remove' });
+            if (last) jobDone(job, rt.outcome);
+            else speak(index + 1);
+          });
+          return;
+        }
         deliver(PARTY_TEXT, stage.stage, 'party', 4, REASONING_PARTY_TEXT, last ? undefined : () => speak(index + 1), last);
       };
       speak(0);

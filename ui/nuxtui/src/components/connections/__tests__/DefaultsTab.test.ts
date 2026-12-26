@@ -100,6 +100,7 @@ const BASE_EFFECTIVE = {
       post_piggyback: 'piggy',
       single: 'shipped single',
       single_sticky: 'single sticky',
+      single_asked: 'single asked',
     },
   },
 };
@@ -261,6 +262,7 @@ describe('DefaultsTab', () => {
       'prompting.party.post_piggyback',
       'prompting.party.single',
       'prompting.party.single_sticky',
+      'prompting.party.single_asked',
     ]) {
       expect(field(app, path).exists(), path).toBe(true);
     }

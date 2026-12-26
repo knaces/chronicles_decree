@@ -2,7 +2,7 @@
 // (provenance paths are dotted under the section id in user.config).
 {
   "id": "profile",
-  "version": "19",
+  "version": "20",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -324,6 +324,7 @@
             "properties": {
               "single": { "type": "string" },
               "single_sticky": { "type": "string" },
+              "single_asked": { "type": "string" },
               "group": { "type": "string" },
               "group_sticky": { "type": "string" },
               "post": { "type": "string" },
@@ -577,6 +578,14 @@ If {{party}} is silent or offstage, output an empty <turn> block: <turn characte
 </turn>
 
 If {{party}} is onstage and silent, output an empty <turn> block: <turn character="{{party}}"></turn>. If {{party}} is offstage, output `OFFSTAGE` inside their <turn> block: <turn character="{{party}}">OFFSTAGE</turn>. Keep your response concise and consistent with existing personalities.>>>,
+        // Sent for "Reply now", so it offers no way to stay silent.
+        "single_asked": <<<It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a <turn> block using their exact name:
+
+<turn character="{{party}}">
+*Physical actions or expressions* "Spoken dialogue."
+</turn>
+
+{{party}} acts or speaks in this response, even if only briefly. Keep your response concise and consistent with existing personalities.>>>,
         "group": <<<It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own <turn> block using their exact name:
 
 <turn character="Name">

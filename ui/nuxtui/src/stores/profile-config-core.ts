@@ -533,6 +533,14 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     control: 'textarea',
   },
   {
+    path: 'prompting.party.single_asked',
+    tab: 'defaults',
+    section: 'Party prompt',
+    subgroup: 'Whose turn it is',
+    label: 'Instruction for Reply now',
+    control: 'textarea',
+  },
+  {
     path: 'prompting.party.group',
     tab: 'defaults',
     section: 'Party prompt',

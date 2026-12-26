@@ -138,6 +138,13 @@ export interface JobErrorNotice {
   job: JobDoc;
 }
 
+/** Members asked to reply now whose answer was empty. */
+export interface SilentReplyNotice {
+  jobId: string;
+  memberIds: string[];
+  names: string[];
+}
+
 export type ComposerPhase =
   | 'idle'
   | 'sending'
@@ -669,26 +676,30 @@ export const useChatStore = defineStore('chat', () => {
 
   // --- Job error notice ------------------------------------------------------
 
-  // Only the newest text job can raise the banner, so one dismissed id per chat
+  // Only the newest text job can raise a notice, so one dismissed id per chat
   // (a chat-scoped UI-state row) is enough to survive switches and reloads.
   const uiState = useUiStateStore();
   const dismissalKey = makeUiKey('job-error-dismissed');
   /** Optimistic copy while the UI-state write is echoing back. */
   const dismissedNow = reactive<Record<string, string>>({});
-  const jobErrorNotice = computed<JobErrorNotice | null>(() => {
+  const newestTextJob = computed<JobDoc | null>(() => {
     const id = activeChatId.value;
     if (!id) return null;
     const job = [...textJobs.value].sort(
       (a, b) =>
         (b.created_at ?? 0) - (a.created_at ?? 0) || b.localUpdatedAt - a.localUpdatedAt,
     )[0];
-    if (!job || job.state !== 'error') return null;
+    if (!job) return null;
     const stored = uiState.getValue<string>(
       UI_NAMESPACE_NAMES.surfaces,
       dismissalKey,
       `chat:${id}`,
     );
-    if (dismissedNow[id] === job.id || stored === job.id) return null;
+    return dismissedNow[id] === job.id || stored === job.id ? null : job;
+  });
+  const jobErrorNotice = computed<JobErrorNotice | null>(() => {
+    const job = newestTextJob.value;
+    if (job?.state !== 'error') return null;
     return {
       jobId: job.id,
       message: job.error ?? 'Generation failed',
@@ -697,6 +708,20 @@ export const useChatStore = defineStore('chat', () => {
       retryAttempt: job.retry_attempt ?? 0,
       attemptErrors: job.attempt_errors ?? [],
       job,
+    };
+  });
+
+  /** Members since removed are left out: they cannot be asked again. */
+  const silentReplyNotice = computed<SilentReplyNotice | null>(() => {
+    const job = newestTextJob.value;
+    const silent = job?.state === 'done' ? job.outcome?.silent : null;
+    if (!job || !Array.isArray(silent)) return null;
+    const members = (party.value?.members ?? []).filter((member) => silent.includes(member.id));
+    if (members.length === 0) return null;
+    return {
+      jobId: job.id,
+      memberIds: members.map((member) => member.id),
+      names: members.map((member) => member.name),
     };
   });
 
@@ -2190,6 +2215,7 @@ export const useChatStore = defineStore('chat', () => {
     setRowHidden,
     jobErrorNotice,
     dismissJobError,
+    silentReplyNotice,
     // greeting
     greetingVariants: greetingList,
     greetingIndex,

@@ -307,8 +307,9 @@ function toActionItem(row: QueuedActionRow): ActivityActionItem {
 /**
  * Activity active list merge: running jobs first (priority desc, created_at
  * asc), then queued jobs (priority desc, created_at asc), then queued/action
- * rows by created_at/seq. Actions already represented by a live job row
- * (same action id or job id) are skipped so running work appears once.
+ * rows by created_at/seq. Actions with a job row (same action id or job id) are
+ * skipped: running work appears once, and the action mirror, which only
+ * snapshots refresh, cannot keep finished work listed as active.
  */
 export function selectActiveActivity(
   jobDocs: readonly JobDoc[],
@@ -317,7 +318,7 @@ export function selectActiveActivity(
   const activeJobs = selectActiveJobs(jobDocs);
   const jobIds = new Set<string>();
   const actionIds = new Set<string>();
-  for (const job of activeJobs) {
+  for (const job of jobDocs) {
     jobIds.add(job.id);
     if (job.action_id) actionIds.add(job.action_id);
   }

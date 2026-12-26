@@ -103,7 +103,7 @@ func TestInternalPromptProfilePiecesAndLoreSources(t *testing.T) {
 	}
 	if snap.PartyPrompts.Pre == "" || snap.PartyPrompts.Pre != snap.PartyPrompts.Single ||
 		!strings.Contains(snap.PartyPrompts.Single, "It is {{party}}'s turn.") ||
-		snap.PartyPrompts.SingleSticky == "" || snap.PartyPrompts.Group == "" ||
+		snap.PartyPrompts.SingleSticky == "" || snap.PartyPrompts.SingleAsked == "" || snap.PartyPrompts.Group == "" ||
 		snap.PartyPrompts.GroupSticky == "" || snap.PartyPrompts.Post == "" ||
 		snap.PartyPrompts.PostPiggyback == "" ||
 		snap.PartyPrompts.Example != "" || snap.PartyPrompts.MemberInfo != "" ||

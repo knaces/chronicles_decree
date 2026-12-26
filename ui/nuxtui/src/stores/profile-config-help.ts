@@ -53,6 +53,8 @@ export const PROFILE_HELP: Record<string, string> = {
     'Asks one party member for a reply. Keep the <turn> tags: the app reads who speaks from them.',
   'prompting.party.single_sticky':
     'The same for a member who stays in the scene. It also tells them to write OFFSTAGE to leave.',
+  'prompting.party.single_asked':
+    'Asks a member you told to reply now. It should not offer to stay silent. Keep the <turn> tags.',
   'prompting.party.group':
     'Asks for all replies in one call. Keep the <turn> tags: the app reads who speaks from them.',
   'prompting.party.group_sticky':

@@ -9122,7 +9122,7 @@ function rejectUnknownControlFields(obj, allowed, label) {
 
 function normalizeMockStreamScript(raw) {
   if (!isPlainObject(raw)) throw new HttpError(400, 'validation', 'script must be a JSON object');
-  rejectUnknownControlFields(raw, ['throttled', 'retract', 'transportFailure'], 'script');
+  rejectUnknownControlFields(raw, ['throttled', 'retract', 'transportFailure', 'silent'], 'script');
   const out = {};
   if (raw.throttled !== undefined) {
     const value = raw.throttled;
@@ -9170,6 +9170,12 @@ function normalizeMockStreamScript(raw) {
       );
     }
     out.transportFailure = { afterChunks };
+  }
+  if (raw.silent !== undefined) {
+    if (typeof raw.silent !== 'boolean') {
+      throw new HttpError(400, 'validation', 'script.silent must be a boolean');
+    }
+    out.silent = raw.silent;
   }
   return out;
 }

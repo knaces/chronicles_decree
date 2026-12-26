@@ -294,7 +294,12 @@ describe('activity active list merge', () => {
       }),
     );
 
-    const items = selectActiveActivity(jobDocs, [queuedLater, shadowed, queuedEarlier]);
+    const finished = toQueuedActionRow(
+      'chat:1',
+      makeAction({ id: 'act:done', type: 'party', state: 'running', owner: { kind: 'chat', id: 'chat:1' } }),
+    );
+
+    const items = selectActiveActivity(jobDocs, [queuedLater, shadowed, queuedEarlier, finished]);
     expect(items.map((item) => item.id)).toEqual([
       'run-early',
       'run-high',

@@ -669,6 +669,9 @@ func (r *replyRun) preparePhaseCall(call phaseCall, primaryRef string) *phaseRun
 	snap.PartyText = partyText
 	if call.kind == "party" {
 		piggyback := profile == scroll.ProfilePartyPiggyback
+		if call.asked && strings.TrimSpace(snap.PartyPrompts.SingleAsked) != "" {
+			snap.PartyPrompts.Single = snap.PartyPrompts.SingleAsked
+		}
 		snap.PartyPrompts = DecoratePartyPrompts(snap, call.members, call.grouped, call.sticky, piggyback)
 	} else {
 		snap.PartyPrompts = DecorateUniversePrompts(snap, call.members)
@@ -1329,6 +1332,9 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 	if len(out.rows) == 0 {
 		r.discardPlaceholder(stage)
 		r.applyOffstage(stage, out.offstage)
+		if call.asked {
+			r.st.silent = append(r.st.silent, call.members[0].ID)
+		}
 		r.j.emitStageTerminal(stage, "remove", "", "")
 		if res.responseID != "" {
 			r.recordResponse(win, snap, resolved.Scroll, res.responseID)

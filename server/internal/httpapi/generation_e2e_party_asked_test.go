@@ -7,19 +7,25 @@ import (
 	"testing"
 
 	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/httpapi"
 )
 
 // Asked members reply whatever the party's switches say, on top of everything
 // the latest turn has, and the switches stay as they are.
 func TestGenerationE2EAskedMembersReply(t *testing.T) {
 	f := newE2EFixture(t)
+	var silent any // what the last ask reported
 	ask := func(t *testing.T, chatID, key string, ids ...string) []chat.Row {
 		t.Helper()
 		before := len(f.dbRows(t, chatID))
-		job := f.partyFlowJob(t, chatID, "party", map[string]any{"member_ids": ids}, key)
+		payload := map[string]any{"member_ids": ids}
+		job := f.partyFlowJob(t, chatID, "party", payload, key)
 		if job.State != "done" || job.Kind != "reply" {
 			t.Fatalf("job = %+v, want a finished reply", job)
 		}
+		var finished httpapi.ActionResponse // the same key answers with the finished action
+		f.submitAction(t, chatID, "party", payload, key).decode(t, &finished)
+		silent = finished.Outcome["silent"]
 		return f.dbRows(t, chatID)[before:]
 	}
 	queue := func(texts ...string) {
@@ -86,9 +92,21 @@ func TestGenerationE2EAskedMembersReply(t *testing.T) {
 			last = at
 		}
 
-		queue("OFFSTAGE")
-		if rows := ask(t, chatID, "asked-offstage", ids[0]); len(rows) != 0 {
-			t.Fatalf("silent member wrote %+v", rows)
+		if silent != nil {
+			t.Fatalf("silent = %v after a reply", silent)
+		}
+
+		// The prompt offers no way to stay silent, and silence is reported.
+		queue("OFFSTAGE", "cara still speaks", `<turn character="Bob"></turn>`)
+		if rows := ask(t, chatID, "asked-silent", ids[0], ids[2], ids[1]); len(rows) != 1 || rows[0].Text != "cara still speaks" {
+			t.Fatalf("silent members wrote %+v", rows)
+		}
+		if want := []any{ids[0], ids[1]}; !reflect.DeepEqual(silent, want) {
+			t.Fatalf("silent = %v, want %v", silent, want)
+		}
+		text = f.fake.LastRequest().AllMessageText()
+		if strings.Contains(text, "OFFSTAGE") || strings.Contains(text, "></turn>") || !strings.Contains(text, "Bob acts or speaks") {
+			t.Fatalf("the prompt of an asked reply allows silence:\n%s", text)
 		}
 		after, err := f.sp.Party.Get(f.ctx, chatID)
 		if err != nil {
@@ -142,7 +160,7 @@ func TestGenerationE2EAskedMembersReply(t *testing.T) {
 			t.Fatalf("texts = %q, want %q", texts, want)
 		}
 		for i := base; i < base+2; i++ {
-			if text := f.fake.RequestAt(i).AllMessageText(); strings.Contains(text, " speaks") {
+			if text := f.fake.RequestAt(i).AllMessageText(); strings.Contains(text, "Alice speaks") || strings.Contains(text, "Bob speaks") {
 				t.Fatalf("a parallel call sees another reply:\n%s", text)
 			}
 		}

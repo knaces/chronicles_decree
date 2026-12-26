@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "4f3f785792358ca00d9bd211b16ce334c87dbd570e77d1d4f23871a03f43a6a5",
+  "catalog_hash": "5476ad265437cc0c176ac7ec4010ccfd817be3984818552af4903c54f98f95b5",
   "catalogs": [
     {
       "id": "app",
@@ -409,7 +409,7 @@
     },
     {
       "id": "profile",
-      "version": "19",
+      "version": "20",
       "scope": "profile",
       "source": "configs/profile.jsonc",
       "schema": {
@@ -847,6 +847,9 @@
                     "type": "string"
                   },
                   "single": {
+                    "type": "string"
+                  },
+                  "single_asked": {
                     "type": "string"
                   },
                   "single_sticky": {
@@ -1477,6 +1480,7 @@
             "post": "Generate a turn for ( {{party}} ) without blurring characters into one voice.",
             "post_piggyback": "Generate a turn for ( {{party}} ) without blurring characters into one voice. Wrap each character's response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e",
             "single": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} is silent or offstage, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. Keep your response concise and consistent with existing personalities.",
+            "single_asked": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\n{{party}} acts or speaks in this response, even if only briefly. Keep your response concise and consistent with existing personalities.",
             "single_sticky": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} is onstage and silent, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. If {{party}} is offstage, output `OFFSTAGE` inside their \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003eOFFSTAGE\u003c/turn\u003e. Keep your response concise and consistent with existing personalities."
           },
           "promptbook": [],
@@ -2791,6 +2795,9 @@
               "single": {
                 "type": "string"
               },
+              "single_asked": {
+                "type": "string"
+              },
               "single_sticky": {
                 "type": "string"
               }
@@ -3752,6 +3759,7 @@
         "post": "Generate a turn for ( {{party}} ) without blurring characters into one voice.",
         "post_piggyback": "Generate a turn for ( {{party}} ) without blurring characters into one voice. Wrap each character's response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e",
         "single": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} is silent or offstage, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. Keep your response concise and consistent with existing personalities.",
+        "single_asked": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\n{{party}} acts or speaks in this response, even if only briefly. Keep your response concise and consistent with existing personalities.",
         "single_sticky": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} is onstage and silent, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. If {{party}} is offstage, output `OFFSTAGE` inside their \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003eOFFSTAGE\u003c/turn\u003e. Keep your response concise and consistent with existing personalities."
       },
       "promptbook": [],
@@ -3866,7 +3874,7 @@
   "profile_units": [
     {
       "id": "chat",
-      "version": "19",
+      "version": "20",
       "values": {
         "connection_id": ""
       },
@@ -3882,7 +3890,7 @@
     },
     {
       "id": "compression",
-      "version": "19",
+      "version": "20",
       "values": {
         "engines": [
           {
@@ -3994,7 +4002,7 @@
     },
     {
       "id": "expressions",
-      "version": "19",
+      "version": "20",
       "values": {
         "keywords": [
           {
@@ -4189,7 +4197,7 @@
     },
     {
       "id": "generation",
-      "version": "19",
+      "version": "20",
       "values": {
         "adaptive": {
           "enabled": true,
@@ -4268,7 +4276,7 @@
     },
     {
       "id": "guided",
-      "version": "19",
+      "version": "20",
       "values": {
         "character": {
           "schema": "",
@@ -4380,7 +4388,7 @@
     },
     {
       "id": "history",
-      "version": "19",
+      "version": "20",
       "values": {
         "main_images": 50,
         "main_turns": 200,
@@ -4412,7 +4420,7 @@
     },
     {
       "id": "image",
-      "version": "19",
+      "version": "20",
       "values": {
         "auto_every": 0,
         "cfg": 6.5,
@@ -4467,7 +4475,7 @@
     },
     {
       "id": "party",
-      "version": "19",
+      "version": "20",
       "values": {
         "role": {
           "generation_connection_id": "",
@@ -4499,7 +4507,7 @@
     },
     {
       "id": "prompting",
-      "version": "19",
+      "version": "20",
       "values": {
         "image": {
           "focus": "free",
@@ -4525,6 +4533,7 @@
           "post": "Generate a turn for ( {{party}} ) without blurring characters into one voice.",
           "post_piggyback": "Generate a turn for ( {{party}} ) without blurring characters into one voice. Wrap each character's response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e",
           "single": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} is silent or offstage, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. Keep your response concise and consistent with existing personalities.",
+          "single_asked": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\n{{party}} acts or speaks in this response, even if only briefly. Keep your response concise and consistent with existing personalities.",
           "single_sticky": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} is onstage and silent, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. If {{party}} is offstage, output `OFFSTAGE` inside their \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003eOFFSTAGE\u003c/turn\u003e. Keep your response concise and consistent with existing personalities."
         },
         "promptbook": [],
@@ -4679,6 +4688,9 @@
                 "type": "string"
               },
               "single": {
+                "type": "string"
+              },
+              "single_asked": {
                 "type": "string"
               },
               "single_sticky": {
@@ -5011,7 +5023,7 @@
     },
     {
       "id": "speech",
-      "version": "19",
+      "version": "20",
       "values": {
         "connection_id": "",
         "narrator_voice": "",

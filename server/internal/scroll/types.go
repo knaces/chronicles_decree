@@ -317,6 +317,7 @@ type PartyPrompts struct {
 	Post              string   `json:"post,omitempty"`
 	Single            string   `json:"single,omitempty"`
 	SingleSticky      string   `json:"single_sticky,omitempty"`
+	SingleAsked       string   `json:"single_asked,omitempty"`
 	Group             string   `json:"group,omitempty"`
 	GroupSticky       string   `json:"group_sticky,omitempty"`
 	PostPiggyback     string   `json:"post_piggyback,omitempty"`

@@ -903,6 +903,29 @@ describe('job error notice', () => {
   });
 });
 
+describe('silent reply notice', () => {
+  it('names asked members still in the party until a newer job or a dismissal', async () => {
+    const chat = useChatStore();
+    await chat.openChat('c1');
+    const silent = jobDoc({ id: 'job-s', state: 'done', created_at: 1, outcome: { silent: ['m1', 'gone'] } });
+    mocks.party$.next({ data: { members: [{ id: 'm1', name: 'Mira' }] } } as unknown as RecordDoc<Party>);
+    mocks.jobs$.next([silent]);
+    await vi.waitFor(() =>
+      expect(chat.silentReplyNotice).toEqual({ jobId: 'job-s', memberIds: ['m1'], names: ['Mira'] }),
+    );
+    expect(chat.jobErrorNotice).toBeNull();
+
+    mocks.jobs$.next([silent, jobDoc({ id: 'job-2', state: 'running', created_at: 2 })]);
+    await nextTick();
+    expect(chat.silentReplyNotice).toBeNull();
+
+    mocks.jobs$.next([silent]);
+    await nextTick();
+    chat.dismissJobError(chat.silentReplyNotice?.jobId);
+    expect(chat.silentReplyNotice).toBeNull();
+  });
+});
+
 describe('row conflicts', () => {
   it('resyncs after a revision conflict on edit and delete', async () => {
     const chat = useChatStore();
