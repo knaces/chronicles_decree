@@ -6,6 +6,7 @@
 import { computed } from 'vue';
 import ConfigField from '@/components/config-form/ConfigField.vue';
 import ConfigFieldControl from '@/components/config-form/ConfigFieldControl.vue';
+import NewChatsNote from '@/components/config-form/NewChatsNote.vue';
 import ConfigFormShell from '@/components/config-form/ConfigFormShell.vue';
 import { isSimpleConfigControl } from '@/components/config-form/config-form-helpers';
 import FormFooter from '@/components/container/FormFooter.vue';
@@ -32,6 +33,11 @@ const CLOSED = new Set(['Turn grouping', 'Prompt cache']);
 const SUMMARY: Record<string, string> = {
   'Turn grouping': 'What counts as one turn',
   'Prompt cache': 'How the provider cache is used and kept',
+};
+const CHAT_NOTES: Record<string, string | undefined> = {
+  'Lore budget':
+    'New chats start with the limits for all lore, and a chat you already have keeps its own. The rest counts for every chat.',
+  Recall: 'New chats start with this. A chat you already have keeps its own.',
 };
 </script>
 
@@ -73,10 +79,12 @@ const SUMMARY: Record<string, string> = {
             <template v-else>
               Shown for {{ DEFAULT_CONTEXT_SIZE.toLocaleString('en-US') }} tokens.
             </template>
-            Every connection works the values out from its own context size and can set its own.
+            New connections start with this split and work the values out from their own context
+            size. A connection you already have keeps its own.
           </p>
         </ScrollBudgetFields>
         <template v-else>
+          <NewChatsNote v-if="CHAT_NOTES[group.section]" :text="CHAT_NOTES[group.section]" />
           <GroupedFields v-slot="{ field: def }" :fields="group.defs" :wide="(def) => !isSimpleConfigControl(def.control)">
             <ConfigField
               :form="form"

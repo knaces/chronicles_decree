@@ -229,11 +229,11 @@ const budget = useConnectionBudgetForm({
   update: (mutator) => updateDraft((prev) => ({ ...prev, scroll: mutator(prev.scroll) })),
   saving: () => draft.saving.value,
 });
-const budgetSource = computed(() => {
-  const count = budget.form.ownPaths.length;
-  if (count === 0) return 'Nothing is set here; the split follows Settings > Scroll.';
-  return `${count} ${count === 1 ? 'value is' : 'values are'} set for this connection.`;
-});
+const budgetSource = computed(() =>
+  budget.form.isDefault
+    ? 'Same as the default in Settings > Scroll. Later changes there do not reach it.'
+    : 'Differs from the default in Settings > Scroll.',
+);
 // What a service does with its cache differs, so a connection can set it apart
 // from Settings. Billing and keepalive have selects of their own; continuing
 // from the last response shows only where it was set.
@@ -1258,17 +1258,17 @@ const deleteMessage = computed(() => {
               >
                 <span>{{ budgetSource }}</span>
                 <UButton
-                  v-if="budget.form.ownPaths.length > 0"
+                  v-if="!budget.form.isDefault"
                   data-connection-budget-clear
                   type="button"
-                  label="Use Settings instead"
+                  label="Use current default"
                   size="xs"
                   color="neutral"
                   variant="outline"
                   class="touch-target"
-                  @click="budget.form.clearAll()"
+                  @click="budget.form.useDefaults()"
                 />
-                <span>Lore and recall sizes are the same for every connection: Settings &gt; Scroll.</span>
+                <span>Lore and recall sizes belong to the chat.</span>
               </div>
             </ScrollBudgetFields>
           </FormSection>

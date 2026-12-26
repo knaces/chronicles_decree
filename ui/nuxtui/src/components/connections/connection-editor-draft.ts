@@ -572,19 +572,21 @@ const BUDGET_PREFIX = 'scroll.connection.';
 
 export type ConnectionBudgetForm = ConfigFieldController &
   ConfigControlController & {
-    /** Settings this connection sets itself. */
-    readonly ownPaths: string[];
+    /** The split is the one Settings has now, or will be once saved. */
+    readonly isDefault: boolean;
     readonly invalid: boolean;
-    /** What the connection follows where it sets nothing itself. */
+    /** What counts where the connection sets nothing itself. */
     inheritedValue(path: string): unknown;
     resetField(path: string): void;
-    clearAll(): void;
+    /** Takes the split Settings has now. */
+    useDefaults(): void;
   };
 
 /**
  * The context split and prompt cache fields of Settings > Scroll, bound to a
- * connection's `scroll` block. A key the connection leaves out follows Settings;
- * Advanced values there count only while Settings itself is on Advanced.
+ * connection's `scroll` block. A connection holds a context split of its own,
+ * copied from Settings when it is made (one without gets it when saved); a cache
+ * key it leaves out follows Settings.
  */
 export function useConnectionBudgetForm(source: {
   draftKey: ComputedRef<string>;
@@ -613,19 +615,47 @@ export function useConnectionBudgetForm(source: {
     getByPath(source.scroll() ?? {}, path.slice(BUDGET_PREFIX.length)) ?? undefined;
   const settingsValue = (path: string): unknown =>
     getByPath(settings.effectiveValues, path) ?? undefined;
-  // While Settings is on Simple, Advanced starts from Auto: shortening on, and
-  // the numbers worked out from the context size.
+  const presetPath = `${BUDGET_PREFIX}budget.preset`;
+  const owned = (): boolean => leafValue(modePath) !== undefined;
+  // A split of its own, or Settings on Simple: Advanced starts from Auto, with
+  // shortening on and the numbers worked out from the context size.
   const inheritedValue = (path: string): unknown => {
-    if (!isAdvancedOnly(path) || settingsValue(modePath) === 'advanced') return settingsValue(path);
+    if (!path.startsWith(`${BUDGET_PREFIX}budget.`) || path === modePath) return settingsValue(path);
+    if (path === presetPath) return owned() ? 'balanced' : settingsValue(path);
+    if (!owned() && settingsValue(modePath) === 'advanced') return settingsValue(path);
     return path === `${BUDGET_PREFIX}budget.compression` ? 'balanced' : undefined;
   };
+  /** The split a connection made now gets. */
+  const defaultSplit = (): [string, unknown][] =>
+    defs
+      .filter(({ path }) => !isAdvancedOnly(path) || settingsValue(modePath) === 'advanced')
+      .map(({ path }): [string, unknown] => [path, settingsValue(path)])
+      .filter(([, value]) => value !== undefined);
   const effectiveValue = (path: string): unknown => leafValue(path) ?? inheritedValue(path);
   const inForce = (path: string): boolean =>
     !isAdvancedOnly(path) || effectiveValue(modePath) === 'advanced';
   const hasStoredLeaf = (path: string): boolean => leafValue(path) !== undefined;
 
+  const withLeaves = (
+    scroll: Record<string, unknown>,
+    leaves: readonly [string, unknown][],
+  ): Record<string, unknown> =>
+    leaves.reduce(
+      (next, [path, value]) => setDraftLeaf(next, path.slice(BUDGET_PREFIX.length), value),
+      scroll,
+    );
   function setField(path: string, value: unknown): void {
-    source.update((scroll) => setDraftLeaf(scroll, path.slice(BUDGET_PREFIX.length), value));
+    // The first change to a split it does not hold yet starts from the default.
+    const start =
+      path.startsWith(`${BUDGET_PREFIX}budget.`) && !owned()
+        ? defaultSplit().filter(([each]) => !hasStoredLeaf(each))
+        : [];
+    source.update((scroll) => withLeaves(scroll, [...start, [path, value]]));
+  }
+  function useDefaults(): void {
+    const leaves = defaultSplit();
+    reset(ownPaths.value);
+    source.update((scroll) => withLeaves(scroll, leaves));
   }
   function reset(paths: readonly string[]): void {
     source.update((scroll) =>
@@ -636,6 +666,13 @@ export function useConnectionBudgetForm(source: {
   }
 
   const ownPaths = computed(() => defs.map(({ path }) => path).filter(hasStoredLeaf));
+  const isDefault = computed(() => {
+    const defaults = new Map(defaultSplit());
+    return (
+      ownPaths.value.length === 0 ||
+      defs.every(({ path }) => !inForce(path) || leafValue(path) === defaults.get(path))
+    );
+  });
   const errors = computed<Record<string, string>>(() => {
     const out: Record<string, string> = {};
     for (const def of [...defs, ...cacheDefs]) {
@@ -654,7 +691,7 @@ export function useConnectionBudgetForm(source: {
   const form = reactive({
     saving: computed(source.saving),
     syncToken,
-    ownPaths,
+    isDefault,
     invalid: computed(() => Object.keys(errors.value).length > 0),
     leafValue,
     effectiveValue,
@@ -670,7 +707,7 @@ export function useConnectionBudgetForm(source: {
       localErrors.value = next.length > 0 ? { ...rest, [key]: next.join(' ') } : rest;
     },
     resetField: (path: string) => reset([path]),
-    clearAll: () => reset(ownPaths.value),
+    useDefaults,
   }) as unknown as ConnectionBudgetForm;
   return { form, defs, cacheDefs };
 }
