@@ -794,6 +794,7 @@ No test functions.
 - TestPublicLinkLimitsMissesAndKeepsItsSecretOutOfTheLog
 - TestPublicLinkShowsOnePictureUntilItEnds
 - TestPumpEventSourceFailureEmitsErrorThenTerminal
+- TestRefusedRequestKeepsNewerSessionCookies
 - TestRouteRegistrationMetadata
 - TestSSEWriterConcurrentWriteAndHeartbeat
 - TestSSEWriterHeartbeatAndClose
