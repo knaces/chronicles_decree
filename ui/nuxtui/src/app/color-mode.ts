@@ -8,8 +8,9 @@
  * The `stores/uiState.ts` watcher owns applying the synced row to
  * `applyColorMode`; writes go through `uiState.setPref('theme', ...)`.
  */
-import { useColorMode, useDark } from '@vueuse/core';
-import type { ThemePreference } from '@/shared/theme';
+import { useColorMode, useDark, useStorage } from '@vueuse/core';
+import { DEFAULT_LOOK, isLook } from '@/shared/theme';
+import type { LookPreference, ThemePreference } from '@/shared/theme';
 
 export type ColorModeSetting = 'light' | 'dark' | 'auto';
 
@@ -54,4 +55,18 @@ export function applyColorMode(preference: ThemePreference): ColorModeSetting {
   const { mode } = colorModeBridge();
   mode.value = setting;
   return setting;
+}
+
+/** Keeps this device's last look, so a window opens in it before the synced value arrives. */
+export const LOOK_STORAGE_KEY = 'nuxtui-look';
+
+/**
+ * Set the look as `data-look` on `<html>`, where design/looks.css picks it up.
+ * `ui.prefs.look` is the persisted owner; without a value the last one is used.
+ */
+export function applyLook(look?: LookPreference): void {
+  if (typeof document === 'undefined') return;
+  const stored = useStorage<string>(LOOK_STORAGE_KEY, DEFAULT_LOOK);
+  if (look) stored.value = look;
+  document.documentElement.dataset.look = isLook(stored.value) ? stored.value : DEFAULT_LOOK;
 }

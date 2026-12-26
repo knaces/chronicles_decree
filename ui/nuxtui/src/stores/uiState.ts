@@ -4,7 +4,7 @@ import { useObservable } from '@vueuse/rxjs';
 import { sync } from '@/sync';
 import type { OutboxRow, QueuedMethodId, UiStateAddress, UiStateDoc } from '@/sync';
 import type { JsonObject, JsonValue } from '../contracts/common';
-import { applyColorMode } from '@/app/color-mode';
+import { applyColorMode, applyLook } from '@/app/color-mode';
 import { toJsonValue, toUiError } from './helpers';
 import { withStepUp } from './step-up';
 import {
@@ -192,6 +192,14 @@ export const useUiStateStore = defineStore('uiState', () => {
     () => [themePrefRow.value !== undefined, prefs.value.theme] as const,
     ([hasThemePref, preference]) => {
       if (hasThemePref) applyColorMode(preference);
+    },
+    { immediate: true },
+  );
+  // Applied once the saved value is known, so a window keeps its last look until then.
+  watch(
+    () => (hydrated.value ? prefs.value.look : undefined),
+    (look) => {
+      if (look) applyLook(look);
     },
     { immediate: true },
   );

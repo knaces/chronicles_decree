@@ -13,6 +13,7 @@ import type { IconRef } from '@/design/icons';
 import { READING_WIDTHS, useReadingWidth } from '@/composables/reading-width';
 import { useUiStateStore } from '@/stores';
 import type { ThemePreference } from '@/stores';
+import { LOOKS } from '@/shared/theme';
 
 interface ThemeOption {
   label: string;
@@ -60,6 +61,16 @@ const items = computed<TopBarMenuItem[][]>(() => [
       ]
     : []),
   [{ label: 'Theme', type: 'label' as const }, ...themeItems.value],
+  [
+    { label: 'Colors', type: 'label' as const },
+    ...LOOKS.map(({ value, label }) => ({
+      label,
+      icon: uiState.prefs.look === value ? icons.check : icons.palette,
+      onSelect: () => {
+        void uiState.setPref('look', value);
+      },
+    })),
+  ],
 ]);
 </script>
 
