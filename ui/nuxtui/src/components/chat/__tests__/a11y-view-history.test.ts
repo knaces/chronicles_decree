@@ -1420,11 +1420,11 @@ describe('Chat context bar and status pill', () => {
     h_state.chat.contextPreview = {
       chat_id: 'c1',
       token_estimate: 120,
-      budget: { mcw: 6144, reply_room: 2048, hard: {}, used: {} },
+      budget: { mcw: 6144, hard: {}, used: {} },
     };
     await nextTick();
     const usage = document.body.querySelector<HTMLButtonElement>('[data-context-usage]');
-    expect(usage?.textContent).toContain('120 / 8,192');
+    expect(usage?.textContent).toContain('120 / 6,144');
     usage?.click();
     await nextTick();
     expect(h_state.workspace.openPanelSurface).toHaveBeenCalledWith('c1', 'chat.context');

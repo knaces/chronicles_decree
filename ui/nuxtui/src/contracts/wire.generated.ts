@@ -384,7 +384,6 @@ export const BudgetReportSchema = z.looseObject({
   mcw: z.number().int(),
   mode: z.string(),
   preset: z.string(),
-  reply_room: z.number().int().optional(),
   scale: z.number().optional(),
   summary_on: z.boolean().optional(),
   targets: BudgetTargetsSchema,

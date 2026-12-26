@@ -1,11 +1,9 @@
 // How a context is shared out, as the server resolves it (scroll/budget.go
-// resolveShares, provider/scroll_adapter.go outputReserve). Display only: it
+// resolveShares). Display only: it
 // puts numbers beside the settings, the server decides. No Vue/sync/DOM.
 
 const RAMP_MIN = 8192;
 const RAMP_MAX = 65536;
-const RESERVE_SHARE = 4;
-const RESERVE_FLOOR = 4096;
 
 /** Fractions of the room for turns; they add up to 1. */
 export interface BudgetSplit {
@@ -52,13 +50,4 @@ export function budgetSplit(windowTokens: number, budget: BudgetValue): BudgetSp
   if (budget('compression') === 'off') compression = 0;
   const summary = summarized ? Math.max(0, 1 - reserved - verbatim - compression) : 0;
   return { reserved, verbatim, compression, summary };
-}
-
-/**
- * Tokens a connection keeps free for the reply of a new chat when no response
- * size is set. The server raises it with the chat's replies.
- */
-export function replyReserve(contextSize: number, modelMaxOutput: number | null | undefined): number {
-  const share = Math.min(RESERVE_FLOOR, Math.floor(contextSize / RESERVE_SHARE));
-  return modelMaxOutput && modelMaxOutput > 0 ? Math.min(share, modelMaxOutput) : share;
 }

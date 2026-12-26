@@ -65,29 +65,3 @@ func TestPartyCallsKeepTheirOwnPrefixWhenContentDiffers(t *testing.T) {
 		t.Fatal("user-only lore reached a party member")
 	}
 }
-
-func TestLongerReplyKeepsTheSentPrefix(t *testing.T) {
-	c := newStabilityChat(t, 65536, 4, keywordLore("1", "gate", "Gate lore."))
-	c.conn.AutoReserveLimit = 16384
-	first := c.send("open the gate")
-	if first.MaxWindow != 65536-4096 {
-		t.Fatalf("new chat limit = %d", first.MaxWindow)
-	}
-	c.commit("open the gate", "it opens")
-	c.src.snap.LargestReply = 5000
-
-	party := c.pullAs(ProfilePartyPiggyback, "party:1", c.answerLast())
-	if !party.Cached || party.PrefixHash != first.PrefixHash {
-		t.Fatal("a longer reply cost a party member the scene's prefix")
-	}
-	next := c.send("walk on")
-	if !next.Cached || !strings.HasPrefix(reusable(next), reusable(first)) {
-		t.Fatal("a longer reply rebuilt the prompt")
-	}
-
-	// The next rebuild packs for the longer replies.
-	c.eng.ForgetChat("chat1")
-	if p := c.send("walk on"); p.MaxWindow != 65536-12288 || p.Budget.ReplyRoom != 12288 {
-		t.Fatalf("rebuilt limit = %d, reply room = %d", p.MaxWindow, p.Budget.ReplyRoom)
-	}
-}

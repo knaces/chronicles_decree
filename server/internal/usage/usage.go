@@ -316,22 +316,6 @@ func (l *Ledger) calls(ctx context.Context, chatID string) ([]UsageCall, error) 
 	return out, err
 }
 
-// recentReplies is how many of the newest replies LargestReplyTx looks at.
-const recentReplies = 20
-
-// LargestReplyTx returns the longest of a chat's newest replies in tokens,
-// thinking included. The local estimate counts where the provider reported
-// nothing or less.
-func LargestReplyTx(ctx context.Context, tx storage.Tx) (int, error) {
-	var largest int
-	err := tx.QueryRow(ctx, `SELECT COALESCE(MAX(MAX(
-		COALESCE(json_extract(record_json, '$.completion_tokens'), 0),
-		COALESCE(json_extract(record_json, '$.est_completion_tokens'), 0))), 0)
-		FROM (SELECT record_json FROM llm_call WHERE purpose IN ('reply', 'party', 'universe')
-			ORDER BY created_at DESC, id DESC LIMIT ?)`, recentReplies).Scan(&largest)
-	return largest, err
-}
-
 // Overview summarizes one chat's calls.
 func (l *Ledger) Overview(ctx context.Context, chatID string) (UsageOverview, error) {
 	calls, err := l.calls(ctx, chatID)

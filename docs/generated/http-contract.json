@@ -13552,13 +13552,6 @@
           "nested": []
         },
         {
-          "json": "reply_room",
-          "go": "ReplyRoom",
-          "type": "int",
-          "required": false,
-          "nested": []
-        },
-        {
           "json": "scale",
           "go": "Scale",
           "type": "float64",

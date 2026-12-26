@@ -206,7 +206,7 @@ describe('budget helpers', () => {
     ]);
     expect(sections[2]?.rows).toEqual([
       { key: 'compression', label: 'Compression', value: '100' },
-      { key: 'reserved', label: 'Kept for the reply', value: '200' },
+      { key: 'reserved', label: 'Free for new turns', value: '200' },
       { key: 'summary', label: 'Summary', value: '300' },
       { key: 'verbatim', label: 'Turns, word for word', value: '400' },
     ]);

@@ -208,11 +208,3 @@
 }
 
 /* Room kept free on a meter: hatched, so it reads as neither used nor unused. */
-.meter-reserved {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    var(--ui-text-dimmed) 0 2px,
-    transparent 2px 5px
-  );
-  background-color: transparent;
-}

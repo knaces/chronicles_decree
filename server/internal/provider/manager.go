@@ -1203,7 +1203,7 @@ func (m *Manager) ResolveConnection(ctx context.Context, id string) (ConnectionS
 	if party == nil {
 		party = map[string]any{}
 	}
-	_, maxOutput := m.ModelLimits(apiRow.Protocol, conn.Model)
+	window, _ := m.ModelLimits(apiRow.Protocol, conn.Model)
 	snap := ConnectionSnapshot{
 		ID:                  conn.ID,
 		Type:                conn.Type,
@@ -1215,7 +1215,7 @@ func (m *Manager) ResolveConnection(ctx context.Context, id string) (ConnectionS
 		SecretName:          apiRow.SecretName,
 		SecretAccount:       account,
 		ContextSize:         conn.ContextSize,
-		ModelMaxOutput:      maxOutput,
+		ModelWindow:         window,
 		TokenizerName:       counter.Encoding(),
 		Counter:             counter,
 		Options:             vals.CloneMap(options),

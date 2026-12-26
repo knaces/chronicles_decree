@@ -107,50 +107,28 @@ func NormalizedBudgetPreset(preset string) string {
 	return "balanced"
 }
 
-// replyReserveStep is the smallest automatic reply reserve and the step it
-// grows in, so that ordinary differences between replies do not move the
-// prompt's limit.
-const replyReserveStep = 4096
-
-// autoOutputReserve keeps about twice the chat's largest recent reply free, in
-// whole steps and never over limit.
-func autoOutputReserve(limit, largestReply int) int {
-	steps := max(1, (2*largestReply+replyReserveStep-1)/replyReserveStep)
-	return min(steps*replyReserveStep, limit)
-}
-
-// contextWindow is the chat's max_tokens when set, else the connection's
-// context size.
-func contextWindow(settings ChatSettings, conn ConnectionSnapshot) int {
-	if settings.MaxTokens != nil {
-		return *settings.MaxTokens
-	}
-	return conn.ContextSize
-}
-
-// ResolveMCW resolves the prompt's token limit: the context window (chat
-// max_tokens when explicitly set, else connection context size) less the
-// connection's output reserve, because the reply shares the window with the
-// prompt. A chat limit that already leaves the reserve free inside the
-// connection window is used as is. Missing/invalid values are typed errors
-// naming MCW; there is no hidden fallback.
+// ResolveMCW resolves the prompt's token limit: the context size (the chat
+// max_tokens when explicitly set, else the connection's), held under what the
+// model takes. The reply has no other part in it. Missing/invalid values are
+// typed errors naming MCW; there is no hidden fallback.
 func ResolveMCW(settings ChatSettings, conn ConnectionSnapshot) (int, error) {
-	window := contextWindow(settings, conn)
+	size := conn.ContextSize
 	if settings.MaxTokens != nil {
-		if window <= 0 {
+		size = *settings.MaxTokens
+		if size <= 0 {
 			return 0, apperr.Validation(
-				fmt.Sprintf("context window (MCW) must be positive: chat max_tokens is %d", window),
+				fmt.Sprintf("context window (MCW) must be positive: chat max_tokens is %d", size),
 				"mcw")
 		}
-		if window+conn.OutputReserve <= conn.ContextSize {
-			return window, nil
-		}
 	}
-	if window <= 0 {
+	if size <= 0 {
 		return 0, apperr.NotConfigured(
-			fmt.Sprintf("context window (MCW) is not configured: connection context size is %d", conn.ContextSize))
+			fmt.Sprintf("context window (MCW) is not configured: connection context size is %d", size))
 	}
-	return window - min(conn.OutputReserve, window/2), nil
+	if conn.InputLimit > 0 {
+		return min(size, conn.InputLimit), nil
+	}
+	return size, nil
 }
 
 // ResolveLoreSettings preserves effective profile values, including explicit

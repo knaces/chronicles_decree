@@ -290,27 +290,13 @@ func TestResolveMCWAndRebuildTurns(t *testing.T) {
 	if err != nil || got != 8192 {
 		t.Fatalf("connection MCW = %d err=%v", got, err)
 	}
-	reserved := ConnectionSnapshot{ContextSize: 8192, OutputReserve: 1024}
-	for _, tc := range []struct{ limit, reserve, want int }{
-		{0, 1024, 7168}, {0, 8000, 4096}, {6000, 1024, 6000}, {8000, 1024, 6976},
-	} {
-		reserved.OutputReserve = tc.reserve
-		settings := ChatSettings{}
-		if tc.limit > 0 {
-			settings.MaxTokens = &tc.limit
-		}
-		if got, err := ResolveMCW(settings, reserved); err != nil || got != tc.want {
-			t.Fatalf("MCW limit=%d reserve=%d = %d err=%v, want %d", tc.limit, tc.reserve, got, err, tc.want)
-		}
+	// The model's limit holds the context size down, and only then.
+	limited := ConnectionSnapshot{ContextSize: 200000, InputLimit: 195904}
+	if got, err := ResolveMCW(ChatSettings{}, limited); err != nil || got != 195904 {
+		t.Fatalf("MCW at the model limit = %d err=%v", got, err)
 	}
-
-	for _, tc := range []struct{ limit, largest, want int }{
-		{50000, 0, 4096}, {50000, 1500, 4096}, {50000, 2048, 4096}, {50000, 2049, 8192},
-		{50000, 9000, 20480}, {50000, 40000, 50000}, {2048, 0, 2048},
-	} {
-		if got := autoOutputReserve(tc.limit, tc.largest); got != tc.want {
-			t.Fatalf("auto reserve limit=%d largest=%d = %d, want %d", tc.limit, tc.largest, got, tc.want)
-		}
+	if got, err := ResolveMCW(ChatSettings{MaxTokens: &positive}, limited); err != nil || got != positive {
+		t.Fatalf("MCW under the model limit = %d err=%v", got, err)
 	}
 
 	if r := ResolveRebuildTurns(ChatSettings{}, ScrollBudgetConfig{RebuildTurns: 9}, 32768); r != 9 {

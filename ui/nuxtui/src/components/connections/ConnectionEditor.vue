@@ -41,7 +41,6 @@ import {
   connectionScrollCacheValue,
   effectiveConcurrency,
   emptyConnectionDraft,
-  replyReserve,
   setConnectionScrollCacheValue,
   useConnectionsStore,
   useSettingsStore,
@@ -334,22 +333,11 @@ const replyPicks = computed(() => [
   ...picksWithin(REPLY_SIZE_PICKS, modelLimits.value.maxOutput, 'Model max'),
 ]);
 const contextSize = computed(() => value.value?.context_size ?? 0);
-const replyRoom = computed(() =>
-  Math.min(
-    replyLimit.value ?? replyReserve(contextSize.value, modelLimits.value.maxOutput),
-    Math.floor(contextSize.value / 2),
-  ),
+const replyHelp = computed(() =>
+  replyLimit.value === null
+    ? 'Auto sets no limit on what the model sends back. It has no part in how the context is split.'
+    : 'A reply stops at this size. It has no part in how the context is split.',
 );
-const promptTokens = computed(() => Math.max(0, contextSize.value - replyRoom.value));
-const replyHelp = computed(() => {
-  const room = `${replyRoom.value.toLocaleString('en-US')} tokens of the context`;
-  if (replyLimit.value === null) {
-    return `Auto sets no limit. It keeps ${room} free for the reply, and more once a chat has longer replies.`;
-  }
-  return replyLimit.value > contextSize.value / 2
-    ? `A reply stops at this size. That is over half of the context, so only ${room} are kept free.`
-    : 'A reply stops at this size, and this much of the context is kept free for it.';
-});
 const modelsEmptyText = computed(() => {
   if (!value.value?.api_id.trim()) return 'Choose an API to list its models.';
   if (modelsLoading.value) return 'Loading models...';
@@ -1060,7 +1048,7 @@ const deleteMessage = computed(() => {
               <ScrollBudgetFields
                 :form="budget.form"
                 :defs="budget.defs"
-                :window-tokens="promptTokens"
+                :window-tokens="contextSize"
                 drilldown
                 inherits-from="Settings"
                 @reset="budget.form.resetField"

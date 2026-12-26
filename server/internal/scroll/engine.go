@@ -45,7 +45,6 @@ type entryState struct {
 	ruleRevision         string
 	loreDeferred         []string
 	loreAppendWarning    string
-	recentReply          int // longest of the newest replies when built, in tokens
 	loreAppendNames      []string
 	loreTransientNames   []string
 	loreCooldownKeys     []string // placed transient entries that have a cooldown
@@ -62,7 +61,6 @@ type entryState struct {
 	budget             ScrollBudgetConfig
 	loreSettings       LoreSettings
 	maxWindow          int
-	window             int // context window when built, reply reserve included
 	rebuildTurns       int
 	report             BudgetReport
 	lastSeenRowID      string
@@ -284,9 +282,8 @@ type pullContext struct {
 }
 
 // resolvePullContext is the single resolution path for the snapshot, profile,
-// surface, grouping, MCW, entry key, tokenizer counter, and cache config. It
-// fills in the request's automatic reply reserve.
-func (e *ScrollEngine) resolvePullContext(ctx context.Context, source PromptSource, req *PullRequest) (pullContext, error) {
+// surface, grouping, MCW, entry key, tokenizer counter, and cache config.
+func (e *ScrollEngine) resolvePullContext(ctx context.Context, source PromptSource, req PullRequest) (pullContext, error) {
 	if source == nil {
 		return pullContext{}, apperr.Validation("prompt source is required", "source")
 	}
@@ -303,9 +300,6 @@ func (e *ScrollEngine) resolvePullContext(ctx context.Context, source PromptSour
 	grouping, err := ResolveGrouping(req.Window, snap.Settings, snap.Scroll, profile)
 	if err != nil {
 		return pullContext{}, err
-	}
-	if limit := req.Connection.AutoReserveLimit; limit > 0 {
-		req.Connection.OutputReserve = autoOutputReserve(limit, snap.LargestReply)
 	}
 	mcw, err := ResolveMCW(snap.Settings, req.Connection)
 	if err != nil {
@@ -331,7 +325,7 @@ func (e *ScrollEngine) resolvePullContext(ctx context.Context, source PromptSour
 // Pull returns the stitched payload for one window, rebuilding or rolling the
 // entry's append path as the lifecycle/budget predicate decides.
 func (e *ScrollEngine) Pull(ctx context.Context, source PromptSource, req PullRequest) (Payload, error) {
-	res, err := e.resolvePullContext(ctx, source, &req)
+	res, err := e.resolvePullContext(ctx, source, req)
 	if err != nil {
 		return Payload{}, err
 	}
@@ -386,7 +380,7 @@ func (e *ScrollEngine) recordCooldowns(scope cooldownScope, placed []string, row
 // Preview computes a read-only preview payload. It never mutates stored entry
 // chains, rebuild state, TTL/death clocks, or the entry map.
 func (e *ScrollEngine) Preview(ctx context.Context, source PromptSource, req PullRequest) (Payload, error) {
-	res, err := e.resolvePullContext(ctx, source, &req)
+	res, err := e.resolvePullContext(ctx, source, req)
 	if err != nil {
 		return Payload{}, err
 	}
@@ -440,7 +434,7 @@ func baseBoundaryBlocks(profile ProfileKind, entry *entryState, snap Snapshot, c
 // a clone (the same path Preview uses), so the reported prefix hash equals the
 // hash the next pull emits when the entry is stable.
 func (e *ScrollEngine) WarmSnapshot(ctx context.Context, source PromptSource, req PullRequest) (WarmSnapshot, error) {
-	res, err := e.resolvePullContext(ctx, source, &req)
+	res, err := e.resolvePullContext(ctx, source, req)
 	if err != nil {
 		return WarmSnapshot{}, err
 	}
@@ -1094,8 +1088,7 @@ func (e *ScrollEngine) rebuildEntry(
 	report.Hard.RecentRounds = recentRoundsTokens(planMain.Groups, mrtEnd, crossed, count)
 	report.Hard.Lore = loreTokens
 	report.Used.Lore = loreTokens
-	round, reply := recentSizes(planMain.Groups[:mrtEnd], count)
-	entry.recentReply = reply
+	round := recentRoundSize(planMain.Groups[:mrtEnd], count)
 	if hint, tight := appendHint(report, round); tight {
 		report.Hints = []BudgetHint{hint}
 	}
@@ -1129,7 +1122,6 @@ func (e *ScrollEngine) rebuildEntry(
 	entry.budget = budgetCfg
 	entry.loreSettings = ResolveLoreSettings(snap.Scroll.Lore)
 	entry.maxWindow = mcw
-	entry.window = contextWindow(snap.Settings, req.Connection)
 	entry.rebuildTurns = rbt
 	entry.report = report
 	entry.lastSeenRowID = newestRowID(snap.Rows)
@@ -1827,10 +1819,6 @@ func (e *ScrollEngine) buildPayload(
 	}
 	budgetCopy := entry.report
 	budgetCopy.Hints = append([]BudgetHint(nil), entry.report.Hints...)
-	budgetCopy.ReplyRoom = min(req.Connection.OutputReserve, max(req.Connection.ContextSize-entry.maxWindow, 0))
-	if hint, tight := replyHint(entry.report, req.Connection, payload.TotalTokens, entry.recentReply); tight {
-		budgetCopy.Hints = append(budgetCopy.Hints, hint)
-	}
 	allWarnings := mergeWarnings(hintMessages(budgetCopy.Hints), entry.report.Warnings, entry.loreWarnings,
 		entry.transientWarnings, appendWarning, extWarn, stateWarnings(snap.state, entry.staticBlocks), payload.Warnings)
 	budgetCopy.Warnings = allWarnings

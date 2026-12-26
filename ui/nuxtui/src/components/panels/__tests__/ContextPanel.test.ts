@@ -307,7 +307,7 @@ describe('ContextPanel context inspector', () => {
       'Turns, word for word',
       '1000',
       'Shares aimed for',
-      'Kept for the reply',
+      'Free for new turns',
       'over mcw',
       'Budget warnings',
       'budget-warn-1',

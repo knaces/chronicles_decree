@@ -6137,7 +6137,6 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `mcw` | MCW | `int` | yes | - |
 | `mode` | Mode | `string` | yes | - |
 | `preset` | Preset | `string` | yes | - |
-| `reply_room` | ReplyRoom | `int` | no | - |
 | `scale` | Scale | `float64` | no | - |
 | `summary_on` | SummaryOn | `bool` | no | - |
 | `targets` | Targets | `scroll.BudgetTargets` | yes | nested shape: scroll.BudgetTargets |

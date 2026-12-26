@@ -1093,6 +1093,7 @@ No test functions.
 - TestOpenChatProviderStreamingAndBody
 - TestOpenChatWithoutOverrideKeepsStoredOptions
 - TestProviderIdentityKey
+- TestReplyFit
 - TestScrollConnectionSnapshotCacheKeepaliveFields
 - TestScrollConnectionSnapshotCacheKeepaliveUnknownFields
 - TestScrollConnectionSnapshotFallbackAndMapping
@@ -1189,7 +1190,6 @@ No test functions.
 - TestIgnoreBudgetSelectionParityAndAppendCap
 - TestImageTextgenIncludesExtensionVolatileAndKeepsPrefix
 - TestLateCompressedTextWaitsForNextRebuild
-- TestLongerReplyKeepsTheSentPrefix
 - TestLoreAppendCapDeferredUntilRebuild
 - TestLoreAppendFollowsRecursionLikeRebuild
 - TestLoreAppendLifecycleAndOrder
@@ -1511,7 +1511,7 @@ No test functions.
 
 ## internal/usage
 
-- TestLargestReplyCountsThinkingOfRecentReplies
+No test functions.
 
 ## internal/values
 

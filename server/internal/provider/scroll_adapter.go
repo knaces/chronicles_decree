@@ -8,7 +8,6 @@ import (
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/tokenizer"
-	vals "chronicles-decree/server/internal/values"
 )
 
 type scrollCounterAdapter struct {
@@ -39,23 +38,11 @@ func decodeConnectionScroll(raw map[string]any) (*scroll.ConnectionScroll, error
 	return &out, nil
 }
 
-// autoReserveShare is the largest part of the window (one in this many) kept
-// free for a reply with no size set.
-const autoReserveShare = 4
-
-// outputReserve is the window space the prompt leaves for the reply. A set
-// max_tokens is the reserve itself; without one, limit bounds the reserve that
-// scroll sizes from the chat's replies: a quarter of the window, less when the
-// model cannot answer with that much. Neither is sent as a limit.
-func outputReserve(snap ConnectionSnapshot) (set, limit int) {
-	if size, ok := vals.IntValue(snap.Options["max_tokens"]); ok && size > 0 {
-		return size, 0
-	}
-	limit = snap.ContextSize / autoReserveShare
-	if snap.ModelMaxOutput > 0 {
-		limit = min(limit, snap.ModelMaxOutput)
-	}
-	return 0, limit
+// replyBuffer is the room kept out of a model's window for the answer, because
+// many models count prompt and reply together: 4096 tokens, or an eighth of a
+// small window.
+func replyBuffer(window int) int {
+	return min(4096, window/8)
 }
 
 // ScrollConnectionSnapshot maps a resolved provider connection snapshot to the
@@ -66,14 +53,12 @@ func outputReserve(snap ConnectionSnapshot) (set, limit int) {
 // engine defaults); malformed/unknown fields error. Cache lifecycle comes solely
 // from the connection scroll cache block and its shipped profile fallback.
 func ScrollConnectionSnapshot(snap ConnectionSnapshot, fallback *scroll.ConnectionScroll) (scroll.ConnectionSnapshot, error) {
-	reserve, reserveLimit := outputReserve(snap)
 	out := scroll.ConnectionSnapshot{
 		ID:               snap.ID,
 		ProviderIdentity: snap.ProviderIdentityKey,
 		IdentityResolved: strings.TrimSpace(snap.ProviderIdentityKey) != "",
 		ContextSize:      snap.ContextSize,
-		OutputReserve:    reserve,
-		AutoReserveLimit: reserveLimit,
+		InputLimit:       snap.ModelWindow - replyBuffer(snap.ModelWindow),
 	}
 	if snap.Counter != nil {
 		out.Tokenizer = scrollCounterAdapter{counter: snap.Counter}

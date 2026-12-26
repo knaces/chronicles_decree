@@ -10,6 +10,7 @@ import (
 	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/scroll"
+	vals "chronicles-decree/server/internal/values"
 )
 
 // OpenChatRequest is one provider chat execution request resolved by the
@@ -28,9 +29,6 @@ type OpenChatRequest struct {
 	// Tag attributes the call to a chat for usage recording; calls without a
 	// chat are not recorded.
 	Tag CallTag
-	// ReplyReserve is the room the prompt was packed to leave for the reply (0 =
-	// it was not packed for this connection).
-	ReplyReserve int
 }
 
 // ChatOptionOverrides carries strict per-call option overrides. An override
@@ -84,7 +82,8 @@ func (m *Manager) OpenChat(ctx context.Context, req OpenChatRequest) (*ChatStrea
 	}
 	apiReq, err := buildChatRequest(target.connection, req)
 	if err == nil {
-		apiReq.ReplyRoom = m.replyRoom(target, req)
+		apiReq.ReplyRoom = m.replyRoom(target, req.Messages)
+		m.fitReplySize(apiReq, target, req)
 	}
 	if err != nil {
 		return nil, err
@@ -253,26 +252,60 @@ func (m *Manager) resolveUpstreamTarget(ctx context.Context, connectionID string
 	return m.finishUpstreamTarget(ctx, base)
 }
 
-// replyRoom is what the window has left beside the prompt. Counts are estimates
-// for most local models, and a server trims the prompt when both do not fit, so
-// a quarter of the prompt's count stays out of it, down to the reserve the
-// prompt was packed for.
-func (m *Manager) replyRoom(target upstreamTarget, req OpenChatRequest) int {
+// koboldMinReply is the least KoboldCpp is told it may answer with.
+const koboldMinReply = 1024
+
+// replyRoom is what KoboldCpp may answer with: what its window has left beside
+// the prompt. Without it KoboldCpp stops at its own short default. Counts are
+// estimates for most local models, and a server trims the prompt when both do
+// not fit, so a quarter of the prompt's count stays out of it. It has no part
+// in how the prompt is built.
+func (m *Manager) replyRoom(target upstreamTarget, messages []api.Message) int {
 	conn := target.connection
 	if target.apiRow.Protocol != api.ProtocolKoboldCpp {
 		return 0
 	}
+	used := m.promptSize(conn, messages)
+	return max(conn.ContextSize-used-used/4, koboldMinReply)
+}
+
+func (m *Manager) promptSize(conn Connection, messages []api.Message) int {
 	counter := m.tok.ForConnection(conn.Tokenizer, conn.Model)
 	used := 0
-	for _, message := range req.Messages {
+	for _, message := range messages {
 		used += counter.Count(message.Content)
 	}
-	reserve := req.ReplyReserve
-	if reserve <= 0 {
-		_, maxOutput := m.ModelLimits(target.apiRow.Protocol, conn.Model)
-		_, reserve = outputReserve(ConnectionSnapshot{ContextSize: conn.ContextSize, ModelMaxOutput: maxOutput})
+	return used
+}
+
+// fitReplySize lowers the response size of one request when the model's window
+// has less left beside this prompt, so a large setting cannot make the provider
+// refuse it. The stored setting and the prompt stay as they are.
+func (m *Manager) fitReplySize(apiReq *api.Request, target upstreamTarget, req OpenChatRequest) {
+	size, ok := vals.IntValue(connectionOptionsMap(target.connection.Options)["max_tokens"])
+	if req.Overrides != nil && req.Overrides.MaxTokens != nil {
+		size, ok = *req.Overrides.MaxTokens, true
 	}
-	return max(conn.ContextSize-used-used/4, reserve)
+	if !ok || size <= 0 {
+		return
+	}
+	window, _ := m.ModelLimits(target.apiRow.Protocol, target.connection.Model)
+	if window <= 0 {
+		return
+	}
+	if room := replyFit(size, window, m.promptSize(target.connection, req.Messages)); room < size {
+		if apiReq.Overrides == nil {
+			apiReq.Overrides = map[string]any{}
+		}
+		apiReq.Overrides["max_tokens"] = room
+	}
+}
+
+// replyFit is the response size that fits a window beside a prompt, at least
+// the reply buffer. Counts are estimates, so a twentieth of the prompt stays
+// spare.
+func replyFit(size, window, prompt int) int {
+	return min(size, max(window-prompt-prompt/20, replyBuffer(window)))
 }
 
 // buildChatRequest maps stored connection options and request hints to the

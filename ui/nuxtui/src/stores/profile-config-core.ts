@@ -907,7 +907,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     path: 'scroll.connection.budget.shares.reserved',
     tab: 'scroll',
     section: 'Budget shares',
-    label: 'Kept free, percent',
+    label: 'Free for new turns, percent',
     control: 'number',
     min: 0,
     max: 100,

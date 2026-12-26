@@ -346,19 +346,16 @@ type ImagePrompts struct {
 // Snapshot is the read-only chat/entity input for one prompt build. W4
 // implements PromptSource over chat DB + settings; W3 tests use fixtures.
 type Snapshot struct {
-	Rows []Row `json:"rows,omitempty"`
-	// LargestReply is the size of the longest recent reply in tokens, thinking
-	// included (0 = none known).
-	LargestReply int                       `json:"largest_reply,omitempty"`
-	Settings     ChatSettings              `json:"settings"`
-	ChatLore     []lore.Entry              `json:"chat_lore,omitempty"`
-	Party        PartyRoster               `json:"party,omitempty"`
-	Card         *Card                     `json:"card,omitempty"`
-	Scenario     *Scenario                 `json:"scenario,omitempty"`
-	Characters   map[string]CharacterSheet `json:"characters,omitempty"`
-	Promptbook   []PromptbookEntry         `json:"promptbook,omitempty"`
-	Extensions   *ExtensionSnapshot        `json:"extensions,omitempty"`
-	Scroll       ScrollSettings            `json:"scroll"`
+	Rows       []Row                     `json:"rows,omitempty"`
+	Settings   ChatSettings              `json:"settings"`
+	ChatLore   []lore.Entry              `json:"chat_lore,omitempty"`
+	Party      PartyRoster               `json:"party,omitempty"`
+	Card       *Card                     `json:"card,omitempty"`
+	Scenario   *Scenario                 `json:"scenario,omitempty"`
+	Characters map[string]CharacterSheet `json:"characters,omitempty"`
+	Promptbook []PromptbookEntry         `json:"promptbook,omitempty"`
+	Extensions *ExtensionSnapshot        `json:"extensions,omitempty"`
+	Scroll     ScrollSettings            `json:"scroll"`
 	// ActionWriter is the profile-controlled db-writer instruction; empty
 	// omits the block.
 	ActionWriter string `json:"action_writer,omitempty"`
@@ -467,10 +464,7 @@ type ConnectionSnapshot struct {
 	ProviderIdentity string // base URL + secret account + model + cache-affecting option variant
 	IdentityResolved bool
 	ContextSize      int
-	OutputReserve    int // window tokens kept free for the reply
-	// AutoReserveLimit is above 0 when no response size is set: the reserve
-	// then follows the chat's replies up to this size.
-	AutoReserveLimit int
+	InputLimit       int // the model's window less the reply buffer (0 = not known)
 	Tokenizer        Tokenizer
 	Scroll           *ConnectionScroll
 }
@@ -554,20 +548,18 @@ type BudgetUsed struct {
 
 // BudgetReport is the planner snapshot shown in previews and payload metadata.
 type BudgetReport struct {
-	MCW       int           `json:"mcw"`
-	Mode      string        `json:"mode"`
-	Preset    string        `json:"preset"`
-	Hard      BudgetHard    `json:"hard"`
-	Available int           `json:"available"`
-	Targets   BudgetTargets `json:"targets"`
-	Used      BudgetUsed    `json:"used"`
-	Warnings  []string      `json:"warnings,omitempty"`
+	MCW        int           `json:"mcw"`
+	Mode       string        `json:"mode"`
+	Preset     string        `json:"preset"`
+	Hard       BudgetHard    `json:"hard"`
+	Available  int           `json:"available"`
+	Targets    BudgetTargets `json:"targets"`
+	Used       BudgetUsed    `json:"used"`
+	Warnings   []string      `json:"warnings,omitempty"`
 	// Hints say why a working prompt is tight; their messages are in Warnings.
-	Hints []BudgetHint `json:"hints,omitempty"`
-	// ReplyRoom is what the context keeps free beside MCW for the reply.
-	ReplyRoom   int      `json:"reply_room,omitempty"`
-	LoreCeiling int      `json:"lore_ceiling,omitempty"`
-	LoreDropped []string `json:"lore_dropped,omitempty"`
+	Hints       []BudgetHint `json:"hints,omitempty"`
+	LoreCeiling int          `json:"lore_ceiling,omitempty"`
+	LoreDropped []string     `json:"lore_dropped,omitempty"`
 	// Additional planner metadata.
 	Scale       float64 `json:"scale,omitempty"`
 	Compression string  `json:"compression,omitempty"`

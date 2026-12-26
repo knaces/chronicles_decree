@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { budgetSplit, replyReserve } from '../scroll-budget-core';
+import { budgetSplit } from '../scroll-budget-core';
 
 const from = (values: Record<string, unknown>) => (key: string) => values[key];
 
@@ -31,13 +31,5 @@ describe('budgetSplit', () => {
 
   it('hands the compression share to the summary when compression is off', () => {
     expect(budgetSplit(4096, from({ compression: 'off' })).summary).toBeCloseTo(0.3);
-  });
-});
-
-describe('replyReserve', () => {
-  it('starts at 4,096, less when the context is small or the model answers with less', () => {
-    expect(replyReserve(200000, null)).toBe(4096);
-    expect(replyReserve(8192, null)).toBe(2048);
-    expect(replyReserve(200000, 3000)).toBe(3000);
   });
 });

@@ -30,15 +30,4 @@ func TestBudgetHintsNameTheCause(t *testing.T) {
 		}
 	}
 
-	conn := ConnectionSnapshot{ContextSize: 1200, OutputReserve: 300}
-	if hint, tight := replyHint(report(100, 100, 0), conn, 900, 250); tight {
-		t.Errorf("reserve is free: %+v", hint)
-	}
-	if hint, tight := replyHint(report(100, 100, 0), conn, 900, 400); !tight || hint.Kind != HintReply || hint.Cause != CauseContext {
-		t.Errorf("recent replies are longer than the room: %+v %v", hint, tight)
-	}
-	conn.OutputReserve = 900
-	if _, tight := replyHint(report(100, 100, 0), conn, 700, 0); !tight {
-		t.Error("the set reply size does not fit and no hint came")
-	}
 }

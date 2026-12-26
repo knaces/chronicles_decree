@@ -431,7 +431,7 @@ export {
 } from './helpers';
 export type { UiErrorMeta, UiErrorMetaInput, WorkerBootErrorSource } from './helpers';
 
-export { budgetSplit, replyReserve } from './scroll-budget-core';
+export { budgetSplit } from './scroll-budget-core';
 export type { BudgetSplit } from './scroll-budget-core';
 
 export type { LiveDoc } from '@/sync';

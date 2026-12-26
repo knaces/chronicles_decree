@@ -60,7 +60,7 @@ func TestScrollConnectionSnapshotFallbackAndMapping(t *testing.T) {
 		t.Fatalf("ScrollConnectionSnapshot: %v", err)
 	}
 	if got.ID != "conn-1" || got.ProviderIdentity != "identity-key" || !got.IdentityResolved ||
-		got.ContextSize != 32768 || got.OutputReserve != 0 || got.AutoReserveLimit != 8192 {
+		got.ContextSize != 32768 {
 		t.Fatalf("mapped snapshot = %+v", got)
 	}
 	if got.Tokenizer == nil {
@@ -80,16 +80,15 @@ func TestScrollConnectionSnapshotFallbackAndMapping(t *testing.T) {
 		t.Fatalf("mutating result mutated fallback: %+v", fallback)
 	}
 
-	capped := snap
-	capped.Options = map[string]any{"max_tokens": 700}
-	if out, err := provider.ScrollConnectionSnapshot(capped, fallback); err != nil || out.OutputReserve != 700 || out.AutoReserveLimit != 0 {
-		t.Fatalf("max_tokens reserve = %d err=%v", out.OutputReserve, err)
-	}
-
-	known := snap
-	known.ModelMaxOutput = 4096
-	if out, err := provider.ScrollConnectionSnapshot(known, fallback); err != nil || out.AutoReserveLimit != 4096 {
-		t.Fatalf("model limit reserve = %d err=%v", out.AutoReserveLimit, err)
+	// The reply buffer comes off the model's window, whatever the response size.
+	for _, tc := range []struct{ window, size, want int }{
+		{0, 0, 0}, {200000, 0, 195904}, {200000, 100000, 195904}, {8192, 0, 7168},
+	} {
+		model := snap
+		model.ModelWindow, model.Options = tc.window, map[string]any{"max_tokens": tc.size}
+		if out, err := provider.ScrollConnectionSnapshot(model, fallback); err != nil || out.InputLimit != tc.want {
+			t.Fatalf("input limit %+v = %d err=%v", tc, out.InputLimit, err)
+		}
 	}
 
 	// Empty block behaves like absent and copies the fallback.
@@ -340,13 +339,11 @@ func TestKoboldGetsTheRoomThePromptLeaves(t *testing.T) {
 		name    string
 		options string
 		prompt  int
-		reserve int
 		want    float64
 	}{
-		{"short prompt", `{}`, 400, 0, 8000 - 500},
-		{"full prompt keeps a share", `{}`, 6000, 0, 2000},
-		{"packed prompt keeps its reserve", `{}`, 6000, 1500, 1500},
-		{"own size wins", `{"max_tokens":300}`, 400, 0, 300},
+		{"short prompt", `{}`, 400, 8000 - 500},
+		{"full prompt keeps a minimum", `{}`, 6000, 1024},
+		{"own size wins", `{"max_tokens":300}`, 400, 300},
 	} {
 		input := validConnectionInput(apiRow.ID)
 		input.Name = tc.name
@@ -360,7 +357,6 @@ func TestKoboldGetsTheRoomThePromptLeaves(t *testing.T) {
 		_, err = env.m.OpenChatOnce(ctx, provider.OpenChatRequest{
 			ConnectionID: conn.ID,
 			Messages:     []api.Message{{Role: "user", Content: strings.Repeat("x", tc.prompt)}},
-			ReplyReserve: tc.reserve,
 		})
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)

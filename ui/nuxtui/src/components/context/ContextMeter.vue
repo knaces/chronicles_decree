@@ -16,12 +16,10 @@ const COLORS: Record<ContextPart['key'], ProgressGroupItem['color']> = {
   older: 'secondary',
   turns: 'primary',
   free: 'neutral',
-  reply: 'neutral',
 };
-// The unused end is the track itself; the reply's part of it is hatched.
+// The unused end is the track itself.
 const FAINT: Partial<Record<ContextPart['key'], string>> = {
   free: 'bg-transparent',
-  reply: 'meter-reserved',
 };
 
 const items = computed<ProgressGroupItem[]>(() =>

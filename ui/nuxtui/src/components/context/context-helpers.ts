@@ -142,7 +142,7 @@ export function budgetSections(report: BudgetReport | null | undefined): BudgetS
       label: 'Shares aimed for',
       rows: [
         { key: 'compression', label: 'Compression', value: String(report.targets.compression) },
-        { key: 'reserved', label: 'Kept for the reply', value: String(report.targets.reserved) },
+        { key: 'reserved', label: 'Free for new turns', value: String(report.targets.reserved) },
         { key: 'summary', label: 'Summary', value: String(report.targets.summary) },
         { key: 'verbatim', label: 'Turns, word for word', value: String(report.targets.verbatim) },
       ],
@@ -478,14 +478,14 @@ export function buildPayloadRequest(
 export type ContextState = 'ok' | 'tight' | 'full';
 
 export interface ContextPart {
-  key: 'instructions' | 'lore' | 'older' | 'turns' | 'free' | 'reply';
+  key: 'instructions' | 'lore' | 'older' | 'turns' | 'free';
   label: string;
   value: number;
 }
 
 export interface ContextUsage {
   used: number;
-  /** The whole context: prompt window plus the room kept for the reply. */
+  /** The context size: what may be sent. */
   size: number;
   parts: ContextPart[];
   state: ContextState;
@@ -497,7 +497,7 @@ export function contextUsage(preview: PromptContextResponse | null): ContextUsag
   const budget = preview?.budget;
   const used = preview?.token_estimate;
   if (!budget || typeof used !== 'number' || !(budget.mcw > 0)) return null;
-  const size = budget.mcw + (budget.reply_room ?? 0);
+  const size = budget.mcw;
   let left = used;
   const take = (value: number | undefined): number => {
     const part = Math.min(Math.max(value ?? 0, 0), left);
@@ -508,7 +508,6 @@ export function contextUsage(preview: PromptContextResponse | null): ContextUsag
   const lore = take(budget.hard.lore);
   const older = take(budget.used.compression + budget.used.summary);
   const unused = Math.max(0, size - used);
-  const reply = Math.min(budget.reply_room ?? 0, unused);
   const hints = (budget.hints ?? []).map((hint) => hint.message);
   return {
     used,
@@ -518,8 +517,7 @@ export function contextUsage(preview: PromptContextResponse | null): ContextUsag
       { key: 'lore', label: 'Lore', value: lore },
       { key: 'older', label: 'Older turns, shortened', value: older },
       { key: 'turns', label: 'Turns, word for word', value: left },
-      { key: 'free', label: 'Free', value: unused - reply },
-      { key: 'reply', label: 'Kept for the reply', value: reply },
+      { key: 'free', label: 'Free', value: unused },
     ],
     state: budget.hard_error || used > size ? 'full' : hints.length > 0 ? 'tight' : 'ok',
     hints,

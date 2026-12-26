@@ -22,7 +22,7 @@ type ImageOnReply struct {
 // reads the stored entry and changes nothing. ok is false when there is no
 // current reply prompt to build on or the result would not fit the window.
 func (e *ScrollEngine) ImagePromptOnReply(ctx context.Context, source PromptSource, chatID, connID string, conn ConnectionSnapshot) (out ImageOnReply, ok bool, err error) {
-	res, err := e.resolvePullContext(ctx, source, &PullRequest{
+	res, err := e.resolvePullContext(ctx, source, PullRequest{
 		Window: Window{ChatID: chatID, ConnID: connID, Profile: ProfileScene}, Connection: conn,
 	})
 	if err != nil {

@@ -78,9 +78,6 @@ func (r *replyRun) streamStageMessages(resolved ResolvedConnection, messages []a
 		PromptCacheKey:     payload.PromptCacheKey,
 		Breakpoints:        payload.Breakpoints,
 	}
-	if payload.Budget != nil {
-		req.ReplyReserve = payload.Budget.ReplyRoom
-	}
 	out := StreamWithPreDeltaRetry(PreDeltaCall{
 		Context:     r.ctx,
 		IdentityKey: resolved.Snapshot.ProviderIdentityKey,
