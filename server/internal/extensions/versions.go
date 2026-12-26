@@ -10,20 +10,21 @@ import (
 
 // A reply's stored values belong to that version of the reply. extension_change
 // keeps what each write by a reply replaced, so the values go back when another
-// version is selected or the reply is deleted, and return with it. A value
-// something else changed since (the user, or a later reply) is left alone.
+// version is selected or the reply is deleted, and return with it. A value the
+// user changed since is left alone. Under a later reply's write the current
+// value stays too, but that write then goes back to what is left below it.
 //
 // version is the chat's name for one text of a row; a row that is gone has "".
 
 type change struct {
-	id                      int64
+	id, ord                 int64
 	rowID, version          string
 	extUID, namespace, name string
 	before, after           *string // nil = no record
 	applied                 bool
 }
 
-const changeColumns = `rowid, row_id, version, ext_uid, namespace, entry, before_json, after_json, applied`
+const changeColumns = `rowid, ord, row_id, version, ext_uid, namespace, entry, before_json, after_json, applied`
 
 func queryChanges(ctx context.Context, tx storage.Tx, where string, args ...any) ([]change, error) {
 	rows, err := tx.Query(ctx,
@@ -35,7 +36,7 @@ func queryChanges(ctx context.Context, tx storage.Tx, where string, args ...any)
 	var out []change
 	for rows.Next() {
 		var c change
-		if err := rows.Scan(&c.id, &c.rowID, &c.version, &c.extUID, &c.namespace, &c.name,
+		if err := rows.Scan(&c.id, &c.ord, &c.rowID, &c.version, &c.extUID, &c.namespace, &c.name,
 			&c.before, &c.after, &c.applied); err != nil {
 			return nil, err
 		}
@@ -110,10 +111,47 @@ func (m *Manager) SyncRowsTx(ctx context.Context, tx storage.Tx, showing map[str
 	return nil
 }
 
+// rebaseLaterTx makes the writes on top of c start from the other side of c, so
+// undoing them later does not bring c's side back. buried is false when no
+// showing reply wrote the entry after c.
+func rebaseLaterTx(ctx context.Context, tx storage.Tx, c change, from, to *string) (buried bool, err error) {
+	later, err := queryChanges(ctx, tx,
+		`WHERE ord > ? AND row_id <> ? AND ext_uid = ? AND namespace = ? AND entry = ?`,
+		c.ord, c.rowID, c.extUID, c.namespace, c.name)
+	if err != nil {
+		return false, err
+	}
+	next := slices.IndexFunc(later, func(l change) bool { return l.applied })
+	if next < 0 {
+		return false, nil
+	}
+	top := later[next]
+	// The other versions of these replies started from the same value. Only the
+	// first write of a version did.
+	seen := map[[2]string]bool{}
+	for _, l := range later {
+		key := [2]string{l.rowID, l.version}
+		if seen[key] || (l.ord > top.ord && l.rowID != top.rowID) {
+			continue
+		}
+		seen[key] = true
+		if !sameValue(l.before, from) {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `UPDATE extension_change SET before_json = ? WHERE rowid = ?`, to, l.id); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
 // moveValueTx sets a value from one side of a change to the other, and only when
-// it still holds the side it is leaving.
+// it still holds the side it is leaving and no later reply wrote it.
 func (m *Manager) moveValueTx(ctx context.Context, tx storage.Tx, c change, from, to *string, applied bool) error {
 	if _, err := tx.Exec(ctx, `UPDATE extension_change SET applied = ? WHERE rowid = ?`, applied, c.id); err != nil {
+		return err
+	}
+	if buried, err := rebaseLaterTx(ctx, tx, c, from, to); err != nil || buried {
 		return err
 	}
 	current, err := valueTx(ctx, tx, c.extUID, c.namespace, c.name)

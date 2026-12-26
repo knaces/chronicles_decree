@@ -44,10 +44,10 @@
 |---|---|
 | Another version is chosen, or the reply is regenerated | follow the version that shows |
 | The newest reply is deleted | go back |
-| An older reply is deleted | go back only for entries no later reply changed |
+| An older reply is deleted | go back at once for entries no later reply changed; in an entry a later reply changed too, once those later replies are gone |
 | The text is edited | stay; tags added in an edit are not read |
 
-Use one entry per item, not one entry holding the whole bag. With a single shared entry every later reply changes it, so an older reply's items cannot be taken out.
+Use one entry per item, not one entry holding the whole bag. In a single shared entry, a deleted older reply's items stay for as long as a later reply that also changed the entry stays.
 
 ## Ownership
 

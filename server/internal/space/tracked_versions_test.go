@@ -7,6 +7,7 @@ import (
 
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/commands"
+	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/universe"
 )
 
@@ -98,4 +99,164 @@ func TestReplyStoredValuesFollowRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	want("hand value stays", created.ID, `{"hp":33}`, "")
+}
+
+// Two replies write one shared entry. Taking the older reply's write away, or
+// choosing it again, shows once the later write is gone.
+func TestSharedEntryUndoUnderLaterReply(t *testing.T) {
+	ctx := context.Background()
+	sp, _, _, _ := newInternalSpace(t)
+	card, err := sp.Universes.Create(ctx, universe.CardInput{
+		Name: "Bag World",
+		Data: universe.CardData{Extensions: []universe.ExtensionDefinition{{
+			UID: "demo.bag",
+			Raw: json.RawMessage(`{"ext_uid":"demo.bag","namespaces":[{"name":"bag"}],"init":{"bag":{"all":["torch"]}}}`),
+		}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const (
+		start = `["torch"]`
+		rope  = `["torch","rope"]`
+		both  = `["torch","rope","coin"]`
+	)
+	type world struct {
+		id            string
+		first, second chat.Row
+	}
+	set := func(id, row, value string) {
+		t.Helper()
+		meta := commands.RequestMeta{ChatID: id, Context: commands.ContextGenerated,
+			Reply: commands.ReplyContext{RowID: row}}
+		if row == "" {
+			meta.Context = commands.ContextComposer
+		}
+		if _, err := sp.Commands.Execute(ctx, "/store demo.bag bag all set "+value, meta); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setup := func(t *testing.T, firstVariants, secondVariants []string, between string) world {
+		t.Helper()
+		c, err := sp.Chat.Create(ctx, chat.CreateInput{Name: "Bag", UniverseID: card.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		add := func(role, text string, variants []string) chat.Row {
+			t.Helper()
+			row, err := sp.Chat.AppendRow(ctx, c.ID, chat.RowInput{Role: role, Text: text})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if variants == nil {
+				return row
+			}
+			raw, _ := json.Marshal(variants)
+			if err := sp.Chat.WriteTx(ctx, c.ID, func(tx storage.Tx) error {
+				_, err := tx.Exec(ctx, "UPDATE chat_row SET variants_json = ? WHERE id = ?", string(raw), row.ID)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			return row
+		}
+		w := world{id: c.ID}
+		add("user", "one", nil)
+		w.first = add("assistant", "first", firstVariants)
+		set(c.ID, w.first.ID, rope)
+		if between != "" {
+			set(c.ID, "", between)
+		}
+		// Only replies of the last turn can switch versions.
+		if firstVariants == nil {
+			add("user", "two", nil)
+		}
+		w.second = add("assistant", "second", secondVariants)
+		return w
+	}
+	fresh := func(t *testing.T, id, row string) chat.Row {
+		t.Helper()
+		rows, err := sp.Chat.AllRows(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range rows {
+			if r.ID == row {
+				return r
+			}
+		}
+		t.Fatalf("row %s is gone", row)
+		return chat.Row{}
+	}
+	del := func(t *testing.T, id, row string) {
+		t.Helper()
+		if err := sp.Chat.DeleteRow(ctx, id, row, fresh(t, id, row).Revision); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pick := func(t *testing.T, id, row string, index int) {
+		t.Helper()
+		if _, err := sp.Chat.SelectVariant(ctx, id, row, fresh(t, id, row).Revision, index); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(t *testing.T, step, id, value string) {
+		t.Helper()
+		values, err := sp.Extensions.StoreValues(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := json.Marshal(values["bag"]); string(got) != `{"all":`+value+`}` {
+			t.Errorf("%s: %s, want %s", step, got, value)
+		}
+	}
+
+	t.Run("older then later deleted", func(t *testing.T) {
+		w := setup(t, nil, nil, "")
+		set(w.id, w.second.ID, both)
+		del(t, w.id, w.first.ID)
+		want(t, "older deleted", w.id, both)
+		del(t, w.id, w.second.ID)
+		want(t, "both deleted", w.id, start)
+	})
+	t.Run("older version chosen again", func(t *testing.T) {
+		w := setup(t, []string{"first", "other"}, nil, "")
+		set(w.id, w.second.ID, both)
+		pick(t, w.id, w.first.ID, 1)
+		want(t, "other version", w.id, both)
+		pick(t, w.id, w.first.ID, 0)
+		del(t, w.id, w.second.ID)
+		want(t, "chosen again, later deleted", w.id, rope)
+		pick(t, w.id, w.first.ID, 1)
+		want(t, "other version alone", w.id, start)
+	})
+	t.Run("later reply keeps its versions", func(t *testing.T) {
+		w := setup(t, nil, []string{"second", "other"}, "")
+		set(w.id, w.second.ID, both)
+		pick(t, w.id, w.second.ID, 1)
+		set(w.id, w.second.ID, `["torch","rope","gem"]`)
+		del(t, w.id, w.first.ID)
+		pick(t, w.id, w.second.ID, 0)
+		want(t, "first version again", w.id, both)
+		pick(t, w.id, w.second.ID, 1)
+		want(t, "second version again", w.id, `["torch","rope","gem"]`)
+		del(t, w.id, w.second.ID)
+		want(t, "both deleted", w.id, start)
+	})
+	t.Run("later reply returned to the same value", func(t *testing.T) {
+		w := setup(t, nil, nil, "")
+		set(w.id, w.second.ID, both)
+		set(w.id, w.second.ID, rope)
+		del(t, w.id, w.first.ID)
+		want(t, "later value stays", w.id, rope)
+		del(t, w.id, w.second.ID)
+		want(t, "both deleted", w.id, start)
+	})
+	t.Run("value set by hand in between stays", func(t *testing.T) {
+		w := setup(t, nil, nil, `["hand"]`)
+		set(w.id, w.second.ID, both)
+		del(t, w.id, w.first.ID)
+		del(t, w.id, w.second.ID)
+		want(t, "both deleted", w.id, `["hand"]`)
+	})
 }

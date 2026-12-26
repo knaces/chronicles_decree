@@ -1417,6 +1417,7 @@ No test functions.
 - TestReplyStoredValuesFollowRows
 - TestScanCompressionDefersToReadyBrowser
 - TestScenarioImageStyleIgnoresLegacyScopeFields
+- TestSharedEntryUndoUnderLaterReply
 - TestShippedTemplatesLoadAndImport
 - TestSnapshotChatClosedSpaceFallback
 - TestSnapshotChatOpenAndClosedPaths
