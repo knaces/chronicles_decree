@@ -76,7 +76,7 @@ func TestContinueSemantics(t *testing.T) {
 		text := "home."
 		runner := &recordingRunner{}
 		runner.fn = func(ctx context.Context, req StageRunRequest) error {
-			_, _, err := env.mgr.CommitStage(ctx, req.ChatID, "main", StageCommitInput{
+			_, _, err := env.mgr.SettleStage(ctx, req.ChatID, "main", StageCommitInput{
 				Text: text, Role: "assistant", Meta: RowMeta{Phase: "continue", JobID: "j2"}, ExtendRowID: req.ExtendRowID,
 			})
 			return err
@@ -133,7 +133,7 @@ func TestContinueSemantics(t *testing.T) {
 		p := env.appendRow(chat.ID, RowInput{Role: "assistant", MemberID: "1", Text: "p", Origin: "party", Position: posPtr(2000), Meta: RowMeta{Phase: "party"}})
 		runner := &recordingRunner{}
 		runner.fn = func(ctx context.Context, req StageRunRequest) error {
-			_, _, err := env.mgr.CommitStage(ctx, req.ChatID, "main", StageCommitInput{
+			_, _, err := env.mgr.SettleStage(ctx, req.ChatID, "main", StageCommitInput{
 				Text: "continued text", Role: "assistant", Meta: RowMeta{Phase: "continue"}, ExtendRowID: req.ExtendRowID,
 			})
 			return err
@@ -163,7 +163,7 @@ func TestContinueSemantics(t *testing.T) {
 		}
 		runner := &recordingRunner{}
 		runner.fn = func(ctx context.Context, req StageRunRequest) error {
-			_, _, err := env.mgr.CommitStage(ctx, req.ChatID, "main", StageCommitInput{
+			_, _, err := env.mgr.SettleStage(ctx, req.ChatID, "main", StageCommitInput{
 				Text: "after gap", Role: "assistant", Origin: "", Meta: RowMeta{Phase: "continue"},
 			})
 			return err
@@ -240,7 +240,7 @@ func TestRegeneratePrimitives(t *testing.T) {
 		fx := setupTurnChat(t, env)
 		runner := &recordingRunner{}
 		runner.fn = func(ctx context.Context, req StageRunRequest) error {
-			_, _, err := env.mgr.CommitStage(ctx, req.ChatID, "main", StageCommitInput{
+			_, _, err := env.mgr.SettleStage(ctx, req.ChatID, "main", StageCommitInput{
 				Text: "r2 primary", Role: "assistant", Origin: "", Meta: RowMeta{Phase: "reply"},
 			})
 			return err
@@ -323,7 +323,7 @@ func TestRegeneratePrimitives(t *testing.T) {
 			if _, err := env.mgr.ReserveStage(ctx, req.ChatID, "party:group", partyPos); err != nil {
 				return err
 			}
-			_, _, err := env.mgr.CommitStage(ctx, req.ChatID, "party:group", StageCommitInput{
+			_, _, err := env.mgr.SettleStage(ctx, req.ChatID, "party:group", StageCommitInput{
 				Text: "party block", Role: "assistant", Author: "Member", MemberID: "1", Origin: "party", Meta: RowMeta{Phase: "party"},
 			})
 			return err
@@ -370,7 +370,7 @@ func TestRegeneratePrimitives(t *testing.T) {
 		fx := setupTurnChat(t, env)
 		runner := &recordingRunner{}
 		runner.fn = func(ctx context.Context, req StageRunRequest) error {
-			if _, _, err := env.mgr.CommitStage(ctx, req.ChatID, "main", StageCommitInput{
+			if _, _, err := env.mgr.SettleStage(ctx, req.ChatID, "main", StageCommitInput{
 				Text: "r4 primary", Role: "assistant", Origin: "", Meta: RowMeta{Phase: "reply"},
 			}); err != nil {
 				return err
@@ -379,7 +379,7 @@ func TestRegeneratePrimitives(t *testing.T) {
 			if _, err := env.mgr.ReserveStage(ctx, req.ChatID, "party:group", partyPos); err != nil {
 				return err
 			}
-			_, _, err := env.mgr.CommitStage(ctx, req.ChatID, "party:group", StageCommitInput{
+			_, _, err := env.mgr.SettleStage(ctx, req.ChatID, "party:group", StageCommitInput{
 				Text: "r4 party", Role: "assistant", Origin: "party", Meta: RowMeta{Phase: "party"},
 			})
 			return err
@@ -411,7 +411,7 @@ func TestRegeneratePrimitives(t *testing.T) {
 		u := env.appendRow(chat.ID, RowInput{Role: "user", Text: "u", Position: posPtr(0)})
 		runner := &recordingRunner{}
 		runner.fn = func(ctx context.Context, req StageRunRequest) error {
-			_, _, err := env.mgr.CommitStage(ctx, req.ChatID, "main", StageCommitInput{
+			_, _, err := env.mgr.SettleStage(ctx, req.ChatID, "main", StageCommitInput{
 				Text: "r5 reply", Role: "assistant", Origin: "", Meta: RowMeta{Phase: "reply"},
 			})
 			return err
@@ -488,7 +488,7 @@ func TestRegeneratePrimitives(t *testing.T) {
 		fx := setupTurnChat(t, env)
 		runner := &recordingRunner{}
 		runner.fn = func(ctx context.Context, req StageRunRequest) error {
-			_, _, err := env.mgr.CommitStage(ctx, req.ChatID, "main", StageCommitInput{
+			_, _, err := env.mgr.SettleStage(ctx, req.ChatID, "main", StageCommitInput{
 				Text: "owner regen", Role: "assistant", Origin: "", Meta: RowMeta{Phase: "reply"},
 			})
 			return err
@@ -560,7 +560,7 @@ func TestRegeneratePrimitives(t *testing.T) {
 		fx := setupTurnChat(t, env)
 		var committedID string
 		runner := &recordingRunner{fn: func(ctx context.Context, req StageRunRequest) error {
-			row, _, err := env.mgr.CommitStage(ctx, req.ChatID, "main", StageCommitInput{
+			row, _, err := env.mgr.SettleStage(ctx, req.ChatID, "main", StageCommitInput{
 				Text: "committed primary", Role: "assistant", Meta: RowMeta{Phase: "reply"},
 			})
 			if err != nil {
@@ -663,7 +663,7 @@ func TestBeginSendSemantics(t *testing.T) {
 		if hits, _ := env.mgr.SearchChat(ctx, chat.ID, "hello", 0); len(hits) != 1 || hits[0].Row.ID != b.ID {
 			t.Fatalf("BeginSend FTS hits = %+v", hits)
 		}
-		committed, ok, err := env.mgr.CommitStage(ctx, chat.ID, "main", StageCommitInput{
+		committed, ok, err := env.mgr.SettleStage(ctx, chat.ID, "main", StageCommitInput{
 			Text: "reply text", Role: "assistant", Meta: RowMeta{Phase: "reply"},
 		})
 		if err != nil || !ok || committed.Position != 1000 || committed.Parent != b.ID || committed.TurnOrdinal != 0 {

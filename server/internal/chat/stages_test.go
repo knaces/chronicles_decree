@@ -54,7 +54,7 @@ func TestOverlayReserveCommitSettleAndDrop(t *testing.T) {
 
 	ch, unsub := env.subscribeChanges()
 	defer unsub()
-	row, committed, err := env.mgr.CommitStage(ctx, chat.ID, "main", StageCommitInput{
+	row, committed, err := env.mgr.SettleStage(ctx, chat.ID, "main", StageCommitInput{
 		Text: "draft two", Role: "assistant", Author: "A", MemberID: "1", Origin: "party", Meta: RowMeta{Phase: "party"},
 	})
 	if err != nil || !committed {

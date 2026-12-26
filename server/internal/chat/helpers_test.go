@@ -100,7 +100,7 @@ func (e *chatEnv) commitVariants(chatID string, position int64, texts ...string)
 		e.t.Fatalf("ReserveStage: %v", err)
 	}
 	last := len(texts) - 1
-	row, ok, err := e.mgr.CommitStage(ctx, chatID, "main", StageCommitInput{
+	row, ok, err := e.mgr.SettleStage(ctx, chatID, "main", StageCommitInput{
 		Text: texts[last], Meta: RowMeta{Phase: "reply"},
 		PriorVariants: map[string][]string{"main": texts[:last]},
 	})

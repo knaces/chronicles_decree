@@ -61,7 +61,7 @@ type StageRunRequest struct {
 
 // StageRunner executes generation stages for a chat operation. Provider calls
 // occur outside any chat session lock; the runner commits rows through the
-// chat manager's stage primitives (ReserveStage/CommitStage/SettleStage/
+// chat manager's stage primitives (ReserveStage/SettleStage/
 // DropStage). Nil makes operations that need stages fail with
 // apperr.NotConfigured before mutating storage.
 type StageRunner interface {
@@ -676,7 +676,7 @@ func (m *Manager) settleReplacedRows(ctx context.Context, db *storage.DB) (strin
 // reservations). Empty chats and boundary-ended chats (user-ended or
 // greeting-only tails) are refused with apperr.CodeGenerateRequired. The
 // StageRunner runs outside the chat session lock and commits via
-// CommitStage/SettleStage. No rows are deleted.
+// SettleStage. No rows are deleted.
 func (m *Manager) Continue(ctx context.Context, chatID string) error {
 	if err := m.finishSettlement(ctx, chatID); err != nil {
 		return err

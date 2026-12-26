@@ -362,7 +362,7 @@ func (m *Manager) dropStagesLocked(chatID string, stages []string) {
 // With ExtendRowID or RewriteRowID it instead adds a version to that row and
 // publishes ChangeEdited.
 // Empty text releases the reservation without a row, and is a no-op once the
-// stage has settled. CommitStage is the identical completion-name alias.
+// stage has settled.
 func (m *Manager) SettleStage(ctx context.Context, chatID, stage string, in StageCommitInput) (Row, bool, error) {
 	stage = strings.TrimSpace(stage)
 	if stage == "" {
@@ -447,11 +447,6 @@ func (m *Manager) SettleStage(ctx context.Context, chatID, stage string, in Stag
 	sess.Release()
 	m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeAppended, RefID: out.ID})
 	return out, true, nil
-}
-
-// CommitStage is the completion-name alias for SettleStage.
-func (m *Manager) CommitStage(ctx context.Context, chatID, stage string, in StageCommitInput) (Row, bool, error) {
-	return m.SettleStage(ctx, chatID, stage, in)
 }
 
 // holdPositions keeps the positions of rows deleted by a running regenerate

@@ -53,7 +53,7 @@ func TestMoveDuringRegenerateKeepsRows(t *testing.T) {
 		ch := env.createChat("c2")
 		u := env.appendRow(ch.ID, "user", "u1", posPtr(0))
 		env.chat.ReserveStage(env.ctx, ch.ID, "main", 1000)
-		if _, _, err := env.chat.CommitStage(env.ctx, ch.ID, "main", chat.StageCommitInput{Text: "old reply", Meta: chat.RowMeta{Phase: "reply"}}); err != nil {
+		if _, _, err := env.chat.SettleStage(env.ctx, ch.ID, "main", chat.StageCommitInput{Text: "old reply", Meta: chat.RowMeta{Phase: "reply"}}); err != nil {
 			t.Fatal(err)
 		}
 		env.appendRow(ch.ID, "user", "u2", posPtr(2000))
