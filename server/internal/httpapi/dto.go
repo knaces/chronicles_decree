@@ -50,19 +50,19 @@ type CapabilitiesResponse struct {
 // AuthStatusResponse is GET /auth/status. Mode, login_required, and auto_login
 // are derived from account rows, never stored.
 type AuthStatusResponse struct {
-	Mode           string   `json:"mode"`
-	HasAccounts    bool     `json:"has_accounts"`
-	UserCount      int64    `json:"user_count"`
-	LoginRequired  bool     `json:"login_required"`
-	AutoLogin      bool     `json:"auto_login"`
-	SetupAllowed   bool     `json:"setup_allowed"`
+	Mode          string `json:"mode"`
+	HasAccounts   bool   `json:"has_accounts"`
+	UserCount     int64  `json:"user_count"`
+	LoginRequired bool   `json:"login_required"`
+	AutoLogin     bool   `json:"auto_login"`
+	SetupAllowed  bool   `json:"setup_allowed"`
 	// SetupCodeRequired: this client is not on the server's machine, so the
 	// first setup needs the code from the server's log and a password.
 	SetupCodeRequired bool `json:"setup_code_required,omitempty"`
-	Authenticated  bool     `json:"authenticated"`
-	StepUpRequired bool     `json:"step_up_required"`
+	Authenticated     bool `json:"authenticated"`
+	StepUpRequired    bool `json:"step_up_required"`
 	// SessionID names the caller's session: another id means a new sign-in.
-	SessionID string   `json:"session_id,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
 	// RestoreID names the last restored backup, for signed-in callers: another
 	// id means the data was replaced since. Absent when nothing was restored.
 	RestoreID string   `json:"restore_id,omitempty"`
