@@ -955,6 +955,7 @@ No test functions.
 - TestGateAndCooldownValidation
 - TestKeywordFuzzyAndScoreFallback
 - TestLoreBudgetFor
+- TestLoreScanReadsOnlyJoinedEntries
 - TestMalformedStoredEntrySkipped
 - TestMethodOrderAndAlwaysOn
 - TestNormalizeDefaultsAndValidation

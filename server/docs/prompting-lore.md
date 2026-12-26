@@ -9,7 +9,7 @@
 - Profile lore resolution (`space/prompt_resolve.go`): G2 comes from active card `data.lorebook` ordered position then key with sequential card ids and `Self` = card display name; G4 comes from the user books attached to the chat (`lorebook.refs` creation snapshot, in attachment order, sequential ordinal view ids) with literal `{{self}}`; missing attached books are skipped and malformed stored entries are skipped.
 - Entry fields: description, keywords, trigger methods/scope, turn type (user|universe|any), probability, probability gate, cooldown, cadence, match depth/token window, recursion settings, transient flag, ignore-budget flag, priority, enabled, surfaces.
 - Field defaults: `description` required; `priority=1000`, `match_turns=4`, `match_token_window=2000`, `turn_type=user`, `transient=false`, `ignore_budget=false`, `probability_gate=false`, `cooldown=0`; probability `0..100`; invalid values rejected at write.
-- Trigger `scope` selects where to scan/look (chat rows, active instructions, rendered party, lore corpus), bounded by `match_turns`/`match_token_window`; `surfaces` (D-161, a first-class field from day one) selects which prompt surfaces the entry may be placed in. They are independent; per-surface evaluation and budgets never share pending state.
+- Trigger `scope` selects where to scan/look (chat rows, active instructions, rendered party, joined lore), bounded by `match_turns`/`match_token_window`; `surfaces` (D-161, a first-class field from day one) selects which prompt surfaces the entry may be placed in. They are independent; per-surface evaluation and budgets never share pending state.
 - An entry of an attached book that repeats an entry of the card's lorebook (same key and content) is left out, so a copy of that lorebook is not sent twice. A character that came with the universe has lore only through its library sheet, once per sheet.
 - `toggles.lorebook` leaves out chat books and the G2 lorebook that the chat switched off ([chat.md](chat.md)). G5 covers every attached party member, muted or not ([party.md](party.md)).
 - Malformed stored entries are skipped, never break prompt assembly. Universe/character-authored text expands `{{self}}`; chat/user books leave it literal.
@@ -36,7 +36,7 @@
 - Gated entries and entries with a cooldown are always transient, whatever `transient` says, so neither can change the cached prefix.
 - Cooldown state is transient: the scroll engine keeps the last placing turn per entry, chat, and surface in memory. It survives rebuilds and connection changes, forgets placements on deleted turns, and starts empty in a branch or copied chat and after a restart. It follows the stored entry, so adding or moving other entries keeps it.
 - Recursion: keyword-only passes scan text activated by prior passes; `recursion_only` entries require keywords and cannot combine probability/cadence; later passes never re-test chosen entries or score; max recursion is bounded by config.
-- Scan scope is explicit: chat rows plus the message being sent (`MainText`, scanned as the newest user turn on rebuild and append, so a send and a later regenerate trigger the same lore; never added to history) (bounded by match turns and token window, filtered by turn type/role), active instructions, rendered party, lore corpus. The lore corpus is supplied identically on rebuild and append.
+- Scan scope is explicit: chat rows plus the message being sent (`MainText`, scanned as the newest user turn on rebuild and append, so a send and a later regenerate trigger the same lore; never added to history) (bounded by match turns and token window, filtered by turn type/role), active instructions, rendered party, joined lore. Joined lore (`lorebooks`, "Other lore entries" in the editor) is the text of the entries that joined earlier in the same pull, so it is read by recursion passes only; an entry that is off or stayed out, and the entry's own text, never count.
 
 ## Placement and rendering
 
@@ -80,7 +80,7 @@
 - Probability (trigger or gate) rolls at most once per pull and never in recursion; transient rerolls per pull.
 - An entry stands in one place at a time (baked, appended or transient), by stored identity; trigger matching uses original text; rendering uses effective text.
 - Malformed entries skipped; lore never writes chat rows. Baked deletes, book replacement, and MCW-forcing append/transient/lorebook overage force a rebuild.
-- Rebuild and append run the same evaluation over the same corpus, recursion included, and agree.
+- Rebuild and append run the same evaluation over the same text, recursion included, and agree.
 
 ## Failure modes
 

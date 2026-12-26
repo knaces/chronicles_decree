@@ -178,9 +178,6 @@ type Context struct {
 	Chat         []Turn
 	Instructions string
 	ActiveParty  string
-	// LoreCorpus is the reference text supplied identically by rebuild and
-	// append paths for Scope.Lorebooks entries.
-	LoreCorpus string
 	// CurrentTurn is the zero-based universe-main-response index used for
 	// cadence. The greeting is turn 0; a chat with no universe reply is also
 	// turn 0.

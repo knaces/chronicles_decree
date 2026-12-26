@@ -520,20 +520,6 @@ func TestScopeScanningAndTurnFiltering(t *testing.T) {
 	if matches(noParty, lore.Context{ActiveParty: "ally bea"}) {
 		t.Fatal("active_party=false should skip party text")
 	}
-
-	loreEntry := placedEntry(t, lore.HomeChat, "l", "lore", lore.Spec{
-		Description: "x", Scope: lore.ScopeSpec{
-			Chat: ptrBool(false), ActiveParty: ptrBool(false), Lorebooks: ptrBool(true),
-		},
-		Match: &lore.MatchSpec{Keyword: &lore.Keyword{List: []string{"corpus phrase"}}},
-	})
-	if !matches(loreEntry, lore.Context{LoreCorpus: "the corpus phrase"}) {
-		t.Fatal("lorebooks scope should scan Context.LoreCorpus")
-	}
-	loreEntry.Scope.Lorebooks = false
-	if matches(loreEntry, lore.Context{LoreCorpus: "the corpus phrase"}) {
-		t.Fatal("lorebooks=false should skip corpus")
-	}
 }
 
 func TestKeywordFuzzyAndScoreFallback(t *testing.T) {
@@ -709,6 +695,57 @@ func TestRecursion(t *testing.T) {
 	}
 	if seen["score-level1"] {
 		t.Fatalf("score fallback ran in a recursion pass: %v", seen)
+	}
+}
+
+// "Other lore entries" is the text of entries that joined this turn, and only
+// that: not one that is off or stayed out, and never the entry's own.
+func TestLoreScanReadsOnlyJoinedEntries(t *testing.T) {
+	t.Parallel()
+	ctx := lore.Context{Chat: []lore.Turn{{Text: "you enter the cave", Role: "user", Tokens: 5}}, CurrentTurn: 1}
+	entry := func(id, name, text string, steps int, keywords ...string) lore.Entry {
+		return placedEntry(t, lore.HomeChat, id, name, lore.Spec{
+			Description: text,
+			Match:       &lore.MatchSpec{Keyword: &lore.Keyword{List: keywords, Fuzzy: ptrBool(false)}},
+			Scope:       lore.ScopeSpec{Lorebooks: ptrBool(true), RecursionMax: &steps},
+		})
+	}
+	cave := entry("1", "cave", "The cave hides a gate.", 1, "cave")
+	off := cave
+	off.Enabled = false
+	unscanned := entry("2", "gate", "The gate needs an oath.", 1, "gate")
+	unscanned.Scope.Lorebooks = false
+	for _, tc := range []struct {
+		name    string
+		entries []lore.Entry
+		want    string
+	}{
+		{"one joined entry brings in the next", []lore.Entry{cave, entry("2", "gate", "The gate needs an oath.", 1, "gate")}, "cave,gate"},
+		{"a chain goes as far as the steps allow", []lore.Entry{
+			cave, entry("2", "gate", "The gate needs an oath.", 1, "gate"),
+			entry("3", "oath", "The oath is old.", 2, "oath"), entry("4", "short", "Too far.", 1, "oath"),
+		}, "cave,gate,oath"},
+		{"a switched-off entry brings in nothing", []lore.Entry{off, entry("2", "gate", "The gate needs an oath.", 1, "gate")}, ""},
+		{"an entry that stayed out brings in nothing", []lore.Entry{
+			entry("1", "tower", "The tower has a gate.", 1, "tower"), entry("2", "gate", "The gate needs an oath.", 1, "gate"),
+		}, ""},
+		{"an entry does not find itself", []lore.Entry{entry("1", "gate", "The gate is sealed.", 1, "gate")}, ""},
+		{"two that name each other stay out", []lore.Entry{
+			entry("1", "sun", "The sun follows the moon.", 3, "moon"), entry("2", "moon", "The moon follows the sun.", 3, "sun"),
+		}, ""},
+		{"two that name each other join once when one is named in chat", []lore.Entry{
+			entry("1", "cave", "The cave is below the lake.", 3, "cave", "lake"), entry("2", "lake", "The lake feeds the cave.", 3, "lake"),
+		}, "cave,lake"},
+		{"no steps", []lore.Entry{cave, entry("2", "gate", "The gate needs an oath.", 0, "gate")}, "cave"},
+		{"not set to look at entries", []lore.Entry{cave, unscanned}, "cave"},
+	} {
+		var names []string
+		for _, m := range lore.Evaluate(tc.entries, ctx, nil) {
+			names = append(names, m.Entry.Name)
+		}
+		if got := strings.Join(names, ","); got != tc.want {
+			t.Errorf("%s: joined %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }
 

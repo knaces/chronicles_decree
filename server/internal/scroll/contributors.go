@@ -503,15 +503,6 @@ func buildLoreContext(snap Snapshot, surface promptscope.Surface, rows []Row, co
 	}
 	out.Instructions = strings.TrimSpace(inst.String())
 
-	// Shared lore corpus: ChatLore descriptions supplied identically on rebuild
-	// and append.
-	corpus := make([]string, 0, len(snap.ChatLore))
-	for _, entry := range snap.ChatLore {
-		if d := strings.TrimSpace(entry.Description); d != "" {
-			corpus = append(corpus, d)
-		}
-	}
-	out.LoreCorpus = strings.Join(corpus, "\n")
 	return out
 }
 

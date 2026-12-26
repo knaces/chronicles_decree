@@ -307,9 +307,10 @@ func Evaluate(entries []Entry, ctx Context, rand func() float64) []Match {
 		}
 	}
 	chosen := make(map[string]Match)
-	// The supplied lore corpus seeds the scannable corpus; text activated by
-	// each pass is appended for the next pass.
-	corpus := ctx.LoreCorpus
+	// The text of the entries that joined so far, which is all that
+	// Scope.Lorebooks scans: an entry that is off, did not join, or is the one
+	// being tested never counts. Each pass appends for the next.
+	corpus := ""
 	prepared := map[scopeKey]*preparedText{}
 	rolled := make(map[string]bool) // probability already rolled in this pull
 	for level := 0; level <= maxLevel; level++ {
