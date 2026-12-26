@@ -9,6 +9,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
+import PickedList from '@/components/container/PickedList.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import { scenarioLabel } from '@/stores';
@@ -193,6 +194,12 @@ function overrideFor(key: string): boolean {
           :loading="props.promptbookLoading"
           :disabled="promptbookDisabled"
           class="w-full"
+          @update:model-value="onPromptbookRefs"
+        />
+        <PickedList
+          :model-value="promptbookSelected"
+          :items="props.promptbookOptions"
+          label="Added promptbook entries, in the order of the prompt"
           @update:model-value="onPromptbookRefs"
         />
         <div v-if="props.promptbookError" class="mt-2">

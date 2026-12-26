@@ -288,7 +288,7 @@ const promptbookOptions = computed<SelectOption[]>(() =>
   collections.promptbookEntries.map((entry) => {
     const name = typeof entry.name === 'string' ? entry.name.trim() : '';
     const display = typeof entry.display_name === 'string' ? entry.display_name.trim() : '';
-    return { label: name || display || entry.id, value: entry.id };
+    return { label: name || display || entry.id, value: entry.id, text: entry.text };
   }),
 );
 const promptbookLoading = computed(() => Boolean(collections.loading.promptbook));
