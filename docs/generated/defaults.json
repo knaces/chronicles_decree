@@ -6304,52 +6304,28 @@
   "templates": {
     "universes": [
       {
+        "name": "7L7_Adventure",
+        "display_name": "Adventure"
+      },
+      {
         "name": "7L7_Assistant",
         "display_name": "Assistant"
-      },
-      {
-        "name": "7L7_Asymmetric Social Deduction",
-        "display_name": "Asymmetric Social Deduction"
-      },
-      {
-        "name": "7L7_CYOA",
-        "display_name": "CYOA"
-      },
-      {
-        "name": "7L7_Chronicle Director",
-        "display_name": "Chronicle Director"
-      },
-      {
-        "name": "7L7_Chronicle Sim",
-        "display_name": "Chronicle Sim"
       },
       {
         "name": "7L7_Direct Chat",
         "display_name": "Direct Chat"
       },
       {
-        "name": "7L7_Dual Layer Persona",
-        "display_name": "Dual Layer Persona"
-      },
-      {
-        "name": "7L7_Dungeon",
-        "display_name": "Dungeon"
-      },
-      {
-        "name": "7L7_Economy Transformation",
-        "display_name": "Economy Transformation"
-      },
-      {
-        "name": "7L7_Epistemic Mystery",
-        "display_name": "Epistemic Mystery"
-      },
-      {
-        "name": "7L7_Fracture Horizon",
-        "display_name": "Fracture Horizon"
+        "name": "7L7_Drama",
+        "display_name": "Drama"
       },
       {
         "name": "7L7_Long Interactive Ensemble Simulation",
         "display_name": "Long Interactive Ensemble Simulation"
+      },
+      {
+        "name": "7L7_Mystery",
+        "display_name": "Mystery"
       },
       {
         "name": "7L7_TTRPG",
@@ -6358,10 +6334,6 @@
       {
         "name": "7L7_Tavern",
         "display_name": "Tavern"
-      },
-      {
-        "name": "7L7_Temporal Causality",
-        "display_name": "Temporal Causality"
       }
     ],
     "characters": [

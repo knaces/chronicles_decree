@@ -17,11 +17,11 @@ import (
 	"chronicles-decree/server/internal/universe"
 )
 
-// The shipped preset turns choices on; the shipped CYOA card tracks a state.
+// The shipped preset turns choices on; the shipped Adventure card tracks a state.
 func TestGenerationE2EChoicesAndState(t *testing.T) {
 	f := newE2EFixture(t)
 	ctx := context.Background()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "defaults", "universes", "7L7_CYOA.json"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "defaults", "universes", "7L7_Adventure.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

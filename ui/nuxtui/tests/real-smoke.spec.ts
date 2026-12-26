@@ -1583,7 +1583,7 @@ test('choices and tracked state: turned on in chat settings, answered by button,
     const world = await seedStubWorld(page, stub);
     type Universe = { id: string; name: string; revision: number; data: Record<string, any> };
     const shipped = (await apiOk<{ universes: Universe[] }>(page, 'GET', '/universes')).universes.find(
-      (card) => card.name.includes('CYOA'),
+      (card) => card.name.includes('Adventure'),
     )!;
     const { universe } = await apiOk<{ universe: Universe }>(page, 'GET', `/universes/${shipped.id}`);
     expect(universe.data.extensions).toHaveLength(1);
