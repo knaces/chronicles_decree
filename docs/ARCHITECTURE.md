@@ -69,4 +69,4 @@ Three isolated SQLite tiers: system (`App_Core.db`: accounts, sessions, invites,
 
 - Server aspects: [../server/AGENTS.md](../server/AGENTS.md) and [../server/docs/index.md](../server/docs/index.md)
 - UI projects: [../ui/AGENTS.md](../ui/AGENTS.md) (primary project: [../ui/nuxtui/AGENTS.md](../ui/nuxtui/AGENTS.md))
-- Design principles: [DESIGN.md](DESIGN.md); layout: [layout.md](layout.md); glossary: [glossary.md](glossary.md); verification: [verification.md](verification.md); roadmap: [plans/recreation.md](plans/recreation.md)
+- Design principles: [DESIGN.md](DESIGN.md); layout: [layout.md](layout.md); glossary: [glossary.md](glossary.md); verification: [verification.md](verification.md); plans: [plans/PLAN.md](plans/PLAN.md)

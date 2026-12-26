@@ -207,7 +207,7 @@ flowchart LR
 
 ## Roadmap & Future Explorations
 
-Current plans and status live in [docs/plans/PLAN.md](docs/plans/PLAN.md) and [docs/plans/recreation.md](docs/plans/recreation.md). Release bundles, packaging assets, and cutover are complete; remaining work and reserved seams:
+Current plans and status live in [docs/plans/PLAN.md](docs/plans/PLAN.md). Release bundles, packaging assets, and cutover are complete; remaining work and reserved seams:
 
 - **Reply Pipeline & Generation:** implemented (seams, generation core/actions/jobs/SSE, compression worker adapter, guided, images, integration, docs); archived at [docs/archive/plans/w5-reply-generation.md](docs/archive/plans/w5-reply-generation.md); deferred TTS execution is reserved only (job kind, scheduler priority, and media path `audio/<chatID>/...` exist as seams without an implementation).
 - **Release & Cutover:** versioned release bundles (`dist/<os>-<arch>/`), Linux installer/systemd, container, archives, and legacy-tree removal are complete; release tagging/publishing is a remaining decision, not automated.
