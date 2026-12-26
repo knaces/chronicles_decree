@@ -14,7 +14,7 @@ Cache identity, profiles, prefix hash, prompt cache key, and response-id chains 
 - **A connection's budget compression is on or off:** `scroll.connection.budget.compression` `off` empties the compressed bucket; every other accepted value (`balanced`, the settings screen's On; `light`, `strong`, `custom` in saved files) means on. How much a turn is shortened is the compression settings' profile and rate, since one stored shortened text serves every connection.
 - **Compression settings are separate from scroll buckets:** scroll never reads compression enablement, worker, or server-policy settings; bucket selection comes only from scroll budget settings. A zero bucket is authoritative: stored `compressed_text`/`summary` is never sent when its bucket is 0. An enabled bucket with no compressed_text/summary falls back to original text.
 - Allocation fills V with the newest groups older than MRT (newest-first), then C with the next older groups preferring `compressed_text`, then S from the oldest remaining groups up to `AT - R - V_used - C_used`; triggered lore appended between rebuilds draws on the append budget, not history capacity. Overflow collapses the oldest V/C into summary. Hard safety trims non-`ignore_budget` lore first (re-render living lore), then recent rounds down to the retention floor `floor(recent_rounds/2)`; if the remaining mandatory content (instructions + `CT` + `ignore_budget` lore + retention floor) still exceeds MCW, hard error naming components. `ignore_budget` lore is exempt from lore trimming, never from MCW.
-- Final trim protects the stable prefix and the newest main/user message; over-budget is reported, not hidden. `R` is headroom, not a hard cap: appends may consume unused V/C/S; rebuild fires on dirty/RBT/new session, on `total_tokens + pending_append_tokens > MCW`, and whenever an append or transient/lorebook selection would push the payload over MCW (re-allocate inside MCW instead of silent overage). Rebuild-turn triggers (RBT) and append budget terms are separate: RBT is a cadence trigger, append allocation defers within MCW, MCW overage forces rebuild.
+- Final trim protects the stable prefix and the newest main/user message; over-budget is reported, not hidden. `R` is headroom, not a hard cap: appends may consume unused V/C/S; rebuild fires on dirty/TTL/RBT, on `total_tokens + pending_append_tokens > MCW`, and whenever an append or transient/lorebook selection would push the payload over MCW (re-allocate inside MCW instead of silent overage). Rebuild-turn triggers (RBT) and append budget terms are separate: RBT is a cadence trigger, append allocation defers within MCW, MCW overage forces rebuild.
 - `CT` is the explicit main (passed text, turn refs, or the continue tail) measured after that row and everything after it are stripped from history; a configured buffer is only a cache-build reserve when no main exists. `MRT` is `recent_rounds` groups; under pressure history trims down to the retention floor `floor(recent_rounds/2)` groups, which is part of the hard-minimum error check.
 
 ## Rebuild and rolling append
@@ -78,11 +78,10 @@ Recall quotes old turns that left the prompt when the new message touches on the
 
 - MCW unresolved -> typed configuration error at admission.
 - Budget arithmetic impossible -> hard validation error naming the overrun.
-- Rebuild thrash -> TTL/activity/RBT bounds rebuilds; append path otherwise.
+- Rebuild thrash -> only dirty state, TTL, RBT, and MCW trigger rebuilds; append path otherwise. Idle time alone never does.
 - Cache miss or response-id mismatch -> new provider request; never reuse across a stale prefix.
 - Compression race -> CAS rejects the stale write; source edit clears compression.
 
 ## Future hooks
 
 - **D-119/D-031** vectors join recall and score lore by meaning ([retrieval](../../docs/plans/retrieval.md)).
-- **Browser compression worker** (open issue): browser-side LLMLingua-2 compression and server/browser coordination depending on setup; see `../../docs/plans/browser-compression.md`.

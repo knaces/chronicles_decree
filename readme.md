@@ -10,7 +10,7 @@ Each project keeps its own design docs in its own folder. Every page says what i
 |---|---|
 | Design principles, product decisions and their reasons | [docs/DESIGN.md](docs/DESIGN.md) |
 | How the parts fit together | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
-| **Prompt building (scroll)**: order, budgets, cache, lore | [prompting](server/docs/prompting.md), [prompting-scroll](server/docs/prompting-scroll.md) (the main one), [prompting-cache](server/docs/prompting-cache.md), [prompting-lore](server/docs/prompting-lore.md) |
+| **Prompt building (scroll)**: order, budgets, cache, lore | [prompting](server/docs/prompting.md) (start here), [prompting-scroll](server/docs/prompting-scroll.md) (budgets and rebuilds, the main rules), [prompting-cache](server/docs/prompting-cache.md), [prompting-lore](server/docs/prompting-lore.md), [prompting-blocks](server/docs/prompting-blocks.md) |
 | Every other server part (chat, party, generation, images, providers, storage, ...) | [server/docs/index.md](server/docs/index.md) |
 | The interface: behavior, layout, look, sync | [functional-spec](ui/nuxtui/docs/functional-spec.md), [design-rules](ui/nuxtui/docs/design-rules.md), [information-architecture](ui/nuxtui/docs/information-architecture.md), [surface-composition](ui/nuxtui/docs/surface-composition.md), [design-system](ui/nuxtui/docs/design-system.md), [blueprint](ui/nuxtui/docs/blueprint.md) |
 | The compression companion | [companion/README.md](companion/README.md) |

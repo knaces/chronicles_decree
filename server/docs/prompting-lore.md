@@ -4,7 +4,7 @@
 
 ## Insertion foundation
 
-- One insertion spec shared by lorebook entries, character sheet blocks, and author/starred notes: description, keywords/triggers, priority/order, surfaces/scope, transient/budget, recursion; per-variant defaults with hidden advanced overrides. Instruction sets are structural instructions, never insertion entries ([prompting.md](prompting.md)).
+- One insertion spec shared by lorebook entries, character sheet blocks, and author/starred notes: description, keywords/triggers, priority/order, surfaces/scope, transient/budget, recursion; per-variant defaults with hidden advanced overrides. Instruction sets are structural instructions, never insertion entries ([prompting-blocks.md](prompting-blocks.md)).
 - Lore entries live in books owned by a home: `G1` chat, `G2` universe, `G4` user, `G5` character sheet (`G3` reserved). Chat resolution order: G1 snapshot chat lore -> G2 active card embedded lore -> G4 user books, then G5 character sheet entries.
 - Profile lore resolution (`space/prompt_resolve.go`): G2 comes from active card `data.lorebook` ordered position then key with sequential card ids and `Self` = card display name; G4 comes from the user books attached to the chat (`lorebook.refs` creation snapshot, in attachment order, sequential ordinal view ids) with literal `{{self}}`; missing attached books are skipped and malformed stored entries are skipped.
 - Entry fields: description, keywords, trigger methods/scope, turn type (user|universe|any), probability, probability gate, cooldown, cadence, match depth/token window, recursion settings, transient flag, ignore-budget flag, priority, enabled, surfaces.

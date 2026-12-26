@@ -1,75 +1,59 @@
-# Prompting
+# Prompt building: overview
 
-**Purpose.** Turn chat state, entities, and settings into one ordered, provider-agnostic prompt payload for every LLM surface (scene, party, universe reaction, image textgen, preview). Prompting is read-only: it never writes chat rows; the reply pipeline owns execution and commit. Ordering is structural: fixed contributors + scoped surfaces replace loose anchor/preset tables; authors control content, scope, placement, and toggles, never arbitrary insertion anchors. The stable prefix is a first-class contract ([prompting-cache.md](prompting-cache.md)).
+**Purpose.** Build one prompt from the card, the lore, the chat and the settings, so that the model follows the instructions and the newest events most, still knows the early and middle story, and the provider can reuse what it already read.
 
-Related: cache identity/profiles in [prompting-cache.md](prompting-cache.md); browsing budgets in [prompting-scroll.md](prompting-scroll.md); lore triggers in [prompting-lore.md](prompting-lore.md); commands/actions in [actions.md](actions.md); party shapes in [party.md](party.md).
+**The idea.** The front of the prompt stays the same from turn to turn, so the provider's cache covers it. The end is rebuilt every turn on purpose: instructions and changing data stand next to the newest message, where models weigh them most. Roleplay quality ranks above cache hits ([why](../../docs/DESIGN.md#product-decisions)).
 
-## Pipeline
+## Layout, top to bottom
 
-1. **Request:** `Window(chat, surface, grouping, profile, main)` identifies one payload shape; the engine key uses chat + provider identity + surface + grouping + profile + scope id ([prompting-cache.md](prompting-cache.md)).
-2. **Contributors:** each contributor emits blocks from one source in fixed order: card instruction sets, card example, promptbook instructions, scenario instruction, chat define, party cast, lorebook (baked/appended/transient), post instructions (card -> scenario -> promptbook), volatile history turns, action writer, extension state (current universe-store records), main slot. Contributors are a fixed slice, never sorted ad hoc; a new source appends one contributor.
-3. **Composition order:** the `scene` profile order is static (instructions -> example -> promptbook -> scenario -> chat define -> party cast -> baked lore) -> scroll (summary head, compressed middle, verbatim history) -> volatile history turns with lore appends and recalled old turns ([prompting-scroll.md](prompting-scroll.md#recall)) between them -> action writer -> transient lore -> extension state -> post instructions -> main, so everything that changes per turn follows the history; party and universe calls place main right after the turns instead, because their main is a committed reply and a request must end on an instruction, not on an assistant message; `ProfilePlan.Blocks()` in `scroll/profile.go` is authoritative for every profile (scene also places active card info and final instruction; party profiles insert profile pieces, party pre/example/member info/post; universe profiles insert reactions/pacing/post/final; `image-textgen` is pre/style/scenario -> history -> extension state -> focus -> post). The prefix hash covers static + scroll blocks + request-rule revision; lore appends, transient, action writer, volatile turns, extension state, post instructions, party/universe/image tail pieces, and main are tail and never hashed.
-4. **Profiles:** named layouts (`scene`, `party-piggyback`, `party-short`, `universe-party`, `universe-short`, `image-textgen`). A profile owns exact block order, trim/hash boundaries (`TrimPrefix`, `HashPrefix`, `BasePrefixHash`), grouping, and cache hints. Piggyback party/universe profiles reuse the surface payload prefix; short formats hash their own leading prefix. One profile registry; no second assembly path.
-5. **Message renderer:** the sole block-to-message transform: final-role rewrite (trailing instruction role), macro expansion, request regex, empty/trim drop, speaker tags, role clamp, merge consecutive same-role messages. Provider protocols only frame these messages.
+Order of the main reply (`scene`):
 
-## Scope and card composition
-
-| Source | Scope | Notes |
+| Part | Holds | Changes |
 |---|---|---|
-| Card instruction sets / post sets | scope set + toggles | Structural instructions, not insertion entries; `default_toggle` and `required` (required cannot be chat-disabled); surfaces user/party/universe; empty scope = every surface; unknown value rejects the write; surface filter after toggles |
-| Scenario instructions / post / greetings | active scenario (no scope) | Scenario overlays a universe; scenario scope removed (always applies to the selected chat; surfaces remain on lore/promptbook/instruction sets/card scopes); image textgen reads scenario instruction as user surface; greetings belong to the scenario overlay; image_style layered bias injected with image generation ([images-media.md](images-media.md)) |
-| Card example, chat define, party cast | every surface | Chat define is "The user is <name>." (persona or profile name) |
-| Promptbook entries | placement instruction/post + scope set | Referenced from profile config/chat settings, never from cards; merged profile-first then chat, deduped; per-chat toggles/mutes |
-| Lore entries | every surface + per-entry `surfaces` (D-161) | Trigger scope (where to look) is separate from surfaces (where it applies); see [prompting-lore.md](prompting-lore.md) |
-| Action writer | profile-controlled, every surface | Optional db-writer instruction, off unless `prompting.scene.action_writer_enabled` is true, and the expression instruction while a speaker of the call has expression pictures ([expressions.md](expressions.md)); never in the cached prefix |
-| Extension state (extension store) | every surface or per-definition scope | Current tracked records regenerated each pull; volatile tail; never in prefix hash ([extensions.md](extensions.md)) |
-| History and main | every surface | Grouping full_round/party_rows; main excluded from prefix hash |
+| 1. Instructions | card instructions, example, promptbook, scenario, who the user is, party cast | when edited |
+| 2. Baked lore | lore that triggered at the last rebuild | at a rebuild |
+| 3. Older history | summary, then compressed turns, then whole turns | at a rebuild |
+| 4. Recent turns | the newest turns, with lore and recalled quotes placed where they triggered | grows every turn |
+| 5. Live data | command instructions, transient and probability lore, tracked state | every turn |
+| 6. Post instructions | card, scenario, promptbook, then the final instruction | one fresh copy every turn |
+| 7. Newest message | what the user just wrote, sent once | every turn |
 
-- Structural order, no anchor table: ordering comes from the fixed pipeline and profile layout; users configure content, scope, placement, and toggles. Instruction sets are structural instructions, not insertion entries; lorebook entries, character sheet blocks, and author/starred notes share one insertion spec with per-variant defaults ([prompting-lore.md](prompting-lore.md)). Author-note-style injections are starred pins over chat G1 entries plus a quick-create tail scratchpad entry (transient, ignore-budget, always-on; edits never affect the prefix cache; promotable to normal lore); promptbook/scenario/card post instructions remain authored text, not a separate anchor mechanism.
-- Macros (one pass, never recursive): `{{user}}`, `{{universe}}`, `{{self}}`, `{{party}}`, `{{allparty}}`, `{{allnotuser}}`, `{{firstnotuser}}`, `{{image_model}}`, command macros. Expansion stages are explicit: contributor build expands entity-bound values (`{{self}}`/card/scenario/universe references), message render expands runtime values (`{{user}}`, party rosters, `{{image_model}}`) once, the action/regex layer expands command macros, saved text expands `{{user}}` after response rules, and greeting rows expand every available name when written ([chat.md](chat.md)). `{{user}}` is `User` until a persona is set. While nobody else is in the party, `{{allnotuser}}` reads "a companion" and `{{firstnotuser}}` stays literal, so a card can say what a missing character means. Other missing context stays literal. Text after the history can also read stored state with `{{= expression }}` ([command-expressions.md](command-expressions.md)).
-- Regex: one request, one response and one display section, target sets per side; a rule mixes no sections/target families; flags are allowlisted `i|m|s|U`; card rules merge before profile rules (`{{self}}` expands only for card rules, profile rules keep it literal); chat disables by rule id; invalid rules are skipped/reported. Request rules run per block after macros and before trimming/token counting (flags, capture-once, optional command, block groups instruction/lore/scenario/history with age windows; the main message is history at age 0, a continue directive is instruction); block token counts and trimming measure the expanded/rule-transformed text while the renderer still applies macros/rules once to authored block text. Response rules rewrite raw generated text before storage, collect commands, and are mirrored by the stream gate; boundary-bearing rules restrict rewrite and command collection to complete captured spans in both stream and final passes; final provider text is authoritative. Display rules (`shown_user_message`, `shown_reply`, `shown_party_reply`) have no boundaries, commands or block groups and change only what a client shows: `POST /chats/{id}/display` applies the chat's effective rules to the texts it is given, reads no chat rows and stores nothing. RE2 matching is linear, and a rule whose result would exceed 1 MiB is skipped.
+- Parts 1 to 3 are the cached prefix. Parts 4 to 7 are the tail.
+- Party and universe calls answer a reply that is already written, so there the message comes right after the recent turns and the instructions close the prompt.
+- **Undecided:** whether the newest message should stand before the post instructions. It did before the December 2026 rebuild; no reason for the change is recorded.
 
-## Main slot and history
+## What happens when
 
-- Exactly one `main`: `MainText` (new user text), `MainTurnRefs` (referenced rows become main; those rows and later are stripped from history), `MainContinue` (keeps the tail and sends `scene.continue_instruction` as the newest user message; also used when the referenced row is a reply or greeting). The main carries the referenced row's role (user boundary -> user final; primary/party -> assistant). Profiles place it once; prefix reuse gates on main key only.
-- History buckets (newest to oldest): current turn (`CT`), recent rounds (`MRT`), verbatim older (`V`), compressed older (`C`), summary residual (`S`). A greeting is a singleton boundary and never joins CT. Budgets live in [prompting-scroll.md](prompting-scroll.md).
+**First build and every rebuild.** Everything is worked out again: which lore is baked in, which turns stay whole, which are compressed, and what the summary covers. Compressed text and summaries prepared since the last rebuild come into use only now. Updated copies of edited lore collapse into the newest text.
 
-## Profile prompt pieces
+**A normal turn.** Everything already sent stays where it is. The new turns are added after it, newly triggered lore is added after them, and parts 5 to 7 are made fresh. Older turns are not moved: they stay in place until the next rebuild.
 
-- Profile config `prompting.*` supplies prompt copy; the resolver maps effective values into `scroll.Snapshot` (`PromptProfileData`): `scene.action_writer` (only when `action_writer_enabled`)/`image_model`/`final_instruction`/`final_role`/`continue_instruction`/`draft_instruction`; a `system` final role applies when a main follows (an instruction that closes the request is sent as the user); `party.single`/`single_sticky`/`group`/`group_sticky`/`post`/`post_piggyback`/`example`/`member_info`/`instruction_append` (`PartyPrompts.Pre` mirrors `single`, `Post` mirrors `post`; `example` owns party example, card `party_example` dropped); `universe.reactions`/`party_header`/`party_footer`/`party_post`/`party_post_name`/`party_final`/`party_final_name` plus `party_pacing[party_pacing_index]`; `image.textgen_pre`/`style`/`textgen_post`/`focus` + `focus_instructions[focus]` and active scenario instruction as `ImagePrompts.Scenario`.
-- `party_pacing_index` out of range reads as index 0; missing/unknown focus instruction resolves empty; schema-validated config is still type-guarded at read.
-- `image-textgen` `image-focus` and `image-post` are volatile user blocks after extension state; prefix hash stays pre+style+scenario.
+**A rebuild happens** when nothing is built yet, after a set number of turns, when the prompt would outgrow the context, when the cache lifetime ran out, or when something already sent became wrong: an edited or deleted old turn, changed instructions or settings, or lore that was sent and then switched off or deleted. Edited lore does not rebuild; it is added once as `(Updated)`. Idle time alone does not rebuild.
 
-## Diagnostics
+## What must fit, and what gives way
 
-- Read-only previews expose effective blocks, budget report, lore activation, prefix hash, cache hints, per-profile party prompts, and token estimate; they never call providers or mutate state. Stored-request replay (D-083) is a future raw-body path outside prompt building.
+1. **Must fit:** instructions and post instructions, the newest message, lore marked "ignore budget", and at least half of the recent rounds.
+2. **Shares the rest:** other lore up to its cap, then recent rounds, older history, and free room for the next turns.
 
-## Ownership
+When space is short, older history shrinks first, then normal lore goes, then recent rounds drop to half. The result is one of three states:
 
-| Concern | Owner | Rule |
-|---|---|---|
-| Block order, contributors, scope filters, message renderer | prompting (`scroll` + `chat/prompt`) | read-only assembly |
-| Profiles, prefix hash, cache entries, response chains | prompting (`scroll`) | per [prompting-cache.md](prompting-cache.md) |
-| History buckets, budgets, trimming | scroll | never mutates chat rows |
-| Macro/regex evaluation | prompting helpers | one implementation shared by replies, previews, view transform |
-| Provider wire format | provider layer | never knows prompt structure |
-| Prompt inputs (cards, lore, promptbook, settings) | their managers | resolved through config; prompting never writes |
+| State | Meaning |
+|---|---|
+| Normal | room is left, so several turns are only appended |
+| Tight | it works, but every turn rebuilds and the cache does not help; the context bar says what takes the room |
+| Error | the parts that must fit do not; the error names each part and its size. Instructions are never cut silently |
 
-## Invariants
+- There is one context size. Response size has no part in the split.
+- **Undecided:** the lore cap is a percent of the whole context, not of what is left after the instructions. With long instructions, lore can take most of the remaining room.
 
-- One pipeline: preview, reply, party rounds, universe reactions, image textgen, and view transform share the window/profile/renderer and macro/regex definitions.
-- Order is never sorted; post instructions, transient lore, action writer, volatile turns, extension state, and main never enter the cached prefix; static scope changes can split the prefix per surface.
-- Assembly is deterministic for identical state and inputs and performs no provider I/O or storage writes.
-- Invalidation after commit through notify: source edits dirty affected entries; chat appends are no-ops; lore edits append or go pending.
+## Which page has the rules
 
-## Failure modes
+| Question | Page |
+|---|---|
+| How is the room divided; when is it rebuilt; recall; compressed turns | [prompting-scroll.md](prompting-scroll.md) |
+| What does the provider reuse; how do party members share a prefix | [prompting-cache.md](prompting-cache.md) |
+| When does lore trigger; where does it go; what are its caps | [prompting-lore.md](prompting-lore.md) |
+| Exact block order, scopes, macros, regex, prompt text settings | [prompting-blocks.md](prompting-blocks.md) |
+| Keeping the provider's cache alive between turns | [cache-keepalive.md](cache-keepalive.md) |
 
-- Instructions + main exceed context -> hard error naming tokens/context; never silent instruction truncation.
-- Unresolved template tag -> error; invalid regex rule -> skipped/reported; invalid scope -> write rejected; malformed lore entry -> skipped.
-- Stale cache -> rebuild on dirty/TTL/turns-since-rebuild/budget overflow; transient lore rerolls per pull.
-- Missing contributor source -> omit the block; never substitute a hidden copy.
-
-## Future hooks
-
-- **D-112** view pipeline reuses renderer/macro/regex definitions on a read-only history view; no second prompt pipeline or storage; display never fires commands.
-- **D-119/D-031** retrieval/score and websearch contribute through contributor contracts; **D-052** command hooks use the command/action registry; **D-083** replay bypasses prompt building.
+This page only explains. When it and a page above differ, that page is right and this one is fixed.
