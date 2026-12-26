@@ -875,6 +875,33 @@ describe('ChatTimeline scroll owner', () => {
     expect((scroller.element as HTMLElement).scrollTop).toBe(1000);
   });
 
+  it.each([30, 80])('keeps following when a taller viewport clamps the offset and content grows by %i', async (growth) => {
+    const row = makeRow({ id: 'row-1', position: 1 });
+    mocks.chat.rows = [row];
+    mocks.chat.turns = [makeTurn('turn-1', [row])];
+    const { child } = mountTimeline();
+    await flushPromises();
+
+    const scroller = child.find('[role="log"]');
+    defineScroller(scroller.element, { scrollHeight: 1000, clientHeight: 280, scrollTop: 720 });
+    await scroller.trigger('scroll');
+    expect(jumpButton(child).exists()).toBe(false);
+
+    // Sending empties the composer: the viewport is 20px taller, the browser
+    // moves the offset to 700, and the sent message lands before the event.
+    defineScroller(scroller.element, {
+      scrollHeight: 1000 + growth,
+      clientHeight: 300,
+      scrollTop: 700,
+    });
+    await scroller.trigger('scroll');
+    expect(jumpButton(child).exists()).toBe(false);
+
+    defineScroller(scroller.element, { scrollHeight: 1100, clientHeight: 300, scrollTop: 600 });
+    await scroller.trigger('scroll');
+    expect(jumpButton(child).exists()).toBe(true);
+  });
+
   it('keeps pinning through late layout growth echoes and still unpins on a genuine upward scroll', async () => {
     const { child } = mountTimeline();
     await settle();

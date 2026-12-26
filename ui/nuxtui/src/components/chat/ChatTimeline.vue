@@ -712,8 +712,17 @@ function resetObservedMetrics(): void {
 }
 
 /**
+ * Where the last observed offset sits in a viewport of this height. A taller
+ * viewport (the composer shrinks after a send) moves the end up, and the
+ * browser clamps the offset to it without the user scrolling.
+ */
+function unmovedScrollTop(clientHeight: number): number {
+  return Math.min(lastObservedScrollTop, Math.max(0, lastObservedScrollHeight - clientHeight));
+}
+
+/**
  * True when content grew under the pinned viewport without the user moving:
- * the offset still equals the last observed offset and scrollHeight grew past
+ * the offset is still the last observed or clamped one and scrollHeight grew past
  * the last observed height. Late layout (turn action bar mounting, markdown
  * settling) grows scrollHeight after the last bottom write; the queued scroll
  * echo or ResizeObserver callback follows the new bottom instead of unpinning.
@@ -728,7 +737,8 @@ function shouldFollowLayoutGrowth(metrics: {
   if (activePrependAnchor || isPrependPending(prependGate)) return false;
   if (lastObservedScrollTop < 0 || lastObservedScrollHeight < 0) return false;
   return (
-    metrics.scrollTop === lastObservedScrollTop &&
+    metrics.scrollTop <= lastObservedScrollTop &&
+    metrics.scrollTop >= unmovedScrollTop(metrics.clientHeight) - 0.5 &&
     metrics.scrollHeight > lastObservedScrollHeight
   );
 }
@@ -736,13 +746,13 @@ function shouldFollowLayoutGrowth(metrics: {
 /**
  * True when the user moved the viewport up since the last write/observation,
  * however little. Programmatic writes record their offset, so they never
- * match; a shrink clamp (lower height, or still at the very bottom) does not
- * either.
+ * match; a clamp (lower content, taller viewport, or still at the very bottom)
+ * does not either.
  */
 function userMovedUp(el: HTMLElement): boolean {
   if (lastObservedScrollTop < 0 || activePrependAnchor) return false;
   return (
-    el.scrollTop < lastObservedScrollTop - 0.5 &&
+    el.scrollTop < unmovedScrollTop(el.clientHeight) - 0.5 &&
     el.scrollHeight >= lastObservedScrollHeight &&
     el.scrollHeight - el.clientHeight - el.scrollTop > 0.5
   );
