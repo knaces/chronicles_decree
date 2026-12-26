@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
@@ -288,24 +289,27 @@ func (t *universeTarget) findExisting(ctx context.Context, tx storage.Tx) (strin
 	return card.ID, card.Revision, card.Name, true, same, upgrade, nil
 }
 
-func (t *universeTarget) copyCandidate(ctx context.Context, tx storage.Tx) (string, error) {
-	cards, err := t.s.universes.ListTx(ctx, tx)
-	if err != nil {
-		return "", err
-	}
-	taken := make(map[string]bool, len(cards))
-	for _, card := range cards {
-		taken[card.Name] = true
-	}
-	name := t.item.universe.Input.Name
+// freeCopyName is the first free name for a copy of name, under the date code
+// name already has.
+func (s *Service) freeCopyName(name string, taken func(string) bool) (string, error) {
 	code := identity.CodeOf(name)
 	if len(code) > 3 {
 		code = code[:3]
 	}
 	if len(code) < 3 {
-		code = identity.Prefix(t.s.now())
+		code = identity.Prefix(s.now())
 	}
-	return identity.Allocate(code, identity.DisplayName(name), func(candidate string) bool { return taken[candidate] })
+	return identity.Allocate(code, identity.DisplayName(name), taken)
+}
+
+func (t *universeTarget) copyCandidate(ctx context.Context, tx storage.Tx) (string, error) {
+	cards, err := t.s.universes.ListTx(ctx, tx)
+	if err != nil {
+		return "", err
+	}
+	return t.s.freeCopyName(t.item.universe.Input.Name, func(candidate string) bool {
+		return slices.ContainsFunc(cards, func(card universe.Card) bool { return card.Name == candidate })
+	})
 }
 
 func (t *universeTarget) create(ctx context.Context, tx storage.Tx, name string) (string, string, error) {
@@ -390,19 +394,9 @@ func (t *characterTarget) copyCandidate(ctx context.Context, tx storage.Tx) (str
 	if err != nil {
 		return "", err
 	}
-	taken := make(map[string]bool, len(sheets))
-	for _, sheet := range sheets {
-		taken[sheet.Name] = true
-	}
-	name := t.item.character.Input.Name
-	code := identity.CodeOf(name)
-	if len(code) > 3 {
-		code = code[:3]
-	}
-	if len(code) < 3 {
-		code = identity.Prefix(t.s.now())
-	}
-	return identity.Allocate(code, identity.DisplayName(name), func(candidate string) bool { return taken[candidate] })
+	return t.s.freeCopyName(t.item.character.Input.Name, func(candidate string) bool {
+		return slices.ContainsFunc(sheets, func(sheet character.Sheet) bool { return sheet.Name == candidate })
+	})
 }
 
 func (t *characterTarget) create(ctx context.Context, tx storage.Tx, name string) (string, string, error) {
@@ -472,19 +466,9 @@ func (t *promptbookTarget) copyCandidate(ctx context.Context, tx storage.Tx) (st
 	if err != nil {
 		return "", err
 	}
-	taken := make(map[string]bool, len(entries))
-	for _, entry := range entries {
-		taken[entry.Name] = true
-	}
-	name := t.item.prompt.Input.Name
-	code := identity.CodeOf(name)
-	if len(code) > 3 {
-		code = code[:3]
-	}
-	if len(code) < 3 {
-		code = identity.Prefix(t.s.now())
-	}
-	return identity.Allocate(code, identity.DisplayName(name), func(candidate string) bool { return taken[candidate] })
+	return t.s.freeCopyName(t.item.prompt.Input.Name, func(candidate string) bool {
+		return slices.ContainsFunc(entries, func(entry promptbook.Entry) bool { return entry.Name == candidate })
+	})
 }
 
 func (t *promptbookTarget) create(ctx context.Context, tx storage.Tx, name string) (string, string, error) {
@@ -561,19 +545,9 @@ func (t *lorebookTarget) copyCandidate(ctx context.Context, tx storage.Tx) (stri
 	if err != nil {
 		return "", err
 	}
-	taken := make(map[string]bool, len(books))
-	for _, book := range books {
-		taken[book.Name] = true
-	}
-	name := t.item.lorebook.Item.Name
-	code := identity.CodeOf(name)
-	if len(code) > 3 {
-		code = code[:3]
-	}
-	if len(code) < 3 {
-		code = identity.Prefix(t.s.now())
-	}
-	return identity.Allocate(code, identity.DisplayName(name), func(candidate string) bool { return taken[candidate] })
+	return t.s.freeCopyName(t.item.lorebook.Item.Name, func(candidate string) bool {
+		return slices.ContainsFunc(books, func(book lorebook.Book) bool { return book.Name == candidate })
+	})
 }
 
 func (t *lorebookTarget) create(ctx context.Context, tx storage.Tx, name string) (string, string, error) {
@@ -661,19 +635,9 @@ func (t *quickReplyTarget) copyCandidate(ctx context.Context, tx storage.Tx) (st
 	if err != nil {
 		return "", err
 	}
-	taken := make(map[string]bool, len(entries))
-	for _, entry := range entries {
-		taken[entry.Name] = true
-	}
-	name := t.item.quick.Name
-	code := identity.CodeOf(name)
-	if len(code) > 3 {
-		code = code[:3]
-	}
-	if len(code) < 3 {
-		code = identity.Prefix(t.s.now())
-	}
-	return identity.Allocate(code, identity.DisplayName(name), func(candidate string) bool { return taken[candidate] })
+	return t.s.freeCopyName(t.item.quick.Name, func(candidate string) bool {
+		return slices.ContainsFunc(entries, func(entry quickreply.QuickReply) bool { return entry.Name == candidate })
+	})
 }
 
 func (t *quickReplyTarget) create(ctx context.Context, tx storage.Tx, name string) (string, string, error) {
