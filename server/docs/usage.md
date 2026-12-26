@@ -54,8 +54,9 @@ against the provider's own records.
   `first_token_ms` is the provider's part of the wait, `build_ms` the app's.
 - `hint` (also `rebuild_hint` in the context preview) appears while recent turns
   keep rebuilding for `room`; no other reason counts. `scroll.RebuildHint` owns the
-  rule: at least 3 such turns, closer together than half the automatic interval of
-  the context size (2 to 8 turns), at the current context size. It is information
+  rule: at least 3 such turns, closer together than a quarter of the automatic interval
+  of the context size (2 to 4 turns), at the current context size. Turns that fill the
+  room and then cause a rebuild are the normal cycle and never raise it. It is information
   only; a client may offer to hide it.
 
 ## Failure

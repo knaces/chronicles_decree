@@ -75,11 +75,12 @@ func TestRebuildHintCountsOnlyRoom(t *testing.T) {
 		{"every turn", 32768, "nrrr", true},
 		{"two are not a habit", 32768, "nrr", false},
 		{"other reasons", 32768, "nsssssss", false},
-		{"every third turn, 32k", 32768, "raaraara", true},
+		{"every other turn is a cycle, 32k", 32768, "rararara", false},
+		{"most turns at 32k", 32768, "rrarrarr", true},
 		{"every other turn is normal at 8k", 8192, "rararara", false},
 		{"most turns at 8k", 8192, "rrarrarr", true},
-		{"every sixth turn, 128k", 131072, "raaaaaraaaaaraaaaaraaaaaraaaaara", true},
-		{"every tenth turn, 128k", 131072, "raaaaaaaaaraaaaaaaaaraaaaaaaaara", false},
+		{"every third turn, 128k", 131072, "raaraaraaraaraaraaraaraaraaraara", true},
+		{"every fifth turn is a cycle, 128k", 131072, "raaaaraaaaraaaaraaaaraaaaraaaara", false},
 		{"it stopped", 32768, "rrrraaaa", false},
 	} {
 		hint, often := RebuildHint(turns(tc.size, tc.history))

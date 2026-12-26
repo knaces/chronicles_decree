@@ -51,7 +51,7 @@ Order of giving way: older history shrinks, then normal lore is trimmed (added l
 | Hard error | `INSTRUCT` + `CT` + `ignore_budget` lore + the kept half of the recent rounds exceed `MCW` | typed error naming `MCW` and each part that is too large |
 | No context size | `MCW` unset or not positive | validation error before anything is built |
 
-- **Hints** (`budget.hints`: `kind`, `cause`, message with what helps): `append` means the finished prompt has less free room than one recent round takes. `rebuilds` (`RebuildHint`) looks back instead: recent turns kept rebuilding for lack of room ([usage.md](usage.md#rebuilds-and-appends)). The cause is `lore` or `instructions` when they take half of `MCW`, else `context`. A larger context is advised only while the model takes one. The chat context bar shows `append`; nothing is stopped.
+- **Hints** (`budget.hints`: `kind`, `cause`, message with what helps): `append` means the finished prompt has less free room than one recent round takes. `rebuilds` (`RebuildHint`) looks back instead: nearly every recent turn rebuilt for lack of room ([usage.md](usage.md#rebuilds-and-appends)). The cause is `lore` or `instructions` when they take half of `MCW`, else `context`. A larger context is advised only while the model takes one. The chat context bar shows `append`; nothing is stopped.
 - **Warnings** in the payload, never fatal: tight context, hard blocks exceed `MCW`, lore trimmed by N tokens with the dropped entries, added lore deferred.
 
 ## Rebuild or append
@@ -77,7 +77,7 @@ Order of giving way: older history shrinks, then normal lore is trimmed (added l
 | `lore` | lore already sent was switched off or deleted |
 | `settings` | settings, instructions, cast, or connection changed |
 | `interval` | `RBT` turns have passed |
-| `room` | the next turn did not fit |
+| `room` | the next turn did not fit; the normal end of a run of appends |
 
 ## Recall
 

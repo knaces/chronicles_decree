@@ -11,7 +11,7 @@ const (
 	BuildLore     BuildReason = "lore"     // lore already sent was switched off or deleted
 	BuildSettings BuildReason = "settings" // settings, instructions, cast, or connection changed
 	BuildInterval BuildReason = "interval" // the planned number of turns has passed
-	BuildRoom     BuildReason = "room"     // the next turn no longer fit
+	BuildRoom     BuildReason = "room"     // the next turn no longer fit; the normal end of a run of appends
 )
 
 // PromptBuild describes how one sent prompt came about. The sizes are those of

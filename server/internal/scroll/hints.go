@@ -49,12 +49,14 @@ func appendHint(report BudgetReport, round, limit int) (BudgetHint, bool) {
 const (
 	rebuildHintMinCount  = 3 // fewer rebuilds say nothing about the chat
 	rebuildHintMinWindow = 8 // turns looked at, or one automatic interval if longer
-	rebuildHintMaxGap    = 8 // rebuilds this far apart cost little at any size
+	rebuildHintMinGap    = 2 // turns between rebuilds; at this distance or more
+	rebuildHintMaxGap    = 4 // they are the normal cycle, at small and large sizes
 )
 
 // RebuildHint reports a chat whose recent turns, newest first, ran out of room
-// much more often than the automatic interval of the context size leads one to
-// expect. Rebuilds for any other reason never count. Turns at another context
+// nearly every time. Turns that fill the room and then cause a rebuild are the
+// normal cycle and give no hint; only rebuilds far closer together than the
+// automatic interval of the context size do. Other reasons never count. Turns at another context
 // size are left out, so a changed size starts over.
 func RebuildHint(turns []PromptBuild) (BudgetHint, bool) {
 	if len(turns) == 0 {
@@ -62,7 +64,7 @@ func RebuildHint(turns []PromptBuild) (BudgetHint, bool) {
 	}
 	size := turns[0].ContextSize
 	auto := AutoRebuildTurns(size)
-	gap := min(max(auto/2, 2), rebuildHintMaxGap)
+	gap := min(max(auto/4, rebuildHintMinGap), rebuildHintMaxGap)
 	window := max(auto, rebuildHintMinWindow)
 	seen, count, newest := 0, 0, -1
 	for i, turn := range turns {
