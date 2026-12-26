@@ -156,9 +156,9 @@ func TestInternalPromptSourceResolverPreviewAndPayload(t *testing.T) {
 	}
 	if snap.Scroll.TurnGrouping != scroll.GroupingFullRound ||
 		snap.Scroll.PartyTurnGrouping != scroll.GroupingPartyRows ||
-		snap.Scroll.Lore.Tokens != 0 || snap.Scroll.Lore.Percent != 25 ||
+		snap.Scroll.Lore.Tokens != 0 || snap.Scroll.Lore.Percent != 15 ||
 		snap.Scroll.Lore.TransientPercent != 40 || snap.Scroll.Lore.AppendTokens != 0 ||
-		snap.Scroll.Lore.AppendPercent != 10 || snap.Scroll.Lore.AllowOverage {
+		snap.Scroll.Lore.AppendPercent != 15 || snap.Scroll.Lore.AllowOverage {
 		t.Fatalf("snap.Scroll = %+v", snap.Scroll)
 	}
 	// Profile promptbook defaults were materialized into the chat creation

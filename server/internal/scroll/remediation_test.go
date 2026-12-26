@@ -452,6 +452,10 @@ func TestAppendAndTransientGrowthForcesRebuildOrError(t *testing.T) {
 	gateEntry := alwaysOnLore("4", "Gate4", "gate info")
 	gateEntry.Keywords = []string{"gate"}
 	base3.ChatLore = []lore.Entry{gateEntry}
+	// The small entry must fit the pool of a 200-token context.
+	base3.Scroll = ScrollSettings{Lore: LoreSettings{
+		Configured: true, Percent: 25, TransientPercent: 40, AppendPercent: 10,
+	}}
 	src3 := &memSource{snap: base3}
 	win3 := Window{ChatID: "chat-pending-over", Profile: ProfileScene, ScopeID: "main"}
 	first, err := eng.Pull(ctx, src3, PullRequest{Window: win3, Connection: conn})

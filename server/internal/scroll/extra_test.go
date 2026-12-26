@@ -76,7 +76,7 @@ func TestLoreAppendCapDeferredUntilRebuild(t *testing.T) {
 	}
 	huge := lore.Entry{
 		Home: lore.HomeChat, ID: "huge", Name: "Huge", Enabled: true,
-		Description: strings.Repeat("lore ", 400),
+		Description: strings.Repeat("lore ", 200),
 		Scope:       defaultLoreScope(), TurnType: lore.TurnAny,
 		Keywords: []string{"gate"}, Fuzzy: true, BM25Enabled: true,
 		Priority:   lore.DefaultPriority,

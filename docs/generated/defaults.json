@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "4a427fc186930bf2b811e07892a0b5e1b3f89b69deec4c2ddbc70723c39293d2",
+  "catalog_hash": "0cd5668248d0f01cbda6e20edaa6cfad45c6518b85b9f801cc8799f159f7040a",
   "catalogs": [
     {
       "id": "app",
@@ -1556,7 +1556,7 @@
     },
     {
       "id": "scroll",
-      "version": "5",
+      "version": "6",
       "scope": "profile",
       "source": "configs/scroll.jsonc",
       "schema": {
@@ -1943,9 +1943,9 @@
           },
           "lore": {
             "allow_overage": false,
-            "append_percent": 10,
+            "append_percent": 15,
             "append_tokens": 0,
-            "percent": 25,
+            "percent": 15,
             "tokens": 0,
             "transient_percent": 40
           },
@@ -3887,9 +3887,9 @@
       },
       "lore": {
         "allow_overage": false,
-        "append_percent": 10,
+        "append_percent": 15,
         "append_tokens": 0,
-        "percent": 25,
+        "percent": 15,
         "tokens": 0,
         "transient_percent": 40
       },
@@ -5081,7 +5081,7 @@
     },
     {
       "id": "scroll",
-      "version": "5",
+      "version": "6",
       "values": {
         "connection": {
           "budget": {
@@ -5109,9 +5109,9 @@
         },
         "lore": {
           "allow_overage": false,
-          "append_percent": 10,
+          "append_percent": 15,
           "append_tokens": 0,
-          "percent": 25,
+          "percent": 15,
           "tokens": 0,
           "transient_percent": 40
         },

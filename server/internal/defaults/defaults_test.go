@@ -310,7 +310,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if cat.Source != wantSources[i] {
 			t.Errorf("catalog[%d].Source = %q, want %q", i, cat.Source, wantSources[i])
 		}
-		wantVersion := map[string]string{"app": "10", "profile": "19", "scroll": "5", "cache": "2"}[cat.ID]
+		wantVersion := map[string]string{"app": "10", "profile": "19", "scroll": "6", "cache": "2"}[cat.ID]
 		if cat.Version != wantVersion {
 			t.Errorf("catalog[%d].Version = %q, want %s", i, cat.Version, wantVersion)
 		}
@@ -431,8 +431,8 @@ func TestLoadShippedDefaults(t *testing.T) {
 	}
 	assertPathValue(t, scroll.Values, "scroll.turn_grouping", "full_round")
 	assertPathValue(t, scroll.Values, "scroll.party_turn_grouping", "party_rows")
-	assertPathValue(t, scroll.Values, "scroll.lore.percent", float64(25))
-	assertPathValue(t, scroll.Values, "scroll.lore.append_percent", float64(10))
+	assertPathValue(t, scroll.Values, "scroll.lore.percent", float64(15))
+	assertPathValue(t, scroll.Values, "scroll.lore.append_percent", float64(15))
 	assertPathValue(t, scroll.Values, "scroll.connection.budget.mode", "simple")
 	assertPathValue(t, scroll.Values, "scroll.connection.budget.preset", "balanced")
 	assertPathValue(t, scroll.Values, "scroll.connection.cache.ttl_secs", float64(86400))
@@ -521,7 +521,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		}
 		wantVersion := "19"
 		if u.ID == "scroll" {
-			wantVersion = "5"
+			wantVersion = "6"
 		}
 		if u.Version != wantVersion {
 			t.Errorf("unit %q version = %q, want %s", u.ID, u.Version, wantVersion)

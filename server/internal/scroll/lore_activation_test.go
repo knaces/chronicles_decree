@@ -39,8 +39,8 @@ func TestPayloadLoreActivationReportsBakedAndTransient(t *testing.T) {
 	if len(act.Appends) != 0 || len(act.Deferred) != 0 || len(act.Dropped) != 0 {
 		t.Fatalf("unexpected appends/deferred/dropped: %+v", act)
 	}
-	if act.Budget != 2048 || act.Used <= 0 || act.Used > act.Budget {
-		t.Fatalf("Budget=%d Used=%d, want budget 2048 and 0<used<=budget", act.Budget, act.Used)
+	if act.Budget != 1229 || act.Used <= 0 || act.Used > act.Budget {
+		t.Fatalf("Budget=%d Used=%d, want budget 1229 and 0<used<=budget", act.Budget, act.Used)
 	}
 	if act.Warnings == nil {
 		t.Fatal("Warnings is nil, want non-nil slice")

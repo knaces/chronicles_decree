@@ -4,7 +4,7 @@
 
 Shipped catalogs, seed units, define metadata, and the catalog hash. No profile overrides are applied.
 
-Catalog hash: `4a427fc186930bf2b811e07892a0b5e1b3f89b69deec4c2ddbc70723c39293d2`
+Catalog hash: `0cd5668248d0f01cbda6e20edaa6cfad45c6518b85b9f801cc8799f159f7040a`
 
 ## Catalogs
 
@@ -12,7 +12,7 @@ Catalog hash: `4a427fc186930bf2b811e07892a0b5e1b3f89b69deec4c2ddbc70723c39293d2`
 |---|---|---|---|
 | app | 10 | application | configs/app.jsonc |
 | profile | 19 | profile | configs/profile.jsonc |
-| scroll | 5 | profile | configs/scroll.jsonc |
+| scroll | 6 | profile | configs/scroll.jsonc |
 | cache | 2 | reference | configs/cache.jsonc |
 
 ## Catalog: app
@@ -420,7 +420,7 @@ Catalog hash: `4a427fc186930bf2b811e07892a0b5e1b3f89b69deec4c2ddbc70723c39293d2`
 
 ## Catalog: scroll
 
-- Version: 5
+- Version: 6
 - Scope: profile
 - Source: configs/scroll.jsonc
 
@@ -514,9 +514,9 @@ Catalog hash: `4a427fc186930bf2b811e07892a0b5e1b3f89b69deec4c2ddbc70723c39293d2`
 | scroll.connection.cache.prompt_cache_key | "auto" |
 | scroll.connection.cache.ttl_secs | 86400 |
 | scroll.lore.allow_overage | false |
-| scroll.lore.append_percent | 10 |
+| scroll.lore.append_percent | 15 |
 | scroll.lore.append_tokens | 0 |
-| scroll.lore.percent | 25 |
+| scroll.lore.percent | 15 |
 | scroll.lore.tokens | 0 |
 | scroll.lore.transient_percent | 40 |
 | scroll.party_turn_grouping | "party_rows" |
@@ -586,7 +586,7 @@ Catalog hash: `4a427fc186930bf2b811e07892a0b5e1b3f89b69deec4c2ddbc70723c39293d2`
 | party | 19 | party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id |
 | prompting | 19 | prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_sticky, prompting.promptbook, prompting.regex.display, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.action_writer_enabled, prompting.scene.continue_instruction, prompting.scene.draft_instruction, prompting.scene.expression_writer, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_pacing, prompting.universe.party_pacing_index, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
 | speech | 19 | speech.connection_id, speech.narrator_voice, speech.read |
-| scroll | 5 | scroll.connection.budget.compression, scroll.connection.budget.current_turn_percent, scroll.connection.budget.current_turn_tokens, scroll.connection.budget.mode, scroll.connection.budget.preset, scroll.connection.budget.ramp_max, scroll.connection.budget.ramp_min, scroll.connection.budget.rebuild_turns, scroll.connection.budget.recent_rounds, scroll.connection.cache.billing_mode, scroll.connection.cache.breakpoint_ttl, scroll.connection.cache.breakpoints, scroll.connection.cache.death_secs, scroll.connection.cache.keepalive, scroll.connection.cache.previous_response_id, scroll.connection.cache.prompt_cache_key, scroll.connection.cache.ttl_secs, scroll.lore.allow_overage, scroll.lore.append_percent, scroll.lore.append_tokens, scroll.lore.percent, scroll.lore.tokens, scroll.lore.transient_percent, scroll.party_turn_grouping, scroll.recall.max_tokens, scroll.turn_grouping |
+| scroll | 6 | scroll.connection.budget.compression, scroll.connection.budget.current_turn_percent, scroll.connection.budget.current_turn_tokens, scroll.connection.budget.mode, scroll.connection.budget.preset, scroll.connection.budget.ramp_max, scroll.connection.budget.ramp_min, scroll.connection.budget.rebuild_turns, scroll.connection.budget.recent_rounds, scroll.connection.cache.billing_mode, scroll.connection.cache.breakpoint_ttl, scroll.connection.cache.breakpoints, scroll.connection.cache.death_secs, scroll.connection.cache.keepalive, scroll.connection.cache.previous_response_id, scroll.connection.cache.prompt_cache_key, scroll.connection.cache.ttl_secs, scroll.lore.allow_overage, scroll.lore.append_percent, scroll.lore.append_tokens, scroll.lore.percent, scroll.lore.tokens, scroll.lore.transient_percent, scroll.party_turn_grouping, scroll.recall.max_tokens, scroll.turn_grouping |
 
 ## Defines
 

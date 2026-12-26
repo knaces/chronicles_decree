@@ -1177,6 +1177,7 @@ No test functions.
 - TestCompressibleRows
 - TestCurrentTurnOverflowAndPendingDoubleCount
 - TestDeathTTLZeroAndEviction
+- TestDefaultLoreCapsBakeAndAppend
 - TestDerivedTextChangeRebuildsOnlyWhenPlaced
 - TestDraftShares
 - TestDraftSharesTheScenePrefixAndStaysOutOfItsEntry

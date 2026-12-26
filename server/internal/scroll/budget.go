@@ -18,9 +18,9 @@ const (
 	DefaultRampMax               = 65536
 	DefaultCurrentTurnPercent    = 5
 	DefaultRecentRounds          = 4
-	DefaultLorePercent           = 25
+	DefaultLorePercent           = 15
 	DefaultLoreTransientPercent  = 40
-	DefaultLoreAppendPercent     = 10
+	DefaultLoreAppendPercent     = 15
 	DefaultTTLSeconds            = 86400
 	DefaultDeathSeconds          = 604800
 	DefaultRebuildTurnsMin       = 4

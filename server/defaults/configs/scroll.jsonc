@@ -4,7 +4,7 @@
 // them with its own scroll block).
 {
   "id": "scroll",
-  "version": "5",
+  "version": "6",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -148,10 +148,10 @@
       "party_turn_grouping": "party_rows",
       "lore": {
         "tokens": 0,
-        "percent": 25,
+        "percent": 15,
         "transient_percent": 40,
         "append_tokens": 0,
-        "append_percent": 10,
+        "append_percent": 15,
         "allow_overage": false
       },
       // Quotes old turns that left the prompt; 0 is off.

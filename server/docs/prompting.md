@@ -20,7 +20,7 @@ Order of the main reply (`scene`):
 
 - Parts 1 to 3 are the cached prefix. Parts 4 to 7 are the tail.
 - Party and universe calls answer a reply that is already written, so there the message comes right after the recent turns and the instructions close the prompt.
-- **Undecided:** whether the newest message should stand before the post instructions. It did before the December 2026 rebuild; no reason for the change is recorded.
+- The newest message is always last, after the post instructions ([why](../../docs/DESIGN.md)).
 
 ## What happens when
 
@@ -44,7 +44,7 @@ When space is short, older history shrinks first, then normal lore goes, then re
 | Error | the parts that must fit do not; the error names each part and its size. Instructions are never cut silently |
 
 - There is one context size. Response size has no part in the split.
-- **Undecided:** the lore cap is a percent of the whole context, not of what is left after the instructions. With long instructions, lore can take most of the remaining room.
+- The lore cap is a percent of the whole context, not of what is left after the instructions, and is kept low so lore cannot crowd out the chat ([why](../../docs/DESIGN.md)).
 
 ## Which page has the rules
 
