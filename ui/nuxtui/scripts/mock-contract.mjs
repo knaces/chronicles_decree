@@ -1284,12 +1284,8 @@ const SCROLL_BUDGET_KEYS = new Set([
   'preset',
   'compression',
   'rebuild_turns',
-  'current_turn_tokens',
-  'current_turn_percent',
   'recent_rounds',
   'shares',
-  'ramp_min',
-  'ramp_max',
 ]);
 const SCROLL_CACHE_KEYS = new Set([
   'ttl_secs',
@@ -1363,9 +1359,9 @@ function validateScrollConfig(raw) {
         if (value !== '' && !['off', 'light', 'balanced', 'strong', 'custom'].includes(value)) {
           return { error: 'scroll.budget.compression must be off|light|balanced|strong|custom' };
         }
-      } else if (key === 'current_turn_tokens' || key === 'current_turn_percent' || key === 'recent_rounds') {
-        if (value !== null && value !== undefined && (!Number.isInteger(value) || value < 0 || (key === 'current_turn_percent' && value > 100))) {
-          return { error: `scroll.budget.${key} must be a non-negative integer${key === 'current_turn_percent' ? ' <= 100' : ''}` };
+      } else if (key === 'recent_rounds') {
+        if (value !== null && value !== undefined && (!Number.isInteger(value) || value < 0)) {
+          return { error: `scroll.budget.${key} must be a non-negative integer` };
         }
       } else {
         if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
@@ -2035,10 +2031,7 @@ export function draftShares(req) {
   const preset = String(req.preset ?? '').trim().toLowerCase() === 'traditional' ? 'traditional' : 'balanced';
   const compression = normalizeCompressionProfileName(req.compression_profile);
   const warnings = [];
-  const rampMin = 8192;
-  const rampMax = 65536;
-  let scale = 0;
-  if (mcw > rampMin) scale = mcw >= rampMax ? 1 : (mcw - rampMin) / (rampMax - rampMin);
+  const scale = Math.min(1, Math.max(0, (mcw - 8192) / (65536 - 8192)));
   let shares = {
     reserved: 0.15 + 0.05 * scale,
     verbatim: 0.55 - 0.1 * scale,

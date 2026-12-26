@@ -161,7 +161,7 @@ func allocateHistory(
 
 	// Current-turn buffer is a cache-build reserve only when no main/user
 	// turn exists; a measured CT always wins. Explicit zero disables it.
-	bufferCT := currentTurnBuffer(resolved, mcw)
+	bufferCT := currentTurnBuffer(mcw)
 	ct := bufferCT
 	if plan.CT > 0 {
 		ct = plan.CT
@@ -358,25 +358,18 @@ func allocateHistory(
 	return out
 }
 
-// currentTurnBuffer resolves the cache-build CT reserve used only when no
-// measured current-turn/main content exists. Explicit zero percent disables it.
-func currentTurnBuffer(resolved ResolvedBudget, mcw int) int {
-	if resolved.CurrentTurnTokens > 0 {
-		return clampInt(resolved.CurrentTurnTokens, 0, mcw)
-	}
-	if pct := resolved.CurrentTurnPercent; pct > 0 {
-		bufferCT := clampInt(mcw*pct/100, MinCurrentTurnBuffer, MaxCurrentTurnBuffer)
-		return clampInt(bufferCT, 0, mcw)
-	}
-	return 0
+// currentTurnBuffer is the room held for the user's message while a chat has
+// none to measure.
+func currentTurnBuffer(mcw int) int {
+	return min(mcw, clampInt(mcw*currentTurnPercent/100, MinCurrentTurnBuffer, MaxCurrentTurnBuffer))
 }
 
 // currentTurnBudget is the CT hard-budget charge for one pull.
-func currentTurnBudget(plan ResolvedMain, resolved ResolvedBudget, mcw int) int {
+func currentTurnBudget(plan ResolvedMain, mcw int) int {
 	if plan.CT > 0 {
 		return plan.CT
 	}
-	return currentTurnBuffer(resolved, mcw)
+	return currentTurnBuffer(mcw)
 }
 
 // recentRoundsTokens is the uncompressed token count of the newest `rounds`

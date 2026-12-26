@@ -745,6 +745,9 @@ func requestRuleRevisionRules(cardRules, profileRules regex.RuleSet) (string, er
 func decodeScrollFallback(values map[string]any) (*scroll.ConnectionScroll, error) {
 	payload := map[string]any{}
 	if v, ok := config.GetPath(values, "scroll.connection.budget"); ok && v != nil {
+		if budget, isMap := v.(map[string]any); isMap {
+			v = scroll.WithoutRetiredBudgetKeys(budget)
+		}
 		payload["budget"] = v
 	}
 	if v, ok := config.GetPath(values, "scroll.connection.cache"); ok && v != nil {

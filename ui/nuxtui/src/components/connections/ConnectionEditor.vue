@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // Connection editor (`connection.editor` entityKind='connection'): API binding,
-// type, model, tokenizer, context limit, advanced concurrency limit,
-// chat/image/speech options (speech ones as typed fields),
-// scroll/party/provider-routing/extra-header JSON objects, read-only
+// type, model, response size, the context (size and how it is split), advanced
+// concurrency limit, tokenizer and prompt cache, chat/image/speech options
+// (speech ones as typed fields), party/provider-routing/extra-header JSON
+// objects, read-only
 // `cache_identity`, derived effective concurrency = min(API max, connection
 // max), and read-only assigned role-default summary. Full-payload create/update,
 // footer Test action (secondary slot, disabled with visible reason while
@@ -13,6 +14,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import SectionGroup from '@/components/container/SectionGroup.vue';
 import SectionToggles from '@/components/container/SectionToggles.vue';
 import FormSection from '@/components/container/FormSection.vue';
+import FieldGroup from '@/components/container/FieldGroup.vue';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import UInputNumber from '@nuxt/ui/components/InputNumber.vue';
@@ -21,6 +23,8 @@ import USelect from '@nuxt/ui/components/Select.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ObjectJsonField from '@/components/library/editors/ObjectJsonField.vue';
+import ConfigField from '@/components/config-form/ConfigField.vue';
+import ConfigFieldControl from '@/components/config-form/ConfigFieldControl.vue';
 import NumberPicks from '@/components/config-form/NumberPicks.vue';
 import ScrollBudgetFields from '@/components/settings/ScrollBudgetFields.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
@@ -72,7 +76,6 @@ const sound = useSoundStore();
 
 type ConnectionJsonField =
   | 'options'
-  | 'scroll'
   | 'party'
   | 'provider_config'
   | 'extra_headers';
@@ -97,6 +100,7 @@ watch(
   () => {
     contextSizeTyped = false;
     contextSizeFilled = null;
+    contextNote.value = '';
   },
   { flush: 'sync' },
 );
@@ -212,12 +216,27 @@ const budget = useConnectionBudgetForm({
 });
 const budgetSource = computed(() => {
   const count = budget.form.ownPaths.length;
-  if (count === 0) return 'The split follows Settings > Scroll.';
-  return `${count} ${count === 1 ? 'value is' : 'values are'} set here and override Settings > Scroll.`;
+  if (count === 0) return 'Nothing is set here; the split follows Settings > Scroll.';
+  return `${count} ${count === 1 ? 'value is' : 'values are'} set for this connection.`;
+});
+// What a service does with its cache differs, so a connection can set it apart
+// from Settings. Billing and keepalive have selects of their own; continuing
+// from the last response shows only where it was set.
+const cacheDefs = computed(() =>
+  budget.cacheDefs.filter(({ path }) =>
+    path.endsWith('.previous_response_id')
+      ? budget.form.hasStoredLeaf(path)
+      : !/(billing_mode|keepalive)$/.test(path),
+  ),
+);
+const cacheHint = computed(() => {
+  const cache = value.value?.scroll?.cache as Record<string, unknown> | undefined;
+  return cache?.override
+    ? 'Empty fields follow Settings > Scroll. This connection also has saved cache prices or limits of its own (cache.override); they stay in use.'
+    : 'Empty fields follow Settings > Scroll.';
 });
 const jsonValidation = useObjectJsonValidation<ConnectionJsonField>({
   options: 'Options',
-  scroll: 'Scroll',
   party: 'Party',
   provider_config: 'Provider routing',
   extra_headers: 'Extra headers',
@@ -282,7 +301,7 @@ function setModel(next: unknown): void {
   const previous = value.value?.model ?? '';
   modelSearch.value = model;
   updateDraft((prev) => ({ ...prev, model }));
-  if (model !== previous) fillContextSize(model, previous);
+  if (model !== previous) fillContextSize(model);
 }
 
 // --- Model discovery ---------------------------------------------------------
@@ -321,21 +340,39 @@ const modelLimits = computed(() => {
     maxOutput: chosenModel.value?.max_output_tokens || saved?.model_max_output || 0,
   };
 });
-const contextIsAuto = computed(
+const contextIsMax = computed(
   () => modelLimits.value.window > 0 && value.value?.context_size === modelLimits.value.window,
 );
+// The list can be read again, so an unknown maximum is final only after that.
+const modelMaxUnknown = computed(
+  () => !!value.value?.model.trim() && modelLimits.value.window === 0 && models.value.length > 0,
+);
+const modelMaxUnavailable = computed(() => !value.value?.model.trim() || modelMaxUnknown.value);
+// Local models often report none; only the person who loaded one knows it.
+const contextSizeNote = computed(() =>
+  modelMaxUnknown.value
+    ? "This model doesn't report its maximum. Enter the size you loaded it with."
+    : contextNote.value,
+);
+const modelMaxTitle = computed(() => {
+  if (!value.value?.model.trim()) return 'Choose a model first';
+  if (modelLimits.value.window > 0) return `${modelLimits.value.window.toLocaleString('en-US')} tokens`;
+  return modelMaxUnknown.value
+    ? "This model doesn't report its maximum"
+    : 'Ask the service how much this model takes';
+});
 const contextSizePicks = computed(() => {
   const limit = modelLimits.value.window;
   return limit > 0 ? CONTEXT_SIZE_PICKS.filter((pick) => (pick.value ?? 0) < limit) : CONTEXT_SIZE_PICKS;
 });
 const replyPicks = computed(() => [
-  { label: 'Auto', value: null },
+  { label: 'No limit', value: null },
   ...picksWithin(REPLY_SIZE_PICKS, modelLimits.value.maxOutput, 'Model max'),
 ]);
 const contextSize = computed(() => value.value?.context_size ?? 0);
 const replyHelp = computed(() =>
   replyLimit.value === null
-    ? 'Auto sets no limit on what the model sends back. It has no part in how the context is split.'
+    ? 'Nothing cuts a reply short; the model decides when it is done. It has no part in how the context is split.'
     : 'A reply stops at this size. It has no part in how the context is split.',
 );
 const modelsEmptyText = computed(() => {
@@ -391,6 +428,9 @@ async function fetchModels(): Promise<void> {
     return;
   }
   models.value = result.value.models;
+  // An id typed before the list was there is a picked model too.
+  const model = value.value?.model ?? '';
+  if (creating.value && model && contextSizeFilled === null) fillContextSize(model);
   const count = models.value.length;
   modelsStatus.value = [
     count === 0
@@ -401,11 +441,10 @@ async function fetchModels(): Promise<void> {
 }
 
 /**
- * Fills the context size of a newly picked model, unless the size there now was
- * set by hand: typed here, or saved as something other than the size of the
- * model before.
+ * Fills the context size of a newly picked model. Only the starting value of a
+ * new connection and sizes filled here change; one set by hand or saved stays.
  */
-function fillContextSize(modelId: string, previousId: string): void {
+function fillContextSize(modelId: string): void {
   const model = listedModel(modelId);
   if (!model || isSpeech.value) return;
   const known = model.context_window ?? 0;
@@ -413,10 +452,8 @@ function fillContextSize(modelId: string, previousId: string): void {
   const own =
     !contextSizeTyped &&
     (current === null ||
-      current === DEFAULT_CONTEXT_SIZE ||
       current === contextSizeFilled ||
-      current === (listedModel(previousId)?.context_window ||
-        (entity.value?.model === previousId && entity.value.model_context_window)));
+      (creating.value && current === DEFAULT_CONTEXT_SIZE));
   if (!own) {
     contextNote.value =
       known > 0 && current !== known
@@ -426,23 +463,17 @@ function fillContextSize(modelId: string, previousId: string): void {
   }
   const size = known > 0 ? known : DEFAULT_CONTEXT_SIZE;
   applyContextSize(size);
-  contextNote.value =
-    known > 0
-      ? `Set to the ${size.toLocaleString('en-US')} tokens ${model.id} takes.`
-      : `The context size of ${model.id} is not known; ${size.toLocaleString('en-US')} is a guess to check.`;
+  contextNote.value = known > 0 ? `Set to the ${size.toLocaleString('en-US')} tokens ${model.id} takes.` : '';
 }
 
-/** Auto: the size of the chosen model, now and for the next one picked here. */
+/** Model max: the size of the chosen model, now and for the next one picked here. */
 async function useModelContext(): Promise<void> {
   if (modelLimits.value.window === 0 && models.value.length === 0) await fetchModels();
-  contextSizeTyped = false;
   const { window } = modelLimits.value;
-  if (window > 0) {
-    applyContextSize(window);
-    contextNote.value = '';
-  } else {
-    contextNote.value = 'The service does not say how much this model takes; set the size by hand.';
-  }
+  if (window === 0) return;
+  contextSizeTyped = false;
+  applyContextSize(window);
+  contextNote.value = '';
 }
 
 function applyContextSize(size: number): void {
@@ -507,7 +538,7 @@ function setKeepaliveMode(next: unknown): void {
 }
 
 function setJsonField(
-  field: 'options' | 'scroll' | 'party' | 'provider_config',
+  field: 'options' | 'party' | 'provider_config',
   next: Record<string, unknown> | undefined,
 ): void {
   updateDraft((prev) => ({ ...prev, [field]: next ?? {} }));
@@ -949,57 +980,6 @@ const deleteMessage = computed(() => {
                 </p>
               </template>
             </FormField>
-          </FormSection>
-
-          <FormSection
-            v-if="!isSpeech"
-            title="Context and replies"
-            data-connection-context
-            body-class="@container grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] items-start gap-x-6 gap-y-3"
-          >
-            <FormField
-              label="Context size"
-              name="context_size"
-              required
-              :help="contextNote || 'How many tokens the prompt and the reply share. Auto is all the model takes.'"
-              :error="fieldError('context_size') || undefined"
-            >
-              <UInput
-                data-connection-context-size
-                type="text"
-                inputmode="numeric"
-                :model-value="contextSizeField.text.value"
-                class="w-full max-w-40"
-                @update:model-value="contextSizeField.onInput"
-              />
-              <NumberPicks
-                label="Context size"
-                :model-value="contextIsAuto ? undefined : value.context_size"
-                :picks="contextSizePicks"
-                class="mt-1.5"
-                @update:model-value="contextSizeField.onInput"
-              >
-                <UButton
-                  type="button"
-                  data-connection-context-auto
-                  label="Auto"
-                  title="What the chosen model takes"
-                  :aria-pressed="contextIsAuto ? 'true' : 'false'"
-                  size="xs"
-                  :color="contextIsAuto ? 'primary' : 'neutral'"
-                  :variant="contextIsAuto ? 'soft' : 'outline'"
-                  class="touch-target touch-square justify-center px-1.5"
-                  :loading="modelsLoading"
-                  :disabled="!value.model.trim()"
-                  @click="useModelContext"
-                />
-              </NumberPicks>
-              <template #error v-if="fieldError('context_size')">
-                <p data-connection-field-error="context_size" class="m-0 text-xs text-error" role="alert">
-                  {{ fieldError('context_size') }}
-                </p>
-              </template>
-            </FormField>
             <FormField
               v-if="value.type === 'chat'"
               label="Response size"
@@ -1012,7 +992,7 @@ const deleteMessage = computed(() => {
                 :min="1"
                 :step="256"
                 :step-snapping="false"
-                placeholder="Auto"
+                placeholder="No limit"
                 aria-label="Response size"
                 class="w-full max-w-40"
                 @update:model-value="(next) => setOption('max_tokens', next ?? null)"
@@ -1025,37 +1005,68 @@ const deleteMessage = computed(() => {
                 @update:model-value="(next) => setOption('max_tokens', next)"
               />
             </FormField>
+          </FormSection>
+
+          <FormSection
+            v-if="!isSpeech"
+            title="Context"
+            data-connection-context
+            body-class="@container flex min-w-0 flex-col gap-3"
+          >
             <FormField
-              label="Tokenizer"
-              name="tokenizer"
-              help="Counts tokens for the budget. Blank picks one for the model."
-              :error="fieldError('tokenizer') || undefined"
+              label="Context size"
+              name="context_size"
+              required
+              help="The most that is sent with one message, in tokens. More keeps more of the story in view and costs more. Model max is the size of the model you chose; a little of it stays free for the reply."
+              :note="contextSizeNote"
+              :error="fieldError('context_size') || undefined"
             >
               <UInput
-                data-connection-tokenizer
-                :model-value="value.tokenizer"
-                placeholder="Automatic"
-                class="w-full max-w-64"
-                @update:model-value="setTokenizer"
+                data-connection-context-size
+                type="text"
+                inputmode="numeric"
+                :model-value="contextSizeField.text.value"
+                class="w-full max-w-40"
+                @update:model-value="contextSizeField.onInput"
               />
-              <template #error v-if="fieldError('tokenizer')">
-                <p data-connection-field-error="tokenizer" class="m-0 text-xs text-error" role="alert">
-                  {{ fieldError('tokenizer') }}
+              <NumberPicks
+                label="Context size"
+                :model-value="contextIsMax ? undefined : value.context_size"
+                :picks="contextSizePicks"
+                class="mt-1.5"
+                @update:model-value="contextSizeField.onInput"
+              >
+                <UButton
+                  type="button"
+                  data-connection-context-max
+                  label="Model max"
+                  :title="modelMaxTitle"
+                  :aria-pressed="contextIsMax ? 'true' : 'false'"
+                  size="xs"
+                  :color="contextIsMax ? 'primary' : 'neutral'"
+                  :variant="contextIsMax ? 'soft' : 'outline'"
+                  class="touch-target touch-square justify-center px-1.5"
+                  :loading="modelsLoading"
+                  :disabled="modelMaxUnavailable"
+                  @click="useModelContext"
+                />
+              </NumberPicks>
+              <template #error v-if="fieldError('context_size')">
+                <p data-connection-field-error="context_size" class="m-0 text-xs text-error" role="alert">
+                  {{ fieldError('context_size') }}
                 </p>
               </template>
             </FormField>
-            <template v-if="value.type === 'chat'">
-              <ScrollBudgetFields
-                :form="budget.form"
-                :defs="budget.defs"
-                :window-tokens="contextSize"
-                drilldown
-                inherits-from="Settings"
-                @reset="budget.form.resetField"
-              />
+            <ScrollBudgetFields
+              v-if="value.type === 'chat'"
+              :form="budget.form"
+              :defs="budget.defs"
+              :window-tokens="contextSize"
+              @reset="budget.form.resetField"
+            >
               <div
                 data-connection-budget-source
-                class="col-span-full flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted"
+                class="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted"
               >
                 <span>{{ budgetSource }}</span>
                 <UButton
@@ -1071,7 +1082,7 @@ const deleteMessage = computed(() => {
                 />
                 <span>Lore and recall sizes are the same for every connection: Settings &gt; Scroll.</span>
               </div>
-            </template>
+            </ScrollBudgetFields>
           </FormSection>
 
           <FormSection
@@ -1149,7 +1160,7 @@ const deleteMessage = computed(() => {
             title="Advanced"
             data-connection-advanced
             closed
-            summary="Billing, parallel requests, provider options, headers"
+            summary="Parallel requests, tokenizer, caching, provider options, headers"
             body-class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] items-start gap-x-6 gap-y-3"
           >
             <FormField
@@ -1215,83 +1226,92 @@ const deleteMessage = computed(() => {
               </FormField>
               </div>
 
-            <div v-if="!isSpeech" class="contents">
-              <div class="flex min-w-0 flex-1 basis-48 flex-col gap-1">
-                <FormField
-                  label="Billing mode"
-                  name="scroll.cache.billing_mode"
-                  help="How this plan charges. A subscription or credit plan that counts cached tokens in full gains nothing from keeping the cache alive, so that is turned off."
-                  :error="fieldError('scroll.cache.billing_mode') || undefined">
-                  <USelect
-                    data-connection-billing-mode
-                    :items="billingModeItems"
-                    :model-value="billingMode"
-                    aria-label="Connection billing mode"
-                    class="w-full max-w-64"
-                    @update:model-value="setBillingMode"
-                  />
-                  <template #error v-if="fieldError('scroll.cache.billing_mode')">
-                    <p
-                      data-connection-field-error="scroll.cache.billing_mode"
-                      class="m-0 text-xs text-error"
-                      role="alert"
-                    >
-                      {{ fieldError('scroll.cache.billing_mode') }}
-                    </p>
-                  </template>
-                </FormField>
-                </div>
-              <div class="flex min-w-0 flex-1 basis-48 flex-col gap-1">
-                <FormField
-                  label="Cache keepalive"
-                  name="scroll.cache.keepalive"
-                  help="Auto sends small calls that keep the provider's cache from expiring while you write. Off sends none."
-                  :error="fieldError('scroll.cache.keepalive') || undefined">
-                  <USelect
-                    data-connection-keepalive
-                    :items="keepaliveItems"
-                    :model-value="keepaliveMode"
-                    aria-label="Connection cache keepalive"
-                    class="w-full max-w-64"
-                    @update:model-value="setKeepaliveMode"
-                  />
-                  <template #error v-if="fieldError('scroll.cache.keepalive')">
-                    <p
-                      data-connection-field-error="scroll.cache.keepalive"
-                      class="m-0 text-xs text-error"
-                      role="alert"
-                    >
-                      {{ fieldError('scroll.cache.keepalive') }}
-                    </p>
-                  </template>
-                </FormField>
-                </div>
-            </div>
-
-            <div v-if="!isSpeech" class="flex min-w-0 flex-col gap-1">
+            <FormField
+              v-if="!isSpeech"
+              label="Tokenizer"
+              name="tokenizer"
+              help="Counts tokens for the budget. Blank picks one for the model."
+              :error="fieldError('tokenizer') || undefined"
+            >
+              <UInput
+                data-connection-tokenizer
+                :model-value="value.tokenizer"
+                placeholder="Automatic"
+                class="w-full max-w-64"
+                @update:model-value="setTokenizer"
+              />
+              <template #error v-if="fieldError('tokenizer')">
+                <p data-connection-field-error="tokenizer" class="m-0 text-xs text-error" role="alert">
+                  {{ fieldError('tokenizer') }}
+                </p>
+              </template>
+            </FormField>
+            <FieldGroup
+              v-if="value.type === 'chat'"
+              title="Caching"
+              :hint="cacheHint"
+              class="col-span-full"
+              data-connection-cache-fields
+            >
               <FormField
-                label="Scroll (JSON)"
-                name="scroll"
-                help="What this connection sets differently from Settings > Scroll, as stored. The fields above write here; cache.override (bands, capabilities, pricing) is only editable here."
-                :error="fieldError('scroll') || undefined">
-                <ObjectJsonField
-                  field-key="scroll"
-                  aria-label="Scroll JSON"
-                  :model-value="value.scroll"
-                  @update:model-value="(next) => setJsonField('scroll', next)"
-                  @update:invalid="(errors) => onJsonInvalid('scroll', errors)"
+                label="Billing mode"
+                name="scroll.cache.billing_mode"
+                help="How this plan charges. A subscription or credit plan that counts cached tokens in full gains nothing from keeping the cache alive, so that is turned off."
+                :error="fieldError('scroll.cache.billing_mode') || undefined">
+                <USelect
+                  data-connection-billing-mode
+                  :items="billingModeItems"
+                  :model-value="billingMode"
+                  aria-label="Connection billing mode"
+                  class="w-full max-w-64"
+                  @update:model-value="setBillingMode"
                 />
-                <template #error v-if="fieldError('scroll')">
+                <template #error v-if="fieldError('scroll.cache.billing_mode')">
                   <p
-                    data-connection-field-error="scroll"
+                    data-connection-field-error="scroll.cache.billing_mode"
                     class="m-0 text-xs text-error"
                     role="alert"
                   >
-                    {{ fieldError('scroll') }}
+                    {{ fieldError('scroll.cache.billing_mode') }}
                   </p>
                 </template>
               </FormField>
-              </div>
+              <FormField
+                label="Cache keepalive"
+                name="scroll.cache.keepalive"
+                help="Auto sends small calls that keep the provider's cache from expiring while you write. Off sends none."
+                :error="fieldError('scroll.cache.keepalive') || undefined">
+                <USelect
+                  data-connection-keepalive
+                  :items="keepaliveItems"
+                  :model-value="keepaliveMode"
+                  aria-label="Connection cache keepalive"
+                  class="w-full max-w-64"
+                  @update:model-value="setKeepaliveMode"
+                />
+                <template #error v-if="fieldError('scroll.cache.keepalive')">
+                  <p
+                    data-connection-field-error="scroll.cache.keepalive"
+                    class="m-0 text-xs text-error"
+                    role="alert"
+                  >
+                    {{ fieldError('scroll.cache.keepalive') }}
+                  </p>
+                </template>
+              </FormField>
+              <ConfigField
+                v-for="def in cacheDefs"
+                :key="def.path"
+                :form="budget.form"
+                :path="def.path"
+                :label="def.label"
+                :help="def.help"
+                inline
+                @reset="budget.form.resetField(def.path)"
+              >
+                <ConfigFieldControl :form="budget.form" :def="def" :min="def.min" :max="def.max" />
+              </ConfigField>
+            </FieldGroup>
 
             <div v-if="!isSpeech" class="flex min-w-0 flex-col gap-1">
               <FormField

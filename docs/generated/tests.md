@@ -1101,6 +1101,7 @@ No test functions.
 - TestScrollConnectionSnapshotNilCounterAndIdentity
 - TestScrollConnectionSnapshotOverrideDecode
 - TestSessionHeadersOnlyForOpenCode
+- TestSettingsAdvancedValuesReachAConnectionOnlyWhileInForce
 - TestSnapshotExcludesSecretPlaintext
 - TestStoredClientEndpointModeFailsLoud
 - TestStoredEndpointModeValidation
@@ -1239,6 +1240,8 @@ No test functions.
 - TestSentLoreEditsAndRemovals
 - TestSentMessageUsesHistoryRules
 - TestShortAndImageHashBoundaries
+- TestSimpleSplitIgnoresSavedAdvancedValues
+- TestSplitFixtureMatchesTheBrowser
 - TestTouchCacheWarmOnlyOnMatchingHash
 - TestTransientLoreDropsRollingCacheBreak
 - TestTransientRerollsEachPull
@@ -1466,6 +1469,7 @@ No test functions.
 - TestProfileAPINameMigrationBackfill
 - TestProfileSchemaEntities
 - TestReadQueryOnlyRejectsWritesAndRestores
+- TestRetiredBudgetSettingsMigration
 - TestRowsAffectedCASAwareness
 - TestSchemaSQL
 - TestSystemSchemaEntities

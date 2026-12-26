@@ -39,6 +39,12 @@ const items = computed<ProgressGroupItem[]>(() =>
     };
   }),
 );
+
+/** A part's share of the context, so oversized instructions stand out. */
+function share(index: number): string {
+  const percent = ((props.usage.parts[index]?.value ?? 0) / props.usage.size) * 100;
+  return percent > 0 && percent < 1 ? '<1%' : `${Math.round(percent)}%`;
+}
 </script>
 
 <template>
@@ -46,6 +52,7 @@ const items = computed<ProgressGroupItem[]>(() =>
     <UProgressGroup :items="items" :max="Math.max(props.usage.size, props.usage.used)" size="md" :ui="props.detailed ? undefined : { list: 'hidden' }">
       <template #item-trailing="{ index }">
         <span class="tabular-nums">{{ props.usage.parts[index]?.value.toLocaleString('en-US') }}</span>
+        <span data-context-share class="inline-block w-10 text-end tabular-nums text-muted">{{ share(index) }}</span>
       </template>
     </UProgressGroup>
     <template v-if="props.detailed">

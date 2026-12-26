@@ -16,6 +16,9 @@ const props = withDefaults(
     placeholder?: string;
     disabled?: boolean;
     syncToken?: number;
+    /** `modelValue` is always a value in force: an emptied field keeps it and
+     * shows it again on leaving, instead of reporting null. */
+    prefilled?: boolean;
   }>(),
   {
     modelValue: undefined,
@@ -26,6 +29,7 @@ const props = withDefaults(
     placeholder: '',
     disabled: false,
     syncToken: 0,
+    prefilled: false,
   },
 );
 
@@ -126,10 +130,15 @@ function onInput(value: unknown): void {
   emitInvalid(result.error);
   if (result.error) return;
   if (result.value === null) {
+    if (props.prefilled) return;
     if (props.modelValue !== undefined) emit('update:modelValue', null);
     return;
   }
   if (result.value !== props.modelValue) emit('update:modelValue', result.value);
+}
+
+function onBlur(): void {
+  if (props.prefilled && text.value.trim().length === 0) text.value = formatNumber(props.modelValue);
 }
 
 onBeforeUnmount(() => {
@@ -146,5 +155,6 @@ onBeforeUnmount(() => {
     :disabled="props.disabled"
     class="w-full"
     @update:model-value="onInput"
+    @blur="onBlur"
   />
 </template>

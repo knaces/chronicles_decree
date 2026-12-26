@@ -61,7 +61,7 @@ function draftValue(): ConnectionDraftValue {
 }
 
 describe('ConnectionEditor model discovery', () => {
-  it('lists fetched models, fills a known context size, and keeps free text', async () => {
+  it('lists fetched models, leaves a saved context size alone, and keeps free text', async () => {
     connHarness.apis.models.mockResolvedValue({
       models: [{ id: 'big-model', context_window: 128000 }, { id: 'plain' }],
       warnings: ['Catalog is stale.'],
@@ -78,11 +78,53 @@ describe('ConnectionEditor model discovery', () => {
     expect(items.map((item) => item.value)).toEqual(['big-model', 'plain']);
     modelMenu(app).vm.$emit('update:modelValue', 'big-model');
     await settle();
-    expect(draftValue()).toMatchObject({ model: 'big-model', context_size: 128000 });
+    expect(draftValue()).toMatchObject({ model: 'big-model', context_size: 8192 });
+    clickButton('[data-connection-context-max]');
+    await settle();
+    expect(draftValue().context_size).toBe(128000);
 
     setInput('[data-connection-model]', 'my-custom-model');
     await settle();
     expect(draftValue()).toMatchObject({ model: 'my-custom-model', context_size: 128000 });
+  });
+
+  it('fills a new connection with the size of its model, or 32768 when that is unknown', async () => {
+    connHarness.apis.models.mockResolvedValue({
+      models: [{ id: 'big-model', context_window: 128000 }, { id: 'plain' }],
+      warnings: [],
+    });
+    const { app } = mountInApp(ConnectionEditor, { context: context('connection', '') });
+    await settle();
+    const size = () =>
+      useDraftsStore().get<ConnectionDraftValue>(
+        draftKey('connection', connectionNewEntityId('connection')),
+      )!.value.context_size;
+    expect(size()).toBe(32768);
+    const max = () => query<HTMLButtonElement>('[data-connection-context-max]');
+    expect(max().textContent).toContain('Model max');
+    expect(max().disabled).toBe(true);
+
+    await chooseSelect(app, 'data-connection-api-id', 'api1');
+    await settle();
+    modelMenu(app).vm.$emit('update:modelValue', 'big-model');
+    await settle();
+    expect(size()).toBe(128000);
+    modelMenu(app).vm.$emit('update:modelValue', 'plain');
+    await settle();
+    expect(size()).toBe(32768);
+    expect(max().disabled).toBe(true);
+    expect(query('[data-connection-context]').textContent).toContain(
+      "This model doesn't report its maximum. Enter the size you loaded it with.",
+    );
+
+    // A size set by hand stays when the list is read again or a model is picked.
+    setInput('[data-connection-context-size]', '16384');
+    clickButton('[data-connection-fetch-models]');
+    await settle();
+    expect(size()).toBe(16384);
+    modelMenu(app).vm.$emit('update:modelValue', 'big-model');
+    await settle();
+    expect(size()).toBe(16384);
   });
 
   it('shows a fetch failure inline and reads the list again when the API or type changes', async () => {

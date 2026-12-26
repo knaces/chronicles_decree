@@ -426,12 +426,8 @@ type ScrollBudgetConfig struct {
 	Preset             string       `json:"preset,omitempty"`      // balanced | traditional
 	Compression        string       `json:"compression,omitempty"` // off | light | balanced | strong | custom
 	RebuildTurns       int          `json:"rebuild_turns,omitempty"`
-	CurrentTurnTokens  *int         `json:"current_turn_tokens,omitempty"`
-	CurrentTurnPercent *int         `json:"current_turn_percent,omitempty"`
 	RecentRounds       *int         `json:"recent_rounds,omitempty"`
 	Shares             BudgetShares `json:"shares,omitempty"`
-	RampMin            int          `json:"ramp_min,omitempty"`
-	RampMax            int          `json:"ramp_max,omitempty"`
 }
 
 // ScrollCacheConfig is the connection-scroll lifecycle/cache block. Scroll

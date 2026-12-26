@@ -4,7 +4,7 @@
 
 Shipped catalogs, seed units, define metadata, and the catalog hash. No profile overrides are applied.
 
-Catalog hash: `0cd5668248d0f01cbda6e20edaa6cfad45c6518b85b9f801cc8799f159f7040a`
+Catalog hash: `4f3f785792358ca00d9bd211b16ce334c87dbd570e77d1d4f23871a03f43a6a5`
 
 ## Catalogs
 
@@ -12,7 +12,7 @@ Catalog hash: `0cd5668248d0f01cbda6e20edaa6cfad45c6518b85b9f801cc8799f159f7040a`
 |---|---|---|---|
 | app | 10 | application | configs/app.jsonc |
 | profile | 19 | profile | configs/profile.jsonc |
-| scroll | 6 | profile | configs/scroll.jsonc |
+| scroll | 7 | profile | configs/scroll.jsonc |
 | cache | 2 | reference | configs/cache.jsonc |
 
 ## Catalog: app
@@ -420,7 +420,7 @@ Catalog hash: `0cd5668248d0f01cbda6e20edaa6cfad45c6518b85b9f801cc8799f159f7040a`
 
 ## Catalog: scroll
 
-- Version: 6
+- Version: 7
 - Scope: profile
 - Source: configs/scroll.jsonc
 
@@ -432,12 +432,8 @@ Catalog hash: `0cd5668248d0f01cbda6e20edaa6cfad45c6518b85b9f801cc8799f159f7040a`
 | scroll.connection | object | yes | additionalProperties: false |
 | scroll.connection.budget | object | yes | additionalProperties: false |
 | scroll.connection.budget.compression | string | yes | enum: ["off", "light", "balanced", "strong", "custom"] |
-| scroll.connection.budget.current_turn_percent | integer | yes | minimum: 0, maximum: 100 |
-| scroll.connection.budget.current_turn_tokens | integer | yes | minimum: 0 |
 | scroll.connection.budget.mode | string | yes | enum: ["simple", "advanced"] |
 | scroll.connection.budget.preset | string | yes | enum: ["balanced", "traditional"] |
-| scroll.connection.budget.ramp_max | integer | yes | minimum: 1 |
-| scroll.connection.budget.ramp_min | integer | yes | minimum: 0 |
 | scroll.connection.budget.rebuild_turns | integer | yes | minimum: 0 |
 | scroll.connection.budget.recent_rounds | integer | yes | minimum: 0 |
 | scroll.connection.budget.shares | object | yes | additionalProperties: false |
@@ -496,12 +492,8 @@ Catalog hash: `0cd5668248d0f01cbda6e20edaa6cfad45c6518b85b9f801cc8799f159f7040a`
 | Path | Value |
 |---|---|
 | scroll.connection.budget.compression | "balanced" |
-| scroll.connection.budget.current_turn_percent | 5 |
-| scroll.connection.budget.current_turn_tokens | 0 |
 | scroll.connection.budget.mode | "simple" |
 | scroll.connection.budget.preset | "balanced" |
-| scroll.connection.budget.ramp_max | 65536 |
-| scroll.connection.budget.ramp_min | 8192 |
 | scroll.connection.budget.rebuild_turns | 0 |
 | scroll.connection.budget.recent_rounds | 4 |
 | scroll.connection.budget.shares | {} |
@@ -586,7 +578,7 @@ Catalog hash: `0cd5668248d0f01cbda6e20edaa6cfad45c6518b85b9f801cc8799f159f7040a`
 | party | 19 | party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id |
 | prompting | 19 | prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_sticky, prompting.promptbook, prompting.regex.display, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.action_writer_enabled, prompting.scene.continue_instruction, prompting.scene.draft_instruction, prompting.scene.expression_writer, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_pacing, prompting.universe.party_pacing_index, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
 | speech | 19 | speech.connection_id, speech.narrator_voice, speech.read |
-| scroll | 6 | scroll.connection.budget.compression, scroll.connection.budget.current_turn_percent, scroll.connection.budget.current_turn_tokens, scroll.connection.budget.mode, scroll.connection.budget.preset, scroll.connection.budget.ramp_max, scroll.connection.budget.ramp_min, scroll.connection.budget.rebuild_turns, scroll.connection.budget.recent_rounds, scroll.connection.cache.billing_mode, scroll.connection.cache.breakpoint_ttl, scroll.connection.cache.breakpoints, scroll.connection.cache.death_secs, scroll.connection.cache.keepalive, scroll.connection.cache.previous_response_id, scroll.connection.cache.prompt_cache_key, scroll.connection.cache.ttl_secs, scroll.lore.allow_overage, scroll.lore.append_percent, scroll.lore.append_tokens, scroll.lore.percent, scroll.lore.tokens, scroll.lore.transient_percent, scroll.party_turn_grouping, scroll.recall.max_tokens, scroll.turn_grouping |
+| scroll | 7 | scroll.connection.budget.compression, scroll.connection.budget.mode, scroll.connection.budget.preset, scroll.connection.budget.rebuild_turns, scroll.connection.budget.recent_rounds, scroll.connection.cache.billing_mode, scroll.connection.cache.breakpoint_ttl, scroll.connection.cache.breakpoints, scroll.connection.cache.death_secs, scroll.connection.cache.keepalive, scroll.connection.cache.previous_response_id, scroll.connection.cache.prompt_cache_key, scroll.connection.cache.ttl_secs, scroll.lore.allow_overage, scroll.lore.append_percent, scroll.lore.append_tokens, scroll.lore.percent, scroll.lore.tokens, scroll.lore.transient_percent, scroll.party_turn_grouping, scroll.recall.max_tokens, scroll.turn_grouping |
 
 ## Defines
 

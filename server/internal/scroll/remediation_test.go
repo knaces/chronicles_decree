@@ -94,17 +94,11 @@ func TestExplicitZeroBudgetSettings(t *testing.T) {
 	}
 
 	zero := 0
-	resolved := resolveBudgetConfig(ScrollBudgetConfig{
-		CurrentTurnPercent: &zero, CurrentTurnTokens: &zero, RecentRounds: &zero,
-	})
-	if resolved.RecentRounds != 0 || resolved.CurrentTurnPercent != 0 || resolved.CurrentTurnTokens != 0 {
-		t.Fatalf("explicit zero budget config rewritten: %+v", resolved)
-	}
-	if got := currentTurnBuffer(resolved, 1000); got != 0 {
-		t.Fatalf("zero current-turn buffer = %d, want 0", got)
+	if small, large := currentTurnBuffer(300), currentTurnBuffer(32768); small != 300 || large != 1638 {
+		t.Fatalf("current-turn buffers = %d and %d, want 300 and 1638", small, large)
 	}
 	defaults := resolveBudgetConfig(ScrollBudgetConfig{})
-	if defaults.RecentRounds != DefaultRecentRounds || defaults.CurrentTurnPercent != DefaultCurrentTurnPercent {
+	if defaults.RecentRounds != DefaultRecentRounds {
 		t.Fatalf("absent budget defaults = %+v", defaults)
 	}
 	explicitRecent := resolveBudgetConfig(ScrollBudgetConfig{RecentRounds: &zero})
@@ -322,7 +316,7 @@ func TestBudgetRegimesHardMinimumTightAndNormal(t *testing.T) {
 	// usable and each growing turn rebuilds inside MCW.
 	zero := 0
 	tightConn := testConn(100)
-	tightConn.Scroll = &ConnectionScroll{Budget: ScrollBudgetConfig{RecentRounds: &zero}}
+	tightConn.Scroll = &ConnectionScroll{Budget: ScrollBudgetConfig{Mode: "advanced", RecentRounds: &zero}}
 	tightSnap := Snapshot{
 		Rows: []Row{{ID: "r0", Position: 1, Role: "user", Text: "seed"}},
 		Card: &Card{Name: "T", Instructions: []Instruction{{ID: "i", Name: "i", Text: strings.Repeat("i", 60), Required: true}}},

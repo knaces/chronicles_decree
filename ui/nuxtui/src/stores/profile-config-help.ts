@@ -132,35 +132,27 @@ export const PROFILE_HELP: Record<string, string> = {
   'scroll.recall.max_tokens':
     'Quotes old turns that left the prompt when a new message touches on them. 0 is off; 1000 is a sensible start.',
   'scroll.connection.budget.mode':
-    'Simple uses a ready-made split. Advanced sets each share of the context by hand.',
+    'Simple needs one choice. Advanced starts from the values worked out for the context size and lets you change each. What you set in Advanced is kept but not used while Simple is on.',
   'scroll.connection.budget.preset':
-    'Auto shortens and sums up old turns as they age. Traditional sends whole turns until the context is full.',
+    'Auto keeps recent turns word for word, then shortens and sums up older ones. Traditional sends whole turns only, and the oldest drop out when the context is full.',
   'scroll.connection.budget.compression':
-    'Off sends old turns whole or not at all. Any other choice sends their shortened form; how strong that is, you set in Settings > Compression.',
-  'scroll.connection.budget.current_turn_percent':
-    'Kept free for the message being answered.',
-  'scroll.connection.budget.current_turn_tokens':
-    'Fixed room instead of the percent; 0 uses the percent.',
+    'On sends older turns in their shortened form, so the prompt reaches further back. Off leaves that share to the summary. How strongly turns are shortened is set in Settings > Compression.',
   'scroll.connection.budget.recent_rounds':
-    'Never shortened, whatever the split says.',
+    'The newest rounds, sent whole before the rest is split. More keeps the latest scene exact but leaves less room for older turns; fewer does the opposite. When the context gets tight, up to half of them may be left out.',
   'scroll.connection.budget.rebuild_turns':
-    'Builds the prompt anew after this many turns, which loses the cache once. 0 decides by context size.',
-  'scroll.connection.budget.ramp_min':
-    'Auto uses its small-context split up to this size.',
-  'scroll.connection.budget.ramp_max':
-    'Auto uses its large-context split from this size.',
+    'More turns between rebuilds use the provider cache longer, so replies cost less. Fewer shorten old turns and sort lore anew sooner, but each rebuild loses the cache once. A full context rebuilds at any time.',
   'scroll.connection.budget.shares.reserved':
-    'So new turns fit before the prompt has to be rebuilt.',
+    'Room left empty for new turns. Higher rebuilds the prompt less often, so the cache lasts longer, but sends less of the story. Lower sends more and rebuilds sooner.',
   'scroll.connection.budget.shares.verbatim':
-    'For recent turns, word for word.',
+    'Room for recent turns, word for word. Higher keeps more turns exact and leaves less for shortened turns and the summary. Lower does the opposite.',
   'scroll.connection.budget.shares.compression':
-    'For older turns in shortened form. What is left holds the summary.',
+    'Room for turns before those, in shortened form. Higher reaches further back in some detail and leaves less for the summary. Lower sums up more of them.',
   'scroll.connection.cache.ttl_secs':
     'When a chat rested longer, the prompt is built anew, since there is no cache left to save. 0 never does that.',
   'scroll.connection.cache.death_secs':
     'Frees memory for chats nobody has used for this long. The next reply builds the prompt again.',
   'scroll.connection.cache.previous_response_id':
-    'Auto sends nothing. Choose On only for a service that takes previous_response_id.',
+    'Auto sends nothing. On never affects a new message; it only marks a repeated call without one, such as writing an image prompt, for a service that takes previous_response_id.',
   'scroll.connection.cache.prompt_cache_key':
     'Helps services such as OpenAI find the cache of this chat again. Auto sends it where it is known to work.',
   'scroll.connection.cache.breakpoints':

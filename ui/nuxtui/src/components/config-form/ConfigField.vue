@@ -21,6 +21,8 @@ const props = withDefaults(
     path: string;
     label?: string;
     help?: string;
+    /** Short fact about the current value, under the control. */
+    note?: string;
     error?: string | null;
     effectiveSummary?: string;
     disabled?: boolean;
@@ -31,6 +33,7 @@ const props = withDefaults(
   {
     label: '',
     help: '',
+    note: '',
     error: null,
     effectiveSummary: undefined,
     disabled: false,
@@ -84,6 +87,7 @@ const resolvedError = computed(() => {
     :label="resolvedLabel"
     :name="props.path"
     :help="resolvedError ? undefined : resolvedHelp"
+    :note="props.note || undefined"
     :error="resolvedError || undefined"
     :ui="{ wrapper: 'min-w-0 wrap-anywhere', container: 'min-w-0 wrap-anywhere' }"
     class="min-w-0"
