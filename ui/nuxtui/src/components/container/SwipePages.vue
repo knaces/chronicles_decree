@@ -116,7 +116,9 @@ const ui = computed(() =>
 </script>
 
 <template>
-  <slot v-if="props.total <= 1" :index="props.index" :active="true" />
+  <div v-if="props.total <= 1" class="min-w-0" :class="props.fill && 'h-full'">
+    <slot :index="props.index" :active="true" />
+  </div>
   <UCarousel
     v-else
     ref="carousel"
