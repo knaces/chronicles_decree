@@ -125,6 +125,7 @@ type Block struct {
 	cacheBreak bool            // a reusable prompt prefix ends with this block
 	directive  bool            // a main that is an instruction, not a chat turn
 	after      string          // row a living lore append follows
+	update     bool            // a living lore append that is an "(Updated)" copy
 	answers    string          // row before the message a recall quote was found for
 }
 

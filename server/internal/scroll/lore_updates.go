@@ -10,11 +10,12 @@ import (
 )
 
 // sentLore is one entry the prompt already carries: the number it was sent
-// under and the text the model last saw for it.
+// under, the text it was first sent with, and the text the model last saw.
 type sentLore struct {
-	id   string
-	home string
-	text string
+	id    string
+	home  string
+	first string
+	text  string
 }
 
 // loreRef identifies an entry across reads. Entry numbers follow list order, so
@@ -30,7 +31,8 @@ func (e *entryState) recordSentLore(entry lore.Entry) {
 	if e.sentLore == nil {
 		e.sentLore = map[string]sentLore{}
 	}
-	e.sentLore[loreRef(entry)] = sentLore{id: entry.ID, home: entry.Home, text: lore.RenderEntryText(entry)}
+	text := lore.RenderEntryText(entry)
+	e.sentLore[loreRef(entry)] = sentLore{id: entry.ID, home: entry.Home, first: text, text: text}
 }
 
 // recordPassedOver remembers the regular entries a build had no room for. They
@@ -110,7 +112,8 @@ func (e *entryState) keepSentNumbers(entries []lore.Entry) []lore.Entry {
 }
 
 // updateSentLore compares what the prompt carries with the live entries. An
-// edited entry is appended once as an update, keeping what was sent. It reports
+// edited entry keeps the text first sent and has one update after it: a later
+// edit replaces that update, and going back to the first text removes it. It reports
 // true when an entry was deleted or switched off: its text then has to leave
 // the prompt, which takes a rebuild.
 func (e *entryState) updateSentLore(entries []lore.Entry, surface promptscope.Surface, anchor string, count func(string) int) bool {
@@ -137,11 +140,18 @@ func (e *entryState) updateSentLore(entries []lore.Entry, surface promptscope.Su
 	})
 	for _, ref := range refs {
 		cur := byRef[ref]
-		if lore.RenderEntryText(cur) != e.sentLore[ref].text {
-			e.addLoreAppend(makeAppendBlock(cur, lore.RenderUpdate(cur), anchor, count),
-				loreEntryName(cur), cur.IgnoreBudget)
-			e.recordSentLore(cur)
+		sent, text := e.sentLore[ref], lore.RenderEntryText(cur)
+		if text == sent.text {
+			continue
 		}
+		e.removeLoreUpdate(cur.Tag())
+		if text != sent.first {
+			block := makeAppendBlock(cur, lore.RenderUpdate(cur), anchor, count)
+			block.update = true
+			e.addLoreAppend(block, loreEntryName(cur), cur.IgnoreBudget)
+		}
+		sent.text = text
+		e.sentLore[ref] = sent
 	}
 	return false
 }

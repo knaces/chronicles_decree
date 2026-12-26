@@ -1299,13 +1299,24 @@ func (e *entryState) addLoreAppend(block Block, name string, ignoreBudget bool) 
 }
 
 func (e *entryState) removeLoreAppendTag(tag string) {
+	e.removeLoreAppends(func(b Block) bool { return b.Name == tag })
+	delete(e.loreAppendIgnore, tag)
+}
+
+// removeLoreUpdate removes the updated copy of an entry and keeps what was
+// first sent.
+func (e *entryState) removeLoreUpdate(tag string) {
+	e.removeLoreAppends(func(b Block) bool { return b.update && b.Name == tag })
+}
+
+func (e *entryState) removeLoreAppends(remove func(Block) bool) {
 	if len(e.loreAppends) == 0 {
 		return
 	}
 	outBlocks := e.loreAppends[:0]
 	outNames := e.loreAppendNames[:0]
 	for i, b := range e.loreAppends {
-		if b.Name == tag {
+		if remove(b) {
 			e.response = ResponseChain{}
 			continue
 		}
@@ -1316,9 +1327,6 @@ func (e *entryState) removeLoreAppendTag(tag string) {
 	}
 	e.loreAppends = outBlocks
 	e.loreAppendNames = outNames
-	if e.loreAppendIgnore != nil {
-		delete(e.loreAppendIgnore, tag)
-	}
 }
 
 func (e *entryState) regularAppendTokens() int {
