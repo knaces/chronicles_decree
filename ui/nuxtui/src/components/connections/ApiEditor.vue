@@ -11,6 +11,7 @@ import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import SectionGroup from '@/components/container/SectionGroup.vue';
 import SectionToggles from '@/components/container/SectionToggles.vue';
+import FieldGroup from '@/components/container/FieldGroup.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
@@ -430,223 +431,228 @@ const deleteMessage = computed(() => {
           <SectionToggles class="-mb-1 justify-end" />
           <FormSection
             title="Service"
-            body-class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] items-start gap-x-6 gap-y-3"
+            body-class="flex min-w-0 flex-wrap items-stretch gap-3"
           >
-            <FormField label="Name" help="Shown where you choose an API." name="name" required
-              :error="fieldError('name') || undefined">
-              <UInput
-                data-api-name
-                :model-value="value.name"
-                placeholder="API name"
-                class="w-full"
-                @update:model-value="setName"
-              />
-              <template #error v-if="fieldError('name')">
-                <p
-                  data-api-field-error="name"
-                  class="m-0 text-xs text-error"
-                  role="alert"
-                >
-                  {{ fieldError('name') }}
-                </p>
-              </template>
-            </FormField>
-            <FormField label="Protocol" help="The way the service expects requests. Most hosted and local services speak OpenAI's; pick the service's own when it is listed." name="protocol" required
-              :error="fieldError('protocol') || undefined">
-              <USelect
-                data-api-protocol
-                :items="protocolItems"
-                :model-value="value.protocol"
-                aria-label="Protocol"
-                class="w-full max-w-64"
-                @update:model-value="setProtocol"
-              />
-              <template #error v-if="fieldError('protocol')">
-                <p
-                  data-api-field-error="protocol"
-                  class="m-0 text-xs text-error"
-                  role="alert"
-                >
-                  {{ fieldError('protocol') }}
-                </p>
-              </template>
-            </FormField>
-            <FormField
-              label="Address type"
-              name="endpoint_mode"
-              required
-              help="A web address, or a host and port on your network."
-              :error="fieldError('endpoint_mode') || undefined">
-              <USelect
-                data-api-endpoint-mode
-                :items="endpointModeItems"
-                :model-value="value.endpoint_mode"
-                aria-label="Endpoint mode"
-                class="w-full max-w-64"
-                @update:model-value="setEndpointMode"
-              />
-              <template #error v-if="fieldError('endpoint_mode')">
-                <p
-                  data-api-field-error="endpoint_mode"
-                  class="m-0 text-xs text-error"
-                  role="alert"
-                >
-                  {{ fieldError('endpoint_mode') }}
-                </p>
-              </template>
-            </FormField>
-            <template v-if="value.endpoint_mode === 'fixed'">
-              <FormField label="Host" help="The computer the model runs on. 127.0.0.1 is the computer this server runs on." name="fixed_host" required
-                :error="fieldError('fixed_host') || undefined">
+            <FieldGroup title="Name and protocol" :fields="2" wide>
+              <FormField label="Name" help="Shown where you choose an API." name="name" required
+                :error="fieldError('name') || undefined">
                 <UInput
-                  data-api-fixed-host
-                  :model-value="value.fixed_host"
-                  placeholder="For example 127.0.0.1"
-                  class="w-full max-w-64"
-                  @update:model-value="setFixedHost"
-                />
-                <template #error v-if="fieldError('fixed_host')">
-                  <p
-                    data-api-field-error="fixed_host"
-                    class="m-0 text-xs text-error"
-                    role="alert"
-                  >
-                    {{ fieldError('fixed_host') }}
-                  </p>
-                </template>
-              </FormField>
-              <FormField label="Port" help="The port the program listens on, such as 5001 for KoboldCpp or 11434 for Ollama." name="fixed_port" required
-                :error="fieldError('fixed_port') || undefined">
-                <UInput
-                  data-api-fixed-port
-                  type="text"
-                  inputmode="numeric"
-                  :model-value="fixedPortField.text.value"
-                  placeholder="For example 5001"
-                  class="w-full max-w-40"
-                  @update:model-value="fixedPortField.onInput"
-                />
-                <template #error v-if="fieldError('fixed_port')">
-                  <p
-                    data-api-field-error="fixed_port"
-                    class="m-0 text-xs text-error"
-                    role="alert"
-                  >
-                    {{ fieldError('fixed_port') }}
-                  </p>
-                </template>
-              </FormField>
-              </template>
-            <template v-else>
-              <FormField label="Address" help="The service's API address, usually ending in /v1. Models and chats are asked for below it." name="base_url" required
-                :error="fieldError('base_url') || undefined">
-                <UInput
-                  data-api-base-url
-                  :model-value="value.base_url"
-                  placeholder="https://api.example.com/v1"
+                  data-api-name
+                  :model-value="value.name"
+                  placeholder="API name"
                   class="w-full"
-                  @update:model-value="setBaseUrl"
+                  @update:model-value="setName"
                 />
-                <template #help>
-                  <span class="flex flex-wrap items-center gap-2">
-                    Model on the computer you are using:
-                    <UButton v-for="local in LOCAL_SERVERS" :key="local.name" data-local-server
-                      size="xs" color="neutral" variant="outline" @click="setBaseUrl(local.url)">
-                      {{ local.name }}
-                    </UButton>
-                    <span>The server fills in your address. The program must accept network connections.</span>
-                  </span>
-                </template>
-                <template #error v-if="fieldError('base_url')">
+                <template #error v-if="fieldError('name')">
                   <p
-                    data-api-field-error="base_url"
+                    data-api-field-error="name"
                     class="m-0 text-xs text-error"
                     role="alert"
                   >
-                    {{ fieldError('base_url') }}
+                    {{ fieldError('name') }}
                   </p>
                 </template>
               </FormField>
-              </template>
-
-            <FormField label="Sign-in" help="How the key is sent. Bearer is usual; choose None for a local model without a key." name="auth_mode" required
-              :error="fieldError('auth_mode') || undefined">
-              <USelect
-                data-api-auth-mode
-                :items="authModeItems"
-                :model-value="value.auth_mode"
-                aria-label="Auth mode"
-                class="w-full max-w-64"
-                @update:model-value="setAuthMode"
-              />
-              <template #error v-if="fieldError('auth_mode')">
-                <p
-                  data-api-field-error="auth_mode"
-                  class="m-0 text-xs text-error"
-                  role="alert"
-                >
-                  {{ fieldError('auth_mode') }}
-                </p>
-              </template>
-            </FormField>
-            <template v-if="value.auth_mode === 'header'">
-              <FormField label="Header name" help="The header that carries the key." name="auth_header" required
-                :error="fieldError('auth_header') || undefined">
-                <UInput
-                  data-api-auth-header
-                  :model-value="value.auth_header"
-                  placeholder="Authorization"
-                  class="w-full max-w-64"
-                  @update:model-value="setAuthHeader"
-                />
-                <template #error v-if="fieldError('auth_header')">
-                  <p
-                    data-api-field-error="auth_header"
-                    class="m-0 text-xs text-error"
-                    role="alert"
-                  >
-                    {{ fieldError('auth_header') }}
-                  </p>
-                </template>
-              </FormField>
-              </template>
-
-            <FormField
-              label="Secret"
-              name="secret_name"
-              help="The saved key this API signs in with. Its value is never shown."
-              :error="fieldError('secret_name') || undefined">
-              <div class="flex min-w-0 items-center gap-2">
+              <FormField label="Protocol" help="The way the service expects requests. Most hosted and local services speak OpenAI's; pick the service's own when it is listed." name="protocol" required
+                :error="fieldError('protocol') || undefined">
                 <USelect
-                  data-api-secret-name
-                  :items="secretSelectItems"
-                  :model-value="secretSelectModel"
-                  aria-label="Secret"
-                  class="min-w-0 flex-1"
-                  @update:model-value="setSecretName"
+                  data-api-protocol
+                  :items="protocolItems"
+                  :model-value="value.protocol"
+                  aria-label="Protocol"
+                  class="w-full max-w-64"
+                  @update:model-value="setProtocol"
                 />
-                <UButton
-                  v-if="providerShortcut.available"
-                  data-api-create-secret
-                  type="button"
-                  label="Create secret"
-                  :icon="icons.plus"
-                  color="neutral"
-                  variant="outline"
-                  class="touch-target shrink-0"
-                  @click="providerShortcut.create('secret')"
+                <template #error v-if="fieldError('protocol')">
+                  <p
+                    data-api-field-error="protocol"
+                    class="m-0 text-xs text-error"
+                    role="alert"
+                  >
+                    {{ fieldError('protocol') }}
+                  </p>
+                </template>
+              </FormField>
+            </FieldGroup>
+            <FieldGroup title="Address" :fields="3" wide>
+              <FormField
+                label="Address type"
+                name="endpoint_mode"
+                required
+                help="A web address, or a host and port on your network."
+                :error="fieldError('endpoint_mode') || undefined">
+                <USelect
+                  data-api-endpoint-mode
+                  :items="endpointModeItems"
+                  :model-value="value.endpoint_mode"
+                  aria-label="Endpoint mode"
+                  class="w-full max-w-64"
+                  @update:model-value="setEndpointMode"
                 />
-              </div>
-              <template #error v-if="fieldError('secret_name')">
-                <p
-                  data-api-field-error="secret_name"
-                  class="m-0 text-xs text-error"
-                  role="alert"
-                >
-                  {{ fieldError('secret_name') }}
-                </p>
-              </template>
-            </FormField>
+                <template #error v-if="fieldError('endpoint_mode')">
+                  <p
+                    data-api-field-error="endpoint_mode"
+                    class="m-0 text-xs text-error"
+                    role="alert"
+                  >
+                    {{ fieldError('endpoint_mode') }}
+                  </p>
+                </template>
+              </FormField>
+              <template v-if="value.endpoint_mode === 'fixed'">
+                <FormField label="Host" help="The computer the model runs on. 127.0.0.1 is the computer this server runs on." name="fixed_host" required
+                  :error="fieldError('fixed_host') || undefined">
+                  <UInput
+                    data-api-fixed-host
+                    :model-value="value.fixed_host"
+                    placeholder="For example 127.0.0.1"
+                    class="w-full max-w-64"
+                    @update:model-value="setFixedHost"
+                  />
+                  <template #error v-if="fieldError('fixed_host')">
+                    <p
+                      data-api-field-error="fixed_host"
+                      class="m-0 text-xs text-error"
+                      role="alert"
+                    >
+                      {{ fieldError('fixed_host') }}
+                    </p>
+                  </template>
+                </FormField>
+                <FormField label="Port" help="The port the program listens on, such as 5001 for KoboldCpp or 11434 for Ollama." name="fixed_port" required
+                  :error="fieldError('fixed_port') || undefined">
+                  <UInput
+                    data-api-fixed-port
+                    type="text"
+                    inputmode="numeric"
+                    :model-value="fixedPortField.text.value"
+                    placeholder="For example 5001"
+                    class="w-full max-w-40"
+                    @update:model-value="fixedPortField.onInput"
+                  />
+                  <template #error v-if="fieldError('fixed_port')">
+                    <p
+                      data-api-field-error="fixed_port"
+                      class="m-0 text-xs text-error"
+                      role="alert"
+                    >
+                      {{ fieldError('fixed_port') }}
+                    </p>
+                  </template>
+                </FormField>
+                </template>
+              <template v-else>
+                <FormField label="Address" help="The service's API address, usually ending in /v1. Models and chats are asked for below it." name="base_url" required
+                  :error="fieldError('base_url') || undefined">
+                  <UInput
+                    data-api-base-url
+                    :model-value="value.base_url"
+                    placeholder="https://api.example.com/v1"
+                    class="w-full"
+                    @update:model-value="setBaseUrl"
+                  />
+                  <template #help>
+                    <span class="flex flex-wrap items-center gap-2">
+                      Model on the computer you are using:
+                      <UButton v-for="local in LOCAL_SERVERS" :key="local.name" data-local-server
+                        size="xs" color="neutral" variant="outline" @click="setBaseUrl(local.url)">
+                        {{ local.name }}
+                      </UButton>
+                      <span>The server fills in your address. The program must accept network connections.</span>
+                    </span>
+                  </template>
+                  <template #error v-if="fieldError('base_url')">
+                    <p
+                      data-api-field-error="base_url"
+                      class="m-0 text-xs text-error"
+                      role="alert"
+                    >
+                      {{ fieldError('base_url') }}
+                    </p>
+                  </template>
+                </FormField>
+                </template>
+            </FieldGroup>
+            <FieldGroup title="Sign-in" :fields="value.auth_mode === 'header' ? 3 : 2" wide>
+              <FormField label="Sign-in" help="How the key is sent. Bearer is usual; choose None for a local model without a key." name="auth_mode" required
+                :error="fieldError('auth_mode') || undefined">
+                <USelect
+                  data-api-auth-mode
+                  :items="authModeItems"
+                  :model-value="value.auth_mode"
+                  aria-label="Auth mode"
+                  class="w-full max-w-64"
+                  @update:model-value="setAuthMode"
+                />
+                <template #error v-if="fieldError('auth_mode')">
+                  <p
+                    data-api-field-error="auth_mode"
+                    class="m-0 text-xs text-error"
+                    role="alert"
+                  >
+                    {{ fieldError('auth_mode') }}
+                  </p>
+                </template>
+              </FormField>
+              <template v-if="value.auth_mode === 'header'">
+                <FormField label="Header name" help="The header that carries the key." name="auth_header" required
+                  :error="fieldError('auth_header') || undefined">
+                  <UInput
+                    data-api-auth-header
+                    :model-value="value.auth_header"
+                    placeholder="Authorization"
+                    class="w-full max-w-64"
+                    @update:model-value="setAuthHeader"
+                  />
+                  <template #error v-if="fieldError('auth_header')">
+                    <p
+                      data-api-field-error="auth_header"
+                      class="m-0 text-xs text-error"
+                      role="alert"
+                    >
+                      {{ fieldError('auth_header') }}
+                    </p>
+                  </template>
+                </FormField>
+                </template>
+
+              <FormField
+                label="Secret"
+                name="secret_name"
+                help="The saved key this API signs in with. Its value is never shown."
+                :error="fieldError('secret_name') || undefined">
+                <div class="flex min-w-0 items-center gap-2">
+                  <USelect
+                    data-api-secret-name
+                    :items="secretSelectItems"
+                    :model-value="secretSelectModel"
+                    aria-label="Secret"
+                    class="min-w-0 flex-1"
+                    @update:model-value="setSecretName"
+                  />
+                  <UButton
+                    v-if="providerShortcut.available"
+                    data-api-create-secret
+                    type="button"
+                    label="Create secret"
+                    :icon="icons.plus"
+                    color="neutral"
+                    variant="outline"
+                    class="touch-target shrink-0"
+                    @click="providerShortcut.create('secret')"
+                  />
+                </div>
+                <template #error v-if="fieldError('secret_name')">
+                  <p
+                    data-api-field-error="secret_name"
+                    class="m-0 text-xs text-error"
+                    role="alert"
+                  >
+                    {{ fieldError('secret_name') }}
+                  </p>
+                </template>
+              </FormField>
+            </FieldGroup>
           </FormSection>
           <FormSection title="Advanced" data-api-advanced closed form>
             <FormField

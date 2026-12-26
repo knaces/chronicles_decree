@@ -223,7 +223,7 @@ describe('SettingsScrollTab', () => {
     await pick('advanced');
     for (const path of ADVANCED_FIELDS) expect(field(app, path).exists(), path).toBe(true);
     expect(field(app, 'scroll.connection.budget.preset').exists()).toBe(false);
-    expect(app.findAll('[data-field-group] legend').map((el) => el.text())).toEqual([
+    expect(app.findAll('[data-budget-fields] [data-field-group] legend').map((el) => el.text())).toEqual([
       'How the context is split',
       'Shortening and rebuilds',
     ]);

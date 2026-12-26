@@ -10,7 +10,7 @@ import type {
   StarredNote,
   StarredPatchRequestStrict,
 } from '@/contracts/wire.generated';
-import { normalizeLoreSpec } from '@/composables/entry-form';
+import { IGNORE_BUDGET_HELP, IGNORE_BUDGET_LABEL, normalizeLoreSpec } from '@/composables/entry-form';
 import type { EntryEditorOutput } from '@/composables/entry-form';
 
 /** The chat lorebook the server keeps quick notes in; it is storage, not a book to browse. */
@@ -247,12 +247,17 @@ function entryTriggers(entry: ChatLorebookEntry): string[] {
   return labels;
 }
 
+/** Tooltip of a label from `entryLabels` or `noteDifferences`. */
+export function entryLabelHelp(label: string): string | undefined {
+  return label.startsWith(IGNORE_BUDGET_LABEL) ? IGNORE_BUDGET_HELP : undefined;
+}
+
 /** How a starred entry differs from what "Add note" creates; empty for a plain note. */
 export function noteDifferences(entry: ChatLorebookEntry): string[] {
   const flags = entrySpecFlags(entry);
   return [
     ...entryTriggers(entry),
-    ...(flags.ignoreBudget ? [] : ['Counts toward budget']),
+    ...(flags.ignoreBudget ? [] : [`${IGNORE_BUDGET_LABEL} off`]),
   ];
 }
 
@@ -261,7 +266,7 @@ export function entryLabels(entry: ChatLorebookEntry): string[] {
   const flags = entrySpecFlags(entry);
   return [
     ...entryTriggers(entry),
-    ...(flags.ignoreBudget ? ['Ignores budget'] : []),
+    ...(flags.ignoreBudget ? [IGNORE_BUDGET_LABEL] : []),
     ...(flags.transient ? ['At the end'] : []),
   ];
 }

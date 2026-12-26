@@ -11,6 +11,7 @@ import { isSimpleConfigControl } from '@/components/config-form/config-form-help
 import FormFooter from '@/components/container/FormFooter.vue';
 import ScrollBudgetFields from './ScrollBudgetFields.vue';
 import FormSection from '@/components/container/FormSection.vue';
+import GroupedFields from '@/components/container/GroupedFields.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
 import { SCROLL_SETTING_SECTIONS, profileSectionGroups } from '@/composables/profile-form-helpers';
 import { useProfileConfigForm } from '@/composables/use-profile-config-form';
@@ -75,23 +76,23 @@ const SUMMARY: Record<string, string> = {
           </p>
         </ScrollBudgetFields>
         <template v-else>
-          <ConfigField
-            v-for="def in group.defs"
-            :key="def.path"
-            :form="form"
-            :path="def.path"
-            :label="def.label"
-            :help="def.help"
-            :inline="isSimpleConfigControl(def.control)"
-            @reset="form.resetField(def.path)"
-          >
-            <ConfigFieldControl
+          <GroupedFields v-slot="{ field: def }" :fields="group.defs" :wide="(def) => !isSimpleConfigControl(def.control)">
+            <ConfigField
               :form="form"
-              :def="def"
-              :min="def.min"
-              :max="def.max"
-            />
-          </ConfigField>
+              :path="def.path"
+              :label="def.label"
+              :help="def.help"
+              :inline="isSimpleConfigControl(def.control)"
+              @reset="form.resetField(def.path)"
+            >
+              <ConfigFieldControl
+                :form="form"
+                :def="def"
+                :min="def.min"
+                :max="def.max"
+              />
+            </ConfigField>
+          </GroupedFields>
         </template>
       </FormSection>
     </SettingsTabPanel>

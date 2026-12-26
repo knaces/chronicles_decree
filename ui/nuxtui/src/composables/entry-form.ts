@@ -17,6 +17,11 @@
 import { errorMessage } from '@/shared/errors';
 import { cloneValue } from '@/shared/json';
 
+/** One name and one explanation for the `ignore_budget` option, in the editor and in lists. */
+export const IGNORE_BUDGET_LABEL = 'Ignore budget';
+export const IGNORE_BUDGET_HELP =
+  "When this entry triggers, it's always included, even if the lore limit is full.";
+
 export type EntryVariant = 'lorebook' | 'character-block' | 'starred';
 
 export type LoreSurface = 'user' | 'party' | 'universe';
@@ -421,7 +426,7 @@ function validateSpecObject(
   const booleanFields = {
     enabled: 'Enabled',
     transient: 'Transient',
-    ignore_budget: 'Ignore budget',
+    ignore_budget: IGNORE_BUDGET_LABEL,
     probability_gate: 'Probability gate',
   };
   for (const [field, label] of Object.entries(booleanFields)) {

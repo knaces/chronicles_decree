@@ -52,7 +52,7 @@ const flexStyle = computed(() => {
 const body = computed(() => {
   if (props.bodyClass) return props.bodyClass;
   return props.form
-    ? '@container grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] items-start gap-x-6 gap-y-3 [&>:not([data-profile-field],[data-browser-voice],[data-role-default],[data-role-universe-reaction],.contents)]:col-span-full'
+    ? '@container grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] items-start gap-x-6 gap-y-3 [&>:not([data-profile-field],[data-browser-voice],[data-role-default],[data-role-universe-reaction],[data-form-cell],.contents)]:col-span-full'
     : 'min-w-0';
 });
 </script>

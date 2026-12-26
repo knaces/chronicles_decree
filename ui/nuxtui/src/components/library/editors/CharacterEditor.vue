@@ -12,6 +12,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import FormField from '@/components/container/FormField.vue';
+import FieldGroup from '@/components/container/FieldGroup.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
@@ -397,112 +398,113 @@ function requestDelete(): void {
           class="flex min-w-0 flex-col gap-3"
           :ui="{ body: '@container flex min-w-0 flex-col gap-3' }"
         >
-          <div class="flex min-w-0 flex-wrap items-start gap-3">
-          <FormField
-            label="Name"
-            name="name"
-            help="What the AI and the chat call this character."
-            class="w-full max-w-80"
-            required
-          >
-            <UInput
-              data-character-name
-              :model-value="value.name"
+          <div class="flex min-w-0 flex-wrap items-stretch gap-3">
+            <FieldGroup title="Character" :fields="2">
+              <FormField
+                label="Name"
+                name="name"
+                help="What the AI and the chat call this character."
+                class="min-w-0"
+                required
+              >
+                <UInput
+                  data-character-name
+                  :model-value="value.name"
               
-              placeholder="Display name"
-              class="w-full"
-              @update:model-value="setName"
-            />
-          </FormField>
-          <p
-            v-if="nameFieldError"
-            data-character-field-error="name"
-            class="text-xs text-error"
-            role="alert"
-          >
-            {{ nameFieldError }}
-          </p>
-
-          <FormField
-            label="Created date"
-            name="created_date"
-            help="Part of the name used in exports. Empty keeps the current date."
-          >
-            <UInput
-              data-character-created-date
-              type="date"
-              min="2000-01-01"
-              max="2099-12-31"
-              :model-value="value.created_date"
-              
-              class="w-52"
-              @update:model-value="setCreatedDate"
-            />
-          </FormField>
-
-            <FormField label="Created by" help="Shown with the card and in exports. Never sent to the AI." name="created_by">
-              <UInput
-                data-character-created-by
-                :model-value="value.created_by"
-                
-                class="w-48"
-                @update:model-value="setCreatedBy"
-              />
-            </FormField>
-            <FormField label="Version" help="Your own version note, such as 1.2. Never sent to the AI." name="version">
-              <UInput
-                data-character-version
-                :model-value="value.version"
-                
-                class="w-28"
-                @update:model-value="setVersion"
-              />
-            </FormField>
-            <FormField label="Note" name="note" help="For yourself. Never sent to the AI.">
-              <UInput
-                data-character-note
-                class="w-full max-w-64"
-                :model-value="value.data.note ?? ''"
-                @update:model-value="setNote"
-              />
-            </FormField>
-            <FormField v-if="hasService || value.data.voice" label="Voice" name="voice" help="Reads this character aloud.">
-              <VoiceField
-                data-character-voice
-                class="w-56"
-                :model-value="value.data.voice ?? ''"
-                @update:model-value="setVoice"
-              />
-            </FormField>
-            <BrowserVoiceField
-              v-if="byBrowser"
-              class="w-56"
-              :owner="`character:${entityId}`"
-              label="Browser voice"
-              help="Reads this character aloud. Kept in this browser."
-              placeholder="Default voice"
-            />
-
-          <WithHelp label="Persona" text="Marks the character as one you play. Only a label in the library: any character can be your persona in a chat.">
-            <USwitch
-              data-character-persona
-              label="Persona"
-              :model-value="value.persona === true"
+                  placeholder="Display name"
+                  class="w-full"
+                  @update:model-value="setName"
+                />
+              </FormField>
+              <p
+                v-if="nameFieldError"
+                data-character-field-error="name"
+                class="text-xs text-error"
+                role="alert"
+              >
+                {{ nameFieldError }}
+              </p>
+              <WithHelp label="Persona" text="Marks the character as one you play. Only a label in the library: any character can be your persona in a chat.">
+                <USwitch
+                  data-character-persona
+                  label="Persona"
+                  :model-value="value.persona === true"
             
-              @update:model-value="setPersona"
-            />
-          </WithHelp>
-          </div>
-
-          <FormField label="Tags" help="Words to find it by in the library. Never sent to the AI." name="tags">
-            <TagListInput
-              data-character-tags
-              :model-value="value.tags"
+                  @update:model-value="setPersona"
+                />
+              </WithHelp>
+              <FormField class="col-span-full" label="Tags" help="Words to find it by in the library. Never sent to the AI." name="tags">
+                <TagListInput
+                  data-character-tags
+                  :model-value="value.tags"
               
-              aria-label="Character tags"
-              @update:model-value="setTags"
-            />
-          </FormField>
+                  aria-label="Character tags"
+                  @update:model-value="setTags"
+                />
+              </FormField>
+            </FieldGroup>
+            <FieldGroup title="About the card" :fields="4">
+              <FormField label="Created by" help="Shown with the card and in exports. Never sent to the AI." name="created_by">
+                <UInput
+                  data-character-created-by
+                  :model-value="value.created_by"
+                
+                  class="w-full"
+                  @update:model-value="setCreatedBy"
+                />
+              </FormField>
+              <FormField label="Version" help="Your own version note, such as 1.2. Never sent to the AI." name="version">
+                <UInput
+                  data-character-version
+                  :model-value="value.version"
+                
+                  class="w-28"
+                  @update:model-value="setVersion"
+                />
+              </FormField>
+              <FormField label="Note" name="note" help="For yourself. Never sent to the AI.">
+                <UInput
+                  data-character-note
+                  class="w-full"
+                  :model-value="value.data.note ?? ''"
+                  @update:model-value="setNote"
+                />
+              </FormField>
+              <FormField
+                label="Created date"
+                name="created_date"
+                help="Part of the name used in exports. Empty keeps the current date."
+              >
+                <UInput
+                  data-character-created-date
+                  type="date"
+                  min="2000-01-01"
+                  max="2099-12-31"
+                  :model-value="value.created_date"
+              
+                  class="w-full"
+                  @update:model-value="setCreatedDate"
+                />
+              </FormField>
+            </FieldGroup>
+            <FieldGroup v-if="hasService || value.data.voice || byBrowser" title="Voice" :fields="1">
+              <FormField v-if="hasService || value.data.voice" label="Voice" name="voice" help="Reads this character aloud.">
+                <VoiceField
+                  data-character-voice
+                  class="w-full"
+                  :model-value="value.data.voice ?? ''"
+                  @update:model-value="setVoice"
+                />
+              </FormField>
+              <BrowserVoiceField
+                v-if="byBrowser"
+                :owner="`character:${entityId}`"
+                label="Browser voice"
+                help="Reads this character aloud. Kept in this browser."
+                placeholder="Default voice"
+              />
+            </FieldGroup>
+          </div>
         </UCard>
 
         <!-- Sheet -->

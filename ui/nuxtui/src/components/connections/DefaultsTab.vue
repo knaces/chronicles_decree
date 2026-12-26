@@ -22,6 +22,7 @@ import {
 } from '@/components/config-form/config-form-helpers';
 import FormFooter from '@/components/container/FormFooter.vue';
 import FormSection from '@/components/container/FormSection.vue';
+import GroupedFields from '@/components/container/GroupedFields.vue';
 import SettingsTabPanel from '@/components/settings/SettingsTabPanel.vue';
 import {
   ROLE_DEFAULT_DEFS,
@@ -62,11 +63,11 @@ const promptbookDef = profileFieldDef('prompting.promptbook') as ProfileFieldDef
 const lorebookDef = profileFieldDef('prompting.lorebook') as ProfileFieldDef;
 const partyUserDef = profileFieldDef('party.user_character_id') as ProfileFieldDef;
 
-const guidedGroups = GUIDED_OVERRIDE_KINDS.map((kind) => ({
-  kind,
-  label: GUIDED_OVERRIDE_LABELS[kind],
-  defs: profileFieldDefs('defaults').filter((def) => def.path.startsWith(`guided.${kind}.`)),
-}));
+const guidedDefs = GUIDED_OVERRIDE_KINDS.flatMap((kind) =>
+  profileFieldDefs('defaults')
+    .filter((def) => def.path.startsWith(`guided.${kind}.`))
+    .map((def) => ({ ...def, subgroup: GUIDED_OVERRIDE_LABELS[kind] })),
+);
 
 const speechDefs = profileSectionGroups('defaults', DEFAULTS_SPEECH_SECTIONS).flatMap(
   (group) => group.defs,
@@ -366,15 +367,8 @@ function retryCharacters(): void {
         aria-labelledby="defaults-guided-heading"
         form
       >
-        <div
-          v-for="group in guidedGroups"
-          :key="group.kind"
-          class="contents"
-        >
-          <h3 class="col-span-full m-0 text-sm font-semibold text-highlighted">{{ group.label }}</h3>
+        <GroupedFields v-slot="{ field: def }" :fields="guidedDefs" :wide="() => true">
           <ConfigField
-            v-for="def in group.defs"
-            :key="def.path"
             :form="form"
             :path="def.path"
             :label="def.label"
@@ -389,7 +383,7 @@ function retryCharacters(): void {
               placeholder="Empty uses shipped default"
             />
           </ConfigField>
-        </div>
+        </GroupedFields>
       </FormSection>
 
       <!-- Party defaults -->
@@ -523,23 +517,23 @@ function retryCharacters(): void {
           class="contents"
         >
           <h3 class="col-span-full m-0 text-sm font-semibold text-highlighted">{{ group.section }}</h3>
-          <ConfigField
-            v-for="def in group.defs"
-            :key="def.path"
-            :form="form"
-            :path="def.path"
-            :label="def.label"
-            :help="def.help"
-            :inline="isSimpleConfigControl(def.control)"
-            @reset="resetField(def.path)"
-          >
-            <ConfigFieldControl
+          <GroupedFields v-slot="{ field: def }" :fields="group.defs" :wide="(def) => !isSimpleConfigControl(def.control)">
+            <ConfigField
               :form="form"
-              :def="def"
-              :min="def.min"
-              :max="def.max"
-            />
-          </ConfigField>
+              :path="def.path"
+              :label="def.label"
+              :help="def.help"
+              :inline="isSimpleConfigControl(def.control)"
+              @reset="resetField(def.path)"
+            >
+              <ConfigFieldControl
+                :form="form"
+                :def="def"
+                :min="def.min"
+                :max="def.max"
+              />
+            </ConfigField>
+          </GroupedFields>
         </div>
       </FormSection>
 

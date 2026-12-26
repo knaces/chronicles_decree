@@ -16,6 +16,7 @@ import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
+import FieldGroup from '@/components/container/FieldGroup.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import TagListInput from '@/components/library/editors/TagListInput.vue';
 import FormField from '@/components/container/FormField.vue';
@@ -34,6 +35,8 @@ import {
 } from '@/app/hotkeys';
 import { cloneValue } from '@/shared/json';
 import {
+  IGNORE_BUDGET_HELP,
+  IGNORE_BUDGET_LABEL,
   LORE_SURFACES,
   entryFormDirty,
   entryFormOutput,
@@ -85,8 +88,7 @@ const HELP = {
   key: 'Names the entry in lists. The AI does not read it.',
   keywords:
     'The entry joins the prompt when one of these words comes up. Without keywords, and with nothing set under "When it joins", it is always in the prompt.',
-  ignoreBudget:
-    'Puts the entry in even when the lore budget is used up, and never trims it. Use it for facts the story breaks without; too many crowd out the chat.',
+  ignoreBudget: IGNORE_BUDGET_HELP,
   priority:
     'Place among the other entries: a lower number comes earlier in the prompt. 1000 is normal.',
   transient:
@@ -215,7 +217,7 @@ const placeSummary = computed(() => {
   const spec = effectiveSpec.value;
   return [
     `Priority ${spec.priority}`,
-    spec.ignore_budget ? 'ignores the budget' : '',
+    spec.ignore_budget ? 'ignore budget' : '',
     spec.transient ? 'at the end of the prompt' : '',
     spec.surfaces.length > 0
       ? `only ${surfaceOptions.filter(({ value }) => hasSurface(value)).map(({ label }) => label.toLowerCase()).join(', ')}`
@@ -716,158 +718,164 @@ function onFooterKeydown(event: KeyboardEvent): void {
         <p class="m-0 text-xs text-muted">
           Any one of these is enough: every so many turns, a keyword or similar wording, or chance.
         </p>
-        <FormField label="Search for keywords in" :help="HELP.scan" class="col-span-full">
-          <div class="flex flex-wrap gap-4">
-            <UCheckbox
-              v-for="option in scopeOptions"
-              :key="option.field"
-              :label="option.label"
-              :model-value="hasScope(option.field)"
-              :disabled="isReadonly"
-              :data-entry-scope="option.field"
-              @update:model-value="toggleScope(option.field, $event)"
-            />
-          </div>
-        </FormField>
-        <FormField label="Whose messages" name="turn_type" :error="err('turn_type')" :help="HELP.turnType">
-          <USelect
-            data-entry-turn-type
-            :items="turnTypeItems"
-            :model-value="effectiveSpec.turn_type"
-            :disabled="isReadonly"
-            class="w-44 max-w-full"
-            @update:model-value="setTurnType"
-          />
-        </FormField>
-        <FormField label="Recent turns searched" name="match_turns" :error="err('match.match_turns')" :help="HELP.matchTurns">
-          <UInput
-            data-entry-match-turns
-            type="number"
-            min="0"
-            placeholder="4"
-            :model-value="numberText(effectiveSpec.match.match_turns)"
-            :disabled="isReadonly"
-            class="w-28"
-            @update:model-value="setMatchTurns"
-          />
-        </FormField>
-        <FormField label="Tokens searched at most" name="match_token_window" :error="err('match.match_token_window')" :help="HELP.matchTokens">
-          <UInput
-            data-entry-match-token-window
-            type="number"
-            min="0"
-            placeholder="2000"
-            :model-value="numberText(effectiveSpec.match.match_token_window)"
-            :disabled="isReadonly"
-            class="w-28"
-            @update:model-value="setMatchTokenWindow"
-          />
-        </FormField>
-        <FormField label="Close spellings count" :error="err('match.keyword.fuzzy')" :help="HELP.fuzzy">
-          <USwitch
-            data-entry-fuzzy
-            aria-label="Close spellings count"
-            :model-value="effectiveSpec.match.keyword.fuzzy"
-            :disabled="isReadonly"
-            @update:model-value="setFuzzy"
-          />
-        </FormField>
-        <FormField label="Every so many turns" name="on_turn_count" :error="err('on_turn_count')" :help="HELP.cadence">
-          <UInput
-            data-entry-on-turn-count
-            type="number"
-            min="0"
-            placeholder="Off"
-            :model-value="numberText(effectiveSpec.on_turn_count)"
-            :disabled="isReadonly"
-            class="w-28"
-            @update:model-value="setOnTurnCount"
-          />
-        </FormField>
-        <FormField label="Chance in percent" name="probability" :error="err('probability')" :help="HELP.probability">
-          <UInput
-            data-entry-probability
-            type="number"
-            min="0"
-            max="100"
-            placeholder="Off"
-            :model-value="numberText(effectiveSpec.probability)"
-            :disabled="isReadonly"
-            class="w-28"
-            @update:model-value="setProbability"
-          />
-        </FormField>
-        <FormField label="Chance decides first" :error="err('probability_gate')" :help="HELP.gate">
-          <USwitch
-            data-entry-probability-gate
-            aria-label="Chance decides first"
-            :model-value="effectiveSpec.probability_gate === true"
-            :disabled="isReadonly || !hasProbability"
-            @update:model-value="setProbabilityGate"
-          />
-        </FormField>
-        <FormField label="Rest after use, in turns" name="cooldown" :error="err('cooldown')" :help="HELP.cooldown">
-          <UInput
-            data-entry-cooldown
-            type="number"
-            min="0"
-            placeholder="0"
-            :model-value="numberText(effectiveSpec.cooldown)"
-            :disabled="isReadonly"
-            class="w-28"
-            @update:model-value="setCooldown"
-          />
-        </FormField>
-        <FormField
-          label="Similar wording counts"
-          :error="err('match.score_match') || err('match.score_match.enabled') || err('match.score_match.BM25')"
-          :help="HELP.score"
-        >
-          <USwitch
-            data-entry-bm25-enable
-            aria-label="Similar wording counts"
-            :model-value="scoreEnabled"
-            :disabled="isReadonly"
-            @update:model-value="setScoreEnabled"
-          />
-        </FormField>
-        <template v-if="hasScoreMatch">
-          <FormField label="Weight of repeats (k)" name="bm25_k" :error="err('match.score_match.BM25.k')" :help="HELP.bm25k">
-            <UInput
-              data-entry-bm25-k
-              type="number"
-              min="0"
-              step="0.1"
-              :model-value="numberText(bm25Value?.k)"
-              :disabled="isReadonly"
-              class="w-28"
-              @update:model-value="setBm25('k', $event)"
-            />
-          </FormField>
-          <FormField label="Weight of length (b)" name="bm25_b" :error="err('match.score_match.BM25.b')" :help="HELP.bm25b">
-            <UInput
-              data-entry-bm25-b
-              type="number"
-              min="0"
-              step="0.05"
-              :model-value="numberText(bm25Value?.b)"
-              :disabled="isReadonly"
-              class="w-28"
-              @update:model-value="setBm25('b', $event)"
-            />
-          </FormField>
-          <FormField label="Closest entries taken" name="bm25_tk" :error="err('match.score_match.BM25.tk')" :help="HELP.bm25tk">
-            <UInput
-              data-entry-bm25-tk
-              type="number"
-              min="0"
-              :model-value="numberText(bm25Value?.tk)"
-              :disabled="isReadonly"
-              class="w-28"
-              @update:model-value="setBm25('tk', $event)"
-            />
-          </FormField>
-        </template>
+        <div class="flex min-w-0 flex-wrap items-stretch gap-3">
+          <FieldGroup title="Keywords and similar wording" :fields="5">
+            <FormField label="Search for keywords in" :help="HELP.scan" class="col-span-full">
+              <div class="flex flex-wrap gap-4">
+                <UCheckbox
+                  v-for="option in scopeOptions"
+                  :key="option.field"
+                  :label="option.label"
+                  :model-value="hasScope(option.field)"
+                  :disabled="isReadonly"
+                  :data-entry-scope="option.field"
+                  @update:model-value="toggleScope(option.field, $event)"
+                />
+              </div>
+            </FormField>
+            <FormField label="Whose messages" name="turn_type" :error="err('turn_type')" :help="HELP.turnType">
+              <USelect
+                data-entry-turn-type
+                :items="turnTypeItems"
+                :model-value="effectiveSpec.turn_type"
+                :disabled="isReadonly"
+                class="w-44 max-w-full"
+                @update:model-value="setTurnType"
+              />
+            </FormField>
+            <FormField label="Recent turns searched" name="match_turns" :error="err('match.match_turns')" :help="HELP.matchTurns">
+              <UInput
+                data-entry-match-turns
+                type="number"
+                min="0"
+                placeholder="4"
+                :model-value="numberText(effectiveSpec.match.match_turns)"
+                :disabled="isReadonly"
+                class="w-28"
+                @update:model-value="setMatchTurns"
+              />
+            </FormField>
+            <FormField label="Tokens searched at most" name="match_token_window" :error="err('match.match_token_window')" :help="HELP.matchTokens">
+              <UInput
+                data-entry-match-token-window
+                type="number"
+                min="0"
+                placeholder="2000"
+                :model-value="numberText(effectiveSpec.match.match_token_window)"
+                :disabled="isReadonly"
+                class="w-28"
+                @update:model-value="setMatchTokenWindow"
+              />
+            </FormField>
+            <FormField label="Close spellings count" :error="err('match.keyword.fuzzy')" :help="HELP.fuzzy">
+              <USwitch
+                data-entry-fuzzy
+                aria-label="Close spellings count"
+                :model-value="effectiveSpec.match.keyword.fuzzy"
+                :disabled="isReadonly"
+                @update:model-value="setFuzzy"
+              />
+            </FormField>
+            <FormField
+              label="Similar wording counts"
+              :error="err('match.score_match') || err('match.score_match.enabled') || err('match.score_match.BM25')"
+              :help="HELP.score"
+            >
+              <USwitch
+                data-entry-bm25-enable
+                aria-label="Similar wording counts"
+                :model-value="scoreEnabled"
+                :disabled="isReadonly"
+                @update:model-value="setScoreEnabled"
+              />
+            </FormField>
+            <template v-if="hasScoreMatch">
+              <FormField label="Weight of repeats (k)" name="bm25_k" :error="err('match.score_match.BM25.k')" :help="HELP.bm25k">
+                <UInput
+                  data-entry-bm25-k
+                  type="number"
+                  min="0"
+                  step="0.1"
+                  :model-value="numberText(bm25Value?.k)"
+                  :disabled="isReadonly"
+                  class="w-28"
+                  @update:model-value="setBm25('k', $event)"
+                />
+              </FormField>
+              <FormField label="Weight of length (b)" name="bm25_b" :error="err('match.score_match.BM25.b')" :help="HELP.bm25b">
+                <UInput
+                  data-entry-bm25-b
+                  type="number"
+                  min="0"
+                  step="0.05"
+                  :model-value="numberText(bm25Value?.b)"
+                  :disabled="isReadonly"
+                  class="w-28"
+                  @update:model-value="setBm25('b', $event)"
+                />
+              </FormField>
+              <FormField label="Closest entries taken" name="bm25_tk" :error="err('match.score_match.BM25.tk')" :help="HELP.bm25tk">
+                <UInput
+                  data-entry-bm25-tk
+                  type="number"
+                  min="0"
+                  :model-value="numberText(bm25Value?.tk)"
+                  :disabled="isReadonly"
+                  class="w-28"
+                  @update:model-value="setBm25('tk', $event)"
+                />
+              </FormField>
+            </template>
+          </FieldGroup>
+          <FieldGroup title="Turns and chance" :fields="4">
+            <FormField label="Every so many turns" name="on_turn_count" :error="err('on_turn_count')" :help="HELP.cadence">
+              <UInput
+                data-entry-on-turn-count
+                type="number"
+                min="0"
+                placeholder="Off"
+                :model-value="numberText(effectiveSpec.on_turn_count)"
+                :disabled="isReadonly"
+                class="w-28"
+                @update:model-value="setOnTurnCount"
+              />
+            </FormField>
+            <FormField label="Chance in percent" name="probability" :error="err('probability')" :help="HELP.probability">
+              <UInput
+                data-entry-probability
+                type="number"
+                min="0"
+                max="100"
+                placeholder="Off"
+                :model-value="numberText(effectiveSpec.probability)"
+                :disabled="isReadonly"
+                class="w-28"
+                @update:model-value="setProbability"
+              />
+            </FormField>
+            <FormField label="Chance decides first" :error="err('probability_gate')" :help="HELP.gate">
+              <USwitch
+                data-entry-probability-gate
+                aria-label="Chance decides first"
+                :model-value="effectiveSpec.probability_gate === true"
+                :disabled="isReadonly || !hasProbability"
+                @update:model-value="setProbabilityGate"
+              />
+            </FormField>
+            <FormField label="Rest after use, in turns" name="cooldown" :error="err('cooldown')" :help="HELP.cooldown">
+              <UInput
+                data-entry-cooldown
+                type="number"
+                min="0"
+                placeholder="0"
+                :model-value="numberText(effectiveSpec.cooldown)"
+                :disabled="isReadonly"
+                class="w-28"
+                @update:model-value="setCooldown"
+              />
+            </FormField>
+          </FieldGroup>
+        </div>
       </FormSection>
 
       <FormSection
@@ -878,7 +886,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
         closed
         form
       >
-        <FormField label="Priority" name="priority" :error="err('priority')" :help="HELP.priority">
+        <FormField data-form-cell label="Priority" name="priority" :error="err('priority')" :help="HELP.priority">
           <UInput
             data-entry-priority
             type="number"
@@ -889,16 +897,16 @@ function onFooterKeydown(event: KeyboardEvent): void {
             @update:model-value="setPriority"
           />
         </FormField>
-        <FormField label="Ignore the lore budget" :error="err('ignore_budget')" :help="HELP.ignoreBudget">
+        <FormField data-form-cell :label="IGNORE_BUDGET_LABEL" :error="err('ignore_budget')" :help="HELP.ignoreBudget">
           <USwitch
             data-entry-ignore-budget
-            aria-label="Ignore the lore budget"
+            :aria-label="IGNORE_BUDGET_LABEL"
             :model-value="effectiveSpec.ignore_budget"
             :disabled="isReadonly"
             @update:model-value="setIgnoreBudget"
           />
         </FormField>
-        <FormField label="Keep at the end of the prompt" :error="err('transient')" :help="HELP.transient">
+        <FormField data-form-cell label="Keep at the end of the prompt" :error="err('transient')" :help="HELP.transient">
           <USwitch
             data-entry-transient
             aria-label="Keep at the end of the prompt"
@@ -930,7 +938,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
         closed
         form
       >
-        <FormField label="Steps at most" name="recursion_max" :error="err('scope.recursion_max')" :help="HELP.recursionMax">
+        <FormField data-form-cell label="Steps at most" name="recursion_max" :error="err('scope.recursion_max')" :help="HELP.recursionMax">
           <UInput
             data-entry-recursion-max
             type="number"
@@ -941,7 +949,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
             @update:model-value="setRecursionMax"
           />
         </FormField>
-        <FormField label="Only through others, from step" name="recursion_only" :error="err('scope.recursion_only')" :help="HELP.recursionOnly">
+        <FormField data-form-cell label="Only through others, from step" name="recursion_only" :error="err('scope.recursion_only')" :help="HELP.recursionOnly">
           <UInput
             data-entry-recursion-only
             type="number"

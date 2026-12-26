@@ -103,7 +103,7 @@ describe('NotesSection list', () => {
     });
     const section = mountInApp(NotesSection);
     expect(card(section).find('[data-starred-origin]').text()).toBe('From World');
-    expect(card(section).findAll('[data-starred-difference]').map((badge) => badge.text())).toEqual(['Counts toward budget']);
+    expect(card(section).findAll('[data-starred-difference]').map((badge) => badge.text())).toEqual(['Ignore budget off']);
     expect(card(section).find('[aria-label="About changing this note"]').exists()).toBe(true);
     expect(card(section).find('[data-note-title]').exists()).toBe(false);
     expect(card(section, 'n2').find('[aria-label="About changing this note"]').exists()).toBe(false);

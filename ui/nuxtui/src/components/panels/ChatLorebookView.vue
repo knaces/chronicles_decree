@@ -23,6 +23,7 @@ import type { ChatLorebook, ChatLorebookEntry } from '@/contracts/wire.generated
 import {
   buildEntryToggleUpdateBody,
   entryDescription,
+  entryLabelHelp,
   entryLabels,
   entrySpecFlags,
   filterBookEntries,
@@ -294,6 +295,7 @@ function entryKey(item: unknown): string {
             v-for="label in entryLabels(asEntry(item))"
             :key="label"
             :label="label"
+            :title="entryLabelHelp(label)"
             color="neutral"
             variant="subtle"
             size="sm"

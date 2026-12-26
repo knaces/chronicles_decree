@@ -1587,7 +1587,7 @@ func TestLoreStarvationRecentTrimIgnoreBudgetAndOverage(t *testing.T) {
 		t.Fatalf("ignore-budget hard error = %v", err)
 	}
 
-	// Recent-round trimming drops at most floor(N/2) and warns.
+	// Recent-round trimming drops at most half of the rounds and warns.
 	rows := make([]Row, 0, 5)
 	for i := 0; i < 5; i++ {
 		rows = append(rows, Row{ID: "u" + string(rune('1'+i)), Position: i + 1, Role: "user", Text: strings.Repeat("x", 40)})

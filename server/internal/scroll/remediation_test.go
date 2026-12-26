@@ -285,8 +285,8 @@ func TestBudgetRegimesHardMinimumTightAndNormal(t *testing.T) {
 	clock := newTestClock()
 	eng := newEngineForTest(clock, func() float64 { return 0.5 })
 
-	// Hard-minimum error: instructions + CT + ignore_budget lore + retention
-	// floor cannot fit MCW; names MCW and each overrunning component.
+	// Hard-minimum error: instructions + CT + ignore_budget lore + half
+	// of the recent rounds cannot fit MCW; names MCW and each overrunning component.
 	ignore := alwaysOnLore("l1", "Pinned", strings.Repeat("p", 50))
 	ignore.IgnoreBudget = true
 	regular := alwaysOnLore("l2", "Regular", strings.Repeat("r", 200))
@@ -306,7 +306,7 @@ func TestBudgetRegimesHardMinimumTightAndNormal(t *testing.T) {
 	if err == nil || !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("hard-minimum err = %v, want validation", err)
 	}
-	for _, want := range []string{"MCW 150", "instructions", "current turn", "ignore_budget lore", "recent rounds floor"} {
+	for _, want := range []string{"MCW 150", "instructions", "current turn", "ignore_budget lore", "recent rounds", "half of the recent_rounds setting"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("hard-minimum error missing %q: %v", want, err)
 		}
