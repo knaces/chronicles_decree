@@ -42,7 +42,7 @@ Fixed order: `INSTRUCT -> CT -> MRT -> LB`, then `AT` is split.
 
 ## When space is short
 
-Order of giving way: older history shrinks, then normal lore is trimmed (added lore is rendered again), then recent rounds drop to `floor(recent_rounds/2)`. The stable prefix and the newest message are protected. `ignore_budget` lore is exempt from lore trimming, never from `MCW`.
+Order of giving way: older history shrinks, then normal lore is trimmed (added lore is rendered again), then recent rounds drop to half of `recent_rounds` (rounded down). The stable prefix and the newest message are protected. `ignore_budget` lore is exempt from lore trimming, never from `MCW`.
 
 | State | When | Result |
 |---|---|---|

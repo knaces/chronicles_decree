@@ -55,7 +55,7 @@
 - Over-cap appends within MCW are deferred per pull (skipped that turn, may trigger later); `(Updated)` entries always append so edits are immediately visible. An append that would push the prompt over MCW triggers a rebuild instead of overage.
 - Transient references are lore (`LB`), re-rendered every pull bounded by remaining global lore budget; transient growth and deferred appends shrink history at the next compose/rebuild. Transient or lorebook entries that cannot be trimmed and would force MCW overage trigger a rebuild; never silently exceed MCW.
 - `allow_lore_overage` keeps regular entries above the allocation: excess is actual `LB` and shrinks `AT`; it relaxes the lore pool, never MCW, and with overage only configured append sides limit appends.
-- MCW trim order: non-`ignore_budget` regular lore trimmed first, then recent rounds down to the retention floor `floor(recent_rounds/2)`; if mandatory content (instructions + `CT` + `ignore_budget` lore + retention floor) still exceeds MCW, hard error naming the components. `AT = 0` is a warning, not an error.
+- MCW trim order: non-`ignore_budget` regular lore trimmed first, then recent rounds down to half of `recent_rounds` (rounded down); if mandatory content (instructions + `CT` + `ignore_budget` lore + that half of the recent rounds) still exceeds MCW, hard error naming the components. `AT = 0` is a warning, not an error.
 - Deleting baked entries or replacing a book forces rebuild; a baked edit to transient or surface-excluded text forces rebuild; ordinary lore edits append/update without a full rebuild.
 
 ## Ownership
