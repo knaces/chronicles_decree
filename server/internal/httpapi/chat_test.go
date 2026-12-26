@@ -50,7 +50,7 @@ func TestChatRouteRegistrationMetadata(t *testing.T) {
 		{http.MethodDelete, "/chats/{id}/lorebooks/{bookID}", reflect.TypeOf(httpapi.ChatLorebookDeleteRequest{}), empty},
 		{http.MethodPost, "/chats/{id}/lorebooks/{bookID}/entries", reflect.TypeOf(httpapi.ChatLorebookEntryCreateRequest{}), reflect.TypeOf(httpapi.ChatLorebookEntryResponse{})},
 		{http.MethodPut, "/chats/{id}/lorebooks/{bookID}/entries/{entryID}", reflect.TypeOf(httpapi.ChatLorebookEntryUpdateRequest{}), reflect.TypeOf(httpapi.ChatLorebookEntryResponse{})},
-		{http.MethodDelete, "/chats/{id}/lorebooks/{bookID}/entries/{entryID}", reflect.TypeOf(httpapi.ChatLorebookEntryDeleteRequest{}), empty},
+		{http.MethodDelete, "/chats/{id}/lorebooks/{bookID}/entries/{entryID}", reflect.TypeOf(httpapi.ChatLorebookEntryDeleteRequest{}), reflect.TypeOf(httpapi.LorebookEntryDeleteResponse{})},
 		{http.MethodGet, "/chats/{id}/starred", noReq, reflect.TypeOf(httpapi.StarredListResponse{})},
 		{http.MethodPost, "/chats/{id}/starred", reflect.TypeOf(httpapi.StarredCreateRequest{}), reflect.TypeOf(httpapi.StarredResponse{})},
 		{http.MethodPatch, "/chats/{id}/starred/{noteID}", reflect.TypeOf(httpapi.StarredPatchRequest{}), reflect.TypeOf(httpapi.StarredResponse{})},
@@ -870,7 +870,7 @@ func TestChatLorebookRoutes(t *testing.T) {
 		book.CreatedAt <= 0 || book.UpdatedAt < book.CreatedAt {
 		t.Fatalf("created book = %+v", book)
 	}
-	if len(bookResp.Entries) != 0 || strings.Contains(string(resp.Body), `"entries"`) {
+	if len(bookResp.Entries) != 0 || strings.Contains(string(resp.Body), `"entries":[`) {
 		t.Fatalf("book create should omit entries: %s", string(resp.Body))
 	}
 
@@ -885,7 +885,7 @@ func TestChatLorebookRoutes(t *testing.T) {
 	resp.expect(t, http.StatusOK)
 	var bookGet httpapi.ChatLorebookResponse
 	resp.decode(t, &bookGet)
-	if bookGet.Book != book || len(bookGet.Entries) != 0 {
+	if !reflect.DeepEqual(bookGet.Book, book) || len(bookGet.Entries) != 0 {
 		t.Fatalf("book get = %+v", bookGet)
 	}
 

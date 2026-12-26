@@ -2159,13 +2159,14 @@ Type: `ChatLorebookEntryResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `entry` | Entry | `ChatLorebookEntry` | yes | nested shape: ChatLorebookEntry |
+| `size` | Size | `*lore.BookSize` | no | nested shape: lore.BookSize |
 
 ## DELETE /chats/{id}/lorebooks/{bookID}/entries/{entryID}
 
 - Access: `session`
 - Summary: Delete a chat lorebook entry with revision CAS
 - Request type: `ChatLorebookEntryDeleteRequest`
-- Response type: `Empty`
+- Response type: `LorebookEntryDeleteResponse`
 
 ### Request
 
@@ -2177,7 +2178,11 @@ Type: `ChatLorebookEntryDeleteRequest`
 
 ### Response
 
-Empty JSON object `{}`.
+Type: `LorebookEntryDeleteResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `size` | Size | `*lore.BookSize` | no | nested shape: lore.BookSize |
 
 ## PUT /chats/{id}/lorebooks/{bookID}/entries/{entryID}
 
@@ -2204,6 +2209,7 @@ Type: `ChatLorebookEntryResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `entry` | Entry | `ChatLorebookEntry` | yes | nested shape: ChatLorebookEntry |
+| `size` | Size | `*lore.BookSize` | no | nested shape: lore.BookSize |
 
 ## GET /chats/{id}/lorebooks/{bookID}/export
 
@@ -3562,6 +3568,7 @@ Type: `LorebookEntryResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `entry` | Entry | `lorebook.EntryRecord` | yes | nested shape: lorebook.EntryRecord |
+| `size` | Size | `*lore.BookSize` | no | nested shape: lore.BookSize |
 
 ## POST /lorebooks/{id}/entries/reorder
 
@@ -3592,7 +3599,7 @@ Type: `LorebookEntriesResponse`
 - Access: `session`
 - Summary: Delete a lorebook entry with revision CAS
 - Request type: `LibraryDeleteRequest`
-- Response type: `Empty`
+- Response type: `LorebookEntryDeleteResponse`
 
 ### Request
 
@@ -3604,7 +3611,11 @@ Type: `LibraryDeleteRequest`
 
 ### Response
 
-Empty JSON object `{}`.
+Type: `LorebookEntryDeleteResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `size` | Size | `*lore.BookSize` | no | nested shape: lore.BookSize |
 
 ## PUT /lorebooks/{id}/entries/{entryId}
 
@@ -3631,6 +3642,7 @@ Type: `LorebookEntryResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `entry` | Entry | `lorebook.EntryRecord` | yes | nested shape: lorebook.EntryRecord |
+| `size` | Size | `*lore.BookSize` | no | nested shape: lore.BookSize |
 
 ## PUT /lorebooks/{id}/favorite
 
@@ -5276,6 +5288,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `id` | ID | `string` | yes | - |
 | `name` | Name | `string` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
+| `size` | Size | `*lore.BookSize` | no | nested shape: lore.BookSize |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 
 ### ChatLorebookEntry
@@ -5928,6 +5941,17 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `k` | K | `*float64` | no | - |
 | `tk` | TopK | `*int` | no | - |
 
+### lore.BookSize
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `always_entries` | AlwaysEntries | `int` | yes | - |
+| `always_tokens` | AlwaysTokens | `int` | yes | - |
+| `entries` | Entries | `int` | yes | - |
+| `ignore_budget_entries` | IgnoreBudgetEntries | `int` | yes | - |
+| `ignore_budget_tokens` | IgnoreBudgetTokens | `int` | yes | - |
+| `tokens` | Tokens | `int` | yes | - |
+
 ### lore.Keyword
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -5974,6 +5998,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `id` | ID | `string` | yes | - |
 | `name` | Name | `string` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
+| `size` | Size | `*lore.BookSize` | no | nested shape: lore.BookSize |
 | `tags` | Tags | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 | `version` | Version | `string` | yes | - |

@@ -1629,9 +1629,9 @@
         "shape": "ChatLorebookEntryDeleteRequest"
       },
       "response": {
-        "kind": "empty",
-        "type": "Empty",
-        "shape": null
+        "kind": "json",
+        "type": "LorebookEntryDeleteResponse",
+        "shape": "LorebookEntryDeleteResponse"
       }
     },
     {
@@ -2615,9 +2615,9 @@
         "shape": "LibraryDeleteRequest"
       },
       "response": {
-        "kind": "empty",
-        "type": "Empty",
-        "shape": null
+        "kind": "json",
+        "type": "LorebookEntryDeleteResponse",
+        "shape": "LorebookEntryDeleteResponse"
       }
     },
     {
@@ -5420,6 +5420,15 @@
           "nested": []
         },
         {
+          "json": "size",
+          "go": "Size",
+          "type": "*lore.BookSize",
+          "required": false,
+          "nested": [
+            "lore.BookSize"
+          ]
+        },
+        {
           "json": "updated_at",
           "go": "UpdatedAt",
           "type": "int64",
@@ -5567,6 +5576,15 @@
           "required": true,
           "nested": [
             "ChatLorebookEntry"
+          ]
+        },
+        {
+          "json": "size",
+          "go": "Size",
+          "type": "*lore.BookSize",
+          "required": false,
+          "nested": [
+            "lore.BookSize"
           ]
         }
       ]
@@ -7980,6 +7998,21 @@
         }
       ]
     },
+    "LorebookEntryDeleteResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "size",
+          "go": "Size",
+          "type": "*lore.BookSize",
+          "required": false,
+          "nested": [
+            "lore.BookSize"
+          ]
+        }
+      ]
+    },
     "LorebookEntryResponse": {
       "custom": false,
       "empty": false,
@@ -7991,6 +8024,15 @@
           "required": true,
           "nested": [
             "lorebook.EntryRecord"
+          ]
+        },
+        {
+          "json": "size",
+          "go": "Size",
+          "type": "*lore.BookSize",
+          "required": false,
+          "nested": [
+            "lore.BookSize"
           ]
         }
       ]
@@ -12424,6 +12466,54 @@
         }
       ]
     },
+    "lore.BookSize": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "always_entries",
+          "go": "AlwaysEntries",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "always_tokens",
+          "go": "AlwaysTokens",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "entries",
+          "go": "Entries",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "ignore_budget_entries",
+          "go": "IgnoreBudgetEntries",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "ignore_budget_tokens",
+          "go": "IgnoreBudgetTokens",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "tokens",
+          "go": "Tokens",
+          "type": "int",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "lore.Keyword": {
       "custom": false,
       "empty": false,
@@ -12611,6 +12701,15 @@
           "type": "int64",
           "required": true,
           "nested": []
+        },
+        {
+          "json": "size",
+          "go": "Size",
+          "type": "*lore.BookSize",
+          "required": false,
+          "nested": [
+            "lore.BookSize"
+          ]
         },
         {
           "json": "tags",

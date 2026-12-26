@@ -317,6 +317,8 @@ describe('library collection adapters', () => {
     expect(adapter.metaText(entry)).toContain('user, party');
     expect(adapter.rowAccessibleLabel(entry)).toContain('Director');
     expect(libraryAdapter('quick-replies').metaText(quickReply('q1', 'Greet', { shortcut: '/greet', category: 'actions' }))).toContain('/greet');
+    const lore = { ...book('b1', 'Velmere', { tags: ['sea'] }), size: { entries: 3, tokens: 1234 } } as Book;
+    expect(libraryAdapter('lorebooks').metaText(lore)).toBe('3 entries, about 1.2k tokens - sea');
   });
 
   it('derives entity labels via entityDisplayName with id fallback parity', () => {

@@ -16,6 +16,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/storage"
 )
 
@@ -40,6 +41,8 @@ type Book struct {
 	CreatedAt   int64    `json:"created_at"`
 	UpdatedAt   int64    `json:"updated_at"`
 	Revision    int64    `json:"revision"`
+	// Size is filled where a book is shown, never stored or compared.
+	Size *lore.BookSize `json:"size,omitempty"`
 }
 
 // BookInput is the create/update/import surface for a lorebook.
@@ -793,6 +796,18 @@ func (m *Manager) listEntriesTx(ctx context.Context, tx storage.Tx, bookID strin
 		return nil, err
 	}
 	return out, nil
+}
+
+// EntrySpecs returns the entry specs of every book, or only of bookID when it
+// is set, by book id.
+func (m *Manager) EntrySpecs(ctx context.Context, bookID string) (map[string][]json.RawMessage, error) {
+	var out map[string][]json.RawMessage
+	err := m.db.Read(ctx, func(tx storage.Tx) error {
+		var err error
+		out, err = library.EntrySpecs(ctx, tx, `SELECT book_id, spec_json FROM lorebook_entry`, bookID)
+		return err
+	})
+	return out, err
 }
 
 // CreateEntry adds one entry to a book.

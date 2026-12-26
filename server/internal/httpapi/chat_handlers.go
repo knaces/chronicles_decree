@@ -428,7 +428,11 @@ func (h *handlers) listChatLorebooks(c *Call, _ NoRequest) (ChatLorebooksRespons
 	if err != nil {
 		return ChatLorebooksResponse{}, err
 	}
-	return ChatLorebooksResponse{Books: chatLorebooksDTO(books)}, nil
+	out := chatLorebooksDTO(books)
+	if err := h.withChatLorebookSizes(c, chatID, out); err != nil {
+		return ChatLorebooksResponse{}, err
+	}
+	return ChatLorebooksResponse{Books: out}, nil
 }
 
 func (h *handlers) createChatLorebook(c *Call, req ChatLorebookCreateRequest) (ChatLorebookResponse, error) {
@@ -444,7 +448,9 @@ func (h *handlers) createChatLorebook(c *Call, req ChatLorebookCreateRequest) (C
 	if err != nil {
 		return ChatLorebookResponse{}, err
 	}
-	return ChatLorebookResponse{Book: chatLorebookDTO(book)}, nil
+	out := chatLorebookDTO(book)
+	out.Size = h.chatLorebookSize(c, chatID, book.ID)
+	return ChatLorebookResponse{Book: out}, nil
 }
 
 func (h *handlers) getChatLorebook(c *Call, _ NoRequest) (ChatLorebookResponse, error) {
@@ -464,7 +470,9 @@ func (h *handlers) getChatLorebook(c *Call, _ NoRequest) (ChatLorebookResponse, 
 	if err != nil {
 		return ChatLorebookResponse{}, err
 	}
-	return ChatLorebookResponse{Book: chatLorebookDTO(book), Entries: chatLorebookEntriesDTO(entries)}, nil
+	out := chatLorebookDTO(book)
+	out.Size = h.chatLorebookSize(c, chatID, book.ID)
+	return ChatLorebookResponse{Book: out, Entries: chatLorebookEntriesDTO(entries)}, nil
 }
 
 func (h *handlers) updateChatLorebook(c *Call, req ChatLorebookUpdateRequest) (ChatLorebookResponse, error) {
@@ -484,7 +492,9 @@ func (h *handlers) updateChatLorebook(c *Call, req ChatLorebookUpdateRequest) (C
 	if err != nil {
 		return ChatLorebookResponse{}, err
 	}
-	return ChatLorebookResponse{Book: chatLorebookDTO(book)}, nil
+	out := chatLorebookDTO(book)
+	out.Size = h.chatLorebookSize(c, chatID, book.ID)
+	return ChatLorebookResponse{Book: out}, nil
 }
 
 func (h *handlers) deleteChatLorebook(c *Call, req ChatLorebookDeleteRequest) (Empty, error) {
@@ -527,7 +537,9 @@ func (h *handlers) createChatLorebookEntry(c *Call, req ChatLorebookEntryCreateR
 	if err != nil {
 		return ChatLorebookEntryResponse{}, err
 	}
-	return ChatLorebookEntryResponse{Entry: chatLorebookEntryDTO(entry)}, nil
+	return ChatLorebookEntryResponse{
+		Entry: chatLorebookEntryDTO(entry), Size: h.chatLorebookSize(c, chatID, entry.BookID),
+	}, nil
 }
 
 func (h *handlers) updateChatLorebookEntry(c *Call, req ChatLorebookEntryUpdateRequest) (ChatLorebookEntryResponse, error) {
@@ -552,30 +564,32 @@ func (h *handlers) updateChatLorebookEntry(c *Call, req ChatLorebookEntryUpdateR
 	if err != nil {
 		return ChatLorebookEntryResponse{}, err
 	}
-	return ChatLorebookEntryResponse{Entry: chatLorebookEntryDTO(entry)}, nil
+	return ChatLorebookEntryResponse{
+		Entry: chatLorebookEntryDTO(entry), Size: h.chatLorebookSize(c, chatID, entry.BookID),
+	}, nil
 }
 
-func (h *handlers) deleteChatLorebookEntry(c *Call, req ChatLorebookEntryDeleteRequest) (Empty, error) {
+func (h *handlers) deleteChatLorebookEntry(c *Call, req ChatLorebookEntryDeleteRequest) (LorebookEntryDeleteResponse, error) {
 	chatID, err := chatIDParam(c)
 	if err != nil {
-		return Empty{}, err
+		return LorebookEntryDeleteResponse{}, err
 	}
 	bookID, err := chatParam(c, "bookID", "lorebook id")
 	if err != nil {
-		return Empty{}, err
+		return LorebookEntryDeleteResponse{}, err
 	}
 	entryID, err := chatParam(c, "entryID", "lorebook entry id")
 	if err != nil {
-		return Empty{}, err
+		return LorebookEntryDeleteResponse{}, err
 	}
 	m, err := chatManagerOf(c)
 	if err != nil {
-		return Empty{}, err
+		return LorebookEntryDeleteResponse{}, err
 	}
 	if err := m.DeleteLorebookEntry(c.Context, chatID, bookID, entryID, req.ExpectedRevision); err != nil {
-		return Empty{}, err
+		return LorebookEntryDeleteResponse{}, err
 	}
-	return Empty{}, nil
+	return LorebookEntryDeleteResponse{Size: h.chatLorebookSize(c, chatID, bookID)}, nil
 }
 
 func (h *handlers) listStarred(c *Call, _ NoRequest) (StarredListResponse, error) {

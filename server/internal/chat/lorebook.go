@@ -269,6 +269,23 @@ func (m *Manager) GetLorebook(ctx context.Context, chatID, bookID string) (ChatL
 	return book, entries, nil
 }
 
+// LorebookEntrySpecs returns the entry specs of every lorebook of the chat, or
+// only of bookID when it is set, by book id.
+func (m *Manager) LorebookEntrySpecs(ctx context.Context, chatID, bookID string) (map[string][]json.RawMessage, error) {
+	sess, err := m.acquireExisting(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	defer sess.Release()
+	var out map[string][]json.RawMessage
+	err = sess.DB.Read(ctx, func(tx storage.Tx) error {
+		var err error
+		out, err = library.EntrySpecs(ctx, tx, `SELECT book_id, spec_json FROM chat_lorebook_entry`, bookID)
+		return err
+	})
+	return out, err
+}
+
 // CreateLorebook inserts a chat lorebook; duplicate names conflict with the
 // current book. Publishes ChangeLorebook Added for the book.
 func (m *Manager) CreateLorebook(ctx context.Context, chatID, name string) (ChatLorebook, error) {

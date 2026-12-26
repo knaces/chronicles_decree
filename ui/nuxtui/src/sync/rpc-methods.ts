@@ -3,6 +3,8 @@ import type {
   AccountResponse,
   AccountSessionsResponse,
   AdminAuditResponse,
+  Book,
+  BookSize,
   BundleImportResponse,
   Chat,
   ChatExpressionsResponse,
@@ -33,6 +35,7 @@ import type {
   JSONBundle,
   LorebookDetailResponse,
   LorebookEntriesResponse,
+  LorebookEntryDeleteResponse,
   LorebookEntryResponse,
   ModelsResponse,
   VoicesResponse,
@@ -351,6 +354,19 @@ async function applyChatLorebookDetail(chatId: string, res: ChatLorebookResponse
       scopedEntryRecords(chatId, bookId, res.entries),
     );
   }
+}
+
+/** An entry save answers with its book's new size; the stored book takes it over. */
+async function mirrorBookSize(
+  kind: 'lorebook' | 'chat_lorebook',
+  id: string,
+  size: BookSize | null | undefined,
+): Promise<void> {
+  if (!size) return;
+  await db.transaction('rw', db.records, async () => {
+    const doc = await getRecordDoc<Book | ChatLorebook>(kind, id);
+    if (doc) await putRecord(kind, id, { ...doc.data, size });
+  });
 }
 
 async function removeChatLorebookLocal(chatId: string, bookId: string): Promise<void> {
@@ -1100,6 +1116,7 @@ const rpcMethodHandlers = {
           chatEntryRecordId(chatId, bookId, res.entry.id),
           res.entry,
         );
+        await mirrorBookSize('chat_lorebook', chatBookKey(chatId, bookId), res.size);
         return res.entry;
       },
       'chats.lorebooks.entries.update': async (p, ctx) => {
@@ -1117,6 +1134,7 @@ const rpcMethodHandlers = {
           chatEntryRecordId(chatId, bookId, res.entry.id),
           res.entry,
         );
+        await mirrorBookSize('chat_lorebook', chatBookKey(chatId, bookId), res.size);
         // Entry spec edits sync chat-scope starred notes server-side; refresh
         // a cached starred list when one exists.
         try {
@@ -1132,8 +1150,13 @@ const rpcMethodHandlers = {
         const bookId = reqString(p, 'bookId');
         const entryId = reqString(p, 'entryId');
         const params = { id: chatId, bookID: bookId, entryID: entryId };
-        const res = await requestDelete('chats.lorebooks.entries.delete', params, reqBody(p));
+        const res = (await requestDelete(
+          'chats.lorebooks.entries.delete',
+          params,
+          reqBody(p),
+        )) as LorebookEntryDeleteResponse;
         await removeRecord('chat_lorebook_entry', chatEntryRecordId(chatId, bookId, entryId));
+        await mirrorBookSize('chat_lorebook', chatBookKey(chatId, bookId), res.size);
         return res;
       },
       'uiState.read': async (p, ctx) => {
@@ -1439,6 +1462,7 @@ const rpcMethodHandlers = {
           body: reqBody(p),
         });
         await putRecord('lorebook_entry', res.entry.id, res.entry);
+        await mirrorBookSize('lorebook', bookId, res.size);
         return res.entry;
       },
       'library.lorebooks.entries.update': async (p, ctx) => {
@@ -1452,6 +1476,7 @@ const rpcMethodHandlers = {
             holdsUpdate(current, body) ? ({ entry: current } as LorebookEntryResponse) : null,
         );
         await putRecord('lorebook_entry', res.entry.id, res.entry);
+        await mirrorBookSize('lorebook', bookId, res.size);
         return res.entry;
       },
       'library.lorebooks.entries.reorder': async (p, ctx) => {
@@ -1469,8 +1494,13 @@ const rpcMethodHandlers = {
       'library.lorebooks.entries.delete': async (p, ctx) => {
         const bookId = reqString(p, 'bookId');
         const entryId = reqString(p, 'entryId');
-        const res = await requestDelete('lorebooks.entries.delete', { id: bookId, entryId }, reqBody(p));
+        const res = (await requestDelete(
+          'lorebooks.entries.delete',
+          { id: bookId, entryId },
+          reqBody(p),
+        )) as LorebookEntryDeleteResponse;
         await removeRecord('lorebook_entry', entryId);
+        await mirrorBookSize('lorebook', bookId, res.size);
         return res;
       },
       'library.promptbook.list': async (p, ctx) => {

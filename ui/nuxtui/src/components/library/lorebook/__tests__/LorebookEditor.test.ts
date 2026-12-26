@@ -535,6 +535,30 @@ describe('LorebookEditor', () => {
     expect(server.sorted().map((entry) => entry.id)).toEqual(['e1', 'e2', 'e3']);
   });
 
+  it('shows the size of the book and follows the stored one after entry saves', async () => {
+    const size = {
+      entries: 1,
+      tokens: 40,
+      always_entries: 1,
+      always_tokens: 40,
+      ignore_budget_entries: 0,
+      ignore_budget_tokens: 0,
+    };
+    const { server } = makeServer([entryFixture('e1', 'Alpha', 0)]);
+    server.book.size = size;
+    const { app } = mountEditor();
+    await settle();
+    expect(app.get('[data-lorebook-size]').text()).toBe(
+      '1 entry, about 40 tokensAlways active: 1 entry, about 40 tokens',
+    );
+    // An entry save changes the size but not the revision of the book.
+    emitRecords('lorebook', [
+      { id: 'b1', data: { ...clone(server.book), size: { ...size, entries: 2, tokens: 90 } } },
+    ]);
+    await settle();
+    expect(app.get('[data-lorebook-size]').text()).toContain('2 entries, about 90 tokens, about 45 each');
+  });
+
   it('toggles enable with normalized spec preserving unknown keys + CAS, and resolves 409 inline via Reload', async () => {
     const server = makeServer([
       entryFixture('e1', 'Alpha', 0, { revision: 2, extra: { custom_flag: 42 } }),

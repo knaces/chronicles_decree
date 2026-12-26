@@ -152,3 +152,32 @@ func TestFactoryConcurrentRepeatedLoad(t *testing.T) {
 		t.Fatalf("loader calls after repeats = %d, want 1", got)
 	}
 }
+
+func TestReadyDefaultNeverWaitsForTheTable(t *testing.T) {
+	t.Parallel()
+	release := make(chan struct{})
+	started := make(chan struct{}, 2)
+	f := newFactoryWithLoader(func(name string) (Counter, error) {
+		started <- struct{}{}
+		<-release
+		return &fakeCounter{enc: name}, nil
+	})
+	if c := f.ReadyDefault(); c != nil {
+		t.Fatalf("counter before loading = %v, want nil", c)
+	}
+	<-started
+	if c := f.ReadyDefault(); c != nil {
+		t.Fatalf("counter while loading = %v, want nil", c)
+	}
+	close(release)
+	// ForConnection waits for the load that is under way.
+	if c := f.ForConnection("", ""); c.Encoding() != DefaultEncoding {
+		t.Fatalf("encoding = %q, want %q", c.Encoding(), DefaultEncoding)
+	}
+	if c := f.ReadyDefault(); c == nil || c.Encoding() != DefaultEncoding {
+		t.Fatalf("counter after loading = %v, want the default one", c)
+	}
+	if len(started) != 0 {
+		t.Fatal("the table was loaded twice")
+	}
+}

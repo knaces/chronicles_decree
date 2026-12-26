@@ -760,6 +760,7 @@ No test functions.
 - TestLockoutGuardsAndAccountDeletionHTTP
 - TestLoopbackRequiresLocalHost
 - TestLorebookEntriesReorderHTTP
+- TestLorebookSizes
 - TestMethodNotAllowedJSONWithAllow
 - TestModelListFollowsTheConnectionType
 - TestNoStaticHostReturnsJSON404
@@ -936,6 +937,8 @@ No test functions.
 - TestSelectSoftSplitAndLeftover
 - TestSelectTokenAccountingAndUnderuse
 - TestSelectUncappedOverageAndIgnoreBudget
+- TestSizerEstimatesUntilTheTokenizerIsReady
+- TestSizerGroupsEntriesAndCountsEachTextOnce
 - TestSurfacesIndependent
 
 ## internal/lorebook
@@ -1504,6 +1507,7 @@ No test functions.
 - TestBPECacheAndLoadFailureFallback
 - TestExplicitModelAndDefaultResolution
 - TestFactoryConcurrentRepeatedLoad
+- TestReadyDefaultNeverWaitsForTheTable
 
 ## internal/uistate
 

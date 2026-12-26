@@ -10,7 +10,7 @@ import FieldHelp from '@/components/container/FieldHelp.vue';
 import { icons } from '@/design/icons';
 import { useChatLoreStore } from '@/stores';
 import type { ChatLorebook } from '@/contracts/wire.generated';
-import { browsableBooks } from './lore-helpers';
+import { bookSizeText, browsableBooks } from './lore-helpers';
 
 withDefaults(defineProps<{ locked?: boolean }>(), { locked: false });
 const emit = defineEmits<{ open: [bookId: string] }>();
@@ -18,9 +18,8 @@ const emit = defineEmits<{ open: [bookId: string] }>();
 const lore = useChatLoreStore();
 const books = computed(() => browsableBooks(lore.books, lore.entries, lore.starred));
 
-function countText(book: ChatLorebook): string {
-  const count = lore.entries.filter((entry) => entry.book_id === book.id).length;
-  return count === 1 ? '1 entry' : `${count} entries`;
+function sizeText(book: ChatLorebook): string {
+  return book.size ? bookSizeText(book.size.entries, book.size.tokens) : '';
 }
 
 const naming = ref(false);
@@ -118,7 +117,7 @@ async function createBook(): Promise<void> {
         >
           <UIcon :name="icons.book" class="size-4 shrink-0 text-muted" aria-hidden="true" />
           <span class="min-w-0 flex-1 truncate text-sm text-highlighted">{{ book.name }}</span>
-          <span class="shrink-0 text-xs text-muted">{{ countText(book) }}</span>
+          <span class="shrink-0 text-xs text-muted">{{ sizeText(book) }}</span>
           <UIcon :name="icons.chevronRight" class="size-4 shrink-0 text-dimmed" aria-hidden="true" />
         </button>
       </li>

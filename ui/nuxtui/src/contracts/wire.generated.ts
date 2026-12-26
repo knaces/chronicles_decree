@@ -308,6 +308,16 @@ export const BlockSchema = z.looseObject({
 });
 export type Block = z.infer<typeof BlockSchema>;
 
+export const BookSizeSchema = z.looseObject({
+  always_entries: z.number().int(),
+  always_tokens: z.number().int(),
+  entries: z.number().int(),
+  ignore_budget_entries: z.number().int(),
+  ignore_budget_tokens: z.number().int(),
+  tokens: z.number().int(),
+});
+export type BookSize = z.infer<typeof BookSizeSchema>;
+
 export const BookSchema = z.looseObject({
   created_at: z.number().int(),
   created_by: z.string(),
@@ -317,6 +327,7 @@ export const BookSchema = z.looseObject({
   id: z.string(),
   name: z.string(),
   revision: z.number().int(),
+  size: BookSizeSchema.nullable().optional(),
   tags: z.array(z.string()),
   updated_at: z.number().int(),
   version: z.string(),
@@ -1094,6 +1105,7 @@ export const ChatLorebookSchema = z.looseObject({
   id: z.string(),
   name: z.string(),
   revision: z.number().int(),
+  size: BookSizeSchema.nullable().optional(),
   updated_at: z.number().int(),
 });
 export type ChatLorebook = z.infer<typeof ChatLorebookSchema>;
@@ -1156,6 +1168,7 @@ export type ChatLorebookEntryDeleteRequestStrict = z.infer<typeof ChatLorebookEn
 
 export const ChatLorebookEntryResponseSchema = z.looseObject({
   entry: ChatLorebookEntrySchema,
+  size: BookSizeSchema.nullable().optional(),
 });
 export type ChatLorebookEntryResponse = z.infer<typeof ChatLorebookEntryResponseSchema>;
 
@@ -2071,8 +2084,14 @@ export const LorebookEntriesResponseSchema = z.looseObject({
 });
 export type LorebookEntriesResponse = z.infer<typeof LorebookEntriesResponseSchema>;
 
+export const LorebookEntryDeleteResponseSchema = z.looseObject({
+  size: BookSizeSchema.nullable().optional(),
+});
+export type LorebookEntryDeleteResponse = z.infer<typeof LorebookEntryDeleteResponseSchema>;
+
 export const LorebookEntryResponseSchema = z.looseObject({
   entry: EntryRecordSchema,
+  size: BookSizeSchema.nullable().optional(),
 });
 export type LorebookEntryResponse = z.infer<typeof LorebookEntryResponseSchema>;
 

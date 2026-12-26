@@ -72,6 +72,8 @@ const book = computed<Book | null>(() => {
 const bookLabel = computed(
   () => entityDisplayName(book.value ?? {}) || bookId.value,
 );
+/** The stored book, which entry saves keep up to date; the detail is only as read. */
+const bookSize = computed(() => collectionBook.value?.size ?? bookDetail.value?.size ?? null);
 const bookRevision = computed(() => book.value?.revision ?? 0);
 
 const entries = computed<EntryRecord[]>(() =>
@@ -282,6 +284,7 @@ async function onCancelEntry(): Promise<void> {
         <LorebookEntriesPane
           :book-id="bookId"
           :book-label="bookLabel"
+          :book-size="bookSize"
           :entries="entries"
           :selected-entry-id="selectedEntryId"
           :book-revision="bookRevision"

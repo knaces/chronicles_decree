@@ -2,12 +2,15 @@
 import { reactive } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { vi } from 'vitest';
-import type { ChatLorebook, ChatLorebookEntry, StarredNote } from '@/contracts/wire.generated';
+import type { BookSize, ChatLorebook, ChatLorebookEntry, StarredNote } from '@/contracts/wire.generated';
 import { variantDefaults } from '@/composables/entry-form';
 
 type StoredNote = StarredNote & { edit?: Record<string, unknown> };
 
-export const chat = reactive({ activeChatId: 'c1' as string | null });
+export const chat = reactive({
+  activeChatId: 'c1' as string | null,
+  contextPreview: null as { budget: { mcw: number; lore_ceiling?: number } } | null,
+});
 export const lore = reactive({
   activeChatId: 'c1' as string | null,
   starred: [] as StarredNote[],
@@ -51,6 +54,7 @@ export function resetLore(
 ): void {
   setActivePinia(createPinia());
   chat.activeChatId = 'c1';
+  chat.contextPreview = null;
   for (const value of Object.values(lore)) if (vi.isMockFunction(value)) value.mockReset().mockResolvedValue(null);
   lore.writeNote.mockResolvedValue(true);
   lore.deleteNote.mockResolvedValue(true);
@@ -91,6 +95,18 @@ export function makeNote(overrides: Partial<StoredNote> = {}): StoredNote {
 
 export function makeBook(overrides: Partial<ChatLorebook> = {}): ChatLorebook {
   return { id: 'b1', name: 'World', revision: 1, created_at: 1, updated_at: 2, ...overrides };
+}
+
+export function makeSize(overrides: Partial<BookSize> = {}): BookSize {
+  return {
+    entries: 0,
+    tokens: 0,
+    always_entries: 0,
+    always_tokens: 0,
+    ignore_budget_entries: 0,
+    ignore_budget_tokens: 0,
+    ...overrides,
+  };
 }
 
 /** The book the server keeps quick notes in. */

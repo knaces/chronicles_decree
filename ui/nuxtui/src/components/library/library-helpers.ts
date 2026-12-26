@@ -30,6 +30,7 @@ import type {
   LibraryEntityKind,
   LibraryViewKind,
 } from '@/shared/entity-kinds';
+import { bookSizeText } from '@/components/panels/lore-helpers';
 import { entityDisplayName } from '@/shared/entities';
 
 export type LibraryRouteKind = LibraryViewKind;
@@ -195,7 +196,7 @@ function metaFor(kind: LibraryEntityKind, entity: LibraryEntity): string {
   if (kind === 'lorebook') {
     const book = entity as Book;
     const parts: string[] = [];
-    if (book.home) parts.push(book.home);
+    if (book.size) parts.push(bookSizeText(book.size.entries, book.size.tokens));
     if (tags.length > 0) parts.push(tags.join(', '));
     return parts.join(' - ');
   }

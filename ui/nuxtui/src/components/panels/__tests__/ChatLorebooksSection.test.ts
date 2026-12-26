@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { mountInApp } from '@/components/container/__tests__/mount';
-import { lore, makeBook, makeEntry, makeNote, QUICK_BOOK, quickEntry, resetLore } from './lore-mock';
+import { lore, makeBook, makeEntry, makeNote, makeSize, QUICK_BOOK, quickEntry, resetLore } from './lore-mock';
 
 vi.mock('@/stores', async () => (await import('./lore-mock')).storesMock());
 
@@ -14,12 +14,19 @@ beforeEach(() => resetLore());
 describe('ChatLorebooksSection', () => {
   it('lists each book with its size, without the storage of quick notes, and opens one', async () => {
     resetLore({
-      books: [QUICK_BOOK, makeBook(), makeBook({ id: 'b2', name: 'People' })],
+      books: [
+        QUICK_BOOK,
+        makeBook({ size: makeSize({ entries: 1, tokens: 12 }) }),
+        makeBook({ id: 'b2', name: 'People', size: makeSize({ entries: 140, tokens: 18204 }) }),
+      ],
       entries: [quickEntry({ id: 'q1' }), makeEntry(), makeEntry({ id: 'e2', book_id: 'b2' }), makeEntry({ id: 'e3', book_id: 'b2' })],
       starred: [makeNote({ entry_id: 'q1' })],
     });
     const section = mountInApp(ChatLorebooksSection);
-    expect(section.findAll('[data-lorebook-book]').map((row) => row.text())).toEqual(['World1 entry', 'People2 entries']);
+    expect(section.findAll('[data-lorebook-book]').map((row) => row.text())).toEqual([
+      'World1 entry, about 12 tokens',
+      'People140 entries, about 18.2k tokens',
+    ]);
     await section.find('[data-lorebooks-select="b2"]').trigger('click');
     expect(section.emitted('open')).toEqual([['b2']]);
   });

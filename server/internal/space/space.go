@@ -22,6 +22,7 @@ import (
 	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/guided"
 	"chronicles-decree/server/internal/images"
+	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/party"
@@ -53,6 +54,7 @@ type Space struct {
 	Universes    *universe.Manager
 	Characters   *character.Manager
 	Lorebooks    *lorebook.Manager
+	LoreSizes    *lore.Sizer
 	Promptbook   *promptbook.Manager
 	QuickReplies *quickreply.Manager
 	Media        *media.Manager

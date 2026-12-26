@@ -70,7 +70,7 @@ func RegisterLibraryRoutes(reg *Registry, deps Deps) {
 		"Create a lorebook entry", AccessSession, h.createLorebookEntry)
 	Register[LorebookEntryUpdateRequest, LorebookEntryResponse](reg, http.MethodPut, "/lorebooks/{id}/entries/{entryId}",
 		"Update a lorebook entry with revision CAS", AccessSession, h.updateLorebookEntry)
-	Register[LibraryDeleteRequest, Empty](reg, http.MethodDelete, "/lorebooks/{id}/entries/{entryId}",
+	Register[LibraryDeleteRequest, LorebookEntryDeleteResponse](reg, http.MethodDelete, "/lorebooks/{id}/entries/{entryId}",
 		"Delete a lorebook entry with revision CAS", AccessSession, h.deleteLorebookEntry)
 	Register[LorebookEntriesReorderRequest, LorebookEntriesResponse](reg, http.MethodPost, "/lorebooks/{id}/entries/reorder",
 		"Reorder a lorebook's entries (complete id permutation with book revision CAS)", AccessSession, h.reorderLorebookEntries)
@@ -180,6 +180,7 @@ func (h *handlers) duplicateLorebook(c *Call, _ Empty) (LorebookResponse, error)
 	if err != nil {
 		return LorebookResponse{}, err
 	}
+	out.Size = h.lorebookSize(c, out.ID)
 	return LorebookResponse{Lorebook: out}, nil
 }
 
@@ -320,6 +321,9 @@ func (h *handlers) listLorebooks(c *Call, _ NoRequest) (LorebooksResponse, error
 	if err != nil {
 		return LorebooksResponse{}, err
 	}
+	if err := h.withLorebookSizes(c, items); err != nil {
+		return LorebooksResponse{}, err
+	}
 	items, favorites, err := listQuery(c, bundle.KindLorebook, items, func(x lorebook.Book) library.ListKey {
 		return library.ListKey{ID: x.ID, Name: x.DisplayName, Tags: x.Tags, Created: x.CreatedAt, Updated: x.UpdatedAt}
 	})
@@ -334,6 +338,7 @@ func (h *handlers) createLorebook(c *Call, req lorebook.BookInput) (LorebookResp
 	if err != nil {
 		return LorebookResponse{}, err
 	}
+	book.Size = h.lorebookSize(c, book.ID)
 	return LorebookResponse{Lorebook: book}, nil
 }
 
@@ -346,6 +351,7 @@ func (h *handlers) getLorebook(c *Call, _ NoRequest) (LorebookDetailResponse, er
 	if err != nil {
 		return LorebookDetailResponse{}, err
 	}
+	book.Size = h.lorebookSize(c, book.ID)
 	return LorebookDetailResponse{Lorebook: book, Entries: entries}, nil
 }
 
@@ -354,6 +360,7 @@ func (h *handlers) updateLorebook(c *Call, req LorebookUpdateRequest) (LorebookR
 	if err != nil {
 		return LorebookResponse{}, err
 	}
+	book.Size = h.lorebookSize(c, book.ID)
 	return LorebookResponse{Lorebook: book}, nil
 }
 
@@ -377,7 +384,7 @@ func (h *handlers) createLorebookEntry(c *Call, req lorebook.EntryInput) (Lorebo
 	if err != nil {
 		return LorebookEntryResponse{}, err
 	}
-	return LorebookEntryResponse{Entry: entry}, nil
+	return LorebookEntryResponse{Entry: entry, Size: h.lorebookSize(c, entry.BookID)}, nil
 }
 
 func (h *handlers) updateLorebookEntry(c *Call, req LorebookEntryUpdateRequest) (LorebookEntryResponse, error) {
@@ -386,14 +393,14 @@ func (h *handlers) updateLorebookEntry(c *Call, req LorebookEntryUpdateRequest) 
 	if err != nil {
 		return LorebookEntryResponse{}, err
 	}
-	return LorebookEntryResponse{Entry: entry}, nil
+	return LorebookEntryResponse{Entry: entry, Size: h.lorebookSize(c, entry.BookID)}, nil
 }
 
-func (h *handlers) deleteLorebookEntry(c *Call, req LibraryDeleteRequest) (Empty, error) {
+func (h *handlers) deleteLorebookEntry(c *Call, req LibraryDeleteRequest) (LorebookEntryDeleteResponse, error) {
 	if err := c.Space.Lorebooks.DeleteEntry(c.Context, c.Params["id"], c.Params["entryId"], req.ExpectedRevision); err != nil {
-		return Empty{}, err
+		return LorebookEntryDeleteResponse{}, err
 	}
-	return Empty{}, nil
+	return LorebookEntryDeleteResponse{Size: h.lorebookSize(c, strings.TrimSpace(c.Params["id"]))}, nil
 }
 
 func (h *handlers) reorderLorebookEntries(c *Call, req LorebookEntriesReorderRequest) (LorebookEntriesResponse, error) {
