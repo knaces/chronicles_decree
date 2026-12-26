@@ -49,6 +49,8 @@ export interface SurfaceDefinition {
   instanceKey: (ctx?: SurfaceContext) => string;
   /** Panel tab icon; panel host tabs read this definition (no separate icon map). */
   icon?: IconRef;
+  /** Size of its first own window; the browser's usual size without it. */
+  windowSize?: { width: number; height: number };
   /** Lazy body module; the default export is the Vue component. */
   load: () => Promise<unknown>;
   /**

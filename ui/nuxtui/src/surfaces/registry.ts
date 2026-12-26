@@ -32,6 +32,12 @@ export function imageInstanceKey(base: string, ctx?: SurfaceContext): string {
   return typeof image === 'string' && image.length > 0 ? `${base}:image:${image}` : base;
 }
 
+/** One display of the State panel in its own window; without one, the whole panel. */
+export function stateDisplayInstanceKey(chatId: string, display?: string): string {
+  const base = chatInstanceKey({ surfaceId: 'chat.state', chatId });
+  return display ? `${base}:display:${display}` : base;
+}
+
 /** Host-agnostic placeholder loader for declared-only surfaces (auth.step-up). */
 const placeholderSurface = () => import('@/components/surfaces/SurfacePlaceholder.vue');
 const newChatDialog = () => import('@/components/chat/NewChatDialog.vue');
@@ -125,11 +131,12 @@ const SURFACE_LIST: SurfaceDefinition[] = [
   },
   {
     id: 'chat.state',
-    title: () => 'State',
+    title: (ctx) => ctx?.extra?.title ?? 'State',
     contexts: ['chat'],
     hosts: ['panel', 'window', 'overlay'],
     defaultHost: 'panel',
-    instanceKey: chatInstanceKey,
+    instanceKey: (ctx) => stateDisplayInstanceKey(ctx?.chatId ?? '', ctx?.extra?.display),
+    windowSize: { width: 460, height: 640 },
     icon: icons.info,
     load: chatStatePanel,
   },

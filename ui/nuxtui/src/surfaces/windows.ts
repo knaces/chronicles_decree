@@ -185,7 +185,8 @@ export function openSurfaceWindow(
   }
 
   const url = buildPopoutUrl(surfaceId, ctx, baseUrl());
-  const opened = window.open(url, name, 'popup=yes');
+  const size = def.windowSize ? `,width=${def.windowSize.width},height=${def.windowSize.height}` : '';
+  const opened = window.open(url, name, `popup=yes${size}`);
   if (!opened) return { ok: false, reason: 'blocked' };
   tracked.set(name, opened);
   void ui.recordWindowOpen(record);

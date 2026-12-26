@@ -13,6 +13,7 @@ import type {
 } from '@/contracts/wire.generated';
 import { IGNORE_BUDGET_HELP, IGNORE_BUDGET_LABEL, normalizeLoreSpec } from '@/composables/entry-form';
 import type { EntryEditorOutput } from '@/composables/entry-form';
+import { idsAfterMove } from '@/shared/list-order';
 
 /** The chat lorebook the server keeps quick notes in; it is storage, not a book to browse. */
 export const NOTES_BOOK_NAME = 'Notes';
@@ -83,13 +84,7 @@ export function noteIdsAfterMove(
   noteId: string,
   beforeId: string | null,
 ): string[] | null {
-  const ids = sortStarredNotes(notes).map((note) => note.id);
-  if (!ids.includes(noteId) || noteId === beforeId) return null;
-  const moved = ids.filter((id) => id !== noteId);
-  const at = beforeId === null ? moved.length : moved.indexOf(beforeId);
-  if (at < 0) return null;
-  moved.splice(at, 0, noteId);
-  return moved.every((id, index) => id === ids[index]) ? null : moved;
+  return idsAfterMove(sortStarredNotes(notes).map((note) => note.id), noteId, beforeId);
 }
 
 /** Safely read spec flags from unknown JSON (server defaults: enabled true). */

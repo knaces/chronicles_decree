@@ -16,6 +16,7 @@ import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ChatEntryEditor from './ChatEntryEditor.vue';
 import NoteText from './NoteText.vue';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
+import { useDragOrder } from '@/composables/use-drag-order';
 import { icons } from '@/design/icons';
 import { newNote, useChatLoreStore } from '@/stores';
 import type { ChatNote } from '@/stores';
@@ -128,34 +129,10 @@ async function saveComment(note: StarredNote): Promise<void> {
 
 // --- Order -------------------------------------------------------------------
 
-const draggedId = ref<string | null>(null);
-/** Note the dragged one would land before; null is the end of the list. */
-const dropBefore = ref<string | null | undefined>(undefined);
-
-function startDrag(event: DragEvent, id: string): void {
-  draggedId.value = id;
-  const card = (event.currentTarget as HTMLElement).closest('li');
-  if (!event.dataTransfer) return;
-  event.dataTransfer.effectAllowed = 'move';
-  event.dataTransfer.setData('text/plain', id);
-  if (card) event.dataTransfer.setDragImage(card, 12, 12);
-}
-function onDragOver(event: DragEvent, index: number): void {
-  if (draggedId.value === null) return;
-  event.preventDefault();
-  const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
-  const after = event.clientY > box.top + box.height / 2;
-  dropBefore.value = notes.value[after ? index + 1 : index]?.id ?? null;
-}
-function endDrag(): void {
-  draggedId.value = null;
-  dropBefore.value = undefined;
-}
-async function drop(): Promise<void> {
-  const [id, before] = [draggedId.value, dropBefore.value];
-  endDrag();
-  if (id !== null && before !== undefined) await place(id, before);
-}
+const { draggedId, startDrag, allowDrop, onDragOver, endDrag, drop, dropLine } = useDragOrder(
+  () => notes.value.map((note) => note.id),
+  place,
+);
 async function place(id: string, beforeId: string | null): Promise<void> {
   const ids = noteIdsAfterMove(lore.starred, id, beforeId);
   if (ids) await write(() => lore.reorderStarred(ids));
@@ -267,7 +244,7 @@ function toggle(note: StarredNote, enabled: boolean): Promise<StarredNote | null
     <p v-if="notes.length === 0" data-starred-empty class="m-0 text-sm text-muted">
       Nothing noted yet. Add a note for what the AI must not forget, or star an entry of a lorebook.
     </p>
-    <ul v-if="notes.length > 0" class="m-0 flex min-w-0 list-none flex-col gap-2 p-0" @drop.prevent="drop">
+    <ul v-if="notes.length > 0" class="m-0 flex min-w-0 list-none flex-col gap-2 p-0" @dragover="allowDrop" @drop.prevent="drop">
       <li
         v-for="(note, index) in notes"
         :key="note.id"
@@ -279,9 +256,9 @@ function toggle(note: StarredNote, enabled: boolean): Promise<StarredNote | null
         @focusout="leaveCard($event, note)"
       >
         <div
-          v-if="draggedId !== null && (dropBefore === note.id || (dropBefore === null && index === notes.length - 1))"
+          v-if="dropLine(note.id)"
           class="absolute inset-x-0 h-0.5 rounded-full bg-primary"
-          :class="dropBefore === null ? '-bottom-1.5' : '-top-1.5'"
+          :class="dropLine(note.id) === 'after' ? '-bottom-1.5' : '-top-1.5'"
           aria-hidden="true"
         />
         <template v-if="editingId === note.id">

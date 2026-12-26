@@ -69,6 +69,7 @@ export interface StateEntry {
 }
 
 export interface StateSection {
+  /** Storage, namespace and display name: the same in every chat with the card. */
   key: string;
   extUid: string;
   namespace: string;
@@ -258,7 +259,7 @@ function stateSection(
   }
   const valueOnly = group.records.some((record) => !plainObject(record.value));
   return {
-    key: `${group.key}\u0000${String(own(display, 'name') ?? '')}`,
+    key: [group.extUid, group.namespace, own(display, 'name') ?? ''].join('/'),
     extUid: group.extUid,
     namespace: group.namespace,
     title:

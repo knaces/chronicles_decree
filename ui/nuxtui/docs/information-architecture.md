@@ -78,7 +78,7 @@ Main Bar: [Close chat] [Chat Name + Universe / Scenario = chat menu: Rename, Bra
 | `chat.lore` | chat | panel tab | panel, window, overlay | Notes + chat lorebooks + entry editor |
 | `chat.activity` | profile/chat | panel tab (chat) / overlay (global) | panel, overlay, window | jobs/queue/notifications |
 | `chat.media` | chat | panel tab | panel, window | chat images + media completion notifications |
-| `chat.state` | chat | panel tab | panel, window, overlay | tracked card state |
+| `chat.state` | chat | panel tab | panel, window, overlay | tracked card state; a window can hold one display (`display` in the query) |
 | `chat.context` | chat | panel tab | panel, window, overlay | context/payload/extension/preview diagnostics |
 | `chat.turn-info` | chat | overlay (dialog) | overlay, window | per-turn metadata/context; optional anchored row in `extra.row` |
 | `media.lightbox` | chat/entity | overlay | overlay, window | fullscreen media/variant viewer |

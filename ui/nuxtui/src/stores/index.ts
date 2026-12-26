@@ -410,6 +410,7 @@ export {
   DEFAULT_PREFS,
   PREF_KEYS,
   UI_NAMESPACE_NAMES,
+  makeUiKey,
   mergePrefs,
   uiAddressKey,
   windowRecordKey,

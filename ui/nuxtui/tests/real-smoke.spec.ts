@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { saidByBrowser, stubBrowserVoices } from './browser-speech-stub';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -1656,5 +1658,107 @@ test('choices and tracked state: turned on in chat settings, answered by button,
     await page.screenshot({ path: testInfo.outputPath('narrow.png') });
     await page.reload();
     await expect(choices).toHaveCount(2);
+  });
+});
+
+test('State displays: put in another order, and each in its own live window', async ({ page, context }, testInfo) => {
+  await withRealEnvironment(async ({ stub, origin }) => {
+    const shot = (target: Page, name: string) => target.screenshot({ path: testInfo.outputPath(`${name}.png`) });
+    await page.setViewportSize({ width: 1700, height: 950 });
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    const card = readFileSync(join(process.env.SMOKE_REAL_DEFAULTS!, 'universe-custom-layout.jsonc'), 'utf8');
+    const imported = await apiOk<{ results: { id: string }[] }>(page, 'POST', '/bundles/import', {
+      body: { mode: 'skip', text: card },
+    });
+    const universeId = imported.results[0]!.id;
+    const chat = await createSmokeChat(page, { ...world, universeId }, 'North to Vell');
+
+    await gotoChat(page, origin, chat.id);
+    const reply = (text: string): void => stub.enqueue({ steps: [{ kind: 'text', text }, { kind: 'done' }] });
+    reply(
+      'The gate shuts behind you.\n<log>\nroad | miles +6\nMira | hp -4\nMira | + lantern\njob | Find the ferryman | 1/3 | Nobody at the inn has seen him.\n</log>',
+    );
+    await sendChatMessage(page, 'We set out.');
+    const panel = page.locator('[data-state-panel]');
+    const titles = panel.locator('[data-state-toggle]');
+    await expect(titles).toHaveText(['Journey', 'Travelers', 'Jobs']);
+    await expect(page.locator('[data-composer-primary]')).toHaveText('Send');
+    await shot(page, 'panel');
+
+    // Dragged, then moved from the menu; a reload and another chat keep it.
+    const items = panel.locator('[data-state-section]');
+    const grip = (await items.nth(2).locator('[data-state-drag]').boundingBox())!;
+    const first = (await items.nth(0).boundingBox())!;
+    await page.mouse.move(grip.x + 6, grip.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + 20, grip.y - 20, { steps: 4 });
+    await page.mouse.move(first.x + 60, first.y + 8, { steps: 6 });
+    await page.mouse.move(first.x + 62, first.y + 8);
+    await expect(panel.locator('[data-state-drop]')).toBeVisible();
+    await shot(page, 'dragging');
+    await page.mouse.up();
+    await expect(titles).toHaveText(['Jobs', 'Journey', 'Travelers']);
+    await items.nth(2).locator('[data-state-menu]').click();
+    await expect(page.getByRole('menuitem', { name: "Use the card's order" })).toBeEnabled();
+    await shot(page, 'menu');
+    await page.getByRole('menuitem', { name: 'Move up' }).click();
+    await expect(titles).toHaveText(['Jobs', 'Travelers', 'Journey']);
+    await page.reload();
+    await expect(titles).toHaveText(['Jobs', 'Travelers', 'Journey']);
+
+    const popOut = async (title: string): Promise<Page> => {
+      const opened = context.waitForEvent('page');
+      await panel.getByRole('button', { name: `Pop out ${title}` }).click();
+      return opened;
+    };
+    const travelers = await popOut('Travelers');
+    const journey = await popOut('Journey');
+    await expect(travelers.getByRole('heading', { level: 1 })).toHaveText('Travelers - North to Vell');
+    await expect(travelers).toHaveTitle('Travelers - North to Vell');
+    await expect(journey.locator('[data-state-panel]')).toContainText('6 of 40 miles');
+    await expect(travelers.locator('[data-state-panel]')).not.toContainText('miles');
+    await expect(panel.locator('[data-state-popped]')).toHaveCount(2);
+    await expect(titles).toHaveText(['Jobs']);
+    await shot(page, 'popped');
+    await shot(travelers, 'window-travelers');
+    await shot(journey, 'window-journey');
+
+    // A reply shows in the windows, and an edit in a window reaches the server.
+    reply('Rain comes in.\n<log>\nroad | miles +5\nMira | hp -3\n</log>');
+    await sendChatMessage(page, 'On we go.');
+    await expect(journey.locator('[data-state-panel]')).toContainText('11 of 40 miles');
+    await expect(travelers.locator('[data-state-field="hp"]')).toContainText('13');
+    await travelers.locator('[data-state-field="hp"] [data-state-edit]').click();
+    await travelers.locator('[data-state-field="hp"] input').fill('5');
+    await travelers.keyboard.press('Enter');
+    await expect(travelers.locator('[data-state-field="hp"]')).toContainText('5');
+    await expect(travelers.locator('[data-state-save-error]')).toHaveCount(0);
+    await page.locator('[data-theme-toggle]').click();
+    await page.getByRole('menuitem', { name: 'Dark' }).click();
+    await expect(travelers.locator('html')).toHaveClass(/dark/);
+    await shot(page, 'dark');
+    await shot(travelers, 'window-dark');
+
+    // Both ways back: from the panel, and from the window itself.
+    const closed = travelers.waitForEvent('close');
+    await items.filter({ hasText: 'Travelers' }).locator('[data-state-dock]').click();
+    await closed;
+    await expect(titles).toHaveText(['Jobs', 'Travelers']);
+    await expect(panel.locator('[data-state-field="hp"]')).toContainText('5');
+    const docked = journey.waitForEvent('close');
+    await journey.locator('[data-window-dock]').click();
+    await docked;
+    await expect(titles).toHaveText(['Jobs', 'Travelers', 'Journey']);
+
+    // The window stays with its chat when the page leaves it, and says when it is deleted.
+    const kept = await popOut('Journey');
+    await expect(kept.locator('[data-state-panel]')).toContainText('11 of 40 miles');
+    await page.goto(`${origin}/`);
+    await expect(page.getByRole('heading', { name: 'Chats', exact: true })).toBeVisible();
+    await expect(kept.locator('[data-state-panel]')).toContainText('11 of 40 miles');
+    const { chat: now } = await apiOk<{ chat: ChatSummary }>(page, 'GET', `/chats/${chat.id}`);
+    await apiOk(page, 'DELETE', `/chats/${chat.id}`, { body: { expected_revision: now.revision } });
+    await expect(kept.locator('[data-popout-chat-deleted-notice]')).toBeVisible();
   });
 });
