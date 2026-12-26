@@ -110,6 +110,13 @@ func generateAll(root string) (map[string][]byte, error) {
 		return nil, err
 	}
 	out["tests.md"] = testsMD
+	cards, err := generateCardExamples(root)
+	if err != nil {
+		return nil, err
+	}
+	for name, data := range cards {
+		out[name] = data
+	}
 	return out, nil
 }
 

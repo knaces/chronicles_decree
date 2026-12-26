@@ -365,6 +365,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestParseStoreCommand
 - TestRegistryParseAndAliases
 - TestStoreGrammarThroughDBExtAndDeclaredCommands
+- TestStoreQuotedEntryNames
 - TestStoreReservedAndRegistrySeam
 - TestTailTag
 - TestTransformResponse
@@ -1327,6 +1328,7 @@ No test functions.
 - TestCacheKeeperEvaluateSkipsWithoutPresence
 - TestCacheMessagesKeepPrefixRole
 - TestCacheMessagesRendersBlocks
+- TestCardReferences
 - TestChatCastSeedingFromUniverseCard
 - TestChatDeleteClearsChatScopedUIStateAndPublishesScopeRemoved
 - TestChatDeleteConflictEmitsNoScopeRemovedAndRetrySucceeds

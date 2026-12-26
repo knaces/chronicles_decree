@@ -1,0 +1,222 @@
+// Universe card: instructions, scenarios, lore, regex rules, and storage.
+// This file explains every field, with an inventory that follows the story as
+// the worked example. The same card without comments, ready to import, is
+// docs/generated/example-universe.json.
+//
+// [required]  must be present       [optional]  leave it out for the default
+// [model]     reaches the model     [app]       only for people and the app
+//
+// An unknown field is refused, so a typing mistake never goes unnoticed.
+//
+// Macros in text: {{user}}, {{self}} and {{universe}} (this card),
+// {{allparty}}, {{allnotuser}}, {{firstnotuser}}.
+{
+  "format": "chronicles-decree", // [required] always this
+  "version": 1,                  // [required] version of the file format, always 1
+  "kind": "universe",            // [required]
+  "items": [                     // [required] one or more cards
+    {
+      "name": "Inventory Example",  // [required] [model] shown name
+      "created_date": "2026-01-15", // [optional] [app] default: the day it is added
+      "created_by": "Example",      // [optional] [app] same creator + higher version updates on import
+      "version": "1.0.0",           // [optional] [app] version of your content
+      "tags": ["example"],          // [optional] [app] for finding it in the library
+      "data": {
+        "note": "Shows every field of a universe card.", // [optional] [app]
+        "example": "The door gives way with a long groan.", // [optional] [model] sample of the writing style
+
+        // Instruction sets sit at the start of the prompt. A chat can switch
+        // each one on or off. Names are unique across instructions,
+        // post_instructions, and scenarios.
+        "instructions": [
+          {
+            "name": "narrator",        // [required] [app]
+            "note": "The base voice.", // [optional] [app]
+            "instructions": "Narrate the world around {{user}}. Never speak for {{user}}.", // [required] [model]
+            "default_toggle": true,    // on in a new chat; default: false
+            "required": true,          // always on, cannot be switched off; default: false
+            "scope": ["user", "party", "universe"] // which replies see it; default: all
+          }
+        ],
+
+        // The same shape, placed after the history. {{= expression }} works
+        // here, so stored values can steer the reply.
+        "post_instructions": [
+          {
+            "name": "inventory_tags",
+            "note": "Makes the model write the tags that the rules below read.",
+            "instructions": "When the party gains or loses items, write a tag for each on its own, such as [+2 healing potion] or [-1 torch]. The tags are hidden from {{user}}.{{= default(items.torch.qty, 0) < 1 ? \" The party has no light.\" : \"\" }}",
+            "default_toggle": true
+          }
+        ],
+
+        // One scenario is picked for a chat.
+        "scenarios": [
+          {
+            "name": "old mill",           // [required] [app]
+            "note": "A short dungeon.",   // [optional] [app]
+            "instruction": "The party explores a ruined mill at dusk.", // [optional] [model]
+            "post_instruction": "Keep the mood quiet and uneasy.",      // [optional] [model] after the history
+            "image_style": "Muted watercolor, evening light.",          // [optional] image prompts only
+            "greetings": ["The mill stands dark against the hill."]     // [optional] [model] first messages to choose from
+          }
+        ],
+
+        // Lore entries. The fields of "spec" are explained in character.jsonc.
+        "lorebook": [
+          {
+            "key": "mill",  // [required] [app] unique in the card
+            "position": 0,
+            "spec": {
+              "description": "The mill was closed after the flood.", // [required] [model]
+              "match": { "keyword": { "list": ["mill"] } }
+            }
+          }
+        ],
+
+        // Regex rules. A rule that does not compile is refused.
+        "regex": {
+          // request: change text on its way to the model.
+          "request": [
+            {
+              "id": "hide_asides",     // [optional] lets a chat switch the rule off
+              "name": "hide asides",   // [optional] label
+              "note": "Older ((asides)) are not sent.", // [optional]
+              "targets": ["user_message", "party_message", "party_generation_request"], // [required]
+              "find": "\\(\\(.*?\\)\\)", // [required] pattern (Go RE2: no lookaround)
+              "replace": "",             // $1 or $name inserts what was captured
+              "flags": "s",              // i, m, s, U
+              "instruction": false,      // which parts of the prompt; at least one must be true
+              "lore": false,
+              "scenario": false,
+              "history": true,
+              "older_than": 0,           // history only: -1 all, 0 all but the last reply, N older than N turns
+              "enabled": true
+            }
+          ],
+          // response: read or change a reply before it is saved. "command" runs
+          // once for every match, after the reply is saved.
+          "response": [
+            {
+              "id": "item_gained",
+              "name": "item gained",
+              "targets": ["to_user_response", "to_party_response", "to_party_generation"],
+              "find": "\\[\\+(\\d+) ([^\\]]+)\\]",
+              "replace": "",
+              // json() puts the name in quotes, so it may contain spaces.
+              "command": "/item {{= json(\"$2\") }} set {\"qty\": {{= default(items[\"$2\"].qty, 0) + $1 }}}"
+            },
+            {
+              "id": "item_lost",
+              "name": "item lost",
+              "targets": ["to_user_response", "to_party_response", "to_party_generation"],
+              "find": "\\[-(\\d+) ([^\\]]+)\\]",
+              "replace": "",
+              // Lower the number, or remove the item when none are left.
+              "command": "/if default(items[\"$2\"].qty, 0) > $1 :: /item {{= json(\"$2\") }} set {\"qty\": {{= items[\"$2\"].qty - $1 }}} :: /if items[\"$2\"] :: /item {{= json(\"$2\") }} delete"
+            },
+            {
+              "id": "hide_plan",
+              "name": "hide plan",
+              "targets": ["to_user_response"],
+              // Optional pair: hides the part between them while it streams.
+              "boundary_begin": "<plan>",
+              "boundary_end": "</plan>",
+              "find": "(?s)<plan>.*?</plan>",
+              "replace": "",
+              "capture_once": true // only the first match; default: false
+            }
+          ],
+          // display: change only what is shown. No command.
+          "display": [
+            {
+              "id": "nice_dashes",
+              "name": "nice dashes",
+              "targets": ["shown_user_message", "shown_reply", "shown_party_reply"],
+              "find": " -- ",
+              "replace": " - "
+            }
+          ]
+        },
+
+        // Party members added to a new chat. THIS PART IS ABOUT TO CHANGE.
+        // Only the name and an optional "character_id" (a character in this
+        // library) are used when a chat starts.
+        "cast": [
+          { "key": "guide", "name": "Bram" }
+        ],
+
+        // Storage. The card defines it, every chat keeps its own values, and
+        // everyone in the chat's party shares them.
+        "extensions": [
+          {
+            "ext_uid": "example.inventory", // [required] fixed id; changing it orphans stored values
+            "name": "Inventory",            // [optional] [model] heading in the prompt
+            "title": "Inventory",           // [optional] used when there is no name
+            "description": "What the party carries.", // [optional] [app]
+
+            // A namespace is a table, and an entry is one row in it.
+            // Use one entry per item, so that each change can be undone alone.
+            "namespaces": [
+              {
+                "name": "items",        // [required] lower case
+                "label": "Party items", // [optional] [model] heading in the prompt and State panel
+                "description": "One entry per item.", // [optional] [app]
+                "section": "",          // [optional] [app] label only
+                "fields": [             // [optional] the fields people see
+                  {
+                    "name": "qty",      // [required]
+                    "type": "integer",  // string, number, integer, boolean, array, object
+                    "label": "Amount",  // [app]
+                    "description": "How many are left.", // [app]
+                    "default": 0        // [app] a hint; it is not stored for you
+                  },
+                  { "name": "max", "type": "integer", "label": "Most" }
+                ],
+                "columns": ["qty"],     // [optional] [app] which fields to show, in order
+                "display": {            // [optional] [app] look of the State panel
+                  "view": "table",      // cards, table, hidden
+                  "meters": { "qty": { "max": 10 } }, // draw as a bar; max is a number or a field
+                  "actions": [          // up to 6 buttons that fill the message box
+                    { "label": "Use", "text": "I use the {entry}." }
+                  ]
+                },
+                "schema": {             // [optional] a value that does not fit is refused
+                  "type": "object",
+                  "properties": {
+                    "qty": { "type": "integer", "minimum": 0 },
+                    "max": { "type": "integer" }
+                  },
+                  "required": ["qty"],
+                  "additionalProperties": false
+                }
+              }
+            ],
+
+            // Short commands: "/item torch get" instead of
+            // "/db ext example.inventory items torch get".
+            "commands": [
+              {
+                "name": "item",         // [required] not the name of a built-in command
+                "target": "items",      // namespace it works on
+                "description": "Party items.", // [optional] [app]
+                "args_schema": { "type": "object" } // [optional] extra check on "set"
+              }
+            ],
+
+            // Values a new chat starts with: namespace, entry, value.
+            "init": { "items": { "torch": { "qty": 2 } } },
+
+            "surfaces": ["user", "party", "universe"], // which replies see the values; default: all
+            "prompt": {
+              "enabled": true, // false: never listed for the model
+              "order": 0       // priority when the prompt is short of room
+            }
+          }
+        ],
+
+        "voice": "" // [optional] [app] voice name of the speech service
+      }
+    }
+  ]
+}

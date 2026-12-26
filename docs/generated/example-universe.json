@@ -1,0 +1,240 @@
+{
+  "format": "chronicles-decree",
+  "items": [
+    {
+      "created_by": "Example",
+      "created_date": "2026-01-15",
+      "data": {
+        "cast": [
+          {
+            "key": "guide",
+            "name": "Bram"
+          }
+        ],
+        "example": "The door gives way with a long groan.",
+        "extensions": [
+          {
+            "commands": [
+              {
+                "args_schema": {
+                  "type": "object"
+                },
+                "description": "Party items.",
+                "name": "item",
+                "target": "items"
+              }
+            ],
+            "description": "What the party carries.",
+            "ext_uid": "example.inventory",
+            "init": {
+              "items": {
+                "torch": {
+                  "qty": 2
+                }
+              }
+            },
+            "name": "Inventory",
+            "namespaces": [
+              {
+                "columns": [
+                  "qty"
+                ],
+                "description": "One entry per item.",
+                "display": {
+                  "actions": [
+                    {
+                      "label": "Use",
+                      "text": "I use the {entry}."
+                    }
+                  ],
+                  "meters": {
+                    "qty": {
+                      "max": 10
+                    }
+                  },
+                  "view": "table"
+                },
+                "fields": [
+                  {
+                    "default": 0,
+                    "description": "How many are left.",
+                    "label": "Amount",
+                    "name": "qty",
+                    "type": "integer"
+                  },
+                  {
+                    "label": "Most",
+                    "name": "max",
+                    "type": "integer"
+                  }
+                ],
+                "label": "Party items",
+                "name": "items",
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "max": {
+                      "type": "integer"
+                    },
+                    "qty": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "qty"
+                  ],
+                  "type": "object"
+                },
+                "section": ""
+              }
+            ],
+            "prompt": {
+              "enabled": true,
+              "order": 0
+            },
+            "surfaces": [
+              "user",
+              "party",
+              "universe"
+            ],
+            "title": "Inventory"
+          }
+        ],
+        "instructions": [
+          {
+            "default_toggle": true,
+            "instructions": "Narrate the world around {{user}}. Never speak for {{user}}.",
+            "name": "narrator",
+            "note": "The base voice.",
+            "required": true,
+            "scope": [
+              "user",
+              "party",
+              "universe"
+            ]
+          }
+        ],
+        "lorebook": [
+          {
+            "key": "mill",
+            "position": 0,
+            "spec": {
+              "description": "The mill was closed after the flood.",
+              "match": {
+                "keyword": {
+                  "list": [
+                    "mill"
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "note": "Shows every field of a universe card.",
+        "post_instructions": [
+          {
+            "default_toggle": true,
+            "instructions": "When the party gains or loses items, write a tag for each on its own, such as [+2 healing potion] or [-1 torch]. The tags are hidden from {{user}}.{{= default(items.torch.qty, 0) < 1 ? \" The party has no light.\" : \"\" }}",
+            "name": "inventory_tags",
+            "note": "Makes the model write the tags that the rules below read."
+          }
+        ],
+        "regex": {
+          "display": [
+            {
+              "find": " -- ",
+              "id": "nice_dashes",
+              "name": "nice dashes",
+              "replace": " - ",
+              "targets": [
+                "shown_user_message",
+                "shown_reply",
+                "shown_party_reply"
+              ]
+            }
+          ],
+          "request": [
+            {
+              "enabled": true,
+              "find": "\\(\\(.*?\\)\\)",
+              "flags": "s",
+              "history": true,
+              "id": "hide_asides",
+              "instruction": false,
+              "lore": false,
+              "name": "hide asides",
+              "note": "Older ((asides)) are not sent.",
+              "older_than": 0,
+              "replace": "",
+              "scenario": false,
+              "targets": [
+                "user_message",
+                "party_message",
+                "party_generation_request"
+              ]
+            }
+          ],
+          "response": [
+            {
+              "command": "/item {{= json(\"$2\") }} set {\"qty\": {{= default(items[\"$2\"].qty, 0) + $1 }}}",
+              "find": "\\[\\+(\\d+) ([^\\]]+)\\]",
+              "id": "item_gained",
+              "name": "item gained",
+              "replace": "",
+              "targets": [
+                "to_user_response",
+                "to_party_response",
+                "to_party_generation"
+              ]
+            },
+            {
+              "command": "/if default(items[\"$2\"].qty, 0) > $1 :: /item {{= json(\"$2\") }} set {\"qty\": {{= items[\"$2\"].qty - $1 }}} :: /if items[\"$2\"] :: /item {{= json(\"$2\") }} delete",
+              "find": "\\[-(\\d+) ([^\\]]+)\\]",
+              "id": "item_lost",
+              "name": "item lost",
+              "replace": "",
+              "targets": [
+                "to_user_response",
+                "to_party_response",
+                "to_party_generation"
+              ]
+            },
+            {
+              "boundary_begin": "<plan>",
+              "boundary_end": "</plan>",
+              "capture_once": true,
+              "find": "(?s)<plan>.*?</plan>",
+              "id": "hide_plan",
+              "name": "hide plan",
+              "replace": "",
+              "targets": [
+                "to_user_response"
+              ]
+            }
+          ]
+        },
+        "scenarios": [
+          {
+            "greetings": [
+              "The mill stands dark against the hill."
+            ],
+            "image_style": "Muted watercolor, evening light.",
+            "instruction": "The party explores a ruined mill at dusk.",
+            "name": "old mill",
+            "note": "A short dungeon.",
+            "post_instruction": "Keep the mood quiet and uneasy."
+          }
+        ],
+        "voice": ""
+      },
+      "name": "Inventory Example",
+      "tags": [
+        "example"
+      ],
+      "version": "1.0.0"
+    }
+  ],
+  "kind": "universe",
+  "version": 1
+}

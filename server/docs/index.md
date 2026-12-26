@@ -18,6 +18,7 @@ Cross-cutting: [../../docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) | [gloss
 | [actions.md](actions.md) | Command system, action tags, response transforms |
 | [chat.md](chat.md) | Chat log, turns, overlay, candidates, operations, guards, LLM loop |
 | [party.md](party.md) | Party roster, triggers, response modes, stages, reactions, positions |
+| [card-format.md](card-format.md) | Card files by hand: commented examples of every field, storage commands, a worked inventory |
 | [extensions.md](extensions.md) | Card extension definitions, extension-store chat data, command extraction, transient prompt injection, display |
 | [chat-reply.md](chat-reply.md) | Reply pipeline, stream gate, settlement, stop |
 | [generation.md](generation.md) | Job model, queues, pools, limits, streams, idempotency |

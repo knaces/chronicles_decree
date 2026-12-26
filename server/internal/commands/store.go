@@ -92,7 +92,7 @@ func (r *Registry) executeDeclared(ctx context.Context, inv Invocation) (res Res
 	return res, true, err
 }
 
-const storeUsage = "usage: /store <ext_uid> <namespace> <entry> get|delete | set [--rev <n>] <json>"
+const storeUsage = "usage: /store <ext_uid> <namespace> <entry> get|delete | set [--rev <n>] <json>; quote an entry name with spaces"
 
 // checkStoreTokenCap bounds one metadata token by the command text cap. The
 // set value is not bounded here: extension store caps and the HTTP request body
@@ -105,8 +105,29 @@ func checkStoreTokenCap(label, token string) error {
 	return nil
 }
 
-// ParseStoreCommand parses the single /store argument grammar. Outer text is
-// trimmed; metadata tokens (ext_uid, namespace, entry, verb, --rev) are each
+// quotedEntry takes a leading entry name written as a JSON string, so a name
+// can hold spaces. Anything else, such as a word that only starts with a quote,
+// is left for the plain token reader.
+func quotedEntry(rest *string) (string, bool) {
+	text := strings.TrimLeft(*rest, " \t\r\n")
+	if !strings.HasPrefix(text, `"`) {
+		return "", false
+	}
+	var name string
+	dec := json.NewDecoder(strings.NewReader(text))
+	if err := dec.Decode(&name); err != nil {
+		return "", false
+	}
+	after := text[dec.InputOffset():]
+	if after != "" && !strings.ContainsAny(after[:1], " \t\r\n") {
+		return "", false
+	}
+	*rest = after
+	return name, true
+}
+
+// ParseStoreCommand parses the single /store argument grammar. An entry name
+// with spaces is written in quotes, as a JSON string. Outer text is trimmed; metadata tokens (ext_uid, namespace, entry, verb, --rev) are each
 // capped by the command text cap while the set value text is preserved raw and
 // bounded by the extension store caps. Set values must be one strict JSON value
 // with no trailing data. --rev omitted maps to expectedRevision -1
@@ -146,7 +167,12 @@ func ParseStoreCommand(argText string) (StoreCommand, error) {
 	if err != nil {
 		return StoreCommand{}, err
 	}
-	entry, err := readToken("entry")
+	entry, quoted := quotedEntry(&rest)
+	if quoted {
+		err = checkStoreTokenCap("entry", entry)
+	} else {
+		entry, err = readToken("entry")
+	}
 	if err != nil {
 		return StoreCommand{}, err
 	}

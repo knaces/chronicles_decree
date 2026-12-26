@@ -1,5 +1,7 @@
 # Card extensions (extension store)
 
+Writing one by hand: [card-format.md](card-format.md).
+
 **Purpose.** Let a universe card declare lightweight tracked data as an extension of that card: state extracted from chat/model output by the command/regex system, stored durably per chat in a scoped extension store, displayed to the user, and re-injected as current-state volatile tail data so it stays current without polluting history or the cached prefix. This is the program's traditional tooling layer: our process handles deterministic commands while the LLM only exposes markup (XML/action tags or regex-matched text).
 
 ## Model

@@ -210,6 +210,7 @@ func TestStoreGrammarThroughDBExtAndDeclaredCommands(t *testing.T) {
 	for _, tc := range []struct{ text, declared string }{
 		{`/db ext demo.stats stats hero set --rev 2 {"note": "a  b"}`, ""},
 		{`/HP hero set --rev 2 {"note": "a  b"}`, "hp"},
+		{`/hp "hero" set --rev 2 {"note": "a  b"}`, "hp"},
 	} {
 		if _, err := r.Execute(ctx, tc.text, meta); err != nil {
 			t.Fatalf("%s: %v", tc.text, err)
@@ -238,5 +239,45 @@ func TestStoreGrammarThroughDBExtAndDeclaredCommands(t *testing.T) {
 	}
 	if len(store.calls) != calls {
 		t.Fatal("rejected command reached the store")
+	}
+}
+
+func TestStoreQuotedEntryNames(t *testing.T) {
+	ctx := context.Background()
+	r := NewRegistry()
+	store := &fakeStoreExecutor{declared: map[string]StoreBinding{"item": {ExtUID: "demo.bag", Namespace: "items"}}}
+	r.SetStoreExecutor(store)
+	meta := RequestMeta{ChatID: "c1", Context: ContextGenerated}
+	for _, prefix := range []string{"/store demo.bag items ", "/db ext demo.bag items ", "/item "} {
+		for text, want := range map[string]string{
+			`"healing potion" set {"qty": 2}`:         "healing potion",
+			`"6\" nail" set {"qty": 2}`:               `6" nail`,
+			`{{= json("Bram's \"old\" key") }} set 1`: `Bram's "old" key`,
+			`/if true :: PREFIX"red key" set 1`:       "red key",
+			"rope set 1":                              "rope",
+			`"half set 1`:                             `"half`,
+			`"a"b set 1`:                              `"a"b`,
+			`"C:\x" set 1`:                            `"C:\x"`,
+			"\"long  gap\"\n\tdelete --rev 3":         "long  gap",
+			"  \"healing potion\" get":                "healing potion",
+		} {
+			command := prefix + text
+			if strings.HasPrefix(text, "/if") {
+				command = strings.Replace(text, "PREFIX", prefix, 1)
+			}
+			if _, err := r.Execute(ctx, command, meta); err != nil {
+				t.Errorf("%s: %v", command, err)
+				continue
+			}
+			if got := store.calls[len(store.calls)-1].cmd.Entry; got != want {
+				t.Errorf("%s: entry %q, want %q", command, got, want)
+			}
+		}
+	}
+	for _, text := range []string{`demo.bag items healing potion get`, `demo.bag items "healing potion"`,
+		`demo.bag items "` + strings.Repeat("a", maxCommandTextRunes+1) + `" get`} {
+		if _, err := ParseStoreCommand(text); !apperr.Is(err, apperr.CodeValidation) {
+			t.Errorf("%.60s = %v; want validation", text, err)
+		}
 	}
 }

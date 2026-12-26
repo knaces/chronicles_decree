@@ -1,0 +1,93 @@
+// Character sheet: a person who can join the party or be the user's persona.
+// This file explains every field. The same sheet without comments, ready to
+// import, is docs/generated/example-character.json.
+//
+// [required]  must be present       [optional]  leave it out for the default
+// [model]     reaches the model     [app]       only for people and the app
+//
+// An unknown field is refused, so a typing mistake never goes unnoticed.
+// A character has no regex rules and no storage: those belong to universe cards.
+//
+// Macros in text: {{self}} this character, {{user}}, {{universe}}.
+{
+  "format": "chronicles-decree", // [required] always this
+  "version": 1,                  // [required] version of the file format, always 1
+  "kind": "character",           // [required]
+  "items": [                     // [required] one or more characters
+    {
+      "name": "Mira Vale",          // [required] [model] shown name; also the notes trigger
+      "created_date": "2026-01-15", // [optional] [app] default: the day it is added
+      "created_by": "Example",      // [optional] [app] same creator + higher version updates on import
+      "version": "1.0.0",           // [optional] [app] version of your content
+      "tags": ["scout", "example"], // [optional] [app] for finding it in the library
+      "persona": false,             // [optional] [app] true: offered as the user's own character
+      "data": {
+        "note": "Example scout.",   // [optional] [app] one line for people
+
+        // Who the character is. Sent on every turn while they are in the party.
+        // Only "description" is normally needed: the other fields are the same
+        // trigger settings as in "entries" below.
+        "description": {
+          "description": "{{self}} is a careful scout who counts everything twice." // [model]
+        },
+
+        // Smaller facts, sent only when the character's name comes up.
+        "notes": {
+          "description": "{{self}} taps the map twice before choosing a path." // [model]
+        },
+
+        // More facts, each with its own trigger. "key" and "spec.description"
+        // are required, everything else is optional. Values shown are the
+        // defaults unless a comment says otherwise.
+        "entries": [
+          {
+            "key": "old map", // [required] [model] heading of the entry, unique in the sheet
+            "position": 0,    // order in the editor
+            "spec": {
+              "enabled": true,
+              "description": "The map shows a tunnel under the mill.", // [required] [model]
+              "transient": false,      // true: placed near the end and worked out again each turn
+              "priority": 1000,        // order among entries
+              "ignore_budget": false,  // true: always sent, even when lore is over its share
+              "surfaces": ["user", "party", "universe"], // which replies see it: main, party, universe reaction
+
+              // An entry is sent when ANY of these is met. With none set, it is always sent.
+              "on_turn_count": 0,      // every N turns; 1 = always, 0 = off
+              "match": {
+                "match_turns": 4,           // how many turns back to look for keywords
+                "match_token_window": 2000, // look back at least this many tokens
+                "keyword": {
+                  "list": ["map", "tunnel"], // default: empty
+                  "fuzzy": true              // also accept near spellings
+                },
+                "score_match": {             // match by word relevance, uses the same keywords
+                  "enabled": true,
+                  "BM25": { "k": 1.2, "b": 0.4, "tk": 4 } // word repetition, length, most hits
+                }
+              },
+              "probability": 100,       // percent chance; default: not set
+              "probability_gate": true, // true: the chance must ALSO pass; default: false
+              "cooldown": 0,            // turns to stay out after being sent
+
+              "turn_type": "user",      // whose messages are searched: user, universe, any
+              "scope": {                // what is searched for keywords
+                "chat": true,
+                "instructions": false,
+                "active_party": true,
+                "lorebooks": false,     // text of other entries
+                "recursion_max": 1,     // how many steps entries may trigger entries
+                "recursion_only": 0     // above 0: only another entry can trigger it
+              }
+            }
+          }
+        ],
+
+        // Used only when the character speaks as a party member.
+        "personality": "Dry, patient, and slow to trust.", // [optional] [model]
+        "example": "\"Two exits,\" she says. \"One of them is ours.\"", // [optional] [model] how they talk
+
+        "voice": "" // [optional] [app] voice name of the speech service
+      }
+    }
+  ]
+}
