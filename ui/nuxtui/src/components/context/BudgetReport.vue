@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Read-only budget breakdown shared by the context inspector and payload
-// preview: MCW/mode/preset summary, hard limits, used, targets, optional
-// scale/compression/summary/at fields, hard error, dropped lore and warnings.
+// preview: the split in force, what comes off first, what older turns use of
+// their share, then hard error, dropped lore and warnings.
 import { computed } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
@@ -22,7 +22,7 @@ const view = computed(() => budgetView(props.report ?? null));
       <div v-if="view.hardError" class="flex flex-wrap items-center gap-2">
         <UBadge label="Hard limit error" color="error" variant="subtle" size="sm" />
       </div>
-      <MetaList :rows="view.summary" />
+      <MetaList amounts :rows="view.summary" />
       <div
         v-for="section in view.sections"
         :key="section.key"
@@ -32,7 +32,7 @@ const view = computed(() => budgetView(props.report ?? null));
         <h4 class="m-0 text-meta font-semibold uppercase tracking-wide text-muted">
           {{ section.label }}
         </h4>
-        <MetaList :rows="section.rows" />
+        <MetaList amounts :rows="section.rows" />
       </div>
       <UAlert
         v-if="view.hardError"

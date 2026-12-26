@@ -1,13 +1,14 @@
 import { defineConfig } from '@playwright/test';
 
-// Single happy-path browser smoke against the Vite dev mock. Not part of `npm run verify` or CI.
-const PORT = 4173;
+// Browser checks against the Vite dev mock: the happy-path smoke and the layout check.
+// Not part of `npm run verify` or CI. SMOKE_PORT lets checkouts on one machine run at once.
+const PORT = Number(process.env.SMOKE_PORT ?? 4173);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: /(^|[\\/])smoke\.spec\.ts$/,
-  outputDir: './node_modules/.cache/playwright',
+  testMatch: /(^|[\\/])(smoke|layout)\.spec\.ts$/,
+  outputDir: `./node_modules/.cache/playwright-${PORT}`,
   fullyParallel: false,
   workers: 1,
   retries: 0,

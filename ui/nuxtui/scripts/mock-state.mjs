@@ -1193,7 +1193,50 @@ export function resetMockState(options = {}) {
     }
   }
   state = makeSeedState(options);
+  if (options.long) lengthenNames(state);
   return state;
+}
+
+const LONG_NAME = ', as told by the lamplighters of the far northern harbour district';
+const LONG_WORD = 'Donaudampfschifffahrtsgesellschaftskapitaen';
+
+/** Names, titles and tags as long as people make them, for the layout check. */
+function lengthenNames(seed) {
+  // By list, so a name that something refers to by its text is changed in both places.
+  const names = (list, ...keys) => {
+    for (const item of list ?? []) {
+      for (const key of keys) if (typeof item[key] === 'string') item[key] += LONG_NAME;
+      if (Array.isArray(item.tags)) item.tags.push(LONG_WORD, 'a tag of several words');
+    }
+  };
+  const lore = (list) => names(list, 'key');
+  names(seed.universes, 'name', 'display_name');
+  for (const { data } of seed.universes) {
+    names(data?.instructions, 'name');
+    names(data?.post_instructions, 'name');
+    names(data?.scenarios, 'name');
+    names(data?.characters, 'name');
+    lore(data?.lorebook);
+  }
+  names(seed.characters, 'name', 'display_name');
+  for (const { data } of seed.characters) lore(data?.entries);
+  names(seed.lorebooks, 'name', 'display_name');
+  for (const entries of Object.values(seed.lorebookEntries)) lore(entries);
+  names(seed.promptbook, 'name');
+  names(seed.quickReplies, 'name');
+  names(seed.connections, 'name');
+  names(seed.models, 'name');
+  const chats = Object.values(seed.chats);
+  names(chats, 'name');
+  for (const chat of chats) {
+    if (chat.settings.values.scenario) chat.settings.values.scenario += LONG_NAME;
+    names([chat.party?.user ?? {}], 'name');
+    names(chat.party?.members, 'name');
+    names(chat.starred, 'title');
+    names(chat.lorebooks, 'name');
+    for (const entries of Object.values(chat.entries ?? {})) lore(entries);
+    if (chat.rows?.[0]) chat.rows[0].text += `\n\n${LONG_WORD.repeat(4)}`;
+  }
 }
 
 /** Monotonic unix-ms timestamp for writes (strictly after any previous write). */

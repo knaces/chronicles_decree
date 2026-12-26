@@ -10,6 +10,9 @@ import type {
   PromptPayloadRequestStrict,
   PromptPayloadResponse,
 } from '@/contracts/wire.generated';
+import { SCROLL_BUDGET_MODE_OPTIONS, SCROLL_BUDGET_PRESET_OPTIONS } from '@/stores/profile-config-core';
+import type { ProfileFieldOption } from '@/stores/profile-config-core';
+import { formatCount } from './usage-helpers';
 
 export type BadgeSeverity =
   | 'primary'
@@ -34,7 +37,7 @@ export interface KeyValueRow {
 }
 
 export interface BudgetSectionVM {
-  key: 'hard' | 'used' | 'targets';
+  key: 'hard' | 'history';
   label: string;
   rows: KeyValueRow[];
 }
@@ -79,72 +82,53 @@ export async function copyToClipboard(text: string): Promise<boolean> {
 
 // --- Budget report ---------------------------------------------------------
 
+const optionLabel = (options: readonly ProfileFieldOption[], value: string): string =>
+  options.find((option) => option.value === value)?.label ?? value;
+
+/** The split in force, in the words of the context split settings. */
 export function budgetSummaryRows(report: BudgetReport | null | undefined): KeyValueRow[] {
   if (!report) return [];
+  const mode = optionLabel(SCROLL_BUDGET_MODE_OPTIONS, report.mode);
+  const preset = optionLabel(SCROLL_BUDGET_PRESET_OPTIONS, report.preset);
   const rows: KeyValueRow[] = [
-    { key: 'mcw', label: 'Usable context', value: String(report.mcw) },
-    { key: 'available', label: 'Still free', value: String(report.available) },
-    { key: 'mode', label: 'Settings mode', value: report.mode },
-    { key: 'preset', label: 'Preset', value: report.preset },
+    // The preset only counts in Simple.
+    { key: 'split', label: 'Context split', value: report.mode === 'advanced' ? mode : `${mode}, ${preset}` },
   ];
-  if (typeof report.scale === 'number' && Number.isFinite(report.scale)) {
-    rows.push({ key: 'scale', label: 'Scaled by', value: String(report.scale) });
-  }
-  if (typeof report.lore_ceiling === 'number' && Number.isFinite(report.lore_ceiling)) {
-    rows.push({ key: 'lore_ceiling', label: 'Most for lore', value: String(report.lore_ceiling) });
-  }
-  const dropped = stringArray(report.lore_dropped);
-  if (dropped.length > 0) {
-    rows.push({ key: 'lore_dropped', label: 'Lore left out', value: String(dropped.length) });
-  }
-  if (typeof report.compression === 'string' && report.compression.length > 0) {
-    const value = ['light', 'balanced', 'strong', 'custom'].includes(report.compression) ? 'on' : report.compression;
-    rows.push({ key: 'compression', label: 'Compression', value });
-  }
-  if (typeof report.summary_on === 'boolean') {
-    rows.push({ key: 'summary_on', label: 'Summary', value: report.summary_on ? 'on' : 'off' });
-  }
-  if (typeof report.at === 'number' && Number.isFinite(report.at)) {
-    rows.push({
-      key: 'at',
-      label: 'Compression starts at',
-      value: `${report.at} tokens`,
-    });
+  if (report.lore_ceiling) {
+    rows.push({ key: 'lore_ceiling', label: 'Lore, tokens at most', value: formatCount(report.lore_ceiling) });
   }
   return rows;
 }
 
 export function budgetSections(report: BudgetReport | null | undefined): BudgetSectionVM[] {
   if (!report) return [];
+  const { hard, used, targets } = report;
+  const share = (on: boolean, value: number, target: number): string =>
+    on ? `${formatCount(value)} of ${formatCount(target)}` : 'Off';
   return [
     {
       key: 'hard',
-      label: 'Has to fit',
+      label: 'Comes off first',
       rows: [
-        { key: 'current_turn', label: 'Your message', value: String(report.hard.current_turn) },
-        { key: 'instructions', label: 'Instructions', value: String(report.hard.instructions) },
-        { key: 'lore', label: 'Lore', value: String(report.hard.lore) },
-        { key: 'recent_rounds', label: 'Latest turns', value: String(report.hard.recent_rounds) },
+        { key: 'instructions', label: 'Instructions and cards', value: formatCount(hard.instructions) },
+        { key: 'lore', label: 'Lore', value: formatCount(hard.lore) },
+        { key: 'recent_rounds', label: 'Newest rounds, sent whole', value: formatCount(hard.recent_rounds) },
+        { key: 'current_turn', label: 'Your message', value: formatCount(hard.current_turn) },
       ],
     },
     {
-      key: 'used',
-      label: 'Used',
+      key: 'history',
+      label: 'Left for older turns',
       rows: [
-        { key: 'compression', label: 'Compression', value: String(report.used.compression) },
-        { key: 'lore', label: 'Lore', value: String(report.used.lore) },
-        { key: 'summary', label: 'Summary', value: String(report.used.summary) },
-        { key: 'verbatim', label: 'Turns, word for word', value: String(report.used.verbatim) },
-      ],
-    },
-    {
-      key: 'targets',
-      label: 'Shares aimed for',
-      rows: [
-        { key: 'compression', label: 'Compression', value: String(report.targets.compression) },
-        { key: 'reserved', label: 'Free for new turns', value: String(report.targets.reserved) },
-        { key: 'summary', label: 'Summary', value: String(report.targets.summary) },
-        { key: 'verbatim', label: 'Turns, word for word', value: String(report.targets.verbatim) },
+        { key: 'available', label: 'All together', value: formatCount(report.available) },
+        { key: 'verbatim', label: 'Recent turns, word for word', value: share(true, used.verbatim, targets.verbatim) },
+        {
+          key: 'compression',
+          label: 'Older turns, shortened',
+          value: share(targets.compression > 0, used.compression, targets.compression),
+        },
+        { key: 'summary', label: 'Summary', value: share(Boolean(report.summary_on), used.summary, targets.summary) },
+        { key: 'reserved', label: 'Kept free for new turns', value: formatCount(targets.reserved) },
       ],
     },
   ];
@@ -204,7 +188,7 @@ export function loreActivationView(
   const used = typeof activation.used === 'number' ? activation.used : 0;
   const budget = typeof activation.budget === 'number' ? activation.budget : 0;
   return {
-    usage: `${used} / ${budget} tokens`,
+    usage: `${formatCount(used)} of ${formatCount(budget)} tokens`,
     used,
     budget,
     warnings: stringArray(activation.warnings),
@@ -246,7 +230,7 @@ export function blockBadges(block: Block): BadgeVM[] {
   }
   if (block.member) badges.push({ label: `member ${block.member}`, color: 'neutral' });
   if (block.turn_id) badges.push({ label: `turn ${block.turn_id}`, color: 'neutral' });
-  badges.push({ label: `${block.tokens} tokens`, color: 'info' });
+  badges.push({ label: `${formatCount(block.tokens)} tokens`, color: 'info' });
   if (block.compressed) badges.push({ label: 'Compressed', color: 'warning' });
   return badges;
 }
@@ -269,7 +253,7 @@ export function contextMetaRows(
 ): KeyValueRow[] {
   if (!response) return [];
   const rows: KeyValueRow[] = [
-    { key: 'token_estimate', label: 'Token estimate', value: `~${response.token_estimate} tokens` },
+    { key: 'token_estimate', label: 'Token estimate', value: `~${formatCount(response.token_estimate)} tokens` },
   ];
   if (response.prefix_hash) {
     rows.push({
@@ -345,10 +329,10 @@ export function payloadMetaRows(
   rows.push({
     key: 'token_estimate',
     label: 'Token estimate',
-    value: `~${response.token_estimate} tokens`,
+    value: `~${formatCount(response.token_estimate)} tokens`,
   });
-  rows.push({ key: 'total_tokens', label: 'Total tokens', value: String(response.total_tokens) });
-  rows.push({ key: 'context_size', label: 'Context size', value: String(response.context_size) });
+  rows.push({ key: 'total_tokens', label: 'Total tokens', value: formatCount(response.total_tokens) });
+  rows.push({ key: 'context_size', label: 'Context size', value: formatCount(response.context_size) });
   rows.push({
     key: 'rebuild_turns',
     label: 'Rebuild turns',
@@ -408,8 +392,8 @@ export function partyPromptSummary(
     typeof payload?.token_estimate === 'number' ? payload.token_estimate : null;
   const totalTokens = typeof payload?.total_tokens === 'number' ? payload.total_tokens : null;
   const parts = [`${blocks.length} blocks`, `${main.length} main blocks`];
-  if (tokenEstimate !== null) parts.push(`~${tokenEstimate} tokens`);
-  if (totalTokens !== null) parts.push(`${totalTokens} total tokens`);
+  if (tokenEstimate !== null) parts.push(`~${formatCount(tokenEstimate)} tokens`);
+  if (totalTokens !== null) parts.push(`${formatCount(totalTokens)} total tokens`);
   return {
     key,
     blockCount: blocks.length,

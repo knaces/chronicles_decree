@@ -71,14 +71,14 @@ function baseBudget(overrides: Partial<BudgetReport> = {}): BudgetReport {
   return {
     mcw: 8192,
     available: 7600,
-    mode: 'balanced',
-    preset: 'default',
+    mode: 'simple',
+    preset: 'balanced',
     scale: 1.25,
-    lore_ceiling: 512,
-    hard: { current_turn: 100, instructions: 200, lore: 300, recent_rounds: 400 },
+    lore_ceiling: 1512,
+    hard: { current_turn: 100, instructions: 1200, lore: 300, recent_rounds: 400 },
     used: { compression: 10, lore: 50, summary: 20, verbatim: 1000 },
-    targets: { compression: 100, reserved: 200, summary: 300, verbatim: 400 },
-    compression: 'auto',
+    targets: { compression: 100, reserved: 200, summary: 300, verbatim: 4000 },
+    compression: 'balanced',
     hard_error: 'over mcw',
     lore_dropped: ['LoreDropA', 'LoreDropB'],
     summary_on: true,
@@ -146,69 +146,58 @@ describe('budget helpers', () => {
     expect(budgetView(null)).toBeNull();
     expect(budgetSections(null)).toEqual([]);
 
-    const rows = budgetSummaryRows(baseBudget());
-    const byKey = Object.fromEntries(rows.map((row) => [row.key, row]));
-    expect(byKey.mcw?.value).toBe('8192');
-    expect(byKey.available?.value).toBe('7600');
-    expect(byKey.mode?.value).toBe('balanced');
-    expect(byKey.preset?.value).toBe('default');
-    expect(byKey.scale?.value).toBe('1.25');
-    expect(byKey.lore_ceiling?.value).toBe('512');
-    expect(byKey.lore_dropped?.value).toBe('2');
-    expect(byKey.compression?.value).toBe('auto');
-    expect(byKey.summary_on?.value).toBe('on');
-    expect(byKey.at?.value.length).toBeGreaterThan(0);
-    expect(rows.map((row) => row.key)).toContain('scale');
+    expect(budgetSummaryRows(baseBudget())).toEqual([
+      { key: 'split', label: 'Context split', value: 'Simple, Auto' },
+      { key: 'lore_ceiling', label: 'Lore, tokens at most', value: '1,512' },
+    ]);
   });
 
-  it('omits optional rows when absent and keeps the core four', () => {
+  it('names the split as its settings do, without a preset that does not count', () => {
+    const split = (overrides: Partial<BudgetReport>) => budgetSummaryRows(baseBudget(overrides))[0]?.value;
+    expect(split({ preset: 'traditional' })).toBe('Simple, Traditional');
+    expect(split({ mode: 'advanced' })).toBe('Advanced');
+  });
+
+  it('leaves out what the server did not say', () => {
     const minimal = baseBudget({
-      scale: undefined,
       lore_ceiling: undefined,
-      compression: undefined,
       hard_error: undefined,
       lore_dropped: undefined,
-      summary_on: undefined,
-      at: undefined,
       warnings: undefined,
     });
-    expect(budgetSummaryRows(minimal).map((row) => row.key)).toEqual([
-      'mcw',
-      'available',
-      'mode',
-      'preset',
-    ]);
+    expect(budgetSummaryRows(minimal).map((row) => row.key)).toEqual(['split']);
     const view = budgetView(minimal);
     expect(view?.hardError).toBeNull();
     expect(view?.loreDropped).toEqual([]);
     expect(view?.warnings).toEqual([]);
   });
 
-  it('formats hard/used/targets sections with labels and values', () => {
-    const sections = budgetSections(baseBudget());
-    expect(sections.map((section) => [section.key, section.label])).toEqual([
-      ['hard', 'Has to fit'],
-      ['used', 'Used'],
-      ['targets', 'Shares aimed for'],
+  it('shows what comes off first and what older turns use of their share', () => {
+    const [hard, history] = budgetSections(baseBudget());
+    expect(hard?.rows.map((row) => [row.key, row.value])).toEqual([
+      ['instructions', '1,200'],
+      ['lore', '300'],
+      ['recent_rounds', '400'],
+      ['current_turn', '100'],
     ]);
-    expect(sections[0]?.rows).toEqual([
-      { key: 'current_turn', label: 'Your message', value: '100' },
-      { key: 'instructions', label: 'Instructions', value: '200' },
-      { key: 'lore', label: 'Lore', value: '300' },
-      { key: 'recent_rounds', label: 'Latest turns', value: '400' },
+    expect(history?.rows.map((row) => [row.key, row.value])).toEqual([
+      ['available', '7,600'],
+      ['verbatim', '1,000 of 4,000'],
+      ['compression', '10 of 100'],
+      ['summary', '20 of 300'],
+      ['reserved', '200'],
     ]);
-    expect(sections[1]?.rows).toEqual([
-      { key: 'compression', label: 'Compression', value: '10' },
-      { key: 'lore', label: 'Lore', value: '50' },
-      { key: 'summary', label: 'Summary', value: '20' },
-      { key: 'verbatim', label: 'Turns, word for word', value: '1000' },
-    ]);
-    expect(sections[2]?.rows).toEqual([
-      { key: 'compression', label: 'Compression', value: '100' },
-      { key: 'reserved', label: 'Free for new turns', value: '200' },
-      { key: 'summary', label: 'Summary', value: '300' },
-      { key: 'verbatim', label: 'Turns, word for word', value: '400' },
-    ]);
+  });
+
+  it('says Off for a part the split does not use', () => {
+    const history = budgetSections(
+      baseBudget({
+        summary_on: undefined,
+        targets: { compression: 0, reserved: 200, summary: 0, verbatim: 400 },
+      }),
+    )[1];
+    const value = (key: string) => history?.rows.find((row) => row.key === key)?.value;
+    expect([value('compression'), value('summary')]).toEqual(['Off', 'Off']);
   });
 
   it('collects hard error, dropped lore and warnings in the view model', () => {
@@ -216,8 +205,6 @@ describe('budget helpers', () => {
     expect(view?.hardError).toBe('over mcw');
     expect(view?.loreDropped).toEqual(['LoreDropA', 'LoreDropB']);
     expect(view?.warnings).toEqual(['budget-warn-1']);
-    expect(view?.summary.length).toBeGreaterThan(4);
-    expect(view?.sections).toHaveLength(3);
   });
 });
 
@@ -238,7 +225,7 @@ describe('lore activation helpers', () => {
     expect(groups[4]?.items).toEqual(['Dropped One']);
 
     const view = loreActivationView(baseActivation());
-    expect(view?.usage).toBe('120 / 500 tokens');
+    expect(view?.usage).toBe('120 of 500 tokens');
     expect(view?.warnings).toEqual(['lore-warn-1']);
     expect(view?.hasItems).toBe(true);
   });
@@ -256,7 +243,7 @@ describe('lore activation helpers', () => {
     });
     expect(loreActivationGroups(empty).every((group) => group.items.length === 0)).toBe(true);
     const view = loreActivationView(empty);
-    expect(view?.usage).toBe('0 / 0 tokens');
+    expect(view?.usage).toBe('0 of 0 tokens');
     expect(view?.hasItems).toBe(false);
     expect(view?.warnings).toEqual([]);
   });
@@ -402,7 +389,7 @@ describe('context and payload metadata rows', () => {
       { key: 'main_key', label: 'Main key', value: 'main-p', mono: true, copyable: true },
       { key: 'token_estimate', label: 'Token estimate', value: '~150 tokens' },
       { key: 'total_tokens', label: 'Total tokens', value: '140' },
-      { key: 'context_size', label: 'Context size', value: '8192' },
+      { key: 'context_size', label: 'Context size', value: '8,192' },
       { key: 'rebuild_turns', label: 'Rebuild turns', value: '4' },
       { key: 'turns_since_rebuild', label: 'Turns since rebuild', value: '2' },
     ]);

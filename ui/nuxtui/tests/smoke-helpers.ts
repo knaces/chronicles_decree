@@ -84,9 +84,9 @@ export async function openChat(page: Page, chatId: string): Promise<void> {
   await expect(page.getByRole('textbox', { name: 'Message text' })).toBeVisible();
 }
 
-/** Mock-only reset: returns the dev mock server to its seeded baseline. */
-export async function resetMock(request: APIRequestContext): Promise<void> {
-  const res = await request.post('/__mock/reset');
+/** Mock-only reset: returns the dev mock server to its seeded baseline; `long` with long names. */
+export async function resetMock(request: APIRequestContext, long = false): Promise<void> {
+  const res = await request.post('/__mock/reset', { data: { long } });
   expect(res.ok(), `POST /__mock/reset -> ${res.status()}`).toBe(true);
   const body = (await res.json()) as { ok?: boolean };
   expect(body.ok).toBe(true);

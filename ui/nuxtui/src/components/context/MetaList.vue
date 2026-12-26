@@ -7,7 +7,8 @@ import { icons } from '@/design/icons';
 import { copyToClipboard } from './context-helpers';
 import type { KeyValueRow } from './context-helpers';
 
-const props = defineProps<{ rows: KeyValueRow[] }>();
+// `amounts`: short values at the end of the line, so numbers stand under each other.
+const props = defineProps<{ rows: KeyValueRow[]; amounts?: boolean }>();
 
 const copiedKey = ref<string | null>(null);
 
@@ -25,8 +26,11 @@ async function copyRow(row: KeyValueRow): Promise<void> {
     class="m-0 grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-x-6 gap-y-1 text-meta"
   >
     <div v-for="row in props.rows" :key="row.key" class="flex min-w-0 items-start gap-2">
-      <dt class="w-28 shrink-0 text-muted" :data-meta-label="row.key">{{ row.label }}</dt>
-      <dd class="m-0 flex min-w-0 flex-1 items-start gap-1 text-highlighted" :data-meta-value="row.key">
+      <dt class="text-muted" :class="props.amounts ? 'min-w-0 flex-1' : 'w-28 shrink-0'" :data-meta-label="row.key">{{ row.label }}</dt>
+      <dd
+        class="m-0 flex min-w-0 items-start gap-1 text-highlighted"
+        :class="props.amounts ? 'max-w-1/2 text-end tabular-nums' : 'flex-1'"
+        :data-meta-value="row.key">
         <code v-if="row.mono" class="min-w-0 break-all font-mono text-meta">{{ row.value }}</code>
         <span v-else class="min-w-0 break-words">{{ row.value }}</span>
         <UButton

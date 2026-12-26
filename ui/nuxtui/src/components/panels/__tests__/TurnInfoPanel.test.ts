@@ -426,10 +426,8 @@ describe('TurnInfoPanel context contribution', () => {
     ).toBe(false);
 
     const budget = app.find('[data-turn-info-budget]');
-    expect(budget.text()).toContain('8192');
-    expect(budget.text()).toContain('auto');
-    expect(budget.find('[data-budget-section="used"]').text()).toContain('Compression');
-    expect(budget.find('[data-budget-section="targets"]').text()).toContain('100');
+    expect(budget.text()).toContain('Context split');
+    expect(budget.find('[data-budget-section="history"]').text()).toContain('10 of 100');
 
     const main = app.find('[data-turn-info-main-blocks]');
     expect(main.text()).toContain('Main blocks (1)');

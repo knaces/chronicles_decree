@@ -6,7 +6,9 @@
 // it. Short everyday sections start open; pass `closed` for advanced or rarely
 // changed ones and for big list items. `form` lays the body out as a grid, so
 // as many settings sit on one row as fit. `fields` (the group's field count)
-// sizes the card in a wrapping row of cards. Attributes go to the card root.
+// sizes the card in a wrapping row of cards; without it the card takes the full
+// width and only the height of its content, in a row as in a column. Attributes
+// go to the card root.
 import { computed, useId } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
@@ -47,8 +49,9 @@ const summary = computed(() => props.summary || section.summary.value);
 const changed = computed(() => props.changed || section.changed.value);
 
 // Room for up to three 14rem cells (plus gaps and padding) before wrapping.
+// Only for cards in a row: in a column a flex basis is a height.
 const flexStyle = computed(() => {
-  if (props.fields === undefined) return { flex: '1 1 100%' };
+  if (props.fields === undefined) return undefined;
   const cells = Math.max(1, Math.min(props.fields, 3));
   return { flex: `${cells} 1 ${cells * 14 + (cells - 1) * 1.5 + 2}rem` };
 });
@@ -63,7 +66,7 @@ const body = computed(() => {
 <template>
   <UCard
     as="section"
-    class="min-w-0 max-w-full shrink-0"
+    class="w-full min-w-0 max-w-full shrink-0"
     :class="open ? '' : 'self-start divide-y-0'"
     :style="props.row ? undefined : flexStyle"
     :data-form-section="props.name || props.title"

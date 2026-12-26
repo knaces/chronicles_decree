@@ -293,13 +293,13 @@ describe('ContextPanel context inspector', () => {
     const { app } = mountPanel();
     await flush();
     const lore = app.find('[data-context-lore-activation]');
-    expect(lore.text()).toContain('550 / 500 tokens');
+    expect(lore.text()).toContain('550 of 500 tokens');
     const progress = lore.find('[role="progressbar"]');
     expect(progress.attributes('aria-valuenow')).toBe('500');
-    expect(progress.attributes('aria-valuetext')).toBe('550 / 500 tokens');
+    expect(progress.attributes('aria-valuetext')).toBe('550 of 500 tokens');
     mocks.chat.contextPreview = { ...makeContextPreview(), lore_activation: makeActivation({ used: 0, budget: 0 }) };
     await flush();
-    expect(lore.text()).toContain('0 / 0 tokens');
+    expect(lore.text()).toContain('0 of 0 tokens');
     expect(lore.find('[role="progressbar"]').exists()).toBe(false);
   });
   it('renders summary keys/warnings, budget values, lore activation, blocks, and party prompts', async () => {
@@ -321,26 +321,20 @@ describe('ContextPanel context inspector', () => {
     const budget = app.find('[data-context-budget]');
     expect(budget.exists()).toBe(true);
     for (const text of [
-      'Usable context',
-      '8192',
-      'balanced',
-      'default',
-      'Scaled by',
-      '1.25',
-      'Most for lore',
+      'Context split',
+      'Lore, tokens at most',
       '512',
-      'Has to fit',
+      'Comes off first',
       'Your message',
       '100',
-      'Instructions',
+      'Instructions and cards',
       '200',
-      'Latest turns',
+      'Newest rounds, sent whole',
       '400',
-      'Used',
-      'Turns, word for word',
-      '1000',
-      'Shares aimed for',
-      'Free for new turns',
+      'Left for older turns',
+      'Recent turns, word for word',
+      '1,000 of 400',
+      'Kept free for new turns',
       'over mcw',
       'Budget warnings',
       'budget-warn-1',
@@ -355,9 +349,9 @@ describe('ContextPanel context inspector', () => {
     const progress = lore.find('[role="progressbar"]');
     expect(progress.attributes('aria-valuenow')).toBe('120');
     expect(progress.attributes('aria-valuemax')).toBe('500');
-    expect(progress.attributes('aria-valuetext')).toBe('120 / 500 tokens');
+    expect(progress.attributes('aria-valuetext')).toBe('120 of 500 tokens');
     for (const text of [
-      '120 / 500 tokens',
+      '120 of 500 tokens',
       'In a fixed place',
       'The Silver Key',
       'At the end',
@@ -588,7 +582,7 @@ describe('ContextPanel payload preview (debug-gated)', () => {
       'Total tokens',
       '444',
       'Context size',
-      '8192',
+      '8,192',
       'Rebuild turns',
       '4',
       'Turns since rebuild',
@@ -604,10 +598,9 @@ describe('ContextPanel payload preview (debug-gated)', () => {
     expect(result.find('[data-payload-warnings]').text()).toContain('Payload warning');
 
     const budget = result.find('[data-payload-budget]');
-    expect(budget.text()).toContain('4096');
-    expect(budget.text()).toContain('Has to fit');
+    expect(budget.text()).toContain('Comes off first');
     const lore = result.find('[data-payload-lore-activation]');
-    expect(lore.text()).toContain('299 / 500 tokens');
+    expect(lore.text()).toContain('299 of 500 tokens');
     expect(lore.text()).toContain('payload lore warning');
     expect(lore.text()).toContain('Deferred One');
     const blocks = result.find('[data-payload-blocks]');

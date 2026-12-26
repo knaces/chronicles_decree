@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Read-only lore activation summary shared by the context inspector and
-// payload preview: used/budget badge, warnings, and the five activation groups
-// (baked/transient/appends/deferred/dropped) with empty -> "None.".
+// payload preview: used/budget badge, warnings, and the activation groups
+// (baked/transient/appends/deferred/dropped) that hold entries.
 import { computed } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UProgress from '@nuxt/ui/components/Progress.vue';
@@ -12,6 +12,7 @@ import type { PromptLoreActivation } from '@/contracts/wire.generated';
 const props = defineProps<{ activation?: PromptLoreActivation | null }>();
 
 const view = computed(() => loreActivationView(props.activation ?? null));
+const groups = computed(() => view.value?.groups.filter((group) => group.items.length > 0) ?? []);
 </script>
 
 <template>
@@ -33,9 +34,10 @@ const view = computed(() => loreActivationView(props.activation ?? null));
         size="sm"
       />
       <NoticeList title="Lore warnings" :items="view.warnings" data-lore-warnings />
-      <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] items-start gap-2">
+      <p v-if="!view.hasItems" class="m-0 text-meta text-muted" data-lore-none>No lore entry is in this prompt.</p>
+      <div v-else class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] items-start gap-2">
         <div
-          v-for="group in view.groups"
+          v-for="group in groups"
           :key="group.key"
           class="flex min-w-0 flex-col gap-1 rounded-md border border-default p-2"
           :data-lore-group="group.key"
@@ -44,7 +46,7 @@ const view = computed(() => loreActivationView(props.activation ?? null));
             <span class="text-meta font-semibold text-muted">{{ group.label }}</span>
             <UBadge :label="String(group.items.length)" color="secondary" variant="subtle" size="sm" />
           </div>
-          <div v-if="group.items.length > 0" class="flex min-w-0 flex-wrap items-center gap-1">
+          <div class="flex min-w-0 flex-wrap items-center gap-1">
             <UBadge
               v-for="(item, index) in group.items"
               :key="`${group.key}:${index}:${item}`"
@@ -55,13 +57,6 @@ const view = computed(() => loreActivationView(props.activation ?? null));
               class="max-w-full break-all"
             />
           </div>
-          <p
-            v-else
-            class="m-0 text-meta text-muted"
-            :data-lore-group-empty="group.key"
-          >
-            None.
-          </p>
         </div>
       </div>
     </template>

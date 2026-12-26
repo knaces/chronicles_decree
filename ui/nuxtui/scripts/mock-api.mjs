@@ -8327,27 +8327,40 @@ function buildContextBlocks(chat, mainText) {
   return { blocks, main, total };
 }
 
-function budgetReportFor(total, mcw) {
+const isLoreBlock = (block) => block.source === 'lorebook-baked';
+
+// The numbers follow from the blocks, split as a large context is by default.
+function budgetReportFor(blocks, mcw) {
+  const tokens = (match) => blocks.filter(match).reduce((sum, block) => sum + block.tokens, 0);
+  const lore = tokens(isLoreBlock);
+  const turns = tokens((block) => block.source === 'chat-turn');
+  const instructions = tokens(() => true) - lore - turns;
+  const available = Math.max(0, mcw - instructions - lore);
+  const part = (share) => Math.floor(available * share);
   return {
     mcw,
     mode: 'simple',
     preset: 'balanced',
-    hard: { current_turn: 0, instructions: 0, lore: 0, recent_rounds: 0 },
-    available: Math.max(0, mcw - total),
-    targets: { compression: 0, reserved: 0, summary: 0, verbatim: mcw },
-    used: { compression: 0, lore: 0, summary: 0, verbatim: total },
+    compression: 'balanced',
+    summary_on: true,
+    hard: { current_turn: 0, instructions, lore, recent_rounds: 0 },
+    available,
+    at: available,
+    targets: { compression: part(0.25), reserved: part(0.2), summary: part(0.1), verbatim: part(0.45) },
+    used: { compression: 0, lore, summary: 0, verbatim: turns },
   };
 }
 
-function loreActivationFor() {
+function loreActivationFor(blocks) {
+  const lore = blocks.filter(isLoreBlock);
   return {
     appends: [],
-    baked: [],
+    baked: lore.map((block) => block.name),
     budget: 1200,
     deferred: [],
     dropped: [],
     transient: [],
-    used: 0,
+    used: lore.reduce((sum, block) => sum + block.tokens, 0),
     warnings: [],
   };
 }
@@ -8362,8 +8375,8 @@ handlers['chats.context.get'] = (ctx) => {
     chat_id: chat.id,
     blocks,
     main,
-    budget: budgetReportFor(total, mcw),
-    lore_activation: loreActivationFor(),
+    budget: budgetReportFor(blocks, mcw),
+    lore_activation: loreActivationFor(blocks),
     prefix_hash: `mock-prefix-${simpleFingerprint(blocks.map((b) => b.text))}`,
     prompt_cache_key: `mock-cache-${chat.id}`,
     previous_response_id: '',
@@ -8468,8 +8481,8 @@ handlers['chats.payload.preview'] = (ctx) => {
     scope_id: scopeId,
     blocks,
     main,
-    budget: budgetReportFor(total, maxWindow),
-    lore_activation: loreActivationFor(),
+    budget: budgetReportFor(blocks, maxWindow),
+    lore_activation: loreActivationFor(blocks),
     prefix_hash: prefixHash,
     prompt_cache_key: `mock-cache-${chat.id}`,
     previous_response_id: '',
@@ -9263,9 +9276,10 @@ function handleMockControl(req, res, pathname) {
           writeControlJson(res, 405, { error: 'method not allowed', code: 'validation' }, 'POST');
           return;
         }
-        await readRawBody(req, MAX_BODY);
+        const body = await readControlBody(req);
+        rejectUnknownControlFields(body, ['long'], 'reset');
         releaseSaves();
-        resetMockState();
+        resetMockState({ long: body.long === true });
         writeControlJson(res, 200, { ok: true });
         return;
       }

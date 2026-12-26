@@ -198,7 +198,6 @@ function loadPayload(): void {
           </div>
           <NoticeList title="Warnings" :items="contextWarnings" data-context-warnings />
 
-
           <FormSection data-context-budget title="Budget" closed>
             <BudgetReport :report="contextPreview.budget ?? null" />
           </FormSection>

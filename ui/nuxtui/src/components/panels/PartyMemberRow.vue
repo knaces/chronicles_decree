@@ -218,7 +218,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
       </UDropdownMenu>
     </template>
 
-    <FormSection ref="whenSection" title="When they reply" row closed class="w-full" :summary="when" body-class="flex min-w-0 flex-col gap-3">
+    <FormSection ref="whenSection" title="When they reply" row closed :summary="when" body-class="flex min-w-0 flex-col gap-3">
       <PartyTriggers :member="props.member" :name="props.name" :errors="props.errors" />
       <FormField
         label="When triggered"
@@ -243,7 +243,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
       </WithHelp>
     </FormSection>
 
-    <FormSection title="Character" row closed class="w-full" :summary="props.character?.display_name || 'None'" body-class="flex min-w-0 flex-col gap-3">
+    <FormSection title="Character" row closed :summary="props.character?.display_name || 'None'" body-class="flex min-w-0 flex-col gap-3">
       <FormField label="Character" help="The character sheet this member plays. The AI gets its description." :name="`party-member-${props.member.key}-character`">
         <USelectMenu
           data-party-member-character
@@ -266,7 +266,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
       </FormField>
     </FormSection>
 
-    <FormSection ref="connectionSection" title="Connection" row closed class="w-full" :summary="connectionSummary" body-class="flex min-w-0 flex-col gap-3">
+    <FormSection ref="connectionSection" title="Connection" row closed :summary="connectionSummary" body-class="flex min-w-0 flex-col gap-3">
       <FormField
         label="Model"
         help="Writes what they say, and the world's reaction to them alone unless you pick another below."
@@ -318,7 +318,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
       </FormField>
     </FormSection>
 
-    <FormSection ref="instructionSection" title="Extra instructions" row closed class="w-full" :summary="props.member.overrides.instructionAppend.trim() || 'None'">
+    <FormSection ref="instructionSection" title="Extra instructions" row closed :summary="props.member.overrides.instructionAppend.trim() || 'None'">
       <UTextarea
         data-party-override-instruction
         :model-value="props.member.overrides.instructionAppend"
