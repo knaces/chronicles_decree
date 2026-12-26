@@ -81,6 +81,19 @@ async function toggle(editor: VueWrapper, selector: string): Promise<void> {
   await flush();
 }
 
+/** Pick an option of the select that carries `hook`. */
+async function choose(editor: VueWrapper, hook: string, value: string): Promise<void> {
+  const select = editor.findAllComponents(USelect).find((item) => hook in item.vm.$attrs);
+  expect(select, hook).toBeDefined();
+  select!.vm.$emit('update:modelValue', value);
+  await flush();
+}
+
+/** Switch one trigger row on or off. */
+async function step(editor: VueWrapper, name: string): Promise<void> {
+  await toggle(editor, `[data-trigger-step="${name}"] [data-step-switch]`);
+}
+
 async function setValue(editor: VueWrapper, selector: string, value: string): Promise<void> {
   const input = editor.find(selector);
   expect(input.exists(), selector).toBe(true);
@@ -99,23 +112,25 @@ describe('EntryEditor', () => {
   it('offers staying and not repeating only to an entry that comes and goes', async () => {
     const { editor } = mountEditor();
     await flush();
-    expect(editor.find('[data-entry-sticky]').exists()).toBe(false);
-    expect(editor.find('[data-entry-cooldown]').exists()).toBe(false);
+    const shown = () => editor.findAll('[data-trigger-step]').map((row) => row.attributes('data-trigger-step'));
+    expect(shown()).not.toContain('sticky');
+    expect(shown()).not.toContain('cooldown');
     await toggle(editor, '[data-entry-transient]');
+    await step(editor, 'sticky');
+    await step(editor, 'cooldown');
     await setValue(editor, '[data-entry-sticky]', '2');
-    await setValue(editor, '[data-entry-cooldown]', '3');
-    expect(editor.text()).toContain('stays 2 turns, no repeat for 3 turns');
+    expect(editor.text()).toContain('Then it stays for 2 more turns, and after that stays out for 3 turns.');
 
     // An ordinary entry keeps the numbers but says nothing of them.
     await toggle(editor, '[data-entry-transient]');
-    expect(editor.find('[data-entry-sticky]').exists()).toBe(false);
-    expect(editor.text()).not.toContain('stays 2 turns');
+    expect(shown()).not.toContain('sticky');
+    expect(editor.text()).not.toContain('2 more turns');
 
     // A chance alone brings them back, and the form says where the entry goes.
-    expect(editor.text()).not.toContain('Because of its chance');
-    await setValue(editor, '[data-entry-probability]', '50');
-    expect(editor.find('[data-entry-cooldown]').exists()).toBe(true);
-    expect(editor.text()).toContain('Because of its chance, this entry is always sent at the end of the prompt.');
+    expect(editor.text()).not.toContain('Transient anyway');
+    await step(editor, 'probability');
+    expect(shown()).toContain('cooldown');
+    expect(editor.text()).toContain('Transient anyway, because it has a chance and is sticky');
   });
 
   it('uses the supplied footer target and keeps editor shortcuts active from the teleported footer', async () => {
@@ -144,48 +159,43 @@ describe('EntryEditor', () => {
     footerTarget.remove();
   });
 
-  it('renders the name, the three folded sections, and priority as the only order field', async () => {
+  it('shows the general settings and the triggers in the order they are checked', async () => {
     const { editor } = mountEditor();
     await flush();
 
-    expect(editor.find('[data-entry-editor]').exists()).toBe(true);
-    const sections = editor.findAll('[data-form-section]').map((section) => section.attributes('data-form-section'));
-    expect(sections).toEqual(['entry-triggers', 'entry-place', 'entry-recursion']);
-
-    const key = editor.find('[data-entry-key]');
-    expect((key.element as HTMLInputElement).value).toBe('Entry');
-    const priority = editor.find('[data-entry-priority]');
-    expect((priority.element as HTMLInputElement).value).toBe('1000');
-    const text = editor.text();
-    expect(text).not.toContain('Position');
-
-    // Surfaces, scope, and transient controls are reachable in Form mode.
-    expect(editor.find('[data-entry-surface="user"]').exists()).toBe(true);
-    expect(editor.find('[data-entry-surface="party"]').exists()).toBe(true);
-    expect(editor.find('[data-entry-surface="universe"]').exists()).toBe(true);
+    expect((editor.find('[data-entry-key]').element as HTMLInputElement).value).toBe('Entry');
+    expect((editor.find('[data-entry-priority]').element as HTMLInputElement).value).toBe('1000');
     expect(editor.find('[data-entry-transient]').exists()).toBe(true);
-    expect(editor.find('[data-entry-scope="chat"]').exists()).toBe(true);
-    expect(editor.find('[data-entry-scope="instructions"]').exists()).toBe(true);
-    expect(editor.find('[data-entry-scope="active_party"]').exists()).toBe(true);
-    expect(editor.find('[data-entry-scope="lorebooks"]').exists()).toBe(true);
+    expect(editor.find('[data-entry-ignore-budget]').exists()).toBe(true);
+    expect(editor.find('[data-entry-surface="party"]').exists()).toBe(true);
+    expect(editor.find('[data-entry-joins]').text()).toBe('Always on: it joins every turn.');
 
-    // Trigger groups and recursion fields are all reachable.
-    expect(editor.find('[data-entry-turn-type]').exists()).toBe(true);
-    expect(editor.find('[data-entry-on-turn-count]').exists()).toBe(true);
-    expect(editor.find('[data-entry-keywords]').exists()).toBe(true);
-    expect(editor.find('[data-entry-fuzzy]').exists()).toBe(true);
-    expect(editor.find('[data-entry-match-turns]').exists()).toBe(true);
-    expect(editor.find('[data-entry-match-token-window]').exists()).toBe(true);
-    expect(editor.find('[data-entry-word-order]').exists()).toBe(true);
-    expect(editor.find('[data-entry-probability]').exists()).toBe(true);
-    expect(editor.find('[data-entry-recursion-max]').exists()).toBe(true);
-    expect(editor.find('[data-entry-recursion-only]').exists()).toBe(true);
+    const steps = () =>
+      editor.findAll('[data-trigger-step]').map((row) => row.attributes('data-trigger-step'));
+    expect(steps()).toEqual(['cadence', 'keywords', 'probability', 'recursion']);
+    // A trigger that is off has no settings to show.
+    expect(editor.find('[data-entry-on-turn-count]').exists()).toBe(false);
+    expect(editor.find('[data-entry-scope="chat"]').exists()).toBe(false);
 
-    // Clean footer: Save is muted/disabled, Cancel is present and enabled.
-    const save = editor.find('[data-footer-save]');
-    expect(save.attributes('data-dirty')).toBe('false');
-    expect(save.attributes('disabled')).toBeDefined();
+    // Rolled first, probability stands above the others.
+    await step(editor, 'probability');
+    await choose(editor, 'data-entry-roll', 'first');
+    expect(steps().slice(0, 3)).toEqual(['probability', 'cadence', 'keywords']);
+
+    // Clean footer: Cancel is present and enabled.
     expect(editor.find('[data-footer-cancel]').exists()).toBe(true);
+  });
+
+  it('brings switched-off keywords back, and says what saving removes', async () => {
+    const { editor } = mountEditor({
+      value: { key: 'Entry', spec: { description: 'x', match: { keyword: { list: ['storm', 'red dragon'] } } } },
+    });
+    await flush();
+    await step(editor, 'keywords');
+    expect(editor.find('[data-trigger-step="keywords"]').text()).toContain('Saving removes: storm, red dragon');
+    await step(editor, 'keywords');
+    expect(tagsOf('[data-entry-keywords]')).toEqual(['storm', 'red dragon']);
+    expect(editor.find('[data-footer-save]').attributes('disabled')).toBeDefined();
   });
 
   it('applies variant defaults: character-block notes and starred quick notes', async () => {
@@ -298,28 +308,25 @@ describe('EntryEditor', () => {
     const { editor } = mountEditor();
     await flush();
 
-    // Turn type via the vendor select and turn cadence toggle.
-    const turnSelect = editor.findComponent(USelect);
-    expect(turnSelect.exists()).toBe(true);
-    turnSelect.vm.$emit('update:modelValue', 'universe');
-    await flush();
+    await step(editor, 'cadence');
     await setValue(editor, '[data-entry-on-turn-count]', '3');
+    // An emptied number keeps the trigger on and its value.
+    await setValue(editor, '[data-entry-on-turn-count]', '');
 
+    await step(editor, 'keywords');
     setTags('[data-entry-keywords]', 'alpha, gamma');
     await flush();
     expect(tagsOf('[data-entry-keywords]')).toEqual(['alpha', 'gamma']);
+    await choose(editor, 'data-entry-turn-type', 'universe');
     await toggle(editor, '[data-entry-fuzzy]');
     await setValue(editor, '[data-entry-match-turns]', '6');
     await setValue(editor, '[data-entry-match-token-window]', '1500');
+    // Unset means any order on the server, so the form says so.
+    expect(editor.find('[data-entry-word-order]').text()).toContain('any order');
+    await choose(editor, 'data-entry-word-order', 'in_order');
 
-    const wordOrder = editor.findAllComponents(USelect).find((node) => node.find('[data-entry-word-order]').exists())!;
-    wordOrder.vm.$emit('update:modelValue', 'in_order');
-    await flush();
-
-    // "Chance decides first" means nothing without a chance.
-    expect(editor.find('[data-entry-probability-gate]').attributes('disabled')).toBeDefined();
+    await step(editor, 'probability');
     await setValue(editor, '[data-entry-probability]', '25');
-    expect(editor.find('[data-entry-probability-gate]').attributes('disabled')).toBeUndefined();
 
     const save = editor.find('[data-footer-save]');
     expect(save.attributes('data-dirty')).toBe('true');
@@ -337,11 +344,10 @@ describe('EntryEditor', () => {
     expect(payload.spec.match.keyword.word_order).toBe('in_order');
     expect(payload.spec.probability).toBe(25);
 
-    // Emptying a field takes its key away.
-    await setValue(editor, '[data-entry-on-turn-count]', '');
-    await setValue(editor, '[data-entry-probability]', '');
-    wordOrder.vm.$emit('update:modelValue', 'any_order');
-    await flush();
+    // Switching a trigger off takes its key away.
+    await step(editor, 'cadence');
+    await step(editor, 'probability');
+    await choose(editor, 'data-entry-word-order', 'any_order');
     await editor.find('[data-footer-save]').trigger('click');
     await flush();
     const emitted = editor.emitted('save') ?? [];
@@ -361,8 +367,11 @@ describe('EntryEditor', () => {
     await toggle(editor, '[data-entry-surface="user"]');
     await toggle(editor, '[data-entry-transient]');
     await toggle(editor, '[data-entry-ignore-budget]');
+    await step(editor, 'keywords');
+    setTags('[data-entry-keywords]', 'alpha');
+    await flush();
+    await step(editor, 'recursion');
     await toggle(editor, '[data-entry-scope="instructions"]');
-    await toggle(editor, '[data-entry-scope="lorebooks"]');
     await toggle(editor, '[data-entry-scope="chat"]');
 
     expect(editor.find('[data-entry-surface="universe"]').attributes('aria-checked')).toBe('true');
@@ -388,47 +397,40 @@ describe('EntryEditor', () => {
     });
   });
 
-  it('keeps recursion in its own section and enforces recursion constraints inline', async () => {
+  it('switches recursion with the other entries it reads, and enforces its constraints inline', async () => {
     const { editor } = mountEditor();
     await flush();
-
-    const section = editor.find('[data-form-section="entry-recursion"]');
-    expect(section.find('[data-entry-recursion-only]').exists()).toBe(true);
-    expect(section.find('[data-entry-recursion-max]').exists()).toBe(true);
-
-    // recursion_only 2 with default recursion_max 1 errors inline and blocks save.
-    await setValue(editor, '[data-entry-recursion-only]', '2');
-    expect(editor.text()).toContain('This step is more than the steps allowed');
-    expect(editor.find('[data-footer-save]').attributes('disabled')).toBeDefined();
-
-    // Raising recursion_max clears the bound error but recursion_only still needs keywords.
-    await setValue(editor, '[data-entry-recursion-max]', '2');
-    expect(editor.text()).not.toContain('This step is more than the steps allowed');
-    expect(editor.text()).toContain('An entry that joins only through others needs a keyword');
-    expect(editor.find('[data-footer-save]').attributes('disabled')).toBeDefined();
-
+    const recursion = () => editor.find('[data-trigger-step="recursion"] [data-step-switch]');
+    expect(recursion().attributes('disabled')).toBeDefined();
+    await step(editor, 'keywords');
     setTags('[data-entry-keywords]', '{{self}}');
     await flush();
-    expect(editor.text()).not.toContain('An entry that joins only through others needs a keyword');
+    await step(editor, 'recursion');
 
-    // Adding probability forbids recursion_only.
-    await setValue(editor, '[data-entry-probability]', '50');
-    expect(editor.text()).toContain(
-      'An entry that joins only through others cannot use chance',
-    );
+    await setValue(editor, '[data-entry-recursion-only]', '2');
+    expect(editor.text()).toContain('This is deeper than the max recursion depth');
     expect(editor.find('[data-footer-save]').attributes('disabled')).toBeDefined();
-    await setValue(editor, '[data-entry-probability]', '');
-    expect(editor.text()).not.toContain(
-      'An entry that joins only through others cannot use chance',
-    );
+    await setValue(editor, '[data-entry-recursion-max]', '2');
+    expect(editor.text()).not.toContain('This is deeper than the max recursion depth');
 
-    const save = editor.find('[data-footer-save]');
-    expect(save.attributes('disabled')).toBeUndefined();
-    await save.trigger('click');
+    // Only by recursion: cadence and probability cannot be combined with it.
+    expect(editor.find('[data-trigger-step="cadence"]').exists()).toBe(false);
+    expect(editor.find('[data-trigger-step="probability"]').exists()).toBe(false);
+    setTags('[data-entry-keywords]', '');
     await flush();
-    const payload = savePayload(editor);
-    expect(payload.spec.scope.recursion_max).toBe(2);
-    expect(payload.spec.scope.recursion_only).toBe(2);
+    expect(editor.text()).toContain('An entry that joins only by recursion needs a keyword');
+    setTags('[data-entry-keywords]', 'alpha');
+    await flush();
+
+    await editor.find('[data-footer-save]').trigger('click');
+    await flush();
+    expect(savePayload(editor).spec.scope).toMatchObject({ lorebooks: true, recursion_max: 2, recursion_only: 2 });
+
+    await step(editor, 'recursion');
+    await editor.find('[data-footer-save]').trigger('click');
+    await flush();
+    const last = editor.emitted('save')!.at(-1)![0] as EntryEditorOutput;
+    expect(last.spec.scope).toMatchObject({ lorebooks: false, recursion_only: 0 });
   });
 
   it('emits a normalized {key, spec} on save, preserves unknown keys, and never mutates the prop', async () => {
@@ -778,7 +780,10 @@ describe('EntryEditor', () => {
   });
 
   it('disables editing, hides Save/Cancel, and disables JSON editing when readonly', async () => {
-    const { editor, value } = mountEditor({ readonly: true });
+    const { editor, value } = mountEditor({
+      readonly: true,
+      value: { key: 'Entry', spec: { description: 'x', match: { keyword: { list: ['storm'] } } } },
+    });
     await flush();
 
     expect((editor.find('[data-entry-key]').element as HTMLInputElement).disabled).toBe(true);

@@ -12,12 +12,12 @@
 // because a parent re-rendered with a fresh object.
 import WithHelp from '@/components/container/WithHelp.vue';
 import TokenCount from '@/components/tokens/TokenCount.vue';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import FieldGroup from '@/components/container/FieldGroup.vue';
-import FormSection from '@/components/container/FormSection.vue';
+import TriggerStep from '@/components/container/TriggerStep.vue';
 import TagListInput from '@/components/library/editors/TagListInput.vue';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
@@ -44,6 +44,7 @@ import {
   WORD_ORDER_OPTIONS,
   entryComesAndGoes,
   entryFormDirty,
+  entryJoinSentence,
   entryFormOutput,
   entryRecordsDirty,
   normalizeLoreSpec,
@@ -56,7 +57,6 @@ import type {
   EntryEditorOutput,
   EntryEditorValue,
   EntryVariant,
-  LoreScopeValue,
   LoreSpecValue,
   LoreSurface,
   LoreTurnType,
@@ -64,7 +64,8 @@ import type {
 } from '@/composables/entry-form';
 
 type EditorMode = 'form' | 'json';
-type ScopeBooleanField = 'chat' | 'instructions' | 'active_party' | 'lorebooks';
+type ScopeBooleanField = 'chat' | 'instructions' | 'active_party';
+type TriggerName = 'cadence' | 'keywords' | 'probability';
 
 const props = withDefaults(
   defineProps<{
@@ -90,31 +91,34 @@ const emit = defineEmits<{
 
 const HELP = {
   key: 'Names the entry in lists. The AI does not read it.',
-  keywords:
-    'The entry joins the prompt when one of these words comes up. Without keywords, and with nothing set under "When it joins", it is always in the prompt.',
   ignoreBudget: IGNORE_BUDGET_HELP,
-  priority:
-    'Place among the other entries: a lower number comes earlier in the prompt. 1000 is normal.',
+  priority: 'Which entries win when lore space runs out, and their order in the prompt. Lower comes first. 1000 is normal.',
   transient:
-    'Sends the entry again at the end of the prompt instead of keeping it in the part the provider can reuse. Use it for facts that change often.',
+    'Sent fresh at the end of the prompt on each turn it joins, instead of staying in the part the provider can reuse. Use it for facts that change often.',
   surfaces:
-    'Who gets the entry: the reply written for you, party members, or the universe reacting to them. Nothing ticked means everyone.',
-  scan: 'Where the keywords are looked for. Recent messages are the usual choice.',
-  turnType: 'Whose messages are searched for the keywords.',
-  matchTurns: 'How many recent turns are searched. More finds older mentions, and keeps entries in longer.',
-  matchTokens: 'The search also stops after this many tokens of recent text.',
-  fuzzy: 'Also finds close spellings of the words. Can bring the entry in when nobody meant it.',
-  cadence: 'Brings the entry in every so many turns, whatever is said. Empty turns this off.',
-  probability:
-    'Chance, in percent, that the entry joins on a turn. Empty means chance plays no part; 0 means it never joins by chance.',
-  gate: 'The chance is rolled first, and the entry stays out when it fails. When it passes, keywords and turns still decide.',
-  sticky: 'Once it joined, the entry stays for this many more turns, triggered or not. Triggering again meanwhile does not make it longer.',
-  cooldown:
-    'After the entry joined, and after the turns it stays, nothing brings it in for this many turns and no chance is rolled. Then only something new does: words from before or during the wait do not count.',
+    'Which replies get the entry: the one written for you, those of party members, or the universe reacting to them. Nothing ticked means all.',
+  cadence: 'Joins every so many universe replies, whatever is said. The greeting counts as the first.',
+  every: '1 is every turn. 3 is the greeting and then every third reply.',
+  keywords: 'Joins when any one of the keywords comes up in the scanned text.',
+  scan: 'Where the keywords are looked for. Chat is the usual choice.',
+  turnType: 'Whose chat messages are scanned.',
+  matchTurns: 'How many of the latest messages are scanned. More finds older mentions, and keeps the entry in longer.',
+  matchTokens: 'When those messages are shorter than this, the scan goes further back until it has read this many tokens.',
+  fuzzy: 'Also accepts near spellings of a keyword, in words of five letters or more.',
+  probability: 'Joins by chance, rolled once each turn. An entry that joins this way is transient.',
+  chance: '100 always joins, 0 never joins by chance.',
+  gate:
+    'Last: rolled only when nothing above brought the entry in. First: rolled before the other triggers, and the entry stays out when the roll fails.',
+  recursion: 'Entries that joined are scanned too, so one of them can bring this one in by mentioning a keyword. A keyword of several words must then be there as an exact phrase.',
   recursionMax:
-    'Entries that joined can bring in others whose keywords they contain. This is how many such steps may happen; 0 turns it off.',
+    'How long the chain may be. 1: an entry that joined mentions a keyword. 2: that entry may itself have joined by recursion.',
   recursionOnly:
-    'Joins only through another entry, from this step on. 0 is off. Needs keywords, and cannot be combined with chance or every so many turns.',
+    'Keywords in the chat no longer count, only those in other entries, from this depth on. Cannot be combined with cadence or probability.',
+  sticky: 'Once it joined, the entry stays for more turns, triggered or not. Triggering again meanwhile does not make it longer.',
+  stickyTurns: 'Turns the entry stays after the one it joined on. A turn is one universe reply.',
+  cooldown:
+    'After the entry joined, and after the turns it stays, nothing brings it in for a while and no chance is rolled. Then only something new does: words from before or during the wait do not count.',
+  cooldownTurns: 'Turns the entry stays out. A turn is one universe reply.',
 } as const;
 
 const isReadonly = computed(() => props.readonly === true);
@@ -125,6 +129,7 @@ const escapeKeys = shortcutKeys('editor.escape');
 const initialSpec = normalizeLoreSpec(props.value.spec, props.variant, props.value.key);
 const draftKey = ref(typeof props.value.key === 'string' ? props.value.key : '');
 const draftSpec = ref<LoreSpecValue>(initialSpec);
+const form = ref<HTMLFormElement | null>(null);
 const mode = ref<EditorMode>('form');
 const jsonText = ref(specToJson(initialSpec));
 const guardOpen = ref(false);
@@ -137,15 +142,18 @@ const surfaceOptions: { label: string; value: LoreSurface }[] = [
   { label: 'Universe reactions', value: 'universe' },
 ];
 const scopeOptions: { label: string; field: ScopeBooleanField }[] = [
-  { label: 'Recent messages', field: 'chat' },
+  { label: 'Chat', field: 'chat' },
   { label: 'Instructions', field: 'instructions' },
-  { label: 'Party members', field: 'active_party' },
-  { label: 'Other lore entries', field: 'lorebooks' },
+  { label: 'Active party', field: 'active_party' },
 ];
 const turnTypeItems: { label: string; value: LoreTurnType }[] = [
-  { label: 'Your messages', value: 'user' },
-  { label: 'Replies', value: 'universe' },
-  { label: 'All messages', value: 'any' },
+  { label: 'You', value: 'user' },
+  { label: 'Universe', value: 'universe' },
+  { label: 'Everyone', value: 'any' },
+];
+const rollItems = [
+  { label: 'Last', value: 'last' },
+  { label: 'First', value: 'first' },
 ];
 const modeItems: { label: string; value: EditorMode }[] = [
   { label: 'Form', value: 'form' },
@@ -193,51 +201,78 @@ const canSave = computed(
 );
 
 const descriptionLabel = computed(() =>
-  props.variant === 'character-block' ? 'Text' : 'What the AI should know',
+  props.variant === 'character-block' ? 'Text' : 'Content',
 );
 const descriptionHelp = computed(() =>
   props.variant === 'character-block'
     ? 'Goes into the prompt as written. Left empty, it is skipped.'
     : 'Goes into the prompt as written. Short facts work best.',
 );
-const hasProbability = computed(() => effectiveSpec.value.probability !== undefined);
-/** What makes the entry join, in words. */
-const joinSummary = computed(() => {
-  const { match, on_turn_count: every, probability, sticky, cooldown } = effectiveSpec.value;
-  const ways = [
-    every ? `every ${every} turns` : '',
-    match.keyword.list.length > 0 ? 'on keywords' : '',
-    probability ? `${probability}% chance` : '',
-  ].filter(Boolean);
-  const how = ways.length > 0 ? ways.join(', ') : 'Always';
-  if (!entryComesAndGoes(effectiveSpec.value)) return how;
-  return [how, sticky ? `stays ${sticky} turns` : '', cooldown ? `no repeat for ${cooldown} turns` : ''].filter(Boolean).join(', ');
+const keywords = computed(() => effectiveSpec.value.match.keyword.list);
+/** The keyword trigger was switched on and has no keyword yet. */
+const keywordsStarted = ref(false);
+/** What switching the keyword trigger off took away, so switching it on brings it back. */
+const removedKeywords = ref<string[]>([]);
+const gated = computed(() => effectiveSpec.value.probability_gate === true);
+/** Sticky and cooldown have no say on ordinary lore, so they show only on the rest. */
+const comesAndGoes = computed(() => entryComesAndGoes(effectiveSpec.value));
+const onlyByRecursion = computed(() => effectiveSpec.value.scope.recursion_only > 0);
+
+const on = computed(() => {
+  const { on_turn_count: every, probability, scope, sticky, cooldown } = effectiveSpec.value;
+  return {
+    cadence: Boolean(every),
+    keywords: keywords.value.length > 0 || keywordsStarted.value,
+    probability: probability !== undefined,
+    // Without other entries among the scanned text there is nothing to recurse into.
+    recursion: scope.recursion_max > 0 && (scope.lorebooks || onlyByRecursion.value),
+    sticky: Boolean(sticky),
+    cooldown: Boolean(cooldown),
+  };
 });
-/** A chance places the entry at the end without the switch for it; say so. */
-const chancePlace = computed(() => {
-  const spec = effectiveSpec.value;
-  if (spec.transient || !entryComesAndGoes(spec)) return '';
-  return spec.probability_gate || spec.sticky || spec.cooldown
-    ? 'Because of its chance, this entry is always sent at the end of the prompt.'
-    : 'On turns when its chance brings it in, this entry is sent at the end of the prompt.';
+/** The triggers in the order the server checks them. */
+const triggers = computed<TriggerName[]>(() => {
+  const order: TriggerName[] = gated.value
+    ? ['probability', 'cadence', 'keywords']
+    : ['cadence', 'keywords', 'probability'];
+  // The other two cannot be combined with "only by recursion".
+  return onlyByRecursion.value ? order.filter((name) => name === 'keywords' || on.value[name]) : order;
 });
-const placeSummary = computed(() => {
-  const spec = effectiveSpec.value;
-  return [
-    `Priority ${spec.priority}`,
-    spec.ignore_budget ? 'ignore budget' : '',
-    spec.transient ? 'at the end of the prompt' : '',
-    spec.surfaces.length > 0
-      ? `only ${surfaceOptions.filter(({ value }) => hasSurface(value)).map(({ label }) => label.toLowerCase()).join(', ')}`
-      : '',
-  ]
-    .filter(Boolean)
-    .join(', ');
+const joinSentence = computed(() => entryJoinSentence(effectiveSpec.value));
+const orderNote = computed(() => {
+  if (onlyByRecursion.value) return '';
+  return gated.value
+    ? 'Checked from top to bottom. A failed roll keeps the entry out; after a passed one, the first that hits brings it in.'
+    : 'Checked from top to bottom. The first that hits brings the entry in.';
 });
-const recursionSummary = computed(() => {
-  const { recursion_max: max, recursion_only: only } = effectiveSpec.value.scope;
-  if (!max) return 'Off';
-  return `Up to ${max} ${max === 1 ? 'step' : 'steps'}${only ? ', only this way' : ''}`;
+const turnCount = (count: number): string => (count === 1 ? '1 turn' : `${count} turns`);
+const summaries = computed(() => {
+  const { on_turn_count: every = 0, probability, scope, sticky = 0, cooldown = 0 } = effectiveSpec.value;
+  return {
+    cadence: !on.value.cadence ? 'Off' : every === 1 ? 'Every turn' : `Every ${every} turns`,
+    keywords:
+      keywords.value.join(', ') ||
+      (on.value.keywords
+        ? 'No keywords yet, so this does nothing'
+        : removedKeywords.value.length > 0
+          ? `Off. Saving removes: ${removedKeywords.value.join(', ')}`
+          : 'Off'),
+    probability: !on.value.probability ? 'Off' : `${probability}%${gated.value ? ', rolled first' : ''}`,
+    recursion: on.value.recursion
+      ? `Depth ${scope.recursion_max}${onlyByRecursion.value ? ', only by recursion' : ''}`
+      : keywords.value.length > 0
+        ? 'Off'
+        : 'Off, needs keywords',
+    sticky: on.value.sticky ? `${turnCount(sticky)} more` : 'Off',
+    cooldown: on.value.cooldown ? turnCount(cooldown) : 'Off',
+  };
+});
+const transientNote = computed(() => {
+  if (effectiveSpec.value.transient) return '';
+  if (gated.value) return 'Transient anyway, because probability is rolled first';
+  return comesAndGoes.value && (on.value.sticky || on.value.cooldown)
+    ? `Transient anyway, because it has a chance and ${on.value.sticky ? 'is sticky' : 'a cooldown'}`
+    : '';
 });
 
 function err(field: string): string | undefined {
@@ -263,6 +298,8 @@ function adopt(value: EntryEditorValue): void {
   draftSpec.value = spec;
   guardOpen.value = false;
   compressing.value = false;
+  keywordsStarted.value = false;
+  removedKeywords.value = [];
   if (mode.value === 'json') jsonText.value = specToJson(spec);
 }
 
@@ -364,10 +401,10 @@ function applyCompressed(text: string): void {
   if (!props.embedded) requestSave();
 }
 
-/** A number left empty shows the value that is kept. */
-function refill(event: FocusEvent, value: number | undefined): void {
+/** A number left empty, or below what the setting allows, shows the value that is kept. */
+function refill(event: FocusEvent, value: number | undefined, min = -Infinity): void {
   const input = event.target as HTMLInputElement;
-  if (input.value === '') input.value = numberText(value);
+  if (input.value === '' || Number(input.value) < min) input.value = numberText(value);
 }
 
 function setPriority(value: unknown): void {
@@ -424,12 +461,24 @@ function setTurnType(value: unknown): void {
   });
 }
 
-function setOnTurnCount(value: unknown): void {
+/** Zero would switch the trigger off while its number is being typed. */
+function atLeastOne(value: unknown): number | undefined {
   const parsed = parseNumericInput(value);
-  if (parsed.kind === 'invalid') return;
+  return parsed.kind === 'number' && parsed.value >= 1 ? parsed.value : undefined;
+}
+
+function setCadence(value: unknown): void {
+  const count = atLeastOne(value);
+  if (count === undefined) return;
   patchSpec((next) => {
-    if (parsed.kind === 'empty') delete next.on_turn_count;
-    else next.on_turn_count = parsed.value;
+    next.on_turn_count = count;
+  });
+}
+
+function switchCadence(enabled: boolean): void {
+  patchSpec((next) => {
+    if (enabled) next.on_turn_count = 2;
+    else delete next.on_turn_count;
   });
 }
 
@@ -456,9 +505,22 @@ function setFuzzy(value: unknown): void {
 }
 
 function setKeywords(list: string[]): void {
+  // Taking out the last word leaves the trigger open to type the next one.
+  keywordsStarted.value = true;
   patchSpec((next) => {
     next.match.keyword.list = list;
   });
+}
+
+function switchKeywords(enabled: boolean): void {
+  if (enabled) {
+    setKeywords(removedKeywords.value);
+    removedKeywords.value = [];
+    return;
+  }
+  removedKeywords.value = [...keywords.value];
+  setKeywords([]);
+  keywordsStarted.value = false;
 }
 
 function setWordOrder(value: unknown): void {
@@ -469,44 +531,78 @@ function setWordOrder(value: unknown): void {
   });
 }
 
-function setProbabilityGate(checked: unknown): void {
-  patchSpec((next) => {
-    if (checked === true) next.probability_gate = true;
-    else delete next.probability_gate;
-  });
-}
-
-function setTurns(field: 'sticky' | 'cooldown', value: unknown): void {
-  const parsed = parseNumericInput(value);
-  if (parsed.kind === 'invalid') return;
-  patchSpec((next) => {
-    if (parsed.kind === 'empty' || parsed.value === 0) delete next[field];
-    else next[field] = parsed.value;
-  });
-}
-
 function setProbability(value: unknown): void {
   const parsed = parseNumericInput(value);
-  if (parsed.kind === 'invalid') return;
+  if (parsed.kind !== 'number') return;
   patchSpec((next) => {
-    if (parsed.kind === 'empty') delete next.probability;
-    else next.probability = parsed.value;
+    next.probability = parsed.value;
+  });
+}
+
+function switchProbability(enabled: boolean): void {
+  patchSpec((next) => {
+    if (enabled) next.probability = 50;
+    else {
+      delete next.probability;
+      delete next.probability_gate;
+    }
+  });
+}
+
+/** The row moves with its place in the order; the keyboard stays on it. */
+async function setRoll(value: unknown): Promise<void> {
+  patchSpec((next) => {
+    if (value === 'first') next.probability_gate = true;
+    else delete next.probability_gate;
+  });
+  await nextTick();
+  form.value?.querySelector<HTMLElement>('[data-entry-roll]')?.focus();
+}
+
+type TurnsField = 'sticky' | 'cooldown';
+const turnRows: { field: TurnsField; title: string; help: string }[] = [
+  { field: 'sticky', title: 'Sticky', help: HELP.stickyTurns },
+  { field: 'cooldown', title: 'Cooldown', help: HELP.cooldownTurns },
+];
+
+function setTurns(field: TurnsField, value: unknown): void {
+  const turns = atLeastOne(value);
+  if (turns === undefined) return;
+  patchSpec((next) => {
+    next[field] = turns;
+  });
+}
+
+function switchTurns(field: TurnsField, enabled: boolean): void {
+  patchSpec((next) => {
+    if (enabled) next[field] = 3;
+    else delete next[field];
+  });
+}
+
+function switchRecursion(enabled: boolean): void {
+  patchSpec((next) => {
+    next.scope.lorebooks = enabled;
+    if (enabled) next.scope.recursion_max = Math.max(1, next.scope.recursion_max);
+    else next.scope.recursion_only = 0;
   });
 }
 
 function setRecursionMax(value: unknown): void {
-  const parsed = parseNumericInput(value);
-  if (parsed.kind !== 'number') return;
+  const depth = atLeastOne(value);
+  if (depth === undefined) return;
   patchSpec((next) => {
-    next.scope.recursion_max = parsed.value;
+    next.scope.recursion_max = depth;
   });
 }
 
 function setRecursionOnly(value: unknown): void {
   const parsed = parseNumericInput(value);
-  if (parsed.kind !== 'number') return;
+  if (parsed.kind === 'invalid') return;
   patchSpec((next) => {
-    next.scope.recursion_only = parsed.value;
+    // The row stays on when this is emptied: other entries are still scanned.
+    if (next.scope.recursion_only > 0) next.scope.lorebooks = true;
+    next.scope.recursion_only = parsed.kind === 'empty' ? 0 : parsed.value;
   });
 }
 
@@ -540,6 +636,7 @@ function onModeSelect(value: string | number): void {
 function requestSave(): void {
   if (isReadonly.value || !canSave.value) return;
   guardOpen.value = false;
+  removedKeywords.value = [];
   emit('save', saveOutput.value);
 }
 
@@ -591,13 +688,14 @@ function onFooterKeydown(event: KeyboardEvent): void {
 
 <template>
   <form
+    ref="form"
     data-entry-editor
     class="flex min-w-0 flex-col gap-3"
     novalidate
     @submit.prevent="requestSave"
     @keydown="onKeydown"
   >
-    <div class="flex flex-wrap items-end gap-x-4 gap-y-2">
+    <div class="flex max-w-[60rem] flex-wrap items-end gap-x-4 gap-y-2">
       <FormField v-if="!unnamed" label="Name" name="key" :error="err('key')" :help="HELP.key" class="min-w-48 flex-1">
         <UInput
           data-entry-key
@@ -632,18 +730,17 @@ function onFooterKeydown(event: KeyboardEvent): void {
       </div>
     </div>
 
-    <template v-if="mode === 'form'">
+    <div v-if="mode === 'form'" class="flex min-w-0 max-w-[60rem] flex-col gap-3">
       <FormField
         :label="descriptionLabel"
         name="description"
         :error="err('description')"
         :help="descriptionHelp"
-        class="max-w-[52rem]"
       >
         <UTextarea
           data-entry-description
           :model-value="effectiveSpec.description"
-          :rows="6"
+          :rows="4"
           autoresize
           :maxrows="24"
           :disabled="isReadonly"
@@ -682,38 +779,138 @@ function onFooterKeydown(event: KeyboardEvent): void {
         @click="compressing = true"
       />
 
-      <FormField
-        label="Keywords"
-        name="keywords"
-        :error="err('match.keyword.list') || err('match.keyword')"
-        :help="HELP.keywords"
-        class="max-w-[52rem]"
-      >
-        <TagListInput
-          data-entry-keywords
-          aria-label="Keywords"
-          placeholder="Type a word and press Enter"
-          :model-value="effectiveSpec.match.keyword.list"
-          :disabled="isReadonly"
-          @update:model-value="setKeywords"
-        />
-      </FormField>
+      <div class="flex min-w-0 flex-wrap">
+        <FieldGroup title="General" :fields="4">
+          <FormField label="Priority" name="priority" :error="err('priority')" :help="HELP.priority">
+            <UInput
+              data-entry-priority
+              type="number"
+              placeholder="1000"
+              :model-value="numberText(effectiveSpec.priority)"
+              :disabled="isReadonly"
+              class="w-28"
+              @update:model-value="setPriority"
+              @blur="refill($event, effectiveSpec.priority)"
+            />
+          </FormField>
+          <FormField label="Transient" :error="err('transient')" :help="HELP.transient" :note="transientNote">
+            <USwitch
+              data-entry-transient
+              aria-label="Transient"
+              :model-value="effectiveSpec.transient"
+              :disabled="isReadonly"
+              @update:model-value="setTransient"
+            />
+          </FormField>
+          <FormField :label="IGNORE_BUDGET_LABEL" :error="err('ignore_budget')" :help="HELP.ignoreBudget">
+            <USwitch
+              data-entry-ignore-budget
+              :aria-label="IGNORE_BUDGET_LABEL"
+              :model-value="effectiveSpec.ignore_budget"
+              :disabled="isReadonly"
+              @update:model-value="setIgnoreBudget"
+            />
+          </FormField>
+          <FormField label="Surfaces" :error="err('surfaces')" :help="HELP.surfaces" :note="effectiveSpec.surfaces.length === 0 ? 'None ticked, so all of them get it' : ''" class="col-span-full">
+            <div class="flex flex-wrap gap-4">
+              <UCheckbox
+                v-for="option in surfaceOptions"
+                :key="option.value"
+                :label="option.label"
+                :model-value="hasSurface(option.value)"
+                :disabled="isReadonly"
+                :data-entry-surface="option.value"
+                @update:model-value="toggleSurface(option.value, $event)"
+              />
+            </div>
+          </FormField>
+        </FieldGroup>
+      </div>
 
-      <FormSection
-        title="When it joins"
-        name="entry-triggers"
-        data-entry-triggers
-        :summary="joinSummary"
-        closed
-        form
-      >
-        <p v-if="err('match')" class="text-xs text-error" role="alert">{{ err('match') }}</p>
-        <p class="m-0 text-xs text-muted">
-          Any one of these is enough: every so many turns, a keyword, or chance.
-        </p>
-        <div class="flex min-w-0 flex-wrap items-stretch gap-3">
-          <FieldGroup title="Text search" :fields="5">
-            <FormField label="Search for keywords in" group-label="Look in" :help="HELP.scan" class="col-span-full">
+      <section class="flex min-w-0 flex-col gap-2" aria-label="Triggers" data-entry-triggers>
+        <div>
+          <h3 class="m-0 text-sm font-semibold text-highlighted">Triggers</h3>
+          <p class="m-0 text-sm text-toned" data-entry-joins aria-live="polite">{{ joinSentence }}</p>
+          <p v-if="orderNote" class="m-0 text-xs text-muted">{{ orderNote }}</p>
+          <p v-if="err('match')" class="m-0 text-xs text-error" role="alert">{{ err('match') }}</p>
+        </div>
+        <template v-for="(name, index) in triggers" :key="name">
+          <TriggerStep
+            v-if="name === 'cadence'"
+            data-trigger-step="cadence"
+            title="Cadence"
+            :order="index + 1"
+            :on="on.cadence"
+            :summary="summaries.cadence"
+            :help="HELP.cadence"
+            :disabled="isReadonly"
+            @update:on="switchCadence"
+          >
+            <FormField label="Every so many turns" name="on_turn_count" :error="err('on_turn_count')" :help="HELP.every">
+              <UInput
+                data-entry-on-turn-count
+                type="number"
+                min="1"
+                :model-value="numberText(effectiveSpec.on_turn_count)"
+                :disabled="isReadonly"
+                class="w-28"
+                @update:model-value="setCadence"
+                @blur="refill($event, effectiveSpec.on_turn_count, 1)"
+              />
+            </FormField>
+          </TriggerStep>
+          <TriggerStep
+            v-else-if="name === 'keywords'"
+            data-trigger-step="keywords"
+            title="Keywords"
+            :order="index + 1"
+            :on="on.keywords"
+            :summary="summaries.keywords"
+            :help="HELP.keywords"
+            :disabled="isReadonly"
+            @update:on="switchKeywords"
+          >
+            <FormField
+              label="Keywords"
+              name="keywords"
+              :error="err('match.keyword.list') || err('match.keyword')"
+              class="col-span-full"
+            >
+              <TagListInput
+                data-entry-keywords
+                aria-label="Keywords"
+                placeholder="Type a word or phrase and press Enter"
+                :model-value="keywords"
+                :disabled="isReadonly"
+                @update:model-value="setKeywords"
+              />
+            </FormField>
+            <FormField
+              v-if="!onlyByRecursion"
+              :label="WORD_ORDER_LABEL"
+              name="word_order"
+              :error="err('match.keyword.word_order')"
+              :help="WORD_ORDER_HELP"
+            >
+              <USelect
+                data-entry-word-order
+                :items="WORD_ORDER_OPTIONS"
+                :model-value="effectiveSpec.match.keyword.word_order ?? 'any_order'"
+                :disabled="isReadonly"
+                class="w-52 max-w-full"
+                @update:model-value="setWordOrder"
+              />
+            </FormField>
+            <FormField label="Fuzzy matching" :error="err('match.keyword.fuzzy')" :help="HELP.fuzzy">
+              <USwitch
+                data-entry-fuzzy
+                aria-label="Fuzzy matching"
+                :model-value="effectiveSpec.match.keyword.fuzzy"
+                :disabled="isReadonly"
+                @update:model-value="setFuzzy"
+              />
+            </FormField>
+            <FormField v-if="!onlyByRecursion" label="Scan" :help="HELP.scan" class="col-span-full">
               <div class="flex flex-wrap gap-4">
                 <UCheckbox
                   v-for="option in scopeOptions"
@@ -726,211 +923,143 @@ function onFooterKeydown(event: KeyboardEvent): void {
                 />
               </div>
             </FormField>
-            <FormField label="Whose messages" name="turn_type" :error="err('turn_type')" :help="HELP.turnType">
-              <USelect
-                data-entry-turn-type
-                :items="turnTypeItems"
-                :model-value="effectiveSpec.turn_type"
-                :disabled="isReadonly"
-                class="w-44 max-w-full"
-                @update:model-value="setTurnType"
-              />
-            </FormField>
-            <FormField label="Recent turns searched" group-label="Recent turns" name="match_turns" :error="err('match.match_turns')" :help="HELP.matchTurns">
+            <template v-if="!onlyByRecursion && effectiveSpec.scope.chat">
+              <FormField label="Messages from" name="turn_type" :error="err('turn_type')" :help="HELP.turnType">
+                <USelect
+                  data-entry-turn-type
+                  :items="turnTypeItems"
+                  :model-value="effectiveSpec.turn_type"
+                  :disabled="isReadonly"
+                  class="w-36 max-w-full"
+                  @update:model-value="setTurnType"
+                />
+              </FormField>
+            <FormField label="Scan depth, messages" name="match_turns" :error="err('match.match_turns')" :help="HELP.matchTurns">
               <UInput
                 data-entry-match-turns
                 type="number"
                 min="0"
-                placeholder="4"
                 :model-value="numberText(effectiveSpec.match.match_turns)"
                 :disabled="isReadonly"
                 class="w-28"
                 @update:model-value="setMatchTurns"
-                @blur="refill($event, effectiveSpec.match.match_turns)"
+                @blur="refill($event, effectiveSpec.match.match_turns, 0)"
               />
             </FormField>
-            <FormField label="Tokens searched at most" group-label="Tokens at most" name="match_token_window" :error="err('match.match_token_window')" :help="HELP.matchTokens">
+            <FormField label="Scan at least, tokens" name="match_token_window" :error="err('match.match_token_window')" :help="HELP.matchTokens">
               <UInput
                 data-entry-match-token-window
                 type="number"
                 min="0"
-                placeholder="2000"
                 :model-value="numberText(effectiveSpec.match.match_token_window)"
                 :disabled="isReadonly"
                 class="w-28"
                 @update:model-value="setMatchTokenWindow"
-                @blur="refill($event, effectiveSpec.match.match_token_window)"
+                @blur="refill($event, effectiveSpec.match.match_token_window, 0)"
               />
             </FormField>
-            <FormField label="Close spellings count" :error="err('match.keyword.fuzzy')" :help="HELP.fuzzy">
-              <USwitch
-                data-entry-fuzzy
-                aria-label="Close spellings count"
-                :model-value="effectiveSpec.match.keyword.fuzzy"
-                :disabled="isReadonly"
-                @update:model-value="setFuzzy"
-              />
-            </FormField>
-            <FormField :label="WORD_ORDER_LABEL" name="word_order" :error="err('match.keyword.word_order')" :help="WORD_ORDER_HELP">
-              <USelect
-                data-entry-word-order
-                :items="WORD_ORDER_OPTIONS"
-                :model-value="effectiveSpec.match.keyword.word_order ?? 'any_order'"
-                :disabled="isReadonly"
-                class="w-52 max-w-full"
-                @update:model-value="setWordOrder"
-              />
-            </FormField>
-          </FieldGroup>
-          <FieldGroup title="How often" :fields="entryComesAndGoes(effectiveSpec) ? 5 : 3" :hint="chancePlace">
-            <FormField label="Every so many turns" name="on_turn_count" :error="err('on_turn_count')" :help="HELP.cadence">
-              <UInput
-                data-entry-on-turn-count
-                type="number"
-                min="0"
-                placeholder="Off"
-                :model-value="numberText(effectiveSpec.on_turn_count)"
-                :disabled="isReadonly"
-                class="w-28"
-                @update:model-value="setOnTurnCount"
-              />
-            </FormField>
-            <FormField label="Chance in percent" name="probability" :error="err('probability')" :help="HELP.probability">
+            </template>
+          </TriggerStep>
+          <TriggerStep
+            v-else
+            data-trigger-step="probability"
+            title="Probability"
+            :order="index + 1"
+            :on="on.probability"
+            :summary="summaries.probability"
+            :help="HELP.probability"
+            :disabled="isReadonly"
+            @update:on="switchProbability"
+          >
+            <FormField label="Chance, percent" name="probability" :error="err('probability')" :help="HELP.chance">
               <UInput
                 data-entry-probability
                 type="number"
                 min="0"
                 max="100"
-                placeholder="Off"
                 :model-value="numberText(effectiveSpec.probability)"
                 :disabled="isReadonly"
                 class="w-28"
                 @update:model-value="setProbability"
+                @blur="refill($event, effectiveSpec.probability, 0)"
               />
             </FormField>
-            <FormField label="Chance decides first" :error="err('probability_gate')" :help="HELP.gate">
-              <USwitch
-                data-entry-probability-gate
-                aria-label="Chance decides first"
-                :model-value="effectiveSpec.probability_gate === true"
-                :disabled="isReadonly || !hasProbability"
-                @update:model-value="setProbabilityGate"
+            <FormField label="Rolled" :error="err('probability_gate')" :help="HELP.gate">
+              <USelect
+                data-entry-roll
+                :items="rollItems"
+                :model-value="gated ? 'first' : 'last'"
+                :disabled="isReadonly"
+                class="w-28"
+                @update:model-value="setRoll"
               />
             </FormField>
-            <template v-if="entryComesAndGoes(effectiveSpec)">
-              <FormField label="Stay for, in turns" name="sticky" :error="err('sticky')" :help="HELP.sticky">
-                <UInput
-                  data-entry-sticky
-                  type="number"
-                  min="0"
-                  placeholder="0"
-                  :model-value="numberText(effectiveSpec.sticky)"
-                  :disabled="isReadonly"
-                  class="w-28"
-                  @update:model-value="setTurns('sticky', $event)"
-                />
-              </FormField>
-              <FormField label="Don't repeat for, in turns" name="cooldown" :error="err('cooldown')" :help="HELP.cooldown">
-                <UInput
-                  data-entry-cooldown
-                  type="number"
-                  min="0"
-                  placeholder="0"
-                  :model-value="numberText(effectiveSpec.cooldown)"
-                  :disabled="isReadonly"
-                  class="w-28"
-                  @update:model-value="setTurns('cooldown', $event)"
-                />
-              </FormField>
-            </template>
-          </FieldGroup>
-        </div>
-      </FormSection>
+          </TriggerStep>
+        </template>
+      </section>
 
-      <FormSection
-        title="Place and budget"
-        name="entry-place"
-        data-entry-general
-        :summary="placeSummary"
-        closed
-        form
-      >
-        <FormField data-form-cell label="Priority" name="priority" :error="err('priority')" :help="HELP.priority">
-          <UInput
-            data-entry-priority
-            type="number"
-            placeholder="1000"
-            :model-value="numberText(effectiveSpec.priority)"
+      <section class="flex min-w-0 flex-col gap-2" aria-label="Recursion, sticky and cooldown">
+        <TriggerStep
+          data-trigger-step="recursion"
+          title="Recursion"
+          :on="on.recursion"
+          :summary="summaries.recursion"
+          :help="HELP.recursion"
+          :disabled="isReadonly || (!on.recursion && keywords.length === 0)"
+          @update:on="switchRecursion"
+        >
+            <FormField label="Max recursion depth" name="recursion_max" :error="err('scope.recursion_max')" :help="HELP.recursionMax">
+              <UInput
+                data-entry-recursion-max
+                type="number"
+                min="1"
+                :model-value="numberText(effectiveSpec.scope.recursion_max)"
+                :disabled="isReadonly"
+                class="w-28"
+                @update:model-value="setRecursionMax"
+                @blur="refill($event, effectiveSpec.scope.recursion_max, 1)"
+              />
+            </FormField>
+            <FormField label="Only by recursion, from depth" name="recursion_only" :error="err('scope.recursion_only')" :help="HELP.recursionOnly">
+              <UInput
+                data-entry-recursion-only
+                type="number"
+                min="0"
+                placeholder="Off"
+                :model-value="onlyByRecursion ? numberText(effectiveSpec.scope.recursion_only) : ''"
+                :disabled="isReadonly"
+                class="w-28"
+                @update:model-value="setRecursionOnly"
+              />
+            </FormField>
+        </TriggerStep>
+        <template v-if="comesAndGoes">
+          <TriggerStep
+            v-for="row in turnRows"
+            :key="row.field"
+            :data-trigger-step="row.field"
+            :title="row.title"
+            :on="on[row.field]"
+            :summary="summaries[row.field]"
+            :help="HELP[row.field]"
             :disabled="isReadonly"
-            class="w-28"
-            @update:model-value="setPriority"
-            @blur="refill($event, effectiveSpec.priority)"
-          />
-        </FormField>
-        <FormField data-form-cell :label="IGNORE_BUDGET_LABEL" :error="err('ignore_budget')" :help="HELP.ignoreBudget">
-          <USwitch
-            data-entry-ignore-budget
-            :aria-label="IGNORE_BUDGET_LABEL"
-            :model-value="effectiveSpec.ignore_budget"
-            :disabled="isReadonly"
-            @update:model-value="setIgnoreBudget"
-          />
-        </FormField>
-        <FormField data-form-cell label="Keep at the end of the prompt" :error="err('transient')" :help="HELP.transient">
-          <USwitch
-            data-entry-transient
-            aria-label="Keep at the end of the prompt"
-            :model-value="effectiveSpec.transient"
-            :disabled="isReadonly"
-            @update:model-value="setTransient"
-          />
-        </FormField>
-        <FormField label="Who gets it" :error="err('surfaces')" :help="HELP.surfaces" class="col-span-full">
-          <div class="flex flex-wrap gap-4">
-            <UCheckbox
-              v-for="option in surfaceOptions"
-              :key="option.value"
-              :label="option.label"
-              :model-value="hasSurface(option.value)"
-              :disabled="isReadonly"
-              :data-entry-surface="option.value"
-              @update:model-value="toggleSurface(option.value, $event)"
-            />
-          </div>
-        </FormField>
-      </FormSection>
-
-      <FormSection
-        title="Bring in other entries"
-        name="entry-recursion"
-        data-entry-recursion
-        :summary="recursionSummary"
-        closed
-        form
-      >
-        <FormField data-form-cell label="Steps at most" name="recursion_max" :error="err('scope.recursion_max')" :help="HELP.recursionMax">
-          <UInput
-            data-entry-recursion-max
-            type="number"
-            min="0"
-            :model-value="numberText(effectiveSpec.scope.recursion_max)"
-            :disabled="isReadonly"
-            class="w-28"
-            @update:model-value="setRecursionMax"
-          />
-        </FormField>
-        <FormField data-form-cell label="Only through others, from step" name="recursion_only" :error="err('scope.recursion_only')" :help="HELP.recursionOnly">
-          <UInput
-            data-entry-recursion-only
-            type="number"
-            min="0"
-            :model-value="numberText(effectiveSpec.scope.recursion_only)"
-            :disabled="isReadonly"
-            class="w-28"
-            @update:model-value="setRecursionOnly"
-          />
-        </FormField>
-      </FormSection>
+            @update:on="switchTurns(row.field, $event)"
+          >
+            <FormField label="Turns" :name="row.field" :error="err(row.field)" :help="row.help">
+              <UInput
+                v-bind="{ [`data-entry-${row.field}`]: '' }"
+                type="number"
+                min="1"
+                :model-value="numberText(effectiveSpec[row.field])"
+                :disabled="isReadonly"
+                class="w-28"
+                @update:model-value="setTurns(row.field, $event)"
+                @blur="refill($event, effectiveSpec[row.field], 1)"
+              />
+            </FormField>
+          </TriggerStep>
+        </template>
+      </section>
 
       <UAlert
         v-if="err('spec')"
@@ -940,7 +1069,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
         :title="err('spec')"
         role="alert"
       />
-    </template>
+    </div>
 
     <div v-else class="flex min-w-0 flex-col gap-2">
       <p class="m-0 text-xs text-muted">

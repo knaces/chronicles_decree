@@ -88,9 +88,8 @@ const body = computed(() => {
               aria-hidden="true"
             />
             <span
-              class="min-w-0 truncate text-sm text-highlighted"
+              class="min-w-0 text-sm wrap-anywhere text-highlighted"
               :class="[props.row ? 'font-medium' : 'font-semibold', summary && !open && 'max-w-[60%] shrink-0']"
-              :title="props.title"
             >{{ props.title }}</span>
             <UBadge v-if="error" label="Check this" color="error" variant="subtle" size="sm" class="shrink-0" />
             <UBadge

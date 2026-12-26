@@ -12,6 +12,7 @@
 //   - entryFormOutput(value, variant) -> normalized {key, spec} output
 //   - entryFormDirty(value, baseline) -> deep diff on {key, spec}
 //   - entryRecordsDirty(output, baselineValue, variant?) -> output vs baseline
+//   - entryJoinSentence(spec) -> when the entry joins, in one sentence
 //   - specToJson(spec) / parseSpecJson(text, variant, key?) -> Form/JSON helpers
 
 import { errorMessage } from '@/shared/errors';
@@ -69,7 +70,7 @@ export const WORD_ORDER_OPTIONS: { label: string; value: LoreWordOrder }[] = [
   { label: 'In this order', value: 'in_order' },
   { label: 'Exact phrase', value: 'phrase' },
 ];
-export const WORD_ORDER_LABEL = 'Keywords of several words';
+export const WORD_ORDER_LABEL = 'Multi-word match';
 export const WORD_ORDER_HELP =
   'How a keyword such as "iron sword" is found. All words, any order: both words are somewhere in the searched text. In this order: iron comes before sword, and other words may stand between. Exact phrase: only "iron sword". Small words such as "the" and "of" count only in an exact phrase. One keyword of the list is always enough.';
 
@@ -431,7 +432,7 @@ function validateSpecObject(
     spec.probability_gate === true &&
     (spec.probability === undefined || spec.probability === null)
   ) {
-    errors.probability_gate = '"Chance decides first" needs a chance';
+    errors.probability_gate = 'Rolling probability first needs a chance';
   }
 
   for (const field of ['sticky', 'cooldown'] as const) {
@@ -463,7 +464,7 @@ function validateSpecObject(
 
   if (spec.on_turn_count !== undefined && spec.on_turn_count !== null) {
     if (!isValidNonNegativeInteger(spec.on_turn_count)) {
-      errors.on_turn_count = 'Every so many turns must be a whole number (0 or more)';
+      errors.on_turn_count = 'Cadence must be a whole number (0 or more)';
     }
   }
 
@@ -506,11 +507,11 @@ function validateSpecObject(
   const recursionOnlyRaw = scope.recursion_only;
   const recursionMaxOk = recursionMaxRaw === undefined || recursionMaxRaw === null || isValidNonNegativeInteger(recursionMaxRaw);
   if (!recursionMaxOk) {
-    errors['scope.recursion_max'] = 'Steps must be a whole number (0 or more)';
+    errors['scope.recursion_max'] = 'Max recursion depth must be a whole number (0 or more)';
   }
   const recursionOnlyOk = recursionOnlyRaw === undefined || recursionOnlyRaw === null || isValidNonNegativeInteger(recursionOnlyRaw);
   if (!recursionOnlyOk) {
-    errors['scope.recursion_only'] = 'The step must be a whole number (0 or more)';
+    errors['scope.recursion_only'] = 'The recursion depth must be a whole number (0 or more)';
   }
   const effectiveMax = isValidNonNegativeInteger(recursionMaxRaw)
     ? recursionMaxRaw
@@ -524,7 +525,7 @@ function validateSpecObject(
     isValidNonNegativeInteger(recursionOnlyRaw) &&
     effectiveOnly > effectiveMax
   ) {
-    errors['scope.recursion_only'] = 'This step is more than the steps allowed';
+    errors['scope.recursion_only'] = 'This is deeper than the max recursion depth';
   }
 
   const matchRaw = spec.match;
@@ -535,12 +536,12 @@ function validateSpecObject(
 
   if (match.match_turns !== undefined && match.match_turns !== null) {
     if (!isValidNonNegativeInteger(match.match_turns)) {
-      errors['match.match_turns'] = 'Recent turns searched must be a whole number (0 or more)';
+      errors['match.match_turns'] = 'Scan depth must be a whole number (0 or more)';
     }
   }
   if (match.match_token_window !== undefined && match.match_token_window !== null) {
     if (!isValidNonNegativeInteger(match.match_token_window)) {
-      errors['match.match_token_window'] = 'Tokens searched must be a whole number (0 or more)';
+      errors['match.match_token_window'] = 'Tokens to scan must be a whole number (0 or more)';
     }
   }
 
@@ -560,17 +561,17 @@ function validateSpecObject(
     errors['match.keyword.fuzzy'] = 'Fuzzy matching must be true or false';
   }
   if (keyword.word_order && !WORD_ORDER_OPTIONS.some((option) => option.value === keyword.word_order)) {
-    errors['match.keyword.word_order'] = 'Keywords of several words must be phrase, in_order or any_order';
+    errors['match.keyword.word_order'] = 'Multi-word match must be phrase, in_order or any_order';
   }
 
   // recursion_only cross-field constraints (server lore.Normalize rules)
   if (effectiveOnly > 0) {
     if (rawKeywords(match).length === 0) {
-      errors['match.keyword.list'] = 'An entry that joins only through others needs a keyword';
+      errors['match.keyword.list'] = 'An entry that joins only by recursion needs a keyword';
     }
     if (spec.probability !== undefined && spec.probability !== null) {
       if (!errors.probability) {
-        errors.probability = 'An entry that joins only through others cannot use chance';
+        errors.probability = 'An entry that joins only by recursion cannot use probability';
       }
     }
     if (
@@ -579,7 +580,7 @@ function validateSpecObject(
       spec.on_turn_count > 0
     ) {
       if (!errors.on_turn_count) {
-        errors.on_turn_count = 'An entry that joins only through others cannot join every so many turns';
+        errors.on_turn_count = 'An entry that joins only by recursion cannot use cadence';
       }
     }
   }
@@ -685,6 +686,52 @@ export function entryRecordsDirty(
   }
   const baselineSpec = normalizeLoreSpec(baselineValue.spec, variant, baselineValue.key);
   return !deepEqual(output.spec, baselineSpec);
+}
+
+/** The first few keywords, quoted: `"storm", "ship" or 2 more`. */
+function quotedKeywords(list: string[]): string {
+  const shown = list.length > 3 ? list.slice(0, 2) : list;
+  const parts = shown.map((word) => `"${word}"`);
+  if (list.length > shown.length) parts.push(`${list.length - shown.length} more`);
+  return joinWords(parts);
+}
+
+function joinWords(parts: string[]): string {
+  return parts.length < 2 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} or ${parts.at(-1)}`;
+}
+
+/** When the entry joins the prompt, following the server's trigger order. */
+export function entryJoinSentence(spec: LoreSpecValue): string {
+  if (!spec.enabled) return 'Not in use, so it never joins.';
+  const { on_turn_count: every = 0, probability } = spec;
+  const { sticky = 0, cooldown = 0 } = entryComesAndGoes(spec) ? spec : {};
+  const turns = (count: number): string => (count === 1 ? '1 turn' : `${count} turns`);
+  const words = spec.match.keyword.list;
+  const mention = words.length > 0 ? `when ${quotedKeywords(words)} comes up` : '';
+  // Staying longer says nothing about an entry that joins every turn anyway.
+  const everyTurn = every === 1 || (every === 0 && !mention && !probability);
+  const after = [
+    sticky > 0 && !(everyTurn && cooldown === 0) ? `stays for ${turns(sticky).replace(' ', ' more ')}` : '',
+    cooldown > 0 ? `stays out for ${turns(cooldown)}` : '',
+  ].filter(Boolean);
+  const rest = after.length > 0 ? ` Then it ${after.join(', and after that ')}.` : '';
+  if (spec.scope.recursion_only > 0) {
+    return mention ? `Joins only by recursion, ${mention} in an entry that joined.${rest}` : 'Never joins: recursion needs a keyword.';
+  }
+  const gate = spec.probability_gate === true && probability !== undefined;
+  if (gate && probability <= 0) return 'Never joins: a 0% chance is rolled first.';
+  const cadence = every === 1 ? 'every turn' : every > 0 ? `every ${every} turns` : '';
+  const chance = !gate && probability ? `by a ${probability}% chance` : '';
+  // Joining every turn leaves nothing for the triggers after it.
+  const ways = every === 1 ? [cadence] : [cadence, mention, chance].filter(Boolean);
+  if (gate) {
+    return ways.length > 0
+      ? `Rolls a ${probability}% chance first. If it passes, joins ${joinWords(ways)}.${rest}`
+      : `Joins by a ${probability}% chance.${rest}`;
+  }
+  if (ways.length > 0 && (every !== 1 || rest)) return `Joins ${joinWords(ways)}.${rest}`;
+  if (every !== 1 && probability !== undefined) return 'Never joins: a 0% chance is its only trigger.';
+  return rest ? `Joins whenever it can.${rest}` : 'Always on: it joins every turn.';
 }
 
 /** Serialize a spec for the JSON editor segment. */

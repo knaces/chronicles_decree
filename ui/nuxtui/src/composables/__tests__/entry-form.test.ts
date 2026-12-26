@@ -6,6 +6,7 @@ import {
   DEFAULT_RECURSION_MAX,
   entryFormDirty,
   entryFormOutput,
+  entryJoinSentence,
   entryRecordsDirty,
   normalizeLoreSpec,
   parseSpecJson,
@@ -323,13 +324,13 @@ describe('validateEntryForm', () => {
         { key: 'e', spec: { description: 'x', on_turn_count: -1 } },
         'lorebook',
       ).on_turn_count,
-    ).toBe('Every so many turns must be a whole number (0 or more)');
+    ).toBe('Cadence must be a whole number (0 or more)');
     expect(
       validateEntryForm(
         { key: 'e', spec: { description: 'x', on_turn_count: 1.5 } },
         'lorebook',
       ).on_turn_count,
-    ).toBe('Every so many turns must be a whole number (0 or more)');
+    ).toBe('Cadence must be a whole number (0 or more)');
     expect(
       validateEntryForm({ key: 'e', spec: { description: 'x', on_turn_count: 0 } }, 'lorebook'),
     ).toEqual({});
@@ -367,9 +368,9 @@ describe('validateEntryForm', () => {
       },
       'lorebook',
     );
-    expect(errors['match.match_turns']).toBe('Recent turns searched must be a whole number (0 or more)');
+    expect(errors['match.match_turns']).toBe('Scan depth must be a whole number (0 or more)');
     expect(errors['match.match_token_window']).toBe(
-      'Tokens searched must be a whole number (0 or more)',
+      'Tokens to scan must be a whole number (0 or more)',
     );
     expect(errors['match.keyword.fuzzy']).toBe('Fuzzy matching must be true or false');
     expect(errors['match.keyword.word_order']).toContain('phrase, in_order or any_order');
@@ -381,13 +382,13 @@ describe('validateEntryForm', () => {
         { key: 'e', spec: { description: 'x', scope: { recursion_max: -1 } } },
         'lorebook',
       )['scope.recursion_max'],
-    ).toBe('Steps must be a whole number (0 or more)');
+    ).toBe('Max recursion depth must be a whole number (0 or more)');
     expect(
       validateEntryForm(
         { key: 'e', spec: { description: 'x', scope: { recursion_only: -1 } } },
         'lorebook',
       )['scope.recursion_only'],
-    ).toBe('The step must be a whole number (0 or more)');
+    ).toBe('The recursion depth must be a whole number (0 or more)');
     expect(
       validateEntryForm(
         {
@@ -400,7 +401,7 @@ describe('validateEntryForm', () => {
         },
         'lorebook',
       )['scope.recursion_only'],
-    ).toBe('This step is more than the steps allowed');
+    ).toBe('This is deeper than the max recursion depth');
     // Omitted recursion_max defaults to 1 on the server.
     expect(
       validateEntryForm(
@@ -410,7 +411,7 @@ describe('validateEntryForm', () => {
         },
         'lorebook',
       )['scope.recursion_only'],
-    ).toBe('This step is more than the steps allowed');
+    ).toBe('This is deeper than the max recursion depth');
 
     const missingKeywords = validateEntryForm(
       {
@@ -420,7 +421,7 @@ describe('validateEntryForm', () => {
       'lorebook',
     );
     expect(missingKeywords['match.keyword.list']).toBe(
-      'An entry that joins only through others needs a keyword',
+      'An entry that joins only by recursion needs a keyword',
     );
 
     const withProbability = validateEntryForm(
@@ -436,7 +437,7 @@ describe('validateEntryForm', () => {
       'lorebook',
     );
     expect(withProbability.probability).toBe(
-      'An entry that joins only through others cannot use chance',
+      'An entry that joins only by recursion cannot use probability',
     );
 
     const withCadence = validateEntryForm(
@@ -452,7 +453,7 @@ describe('validateEntryForm', () => {
       'lorebook',
     );
     expect(withCadence.on_turn_count).toBe(
-      'An entry that joins only through others cannot join every so many turns',
+      'An entry that joins only by recursion cannot use cadence',
     );
 
     // recursion_only with keywords, no probability, and zero cadence is valid.
@@ -533,9 +534,9 @@ describe('specToJson and parseSpecJson', () => {
     if (!invalid.ok) {
       expect(invalid.errors).toContain('priority: Priority must be a whole number');
       expect(invalid.errors).toContain('probability: Chance must be a number between 0 and 100');
-      expect(invalid.errors).toContain('scope.recursion_only: This step is more than the steps allowed');
+      expect(invalid.errors).toContain('scope.recursion_only: This is deeper than the max recursion depth');
       expect(invalid.errors).toContain(
-        'match.keyword.list: An entry that joins only through others needs a keyword',
+        'match.keyword.list: An entry that joins only by recursion needs a keyword',
       );
     }
   });
@@ -645,8 +646,30 @@ describe('probability gate, stay and cooldown', () => {
 
     const spec = { description: 'd', probability_gate: true, sticky: 1.5, cooldown: -1 };
     const errors = validateEntryForm({ key: 'k', spec } as never, 'lorebook');
-    expect(errors.probability_gate).toBe('"Chance decides first" needs a chance');
+    expect(errors.probability_gate).toBe('Rolling probability first needs a chance');
     expect(errors.cooldown).toContain('0 or more');
     expect(errors.sticky).toContain('0 or more');
+  });
+});
+
+describe('entryJoinSentence', () => {
+  const keyword = (...list: string[]) => ({ match: { keyword: { list } } });
+  it.each([
+    ['Always on: it joins every turn.', {}],
+    ['Always on: it joins every turn.', { on_turn_count: 1, ...keyword('storm') }],
+    ['Not in use, so it never joins.', { enabled: false }],
+    ['Joins every 3 turns, when "storm" or "ship" comes up or by a 30% chance.', { on_turn_count: 3, probability: 30, ...keyword('storm', 'ship') }],
+    ['Joins when "a", "b" or 2 more comes up.', keyword('a', 'b', 'c', 'd')],
+    ['Never joins: a 0% chance is its only trigger.', { probability: 0 }],
+    ['Joins by a 30% chance.', { probability: 30, probability_gate: true }],
+    ['Never joins: a 0% chance is rolled first.', { probability: 0, probability_gate: true, ...keyword('storm') }],
+    ['Rolls a 30% chance first. If it passes, joins when "storm" comes up. Then it stays out for 1 turn.', { probability: 30, probability_gate: true, cooldown: 1, ...keyword('storm') }],
+    ['Joins only by recursion, when "storm" comes up in an entry that joined.', { scope: { recursion_only: 1 }, ...keyword('storm') }],
+    ['Joins whenever it can. Then it stays out for 2 turns.', { transient: true, cooldown: 2 }],
+    ['Always on: it joins every turn.', { cooldown: 2 }],
+    ['Always on: it joins every turn.', { transient: true, sticky: 2 }],
+    ['Joins when "storm" comes up. Then it stays for 1 more turn, and after that stays out for 2 turns.', { transient: true, sticky: 1, cooldown: 2, ...keyword('storm') }],
+  ])('%s', (sentence, spec) => {
+    expect(entryJoinSentence(normalizeLoreSpec({ description: 'x', ...spec }, 'lorebook'))).toBe(sentence);
   });
 });
