@@ -47,7 +47,7 @@ func (c *onceChat) pull(step string, main Main, rebuilt bool, updates int, want 
 			c.t.Errorf("%s: %q is in the prompt %d times, want %d", step, text, got, n)
 		}
 	}
-	if got := timesInPrompt(p, "(Updated)"); got != updates {
+	if got := timesInPrompt(p, "(Updated"); got != updates {
 		c.t.Errorf("%s: %d updated copies, want %d", step, got, updates)
 	}
 }
@@ -110,9 +110,9 @@ func TestLoreIsSentOnce(t *testing.T) {
 	c.turn("after restart", "the gate", false, 0, all)
 }
 
-// Only a changed text is sent again, as one updated copy; a rebuild leaves the
-// newest text alone.
-func TestEditedLoreHasOneUpdatedCopy(t *testing.T) {
+// Only a changed text is sent again, as one updated copy for each message it
+// changed before; a rebuild leaves the newest text alone.
+func TestEditedLoreIsSentAsUpdate(t *testing.T) {
 	for i, name := range []string{"ALWAYS", "KEYED", "FORCED"} {
 		c := newOnceChat(t, onceEntries()...)
 		text := func(n int) string { return fmt.Sprintf("%s-%d", name, n) }
@@ -138,9 +138,22 @@ func TestEditedLoreHasOneUpdatedCopy(t *testing.T) {
 		set(3)
 		c.turn(name+" edited again", "the gate", false, 1, counts(0, 1, 1))
 		set(1)
-		c.turn(name+" second edit before a rebuild", "the gate", false, 1, counts(1, 1, 0))
+		c.turn(name+" second edit before a rebuild", "the gate", false, 2, counts(1, 1, 1))
+		set(3)
 		set(2)
-		c.turn(name+" back to the text sent first", "the gate", false, 0, counts(0, 1, 0))
+		c.turn(name+" back to the text sent first", "the gate", false, 3, counts(1, 2, 1))
+		c.turn(name+" no edit", "the gate", false, 3, counts(1, 2, 1))
+
+		// Swiping the same message replaces its update: nothing follows it yet.
+		user := Main{Kind: MainTurnRefs, TurnIDs: []string{c.snap.Rows[len(c.snap.Rows)-2].ID}}
+		set(3)
+		c.pull(name+" edit, swipe", user, false, 4, counts(1, 2, 2))
+		set(1)
+		c.pull(name+" edit, swipe again", user, false, 4, counts(2, 2, 1))
+		set(2)
+		c.pull(name+" undo, swipe", user, false, 3, counts(1, 2, 1))
+		c.rebuild()
+		c.turn(name+" newest only", "the gate", true, 0, counts(0, 1, 0))
 	}
 }
 
@@ -190,4 +203,43 @@ func TestSeparateEntriesWithSameTextBothSent(t *testing.T) {
 	c.turn("quiet", "hello", true, 0, map[string]int{"SAME": 0})
 	c.turn("trigger", "the gate", false, 0, map[string]int{"SAME": 2})
 	c.turn("again", strings.Repeat("the gate ", 3), false, 0, map[string]int{"SAME": 2})
+}
+
+// Editing lore that was sent never changes what the provider already has, and
+// the newest copy is last and says that it counts.
+func TestLoreEditsKeepSentPromptUnchanged(t *testing.T) {
+	c := newOnceChat(t, onceEntries()[:1]...)
+	sent := func(text string) (string, bool) {
+		c.src.snap = c.snap
+		c.src.snap.ChatLore = append([]lore.Entry(nil), c.snap.ChatLore...)
+		c.req.Window.Main = Main{Kind: MainText, Text: text}
+		p, err := c.eng.Pull(context.Background(), c.src, c.req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.add("user", text)
+		c.add("assistant", "reply to "+text)
+		var b strings.Builder
+		for _, block := range p.Blocks {
+			if block.Text != text {
+				b.WriteString(block.Text + "\n")
+			}
+		}
+		return b.String(), p.Rebuilt
+	}
+	before, _ := sent("start")
+	for i, text := range []string{"ALWAYS-2", "ALWAYS-3", "", "ALWAYS-1", "ALWAYS-4"} {
+		if text != "" {
+			c.snap.ChatLore[0].Description = text
+		}
+		now, rebuilt := sent(fmt.Sprintf("message %d", i))
+		if rebuilt || !strings.HasPrefix(now, before) {
+			t.Fatalf("edit %d (%q): rebuilt=%v, sent text changed:\n%s\n---\n%s", i, text, rebuilt, before, now)
+		}
+		before = now
+	}
+	newest := "(Updated 4, replaces all earlier versions) ALWAYS-4"
+	if at := strings.LastIndex(before, "(Updated"); at < 0 || !strings.HasPrefix(before[at:], newest) {
+		t.Fatalf("the last copy is not %q:\n%s", newest, before)
+	}
 }

@@ -1191,7 +1191,7 @@ No test functions.
 - TestDraftShares
 - TestDraftSharesTheScenePrefixAndStaysOutOfItsEntry
 - TestDroppedSynthesizedEntryNames
-- TestEditedLoreHasOneUpdatedCopy
+- TestEditedLoreIsSentAsUpdate
 - TestEntryIsolationAcrossScopesAndProfiles
 - TestExplicitZeroBudgetSettings
 - TestExtensionChangeKindNoOpAndRenderedOnNextPull
@@ -1208,6 +1208,7 @@ No test functions.
 - TestLoreAppendLifecycleAndOrder
 - TestLoreAppendsKeepSentTurnsCached
 - TestLoreCooldownAcrossPulls
+- TestLoreEditsKeepSentPromptUnchanged
 - TestLoreIsSentOnce
 - TestLoreOncePerPartyCall
 - TestLoreStarvationRecentTrimIgnoreBudgetAndOverage

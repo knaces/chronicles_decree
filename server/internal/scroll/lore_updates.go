@@ -10,12 +10,11 @@ import (
 )
 
 // sentLore is one entry the prompt already carries: the number it was sent
-// under, the text it was first sent with, and the text the model last saw.
+// under and every text the model has for it, the newest last.
 type sentLore struct {
 	id    string
 	home  string
-	first string
-	text  string
+	texts []string
 }
 
 // loreRef identifies an entry across reads. Entry numbers follow list order, so
@@ -31,8 +30,7 @@ func (e *entryState) recordSentLore(entry lore.Entry) {
 	if e.sentLore == nil {
 		e.sentLore = map[string]sentLore{}
 	}
-	text := lore.RenderEntryText(entry)
-	e.sentLore[loreRef(entry)] = sentLore{id: entry.ID, home: entry.Home, first: text, text: text}
+	e.sentLore[loreRef(entry)] = sentLore{id: entry.ID, home: entry.Home, texts: []string{lore.RenderEntryText(entry)}}
 }
 
 // recordPassedOver remembers the regular entries a build had no room for. They
@@ -112,8 +110,9 @@ func (e *entryState) keepSentNumbers(entries []lore.Entry) []lore.Entry {
 }
 
 // updateSentLore compares what the prompt carries with the live entries. An
-// edited entry keeps the text first sent and has one update after it: a later
-// edit replaces that update, and going back to the first text removes it. It reports
+// edited entry is appended as an update, and what was sent stays where it is:
+// taking an older copy out would change everything after it for the provider's
+// cache. Only an update that no turn has followed yet is replaced. It reports
 // true when an entry was deleted or switched off: its text then has to leave
 // the prompt, which takes a rebuild.
 func (e *entryState) updateSentLore(entries []lore.Entry, surface promptscope.Surface, anchor string, count func(string) int) bool {
@@ -141,16 +140,21 @@ func (e *entryState) updateSentLore(entries []lore.Entry, surface promptscope.Su
 	for _, ref := range refs {
 		cur := byRef[ref]
 		sent, text := e.sentLore[ref], lore.RenderEntryText(cur)
-		if text == sent.text {
+		newest := len(sent.texts) - 1
+		if text == sent.texts[newest] {
 			continue
 		}
-		e.removeLoreUpdate(cur.Tag())
-		if text != sent.first {
-			block := makeAppendBlock(cur, lore.RenderUpdate(cur), anchor, count)
+		if e.removeLoreUpdateAt(cur.Tag(), anchor) {
+			sent.texts = sent.texts[:newest]
+			newest--
+		}
+		if text != sent.texts[newest] {
+			block := makeAppendBlock(cur, lore.RenderUpdate(cur, newest+1), anchor, count)
 			block.update = true
 			e.addLoreAppend(block, loreEntryName(cur), cur.IgnoreBudget)
+			// A copied entry state may share the slice, so it is never grown in place.
+			sent.texts = append(sent.texts[:newest+1:newest+1], text)
 		}
-		sent.text = text
 		e.sentLore[ref] = sent
 	}
 	return false

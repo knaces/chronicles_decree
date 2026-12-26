@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	mathrand "math/rand/v2"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1299,24 +1300,14 @@ func (e *entryState) addLoreAppend(block Block, name string, ignoreBudget bool) 
 }
 
 func (e *entryState) removeLoreAppendTag(tag string) {
-	e.removeLoreAppends(func(b Block) bool { return b.Name == tag })
-	delete(e.loreAppendIgnore, tag)
-}
-
-// removeLoreUpdate removes the updated copy of an entry and keeps what was
-// first sent.
-func (e *entryState) removeLoreUpdate(tag string) {
-	e.removeLoreAppends(func(b Block) bool { return b.update && b.Name == tag })
-}
-
-func (e *entryState) removeLoreAppends(remove func(Block) bool) {
 	if len(e.loreAppends) == 0 {
 		return
 	}
+	delete(e.loreAppendIgnore, tag)
 	outBlocks := e.loreAppends[:0]
 	outNames := e.loreAppendNames[:0]
 	for i, b := range e.loreAppends {
-		if remove(b) {
+		if b.Name == tag {
 			e.response = ResponseChain{}
 			continue
 		}
@@ -1327,6 +1318,27 @@ func (e *entryState) removeLoreAppends(remove func(Block) bool) {
 	}
 	e.loreAppends = outBlocks
 	e.loreAppendNames = outNames
+}
+
+// removeLoreUpdateAt removes the newest updated copy of an entry when it still
+// stands after the row anchor, and reports whether it did.
+func (e *entryState) removeLoreUpdateAt(tag, anchor string) bool {
+	for i := len(e.loreAppends) - 1; i >= 0; i-- {
+		b := e.loreAppends[i]
+		if b.Name != tag {
+			continue
+		}
+		if !b.update || b.after != anchor {
+			return false
+		}
+		e.loreAppends = slices.Delete(e.loreAppends, i, i+1)
+		if i < len(e.loreAppendNames) {
+			e.loreAppendNames = slices.Delete(e.loreAppendNames, i, i+1)
+		}
+		e.response = ResponseChain{}
+		return true
+	}
+	return false
 }
 
 func (e *entryState) regularAppendTokens() int {

@@ -52,7 +52,7 @@ func (p *picker) used() int {
 func (p *picker) cost(i int) int {
 	e := p.entries[i]
 	if p.costs[i] == 0 {
-		p.costs[i] = p.count("\n\n" + renderAppendEntry(e, false))
+		p.costs[i] = p.count("\n\n" + renderAppendEntry(e, 0))
 	}
 	total := p.costs[i]
 	if len(p.groups) == 0 {

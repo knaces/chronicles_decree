@@ -1,6 +1,7 @@
 package lore
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 )
@@ -99,10 +100,13 @@ func RenderTransient(entries []Entry) string {
 	return b.String()
 }
 
-func renderAppendEntry(e Entry, updated bool) string {
+func renderAppendEntry(e Entry, update int) string {
 	text := RenderEntryText(e)
-	if updated {
+	switch {
+	case update == 1:
 		text = "(Updated) " + text
+	case update > 1:
+		text = fmt.Sprintf("(Updated %d, replaces all earlier versions) %s", update, text)
 	}
 	return renderTagLine(e) + text
 }
@@ -110,18 +114,24 @@ func renderAppendEntry(e Entry, updated bool) string {
 // RenderAppend renders one living reference appended to the scroll block:
 // tag line then effective text. Updated items render as an update directive.
 func RenderAppend(item AppendItem) string {
-	return renderAppendEntry(item.Entry, item.Updated)
+	update := 0
+	if item.Updated {
+		update = 1
+	}
+	return renderAppendEntry(item.Entry, update)
 }
 
 // RenderAppendEntry renders a plain living append for one entry.
 func RenderAppendEntry(e Entry) string {
-	return renderAppendEntry(e, false)
+	return renderAppendEntry(e, 0)
 }
 
 // RenderUpdate renders an append that supersedes the reference's earlier
-// content: tag line then "(Updated) " followed by effective text.
-func RenderUpdate(e Entry) string {
-	return renderAppendEntry(e, true)
+// content: tag line, a mark, then the effective text. update counts the updates
+// of the entry since the last build; from the second on, the mark says that this
+// copy is the one that counts.
+func RenderUpdate(e Entry, update int) string {
+	return renderAppendEntry(e, update)
 }
 
 // UniqueByTag keeps the first entry per tag while marking tags in seen. Pass

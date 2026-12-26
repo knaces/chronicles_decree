@@ -829,7 +829,10 @@ func TestRendering(t *testing.T) {
 	if got := lore.RenderAppendEntry(e); got != "[G1,R9]\nThe gate is sealed." {
 		t.Fatalf("RenderAppendEntry = %q", got)
 	}
-	if got := lore.RenderUpdate(e); got != "[G1,R9]\n(Updated) The gate is sealed." {
+	if got := lore.RenderUpdate(e, 2); got != "[G1,R9]\n(Updated 2, replaces all earlier versions) The gate is sealed." {
+		t.Fatalf("second RenderUpdate = %q", got)
+	}
+	if got := lore.RenderUpdate(e, 1); got != "[G1,R9]\n(Updated) The gate is sealed." {
 		t.Fatalf("RenderUpdate = %q", got)
 	}
 
