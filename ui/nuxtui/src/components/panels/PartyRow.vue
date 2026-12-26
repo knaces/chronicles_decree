@@ -62,7 +62,7 @@ const portrait = 'flex size-8 shrink-0 items-center justify-center rounded-full 
           :aria-controls="contentId"
           @click="setOpen(!open)"
         >
-          <span data-party-member-label class="min-w-0 truncate text-sm font-medium text-highlighted" :title="props.name">
+          <span data-party-member-label class="min-w-0 line-clamp-2 wrap-anywhere text-sm font-medium text-highlighted" :title="props.name">
             {{ props.name }}
           </span>
           <UIcon

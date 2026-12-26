@@ -718,7 +718,7 @@ describe('PartyPanel', () => {
       'conn-2',
     );
     expect(selectItems(wrapper, 'data-party-response-connection')[0]).toEqual({
-      label: 'The connection of the chat',
+      label: 'Same as the chat',
       value: INHERIT_CONNECTION_VALUE,
     });
 

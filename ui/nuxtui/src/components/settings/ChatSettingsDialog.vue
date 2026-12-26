@@ -5,13 +5,14 @@
 // Only keys in CHAT_SETTING_DEFS are editable; reserved/creation-only/unknown
 // persisted keys stay hidden. Party settings live in `chat.party`; which
 // connection writes applies at once, through the same picker as the composer.
-import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, Teleport, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, provide, reactive, ref, Teleport, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UForm from '@nuxt/ui/components/Form.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTabs from '@nuxt/ui/components/Tabs.vue';
 import FormFooter from '@/components/container/FormFooter.vue';
+import { WINDOW_CHROME_KEY } from '@/components/container/window-chrome';
 import ChatSettingsGeneralTab from './ChatSettingsGeneralTab.vue';
 import ChatSettingsHistoryTab from './ChatSettingsHistoryTab.vue';
 import ChatSettingsImagesTab from './ChatSettingsImagesTab.vue';
@@ -151,6 +152,8 @@ const saveDisabled = computed(
 );
 
 const workerError = computed<UiError | null>(() => resolveWorkerBootError(session));
+// The dialog has a margin around its content, a window has none.
+const inWindow = inject(WINDOW_CHROME_KEY, null) !== null;
 const loadingChat = computed(
   () =>
     !chatDoc.value &&
@@ -601,7 +604,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div data-chat-settings-dialog class="flex min-h-0 min-w-0 flex-1 flex-col">
+  <div data-chat-settings-dialog class="flex min-h-0 min-w-0 flex-1 flex-col" :class="inWindow && 'p-3'">
     <template v-if="!chatDoc">
       <div
         v-if="loadingChat"

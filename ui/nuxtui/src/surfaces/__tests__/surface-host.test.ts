@@ -109,7 +109,7 @@ describe('SurfaceHost layout contract', () => {
     expect(fillRoot.attributes('data-surface-flow')).toBe('fill');
     expect(fillRoot.classes()).toContain('flex-1');
     expect(fillRoot.classes()).toContain('min-h-0');
-    expect(fillRoot.classes()).toContain('overflow-hidden');
+    expect(fillRoot.classes()).toContain('overflow-y-auto');
 
     const flow = mountHost({ surfaceId: 'unknown.surface', flow: true });
     await flushPromises();
@@ -118,7 +118,7 @@ describe('SurfaceHost layout contract', () => {
     expect(flowRoot.attributes('data-surface-flow')).toBe('content');
     expect(flowRoot.classes()).toContain('flex-none');
     expect(flowRoot.classes()).not.toContain('flex-1');
-    expect(flowRoot.classes()).not.toContain('overflow-hidden');
+    expect(flowRoot.classes()).not.toContain('overflow-y-auto');
     expect(flow.text()).toContain('Unknown surface');
   });
 });

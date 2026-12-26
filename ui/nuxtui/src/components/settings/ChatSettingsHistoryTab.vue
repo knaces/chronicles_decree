@@ -22,7 +22,7 @@ const defs = chatTabDefs('history');
 
 <template>
   <section aria-label="History settings" class="flex flex-col gap-4">
-    <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] items-start gap-x-4 gap-y-3">
+    <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] items-start gap-x-4 gap-y-3">
       <ChatSettingsNumberField
         v-for="def in defs"
         :key="def.key"

@@ -180,7 +180,7 @@ function entryKey(item: unknown): string {
 
 <template>
   <div v-if="editing !== undefined" data-lorebooks-editor class="flex min-w-0 flex-col gap-2 p-3">
-    <h2 class="m-0 truncate text-sm font-semibold text-highlighted" :title="book.name">
+    <h2 class="m-0 line-clamp-2 wrap-anywhere text-sm font-semibold text-highlighted" :title="book.name">
       {{ editing ? 'Edit entry' : 'New entry' }} in {{ book.name }}
     </h2>
     <ChatEntryEditor
@@ -268,7 +268,7 @@ function entryKey(item: unknown): string {
           <!-- The whole row opens the entry; its controls stay above it. -->
           <button
             type="button"
-            class="min-w-0 flex-1 cursor-pointer truncate text-left text-sm font-medium after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-primary"
+            class="min-w-0 flex-1 cursor-pointer line-clamp-2 wrap-anywhere text-left text-sm font-medium after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-primary"
             :class="entrySpecFlags(asEntry(item)).enabled ? 'text-highlighted' : 'text-muted'"
             :data-entry-edit="asEntry(item).id"
             :title="asEntry(item).key"

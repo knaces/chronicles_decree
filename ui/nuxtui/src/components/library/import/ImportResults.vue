@@ -91,8 +91,8 @@ function resultAttrs(result: CatalogResult): Record<string, string> {
             variant="subtle"
             size="sm"
           />
-          <span class="min-w-0 truncate font-medium text-highlighted">{{ result.name }}</span>
-          <span v-if="result.id" class="min-w-0 truncate font-mono text-muted">{{ result.id }}</span>
+          <span class="min-w-0 line-clamp-2 wrap-anywhere font-medium text-highlighted">{{ result.name }}</span>
+          <span v-if="result.id" class="min-w-0 line-clamp-2 wrap-anywhere font-mono text-muted">{{ result.id }}</span>
           <span v-if="catalogResultHasError(result)" class="min-w-0 text-error" role="alert">
             {{ result.error }}
           </span>

@@ -158,7 +158,8 @@ function contents(card: Card): string {
             type="search"
             autofocus
             :icon="icons.search"
-            placeholder="Search by name, tag or scenario"
+            placeholder="Search"
+            title="Searches name, tag and scenario"
             aria-label="Search universes"
             :aria-activedescendant="shown[marked] ? `universe-card-${shown[marked]!.id}` : undefined"
             :ui="{ base: 'touch-target' }"

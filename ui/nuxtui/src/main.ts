@@ -8,10 +8,12 @@ import '@/design/theme.css';
 import App from '@/App.vue';
 import { applyAppearance } from '@/app/appearance';
 import { applyLook } from '@/app/color-mode';
+import { installFullText } from '@/app/full-text';
 import { router } from '@/app/router';
 
 applyLook();
 applyAppearance();
+installFullText();
 
 const app = createApp(App);
 

@@ -342,7 +342,7 @@ function retry(): void {
             data-connections-search="connection"
             :model-value="search"
             type="search"
-            placeholder="Search connections"
+            placeholder="Search"
             aria-label="Search connections"
             class="min-w-0 flex-1 basis-32"
             :ui="{ base: 'touch-target' }"
@@ -412,7 +412,7 @@ function retry(): void {
         :data-connections-cache-identity="rowIdentity(item)"
         class="flex min-w-0 items-center justify-between gap-2 px-2 py-1 text-xs font-semibold text-muted"
       >
-        <span class="min-w-0 truncate">{{ groupLabel(item) }}</span>
+        <span class="min-w-0 line-clamp-2 wrap-anywhere">{{ groupLabel(item) }}</span>
       </div>
       <UButton
         v-else
@@ -430,8 +430,8 @@ function retry(): void {
         @click="emit('select', rowId(item))"
       >
         <span class="flex min-w-0 flex-col items-start gap-0.5">
-          <span class="max-w-full truncate text-sm font-medium">{{ rowLabel(item) }}</span>
-          <span class="max-w-full truncate text-xs text-muted">{{ rowMeta(item) }}</span>
+          <span class="max-w-full line-clamp-2 wrap-anywhere text-sm font-medium">{{ rowLabel(item) }}</span>
+          <span class="max-w-full line-clamp-2 wrap-anywhere text-xs text-muted">{{ rowMeta(item) }}</span>
         </span>
       </UButton>
     </template>

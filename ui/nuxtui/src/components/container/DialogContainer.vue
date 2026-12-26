@@ -28,7 +28,7 @@ const dialogUi = {
   content: 'min-h-0 min-w-0 overflow-hidden divide-y-0',
   header: 'min-h-11 min-w-0 shrink-0 border-b border-default px-3 py-1 sm:px-3',
   wrapper: 'min-w-0 flex-1',
-  title: 'truncate text-sm font-semibold',
+  title: 'line-clamp-2 wrap-anywhere text-sm font-semibold',
   body: 'flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-0 sm:p-0',
   footer: 'block min-w-0 shrink-0 p-0 sm:px-0',
   close: 'static touch-target touch-square shrink-0 justify-center',

@@ -443,7 +443,7 @@ onMounted(() => {
     <UForm
       id="new-chat-form"
       data-new-chat-form
-      class="grid min-w-0 items-start gap-4 p-1 pe-3 sm:grid-cols-2"
+      class="grid min-w-0 grid-cols-1 items-start gap-4 p-1 pe-3 sm:grid-cols-2"
       @submit="submit"
     >
       <UniverseBrowser

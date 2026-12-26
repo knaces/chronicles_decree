@@ -101,7 +101,7 @@ const setAction = (at: number, changes: Record<string, unknown>): void =>
   </div>
 
   <div class="@container min-w-0">
-  <div class="grid min-w-0 items-start gap-x-6 gap-y-3 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
+  <div class="grid min-w-0 grid-cols-1 items-start gap-x-6 gap-y-3 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
     <FormField
       label="Own layout"
       name="display_layout"
@@ -152,7 +152,7 @@ const setAction = (at: number, changes: Record<string, unknown>): void =>
     @remove="(at) => setActions((list) => list.filter((_, i) => i !== at))"
   >
     <template #default="{ item: action, index: at }">
-      <div class="grid min-w-0 items-start gap-3 sm:grid-cols-[1fr_2fr]">
+      <div class="grid min-w-0 grid-cols-1 items-start gap-3 sm:grid-cols-[1fr_2fr]">
         <FormField label="Label" name="action_label" required>
           <UInput :model-value="core.text(action.label)" maxlength="40" class="w-full" @update:model-value="setAction(at, { label: String($event ?? '') })" />
         </FormField>

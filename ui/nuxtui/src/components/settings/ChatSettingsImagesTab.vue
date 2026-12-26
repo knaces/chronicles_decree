@@ -89,7 +89,7 @@ const connectionsDisabled = (): boolean => props.connectionsLoading && !props.co
       <h3 id="chat-settings-image-connections-heading" class="text-sm font-semibold text-highlighted">
         Image connections
       </h3>
-      <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] items-start gap-x-4 gap-y-3">
+      <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] items-start gap-x-4 gap-y-3">
         <ChatSettingsField
           :def="connectionDef"
           :override="hasOverride(connectionDef.key, props.draft)"
@@ -152,7 +152,7 @@ const connectionsDisabled = (): boolean => props.connectionsLoading && !props.co
       <h3 id="chat-settings-image-defaults-heading" class="text-sm font-semibold text-highlighted">
         Making pictures
       </h3>
-      <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] items-start gap-x-4 gap-y-3">
+      <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] items-start gap-x-4 gap-y-3">
         <ChatSettingsNumberField
           v-for="def in numericDefs"
           :key="def.key"

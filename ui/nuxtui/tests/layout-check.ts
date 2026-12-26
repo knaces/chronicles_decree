@@ -95,3 +95,133 @@ export async function checkSections(): Promise<LayoutProblem[]> {
   look('all open');
   return [...problems.values()];
 }
+
+/**
+ * Text and controls that go past a box they cannot be scrolled in, and text cut
+ * with "..." whose full text is nowhere to be had. Text under a tooltip is
+ * marked `data-layout-hover="<n>"`: only hovering tells what the tooltip says.
+ */
+export function checkCutOff(): LayoutProblem[] {
+  const problems = new Map<string, LayoutProblem>();
+  const plain = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
+  const name = (el: Element): string => {
+    const data = el.getAttributeNames().find((attr) => attr.startsWith('data-') && !/^data-(v-|slot|state|orientation|reka|open|side|align|active|grace|disabled|layout|collection|highlighted|index|size|part)/.test(attr));
+    return data ? `[${data}${/-(id|key)$/.test(data) || el.getAttribute(data) === '' ? '' : `=${el.getAttribute(data)!.slice(0, 30)}`}]` : '';
+  };
+  const where = (el: Element): string => {
+    const names: string[] = [];
+    for (let at: Element | null = el; at && names.length < 3; at = at.parentElement) {
+      const own = name(at);
+      if (own) names.unshift(own);
+    }
+    return `${names.join(' ')} ${el.tagName.toLowerCase()}`.trim();
+  };
+  const add = (kind: string, el: Element, text: string, by: number) => {
+    const problem = { kind, where: where(el), text: plain(text).slice(0, 90), by: Math.round(by) };
+    const key = `${kind} ${problem.where}`;
+    if (!problems.has(key)) problems.set(key, problem);
+  };
+  const readable = (el: Element, full: string): boolean => {
+    // As when a pointer rests on it: app/full-text gives cut text its title.
+    el.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    for (let at: Element | null = el; at; at = at.parentElement) {
+      const title = plain(at.getAttribute('title'));
+      if (title && title.includes(full)) return true;
+    }
+    return false;
+  };
+  let hovers = 0;
+
+  const inspect = (start: Element, rect: DOMRect, text: string, fontSize: number) => {
+    const box = { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+    let absolute = false;
+    let boxed = false;
+    for (let at: Element | null = start; at && at !== document.documentElement; at = at.parentElement) {
+      const style = getComputedStyle(at);
+      if (absolute && style.position === 'static') continue;
+      absolute = false;
+      if (style.display !== 'inline' && style.display !== 'contents') {
+        const outer = at.getBoundingClientRect();
+        // Hidden for the eye only: a screen reader reads it.
+        if (outer.width <= 1 && outer.height <= 1 && style.overflow === 'hidden') return;
+        const left = outer.left + at.clientLeft;
+        const top = outer.top + at.clientTop;
+        const inner = { left, right: left + at.clientWidth, top, bottom: top + at.clientHeight };
+        const past = {
+          x: Math.max(inner.left - box.left, box.right - inner.right),
+          // Glyph boxes are higher than tight lines; a part of a letter counts.
+          y: Math.max(inner.top - box.top, box.bottom - inner.bottom) - fontSize * 0.3,
+        };
+        const hides = { x: style.overflowX, y: style.overflowY };
+        for (const axis of ['x', 'y'] as const) {
+          if (past[axis] <= 1) continue;
+          if (hides[axis] === 'auto' || hides[axis] === 'scroll') {
+            // Reachable; what matters further out is only the part that shows.
+            const [from, to] = axis === 'x' ? (['left', 'right'] as const) : (['top', 'bottom'] as const);
+            box[from] = Math.max(box[from], inner[from]);
+            box[to] = Math.min(box[to], inner[to]);
+            if (box[from] >= box[to]) return;
+          } else if (hides[axis] === 'hidden' || hides[axis] === 'clip') {
+            const dots = (axis === 'x' && style.textOverflow === 'ellipsis') || style.webkitLineClamp !== 'none';
+            if (!dots) add('cut off', start, text, past[axis]);
+            else {
+              const full = plain(at.textContent);
+              if (readable(at, full)) return;
+              const tip = at.closest<HTMLElement>('[data-grace-area-trigger]');
+              if (tip) {
+                hovers += 1;
+                tip.dataset.layoutHover = JSON.stringify({ n: hovers, full, where: where(at) });
+              } else add('"..." without a way to read the rest', at, full, past[axis]);
+            }
+            return;
+          } else if (axis === 'x' && !boxed && start !== at && !style.position.includes('sticky')) {
+            const edge = parseFloat(style.borderRightWidth) > 0 || !/, 0\)$|transparent/.test(style.backgroundColor);
+            if (edge) {
+              add('sticks out of its box', start, text, past.x);
+              return;
+            }
+          }
+        }
+        if (parseFloat(style.borderRightWidth) > 0) boxed = true;
+      }
+      if (style.position === 'fixed') break;
+      absolute = style.position === 'absolute';
+    }
+    const page = Math.max(-box.left, box.right - window.innerWidth);
+    if (page > 1) add('goes past the window', start, text, page);
+  };
+
+  document.querySelectorAll('[data-layout-hover]').forEach((el) => el.removeAttribute('data-layout-hover'));
+  // Hidden for the eye only: a screen reader reads it.
+  const forReaders = [...document.querySelectorAll('.sr-only')];
+  const visible = (el: Element) =>
+    el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !forReaders.some((hidden) => hidden.contains(el));
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const node = texts.currentNode;
+    const parent = node.parentElement;
+    if (!parent || !plain(node.textContent) || !visible(parent)) continue;
+    if (parent.closest('script, style, noscript, option, svg, textarea')) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const rect = range.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) continue;
+    inspect(parent, rect, node.textContent ?? '', parseFloat(getComputedStyle(parent).fontSize));
+  }
+  for (const el of document.querySelectorAll<HTMLElement>('button, input, textarea, select, [role="switch"]')) {
+    if (!visible(el) || !el.parentElement) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 1 || rect.height <= 1) continue;
+    inspect(el.parentElement, rect, `control "${plain(el.getAttribute('aria-label') ?? el.textContent)}"`, 0);
+  }
+  const canvas = document.createElement('canvas').getContext('2d')!;
+  for (const input of document.querySelectorAll('input')) {
+    if (!visible(input) || !input.placeholder || input.value) continue;
+    const style = getComputedStyle(input);
+    canvas.font = style.font;
+    const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const past = canvas.measureText(input.placeholder).width - room;
+    if (past > 1 && !readable(input, plain(input.placeholder))) add('placeholder is cut', input, input.placeholder, past);
+  }
+  return [...problems.values()];
+}
