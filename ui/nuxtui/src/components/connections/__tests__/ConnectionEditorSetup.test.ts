@@ -127,6 +127,48 @@ describe('ConnectionEditor model discovery', () => {
     expect(size()).toBe(16384);
   });
 
+  it('replaces a size above a known maximum with it and says so', async () => {
+    connHarness.connections.list.mockResolvedValue([
+      connectionFixture('conn1', { model_context_window: 128000 }),
+    ]);
+    connHarness.apis.models.mockResolvedValue({
+      models: [{ id: 'small', context_window: 4096 }, { id: 'plain' }],
+      warnings: [],
+    });
+    const { app } = mountInApp(ConnectionEditor, { context: context('connection', 'conn1') });
+    await settle();
+    const input = () => query<HTMLInputElement>('[data-connection-context-size]');
+    const errors = () => queryAll('[data-connection-field-error="context_size"]');
+    for (const typed of ['2000000', '1280000']) {
+      setInput('[data-connection-context-size]', typed);
+      await settle();
+      expect(draftValue().context_size).toBe(128000);
+      expect(errors()[0]?.textContent).toContain('takes at most 128,000 tokens');
+      input().dispatchEvent(new Event('change', { bubbles: true }));
+      await settle();
+      expect(input().value).toBe('128000');
+      expect(errors()).toHaveLength(1);
+    }
+    setInput('[data-connection-context-size]', '64000');
+    await settle();
+    expect(draftValue().context_size).toBe(64000);
+    expect(errors()).toHaveLength(0);
+
+    // A smaller model lowers the size; one without a known maximum takes any.
+    clickButton('[data-connection-fetch-models]');
+    await settle();
+    modelMenu(app).vm.$emit('update:modelValue', 'small');
+    await settle();
+    expect(draftValue().context_size).toBe(4096);
+    expect(input().value).toBe('4096');
+    expect(errors()[0]?.textContent).toContain('small takes at most 4,096 tokens');
+    modelMenu(app).vm.$emit('update:modelValue', 'plain');
+    setInput('[data-connection-context-size]', '9000000');
+    await settle();
+    expect(draftValue().context_size).toBe(9000000);
+    expect(errors()).toHaveLength(0);
+  });
+
   it('shows a fetch failure inline and reads the list again when the API or type changes', async () => {
     const { app } = mountInApp(ConnectionEditor, { context: context('connection', 'conn1') });
     await settle();

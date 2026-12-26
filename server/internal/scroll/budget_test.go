@@ -298,6 +298,14 @@ func TestResolveMCWAndRebuildTurns(t *testing.T) {
 	if got, err := ResolveMCW(ChatSettings{MaxTokens: &positive}, limited); err != nil || got != positive {
 		t.Fatalf("MCW under the model limit = %d err=%v", got, err)
 	}
+	// A chat may go above its connection, not above the model.
+	small, above, over := ConnectionSnapshot{ContextSize: 8192, InputLimit: 195904}, 100000, 500000
+	if got, err := ResolveMCW(ChatSettings{MaxTokens: &above}, small); err != nil || got != above {
+		t.Fatalf("chat above its connection = %d err=%v", got, err)
+	}
+	if got, err := ResolveMCW(ChatSettings{MaxTokens: &over}, small); err != nil || got != 195904 {
+		t.Fatalf("chat above the model = %d err=%v", got, err)
+	}
 
 	if r := ResolveRebuildTurns(ChatSettings{}, ScrollBudgetConfig{RebuildTurns: 9}, 32768); r != 9 {
 		t.Fatalf("connection RBT = %d, want 9", r)

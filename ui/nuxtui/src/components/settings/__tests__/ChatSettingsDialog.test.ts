@@ -564,6 +564,48 @@ describe('ChatSettingsDialog', () => {
     expect((input.element as HTMLInputElement).value).toBe('First rename');
   });
 
+  it('holds the context size to what the model takes, not to the connection size', async () => {
+    const key = 'context.settings.max_tokens';
+    const connection = { ...DEFAULT_CONNECTIONS[0], model: 'm1', context_size: 8192 };
+    const open = async (window: number | undefined, saved: Record<string, unknown>) => {
+      resetMocks({
+        connections: [{ ...connection, model_context_window: window }],
+        roleDefault: connection.id,
+        settingsValues: saved,
+      });
+      const wrapper = mountDialog();
+      await flushPromises();
+      const input = settingInput(wrapper, key);
+      return { wrapper, input, value: () => (input.element as HTMLInputElement).value };
+    };
+
+    const known = await open(128000, {});
+    await known.input.setValue('64000');
+    expect(setting(known.wrapper, key).text()).not.toContain('takes at most');
+    await known.input.setValue('200000');
+    expect(setting(known.wrapper, key).text()).toContain('m1 takes at most 128,000 tokens');
+    await known.input.trigger('change');
+    expect(known.value()).toBe('128000');
+    await footerSave(known.wrapper).trigger('click');
+    expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
+      { [key]: 128000 },
+      { clear: [], expectedRevision: 2 },
+    );
+    known.wrapper.unmount();
+
+    // Saved for a larger model: shown held down, without an unsaved change.
+    const stale = await open(128000, { [key]: 200000 });
+    expect(stale.value()).toBe('128000');
+    expect(setting(stale.wrapper, key).text()).toContain('takes at most 128,000 tokens');
+    expect(footerSave(stale.wrapper).attributes('disabled')).toBeDefined();
+    stale.wrapper.unmount();
+
+    const unknown = await open(undefined, {});
+    await unknown.input.setValue('900000');
+    expect(setting(unknown.wrapper, key).text()).not.toContain('takes at most');
+    expect(unknown.value()).toBe('900000');
+  });
+
   it('keeps setting edits made during a settings save dirty after the server echo', async () => {
     resetMocks({ settingsValues: { 'context.settings.max_tokens': 512 } });
     let resolveSave!: (value: any) => void;

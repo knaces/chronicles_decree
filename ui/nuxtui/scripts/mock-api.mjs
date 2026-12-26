@@ -1135,6 +1135,18 @@ function cacheIdentityFor(conn) {
   return hash.digest('hex');
 }
 
+/** What the catalog says the model of a connection takes; 0 = not known. */
+function modelWindow(conn) {
+  const protocol = state.apis.find((a) => a.id === conn.api_id)?.protocol;
+  const entry = state.models.find((m) => m.provider === protocol && m.model === conn.model);
+  return entry?.context_window ?? 0;
+}
+
+function heldContextSize(conn) {
+  const window = modelWindow(conn);
+  return window > 0 ? Math.min(conn.context_size, window) : conn.context_size;
+}
+
 function connectionDto(conn) {
   const out = {
     id: conn.id,
@@ -1143,7 +1155,7 @@ function connectionDto(conn) {
     api_id: conn.api_id,
     model: conn.model,
     tokenizer: conn.tokenizer ?? '',
-    context_size: conn.context_size,
+    context_size: heldContextSize(conn),
     options: cloneJson(conn.options ?? {}),
     provider_config: cloneJson(conn.provider_config ?? {}),
     extra_headers: cloneJson(conn.extra_headers ?? {}),
@@ -1154,6 +1166,8 @@ function connectionDto(conn) {
     updated_at: conn.updated_at,
     revision: conn.revision,
   };
+  const window = modelWindow(conn);
+  if (window > 0) out.model_context_window = window;
   const identity = cacheIdentityFor(conn);
   if (identity !== '') out.cache_identity = identity;
   return out;
@@ -1356,6 +1370,7 @@ function validateConnectionFields(conn) {
   if (!Number.isInteger(conn.context_size) || conn.context_size <= 0) {
     throw bad('context_size must be > 0', 'context_size');
   }
+  conn.context_size = heldContextSize(conn);
   if (!Number.isInteger(conn.max_concurrency) || conn.max_concurrency < 0) {
     throw bad('max_concurrency must be >= 0 (0 = no limit)', 'max_concurrency');
   }

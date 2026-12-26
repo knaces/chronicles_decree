@@ -18,6 +18,11 @@ export const CONTEXT_SIZE_PICKS: readonly NumberPick[] = tokenPicks([
   2048, 4096, 8192, 16384, 32768, 65536, 128000, 200000,
 ]);
 
+/** Said at a context size field after a larger number was replaced. */
+export function contextSizeLimitText(model: string, limit: number): string {
+  return `${model.trim() || 'This model'} takes at most ${limit.toLocaleString('en-US')} tokens, so the size is set to that.`;
+}
+
 export const REPLY_SIZE_PICKS: readonly NumberPick[] = tokenPicks([
   1024, 2048, 4096, 8192, 16384, 32768,
 ]);
