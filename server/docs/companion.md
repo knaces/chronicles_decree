@@ -35,6 +35,16 @@ An alternative to LLMLingua, off by default, best with a cheap or local model. I
 - **Calls** run one at a time as auxiliary calls inside the connection's limits, are dropped while there is no room, and appear in the chat's usage as `compression`.
 - **On request:** a preview always uses `trim`, whatever `mode` says, because a reference text must keep its facts. Its failures are shown to the user and do not pause the engine; its cost is under `other` in the [usage list](usage.md), as the text belongs to no chat.
 
+## Stored text
+
+- Only chat history is compressed, in the background, never while a message is sent; instructions, cards, and lore are not ([prompting-lore.md](prompting-lore.md)). How a prompt uses the text is decided by [prompting-scroll.md](prompting-scroll.md) alone.
+- **One writer:** `compress` owns the lease protocol and is the only writer of non-empty `compressed_text`, by compare-and-swap on the source text; the model is kept in `compressed_model`. Leases need a committed `chat_row`.
+- **Edits clear it:** the chat row owner clears the compressed columns and revokes the lease in the same transaction as a row edit, delete, or version change. A late write is then rejected.
+- **Access** only through the chat manager's session-held wrappers: `ScanCompressed`, `StoredCompressionTurns`, `ClearCompressed`, `AcquireCompressionLease`, `ReleaseCompressionLease`, `WriteCompressed(ctx, chatID, turnID, source, text, leaseToken, model)`. The session is released before a provider call.
+- **Scan:** registered chats oldest-first; missing, locked, leased, empty, newest, and short turns are skipped; an error in one chat does not stop the others.
+- **Clearing by hand:** `ClearChatCompression` lists stored and leased turns (`compress.StoredTurns`) and clears each through `ClearCompressionTurn`; it revokes leases, notifies only when something changed, and calls no provider. Turning compression off stops the scan and clears nothing.
+- Rates are light, balanced, strong, or custom. The companion may take settings per job. A user may opt out of server compression; a profile never sets server policy.
+
 ## Ownership
 
 | Concern | Owner | Rule |
