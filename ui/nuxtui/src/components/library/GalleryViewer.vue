@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // One card picture at full size, with the others of the gallery a step away.
-import { computed, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useEventListener } from '@vueuse/core';
 import DialogContainer from '@/components/container/DialogContainer.vue';
+import SwipePages from '@/components/container/SwipePages.vue';
 import VariantPager from '@/components/chat/VariantPager.vue';
 import ZoomControls from '@/components/media/ZoomControls.vue';
 import ZoomStage from '@/components/media/ZoomStage.vue';
@@ -22,13 +23,11 @@ const shownId = defineModel<string | null>('shownId', { required: true });
 const root = ref<HTMLElement | null>(null);
 const stage = ref<InstanceType<typeof ZoomStage> | null>(null);
 const scale = ref(1);
-const failed = ref(false);
+const failed = reactive(new Set<string>());
 
 const index = computed(() => props.pictures.findIndex((picture) => picture.id === shownId.value));
 const picture = computed(() => props.pictures[index.value] ?? null);
-watch(() => picture.value?.src, () => {
-  failed.value = false;
-});
+watch(shownId, () => (scale.value = 1));
 
 function step(delta: -1 | 1): void {
   shownId.value = props.pictures[index.value + delta]?.id ?? shownId.value;
@@ -79,20 +78,38 @@ useEventListener(window, 'keydown', (event) => {
           />
         </div>
         <div class="min-h-0 flex-1 overflow-hidden rounded-md bg-elevated">
-          <p v-if="failed" role="status" class="m-0 p-4 text-center text-sm text-muted">Image unavailable</p>
-          <ZoomStage v-else ref="stage" v-model:scale="scale" :reset-key="picture.id">
-            <img
-              :key="picture.id"
-              :src="picture.src"
-              :alt="picture.label"
-              draggable="false"
-              data-gallery-viewer-img
-              class="max-h-full max-w-full object-contain"
-              @error="failed = true"
-            />
-          </ZoomStage>
+          <SwipePages
+            v-slot="{ index: page, active }"
+            :index="index"
+            :total="props.pictures.length"
+            label="Pictures of the gallery"
+            :show="(page) => { shownId = props.pictures[page]?.id ?? shownId; }"
+            :locked="scale > 1"
+            mouse
+            fill
+          >
+            <p v-if="failed.has(props.pictures[page]!.src)" role="status" class="m-0 p-4 text-center text-sm text-muted">
+              Image unavailable
+            </p>
+            <ZoomStage
+              v-else
+              :ref="(zoomed) => { if (active) stage = zoomed as typeof stage; }"
+              :scale="active ? scale : 1"
+              :reset-key="`${props.pictures[page]!.id}:${active}`"
+              @update:scale="(next) => { if (active) scale = next; }"
+            >
+              <img
+                :src="props.pictures[page]!.src"
+                :alt="props.pictures[page]!.label"
+                draggable="false"
+                :data-gallery-viewer-img="active ? '' : undefined"
+                class="max-h-full max-w-full object-contain"
+                @error="failed.add(props.pictures[page]!.src)"
+              />
+            </ZoomStage>
+          </SwipePages>
         </div>
-        <p v-if="picture.note" class="m-0 truncate text-meta text-muted">{{ picture.note }}</p>
+        <p v-if="picture.note" class="m-0 text-meta wrap-anywhere text-muted">{{ picture.note }}</p>
       </div>
     </template>
   </DialogContainer>

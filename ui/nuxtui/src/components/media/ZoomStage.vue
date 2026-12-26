@@ -49,6 +49,12 @@ onMounted(() => {
     // Only pinching uses this step: 80px apart doubles the size.
     step: 1,
     cursor: 'inherit',
+    // Unzoomed there is nothing to pan, and a drag may flip to the next picture.
+    handleStartEvent: (event: Event) => {
+      if (scale.value <= 1) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
   });
 });
 onBeforeUnmount(() => {

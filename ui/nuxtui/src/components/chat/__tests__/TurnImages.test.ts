@@ -209,7 +209,7 @@ describe('TurnImages card structure and grouping', () => {
     await flush();
     expect(activeArticle().attributes('data-image-id')).toBe('i-var1');
     expect(activeArticle().find('[data-turn-image-count]').text()).toContain('2/3');
-    expect(activeArticle().find<HTMLImageElement>('img').attributes('src')).toBe(
+    expect(activeArticle().find<HTMLImageElement>('[data-swipe-page="shown"] img').attributes('src')).toBe(
       '/chats/c1/images/i-var1/bytes',
     );
 

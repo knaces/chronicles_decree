@@ -702,6 +702,87 @@ test('continue keeps the original reply as its own swipe, live, committed, and r
   });
 });
 
+test('versions of a reply and greetings are swiped by touch, and a swipe never writes a new one', async ({ page }, testInfo) => {
+  await withRealEnvironment(async ({ stub, origin }) => {
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    const chat = await createSmokeChat(page, world, 'Swipes');
+    await gotoChat(page, origin, chat.id);
+    const reply = (text: string): void => stub.enqueue({ steps: [{ kind: 'text', text }, { kind: 'done' }] });
+    const short = 'A short reply.';
+    const long = Array.from({ length: 12 }, (_, i) => `Paragraph ${i + 1} of a longer reply.`).join('\n\n');
+    reply(short);
+    await sendChatMessage(page, 'Hello there.');
+    await expect(page.locator('[data-composer-primary]')).toHaveText('Send');
+
+    const message = page.locator('[data-role="assistant"]').last();
+    const body = message.locator('[data-swipe-pages]');
+    const shown = message.locator('[data-swipe-page="shown"]');
+    const requests = () => stub.requests.length;
+    reply(long);
+    await message.getByRole('button', { name: 'Write a new version' }).click();
+    await expect(shown).toContainText('Paragraph 12');
+    const tall = (await body.boundingBox())!.height;
+
+    const cdp = await page.context().newCDPSession(page);
+    const swipe = async (dx: number, hold = 0): Promise<void> => {
+      const box = (await body.boundingBox())!;
+      const x = box.x + box.width / 2 - dx / 2;
+      const y = box.y + 12;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      for (let i = 1; i <= 8; i += 1) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (dx * i) / 8, y }] });
+      }
+      await page.waitForTimeout(hold);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+
+    const written = requests();
+    // Past the last version it only gives a little.
+    await swipe(-320);
+    await page.waitForTimeout(600);
+    await expect(shown).toContainText('Paragraph 12');
+    expect(requests()).toBe(written);
+
+    // Held still before the release, so it is no flick.
+    await swipe(60, 400);
+    await page.waitForTimeout(600);
+    await expect(shown).toContainText('Paragraph 12');
+    await swipe(240, 400);
+    await expect(shown).toContainText(short);
+    await expect.poll(async () => (await body.boundingBox())!.height).toBeLessThan(tall / 3);
+    await page.screenshot({ path: testInfo.outputPath('short.png') });
+    await page.reload();
+    await expect(shown).toContainText(short);
+
+    // The mouse marks text here.
+    const text = (await shown.getByText(short).boundingBox())!;
+    await page.mouse.move(text.x + 2, text.y + text.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(text.x + 80, text.y + text.height / 2, { steps: 6 });
+    await page.mouse.up();
+    expect(await page.evaluate(() => String(getSelection()))).not.toBe('');
+    await expect(shown).toContainText(short);
+    expect(requests()).toBe(written);
+
+    // Greetings go the same way, until the first message.
+    const harbor = await apiOk<{ universe: { id: string } }>(page, 'POST', '/universes', {
+      body: { name: 'Harbor', data: { scenarios: [{ name: 'Docks', greetings: ['First opening.', 'Second opening.'] }] } },
+    });
+    const opened = await apiOk<{ chat: { id: string } }>(page, 'POST', '/chats', {
+      body: { name: 'Openings', universe_id: harbor.universe.id, scenario: 'Docks', connection_id: world.connectionId, promptbook_refs: [] },
+    });
+    await gotoChat(page, origin, opened.chat.id);
+    await expect(shown).toContainText('First opening.');
+    await swipe(-320);
+    await expect(shown).toContainText('Second opening.');
+    await expect(page.locator('[data-variant-pager]')).toContainText('2 / 2');
+    await page.reload();
+    await expect(shown).toContainText('Second opening.');
+  });
+});
+
 test('an exported chat imports as a new chat with the same messages', async ({ page }) => {
   await withRealEnvironment(async ({ stub, origin }) => {
     await setupAccountViaApi(page, origin);
@@ -1065,7 +1146,7 @@ test('gallery bulk upload, tag sets, reorder, and a public link', async ({ page 
     const order = () => assets.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-gallery-asset-id')));
     const before = await order();
 
-    await page.locator(`[data-gallery-asset-later="${before[0]}"]`).click();
+    await page.locator(`[data-gallery-asset="${before[0]}"] [data-drag-grip]`).press('ArrowDown');
     await expect.poll(order).toEqual([before[1], before[0]]);
 
     await page.locator(`[data-gallery-asset-select="${before[0]}"]`).click();
@@ -1687,20 +1768,22 @@ test('State displays: put in another order, and each in its own live window', as
 
     // Dragged, then moved from the menu; a reload and another chat keep it.
     const items = panel.locator('[data-state-section]');
-    const grip = (await items.nth(2).locator('[data-state-drag]').boundingBox())!;
+    const grip = (await items.nth(2).locator('[data-drag-grip]').boundingBox())!;
     const first = (await items.nth(0).boundingBox())!;
     await page.mouse.move(grip.x + 6, grip.y + 10);
     await page.mouse.down();
     await page.mouse.move(grip.x + 20, grip.y - 20, { steps: 4 });
     await page.mouse.move(first.x + 60, first.y + 8, { steps: 6 });
     await page.mouse.move(first.x + 62, first.y + 8);
-    await expect(panel.locator('[data-state-drop]')).toBeVisible();
+    await expect(panel.locator('[data-drop]')).toBeVisible();
     await shot(page, 'dragging');
     await page.mouse.up();
     await expect(titles).toHaveText(['Jobs', 'Journey', 'Travelers']);
     await items.nth(2).locator('[data-state-menu]').click();
     await expect(page.getByRole('menuitem', { name: "Use the card's order" })).toBeEnabled();
     await shot(page, 'menu');
+    await page.keyboard.press('Escape');
+    await items.nth(2).locator('[data-drag-grip]').click();
     await page.getByRole('menuitem', { name: 'Move up' }).click();
     await expect(titles).toHaveText(['Jobs', 'Travelers', 'Journey']);
     await page.reload();

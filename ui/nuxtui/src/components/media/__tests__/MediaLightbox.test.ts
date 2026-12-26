@@ -347,28 +347,28 @@ describe('MediaLightbox viewer', () => {
     mocks.media.lightbox = { chatId: 'c1', imageId: 'i-queued' };
     const queued = mountLightbox();
     await flush();
-    expect(q('[data-lightbox-status]')?.textContent).toContain('Queued');
+    expect(q('[data-swipe-page="shown"] [data-lightbox-status]')?.textContent).toContain('Queued');
     queued.unmount();
     await flush();
 
     mocks.media.lightbox = { chatId: 'c1', imageId: 'i-gen' };
     const generating = mountLightbox();
     await flush();
-    expect(q('[data-lightbox-status]')?.textContent).toContain('Generating');
+    expect(q('[data-swipe-page="shown"] [data-lightbox-status]')?.textContent).toContain('Generating');
     generating.unmount();
     await flush();
 
     mocks.media.lightbox = { chatId: 'c1', imageId: 'i-error' };
     const errored = mountLightbox();
     await flush();
-    expect(q('[data-lightbox-error]')?.textContent).toContain('Provider failed');
+    expect(q('[data-swipe-page="shown"] [data-lightbox-error]')?.textContent).toContain('Provider failed');
     errored.unmount();
     await flush();
 
     mocks.media.lightbox = { chatId: 'c1', imageId: 'i-cancel' };
     const cancelled = mountLightbox();
     await flush();
-    expect(q('[data-lightbox-cancelled]')?.textContent).toContain('Image was cancelled.');
+    expect(q('[data-swipe-page="shown"] [data-lightbox-cancelled]')?.textContent).toContain('Image was cancelled.');
     cancelled.unmount();
     await flush();
   });

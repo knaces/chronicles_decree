@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import ContainerFooter from '@/components/container/ContainerFooter.vue';
+import SwipePages from '@/components/container/SwipePages.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
 import { useChatStore, useCollectionsStore } from '@/stores';
 import type { Row } from '@/stores';
@@ -62,11 +63,20 @@ async function start(): Promise<void> {
         <p class="m-0 text-sm text-default">
           A new chat starts here and goes on from the version below. This chat stays as it is.
         </p>
-        <GreetingPreview
-          :label="greeting ? 'Opening message' : 'Reply'"
-          :text="versions[index] ?? ''"
-          :universe="universe"
-        />
+        <SwipePages
+          v-slot="{ index: page }"
+          :index="index"
+          :total="versions.length"
+          label="Versions"
+          :show="(page) => { index = page; }"
+          :locked="busy"
+        >
+          <GreetingPreview
+            :label="greeting ? 'Opening message' : 'Reply'"
+            :text="versions[page] ?? ''"
+            :universe="universe"
+          />
+        </SwipePages>
         <VariantPager
           noun="version"
           :index="index"

@@ -672,7 +672,8 @@ export async function expectCommittedRowText(
 ): Promise<void> {
   const row = page.locator(`[data-row-id="${rowId}"]`);
   await expect(row).toBeVisible();
-  const prose = row.locator('[data-markdown-prose]').first();
+  // Versions beside the one shown are there too, out of sight.
+  const prose = row.locator('[data-markdown-prose]:not([data-swipe-page="near"] *)').first();
   await expect
     .poll(async () => normalizeText(await prose.innerText()), { timeout: 10_000 })
     .toBe(expected);
