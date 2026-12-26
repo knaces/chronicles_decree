@@ -351,6 +351,8 @@ describe('pausing while nobody looks', () => {
     vi.stubGlobal('fetch', authenticatedFetch(streams));
     await bootWorker(worker!);
     await vi.waitFor(() => expect(streams).toHaveLength(1));
+    // Boot ends with a look at the queue; a clock moved during it counts as busy.
+    await vi.waitFor(() => expect(worker!.isBusy()).toBe(false), { interval: 1 });
     let offset = 0;
     const real = Date.now.bind(Date);
     vi.spyOn(Date, 'now').mockImplementation(() => real() + offset);

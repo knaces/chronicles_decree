@@ -2060,6 +2060,7 @@ export {
   errorMessage as errorShapeMessage,
   executeStreamAction,
   handleChatScopeRemoved,
+  isBusy,
   maybeReconcileDestructiveJob,
   reconciledJobChat,
   refreshAuth,
