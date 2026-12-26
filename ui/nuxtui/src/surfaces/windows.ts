@@ -8,6 +8,8 @@ import { canHostSurface, getSurface } from './registry';
 import { surfaceContextFromJson, surfaceContextToJson } from './context-json';
 import type { SurfaceContext } from './types';
 import { buildPopoutUrl, windowNameForSurface } from './urls';
+import { noteOpenedAt, windowSpot, windowSpotKey } from './window-spots';
+import type { WindowSpot } from './window-spots';
 
 /** Live browser windows tracked by target name so a re-open focuses them. */
 const tracked = new Map<string, Window>();
@@ -29,6 +31,24 @@ function watchClosed(name: string, win: Window, surfaceId: string, instanceKey: 
     tracked.delete(name);
     void useUiStateStore().recordWindowClosed(surfaceId, instanceKey, 'close');
   }, CLOSED_CHECK_MS);
+}
+
+/** Shift between two windows that would open on top of each other. */
+const CASCADE_PX = 32;
+
+/** Where a surface window opens: as last left, beside any other window there. */
+function spotFor(surfaceId: string, ctx: SurfaceContext): WindowSpot {
+  const spot = { ...getSurface(surfaceId)?.windowSize, ...windowSpot(windowSpotKey(surfaceId, ctx)) };
+  const live = [...tracked.values()].filter((win) => !win.closed);
+  while (
+    spot.left !== undefined &&
+    spot.top !== undefined &&
+    live.some((win) => win.screenX === spot.left && win.screenY === spot.top)
+  ) {
+    spot.left += CASCADE_PX;
+    spot.top += CASCADE_PX;
+  }
+  return spot;
 }
 
 function baseUrl(): string {
@@ -185,9 +205,11 @@ export function openSurfaceWindow(
   }
 
   const url = buildPopoutUrl(surfaceId, ctx, baseUrl());
-  const size = def.windowSize ? `,width=${def.windowSize.width},height=${def.windowSize.height}` : '';
-  const opened = window.open(url, name, `popup=yes${size}`);
+  const spot = spotFor(surfaceId, ctx);
+  const features = ['popup=yes', ...Object.entries(spot).map(([key, value]) => `${key}=${value}`)];
+  const opened = window.open(url, name, features.join(','));
   if (!opened) return { ok: false, reason: 'blocked' };
+  noteOpenedAt(opened, spot);
   tracked.set(name, opened);
   void ui.recordWindowOpen(record);
   watchClosed(name, opened, surfaceId, instanceKey);

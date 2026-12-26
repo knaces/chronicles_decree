@@ -22,6 +22,7 @@ import {
   restoreWindows,
   windowOpenFailureNotice,
 } from '@/surfaces/windows';
+import { useOtherScreensOffer } from '@/surfaces/pop-out';
 import type { SurfaceContext } from '@/surfaces/types';
 import { useUiStateStore } from '@/stores';
 import type { WindowRecord } from '@/stores';
@@ -31,6 +32,7 @@ defineProps<{ context?: SurfaceContext }>();
 
 const ui = useUiStateStore();
 const toast = useToast();
+const offerOtherScreens = useOtherScreensOffer();
 const { target: footerTarget } = useOverlayDialogFooter();
 
 const records = computed<WindowRecord[]>(() =>
@@ -55,13 +57,16 @@ function openRecord(record: WindowRecord): void {
   );
   if (!outcome.ok) {
     toast.add(windowOpenFailureNotice(outcome, recordTitle(record)));
+    return;
   }
+  void offerOtherScreens();
 }
 
 function restoreAll(): void {
   if (empty.value) return;
   const result = restoreWindows();
   if (result.blocked > 0) toast.add(restoreBlockedNotice(result.blocked));
+  void offerOtherScreens();
 }
 </script>
 

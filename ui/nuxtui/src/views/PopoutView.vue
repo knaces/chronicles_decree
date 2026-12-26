@@ -28,7 +28,9 @@ import {
   buildWindowRecord,
   canHostSurface,
   getSurface,
+  rememberWindowSpot,
   surfaceContextFromQuery,
+  windowSpotKey,
 } from '@/surfaces';
 import type { SurfaceContext } from '@/surfaces';
 import type { WindowRecord } from '@/stores';
@@ -233,8 +235,11 @@ function onPageShow(event: PageTransitionEvent): void {
   registerWindow();
 }
 
+let forgetSpot: (() => void) | null = null;
+
 onMounted(() => {
   disposed = false;
+  if (definition) forgetSpot = rememberWindowSpot(windowSpotKey(definition.id, ctx));
   if (chatDeleted.value) return;
   void bindOwnedChat();
   if (typeof window === 'undefined') return;
@@ -245,6 +250,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   disposed = true;
+  forgetSpot?.();
   if (typeof window !== 'undefined') {
     window.removeEventListener('pagehide', onPageHide);
     window.removeEventListener('pageshow', onPageShow);

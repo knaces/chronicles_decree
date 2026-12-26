@@ -5,6 +5,7 @@ export * from './context-json';
 export * from './overlay';
 export * from './openers';
 export * from './windows';
+export * from './window-spots';
 export * from './library-import';
 export * from './surface-loader';
 export { default as SurfaceHost } from './SurfaceHost.vue';

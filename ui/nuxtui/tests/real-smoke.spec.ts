@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { saidByBrowser, stubBrowserVoices } from './browser-speech-stub';
-import { expect, test } from '@playwright/test';
+import { chromium, expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import {
   apiExpect,
@@ -1761,4 +1761,83 @@ test('State displays: put in another order, and each in its own live window', as
     await apiOk(page, 'DELETE', `/chats/${chat.id}`, { body: { expected_revision: now.revision } });
     await expect(kept.locator('[data-popout-chat-deleted-notice]')).toBeVisible();
   });
+});
+
+test('pop-out windows open where they were left, on another screen once the browser allows it', async () => {
+  const browser = await chromium.launch({
+    channel: 'chromium',
+    args: ['--screen-info={0,0 1600x900}{1600,0 1600x900}'],
+  });
+  try {
+    await withRealEnvironment(async ({ stub, origin }) => {
+      const context = await browser.newContext({ viewport: null });
+      context.setDefaultTimeout(15_000);
+      const page = await context.newPage();
+      await setupAccountViaApi(page, origin);
+      const world = await seedStubWorld(page, stub);
+      await gotoChat(page, origin, world.chatId);
+      const popOut = async (): Promise<Page> => {
+        const opened = context.waitForEvent('page');
+        await page.getByRole('button', { name: 'Pop out Lore' }).click();
+        const popup = await opened;
+        await expect(popup.getByRole('button', { name: 'Close', exact: true })).toBeVisible();
+        return popup;
+      };
+      const place = (popup: Page) => popup.evaluate(() => [window.screenX, window.screenY]);
+      const spot = () => page.evaluate(() => localStorage.getItem('chronicles-window-spots') ?? '');
+      const close = async (popup: Page): Promise<void> => {
+        const closed = popup.waitForEvent('close');
+        await popup.getByRole('button', { name: 'Close', exact: true }).click();
+        await closed;
+      };
+
+      if (!(await page.getByRole('button', { name: 'Pop out Lore' }).isVisible())) {
+        await page.locator('[data-chat-tool="chat.lore"]').click();
+      }
+      let popup = await popOut();
+      await popup.evaluate(() => {
+        window.resizeTo(700, 600);
+        window.moveTo(240, 130);
+      });
+      await expect.poll(spot).toContain('"left":240,"top":130');
+      const width = await popup.evaluate(() => window.innerWidth);
+      await expect.poll(spot).toContain(`"width":${width}`);
+      await close(popup);
+      popup = await popOut();
+      expect(await place(popup)).toEqual([240, 130]);
+      expect(await popup.evaluate(() => window.innerWidth)).toBe(width);
+      await close(popup);
+
+      // A spot on the second screen: in view on this one until it is allowed.
+      await page.evaluate(() =>
+        localStorage.setItem('chronicles-window-spots', '{"chat.lore":{"left":1900,"top":150,"width":600,"height":500}}'),
+      );
+      popup = await popOut();
+      expect((await place(popup))[0]).toBeLessThan(1600);
+      const offer = page.getByRole('button', { name: 'Allow', exact: true });
+      await expect(offer).toBeVisible();
+      const cdp = await browser.newBrowserCDPSession();
+      const { browserContextIds } = await cdp.send('Target.getBrowserContexts');
+      for (const browserContextId of browserContextIds) {
+        await cdp.send('Browser.grantPermissions', { origin, browserContextId, permissions: ['windowManagement'] });
+      }
+      await offer.click();
+      await expect.poll(() => place(popup)).toEqual([1900, 150]);
+      await close(popup);
+      popup = await popOut();
+      expect(await place(popup)).toEqual([1900, 150]);
+      await close(popup);
+
+      // That screen is gone: the window is in view, and the spot is kept for later.
+      await page.evaluate(() =>
+        localStorage.setItem('chronicles-window-spots', '{"chat.lore":{"left":9000,"top":150,"width":600,"height":500}}'),
+      );
+      popup = await popOut();
+      expect((await place(popup))[0]).toBeLessThan(1600);
+      await popup.waitForTimeout(1500);
+      expect(await spot()).toContain('"left":9000');
+    });
+  } finally {
+    await browser.close();
+  }
 });
