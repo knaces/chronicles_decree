@@ -1191,6 +1191,7 @@ No test functions.
 - TestDraftShares
 - TestDraftSharesTheScenePrefixAndStaysOutOfItsEntry
 - TestDroppedSynthesizedEntryNames
+- TestEditedLoreHasOneUpdatedCopy
 - TestEntryIsolationAcrossScopesAndProfiles
 - TestExplicitZeroBudgetSettings
 - TestExtensionChangeKindNoOpAndRenderedOnNextPull
@@ -1207,7 +1208,10 @@ No test functions.
 - TestLoreAppendLifecycleAndOrder
 - TestLoreAppendsKeepSentTurnsCached
 - TestLoreCooldownAcrossPulls
+- TestLoreIsSentOnce
+- TestLoreOncePerPartyCall
 - TestLoreStarvationRecentTrimIgnoreBudgetAndOverage
+- TestLoreSwitchedBetweenTransientAndNormal
 - TestLoreTriggersOnMessageBeingSent
 - TestMainReferenceMovesWithoutRebuild
 - TestMarkCacheColdClearsChainAndForcesRebuild
@@ -1253,6 +1257,7 @@ No test functions.
 - TestSearchTerms
 - TestSentLoreEditsAndRemovals
 - TestSentMessageUsesHistoryRules
+- TestSeparateEntriesWithSameTextBothSent
 - TestShortAndImageHashBoundaries
 - TestSimpleSplitIgnoresSavedAdvancedValues
 - TestSplitFixtureMatchesTheBrowser
@@ -1401,6 +1406,7 @@ No test functions.
 - TestJobPinBlocksDeleteAndSweep
 - TestLLMCompressionWritesOnlyRowsAPromptCanUse
 - TestLazyOpenMigratesAndSeeds
+- TestLoreFromEverySourceIsSentOnce
 - TestNormalChatRoleDefaultOverrideClearAndMissing
 - TestNoteOrderPastNine
 - TestNotesInPrompt
