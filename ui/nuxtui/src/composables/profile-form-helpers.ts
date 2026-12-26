@@ -19,20 +19,6 @@ export const PARTY_PAIR_PATHS: readonly string[] = ROLE_DEFAULT_DEFS.filter(
   (def) => def.pairGroup === 'party',
 ).map((def) => def.key);
 
-export const GUIDED_OVERRIDE_KINDS = [
-  'universe',
-  'scenario',
-  'greeting',
-  'character',
-] as const;
-export type GuidedOverrideKind = (typeof GUIDED_OVERRIDE_KINDS)[number];
-
-export const GUIDED_OVERRIDE_LABELS: Record<GuidedOverrideKind, string> = {
-  universe: 'Universe',
-  scenario: 'Scenario',
-  greeting: 'Greeting',
-  character: 'Character',
-};
 
 export const QUEUE_SETTING_SECTIONS = [
   'Generation capacity',

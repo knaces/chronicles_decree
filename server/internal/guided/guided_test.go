@@ -280,6 +280,10 @@ func TestTemplateSchemaOverridePrecedence(t *testing.T) {
 	if cat.Scopes[0].TemplateSource != "profile" || cat.Scopes[0].ProfileTemplate != true {
 		t.Fatalf("catalog universe scope = %+v", cat.Scopes[0])
 	}
+	// The original stays readable beside its override.
+	if shipped := cat.Shipped["universe"]; shipped.Template == "" || shipped.Template == cat.Templates["universe"] || len(shipped.Schema) == 0 {
+		t.Fatalf("shipped universe = %+v", shipped)
+	}
 
 	// Request override wins over profile.
 	preview, err = f.mgr.Preview(ctx, guided.Request{

@@ -813,6 +813,7 @@ async function main() {
       guided.body.connection_id === 'conn2' &&
       typeof guided.body.templates.universe === 'string' &&
       typeof guided.body.schemas.universe === 'object' &&
+      guided.body.shipped.lore_entry.template.length > 0 &&
       guided.body.overrides.universe &&
       guided.body.catalog_version === '1' &&
       guided.body.scopes.find((s) => s.kind === 'universe').next_kinds.includes('scenario') &&

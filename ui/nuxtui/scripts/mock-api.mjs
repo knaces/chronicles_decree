@@ -1546,12 +1546,15 @@ function guidedCatalogView() {
       : '';
   const templates = {};
   const schemas = {};
+  const shipped = {};
   const overrides = {};
   const scopes = [];
   for (const scope of state.guided.scopes) {
     const effective = resolveGuidedPromptConfig(scope.kind, values, '', '');
     templates[scope.kind] = effective.template;
     schemas[scope.kind] = effective.schema;
+    const plain = resolveGuidedPromptConfig(scope.kind, {}, '', '');
+    shipped[scope.kind] = { template: plain.template, schema: plain.schema };
     overrides[scope.kind] = {
       template: effective.profileTemplate,
       schema: effective.profileSchema,
@@ -1576,6 +1579,7 @@ function guidedCatalogView() {
     scopes,
     templates,
     schemas,
+    shipped,
     overrides,
     catalog_version: state.guided.catalog_version,
     web_search_protocols: [...GUIDED_WEB_SEARCH_PROTOCOLS],

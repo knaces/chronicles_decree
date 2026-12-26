@@ -137,6 +137,7 @@ function catalogFixture(): GuidedCatalogResponse {
       { ...scope('lorebook'), research: true },
       { ...scope('lore_entry'), research: true },
     ],
+    shipped: {},
     templates: {},
     web_search_protocols: ['nanogpt', 'openrouter'],
   };

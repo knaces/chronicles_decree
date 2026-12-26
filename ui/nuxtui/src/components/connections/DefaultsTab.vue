@@ -25,19 +25,20 @@ import FormSection from '@/components/container/FormSection.vue';
 import GroupedFields from '@/components/container/GroupedFields.vue';
 import SettingsTabPanel from '@/components/settings/SettingsTabPanel.vue';
 import {
+  GUIDED_OVERRIDE_KINDS,
+  GUIDED_OVERRIDE_LABELS,
   ROLE_DEFAULT_DEFS,
   UNIVERSE_REACTION_KIND,
   UNIVERSE_REACTION_ROLE,
   profileFieldDefs,
   useCollectionsStore,
+  useGuidedStore,
 } from '@/stores';
 import type { ProfileFieldDef } from '@/stores';
 import {
   DEFAULTS_EXPRESSION_SECTIONS,
   DEFAULTS_PROMPT_SECTIONS,
   DEFAULTS_SPEECH_SECTIONS,
-  GUIDED_OVERRIDE_KINDS,
-  GUIDED_OVERRIDE_LABELS,
   PARTY_USER_INHERIT_VALUE,
   characterOptionLabel,
   lorebookOptionLabel,
@@ -54,6 +55,7 @@ import VoiceField from '@/components/speech/VoiceField.vue';
 
 const form = useProfileConfigForm('defaults');
 const collections = useCollectionsStore();
+const guided = useGuidedStore();
 
 const roleDefs = ROLE_DEFAULT_DEFS;
 const reactionRole = UNIVERSE_REACTION_ROLE;
@@ -367,6 +369,29 @@ function retryCharacters(): void {
         aria-labelledby="defaults-guided-heading"
         form
       >
+        <UAlert
+          v-if="guided.catalogError && !guided.catalogLoaded"
+          data-guided-shipped-error
+          class="col-span-full"
+          color="error"
+          variant="subtle"
+          title="The original texts could not be read"
+          :description="formatUiErrorText(guided.catalogError)"
+          role="alert"
+        >
+          <template #actions>
+            <UButton
+              type="button"
+              label="Retry"
+              size="xs"
+              color="neutral"
+              variant="outline"
+              class="touch-target"
+              :loading="guided.catalogLoading"
+              @click="guided.retryCatalog()"
+            />
+          </template>
+        </UAlert>
         <GroupedFields v-slot="{ field: def }" :fields="guidedDefs" :wide="() => true">
           <ConfigField
             :form="form"
@@ -374,14 +399,14 @@ function retryCharacters(): void {
             :label="def.label"
             :group-label="def.groupLabel"
             :help="def.help"
+            :effective-summary="form.canResetField(def.path) ? 'Changed' : 'Original'"
             @reset="resetField(def.path)"
           >
             <ConfigFieldControl
               :form="form"
               :def="def"
-              :min="def.min"
-              :max="def.max"
-              placeholder="Empty uses shipped default"
+              :disabled="!guided.catalogLoaded"
+              :placeholder="guided.catalogLoading ? 'Loading the text...' : 'Empty: the original text is used'"
             />
           </ConfigField>
         </GroupedFields>

@@ -81,6 +81,7 @@ function catalog(scopes: GuidedScopeResponse[] = [
     overrides: {},
     schemas: {},
     scopes,
+    shipped: {},
     templates: {},
     web_search_protocols: [],
   };

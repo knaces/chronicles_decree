@@ -1910,12 +1910,19 @@ export const GuidedScopeResponseSchema = z.looseObject({
 });
 export type GuidedScopeResponse = z.infer<typeof GuidedScopeResponseSchema>;
 
+export const GuidedShippedResponseSchema = z.looseObject({
+  schema: z.record(z.string(), z.unknown()),
+  template: z.string(),
+});
+export type GuidedShippedResponse = z.infer<typeof GuidedShippedResponseSchema>;
+
 export const GuidedCatalogResponseSchema = z.looseObject({
   catalog_version: z.string(),
   connection_id: z.string().optional(),
   overrides: z.record(z.string(), GuidedOverrideStateResponseSchema),
   schemas: z.record(z.string(), z.record(z.string(), z.unknown())),
   scopes: z.array(GuidedScopeResponseSchema),
+  shipped: z.record(z.string(), GuidedShippedResponseSchema),
   templates: z.record(z.string(), z.string()),
   web_search_protocols: z.array(z.string()),
 });

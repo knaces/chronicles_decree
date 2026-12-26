@@ -53,9 +53,10 @@ const placeholder = computed(() => {
   return 'Not set';
 });
 
-const textValue = computed(() =>
-  typeof storedValue.value === 'string' ? storedValue.value : '',
-);
+const textValue = computed(() => {
+  const value = storedValue.value ?? (props.def.prefill ? effective.value : undefined);
+  return typeof value === 'string' ? value : '';
+});
 
 const numberValue = computed(() =>
   typeof storedValue.value === 'number' && Number.isFinite(storedValue.value)
@@ -187,7 +188,8 @@ function onEngines(rows: EngineRow[]): void {
 function onText(value: unknown): void {
   if (controlDisabled.value) return;
   const next = value === null || value === undefined ? '' : String(value);
-  if (next.length === 0) {
+  // Emptying a prefilled text must not bring it back under the cursor.
+  if (next.length === 0 && !props.def.prefill) {
     props.form.setField(props.def.path, undefined);
     return;
   }
@@ -262,10 +264,11 @@ function onQuick(value: unknown): void {
       v-else-if="props.def.control === 'textarea'"
       :data-profile-input="props.def.path"
       :model-value="textValue"
-      :rows="3"
+      :rows="props.def.prefill ? 12 : 3"
       :placeholder="placeholder"
       :disabled="controlDisabled"
       class="w-full"
+      :class="props.def.prefill ? 'font-mono text-meta' : undefined"
       @update:model-value="onText"
     />
     <ConfigNumberField

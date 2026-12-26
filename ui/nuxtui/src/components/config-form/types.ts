@@ -37,6 +37,8 @@ export interface ConfigControlDef {
   options?: readonly ConfigControlOption[];
   /** A select of few options shown as buttons. */
   quick?: boolean;
+  /** The text in force stands in the field to be edited, not as a placeholder. */
+  prefill?: boolean;
   /** Common values offered under a number field. */
   picks?: readonly NumberPick[];
 }

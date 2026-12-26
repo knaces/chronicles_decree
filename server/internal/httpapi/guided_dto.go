@@ -24,12 +24,20 @@ type GuidedOverrideStateResponse struct {
 	Schema   bool `json:"schema"`
 }
 
+// GuidedShippedResponse is what a kind uses without any override.
+type GuidedShippedResponse struct {
+	Template string         `json:"template"`
+	Schema   map[string]any `json:"schema"`
+}
+
 // GuidedCatalogResponse is GET /guided: effective kinds, templates, schemas,
-// and source info (shipped vs profile overrides).
+// and source info (shipped vs profile overrides), with the shipped texts an
+// override starts from.
 type GuidedCatalogResponse struct {
 	Scopes         []GuidedScopeResponse                  `json:"scopes"`
 	Templates      map[string]string                      `json:"templates"`
 	Schemas        map[string]map[string]any              `json:"schemas"`
+	Shipped        map[string]GuidedShippedResponse       `json:"shipped"`
 	Overrides      map[string]GuidedOverrideStateResponse `json:"overrides"`
 	ConnectionID   string                                 `json:"connection_id,omitempty"`
 	CatalogVersion string                                 `json:"catalog_version"`

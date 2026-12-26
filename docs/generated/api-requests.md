@@ -3272,6 +3272,7 @@ Type: `GuidedCatalogResponse`
 | `overrides` | Overrides | `map[string]GuidedOverrideStateResponse` | yes | nested shape: GuidedOverrideStateResponse |
 | `schemas` | Schemas | `map[string]map[string]any` | yes | - |
 | `scopes` | Scopes | `[]GuidedScopeResponse` | yes | nested shape: GuidedScopeResponse |
+| `shipped` | Shipped | `map[string]GuidedShippedResponse` | yes | nested shape: GuidedShippedResponse |
 | `templates` | Templates | `map[string]string` | yes | - |
 | `web_search_protocols` | WebSearchProtocols | `[]string` | yes | - |
 
@@ -5688,6 +5689,13 @@ Nested struct shapes referenced by route request and response field tables.
 | `schema_source` | SchemaSource | `string` | yes | - |
 | `shipped_version` | ShippedVersion | `string` | no | - |
 | `template_source` | TemplateSource | `string` | yes | - |
+
+### GuidedShippedResponse
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `schema` | Schema | `map[string]any` | yes | - |
+| `template` | Template | `string` | yes | - |
 
 ### GuidedSource
 

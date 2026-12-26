@@ -70,6 +70,8 @@ export interface ProfileFieldDef {
   integer?: boolean;
   /** A select of few options shown as buttons. */
   quick?: boolean;
+  /** A text whose default stands in the field to be edited; '' stores nothing. */
+  prefill?: boolean;
   /** Common values offered under a number field. */
   picks?: readonly NumberPick[];
   options?: readonly ProfileFieldOption[];
@@ -276,8 +278,8 @@ const ROLE_FIELD_DEFS: ProfileFieldDef[] = ROLE_DEFAULT_DEFS.map((def) => ({
   ...(def.pairGroup === 'party' ? { pair: true } : {}),
 }));
 
-const GUIDED_OVERRIDE_KINDS = ['universe', 'scenario', 'greeting', 'character', 'lorebook', 'lore_entry'] as const;
-const GUIDED_OVERRIDE_LABELS: Record<(typeof GUIDED_OVERRIDE_KINDS)[number], string> = {
+export const GUIDED_OVERRIDE_KINDS = ['universe', 'scenario', 'greeting', 'character', 'lorebook', 'lore_entry'] as const;
+export const GUIDED_OVERRIDE_LABELS: Record<(typeof GUIDED_OVERRIDE_KINDS)[number], string> = {
   universe: 'Universe',
   scenario: 'Scenario',
   greeting: 'Greeting',
@@ -293,7 +295,8 @@ const GUIDED_OVERRIDE_FIELDS: ProfileFieldDef[] = GUIDED_OVERRIDE_KINDS.flatMap(
     label: `${GUIDED_OVERRIDE_LABELS[kind]}: instruction`,
     groupLabel: 'Instruction',
     control: 'textarea' as const,
-    help: 'What guided add asks the AI for. Empty uses the shipped text.',
+    prefill: true,
+    help: 'What guided add asks the AI for. The text shown is what is used now. Reset, or an empty field, brings the original back.',
   },
   {
     path: `guided.${kind}.schema`,
@@ -302,7 +305,8 @@ const GUIDED_OVERRIDE_FIELDS: ProfileFieldDef[] = GUIDED_OVERRIDE_KINDS.flatMap(
     label: `${GUIDED_OVERRIDE_LABELS[kind]}: fields`,
     groupLabel: 'Fields',
     control: 'textarea' as const,
-    help: 'Which fields the AI fills in, as a JSON schema. Empty uses the shipped one.',
+    prefill: true,
+    help: 'Which fields the AI fills in, as a JSON schema. Change it only if you know the format. Reset, or an empty field, brings the original back.',
   },
 ]);
 

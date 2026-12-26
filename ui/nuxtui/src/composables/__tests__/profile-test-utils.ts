@@ -16,6 +16,7 @@ import type {
   Book,
   ConnectionDTO,
   DefaultsResponse,
+  GuidedCatalogResponse,
   ProfileConfigResponse,
   ProfileEffectiveResponse,
   PromptbookEntry,
@@ -64,6 +65,7 @@ export const profileHarness = {
   configPatch: vi.fn(),
   effectiveGet: vi.fn(),
   defaultsGet: vi.fn(),
+  guidedGet: vi.fn(),
   library: makeLibraryMocks(),
 };
 
@@ -78,6 +80,8 @@ export function createProfileSyncModule() {
       observeRecords: mirror.observeRecords,
       observeRecord: mirror.observeRecord,
       observeJobs: () => of([]),
+      observeOutbox: () => of([]),
+      guided: { get: mirror.single('guided', profileHarness.guidedGet) },
       providers: mirror.providers({ connections: { list: profileHarness.connectionsList } }),
       profile: mirror.profile({
         config: { get: profileHarness.configGet, patch: profileHarness.configPatch },
@@ -221,6 +225,22 @@ export function makeLorebook(id: string, displayName: string): Book {
   } as unknown as Book;
 }
 
+/** Guided add with one recognizable shipped text per kind. */
+function guidedCatalog(): GuidedCatalogResponse {
+  const kinds = ['universe', 'scenario', 'greeting', 'character', 'lorebook', 'lore_entry'];
+  return {
+    catalog_version: '1',
+    overrides: {},
+    schemas: {},
+    scopes: [],
+    shipped: Object.fromEntries(
+      kinds.map((kind) => [kind, { template: `Shipped ${kind} {{BRIEF}}`, schema: { title: kind } }]),
+    ),
+    templates: {},
+    web_search_protocols: [],
+  };
+}
+
 export function resetProfileHarness(): void {
   mirror.reset();
   resetMockTree(profileHarness.library as unknown as Record<string, unknown>);
@@ -229,12 +249,14 @@ export function resetProfileHarness(): void {
   profileHarness.configPatch.mockReset();
   profileHarness.effectiveGet.mockReset();
   profileHarness.defaultsGet.mockReset();
+  profileHarness.guidedGet.mockReset();
 
   profileHarness.connectionsList.mockResolvedValue([]);
   profileHarness.configGet.mockResolvedValue(makeConfig({}, 1));
   profileHarness.configPatch.mockResolvedValue(makeConfig({}, 2));
   profileHarness.effectiveGet.mockResolvedValue(makeEffective({}));
   profileHarness.defaultsGet.mockResolvedValue(makeDefaults());
+  profileHarness.guidedGet.mockResolvedValue(guidedCatalog());
   profileHarness.library.universes.list.mockResolvedValue([]);
   profileHarness.library.characters.list.mockResolvedValue([]);
   profileHarness.library.promptbook.list.mockResolvedValue([]);

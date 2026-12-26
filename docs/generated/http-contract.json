@@ -7420,6 +7420,15 @@
           ]
         },
         {
+          "json": "shipped",
+          "go": "Shipped",
+          "type": "map[string]GuidedShippedResponse",
+          "required": true,
+          "nested": [
+            "GuidedShippedResponse"
+          ]
+        },
+        {
           "json": "templates",
           "go": "Templates",
           "type": "map[string]string",
@@ -7769,6 +7778,26 @@
         {
           "json": "template_source",
           "go": "TemplateSource",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "GuidedShippedResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "schema",
+          "go": "Schema",
+          "type": "map[string]any",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "template",
+          "go": "Template",
           "type": "string",
           "required": true,
           "nested": []

@@ -236,6 +236,10 @@ describe('DefaultsTab', () => {
       'guided.greeting.schema',
       'guided.character.template',
       'guided.character.schema',
+      'guided.lorebook.template',
+      'guided.lorebook.schema',
+      'guided.lore_entry.template',
+      'guided.lore_entry.schema',
       'party.user_character_id',
       'prompting.scene.action_writer_enabled',
       'prompting.scene.action_writer',
@@ -568,7 +572,21 @@ describe('DefaultsTab', () => {
     expect(drafts().value.party?.user_character_id).toBeUndefined();
 
     const templateField = field(app, 'guided.universe.template');
-    expect(templateField.find('textarea').attributes('placeholder')).toContain('shipped default');
+    // The text in force stands in the field; Reset is there only while it differs.
+    const templateText = () => (templateField.find('textarea').element as HTMLTextAreaElement).value;
+    expect(templateText()).toBe('old-template');
+    await templateField.find('[data-profile-reset]').trigger('click');
+    await nextTick();
+    expect(templateText()).toBe('Shipped universe {{BRIEF}}');
+    expect(templateField.find('[data-profile-reset]').exists()).toBe(false);
+    await templateField.find('textarea').setValue('');
+    await nextTick();
+    expect(templateText()).toBe('');
+    await templateField.find('textarea').setValue('Shipped universe {{BRIEF}}');
+    await nextTick();
+    expect((drafts().value as { guided: { universe?: object } }).guided.universe).toBeUndefined();
+    const loreSchema = field(app, 'guided.lore_entry.schema').find('textarea');
+    expect(JSON.parse((loreSchema.element as HTMLTextAreaElement).value)).toEqual({ title: 'lore_entry' });
     await templateField.find('textarea').setValue('{{BRIEF}} {{SCHEMA}}');
     await nextTick();
     expect(

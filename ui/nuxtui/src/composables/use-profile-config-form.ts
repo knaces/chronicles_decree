@@ -19,6 +19,7 @@ import {
   resolveRoleDefault,
   setDraftLeaf,
   useCollectionsStore,
+  useGuidedStore,
   useSettingsStore,
   validateProfileTab,
 } from '@/stores';
@@ -86,6 +87,17 @@ export interface ProfileConfigFormController {
 export function useProfileConfigForm(tab: ProfileFormTab): ProfileConfigFormController {
   const settings = useSettingsStore();
   const collections = useCollectionsStore();
+  const guided = tab === 'defaults' ? useGuidedStore() : null;
+  const prefilled = new Set(profileFieldDefs(tab).filter((def) => def.prefill).map((def) => def.path));
+
+  // A prefilled text stored empty means its default, the same as none stored.
+  function storedDraft(values: Record<string, unknown> | null | undefined): Record<string, unknown> {
+    let draft = profileTabDraftFromValues(values, tab);
+    for (const path of prefilled) {
+      if (getByPath(draft, path) === '') draft = removeDraftLeaf(draft, path);
+    }
+    return draft;
+  }
 
   const configLoaded = computed(
     () => settings.profileConfigLoaded && settings.profileConfig !== null,
@@ -96,7 +108,7 @@ export function useProfileConfigForm(tab: ProfileFormTab): ProfileConfigFormCont
   const snapshot = computed<ConfigFormSnapshot<Record<string, unknown>> | null>(() => {
     const config = settings.profileConfig;
     if (!config) return null;
-    return { value: profileTabDraftFromValues(config.values, tab), revision: config.revision };
+    return { value: storedDraft(config.values), revision: config.revision };
   });
 
   // Shipped values of the profile and scroll catalogs: what a field means when
@@ -106,6 +118,10 @@ export function useProfileConfigForm(tab: ProfileFormTab): ProfileConfigFormCont
     for (const id of ['profile', 'scroll']) {
       const catalog = settings.defaults?.configs.find((entry) => entry.id === id);
       if (catalog) merged = overlayDraftOnEffective(merged, catalog.values);
+    }
+    for (const [kind, shipped] of Object.entries(guided?.catalog?.shipped ?? {})) {
+      merged = setDraftLeaf(merged, `guided.${kind}.template`, shipped.template);
+      merged = setDraftLeaf(merged, `guided.${kind}.schema`, JSON.stringify(shipped.schema, null, 2));
     }
     return merged;
   });
@@ -160,7 +176,7 @@ export function useProfileConfigForm(tab: ProfileFormTab): ProfileConfigFormCont
       const result = await settings.patchProfileConfig(body);
       if (!result.ok) throw result.error;
       return {
-        value: profileTabDraftFromValues(result.value.values, tab),
+        value: storedDraft(result.value.values),
         revision: result.value.revision,
       };
     },
@@ -168,17 +184,17 @@ export function useProfileConfigForm(tab: ProfileFormTab): ProfileConfigFormCont
       const result = await settings.reloadProfileConfig();
       if (!result.ok) throw result.error;
       return {
-        value: profileTabDraftFromValues(result.value.values, tab),
+        value: storedDraft(result.value.values),
         revision: result.value.revision,
       };
     },
     adopt: (current): DraftEcho<Record<string, unknown>> | null => {
       const mapped = profileDraftFromConflictCurrent(tab, current);
-      if (mapped) return { value: mapped.values, revision: mapped.revision };
+      if (mapped) return { value: storedDraft(mapped.values), revision: mapped.revision };
       const snapshotCurrent = profileSnapshotFromCurrent(current);
       if (!snapshotCurrent) return null;
       return {
-        value: profileTabDraftFromValues(snapshotCurrent.values, tab),
+        value: storedDraft(snapshotCurrent.values),
         revision: snapshotCurrent.revision,
       };
     },
@@ -219,10 +235,11 @@ export function useProfileConfigForm(tab: ProfileFormTab): ProfileConfigFormCont
 
   // Show the default itself where the server already stores a leaf, so the
   // control reads the restored value; otherwise drop the draft leaf.
+  // A prefilled text is never stored as a copy, so later shipped texts apply.
   function resetField(path: string): void {
     const fallback = getByPath(shippedDefaults.value, path);
     if (
-      fallback !== undefined && fallback !== null && fallback !== '' &&
+      !prefilled.has(path) && fallback !== undefined && fallback !== null && fallback !== '' &&
       isLeafStored(form.baseline.value, path)
     ) {
       form.setField(path, fallback);
@@ -232,12 +249,18 @@ export function useProfileConfigForm(tab: ProfileFormTab): ProfileConfigFormCont
     form.syncControls();
   }
 
+  function setField(path: string, value: unknown): void {
+    const isDefault = prefilled.has(path) && value === getByPath(shippedDefaults.value, path);
+    form.setField(path, isDefault ? undefined : value);
+  }
+
   function leafValue(path: string): unknown {
     return getByPath(form.value.value, path);
   }
 
   function effectiveValue(path: string): unknown {
-    return getByPath(prospective.value, path);
+    const value = getByPath(prospective.value, path);
+    return prefilled.has(path) && !value ? getByPath(shippedDefaults.value, path) : value;
   }
 
   function effectiveSummary(path: string): string {
@@ -269,6 +292,7 @@ export function useProfileConfigForm(tab: ProfileFormTab): ProfileConfigFormCont
     // the server snapshot once; no polling and no duplicate initial load.
     void form.refresh();
     if (tab === 'defaults') {
+      void guided?.loadCatalog();
       void collections.ensureLoaded('characters');
       void collections.ensureLoaded('promptbook');
       void collections.ensureLoaded('lorebooks');
@@ -301,7 +325,7 @@ export function useProfileConfigForm(tab: ProfileFormTab): ProfileConfigFormCont
     reload: form.reload,
     overwrite: form.overwrite,
     cancel: form.cancel,
-    setField: form.setField,
+    setField,
     clearFields: form.clearFields,
     resetField,
     replaceDraft: form.replaceDraft,

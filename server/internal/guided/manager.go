@@ -188,11 +188,18 @@ type ScopeInfo struct {
 	Research         bool     `json:"research,omitempty"`
 }
 
+// ShippedPrompt is what a kind uses without any override.
+type ShippedPrompt struct {
+	Template string         `json:"template"`
+	Schema   map[string]any `json:"schema"`
+}
+
 // Catalog is the effective guided kind/template/schema catalog.
 type Catalog struct {
 	Scopes           []ScopeInfo               `json:"scopes"`
 	Templates        map[string]string         `json:"templates"`
 	Schemas          map[string]map[string]any `json:"schemas"`
+	Shipped          map[string]ShippedPrompt  `json:"shipped"`
 	ProfileOverrides map[string]OverrideState  `json:"overrides"`
 	ConnectionID     string                    `json:"connection_id,omitempty"`
 	CatalogVersion   string                    `json:"catalog_version"`
@@ -514,6 +521,7 @@ func (m *Manager) Catalog(ctx context.Context) (Catalog, error) {
 	out := Catalog{
 		Templates:        map[string]string{},
 		Schemas:          map[string]map[string]any{},
+		Shipped:          map[string]ShippedPrompt{},
 		ProfileOverrides: map[string]OverrideState{},
 	}
 	if value, ok := profileText(values, "guided.connection_id"); ok {
@@ -547,6 +555,7 @@ func (m *Manager) Catalog(ctx context.Context) (Catalog, error) {
 		})
 		out.Templates[kind] = eff.template
 		out.Schemas[kind] = eff.schema
+		out.Shipped[kind] = ShippedPrompt{Template: entry.spec.ShippedTemplate, Schema: entry.spec.ShippedSchema}
 		out.ProfileOverrides[kind] = OverrideState{Template: profileTemplate, Schema: profileSchema}
 		if entry.version != "" {
 			versions[entry.version] = true

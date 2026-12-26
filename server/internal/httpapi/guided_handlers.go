@@ -26,6 +26,7 @@ func (h *handlers) getGuidedCatalog(c *Call, _ NoRequest) (GuidedCatalogResponse
 		Scopes:             make([]GuidedScopeResponse, 0, len(catalog.Scopes)),
 		Templates:          catalog.Templates,
 		Schemas:            catalog.Schemas,
+		Shipped:            make(map[string]GuidedShippedResponse, len(catalog.Shipped)),
 		Overrides:          make(map[string]GuidedOverrideStateResponse, len(catalog.ProfileOverrides)),
 		ConnectionID:       catalog.ConnectionID,
 		CatalogVersion:     catalog.CatalogVersion,
@@ -46,6 +47,9 @@ func (h *handlers) getGuidedCatalog(c *Call, _ NoRequest) (GuidedCatalogResponse
 			ShippedVersion:   scope.ShippedVersion,
 			Research:         scope.Research,
 		})
+	}
+	for kind, shipped := range catalog.Shipped {
+		out.Shipped[kind] = GuidedShippedResponse(shipped)
 	}
 	for kind, state := range catalog.ProfileOverrides {
 		out.Overrides[kind] = GuidedOverrideStateResponse{Template: state.Template, Schema: state.Schema}
