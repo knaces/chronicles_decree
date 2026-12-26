@@ -70,7 +70,7 @@ func RegisterChatRoutes(reg *Registry, deps Deps) {
 	Register[ChatLorebookEntryUpdateRequest, ChatLorebookEntryResponse](reg, http.MethodPut,
 		"/chats/{id}/lorebooks/{bookID}/entries/{entryID}",
 		"Update a chat lorebook entry with revision CAS", AccessSession, h.updateChatLorebookEntry)
-	Register[ChatLorebookEntryDeleteRequest, Empty](reg, http.MethodDelete,
+	Register[ChatLorebookEntryDeleteRequest, LorebookEntryDeleteResponse](reg, http.MethodDelete,
 		"/chats/{id}/lorebooks/{bookID}/entries/{entryID}",
 		"Delete a chat lorebook entry with revision CAS", AccessSession, h.deleteChatLorebookEntry)
 

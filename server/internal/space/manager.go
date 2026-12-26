@@ -25,6 +25,7 @@ import (
 	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/guided"
 	"chronicles-decree/server/internal/images"
+	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/modelinfo"
@@ -84,6 +85,7 @@ type Manager struct {
 	modelInfo     *modelinfo.Service
 	ownsModelInfo bool
 	tokenizers    *tokenizer.Factory
+	loreSizes     *lore.Sizer
 
 	mu     sync.Mutex
 	spaces map[string]*spaceEntry
@@ -92,6 +94,17 @@ type Manager struct {
 	deleting map[string]bool
 	// checking counts running database checks per account; Delete reports Busy.
 	checking map[string]int
+}
+
+// newLoreSizer counts lorebook sizes with the default tokenizer: a book belongs
+// to no connection, and its size is shown as an estimate.
+func newLoreSizer(tokenizers *tokenizer.Factory) *lore.Sizer {
+	return lore.NewSizer(func() lore.CountFunc {
+		if counter := tokenizers.ReadyDefault(); counter != nil {
+			return counter.Count
+		}
+		return nil
+	})
 }
 
 // NewManager builds a space manager rooted at dataDir. The clock is used for
@@ -122,6 +135,7 @@ func NewManager(dataDir string, defs *defaults.Manager, clock func() time.Time, 
 		modelInfo:     modelInfo,
 		ownsModelInfo: ownsModelInfo,
 		tokenizers:    tokenizers,
+		loreSizes:     newLoreSizer(tokenizers),
 		spaces:        make(map[string]*spaceEntry),
 		deleting:      make(map[string]bool),
 		checking:      make(map[string]int),
@@ -537,6 +551,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		Universes:    universes,
 		Characters:   characters,
 		Lorebooks:    lorebooks,
+		LoreSizes:    m.loreSizes,
 		Promptbook:   promptbookMgr,
 		QuickReplies: quickReplies,
 		Media:        mediaMgr,

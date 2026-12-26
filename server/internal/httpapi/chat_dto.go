@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/lore"
 )
 
 // Chat is the public chat registry view.
@@ -81,6 +82,8 @@ type ChatLorebook struct {
 	CreatedAt int64  `json:"created_at"`
 	UpdatedAt int64  `json:"updated_at"`
 	Revision  int64  `json:"revision"`
+	// Size is what the book holds.
+	Size *lore.BookSize `json:"size,omitempty"`
 }
 
 // ChatLorebookEntry is one entry in a chat lorebook.
@@ -341,6 +344,8 @@ type ChatLorebookResponse struct {
 // ChatLorebookEntryResponse is POST/PUT chat lorebook entry routes.
 type ChatLorebookEntryResponse struct {
 	Entry ChatLorebookEntry `json:"entry"`
+	// Size is the book's after the save.
+	Size *lore.BookSize `json:"size,omitempty"`
 }
 
 // StarredListResponse is GET /chats/{id}/starred and POST /chats/{id}/starred/reorder.

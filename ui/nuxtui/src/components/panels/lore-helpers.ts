@@ -3,6 +3,7 @@
 // can exercise the logic directly; persistence stays in `stores/chatLore.ts`.
 
 import type {
+  BookSize,
   ChatLorebook,
   ChatLorebookEntry,
   ChatLorebookEntryCreateRequestStrict,
@@ -269,4 +270,60 @@ export function entryLabels(entry: ChatLorebookEntry): string[] {
     ...(flags.ignoreBudget ? [IGNORE_BUDGET_LABEL] : []),
     ...(flags.transient ? ['At the end'] : []),
   ];
+}
+
+// --- Lorebook size ----------------------------------------------------------
+
+const TOKENS = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+
+/** "about 130": the server counts with one tokenizer, whichever connection is used. */
+function aboutTokens(tokens: number): string {
+  const rounded = tokens >= 100 ? Math.round(tokens / 10) * 10 : tokens;
+  return `about ${TOKENS.format(rounded).replace('K', 'k')}`;
+}
+
+/** What lorebook lists say: "140 entries, about 18.2k tokens". */
+export function bookSizeText(entries: number, tokens: number): string {
+  const count = entries === 1 ? '1 entry' : `${entries} entries`;
+  return entries > 0 ? `${count}, ${aboutTokens(tokens)} tokens` : count;
+}
+
+function groupText(entries: number, tokens: number): string {
+  const text = bookSizeText(entries, tokens);
+  return entries > 1 ? `${text}, ${aboutTokens(Math.round(tokens / entries))} each` : text;
+}
+
+/** From this share of the context on, entries that ignore the budget get a mark. */
+const LARGE_IGNORE_SHARE = 0.1;
+
+export interface BookSizeLines {
+  total: string;
+  /** Entries without a trigger, beside the chat's lore limit when it is known. */
+  always: string;
+  ignoreBudget: string;
+  /** Why the ignore-budget entries are marked; empty when they are not. */
+  large: string;
+}
+
+export function bookSizeLines(
+  size: BookSize,
+  room: { contextSize?: number; loreLimit?: number } = {},
+): BookSizeLines {
+  const limit = room.loreLimit ? ` (this chat's lore limit: ${aboutTokens(room.loreLimit)})` : '';
+  const share = room.contextSize ? size.ignore_budget_tokens / room.contextSize : 0;
+  return {
+    total: groupText(size.entries, size.tokens),
+    always:
+      size.always_entries > 0
+        ? `Always active: ${groupText(size.always_entries, size.always_tokens)}${limit}`
+        : '',
+    ignoreBudget:
+      size.ignore_budget_entries > 0
+        ? `${IGNORE_BUDGET_LABEL}: ${groupText(size.ignore_budget_entries, size.ignore_budget_tokens)}`
+        : '',
+    large:
+      share >= LARGE_IGNORE_SHARE
+        ? `Together they can take ${Math.round(share * 100)}% of the context.`
+        : '',
+  };
 }

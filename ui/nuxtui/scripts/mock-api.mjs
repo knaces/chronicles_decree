@@ -3244,6 +3244,37 @@ function sheetDto(sheet) {
   };
 }
 
+/** What a lorebook holds; mirrors the server's lore.BookSize. */
+function bookSize(entries = []) {
+  const size = {
+    entries: entries.length,
+    tokens: 0,
+    always_entries: 0,
+    always_tokens: 0,
+    ignore_budget_entries: 0,
+    ignore_budget_tokens: 0,
+  };
+  for (const { spec } of entries) {
+    const tokens = countTokens(spec.description ?? '');
+    size.tokens += tokens;
+    if (spec.enabled === false) continue;
+    const triggered =
+      (spec.match?.keyword?.list ?? []).length > 0 ||
+      (spec.on_turn_count ?? 0) > 0 ||
+      (spec.probability ?? null) !== null ||
+      (spec.cooldown ?? 0) > 0;
+    if (!triggered) {
+      size.always_entries += 1;
+      size.always_tokens += tokens;
+    }
+    if (spec.ignore_budget === true) {
+      size.ignore_budget_entries += 1;
+      size.ignore_budget_tokens += tokens;
+    }
+  }
+  return size;
+}
+
 function bookDto(book) {
   return {
     id: book.id,
@@ -3257,6 +3288,7 @@ function bookDto(book) {
     created_at: book.created_at,
     updated_at: book.updated_at,
     revision: book.revision,
+    size: bookSize(state.lorebookEntries[book.id]),
   };
 }
 
@@ -3682,7 +3714,7 @@ handlers['lorebooks.entries.create'] = (ctx) => {
     revision: 1,
   };
   entries.push(entry);
-  return ok({ entry: entryRecordDto(entry) });
+  return ok({ entry: entryRecordDto(entry), size: bookSize(entries) });
 };
 
 handlers['lorebooks.entries.update'] = (ctx) => {
@@ -3710,7 +3742,7 @@ handlers['lorebooks.entries.update'] = (ctx) => {
   current.position = position;
   current.updated_at = tick();
   current.revision += 1;
-  return ok({ entry: entryRecordDto(current) });
+  return ok({ entry: entryRecordDto(current), size: bookSize(entries) });
 };
 
 handlers['lorebooks.entries.delete'] = (ctx) => {
@@ -3723,7 +3755,7 @@ handlers['lorebooks.entries.delete'] = (ctx) => {
     throw conflict('lore entry revision conflict', entryRecordDto(current));
   }
   state.lorebookEntries[book.id] = entries.filter((e) => e.id !== current.id);
-  return empty();
+  return ok({ size: bookSize(state.lorebookEntries[book.id]) });
 };
 
 handlers['lorebooks.entries.reorder'] = (ctx) => {
@@ -7103,12 +7135,16 @@ handlers['chats.settings.update'] = (ctx) => {
 
 // --- Chat lorebooks -----------------------------------------------------------
 
+function chatBookDto(chat, book) {
+  return { ...chatLorebookDto(book), size: bookSize(chat.entries?.[book.id]) };
+}
+
 handlers['chats.lorebooks.list'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   return ok({
     books: [...(chat.lorebooks ?? [])]
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) || (a.id < b.id ? -1 : 1))
-      .map(chatLorebookDto),
+      .map((book) => chatBookDto(chat, book)),
   });
 };
 
@@ -7122,7 +7158,7 @@ handlers['chats.lorebooks.create'] = (ctx) => {
   const book = { id: allocId('cb'), name, created_at: now, updated_at: now, revision: 1 };
   (chat.lorebooks ??= []).push(book);
   (chat.entries ??= {})[book.id] = [];
-  return ok({ book: chatLorebookDto(book) });
+  return ok({ book: chatBookDto(chat, book) });
 };
 
 handlers['chats.lorebooks.get'] = (ctx) => {
@@ -7132,7 +7168,7 @@ handlers['chats.lorebooks.get'] = (ctx) => {
   const entries = [...(chat.entries?.[book.id] ?? [])].sort(
     (a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
-  return ok({ book: chatLorebookDto(book), entries: entries.map(chatLorebookEntryDto) });
+  return ok({ book: chatBookDto(chat, book), entries: entries.map(chatLorebookEntryDto) });
 };
 
 handlers['chats.lorebooks.update'] = (ctx) => {
@@ -7149,7 +7185,7 @@ handlers['chats.lorebooks.update'] = (ctx) => {
   book.name = name;
   book.updated_at = tick();
   book.revision += 1;
-  return ok({ book: chatLorebookDto(book) });
+  return ok({ book: chatBookDto(chat, book) });
 };
 
 handlers['chats.lorebooks.delete'] = (ctx) => {
@@ -7188,7 +7224,7 @@ handlers['chats.lorebooks.entries.create'] = (ctx) => {
     revision: 1,
   };
   entries.push(entry);
-  return ok({ entry: chatLorebookEntryDto(entry) });
+  return ok({ entry: chatLorebookEntryDto(entry), size: bookSize(entries) });
 };
 
 handlers['chats.lorebooks.entries.update'] = (ctx) => {
@@ -7220,7 +7256,7 @@ handlers['chats.lorebooks.entries.update'] = (ctx) => {
       note.revision += 1;
     }
   }
-  return ok({ entry: chatLorebookEntryDto(current) });
+  return ok({ entry: chatLorebookEntryDto(current), size: bookSize(entries) });
 };
 
 handlers['chats.lorebooks.entries.delete'] = (ctx) => {
@@ -7234,7 +7270,7 @@ handlers['chats.lorebooks.entries.delete'] = (ctx) => {
     throw conflict('chat lorebook entry revision conflict', chatLorebookEntryDto(current));
   }
   chat.entries[book.id] = entries.filter((e) => e.id !== current.id);
-  return empty();
+  return ok({ size: bookSize(chat.entries[book.id]) });
 };
 
 // --- Starred notes ------------------------------------------------------------

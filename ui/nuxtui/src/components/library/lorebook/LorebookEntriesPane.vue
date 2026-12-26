@@ -6,7 +6,7 @@
 // conflict recovery, and create with unique key/default spec. Selection stays
 // guarded through the drafts leave prompt before switching away from an open
 // entry draft.
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
@@ -17,12 +17,20 @@ import USwitch from '@nuxt/ui/components/Switch.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ListPane from '@/components/container/ListPane.vue';
+import LorebookSize from '@/components/panels/LorebookSize.vue';
 import LorebookCompressDialog from './LorebookCompressDialog.vue';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { icons } from '@/design/icons';
 import GuidedAddButton from '@/components/guided/GuidedAddButton.vue';
-import { useDraftsStore, useGuidedStore, useLibraryStore, useManualCompression } from '@/stores';
-import type { EntryRecord } from '@/contracts/wire.generated';
+import {
+  CHAT_CONNECTION_ROLE,
+  useDraftsStore,
+  useGuidedStore,
+  useLibraryStore,
+  useManualCompression,
+  useSettingsStore,
+} from '@/stores';
+import type { BookSize, EntryRecord } from '@/contracts/wire.generated';
 import {
   BULK_DELETE_CAP,
   buildEntryToggleBody,
@@ -42,6 +50,7 @@ import type { EntryEnabledFilter } from './lorebook-helpers';
 const props = defineProps<{
   bookId: string;
   bookLabel: string;
+  bookSize?: BookSize | null;
   entries: EntryRecord[];
   selectedEntryId: string | null;
   bookRevision: number;
@@ -59,6 +68,12 @@ const emit = defineEmits<{ select: [entryId: string | null] }>();
 const library = useLibraryStore();
 const guided = useGuidedStore();
 const drafts = useDraftsStore();
+const settings = useSettingsStore();
+
+/** The library belongs to no chat; the connection new chats use stands in for one. */
+const contextSize = computed(
+  () => settings.connectionById(settings.chatConnectionFor(CHAT_CONNECTION_ROLE))?.context_size,
+);
 
 const search = ref('');
 const enabledFilter = ref<EntryEnabledFilter>('all');
@@ -497,6 +512,10 @@ function dismissPartialFailure(): void {
 
 // --- Lifecycle -------------------------------------------------------------
 
+onMounted(() => {
+  void settings.init();
+});
+
 watch(
   () => props.bookId,
   () => {
@@ -739,8 +758,21 @@ watch(
             @click="openCompress"
           />
 
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <p data-lorebook-entries-summary class="text-xs text-muted">
+          <LorebookSize
+            v-if="bookSize && bookSize.entries > 0"
+            :size="bookSize"
+            :context-size="contextSize"
+          />
+
+          <div
+            v-if="visibleEntries.length !== entries.length || checkedCount > 0"
+            class="flex flex-wrap items-center justify-between gap-2"
+          >
+            <p
+              v-if="visibleEntries.length !== entries.length"
+              data-lorebook-entries-summary
+              class="text-xs text-muted"
+            >
               {{ summaryText }}
             </p>
             <div v-if="checkedCount > 0" class="flex shrink-0 items-center gap-2">

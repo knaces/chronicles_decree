@@ -7,6 +7,7 @@ import (
 	"chronicles-decree/server/internal/catalog"
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/promptbook"
 	"chronicles-decree/server/internal/quickreply"
@@ -113,9 +114,17 @@ type LorebookEntriesReorderRequest struct {
 	EntryIDs         []string `json:"entry_ids"`
 }
 
-// LorebookEntryResponse is POST /lorebooks/{id}/entries and PUT entry.
+// LorebookEntryResponse is POST /lorebooks/{id}/entries and PUT entry. Size is
+// the book's after the save.
 type LorebookEntryResponse struct {
 	Entry lorebook.EntryRecord `json:"entry"`
+	Size  *lore.BookSize       `json:"size,omitempty"`
+}
+
+// LorebookEntryDeleteResponse is the DELETE entry response of library and chat
+// lorebooks. Size is the book's without the entry.
+type LorebookEntryDeleteResponse struct {
+	Size *lore.BookSize `json:"size,omitempty"`
 }
 
 // LorebookEntryUpdateRequest is PUT /lorebooks/{id}/entries/{entryId}.

@@ -20,7 +20,7 @@ import { cloneValue } from '@/shared/json';
 /** One name and one explanation for the `ignore_budget` option, in the editor and in lists. */
 export const IGNORE_BUDGET_LABEL = 'Ignore budget';
 export const IGNORE_BUDGET_HELP =
-  "When this entry triggers, it's always included, even if the lore limit is full.";
+  "Always included when it triggers, even past the lore limits. Only for entries the story can't do without: it takes room from chat history and can force the prompt to rebuild.";
 
 export type EntryVariant = 'lorebook' | 'character-block' | 'starred';
 

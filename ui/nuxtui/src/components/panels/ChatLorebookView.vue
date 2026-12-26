@@ -13,12 +13,13 @@ import USwitch from '@nuxt/ui/components/Switch.vue';
 import ListPane from '@/components/container/ListPane.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ChatEntryEditor from './ChatEntryEditor.vue';
+import LorebookSize from './LorebookSize.vue';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { useToast } from '@nuxt/ui/composables/useToast';
 import { icons } from '@/design/icons';
 import { downloadJson, safeExportSlug } from '@/components/library/editors/download';
 import GuidedAddButton from '@/components/guided/GuidedAddButton.vue';
-import { useChatLoreStore, useGuidedStore } from '@/stores';
+import { useChatLoreStore, useChatStore, useGuidedStore } from '@/stores';
 import type { ChatLorebook, ChatLorebookEntry } from '@/contracts/wire.generated';
 import {
   buildEntryToggleUpdateBody,
@@ -38,7 +39,10 @@ const props = defineProps<{ book: ChatLorebook }>();
 const emit = defineEmits<{ back: [] }>();
 
 const lore = useChatLoreStore();
+const chat = useChatStore();
 const guided = useGuidedStore();
+/** Limits of the chat's last prompt preview; absent until it has one. */
+const budget = computed(() => chat.contextPreview?.budget ?? null);
 const search = ref('');
 const entries = computed(() => sortBookEntries(lore.entries, props.book.id));
 const shown = computed(() => filterBookEntries(entries.value, search.value));
@@ -238,6 +242,13 @@ function entryKey(item: unknown): string {
         />
         <GuidedAddButton data-lorebooks-guided-add @click="guidedAdd" />
       </div>
+      <LorebookSize
+        v-if="book.size && book.size.entries > 0"
+        class="mt-2"
+        :size="book.size"
+        :context-size="budget?.mcw"
+        :lore-limit="budget?.lore_ceiling"
+      />
     </template>
     <template #row="{ item }">
       <div :data-lorebook-entry="asEntry(item).id" class="relative min-w-0 rounded-md px-1.5 py-1.5 hover:bg-elevated/50">

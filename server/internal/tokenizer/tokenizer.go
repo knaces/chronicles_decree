@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/pkoukk/tiktoken-go"
 )
@@ -54,6 +55,8 @@ type Factory struct {
 	cache   map[string]Counter
 	load    func(name string) (Counter, error)
 	runeCtr Counter
+	// warming is set while ReadyDefault loads the default encoding.
+	warming atomic.Bool
 }
 
 // NewFactory creates a factory backed by tiktoken-go's BPE encodings.
@@ -122,6 +125,27 @@ func (f *Factory) bpeCounter(enc string) Counter {
 	}
 	f.cache[enc] = c
 	return c
+}
+
+// ReadyDefault returns the default counter if its table is loaded. Otherwise it
+// returns nil at once and loads the table in the background: the first load may
+// download it, which a caller that can do with an estimate must not wait for.
+func (f *Factory) ReadyDefault() Counter {
+	// A load in progress holds the lock.
+	if f.mu.TryLock() {
+		c := f.cache[DefaultEncoding]
+		f.mu.Unlock()
+		if c != nil {
+			return c
+		}
+		if f.warming.CompareAndSwap(false, true) {
+			go func() {
+				defer f.warming.Store(false)
+				f.bpeCounter(DefaultEncoding)
+			}()
+		}
+	}
+	return nil
 }
 
 func pickEncoding(tokenizerName, model string) string {

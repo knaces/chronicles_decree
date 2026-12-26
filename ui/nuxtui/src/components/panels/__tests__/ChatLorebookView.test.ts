@@ -4,7 +4,7 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { useToast } from '@nuxt/ui/composables/useToast';
 import { mountInApp } from '@/components/container/__tests__/mount';
 import { NOT_TRANSIENT_HINT } from '../lore-helpers';
-import { guided, lore, makeBook, makeEntry, makeNote, resetLore } from './lore-mock';
+import { chat, guided, lore, makeBook, makeEntry, makeNote, makeSize, resetLore } from './lore-mock';
 import { chooseItem, openMenu } from './menu';
 
 vi.mock('@/stores', async () => (await import('./lore-mock')).storesMock());
@@ -25,9 +25,40 @@ beforeEach(() => {
   useToast().clear();
 });
 
-const mountView = () => mountInApp(ChatLorebookView, { props: { book: makeBook() } });
+const mountView = (book = makeBook()) => mountInApp(ChatLorebookView, { props: { book } });
 
 describe('ChatLorebookView', () => {
+  it("shows what the book holds beside the chat's lore limit, and marks a large Ignore budget", async () => {
+    const view = mountView(
+      makeBook({
+        size: makeSize({
+          entries: 140,
+          tokens: 18204,
+          always_entries: 12,
+          always_tokens: 3120,
+          ignore_budget_entries: 3,
+          ignore_budget_tokens: 903,
+        }),
+      }),
+    );
+    const lines = () => view.get('[data-lorebook-size]').text();
+    expect(lines()).toContain('140 entries, about 18.2k tokens, about 130 each');
+    expect(lines()).toContain('Always active: 12 entries, about 3.1k tokens, about 260 each');
+    expect(lines()).toContain('Ignore budget: 3 entries, about 900 tokens, about 300 each');
+    expect(lines()).not.toContain('lore limit');
+
+    chat.contextPreview = { budget: { mcw: 32000, lore_ceiling: 4800 } };
+    await flushPromises();
+    expect(lines()).toContain("(this chat's lore limit: about 4.8k)");
+    expect(view.find('[data-lorebook-size-large]').exists()).toBe(false);
+
+    chat.contextPreview = { budget: { mcw: 8000, lore_ceiling: 1200 } };
+    await flushPromises();
+    expect(view.get('[data-lorebook-size-large]').attributes('title')).toBe(
+      'Together they can take 11% of the context.',
+    );
+  });
+
   it('searches the entries of this book and goes back', async () => {
     lore.entries = [makeEntry(), makeEntry({ id: 'e2', key: 'Mira', position: 1 }), makeEntry({ id: 'other', book_id: 'b2' })];
     const view = mountView();
