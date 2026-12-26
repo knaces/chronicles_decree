@@ -361,7 +361,8 @@ async function moveQuickReply(id: string, beforeId: string | null): Promise<void
           :model-value="view.search"
           type="search"
           :icon="icons.search"
-          placeholder="Search by name, tag or text"
+          placeholder="Search"
+          title="Searches name, tag and text"
           aria-label="Search library records"
           class="min-w-0 max-w-md flex-1 basis-56"
           :ui="{ base: 'touch-target' }"
@@ -519,12 +520,12 @@ async function moveQuickReply(id: string, beforeId: string | null): Promise<void
           @click="emit('select', rowEntityId(item))"
         >
           <span class="flex min-w-0 flex-col items-start gap-0.5">
-            <span data-library-row-label class="max-w-full truncate text-sm font-medium">
+            <span data-library-row-label class="max-w-full line-clamp-2 wrap-anywhere text-sm font-medium">
               {{ adapter.label(asEntity(item)) }}
             </span>
             <span
               v-if="adapter.metaText(asEntity(item))"
-              class="max-w-full truncate text-xs text-muted"
+              class="max-w-full line-clamp-2 wrap-anywhere text-xs text-muted"
             >
               {{ adapter.metaText(asEntity(item)) }}
             </span>

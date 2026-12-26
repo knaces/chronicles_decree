@@ -492,7 +492,7 @@ onMounted(() => {
           {{ passwordless ? PASSWORD_HELP_PASSWORDLESS : PASSWORD_HELP_PASSWORDED }}
         </p>
         <form class="flex flex-col gap-3" novalidate @submit.prevent="submitPassword">
-          <div class="grid max-w-3xl gap-3 sm:grid-cols-2">
+          <div class="grid max-w-3xl grid-cols-1 gap-3 sm:grid-cols-2">
             <FormField
               v-if="!passwordless"
               label="Current password"

@@ -13,6 +13,7 @@ import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import { EDITOR_POPOUT_KEY } from '@/components/container/editor-host';
 import { WINDOW_CHROME_KEY } from '@/components/container/window-chrome';
 import { providePanelSurfaceActive } from '@/composables/panel-surface-active';
+import { useScrollFade } from '@/composables/use-scroll-fade';
 import { errorMessage } from '@/shared/errors';
 import { usePopOut } from './pop-out';
 import { getSurface } from './registry';
@@ -26,7 +27,7 @@ const props = withDefaults(
     /**
      * `flow` hosts inside a scrolling panel body: the surface grows to its
      * natural content height (never clips a sticky footer); default hosts fill
-     * their bounded container and own internal scroll.
+     * their bounded container; one without a scroll area of its own scrolls here.
      */
     flow?: boolean;
     /** Panel-host active flag (visited bodies stay mounted hidden); defaults true. */
@@ -48,6 +49,9 @@ let loadSeq = 0;
 const contentFlow = computed<boolean>(
   () => props.flow || getSurface(props.surfaceId)?.defaultHost === 'panel',
 );
+
+const root = ref<HTMLElement | null>(null);
+useScrollFade(computed(() => (contentFlow.value ? null : root.value)));
 
 const resolvedContext = computed<SurfaceContext>(() => ({
   ...(props.context ?? {}),
@@ -127,10 +131,11 @@ watch(
 
 <template>
   <div
+    ref="root"
     data-surface-host
     :data-surface-flow="contentFlow ? 'content' : 'fill'"
     class="flex min-w-0 flex-col"
-    :class="contentFlow ? 'flex-none' : 'min-h-0 flex-1 overflow-hidden'"
+    :class="contentFlow ? 'flex-none' : 'min-h-0 flex-1 overflow-x-hidden overflow-y-auto'"
   >
     <div
       v-if="loading"

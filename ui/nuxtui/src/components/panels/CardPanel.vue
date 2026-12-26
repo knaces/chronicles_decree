@@ -108,7 +108,7 @@ function editCard(): void {
               :data-card-character="item.key"
               @click="reading = { kind: 'character', universeId, key: item.key }"
             >
-              <span class="min-w-0 truncate">{{ item.name }}</span>
+              <span class="min-w-0 line-clamp-2 wrap-anywhere">{{ item.name }}</span>
             </UButton>
           </li>
         </ul>

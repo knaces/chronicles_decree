@@ -39,7 +39,7 @@ const items = computed(() =>
       variant="outline"
       active-variant="solid"
       class="flex min-w-0 flex-wrap"
-      :ui="{ item: 'touch-target' }"
+      :ui="{ item: 'touch-target max-w-full', label: 'whitespace-normal wrap-anywhere text-clip' }"
     />
     <UButton
       v-if="folds"

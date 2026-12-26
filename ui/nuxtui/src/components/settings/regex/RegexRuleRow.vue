@@ -177,7 +177,7 @@ function onOlderThan(value: unknown): void {
         <div class="flex min-w-0 flex-wrap items-center gap-1.5">
           <span
             data-regex-row-name
-            class="min-w-0 truncate text-sm font-semibold text-highlighted"
+            class="min-w-0 line-clamp-2 wrap-anywhere text-sm font-semibold text-highlighted"
           >
             {{ name }}
           </span>

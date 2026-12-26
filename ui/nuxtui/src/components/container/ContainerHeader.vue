@@ -133,14 +133,14 @@ const actionsWrapperClass = computed(() =>
         data-container-title
         :data-title-hidden="titleHidden ? 'true' : undefined"
         :aria-hidden="decorativeTitle ? 'true' : undefined"
-        class="block min-w-0 truncate text-sm font-semibold text-highlighted"
+        class="min-w-0 line-clamp-2 wrap-anywhere text-sm font-semibold text-highlighted"
       >
         <slot name="title">{{ title }}</slot>
       </component>
       <div
         v-if="$slots.context"
         data-container-context
-        :class="titleHidden ? 'sr-only' : 'truncate text-xs text-muted'"
+        :class="titleHidden ? 'sr-only' : 'line-clamp-2 wrap-anywhere text-xs text-muted'"
       >
         <slot name="context" />
       </div>

@@ -1135,7 +1135,7 @@ const deleteMessage = computed(() => {
                 :step-snapping="false"
                 placeholder="No limit"
                 aria-label="Response size"
-                class="w-full max-w-40"
+                class="w-full max-w-56"
                 @update:model-value="(next) => setOption('max_tokens', next ?? null)"
               />
               <NumberPicks

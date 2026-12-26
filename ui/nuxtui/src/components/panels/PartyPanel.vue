@@ -264,14 +264,14 @@ watch(
 const settingsResponseConnectionItems = computed(() =>
   connectionSelectItems(
     settings.chatConnections,
-    'Use the one from Settings',
+    'From Settings',
     draftSettings.value.responseConnectionId,
   ),
 );
 const settingsGenerationConnectionItems = computed(() =>
   connectionSelectItems(
     settings.chatConnections,
-    'Use the one from Settings',
+    'From Settings',
     draftSettings.value.generationConnectionId,
   ),
 );
@@ -619,7 +619,7 @@ onMounted(() => {
             :character="characterFor(draftParty.user.characterId)"
           >
             <template #line>
-              <span data-party-user-role class="truncate text-meta text-muted">
+              <span data-party-user-role class="line-clamp-2 wrap-anywhere text-meta text-muted">
                 {{ userCharacterText ? `You, playing ${userCharacterText}` : 'You, without a persona' }}
               </span>
             </template>

@@ -138,7 +138,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
           :class="props.activity?.state === 'writing' && 'motion-safe:animate-spin'"
           aria-hidden="true"
         />
-        <span class="truncate">{{ status }}</span>
+        <span class="line-clamp-2 wrap-anywhere">{{ status }}</span>
       </span>
       <UButton
         v-else-if="props.member.enabled && props.member.triggerMode === 'sticky' && props.member.present"
@@ -157,7 +157,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
         v-else
         type="button"
         data-party-member-when
-        class="min-w-0 cursor-pointer truncate rounded-sm text-left text-meta text-muted hover:text-default hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+        class="min-w-0 cursor-pointer line-clamp-2 wrap-anywhere rounded-sm text-left text-meta text-muted hover:text-default hover:underline focus-visible:outline-2 focus-visible:outline-primary"
         :title="`${props.member.enabled ? when : `Muted. Would reply: ${when}`}. Change when they reply`"
         @click="openSection(whenSection)"
       >

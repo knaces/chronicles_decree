@@ -585,8 +585,8 @@ async function submitImport(): Promise<void> {
               size="sm"
             />
             <span class="text-muted">{{ item.kind }}</span>
-            <span class="min-w-0 truncate font-medium text-highlighted">{{ item.name }}</span>
-            <span class="min-w-0 truncate font-mono text-muted">{{ item.id }}</span>
+            <span class="min-w-0 line-clamp-2 wrap-anywhere font-medium text-highlighted">{{ item.name }}</span>
+            <span class="min-w-0 line-clamp-2 wrap-anywhere font-mono text-muted">{{ item.id }}</span>
             <span class="text-muted">rev {{ item.revision }}</span>
           </UCard>
         </ul>

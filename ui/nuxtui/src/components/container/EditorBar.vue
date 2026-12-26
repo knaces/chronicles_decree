@@ -31,7 +31,7 @@ const popOutText = computed(() =>
   >
     <h2
       data-container-title
-      class="m-0 min-w-0 max-w-full truncate text-sm font-semibold text-highlighted sm:max-w-80"
+      class="m-0 min-w-0 max-w-full line-clamp-2 wrap-anywhere text-sm font-semibold text-highlighted sm:max-w-80"
       :title="title"
     >
       {{ title }}

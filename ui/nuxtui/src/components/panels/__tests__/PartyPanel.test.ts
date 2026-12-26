@@ -718,7 +718,7 @@ describe('PartyPanel', () => {
       'conn-2',
     );
     expect(selectItems(wrapper, 'data-party-response-connection')[0]).toEqual({
-      label: 'Use the one from Settings',
+      label: 'From Settings',
       value: INHERIT_CONNECTION_VALUE,
     });
 

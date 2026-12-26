@@ -86,7 +86,7 @@ async function add(picked: UniverseCharacterItem[], busy: string): Promise<void>
         :data-party-universe-character="item.key"
         class="flex min-w-0 items-center gap-2"
       >
-        <span class="min-w-0 flex-1 truncate text-sm" :title="item.summary || item.name">{{ item.name }}</span>
+        <span class="min-w-0 flex-1 line-clamp-2 wrap-anywhere text-sm" :title="item.summary || item.name">{{ item.name }}</span>
         <UBadge
           v-if="props.memberNames.includes(item.name)"
           label="In the party"

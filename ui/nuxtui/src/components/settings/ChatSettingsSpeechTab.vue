@@ -67,7 +67,7 @@ function setText(key: string, value: unknown): void {
 </script>
 
 <template>
-  <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] items-start gap-x-4 gap-y-3">
+  <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] items-start gap-x-4 gap-y-3">
     <ChatSettingsField
       v-for="{ def, items } in selects"
       :key="def.key"

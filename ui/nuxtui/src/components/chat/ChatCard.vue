@@ -45,15 +45,15 @@ const about = computed(() => {
           <!-- The whole card opens the chat; the menu stays above it. -->
           <button
             type="button"
-            class="min-w-0 cursor-pointer truncate text-left after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-primary"
+            class="min-w-0 cursor-pointer line-clamp-2 wrap-anywhere text-left after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-primary"
             :title="item.name"
             @click="emit('open')"
           >
             {{ item.name }}
           </button>
         </h3>
-        <p class="m-0 truncate text-meta text-muted" :title="about">{{ about }}</p>
-        <p v-if="resume && item.lastLine" class="m-0 truncate text-sm text-toned" data-chat-last-line>
+        <p class="m-0 line-clamp-2 wrap-anywhere text-meta text-muted" :title="about">{{ about }}</p>
+        <p v-if="resume && item.lastLine" class="m-0 line-clamp-2 wrap-anywhere text-sm text-toned" data-chat-last-line>
           {{ item.lastLine }}
         </p>
       </div>
