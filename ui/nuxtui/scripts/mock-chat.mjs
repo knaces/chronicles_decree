@@ -1027,6 +1027,7 @@ function guidedArtifactFor(kind, brief) {
       version: '1.0',
       tags: ['generated', 'mock', 'guided'],
       persona: false,
+      appearance: 'Weathered traveler in a patched grey coat.',
       personality: 'Practical and observant.',
       example: '"Let us see what the day brings."',
       description: { content: 'A reusable character generated from the brief.' },
