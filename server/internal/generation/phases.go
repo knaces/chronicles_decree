@@ -655,7 +655,7 @@ func (r *replyRun) preparePhaseCall(call phaseCall, primaryRef string) *phaseRun
 		run.err = err
 		return run
 	}
-	snap, err := r.m.promptSource.Snapshot(r.ctx, r.chatID)
+	snap, err := r.m.promptSource.SnapshotWithout(r.ctx, r.chatID, r.laterRowIDs)
 	if err != nil {
 		run.err = err
 		return run
@@ -690,6 +690,10 @@ func (r *replyRun) preparePhaseCall(call phaseCall, primaryRef string) *phaseRun
 	if err != nil {
 		run.err = err
 		return run
+	}
+	if r.rewriteRowID != "" {
+		// The provider's chain holds the text that is being replaced.
+		payload.PreviousResponseID = ""
 	}
 	rules := buildRenderRules(snap, engine, partyText, regex.TargetPartyGenerationRequest)
 	run.snap, run.win, run.resolved, run.engine, run.payload = snap, win, resolved, engine, payload
@@ -1192,7 +1196,7 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 	engine, responseTarget, expand := run.engine, run.responseTarget, run.expand
 	gate, res := run.gate, run.res
 	stage := call.stage
-	if res.canceled || res.err != nil || r.ctx.Err() != nil {
+	if res.canceled || res.err != nil || res.cutOff || r.ctx.Err() != nil {
 		res.raw = r.cutInterrupted(engine, res.raw, responseTarget)
 	}
 	if res.canceled || r.ctx.Err() != nil {
@@ -1333,10 +1337,18 @@ func (r *replyRun) finishPhaseCall(run *phaseRun) error {
 	if len(out.rows) == 0 {
 		r.discardPlaceholder(stage)
 		r.applyOffstage(stage, out.offstage)
-		if call.asked {
-			r.st.silent = append(r.st.silent, call.members[0].ID)
+		if res.cutOff && len(out.offstage) == 0 {
+			// Only hidden text, such as thinking, came before the limit.
+			cutErr := emptyReplyError("length")
+			code, msg := errorCodeMessage(cutErr)
+			r.j.emitStageTerminal(stage, "error", code, msg)
+			r.recordAttempt(stage, cutErr)
+		} else {
+			if call.asked {
+				r.st.silent = append(r.st.silent, call.members[0].ID)
+			}
+			r.j.emitStageTerminal(stage, "remove", "", "")
 		}
-		r.j.emitStageTerminal(stage, "remove", "", "")
 		if res.responseID != "" {
 			r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 		}

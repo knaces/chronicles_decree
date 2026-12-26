@@ -54,6 +54,9 @@ type StageRunRequest struct {
 	ExtendRowID      string               `json:"extend_row_id,omitempty"`
 	RewriteRowID     string               `json:"rewrite_row_id,omitempty"`
 	AnswersRowIDs    []string             `json:"answers_row_ids,omitempty"`
+	// LaterRowIDs are the rows that come after the ones this run writes, or that
+	// it writes anew. No prompt of the run shows them.
+	LaterRowIDs []string `json:"later_row_ids,omitempty"`
 }
 
 // StageRunner executes generation stages for a chat operation. Provider calls
@@ -302,6 +305,9 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 	if targetKind == "empty_tail" && !hasMainPlan {
 		return apperr.Validation("invalid regenerate target", "empty tail requires the primary stage")
 	}
+	if targetKind == "boundary" && !hasMainPlan {
+		return apperr.Validation("invalid regenerate target", "party replies are written again after a main reply, and this turn has none")
+	}
 	if targetKind == "response" && hasMainPlan {
 		return apperr.Validation("invalid operation stages", "party regeneration cannot include the primary stage")
 	}
@@ -330,6 +336,7 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 		prior       map[string][]string
 		marks       map[string]TextMarks
 		primaryPos  int64
+		laterIDs    []string
 	)
 	// Resolve and validate the target under the chat session. The session
 	// serializes all chat writes, so this read-only pass and the delete write
@@ -420,6 +427,11 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 			turn, later := rows[idx+1:], []Row(nil)
 			if end := slices.IndexFunc(turn, isBoundaryRow); end >= 0 {
 				turn, later = turn[:end], turn[end:]
+			}
+			for _, r := range turn {
+				if r.Meta.Asked {
+					laterIDs = append(laterIDs, r.ID)
+				}
 			}
 			turn = slices.DeleteFunc(slices.Clone(turn), func(r Row) bool { return r.Meta.Asked })
 			deletedRows = slices.Concat(turn, later)
@@ -513,6 +525,7 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 		Stages:           plans,
 		PriorVariants:    prior,
 		PriorMarks:       marks,
+		LaterRowIDs:      laterIDs,
 	}
 	// Provider execution must not run under the chat session lock.
 	sess.Release()
@@ -872,6 +885,9 @@ func (m *Manager) RewritePartyReply(ctx context.Context, chatID, rowID string, s
 		}
 		deriveRows(rows)
 		at := slices.IndexFunc(rows, func(r Row) bool { return r.ID == target.ID })
+		for _, r := range rows[at:] {
+			req.LaterRowIDs = append(req.LaterRowIDs, r.ID)
+		}
 		turn := rows[:at]
 		for i := range turn {
 			if isBoundaryRow(rows[i]) {

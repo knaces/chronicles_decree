@@ -82,6 +82,15 @@ func NewPromptSource(manager *Manager, deps PromptSourceDeps) *PromptSource {
 // performs no writes. A nil source/manager/profile resolver returns
 // apperr.Internal.
 func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snapshot, error) {
+	return s.SnapshotWithout(ctx, chatID, nil)
+}
+
+// errDiscard ends a transaction whose changes only served a read.
+var errDiscard = errors.New("discard")
+
+// SnapshotWithout is Snapshot as if the given rows were not there: neither
+// their text nor the values their replies stored. The chat itself is unchanged.
+func (s *PromptSource) SnapshotWithout(ctx context.Context, chatID string, rowIDs []string) (scroll.Snapshot, error) {
 	if s == nil || s.manager == nil || s.manager.store == nil || s.manager.profileDB == nil {
 		return scroll.Snapshot{}, apperr.Internal(errors.New("chat prompt source: manager is required"))
 	}
@@ -93,7 +102,7 @@ func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snap
 	}
 
 	var out scroll.Snapshot
-	err := s.manager.ReadTx(ctx, chatID, func(tx storage.Tx) error {
+	read := func(tx storage.Tx) error {
 		rows, err := s.manager.listAllRowsTx(ctx, tx)
 		if err != nil {
 			return err
@@ -141,6 +150,9 @@ func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snap
 		for _, r := range rows {
 			if r.Role == "system" {
 				// Non-message system rows are chat data, never prompt history.
+				continue
+			}
+			if slices.Contains(rowIDs, r.ID) {
 				continue
 			}
 			if r.Meta.Hidden {
@@ -206,7 +218,26 @@ func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snap
 			LastCommittedRowID:  lastCommittedRowID,
 		}
 		return nil
-	})
+	}
+	var err error
+	if len(rowIDs) == 0 {
+		err = s.manager.ReadTx(ctx, chatID, read)
+	} else {
+		// The owner of the values takes them back, and the transaction ends
+		// without keeping that.
+		err = s.manager.WriteTx(ctx, chatID, func(tx storage.Tx) error {
+			if err := s.manager.rowsGoneTx(ctx, tx, rowIDs); err != nil {
+				return err
+			}
+			if err := read(tx); err != nil {
+				return err
+			}
+			return errDiscard
+		})
+		if errors.Is(err, errDiscard) {
+			err = nil
+		}
+	}
 	if err != nil {
 		return scroll.Snapshot{}, err
 	}

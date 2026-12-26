@@ -36,7 +36,7 @@ type Manager struct {
 	chat         *chat.Manager
 	party        *party.Manager
 	scroll       *scroll.ScrollEngine
-	promptSource scroll.PromptSource
+	promptSource PromptSource
 	commands     *commands.Registry
 	actionTags   *commands.ActionRegistry
 	providers    *provider.Manager

@@ -8,6 +8,7 @@ package generation
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -62,6 +63,8 @@ type runState struct {
 	direction string
 	// replacedAfter is the kept row id once a regenerate deleted its tail.
 	replacedAfter string
+	// keptLater are the rows of that turn the regenerate did not delete.
+	keptLater []string
 }
 
 func withReplyState(ctx context.Context, st *runState) context.Context {
@@ -96,6 +99,8 @@ type replyRun struct {
 	// earlierRowIDs are the rows of the turn after the primary that were there
 	// before this run and that it answers too.
 	earlierRowIDs []string
+	// laterRowIDs are kept rows that no prompt of this run shows.
+	laterRowIDs []string
 	// partyRowIDs are the party rows committed by this run, in slot order.
 	partyRowIDs []string
 }
@@ -249,7 +254,7 @@ func (r *replyRun) finalTransform(text string, engine *regex.Engine, target stri
 	})
 }
 
-// cutInterrupted drops the end of an interrupted reply that the stream was
+// cutInterrupted drops the end of a reply without its own ending that the stream was
 // still hiding, so it is not committed.
 func (r *replyRun) cutInterrupted(engine *regex.Engine, raw, target string) string {
 	if r.m.actionTags != nil {
@@ -543,8 +548,8 @@ func (r *replyRun) finalizeRegenerate(opErr error, before []chat.Row) jobResult 
 		}
 		restored := make([]EventRow, 0)
 		for _, row := range after[rowIndexByID(after, r.st.replacedAfter)+1:] {
-			// Asked replies were never gone.
-			if rowIndexByID(before, row.ID) >= 0 && !row.Meta.Asked {
+			// The kept ones were never gone.
+			if rowIndexByID(before, row.ID) >= 0 && !slices.Contains(r.st.keptLater, row.ID) {
 				restored = append(restored, RowToEventRow(row))
 			}
 		}
@@ -725,13 +730,13 @@ func (m *Manager) RunStages(ctx context.Context, req chat.StageRunRequest) error
 		}
 		st = &runState{settings: settings}
 	}
-	r := &replyRun{m: m, j: j, ctx: ctx, chatID: req.ChatID, st: st, priorVariants: req.PriorVariants, priorMarks: req.PriorMarks, extendRowID: req.ExtendRowID, rewriteRowID: req.RewriteRowID}
+	r := &replyRun{m: m, j: j, ctx: ctx, chatID: req.ChatID, st: st, priorVariants: req.PriorVariants, priorMarks: req.PriorMarks, extendRowID: req.ExtendRowID, rewriteRowID: req.RewriteRowID, laterRowIDs: req.LaterRowIDs}
 	return r.runStageRequest(req)
 }
 
 func (r *replyRun) runStageRequest(req chat.StageRunRequest) error {
 	if req.Operation == "regenerate" && req.RewriteRowID == "" {
-		r.st.replacedAfter = req.KeepThroughRowID
+		r.st.replacedAfter, r.st.keptLater = req.KeepThroughRowID, req.LaterRowIDs
 	}
 	var mainPlan *chat.StagePlan
 	for i := range req.Stages {
@@ -773,7 +778,7 @@ func (r *replyRun) runPrimaryStage(req chat.StageRunRequest, plan chat.StagePlan
 		r.st.canceled = true
 		return context.Canceled
 	}
-	snap, err := r.m.promptSource.Snapshot(r.ctx, r.chatID)
+	snap, err := r.m.promptSource.SnapshotWithout(r.ctx, r.chatID, r.laterRowIDs)
 	if err != nil {
 		r.discardPlaceholder(promptscope.StageMain)
 		return err
@@ -977,7 +982,7 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 		r.postCommit(stage, body, out, "", true, mainReplyContext(rowID))
 	}
 
-	if res.canceled || res.err != nil {
+	if res.canceled || res.err != nil || res.cutOff {
 		res.raw = r.cutInterrupted(o.engine, res.raw, o.responseTarget)
 	}
 

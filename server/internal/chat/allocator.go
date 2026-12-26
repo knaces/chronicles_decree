@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"slices"
 	"sync"
 
 	"chronicles-decree/server/internal/apperr"
@@ -59,35 +60,24 @@ func (a *Allocator) after(ctx context.Context, tx storage.Tx, pos int64) (next i
 	return next, exists, nil
 }
 
-// stageSlotsTx returns positions for the planned stages that follow anchor. The
-// planned ones stay while nothing occupies them. Otherwise, for example when an
-// image was made before the reply it follows, the stages share the room between
-// anchor and the next occupied position, so they keep their order and never
-// collide. vacated names positions whose rows the caller is about to delete.
+// stageSlotsTx returns positions for the planned stages that follow anchor, in
+// order. The planned ones stay when nothing stands up to the last of them.
+// Otherwise, for example with an asked reply or an image there, the stages share
+// the room between anchor and that row, so they come before it in their order.
+// vacated names positions whose rows the caller is about to delete.
 func (m *Manager) stageSlotsTx(ctx context.Context, tx storage.Tx, anchor int64, planned []int64, vacated map[int64]bool) ([]int64, error) {
-	free := true
-	for _, pos := range planned {
-		if vacated[pos] {
-			continue
-		}
-		_, occupied, err := m.alloc.Occupied(ctx, tx, pos)
-		if err != nil {
-			return nil, err
-		}
-		free = free && !occupied
-	}
-	if free {
+	if len(planned) == 0 {
 		return planned, nil
 	}
-	next, exists := anchor, true
-	for exists {
-		var err error
-		if next, exists, err = m.alloc.after(ctx, tx, next); err != nil {
-			return nil, err
-		}
-		if !vacated[next] {
-			break
-		}
+	next, exists, err := m.alloc.after(ctx, tx, anchor)
+	for err == nil && exists && vacated[next] {
+		next, exists, err = m.alloc.after(ctx, tx, next)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !exists || next > slices.Max(planned) {
+		return planned, nil
 	}
 	step := (next - anchor) / int64(len(planned)+1)
 	if step < 1 {

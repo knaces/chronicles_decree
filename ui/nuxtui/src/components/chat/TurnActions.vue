@@ -22,7 +22,7 @@ import { icons } from '@/design/icons';
 import { openChatTurnInfo } from '@/surfaces/openers';
 import { useChatRowUiStore, useChatStore } from '@/stores';
 import type { ImageRow, Row, TurnVM } from '@/stores';
-import { canGenerateReplyTurn, isGreetingBoundary, replacedRows } from '@/stores/chat-core';
+import { canGenerateReplyTurn, canRegenerateParty, isGreetingBoundary, replacedRows } from '@/stores/chat-core';
 import {
   CONFIRM_LABELS,
   compareConfirmCounts,
@@ -91,10 +91,7 @@ const structuralPrimary = computed(
 );
 const structuralParty = computed(
   () =>
-    !greetingTurn.value &&
-    tailPartyCount.value > 0 &&
-    (props.turn.boundary !== null ||
-      props.turn.tailRows.some((row) => row.origin !== 'party')),
+    tailPartyCount.value > 0 && canRegenerateParty(props.turn),
 );
 const structuralTurn = computed(
   () => !greetingTurn.value && props.turn.boundary !== null && tailRowCount.value > 0,

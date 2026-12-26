@@ -74,7 +74,7 @@
 - One writer: commit, variant select/remove, edit, delete, and move serialize through the chat owner and publish only after session release; a variant change that leaves the text as it was publishes nothing.
 - Streams, jobs, and clients never own canonical chat state.
 - Unselected variants never reach a prompt, the prefix, search, or a summary.
-- Stages take their planned positions; when an image already sits on one, all of them share the room before the next occupied position, in the same order (409 when there is none).
+- Stages take their planned positions; when an image or an asked reply stands before the last of them, all of them share the room before it, in the same order (409 when there is none).
 - History positions have one allocator; image rows allocate through `NextHistoryPositionTx`/`PositionOccupiedTx` inside a held chat transaction, and every registered position source participates in allocation maxima and occupancy conflicts: row insert/move/stage conflicts return 409 `{position, existing_row}` for chat rows or `{position, existing_source}` for other sources.
 - Preview party/universe scopes reuse the connection precedence resolver and propagate its typed `not_configured`/`validation` errors; a missing profile default blocks with explicit error (no silent substitute).
 

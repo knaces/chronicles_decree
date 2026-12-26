@@ -621,12 +621,9 @@ describe('payload builders', () => {
     expect(buildRegeneratePartyPayload(full)).toMatchObject({ keepThrough: 'a1' });
   });
 
-  it('party regenerate keeps the boundary when only party rows exist', () => {
+  it('party regenerate needs a main reply', () => {
     const partyOnly = { boundary: user, rows: [user, party], tailRows: [party] };
-    expect(buildRegeneratePartyPayload(partyOnly)).toEqual({
-      keepThrough: 'u1',
-      stages: [{ stage: 'party', kind: 'party', role: 'assistant', origin: 'party' }],
-    });
+    expect(buildRegeneratePartyPayload(partyOnly)).toBeNull();
   });
 });
 

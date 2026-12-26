@@ -817,13 +817,13 @@ export function buildRewriteReplyPayload(rowId: string): JsonObject {
   return { row_id: rowId };
 }
 
-/** R3: regenerate the party block only (keeps the main reply when present). */
+/** R3: regenerate the party block after the main reply; null without one. */
 export function buildRegeneratePartyPayload(turn: TurnAnchor): JsonObject | null {
   if (isGreetingBoundary(turn)) return null;
-  let keep: Row | null = turn.boundary;
+  let keep: Row | null = null;
   for (let i = turn.tailRows.length - 1; i >= 0; i--) {
     const row = turn.tailRows[i];
-    if (row?.origin === '') {
+    if (row?.origin === '' && row.role === 'assistant') {
       keep = row;
       break;
     }

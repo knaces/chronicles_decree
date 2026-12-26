@@ -5,7 +5,7 @@
 // Internal notes for the reply pipeline implementor:
 //   - Manager fields: chat *chat.Manager, chats *chat.Store, db *storage.DB,
 //     party *party.Manager, scroll *scroll.ScrollEngine, promptSource
-//     scroll.PromptSource, commands *commands.Registry, actionTags
+//     PromptSource, commands *commands.Registry, actionTags
 //     *commands.ActionRegistry, providers *provider.Manager.
 //   - A job (*job, see job.go) carries the action record copy in the
 //     runReplyJob(j *job, act actionRecord) call. job.go documents every job
@@ -213,6 +213,13 @@ type Executor interface {
 	Run(ctx context.Context, job *JobHandle) (map[string]any, error)
 }
 
+// PromptSource reads a chat for a prompt, whole or as if some rows were not
+// there yet.
+type PromptSource interface {
+	scroll.PromptSource
+	SnapshotWithout(ctx context.Context, chatID string, rowIDs []string) (scroll.Snapshot, error)
+}
+
 // Options configures a generation Manager.
 type Options struct {
 	Clock              func() time.Time
@@ -221,7 +228,7 @@ type Options struct {
 	Chat               *chat.Manager
 	Party              *party.Manager
 	Scroll             *scroll.ScrollEngine
-	PromptSource       scroll.PromptSource
+	PromptSource       PromptSource
 	Commands           *commands.Registry
 	ActionTags         *commands.ActionRegistry
 	Providers          *provider.Manager
