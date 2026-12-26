@@ -11,6 +11,7 @@ import type {
 } from '../contracts/wire.generated';
 import type { FieldIssue } from './types';
 import { cloneValue, isRecord } from './helpers';
+import { DEFAULT_CONTEXT_SIZE } from '@/shared/number-picks';
 
 // Pure connection/API/secret draft rules, validation, builders, display
 // helpers, cache grouping, and filtering. No Vue/sync/Dexie/DOM imports.
@@ -265,7 +266,7 @@ export function apiDraftToPatch(
 }
 
 /** Context size of a new connection while the maximum of its model is not known. */
-export const DEFAULT_CONTEXT_SIZE = 32768;
+export { DEFAULT_CONTEXT_SIZE };
 
 export function emptyConnectionDraft(): ConnectionDraftValue {
   return {

@@ -53,7 +53,14 @@ import {
 } from '@/stores';
 import type { ConnectionDraftValue, StoreResult } from '@/stores';
 import type { ConnectionDTO, ModelInfoDTO, TestConnectionResponse } from '@/contracts/wire.generated';
-import { CONTEXT_SIZE_PICKS, REPLY_SIZE_PICKS, contextSizeLimitText, picksWithin } from '@/shared/number-picks';
+import {
+  CONTEXT_SIZE_PICKS,
+  REPLY_SIZE_PICKS,
+  contextSizeAdvice,
+  contextSizeLimitText,
+  picksWithin,
+  startingContextSize,
+} from '@/shared/number-picks';
 import {
   adoptConnectionDraft,
   connectionEchoFromConnection,
@@ -100,6 +107,7 @@ watch(
   () => {
     contextSizeTyped = false;
     contextSizeFilled = null;
+    contextFollowsMax = false;
     contextNote.value = '';
     contextSizeField.reset();
   },
@@ -191,6 +199,8 @@ const title = computed(() => {
 // A size set here by hand is never replaced by the one of a picked model.
 let contextSizeTyped = false;
 let contextSizeFilled: number | null = null;
+// Set by Model max: the next model picked fills in all it takes.
+let contextFollowsMax = false;
 /** What happened to the size on its own; gone once it is set by hand. */
 const contextNote = ref('');
 const maxConcurrencyField = useConnectionNumberField({
@@ -321,7 +331,7 @@ function setModel(next: unknown): void {
   const previous = value.value?.model ?? '';
   modelSearch.value = model;
   updateDraft((prev) => ({ ...prev, model }));
-  if (model !== previous) fillContextSize(model);
+  if (model !== previous) fillFromList(model);
 }
 
 // --- Model discovery ---------------------------------------------------------
@@ -386,7 +396,9 @@ watch(
     // Typing changes the id with every key.
     const timer = setTimeout(async () => {
       const window = await settings.catalogContextWindow(protocol, model);
-      if (key === catalogKey.value) catalog.value = { key, window };
+      if (key !== catalogKey.value) return;
+      catalog.value = { key, window };
+      if (creating.value) fillContextSize(model, window);
     }, 250);
     onCleanup(() => clearTimeout(timer));
   },
@@ -398,6 +410,7 @@ const contextSizeField = useConnectionNumberField({
   set: (next) => {
     if (!value.value) return;
     contextSizeTyped = true;
+    contextFollowsMax = false;
     contextNote.value = '';
     updateDraft((prev) => ({ ...prev, context_size: next }));
   },
@@ -501,7 +514,7 @@ async function fetchModels(): Promise<void> {
   if (draft.dirty.value) draft.update((prev) => withListedContext(prev, prev));
   // An id typed before the list was there is a picked model too.
   const model = value.value?.model ?? '';
-  if (creating.value && model && contextSizeFilled === null) fillContextSize(model);
+  if (creating.value && model && contextSizeFilled === null) fillFromList(model);
   const count = models.value.length;
   modelsStatus.value = [
     count === 0
@@ -515,10 +528,8 @@ async function fetchModels(): Promise<void> {
  * Fills the context size of a newly picked model. Only the starting value of a
  * new connection and sizes filled here change; one set by hand or saved stays.
  */
-function fillContextSize(modelId: string): void {
-  const model = listedModel(modelId);
-  if (!model || isSpeech.value) return;
-  const known = model.context_window ?? 0;
+function fillContextSize(modelId: string, known: number): void {
+  if (isSpeech.value) return;
   const current = value.value?.context_size ?? null;
   const own =
     !contextSizeTyped &&
@@ -528,13 +539,23 @@ function fillContextSize(modelId: string): void {
   if (!own) {
     contextNote.value =
       known > 0 && current !== null && current < known
-        ? `${model.id} takes up to ${known.toLocaleString('en-US')} tokens; your context size is kept.`
+        ? `${modelId} takes up to ${known.toLocaleString('en-US')} tokens; your context size is kept.`
         : '';
     return;
   }
-  const size = known > 0 ? known : DEFAULT_CONTEXT_SIZE;
+  const size = contextFollowsMax && known > 0 ? known : startingContextSize(known);
   applyContextSize(size);
-  contextNote.value = known > 0 ? `Set to the ${size.toLocaleString('en-US')} tokens ${model.id} takes.` : '';
+  if (known <= 0) contextNote.value = '';
+  else if (size === known) {
+    contextNote.value = `Set to the ${size.toLocaleString('en-US')} tokens ${modelId} takes.`;
+  } else {
+    contextNote.value = `Set to 64k; ${modelId} takes up to ${known.toLocaleString('en-US')} tokens.`;
+  }
+}
+
+function fillFromList(modelId: string): void {
+  const model = listedModel(modelId);
+  if (model) fillContextSize(model.id, model.context_window ?? 0);
 }
 
 /** Model max: the size of the chosen model, now and for the next one picked here. */
@@ -543,6 +564,7 @@ async function useModelContext(): Promise<void> {
   const { window } = modelLimits.value;
   if (window === 0) return;
   contextSizeTyped = false;
+  contextFollowsMax = true;
   applyContextSize(window);
   contextNote.value = '';
 }
@@ -1127,6 +1149,9 @@ const deleteMessage = computed(() => {
                   @click="useModelContext"
                 />
               </NumberPicks>
+              <p v-if="value.type === 'chat'" data-connection-context-advice class="m-0 mt-1.5 text-xs text-muted">
+                {{ contextSizeAdvice(contextSize) }}
+              </p>
               <template #error v-if="fieldError('context_size')">
                 <p data-connection-field-error="context_size" class="m-0 text-xs text-error" role="alert">
                   {{ fieldError('context_size') }}

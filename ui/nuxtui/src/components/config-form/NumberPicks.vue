@@ -2,6 +2,7 @@
 // Quick picks under a number field: one press sets a common value, any other
 // number is still typed into the field itself.
 import UButton from '@nuxt/ui/components/Button.vue';
+import { icons } from '@/design/icons';
 import type { NumberPick } from '@/shared/number-picks';
 
 const props = withDefaults(
@@ -20,6 +21,12 @@ const emit = defineEmits<{ 'update:modelValue': [value: number | null] }>();
 function active(pick: NumberPick): boolean {
   return (props.modelValue ?? null) === pick.value;
 }
+
+function title(pick: NumberPick): string | undefined {
+  if (pick.value === null) return undefined;
+  const value = pick.value.toLocaleString('en-US');
+  return pick.recommended ? `${value} (recommended)` : value;
+}
 </script>
 
 <template>
@@ -37,7 +44,9 @@ function active(pick: NumberPick): boolean {
       type="button"
       :data-number-pick="pick.value ?? ''"
       :label="pick.label"
-      :title="pick.value === null ? undefined : pick.value.toLocaleString('en-US')"
+      :title="title(pick)"
+      :aria-label="pick.recommended ? `${pick.label}, recommended` : undefined"
+      :icon="pick.recommended ? icons.star : undefined"
       :aria-pressed="active(pick) ? 'true' : 'false'"
       size="xs"
       :color="active(pick) ? 'primary' : 'neutral'"

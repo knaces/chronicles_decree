@@ -89,9 +89,9 @@ describe('ConnectionEditor model discovery', () => {
     expect(draftValue()).toMatchObject({ model: 'my-custom-model', context_size: 128000 });
   });
 
-  it('fills a new connection with the size of its model, or 32768 when that is unknown', async () => {
+  it('starts a new connection at 64k, less for a smaller model, 32k when unknown', async () => {
     connHarness.apis.models.mockResolvedValue({
-      models: [{ id: 'big-model', context_window: 128000 }, { id: 'plain' }],
+      models: [{ id: 'big-model', context_window: 128000 }, { id: 'small', context_window: 40000 }, { id: 'plain' }],
       warnings: [],
     });
     const { app } = mountInApp(ConnectionEditor, { context: context('connection', '') });
@@ -107,6 +107,22 @@ describe('ConnectionEditor model discovery', () => {
 
     await chooseSelect(app, 'data-connection-api-id', 'api1');
     await settle();
+    const advice = () => query('[data-connection-context-advice]').textContent;
+    const picks = () => queryAll('[data-connection-context] [data-number-pick]').map((el) => el.textContent?.trim());
+    modelMenu(app).vm.$emit('update:modelValue', 'small');
+    await settle();
+    expect(size()).toBe(40000);
+    expect(picks()).toEqual(['2k', '4k', '8k', '16k', '32k']);
+    modelMenu(app).vm.$emit('update:modelValue', 'big-model');
+    await settle();
+    expect(size()).toBe(65536);
+    expect(advice()).toContain('32k to 64k is recommended');
+    // Model max is a choice for the next model too.
+    max().click();
+    await settle();
+    expect(size()).toBe(128000);
+    expect(advice()).toContain('More than 64k is fine');
+    modelMenu(app).vm.$emit('update:modelValue', 'small');
     modelMenu(app).vm.$emit('update:modelValue', 'big-model');
     await settle();
     expect(size()).toBe(128000);
