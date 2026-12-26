@@ -1198,6 +1198,15 @@ const rpcMethodHandlers = {
           body: optBody(p) ?? {},
         });
       },
+      'providers.connections.uses': async (p, ctx) => {
+        return requestRoute('connections.uses', { params: { id: reqString(p, 'id') } });
+      },
+      'providers.connections.replace': async (p, ctx) => {
+        return requestRoute('connections.replace', {
+          params: { id: reqString(p, 'id') },
+          body: reqBody(p),
+        });
+      },
       'providers.apis.list': async (p, ctx) => {
         return {
           items: await fetchRecordList('api', optRecord(p, 'query') as RequestOptions['query']),

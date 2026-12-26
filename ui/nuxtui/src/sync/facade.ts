@@ -78,6 +78,8 @@ import type {
   ConnectionDTO,
   ConnectionInputStrict,
   ConnectionPatchRequestStrict,
+  ConnectionReplaceRequestStrict,
+  ConnectionUsesResponse,
   CreateAccountRequestStrict,
   DefaultsResponse,
   DeleteAccountRequestStrict,
@@ -1027,6 +1029,12 @@ const providersApi = {
       queued('providers.connections.delete', { id, body }, saveOf('connection', id)),
     test: (id: string): Promise<TestConnectionResponse> =>
       rpc('providers.connections.test', { id }),
+    /** The defaults and chats that name a connection. */
+    uses: (id: string): Promise<ConnectionUsesResponse> =>
+      rpc('providers.connections.uses', { id }),
+    /** Gives all of them another connection of the same type. */
+    replace: (id: string, body: ConnectionReplaceRequestStrict): Promise<ConnectionUsesResponse> =>
+      rpc('providers.connections.replace', { id, body }),
   },
   apis: {
     list: async (): Promise<APIDTO[]> =>

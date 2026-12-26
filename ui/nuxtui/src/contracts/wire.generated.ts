@@ -1691,10 +1691,32 @@ export const ConnectionPatchRequestStrictSchema = z.strictObject({
 });
 export type ConnectionPatchRequestStrict = z.infer<typeof ConnectionPatchRequestStrictSchema>;
 
+export const ConnectionReplaceRequestSchema = z.looseObject({
+  with: z.string(),
+});
+export type ConnectionReplaceRequest = z.infer<typeof ConnectionReplaceRequestSchema>;
+
+export const ConnectionReplaceRequestStrictSchema = z.strictObject({
+  with: z.string(),
+});
+export type ConnectionReplaceRequestStrict = z.infer<typeof ConnectionReplaceRequestStrictSchema>;
+
 export const ConnectionResponseSchema = z.looseObject({
   connection: ConnectionDTOSchema,
 });
 export type ConnectionResponse = z.infer<typeof ConnectionResponseSchema>;
+
+export const ConnectionUseChatSchema = z.looseObject({
+  id: z.string(),
+  name: z.string(),
+});
+export type ConnectionUseChat = z.infer<typeof ConnectionUseChatSchema>;
+
+export const ConnectionUsesResponseSchema = z.looseObject({
+  chats: z.array(ConnectionUseChatSchema),
+  defaults: z.array(z.string()),
+});
+export type ConnectionUsesResponse = z.infer<typeof ConnectionUsesResponseSchema>;
 
 export const ConnectionsResponseSchema = z.looseObject({
   connections: z.array(ConnectionDTOSchema),

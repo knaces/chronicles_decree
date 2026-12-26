@@ -2299,6 +2299,23 @@
     },
     {
       "method": "POST",
+      "path": "/connections/{id}/replace",
+      "access": "session",
+      "summary": "Give everything that uses a connection another one of the same type; returns what was moved",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "ConnectionReplaceRequest",
+        "shape": "ConnectionReplaceRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "ConnectionUsesResponse",
+        "shape": "ConnectionUsesResponse"
+      }
+    },
+    {
+      "method": "POST",
       "path": "/connections/{id}/test",
       "access": "session",
       "summary": "Probe the API behind a connection",
@@ -2312,6 +2329,23 @@
         "kind": "json",
         "type": "TestConnectionResponse",
         "shape": "TestConnectionResponse"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/connections/{id}/uses",
+      "access": "session",
+      "summary": "List the defaults and chats that use a connection and so block its deletion",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "ConnectionUsesResponse",
+        "shape": "ConnectionUsesResponse"
       }
     },
     {
@@ -6931,6 +6965,19 @@
         }
       ]
     },
+    "ConnectionReplaceRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "with",
+          "go": "With",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "ConnectionResponse": {
       "custom": false,
       "empty": false,
@@ -6943,6 +6990,48 @@
           "nested": [
             "ConnectionDTO"
           ]
+        }
+      ]
+    },
+    "ConnectionUseChat": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "id",
+          "go": "ID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "ConnectionUsesResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "chats",
+          "go": "Chats",
+          "type": "[]ConnectionUseChat",
+          "required": true,
+          "nested": [
+            "ConnectionUseChat"
+          ]
+        },
+        {
+          "json": "defaults",
+          "go": "Defaults",
+          "type": "[]string",
+          "required": true,
+          "nested": []
         }
       ]
     },

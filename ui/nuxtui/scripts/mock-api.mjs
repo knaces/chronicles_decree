@@ -72,6 +72,7 @@ import {
   draftShares,
   validateChatSettingsResult,
   parseChatSettingValue,
+  CHAT_SETTING_DEFAULTS,
   CHAT_SETTING_SPECS,
   validateLoreSpec as validateLoreSpecContract,
   validateScrollConfigValue,
@@ -1385,36 +1386,69 @@ function validateConnectionFields(conn) {
   if (conn.party !== undefined) conn.party = normalizePartyConfig(conn.party);
 }
 
-function connectionReferenced(id) {
+const PROFILE_CONNECTION_KEYS = [
+  'chat.connection_id',
+  'image.connection_id',
+  'image.text_connection_id',
+  'speech.connection_id',
+  'party.role.response_connection_id',
+  'party.role.generation_connection_id',
+  'guided.connection_id',
+  'compression.llm.connection_id',
+];
+const MEMBER_CONNECTION_KEYS = ['response_connection_id', 'generation_connection_id'];
+
+/** Everything that names a connection; with `to` it also moves all of it there. */
+function connectionUses(id, to) {
+  const names = (value) => typeof value === 'string' && value.trim() === id;
   const values = effectiveProfileValues();
-  const candidates = [
-    ['chat.connection_id', values?.chat?.connection_id],
-    ['image.connection_id', values?.image?.connection_id],
-    ['image.text_connection_id', values?.image?.text_connection_id],
-    ['speech.connection_id', values?.speech?.connection_id],
-    ['guided.connection_id', values?.guided?.connection_id],
-    ['compression.llm.connection_id', values?.compression?.llm?.connection_id],
-    ['party.role.response_connection_id', values?.party?.role?.response_connection_id],
-    ['party.role.generation_connection_id', values?.party?.role?.generation_connection_id],
-  ];
-  for (const [, value] of candidates) {
-    if (typeof value === 'string' && value.trim() === id) return true;
+  const defaults = PROFILE_CONNECTION_KEYS.filter((key) => names(getPath(values, key)));
+  if (to && defaults.length > 0) {
+    for (const key of defaults) setPathMutable(state.profile.values, key, to);
+    state.profile.revision += 1;
   }
+  const chats = [];
   for (const chat of Object.values(state.chats)) {
     const settings = chat.settings?.values ?? {};
-    for (const [key, spec] of CHAT_SETTING_SPECS.entries()) {
-      if (!spec.ref) continue;
-      if (typeof settings[key] === 'string' && settings[key].trim() === id) return true;
-    }
-    for (const member of chat.party?.members ?? []) {
-      if (member.connection_id === id) return true;
-      const overrides = member.overrides ?? {};
-      for (const key of ['response_connection_id', 'generation_connection_id']) {
-        if (typeof overrides[key] === 'string' && overrides[key].trim() === id) return true;
+    const keys = [...CHAT_SETTING_SPECS.entries()]
+      .filter(([key, spec]) => spec.ref && names(settings[key]))
+      .map(([key]) => key);
+    const members = (chat.party?.members ?? []).filter(
+      (member) =>
+        names(member.connection_id) ||
+        MEMBER_CONNECTION_KEYS.some((key) => names(member.overrides?.[key])),
+    );
+    if (keys.length === 0 && members.length === 0) continue;
+    chats.push({ id: chat.id, name: chat.name });
+    if (!to) continue;
+    for (const key of keys) settings[key] = to;
+    if (keys.length > 0) chat.settings.revision += 1;
+    for (const member of members) {
+      if (names(member.connection_id)) member.connection_id = to;
+      for (const key of MEMBER_CONNECTION_KEYS) {
+        if (names(member.overrides?.[key])) member.overrides[key] = to;
       }
     }
+    if (members.length > 0) chat.party.revision += 1;
   }
-  return false;
+  return { defaults, chats };
+}
+
+function connectionReferenced(id) {
+  const uses = connectionUses(id);
+  return uses.defaults.length + uses.chats.length > 0;
+}
+
+/** What a chat made now copies from the profile. */
+function chatSettingDefaults() {
+  const values = effectiveProfileValues();
+  const out = {};
+  for (const [key, path] of CHAT_SETTING_DEFAULTS) {
+    const value = getPath(values, path);
+    if (value === undefined || value === null || (key === 'connection_id' && value === '')) continue;
+    out[key] = value;
+  }
+  return out;
 }
 
 // --- Profile / defaults helpers ----------------------------------------------
@@ -2846,6 +2880,24 @@ handlers['connections.delete'] = (ctx) => {
   }
   state.connections = state.connections.filter((c) => c.id !== current.id);
   return empty();
+};
+
+handlers['connections.uses'] = (ctx) => {
+  const conn = state.connections.find((c) => c.id === ctx.params.id);
+  if (!conn) throw notFound('connection not found');
+  return ok(connectionUses(conn.id));
+};
+
+handlers['connections.replace'] = (ctx) => {
+  const conn = state.connections.find((c) => c.id === ctx.params.id);
+  if (!conn) throw notFound('connection not found');
+  const target = state.connections.find((c) => c.id === String(ctx.body.with ?? '').trim());
+  if (!target) throw bad('invalid replacement', 'with: connection not found');
+  if (target.id === conn.id) throw bad('invalid replacement', 'with: must be another connection');
+  if (target.type !== conn.type) {
+    throw bad('invalid replacement', 'with: must be a connection of the same type');
+  }
+  return ok(connectionUses(conn.id, target.id));
 };
 
 handlers['connections.test'] = (ctx) => {
@@ -6792,6 +6844,7 @@ handlers['chats.create'] = (ctx) => {
     revision: 1,
     settings: {
       values: {
+        ...chatSettingDefaults(),
         universe_id: universeId,
         scenario,
         'promptbook.refs': promptbookRefs,
@@ -7168,7 +7221,11 @@ handlers['chats.settings.update'] = (ctx) => {
     if (clearSet.has(key)) continue;
     next[key] = value;
   }
-  for (const key of clearSet) delete next[key];
+  const defaults = clearSet.size > 0 ? chatSettingDefaults() : {};
+  for (const key of clearSet) {
+    delete next[key];
+    if (key in defaults) next[key] = defaults[key];
+  }
   const explicitGreetings =
     Object.prototype.hasOwnProperty.call(normalizedPatch, 'greetings') && !clearSet.has('greetings')
       ? true

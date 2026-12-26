@@ -390,6 +390,15 @@ export function validateRoleValues(
  * labeled once when both halves point at the connection; universe reaction is
  * not starred separately.
  */
+/** Names of the profile defaults that name a connection, for its delete window. */
+export function connectionDefaultLabels(keys: readonly string[]): string[] {
+  return keys.map(
+    (key) =>
+      ROLE_DEFAULT_DEFS.find((def) => def.key === key)?.label ??
+      (key === 'compression.llm.connection_id' ? 'Compression' : key),
+  );
+}
+
 export function assignedRoleLabels(
   connectionId: string,
   effectiveValues: Record<string, unknown> | null | undefined,

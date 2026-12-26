@@ -7,6 +7,7 @@ import type { APIDTO, ConnectionDTO } from '@/contracts/wire.generated';
 vi.mock('@/sync', async () => (await import('./connection-test-utils')).createConnectionSyncModule());
 
 import ConnectionEditor from '../ConnectionEditor.vue';
+import ConnectionUsesFields from '../ConnectionUsesFields.vue';
 import ConnectionsPane from '../ConnectionsPane.vue';
 import {
   apiFixture,
@@ -603,6 +604,38 @@ describe('ConnectionEditor', () => {
     });
     expect(useDraftsStore().drafts[draftKey('connection', 'conn1')]).toBeUndefined();
     expect(connectionsStore.selection).toBeNull();
+  });
+
+  it('names what uses a connection and moves it to another one before deleting', async () => {
+    connHarness.connections.list.mockResolvedValue([
+      initialConnection({ revision: 6 }),
+      initialConnection({ id: 'conn2', name: 'Chat Two' }),
+      initialConnection({ id: 'pics', name: 'Pictures', type: 'image' }),
+    ]);
+    connHarness.connections.uses.mockResolvedValue({
+      defaults: ['chat.connection_id'],
+      chats: [{ id: 'c1', name: 'Harbor' }],
+    });
+    const { app } = mountInApp(ConnectionEditor, { context: connectionContext('conn1') });
+    await settle();
+    await app.find('[data-footer-destructive-action]').trigger('click');
+    await settle();
+    expect(query('[data-connection-uses-defaults]').textContent).toContain('Chat');
+    expect(query('[data-connection-uses-chats]').textContent).toContain('Harbor');
+    const confirm = query<HTMLButtonElement>('[data-confirm-dialog-confirm]');
+    expect(confirm.textContent).toContain('Move and delete');
+    expect(confirm.disabled).toBe(true);
+
+    const fields = app.findComponent(ConnectionUsesFields);
+    expect(fields.props('items')).toEqual([{ label: 'Chat Two', value: 'conn2' }]);
+    fields.vm.$emit('update:modelValue', 'conn2');
+    await settle();
+    connHarness.connections.replace.mockResolvedValueOnce({ defaults: [], chats: [] });
+    connHarness.connections.delete.mockResolvedValueOnce({});
+    clickButton('[data-confirm-dialog-confirm]');
+    await settle();
+    expect(connHarness.connections.replace).toHaveBeenCalledWith('conn1', { with: 'conn2' });
+    expect(connHarness.connections.delete).toHaveBeenCalledWith('conn1', { expected_revision: 6 });
   });
 
   it('reloads conflicted connection updates from the refreshed connections/APIs lists and overwrites with the conflict revision', async () => {

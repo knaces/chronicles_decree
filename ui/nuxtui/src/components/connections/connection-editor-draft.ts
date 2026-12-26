@@ -735,6 +735,8 @@ export interface ConnectionDeleteActionOptions {
   entityId: ComputedRef<string>;
   revision: ComputedRef<number>;
   remove: (id: string, revision: number) => Promise<StoreResult<unknown>>;
+  /** Why it cannot be deleted yet; empty when it can. */
+  blocked?: () => string;
   closeDraft: () => void;
   clearSelection: () => void;
   doneMessage: string;
@@ -755,7 +757,9 @@ export function useConnectionDeleteAction(
     fallbackMessage: options.fallbackMessage,
     revision: () => options.revision.value,
     precondition: () =>
-      options.entityId.value.length > 0 ? '' : 'Select a saved record before deleting.',
+      options.entityId.value.length > 0
+        ? (options.blocked?.() ?? '')
+        : 'Select a saved record before deleting.',
     run: async (_payload, revision) => {
       const id = options.entityId.value;
       if (!id) return false;
