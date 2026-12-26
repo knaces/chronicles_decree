@@ -928,6 +928,8 @@ No test functions.
 - TestRecursion
 - TestRendering
 - TestScopeScanningAndTurnFiltering
+- TestSelectMatchesCountingTheWholeBlock
+- TestSelectPicksByPriorityAcrossBooks
 - TestSelectSharedPoolAndAppendPriority
 - TestSelectSoftSplitAndLeftover
 - TestSelectTokenAccountingAndUnderuse
@@ -1165,6 +1167,7 @@ No test functions.
 - TestAdvancedSharesFractionRule
 - TestAppendAndTransientGrowthForcesRebuildOrError
 - TestAppendPathRebuildsInsteadOfDroppingTurns
+- TestAppendedLoreIsPlacedByPriority
 - TestApplyChangeInvalidationMapping
 - TestAutoRebuildTurnsTable
 - TestBudgetHintsNameTheCause
@@ -1245,6 +1248,7 @@ No test functions.
 - TestTouchCacheWarmOnlyOnMatchingHash
 - TestTransientLoreDropsRollingCacheBreak
 - TestTransientRerollsEachPull
+- TestWaitingLoreBeatsLowerPriorityAlwaysOnAtRebuild
 - TestWarmSnapshotDoesNotMutateEntry
 - TestWarmSnapshotExpiredEntryIsCold
 - TestWarmSnapshotMatchesNextPullPrefix

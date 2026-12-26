@@ -213,33 +213,14 @@ func Select(in SelectionInput) Selection {
 
 	ignoreBaked, regularBaked := splitIgnoreBudget(in.Baked)
 	ignoreTransient, regularTransient := splitIgnoreBudget(in.Transient)
-	sortedBaked := sortBaked(regularBaked)
-	sortedTransient := sortTransient(regularTransient)
+	// Entries are chosen by priority in every placement; only the rendered
+	// baked block is grouped by book.
+	baked := newPicker(sortByPriority(regularBaked), RenderBaked, BakedHeader, true, count)
+	transient := newPicker(sortByPriority(regularTransient), RenderTransient, TransientHeader, false, count)
 	sortedAppends := sortAppends(in.Appends)
 
-	bakedSelected := make([]bool, len(sortedBaked))
-	transientSelected := make([]bool, len(sortedTransient))
 	var selectedAppends []AppendItem
 	var deferred []Entry
-
-	selectedBakedWith := func(extra int) []Entry {
-		list := make([]Entry, 0, len(sortedBaked))
-		for i, e := range sortedBaked {
-			if bakedSelected[i] || i == extra {
-				list = append(list, e)
-			}
-		}
-		return list
-	}
-	selectedTransientWith := func(extra int) []Entry {
-		list := make([]Entry, 0, len(sortedTransient))
-		for i, e := range sortedTransient {
-			if transientSelected[i] || i == extra {
-				list = append(list, e)
-			}
-		}
-		return list
-	}
 
 	overageMode := cfg.AllowOverage
 	appendUsed := 0
@@ -248,19 +229,12 @@ func Select(in SelectionInput) Selection {
 		transientPercent := clampInt(cfg.TransientPercent, 0, 100)
 		softBakedShare := out.Ceiling * (100 - transientPercent) / 100
 
-		bakedUsed := 0
-		for i := range sortedBaked {
-			cost := count(RenderBaked(selectedBakedWith(i)))
-			if cost <= softBakedShare {
-				bakedSelected[i] = true
-				bakedUsed = cost
-			}
-		}
+		baked.fill(softBakedShare)
 
 		// Append allowance is owned by AppendCapFor: configured sides plus the
 		// remaining shared pool after regular baked usage (transient is selected
 		// after appends and yields to them). ignore_budget items are exempt.
-		cfgAppendCap := AppendCapFor(cfg, out.Ceiling, bakedUsed, 0)
+		cfgAppendCap := AppendCapFor(cfg, out.Ceiling, baked.used(), 0)
 		for _, item := range sortedAppends {
 			cost := count(RenderAppend(item))
 			if item.Entry.IgnoreBudget {
@@ -280,41 +254,16 @@ func Select(in SelectionInput) Selection {
 			}
 		}
 
-		transientCap := out.Ceiling - bakedUsed - appendUsed
-		if transientCap < 0 {
-			transientCap = 0
-		}
-		transientUsed := 0
-		for i := range sortedTransient {
-			cost := count(RenderTransient(selectedTransientWith(i)))
-			if cost <= transientCap {
-				transientSelected[i] = true
-				transientUsed = cost
-			}
-		}
+		transient.fill(out.Ceiling - baked.used() - appendUsed)
 
 		// Leftover ceiling returns to baked entries that missed the soft share
 		// or didn't fit yet.
-		bakedLimit := out.Ceiling - transientUsed - appendUsed
-		for i := range sortedBaked {
-			if bakedSelected[i] {
-				continue
-			}
-			cost := count(RenderBaked(selectedBakedWith(i)))
-			if cost <= bakedLimit {
-				bakedSelected[i] = true
-				bakedUsed = cost
-			}
-		}
+		baked.fill(out.Ceiling - transient.used() - appendUsed)
 	} else {
 		// Overage or uncapped: no shared pool trim for baked and transient;
 		// only configured append sides (and Updated bypass) govern appends.
-		for i := range sortedBaked {
-			bakedSelected[i] = true
-		}
-		for i := range sortedTransient {
-			transientSelected[i] = true
-		}
+		baked.all()
+		transient.all()
 		cfgAppendCap := AppendCapFor(cfg, out.Ceiling, 0, 0)
 		for _, item := range sortedAppends {
 			cost := count(RenderAppend(item))
@@ -336,18 +285,11 @@ func Select(in SelectionInput) Selection {
 		}
 	}
 
-	var selectedBaked []Entry
-	for i, e := range sortedBaked {
-		if bakedSelected[i] {
-			selectedBaked = append(selectedBaked, e)
-		}
-	}
-	var selectedTransient []Entry
-	for i, e := range sortedTransient {
-		if transientSelected[i] {
-			selectedTransient = append(selectedTransient, e)
-		}
-	}
+	// Dropped names: regular entries trimmed from baked then transient, in
+	// priority order. Synthesized entries fall back to id/tag diagnostics.
+	selectedBaked, droppedBaked := baked.split()
+	selectedTransient, droppedTransient := transient.split()
+	out.Dropped = append(droppedBaked, droppedTransient...)
 
 	allBaked := append(append([]Entry{}, ignoreBaked...), selectedBaked...)
 	if len(allBaked) > 0 {
@@ -355,26 +297,13 @@ func Select(in SelectionInput) Selection {
 	}
 	allTransient := append(append([]Entry{}, ignoreTransient...), selectedTransient...)
 	if len(allTransient) > 0 {
-		out.Transient = sortTransient(allTransient)
+		out.Transient = sortByPriority(allTransient)
 	}
 	if len(selectedAppends) > 0 {
 		out.Appends = selectedAppends
 	}
 	if len(deferred) > 0 {
 		out.Deferred = deferred
-	}
-
-	// Dropped names: regular entries trimmed from baked then transient, in
-	// render order. Synthesized entries fall back to id/tag diagnostics.
-	for i, e := range sortedBaked {
-		if !bakedSelected[i] {
-			out.Dropped = append(out.Dropped, EntryName(e))
-		}
-	}
-	for i, e := range sortedTransient {
-		if !transientSelected[i] {
-			out.Dropped = append(out.Dropped, EntryName(e))
-		}
 	}
 
 	if len(out.Baked) > 0 {

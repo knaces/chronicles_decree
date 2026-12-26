@@ -1388,7 +1388,8 @@ func (e *ScrollEngine) rollAppendEntry(
 		return true, nil
 	}
 
-	// Regular entries that trigger and are not in the prompt yet append.
+	// Entries that trigger and are not in the prompt yet append, in the priority
+	// order of the evaluation. ignore_budget entries never compete for the cap.
 	triggered := make([]lore.Entry, 0, len(matches))
 	for _, match := range matches {
 		tag := match.Entry.Tag()
@@ -1397,16 +1398,6 @@ func (e *ScrollEngine) rollAppendEntry(
 		}
 		triggered = append(triggered, match.Entry)
 	}
-	sort.SliceStable(triggered, func(i, j int) bool {
-		a, b := triggered[i], triggered[j]
-		if a.IgnoreBudget != b.IgnoreBudget {
-			return a.IgnoreBudget
-		}
-		if a.Priority != b.Priority {
-			return a.Priority < b.Priority
-		}
-		return lore.ReadOrderLess(a, b)
-	})
 	appendCap := appendCapFor(entry, settings, mcw)
 	used := entry.regularAppendTokens()
 	for _, en := range triggered {

@@ -84,7 +84,7 @@ func RenderTransient(entries []Entry) string {
 	if len(entries) == 0 {
 		return ""
 	}
-	ordered := sortTransient(entries)
+	ordered := sortByPriority(entries)
 	sort.SliceStable(ordered, func(i, j int) bool {
 		a, b := ordered[i].Note, ordered[j].Note
 		return b != 0 && (a == 0 || a < b)
@@ -186,7 +186,7 @@ func sortBaked(entries []Entry) []Entry {
 	return ordered
 }
 
-func sortTransient(entries []Entry) []Entry {
+func sortByPriority(entries []Entry) []Entry {
 	ordered := append([]Entry(nil), entries...)
 	sort.SliceStable(ordered, func(i, j int) bool {
 		if ordered[i].Priority != ordered[j].Priority {
