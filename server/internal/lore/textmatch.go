@@ -1,32 +1,11 @@
 package lore
 
 import (
+	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
-
-// BM25 defaults applied when an entry does not override the scoring knobs.
-const (
-	defaultBM25K    = 1.2
-	defaultBM25B    = 0.4
-	defaultBM25TopK = 4
-)
-
-// resolve returns the BM25 knobs with documented defaults applied. Nil fields
-// take the default; an explicit zero is honored.
-func resolveBM25(s Score) (k, b float64, topK int) {
-	k, b, topK = defaultBM25K, defaultBM25B, defaultBM25TopK
-	if s.K != nil {
-		k = *s.K
-	}
-	if s.B != nil {
-		b = *s.B
-	}
-	if s.TopK != nil {
-		topK = *s.TopK
-	}
-	return k, b, topK
-}
 
 // preparedText is a reusable lowercase/token view of one scoped text. Many
 // entries share the same scan text, so evaluation prepares it once.
@@ -52,11 +31,16 @@ func (p *preparedText) Words() []string {
 	return p.words
 }
 
-// Keywords reports whether any keyword occurs in the prepared text.
-// Matching is case-insensitive substring; fuzzy additionally accepts
-// near-matches (single words by edit ratio, multi-word phrases by token-set
-// Jaccard over sliding windows).
-func (p preparedText) Keywords(keywords []string, fuzzy bool) bool {
+// Keywords reports whether any keyword occurs in the prepared text, whatever
+// its case. A keyword matches as the phrase it is, or by its meaningful terms
+// (stop words excluded) as wordOrder says; one shared word never matches a
+// phrase. Fuzzy accepts close spellings of each word and changes no order.
+//
+// chained is a recursion pass, which reads all entries that joined at once.
+// Loose words are found in that much text by accident, so there only the
+// phrase counts.
+func (p *preparedText) Keywords(keywords []string, fuzzy bool, wordOrder string, chained bool) bool {
+	same := func(word, term string) bool { return word == term || fuzzy && nearWord(word, term) }
 	for _, raw := range keywords {
 		kw := strings.ToLower(strings.TrimSpace(raw))
 		if kw == "" {
@@ -65,50 +49,73 @@ func (p preparedText) Keywords(keywords []string, fuzzy bool) bool {
 		if strings.Contains(p.lower, kw) {
 			return true
 		}
-		if fuzzy && fuzzyHit(p.lower, kw) {
+		words := wordsOf(kw)
+		if fuzzy && containsPhrase(p.Words(), words, same) {
+			return true
+		}
+		if chained {
+			continue
+		}
+		switch wordOrder {
+		case WordsInOrder:
+			if containsInOrder(p.Words(), meaningfulTerms(words), same) {
+				return true
+			}
+		case WordsAnyOrder:
+			if containsAll(p.Words(), meaningfulTerms(words), same) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func indexWord(words []string, term string, same func(word, term string) bool) int {
+	return slices.IndexFunc(words, func(word string) bool { return same(word, term) })
+}
+
+func containsPhrase(words, terms []string, same func(word, term string) bool) bool {
+	for i := 0; len(terms) > 0 && i+len(terms) <= len(words); i++ {
+		if slices.EqualFunc(words[i:i+len(terms)], terms, same) {
 			return true
 		}
 	}
 	return false
 }
 
-// BM25 scores the prepared text against the keywords. A keyword matches when
-// all its meaningful terms (stop words excluded) occur in the text, in any
-// order, with a positive score; one shared word never matches a phrase. TopK
-// caps how many query keywords are considered (0 or negative = all).
-func (p *preparedText) BM25(keywords []string, s Score) bool {
-	k, b, topK := resolveBM25(s)
-	if topK > 0 && len(keywords) > topK {
-		keywords = keywords[:topK]
+func containsInOrder(words, terms []string, same func(word, term string) bool) bool {
+	for _, term := range terms {
+		i := indexWord(words, term, same)
+		if i < 0 {
+			return false
+		}
+		words = words[i+1:]
 	}
-	doc := p.Words()
-	if len(doc) == 0 {
+	return len(terms) > 0
+}
+
+func containsAll(words, terms []string, same func(word, term string) bool) bool {
+	for _, term := range terms {
+		if indexWord(words, term, same) < 0 {
+			return false
+		}
+	}
+	return len(terms) > 0
+}
+
+// nearWord reports whether word is a close spelling of term. Short words are
+// too easily another word, so they never are.
+func nearWord(word, term string) bool {
+	if len(term) < 5 || len(word) < 4 {
 		return false
 	}
-	tf := map[string]int{}
-	for _, w := range doc {
-		tf[w]++
-	}
-	avg := float64(len(doc))
-	for _, raw := range keywords {
-		score := 0.0
-		for _, term := range meaningfulTerms(wordsOf(strings.ToLower(raw))) {
-			f := float64(tf[term])
-			if f == 0 {
-				score = 0
-				break
-			}
-			score += f * (k + 1) / (f + k*(1-b+b*float64(len(doc))/avg))
-		}
-		if score > 0 {
-			return true
-		}
-	}
-	return false
+	// The spelling is worth comparing only when the lengths allow the ratio.
+	a, b := utf8.RuneCountInString(word), utf8.RuneCountInString(term)
+	return float64(max(a, b)-min(a, b)) <= 0.15*float64(max(len(word), len(term))) && levenshteinRatio(word, term) >= 0.85
 }
 
 // stopWords are English function words that carry no meaning in a keyword
-// phrase, so their presence or absence never decides a score match.
+// phrase, so their presence or absence never decides a match.
 var stopWords = tokenSet(strings.Fields(`a an and are as at be been but by did do
 	does for from had has have he her his i if in into is it its me my no nor not of
 	off on or our she so that the their them then there these they this those to
@@ -129,7 +136,8 @@ func meaningfulTerms(words []string) []string {
 	return out
 }
 
-// NearName reports whether text nearly holds name, by the fuzzy keyword rules:
+// NearName reports whether text nearly holds name: a close spelling of one
+// word, or most words of several side by side.
 // "the sword" is near "iron sword", and "ring" is not near "string".
 func NearName(text, name string) bool {
 	terms := meaningfulTerms(wordsOf(strings.ToLower(name)))
@@ -143,19 +151,7 @@ func fuzzyHit(text, keyword string) bool {
 		return false
 	}
 	if len(kwWords) == 1 {
-		kw := kwWords[0]
-		if len(kw) < 5 {
-			return false
-		}
-		for _, w := range textWords {
-			if len(w) < 4 {
-				continue
-			}
-			if levenshteinRatio(w, kw) >= 0.85 {
-				return true
-			}
-		}
-		return false
+		return slices.ContainsFunc(textWords, func(w string) bool { return nearWord(w, kwWords[0]) })
 	}
 	// Multi-word: token-set similarity over sliding windows.
 	if len(textWords) < len(kwWords) {

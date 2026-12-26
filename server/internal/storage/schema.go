@@ -830,6 +830,13 @@ var tierMigrations = map[Tier][]migration{
 			version:    16,
 			statements: []string{dropNamespaceKey("display"), dropNamespaceKey("columns")},
 		},
+		{
+			// v17: how a keyword of several words matches is one setting.
+			version: 17,
+			statements: append(append(scoreMatchToWordOrder("universe", "data_json"),
+				scoreMatchToWordOrder("character_sheet", "data_json")...),
+				scoreMatchToWordOrder("lorebook_entry", "spec_json")...),
+		},
 	},
 	Chat: {
 		{
@@ -986,13 +993,15 @@ FROM party_state_v11`,
 			},
 		},
 		{
-			// v14: a member's keywords are searched as a lore entry's are.
+			// v14: a member's keywords are searched as a lore entry's are, and how
+			// one of several words matches is one setting.
 			version: 14,
-			statements: []string{
+			statements: append(scoreMatchToWordOrder("chat_lorebook_entry", "spec_json"),
 				`ALTER TABLE party_member ADD COLUMN match_turns INTEGER NOT NULL DEFAULT 1 CHECK (match_turns >= 1)`,
 				`ALTER TABLE party_member ADD COLUMN fuzzy INTEGER NOT NULL DEFAULT 1 CHECK (fuzzy IN (0, 1))`,
+				`ALTER TABLE party_member ADD COLUMN word_order TEXT NOT NULL DEFAULT 'any_order' CHECK (word_order IN ('phrase', 'in_order', 'any_order'))`,
 				`ALTER TABLE party_member ADD COLUMN cooldown INTEGER NOT NULL DEFAULT 0 CHECK (cooldown >= 0)`,
-			},
+			),
 		},
 	},
 }
@@ -1007,6 +1016,24 @@ func dropNamespaceKey(key string) string {
 		}
 	}
 	return `UPDATE universe SET data_json = json_remove(data_json` + paths.String() + `) WHERE data_json LIKE '%"namespaces"%'`
+}
+
+// scoreMatchToWordOrder replaces every score_match block of the lore entries in
+// a JSON column, however deep: one that was off becomes word_order "phrase", the
+// rest had no effect beyond the default. Each round of the recursion handles one.
+func scoreMatchToWordOrder(table, column string) []string {
+	return []string{`UPDATE ` + table + ` SET ` + column + ` = (
+WITH RECURSIVE step(doc) AS (
+    SELECT ` + column + `
+    UNION ALL
+    SELECT (SELECT json_remove(
+                CASE WHEN json_extract(doc, fullkey || '.enabled') = 0 THEN json_set(doc, path || '.keyword.word_order', 'phrase') ELSE doc END,
+                fullkey)
+            FROM json_tree(doc) WHERE key = 'score_match' LIMIT 1)
+    FROM step WHERE EXISTS (SELECT 1 FROM json_tree(doc) WHERE key = 'score_match')
+)
+SELECT doc FROM step WHERE NOT EXISTS (SELECT 1 FROM json_tree(doc) WHERE key = 'score_match'))
+WHERE ` + column + ` LIKE '%"score_match"%'`}
 }
 
 // SchemaSQL returns the tier's ordered migration DDL as descriptive SQL; the

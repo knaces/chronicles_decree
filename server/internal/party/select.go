@@ -72,7 +72,7 @@ func toggleActive(m Member, name string, tc TriggerContext) bool {
 // decided anew every turn, by the search and the cooldown of the lorebook.
 func (m Member) loreEntry(keywords []string) lore.Entry {
 	return lore.Entry{
-		Ref: m.ID, Enabled: true, Keywords: keywords, Fuzzy: m.Fuzzy, BM25Enabled: m.Fuzzy,
+		Ref: m.ID, Enabled: true, Keywords: keywords, Fuzzy: m.Fuzzy, WordOrder: m.WordOrder,
 		Scope: lore.Scope{Chat: true}, TurnType: lore.TurnAny, MatchTurns: max(m.MatchTurns, DefaultMatchTurns),
 		Cooldown: m.Cooldown, Once: true,
 	}

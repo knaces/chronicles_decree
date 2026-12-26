@@ -30,6 +30,24 @@ const (
 	TurnAny      = "any"
 )
 
+// Word orders: how a keyword of several words matches.
+const (
+	WordsPhrase   = "phrase"    // exactly as written
+	WordsInOrder  = "in_order"  // in this order, others may stand between
+	WordsAnyOrder = "any_order" // anywhere in the text; the default
+)
+
+// ParseWordOrder returns the word order, any_order for an empty one.
+func ParseWordOrder(value string) (string, error) {
+	switch value = strings.TrimSpace(value); value {
+	case "":
+		return WordsAnyOrder, nil
+	case WordsPhrase, WordsInOrder, WordsAnyOrder:
+		return value, nil
+	}
+	return "", apperr.Validation(fmt.Sprintf("word_order must be phrase, in_order or any_order, not %q", value), "word_order")
+}
+
 // Placement is where a triggered reference belongs in the payload.
 type Placement string
 
@@ -66,40 +84,21 @@ type Scope struct {
 	RecursionOnly int
 }
 
-// Keyword is the keyword matcher block.
+// Keyword is the keyword matcher block. Any one item of the list is enough;
+// WordOrder is how an item of several words matches.
 type Keyword struct {
-	List  []string `json:"list"`
-	Fuzzy *bool    `json:"fuzzy,omitempty"`
-}
-
-// BM25Spec configures the BM25 matcher knobs.
-type BM25Spec struct {
-	K    *float64 `json:"k,omitempty"`
-	B    *float64 `json:"b,omitempty"`
-	TopK *int     `json:"tk,omitempty"`
-}
-
-// ScoreSpec configures the score matcher. Enabled gates the whole score block.
-type ScoreSpec struct {
-	Enabled *bool     `json:"enabled,omitempty"`
-	BM25    *BM25Spec `json:"BM25,omitempty"`
+	List      []string `json:"list"`
+	Fuzzy     *bool    `json:"fuzzy,omitempty"`
+	WordOrder string   `json:"word_order,omitempty"`
 }
 
 // MatchSpec groups the matching configuration. The match window only applies
-// when a keyword/score matcher scans text; an entry with no keyword method
+// when a keyword matcher scans text; an entry with no keyword method
 // never scans it.
 type MatchSpec struct {
-	MatchTurns       *int       `json:"match_turns,omitempty"`
-	MatchTokenWindow *int       `json:"match_token_window,omitempty"`
-	Keyword          *Keyword   `json:"keyword,omitempty"`
-	ScoreMatch       *ScoreSpec `json:"score_match,omitempty"`
-}
-
-// Score is the flat BM25 knob struct.
-type Score struct {
-	K    *float64
-	B    *float64
-	TopK *int
+	MatchTurns       *int     `json:"match_turns,omitempty"`
+	MatchTokenWindow *int     `json:"match_token_window,omitempty"`
+	Keyword          *Keyword `json:"keyword,omitempty"`
 }
 
 // Spec is the on-disk/HTTP shape. Nil fields take documented defaults.
@@ -158,8 +157,7 @@ type Entry struct {
 	TurnCount        int
 	Keywords         []string
 	Fuzzy            bool
-	BM25             Score
-	BM25Enabled      bool
+	WordOrder        string
 	Probability      float64
 	ProbabilitySet   bool
 	ProbabilityGate  bool
@@ -308,14 +306,12 @@ func Normalize(name string, s Spec) (Entry, error) {
 	}
 	matchTurns, matchTokens := DefaultMatchTurns, DefaultMatchTokenWindow
 	keyword := &Keyword{}
-	var score *ScoreSpec
 	if s.Match != nil {
 		matchTurns = intValue(s.Match.MatchTurns, matchTurns)
 		matchTokens = intValue(s.Match.MatchTokenWindow, matchTokens)
 		if s.Match.Keyword != nil {
 			keyword = s.Match.Keyword
 		}
-		score = s.Match.ScoreMatch
 	}
 	turnType := strings.TrimSpace(s.TurnType)
 	if turnType == "" {
@@ -400,13 +396,9 @@ func Normalize(name string, s Spec) (Entry, error) {
 		return Entry{}, apperr.Validation(
 			fmt.Sprintf("lorebook %q: recursion_only cannot be combined with on_turn_count", name), "recursion_only")
 	}
-	bm25 := Score{}
-	bm25Enabled := true
-	if score != nil {
-		if score.BM25 != nil {
-			bm25 = Score{K: score.BM25.K, B: score.BM25.B, TopK: score.BM25.TopK}
-		}
-		bm25Enabled = boolValue(score.Enabled, true)
+	wordOrder, err := ParseWordOrder(keyword.WordOrder)
+	if err != nil {
+		return Entry{}, err
 	}
 	return Entry{
 		Name:             name,
@@ -423,8 +415,7 @@ func Normalize(name string, s Spec) (Entry, error) {
 		TurnCount:        turnCount,
 		Keywords:         keywords,
 		Fuzzy:            boolValue(keyword.Fuzzy, true),
-		BM25:             bm25,
-		BM25Enabled:      bm25Enabled,
+		WordOrder:        wordOrder,
 		Probability:      probability,
 		ProbabilitySet:   s.Probability != nil,
 		ProbabilityGate:  gate,

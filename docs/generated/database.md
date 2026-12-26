@@ -210,9 +210,9 @@ No foreign keys.
 
 ## Tier: profile
 
-Schema version: 16
+Schema version: 17
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17
 
 ### Tables
 
@@ -979,6 +979,7 @@ No foreign keys.
 | revision | INTEGER | yes | 1 | - |
 | match_turns | INTEGER | yes | 1 | - |
 | fuzzy | INTEGER | yes | 1 | - |
+| word_order | TEXT | yes | 'any_order' | - |
 | cooldown | INTEGER | yes | 0 | - |
 
 | Index | Unique | Origin | Columns |

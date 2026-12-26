@@ -574,6 +574,13 @@ func TestKeywordReadsAsManyMessagesAsSet(t *testing.T) {
 	if !memberFires(m, near, nil) {
 		t.Error("a near spelling does not fire with fuzzy")
 	}
+	m.Triggers = []string{"keyword:dragon egg"}
+	for order, want := range map[string]bool{"any_order": true, "in_order": false, "phrase": false} {
+		m.WordOrder = order
+		if got := memberFires(m, storyOf(nil, "go on", "an egg lies beside the dragon"), nil); got != want {
+			t.Errorf("%s fires %v, want %v", order, got, want)
+		}
+	}
 }
 
 // Once a member spoke, the text up to then is used up; a cooldown also uses up
@@ -641,26 +648,26 @@ func TestPutMemberSearchSettings(t *testing.T) {
 		return env.mgr.Put(ctx, "chat1", PutInput{ExpectedRevision: p.Revision, Fallback: FallbackNone, Order: OrderRoster,
 			ResponseMode: ResponseParallel, UniverseReaction: UniverseReactionOff, Members: []MemberInput{in}})
 	}
-	check := func(p Party, err error, turns int, fuzzy bool, cooldown int) {
+	check := func(p Party, err error, turns int, fuzzy bool, order string, cooldown int) {
 		t.Helper()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if m := p.Members[0]; m.MatchTurns != turns || m.Fuzzy != fuzzy || m.Cooldown != cooldown {
+		if m := p.Members[0]; m.MatchTurns != turns || m.Fuzzy != fuzzy || m.WordOrder != order || m.Cooldown != cooldown {
 			t.Fatalf("member = %+v", m)
 		}
 	}
 	p, err := put(MemberInput{Name: "Ann"})
-	check(p, err, 1, true, 0)
-	turns, fuzzy, cooldown := 3, false, 2
-	p, err = put(MemberInput{ID: "1", Name: "Ann", MatchTurns: &turns, Fuzzy: &fuzzy, Cooldown: &cooldown})
-	check(p, err, 3, false, 2)
+	check(p, err, 1, true, "any_order", 0)
+	turns, fuzzy, order, cooldown := 3, false, "in_order", 2
+	p, err = put(MemberInput{ID: "1", Name: "Ann", MatchTurns: &turns, Fuzzy: &fuzzy, WordOrder: &order, Cooldown: &cooldown})
+	check(p, err, 3, false, "in_order", 2)
 	p, err = put(MemberInput{ID: "1", Name: "Ann"})
-	check(p, err, 3, false, 2)
+	check(p, err, 3, false, "in_order", 2)
 	p, err = env.mgr.Get(ctx, "chat1")
-	check(p, err, 3, false, 2)
-	zero, negative := 0, -1
-	for _, in := range []MemberInput{{ID: "1", Name: "Ann", MatchTurns: &zero}, {ID: "1", Name: "Ann", Cooldown: &negative}} {
+	check(p, err, 3, false, "in_order", 2)
+	zero, negative, unknown := 0, -1, "backwards"
+	for _, in := range []MemberInput{{ID: "1", Name: "Ann", MatchTurns: &zero}, {ID: "1", Name: "Ann", Cooldown: &negative}, {ID: "1", Name: "Ann", WordOrder: &unknown}} {
 		if _, err := put(in); !apperr.Is(err, apperr.CodeValidation) {
 			t.Errorf("%+v = %v, want validation", in, err)
 		}

@@ -78,7 +78,7 @@ func TestLoreAppendCapDeferredUntilRebuild(t *testing.T) {
 		Home: lore.HomeChat, ID: "huge", Name: "Huge", Enabled: true,
 		Description: strings.Repeat("lore ", 200),
 		Scope:       defaultLoreScope(), TurnType: lore.TurnAny,
-		Keywords: []string{"gate"}, Fuzzy: true, BM25Enabled: true,
+		Keywords: []string{"gate"}, Fuzzy: true, WordOrder: lore.WordsAnyOrder,
 		Priority:   lore.DefaultPriority,
 		MatchTurns: lore.DefaultMatchTurns, MatchTokenWindow: lore.DefaultMatchTokenWindow,
 	}
@@ -142,7 +142,7 @@ func TestCharacterSynthesisAndSelfPrefix(t *testing.T) {
 			Home: lore.HomeCharacter, ID: "scar", Name: "scar", Enabled: true,
 			Description: "The scar is a map.",
 			Scope:       defaultLoreScope(), TurnType: lore.TurnAny,
-			Keywords: []string{"scar"}, Fuzzy: true, BM25Enabled: true,
+			Keywords: []string{"scar"}, Fuzzy: true, WordOrder: lore.WordsAnyOrder,
 			Priority:   lore.DefaultPriority,
 			MatchTurns: lore.DefaultMatchTurns, MatchTokenWindow: lore.DefaultMatchTokenWindow,
 		}},

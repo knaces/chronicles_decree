@@ -55,10 +55,9 @@ describe('entry-form variant defaults', () => {
     });
     expect(defaults.on_turn_count).toBeUndefined();
     expect(defaults.probability).toBeUndefined();
-    expect(defaults.match.score_match).toBeUndefined();
+    expect(defaults.match.keyword.word_order).toBeUndefined();
     expect('on_turn_count' in defaults).toBe(false);
     expect('probability' in defaults).toBe(false);
-    expect('score_match' in defaults.match).toBe(false);
   });
 
   it('character-block description defaults: enabled, every-turn, user+party surfaces, chat+active_party scope', () => {
@@ -124,7 +123,7 @@ describe('entry-form variant defaults', () => {
     expect(starred.match.keyword.list).toEqual([]);
     expect(starred.probability).toBeUndefined();
     expect(starred.on_turn_count).toBeUndefined();
-    expect(starred.match.score_match).toBeUndefined();
+    expect(starred.match.keyword.word_order).toBeUndefined();
   });
 
   it('returns fresh objects each call so callers cannot share defaults', () => {
@@ -149,13 +148,8 @@ describe('normalizeLoreSpec', () => {
       compressed_model: 'compress-v1',
       scope: { chat: false, future_scope: 'kept' },
       match: {
-        keyword: { list: ['  one  ', '', 'two'], fuzzy: false, future_keyword: 7 },
+        keyword: { list: ['  one  ', '', 'two'], fuzzy: false, word_order: 'in_order', future_keyword: 7 },
         future_match: true,
-        score_match: {
-          enabled: false,
-          future_score: 'kept',
-          BM25: { k: 1.2, future_bm25: 'kept' },
-        },
       },
     };
     const normalized = normalizeLoreSpec(raw, 'lorebook', 'Entry');
@@ -171,8 +165,7 @@ describe('normalizeLoreSpec', () => {
       match: {
         match_turns: 4,
         match_token_window: 2000,
-        keyword: { list: ['one', 'two'], fuzzy: false },
-        score_match: { enabled: false, BM25: { k: 1.2 } },
+        keyword: { list: ['one', 'two'], fuzzy: false, word_order: 'in_order' },
       },
       compressed: 'short summary',
       compressed_at: 1700000000,
@@ -182,8 +175,6 @@ describe('normalizeLoreSpec', () => {
     expect(normalized.scope.future_scope).toBe('kept');
     expect(normalized.match.future_match).toBe(true);
     expect(normalized.match.keyword.future_keyword).toBe(7);
-    expect(normalized.match.score_match?.future_score).toBe('kept');
-    expect(normalized.match.score_match?.BM25?.future_bm25).toBe('kept');
     // Input is not mutated with filled defaults.
     expect('enabled' in raw).toBe(false);
     expect('future_top' in raw).toBe(true);
@@ -248,7 +239,7 @@ describe('normalizeLoreSpec', () => {
     const bare = normalizeLoreSpec({ description: 'x' }, 'lorebook');
     expect('probability' in bare).toBe(false);
     expect('on_turn_count' in bare).toBe(false);
-    expect('score_match' in bare.match).toBe(false);
+    expect('word_order' in bare.match.keyword).toBe(false);
     expect('compressed' in bare).toBe(false);
   });
 
@@ -259,7 +250,7 @@ describe('normalizeLoreSpec', () => {
         priority: 1.5,
         probability: 150,
         on_turn_count: -2,
-        match: { match_turns: 2.5, score_match: { BM25: {} } },
+        match: { match_turns: 2.5 },
       },
       'lorebook',
     );
@@ -267,7 +258,6 @@ describe('normalizeLoreSpec', () => {
     expect(normalized.probability).toBe(150);
     expect(normalized.on_turn_count).toBe(-2);
     expect(normalized.match.match_turns).toBe(2.5);
-    expect('BM25' in (normalized.match.score_match ?? {})).toBe(false);
 
     const coerced = normalizeLoreSpec(
       { description: 7, priority: 'high', surfaces: 'user', match: { keyword: { list: 'x' } } },
@@ -362,7 +352,7 @@ describe('validateEntryForm', () => {
     ).toEqual({});
   });
 
-  it('validates match window and BM25 numeric fields', () => {
+  it('validates the match window and the keyword settings', () => {
     const errors = validateEntryForm(
       {
         key: 'e',
@@ -371,11 +361,7 @@ describe('validateEntryForm', () => {
           match: {
             match_turns: -1,
             match_token_window: 1.5,
-            keyword: { list: ['k'], fuzzy: 'yes' },
-            score_match: {
-              enabled: true,
-              BM25: { k: 'fast', b: 0.75, tk: 1.5 },
-            },
+            keyword: { list: ['k'], fuzzy: 'yes', word_order: 'backwards' },
           },
         },
       },
@@ -386,9 +372,7 @@ describe('validateEntryForm', () => {
       'Tokens searched must be a whole number (0 or more)',
     );
     expect(errors['match.keyword.fuzzy']).toBe('Fuzzy matching must be true or false');
-    expect(errors['match.score_match.BM25.k']).toBe('The weight of repeats must be a number');
-    expect(errors['match.score_match.BM25.tk']).toBe('Closest entries taken must be a whole number');
-    expect(errors['match.score_match.BM25.b']).toBeUndefined();
+    expect(errors['match.keyword.word_order']).toContain('phrase, in_order or any_order');
   });
 
   it('enforces recursion bounds and recursion_only cross-field constraints', () => {

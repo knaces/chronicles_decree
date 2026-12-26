@@ -32,11 +32,11 @@ func (e Entry) scopeKey(ctx Context, corpus string) scopeKey {
 }
 
 // trigger evaluates the entry's conditions in order for one pull: cadence,
-// keyword, score, then probability. Conditions are OR'd and the first
+// keyword, then probability. Conditions are OR'd and the first
 // satisfied condition triggers, so later methods are never consulted.
 //
 // recursion asks only for the keyword method. Cadence and probability are
-// pull-level facts settled in pass 0, and score matching runs in pass 0 only.
+// pull-level facts settled in pass 0.
 // allowProbability is false once this pull has already rolled the entry or in
 // a recursion pass, so probability is never duplicated.
 func (e Entry) trigger(ctx Context, corpus string, cache map[scopeKey]*preparedText, recursion, allowProbability bool) (matched, roll bool) {
@@ -47,12 +47,12 @@ func (e Entry) trigger(ctx Context, corpus string, cache map[scopeKey]*preparedT
 		if len(e.Keywords) == 0 {
 			return false, false
 		}
-		return e.throughOthers().keywordMatch(ctx, corpus, cache, false), false
+		return e.throughOthers().keywordMatch(ctx, corpus, cache, true), false
 	}
 	if e.turnCondition(ctx) {
 		return true, false
 	}
-	if len(e.Keywords) > 0 && e.keywordMatch(ctx, corpus, cache, true) {
+	if len(e.Keywords) > 0 && e.keywordMatch(ctx, corpus, cache, false) {
 		return true, false
 	}
 	if e.ProbabilitySet {
@@ -84,11 +84,9 @@ func (e Entry) throughOthers() Entry {
 	return e
 }
 
-// keywordMatch applies the keyword method and, when withScore is set, the
-// score method as its fallback. Recursion passes call it with withScore false:
-// keyword matching is the cheap, chainable method; BM25 over a growing corpus
-// is not. Callers only reach it with a keyword list.
-func (e Entry) keywordMatch(ctx Context, corpus string, cache map[scopeKey]*preparedText, withScore bool) bool {
+// keywordMatch applies the keyword method, in a recursion pass when chained is
+// set. Callers only reach it with a keyword list.
+func (e Entry) keywordMatch(ctx Context, corpus string, cache map[scopeKey]*preparedText, chained bool) bool {
 	var prepared *preparedText
 	if cache == nil {
 		p := prepareText(e.scopedText(ctx, corpus))
@@ -106,11 +104,7 @@ func (e Entry) keywordMatch(ctx Context, corpus string, cache map[scopeKey]*prep
 	if prepared.Empty() {
 		return false
 	}
-	keywords := e.triggerKeywords()
-	if prepared.Keywords(keywords, e.Fuzzy) {
-		return true
-	}
-	return withScore && e.BM25Enabled && prepared.BM25(keywords, e.BM25)
+	return prepared.Keywords(e.triggerKeywords(), e.Fuzzy, e.WordOrder, chained)
 }
 
 // turnCondition reports whether on_turn_count cadence fires. CurrentTurn is
@@ -347,7 +341,7 @@ func windowTurns(turns []Turn, matchTurns, tokenWindow int) []Turn {
 // keyword recursion: the text of entries chosen so far feeds the scanned
 // corpus for the next pass, and entries that may recurse are re-tested on
 // keywords alone. Cadence and probability are pull-level facts settled in pass
-// 0, score matching runs in pass 0 only, and a probability roll happens at
+// 0, and a probability roll happens at
 // most once per entry per pull. A probability gate, a stay and a cooldown are settled
 // before any method runs.
 func Evaluate(entries []Entry, ctx Context, rand func() float64) []Match {
@@ -408,7 +402,7 @@ func Evaluate(entries []Entry, ctx Context, rand func() float64) []Match {
 				}
 			}
 			// A transient entry's placement is already volatile, so rolling
-			// its probability first skips the keyword/score work when it
+			// its probability first skips the keyword work when it
 			// fires. A failed roll falls through: the methods are OR'd.
 			if level == 0 && e.Transient && e.ProbabilitySet && e.Probability > 0 {
 				rolled[tag] = true
@@ -425,7 +419,7 @@ func Evaluate(entries []Entry, ctx Context, rand func() float64) []Match {
 			if roll {
 				rolled[tag] = true
 				// Probability is a trigger path, not an AND gate: it is only
-				// rolled when neither cadence nor keyword/score matched, and
+				// rolled when neither cadence nor a keyword matched, and
 				// a probability-fired reference is always transient.
 				if rand() >= e.Probability/100 {
 					continue

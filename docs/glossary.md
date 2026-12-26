@@ -52,7 +52,7 @@
 | Command | Deterministic fire-and-forget `/name args` control (composer, quick reply, response rule, or action tag) parsed/executed once; no tool protocol. |
 | Action tag | Registered in-band tag hidden during streaming, stripped from stored text, and dispatched after streaming; unknown tags stay visible. |
 | Surface host / window | Where a UI surface runs: rail/panel, overlay, page, or a real browser window (`/popout/<surface>`); OS windows provide multi-monitor use and are peers, pin context, transfer hosts with state intact, and closing a window/popout restores the prior host. |
-| Lore trigger methods | Turn, keyword (fuzzy + match window + BM25 fallback), probability; OR order; recursion passes (separate); transient; ignore-budget; surfaces. |
+| Lore trigger methods | Turn, keyword (match window, fuzzy, word order), probability; OR order; recursion passes (separate); transient; ignore-budget; surfaces. |
 | Bundle | Portable archive of library entities (JSON bundle or tar.zst with manifest). |
 | Shared folder | Public or profile drop folder for exchange files; no automatic import/export. |
 | Seed / provenance | Shipped defaults applied to profile config as missing leaves with per-leaf status/hash; reimport resets selected leaves. |

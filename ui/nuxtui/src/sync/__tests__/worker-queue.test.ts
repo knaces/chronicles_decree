@@ -522,7 +522,7 @@ describe('a save that waits for its answer', () => {
 
       const member = {
         id: 'm1', name: 'Ann', character_id: '', enabled: true, present: true, trigger_mode: 'auto',
-        triggers: [], toggles: {}, toggle_state: {}, match_turns: 1, fuzzy: true, cooldown: 0, connection_id: '', overrides: {},
+        triggers: [], toggles: {}, toggle_state: {}, match_turns: 1, fuzzy: true, word_order: 'any_order', cooldown: 0, connection_id: '', overrides: {},
       };
       const party = {
         user: { name: 'Me', character_id: '' }, members: [member],

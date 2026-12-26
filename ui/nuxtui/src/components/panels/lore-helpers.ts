@@ -246,7 +246,6 @@ function entryTriggers(entry: LoreEntryText, variant: EntryVariant = 'lorebook')
   const spec = normalizeLoreSpec(entry.spec, variant, entry.key);
   const labels: string[] = [];
   if (spec.match.keyword.list.length > 0) labels.push('Keyword');
-  if (spec.match.score_match?.enabled) labels.push('Similar wording');
   if (spec.on_turn_count !== undefined) {
     labels.push(spec.on_turn_count === 1 ? 'Every turn' : `Every ${spec.on_turn_count} turns`);
   }

@@ -3,6 +3,8 @@
 // grammar parsing/validation (UX-only; the server is authoritative),
 // toggle/override validation, dirty diffs, and select option helpers. No
 // stores/DOM/network access here so the logic is testable in Node.
+import { readWordOrder } from '@/composables/entry-form';
+import type { LoreWordOrder } from '@/composables/entry-form';
 import type { JsonObject } from '@/contracts/common';
 import type {
   ChatSettings,
@@ -120,6 +122,8 @@ export interface PartyDraftMember {
   matchTurns: number;
   /** Close spellings of a keyword count. */
   fuzzy: boolean;
+  /** How a keyword of several words matches. */
+  wordOrder: LoreWordOrder;
   /** Turns the member stays quiet after a reply. */
   cooldown: number;
   overrides: PartyMemberOverridesDraft;
@@ -209,6 +213,7 @@ function buildDraftMember(raw: unknown, index: number): PartyDraftMember {
     toggles,
     matchTurns: typeof record.match_turns === 'number' ? record.match_turns : 1,
     fuzzy: record.fuzzy !== false,
+    wordOrder: readWordOrder(record.word_order),
     cooldown: typeof record.cooldown === 'number' ? record.cooldown : 0,
     overrides: {
       responseConnectionId: stringValue(overridesRaw['response_connection_id']).trim(),
@@ -262,6 +267,7 @@ export function createMemberFromCharacter(
     toggles: [],
     matchTurns: 1,
     fuzzy: true,
+    wordOrder: 'any_order',
     cooldown: 0,
     overrides: { responseConnectionId: '', generationConnectionId: '', instructionAppend: '' },
   };
@@ -314,6 +320,7 @@ function toMemberInput(member: PartyDraftMember): PartyMemberInputStrict {
     toggle_state: buildToggleStateMap(member.toggles),
     match_turns: member.matchTurns,
     fuzzy: member.fuzzy,
+    word_order: member.wordOrder,
     cooldown: member.cooldown,
     overrides: buildOverrides(member.overrides),
   };

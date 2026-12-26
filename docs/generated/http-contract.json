@@ -8806,6 +8806,13 @@
           "type": "int64",
           "required": true,
           "nested": []
+        },
+        {
+          "json": "word_order",
+          "go": "WordOrder",
+          "type": "string",
+          "required": true,
+          "nested": []
         }
       ]
     },
@@ -8909,6 +8916,13 @@
           "go": "Triggers",
           "type": "[]string",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "word_order",
+          "go": "WordOrder",
+          "type": "*string",
+          "required": false,
           "nested": []
         }
       ]
@@ -13019,33 +13033,6 @@
         }
       ]
     },
-    "lore.BM25Spec": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "b",
-          "go": "B",
-          "type": "*float64",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "k",
-          "go": "K",
-          "type": "*float64",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "tk",
-          "go": "TopK",
-          "type": "*int",
-          "required": false,
-          "nested": []
-        }
-      ]
-    },
     "lore.BookSize": {
       "custom": false,
       "empty": false,
@@ -13111,6 +13098,13 @@
           "type": "[]string",
           "required": true,
           "nested": []
+        },
+        {
+          "json": "word_order",
+          "go": "WordOrder",
+          "type": "string",
+          "required": false,
+          "nested": []
         }
       ]
     },
@@ -13140,15 +13134,6 @@
           "type": "*int",
           "required": false,
           "nested": []
-        },
-        {
-          "json": "score_match",
-          "go": "ScoreMatch",
-          "type": "*lore.ScoreSpec",
-          "required": false,
-          "nested": [
-            "lore.ScoreSpec"
-          ]
         }
       ]
     },
@@ -13195,28 +13180,6 @@
           "json": "recursion_only",
           "go": "RecursionOnly",
           "type": "*int",
-          "required": false,
-          "nested": []
-        }
-      ]
-    },
-    "lore.ScoreSpec": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "BM25",
-          "go": "BM25",
-          "type": "*lore.BM25Spec",
-          "required": false,
-          "nested": [
-            "lore.BM25Spec"
-          ]
-        },
-        {
-          "json": "enabled",
-          "go": "Enabled",
-          "type": "*bool",
           "required": false,
           "nested": []
         }

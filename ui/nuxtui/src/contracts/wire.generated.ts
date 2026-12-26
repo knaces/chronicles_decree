@@ -240,20 +240,6 @@ export const AuthStatusResponseSchema = z.looseObject({
 });
 export type AuthStatusResponse = z.infer<typeof AuthStatusResponseSchema>;
 
-export const BM25SpecSchema = z.looseObject({
-  b: z.number().nullable().optional(),
-  k: z.number().nullable().optional(),
-  tk: z.number().int().nullable().optional(),
-});
-export type BM25Spec = z.infer<typeof BM25SpecSchema>;
-
-export const BM25SpecStrictSchema = z.strictObject({
-  b: z.number().nullable().optional(),
-  k: z.number().nullable().optional(),
-  tk: z.number().int().nullable().optional(),
-});
-export type BM25SpecStrict = z.infer<typeof BM25SpecStrictSchema>;
-
 export const BackupSchema = z.looseObject({
   bytes: z.number().int(),
   created_at: z.number().int(),
@@ -533,32 +519,21 @@ export type CapabilitiesResponse = z.infer<typeof CapabilitiesResponseSchema>;
 export const KeywordSchema = z.looseObject({
   fuzzy: z.boolean().nullable().optional(),
   list: z.array(z.string()),
+  word_order: z.string().optional(),
 });
 export type Keyword = z.infer<typeof KeywordSchema>;
 
 export const KeywordStrictSchema = z.strictObject({
   fuzzy: z.boolean().nullable().optional(),
   list: z.array(z.string()),
+  word_order: z.string().optional(),
 });
 export type KeywordStrict = z.infer<typeof KeywordStrictSchema>;
-
-export const ScoreSpecSchema = z.looseObject({
-  BM25: BM25SpecSchema.nullable().optional(),
-  enabled: z.boolean().nullable().optional(),
-});
-export type ScoreSpec = z.infer<typeof ScoreSpecSchema>;
-
-export const ScoreSpecStrictSchema = z.strictObject({
-  BM25: BM25SpecStrictSchema.nullable().optional(),
-  enabled: z.boolean().nullable().optional(),
-});
-export type ScoreSpecStrict = z.infer<typeof ScoreSpecStrictSchema>;
 
 export const MatchSpecSchema = z.looseObject({
   keyword: KeywordSchema.nullable().optional(),
   match_token_window: z.number().int().nullable().optional(),
   match_turns: z.number().int().nullable().optional(),
-  score_match: ScoreSpecSchema.nullable().optional(),
 });
 export type MatchSpec = z.infer<typeof MatchSpecSchema>;
 
@@ -566,7 +541,6 @@ export const MatchSpecStrictSchema = z.strictObject({
   keyword: KeywordStrictSchema.nullable().optional(),
   match_token_window: z.number().int().nullable().optional(),
   match_turns: z.number().int().nullable().optional(),
-  score_match: ScoreSpecStrictSchema.nullable().optional(),
 });
 export type MatchSpecStrict = z.infer<typeof MatchSpecStrictSchema>;
 
@@ -2316,6 +2290,7 @@ export const PartyMemberSchema = z.looseObject({
   trigger_mode: z.string(),
   triggers: z.array(z.string()),
   updated_at: z.number().int(),
+  word_order: z.string(),
 });
 export type PartyMember = z.infer<typeof PartyMemberSchema>;
 
@@ -2353,6 +2328,7 @@ export const PartyMemberInputSchema = z.looseObject({
   toggles: z.record(z.string(), z.boolean()),
   trigger_mode: z.string(),
   triggers: z.array(z.string()),
+  word_order: z.string().nullable().optional(),
 });
 export type PartyMemberInput = z.infer<typeof PartyMemberInputSchema>;
 
@@ -2371,6 +2347,7 @@ export const PartyMemberInputStrictSchema = z.strictObject({
   toggles: z.record(z.string(), z.boolean()),
   trigger_mode: z.string(),
   triggers: z.array(z.string()),
+  word_order: z.string().nullable().optional(),
 });
 export type PartyMemberInputStrict = z.infer<typeof PartyMemberInputStrictSchema>;
 

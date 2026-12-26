@@ -24,6 +24,7 @@ type PartyMember struct {
 	ToggleState  map[string]any  `json:"toggle_state"`
 	MatchTurns   int             `json:"match_turns"`
 	Fuzzy        bool            `json:"fuzzy"`
+	WordOrder    string          `json:"word_order"`
 	Cooldown     int             `json:"cooldown"`
 	ConnectionID string          `json:"connection_id"`
 	Overrides    map[string]any  `json:"overrides"`
@@ -64,6 +65,7 @@ type PartyMemberInput struct {
 	ToggleState  map[string]any  `json:"toggle_state"`
 	MatchTurns   *int            `json:"match_turns,omitempty"`
 	Fuzzy        *bool           `json:"fuzzy,omitempty"`
+	WordOrder    *string         `json:"word_order,omitempty"`
 	Cooldown     *int            `json:"cooldown,omitempty"`
 	ConnectionID string          `json:"connection_id"`
 	Overrides    map[string]any  `json:"overrides"`
@@ -100,6 +102,7 @@ func partyDTO(p party.Party) Party {
 			ToggleState:  vals.CloneMapNonNil(m.ToggleState),
 			MatchTurns:   m.MatchTurns,
 			Fuzzy:        m.Fuzzy,
+			WordOrder:    m.WordOrder,
 			Cooldown:     m.Cooldown,
 			ConnectionID: m.ConnectionID,
 			Overrides:    vals.CloneMapNonNil(m.Overrides),
@@ -137,6 +140,7 @@ func partyPutInput(req PartyPutRequest) party.PutInput {
 			ToggleState:  vals.CloneMap(m.ToggleState),
 			MatchTurns:   m.MatchTurns,
 			Fuzzy:        m.Fuzzy,
+			WordOrder:    m.WordOrder,
 			Cooldown:     m.Cooldown,
 			ConnectionID: m.ConnectionID,
 			Overrides:    vals.CloneMap(m.Overrides),

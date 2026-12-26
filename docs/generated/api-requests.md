@@ -5796,6 +5796,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `trigger_mode` | TriggerMode | `string` | yes | - |
 | `triggers` | Triggers | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
+| `word_order` | WordOrder | `string` | yes | - |
 
 ### PartyMemberInput
 
@@ -5815,6 +5816,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `toggles` | Toggles | `map[string]bool` | yes | - |
 | `trigger_mode` | TriggerMode | `string` | yes | - |
 | `triggers` | Triggers | `[]string` | yes | - |
+| `word_order` | WordOrder | `*string` | no | - |
 
 ### PartyUser
 
@@ -6202,14 +6204,6 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `skipped` | Skipped | `int` | yes | - |
 | `updated` | Updated | `int` | yes | - |
 
-### lore.BM25Spec
-
-| JSON field | Go field | Go type | Required | Notes |
-|---|---|---|---|---|
-| `b` | B | `*float64` | no | - |
-| `k` | K | `*float64` | no | - |
-| `tk` | TopK | `*int` | no | - |
-
 ### lore.BookSize
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -6227,6 +6221,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 |---|---|---|---|---|
 | `fuzzy` | Fuzzy | `*bool` | no | - |
 | `list` | List | `[]string` | yes | - |
+| `word_order` | WordOrder | `string` | no | - |
 
 ### lore.MatchSpec
 
@@ -6235,7 +6230,6 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `keyword` | Keyword | `*lore.Keyword` | no | nested shape: lore.Keyword |
 | `match_token_window` | MatchTokenWindow | `*int` | no | - |
 | `match_turns` | MatchTurns | `*int` | no | - |
-| `score_match` | ScoreMatch | `*lore.ScoreSpec` | no | nested shape: lore.ScoreSpec |
 
 ### lore.ScopeSpec
 
@@ -6247,13 +6241,6 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `lorebooks` | Lorebooks | `*bool` | no | - |
 | `recursion_max` | RecursionMax | `*int` | no | - |
 | `recursion_only` | RecursionOnly | `*int` | no | - |
-
-### lore.ScoreSpec
-
-| JSON field | Go field | Go type | Required | Notes |
-|---|---|---|---|---|
-| `BM25` | BM25 | `*lore.BM25Spec` | no | nested shape: lore.BM25Spec |
-| `enabled` | Enabled | `*bool` | no | - |
 
 ### lorebook.Book
 

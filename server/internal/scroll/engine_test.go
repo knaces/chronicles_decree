@@ -68,7 +68,7 @@ func alwaysOnLore(id, name, desc string) lore.Entry {
 		Description: desc, Priority: lore.DefaultPriority,
 		Scope: defaultLoreScope(), TurnType: lore.TurnAny,
 		MatchTurns: lore.DefaultMatchTurns, MatchTokenWindow: lore.DefaultMatchTokenWindow,
-		Fuzzy: true, BM25Enabled: true,
+		Fuzzy: true, WordOrder: lore.WordsAnyOrder,
 	}
 }
 
@@ -515,7 +515,7 @@ func TestPrefixHashBoundariesAndExclusions(t *testing.T) {
 		Description: "Transient text", Transient: true,
 		Scope: defaultLoreScope(), TurnType: lore.TurnAny,
 		MatchTurns: lore.DefaultMatchTurns, MatchTokenWindow: lore.DefaultMatchTokenWindow,
-		Fuzzy: true, BM25Enabled: true,
+		Fuzzy: true, WordOrder: lore.WordsAnyOrder,
 	})
 	src := &memSource{snap: snap}
 	conn := testConn(8192)
@@ -542,7 +542,7 @@ func TestPrefixHashBoundariesAndExclusions(t *testing.T) {
 		Description: "DIFFERENT transient", Transient: true,
 		Scope: defaultLoreScope(), TurnType: lore.TurnAny,
 		MatchTurns: lore.DefaultMatchTurns, MatchTokenWindow: lore.DefaultMatchTokenWindow,
-		Fuzzy: true, BM25Enabled: true,
+		Fuzzy: true, WordOrder: lore.WordsAnyOrder,
 	})
 	mod.Card.PostInstructions[0].Text = "DIFFERENT post"
 	mod.ActionWriter = "DIFFERENT actions"
@@ -1177,7 +1177,7 @@ func TestLoreTriggersOnMessageBeingSent(t *testing.T) {
 	eng := newEngineForTest(newTestClock(), func() float64 { return 0.5 })
 	entry := func(id, name, keyword string, transient bool) lore.Entry {
 		e := alwaysOnLore(id, name, name+" lore text")
-		e.Keywords, e.Transient, e.BM25Enabled = []string{keyword}, transient, false
+		e.Keywords, e.Transient = []string{keyword}, transient
 		return e
 	}
 	src := &memSource{snap: Snapshot{
@@ -1238,7 +1238,7 @@ func TestLoreAppendLifecycleAndOrder(t *testing.T) {
 		Home: lore.HomeChat, ID: "5", Name: "Gate", Enabled: true,
 		Description: "The gate is sealed.",
 		Scope:       defaultLoreScope(), TurnType: lore.TurnAny,
-		Keywords: []string{"gate"}, Fuzzy: true, BM25Enabled: true,
+		Keywords: []string{"gate"}, Fuzzy: true, WordOrder: lore.WordsAnyOrder,
 		Priority:   lore.DefaultPriority,
 		MatchTurns: lore.DefaultMatchTurns, MatchTokenWindow: lore.DefaultMatchTokenWindow,
 	}
@@ -1436,7 +1436,7 @@ func TestTransientRerollsEachPull(t *testing.T) {
 		Priority: lore.DefaultPriority,
 		Scope:    defaultLoreScope(), TurnType: lore.TurnAny,
 		MatchTurns: lore.DefaultMatchTurns, MatchTokenWindow: lore.DefaultMatchTokenWindow,
-		Fuzzy: true, BM25Enabled: true,
+		Fuzzy: true, WordOrder: lore.WordsAnyOrder,
 	}
 	snap := Snapshot{
 		Rows:     []Row{{ID: "r1", Position: 1, Role: "user", Text: "hello"}},

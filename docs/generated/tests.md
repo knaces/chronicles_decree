@@ -1008,6 +1008,9 @@ No test functions.
 - TestStayAndCooldownRollNoChance
 - TestStayThenCooldown
 - TestSurfacesIndependent
+- TestWordOrder
+- TestWordOrderAmongEntries
+- TestWordOrderWithCloseSpellings
 
 ## internal/lorebook
 
@@ -1598,6 +1601,7 @@ No test functions.
 - TestRetiredBudgetSettingsMigration
 - TestRowsAffectedCASAwareness
 - TestSchemaSQL
+- TestScoreMatchBecomesWordOrder
 - TestSystemSchemaEntities
 - TestW5ActionAndMediaSchemas
 - TestWriteCommitAndRollback

@@ -76,7 +76,7 @@ func reusable(p Payload) string {
 
 func keywordLore(id, keyword, text string) lore.Entry {
 	e := alwaysOnLore(id, "Entry"+id, text)
-	e.Keywords, e.BM25Enabled = []string{keyword}, false
+	e.Keywords = []string{keyword}
 	return e
 }
 

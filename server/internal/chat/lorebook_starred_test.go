@@ -369,7 +369,7 @@ func TestStarredQuickNotesAlwaysOnAndSync(t *testing.T) {
 		spec.Transient == nil || !*spec.Transient || spec.IgnoreBudget == nil || !*spec.IgnoreBudget {
 		t.Fatalf("quick note spec = %+v", spec)
 	}
-	if spec.Probability != nil || spec.OnTurnCount != nil || (spec.Match != nil && (spec.Match.Keyword != nil || spec.Match.ScoreMatch != nil)) {
+	if spec.Probability != nil || spec.OnTurnCount != nil || (spec.Match != nil && spec.Match.Keyword != nil) {
 		t.Fatalf("quick note configured a trigger method: %+v", spec)
 	}
 	ne, err := lore.Normalize("Hero", spec)

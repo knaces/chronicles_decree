@@ -96,9 +96,10 @@ type Member struct {
 	Triggers    []string        `json:"triggers"`
 	Toggles     map[string]bool `json:"toggles"`
 	ToggleState map[string]any  `json:"toggle_state"`
-	// MatchTurns, Fuzzy, and Cooldown mean what they mean on a lore entry.
+	// MatchTurns, Fuzzy, WordOrder, and Cooldown mean what they mean on a lore entry.
 	MatchTurns   int            `json:"match_turns"`
 	Fuzzy        bool           `json:"fuzzy"`
+	WordOrder    string         `json:"word_order"`
 	Cooldown     int            `json:"cooldown"`
 	ConnectionID string         `json:"connection_id"`
 	Overrides    map[string]any `json:"overrides"`
@@ -141,6 +142,7 @@ type MemberInput struct {
 	ToggleState  map[string]any  `json:"toggle_state"`
 	MatchTurns   *int            `json:"match_turns,omitempty"`
 	Fuzzy        *bool           `json:"fuzzy,omitempty"`
+	WordOrder    *string         `json:"word_order,omitempty"`
 	Cooldown     *int            `json:"cooldown,omitempty"`
 	ConnectionID string          `json:"connection_id"`
 	Overrides    map[string]any  `json:"overrides"`

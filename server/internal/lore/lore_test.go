@@ -50,7 +50,7 @@ func TestNormalizeDefaultsAndValidation(t *testing.T) {
 		e.MatchTurns != lore.DefaultMatchTurns ||
 		e.MatchTokenWindow != lore.DefaultMatchTokenWindow ||
 		e.TurnType != lore.TurnUser || e.Transient || e.IgnoreBudget || !e.Fuzzy ||
-		!e.BM25Enabled || e.ProbabilitySet || e.Probability != 0 {
+		e.WordOrder != lore.WordsAnyOrder || e.ProbabilitySet || e.Probability != 0 {
 		t.Fatalf("defaults wrong: %+v", e)
 	}
 	if !e.Scope.Chat || !e.Scope.ActiveParty || e.Scope.Instructions || e.Scope.Lorebooks ||
@@ -141,8 +141,7 @@ func TestNormalizeDefaultsAndValidation(t *testing.T) {
 		"match": {
 			"match_turns": 7,
 			"match_token_window": 999,
-			"keyword": {"list": [" gate ", ""], "fuzzy": false},
-			"score_match": {"enabled": false, "BM25": {"k": 2, "b": 0.1, "tk": 2}}
+			"keyword": {"list": [" gate ", ""], "fuzzy": false, "word_order": "in_order"}
 		}
 	}`
 	var spec lore.Spec
@@ -152,11 +151,8 @@ func TestNormalizeDefaultsAndValidation(t *testing.T) {
 	nested := mustEntry(t, "nested", spec)
 	if nested.MatchTurns != 7 || nested.MatchTokenWindow != 999 || nested.TurnCount != 3 ||
 		nested.TurnType != lore.TurnAny || len(nested.Keywords) != 1 || nested.Keywords[0] != "gate" ||
-		nested.Fuzzy || nested.BM25Enabled || nested.Scope.Chat || !nested.Scope.Instructions {
+		nested.Fuzzy || nested.WordOrder != lore.WordsInOrder || nested.Scope.Chat || !nested.Scope.Instructions {
 		t.Fatalf("nested normalize = %+v", nested)
-	}
-	if nested.BM25.K == nil || *nested.BM25.K != 2 || nested.BM25.TopK == nil || *nested.BM25.TopK != 2 {
-		t.Fatalf("bm25 knobs = %+v", nested.BM25)
 	}
 }
 
@@ -334,7 +330,7 @@ func TestProbabilityRules(t *testing.T) {
 		t.Fatalf("failed transient roll without fallback fired: %v calls=%d", got, calls)
 	}
 
-	// Failed transient roll falls through to the BM25 score fallback.
+	// Failed transient roll falls through to the words in any order.
 	transientScore := placedEntry(t, lore.HomeChat, "ts", "transient-score", lore.Spec{
 		Description: "x", Transient: ptrBool(true), Probability: ptrFloat(50),
 		Match: &lore.MatchSpec{Keyword: &lore.Keyword{List: []string{"dark forest"}, Fuzzy: ptrBool(false)}},
@@ -343,7 +339,7 @@ func TestProbabilityRules(t *testing.T) {
 	calls = 0
 	got = lore.Evaluate([]lore.Entry{transientScore}, scoreCtx, func() float64 { calls++; return 0.9 })
 	if calls != 1 || len(got) != 1 || got[0].Placement != lore.PlacementTransient {
-		t.Fatalf("failed transient roll should fall through to score: %v calls=%d", got, calls)
+		t.Fatalf("failed transient roll should fall through to the words: %v calls=%d", got, calls)
 	}
 
 	// Explicit probability 0 on a transient entry disables only probability;
@@ -543,28 +539,6 @@ func TestKeywordFuzzyAndScoreFallback(t *testing.T) {
 		t.Fatal("fuzzy=false must be exact")
 	}
 
-	// Score fallback on keyword miss in pass 0.
-	scoreCtx := lore.Context{Chat: []lore.Turn{{Text: "forest dark", Role: "user", Tokens: 5}}}
-	scored := placedEntry(t, lore.HomeChat, "s", "score", lore.Spec{
-		Description: "bm25 only",
-		Match: &lore.MatchSpec{
-			Keyword: &lore.Keyword{List: []string{"dark forest"}, Fuzzy: ptrBool(false)},
-		},
-	})
-	if len(lore.Evaluate([]lore.Entry{scored}, scoreCtx, fixed(0))) != 1 {
-		t.Fatal("BM25 should match reordered terms by default")
-	}
-	disabled := placedEntry(t, lore.HomeChat, "sd", "score-off", lore.Spec{
-		Description: "bm25 off",
-		Match: &lore.MatchSpec{
-			Keyword:    &lore.Keyword{List: []string{"dark forest"}, Fuzzy: ptrBool(false)},
-			ScoreMatch: &lore.ScoreSpec{Enabled: ptrBool(false)},
-		},
-	})
-	if len(lore.Evaluate([]lore.Entry{disabled}, scoreCtx, fixed(0))) != 0 {
-		t.Fatal("score_match.enabled=false still ran BM25")
-	}
-
 	// A phrase needs all its meaningful terms: one shared word or a shared stop
 	// word never fires it, and a missing stop word never blocks it.
 	phrase := placedEntry(t, lore.HomeChat, "sp", "phrase", lore.Spec{
@@ -584,17 +558,17 @@ func TestKeywordFuzzyAndScoreFallback(t *testing.T) {
 		}
 	}
 
-	// An entry with no keywords never scans or scores.
+	// An entry with no keywords never scans.
 	noKeywords := placedEntry(t, lore.HomeChat, "n", "no-keywords", lore.Spec{
 		Description: "x", OnTurnCount: ptrInt(2),
-		Match: &lore.MatchSpec{ScoreMatch: &lore.ScoreSpec{Enabled: ptrBool(true)}},
+		Match: &lore.MatchSpec{Keyword: &lore.Keyword{WordOrder: lore.WordsAnyOrder}},
 	})
 	ctx2 := lore.Context{
 		Chat:        []lore.Turn{{Text: "dark forest", Role: "user", Tokens: 5}},
 		CurrentTurn: 1,
 	}
 	if len(lore.Evaluate([]lore.Entry{noKeywords}, ctx2, fixed(0))) != 0 {
-		t.Fatal("entry without keywords scored or fired on a cadence miss")
+		t.Fatal("entry without keywords fired on a cadence miss")
 	}
 	alwaysOn := placedEntry(t, lore.HomeChat, "a", "always", lore.Spec{Description: "x"})
 	if len(lore.Evaluate([]lore.Entry{alwaysOn}, lore.Context{}, fixed(0))) != 1 {
@@ -1227,5 +1201,85 @@ func TestMalformedStoredEntrySkipped(t *testing.T) {
 	matches := lore.Evaluate(valid, ctx, fixed(0))
 	if len(matches) != 1 || matches[0].Entry.Name != "entry" {
 		t.Fatalf("valid entry did not evaluate: %v", matches)
+	}
+}
+
+// Any one keyword is enough; word_order says how one of several words matches.
+func TestWordOrder(t *testing.T) {
+	texts := []string{"the iron sword", "iron and a sword", "a sword of iron", "iron only", "a bell"}
+	for order, want := range map[string][]bool{
+		"":                 {true, true, true, false, true},
+		lore.WordsAnyOrder: {true, true, true, false, true},
+		lore.WordsInOrder:  {true, true, false, false, true},
+		lore.WordsPhrase:   {true, false, false, false, true},
+	} {
+		entry := placedEntry(t, lore.HomeChat, "w", "words", lore.Spec{
+			Description: "x",
+			Match: &lore.MatchSpec{Keyword: &lore.Keyword{
+				List: []string{"bell", "iron sword"}, WordOrder: order,
+			}},
+		})
+		for i, text := range texts {
+			ctx := lore.Context{Chat: []lore.Turn{{Text: text, Role: "user", Tokens: 5}}}
+			if got := len(lore.Evaluate([]lore.Entry{entry}, ctx, fixed(0))) == 1; got != want[i] {
+				t.Errorf("%q on %q = %v, want %v", order, text, got, want[i])
+			}
+		}
+	}
+	bad := lore.Spec{Description: "x", Match: &lore.MatchSpec{Keyword: &lore.Keyword{List: []string{"a"}, WordOrder: "backwards"}}}
+	if err := lore.ValidateSpec(bad); !apperr.Is(err, apperr.CodeValidation) {
+		t.Errorf("unknown word order = %v, want validation", err)
+	}
+}
+
+// Close spellings count inside each word and never change the order, and every
+// keyword of a long list is searched.
+func TestWordOrderWithCloseSpellings(t *testing.T) {
+	fires := func(text, order string, fuzzy bool, keywords ...string) bool {
+		entry := placedEntry(t, lore.HomeChat, "w", "words", lore.Spec{
+			Description: "x",
+			Match:       &lore.MatchSpec{Keyword: &lore.Keyword{List: keywords, WordOrder: order, Fuzzy: &fuzzy}},
+		})
+		ctx := lore.Context{Chat: []lore.Turn{{Text: text, Role: "user", Tokens: 5}}}
+		return len(lore.Evaluate([]lore.Entry{entry}, ctx, fixed(0))) == 1
+	}
+	for _, tc := range []struct {
+		text, order  string
+		fuzzy, exact bool
+	}{
+		{"the midnight carnival", lore.WordsPhrase, true, true},
+		{"the midnigt carnival", lore.WordsPhrase, true, false},
+		{"the carnival midnight", lore.WordsPhrase, false, false},
+		{"midnigt at the carnival", lore.WordsInOrder, true, false},
+		{"a carnival at midnigt", lore.WordsInOrder, false, false},
+		{"a carnival at midnigt", lore.WordsAnyOrder, true, false},
+		{"a carnival at noon", lore.WordsAnyOrder, false, false},
+	} {
+		if got := fires(tc.text, tc.order, true, "midnight carnival"); got != tc.fuzzy {
+			t.Errorf("%q, %s, close spellings: %v, want %v", tc.text, tc.order, got, tc.fuzzy)
+		}
+		if got := fires(tc.text, tc.order, false, "midnight carnival"); got != tc.exact {
+			t.Errorf("%q, %s: %v, want %v", tc.text, tc.order, got, tc.exact)
+		}
+	}
+	if !fires("a sword of iron", lore.WordsAnyOrder, false, "a a", "b b", "c c", "d d", "e e", "iron sword") {
+		t.Error("the sixth keyword is not searched in any order")
+	}
+}
+
+// Entries that joined are read all at once, so there the words of a keyword
+// must stand as they are written.
+func TestWordOrderAmongEntries(t *testing.T) {
+	seed := placedEntry(t, lore.HomeChat, "seed", "seed", lore.Spec{Description: "iron from the hills, and once a sword"})
+	near := placedEntry(t, lore.HomeChat, "near", "near", lore.Spec{Description: "the iron sword"})
+	entry := placedEntry(t, lore.HomeChat, "w", "words", lore.Spec{
+		Description: "x", Scope: lore.ScopeSpec{Lorebooks: ptrBool(true)},
+		Match: &lore.MatchSpec{Keyword: &lore.Keyword{List: []string{"iron sword"}}},
+	})
+	if got := lore.Evaluate([]lore.Entry{seed, entry}, lore.Context{}, fixed(0)); len(got) != 1 {
+		t.Errorf("loose words chained: %+v", got)
+	}
+	if got := lore.Evaluate([]lore.Entry{near, entry}, lore.Context{}, fixed(0)); len(got) != 2 {
+		t.Errorf("the phrase did not chain: %+v", got)
 	}
 }

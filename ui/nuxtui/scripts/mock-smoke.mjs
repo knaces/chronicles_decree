@@ -3984,6 +3984,7 @@ async function main() {
           toggle_state: {},
           match_turns: 1,
           fuzzy: true,
+          word_order: 'any_order',
           cooldown: 0,
           connection_id: '',
           overrides: {},

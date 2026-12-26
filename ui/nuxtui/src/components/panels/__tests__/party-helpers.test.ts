@@ -59,7 +59,7 @@ function makeMember(overrides: Partial<PartyMember> = {}): PartyMember {
     present: false,
     revision: 1,
     toggle_state: {},
-    match_turns: 1, fuzzy: true, cooldown: 0,
+    match_turns: 1, fuzzy: true, word_order: 'any_order', cooldown: 0,
     toggles: {},
     trigger_mode: 'normal',
     triggers: [],
@@ -146,6 +146,7 @@ describe('party draft model', () => {
       toggles: [],
       matchTurns: 1,
       fuzzy: true,
+      wordOrder: 'any_order',
       cooldown: 0,
       overrides: { responseConnectionId: '', generationConnectionId: '', instructionAppend: '' },
     });
@@ -172,7 +173,7 @@ describe('party draft model', () => {
           triggers: ['keyword:hi', 'always'],
           toggles: { mood: false, focus: true },
           toggle_state: { focus: false, ghost: true, mood: 'bad' },
-          match_turns: 1, fuzzy: true, cooldown: 0,
+          match_turns: 1, fuzzy: true, word_order: 'any_order', cooldown: 0,
           overrides: {
             response_connection_id: ' conn-1 ',
             generation_connection_id: 'conn-2',
@@ -242,7 +243,7 @@ describe('party draft model', () => {
           triggers: [' keyword:hi ', 'always'],
           toggles: { focus: true, mood: false },
           toggle_state: { focus: false, ghost: true },
-          match_turns: 1, fuzzy: true, cooldown: 0,
+          match_turns: 1, fuzzy: true, word_order: 'any_order', cooldown: 0,
           overrides: {
             response_connection_id: ' conn-1 ',
             generation_connection_id: '',
@@ -270,7 +271,7 @@ describe('party draft model', () => {
           triggers: ['keyword:hi', 'always'],
           toggles: { focus: true, mood: false },
           toggle_state: { focus: false, mood: false },
-          match_turns: 1, fuzzy: true, cooldown: 0,
+          match_turns: 1, fuzzy: true, word_order: 'any_order', cooldown: 0,
           overrides: { response_connection_id: 'conn-1', instruction_append: 'Be brief' },
         },
       ],
@@ -290,6 +291,7 @@ describe('party draft model', () => {
       'toggles',
       'trigger_mode',
       'triggers',
+      'word_order',
     ]);
 
     // New members carry blank ids.
@@ -311,7 +313,7 @@ describe('party draft model', () => {
       triggers: [],
       toggles: {},
       toggle_state: {},
-      match_turns: 1, fuzzy: true, cooldown: 0,
+      match_turns: 1, fuzzy: true, word_order: 'any_order', cooldown: 0,
       overrides: {},
     });
     // Blank names are allowed (server resolves from character or leaves empty).
@@ -326,7 +328,7 @@ describe('party draft model', () => {
           id: '5',
           toggles: { focus: true, mood: false },
           toggle_state: { focus: false, ghost: true, mood: 'bad' },
-          match_turns: 1, fuzzy: true, cooldown: 0,
+          match_turns: 1, fuzzy: true, word_order: 'any_order', cooldown: 0,
         }),
       ],
     });

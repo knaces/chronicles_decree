@@ -23,18 +23,11 @@
                   "list": [
                     "map",
                     "tunnel"
-                  ]
+                  ],
+                  "word_order": "any_order"
                 },
                 "match_token_window": 2000,
-                "match_turns": 4,
-                "score_match": {
-                  "BM25": {
-                    "b": 0.4,
-                    "k": 1.2,
-                    "tk": 4
-                  },
-                  "enabled": true
-                }
+                "match_turns": 4
               },
               "on_turn_count": 0,
               "priority": 1000,

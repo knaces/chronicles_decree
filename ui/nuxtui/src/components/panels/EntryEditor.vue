@@ -39,12 +39,16 @@ import {
   IGNORE_BUDGET_HELP,
   IGNORE_BUDGET_LABEL,
   LORE_SURFACES,
+  WORD_ORDER_HELP,
+  WORD_ORDER_LABEL,
+  WORD_ORDER_OPTIONS,
   entryComesAndGoes,
   entryFormDirty,
   entryFormOutput,
   entryRecordsDirty,
   normalizeLoreSpec,
   parseSpecJson,
+  readWordOrder,
   specToJson,
   validateEntryForm,
 } from '@/composables/entry-form';
@@ -52,7 +56,6 @@ import type {
   EntryEditorOutput,
   EntryEditorValue,
   EntryVariant,
-  LoreBm25Value,
   LoreScopeValue,
   LoreSpecValue,
   LoreSurface,
@@ -62,7 +65,6 @@ import type {
 
 type EditorMode = 'form' | 'json';
 type ScopeBooleanField = 'chat' | 'instructions' | 'active_party' | 'lorebooks';
-type Bm25Field = 'k' | 'b' | 'tk';
 
 const props = withDefaults(
   defineProps<{
@@ -101,13 +103,8 @@ const HELP = {
   turnType: 'Whose messages are searched for the keywords.',
   matchTurns: 'How many recent turns are searched. More finds older mentions, and keeps entries in longer.',
   matchTokens: 'The search also stops after this many tokens of recent text.',
-  fuzzy: 'Also finds close spellings of the keywords. Can bring the entry in when nobody meant it.',
+  fuzzy: 'Also finds close spellings of the words. Can bring the entry in when nobody meant it.',
   cadence: 'Brings the entry in every so many turns, whatever is said. Empty turns this off.',
-  score:
-    'When no keyword is found, compares the wording of recent messages with the entry and brings it in when it is among the closest.',
-  bm25k: 'How much a repeated word counts. Higher lets repeats weigh more.',
-  bm25b: 'How much long entries are held back: 0 not at all, 1 fully.',
-  bm25tk: 'How many of the closest entries may join this way.',
   probability:
     'Chance, in percent, that the entry joins on a turn. Empty means chance plays no part; 0 means it never joins by chance.',
   gate: 'The chance is rolled first, and the entry stays out when it fails. When it passes, keywords and turns still decide.',
@@ -204,21 +201,12 @@ const descriptionHelp = computed(() =>
     : 'Goes into the prompt as written. Short facts work best.',
 );
 const hasProbability = computed(() => effectiveSpec.value.probability !== undefined);
-const hasScoreMatch = computed(() => effectiveSpec.value.match.score_match !== undefined);
-const scoreEnabled = computed(() => {
-  const block = effectiveSpec.value.match.score_match;
-  return block !== undefined && block.enabled !== false;
-});
-const bm25Value = computed<LoreBm25Value | undefined>(
-  () => effectiveSpec.value.match.score_match?.BM25,
-);
 /** What makes the entry join, in words. */
 const joinSummary = computed(() => {
   const { match, on_turn_count: every, probability, sticky, cooldown } = effectiveSpec.value;
   const ways = [
     every ? `every ${every} turns` : '',
     match.keyword.list.length > 0 ? 'on keywords' : '',
-    scoreEnabled.value ? 'on similar wording' : '',
     probability ? `${probability}% chance` : '',
   ].filter(Boolean);
   const how = ways.length > 0 ? ways.join(', ') : 'Always';
@@ -473,32 +461,11 @@ function setKeywords(list: string[]): void {
   });
 }
 
-function setScoreEnabled(checked: unknown): void {
-  const enabled = checked === true;
+function setWordOrder(value: unknown): void {
   patchSpec((next) => {
-    const existing = next.match.score_match;
-    if (enabled) {
-      next.match.score_match = existing ? { ...existing, enabled: true } : { enabled: true };
-      return;
-    }
-    if (!existing) return;
-    const hasConfig = Object.keys(existing).some((key) => key !== 'enabled');
-    if (hasConfig) next.match.score_match = { ...existing, enabled: false };
-    else delete next.match.score_match;
-  });
-}
-
-function setBm25(field: Bm25Field, value: unknown): void {
-  const parsed = parseNumericInput(value);
-  if (parsed.kind === 'invalid') return;
-  patchSpec((next) => {
-    const block = next.match.score_match;
-    if (!block) return;
-    const bm25: LoreBm25Value = block.BM25 ? { ...block.BM25 } : {};
-    if (parsed.kind === 'empty') delete bm25[field];
-    else bm25[field] = parsed.value;
-    if (Object.keys(bm25).length === 0) delete block.BM25;
-    else block.BM25 = bm25;
+    const order = readWordOrder(value);
+    if (order === 'any_order') delete next.match.keyword.word_order;
+    else next.match.keyword.word_order = order;
   });
 }
 
@@ -742,10 +709,10 @@ function onFooterKeydown(event: KeyboardEvent): void {
       >
         <p v-if="err('match')" class="text-xs text-error" role="alert">{{ err('match') }}</p>
         <p class="m-0 text-xs text-muted">
-          Any one of these is enough: every so many turns, a keyword or similar wording, or chance.
+          Any one of these is enough: every so many turns, a keyword, or chance.
         </p>
         <div class="flex min-w-0 flex-wrap items-stretch gap-3">
-          <FieldGroup title="Text search" :fields="hasScoreMatch ? 8 : 5">
+          <FieldGroup title="Text search" :fields="5">
             <FormField label="Search for keywords in" group-label="Look in" :help="HELP.scan" class="col-span-full">
               <div class="flex flex-wrap gap-4">
                 <UCheckbox
@@ -804,56 +771,16 @@ function onFooterKeydown(event: KeyboardEvent): void {
                 @update:model-value="setFuzzy"
               />
             </FormField>
-            <FormField
-              label="Similar wording counts"
-              :error="err('match.score_match') || err('match.score_match.enabled') || err('match.score_match.BM25')"
-              :help="HELP.score"
-            >
-              <USwitch
-                data-entry-bm25-enable
-                aria-label="Similar wording counts"
-                :model-value="scoreEnabled"
+            <FormField :label="WORD_ORDER_LABEL" name="word_order" :error="err('match.keyword.word_order')" :help="WORD_ORDER_HELP">
+              <USelect
+                data-entry-word-order
+                :items="WORD_ORDER_OPTIONS"
+                :model-value="effectiveSpec.match.keyword.word_order ?? 'any_order'"
                 :disabled="isReadonly"
-                @update:model-value="setScoreEnabled"
+                class="w-52 max-w-full"
+                @update:model-value="setWordOrder"
               />
             </FormField>
-            <template v-if="hasScoreMatch">
-              <FormField label="Weight of repeats (k)" name="bm25_k" :error="err('match.score_match.BM25.k')" :help="HELP.bm25k">
-                <UInput
-                  data-entry-bm25-k
-                  type="number"
-                  min="0"
-                  step="0.1"
-                  :model-value="numberText(bm25Value?.k)"
-                  :disabled="isReadonly"
-                  class="w-28"
-                  @update:model-value="setBm25('k', $event)"
-                />
-              </FormField>
-              <FormField label="Weight of length (b)" name="bm25_b" :error="err('match.score_match.BM25.b')" :help="HELP.bm25b">
-                <UInput
-                  data-entry-bm25-b
-                  type="number"
-                  min="0"
-                  step="0.05"
-                  :model-value="numberText(bm25Value?.b)"
-                  :disabled="isReadonly"
-                  class="w-28"
-                  @update:model-value="setBm25('b', $event)"
-                />
-              </FormField>
-              <FormField label="Closest entries taken" name="bm25_tk" :error="err('match.score_match.BM25.tk')" :help="HELP.bm25tk">
-                <UInput
-                  data-entry-bm25-tk
-                  type="number"
-                  min="0"
-                  :model-value="numberText(bm25Value?.tk)"
-                  :disabled="isReadonly"
-                  class="w-28"
-                  @update:model-value="setBm25('tk', $event)"
-                />
-              </FormField>
-            </template>
           </FieldGroup>
           <FieldGroup title="How often" :fields="entryComesAndGoes(effectiveSpec) ? 5 : 3" :hint="chancePlace">
             <FormField label="Every so many turns" name="on_turn_count" :error="err('on_turn_count')" :help="HELP.cadence">

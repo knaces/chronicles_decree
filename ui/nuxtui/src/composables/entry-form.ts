@@ -56,27 +56,32 @@ export interface LoreScopeValue {
 export interface LoreKeywordValue {
   list: string[];
   fuzzy: boolean;
+  /** How a keyword of several words matches; absent is any order. */
+  word_order?: LoreWordOrder;
   [extra: string]: unknown;
 }
 
-export interface LoreBm25Value {
-  k?: number;
-  b?: number;
-  tk?: number;
-  [extra: string]: unknown;
-}
+export type LoreWordOrder = 'phrase' | 'in_order' | 'any_order';
 
-export interface LoreScoreMatchValue {
-  enabled: boolean;
-  BM25?: LoreBm25Value;
-  [extra: string]: unknown;
+/** How a keyword of several words matches, for lore entries and party members. */
+export const WORD_ORDER_OPTIONS: { label: string; value: LoreWordOrder }[] = [
+  { label: 'All words, any order', value: 'any_order' },
+  { label: 'In this order', value: 'in_order' },
+  { label: 'Exact phrase', value: 'phrase' },
+];
+export const WORD_ORDER_LABEL = 'Keywords of several words';
+export const WORD_ORDER_HELP =
+  'How a keyword such as "iron sword" is found. All words, any order: both words are somewhere in the searched text. In this order: iron comes before sword, and other words may stand between. Exact phrase: only "iron sword". Small words such as "the" and "of" count only in an exact phrase. One keyword of the list is always enough.';
+
+/** The word order as the server reads it: any order when nothing valid is set. */
+export function readWordOrder(value: unknown): LoreWordOrder {
+  return value === 'phrase' || value === 'in_order' ? value : 'any_order';
 }
 
 export interface LoreMatchValue {
   match_turns: number;
   match_token_window: number;
   keyword: LoreKeywordValue;
-  score_match?: LoreScoreMatchValue;
   [extra: string]: unknown;
 }
 
@@ -146,10 +151,8 @@ const SCOPE_KEYS = new Set([
   'recursion_max',
   'recursion_only',
 ]);
-const MATCH_KEYS = new Set(['match_turns', 'match_token_window', 'keyword', 'score_match']);
-const KEYWORD_KEYS = new Set(['list', 'fuzzy']);
-const SCORE_KEYS = new Set(['enabled', 'BM25']);
-const BM25_KEYS = new Set(['k', 'b', 'tk']);
+const MATCH_KEYS = new Set(['match_turns', 'match_token_window', 'keyword']);
+const KEYWORD_KEYS = new Set(['list', 'fuzzy', 'word_order']);
 const SURFACE_SET = new Set<string>(LORE_SURFACES);
 const TURN_TYPE_SET = new Set<string>(LORE_TURN_TYPES);
 
@@ -236,31 +239,9 @@ function normalizeKeyword(raw: unknown, defaults: LoreKeywordValue): LoreKeyword
       .filter((item) => item.length > 0);
   }
   if (typeof raw.fuzzy === 'boolean') out.fuzzy = raw.fuzzy;
+  const wordOrder = readWordOrder(raw.word_order);
+  if (wordOrder !== 'any_order') out.word_order = wordOrder;
   copyUnknown(out, raw, KEYWORD_KEYS);
-  return out;
-}
-
-function normalizeBm25(raw: unknown): LoreBm25Value | undefined {
-  if (!isPlainObject(raw)) return undefined;
-  const out: LoreBm25Value = {};
-  const k = readFiniteNumber(raw.k);
-  if (k !== undefined) out.k = k;
-  const b = readFiniteNumber(raw.b);
-  if (b !== undefined) out.b = b;
-  const tk = readFiniteNumber(raw.tk);
-  if (tk !== undefined) out.tk = tk;
-  copyUnknown(out, raw, BM25_KEYS);
-  return Object.keys(out).length > 0 ? out : undefined;
-}
-
-function normalizeScoreMatch(raw: unknown): LoreScoreMatchValue | undefined {
-  if (!isPlainObject(raw)) return undefined;
-  const out: LoreScoreMatchValue = {
-    enabled: typeof raw.enabled === 'boolean' ? raw.enabled : true,
-  };
-  const bm25 = normalizeBm25(raw.BM25);
-  if (bm25) out.BM25 = bm25;
-  copyUnknown(out, raw, SCORE_KEYS);
   return out;
 }
 
@@ -276,8 +257,6 @@ function normalizeMatch(raw: unknown, defaults: LoreMatchValue): LoreMatchValue 
   const matchTokenWindow = readFiniteNumber(raw.match_token_window);
   if (matchTokenWindow !== undefined) out.match_token_window = matchTokenWindow;
   out.keyword = normalizeKeyword(raw.keyword, defaults.keyword);
-  const scoreMatch = normalizeScoreMatch(raw.score_match);
-  if (scoreMatch) out.score_match = scoreMatch;
   copyUnknown(out, raw, MATCH_KEYS);
   return out;
 }
@@ -580,40 +559,8 @@ function validateSpecObject(
   if (keyword.fuzzy !== undefined && keyword.fuzzy !== null && typeof keyword.fuzzy !== 'boolean') {
     errors['match.keyword.fuzzy'] = 'Fuzzy matching must be true or false';
   }
-
-  const scoreRaw = match.score_match;
-  if (scoreRaw !== undefined && scoreRaw !== null && !isPlainObject(scoreRaw)) {
-    errors['match.score_match'] = 'Score match settings must be a JSON object';
-  }
-  if (isPlainObject(scoreRaw)) {
-    if (
-      scoreRaw.enabled !== undefined &&
-      scoreRaw.enabled !== null &&
-      typeof scoreRaw.enabled !== 'boolean'
-    ) {
-      errors['match.score_match.enabled'] = 'Score match enabled must be true or false';
-    }
-    const bm25Raw = scoreRaw.BM25;
-    if (bm25Raw !== undefined && bm25Raw !== null && !isPlainObject(bm25Raw)) {
-      errors['match.score_match.BM25'] = 'BM25 settings must be a JSON object';
-    }
-    if (isPlainObject(bm25Raw)) {
-      if (bm25Raw.k !== undefined && bm25Raw.k !== null) {
-        if (typeof bm25Raw.k !== 'number' || !Number.isFinite(bm25Raw.k)) {
-          errors['match.score_match.BM25.k'] = 'The weight of repeats must be a number';
-        }
-      }
-      if (bm25Raw.b !== undefined && bm25Raw.b !== null) {
-        if (typeof bm25Raw.b !== 'number' || !Number.isFinite(bm25Raw.b)) {
-          errors['match.score_match.BM25.b'] = 'The weight of length must be a number';
-        }
-      }
-      if (bm25Raw.tk !== undefined && bm25Raw.tk !== null) {
-        if (typeof bm25Raw.tk !== 'number' || !Number.isFinite(bm25Raw.tk) || !Number.isInteger(bm25Raw.tk)) {
-          errors['match.score_match.BM25.tk'] = 'Closest entries taken must be a whole number';
-        }
-      }
-    }
+  if (keyword.word_order && !WORD_ORDER_OPTIONS.some((option) => option.value === keyword.word_order)) {
+    errors['match.keyword.word_order'] = 'Keywords of several words must be phrase, in_order or any_order';
   }
 
   // recursion_only cross-field constraints (server lore.Normalize rules)
@@ -645,7 +592,7 @@ function validateSpecObject(
  * server rules; unknown extra spec fields are preserved and not rejected here.
  * Field keys use the spec paths (for example `key`, `description`, `priority`,
  * `probability`, `on_turn_count`, `match.match_turns`,
- * `match.score_match.BM25.k`, `scope.recursion_only`).
+ * `match.keyword.word_order`, `scope.recursion_only`).
  */
 export function validateEntryForm(value: EntryEditorValue, variant: EntryVariant): EntryFormErrors {
   const errors: EntryFormErrors = {};

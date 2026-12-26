@@ -40,10 +40,6 @@ func cloneSpec(s Spec) Spec {
 			}
 			m.Keyword = &kw
 		}
-		if m.ScoreMatch != nil {
-			sc := *m.ScoreMatch
-			m.ScoreMatch = &sc
-		}
 		s.Match = &m
 	}
 	return s

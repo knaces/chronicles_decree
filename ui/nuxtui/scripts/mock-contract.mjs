@@ -1828,7 +1828,7 @@ const LORE_SCOPE_KEYS = new Set([
   'recursion_max',
   'recursion_only',
 ]);
-const LORE_MATCH_KEYS = new Set(['match_turns', 'match_token_window', 'keyword', 'score_match']);
+const LORE_MATCH_KEYS = new Set(['match_turns', 'match_token_window', 'keyword']);
 const LORE_TURN_TYPES = new Set(['user', 'universe', 'any']);
 
 export function validateLoreSpec(key, rawSpec) {
@@ -1909,7 +1909,7 @@ export function validateLoreSpec(key, rawSpec) {
     if (rawSpec.match.keyword !== undefined && rawSpec.match.keyword !== null) {
       if (!isPlainObject(rawSpec.match.keyword)) return { error: 'match.keyword must be an object' };
       for (const k of Object.keys(rawSpec.match.keyword)) {
-        if (k !== 'list' && k !== 'fuzzy') return { error: `match.keyword: unknown field "${k}"` };
+        if (k !== 'list' && k !== 'fuzzy' && k !== 'word_order') return { error: `match.keyword: unknown field "${k}"` };
       }
       if (rawSpec.match.keyword.list !== undefined) {
         if (!Array.isArray(rawSpec.match.keyword.list) || rawSpec.match.keyword.list.some((v) => typeof v !== 'string')) {
@@ -1920,20 +1920,8 @@ export function validateLoreSpec(key, rawSpec) {
       if (rawSpec.match.keyword.fuzzy !== undefined && rawSpec.match.keyword.fuzzy !== null && typeof rawSpec.match.keyword.fuzzy !== 'boolean') {
         return { error: 'match.keyword.fuzzy must be a boolean' };
       }
-    }
-    if (rawSpec.match.score_match !== undefined && rawSpec.match.score_match !== null) {
-      if (!isPlainObject(rawSpec.match.score_match)) return { error: 'match.score_match must be an object' };
-      for (const k of Object.keys(rawSpec.match.score_match)) {
-        if (k !== 'enabled' && k !== 'BM25') return { error: `match.score_match: unknown field "${k}"` };
-      }
-      if (rawSpec.match.score_match.enabled !== undefined && rawSpec.match.score_match.enabled !== null && typeof rawSpec.match.score_match.enabled !== 'boolean') {
-        return { error: 'match.score_match.enabled must be a boolean' };
-      }
-      if (rawSpec.match.score_match.BM25 !== undefined && rawSpec.match.score_match.BM25 !== null) {
-        if (!isPlainObject(rawSpec.match.score_match.BM25)) return { error: 'match.score_match.BM25 must be an object' };
-        for (const k of Object.keys(rawSpec.match.score_match.BM25)) {
-          if (!['k', 'b', 'tk'].includes(k)) return { error: `match.score_match.BM25: unknown field "${k}"` };
-        }
+      if (rawSpec.match.keyword.word_order && !['phrase', 'in_order', 'any_order'].includes(rawSpec.match.keyword.word_order)) {
+        return { error: 'word_order must be phrase, in_order or any_order' };
       }
     }
   }

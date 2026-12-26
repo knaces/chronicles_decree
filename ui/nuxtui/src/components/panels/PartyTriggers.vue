@@ -8,6 +8,7 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import UInputNumber from '@nuxt/ui/components/InputNumber.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
+import { WORD_ORDER_HELP, WORD_ORDER_LABEL, WORD_ORDER_OPTIONS, readWordOrder } from '@/composables/entry-form';
 import FormField from '@/components/container/FormField.vue';
 import FieldHelp from '@/components/container/FieldHelp.vue';
 import { useSectionField } from '@/components/container/sections';
@@ -190,7 +191,16 @@ function removeToggle(toggle: PartyDraftToggle): void {
             @update:model-value="setCount('matchTurns', 1, $event)"
           />
         </FormField>
-        <FormField label="Close spellings count" help="Also finds close spellings of the keywords, and the words of a phrase in another order. Can make them reply when nobody meant it.">
+        <FormField :label="WORD_ORDER_LABEL" :help="WORD_ORDER_HELP" :name="`party-member-${props.member.key}-word-order`">
+          <USelect
+            data-party-member-word-order
+            :items="WORD_ORDER_OPTIONS"
+            :model-value="props.member.wordOrder"
+            class="w-52 max-w-full"
+            @update:model-value="props.member.wordOrder = readWordOrder($event)"
+          />
+        </FormField>
+        <FormField label="Close spellings count" help="Also finds close spellings of the words. Can make them reply when nobody meant it.">
           <USwitch
             data-party-member-fuzzy
             aria-label="Close spellings count"

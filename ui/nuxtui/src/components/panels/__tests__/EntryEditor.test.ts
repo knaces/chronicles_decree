@@ -176,7 +176,7 @@ describe('EntryEditor', () => {
     expect(editor.find('[data-entry-fuzzy]').exists()).toBe(true);
     expect(editor.find('[data-entry-match-turns]').exists()).toBe(true);
     expect(editor.find('[data-entry-match-token-window]').exists()).toBe(true);
-    expect(editor.find('[data-entry-bm25-enable]').exists()).toBe(true);
+    expect(editor.find('[data-entry-word-order]').exists()).toBe(true);
     expect(editor.find('[data-entry-probability]').exists()).toBe(true);
     expect(editor.find('[data-entry-recursion-max]').exists()).toBe(true);
     expect(editor.find('[data-entry-recursion-only]').exists()).toBe(true);
@@ -312,12 +312,9 @@ describe('EntryEditor', () => {
     await setValue(editor, '[data-entry-match-turns]', '6');
     await setValue(editor, '[data-entry-match-token-window]', '1500');
 
-    // Its numbers show only once similar wording counts.
-    expect(editor.find('[data-entry-bm25-k]').exists()).toBe(false);
-    await toggle(editor, '[data-entry-bm25-enable]');
-    await setValue(editor, '[data-entry-bm25-k]', '1.5');
-    await setValue(editor, '[data-entry-bm25-b]', '0.75');
-    await setValue(editor, '[data-entry-bm25-tk]', '5');
+    const wordOrder = editor.findAllComponents(USelect).find((node) => node.find('[data-entry-word-order]').exists())!;
+    wordOrder.vm.$emit('update:modelValue', 'in_order');
+    await flush();
 
     // "Chance decides first" means nothing without a chance.
     expect(editor.find('[data-entry-probability-gate]').attributes('disabled')).toBeDefined();
@@ -337,23 +334,21 @@ describe('EntryEditor', () => {
     expect(payload.spec.match.keyword.fuzzy).toBe(false);
     expect(payload.spec.match.match_turns).toBe(6);
     expect(payload.spec.match.match_token_window).toBe(1500);
-    expect(payload.spec.match.score_match).toEqual({
-      enabled: true,
-      BM25: { k: 1.5, b: 0.75, tk: 5 },
-    });
+    expect(payload.spec.match.keyword.word_order).toBe('in_order');
     expect(payload.spec.probability).toBe(25);
 
     // Emptying a field takes its key away.
     await setValue(editor, '[data-entry-on-turn-count]', '');
     await setValue(editor, '[data-entry-probability]', '');
-    await toggle(editor, '[data-entry-bm25-enable]');
+    wordOrder.vm.$emit('update:modelValue', 'any_order');
+    await flush();
     await editor.find('[data-footer-save]').trigger('click');
     await flush();
     const emitted = editor.emitted('save') ?? [];
     const second = emitted[emitted.length - 1]![0] as EntryEditorOutput;
     expect('on_turn_count' in second.spec).toBe(false);
     expect('probability' in second.spec).toBe(false);
-    expect(second.spec.match.score_match).toEqual({ enabled: false, BM25: { k: 1.5, b: 0.75, tk: 5 } });
+    expect('word_order' in second.spec.match.keyword).toBe(false);
   });
 
   it('toggles surfaces, scope, transient, and ignore_budget with canonical surfaces', async () => {

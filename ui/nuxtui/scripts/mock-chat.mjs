@@ -157,6 +157,7 @@ export function partyMemberDto(m) {
     toggle_state: cloneJson(m.toggle_state ?? {}),
     match_turns: m.match_turns ?? 1,
     fuzzy: m.fuzzy ?? true,
+    word_order: m.word_order ?? 'any_order',
     cooldown: m.cooldown ?? 0,
     connection_id: m.connection_id ?? '',
     overrides: cloneJson(m.overrides ?? {}),

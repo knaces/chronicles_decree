@@ -12,6 +12,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/notify"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/storage"
@@ -20,7 +21,7 @@ import (
 
 const memberColumns = `member_id, position, is_user, name, character_id, enabled, present,
 	trigger_mode, triggers_json, toggles_json, toggle_state_json,
-	match_turns, fuzzy, cooldown, connection_id, overrides_json, created_at, updated_at, revision`
+	match_turns, fuzzy, word_order, cooldown, connection_id, overrides_json, created_at, updated_at, revision`
 
 // Manager owns party state and roster rows. It is the single SQL writer for
 // party_state and party_member, opening chat databases through chat.Store.
@@ -71,6 +72,7 @@ func (m *Manager) acquireExisting(ctx context.Context, chatID string) (*chat.Ses
 type rawMemberRow struct {
 	position, isUser, enabled, present                        int64
 	matchTurns, fuzzy, cooldown                               int64
+	wordOrder                                                 string
 	createdAt, updatedAt, revision                            int64
 	id, name, characterID, triggerMode                        string
 	triggersJSON, togglesJSON, toggleStateJSON, overridesJSON string
@@ -81,7 +83,7 @@ func scanRawMember(sc storage.Row) (rawMemberRow, error) {
 	var r rawMemberRow
 	err := sc.Scan(&r.id, &r.position, &r.isUser, &r.name, &r.characterID,
 		&r.enabled, &r.present, &r.triggerMode, &r.triggersJSON, &r.togglesJSON,
-		&r.toggleStateJSON, &r.matchTurns, &r.fuzzy, &r.cooldown, &r.connectionID, &r.overridesJSON,
+		&r.toggleStateJSON, &r.matchTurns, &r.fuzzy, &r.wordOrder, &r.cooldown, &r.connectionID, &r.overridesJSON,
 		&r.createdAt, &r.updatedAt, &r.revision)
 	return r, err
 }
@@ -148,6 +150,7 @@ func decodeStoredMember(r rawMemberRow) (storedMember, error) {
 		ToggleState:  vals.CloneMapNonNil(toggleState),
 		MatchTurns:   int(r.matchTurns),
 		Fuzzy:        r.fuzzy != 0,
+		WordOrder:    r.wordOrder,
 		Cooldown:     int(r.cooldown),
 		ConnectionID: r.connectionID,
 		Overrides:    vals.CloneMapNonNil(overrides),
@@ -330,7 +333,7 @@ func (m *Manager) SeedMembersTx(ctx context.Context, tx storage.Tx, characterIDs
 		}
 		if err := insertMemberTx(ctx, tx, i+1, Member{
 			ID: strconv.Itoa(i + 1), Name: name, CharacterID: charID, Enabled: true,
-			TriggerMode: TriggerModeNormal, MatchTurns: DefaultMatchTurns, Fuzzy: true,
+			TriggerMode: TriggerModeNormal, MatchTurns: DefaultMatchTurns, Fuzzy: true, WordOrder: lore.WordsAnyOrder,
 			CreatedAt: now, UpdatedAt: now, Revision: 1,
 		}); err != nil {
 			return err
@@ -393,11 +396,11 @@ func (m *Manager) Clone(ctx context.Context, srcTx, dstTx storage.Tx) error {
 		if _, err := dstTx.Exec(ctx,
 			`INSERT INTO party_member (member_id, position, is_user, name, character_id, enabled, present,
 			                           trigger_mode, triggers_json, toggles_json, toggle_state_json,
-			                           match_turns, fuzzy, cooldown,
+			                           match_turns, fuzzy, word_order, cooldown,
 			                           connection_id, overrides_json, created_at, updated_at, revision)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			r.id, r.position, r.isUser, r.name, r.characterID, r.enabled, r.present, r.triggerMode,
-			r.triggersJSON, r.togglesJSON, r.toggleStateJSON, r.matchTurns, r.fuzzy, r.cooldown, r.connectionID,
+			r.triggersJSON, r.togglesJSON, r.toggleStateJSON, r.matchTurns, r.fuzzy, r.wordOrder, r.cooldown, r.connectionID,
 			r.overridesJSON, r.createdAt, r.updatedAt, r.revision); err != nil {
 			return err
 		}
@@ -832,15 +835,21 @@ func (m *Manager) planPut(ctx context.Context, lp loadedParty, in PutInput, now 
 			triggers = []string{}
 		}
 
-		matchTurns, fuzzy, cooldown := DefaultMatchTurns, true, 0
+		matchTurns, fuzzy, wordOrder, cooldown := DefaultMatchTurns, true, lore.WordsAnyOrder, 0
 		if exists {
-			matchTurns, fuzzy, cooldown = cur.Member.MatchTurns, cur.Member.Fuzzy, cur.Member.Cooldown
+			matchTurns, fuzzy, wordOrder, cooldown = cur.Member.MatchTurns, cur.Member.Fuzzy, cur.Member.WordOrder, cur.Member.Cooldown
 		}
 		if mi.MatchTurns != nil {
 			matchTurns = *mi.MatchTurns
 		}
 		if mi.Fuzzy != nil {
 			fuzzy = *mi.Fuzzy
+		}
+		if mi.WordOrder != nil {
+			var err error
+			if wordOrder, err = lore.ParseWordOrder(*mi.WordOrder); err != nil {
+				return putPlan{}, err
+			}
 		}
 		if mi.Cooldown != nil {
 			cooldown = *mi.Cooldown
@@ -905,6 +914,7 @@ func (m *Manager) planPut(ctx context.Context, lp loadedParty, in PutInput, now 
 			ToggleState:  toggleState,
 			MatchTurns:   matchTurns,
 			Fuzzy:        fuzzy,
+			WordOrder:    wordOrder,
 			Cooldown:     cooldown,
 			ConnectionID: connID,
 			Overrides:    overrides,
@@ -935,6 +945,7 @@ func (m *Manager) planPut(ctx context.Context, lp loadedParty, in PutInput, now 
 		ToggleState:  map[string]any{},
 		MatchTurns:   DefaultMatchTurns,
 		Fuzzy:        true,
+		WordOrder:    lore.WordsAnyOrder,
 		ConnectionID: "",
 		Overrides:    map[string]any{},
 		CreatedAt:    now,
@@ -968,12 +979,12 @@ func insertMemberTx(ctx context.Context, tx storage.Tx, position int, mem Member
 	_, err = tx.Exec(ctx,
 		`INSERT INTO party_member (member_id, position, is_user, name, character_id, enabled, present,
 		                           trigger_mode, triggers_json, toggles_json, toggle_state_json,
-		                           match_turns, fuzzy, cooldown,
+		                           match_turns, fuzzy, word_order, cooldown,
 		                           connection_id, overrides_json, created_at, updated_at, revision)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		mem.ID, position, boolToInt(mem.ID == UserMemberID), mem.Name, mem.CharacterID, boolToInt(mem.Enabled),
 		boolToInt(mem.Present), mem.TriggerMode, triggers, toggles, toggleState,
-		mem.MatchTurns, boolToInt(mem.Fuzzy), mem.Cooldown,
+		mem.MatchTurns, boolToInt(mem.Fuzzy), mem.WordOrder, mem.Cooldown,
 		mem.ConnectionID, overrides, mem.CreatedAt, mem.UpdatedAt, mem.Revision)
 	return err
 }
@@ -1057,12 +1068,12 @@ func (m *Manager) Put(ctx context.Context, chatID string, in PutInput) (Party, e
 				if _, err := tx.Exec(ctx,
 					`UPDATE party_member SET position = ?, name = ?, character_id = ?, enabled = ?,
 					        present = ?, trigger_mode = ?, triggers_json = ?, toggles_json = ?,
-					        toggle_state_json = ?, match_turns = ?, fuzzy = ?, cooldown = ?, connection_id = ?,
+					        toggle_state_json = ?, match_turns = ?, fuzzy = ?, word_order = ?, cooldown = ?, connection_id = ?,
 					        overrides_json = ?, updated_at = ?, revision = ?
 					 WHERE member_id = ? AND is_user = 0`,
 					mp.Position, mem.Name, mem.CharacterID, boolToInt(mem.Enabled),
 					boolToInt(mem.Present), mem.TriggerMode, tj, tog, ts,
-					mem.MatchTurns, boolToInt(mem.Fuzzy), mem.Cooldown,
+					mem.MatchTurns, boolToInt(mem.Fuzzy), mem.WordOrder, mem.Cooldown,
 					mem.ConnectionID, ov, mem.UpdatedAt, mem.Revision, mem.ID); err != nil {
 					return err
 				}
