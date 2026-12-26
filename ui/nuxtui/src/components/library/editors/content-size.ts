@@ -133,26 +133,27 @@ export function cardSizeParts(data: CardData): ContentSizeParts {
 /** Texts of the summary for a character, in its editor and where it is only read. */
 export const CHARACTER_SIZE_WHEN = 'with every message while this character is in a chat';
 export const CHARACTER_SIZE_HELP =
-  'Appearance, personality and example are sent only when the AI plays this character, appearance also for pictures. Notes and other entries are sent when something in the chat triggers them.';
+  'Appearance and personality are sent with the description, and once more when the AI plays this character; appearance also for pictures. The example is sent only when the AI plays them. Notes and other entries are sent when something in the chat triggers them.';
+
+const DESCRIPTION_PART = 'Description, appearance and personality';
 
 export function sheetSizeParts(data: SheetData): ContentSizeParts {
   const entries = (data.entries ?? []).map((entry) => ({ key: entry.key, spec: entry.spec }));
   const split = splitEntries(entries);
   const description = splitEntries([{ key: 'description', spec: data.description }]);
+  // Appearance and personality join with the description, whatever its triggers.
+  const joining = [data.appearance ?? '', data.personality ?? ''];
+  const played = description.off ? [...joining, data.example ?? ''] : [data.example ?? ''];
   const notes = splitEntries([{ key: 'notes', spec: data.notes }]);
   const chosen: SizePart[] = [
     part('notes', 'Notes', 'sheet', [...notes.always, ...notes.other]),
-    part('description-triggered', 'Description', 'sheet', description.other),
+    part('description-triggered', DESCRIPTION_PART, 'sheet', description.other.length ? [...description.other, ...joining] : []),
     part('entries', plural(split.other.length, 'entry', 'entries'), 'sheet', split.other),
-    part('voice', 'Appearance, personality and example', 'sheet', [
-      data.appearance ?? '',
-      data.personality ?? '',
-      data.example ?? '',
-    ]),
+    part('voice', description.off ? 'Appearance, personality and example' : 'Example dialogue', 'sheet', played),
   ];
   return {
     always: [
-      part('description', 'Description', 'sheet', description.always),
+      part('description', DESCRIPTION_PART, 'sheet', description.always.length ? [...description.always, ...joining] : []),
       part('entries-always', `Always active entries (${split.always.length})`, 'sheet', split.always),
     ].filter((item) => item.texts.length > 0),
     scenarios: [],

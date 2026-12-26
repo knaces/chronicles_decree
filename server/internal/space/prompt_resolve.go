@@ -452,7 +452,9 @@ func mapCharacterSheet(sheet character.Sheet, fallbackID string) (scroll.Charact
 		Personality: sheet.Data.Personality,
 		Example:     sheet.Data.Example,
 	}
-	if entry, ok := normalizeCharacterBlock(lore.VariantCharacterDescription, name, "description", sheet.Data.Description.Spec); ok {
+	description := sheet.Data.Description.Spec
+	description.Description = out.LoreText()
+	if entry, ok := normalizeCharacterBlock(lore.VariantCharacterDescription, name, "description", description); ok {
 		entry.Home = lore.HomeCharacter
 		entry.ID = id + ":description"
 		entry.Name = ""

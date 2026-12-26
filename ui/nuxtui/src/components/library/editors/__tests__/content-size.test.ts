@@ -56,13 +56,19 @@ describe('content size', () => {
       notes: { description: 'shy', match: { keyword: { list: ['{{self}}'] } } },
       appearance: 'grey coat',
       personality: 'dry',
+      example: 'Aye.',
       entries: [entry('home', { match: { keyword: { list: ['home'] } } })],
     } as unknown as SheetData);
-    expect(byKey(parts.always)).toEqual({ description: ['Description', ['tall']] });
+    expect(byKey(parts.always)).toEqual({
+      description: ['Description, appearance and personality', ['tall', 'grey coat', 'dry']],
+    });
     expect(byKey(parts.chosen)).toEqual({
       notes: ['Notes', ['shy']],
       entries: ['1 entry', ['home']],
-      voice: ['Appearance, personality and example', ['grey coat', 'dry']],
+      voice: ['Example dialogue', ['Aye.']],
     });
+    const off = sheetSizeParts({ description: { description: 'tall', enabled: false }, notes: { description: '' }, personality: 'dry' } as unknown as SheetData);
+    expect(off.always).toEqual([]);
+    expect(byKey(off.chosen)).toEqual({ voice: ['Appearance, personality and example', ['dry']] });
   });
 });

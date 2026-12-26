@@ -1471,6 +1471,7 @@ No test functions.
 - TestDeleteRefusesBusyThenRemovesAndReopens
 - TestDeleteRefusesWhenSpaceCloseFailsWithoutRemovingFiles
 - TestDeleteWithCommitOrdersFilesAfterCommit
+- TestDescriptionEntryCarriesTheScopedTexts
 - TestDescriptorForNormalizesConnection
 - TestEndWithUserAppendsPlaceholderAfterBreak
 - TestEndpointHostPath

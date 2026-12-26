@@ -779,6 +779,9 @@ function onFooterKeydown(event: KeyboardEvent): void {
         @click="compressing = true"
       />
 
+      <!-- Texts of the host that are sent as part of this entry. -->
+      <slot name="more-text" />
+
       <div class="flex min-w-0 flex-wrap">
         <FieldGroup title="General" :fields="4">
           <FormField label="Priority" name="priority" :error="err('priority')" :help="HELP.priority">

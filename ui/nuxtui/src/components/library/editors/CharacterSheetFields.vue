@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// What a character is like: its lore (description, notes, extra entries), then
-// what the AI playing it gets (appearance, also for pictures, personality,
-// example dialogue). Used by the character editor and for the characters of a
+// What a character is like: its lore (description with appearance and
+// personality, notes, extra entries), then the example dialogue that only the AI
+// playing it gets. Used by the character editor and for the characters of a
 // universe; the owner applies each `update` to its draft.
 import TokenCount from '@/components/tokens/TokenCount.vue';
 import { computed, useId } from 'vue';
@@ -78,14 +78,49 @@ function setExtraEntries(entries: CharacterLoreEntry[]): void {
         <template #actions>
           <LoreKind :spec="descriptionBlock()" variant="character-block" entry-key="description" />
         </template>
-        <p class="m-0 mb-3 text-xs text-muted">What everyone can know about this character. The AI gets it while it plays them too, even when it is not sent as lore just then.</p>
+        <p class="m-0 mb-3 text-xs text-muted">What everyone can know about this character. Appearance and Personality are sent with it as one lore entry, under the same triggers, so there is no need to repeat them here. The AI gets all three while it plays them too, even when the entry is not sent just then.</p>
         <EntryEditor
           :value="{ key: 'description', spec: descriptionBlock() }"
           variant="character-block"
           embedded
           unnamed
           @change="handleBlockChange('description', $event)"
-        />
+        >
+          <template #more-text>
+            <div class="long-text-grid">
+              <FormField
+                label="Appearance"
+                name="appearance"
+                help="What a picture of them shows: face, hair, build, clothes. Joins the story with the Description. Also used for pictures they are in and, with the Description off too, when the AI plays them or the universe reacts to them."
+              >
+                <UTextarea
+                  data-character-appearance
+                  :model-value="value.data.appearance ?? ''"
+                  :rows="3"
+                  v-bind="LONG_TEXT_PROPS"
+                  class="w-full"
+                  @update:model-value="setOptionalDataText('appearance', $event)"
+                />
+                <TokenCount :text="value.data.appearance ?? ''" />
+              </FormField>
+              <FormField
+                label="Personality"
+                name="personality"
+                help="How they think and act. Joins the story with the Description. Also sent, with the Description off too, when the AI plays them or the universe reacts to them."
+              >
+                <UTextarea
+                  data-character-personality
+                  :model-value="value.data.personality ?? ''"
+                  :rows="3"
+                  v-bind="LONG_TEXT_PROPS"
+                  class="w-full"
+                  @update:model-value="setOptionalDataText('personality', $event)"
+                />
+                <TokenCount :text="value.data.personality ?? ''" />
+              </FormField>
+            </div>
+          </template>
+        </EntryEditor>
       </FormSection>
 
       <FormSection
@@ -120,39 +155,9 @@ function setExtraEntries(entries: CharacterLoreEntry[]): void {
     <section class="flex min-w-0 flex-col gap-3" :aria-labelledby="`${ids}-playing`" data-sheet-group="playing">
       <div>
         <h3 :id="`${ids}-playing`" class="m-0 text-sm font-semibold text-highlighted">When the AI plays this character</h3>
-        <p class="m-0 text-xs text-muted">Not lore. The AI gets these as part of the character it writes. Appearance is used for pictures too.</p>
+        <p class="m-0 text-xs text-muted">Not lore. The AI gets it only as part of the character it writes, together with Appearance and Personality from above.</p>
       </div>
       <div class="long-text-grid">
-        <FormField
-          label="Appearance"
-          name="appearance"
-          help="What a picture of them shows: face, hair, build, clothes. Used for pictures they are in, when the AI plays them as a party member, and when the universe reacts to them. The main reply does not get it."
-        >
-          <UTextarea
-            data-character-appearance
-            :model-value="value.data.appearance ?? ''"
-            :rows="3"
-            v-bind="LONG_TEXT_PROPS"
-            class="w-full"
-            @update:model-value="setOptionalDataText('appearance', $event)"
-          />
-          <TokenCount :text="value.data.appearance ?? ''" />
-        </FormField>
-        <FormField
-          label="Personality"
-          name="personality"
-          help="How they think and act. Sent when the AI plays them as a party member, and when the universe reacts to them."
-        >
-          <UTextarea
-            data-character-personality
-            :model-value="value.data.personality ?? ''"
-            :rows="3"
-            v-bind="LONG_TEXT_PROPS"
-            class="w-full"
-            @update:model-value="setOptionalDataText('personality', $event)"
-          />
-          <TokenCount :text="value.data.personality ?? ''" />
-        </FormField>
         <FormField
           label="Example dialogue"
           name="example"

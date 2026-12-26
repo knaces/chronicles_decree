@@ -33,19 +33,21 @@ export function characterTexts(data: SheetData, character: string): CharacterTex
     keywords: entryKeywords({ key, spec }, variant).map((word) => named(word, character)),
     off: !entrySpecFlags({ key, spec }).enabled,
   });
+  // Appearance and personality are sent with the description.
+  const joining = entrySpecFlags({ key: 'description', spec: data.description }).enabled ? ['With the description'] : [];
   const played = (key: string, name: string, text: string | undefined, ...also: string[]): CharacterText => ({
     key,
     name,
     text: text ?? '',
-    labels: ['When the AI plays them', ...also],
+    labels: [...also, 'When the AI plays them'],
     keywords: [],
     off: false,
   });
   return [
     entry('description', 'Description', 'description', data.description, 'character-block'),
     entry('notes', 'Notes', 'notes', data.notes, 'character-block'),
-    played('appearance', 'Appearance', data.appearance, 'In pictures'),
-    played('personality', 'Personality', data.personality),
+    played('appearance', 'Appearance', data.appearance, ...joining, 'In pictures'),
+    played('personality', 'Personality', data.personality, ...joining),
     played('example', 'Example dialogue', data.example),
     ...(data.entries ?? []).map((row) => entry(`entry:${row.key}`, row.key, row.key, row.spec, 'lorebook')),
   ].filter((item) => item.text.trim());

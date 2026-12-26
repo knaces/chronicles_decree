@@ -24,7 +24,8 @@
 - The universe card defines the storage and its starting values. Each chat keeps its own values, shared by the whole party.
 - A character in `data.characters` is a full character sheet plus a `key`, which stays the same when it is renamed. It does nothing until it joins a chat's party, which copies it into the library.
 - `characters_default_on` and `lorebook_default_off` set what a new chat starts with; the chat can choose otherwise.
-- `appearance` of a character holds only what a picture can show. It is sent with every picture the character is in and when the AI plays them, not with the main reply, which knows them from `description`. More: [images-media](images-media.md).
+- `appearance` of a character holds only what a picture can show. It also goes into every picture the character is in. More: [images-media](images-media.md).
+- `appearance` and `personality` join the story with `description`, as one entry under its triggers, so do not repeat them there. More: [prompting-lore](prompting-lore.md#variant-defaults).
 - Pictures of the card and its characters travel only in an archive (`.tar.zst`), not in a JSON file. More: [libraries-sharing](libraries-sharing.md#characters-and-lorebook-of-a-universe).
 - Rules and storage in detail: [extensions](extensions.md), [actions](actions.md), [command expressions](command-expressions.md).
 

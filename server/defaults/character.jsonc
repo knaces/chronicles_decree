@@ -85,13 +85,17 @@ She says "twice is once, and once is never.">>> // [model]
           }
         ],
 
-        // Visible details only: face, hair, build, usual clothes. Sent when the AI
-        // plays this character, and in the prompt of every picture they are in.
-        // The main reply does not get it.
+        // appearance and personality join the story with the description, as one
+        // entry under its triggers, so do not repeat them there. Both are also sent
+        // when the AI plays this character, even while the description is off.
+
+        // Visible details only: face, hair, build, usual clothes. Also in the
+        // prompt of every picture they are in.
         "appearance": "Short woman in her thirties, cropped grey hair, a scar over the left brow, brown oilskin coat.", // [optional] [model]
 
-        // Used only when the character speaks as a party member.
+        // How they think and act.
         "personality": "Dry, patient, and slow to trust.", // [optional] [model]
+        // Used only when the character speaks as a party member.
         "example": "\"Two exits,\" she says. \"One of them is ours.\"", // [optional] [model] how they talk
 
         "voice": "" // [optional] [app] voice name of the speech service

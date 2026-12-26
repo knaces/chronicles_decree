@@ -11,7 +11,7 @@ export const EntryEditorStub = defineComponent({
     readonly: { type: Boolean, default: false },
   },
   emits: ['change'],
-  setup(props, { emit }) {
+  setup(props, { emit, slots }) {
     const key = ref(String((props.value as { key?: string }).key ?? ''));
     const spec = ref<Record<string, unknown>>({
       ...((props.value as { spec?: Record<string, unknown> }).spec ?? {}),
@@ -59,6 +59,7 @@ export const EntryEditorStub = defineComponent({
             },
             'save',
           ),
+          slots['more-text']?.(),
         ],
       );
   },

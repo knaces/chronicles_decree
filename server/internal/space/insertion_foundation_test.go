@@ -107,12 +107,13 @@ func TestInsertionFoundationCharacterVariants(t *testing.T) {
 		t.Fatalf("ContextPreview: %v", err)
 	}
 	mainText := joinPreviewBlocks(preview.Blocks)
-	for _, want := range []string{"Mira is a scout.", "Mira carries a scar.", "HERO EXTRA"} {
+	// Appearance and personality join the story with the description.
+	for _, want := range []string{"Mira:\nMira is a scout.\nAppearance: MIRA APPEARANCE\nPersonality: MIRA PERSONALITY\n", "Mira carries a scar.", "HERO EXTRA"} {
 		if !strings.Contains(mainText, want) {
 			t.Fatalf("main preview missing %q:\n%s", want, mainText)
 		}
 	}
-	for _, unwanted := range []string{"MIRA APPEARANCE", "MIRA PERSONALITY", "MIRA EXAMPLE", "HIDDEN PARTY", "DISABLED EXTRA"} {
+	for _, unwanted := range []string{"MIRA EXAMPLE", "HIDDEN PARTY", "DISABLED EXTRA"} {
 		if strings.Contains(mainText, unwanted) {
 			t.Fatalf("main preview leaked %q:\n%s", unwanted, mainText)
 		}
@@ -137,6 +138,10 @@ func TestInsertionFoundationCharacterVariants(t *testing.T) {
 		if !strings.Contains(partyText, want) {
 			t.Fatalf("party preview missing %q:\n%s", want, partyText)
 		}
+	}
+	// The member's own block repeats them on purpose, never the description.
+	if got := strings.Count(partyText, "Personality: MIRA PERSONALITY"); got != 2 {
+		t.Fatalf("party preview has the personality %d times:\n%s", got, partyText)
 	}
 	if got := strings.Count(partyText, "Mira is a scout."); got != 1 {
 		t.Fatalf("party preview has the description %d times:\n%s", got, partyText)
@@ -184,5 +189,32 @@ func TestInsertionFoundationCharacterVariants(t *testing.T) {
 		!mappedOverride.Notes[0].Surfaces.Equal(promptscope.Set{promptscope.Party}) ||
 		len(mappedOverride.Notes[0].Keywords) != 1 || mappedOverride.Notes[0].Keywords[0] != "custom" {
 		t.Fatalf("notes override not honored: %+v", mappedOverride.Notes)
+	}
+}
+
+// The description's lore entry holds what is filled in; its switch counts for
+// all of it.
+func TestDescriptionEntryCarriesTheScopedTexts(t *testing.T) {
+	off := false
+	for name, tc := range map[string]struct {
+		data    character.SheetData
+		want    string
+		enabled bool
+	}{
+		"all":             {character.SheetData{Description: character.Entry{Spec: lore.Spec{Description: "A scout."}}, Appearance: " Tall. ", Personality: "Dry."}, "A scout.\nAppearance: Tall.\nPersonality: Dry.", true},
+		"no description":  {character.SheetData{Personality: "Dry."}, "Personality: Dry.", true},
+		"description off": {character.SheetData{Description: character.Entry{Spec: lore.Spec{Description: "A scout.", Enabled: &off}}, Appearance: "Tall."}, "A scout.\nAppearance: Tall.", false},
+	} {
+		got, err := mapCharacterSheet(character.Sheet{ID: "c", Name: "Mira", Data: tc.data}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.DescriptionEntry == nil || got.DescriptionEntry.Description != tc.want || got.DescriptionEntry.Enabled != tc.enabled {
+			t.Errorf("%s: entry = %+v, want %q", name, got.DescriptionEntry, tc.want)
+		}
+	}
+	got, err := mapCharacterSheet(character.Sheet{ID: "c", Name: "Mira"}, "")
+	if err != nil || got.DescriptionEntry != nil {
+		t.Errorf("empty sheet: entry = %+v, err %v", got.DescriptionEntry, err)
 	}
 }

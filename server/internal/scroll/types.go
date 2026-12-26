@@ -208,9 +208,10 @@ type PromptbookEntry struct {
 // CharacterSheet is one reusable character sheet. Description is the raw
 // description text used by party member info and the active-party context;
 // DescriptionEntry/Notes/ExtraLore are normalized G5 insertion entries built
-// through the shared lore variant defaults. Appearance/Personality/Example are
-// never insertion entries: they go to the calls their scope names (ScopedTexts;
-// Example is party generation only and has its own block).
+// through the shared lore variant defaults. DescriptionEntry also carries
+// Appearance and Personality, so its triggers count for all three; both go to
+// further calls their scope names (ScopedTexts). Example is party generation
+// only and has its own block.
 type CharacterSheet struct {
 	ID               string       `json:"id"`
 	Name             string       `json:"name"`
@@ -227,6 +228,8 @@ type CharacterSheet struct {
 type SheetScope string
 
 const (
+	// SheetInLore is the lore entry of the description.
+	SheetInLore SheetScope = "lore"
 	// SheetPlayed is a call that writes the character as a party member, or
 	// the universe's reaction to it.
 	SheetPlayed SheetScope = "played"
@@ -247,14 +250,27 @@ func (c CharacterSheet) ScopedTexts(scope SheetScope) []SheetText {
 		SheetText
 		scopes []SheetScope
 	}{
-		{SheetText{"Appearance", c.Appearance}, []SheetScope{SheetPlayed, SheetInPicture}},
-		{SheetText{"Personality", c.Personality}, []SheetScope{SheetPlayed}},
+		{SheetText{"Appearance", c.Appearance}, []SheetScope{SheetInLore, SheetPlayed, SheetInPicture}},
+		{SheetText{"Personality", c.Personality}, []SheetScope{SheetInLore, SheetPlayed}},
 	} {
 		if strings.TrimSpace(field.Text) != "" && slices.Contains(field.scopes, scope) {
 			out = append(out, field.SheetText)
 		}
 	}
 	return out
+}
+
+// LoreText is the text of the description's lore entry: the description, then
+// the texts that join with it, so none has to be written twice.
+func (c CharacterSheet) LoreText() string {
+	var lines []string
+	if text := strings.TrimSpace(c.Description); text != "" {
+		lines = append(lines, text)
+	}
+	for _, text := range c.ScopedTexts(SheetInLore) {
+		lines = append(lines, text.Label+": "+strings.TrimSpace(text.Text))
+	}
+	return strings.Join(lines, "\n")
 }
 
 // PartyMember is one roster row. ID 0/user row is represented with IsUser.
@@ -373,7 +389,9 @@ type MemberFacts struct {
 	// Description is sent only while the prompt does not have it as lore.
 	Description    string `json:"description,omitempty"`
 	DescriptionRef string `json:"description_ref,omitempty"`
-	// More is the rest, one labeled line each.
+	// More is the rest, one labeled line each. Appearance and personality are
+	// here even when the description's lore entry already gave them: the repeat
+	// close to the end is on purpose and keeps the AI in character.
 	More []string `json:"more,omitempty"`
 }
 
