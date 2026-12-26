@@ -4831,13 +4831,6 @@
           "type": "[]string",
           "required": true,
           "nested": []
-        },
-        {
-          "json": "warnings",
-          "go": "Warnings",
-          "type": "[]string",
-          "required": true,
-          "nested": []
         }
       ]
     },

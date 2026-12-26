@@ -194,7 +194,6 @@ type BundleImportResponse struct {
 	Tally      library.Tally    `json:"tally"`
 	Results    []catalog.Result `json:"results"`
 	Unresolved []string         `json:"unresolved"`
-	Warnings   []string         `json:"warnings"`
 }
 
 // SharedFilesResponse is GET /shared-files.

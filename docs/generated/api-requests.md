@@ -1210,7 +1210,6 @@ Type: `BundleImportResponse`
 | `results` | Results | `[]catalog.Result` | yes | nested shape: catalog.Result |
 | `tally` | Tally | `library.Tally` | yes | nested shape: library.Tally |
 | `unresolved` | Unresolved | `[]string` | yes | - |
-| `warnings` | Warnings | `[]string` | yes | - |
 
 ## POST /bundles/import-archive
 
@@ -1232,7 +1231,6 @@ Type: `BundleImportResponse`
 | `results` | Results | `[]catalog.Result` | yes | nested shape: catalog.Result |
 | `tally` | Tally | `library.Tally` | yes | nested shape: library.Tally |
 | `unresolved` | Unresolved | `[]string` | yes | - |
-| `warnings` | Warnings | `[]string` | yes | - |
 
 ## GET /capabilities
 
@@ -2307,7 +2305,6 @@ Type: `BundleImportResponse`
 | `results` | Results | `[]catalog.Result` | yes | nested shape: catalog.Result |
 | `tally` | Tally | `library.Tally` | yes | nested shape: library.Tally |
 | `unresolved` | Unresolved | `[]string` | yes | - |
-| `warnings` | Warnings | `[]string` | yes | - |
 
 ## POST /chats/{id}/lorebooks/{bookID}/entries
 
@@ -4741,7 +4738,6 @@ Type: `BundleImportResponse`
 | `results` | Results | `[]catalog.Result` | yes | nested shape: catalog.Result |
 | `tally` | Tally | `library.Tally` | yes | nested shape: library.Tally |
 | `unresolved` | Unresolved | `[]string` | yes | - |
-| `warnings` | Warnings | `[]string` | yes | - |
 
 ## GET /speech/previews/{audioID}/bytes
 
@@ -5082,7 +5078,6 @@ Type: `BundleImportResponse`
 | `results` | Results | `[]catalog.Result` | yes | nested shape: catalog.Result |
 | `tally` | Tally | `library.Tally` | yes | nested shape: library.Tally |
 | `unresolved` | Unresolved | `[]string` | yes | - |
-| `warnings` | Warnings | `[]string` | yes | - |
 
 ## POST /universes/{id}/duplicate
 

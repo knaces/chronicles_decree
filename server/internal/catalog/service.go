@@ -121,7 +121,6 @@ type ImportResult struct {
 	Tally      library.Tally `json:"tally"`
 	Results    []Result      `json:"results"`
 	Unresolved []string      `json:"unresolved"`
-	Warnings   []string      `json:"warnings"`
 }
 
 // TemplateItem is one listed shipped template.
@@ -180,7 +179,6 @@ type preparedItem struct {
 	quick     *preparedQuick
 	conn      *provider.PreparedConnection
 	assets    []bundle.File
-	warnings  []string // what the file needed to be readable
 	// plain marks an incoming name with no date code and no created_date: its
 	// canonical code is only today's stamp, so matching goes by display name.
 	plain bool

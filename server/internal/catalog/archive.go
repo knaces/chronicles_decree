@@ -139,7 +139,6 @@ func (s *Service) ImportArchive(ctx context.Context, raw []byte, mode library.Mo
 		return ImportResult{}, apperr.NotConfigured("asset-bearing archives require an entity media manager")
 	}
 	item := preparedItem{kind: manifest.Kind, index: 0, assets: assetFiles}
-	entityData, item.warnings = convertLore(manifest.Kind, entityData)
 	switch manifest.Kind {
 	case kindUniverse:
 		var in universe.CardInput

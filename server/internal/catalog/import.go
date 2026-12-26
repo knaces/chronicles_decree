@@ -12,7 +12,6 @@ import (
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/library"
-	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/promptbook"
 	"chronicles-decree/server/internal/provider"
@@ -99,17 +98,13 @@ func applyOne(ctx context.Context, s *Service, tx storage.Tx, target importTarge
 
 func (s *Service) runImport(ctx context.Context, items []preparedItem, mode library.Mode) (ImportResult, error) {
 	if len(items) == 0 {
-		return ImportResult{Tally: library.Tally{}, Results: []Result{}, Unresolved: []string{}, Warnings: []string{}}, nil
+		return ImportResult{Tally: library.Tally{}, Results: []Result{}, Unresolved: []string{}}, nil
 	}
 	var (
 		results    []Result
 		tally      library.Tally
 		unresolved []string
 	)
-	warnings := []string{}
-	for _, item := range items {
-		warnings = append(warnings, item.warnings...)
-	}
 	err := s.db.Write(ctx, func(tx storage.Tx) error {
 		results = make([]Result, 0, len(items))
 		unresolved = []string{}
@@ -149,7 +144,7 @@ func (s *Service) runImport(ctx context.Context, items []preparedItem, mode libr
 		}
 		s.publishItem(items[i].kind, result.ID)
 	}
-	return ImportResult{Tally: tally, Results: results, Unresolved: unresolved, Warnings: warnings}, nil
+	return ImportResult{Tally: tally, Results: results, Unresolved: unresolved}, nil
 }
 
 func (s *Service) publishItem(kind, id string) {
@@ -671,22 +666,8 @@ func (t *quickReplyTarget) replace(ctx context.Context, tx storage.Tx, id string
 
 // --- JSON bundle import/export ---
 
-// convertLore updates the lore entries of a file written before word_order and
-// says so in the import report.
-func convertLore(kind string, raw []byte) ([]byte, []string) {
-	if kind != kindUniverse && kind != kindCharacter && kind != kindLorebook {
-		return raw, nil
-	}
-	raw, changed := lore.ConvertScoreMatch(raw)
-	if changed == 0 {
-		return raw, nil
-	}
-	return raw, []string{fmt.Sprintf("Lore entries converted: %d. Their \"Similar wording counts\" setting (score_match) is now the setting for keywords of several words (word_order).", changed)}
-}
-
 func (s *Service) prepareBundleItem(kind string, index int, raw json.RawMessage) (preparedItem, error) {
 	item := preparedItem{kind: kind, index: index}
-	raw, item.warnings = convertLore(kind, raw)
 	switch kind {
 	case kindUniverse:
 		var in universe.CardInput

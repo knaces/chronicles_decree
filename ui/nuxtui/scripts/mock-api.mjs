@@ -5101,7 +5101,7 @@ function importJSONBundle(bundle, mode) {
     addTally(tally, result.action);
     return result;
   });
-  return { tally, results, unresolved: [], warnings: [] };
+  return { tally, results, unresolved: [] };
 }
 
 /** Library duplicate: a copy-named clone with fresh ids and revision 1. */
@@ -5149,7 +5149,7 @@ handlers['universes.characters.add'] = (ctx) => {
   const results = addUniverseCharacters(card, ctx.body.keys ?? []);
   const tally = emptyTally();
   for (const result of results) addTally(tally, result.action);
-  return ok({ tally, results, unresolved: [], warnings: [] });
+  return ok({ tally, results, unresolved: [] });
 };
 
 handlers['characters.duplicate'] = (ctx) =>
