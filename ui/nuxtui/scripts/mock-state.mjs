@@ -268,7 +268,6 @@ function makeSeedState({ emptyAccounts = false } = {}) {
         args_schema: { type: 'object' },
       },
     ],
-    displays: [{ name: 'stats', data: 'stats', actions: [{ label: 'Check on them', text: 'I ask how {entry} is doing.' }] }],
     init: {},
     surfaces: ['user', 'universe'],
     prompt: { enabled: true, order: 10 },
