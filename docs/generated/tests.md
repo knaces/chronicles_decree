@@ -1209,6 +1209,8 @@ No test functions.
 - TestPartyCallsKeepTheirOwnPrefixWhenContentDiffers
 - TestPartyCallsReadThePrefixTheSceneSent
 - TestPartyScopesSharePromptCacheKeyIsolatedChains
+- TestPassedOverLoreLeavesAppendRoom
+- TestPassedOverLoreWaitsForRebuild
 - TestPayloadLoreActivationReportsBakedAndTransient
 - TestPayloadLoreActivationReportsDroppedAndDeferredAppends
 - TestPendingBakedLoreTransientAndSurfaceEdges

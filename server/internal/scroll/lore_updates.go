@@ -1,6 +1,7 @@
 package scroll
 
 import (
+	"reflect"
 	"sort"
 	"strconv"
 
@@ -30,6 +31,48 @@ func (e *entryState) recordSentLore(entry lore.Entry) {
 		e.sentLore = map[string]sentLore{}
 	}
 	e.sentLore[loreRef(entry)] = sentLore{id: entry.ID, home: entry.Home, text: lore.RenderEntryText(entry)}
+}
+
+// recordPassedOver remembers the regular entries a build had no room for. They
+// wait for the next build, so the room for appends stays free for lore that
+// newly triggers.
+func (e *entryState) recordPassedOver(candidates, baked []lore.Entry) {
+	placed := tagsOfLore(baked)
+	e.passedOver = map[string]lore.Entry{}
+	for _, entry := range candidates {
+		if !placed[entry.Tag()] {
+			e.passedOver[loreRef(entry)] = entry
+		}
+	}
+}
+
+// dropFadedPassedOver forgets passed-over entries that no longer trigger: when
+// they trigger again, that is new.
+func (e *entryState) dropFadedPassedOver(matches []lore.Match) {
+	if len(e.passedOver) == 0 {
+		return
+	}
+	active := make(map[string]bool, len(matches))
+	for _, match := range matches {
+		active[loreRef(match.Entry)] = true
+	}
+	for ref := range e.passedOver {
+		if !active[ref] {
+			delete(e.passedOver, ref)
+		}
+	}
+}
+
+// waitsForRebuild reports whether the last build passed the entry over and it
+// is still as it was then. An edited entry may join before the next build.
+func (e *entryState) waitsForRebuild(entry lore.Entry) bool {
+	old, ok := e.passedOver[loreRef(entry)]
+	if !ok {
+		return false
+	}
+	// The number and place in the list move with the entry's neighbors.
+	old.ID, old.Order = entry.ID, entry.Order
+	return reflect.DeepEqual(old, entry)
 }
 
 // keepSentNumbers gives every entry already in the prompt the number it was

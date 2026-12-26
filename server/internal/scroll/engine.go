@@ -36,7 +36,8 @@ type entryState struct {
 
 	loreBakedEntries     []lore.Entry
 	loreBakedTags        map[string]bool
-	sentLore             map[string]sentLore // by entry ref: placed entries and the text last sent
+	sentLore             map[string]sentLore   // by entry ref: placed entries and the text last sent
+	passedOver           map[string]lore.Entry // by entry ref: lore the last build had no room for
 	loreBakedTokens      int
 	loreBudget           int
 	loreDropped          []string
@@ -203,6 +204,7 @@ func cloneEntry(src *entryState) *entryState {
 	dst.mainBlocks = append([]Block(nil), src.mainBlocks...)
 	dst.loreBakedTags = vals.CloneMap(src.loreBakedTags)
 	dst.sentLore = vals.CloneMap(src.sentLore)
+	dst.passedOver = vals.CloneMap(src.passedOver)
 	dst.loreAppendIgnore = vals.CloneMap(src.loreAppendIgnore)
 	dst.report = src.report
 	dst.report.Warnings = append([]string(nil), src.report.Warnings...)
@@ -1149,7 +1151,9 @@ func (e *ScrollEngine) rebuildEntry(
 	entry.built = true
 	entry.dirty = false
 	entry.sentLore = nil
+	entry.passedOver = nil
 	if loreIncluded {
+		entry.recordPassedOver(eval.bakedCandidates, sel.Baked)
 		for _, en := range sel.Baked {
 			entry.recordSentLore(en)
 		}
@@ -1390,10 +1394,12 @@ func (e *ScrollEngine) rollAppendEntry(
 
 	// Entries that trigger and are not in the prompt yet append, in the priority
 	// order of the evaluation. ignore_budget entries never compete for the cap.
+	entry.dropFadedPassedOver(matches)
 	triggered := make([]lore.Entry, 0, len(matches))
 	for _, match := range matches {
 		tag := match.Entry.Tag()
-		if match.Placement == lore.PlacementTransient || entry.loreBakedTags[tag] || entry.hasLoreAppendTag(tag) {
+		if match.Placement == lore.PlacementTransient || entry.loreBakedTags[tag] || entry.hasLoreAppendTag(tag) ||
+			entry.waitsForRebuild(match.Entry) {
 			continue
 		}
 		triggered = append(triggered, match.Entry)
