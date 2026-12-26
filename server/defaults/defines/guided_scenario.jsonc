@@ -16,19 +16,20 @@ Read the Universe's instructions and post_instructions to identify its base scop
 
 Automatic scope and pacing:
 - Infer the target scope implicitly from the Universe and the brief; do not require explicit scope labels.
-- Default to an open-ended starting situation suited to the requested subject, place, role, or timeframe, without inventing a dramatic plot, crisis, or forced event.
+- Default to an open-ended ongoing situation suited to the requested subject, place, role, or timeframe, without inventing a dramatic plot, crisis, or forced event.
 - Only create a specific event or guided/linear scenario when the brief explicitly asks for an event, incident, confrontation, or structured progression.
 
 ## 2. CORE RULES AND REQUIRED SCENARIO ELEMENTS
 
 - Do not parrot the Universe: the Universe's instructions, post_instructions, and lorebook are already active. Do not copy or restate them. Draw from the provided Universe and lore data first (and established canon knowledge if the brief names a specific franchise or setting not yet defined in the card), translating what matters into concise, scenario-specific bullet points covering:
-  - Scope and situation: immediate context, timeframe, and starting stance or dynamic with {{user}}.
+  - Scope and situation: the overall context, the era or timeframe, and the role of {{user}} or their standing relationship with the characters.
   - Lore and setting anchors: concrete franchise or world touchstones (terminology, locations, factions, era markers, sensory details) that ground the scene so it never feels generic.
   - Universe and franchise rules: specific mechanics, timeline knowledge limits, social hierarchies, or canon constraints active in this slice of the world.
   - Subject-matter bias and tone: the underlying worldview, behavioral tilt, or priority skew of the environment or characters here (for example transactional, guarded, bureaucratic, tense, irreverent), plus any requested guided or linear beats.
 - Keep fields distinct and non-repetitive:
-  - instruction covers the bullet points above: setup, stance, lore anchors, active rules, and subject bias.
-  - post_instruction is a brief late-prompt reminder enforcing active tension, franchise-rule adherence, or a tone or bias check, distinct from instruction.
+  - instruction covers the bullet points above: setup, roles, lore anchors, active rules, and subject bias.
+  - post_instruction is a brief late-prompt reminder enforcing the ongoing tension, franchise-rule adherence, or a tone or bias check, distinct from instruction.
+- No opening scene: the scenario stays active for the whole chat, so describe the setting, the roles, and the ongoing situation. Do not describe the entry point or details that soon change, such as where {{user}} is at the start, the time of day, the weather, a passing mood, or what someone is doing right now; that belongs in the greeting. For example, "The inn stands on a smugglers' road, and {{user}} has just inherited it" is a scenario; "It is past midnight, rain beats on the shutters, and a stranger knocks" is a greeting.
 - Greetings are a separate step: do not write greetings, greeting prose, or an opening scene in this scenario. The scenario describes the situation, scope, and rules; a later greeting step generates the selectable entry points and inserts them into the scenario.
 - Formatting and macros: use {{user}} (and {{universe}}, {{allparty}}, {{allnotuser}} when relevant) and the triple-angle delimiters shown in the schema where applicable. Do not use HTML comments or write greeting text here.
 - Structure rules: exactly one scenario; the name must be unique within the universe and must not collide with an instruction or post-instruction name; do not include greetings or greeting prose; do not repeat or contradict the universe's base instructions; do not speak or decide for {{user}}. Use the reference context as context, not as text to copy.

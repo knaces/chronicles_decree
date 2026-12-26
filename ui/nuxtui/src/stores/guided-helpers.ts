@@ -27,6 +27,7 @@ import type { UiError } from './types';
 
 export const GUIDED_CONNECTION_ROLE = 'guided.connection_id';
 export const GUIDED_PREVIEW_DEBOUNCE_MS = 300;
+export const GUIDED_SCENARIO_KIND = 'scenario';
 export const GUIDED_GREETING_KIND = 'greeting';
 export const GUIDED_LOREBOOK_KIND = 'lorebook';
 export const GUIDED_CHARACTER_KIND = 'character';
@@ -43,8 +44,10 @@ export interface GuidedStepInput {
   brief: string;
   /** Empty string resolves the Guided role default when it is a loaded chat connection. */
   connectionId: string;
-  templateOverride: string;
-  schemaOverride: string;
+  /** The edited instructions; null follows Settings. */
+  templateOverride: string | null;
+  /** The edited result format; null follows Settings. */
+  schemaOverride: string | null;
   greetingTargetScenario: string;
   /** Place of the greeting to rewrite in its scenario; null writes a new one. */
   greetingIndex: number | null;
@@ -381,16 +384,16 @@ function textSummaries(value: unknown, field: string): Array<{ name: string; tex
   }));
 }
 
-function scenarioSummaries(value: unknown): Array<{ name: string; greetings: string[] }> {
-  if (!Array.isArray(value)) return [];
-  const summaries: Array<{ name: string; greetings: string[] }> = [];
-  for (const entry of value) {
-    if (!isRecord(entry)) continue;
-    const name = typeof entry.name === 'string' ? entry.name.trim() : '';
-    const greetings = stringArrayValue(entry.greetings);
-    summaries.push({ name, greetings });
-  }
-  return summaries;
+const SCENARIO_GIST_CHARS = 200;
+
+/** What a scenario is about, in a line: its note, or how its text begins. */
+function scenarioGist(entry: Record<string, unknown>): { name: string; note: string } {
+  return {
+    name: stringValue(entry.name).trim(),
+    note:
+      stringValue(entry.note).trim() ||
+      stringValue(entry.instruction).trim().slice(0, SCENARIO_GIST_CHARS),
+  };
 }
 
 function entryContent(value: unknown): string {
@@ -415,12 +418,14 @@ function entryKeys(value: unknown): string[] {
  * and card generation. Format (fixed key order):
  * `{host_kind, host:{id,kind,name,created_by,version,tags, ...kind fields},
  * step:{kind,path,target_scenario}}`.
- * Universe hosts carry note/example/scenario names+greetings/instruction names/
+ * Universe hosts carry note/example/scenario names+notes/instruction names/
  * post-instruction names/character names; every step below the universe itself also
- * needs what the world says, so it carries instruction, scenario, and character text
- * plus the lore entry names already there, and the greeting step the openings
- * its scenario already has (a rewrite gets the one it rewrites as
- * `step.rewrite_greeting` instead); character hosts carry persona/description
+ * needs what the world says, so it carries instruction and character text plus the
+ * lore entry names already there. A chat plays one scenario at a time, so the text
+ * of the others is left out where it has no use: a new scenario gets their names
+ * and notes, a greeting only its own scenario in full with the openings it already
+ * has (a rewrite gets the one it rewrites as `step.rewrite_greeting` instead).
+ * Lore and characters serve every scenario and get all of them; character hosts carry persona/description
  * content/notes content/personality/example/entry keys. Empty string when no
  * host value is available (store blocks generation with `context`).
  */
@@ -444,27 +449,32 @@ export function buildGuidedHostContext(
   if (hostKind === 'universe') {
     host.note = stringValue(data.note);
     host.example = stringValue(data.example);
-    host.scenarios = scenarioSummaries(data.scenarios);
+    host.scenarios = scenarioList(data.scenarios).map(scenarioGist);
     host.instructions = sectionNames(data.instructions);
     host.post_instructions = sectionNames(data.post_instructions);
     host.characters = sectionNames(data.characters);
     if (step.kind !== 'universe') {
       host.instructions = textSummaries(data.instructions, 'instructions');
       host.post_instructions = textSummaries(data.post_instructions, 'instructions');
-      host.scenarios = scenarioList(data.scenarios).map((entry) => ({
-        name: stringValue(entry.name),
-        note: stringValue(entry.note),
-        instruction: stringValue(entry.instruction),
-        // An opening is written not to repeat the ones its scenario has.
-        ...(step.kind === GUIDED_GREETING_KIND &&
-        stringValue(entry.name).trim() === (step.targetScenario ?? '').trim()
-          ? {
-              greetings: stringArrayValue(entry.greetings).filter(
-                (_, at) => rewritten === null || at !== index,
-              ),
-            }
-          : {}),
-      }));
+      const greeting = step.kind === GUIDED_GREETING_KIND;
+      host.scenarios = scenarioList(data.scenarios).map((entry) => {
+        const target =
+          greeting && stringValue(entry.name).trim() === (step.targetScenario ?? '').trim();
+        if (step.kind === GUIDED_SCENARIO_KIND || (greeting && !target)) return scenarioGist(entry);
+        return {
+          name: stringValue(entry.name),
+          note: stringValue(entry.note),
+          instruction: stringValue(entry.instruction),
+          // An opening is written not to repeat the ones its scenario has.
+          ...(target
+            ? {
+                greetings: stringArrayValue(entry.greetings).filter(
+                  (_, at) => rewritten === null || at !== index,
+                ),
+              }
+            : {}),
+        };
+      });
       host.characters = scenarioList(data.characters).map((entry) => ({
         name: stringValue(entry.name),
         description: isRecord(entry.data) ? entryContent(entry.data.description) : '',
@@ -652,8 +662,8 @@ export interface GuidedPayloadInput {
   kind: string;
   brief: string;
   connectionId: string;
-  templateOverride: string;
-  schemaOverride: string;
+  templateOverride: string | null;
+  schemaOverride: string | null;
   context: string;
   sources?: readonly GuidedSourceInput[];
   webSearch?: boolean;
@@ -669,8 +679,8 @@ export function buildGuidedPayload(input: GuidedPayloadInput): GuidedRequestPayl
     kind: input.kind,
     brief: input.brief.trim(),
   };
-  if (input.templateOverride.trim().length > 0) payload.template = input.templateOverride;
-  if (input.schemaOverride.trim().length > 0) payload.schema = input.schemaOverride;
+  if (input.templateOverride?.trim()) payload.template = input.templateOverride;
+  if (input.schemaOverride?.trim()) payload.schema = input.schemaOverride;
   if (input.connectionId.length > 0) payload.connection_id = input.connectionId;
   if (input.context.length > 0) payload.context = input.context;
   const sources = (input.sources ?? []).filter((source) => source.text.trim().length > 0);
@@ -685,18 +695,29 @@ export function buildGuidedPayload(input: GuidedPayloadInput): GuidedRequestPayl
   return payload;
 }
 
-/** Client-side UX validation for the optional schema override JSON text. */
-export function validateSchemaOverrideText(text: string): string | null {
+/** What is wrong with edited instructions; null for good or unedited ones. */
+export function validateTemplateOverrideText(text: string | null): string | null {
+  if (text === null) return null;
+  if (text.trim().length === 0) return 'The instructions are empty. Write some, or press Reset.';
+  if (text.match(/\{\{\s*BRIEF\s*\}\}/g)?.length !== 1) {
+    return 'The instructions need {{BRIEF}} exactly once: your description goes there.';
+  }
+  return null;
+}
+
+/** What is wrong with an edited result format; null for a good or unedited one. */
+export function validateSchemaOverrideText(text: string | null): string | null {
+  if (text === null) return null;
   const trimmed = text.trim();
-  if (trimmed.length === 0) return null;
+  if (trimmed.length === 0) return 'The result format is empty. Write one, or press Reset.';
   let parsed: unknown;
   try {
     parsed = JSON.parse(trimmed);
   } catch (err) {
     const message = errorMessage(err);
-    return `Schema override must be valid JSON: ${message}`;
+    return `The result format must be valid JSON: ${message}`;
   }
-  if (!isRecord(parsed)) return 'Schema override must be a JSON object.';
+  if (!isRecord(parsed)) return 'The result format must be a JSON object.';
   return null;
 }
 
@@ -937,6 +958,7 @@ export interface GuidedGenerateGateInput {
   connectionId: string;
   connectionCount: number;
   brief: string;
+  templateError: string | null;
   schemaError: string | null;
   greetingTarget: string;
   greetingScenarioOptions: readonly string[];
@@ -969,6 +991,9 @@ export function computeGuidedGenerateBlockReason(
   }
   if (input.brief.trim().length === 0) {
     return { code: 'brief', message: 'Describe what you want first.' };
+  }
+  if (input.templateError) {
+    return { code: 'template', message: input.templateError };
   }
   if (input.schemaError) {
     return { code: 'schema', message: input.schemaError };

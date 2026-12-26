@@ -98,6 +98,15 @@ const previewErrorMeta = computed(() => formatUiErrorMeta(previewError.value));
 const previewBlocks = computed(() => preview.value?.blocks ?? []);
 const blockOpen = ref<Record<number, boolean>>({});
 
+/** 0 is a connection without a limit of its own. */
+function replyLimit(cap: number): string {
+  return cap > 0 ? `${cap} tokens` : 'no limit set';
+}
+
+function blockTitle(role: string): string {
+  return role === 'user' ? 'Your description' : 'Instructions and what is already there';
+}
+
 function setBlockOpen(index: number, open: boolean): void {
   blockOpen.value = { ...blockOpen.value, [index]: open };
 }
@@ -556,36 +565,59 @@ async function onFinish(): Promise<void> {
             </template>
             <template #content>
               <div class="flex min-w-0 flex-col gap-3">
-            <FormField
-              label="Instructions to the AI"
-              name="guided-template-override"
-              help="Replaces the whole text that tells the AI how to write this, for this draft only. Empty uses the one from Settings."
-            >
-              <UTextarea
-                data-guided-template-override
-                :model-value="guided.activeInput.templateOverride"
-                :rows="3"
-                placeholder="Empty: as in Settings"
-                class="w-full font-mono text-meta"
-                @update:model-value="onTemplateInput"
-              />
-              <TokenCount :text="guided.activeInput.templateOverride" />
-            </FormField>
-            <FormField
-              label="Result format (JSON schema)"
-              name="guided-schema-override"
-              help="Which fields the AI fills in. Empty uses the one from Settings; change it only if you know the format."
-            >
-              <UTextarea
-                data-guided-schema-override
-                :model-value="guided.activeInput.schemaOverride"
-                :rows="3"
-                placeholder="Empty: as in Settings"
-                class="w-full font-mono text-meta"
-                @update:model-value="onSchemaInput"
-              />
-              <TokenCount :text="guided.activeInput.schemaOverride" />
-            </FormField>
+                <FormField
+                  label="Instructions to the AI"
+                  name="guided-template-override"
+                  help="The whole text that tells the AI how to write this. Changes count for this draft only; Settings stay as they are. {{SCHEMA}} becomes the result format, {{CONTEXT}} what is already there, and {{BRIEF}} your description."
+                  :error="guided.activeTemplateError ?? undefined"
+                >
+                  <template v-if="guided.activeInput.templateOverride !== null" #hint>
+                    <UButton
+                      data-guided-template-reset
+                      label="Reset"
+                      aria-label="Reset the instructions to those from Settings"
+                      size="xs"
+                      color="neutral"
+                      variant="link"
+                      class="-my-3 touch-target touch-square justify-center"
+                      @click="onTemplateInput(null)"
+                    />
+                  </template>
+                  <UTextarea
+                    data-guided-template-override
+                    :model-value="guided.templateText"
+                    :rows="14"
+                    class="w-full font-mono text-meta"
+                    @update:model-value="onTemplateInput"
+                  />
+                  <TokenCount :text="guided.templateText" />
+                </FormField>
+                <FormField
+                  label="Result format (JSON schema)"
+                  name="guided-schema-override"
+                  help="Which fields the AI fills in. Changes count for this draft only; make them only if you know the format."
+                >
+                  <template v-if="guided.activeInput.schemaOverride !== null" #hint>
+                    <UButton
+                      data-guided-schema-reset
+                      label="Reset"
+                      aria-label="Reset the result format to the one from Settings"
+                      size="xs"
+                      color="neutral"
+                      variant="link"
+                      class="-my-3 touch-target touch-square justify-center"
+                      @click="onSchemaInput(null)"
+                    />
+                  </template>
+                  <UTextarea
+                    data-guided-schema-override
+                    :model-value="guided.schemaText"
+                    :rows="10"
+                    class="w-full font-mono text-meta"
+                    @update:model-value="onSchemaInput"
+                  />
+                  <TokenCount :text="guided.schemaText" />
+                </FormField>
               </div>
             </template>
           </UCollapsible>
@@ -641,8 +673,8 @@ async function onFinish(): Promise<void> {
                 data-guided-fit-details
                 class="m-0 text-meta text-muted"
               >
-                Prompt tokens {{ fitDetails.prompt_tokens }} / output cap
-                {{ fitDetails.output_cap }} / context size {{ fitDetails.context_size }}
+                The prompt has {{ fitDetails.prompt_tokens }} tokens; the context holds
+                {{ fitDetails.context_size }}.
               </p>
             </template>
 
@@ -690,27 +722,15 @@ async function onFinish(): Promise<void> {
                   </dd>
                 </div>
                 <div class="flex min-w-0 gap-1">
-                  <dt class="text-muted">Output cap</dt>
+                  <dt class="text-muted">Longest reply</dt>
                   <dd class="m-0 min-w-0 break-words tabular-nums text-toned" data-guided-preview-output-cap>
-                    {{ preview.output_cap }}
-                  </dd>
-                </div>
-                <div class="flex min-w-0 gap-1">
-                  <dt class="text-muted">Template source</dt>
-                  <dd class="m-0 min-w-0 break-words tabular-nums text-toned" data-guided-preview-template-source>
-                    {{ preview.template_source }}
-                  </dd>
-                </div>
-                <div class="flex min-w-0 gap-1">
-                  <dt class="text-muted">Schema source</dt>
-                  <dd class="m-0 min-w-0 break-words tabular-nums text-toned" data-guided-preview-schema-source>
-                    {{ preview.schema_source }}
+                    {{ replyLimit(preview.output_cap) }}
                   </dd>
                 </div>
               </dl>
               <div v-if="previewBlocks.length > 0" class="flex min-w-0 flex-col gap-1">
                 <span class="text-meta font-semibold text-highlighted">
-                  Prompt blocks ({{ previewBlocks.length }})
+                  What is sent
                 </span>
                 <ol
                   data-guided-preview-blocks
@@ -724,14 +744,8 @@ async function onFinish(): Promise<void> {
                   >
                     <div class="flex min-w-0 flex-wrap items-center gap-1">
                       <strong class="min-w-0 break-words text-meta text-highlighted">
-                        {{ block.name }}
+                        {{ blockTitle(block.role) }}
                       </strong>
-                      <UBadge
-                        :label="block.role"
-                        color="neutral"
-                        variant="subtle"
-                        size="sm"
-                      />
                       <span class="text-meta tabular-nums text-muted">
                         {{ block.tokens }} tokens
                       </span>
@@ -745,7 +759,7 @@ async function onFinish(): Promise<void> {
                         <UButton
                           data-guided-preview-block-toggle
                           :icon="open ? icons.chevronDown : icons.chevronRight"
-                          :label="open ? 'Hide block text' : 'Show block text'"
+                          :label="open ? 'Hide text' : 'Show text'"
                           :aria-expanded="open"
                           color="neutral"
                           variant="ghost"

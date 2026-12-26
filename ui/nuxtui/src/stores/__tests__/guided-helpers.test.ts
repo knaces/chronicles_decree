@@ -46,6 +46,7 @@ import {
   snapshotGuidedHost,
   universeValueFromCard,
   validateSchemaOverrideText,
+  validateTemplateOverrideText,
 } from '../guided-helpers';
 import type {
   CharacterDraftValue,
@@ -212,6 +213,7 @@ function baseGateInput(): GuidedGenerateGateInput {
     connectionId: 'chat-1',
     connectionCount: 2,
     brief: 'a city of ash',
+    templateError: null,
     schemaError: null,
     greetingTarget: '',
     greetingScenarioOptions: ['Harbor'],
@@ -414,7 +416,7 @@ describe('guided host context projection', () => {
       tags: ['old', 'tag'],
       note: 'old note',
       example: 'old example',
-      scenarios: [{ name: 'Harbor', greetings: ['Greeting A'] }],
+      scenarios: [{ name: 'Harbor', note: 'harbor instruction' }],
       instructions: ['core'],
       post_instructions: ['guard'],
       characters: ['Mara'],
@@ -434,6 +436,31 @@ describe('guided host context projection', () => {
       target_scenario: 'Harbor',
     });
     expect(greetingParsed.host.scenarios).toMatchObject([{ name: 'Harbor', greetings: ['Greeting A'] }]);
+  });
+
+  it('sends other scenarios in full only where their text is of use', () => {
+    const host = universeDraft();
+    host.data.scenarios = [
+      { name: 'Harbor', note: 'By the sea', instruction: 'harbor text', greetings: ['Greeting A'] },
+      { name: 'Depths', note: '', instruction: 'd'.repeat(500), greetings: ['Greeting B'] },
+    ];
+    const scenarios = (kind: string, targetScenario?: string): unknown =>
+      JSON.parse(buildGuidedHostContext('universe', host, { kind, path: [kind], targetScenario })).host
+        .scenarios;
+    const harbor = { name: 'Harbor', note: 'By the sea' };
+    const depths = { name: 'Depths', note: 'd'.repeat(200) };
+    expect(scenarios('universe')).toEqual([harbor, depths]);
+    expect(scenarios('scenario')).toEqual([harbor, depths]);
+    expect(scenarios('greeting', 'Harbor')).toEqual([
+      { ...harbor, instruction: 'harbor text', greetings: ['Greeting A'] },
+      depths,
+    ]);
+    const full = [
+      { ...harbor, instruction: 'harbor text' },
+      { name: 'Depths', note: '', instruction: 'd'.repeat(500) },
+    ];
+    expect(scenarios('lorebook')).toEqual(full);
+    expect(scenarios('character')).toEqual(full);
   });
 
   it('projects character fields relevant to character generation', () => {
@@ -519,13 +546,21 @@ describe('guided payload builder and overrides', () => {
     expect(fromProjection.context).toBe(projected);
   });
 
+  it('wants the description in edited instructions once', () => {
+    expect(validateTemplateOverrideText(null)).toBeNull();
+    expect(validateTemplateOverrideText('Write. {{BRIEF}}')).toBeNull();
+    expect(validateTemplateOverrideText(' ')).toContain('empty');
+    expect(validateTemplateOverrideText('Write.')).toContain('{{BRIEF}}');
+    expect(validateTemplateOverrideText('{{BRIEF}} {{BRIEF}}')).toContain('once');
+  });
+
   it('validates schema override JSON text as UX-only validation', () => {
-    expect(validateSchemaOverrideText('')).toBeNull();
-    expect(validateSchemaOverrideText('  ')).toBeNull();
+    expect(validateSchemaOverrideText(null)).toBeNull();
+    expect(validateSchemaOverrideText('  ')).toContain('empty');
     expect(validateSchemaOverrideText('{"type":"object"}')).toBeNull();
     expect(validateSchemaOverrideText('{bad')).toContain('valid JSON');
-    expect(validateSchemaOverrideText('[1,2]')).toBe('Schema override must be a JSON object.');
-    expect(validateSchemaOverrideText('"text"')).toBe('Schema override must be a JSON object.');
+    expect(validateSchemaOverrideText('[1,2]')).toBe('The result format must be a JSON object.');
+    expect(validateSchemaOverrideText('"text"')).toBe('The result format must be a JSON object.');
   });
 
   it('parses artifact draft JSON into an object with inline errors', () => {

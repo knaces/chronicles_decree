@@ -28,8 +28,8 @@ vi.mock('@/stores', async () => {
       kind: 'universe',
       brief: '',
       connectionId: '',
-      templateOverride: '',
-      schemaOverride: '',
+      templateOverride: null,
+      schemaOverride: null,
       greetingTargetScenario: '',
       greetingIndex: null,
       sources: [],
@@ -48,6 +48,9 @@ vi.mock('@/stores', async () => {
     isGreetingStep: false,
     rewriteOriginal: null as string | null,
     greetingScenarioOptions: ['Harbor'],
+    templateText: 'Write it. {{BRIEF}}',
+    schemaText: '{\n  "type": "object"\n}',
+    activeTemplateError: null as string | null,
     activeSchemaError: null as string | null,
     hasLiveRequest: false,
     requests: [] as GuidedRequest[],
@@ -193,8 +196,8 @@ function resetGuided(): void {
     kind: 'universe',
     brief: '',
     connectionId: '',
-    templateOverride: '',
-    schemaOverride: '',
+    templateOverride: null,
+    schemaOverride: null,
     greetingTargetScenario: '',
     greetingIndex: null,
     sources: [],
@@ -207,6 +210,8 @@ function resetGuided(): void {
   g.isGreetingStep = false;
   g.rewriteOriginal = null;
   g.greetingScenarioOptions = ['Harbor'];
+  g.templateText = 'Write it. {{BRIEF}}';
+  g.activeTemplateError = null;
   g.activeSchemaError = null;
   g.hasLiveRequest = false;
   g.requests = [];
@@ -528,10 +533,8 @@ describe('GuidedDialog preview readout and inputs', () => {
     expect(q('[data-guided-preview-context-size]')?.textContent).toContain('4096');
     expect(q('[data-guided-preview-output-cap]')?.textContent).toContain('512');
     expect(q('[data-guided-preview-connection]')?.textContent).toContain('Chatty');
-    expect(q('[data-guided-preview-template-source]')?.textContent).toContain('shipped');
-    expect(q('[data-guided-preview-schema-source]')?.textContent).toContain('profile');
     expect(qa('[data-guided-preview-block]')).toHaveLength(2);
-    expect(qa('[data-guided-preview-block]')[0]?.textContent).toContain('system');
+    expect(qa('[data-guided-preview-block]')[0]?.textContent).toContain('Instructions and what is already there');
     expect(qa('[data-guided-preview-block]')[0]?.textContent).toContain('20 tokens');
 
     click('[data-guided-preview-block-toggle]');
@@ -562,12 +565,38 @@ describe('GuidedDialog preview readout and inputs', () => {
     expect(q('[data-guided-preview-error]')?.textContent).toContain(
       'Code: validation - Request ID: req-fit',
     );
-    expect(q('[data-guided-fit-details]')?.textContent).toContain('Prompt tokens 90');
-    expect(q('[data-guided-fit-details]')?.textContent).toContain('output cap 16');
-    expect(q('[data-guided-fit-details]')?.textContent).toContain('context size 40');
+    expect(q('[data-guided-fit-details]')?.textContent).toContain('90 tokens');
+    expect(q('[data-guided-fit-details]')?.textContent).toContain('40');
     click('[data-guided-preview-retry]');
     await flush();
     expect(mocks.guided.retryPreview).toHaveBeenCalledTimes(1);
+  });
+
+  it('says there is no reply limit instead of 0', async () => {
+    mocks.guided.previewResult = {
+      kind: 'universe', prompt: '', prompt_tokens: 10, context_size: 20, output_cap: 0, fits: true,
+      blocks: [], template_source: 'shipped', schema_source: 'shipped', connection_id: 'chat-1',
+    };
+    mountDialog();
+    await flush();
+    expect(q('[data-guided-preview-output-cap]')?.textContent?.trim()).toBe('no limit set');
+  });
+
+  it('fills in the instructions and result format, with a Reset only once edited', async () => {
+    mountDialog();
+    await flush();
+    const template = q('[data-guided-template-override]') as HTMLTextAreaElement;
+    const schema = q('[data-guided-schema-override]') as HTMLTextAreaElement;
+    expect(template.value).toBe('Write it. {{BRIEF}}');
+    expect(schema.value).toContain('"type": "object"');
+    expect(q('[data-guided-template-reset]')).toBeNull();
+    expect(q('[data-guided-schema-reset]')).toBeNull();
+
+    mocks.guided.activeInput = { ...mocks.guided.activeInput, templateOverride: 'Mine {{BRIEF}}' };
+    await flush();
+    expect(q('[data-guided-schema-reset]')).toBeNull();
+    click('[data-guided-template-reset]');
+    expect(mocks.guided.setTemplateOverride).toHaveBeenLastCalledWith(null);
   });
 
   it('renders a 200 fits:false preview reason', async () => {

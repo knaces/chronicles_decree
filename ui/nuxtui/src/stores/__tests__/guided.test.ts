@@ -503,7 +503,7 @@ describe('guided catalog and host binding', () => {
     expect(store.greetingScenarioOptions).toEqual([]);
   });
 
-  it('seeds the catalog from the guided record mirror when present', async () => {
+  it('shows the mirrored catalog at once and reads it again on opening', async () => {
     const store = useGuidedStore();
     const catalog = catalogFixture();
     mocks.record$.next({ kind: 'guided', id: 'default', data: catalog, updatedAt: 1 });
@@ -513,7 +513,7 @@ describe('guided catalog and host binding', () => {
     openUniverseDraft();
     await store.openGuidedForHost({ hostKind: 'universe', hostId: 'u1' });
     await flush();
-    expect(mocks.guidedGet).not.toHaveBeenCalled();
+    expect(mocks.guidedGet).toHaveBeenCalled();
   });
 
   it('closes keeping session requests and resets step inputs for a new host', async () => {
@@ -776,6 +776,43 @@ describe('guided preview, projection identity, and fit', () => {
     expect(previewBody.schema).toBe('{"type":"object","properties":{"name":{"type":"string"}}}');
     await store.generateCard();
     expect(mocks.guidedCard.mock.calls[0]![0]).toEqual(previewBody);
+  });
+
+  it('shows the instructions from Settings until they are edited, and follows a change there', async () => {
+    const withText = (text: string): GuidedCatalogResponse => ({
+      ...catalogFixture(),
+      templates: { universe: text },
+      schemas: { universe: { type: 'object' } },
+    });
+    mocks.guidedGet.mockResolvedValue(withText('Old {{BRIEF}}'));
+    const store = useGuidedStore();
+    await openBoundUniverse(store);
+    store.setBrief('a city');
+    expect(store.templateText).toBe('Old {{BRIEF}}');
+    expect(store.schemaText).toBe('{\n  "type": "object"\n}');
+
+    // Typed back to the default is no edit: the request names no text of its own.
+    store.setTemplateOverride('Mine {{BRIEF}}');
+    expect(store.activePayload.template).toBe('Mine {{BRIEF}}');
+    store.setTemplateOverride('Old {{BRIEF}}');
+    expect(store.activeInput.templateOverride).toBeNull();
+    expect('template' in store.activePayload).toBe(false);
+
+    // An emptied box stays empty and says why nothing can be written.
+    store.setTemplateOverride('');
+    expect(store.templateText).toBe('');
+    expect(store.generateBlockReason?.code).toBe('template');
+    store.setTemplateOverride(null);
+
+    mocks.guidedGet.mockResolvedValue(withText('New {{BRIEF}}'));
+    mocks.effectiveGet.mockResolvedValue({
+      revision: 2,
+      values: { guided: { connection_id: 'chat-1', universe: { template: 'New {{BRIEF}}' } } },
+    });
+    await useSettingsStore().refresh();
+    await flush();
+    await flush();
+    expect(store.templateText).toBe('New {{BRIEF}}');
   });
 
   it('surfaces validation errors and suppresses preview for invalid schema JSON', async () => {

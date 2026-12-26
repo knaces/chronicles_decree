@@ -64,6 +64,7 @@ import {
   snapshotGuidedHost,
   universeValueFromCard,
   validateSchemaOverrideText,
+  validateTemplateOverrideText,
 } from './guided-helpers';
 import type {
   GuidedAcceptedArtifact,
@@ -156,8 +157,8 @@ function defaultStepInput(kind: string): GuidedStepInput {
     kind,
     brief: '',
     connectionId: '',
-    templateOverride: '',
-    schemaOverride: '',
+    templateOverride: null,
+    schemaOverride: null,
     greetingTargetScenario: '',
     greetingIndex: null,
     sources: [],
@@ -513,6 +514,25 @@ export const useGuidedStore = defineStore('guided', () => {
     });
   });
 
+  // --- Instructions and result format: as in Settings until edited here ------
+  const defaultTemplate = computed<string>(
+    () => catalog.value?.templates[activeKind.value] ?? '',
+  );
+  const defaultSchema = computed<string>(() => {
+    const schema = catalog.value?.schemas[activeKind.value];
+    return schema ? JSON.stringify(schema, null, 2) : '';
+  });
+  const templateText = computed<string>(
+    () => activeInput.value.templateOverride ?? defaultTemplate.value,
+  );
+  const schemaText = computed<string>(
+    () => activeInput.value.schemaOverride ?? defaultSchema.value,
+  );
+
+  const activeTemplateError = computed<string | null>(() =>
+    validateTemplateOverrideText(activeInput.value.templateOverride),
+  );
+
   const activeSchemaError = computed<string | null>(() =>
     validateSchemaOverrideText(activeInput.value.schemaOverride),
   );
@@ -658,6 +678,7 @@ export const useGuidedStore = defineStore('guided', () => {
       connectionId: activeConnectionId.value,
       connectionCount: chatConnections.value.length,
       brief: activeInput.value.brief,
+      templateError: activeTemplateError.value,
       schemaError: activeSchemaError.value,
       greetingTarget: activeInput.value.greetingTargetScenario,
       greetingScenarioOptions: greetingScenarioOptions.value,
@@ -775,16 +796,17 @@ export const useGuidedStore = defineStore('guided', () => {
     });
   }
 
+  /** Text equal to the default is no edit, and goes on following Settings. */
+  function editOf(text: unknown, standard: string): string | null {
+    return typeof text === 'string' && text !== standard ? text : null;
+  }
+
   function setTemplateOverride(text: unknown): void {
-    patchStepInput(activeKind.value, {
-      templateOverride: typeof text === 'string' ? text : '',
-    });
+    patchStepInput(activeKind.value, { templateOverride: editOf(text, defaultTemplate.value) });
   }
 
   function setSchemaOverride(text: unknown): void {
-    patchStepInput(activeKind.value, {
-      schemaOverride: typeof text === 'string' ? text : '',
-    });
+    patchStepInput(activeKind.value, { schemaOverride: editOf(text, defaultSchema.value) });
   }
 
   function setGreetingTarget(scenario: unknown): void {
@@ -891,7 +913,7 @@ export const useGuidedStore = defineStore('guided', () => {
     if (!kind || !activeKindAvailable.value) return null;
     if (!activeConnectionId.value) return null;
     if (activeInput.value.brief.trim().length === 0) return null;
-    if (activeSchemaError.value) return null;
+    if (activeTemplateError.value || activeSchemaError.value) return null;
     if (!activeContext.value) return null;
     return activePayload.value;
   }
@@ -1395,7 +1417,8 @@ export const useGuidedStore = defineStore('guided', () => {
       patchStepInput(at.kind, { ...target, ...(moved ? { brief: '' } : {}) });
     }
     ensurePathForHost();
-    await Promise.all([loadCatalog(), settings.ensureLoaded(), settings.loadApis()]);
+    // The mirrored instructions may be older than a change in Settings.
+    await Promise.all([loadCatalog(true), settings.ensureLoaded(), settings.loadApis()]);
     ensurePathForHost();
     if (at.kind) selectStep(at.kind);
   }
@@ -1536,6 +1559,15 @@ export const useGuidedStore = defineStore('guided', () => {
     { immediate: true, flush: 'sync' },
   );
 
+  // Instructions changed in Settings, in any window: read what applies now.
+  watch(
+    () =>
+      settings.profileEffective && JSON.stringify(settings.profileEffective.values?.guided ?? {}),
+    (_now, before) => {
+      if (open.value && before) void loadCatalog(true);
+    },
+  );
+
   watch(
     () =>
       requests.value
@@ -1555,9 +1587,8 @@ export const useGuidedStore = defineStore('guided', () => {
       () => activeKind.value,
       () => activeInput.value.brief,
       () => activeConnectionId.value,
-      () => activeInput.value.templateOverride,
-      () => activeInput.value.schemaOverride,
-      () => activeSchemaError.value,
+      () => templateText.value,
+      () => schemaText.value,
       () => activeContext.value,
       () => activeInput.value.greetingTargetScenario,
       () => activeInput.value.sources,
@@ -1620,6 +1651,9 @@ export const useGuidedStore = defineStore('guided', () => {
     rewriteOriginal,
     greetingScenarioOptions,
     activeContext,
+    templateText,
+    schemaText,
+    activeTemplateError,
     activeSchemaError,
     activePayload,
     // connections
