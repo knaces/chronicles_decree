@@ -280,18 +280,20 @@ export async function chooseSelect(
 
 /** Choose a provider in the API editor. */
 export async function chooseProvider(app: VueWrapper, id: string): Promise<void> {
-  const select = app.findComponent(USelectMenu) as unknown as VueWrapper;
-  select.vm.$emit('update:modelValue', id);
+  selectByHookValue(app, 'data-api-provider').vm.$emit('update:modelValue', id);
   await settle();
 }
 
 function selectByHookValue(app: VueWrapper, hook: string) {
-  const selects = app.findAllComponents(USelect);
+  const selects = [
+    ...app.findAllComponents(USelect),
+    ...(app.findAllComponents(USelectMenu) as unknown as VueWrapper[]),
+  ] as VueWrapper[];
   const found = selects.find((wrapper) => {
     const attrs = wrapper.attributes();
     return attrs[hook] !== undefined || wrapper.find(`[${hook}]`).exists();
   });
-  expect(found, `USelect ${hook}`).toBeTruthy();
+  expect(found, `select ${hook}`).toBeTruthy();
   return found!;
 }
 

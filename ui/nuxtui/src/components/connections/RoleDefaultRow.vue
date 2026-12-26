@@ -8,7 +8,7 @@
 // the form draft.
 import { computed } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
-import USelect from '@nuxt/ui/components/Select.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import ConfigField from '@/components/config-form/ConfigField.vue';
 import { PARTY_PAIR_PATHS, ROLE_INHERIT_VALUE } from '@/composables/profile-form-helpers';
 import type { ProfileConfigFormController } from '@/composables/use-profile-config-form';
@@ -98,8 +98,9 @@ function onSelect(value: unknown): void {
       @reset="clearValue"
     >
       <div class="flex min-w-0 flex-col gap-1.5">
-        <USelect
+        <USelectMenu
           :data-profile-input="props.def.key"
+          value-key="value"
           :model-value="selectValue"
           :items="options"
           placeholder="Not set"

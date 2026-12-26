@@ -8,7 +8,7 @@
 import { computed } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import USelect from '@nuxt/ui/components/Select.vue';
+
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import { formatUiErrorText } from '@/shared/errors';
 import ConfigField from '@/components/config-form/ConfigField.vue';
@@ -428,8 +428,9 @@ function retryCharacters(): void {
           :effective-summary="characterEffectiveSummary"
           @reset="resetField(partyUserDef.path)"
         >
-          <USelect
+          <USelectMenu
             :data-profile-input="partyUserDef.path"
+            value-key="value"
             :model-value="characterSelected"
             :items="characterOptions"
             placeholder="None"

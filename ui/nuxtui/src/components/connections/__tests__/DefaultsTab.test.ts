@@ -220,7 +220,7 @@ describe('DefaultsTab', () => {
       'guided',
     ]) {
       expect(app.find(`[data-role-default="${kind}"]`).exists(), kind).toBe(true);
-      expect(roleRow(app, kind).findComponent(USelect).exists(), kind).toBe(true);
+      expect(roleRow(app, kind).findComponent(USelectMenu).exists(), kind).toBe(true);
     }
     expect(app.find('[data-role-universe-reaction]').exists()).toBe(true);
     expect(app.find('[data-role-universe-reaction] [data-role-default]').exists()).toBe(false);
@@ -274,14 +274,14 @@ describe('DefaultsTab', () => {
     expect(field(app, 'prompting.regex.disabled').exists()).toBe(false);
     expect(app.find('[data-form-section="Advanced"] [data-section-toggle]').exists()).toBe(true);
 
-    const chatSelect = roleRow(app, 'chat').findComponent(USelect);
+    const chatSelect = roleRow(app, 'chat').findComponent(USelectMenu);
     expect(chatSelect.props('modelValue')).toBe('chat-1');
     expect((chatSelect.props('items') as Array<{ value: string }>).map((item) => item.value)).toEqual([
       '__inherit__',
       'chat-1',
       'chat-2',
     ]);
-    const imageSelect = roleRow(app, 'image').findComponent(USelect);
+    const imageSelect = roleRow(app, 'image').findComponent(USelectMenu);
     expect((imageSelect.props('items') as Array<{ value: string }>).map((item) => item.value)).toEqual([
       '__inherit__',
       'img-1',
@@ -353,7 +353,7 @@ describe('DefaultsTab', () => {
     await settleProfile();
 
     const chatRow = roleRow(app, 'chat');
-    const chatSelect = chatRow.findComponent(USelect);
+    const chatSelect = chatRow.findComponent(USelectMenu);
     const optionValues = (chatSelect.props('items') as Array<{ value: string }>).map(
       (item) => item.value,
     );
@@ -363,7 +363,7 @@ describe('DefaultsTab', () => {
     expect(chatRow.attributes('data-role-source')).toBe('stored');
 
     const imageRow = roleRow(app, 'image');
-    await imageRow.findComponent(USelect).vm.$emit('update:modelValue', '__inherit__');
+    await imageRow.findComponent(USelectMenu).vm.$emit('update:modelValue', '__inherit__');
     await nextTick();
     expect(field(app, 'image.connection_id').attributes('data-profile-stored')).toBe('false');
     expect(
@@ -394,7 +394,7 @@ describe('DefaultsTab', () => {
 
     const responseRow = roleRow(app, 'party.response');
     const generationRow = roleRow(app, 'party.generation');
-    await responseRow.findComponent(USelect).vm.$emit('update:modelValue', 'chat-1');
+    await responseRow.findComponent(USelectMenu).vm.$emit('update:modelValue', 'chat-1');
     await nextTick();
 
     const message =
@@ -406,7 +406,7 @@ describe('DefaultsTab', () => {
     const value = drafts().value as { party?: { role?: Record<string, string> } };
     expect(value.party?.role).toEqual({ response_connection_id: 'chat-1' });
 
-    await generationRow.findComponent(USelect).vm.$emit('update:modelValue', 'chat-2');
+    await generationRow.findComponent(USelectMenu).vm.$emit('update:modelValue', 'chat-2');
     await nextTick();
     expect(responseRow.find('[data-profile-error]').exists()).toBe(false);
     expect(app.find('[data-footer-error]').exists()).toBe(false);
@@ -453,7 +453,7 @@ describe('DefaultsTab', () => {
 
     const responseRow = roleRow(app, 'party.response');
     const generationRow = roleRow(app, 'party.generation');
-    await generationRow.findComponent(USelect).vm.$emit('update:modelValue', '__inherit__');
+    await generationRow.findComponent(USelectMenu).vm.$emit('update:modelValue', '__inherit__');
     await nextTick();
     expect(drafts().value.party).toBeUndefined();
     expect(field(app, 'party.role.response_connection_id').attributes('data-profile-stored')).toBe('false');
@@ -485,12 +485,12 @@ describe('DefaultsTab', () => {
     const reaction = app.find('[data-role-universe-reaction]');
     expect(reaction.text()).toContain('Other');
     expect(reaction.attributes('data-role-source')).toBe('stored');
-    expect(reaction.findAllComponents(USelect)).toHaveLength(0);
+    expect(reaction.findAllComponents(USelectMenu)).toHaveLength(0);
     expect(reaction.findAll('button')).toHaveLength(0);
     expect(reaction.find('[data-profile-reset]').exists()).toBe(false);
 
     await roleRow(app, 'party.generation')
-      .findComponent(USelect)
+      .findComponent(USelectMenu)
       .vm.$emit('update:modelValue', 'chat-1');
     await nextTick();
     expect(reaction.text()).toContain('Chatty');
@@ -560,7 +560,7 @@ describe('DefaultsTab', () => {
     await nextTick();
     expect((drafts().value as DefaultsDraft).prompting.lorebook).toBeUndefined();
 
-    const characterSelect = (app.findAllComponents(USelect) as any[]).find((select) =>
+    const characterSelect = (app.findAllComponents(USelectMenu) as any[]).find((select) =>
       (select.props('items') as Array<{ value: string }>).some(
         (item) => item.value === '__none__',
       ),
@@ -902,7 +902,7 @@ describe('DefaultsTab', () => {
     expect(drafts().baseline).toEqual(conflictCurrent.values);
     expect(drafts().value).toEqual(conflictCurrent.values);
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
-    expect(roleRow(app, 'chat').findComponent(USelect).props('modelValue')).toBe('chat-2');
+    expect(roleRow(app, 'chat').findComponent(USelectMenu).props('modelValue')).toBe('chat-2');
     expect(
       (field(app, 'prompting.scene.final_instruction').find('textarea').element as HTMLTextAreaElement)
         .value,
@@ -1021,7 +1021,7 @@ describe('DefaultsTab', () => {
     const { app } = mountProfileComponent(DefaultsTab);
     await settleProfile();
     expect(profileHarness.configGet).toHaveBeenCalledTimes(1);
-    expect(roleRow(app, 'chat').findComponent(USelect).props('modelValue')).toBe('chat-1');
+    expect(roleRow(app, 'chat').findComponent(USelectMenu).props('modelValue')).toBe('chat-1');
 
     profileHarness.configGet.mockResolvedValueOnce(
       makeConfig({ ...BASE_CONFIG, chat: { connection_id: 'chat-2' } }, 6),
@@ -1029,7 +1029,7 @@ describe('DefaultsTab', () => {
     await app.find('[data-profile-refresh]').trigger('click');
     await settleProfile();
     expect(profileHarness.configGet).toHaveBeenCalledTimes(2);
-    expect(roleRow(app, 'chat').findComponent(USelect).props('modelValue')).toBe('chat-2');
+    expect(roleRow(app, 'chat').findComponent(USelectMenu).props('modelValue')).toBe('chat-2');
     expect(app.find('[data-profile-stale]').exists()).toBe(false);
     expect(app.find('[data-profile-refreshing]').exists()).toBe(false);
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('false');

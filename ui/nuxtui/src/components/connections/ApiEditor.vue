@@ -822,8 +822,9 @@ const deleteMessage = computed(() => {
                 :help="hosted ? 'The saved key this API signs in with. Its value is never shown.' : 'The saved key this API signs in with. None for a program without a key.'"
                 :error="fieldError('secret_name') || undefined">
                 <div class="flex min-w-0 items-center gap-2">
-                  <USelect
+                  <USelectMenu
                     data-api-secret-name
+                    value-key="value"
                     :items="secretSelectItems"
                     :model-value="secretSelectModel"
                     aria-label="Secret"

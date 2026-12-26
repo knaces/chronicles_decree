@@ -20,6 +20,7 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import UInputNumber from '@nuxt/ui/components/InputNumber.vue';
 import UInputMenu from '@nuxt/ui/components/InputMenu.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ObjectJsonField from '@/components/library/editors/ObjectJsonField.vue';
@@ -983,10 +984,11 @@ const deleteMessage = computed(() => {
               :help="apiHelp"
               :error="fieldError('api_id') || undefined">
               <div class="flex min-w-0 items-center gap-2">
-                <USelect
+                <USelectMenu
                   data-connection-api-id
+                  value-key="value"
                   :items="apiItems"
-                  :model-value="value.api_id"
+                  :model-value="value.api_id || undefined"
                   :disabled="apisEmpty"
                   :placeholder="apisEmpty ? 'No APIs yet' : 'Select an API'"
                   aria-label="API endpoint"
