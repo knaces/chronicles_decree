@@ -434,8 +434,8 @@ func (m *Manager) Prepare(ctx context.Context, req Request) (*Prepared, error) {
 		blocks = append(blocks, PreviewBlock{Name: name, Role: msg.Role, Text: msg.Content, Tokens: tokens})
 	}
 	outputCap := outputCapFromOptions(snapshot.Options)
-	contextSize := snapshot.ContextSize
-	if promptTokens+outputCap > contextSize {
+	contextSize := snapshot.UsableContext()
+	if promptTokens > contextSize {
 		return nil, fitError(promptTokens, outputCap, contextSize)
 	}
 	return &Prepared{
@@ -476,10 +476,6 @@ func outputCapFromOptions(options map[string]any) int {
 
 func fitError(promptTokens, outputCap, contextSize int) error {
 	msg := fmt.Sprintf("guided prompt does not fit: prompt tokens %d exceed context size %d", promptTokens, contextSize)
-	if outputCap > 0 {
-		msg = fmt.Sprintf("guided prompt does not fit: prompt tokens %d + output cap %d exceed context size %d",
-			promptTokens, outputCap, contextSize)
-	}
 	return apperr.New(apperr.CodeValidation, msg, map[string]any{
 		"prompt_tokens": promptTokens,
 		"output_cap":    outputCap,

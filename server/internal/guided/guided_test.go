@@ -217,7 +217,7 @@ func TestPreviewValidationAndConnectionResolution(t *testing.T) {
 		t.Fatalf("image connection err = %v", err)
 	}
 
-	// Fit failure names prompt tokens, output cap, and context size.
+	// Fit failure names prompt tokens and context size.
 	tiny := f.createConnection("tiny-chat", "chat", 50, "")
 	_, err := f.mgr.Preview(ctx, guided.Request{Kind: "universe", Brief: "x", ConnectionID: tiny.ID})
 	if !apperr.Is(err, apperr.CodeValidation) {
@@ -231,12 +231,10 @@ func TestPreviewValidationAndConnectionResolution(t *testing.T) {
 		t.Fatalf("fit details = %+v", ae.Details)
 	}
 
-	// Output cap from connection options participates in fit.
-	capped := f.createConnection("capped-chat", "chat", 50, `{"max_tokens": 10}`)
-	_, err = f.mgr.Preview(ctx, guided.Request{Kind: "universe", Brief: "x", ConnectionID: capped.ID})
-	ae, _ = apperr.From(err)
-	if !apperr.Is(err, apperr.CodeValidation) || !strings.Contains(ae.Message, "output cap 10") {
-		t.Fatalf("capped fit err = %v (%+v)", err, ae)
+	// The response size has no part in fit: only the prompt is measured.
+	capped := f.createConnection("capped-chat", "chat", 32768, `{"max_tokens": 100000}`)
+	if _, err := f.mgr.Preview(ctx, guided.Request{Kind: "universe", Brief: "x", ConnectionID: capped.ID}); err != nil {
+		t.Fatalf("capped fit err = %v", err)
 	}
 
 	// Profile connection cleared -> not_configured again.

@@ -45,6 +45,15 @@ func replyBuffer(window int) int {
 	return min(4096, window/8)
 }
 
+// UsableContext is the most that may be sent with this connection: its context
+// size, held the reply buffer under the model's window when that is known.
+func (s ConnectionSnapshot) UsableContext() int {
+	if s.ModelWindow <= 0 {
+		return s.ContextSize
+	}
+	return min(s.ContextSize, s.ModelWindow-replyBuffer(s.ModelWindow))
+}
+
 // ScrollConnectionSnapshot maps a resolved provider connection snapshot to the
 // scroll engine's connection view: identity (empty key -> unresolved), context
 // size, tokenizer counter (nil stays an untyped nil Tokenizer), and scroll
