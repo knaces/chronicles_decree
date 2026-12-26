@@ -1003,14 +1003,16 @@ func (e *ScrollEngine) rebuildEntry(
 	if initialRecent > mrtEnd {
 		initialRecent = mrtEnd
 	}
+	// Under pressure the recent rounds drop to half of the setting, rounded down.
 	floorGroups := configuredRounds / 2
 	if floorGroups > initialRecent {
 		floorGroups = initialRecent
 	}
 	effectiveCT := currentTurnBudget(planMain, mcw)
 
-	// Extension state is trimmable; drop it before the mandatory minimum can
-	// fail. Lower BudgetPriority values are higher priority; ties drop later.
+	// Extension state is trimmable; drop it before the mandatory content (with
+	// that half of the recent rounds) no longer fits. Lower BudgetPriority values
+	// are higher priority; ties drop later.
 	for len(extTrimmed.Blocks) > 0 {
 		extTokens := tokensOfBlocks(extTrimmed.Blocks)
 		floorRecentTokens := recentRoundsTokens(planMain.Groups, mrtEnd, floorGroups, count)
@@ -1181,7 +1183,7 @@ func selectionIgnoreTokens(sel lore.Selection, included bool) int {
 func hardMinimumErrorMessage(mcw, instructions, ct, ignoreLore, recentFloor, configuredRounds int) string {
 	total := instructions + ct + ignoreLore + recentFloor
 	return fmt.Sprintf(
-		"prompt cannot fit context window (MCW %d): mandatory content instructions %d + current turn %d + ignore_budget lore %d + recent rounds floor %d (floor(recent_rounds/2), recent_rounds %d) = %d tokens; reduce instructions, current turn, or ignore_budget lore, lower recent_rounds, or raise MCW",
+		"prompt cannot fit context window (MCW %d): mandatory content instructions %d + current turn %d + ignore_budget lore %d + recent rounds %d (half of the recent_rounds setting of %d, rounded down) = %d tokens; reduce instructions, current turn, or ignore_budget lore, lower recent_rounds, or raise MCW",
 		mcw, instructions, ct, ignoreLore, recentFloor, configuredRounds, total)
 }
 

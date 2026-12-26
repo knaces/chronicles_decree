@@ -160,7 +160,7 @@ func allocateHistory(
 	}
 
 	// Current-turn buffer is a cache-build reserve only when no main/user
-	// turn exists; a measured CT always wins. Explicit zero disables it.
+	// turn exists; a measured CT always wins.
 	bufferCT := currentTurnBuffer(mcw)
 	ct := bufferCT
 	if plan.CT > 0 {
@@ -373,7 +373,8 @@ func currentTurnBudget(plan ResolvedMain, mcw int) int {
 }
 
 // recentRoundsTokens is the uncompressed token count of the newest `rounds`
-// MRT groups ending at mrtEnd (retention floor and MRT accounting share it).
+// MRT groups ending at mrtEnd. It measures the configured rounds as well as the
+// half of them that is kept when the prompt is under pressure.
 func recentRoundsTokens(groups [][]Row, mrtEnd, rounds int, count func(string) int) int {
 	if mrtEnd < 0 {
 		mrtEnd = 0
