@@ -469,6 +469,7 @@ export const BundleImportResponseSchema = z.looseObject({
   results: z.array(CatalogResultSchema),
   tally: TallySchema,
   unresolved: z.array(z.string()),
+  warnings: z.array(z.string()),
 });
 export type BundleImportResponse = z.infer<typeof BundleImportResponseSchema>;
 

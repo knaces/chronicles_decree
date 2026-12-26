@@ -55,6 +55,7 @@ func (s *Service) importChat(ctx context.Context, document []byte) (ImportResult
 	out := ImportResult{
 		Results:    []Result{{Action: library.ActionAdded, Name: name, ID: id}},
 		Unresolved: append([]string{}, unresolved...),
+		Warnings:   []string{},
 	}
 	out.Tally.Add(library.ActionAdded)
 	return out, nil

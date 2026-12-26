@@ -269,6 +269,7 @@ async function confirmDelete(): Promise<void> {
           :tally="shared.importResult.tally"
           :results="shared.importResult.results"
           :unresolved="shared.importResult.unresolved"
+          :warnings="shared.importResult.warnings"
         />
       </div>
     </FormSection>

@@ -244,6 +244,32 @@ func TestTemplateCatalogMalformed(t *testing.T) {
 	}
 }
 
+// A file written before word_order is converted, and the report says so.
+func TestImportConvertsScoreMatch(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t, "", nil)
+	spec := `{"description":"x","match":{"keyword":{"list":["iron sword"]},"score_match":{"enabled":false}}}`
+	for kind, item := range map[string]string{
+		bundle.KindUniverse:  `{"name":"Old card","data":{"lorebook":[{"key":"sword","spec":` + spec + `}]}}`,
+		bundle.KindLorebook:  `{"name":"Old book","entries":[{"key":"sword","spec":` + spec + `}]}`,
+		bundle.KindCharacter: `{"name":"Old sheet","data":{"notes":` + spec + `}}`,
+	} {
+		b, err := bundle.EncodeJSON(kind, []json.RawMessage{json.RawMessage(item)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := f.service.ImportBundle(ctx, b, library.ModeSkip)
+		if err != nil || res.Tally.Added != 1 || len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "converted: 1") {
+			t.Fatalf("%s = %+v, %v", kind, res, err)
+		}
+		out, _, err := f.service.ExportJSON(ctx, kind, res.Results[0].ID)
+		if err != nil || !strings.Contains(string(mustRaw(t, out)), `"word_order":"phrase"`) {
+			t.Fatalf("%s export = %s, %v", kind, mustRaw(t, out), err)
+		}
+	}
+}
+
 func TestImportDecisionMatrix(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

@@ -122,7 +122,7 @@ func (h *handlers) importSharedFile(c *Call, _ Empty) (BundleImportResponse, err
 		if err != nil {
 			return BundleImportResponse{}, err
 		}
-		return BundleImportResponse{Tally: res.Tally, Results: res.Results, Unresolved: res.Unresolved}, nil
+		return BundleImportResponse{Tally: res.Tally, Results: res.Results, Unresolved: res.Unresolved, Warnings: res.Warnings}, nil
 	}
 	in, err := bundle.DecodeFile(data)
 	if err != nil {
@@ -132,5 +132,5 @@ func (h *handlers) importSharedFile(c *Call, _ Empty) (BundleImportResponse, err
 	if err != nil {
 		return BundleImportResponse{}, err
 	}
-	return BundleImportResponse{Tally: res.Tally, Results: res.Results, Unresolved: res.Unresolved}, nil
+	return BundleImportResponse{Tally: res.Tally, Results: res.Results, Unresolved: res.Unresolved, Warnings: res.Warnings}, nil
 }

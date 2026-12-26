@@ -201,6 +201,7 @@ async function submit(): Promise<void> {
         :tally="result.tally"
         :results="result.results"
         :unresolved="result.unresolved"
+        :warnings="result.warnings"
       />
     </div>
 

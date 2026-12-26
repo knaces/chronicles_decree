@@ -207,6 +207,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestConnectionBundleKeepsSecretsLocal
 - TestDuplicateCopiesContentAndGallery
 - TestExportImportRoundTripAllKinds
+- TestImportConvertsScoreMatch
 - TestImportDecisionMatrix
 - TestImportModesForEveryKind
 - TestImportPromptbookLorebookNamesAndEntries
@@ -980,6 +981,7 @@ No test functions.
 - TestCadenceAndUniverseTurnIndex
 - TestCharacterDescriptionVariantDefaults
 - TestCharacterNotesVariantDefaults
+- TestConvertScoreMatch
 - TestCooldownWindow
 - TestEnabledFalseAbsolute
 - TestGateAndCooldownValidation

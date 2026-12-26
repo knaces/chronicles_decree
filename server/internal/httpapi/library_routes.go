@@ -282,7 +282,7 @@ func (h *handlers) addUniverseCharacters(c *Call, req UniverseCharactersAddReque
 	if err != nil {
 		return BundleImportResponse{}, err
 	}
-	return BundleImportResponse{Tally: res.Tally, Results: res.Results, Unresolved: res.Unresolved}, nil
+	return BundleImportResponse{Tally: res.Tally, Results: res.Results, Unresolved: res.Unresolved, Warnings: res.Warnings}, nil
 }
 
 func (h *handlers) listCharacters(c *Call, _ NoRequest) (CharactersResponse, error) {
@@ -581,7 +581,7 @@ func (h *handlers) copyChatLorebook(c *Call, _ NoRequest) (BundleImportResponse,
 	if err != nil {
 		return BundleImportResponse{}, err
 	}
-	return BundleImportResponse{Tally: res.Tally, Results: res.Results, Unresolved: res.Unresolved}, nil
+	return BundleImportResponse{Tally: res.Tally, Results: res.Results, Unresolved: res.Unresolved, Warnings: res.Warnings}, nil
 }
 
 func (h *handlers) exportArchive(c *Call, _ NoRequest) error {
@@ -619,7 +619,7 @@ func (h *handlers) importBundle(c *Call, req BundleImportRequest) (BundleImportR
 	if err != nil {
 		return BundleImportResponse{}, err
 	}
-	return BundleImportResponse{Tally: res.Tally, Results: res.Results, Unresolved: res.Unresolved}, nil
+	return BundleImportResponse{Tally: res.Tally, Results: res.Results, Unresolved: res.Unresolved, Warnings: res.Warnings}, nil
 }
 
 func (h *handlers) importArchive(c *Call, _ NoRequest) error {
@@ -645,7 +645,7 @@ func (h *handlers) importArchive(c *Call, _ NoRequest) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(c.ResponseWriter, BundleImportResponse{Tally: res.Tally, Results: res.Results, Unresolved: res.Unresolved})
+	writeJSON(c.ResponseWriter, BundleImportResponse{Tally: res.Tally, Results: res.Results, Unresolved: res.Unresolved, Warnings: res.Warnings})
 	return nil
 }
 
