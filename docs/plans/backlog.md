@@ -25,6 +25,7 @@
 | UI choices for the user | Waits on the user: a permanent New chat button in the top bar (today the Chats page, palette and hotkey have it); one common width for the fields of the connection and API editors (minor). |
 | SillyTavern group greetings | `group_only_greetings` become ordinary greetings, with a warning (`server/internal/sillytavern/map.go`). Decide whether a greeting can be limited to chats with a party. |
 | Linux service file | `systemd-analyze verify` was never run on the installed unit. |
+| Regex rules as a file | Rules can be edited and duplicated, not exported or imported on their own. |
 | Reading preferences | Text size and line spacing of messages, per browser. |
 | Provider ecosystem | Optional tool-calling adapter; tool capability metadata. |
 | Entity CRUD affordances | Entity reset. Backup download not offered. |

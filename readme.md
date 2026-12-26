@@ -18,7 +18,8 @@ Each project keeps its own design docs in its own folder. Every page says what i
 | What is planned or open | [docs/plans/PLAN.md](docs/plans/PLAN.md), [docs/plans/backlog.md](docs/plans/backlog.md) |
 | Terms, folder layout | [docs/glossary.md](docs/glossary.md), [docs/layout.md](docs/layout.md) |
 | Generated lists (routes, database, defaults, tests) and card examples | [docs/generated/](docs/generated/) |
-| Retired plans; docs from before the December 2026 rebuild | [docs/archive/](docs/archive/); `git show a634dc28^:docs/<path>` |
+| What changed, by day | [docs/changelog/](docs/changelog/), older days in [docs/archive/changelog/](docs/archive/changelog/) |
+| Docs from before the December 2026 rebuild | `git show a634dc28^:docs/<path>` |
 
 This page is the overview for users.
 
