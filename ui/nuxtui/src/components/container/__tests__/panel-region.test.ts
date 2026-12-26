@@ -168,7 +168,7 @@ describe('PanelRegion', () => {
     expect(wrapper.emitted('reset-layout')).toHaveLength(1);
   });
 
-  it('moves, pops out and closes the open tab from its menu, and closes any tab from its x', async () => {
+  it('moves, pops out and closes the open tab from its menu, and only the open tab has an x', async () => {
     const wrapper = mountInApp(PanelRegion, {
       props: { side: 'left', tabs: TABS.slice(0, 2), activeId: 'party' },
     });
@@ -179,8 +179,9 @@ describe('PanelRegion', () => {
     await wrapper.find('[data-menu-item="Pop out"]').trigger('click');
     expect(wrapper.emitted('popout')).toEqual([['party']]);
     await wrapper.find('[data-menu-item="Close"]').trigger('click');
-    await wrapper.find('[data-panel-tab-id="lore"] [data-tab-close]').trigger('click');
-    expect(wrapper.emitted('close-tab')).toEqual([['party'], ['lore']]);
+    expect(wrapper.find('[data-panel-tab-id="lore"] [data-tab-close]').exists()).toBe(false);
+    await wrapper.find('[data-panel-tab-id="party"] [data-tab-close]').trigger('click');
+    expect(wrapper.emitted('close-tab')).toEqual([['party'], ['party']]);
   });
 
   it('keeps header, tabs, and actions visible while the active tab is popped, with body hidden/inert', async () => {

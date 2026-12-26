@@ -72,20 +72,24 @@ const panelFooterTarget = panelFooter.target;
 const strip = ref<HTMLElement | null>(null);
 /** Unused room between the tabs and the actions. */
 const spacer = ref<HTMLElement | null>(null);
-/** Last width of each tab with its label; an icon-only tab keeps its old one. */
+/** Last width of each tab with its label, without the close button; an icon-only tab keeps its old one. */
 const labelWidths = new Map<string, number>();
 const showLabels = ref(true);
 
 function fitTabs(): void {
   const root = strip.value;
   if (!root) return;
+  const width = (element: Element | null) => element?.getBoundingClientRect().width ?? 0;
   for (const element of root.querySelectorAll<HTMLElement>('[data-panel-tab-id]')) {
     if (element.dataset.labelled !== 'true') continue;
-    labelWidths.set(element.dataset.panelTabId ?? '', element.getBoundingClientRect().width);
+    labelWidths.set(
+      element.dataset.panelTabId ?? '',
+      width(element) - width(element.querySelector('[data-tab-close]')),
+    );
   }
   showLabels.value = tabLabelsFit(
     props.tabs.map((tab) => labelWidths.get(tab.id) ?? 0),
-    root.getBoundingClientRect().width + (spacer.value?.getBoundingClientRect().width ?? 0),
+    width(root) + width(spacer.value) - width(root.querySelector('[data-tab-close]')),
   );
 }
 
@@ -226,7 +230,7 @@ defineExpose({ footerTarget: panelFooterTarget });
           >
             <UContextMenu v-for="tab in tabs" :key="tab.id" :items="tabItems(tab)">
               <div
-                class="group relative flex shrink-0 items-center rounded-md"
+                class="flex shrink-0 items-center rounded-md"
                 :class="[
                   tab.id === activeId ? 'bg-elevated' : 'hover:bg-elevated/50',
                   draggedTab === tab.id && 'opacity-50',
@@ -253,18 +257,13 @@ defineExpose({ footerTarget: panelFooterTarget });
                   />
                 </UTooltip>
                 <UButton
+                  v-if="tab.id === activeId"
                   :icon="icons.close"
                   color="neutral"
-                  :variant="labelShown(tab) ? 'ghost' : 'soft'"
+                  variant="ghost"
                   square
                   size="xs"
-                  class="shrink-0"
-                  :class="[
-                    tab.id === activeId
-                      ? 'hit-target'
-                      : 'opacity-0 focus-visible:opacity-100 pointer-coarse:hidden group-hover:opacity-100',
-                    !labelShown(tab) && 'absolute right-0 top-0 p-0 [&_svg]:size-3.5',
-                  ]"
+                  class="hit-target shrink-0"
                   :aria-label="`Close ${tab.label}`"
                   :title="`Close ${tab.label}`"
                   data-tab-close
