@@ -213,34 +213,6 @@ func (m *Manager) prepareEntry(in EntryInput) (EntryInput, error) {
 	return in, nil
 }
 
-// PrepareBookImport normalizes and canonicalizes a book input for
-// import/export; an existing date code is kept and plain names are stamped
-// with today's code.
-func (m *Manager) PrepareBookImport(in BookInput) (BookInput, error) {
-	raw := strings.TrimSpace(in.Name)
-	if raw == "" {
-		return BookInput{}, apperr.Validation("lorebook name is required", "name")
-	}
-	canonical, display, err := identity.EnsureCanonicalOn(m.clock(), raw, in.CreatedDate)
-	if err != nil {
-		return BookInput{}, err
-	}
-	if err := identity.ValidateDisplay(display); err != nil {
-		return BookInput{}, err
-	}
-	prepared, err := m.prepareBook(in)
-	if err != nil {
-		return BookInput{}, err
-	}
-	prepared.Name = canonical
-	return prepared, nil
-}
-
-// PrepareEntryImport normalizes an entry input for import/export.
-func (m *Manager) PrepareEntryImport(in EntryInput) (EntryInput, error) {
-	return m.prepareEntry(in)
-}
-
 type bookFingerprint struct {
 	Name      string       `json:"name"`
 	CreatedBy string       `json:"created_by"`
@@ -715,12 +687,6 @@ func (m *Manager) DeleteBook(ctx context.Context, id string, expectedRevision in
 	return nil
 }
 
-// DeleteBookTx removes a book inside tx (entries cascade) without notifying or
-// running the inbound reference guard.
-func (m *Manager) DeleteBookTx(ctx context.Context, tx storage.Tx, id string, expectedRevision int64) error {
-	return m.deleteBookTx(ctx, tx, id, expectedRevision, nil)
-}
-
 func (m *Manager) deleteBookTx(ctx context.Context, tx storage.Tx, id string, expectedRevision int64, check library.ReferenceCheck) error {
 	current, err := m.GetBookTx(ctx, tx, id)
 	if err != nil {
@@ -768,14 +734,6 @@ func (m *Manager) ListEntries(ctx context.Context, bookID string) ([]EntryRecord
 		return err
 	})
 	return out, err
-}
-
-// ListEntriesTx returns one book's entries inside tx.
-func (m *Manager) ListEntriesTx(ctx context.Context, tx storage.Tx, bookID string) ([]EntryRecord, error) {
-	if _, err := m.GetBookTx(ctx, tx, bookID); err != nil {
-		return nil, err
-	}
-	return m.listEntriesTx(ctx, tx, bookID)
 }
 
 func (m *Manager) listEntriesTx(ctx context.Context, tx storage.Tx, bookID string) ([]EntryRecord, error) {

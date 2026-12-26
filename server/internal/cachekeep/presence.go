@@ -80,9 +80,6 @@ func NewPresenceCoordinator(windowSecs int, clock func() time.Time) *PresenceCoo
 	}
 }
 
-// WindowMs is the activity window in milliseconds.
-func (c *PresenceCoordinator) WindowMs() int64 { return c.windowMs }
-
 // Record stores or refreshes one window's presence for one chat. A hidden
 // window or a non-interaction report clears that peer's active state; the
 // peer's last-seen time is still refreshed so a later interaction qualifies

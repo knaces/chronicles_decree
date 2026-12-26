@@ -60,9 +60,6 @@ func Endpoint(host string, port int) string {
 	return "http://" + net.JoinHostPort(h, strconv.Itoa(port))
 }
 
-// EndpointURL returns the sidecar base URL.
-func (c Config) EndpointURL() string { return Endpoint(c.Host, c.Port) }
-
 // HealthURL returns the sidecar /health URL.
 func (c Config) HealthURL() string { return Endpoint(c.Host, c.Port) + "/health" }
 

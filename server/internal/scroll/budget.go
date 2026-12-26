@@ -470,21 +470,6 @@ func DraftShares(req ShareDraftRequest) (ShareDraftResponse, error) {
 	}, nil
 }
 
-// SimpleShares returns the Simple-mode AT fractions for one MCW (used by the
-// connection editor prefill). Explicit Advanced shares and mode are ignored.
-func SimpleShares(mcw int, cfg ScrollBudgetConfig) BudgetTargets {
-	if mcw <= 0 {
-		mcw = 1
-	}
-	simple := resolveBudgetConfig(ScrollBudgetConfig{
-		Mode:        "simple",
-		Preset:      cfg.Preset,
-		Compression: cfg.Compression,
-	})
-	shares := resolveShares(mcw, simple)
-	return roundedTargets(mcw, shares)
-}
-
 // AutoRebuildTurns is the plan's default cadence.
 func AutoRebuildTurns(mcw int) int {
 	if mcw < 0 {

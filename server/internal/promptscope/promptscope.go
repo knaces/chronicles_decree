@@ -132,16 +132,6 @@ func Validate(raw []string) error {
 	return err
 }
 
-// FromStrings adapts an untyped adapter list to a Set. It does not normalize;
-// call Normalize before storing.
-func FromStrings(raw []string) Set {
-	out := make(Set, 0, len(raw))
-	for _, item := range raw {
-		out = append(out, Surface(item))
-	}
-	return out
-}
-
 // Encode serializes a normalized set for storage.
 func Encode(set Set) string {
 	raw, err := json.Marshal(set)

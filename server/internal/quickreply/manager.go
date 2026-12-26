@@ -482,11 +482,6 @@ func (m *Manager) Reorder(ctx context.Context, ids []string) ([]QuickReply, erro
 	return out, nil
 }
 
-// ReorderTx applies ids order inside tx and returns the reordered list plus changed ids.
-func (m *Manager) ReorderTx(ctx context.Context, tx storage.Tx, ids []string) ([]QuickReply, []string, error) {
-	return m.reorderTx(ctx, tx, ids)
-}
-
 func (m *Manager) reorderTx(ctx context.Context, tx storage.Tx, ids []string) ([]QuickReply, []string, error) {
 	list, err := m.listTx(ctx, tx)
 	if err != nil {
