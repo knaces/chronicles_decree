@@ -820,12 +820,6 @@ func TestRendering(t *testing.T) {
 	if got := lore.RenderEntryText(e); got != "The gate is sealed." {
 		t.Fatalf("RenderEntryText = %q", got)
 	}
-	if got := lore.RenderAppend(lore.AppendItem{Entry: e}); got != "[G1,R9]\nThe gate is sealed." {
-		t.Fatalf("RenderAppend = %q", got)
-	}
-	if got := lore.RenderAppend(lore.AppendItem{Entry: e, Updated: true}); got != "[G1,R9]\n(Updated) The gate is sealed." {
-		t.Fatalf("RenderAppend updated = %q", got)
-	}
 	if got := lore.RenderAppendEntry(e); got != "[G1,R9]\nThe gate is sealed." {
 		t.Fatalf("RenderAppendEntry = %q", got)
 	}
@@ -864,31 +858,6 @@ func TestRendering(t *testing.T) {
 	prefix := lore.Entry{Home: lore.HomeCharacter, ID: "5", Name: "notes", Character: "Mira", Description: "Alert."}
 	if got := lore.RenderEntryText(prefix); got != "Mira / notes:\nAlert." {
 		t.Fatalf("character prefix = %q", got)
-	}
-}
-
-func TestDedupeTags(t *testing.T) {
-	t.Parallel()
-	a := lore.Entry{Home: lore.HomeChat, ID: "1", Name: "first"}
-	aDup := lore.Entry{Home: lore.HomeChat, ID: "1", Name: "dup"}
-	b := lore.Entry{Home: lore.HomeChat, ID: "2", Name: "second"}
-	if got := lore.UniqueByTag([]lore.Entry{a, aDup, b}, nil); len(got) != 2 || got[0].Name != "first" || got[1].Name != "second" {
-		t.Fatalf("UniqueByTag = %+v", got)
-	}
-	seen := map[string]bool{}
-	if got := lore.UniqueByTag([]lore.Entry{a, b}, seen); len(got) != 2 {
-		t.Fatalf("UniqueByTag first = %+v", got)
-	}
-	if got := lore.UniqueByTag([]lore.Entry{aDup, b}, seen); len(got) != 0 {
-		t.Fatalf("UniqueByTag shared seen = %+v", got)
-	}
-	lists := lore.Dedupe([]lore.Entry{a, b}, []lore.Entry{aDup}, []lore.Entry{b, a, b})
-	if len(lists) != 3 || len(lists[0]) != 2 || len(lists[1]) != 0 || len(lists[2]) != 0 {
-		t.Fatalf("Dedupe = %+v", lists)
-	}
-	aliases := lore.DedupeTags([]lore.Entry{b}, []lore.Entry{a, b})
-	if len(aliases[0]) != 1 || len(aliases[1]) != 1 || aliases[1][0].Name != "first" {
-		t.Fatalf("DedupeTags = %+v", aliases)
 	}
 }
 
@@ -1017,83 +986,39 @@ func TestSelectSoftSplitAndLeftover(t *testing.T) {
 	}
 }
 
-func TestSelectSharedPoolAndAppendPriority(t *testing.T) {
+// Entries that join between rebuilds get their own share, and never more than
+// the pool has left unless lore may go over.
+func TestAppendCapFor(t *testing.T) {
 	t.Parallel()
-	// Shared pool: transient yields to appends when tight.
-	cfg := lore.BudgetConfig{MCW: 4000, Percent: 25, TransientPercent: 40, AppendPercent: 50}
-	transientHuge := sizedSpec("T", "t", 1000, 800, true, false)
-	appendGlad := sizedSpec("Act", "a", 1000, 280, false, false)
-	sel := lore.Select(lore.SelectionInput{
-		Budget:    cfg,
-		Transient: []lore.Entry{transientHuge},
-		Appends:   []lore.AppendItem{{Entry: appendGlad}},
-	})
-	if len(sel.Appends) != 1 || sel.Appends[0].Entry.Name != "Act" {
-		t.Fatalf("append should win tight shared pool: %+v", sel)
-	}
-	if len(sel.Transient) != 0 || len(sel.Dropped) != 1 || sel.Dropped[0] != "T" {
-		t.Fatalf("transient should yield: %+v", sel)
-	}
-	if sel.AppendTokens != runes(lore.RenderAppend(sel.Appends[0])) {
-		t.Fatalf("append tokens = %d", sel.AppendTokens)
-	}
-	if sel.LB > sel.Ceiling {
-		t.Fatalf("shared cap exceeded: LB=%d ceiling=%d", sel.LB, sel.Ceiling)
-	}
-
-	// Append cap and ordering: ignore first, then priority ascending; Updated
-	// always appends even over cap; over-cap regular appends deferred.
-	cfg = lore.BudgetConfig{MCW: 4000, Percent: 25, TransientPercent: 40, AppendPercent: 10}
-	ignoreItem := lore.AppendItem{Entry: sizedSpec("Ignore", "i", 5000, 150, false, true)}
-	high := lore.AppendItem{Entry: sizedSpec("High", "h", 10, 50, false, false)}
-	low := lore.AppendItem{Entry: sizedSpec("Low", "l", 1000, 50, false, false)}
-	updated := lore.AppendItem{Entry: sizedSpec("Updated", "u", 1000, 500, false, false), Updated: true}
-	later := lore.AppendItem{Entry: sizedSpec("Later", "z", 2000, 10, false, false)}
-	sel = lore.Select(lore.SelectionInput{
-		Budget: cfg,
-		// Sorted input order is intentionally scrambled.
-		Appends: []lore.AppendItem{later, updated, low, ignoreItem, high},
-	})
-	var names []string
-	for _, item := range sel.Appends {
-		names = append(names, item.Entry.Name)
-	}
-	if got, want := strings.Join(names, ","), "Ignore,High,Updated"; got != want {
-		t.Fatalf("append order = %q, want %q", got, want)
-	}
-	if len(sel.Deferred) != 2 || sel.Deferred[0].Name != "Low" || sel.Deferred[1].Name != "Later" {
-		t.Fatalf("deferred = %+v", sel.Deferred)
-	}
-	if len(sel.Warnings) == 0 {
-		t.Fatal("missing deferral warning")
-	}
-	foundDeferred := false
-	for _, w := range sel.Warnings {
-		if strings.Contains(w, "deferred") && strings.Contains(w, "Low") && strings.Contains(w, "Later") {
-			foundDeferred = true
+	for _, tc := range []struct {
+		name                      string
+		cfg                       lore.BudgetConfig
+		ceiling, baked, transient int
+		want                      int
+	}{
+		{"share of the ceiling", lore.BudgetConfig{MCW: 4000, AppendPercent: 10}, 1000, 0, 0, 100},
+		{"smaller of the two sides", lore.BudgetConfig{MCW: 4000, AppendPercent: 10, AppendTokens: 60}, 1000, 0, 0, 60},
+		{"what the pool has left", lore.BudgetConfig{MCW: 4000, AppendPercent: 50}, 1000, 700, 100, 200},
+		{"a full pool", lore.BudgetConfig{MCW: 4000, AppendPercent: 50}, 1000, 1200, 0, 0},
+		{"overage ignores the pool", lore.BudgetConfig{MCW: 4000, AppendPercent: 50, AllowOverage: true}, 1000, 900, 0, 500},
+		{"no ceiling uses the window", lore.BudgetConfig{MCW: 4000, AppendPercent: 10}, 0, 900, 0, 400},
+	} {
+		if got := lore.AppendCapFor(tc.cfg, tc.ceiling, tc.baked, tc.transient); got != tc.want {
+			t.Errorf("%s: %d, want %d", tc.name, got, tc.want)
 		}
-	}
-	if !foundDeferred {
-		t.Fatalf("warnings = %v", sel.Warnings)
-	}
-	if sel.AppendTokens != sel.LB || sel.AppendTokens == 0 {
-		t.Fatalf("append tokens = %d LB = %d", sel.AppendTokens, sel.LB)
 	}
 }
 
 func TestSelectUncappedOverageAndIgnoreBudget(t *testing.T) {
 	t.Parallel()
-	// Uncapped ceiling: append percent applies to MCW; baked/transient never trim.
+	// Uncapped ceiling: baked/transient never trim.
 	cfg := lore.BudgetConfig{MCW: 4000, Tokens: 0, Percent: 0, AppendPercent: 10}
 	bigBaked := sizedSpec("Baked", "b", 1000, 5000, false, false)
 	bigTransient := sizedSpec("Trans", "t", 1000, 3000, true, false)
-	fitsAppend := lore.AppendItem{Entry: sizedSpec("Fits", "f", 10, 100, false, false)}
-	overAppend := lore.AppendItem{Entry: sizedSpec("Over", "o", 20, 500, false, false)}
 	sel := lore.Select(lore.SelectionInput{
 		Budget:    cfg,
 		Baked:     []lore.Entry{bigBaked},
 		Transient: []lore.Entry{bigTransient},
-		Appends:   []lore.AppendItem{overAppend, fitsAppend},
 	})
 	if sel.Ceiling != 0 || !lore.IsUncapped(0, 0) {
 		t.Fatalf("uncapped ceiling = %d", sel.Ceiling)
@@ -1101,38 +1026,21 @@ func TestSelectUncappedOverageAndIgnoreBudget(t *testing.T) {
 	if len(sel.Baked) != 1 || len(sel.Transient) != 1 {
 		t.Fatalf("uncapped trimmed entries: %+v", sel)
 	}
-	if len(sel.Appends) != 1 || sel.Appends[0].Entry.Name != "Fits" {
-		t.Fatalf("uncapped append cap = %+v", sel.Appends)
-	}
-	if len(sel.Deferred) != 1 || sel.Deferred[0].Name != "Over" {
-		t.Fatalf("uncapped deferred = %+v", sel.Deferred)
-	}
 	if sel.Overage {
 		t.Fatal("uncapped selection should not report overage")
 	}
 
-	// Overage mode: all baked/transient kept; only configured append sides
-	// limit regular appends; Updated always appends; excess is actual LB.
+	// Overage mode: all baked/transient kept; excess is actual LB.
 	cfg = lore.BudgetConfig{MCW: 1000, Percent: 40, TransientPercent: 50, AppendPercent: 10, AllowOverage: true}
 	overBaked := sizedSpec("BigBaked", "b", 1000, 500, false, false)
 	overTransient := sizedSpec("BigTrans", "t", 1000, 300, true, false)
-	appendA := lore.AppendItem{Entry: sizedSpec("A1", "a1", 1, 30, false, false)}
-	appendB := lore.AppendItem{Entry: sizedSpec("A2", "a2", 2, 100, false, false)}
-	appendU := lore.AppendItem{Entry: sizedSpec("U1", "u1", 3, 500, false, false), Updated: true}
 	sel = lore.Select(lore.SelectionInput{
 		Budget:    cfg,
 		Baked:     []lore.Entry{overBaked},
 		Transient: []lore.Entry{overTransient},
-		Appends:   []lore.AppendItem{appendA, appendB, appendU},
 	})
 	if len(sel.Baked) != 1 || len(sel.Transient) != 1 {
 		t.Fatalf("overage trimmed baked/transient: %+v", sel)
-	}
-	if len(sel.Appends) != 2 || sel.Appends[0].Entry.Name != "A1" || sel.Appends[1].Entry.Name != "U1" {
-		t.Fatalf("overage appends = %+v", sel.Appends)
-	}
-	if len(sel.Deferred) != 1 || sel.Deferred[0].Name != "A2" {
-		t.Fatalf("overage deferred = %+v", sel.Deferred)
 	}
 	if !sel.Overage || sel.LB <= sel.Ceiling {
 		t.Fatalf("overage flags: Overage=%v LB=%d ceiling=%d", sel.Overage, sel.LB, sel.Ceiling)
@@ -1180,12 +1088,10 @@ func TestSelectTokenAccountingAndUnderuse(t *testing.T) {
 	cfg := lore.BudgetConfig{MCW: 4000, Percent: 25, TransientPercent: 40, AppendPercent: 10}
 	baked := sizedSpec("Baked", "b", 1000, 50, false, false)
 	transient := sizedSpec("Transient", "t", 1000, 50, true, false)
-	appendItem := lore.AppendItem{Entry: sizedSpec("Append", "a", 1000, 50, false, false)}
 	sel := lore.Select(lore.SelectionInput{
 		Budget:    cfg,
 		Baked:     []lore.Entry{baked},
 		Transient: []lore.Entry{transient},
-		Appends:   []lore.AppendItem{appendItem},
 	})
 	if sel.Ceiling != 1000 {
 		t.Fatalf("ceiling = %d", sel.Ceiling)
@@ -1198,17 +1104,14 @@ func TestSelectTokenAccountingAndUnderuse(t *testing.T) {
 		sel.TransientTokens < len(lore.TransientHeader) {
 		t.Fatalf("transient tokens = %d render = %d", sel.TransientTokens, runes(lore.RenderTransient(sel.Transient)))
 	}
-	if sel.AppendTokens != runes(lore.RenderAppend(sel.Appends[0])) {
-		t.Fatalf("append tokens = %d", sel.AppendTokens)
-	}
-	if sel.LB != sel.BakedTokens+sel.TransientTokens+sel.AppendTokens {
-		t.Fatalf("LB = %d, parts = %d+%d+%d", sel.LB, sel.BakedTokens, sel.TransientTokens, sel.AppendTokens)
+	if sel.LB != sel.BakedTokens+sel.TransientTokens {
+		t.Fatalf("LB = %d, parts = %d+%d", sel.LB, sel.BakedTokens, sel.TransientTokens)
 	}
 	if sel.LB >= sel.Ceiling {
 		t.Fatalf("underuse should not be charged: LB=%d ceiling=%d", sel.LB, sel.Ceiling)
 	}
-	if len(sel.Warnings) != 0 || len(sel.Dropped) != 0 || len(sel.Deferred) != 0 || sel.Overage {
-		t.Fatalf("unexpected warning/drop/deferred/overage: %+v", sel)
+	if len(sel.Warnings) != 0 || len(sel.Dropped) != 0 || sel.Overage {
+		t.Fatalf("unexpected warning/drop/overage: %+v", sel)
 	}
 
 	// TransientPercent 0 gives baked its full soft share; transient only gets

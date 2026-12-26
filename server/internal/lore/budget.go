@@ -3,7 +3,6 @@ package lore
 import (
 	"fmt"
 	"math"
-	"sort"
 	"strings"
 )
 
@@ -59,44 +58,32 @@ type BudgetConfig struct {
 // count.
 type CountFunc func(string) int
 
-// AppendItem is one living append candidate; Updated marks a correction that
-// supersedes an earlier reference and always appends even over cap.
-type AppendItem struct {
-	Entry   Entry
-	Updated bool
-}
-
 // SelectionInput is one pull's lore candidates plus the resolved budget.
 type SelectionInput struct {
 	Budget    BudgetConfig
 	Baked     []Entry
 	Transient []Entry
-	Appends   []AppendItem
 	Count     CountFunc
 }
 
 // Selection is the selected lore placement plus token accounting and warnings.
-// BakedTokens/TransientTokens/AppendTokens are rendered token counts (header
+// BakedTokens/TransientTokens are rendered token counts (header
 // inclusive where present); LB is their sum (actual lore usage). The regular/
 // ignore split carries the rendered cost of each class so budget accounting can
-// exclude ignore_budget entries from ceiling and append-cap pools while still
+// exclude ignore_budget entries from the ceiling pool while still
 // counting them in LB.
 type Selection struct {
 	Baked           []Entry
 	Transient       []Entry
-	Appends         []AppendItem
-	Deferred        []Entry
 	Dropped         []string
 	LB              int
 	Ceiling         int
 	BakedTokens     int
 	TransientTokens int
-	AppendTokens    int
 	// Regular*Tokens are rendered costs of regular entries only (the pool
 	// usage); Ignore*Tokens are rendered costs of ignore_budget entries.
 	RegularBakedTokens     int
 	RegularTransientTokens int
-	RegularAppendTokens    int
 	IgnoreBakedTokens      int
 	IgnoreTransientTokens  int
 	IgnoreTokens           int
@@ -175,35 +162,15 @@ func AppendCapFor(cfg BudgetConfig, ceiling, regularBaked, regularTransient int)
 	return cap
 }
 
-// sortAppends orders append candidates: ignore_budget first, then priority
-// ascending, then tag ascending (input order breaks remaining ties).
-func sortAppends(items []AppendItem) []AppendItem {
-	ordered := append([]AppendItem(nil), items...)
-	sort.SliceStable(ordered, func(i, j int) bool {
-		a, b := ordered[i].Entry, ordered[j].Entry
-		if a.IgnoreBudget != b.IgnoreBudget {
-			return a.IgnoreBudget
-		}
-		if a.Priority != b.Priority {
-			return a.Priority < b.Priority
-		}
-		return ReadOrderLess(a, b)
-	})
-	return ordered
-}
-
-// Select applies the lore budget pool to one pull's candidates.
+// Select applies the lore budget pool to one rebuild's candidates; the scroll
+// engine places the entries that join between rebuilds, within AppendCapFor.
 //
 // IgnoreBudget entries are pulled first in every placement, never trimmed, and
 // exempt from the ceiling; they still count toward LB and are bounded only by
-// MCW (scroll handles the MCW hard error). Without overage, regular baked,
-// transient, and living appends share the ceiling pool: baked fills its soft
-// share first, appends take their configured cap and shared room, transient
-// takes the remaining room (yielding to appends and possibly exceeding its own
-// soft share), and any leftover returns to baked. Over-cap regular appends are
-// deferred; Updated appends always append. With AllowOverage the pool/ceiling is
-// relaxed and only configured append sides limit appends. A zero ceiling means
-// uncapped.
+// MCW (scroll handles the MCW hard error). Without overage, regular baked and
+// transient share the ceiling pool: baked fills its soft share first, transient
+// takes the remaining room (possibly exceeding its own soft share), and any
+// leftover returns to baked. AllowOverage or a zero ceiling trims nothing.
 func Select(in SelectionInput) Selection {
 	count := in.Count
 	if count == nil {
@@ -222,72 +189,14 @@ func Select(in SelectionInput) Selection {
 	// baked block is grouped by book.
 	baked := newPicker(sortByPriority(regularBaked), RenderBaked, BakedHeader, true, count)
 	transient := newPicker(sortByPriority(regularTransient), RenderTransient, TransientHeader, false, count)
-	sortedAppends := sortAppends(in.Appends)
-
-	var selectedAppends []AppendItem
-	var deferred []Entry
-
-	overageMode := cfg.AllowOverage
-	appendUsed := 0
-	if finite && !overageMode {
-		// Trim mode: shared pool with a soft baked share.
+	if finite && !cfg.AllowOverage {
 		transientPercent := clampInt(cfg.TransientPercent, 0, 100)
-		softBakedShare := out.Ceiling * (100 - transientPercent) / 100
-
-		baked.fill(softBakedShare)
-
-		// Append allowance is owned by AppendCapFor: configured sides plus the
-		// remaining shared pool after regular baked usage (transient is selected
-		// after appends and yields to them). ignore_budget items are exempt.
-		cfgAppendCap := AppendCapFor(cfg, out.Ceiling, baked.used(), 0)
-		for _, item := range sortedAppends {
-			cost := count(RenderAppend(item))
-			if item.Entry.IgnoreBudget {
-				selectedAppends = append(selectedAppends, item)
-				continue
-			}
-			if item.Updated {
-				selectedAppends = append(selectedAppends, item)
-				appendUsed += cost
-				continue
-			}
-			if appendUsed+cost <= cfgAppendCap {
-				selectedAppends = append(selectedAppends, item)
-				appendUsed += cost
-			} else {
-				deferred = append(deferred, item.Entry)
-			}
-		}
-
-		transient.fill(out.Ceiling - baked.used() - appendUsed)
-
-		// Leftover ceiling returns to baked entries that missed the soft share
-		// or didn't fit yet.
-		baked.fill(out.Ceiling - transient.used() - appendUsed)
+		baked.fill(out.Ceiling * (100 - transientPercent) / 100)
+		transient.fill(out.Ceiling - baked.used())
+		baked.fill(out.Ceiling - transient.used())
 	} else {
-		// Overage or uncapped: no shared pool trim for baked and transient;
-		// only configured append sides (and Updated bypass) govern appends.
 		baked.all()
 		transient.all()
-		cfgAppendCap := AppendCapFor(cfg, out.Ceiling, 0, 0)
-		for _, item := range sortedAppends {
-			cost := count(RenderAppend(item))
-			if item.Entry.IgnoreBudget {
-				selectedAppends = append(selectedAppends, item)
-				continue
-			}
-			if item.Updated {
-				selectedAppends = append(selectedAppends, item)
-				appendUsed += cost
-				continue
-			}
-			if appendUsed+cost <= cfgAppendCap {
-				selectedAppends = append(selectedAppends, item)
-				appendUsed += cost
-			} else {
-				deferred = append(deferred, item.Entry)
-			}
-		}
 	}
 
 	// Dropped names: regular entries trimmed from baked then transient, in
@@ -304,23 +213,13 @@ func Select(in SelectionInput) Selection {
 	if len(allTransient) > 0 {
 		out.Transient = sortByPriority(allTransient)
 	}
-	if len(selectedAppends) > 0 {
-		out.Appends = selectedAppends
-	}
-	if len(deferred) > 0 {
-		out.Deferred = deferred
-	}
-
 	if len(out.Baked) > 0 {
 		out.BakedTokens = count(RenderBaked(out.Baked))
 	}
 	if len(out.Transient) > 0 {
 		out.TransientTokens = count(RenderTransient(out.Transient))
 	}
-	for _, item := range out.Appends {
-		out.AppendTokens += count(RenderAppend(item))
-	}
-	out.LB = out.BakedTokens + out.TransientTokens + out.AppendTokens
+	out.LB = out.BakedTokens + out.TransientTokens
 	out.Overage = cfg.AllowOverage && out.Ceiling > 0 && out.LB > out.Ceiling
 
 	// Regular-only pool usage and ignore_budget contribution, rendered with the
@@ -331,7 +230,6 @@ func Select(in SelectionInput) Selection {
 	if len(selectedTransient) > 0 {
 		out.RegularTransientTokens = count(RenderTransient(selectedTransient))
 	}
-	out.RegularAppendTokens = appendUsed
 	if len(ignoreBaked) > 0 {
 		out.IgnoreBakedTokens = count(RenderBaked(ignoreBaked))
 	}
@@ -342,13 +240,6 @@ func Select(in SelectionInput) Selection {
 
 	if len(out.Dropped) > 0 {
 		out.Warnings = append(out.Warnings, "lore trimmed to fit: "+strings.Join(out.Dropped, ", "))
-	}
-	if len(out.Deferred) > 0 {
-		names := make([]string, 0, len(out.Deferred))
-		for _, e := range out.Deferred {
-			names = append(names, EntryName(e))
-		}
-		out.Warnings = append(out.Warnings, "lore append deferred: "+strings.Join(names, ", "))
 	}
 	if out.Ceiling > 0 && out.LB > out.Ceiling {
 		out.Warnings = append(out.Warnings, fmt.Sprintf(

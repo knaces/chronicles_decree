@@ -111,17 +111,8 @@ func renderAppendEntry(e Entry, update int) string {
 	return renderTagLine(e) + text
 }
 
-// RenderAppend renders one living reference appended to the scroll block:
-// tag line then effective text. Updated items render as an update directive.
-func RenderAppend(item AppendItem) string {
-	update := 0
-	if item.Updated {
-		update = 1
-	}
-	return renderAppendEntry(item.Entry, update)
-}
-
-// RenderAppendEntry renders a plain living append for one entry.
+// RenderAppendEntry renders one entry that joins between rebuilds: tag line,
+// then effective text.
 func RenderAppendEntry(e Entry) string {
 	return renderAppendEntry(e, 0)
 }
@@ -132,41 +123,6 @@ func RenderAppendEntry(e Entry) string {
 // copy is the one that counts.
 func RenderUpdate(e Entry, update int) string {
 	return renderAppendEntry(e, update)
-}
-
-// UniqueByTag keeps the first entry per tag while marking tags in seen. Pass
-// a shared map across baked, append, and transient lists to dedupe tags
-// across placements; a nil map dedupes within entries only.
-func UniqueByTag(entries []Entry, seen map[string]bool) []Entry {
-	if seen == nil {
-		seen = make(map[string]bool, len(entries))
-	}
-	out := make([]Entry, 0, len(entries))
-	for _, e := range entries {
-		tag := e.Tag()
-		if seen[tag] {
-			continue
-		}
-		seen[tag] = true
-		out = append(out, e)
-	}
-	return out
-}
-
-// Dedupe dedupes tags across placement lists in order, keeping the first
-// occurrence. The result has one slice per input list.
-func Dedupe(lists ...[]Entry) [][]Entry {
-	seen := make(map[string]bool)
-	out := make([][]Entry, len(lists))
-	for i, list := range lists {
-		out[i] = UniqueByTag(list, seen)
-	}
-	return out
-}
-
-// DedupeTags is an alias for Dedupe.
-func DedupeTags(lists ...[]Entry) [][]Entry {
-	return Dedupe(lists...)
 }
 
 // ReadOrderLess orders entries of equal priority: by group, then as read. Tags

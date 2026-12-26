@@ -78,7 +78,7 @@
 - One insertion spec and per-variant defaults; character description/notes/extra entries and starred notes never fork insertion logic.
 - Explicit `enabled:false` never fires; OR semantics never become AND; a missing method never becomes always-on.
 - Probability (trigger or gate) rolls at most once per pull and never in recursion; transient rerolls per pull.
-- Tags are deduped across baked/appended/transient; trigger matching uses original text; rendering uses effective text.
+- An entry stands in one place at a time (baked, appended or transient), by stored identity; trigger matching uses original text; rendering uses effective text.
 - Malformed entries skipped; lore never writes chat rows. Baked deletes, book replacement, and MCW-forcing append/transient/lorebook overage force a rebuild.
 - Rebuild and append run the same evaluation over the same corpus, recursion included, and agree.
 
