@@ -29,7 +29,7 @@ const (
 // with the reason when it is not.
 type AvailableFunc func(ctx context.Context, endpoint string) (bool, string)
 
-// ScanFunc is the injected scan/write port implemented by W3 compress + W4 chat
+// ScanFunc is the injected scan/write port implemented by compress + chat
 // rows. The runner owns only scheduling, config resolution, and server engine
 // availability; scan selection, leases, and CAS writes stay in ScanFunc.
 type ScanFunc func(ctx context.Context, cfg Config, p Provider) error
@@ -227,7 +227,7 @@ func (r *Runner) Close(ctx context.Context) error {
 }
 
 // Enqueue wakes the loop for an immediate scan (coalesced). Account-specific
-// selection stays in ScanFunc/W3.
+// selection stays in ScanFunc.
 func (r *Runner) Enqueue(accountID string) {
 	if r == nil {
 		return

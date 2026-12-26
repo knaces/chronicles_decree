@@ -50,7 +50,7 @@ import { toUiError } from './helpers';
 import { runStoreMutation } from './mutation';
 import type { UiError } from './types';
 
-// Library store (Phase 4): owns per-kind library view state and every
+// Library store: owns per-kind library view state and every
 // `sync.library` entity/entry mutation via the facade (step-up wrapped). The
 // read catalog arrays stay solely in `stores/collections.ts`; this store only
 // derives lorebook entries from the `lorebook_entry` record mirror. Mutations

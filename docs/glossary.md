@@ -61,25 +61,3 @@
 | Companion | Optional Node.js LLMLingua-2 sidecar over loopback for prompt compression. |
 | Job lost | Typed stream error when a live job cannot be resumed (e.g. server restart); the client resyncs from the state snapshot. |
 | Capabilities | `GET /capabilities` handshake: API version, feature flags, build version. |
-
-## Decision ids
-
-Design pages cite old design items by id. The register itself ended with the December 2026 rebuild; its text is in git (`git show a634dc28^:docs/plans/PLAN.md` and `a634dc28^:docs/archive/deferred-resolved.md`). Ids cited today:
-
-| Id | Subject |
-|---|---|
-| D-031, D-119 | Retrieval: relevance scoring, vectors, web search ([retrieval](plans/retrieval.md)) |
-| D-038, D-107 | Chat sharing bundle; names of shared files |
-| D-052 | Scripting in the command system: math and conditions, not a script engine |
-| D-056 | Character expressions |
-| D-083 | Resending a captured provider request without storing the result |
-| D-087 | Packaging and setup of the companion |
-| D-088, D-110, D-113 | Gallery work; moving and editing images in a chat; image links |
-| D-106 | SillyTavern card import |
-| D-112 | Display-only macros and regex over the shown history |
-| D-121 | Copying a chat lorebook into a user lorebook |
-| D-144, D-158 | Guided generation: diagnostics; more content kinds |
-| D-161 | Lore `surfaces`, separate from trigger scope |
-| D-162 | Model metadata sources |
-| D-164, D-165 | Tags, favorites and sorting for universes and new chats |
-| D-170 | Compression split: the system owns server policy, the profile owns its own choices |

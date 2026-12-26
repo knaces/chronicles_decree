@@ -67,7 +67,7 @@ func (m *Manager) WriteCompressed(ctx context.Context, chatID, turnID, source, t
 
 // ScanCompressed runs compress.Scan for a chat turn selection through the
 // manager's per-chat session lock so scans serialize with row edits/deletes
-// and other compression calls. W6 compression workers call this instead of
+// and other compression calls. Compression workers call this instead of
 // compress.Scan directly. Missing chats/data return typed NotFound; the clock
 // is the manager clock.
 func (m *Manager) ScanCompressed(ctx context.Context, chatID string, policy compress.ScanPolicy) ([]compress.Candidate, error) {

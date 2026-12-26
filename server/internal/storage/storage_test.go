@@ -752,7 +752,7 @@ func TestW5ActionAndMediaSchemas(t *testing.T) {
 		return nil
 	})
 	if err != nil {
-		t.Fatalf("insert profile W5 rows: %v", err)
+		t.Fatalf("insert profile action and media rows: %v", err)
 	}
 	profileCases := []struct {
 		name string
@@ -780,10 +780,10 @@ func TestW5ActionAndMediaSchemas(t *testing.T) {
 		}
 		return tx.QueryRow(ctx, `SELECT tags_json, note, size_bytes FROM entity_media WHERE id = 'm1'`).Scan(&mediaTags, &mediaNote, &mediaSize)
 	}); err != nil {
-		t.Fatalf("read profile W5 rows: %v", err)
+		t.Fatalf("read profile action and media rows: %v", err)
 	}
 	if actionState != "queued" || actionRevision != 1 || mediaTags != "[]" || mediaNote != "" || mediaSize != 0 {
-		t.Fatalf("profile W5 defaults = %q %d %q %q %d", actionState, actionRevision, mediaTags, mediaNote, mediaSize)
+		t.Fatalf("profile action and media defaults = %q %d %q %q %d", actionState, actionRevision, mediaTags, mediaNote, mediaSize)
 	}
 
 	chat := openTest(t, Chat)
@@ -795,7 +795,7 @@ func TestW5ActionAndMediaSchemas(t *testing.T) {
 		return err
 	})
 	if err != nil {
-		t.Fatalf("insert chat W5 rows: %v", err)
+		t.Fatalf("insert chat action and media rows: %v", err)
 	}
 	chatCases := []struct {
 		name string
@@ -825,10 +825,10 @@ func TestW5ActionAndMediaSchemas(t *testing.T) {
 		}
 		return tx.QueryRow(ctx, `SELECT anchor_turn_id, variant_of, origin, revision FROM chat_image WHERE id = 'ci1'`).Scan(&imageAnchor, &imageVariant, &imageOrigin, &imageRevision)
 	}); err != nil {
-		t.Fatalf("read chat W5 rows: %v", err)
+		t.Fatalf("read chat action and media rows: %v", err)
 	}
 	if actionPayload != "{}" || actionOutcome != "{}" || actionTerminal != 0 || imageAnchor.Valid || imageVariant != "" || imageOrigin != "manual" || imageRevision != 1 {
-		t.Fatalf("chat W5 defaults = %q %q %d anchor=%v %q %q %d", actionPayload, actionOutcome, actionTerminal, imageAnchor, imageVariant, imageOrigin, imageRevision)
+		t.Fatalf("chat action and media defaults = %q %q %d anchor=%v %q %q %d", actionPayload, actionOutcome, actionTerminal, imageAnchor, imageVariant, imageOrigin, imageRevision)
 	}
 }
 

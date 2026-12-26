@@ -50,4 +50,4 @@ node dist/compressor_server.mjs --host 127.0.0.1 --port 8099 --preload mbert
 ## Future hooks
 
 - A device choice (GPU inference) would be a flag here, set by server supervision.
-- Node.js is not bundled (D-087); setup points to the official download when it is missing.
+- Node.js is not bundled; setup points to the official download when it is missing.

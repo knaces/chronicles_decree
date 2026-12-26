@@ -1,4 +1,4 @@
-# Retrieval: recall, vectors, web search (D-119/D-031)
+# Retrieval: recall, vectors, web search
 
 **Purpose.** Long chats outgrow the context window. Retrieval brings back the few old passages that matter for the next reply, without touching the cached prefix. Ownership of lore stays in [lore](../../server/docs/prompting-lore.md); this plan adds a source of text, not a second lore system.
 

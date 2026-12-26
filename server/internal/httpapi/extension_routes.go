@@ -2,7 +2,7 @@ package httpapi
 
 import "net/http"
 
-// RegisterExtensionRoutes registers the W4 card extension store routes.
+// RegisterExtensionRoutes registers the card extension store routes.
 func RegisterExtensionRoutes(reg *Registry, deps Deps) {
 	h := &handlers{deps: deps}
 

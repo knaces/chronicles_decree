@@ -273,7 +273,7 @@ func clonePartyDeep(p Party) Party {
 }
 
 // ApplyOffstage returns a deep-copied party with the named member's presence
-// cleared and whether a member matched. It is pure; W5 persists the cleared
+// cleared and whether a member matched. It is pure; the caller persists the cleared
 // presence through SetPresent(ctx, chatID, memberID, false).
 func ApplyOffstage(p Party, memberID string) (Party, bool) {
 	cp := clonePartyDeep(p)

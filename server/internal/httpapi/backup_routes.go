@@ -10,7 +10,7 @@ import (
 	"chronicles-decree/server/internal/backup"
 )
 
-// RegisterBackupRoutes registers the W6 admin backup and staged-restore
+// RegisterBackupRoutes registers the admin backup and staged-restore
 // routes. Admin restore stages only; the live swap runs at the next startup.
 func RegisterBackupRoutes(reg *Registry, deps Deps) {
 	h := &handlers{deps: deps}

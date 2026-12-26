@@ -50,7 +50,7 @@ type Input struct {
 
 const quickReplyColumns = `id, name, display_name, shortcut, text, category, position, created_by, version, tags_json, created_at, updated_at, revision`
 
-// Hooks are optional W3 semantic validators wired at integration.
+// Hooks are optional semantic validators wired at integration.
 type Hooks struct {
 	// ValidateShortcut validates a normalized /shortcut (non-empty). Space
 	// wiring passes the shared command registry's ValidateShortcut so custom

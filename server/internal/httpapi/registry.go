@@ -1,6 +1,6 @@
 // Package httpapi is the single HTTP edge: route registration metadata,
 // middleware, strict JSON decoding, the typed error envelope, auth/space
-// guards, the W1 routes, and static-host fallback.
+// guards, the base routes, and static-host fallback.
 package httpapi
 
 import (

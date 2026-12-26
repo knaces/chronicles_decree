@@ -77,5 +77,5 @@
 
 ## Future hooks
 
-- **D-083 replay:** non-persisting action/job using the same stream shape.
-- **D-164/D-165** universe favorites/tags/sorts and **D-162** model metadata changes do not change the protocol; new operations reuse the owner action + stream shape.
+- **Stored-request replay:** non-persisting action/job using the same stream shape.
+- New operations reuse the owner action + stream shape.

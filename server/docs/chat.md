@@ -91,5 +91,5 @@
 
 ## Future hooks
 
-- **D-113** image delivery; **D-083** stored-request replay.
-- **D-112** view transform never touches chat rows; it transforms prompt/display views.
+- **Stored-request replay:** the answer to a resent provider request is shown and never becomes a row.
+- **Display rules** change how the shown history looks and never touch chat rows.

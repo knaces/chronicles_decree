@@ -14,7 +14,7 @@ import (
 	"chronicles-decree/server/internal/scroll"
 )
 
-// connectionResolver is the single W5 connection precedence resolver used by
+// connectionResolver is the single connection precedence resolver used by
 // generation admission, reply calls, and prompt previews. It reads chat sparse
 // settings, effective profile values, and provider connection snapshots; it
 // never writes state.

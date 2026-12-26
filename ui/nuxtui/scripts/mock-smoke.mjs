@@ -1433,7 +1433,7 @@ async function main() {
   const delSecret = await request('DELETE', '/secrets/smoke-key', { body: {} });
   check('DELETE unreferenced secret ok', delSecret.status === 200);
 
-  // 3b. Phase 5 mock parity: secrets, APIs, connections, profile config ----
+  // 3b. Mock parity: secrets, APIs, connections, profile config ----
   const p5Snapshot = {
     secrets: JSON.parse(JSON.stringify(mockState.secrets)),
     apis: JSON.parse(JSON.stringify(mockState.apis)),
@@ -4974,7 +4974,7 @@ async function main() {
   const lostEventsBody = await lostEvents.response.json();
   check('job lost events JSON code job_lost', lostEventsBody.code === 'job_lost');
 
-  // Phase 2 live send: abort connection mid-stream + resume via job events cursor
+  // Live send: abort connection mid-stream + resume via job events cursor
   const reconnectChat = await newFixtureChat('Reconnect Smoke Chat');
   const reconnectChatId = reconnectChat.id;
   const reconnectText = 'Reconnect probe message: stream survives a dropped connection.';
@@ -5092,7 +5092,7 @@ async function main() {
       reconnectState.body.rows.every((r) => typeof r.text === 'string' && !r.text.includes(initialReasoningText)),
   );
 
-  // Phase 2 Stop & Send: immediate cancel + successor send queued behind settlement
+  // Stop & Send: immediate cancel + successor send queued behind settlement
   const stopSendChat = await newFixtureChat('Stop and Send Smoke Chat');
   const stopSendChatId = stopSendChat.id;
   const stopSendFirstText = 'Stop and Send first message: reply should settle cancelled.';
@@ -6052,7 +6052,7 @@ async function main() {
   const rowState3 = await request('GET', `/chats/${rowChatId}/state`);
   check('row delete left empty row list', rowState3.body.rows.length === 0);
 
-  // D-110 chat image row routes: update/anchor/move/delete/group-delete
+  // Chat image row routes: update/anchor/move/delete/group-delete
   const imgChat = await newFixtureChat('Image Row Ops Chat');
   const imgChatId = imgChat.id;
   const imgRowR0 = addChatRow(imgChat, { position: 500, role: 'user', author: 'Traveller', text: 'r0 boundary' });
@@ -7907,10 +7907,10 @@ async function main() {
   const localAfterDelete = await request('GET', '/account', { jar: loginReqJar });
   expectError('deleted account session rejected -> 401', localAfterDelete, 401, 'unauthorized');
 
-  // 12b. Phase 6 UI-consumed flows -------------------------------------------
+  // 12b. UI-consumed flows -------------------------------------------
   // Derived-auth reset left admin2 (passworded active admin) as the only admin;
   // profile/system config are seeded; pending restore is clear. Exercise the
-  // remaining Phase 6 gaps and restore profile/system/control state for the tail.
+  // remaining gaps and restore profile/system/control state for the tail.
   cookieJar.clear();
   const p6Login = await request('POST', '/auth/login', { body: { username: 'admin2', password: 'admin2pass' } });
   check('p6 login as remaining passworded admin', p6Login.status === 200 && typeof p6Login.body.account.id === 'string');
@@ -8306,7 +8306,7 @@ async function main() {
   mockState.profile = p6ProfileSnapshot;
   const p6ProfileRestored = await request('GET', '/profile/config');
   check(
-    'p6 profile config restored to seeded values after Phase 6 checks',
+    'p6 profile config restored to seeded values after UI flow checks',
     p6ProfileRestored.status === 200 &&
       p6ProfileRestored.body.revision === p6ProfileSnapshot.revision &&
       p6ProfileRestored.body.values.scroll.turn_grouping === p6ProfileSnapshot.values.scroll.turn_grouping &&
@@ -8866,7 +8866,7 @@ async function main() {
     emptyBody.body.error === 'request body is required' && !('detail' in emptyBody.body),
   );
 
-  // D4/D10 zero-value admin create/patch/delete + username/password validation
+  // Zero-value admin create/patch/delete + username/password validation
   const noAdminCreate = await request('POST', '/admin/accounts', {
     jar: parityJar,
     body: { username: 'parity-no-admin', password: 'somepass1' },

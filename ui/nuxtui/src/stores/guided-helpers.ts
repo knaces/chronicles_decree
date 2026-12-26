@@ -32,7 +32,7 @@ export const GUIDED_LOREBOOK_KIND = 'lorebook';
 export const GUIDED_CHARACTER_KIND = 'character';
 export const GUIDED_LORE_ENTRY_KIND = 'lore_entry';
 
-/** Steps that only need the universe as reference context (D-158). */
+/** Steps that only need the universe as reference context. */
 export function isGuidedUniverseContentKind(kind: string): boolean {
   return kind === GUIDED_LOREBOOK_KIND || kind === GUIDED_CHARACTER_KIND;
 }

@@ -28,7 +28,7 @@ type StagePlan struct {
 // StageRunRequest is the contract passed to a StageRunner after the owning
 // operation's guarded deletion transaction. Stage keys/positions: primary
 // slots sit at BoundaryPosition + PositionGap (or the kept primary row's
-// position for R3); party/universe slots are computed by the runner (W5/party
+// position for R3); party/universe slots are computed by the runner (party
 // slot math) from PrimaryPosition, and a plan named "main" is pre-reserved at
 // PrimaryPosition. KeepThroughRowID is the row kept (deletion target);
 // TailRowID is the newest remaining row; BoundaryID is the turn boundary row
@@ -68,7 +68,7 @@ type StageRunner interface {
 	RunStages(ctx context.Context, req StageRunRequest) error
 }
 
-// StageRunnerFunc adapts a function to StageRunner (used by tests and W5).
+// StageRunnerFunc adapts a function to StageRunner (used by tests and generation).
 type StageRunnerFunc func(ctx context.Context, req StageRunRequest) error
 
 // RunStages implements StageRunner.

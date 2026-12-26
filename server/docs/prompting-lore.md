@@ -9,7 +9,7 @@
 - Profile lore resolution (`space/prompt_resolve.go`): G2 comes from active card `data.lorebook` ordered position then key with sequential card ids and `Self` = card display name; G4 comes from the user books attached to the chat (`lorebook.refs` creation snapshot, in attachment order, sequential ordinal view ids) with literal `{{self}}`; missing attached books are skipped and malformed stored entries are skipped.
 - Entry fields: description, keywords, trigger methods/scope, turn type (user|universe|any), probability, probability gate, cooldown, cadence, match depth/token window, recursion settings, transient flag, ignore-budget flag, priority, enabled, surfaces.
 - Field defaults: `description` required; `priority=1000`, `match_turns=4`, `match_token_window=2000`, `turn_type=user`, `transient=false`, `ignore_budget=false`, `probability_gate=false`, `cooldown=0`; probability `0..100`; invalid values rejected at write.
-- Trigger `scope` selects where to scan/look (chat rows, active instructions, rendered party, joined lore), bounded by `match_turns`/`match_token_window`; `surfaces` (D-161, a first-class field from day one) selects which prompt surfaces the entry may be placed in. They are independent; per-surface evaluation and budgets never share pending state.
+- Trigger `scope` selects where to scan/look (chat rows, active instructions, rendered party, joined lore), bounded by `match_turns`/`match_token_window`; `surfaces` selects which prompt surfaces the entry may be placed in. They are independent; per-surface evaluation and budgets never share pending state.
 - An entry of an attached book that repeats an entry of the card's lorebook (same key and content) is left out, so a copy of that lorebook is not sent twice. A character that came with the universe has lore only through its library sheet, once per sheet.
 - `toggles.lorebook` leaves out chat books and the G2 lorebook that the chat switched off ([chat.md](chat.md)). G5 covers every attached party member, muted or not ([party.md](party.md)).
 - Malformed stored entries are skipped, never break prompt assembly. Universe/character-authored text expands `{{self}}`; chat/user books leave it literal.
@@ -44,7 +44,7 @@
 - Static/baked entries render once at rebuild (grouped references section, order group -> priority -> read order, so entry 10 follows entry 9; the transient block orders priority -> group -> read order, then starred entries in the order of the notes panel); living entries append or update on later turns, each placed after the last history turn at the pull that triggered it and kept there until the next rebuild (if that turn is deleted, the append moves to the end of the history once); transient entries render in the transient section every pull (order priority -> tag) and re-evaluate/reroll on regeneration.
 - Tags (`[G#,R#]`) identify entries; baked/appended entries never repeat in transient. Rendering and trigger matching both use the description.
 - **Compression:** lore is instructions and reference text, so nothing compresses it on its own and an entry holds one text. To shorten an entry, `POST /compression/preview` returns the server engine's compression of a text and stores nothing; the editor shows it for correction and saves it through the ordinary entry update. There is no version history to restore the longer text from.
-- Surfaces: each entry declares which prompt surfaces it participates in (D-161); evaluation and budget state are per surface.
+- Surfaces: each entry declares which prompt surfaces it participates in; evaluation and budget state are per surface.
 
 ## Budgets and selection
 
@@ -71,7 +71,7 @@
 | Entry storage, homes, resolution | lorebook manager + character/chat managers | books/entries and chat book lifecycle; sheet/starred rows resolved through one lore pipeline |
 | Trigger evaluation, selection, placement, budgets | prompting | read-only per pull |
 | Token accounting | scroll | ceiling derived from scroll budget |
-| Import/export/copy | lorebook manager + library | bundle/shared formats; chat-to-user copy (D-121) |
+| Import/export/copy | lorebook manager + library | bundle/shared formats; chat-to-user copy |
 
 ## Invariants
 
@@ -91,4 +91,4 @@
 
 ## Future hooks
 
-- **D-119/D-031:** corpus source, top-N/threshold score semantics, vector index owner, websearch tool seam; **D-112:** view transform never changes lore evaluation.
+- **Retrieval** ([plan](../../docs/plans/retrieval.md)): corpus source, top-N/threshold score semantics, vector index owner, websearch tool seam; display rules never change lore evaluation.

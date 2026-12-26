@@ -59,5 +59,5 @@
 
 - Missing or blank template/schema -> `not_configured` (400); non-chat connection -> 400; fit failure -> 400 naming tokens/context; provider error -> 502; malformed or truncated output -> 422 `guided_invalid` with raw tail.
 - Invalid card payload/unknown kind/bad override template or schema -> 400 validation before any action row/job; empty input, no greetings, duplicate names -> 400 before provider call.
-- Output-cap truncation, provider stop, and malformed JSON are distinguishable (D-144 diagnostics); error details carry raw tail, finish reason, response id, truncation cause, and validation errors.
+- Output-cap truncation, provider stop, and malformed JSON are distinguishable; error details carry raw tail, finish reason, response id, truncation cause, and validation errors.
 - Stale host draft after requests exist disables Finish until the host draft matches; closing a host keeps in-flight client session requests.

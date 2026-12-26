@@ -22,7 +22,7 @@ Related: cache identity/profiles in [prompting-cache.md](prompting-cache.md); bu
 | Scenario instructions / post / greetings | active scenario (no scope) | Scenario overlays a universe; scenario scope removed (always applies to the selected chat; surfaces remain on lore/promptbook/instruction sets/card scopes); image textgen reads scenario instruction as user surface; greetings belong to the scenario overlay; image_style layered bias injected with image generation ([images-media.md](images-media.md)) |
 | Card example, chat define, party cast | every surface | Chat define is "The user is <name>." (persona or profile name); party cast lists every attached member except the user, muted or not |
 | Promptbook entries | placement instruction/post + scope set | Referenced from profile config/chat settings, never from cards; merged profile-first then chat, deduped; per-chat toggles/mutes |
-| Lore entries | every surface + per-entry `surfaces` (D-161) | Trigger scope (where to look) is separate from surfaces (where it applies); see [prompting-lore.md](prompting-lore.md) |
+| Lore entries | every surface + per-entry `surfaces` | Trigger scope (where to look) is separate from surfaces (where it applies); see [prompting-lore.md](prompting-lore.md) |
 | Action writer | profile-controlled, every surface | Optional db-writer instruction, off unless `prompting.scene.action_writer_enabled` is true, and the expression instruction while a speaker of the call has expression pictures ([expressions.md](expressions.md)); never in the cached prefix |
 | Extension state (extension store) | every surface or per-definition scope | Current tracked records regenerated each pull; volatile tail; never in prefix hash ([extensions.md](extensions.md)) |
 | History and main | every surface | Grouping full_round/party_rows; main excluded from prefix hash |
@@ -44,7 +44,7 @@ Related: cache identity/profiles in [prompting-cache.md](prompting-cache.md); bu
 
 ## Diagnostics
 
-- Read-only previews expose effective blocks, budget report, lore activation, prefix hash, cache hints, per-profile party prompts, and token estimate; they never call providers or mutate state. Stored-request replay (D-083) is a future raw-body path outside prompt building.
+- Read-only previews expose effective blocks, budget report, lore activation, prefix hash, cache hints, per-profile party prompts, and token estimate; they never call providers or mutate state. Stored-request replay is a future raw-body path outside prompt building.
 
 ## Ownership
 
@@ -73,5 +73,5 @@ Related: cache identity/profiles in [prompting-cache.md](prompting-cache.md); bu
 
 ## Future hooks
 
-- **D-112** view pipeline reuses renderer/macro/regex definitions on a read-only history view; no second prompt pipeline or storage; display never fires commands.
-- **D-119/D-031** retrieval/score and websearch contribute through contributor contracts; **D-052** command hooks use the command/action registry; **D-083** replay bypasses prompt building.
+- **Display rules** reuse renderer/macro/regex definitions on a read-only history view; no second prompt pipeline or storage; display never fires commands.
+- Retrieval and web search join through contributor contracts; command hooks use the command/action registry; stored-request replay bypasses prompt building.

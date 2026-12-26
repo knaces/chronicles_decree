@@ -2,7 +2,7 @@ package httpapi
 
 import "net/http"
 
-// RegisterChatRoutes registers the W4 chat lifecycle, rows, settings,
+// RegisterChatRoutes registers the chat lifecycle, rows, settings,
 // lorebook, starred, and search routes.
 func RegisterChatRoutes(reg *Registry, deps Deps) {
 	h := &handlers{deps: deps}

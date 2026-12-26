@@ -29,7 +29,7 @@ const TEST_PATH_RE = /(^|\/)__tests__(\/|$)|\.(test|spec)\.[cm]?[jt]sx?$/;
 const BANNED_PACKAGES = new Set(['ai', '@ai-sdk/vue', 'openvue']);
 const BANNED_PREFIXES = ['@openvue/'];
 
-// Runtime pins recorded in package.json for later Phase 1 sub-scopes / phases.
+// Runtime pins recorded in package.json ahead of their first import.
 // Each value names the owning layer that must import it and remove the entry.
 const PENDING_IMPORTS = {};
 

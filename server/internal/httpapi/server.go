@@ -181,9 +181,9 @@ type Deps struct {
 	// ConfigEffects classifies system config changes into live vs
 	// restart-required effects; nil uses DefaultAppConfigEffects.
 	ConfigEffects *config.SystemConfigEffects
-	// Modules are domain route registration functions appended after the W1
+	// Modules are domain route registration functions appended after the base
 	// routes. Nil selects DefaultRouteModules; an explicit empty slice
-	// registers only the W1 base routes.
+	// registers only the base routes.
 	Modules []RouteModule
 }
 

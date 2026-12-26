@@ -54,7 +54,7 @@ type PreparedEntry struct {
 	Fingerprint string
 }
 
-// Hooks are optional W3 semantic validators wired at integration.
+// Hooks are optional semantic validators wired at integration.
 type Hooks struct {
 	// NormalizeScope validates/canonicalizes the prompt surface set.
 	NormalizeScope func([]string) ([]string, error)

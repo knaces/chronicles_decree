@@ -127,4 +127,4 @@ Connection tokenizer -> encoding inferred from the model name -> default BPE -> 
 
 ## Future hooks
 
-- **D-119/D-031** vectors join recall and score lore by meaning ([retrieval](../../docs/plans/retrieval.md)).
+- Vectors join recall and score lore by meaning ([retrieval](../../docs/plans/retrieval.md)).

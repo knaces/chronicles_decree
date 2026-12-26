@@ -19,7 +19,7 @@ import (
 	"chronicles-decree/server/internal/universe"
 )
 
-// RegisterLibraryRoutes registers the W2 content-library routes.
+// RegisterLibraryRoutes registers the content-library routes.
 func RegisterLibraryRoutes(reg *Registry, deps Deps) {
 	h := &handlers{deps: deps}
 

@@ -25,8 +25,7 @@ const health = useHealthStore();
 const uiState = useUiStateStore();
 const { showPanel } = useChatPanelToggle();
 
-// Chat / ChatStateResponse carry no branch metadata (Phase 2 pre-flight
-// deviation): the branch slot stays hidden until the contract exposes it.
+// Chat / ChatStateResponse carry no branch metadata: the branch slot stays hidden until the contract exposes it.
 /** "1/3" while a party reply writes more than one stage. */
 const stages = computed(() => {
   const job = chat.activeTextJob;

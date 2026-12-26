@@ -13,4 +13,3 @@ Design and behavior contracts for the primary Nuxt UI project (theme id `nuxtui`
 Standards (skeleton, line budgets, ASCII, present tense): [../../../docs/AGENTS.md](../../../docs/AGENTS.md).
 Server contracts live in [../../../server/docs/index.md](../../../server/docs/index.md); link, never duplicate.
 UI-project convention: [../../AGENTS.md](../../AGENTS.md).
-Roadmap and approval gates: [../../../docs/archive/plans/nuxtui-rebuild.md](../../../docs/archive/plans/nuxtui-rebuild.md), [../../../docs/archive/plans/nuxtui-remediation-2.md](../../../docs/archive/plans/nuxtui-remediation-2.md).

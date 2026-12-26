@@ -53,5 +53,5 @@ Writing one by hand: [card-format.md](card-format.md).
 ## Future hooks
 
 - Profile/entity-scoped extension storage reuses the compound-key store envelope; more display parts (formats, sorting/grouping); editing records by hand; card export/import with data; scenario-defined extensions.
-- **D-052** scripting maps into the same command/store registry; **D-119/D-031** retrieval may query extension data.
+- [Command expressions](command-expressions.md) use the same command/store registry; retrieval may query extension data.
 - Physical per-extension tables (`ext_<uid>`) are not used by default; revisit only with a measured need after the generic table exists.

@@ -70,6 +70,6 @@
 
 ## Future hooks
 
-- **D-112** view transform reuses macro/regex definitions; never touches cache entries.
-- **D-083** stored replay bypasses scroll and cache hints.
+- **Display rules** never touch cache entries.
+- **Stored-request replay** bypasses scroll and cache hints.
 - New profiles/scope IDs extend the two tables above; new providers add identity fields to provider identity.

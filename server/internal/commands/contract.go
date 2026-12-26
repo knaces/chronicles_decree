@@ -131,14 +131,14 @@ type DataCommand struct {
 	Value    string
 }
 
-// DataExecutor is supplied by the owning managers (W4 chat manager,
+// DataExecutor is supplied by the owning managers (chat manager,
 // extension manager, registered prompts/entities). It only addresses
 // committed records and never the uncommitted tail.
 type DataExecutor interface {
 	ExecuteData(ctx context.Context, cmd DataCommand, inv Invocation) (Result, error)
 }
 
-// ActionQueue is the W5 owner-action queue seam used by /image and /party.
+// ActionQueue is the owner-action queue seam used by /image and /party.
 type ActionQueue interface {
 	SubmitAction(ctx context.Context, kind string, inv Invocation) (Result, error)
 }

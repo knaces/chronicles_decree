@@ -19,7 +19,7 @@ import (
 	"chronicles-decree/server/internal/universe"
 )
 
-// Entity manager hooks wiring the W3 semantic validators into W2 storage
+// Entity manager hooks wiring the semantic validators into the entity
 // managers. All hooks share these helpers so stored shapes stay canonical.
 
 // universeHooks builds the universe semantic validators. The extension manager

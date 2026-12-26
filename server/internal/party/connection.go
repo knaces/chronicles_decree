@@ -3,7 +3,7 @@ package party
 import "strings"
 
 // ConnectionChoice carries candidate connection ids for one party/universe
-// call in precedence order. W5 selects ChatPartyConnectionID from the chat
+// call in precedence order. The caller selects ChatPartyConnectionID from the chat
 // party response/generation override setting and RoleConnectionID from the
 // party/group role connection according to the call kind; member connection and
 // response/generation overrides resolve into MemberConnectionID.

@@ -72,4 +72,4 @@
 
 ## Future hooks
 
-- **D-056** expressions via command/action registry; **D-110** image anchors per member/turn.
+- Image anchors per member, not only per turn.

@@ -22,7 +22,7 @@
 //                            allowed ONLY in compression/runtime.ts and
 //                            `js-tiktoken` ONLY in compression/algorithm.ts;
 //                            the single designated importer outside the
-//                            layer is stores/compression.ts (C3 wiring)
+//                            layer is stores/compression.ts
 //   shared/**             -> pure/transport-free: relative shared modules and @/contracts/* only;
 //                            no stores/sync/views/components/app/surfaces/design, Dexie, transport globals
 //   contracts/**          -> only `zod` and relative modules inside contracts/

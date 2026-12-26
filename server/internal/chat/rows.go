@@ -228,7 +228,7 @@ func (m *Manager) occupiedPositionTx(ctx context.Context, tx storage.Tx, positio
 // NextHistoryPositionTx allocates the next free history position for chatID
 // inside the caller's transaction using the single allocator over all
 // registered position sources plus the chat's in-memory stage
-// reservations. W5 image rows call it from chat.WriteTx or another held
+// reservations. Image rows call it from chat.WriteTx or another held
 // Session transaction; the caller must hold the per-chat session lock across
 // the allocation and insert (the raw allocator is not exposed). The same
 // allocation rules apply as AppendRow: 0 when no source has rows/reservations,

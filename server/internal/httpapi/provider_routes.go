@@ -10,7 +10,7 @@ import (
 	"chronicles-decree/server/internal/secrets"
 )
 
-// RegisterProviderRoutes registers the W2 provider/secrets/model-info routes.
+// RegisterProviderRoutes registers the provider/secrets/model-info routes.
 func RegisterProviderRoutes(reg *Registry, deps Deps) {
 	h := &handlers{deps: deps}
 

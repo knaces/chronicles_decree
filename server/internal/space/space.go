@@ -242,7 +242,7 @@ func ChatDir(dataDir, accountID string) string {
 }
 
 // SecretKeyPath returns the reserved per-profile secret key path
-// <dataDir>/users/<accountID>/secret.key. W1 never creates it.
+// <dataDir>/users/<accountID>/secret.key. The space never creates it.
 func SecretKeyPath(dataDir, accountID string) string {
 	return filepath.Join(ProfileDir(dataDir, accountID), "secret.key")
 }

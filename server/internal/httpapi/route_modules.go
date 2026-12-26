@@ -1,7 +1,7 @@
 package httpapi
 
 // DefaultRouteModules returns the domain route modules registered when Deps
-// leaves Modules nil. Each track appends its module function here; base W1
+// leaves Modules nil. Each domain appends its module function here; base
 // route functions stay untouched.
 func DefaultRouteModules() []RouteModule {
 	return []RouteModule{

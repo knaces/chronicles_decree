@@ -50,11 +50,11 @@ type LiveAction struct {
 	Kind  string `json:"kind"`
 }
 
-// W5 action runner contract: one live action per chat is registered with
+// Action runner contract: one live action per chat is registered with
 // BeginLiveAction before any guarded mutation, released with ReleaseLiveAction
 // when the action ends, and the owning action's own writes (row edits, deletes,
 // moves, selections, operations) carry WithActionOwner(ctx, actionID) so live
-// guards allow them while refusing other callers. W5 never writes stage state
+// guards allow them while refusing other callers. The runner never writes stage state
 // directly; it uses the manager's stage/reservation helpers.
 
 // WithActionOwner marks ctx as issued by actionID so live-action guards allow
@@ -293,7 +293,7 @@ func (m *Manager) DropStage(ctx context.Context, chatID, stage string) error {
 }
 
 // DropStages removes the named stage reservations/records without writing rows.
-// It is the explicit multi-stage cleanup helper for W5 action runners; unknown
+// It is the explicit multi-stage cleanup helper for action runners; unknown
 // names and duplicates are no-ops. It serializes through the chat session lock
 // like other stage mutations; a missing chat or data file drops stale
 // in-memory state and returns nil (idempotent cleanup). A closed manager

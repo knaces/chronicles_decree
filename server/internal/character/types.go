@@ -88,7 +88,7 @@ type PreparedSheet struct {
 	Fingerprint string
 }
 
-// LoreEntryView is the shared read view consumed by W3 lore resolution.
+// LoreEntryView is the shared read view consumed by lore resolution.
 type LoreEntryView struct {
 	ID       int64           `json:"id"`
 	Home     string          `json:"home"`
@@ -102,7 +102,7 @@ type LoreEntryView struct {
 // Home is the lore group home for character sheets (G5).
 const Home = "character"
 
-// Hooks are optional W3 semantic validators wired at integration. Nil hooks
+// Hooks are optional semantic validators wired at integration. Nil hooks
 // default to structural validation only (JSON object shape, non-blank keys).
 type Hooks struct {
 	// NormalizeLoreSpec validates/normalizes an extra lore entry spec.

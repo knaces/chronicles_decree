@@ -23,7 +23,7 @@ import (
 	"chronicles-decree/server/internal/universe"
 )
 
-// AssetPort is the optional entity-media integration (W5). ExportAssets
+// AssetPort is the optional entity-media integration. ExportAssets
 // returns files with paths relative to the entity root; ImportAssetsTx
 // receives files stripped of the archive entity root and runs inside the
 // caller's profile transaction (it must only use the passed tx for SQL).

@@ -117,7 +117,7 @@ const createSeedMarker = `CREATE TABLE seed_marker (
     skipped_at INTEGER NOT NULL
 )`
 
-// --- W2 provider and library tables (profile tier migration 2) ---
+// --- Provider and library tables (profile tier migration 2) ---
 
 const createSecret = `CREATE TABLE secret (
     name TEXT PRIMARY KEY,
@@ -253,7 +253,7 @@ const createQuickReply = `CREATE TABLE quick_reply (
 
 const createQuickReplyShortcutIndex = `CREATE UNIQUE INDEX idx_quick_reply_shortcut ON quick_reply(lower(shortcut)) WHERE shortcut <> ''`
 
-// --- W6 UI-state tables (profile tier migration 2) ---
+// --- UI-state tables (profile tier migration 2) ---
 
 const createUIState = `CREATE TABLE ui_state (
     ui TEXT NOT NULL,
@@ -289,7 +289,7 @@ const createUIStateFeed = `CREATE TABLE ui_state_feed (
     next_seq INTEGER NOT NULL
 )`
 
-// --- W6 auth audit table (system tier migration 2) ---
+// --- Auth audit table (system tier migration 2) ---
 
 const createAuthAudit = `CREATE TABLE auth_audit (
     id TEXT PRIMARY KEY,
@@ -316,7 +316,7 @@ const createAuthDormant = `CREATE TABLE auth_dormant (
     created_at INTEGER NOT NULL
 )`
 
-// --- W4 chat tables (profile tier migration 3 + chat tier migration 2) ---
+// --- Chat tables (profile tier migration 3 + chat tier migration 2) ---
 
 const createChat = `CREATE TABLE chat (
     id TEXT PRIMARY KEY,
@@ -452,7 +452,7 @@ const createExtensionStore = `CREATE TABLE extension_store (
     PRIMARY KEY (ext_uid, namespace, entry)
 )`
 
-// --- W5 action and media tables (profile tier migration 4 + chat tier migration 3) ---
+// --- Action and media tables (profile tier migration 4 + chat tier migration 3) ---
 
 const createOwnerAction = `CREATE TABLE owner_action (
     id TEXT PRIMARY KEY,

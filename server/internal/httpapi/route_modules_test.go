@@ -11,8 +11,8 @@ func TestDefaultRouteModulesRegisterWithoutDuplicates(t *testing.T) {
 	if len(mods) < 8 {
 		t.Fatalf("DefaultRouteModules count = %d, want >= 8", len(mods))
 	}
-	// W4 S adds chat/party/extension module seams after RegisterPromptRoutes;
-	// registration stays duplicate-free even while they are empty.
+	// Chat, party and extension modules register after RegisterPromptRoutes;
+	// no route may be registered twice.
 	full := httpapi.NewRegistry()
 	httpapi.RegisterRoutes(full, httpapi.Deps{})
 	seen := map[string]bool{}

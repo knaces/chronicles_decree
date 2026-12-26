@@ -1,6 +1,6 @@
 // Package lore owns the lorebook entry contract, trigger evaluation,
 // selection/rendering, and lore budget pool math. It is pure: no storage, no
-// provider I/O. W2 lorebook managers validate writes through ValidateSpec and
+// provider I/O. Lorebook managers validate writes through ValidateSpec and
 // Normalize; scroll consumes normalized entries.
 package lore
 
@@ -251,7 +251,7 @@ func floatValue(p *float64, def float64) float64 {
 }
 
 // ValidateSpec validates the spec fields independently of the entry name. It
-// is the W2 write-validation seam.
+// is the write-validation seam.
 func ValidateSpec(spec Spec) error {
 	_, err := Normalize("entry", spec)
 	return err
@@ -259,7 +259,7 @@ func ValidateSpec(spec Spec) error {
 
 // NormalizeSpecJSON strictly decodes raw as a lore entry spec, validates it
 // through Normalize using key as the entry name, canonicalizes the surfaces
-// set, and returns the canonical JSON. It is the shared W3/W4 write
+// set, and returns the canonical JSON. It is the shared write
 // normalizer used by profile card/lorebook/character managers and chat
 // lorebook entries.
 func NormalizeSpecJSON(key string, raw json.RawMessage) (json.RawMessage, error) {

@@ -35,7 +35,7 @@ const maxPosition int64 = (1 << 62) - PositionGap
 // history allocator and move math (aliases maxPosition for cross-owner use).
 const MaxHistoryPosition int64 = maxPosition
 
-// PositionSource reports one history position source (committed chat rows, W5
+// PositionSource reports one history position source (committed chat rows,
 // image rows). Max reports the maximum existing position and whether the
 // source has any rows; Occupied reports whether any row of the source occupies
 // pos; After reports the lowest position above pos. SourceName identifies the source in conflict details.

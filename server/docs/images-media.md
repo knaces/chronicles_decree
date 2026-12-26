@@ -65,4 +65,4 @@
 
 ## Future hooks
 
-- **D-088 gallery UX:** in-place edit, tag presets, history.
+- **Gallery:** in-place edit, tag presets, history.

@@ -10,7 +10,7 @@
 // LABEL_1 logit -> token-to-word merge -> force_tokens -> drop_consecutive
 // -> percentile threshold search -> recombination.
 //
-// Deviations forced by the browser seam (recorded, parity-gated in P3):
+// Deviations forced by the browser seam (covered by the parity gate):
 // - Python's token_map rewrite (multi-token force_tokens replaced by
 //   [NEWi] added tokens in the raw text) becomes exact token-sequence
 //   matching over the token stream; chunk boundaries never split a match.

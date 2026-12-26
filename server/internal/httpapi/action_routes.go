@@ -2,7 +2,7 @@ package httpapi
 
 import "net/http"
 
-// RegisterActionRoutes registers the W5 owner action submission and job
+// RegisterActionRoutes registers the owner action submission and job
 // inspection/stream routes.
 func RegisterActionRoutes(reg *Registry, deps Deps) {
 	h := &handlers{deps: deps}

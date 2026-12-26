@@ -43,7 +43,7 @@ type LorebookEntryInput struct {
 	Spec     json.RawMessage
 }
 
-// LoreEntryView is the shared W3 lore read view for chat G1 entries (matching
+// LoreEntryView is the shared lore read view for chat G1 entries (matching
 // the profile managers' view shape). IDs are sequential starting at 1 across
 // books ordered by (name, id), entries ordered by (position, id).
 type LoreEntryView struct {

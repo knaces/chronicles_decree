@@ -345,8 +345,8 @@ type ImagePrompts struct {
 	Post     string `json:"post,omitempty"`
 }
 
-// Snapshot is the read-only chat/entity input for one prompt build. W4
-// implements PromptSource over chat DB + settings; W3 tests use fixtures.
+// Snapshot is the read-only chat/entity input for one prompt build. Space
+// implements PromptSource over chat DB + settings; scroll tests use fixtures.
 type Snapshot struct {
 	Rows       []Row                     `json:"rows,omitempty"`
 	Settings   ChatSettings              `json:"settings"`
@@ -408,7 +408,7 @@ type PromptSource interface {
 	Snapshot(ctx context.Context, chatID string) (Snapshot, error)
 }
 
-// Tokenizer is the connection text counter seam (W2 tokenizer consumes).
+// Tokenizer is the connection text counter seam.
 type Tokenizer interface {
 	Count(text string) int
 	Encoding() string
@@ -458,7 +458,7 @@ type BreakpointPolicy struct {
 	TTL  string // 5m | 1h
 }
 
-// ConnectionSnapshot is the resolved W2 connection snapshot consumed by scroll.
+// ConnectionSnapshot is the resolved connection snapshot consumed by scroll.
 type ConnectionSnapshot struct {
 	ID               string
 	ProviderIdentity string // base URL + secret account + model + cache-affecting option variant
@@ -708,7 +708,7 @@ type WarmSnapshot struct {
 	Rules               RenderRules
 }
 
-// Engine is the per-space scroll engine contract consumed by W4/W5/previews.
+// Engine is the per-space scroll engine contract consumed by replies and previews.
 type Engine interface {
 	Pull(ctx context.Context, source PromptSource, req PullRequest) (Payload, error)
 	Preview(ctx context.Context, source PromptSource, req PullRequest) (Payload, error)

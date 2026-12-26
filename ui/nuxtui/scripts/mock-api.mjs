@@ -7883,7 +7883,7 @@ handlers['chats.audio.bytes'] = (ctx) => {
   return undefined;
 };
 
-// --- Public picture links (D-113) -------------------------------------------------
+// --- Public picture links -------------------------------------------------
 
 function publicLinksAllowed() {
   return getPath(applicationConfigValues(state.systemConfig.values), 'sharing.public_links') === true;
@@ -7941,7 +7941,7 @@ handlers['public.media'] = (ctx) => {
   return undefined;
 };
 
-// --- Chat image row editing (D-110) --------------------------------------------
+// --- Chat image row editing --------------------------------------------
 
 const IMAGE_MOVE_GAP = 1000;
 const MAX_HISTORY_POSITION = 2 ** 62 - IMAGE_MOVE_GAP;

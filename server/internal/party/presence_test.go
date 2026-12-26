@@ -143,7 +143,7 @@ func TestOffstageClearPersistsAndClearsNextSelection(t *testing.T) {
 	if err != nil || len(selectionIDs(sel.Members)) != 1 {
 		t.Fatalf("present sticky should select: %+v, %v", sel, err)
 	}
-	// W5 OFFSTAGE flow: compute cleared party then persist via SetPresent.
+	// OFFSTAGE flow: compute cleared party then persist via SetPresent.
 	updated, found := ApplyOffstage(p, "1")
 	if !found || updated.Members[0].Present {
 		t.Fatalf("ApplyOffstage = %+v, %v", updated, found)

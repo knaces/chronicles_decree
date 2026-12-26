@@ -38,11 +38,11 @@ import {
 } from './real-smoke-helpers';
 import type { ChatRow, ChatStateResponse, ChatSummary, JobResponse } from './real-smoke-helpers';
 
-// Real-server cutover smoke gate (R3, D11): runs the production UI build
+// Real-server smoke gate: runs the production UI build
 // against the built Go server with a fresh temp data dir per test and a local
 // scripted OpenAI-compatible stub provider. Launch via `npm run smoke:real`
 // from ui/nuxtui; not part of `npm run verify`. Predicate waits only, no fixed
-// sleeps, one recorded run per cutover gate.
+// sleeps.
 
 test('first-run setup, stub connection, new chat send streams and commits', async ({ page }) => {
   await withRealEnvironment(async ({ stub, origin }) => {

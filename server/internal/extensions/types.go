@@ -23,7 +23,7 @@ type Caps struct {
 	ChatBytes int // 4194304
 }
 
-// DefaultCaps returns the frozen W4 extension store caps.
+// DefaultCaps returns the extension store caps.
 func DefaultCaps() Caps {
 	return Caps{
 		RowBytes:  65536,

@@ -145,7 +145,7 @@ func (e *Executor) stream(ctx context.Context, job *generation.JobHandle, prepar
 	}, nil
 }
 
-// invalidError builds the typed guided_invalid (HTTP 422) error with D-144
+// invalidError builds the typed guided_invalid (HTTP 422) error with
 // diagnostics. The raw output is truncated to a bounded tail and never trusted.
 func invalidError(
 	kind, reason, message, raw, finishReason, responseID string,

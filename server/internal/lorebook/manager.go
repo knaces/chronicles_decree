@@ -95,7 +95,7 @@ type PreparedBundleItem struct {
 	Fingerprint string
 }
 
-// LoreEntryView is the shared read view consumed by W3 lore resolution.
+// LoreEntryView is the shared read view consumed by lore resolution.
 type LoreEntryView struct {
 	ID       int64           `json:"id"`
 	Home     string          `json:"home"`
@@ -107,7 +107,7 @@ type LoreEntryView struct {
 	Ref      string          `json:"-"`
 }
 
-// Hooks are optional W3 semantic validators wired at integration.
+// Hooks are optional semantic validators wired at integration.
 type Hooks struct {
 	// NormalizeLoreSpec validates/normalizes an entry spec.
 	NormalizeLoreSpec func(key string, spec json.RawMessage) (json.RawMessage, error)

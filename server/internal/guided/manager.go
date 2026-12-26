@@ -76,7 +76,7 @@ func New(opts Options) (*Manager, error) {
 	return &Manager{opts: opts, registry: registry}, nil
 }
 
-// Registry exposes the kind registry for extension (D-158 kinds register here).
+// Registry exposes the kind registry for extension (new kinds register here).
 func (m *Manager) Registry() *Registry {
 	if m == nil {
 		return nil

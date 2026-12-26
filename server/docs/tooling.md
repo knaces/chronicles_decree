@@ -48,4 +48,4 @@
 ## Future hooks
 
 - New generated sections (stream event catalogue, capability matrix) follow the generate-and-check contract.
-- **D-087** packaging options stay in `packaging/`.
+- Packaging options stay in `packaging/`.

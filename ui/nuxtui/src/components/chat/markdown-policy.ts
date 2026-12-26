@@ -1,4 +1,4 @@
-// Markdown prose owner policy (Phase 2): parser/plugin options and the
+// Markdown prose owner policy: parser/plugin options and the
 // streaming caret effect shared by MarkdownProse.
 //
 // Sanitizer policy: raw HTML and Comark component/attribute syntax are disabled

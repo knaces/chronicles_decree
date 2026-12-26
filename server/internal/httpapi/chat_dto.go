@@ -281,7 +281,7 @@ type ChatResponse struct {
 }
 
 // ChatImageResponse is one chat image row projection in the chat state
-// snapshot. Images are populated by the W5 image owner.
+// snapshot. Images are populated by the image owner.
 type ChatImageResponse struct {
 	ID           string  `json:"id"`
 	Position     int64   `json:"position"`

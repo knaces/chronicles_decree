@@ -151,7 +151,7 @@ func ValidateSchemaOverride(text string) error {
 // snapshots; callers must not mutate the returned slice entries' slices.
 func BuiltinKindSpecs() []KindSpec { return builtinKindSpecs() }
 
-// builtinKindSpecs returns the closed W5 kind metadata and parsers. Shipped
+// builtinKindSpecs returns the closed kind metadata and parsers. Shipped
 // templates/schemas are filled from defaults defines at manager construction.
 func builtinKindSpecs() []KindSpec {
 	return []KindSpec{

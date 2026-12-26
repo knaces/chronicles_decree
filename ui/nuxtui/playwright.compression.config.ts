@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
-// Browser compression parity gate (C2/P3): own config, pattern of
+// Browser compression parity gate: own config, pattern of
 // `playwright.realsmoke.config.ts` + the vite `webServer` block in
 // `playwright.config.ts`. NOT part of `npm run verify`; run explicitly with
 // `npm run smoke:compression`. The golden fixtures are fixed

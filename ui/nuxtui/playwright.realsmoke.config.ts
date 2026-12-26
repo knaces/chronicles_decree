@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
-// Real-server cutover smoke gate (R3/D11): runs against the built Go server +
+// Real-server smoke gate: runs against the built Go server +
 // production UI bundle launched per test by `scripts/smoke-real.mjs`; separate
 // from `npm run verify` and the mock-backed browser smoke (`playwright.config.ts`).
 export default defineConfig({

@@ -63,7 +63,7 @@ export type {
   ConnectionsFilters,
 } from './connections';
 
-// Phase 5 pure cores: role defaults, profile form model, connections drafts.
+// Pure cores: role defaults, profile form model, connections drafts.
 export {
   CONNECTION_ROLE_KEYS,
   EDITABLE_ROLE_KINDS,

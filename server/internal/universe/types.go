@@ -62,7 +62,7 @@ func SplitMediaID(id string) (cardID, key string) {
 }
 
 // ExtensionDefinition is a declarative card extension definition. Its fields
-// beyond ext_uid are owned by W4 and preserved as raw JSON.
+// beyond ext_uid are owned by the extension store and preserved as raw JSON.
 type ExtensionDefinition struct {
 	UID string
 	Raw json.RawMessage
@@ -177,7 +177,7 @@ type PreparedCard struct {
 	Fingerprint string
 }
 
-// LoreEntryView is the shared read view consumed by W3 lore resolution.
+// LoreEntryView is the shared read view consumed by lore resolution.
 type LoreEntryView struct {
 	ID       int64           `json:"id"`
 	Home     string          `json:"home"`
@@ -191,7 +191,7 @@ type LoreEntryView struct {
 // Home is the lore group home for universe cards (G2).
 const Home = "universe"
 
-// Hooks are optional W3/W4 semantic validators wired at integration. Nil hooks
+// Hooks are optional semantic validators wired at integration. Nil hooks
 // default to structural validation only (JSON object shape, non-blank names).
 type Hooks struct {
 	NormalizeScope     func([]string) ([]string, error)

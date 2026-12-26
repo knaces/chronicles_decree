@@ -52,5 +52,4 @@
 
 ## Future hooks
 
-- **D-083** stored-request replay: resend through the provider layer's raw-body seam without persisting.
-- **D-056** character expressions: action hooks that never touch commit.
+- **Stored-request replay:** resend a captured provider request through the provider layer's raw-body seam without persisting.

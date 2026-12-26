@@ -248,14 +248,14 @@ func (chatRowPositionSource) After(ctx context.Context, tx storage.Tx, pos int64
 	return next, count > 0, err
 }
 
-// RegisterPositionSource registers an additional position source (W5 images)
+// RegisterPositionSource registers an additional position source (images)
 // on the single shared allocator. Sources participate in allocation maxima and
 // in row/stage/move occupancy checks.
 func (m *Manager) RegisterPositionSource(src PositionSource) {
 	m.alloc.RegisterSource(src)
 }
 
-// SetStageRunner replaces the stage execution callback (used by W5 wiring and
+// SetStageRunner replaces the stage execution callback (used by space wiring and
 // tests).
 func (m *Manager) SetStageRunner(r StageRunner) {
 	m.mu.Lock()

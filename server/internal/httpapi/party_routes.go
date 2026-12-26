@@ -2,7 +2,7 @@ package httpapi
 
 import "net/http"
 
-// RegisterPartyRoutes registers the W4 secondary party routes.
+// RegisterPartyRoutes registers the secondary party routes.
 func RegisterPartyRoutes(reg *Registry, deps Deps) {
 	h := &handlers{deps: deps}
 

@@ -7,7 +7,7 @@ type handlers struct {
 	deps Deps
 }
 
-// RegisterRoutes registers all W1 routes into reg. It is callable with zero
+// RegisterRoutes registers the base routes into reg. It is callable with zero
 // Deps for metadata collection (docsgen); handlers are never invoked then.
 func RegisterRoutes(reg *Registry, deps Deps) {
 	h := &handlers{deps: deps}
@@ -98,8 +98,8 @@ func RegisterRoutes(reg *Registry, deps Deps) {
 	Register[ProfileResetRequest, ProfileResetResponse](reg, http.MethodPost, "/profile/reset",
 		"Reset profile config, provenance, and seed markers, then re-apply seeds", AccessSession, h.resetProfile)
 
-	// Domain route modules (W2/W3/W6) register through their own files and
-	// module functions; the base route list never edits another track's file.
+	// Domain route modules register through their own files and
+	// module functions; the base route list never edits another module's file.
 	// Nil Module selects the default domain modules; an explicit empty slice
 	// disables modules for base-only registration.
 	mods := deps.Modules

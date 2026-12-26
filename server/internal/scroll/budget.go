@@ -12,7 +12,7 @@ import (
 	"chronicles-decree/server/internal/lore"
 )
 
-// Shipped defaults (mirrored from the scroll catalog; W2/W4 resolve config
+// Shipped defaults (mirrored from the scroll catalog; callers resolve config
 // before constructing snapshots, these only fill absent/zero fields).
 const (
 	currentTurnPercent           = 5

@@ -1074,7 +1074,7 @@ test('narrow drawer at 375px + 320px reflow (no overflow, composer overflow menu
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menuitem', { name: 'Manage quick replies' })).toBeHidden();
 
-  // S5: the single app-owned Enter path and live UChatMessage at 320px.
+  // The single app-owned Enter path and live UChatMessage at 320px.
   await holdStream(request, 2);
   await composer.press('Enter');
   const held = await waitForParkedJob(request, 'c1');
@@ -1520,12 +1520,12 @@ test('party members reply when asked, alone and together', async ({ page }) => {
   expect((await rows()).slice(-asked.length).map((row) => row.id)).toEqual(asked);
 });
 
-// S7a chat side bodies: Party/Lore(+Starred/ChatLorebooks)/Context/Activity/
+// Chat side bodies: Party/Lore(+Starred/ChatLorebooks)/Context/Activity/
 // Media render their vendor compositions in the rails, TurnInfo opens as one
 // overlay, tab move + collapse keep the visited body, and the narrow drawer
 // spot-check keeps a single Close panel. Seeded c1 carries 2 party members,
 // starred note sn1, chat lorebook entry cen1, and image img1.
-test('S7a side panels: bodies render, move/collapse survival, narrow drawer', async ({ page }) => {
+test('side panels: bodies render, move/collapse survival, narrow drawer', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 720 });
   await login(page);
   await openChat(page, 'c1');
@@ -1615,10 +1615,10 @@ test('S7a side panels: bodies render, move/collapse survival, narrow drawer', as
   await expect(drawer).toBeHidden();
 });
 
-// S7b workflows: NewChat is one form with one footer; Guided is a controlled
+// Workflows: NewChat is one form with one footer; Guided is a controlled
 // UStepper whose Back/Next/Finish stay validation-gated before any accepted
 // result; library import runs UFileUpload -> parser -> outcome rows.
-test('S7b workflows: new chat form, guided stepper, import accept', async ({ page }) => {
+test('workflows: new chat form, guided stepper, import accept', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page);
 
@@ -1702,11 +1702,11 @@ test('S7b workflows: new chat form, guided stepper, import accept', async ({ pag
   await expect(page.locator('[data-library-import]')).toHaveCount(0);
 });
 
-// S7c media + secondary dialogs: ChatSettings UTabs with one clean footer,
+// Media + secondary dialogs: ChatSettings UTabs with one clean footer,
 // composer commands help, lightbox zoom (button + keyboard), status popover,
 // shortcuts help, restore-windows empty outcome, confirm cancel path, and
 // the entity gallery at desktop + narrow widths.
-test('S7c media/dialogs: settings tabs, lightbox zoom, help/restore/confirm/status, gallery', async ({
+test('media/dialogs: settings tabs, lightbox zoom, help/restore/confirm/status, gallery', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

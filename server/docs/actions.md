@@ -45,10 +45,10 @@ Commands/action tags are synchronous in-band controls; queued LLM operations (se
 - Malformed tag body -> handler error recorded; visible text preserved where applicable.
 - Unknown/denied/missing command target -> typed command error; the reply or user draft stays valid.
 - Stream-gate miss -> the final response pass corrects text before commit and emits retraction counts.
-- Duplicate generation -> command executed once after commit; replay never re-executes commands (D-083).
+- Duplicate generation -> command executed once after commit; replay never re-executes commands.
 
 ## Future hooks
 
 - **New handlers** (trackers, guided generation), handler ordering against built-ins, and streaming tag registration go through the same registry; [command expressions](command-expressions.md) stay an expression language, not a script engine.
-- **D-119/D-031 websearch/retrieval:** optional tool adapter that dispatches into the command/action handlers; no change to fire-and-forget commands.
+- **Web search and retrieval:** optional tool adapter that dispatches into the command/action handlers; no change to fire-and-forget commands.
 - LLM provider tool calling (if added later) is an opt-in optional future adapter mapping tool calls to registered handlers; permissions/gates apply; commands remain usable without it and are never replaced as the mechanism.

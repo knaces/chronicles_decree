@@ -3,7 +3,7 @@
 // the scan selection policy. The chat row owner owns chat_row rows and clears
 // compressed columns while revoking leases in the same row-edit/delete/
 // selection transaction; compress is the sole writer of non-empty compressed
-// text (lease + CAS). Scroll only reads compression columns; W6 runs the worker
+// text (lease + CAS). Scroll only reads compression columns; compressor runs the worker
 // through the chat manager's session-held wrappers (ScanCompressed,
 // ClearCompressed) rather than raw storage handles.
 package compress
@@ -12,7 +12,7 @@ import "chronicles-decree/server/internal/scroll"
 
 // Compression profile names. Off is the master disable; custom uses a
 // caller-supplied keep rate. The vocabulary and rate mapping are owned by
-// scroll (W3 budget/policy) so compression systems share one definition.
+// scroll (budget/policy) so compression systems share one definition.
 const (
 	ProfileOff      = scroll.CompressionProfileOff
 	ProfileLight    = scroll.CompressionProfileLight

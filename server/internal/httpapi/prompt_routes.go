@@ -10,7 +10,7 @@ import (
 	"chronicles-decree/server/internal/space"
 )
 
-// PromptDeps carries the W3 prompting/scroll/compression seams the edge
+// PromptDeps carries the prompting/scroll/compression seams the edge
 // invokes. Production closures are wired by DefaultPromptDeps at composition;
 // a nil field makes its routes return apperr.NotConfigured. Preview/count
 // closures call no model provider and mutate nothing; Command executes
@@ -24,7 +24,7 @@ type PromptDeps struct {
 	Command        func(ctx context.Context, sp *space.Space, chatID string, text string) (commands.Result, error)
 }
 
-// RegisterPromptRoutes registers the W3 preview, command, and regex routes
+// RegisterPromptRoutes registers the preview, command, and regex routes
 // into reg. It is callable with zero Deps for metadata collection (docsgen);
 // handlers are never invoked then.
 func RegisterPromptRoutes(reg *Registry, deps Deps) {

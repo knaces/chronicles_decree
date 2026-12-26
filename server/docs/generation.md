@@ -53,5 +53,5 @@
 
 ## Future hooks
 
-- New guided kinds (D-158) reuse the same queue, event log, idempotency, cancel.
-- D-083 stored-request replay: resend captured provider bodies outside job persistence.
+- New guided kinds reuse the same queue, event log, idempotency, cancel.
+- Stored-request replay: resend captured provider bodies outside job persistence.

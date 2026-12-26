@@ -1578,7 +1578,7 @@ const CONTINUE_TEXT =
 const PARTY_TEXT =
   'Mara leans on the bar and says, "If you mean to go down there, take a lamp. The stairs have a way of moving in the dark."';
 const PARTY_VERSION_TEXT = 'Mara shakes her head. "Not tonight. Ask me again when the lamps are lit."';
-// Provisional per-stage reasoning text (frozen contract: docs/archive/plans/reasoning-display.md).
+// Provisional per-stage reasoning text.
 // Emitted before visible deltas as `reasoning` events and carried in running
 // snapshots; never committed to rows, history, state, or search.
 const REASONING_SEND_TEXT =

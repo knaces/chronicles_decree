@@ -11,7 +11,7 @@ import (
 	"chronicles-decree/server/internal/syscontrol"
 )
 
-// RegisterAdminOpsRoutes registers the W6 admin status, runtime control,
+// RegisterAdminOpsRoutes registers the admin status, runtime control,
 // companion control, session kick-all, signing-key rotation, and audit routes.
 func RegisterAdminOpsRoutes(reg *Registry, deps Deps) {
 	h := &handlers{deps: deps}

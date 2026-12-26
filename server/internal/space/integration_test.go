@@ -123,7 +123,7 @@ func TestSpaceOpensManagersAndResetHooksRespectKeepFlags(t *testing.T) {
 	if sp.Secrets == nil || sp.Providers == nil || sp.Universes == nil || sp.Characters == nil ||
 		sp.Lorebooks == nil || sp.Promptbook == nil || sp.QuickReplies == nil || sp.Catalog == nil ||
 		sp.Sharing == nil || sp.UIState == nil {
-		t.Fatal("space did not populate W2/W6 managers")
+		t.Fatal("space did not populate the provider, library, and UI-state managers")
 	}
 
 	// Shipped promptbook seeds are materialized on open and tracked in

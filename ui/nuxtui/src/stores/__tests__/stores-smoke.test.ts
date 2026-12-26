@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia';
 
 // Store-construction smoke test with a mocked sync facade: verifies Pinia
 // setup stores create cleanly outside components (observables bind in the
-// store effect scope) and pure getters/defaults are wired for the Phase 1 set.
+// store effect scope) and pure getters/defaults are wired for the base set.
 
 const { status } = vi.hoisted(() => {
   const account = {
