@@ -799,6 +799,11 @@ var tierMigrations = map[Tier][]migration{
 			version:    14,
 			statements: []string{`UPDATE connection SET party_json = json_remove(party_json, '$.max_window')`},
 		},
+		{
+			// v15: what the provider's model list said the model takes.
+			version:    15,
+			statements: []string{`ALTER TABLE connection ADD COLUMN listed_context INTEGER NOT NULL DEFAULT 0 CHECK (listed_context >= 0)`},
+		},
 	},
 	Chat: {
 		{

@@ -173,6 +173,8 @@ function makeSeedState({ emptyAccounts = false } = {}) {
       model: 'gpt-4.1-mini',
       name: 'GPT-4.1 mini',
       context_window: 1000000,
+      // The provider lists more than the catalog knows.
+      listed_context: 1047576,
       max_output_tokens: 32768,
       capabilities: ['chat'],
     },

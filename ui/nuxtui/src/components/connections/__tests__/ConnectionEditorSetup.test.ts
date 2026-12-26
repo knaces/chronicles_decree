@@ -169,6 +169,83 @@ describe('ConnectionEditor model discovery', () => {
     expect(errors()).toHaveLength(0);
   });
 
+  it('holds the size to what the provider lists, and sends that with the model', async () => {
+    connHarness.connections.list.mockResolvedValue([
+      connectionFixture('conn1', { listed_context: 200000, model_context_window: 200000 }),
+    ]);
+    // The provider's number is above the catalog's for one model, below for the other.
+    connHarness.apis.models.mockResolvedValue({
+      models: [
+        { id: 'large', context_window: 400000, listed_context: 400000 },
+        { id: 'small', context_window: 64000, listed_context: 64000 },
+        { id: 'unlisted', context_window: 128000 },
+      ],
+      warnings: [],
+    });
+    connHarness.modelLookup.mockResolvedValue({
+      found: true, source: 'litellm', warnings: [], entry: { context_window: 128000 },
+    });
+    const { app } = mountInApp(ConnectionEditor, { context: context('connection', 'conn1') });
+    await settle();
+    const errors = () =>
+      queryAll('[data-connection-field-error="context_size"]').map((el) => el.textContent);
+    const pick = async (id: string) => {
+      modelMenu(app).vm.$emit('update:modelValue', id);
+      await settle();
+    };
+    const type = async (size: string) => {
+      setInput('[data-connection-context-size]', size);
+      await settle();
+    };
+
+    // List not loaded, same model: the saved maximum holds and is not sent again.
+    await type('190000');
+    expect(errors()).toEqual([]);
+    expect(draftValue()).not.toHaveProperty('listed_context');
+
+    // An id typed without a list: the catalog the server will use decides.
+    await pick('typed');
+    expect(draftValue().listed_context).toBe(0);
+    await vi.waitFor(() => expect(errors()[0]).toContain('typed takes at most 128,000 tokens'));
+    expect(connHarness.modelLookup).toHaveBeenCalledWith({ provider: 'openai', model: 'typed' });
+    expect(draftValue().context_size).toBe(128000);
+    await pick('gpt-4o-mini');
+    expect(draftValue()).not.toHaveProperty('listed_context');
+
+    clickButton('[data-connection-fetch-models]');
+    await settle();
+    await pick('unlisted');
+    expect(draftValue().listed_context).toBe(0);
+    await pick('large');
+    await type('300000');
+    expect(errors()).toEqual([]);
+    expect(draftValue()).toMatchObject({ context_size: 300000, listed_context: 400000 });
+    await pick('small');
+    expect(errors()[0]).toContain('small takes at most 64,000 tokens');
+    expect(draftValue()).toMatchObject({ context_size: 64000, listed_context: 64000 });
+
+    // Another API lists its own numbers.
+    connHarness.apis.models.mockResolvedValue({ models: [], warnings: [] });
+    await chooseSelect(app, 'data-connection-api-id', 'api2');
+    await settle();
+    expect(draftValue().listed_context).toBe(0);
+  });
+
+  it('opening the model list changes nothing until the connection is edited', async () => {
+    connHarness.apis.models.mockResolvedValue({
+      models: [{ id: 'gpt-4o-mini', context_window: 400000, listed_context: 400000 }],
+      warnings: [],
+    });
+    mountInApp(ConnectionEditor, { context: context('connection', 'conn1') });
+    await settle();
+    clickButton('[data-connection-fetch-models]');
+    await settle();
+    expect(useDraftsStore().isDirty(draftKey('connection', 'conn1'))).toBe(false);
+    setInput('[data-connection-context-size]', '300000');
+    await settle();
+    expect(draftValue()).toMatchObject({ context_size: 300000, listed_context: 400000 });
+  });
+
   it('shows a fetch failure inline and reads the list again when the API or type changes', async () => {
     const { app } = mountInApp(ConnectionEditor, { context: context('connection', 'conn1') });
     await settle();

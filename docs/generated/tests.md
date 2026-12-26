@@ -1091,6 +1091,7 @@ No test functions.
 - TestKoboldGetsTheRoomThePromptLeaves
 - TestListAPIModelsEnrichmentWarningsAndErrors
 - TestListAPIProvidersMetadataAndIdentityInvalidation
+- TestListedContextGoesBeforeCatalog
 - TestManagerNotifierPostCommit
 - TestManagerNotifierSkipsFailedDeletes
 - TestNanoGPTProviderAvailabilityPreserved

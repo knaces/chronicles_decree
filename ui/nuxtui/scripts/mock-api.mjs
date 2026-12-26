@@ -1135,8 +1135,10 @@ function cacheIdentityFor(conn) {
   return hash.digest('hex');
 }
 
-/** What the catalog says the model of a connection takes; 0 = not known. */
+/** What the model of a connection takes: listed, else the catalog; 0 = not known. */
 function modelWindow(conn) {
+  if (conn.type === 'tts') return 0;
+  if (conn.listed_context > 0) return conn.listed_context;
   const protocol = state.apis.find((a) => a.id === conn.api_id)?.protocol;
   const entry = state.models.find((m) => m.provider === protocol && m.model === conn.model);
   return entry?.context_window ?? 0;
@@ -1166,6 +1168,7 @@ function connectionDto(conn) {
     updated_at: conn.updated_at,
     revision: conn.revision,
   };
+  if (conn.listed_context > 0) out.listed_context = conn.listed_context;
   const window = modelWindow(conn);
   if (window > 0) out.model_context_window = window;
   const identity = cacheIdentityFor(conn);
@@ -1369,6 +1372,9 @@ function validateConnectionFields(conn) {
   }
   if (!Number.isInteger(conn.context_size) || conn.context_size <= 0) {
     throw bad('context_size must be > 0', 'context_size');
+  }
+  if (!Number.isInteger(conn.listed_context ?? 0) || conn.listed_context < 0) {
+    throw bad('listed_context must be >= 0 (0 = not listed)', 'listed_context');
   }
   conn.context_size = heldContextSize(conn);
   if (!Number.isInteger(conn.max_concurrency) || conn.max_concurrency < 0) {
@@ -2577,6 +2583,9 @@ handlers['apis.update'] = (ctx) => {
   validateApiFields(next);
   next.updated_at = tick();
   next.revision = current.revision + 1;
+  if (['protocol', 'base_url', 'endpoint_mode', 'fixed_host', 'fixed_port'].some((key) => next[key] !== (current[key] ?? (key === 'fixed_port' ? 0 : '')))) {
+    for (const conn of state.connections) if (conn.api_id === current.id) conn.listed_context = 0;
+  }
   Object.assign(current, next);
   return ok({ api: apiDto(current) });
 };
@@ -2623,7 +2632,8 @@ handlers['apis.models.list'] = (ctx) => {
     .map((m) => ({
       id: m.model,
       owned_by: m.provider,
-      context_window: m.context_window,
+      context_window: m.listed_context ?? m.context_window,
+      ...(m.listed_context ? { listed_context: m.listed_context } : {}),
       max_output_tokens: m.max_output_tokens,
       mode: 'chat',
       supports_vision: m.capabilities.includes('vision'),
@@ -2691,6 +2701,7 @@ handlers['connections.create'] = (ctx) => {
     model: b.model,
     tokenizer: b.tokenizer ?? '',
     context_size: b.context_size,
+    listed_context: b.listed_context ?? 0,
     options,
     provider_config: normalizeProviderConfig(b.provider_config),
     extra_headers: normalizeHeaderMap(b.extra_headers, 'extra_headers'),
@@ -2743,6 +2754,8 @@ handlers['connections.update'] = (ctx) => {
     if (b[key] !== undefined && b[key] !== null) next[key] = b[key];
   }
   if (b.context_size !== undefined && b.context_size !== null) next.context_size = b.context_size;
+  if (b.listed_context !== undefined && b.listed_context !== null) next.listed_context = b.listed_context;
+  else if (String(next.model).trim() !== current.model || String(next.api_id).trim() !== current.api_id) next.listed_context = 0;
   if (b.max_concurrency !== undefined && b.max_concurrency !== null) next.max_concurrency = b.max_concurrency;
   // extra_headers is a map on the server: absent/null unchanged, {} clears.
   // The strict wire schema rejects null (so null never reaches this handler);

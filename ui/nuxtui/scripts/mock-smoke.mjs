@@ -1409,6 +1409,22 @@ async function main() {
   const connTest = await request('POST', '/connections/conn1/test', { body: {} });
   check('POST /connections/{id}/test returns ok + latency', connTest.status === 200 && connTest.body.ok === true && Number.isInteger(connTest.body.latency_ms));
   assertSchema('TestConnectionResponseSchema', connTest.body);
+  // The provider's own maximum goes before the catalog's, larger or smaller.
+  const listedModels = await request('GET', '/apis/api1/models?type=chat');
+  const listedModel = listedModels.body.models.find((m) => m.id === 'gpt-4.1-mini');
+  check('GET /apis/{id}/models names the listed maximum', listedModel.listed_context === 1047576 && listedModel.context_window === 1047576);
+  const sized = (model, listed, size) => ({
+    name: '', type: 'chat', api_id: 'api1', model, context_size: size, max_concurrency: 0,
+    ...(listed === null ? {} : { listed_context: listed }),
+  });
+  const heldSize = async (method, path, body) => (await request(method, path, { body })).body.connection;
+  const listedLarge = await heldSize('POST', '/connections', sized('gpt-4.1-mini', 1047576, 1040000));
+  check('listed maximum above the catalog accepts the size', listedLarge.context_size === 1040000 && listedLarge.model_context_window === 1047576);
+  const listedSmall = await heldSize('PATCH', `/connections/${listedLarge.id}`, { expected_revision: 1, listed_context: 64000 });
+  check('listed maximum below the catalog lowers the size', listedSmall.context_size === 64000);
+  const listedGone = await heldSize('PATCH', `/connections/${listedLarge.id}`, { expected_revision: 2, model: 'gpt-4o', context_size: 900000 });
+  check('model change drops the listed maximum', listedGone.context_size === 128000 && listedGone.listed_context === undefined);
+  await request('DELETE', `/connections/${listedLarge.id}`, { body: { expected_revision: 3 } });
   const lookup = await request('GET', '/models/lookup?provider=openai&model=gpt-4o-mini');
   check('GET /models/lookup found', lookup.status === 200 && lookup.body.found === true && lookup.body.entry.model === 'gpt-4o-mini');
   assertSchema('LookupResponseSchema', lookup.body);

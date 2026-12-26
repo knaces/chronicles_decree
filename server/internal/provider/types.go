@@ -115,7 +115,8 @@ type API struct {
 	Revision       int64             `json:"revision"`
 }
 
-// Connection is one connection row.
+// Connection is one connection row. ListedContext is the most the provider's
+// model list said the model takes when it was picked (0 = not listed).
 type Connection struct {
 	ID             string            `json:"id"`
 	Name           string            `json:"name"`
@@ -124,6 +125,7 @@ type Connection struct {
 	Model          string            `json:"model"`
 	Tokenizer      string            `json:"tokenizer"`
 	ContextSize    int               `json:"context_size"`
+	ListedContext  int               `json:"listed_context,omitempty"`
 	Options        any               `json:"options"`
 	ProviderConfig ProviderConfig    `json:"provider_config"`
 	ExtraHeaders   map[string]string `json:"extra_headers"`
@@ -202,6 +204,7 @@ type ConnectionInput struct {
 	Model          string
 	Tokenizer      string
 	ContextSize    int
+	ListedContext  int
 	Options        json.RawMessage
 	ProviderConfig json.RawMessage
 	ExtraHeaders   map[string]string
@@ -212,6 +215,7 @@ type ConnectionInput struct {
 
 // ConnectionPatch is the partial connection update input. Nil pointers and
 // empty raw fields are unchanged; a raw field of "null" clears the object.
+// ListedContext left out is kept while the API and model stay, else cleared.
 type ConnectionPatch struct {
 	Name           *string
 	Type           *string
@@ -219,6 +223,7 @@ type ConnectionPatch struct {
 	Model          *string
 	Tokenizer      *string
 	ContextSize    *int
+	ListedContext  *int
 	Options        json.RawMessage
 	ProviderConfig json.RawMessage
 	ExtraHeaders   map[string]string

@@ -27,7 +27,7 @@ const apiColumns = `id, name, protocol, base_url, endpoint_mode, fixed_host, fix
 	auth_mode, auth_header, secret_name, extra_headers_json, max_concurrency,
 	created_at, updated_at, revision`
 
-const connectionColumns = `id, name, type, api_id, model, tokenizer, context_size,
+const connectionColumns = `id, name, type, api_id, model, tokenizer, context_size, listed_context,
 	options_json, provider_config_json, extra_headers_json, max_concurrency,
 	scroll_json, party_json, created_at, updated_at, revision`
 
@@ -141,7 +141,7 @@ func scanConnection(row storage.Row) (Connection, error) {
 	var optionsJSON, providerConfigJSON, headersJSON, scrollJSON, partyJSON string
 	if err := row.Scan(
 		&out.ID, &out.Name, &out.Type, &out.APIID, &out.Model, &out.Tokenizer,
-		&out.ContextSize, &optionsJSON, &providerConfigJSON, &headersJSON,
+		&out.ContextSize, &out.ListedContext, &optionsJSON, &providerConfigJSON, &headersJSON,
 		&out.MaxConcurrency, &scrollJSON, &partyJSON,
 		&out.CreatedAt, &out.UpdatedAt, &out.Revision,
 	); err != nil {
@@ -266,6 +266,9 @@ func validateConnectionFields(ctx context.Context, m *Manager, c *Connection) er
 	c.Tokenizer = tokenizerName
 	if c.ContextSize <= 0 {
 		return apperr.Validation("context_size must be > 0", "context_size")
+	}
+	if c.ListedContext < 0 {
+		return apperr.Validation("listed_context must be >= 0 (0 = not listed)", "listed_context")
 	}
 	if c.MaxConcurrency < 0 {
 		return apperr.Validation("max_concurrency must be >= 0 (0 = no limit)", "max_concurrency")
@@ -481,6 +484,12 @@ func (m *Manager) UpdateAPI(ctx context.Context, id string, expectedRevision int
 			}
 			return apperr.Conflict("api revision conflict", latest)
 		}
+		if !sameEndpoint(current, candidate) {
+			// Another service: what the old one listed says nothing about it.
+			if _, err := tx.Exec(ctx, `UPDATE connection SET listed_context = 0 WHERE api_id = ?`, id); err != nil {
+				return err
+			}
+		}
 		row := tx.QueryRow(ctx, `SELECT `+apiColumns+` FROM api_config WHERE id = ?`, id)
 		latest, scanErr := scanAPI(row)
 		if scanErr != nil {
@@ -564,6 +573,7 @@ func (m *Manager) CreateConnection(ctx context.Context, in ConnectionInput) (Con
 		ContextSize:    in.ContextSize,
 		ExtraHeaders:   vals.CloneMapNonNil(in.ExtraHeaders),
 		MaxConcurrency: in.MaxConcurrency,
+		ListedContext:  in.ListedContext,
 	}
 	candidate.Type = strings.ToLower(strings.TrimSpace(candidate.Type))
 	if err := validateConnectionType(candidate.Type); err != nil {
@@ -656,8 +666,8 @@ func (m *Manager) insertConnectionTx(ctx context.Context, tx storage.Tx, row Con
 		return err
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO connection (`+connectionColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		row.ID, row.Name, row.Type, row.APIID, row.Model, row.Tokenizer, row.ContextSize,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		row.ID, row.Name, row.Type, row.APIID, row.Model, row.Tokenizer, row.ContextSize, row.ListedContext,
 		options, providerConfig, headers, row.MaxConcurrency, scroll, party,
 		row.CreatedAt, row.UpdatedAt, row.Revision)
 	return err
@@ -674,7 +684,7 @@ func (m *Manager) DuplicateConnection(ctx context.Context, id, name string) (Con
 	err := m.db.Write(ctx, func(tx storage.Tx) error {
 		res, err := tx.Exec(ctx, `INSERT INTO connection (`+connectionColumns+`)
 			SELECT ?, CASE WHEN ? <> '' THEN ? WHEN name <> '' THEN name || ' (copy)' ELSE '' END,
-				type, api_id, model, tokenizer, context_size, options_json, provider_config_json,
+				type, api_id, model, tokenizer, context_size, listed_context, options_json, provider_config_json,
 				extra_headers_json, max_concurrency, scroll_json, party_json, ?, ?, 1
 			FROM connection WHERE id = ?`, copyID, name, name, now, now, id)
 		if err != nil {
@@ -852,8 +862,14 @@ func (m *Manager) UpdateConnection(ctx context.Context, id string, expectedRevis
 		}
 		candidate.Party = party
 	}
+	if patch.ListedContext != nil {
+		candidate.ListedContext = *patch.ListedContext
+	}
 	if err := validateConnectionFields(ctx, m, &candidate); err != nil {
 		return Connection{}, err
+	}
+	if patch.ListedContext == nil && (candidate.Model != current.Model || candidate.APIID != current.APIID) {
+		candidate.ListedContext = 0 // it was listed for the other model
 	}
 	if err := m.holdContextSize(ctx, &candidate); err != nil {
 		return Connection{}, err
@@ -873,13 +889,13 @@ func (m *Manager) UpdateConnection(ctx context.Context, id string, expectedRevis
 			return err
 		}
 		matched, err := storage.ExecCAS(ctx, tx, `UPDATE connection SET
-			name = ?, type = ?, api_id = ?, model = ?, tokenizer = ?, context_size = ?,
+			name = ?, type = ?, api_id = ?, model = ?, tokenizer = ?, context_size = ?, listed_context = ?,
 			options_json = ?, provider_config_json = ?, extra_headers_json = ?,
 			max_concurrency = ?, scroll_json = ?, party_json = ?,
 			updated_at = ?, revision = revision + 1
 			WHERE id = ? AND revision = ?`,
 			candidate.Name, candidate.Type, candidate.APIID, candidate.Model, candidate.Tokenizer,
-			candidate.ContextSize, optionsJSON, providerConfigJSON, headersJSON,
+			candidate.ContextSize, candidate.ListedContext, optionsJSON, providerConfigJSON, headersJSON,
 			candidate.MaxConcurrency, scrollRaw, partyRaw, now,
 			id, expectedRevision)
 		if err != nil {
@@ -1152,20 +1168,27 @@ func (m *Manager) CounterForConnection(ctx context.Context, connectionID string)
 	return m.tok.ForConnection(conn.Tokenizer, conn.Model), nil
 }
 
-// ModelLimits is the catalog's context window and largest answer of a model;
-// 0 when not known.
-func (m *Manager) ModelLimits(protocol, model string) (window, maxOutput int) {
-	if m.models == nil {
-		return 0, 0
+// ModelLimits is the context window and largest answer of a connection's model;
+// 0 when not known. The window its provider listed goes before the catalog's.
+// Speech has no context window.
+func (m *Manager) ModelLimits(protocol string, conn Connection) (window, maxOutput int) {
+	if m.models != nil {
+		entry, _ := m.models.Lookup(protocol, conn.Model)
+		window, maxOutput = int(max(entry.ContextWindow, 0)), int(max(entry.MaxOutput, 0))
 	}
-	entry, _ := m.models.Lookup(protocol, model)
-	return int(max(entry.ContextWindow, 0)), int(max(entry.MaxOutput, 0))
+	if conn.ListedContext > 0 {
+		window = conn.ListedContext
+	}
+	if conn.Type == "tts" {
+		window = 0
+	}
+	return window, maxOutput
 }
 
 // HeldContextSize is the context size of a connection, never above what its
 // model takes. Rows saved before the maximum was known can hold more.
 func (m *Manager) HeldContextSize(protocol string, conn Connection) int {
-	window, _ := m.ModelLimits(protocol, conn.Model)
+	window, _ := m.ModelLimits(protocol, conn)
 	return heldTo(conn.ContextSize, window)
 }
 
@@ -1231,7 +1254,7 @@ func (m *Manager) ResolveConnection(ctx context.Context, id string) (ConnectionS
 	if party == nil {
 		party = map[string]any{}
 	}
-	window, _ := m.ModelLimits(apiRow.Protocol, conn.Model)
+	window, _ := m.ModelLimits(apiRow.Protocol, conn)
 	snap := ConnectionSnapshot{
 		ID:                  conn.ID,
 		Type:                conn.Type,

@@ -217,10 +217,12 @@ type Usage struct {
 func (u Usage) HasCacheReadSignal() bool { return u.cacheReadReported }
 
 // Model is one provider-advertised model with optional wire metadata.
+// ListedContext is ContextWindow when the provider itself gave it.
 type Model struct {
 	ID                   string  `json:"id"`
 	OwnedBy              string  `json:"owned_by,omitempty"`
 	ContextWindow        int64   `json:"context_window,omitempty"`
+	ListedContext        int64   `json:"listed_context,omitempty"`
 	MaxOutputTokens      int64   `json:"max_output_tokens,omitempty"`
 	InputCostPerMillion  float64 `json:"input_cost_per_million,omitempty"`
 	OutputCostPerMillion float64 `json:"output_cost_per_million,omitempty"`

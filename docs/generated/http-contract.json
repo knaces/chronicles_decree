@@ -6484,6 +6484,13 @@
           "nested": []
         },
         {
+          "json": "listed_context",
+          "go": "ListedContext",
+          "type": "int",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "max_concurrency",
           "go": "MaxConcurrency",
           "type": "int",
@@ -6617,6 +6624,13 @@
           "nested": []
         },
         {
+          "json": "listed_context",
+          "go": "ListedContext",
+          "type": "int",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "max_concurrency",
           "go": "MaxConcurrency",
           "type": "int",
@@ -6710,6 +6724,13 @@
           "json": "extra_headers",
           "go": "ExtraHeaders",
           "type": "map[string]string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "listed_context",
+          "go": "ListedContext",
+          "type": "*int",
           "required": false,
           "nested": []
         },
@@ -8231,6 +8252,13 @@
           "json": "input_cost_per_million",
           "go": "InputCostPerMillion",
           "type": "float64",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "listed_context",
+          "go": "ListedContext",
+          "type": "int64",
           "required": false,
           "nested": []
         },

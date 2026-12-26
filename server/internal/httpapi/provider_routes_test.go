@@ -243,11 +243,17 @@ func TestProviderRouteCoverage(t *testing.T) {
 		"type":            "chat",
 		"api_id":          apiID,
 		"model":           "prov-model-2",
-		"context_size":    4096,
+		"context_size":    50000,
+		"listed_context":  20000,
 		"max_concurrency": 1,
 		"options":         map[string]any{"reasoning_effort": "high"},
 	})
 	resp.expect(t, http.StatusOK)
+	for _, want := range []string{`"context_size":20000`, `"listed_context":20000`, `"model_context_window":20000`} {
+		if !strings.Contains(string(resp.Body), want) {
+			t.Fatalf("listed maximum: %s missing in %s", want, resp.Body)
+		}
+	}
 	var connVariant struct {
 		Connection struct {
 			ID            string `json:"id"`

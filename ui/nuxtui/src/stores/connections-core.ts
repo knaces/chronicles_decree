@@ -162,6 +162,11 @@ export interface ConnectionDraftValue {
   model: string;
   tokenizer: string;
   context_size: number | null;
+  /**
+   * What the provider's model list says this model takes, 0 when it says
+   * nothing. Left out while the server's own copy is right.
+   */
+  listed_context?: number;
   max_concurrency: number | null;
   options: Record<string, unknown>;
   provider_config: Record<string, unknown>;
@@ -331,6 +336,7 @@ export function connectionDraftToInput(draft: ConnectionDraftValue): ConnectionI
     model: draft.model.trim(),
     tokenizer: draft.tokenizer.trim(),
     context_size: draft.context_size ?? 0,
+    ...(draft.listed_context === undefined ? {} : { listed_context: draft.listed_context }),
     max_concurrency: draft.max_concurrency ?? 0,
     options: cloneRecord(draft.options),
     provider_config: cloneRecord(draft.provider_config),
@@ -356,6 +362,7 @@ export function connectionDraftToPatch(
     model: draft.model.trim(),
     tokenizer: draft.tokenizer.trim(),
     context_size: draft.context_size ?? 0,
+    ...(draft.listed_context === undefined ? {} : { listed_context: draft.listed_context }),
     max_concurrency: draft.max_concurrency ?? 0,
     options: cloneRecord(draft.options),
     provider_config: cloneRecord(draft.provider_config),

@@ -173,9 +173,9 @@ No foreign keys.
 
 ## Tier: profile
 
-Schema version: 14
+Schema version: 15
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
 
 ### Tables
 
@@ -270,6 +270,7 @@ No foreign keys.
 | revision | INTEGER | yes | 1 | - |
 | max_concurrency | INTEGER | yes | 0 | - |
 | type | TEXT | yes | 'chat' | - |
+| listed_context | INTEGER | yes | 0 | - |
 
 | Index | Unique | Origin | Columns |
 |---|---|---|---|

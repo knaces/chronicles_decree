@@ -63,6 +63,7 @@ export const connHarness = {
     put: vi.fn(),
     delete: vi.fn(),
   },
+  modelLookup: vi.fn(),
   profile: {
     effectiveGet: vi.fn(),
     configGet: vi.fn(),
@@ -84,7 +85,7 @@ export function createConnectionSyncModule() {
       auth: authMock,
       observeRecords: mirror.observeRecords,
       observeRecord: mirror.observeRecord,
-      providers: mirror.providers(connHarness),
+      providers: { ...mirror.providers(connHarness), models: { lookup: connHarness.modelLookup } },
       profile: mirror.profile({
         effective: { get: connHarness.profile.effectiveGet },
         config: { get: connHarness.profile.configGet, patch: connHarness.profile.configPatch },
@@ -116,6 +117,8 @@ export function resetConnectionHarness(): void {
     for (const fn of Object.values(tree)) fn.mockReset();
   }
   connHarness.defaultsGet.mockReset();
+  connHarness.modelLookup.mockReset();
+  connHarness.modelLookup.mockResolvedValue({ found: false, source: 'default', warnings: [] });
   mirror.reset();
   authMock = { stepUp: vi.fn(async () => ({ step_up: true })) };
   connHarness.connections.list.mockResolvedValue([]);

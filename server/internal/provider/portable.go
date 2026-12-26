@@ -41,6 +41,7 @@ type PortableConnection struct {
 	Model          string            `json:"model"`
 	Tokenizer      string            `json:"tokenizer,omitempty"`
 	ContextSize    int               `json:"context_size"`
+	ListedContext  int               `json:"listed_context,omitempty"`
 	Options        json.RawMessage   `json:"options,omitempty"`
 	ProviderConfig json.RawMessage   `json:"provider_config,omitempty"`
 	ExtraHeaders   map[string]string `json:"extra_headers,omitempty"`
@@ -119,7 +120,7 @@ func portable(conn Connection, row API) (PortableConnection, error) {
 	omitted := []string{}
 	out := PortableConnection{
 		Name: conn.Name, Type: conn.Type, Model: conn.Model, Tokenizer: conn.Tokenizer,
-		ContextSize: conn.ContextSize, MaxConcurrency: conn.MaxConcurrency,
+		ContextSize: conn.ContextSize, ListedContext: conn.ListedContext, MaxConcurrency: conn.MaxConcurrency,
 		API: PortableAPI{
 			Name: row.Name, Protocol: row.Protocol, BaseURL: scrubURL(row.BaseURL, &omitted),
 			EndpointMode: row.EndpointMode, FixedHost: row.FixedHost, FixedPort: row.FixedPort,
@@ -180,7 +181,7 @@ func (m *Manager) PrepareImport(ctx context.Context, in PortableConnection) (Pre
 	}
 	conn := Connection{
 		Name: in.Name, Type: strings.ToLower(strings.TrimSpace(in.Type)), APIID: "pending",
-		Model: in.Model, Tokenizer: in.Tokenizer, ContextSize: in.ContextSize,
+		Model: in.Model, Tokenizer: in.Tokenizer, ContextSize: in.ContextSize, ListedContext: in.ListedContext,
 		ExtraHeaders: in.ExtraHeaders, MaxConcurrency: in.MaxConcurrency,
 	}
 	var err error
@@ -385,12 +386,12 @@ func (m *Manager) overwriteConnectionTx(ctx context.Context, tx storage.Tx, curr
 		return err
 	}
 	matched, err := storage.ExecCAS(ctx, tx, `UPDATE connection SET
-		type = ?, api_id = ?, model = ?, tokenizer = ?, context_size = ?,
+		type = ?, api_id = ?, model = ?, tokenizer = ?, context_size = ?, listed_context = ?,
 		options_json = ?, provider_config_json = ?, extra_headers_json = ?,
 		max_concurrency = ?, scroll_json = ?, party_json = ?,
 		updated_at = ?, revision = revision + 1
 		WHERE id = ? AND revision = ?`,
-		next.Type, next.APIID, next.Model, next.Tokenizer, next.ContextSize,
+		next.Type, next.APIID, next.Model, next.Tokenizer, next.ContextSize, next.ListedContext,
 		options, providerConfig, headersJSON, next.MaxConcurrency, scroll, party,
 		next.UpdatedAt, current.ID, current.Revision)
 	if err == nil && !matched {

@@ -235,6 +235,7 @@ func (m *Manager) ListAPIModels(ctx context.Context, apiID, connectionType strin
 		result.Warnings = append(result.Warnings, "model catalog: "+statusErr)
 	}
 	for _, model := range models {
+		model.ListedContext = model.ContextWindow
 		if m.models == nil {
 			result.Models = append(result.Models, model)
 			continue

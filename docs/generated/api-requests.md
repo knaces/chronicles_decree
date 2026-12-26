@@ -2896,6 +2896,7 @@ Type: `ConnectionInput`
 | `api_id` | APIID | `string` | yes | - |
 | `context_size` | ContextSize | `int` | yes | - |
 | `extra_headers` | ExtraHeaders | `map[string]string` | no | - |
+| `listed_context` | ListedContext | `int` | no | - |
 | `max_concurrency` | MaxConcurrency | `int` | yes | - |
 | `model` | Model | `string` | yes | - |
 | `name` | Name | `string` | no | - |
@@ -2969,6 +2970,7 @@ Type: `ConnectionPatchRequest`
 | `context_size` | ContextSize | `*int` | no | - |
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `extra_headers` | ExtraHeaders | `map[string]string` | no | - |
+| `listed_context` | ListedContext | `*int` | no | - |
 | `max_concurrency` | MaxConcurrency | `*int` | no | - |
 | `model` | Model | `*string` | no | - |
 | `name` | Name | `*string` | no | - |
@@ -5396,6 +5398,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `extra_headers` | ExtraHeaders | `map[string]string` | yes | - |
 | `id` | ID | `string` | yes | - |
+| `listed_context` | ListedContext | `int` | no | - |
 | `max_concurrency` | MaxConcurrency | `int` | yes | - |
 | `model` | Model | `string` | yes | - |
 | `model_context_window` | ModelContextWindow | `int` | no | - |
@@ -5538,6 +5541,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `context_window` | ContextWindow | `int64` | no | - |
 | `id` | ID | `string` | yes | - |
 | `input_cost_per_million` | InputCostPerMillion | `float64` | no | - |
+| `listed_context` | ListedContext | `int64` | no | - |
 | `max_output_tokens` | MaxOutputTokens | `int64` | no | - |
 | `metadata_source` | MetadataSource | `string` | no | - |
 | `mode` | Mode | `string` | no | - |

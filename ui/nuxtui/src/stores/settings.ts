@@ -331,6 +331,14 @@ export const useSettingsStore = defineStore('settings', () => {
     return runStoreMutation(() => sync.providers.apis.models(id, type));
   }
 
+  /** What the server's model catalog says a model takes; 0 when not known. */
+  async function catalogContextWindow(protocol: string, model: string): Promise<number> {
+    const result = await runStoreMutation(() =>
+      sync.providers.models.lookup({ provider: protocol, model }),
+    );
+    return result.ok ? (result.value.entry?.context_window ?? 0) : 0;
+  }
+
   /** The voices an API names for a speech model; an empty list is normal. */
   function listApiVoices(id: string, model: string): Promise<StoreResult<VoicesResponse>> {
     return runStoreMutation(() => sync.providers.apis.voices(id, model));
@@ -493,6 +501,7 @@ export const useSettingsStore = defineStore('settings', () => {
     patchProfileConfig,
     setDefaultChatConnection,
     listApiModels,
+    catalogContextWindow,
     listApiVoices,
     putProfileRegex,
   };

@@ -240,7 +240,34 @@ function asText(next: unknown): string {
 
 function updateDraft(mutator: (prev: ConnectionDraftValue) => ConnectionDraftValue): void {
   draft.clearError();
-  draft.update(mutator);
+  draft.update((prev) => withListedContext(prev, mutator(prev)));
+}
+
+/** The saved record while a draft still names its API and model. */
+function savedModel(next: ConnectionDraftValue | null): ConnectionDTO | null {
+  const saved = entity.value;
+  return saved && saved.api_id === next?.api_id.trim() && saved.model === next.model.trim()
+    ? saved
+    : null;
+}
+
+/**
+ * Carries what the provider listed for the model of a draft, because the server
+ * holds the size to that. A number listed for another model or API never stays;
+ * with the list not loaded, the one saved for this model does.
+ */
+function withListedContext(
+  prev: ConnectionDraftValue,
+  next: ConnectionDraftValue,
+): ConnectionDraftValue {
+  const saved = savedModel(next);
+  const { listed_context: before, ...rest } = next;
+  const model = next.api_id === prev.api_id ? listedModel(next.model) : undefined;
+  let listed = before;
+  if (model) listed = model.listed_context ?? 0;
+  else if (next.api_id !== prev.api_id || next.model !== prev.model) listed = saved ? undefined : 0;
+  if (saved && listed === (saved.listed_context ?? 0)) listed = undefined;
+  return listed === undefined ? rest : { ...rest, listed_context: listed };
 }
 
 function setName(next: unknown): void {
@@ -323,15 +350,47 @@ function listedModel(id: string): ModelInfoDTO | undefined {
   return models.value.find((model) => model.id === id.trim());
 }
 const chosenModel = computed(() => listedModel(value.value?.model ?? ''));
-// What the model takes and answers with: from the list once it is loaded, else
-// what the server knows of the model the connection was saved with.
+// What the model takes and answers with, as the server will see it: from the
+// list once it is loaded, else from the draft, the saved record or the catalog.
 const modelLimits = computed(() => {
-  const saved = entity.value?.model === value.value?.model ? entity.value : null;
+  const saved = savedModel(value.value);
   return {
-    window: chosenModel.value?.context_window || saved?.model_context_window || 0,
+    window: modelWindow(saved),
     maxOutput: chosenModel.value?.max_output_tokens || saved?.model_max_output || 0,
   };
 });
+function modelWindow(saved: ConnectionDTO | null): number {
+  if (chosenModel.value) return chosenModel.value.context_window ?? 0;
+  const listed = value.value?.listed_context;
+  if (listed) return listed;
+  if (saved && listed === undefined) return saved.model_context_window ?? 0;
+  return catalog.value.key === catalogKey.value ? catalog.value.window : 0;
+}
+// A typed id that is on no loaded list: the server knows it from its catalog.
+const catalog = ref({ key: '', window: 0 });
+const catalogKey = computed(() => {
+  const draftValue = value.value;
+  const model = draftValue?.model.trim() ?? '';
+  if (!draftValue || !model || draftValue.type === 'tts' || chosenModel.value) return '';
+  if (draftValue.listed_context) return '';
+  if (savedModel(draftValue) && draftValue.listed_context === undefined) return '';
+  const protocol = settings.apis.find((api) => api.id === draftValue.api_id.trim())?.protocol;
+  return protocol ? `${protocol}\n${model}` : '';
+});
+watch(
+  catalogKey,
+  (key, _previous, onCleanup) => {
+    if (!key) return;
+    const [protocol = '', model = ''] = key.split('\n');
+    // Typing changes the id with every key.
+    const timer = setTimeout(async () => {
+      const window = await settings.catalogContextWindow(protocol, model);
+      if (key === catalogKey.value) catalog.value = { key, window };
+    }, 250);
+    onCleanup(() => clearTimeout(timer));
+  },
+  { immediate: true },
+);
 const contextSizeField = useConnectionNumberField({
   value: () => value.value?.context_size ?? null,
   max: () => (value.value?.type === 'tts' ? 0 : modelLimits.value.window),
@@ -397,7 +456,14 @@ function resetModels(): void {
 // services list each kind of model apart: a wanted list is then read again.
 let modelsWanted = false;
 watch(
-  () => [value.value?.api_id ?? '', value.value?.type ?? ''].join('\n'),
+  () => {
+    const apiId = value.value?.api_id ?? '';
+    // A changed address is another service with another list.
+    const api = settings.apis.find(({ id }) => id === apiId);
+    return JSON.stringify([
+      apiId, value.value?.type, api?.protocol, api?.endpoint_mode, api?.base_url, api?.fixed_host, api?.fixed_port,
+    ]);
+  },
   () => {
     resetModels();
     if (modelsWanted) void fetchModels();
@@ -430,6 +496,8 @@ async function fetchModels(): Promise<void> {
     return;
   }
   models.value = result.value.models;
+  // Unsaved changes were made without this list. Opening it changes nothing.
+  if (draft.dirty.value) draft.update((prev) => withListedContext(prev, prev));
   // An id typed before the list was there is a picked model too.
   const model = value.value?.model ?? '';
   if (creating.value && model && contextSizeFilled === null) fillContextSize(model);

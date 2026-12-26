@@ -124,7 +124,8 @@ type ProviderConfigDTO struct {
 	Sticky         bool     `json:"sticky,omitempty"`
 }
 
-// ConnectionDTO is the connection response shape.
+// ConnectionDTO is the connection response shape. ListedContext is what the
+// provider's model list said the model takes; absent when it was not listed.
 type ConnectionDTO struct {
 	ID             string            `json:"id"`
 	Name           string            `json:"name"`
@@ -133,6 +134,7 @@ type ConnectionDTO struct {
 	Model          string            `json:"model"`
 	Tokenizer      string            `json:"tokenizer"`
 	ContextSize    int               `json:"context_size"`
+	ListedContext  int               `json:"listed_context,omitempty"`
 	Options        map[string]any    `json:"options"`
 	ProviderConfig ProviderConfigDTO `json:"provider_config"`
 	ExtraHeaders   map[string]string `json:"extra_headers"`
@@ -143,7 +145,8 @@ type ConnectionDTO struct {
 	// account + model + cache-affecting variant); empty when unresolved.
 	CacheIdentity string `json:"cache_identity,omitempty"`
 	// ModelContextWindow and ModelMaxOutput are what the model can take and
-	// answer with, from the model catalog; absent when not known.
+	// answer with; absent when not known. The listed window goes before the
+	// model catalog's.
 	ModelContextWindow int   `json:"model_context_window,omitempty"`
 	ModelMaxOutput     int   `json:"model_max_output,omitempty"`
 	CreatedAt          int64 `json:"created_at"`
@@ -160,6 +163,7 @@ type ConnectionInput struct {
 	Model          string            `json:"model"`
 	Tokenizer      string            `json:"tokenizer,omitempty"`
 	ContextSize    int               `json:"context_size"`
+	ListedContext  int               `json:"listed_context,omitempty"`
 	Options        json.RawMessage   `json:"options,omitempty"`
 	ProviderConfig json.RawMessage   `json:"provider_config,omitempty"`
 	ExtraHeaders   map[string]string `json:"extra_headers,omitempty"`
@@ -168,7 +172,8 @@ type ConnectionInput struct {
 	Party          json.RawMessage   `json:"party,omitempty"`
 }
 
-// ConnectionPatchRequest is PATCH /connections/{id}.
+// ConnectionPatchRequest is PATCH /connections/{id}. ListedContext left out is
+// kept while the API and model stay, else cleared.
 type ConnectionPatchRequest struct {
 	ExpectedRevision int64             `json:"expected_revision"`
 	Name             *string           `json:"name,omitempty"`
@@ -177,6 +182,7 @@ type ConnectionPatchRequest struct {
 	Model            *string           `json:"model,omitempty"`
 	Tokenizer        *string           `json:"tokenizer,omitempty"`
 	ContextSize      *int              `json:"context_size,omitempty"`
+	ListedContext    *int              `json:"listed_context,omitempty"`
 	Options          json.RawMessage   `json:"options,omitempty"`
 	ProviderConfig   json.RawMessage   `json:"provider_config,omitempty"`
 	ExtraHeaders     map[string]string `json:"extra_headers,omitempty"`
@@ -195,11 +201,13 @@ type ConnectionResponse struct {
 	Connection ConnectionDTO `json:"connection"`
 }
 
-// ModelInfoDTO is one enriched model row.
+// ModelInfoDTO is one enriched model row. ListedContext is ContextWindow when
+// the provider itself gave it.
 type ModelInfoDTO struct {
 	ID                   string  `json:"id"`
 	OwnedBy              string  `json:"owned_by,omitempty"`
 	ContextWindow        int64   `json:"context_window,omitempty"`
+	ListedContext        int64   `json:"listed_context,omitempty"`
 	MaxOutputTokens      int64   `json:"max_output_tokens,omitempty"`
 	InputCostPerMillion  float64 `json:"input_cost_per_million,omitempty"`
 	OutputCostPerMillion float64 `json:"output_cost_per_million,omitempty"`
@@ -348,6 +356,7 @@ func connectionDTOFrom(row provider.Connection) ConnectionDTO {
 		Model:          row.Model,
 		Tokenizer:      row.Tokenizer,
 		ContextSize:    row.ContextSize,
+		ListedContext:  row.ListedContext,
 		Options:        options,
 		ProviderConfig: providerConfigDTOFrom(row.ProviderConfig),
 		ExtraHeaders:   vals.CloneMapNonNil(row.ExtraHeaders),
@@ -371,7 +380,7 @@ func (h *handlers) connectionDTOWithCacheIdentity(c *Call, row provider.Connecti
 		}
 		dto.CacheIdentity = identity
 		if api, err := c.Space.Providers.GetAPI(c.Context, row.APIID); err == nil {
-			dto.ModelContextWindow, dto.ModelMaxOutput = c.Space.Providers.ModelLimits(api.Protocol, row.Model)
+			dto.ModelContextWindow, dto.ModelMaxOutput = c.Space.Providers.ModelLimits(api.Protocol, row)
 			dto.ContextSize = c.Space.Providers.HeldContextSize(api.Protocol, row)
 		}
 	}
@@ -386,6 +395,7 @@ func connectionInputFromDTO(req ConnectionInput) provider.ConnectionInput {
 		Model:          req.Model,
 		Tokenizer:      req.Tokenizer,
 		ContextSize:    req.ContextSize,
+		ListedContext:  req.ListedContext,
 		Options:        req.Options,
 		ProviderConfig: req.ProviderConfig,
 		ExtraHeaders:   req.ExtraHeaders,
@@ -403,6 +413,7 @@ func connectionPatchFromDTO(req ConnectionPatchRequest) provider.ConnectionPatch
 		Model:          req.Model,
 		Tokenizer:      req.Tokenizer,
 		ContextSize:    req.ContextSize,
+		ListedContext:  req.ListedContext,
 		Options:        req.Options,
 		ProviderConfig: req.ProviderConfig,
 		ExtraHeaders:   req.ExtraHeaders,
@@ -417,6 +428,7 @@ func modelInfoDTOFrom(m provider.ModelInfo) ModelInfoDTO {
 		ID:                   m.ID,
 		OwnedBy:              m.OwnedBy,
 		ContextWindow:        m.ContextWindow,
+		ListedContext:        m.ListedContext,
 		MaxOutputTokens:      m.MaxOutputTokens,
 		InputCostPerMillion:  m.InputCostPerMillion,
 		OutputCostPerMillion: m.OutputCostPerMillion,

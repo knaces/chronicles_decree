@@ -295,7 +295,7 @@ func (m *Manager) fitReplySize(apiReq *api.Request, target upstreamTarget, req O
 	if !ok || size <= 0 {
 		return
 	}
-	window, _ := m.ModelLimits(target.apiRow.Protocol, target.connection.Model)
+	window, _ := m.ModelLimits(target.apiRow.Protocol, target.connection)
 	if window <= 0 {
 		return
 	}

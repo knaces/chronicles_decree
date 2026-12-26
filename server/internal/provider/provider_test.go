@@ -18,6 +18,7 @@ import (
 
 	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/modelinfo"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/secrets"
@@ -1165,6 +1166,133 @@ func TestContextSizeHeldToKnownModelMaximum(t *testing.T) {
 	snap, err := env.m.ResolveConnection(ctx, conn.ID)
 	if err != nil || snap.UsableContext() != 128000-4096 {
 		t.Fatalf("usable context = %d err=%v", snap.UsableContext(), err)
+	}
+}
+
+// The provider's own number decides, whether the catalog says less or more.
+func TestListedContextGoesBeforeCatalog(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, map[string]map[string]any{
+		"gpt-4o":  {"provider": "openai", "model": "gpt-4o", "context_window": 128000},
+		"unsized": {"provider": "openai", "model": "unsized", "context_window": 128000},
+	})
+	ctx := context.Background()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"data":[{"id":"gpt-4o","context_length":400000},{"id":"unsized"}]}`)
+	}))
+	t.Cleanup(upstream.Close)
+	apiIn := validAPIInput()
+	apiIn.BaseURL = upstream.URL
+	apiRow, err := env.m.CreateAPI(ctx, apiIn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherAPI, err := env.m.CreateAPI(ctx, validAPIInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := env.m.ListAPIModels(ctx, apiRow.ID, "chat")
+	if err != nil || len(list.Models) != 2 {
+		t.Fatalf("ListAPIModels = %+v err=%v", list, err)
+	}
+	if got := list.Models[0]; got.ListedContext != 400000 || got.ContextWindow != 400000 {
+		t.Fatalf("listed model = %+v", got)
+	}
+	if got := list.Models[1]; got.ListedContext != 0 || got.ContextWindow != 128000 {
+		t.Fatalf("catalog value passed as listed: %+v", got)
+	}
+
+	num := func(n int) *int { return &n }
+	str := func(s string) *string { return &s }
+	usable := func(id string) int {
+		t.Helper()
+		snap, err := env.m.ResolveConnection(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return snap.UsableContext()
+	}
+	create := func(listed, size int) provider.Connection {
+		t.Helper()
+		in := validConnectionInput(apiRow.ID)
+		in.ListedContext, in.ContextSize = listed, size
+		conn, err := env.m.CreateConnection(ctx, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return conn
+	}
+	update := func(conn provider.Connection, patch provider.ConnectionPatch) provider.Connection {
+		t.Helper()
+		out, err := env.m.UpdateConnection(ctx, conn.ID, conn.Revision, patch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	if small := create(64000, 100000); small.ContextSize != 64000 || usable(small.ID) != 64000-4096 {
+		t.Fatalf("smaller listed maximum: size=%d usable=%d", small.ContextSize, usable(small.ID))
+	}
+	large := create(400000, 300000)
+	if large.ContextSize != 300000 || usable(large.ID) != 300000 {
+		t.Fatalf("larger listed maximum: size=%d usable=%d", large.ContextSize, usable(large.ID))
+	}
+	if over := create(400000, 900000); over.ContextSize != 400000 {
+		t.Fatalf("above the listed maximum = %d", over.ContextSize)
+	}
+
+	// Kept by other edits, copies and bundles.
+	large = update(large, provider.ConnectionPatch{Name: str("large")})
+	if large.ListedContext != 400000 || large.ContextSize != 300000 {
+		t.Fatalf("rename lost the listed maximum: %+v", large)
+	}
+	dup, err := env.m.DuplicateConnection(ctx, large.ID, "")
+	if err != nil || dup.ListedContext != 400000 || dup.ContextSize != 300000 {
+		t.Fatalf("duplicate = %+v err=%v", dup, err)
+	}
+	portable, err := env.m.ExportConnection(ctx, large.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepared, err := env.m.PrepareImport(ctx, portable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.db.Write(ctx, func(tx storage.Tx) error {
+		out, err := env.m.ImportTx(ctx, tx, prepared, library.ModeCopy)
+		dup.ID = out.ID
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := env.m.GetConnection(ctx, dup.ID); err != nil || got.ListedContext != 400000 || got.ContextSize != 300000 {
+		t.Fatalf("import = %+v err=%v", got, err)
+	}
+
+	// Another model, API or address: the old number is gone.
+	moved := update(large, provider.ConnectionPatch{Model: str("local"), ContextSize: num(900000)})
+	if moved.ListedContext != 0 || moved.ContextSize != 900000 {
+		t.Fatalf("model change = %+v", moved)
+	}
+	if moved = update(create(400000, 300000), provider.ConnectionPatch{APIID: str(otherAPI.ID)}); moved.ListedContext != 0 || moved.ContextSize != 128000 {
+		t.Fatalf("api change = %+v", moved)
+	}
+	if moved = update(moved, provider.ConnectionPatch{ListedContext: num(500000), ContextSize: num(500000)}); moved.ContextSize != 500000 {
+		t.Fatalf("listed again = %+v", moved)
+	}
+	address := "https://elsewhere.example.test/v1"
+	if _, err := env.m.UpdateAPI(ctx, otherAPI.ID, otherAPI.Revision, provider.APIPatch{Name: str("Renamed")}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := env.m.GetConnection(ctx, moved.ID); got.ListedContext != 500000 {
+		t.Fatalf("api rename cleared the listed maximum: %+v", got)
+	}
+	if _, err := env.m.UpdateAPI(ctx, otherAPI.ID, otherAPI.Revision+1, provider.APIPatch{BaseURL: &address}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := env.m.GetConnection(ctx, moved.ID); got.ListedContext != 0 {
+		t.Fatalf("api address change kept the listed maximum: %+v", got)
 	}
 }
 
