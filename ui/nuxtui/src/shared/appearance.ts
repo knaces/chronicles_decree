@@ -1,0 +1,171 @@
+// Text sizes, fonts, spacing and corners the user sets for the whole app, kept
+// as `ui.prefs.appearance`. Every value turns into a design token of theme.css;
+// a value at its default sets nothing, so the shipped token applies.
+
+import { isRecord } from './json';
+
+export interface SizeRange {
+  min: number;
+  max: number;
+}
+
+/** Pixels, as shown to the user. */
+export const CHAT_SIZE: SizeRange = { min: 12, max: 28 };
+export const APP_SIZE: SizeRange = { min: 11, max: 20 };
+
+export const LINE_HEIGHTS = [
+  { value: 1.3, label: 'Tight' },
+  { value: 1.5, label: 'Default' },
+  { value: 1.7, label: 'Relaxed' },
+  { value: 2, label: 'Double' },
+] as const;
+
+/** Space between paragraphs, in chat text heights. */
+export const PARAGRAPH_GAPS = [
+  { value: 0.4, label: 'Small' },
+  { value: 0.75, label: 'Default' },
+  { value: 1.1, label: 'Large' },
+  { value: 1.5, label: 'Very large' },
+] as const;
+
+export const DENSITIES = [
+  { value: 0.85, label: 'Compact' },
+  { value: 1, label: 'Default' },
+  { value: 1.15, label: 'Roomy' },
+] as const;
+
+/** Corner radius in rem. */
+export const CORNERS = [
+  { value: 0, label: 'Square' },
+  { value: 0.375, label: 'Default' },
+  { value: 0.625, label: 'Round' },
+] as const;
+
+/** Fonts every system has; `other` is one installed on the device, by name. */
+export const FONTS = [
+  { value: 'system', label: 'System' },
+  { value: 'serif', label: 'Serif' },
+  { value: 'mono', label: 'Monospace' },
+  { value: 'other', label: 'Installed font' },
+] as const;
+export type FontChoice = (typeof FONTS)[number]['value'];
+
+/** Text colors that stay readable in every look, light and dark. */
+export const TEXT_COLORS = [
+  { value: 'plain', label: 'Like the text', css: '' },
+  { value: 'gold', label: 'Gold', css: 'var(--ui-warning)' },
+  { value: 'main', label: 'Main color', css: 'var(--ui-primary)' },
+  { value: 'second', label: 'Second color', css: 'var(--ui-secondary)' },
+  { value: 'blue', label: 'Blue', css: 'var(--ui-info)' },
+  { value: 'green', label: 'Green', css: 'var(--ui-success)' },
+  { value: 'muted', label: 'Muted', css: 'var(--ui-text-muted)' },
+] as const;
+export type TextColor = (typeof TEXT_COLORS)[number]['value'];
+
+export interface Appearance {
+  chatSize: number;
+  appSize: number;
+  chatLine: number;
+  chatGap: number;
+  chatFont: FontChoice;
+  /** Name of the installed font while `chatFont` is `other`. */
+  chatFontName: string;
+  appFont: FontChoice;
+  appFontName: string;
+  /** Color of "quoted speech" in messages. */
+  speech: TextColor;
+  /** Color of *emphasized text* in messages. */
+  action: TextColor;
+  density: number;
+  corners: number;
+}
+
+export const DEFAULT_APPEARANCE: Readonly<Appearance> = {
+  chatSize: 16,
+  appSize: 14,
+  chatLine: 1.5,
+  chatGap: 0.75,
+  chatFont: 'system',
+  chatFontName: '',
+  appFont: 'system',
+  appFontName: '',
+  speech: 'gold',
+  action: 'muted',
+  density: 1,
+  corners: 0.375,
+};
+
+export const CUSTOM_CSS_MAX = 20_000;
+const FONT_NAME_MAX = 80;
+
+function sizeIn(value: unknown, range: SizeRange, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(range.max, Math.max(range.min, Math.round(value)));
+}
+
+function oneOf<T>(options: readonly { value: T }[], value: unknown, fallback: T): T {
+  return options.find((option) => option.value === value)?.value ?? fallback;
+}
+
+function fontName(value: unknown): string {
+  return typeof value === 'string' ? value.slice(0, FONT_NAME_MAX) : '';
+}
+
+/** A stored value with everything unknown or out of range at its default. */
+export function parseAppearance(value: unknown): Appearance {
+  const raw = isRecord(value) ? value : {};
+  const base = DEFAULT_APPEARANCE;
+  return {
+    chatSize: sizeIn(raw.chatSize, CHAT_SIZE, base.chatSize),
+    appSize: sizeIn(raw.appSize, APP_SIZE, base.appSize),
+    chatLine: oneOf<number>(LINE_HEIGHTS, raw.chatLine, base.chatLine),
+    chatGap: oneOf<number>(PARAGRAPH_GAPS, raw.chatGap, base.chatGap),
+    chatFont: oneOf<FontChoice>(FONTS, raw.chatFont, base.chatFont),
+    chatFontName: fontName(raw.chatFontName),
+    appFont: oneOf<FontChoice>(FONTS, raw.appFont, base.appFont),
+    appFontName: fontName(raw.appFontName),
+    speech: oneOf<TextColor>(TEXT_COLORS, raw.speech, base.speech),
+    action: oneOf<TextColor>(TEXT_COLORS, raw.action, base.action),
+    density: oneOf<number>(DENSITIES, raw.density, base.density),
+    corners: oneOf<number>(CORNERS, raw.corners, base.corners),
+  };
+}
+
+const SERIF = 'ui-serif, Georgia, Cambria, "Times New Roman", serif';
+
+function fontCss(choice: FontChoice, name: string): string {
+  if (choice === 'serif') return SERIF;
+  if (choice === 'mono') return 'var(--font-mono)';
+  // Quotes and backslashes could end the string; no font name has them.
+  const clean = name.replace(/["\\\n\r]/g, '').trim();
+  return choice === 'other' && clean ? `"${clean}", ui-sans-serif, system-ui, sans-serif` : '';
+}
+
+const colorCss = (color: TextColor): string =>
+  TEXT_COLORS.find((option) => option.value === color)?.css ?? '';
+
+const rounded = (value: number): number => Math.round(value * 10_000) / 10_000;
+
+/**
+ * Root styles for an appearance; '' leaves the shipped value. The app size is
+ * the root font size, which every rem follows. The chat size is written in rem
+ * with that scale taken out again, so each size changes only its own text and
+ * both still follow the browser's own default size.
+ */
+export function appearanceStyles(look: Appearance): Record<string, string> {
+  const base = DEFAULT_APPEARANCE;
+  const scale = look.appSize / base.appSize;
+  const chatRem = rounded(look.chatSize / 16 / scale);
+  return {
+    'font-size': scale === 1 ? '' : `${rounded(scale * 100)}%`,
+    '--text-chat': chatRem === 1 ? '' : `${chatRem}rem`,
+    '--text-chat--line-height': look.chatLine === base.chatLine ? '' : String(look.chatLine),
+    '--chat-gap': look.chatGap === base.chatGap ? '' : `${look.chatGap}em`,
+    '--font-chat': fontCss(look.chatFont, look.chatFontName),
+    '--font-sans': fontCss(look.appFont, look.appFontName),
+    '--chat-speech': colorCss(look.speech),
+    '--chat-action': colorCss(look.action),
+    '--spacing': look.density === base.density ? '' : `${rounded(look.density * 0.25)}rem`,
+    '--ui-radius': look.corners === base.corners ? '' : `${look.corners}rem`,
+  };
+}

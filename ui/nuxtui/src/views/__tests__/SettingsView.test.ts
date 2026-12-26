@@ -55,6 +55,7 @@ vi.mock('@/components/settings/SettingsScrollTab.vue', stubTab('scroll'));
 vi.mock('@/components/settings/SettingsCompressionTab.vue', stubTab('compression'));
 vi.mock('@/components/settings/SettingsRegexTab.vue', stubTab('regex'));
 vi.mock('@/components/settings/SettingsSharedTab.vue', stubTab('shared'));
+vi.mock('@/components/settings/SettingsAppearanceTab.vue', stubTab('appearance'));
 vi.mock('@/components/settings/SettingsAccountTab.vue', stubTab('account'));
 vi.mock('@/components/settings/SettingsAdminTab.vue', stubTab('admin'));
 vi.mock('@/components/settings/SettingsDebugTab.vue', stubTab('debug'));
@@ -132,6 +133,7 @@ describe('SettingsView container', () => {
       'Compression',
       'Regex',
       'Shared',
+      'Appearance',
       'Account',
       'Debug',
       'About',
@@ -146,7 +148,7 @@ describe('SettingsView container', () => {
     await waitForStub(adminWrapper, 'admin');
 
     expect(tabLabels(adminWrapper)).toContain('Admin');
-    expect(tabLabels(adminWrapper)).toHaveLength(8);
+    expect(tabLabels(adminWrapper)).toHaveLength(9);
     expect(adminWrapper.find('[data-settings-tab="admin"]').exists()).toBe(true);
     expect(adminWrapper.find('[data-settings-active-tab]').attributes('data-settings-active-tab')).toBe(
       'admin',

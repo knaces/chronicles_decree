@@ -29,6 +29,7 @@ export const SETTINGS_TABS = [
   'compression',
   'regex',
   'shared',
+  'appearance',
   'account',
   'admin',
   'debug',

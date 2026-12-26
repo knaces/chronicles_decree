@@ -9,6 +9,7 @@ export const LOOKS = [
   { value: 'lagoon', label: 'Lagoon' },
   { value: 'velvet', label: 'Velvet' },
   { value: 'plain', label: 'Plain' },
+  { value: 'contrast', label: 'High contrast' },
 ] as const;
 
 export type LookPreference = (typeof LOOKS)[number]['value'];

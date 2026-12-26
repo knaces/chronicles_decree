@@ -1274,7 +1274,7 @@ onMounted(() => {
               autoresize
               fixed
               variant="none"
-              :ui="{ root: 'w-full min-w-0', base: 'rounded-none px-1 py-1 text-body' }"
+              :ui="{ root: 'w-full min-w-0', base: 'rounded-none px-1 py-1 text-chat font-chat' }"
               aria-label="Message text"
               :aria-describedby="hintId"
               :aria-controls="slashOpen ? 'composer-slash-menu' : undefined"

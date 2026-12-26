@@ -1,5 +1,7 @@
 import type { JsonValue } from '../contracts/common';
 import { UI_NAMESPACES } from '../contracts/uistate';
+import { CUSTOM_CSS_MAX, DEFAULT_APPEARANCE, parseAppearance } from '@/shared/appearance';
+import type { Appearance } from '@/shared/appearance';
 import { cloneValue, isRecord } from '@/shared/json';
 import { DEFAULT_LOOK, isLook } from '@/shared/theme';
 import type { LookPreference, ThemePreference } from '@/shared/theme';
@@ -46,6 +48,10 @@ export interface PrefsState {
   theme: ThemePreference;
   /** Color set of the app. */
   look: LookPreference;
+  /** Text sizes, fonts, spacing and corners. */
+  appearance: Appearance;
+  /** The user's own style rules, applied after the app's. */
+  customCss: string;
   confirmStop: boolean;
   /** Read each new reply aloud in the window that asked for it. */
   readReplies: boolean;
@@ -69,6 +75,8 @@ export interface PrefsState {
 export const PREF_KEYS = [
   'theme',
   'look',
+  'appearance',
+  'customCss',
   'confirmStop',
   'readReplies',
   'rebuildHint',
@@ -86,6 +94,8 @@ export type PrefKey = (typeof PREF_KEYS)[number];
 export const DEFAULT_PREFS: PrefsState = {
   theme: 'system',
   look: DEFAULT_LOOK,
+  appearance: { ...DEFAULT_APPEARANCE },
+  customCss: '',
   confirmStop: true,
   readReplies: false,
   rebuildHint: true,
@@ -173,6 +183,9 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
   const out: PrefsState = {
     theme: DEFAULT_PREFS.theme,
     look: DEFAULT_PREFS.look,
+    appearance: parseAppearance(rowValues.appearance),
+    customCss:
+      typeof rowValues.customCss === 'string' ? rowValues.customCss.slice(0, CUSTOM_CSS_MAX) : '',
     confirmStop: DEFAULT_PREFS.confirmStop,
     readReplies: DEFAULT_PREFS.readReplies,
     rebuildHint: DEFAULT_PREFS.rebuildHint,

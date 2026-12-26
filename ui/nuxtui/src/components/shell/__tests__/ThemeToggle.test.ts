@@ -4,8 +4,8 @@ import { h } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import { icons } from '@/design/icons';
+import { DEFAULT_APPEARANCE } from '@/shared/appearance';
 
 const mocks = vi.hoisted(() => ({
   ui: null as any,
@@ -14,8 +14,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');
   const ui = reactive({
-    prefs: { theme: 'dark' as string },
+    prefs: { theme: 'dark', look: 'dusk', appearance: {} as object },
     setPref: vi.fn(async (..._args: unknown[]) => true),
+    patchValue: vi.fn(async (..._args: unknown[]) => true),
+    errorFor: () => null,
   });
   mocks.ui = ui;
   return {
@@ -27,18 +29,36 @@ import ThemeToggle from '../ThemeToggle.vue';
 
 enableAutoUnmount(afterEach);
 
-function mountToggle() {
+function mountToggle(props = {}) {
   return mount(UApp, {
     props: { toaster: null },
-    slots: { default: () => h(ThemeToggle) },
+    slots: { default: () => h(ThemeToggle, props) },
     attachTo: document.body,
+    global: { stubs: { RouterLink: true } },
   });
+}
+
+async function openMenu(props = {}): Promise<HTMLElement> {
+  const app = mountToggle(props);
+  await flushPromises();
+  await app.find('[data-theme-toggle]').trigger('click');
+  await flushPromises();
+  return document.querySelector<HTMLElement>('[data-display-menu]')!;
+}
+
+function press(root: HTMLElement, group: string, label: string): void {
+  const button = [...root.querySelectorAll<HTMLElement>(`${group} button`)].find(
+    (item) => item.textContent?.trim() === label,
+  );
+  button!.click();
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   document.body.innerHTML = '';
   mocks.ui.prefs.theme = 'dark';
+  mocks.ui.prefs.look = 'dusk';
+  mocks.ui.prefs.appearance = { ...DEFAULT_APPEARANCE };
 });
 
 describe('ThemeToggle', () => {
@@ -46,9 +66,7 @@ describe('ThemeToggle', () => {
     const app = mountToggle();
     await flushPromises();
 
-    const trigger = app.find('[data-theme-toggle]');
-    expect(trigger.exists()).toBe(true);
-    expect(trigger.attributes('aria-label')).toBe('Display');
+    expect(app.find('[data-theme-toggle]').attributes('aria-label')).toBe('Display');
     const button = app.findComponent(UButton as never) as any;
     expect(button.props('icon')).toBe(icons.moon);
 
@@ -59,23 +77,36 @@ describe('ThemeToggle', () => {
     mocks.ui.prefs.theme = 'system';
     await flushPromises();
     expect(button.props('icon')).toBe(icons.monitor);
-    app.unmount();
   });
 
-  it('offers Light/Dark/System and writes the choice through uiState.setPref', async () => {
-    const app = mountToggle();
+  it('writes theme and look, and nothing when the chosen one is pressed again', async () => {
+    const menu = await openMenu();
+    press(menu, '[data-themes]', 'Light');
+    press(menu, '[data-looks]', 'Velvet');
+    press(menu, '[data-themes]', 'Dark');
     await flushPromises();
+    expect(mocks.ui.setPref.mock.calls).toEqual([
+      ['theme', 'light'],
+      ['look', 'velvet'],
+    ]);
+  });
 
-    const menu = app.findComponent(UDropdownMenu as never) as any;
-    const [group] = menu.props('items') as Array<Array<{ label?: string; onSelect?: () => void }>>;
-    const items = group!.slice(1);
-    expect(items.map((item) => item.label)).toEqual(['Light', 'Dark', 'System']);
-
-    items[0]!.onSelect?.();
-    items[2]!.onSelect?.();
+  it('changes one size at a time and offers a reset only for a changed one', async () => {
+    mocks.ui.prefs.appearance = { ...DEFAULT_APPEARANCE, chatSize: 20 };
+    const menu = await openMenu();
+    expect(menu.querySelectorAll('[data-size-reset]')).toHaveLength(1);
+    menu.querySelector<HTMLElement>('[data-chat-size] [data-size-reset]')!.click();
     await flushPromises();
-    expect(mocks.ui.setPref).toHaveBeenNthCalledWith(1, 'theme', 'light');
-    expect(mocks.ui.setPref).toHaveBeenNthCalledWith(2, 'theme', 'system');
-    app.unmount();
+    expect(mocks.ui.patchValue).toHaveBeenCalledWith('ui.prefs', 'appearance', 'ui', {
+      chatSize: 16,
+    });
+  });
+
+  it('offers the message width only in a chat', async () => {
+    expect((await openMenu({ readingWidth: true })).querySelector('[data-reading-widths]')).not.toBeNull();
+  });
+
+  it('leaves the message width out elsewhere', async () => {
+    expect((await openMenu()).querySelector('[data-reading-widths]')).toBeNull();
   });
 });

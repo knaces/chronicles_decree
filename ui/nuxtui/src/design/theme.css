@@ -31,6 +31,11 @@
   --text-control--line-height: 1.5;
   --text-body: 1rem;
   --text-body--line-height: 1.5;
+  /* Message text and the message box; set in Appearance apart from the rest
+     (src/shared/appearance.ts). */
+  --text-chat: 1rem;
+  --text-chat--line-height: 1.5;
+  --font-chat: var(--font-sans);
   --text-heading-sm: 1.25rem;
   --text-heading-sm--line-height: 1.25;
   --text-heading: 1.5rem;

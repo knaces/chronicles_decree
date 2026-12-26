@@ -35,6 +35,65 @@ function expandText(text: string, macros: ViewMacros, prose: Prose): string {
   return expanded;
 }
 
+const SPEECH_CLASS = 'chat-speech';
+const SPEECH_MARK = /["\u201c\u201d\u201e\u00ab\u00bb\u300c\u300d]/g;
+const SPEECH_OPENERS = new Set(['\u201c', '\u201e', '\u00ab', '\u300c']);
+/** After these a straight quote closes or measures (6"), it does not open. */
+const WORD_END = /[\p{L}\p{N}]$/u;
+
+/** Whether the text is inside quotes; follows a block across its nodes. */
+interface Speech {
+  open: boolean;
+}
+
+function speechSpan(text: string): ElementNode {
+  return ['span', { class: SPEECH_CLASS }, text];
+}
+
+function markSpeech(text: string, speech: Speech): Node[] {
+  const out: Node[] = [];
+  let from = 0;
+  const flush = (to: number): void => {
+    const part = text.slice(from, to);
+    if (part) out.push(speech.open ? speechSpan(part) : part);
+    from = to;
+  };
+  for (const match of text.matchAll(SPEECH_MARK)) {
+    const at = match.index;
+    if (speech.open) {
+      // A German quote closes with the mark that opens an English one.
+      flush(at + 1);
+      speech.open = false;
+    } else if (
+      SPEECH_OPENERS.has(match[0]) ||
+      (match[0] === '"' && !WORD_END.test(text.slice(0, at)))
+    ) {
+      flush(at);
+      speech.open = true;
+    }
+  }
+  flush(text.length);
+  return out;
+}
+
+function speechNode(node: Node, speech: Speech): Node[] {
+  if (typeof node === 'string') return markSpeech(node, speech);
+  if (!Array.isArray(node) || node[0] === null) return [node];
+  const [tag, attrs, ...children] = node as ElementNode;
+  if (LITERAL_TAGS.has(tag as string)) return [node];
+  // Quotes left open end with their paragraph.
+  const inner = BLOCK_TAGS.has(tag as string) ? { open: false } : speech;
+  return [
+    [tag, attrs, ...children.flatMap((child) => speechNode(child as Node, inner))] as ElementNode,
+  ];
+}
+
+/** Marks quoted speech, so it can have its own color (`--chat-speech`). */
+export const speechEffect: MarkdownStreamEffect = {
+  name: 'view-speech',
+  apply: (nodes) => nodes.flatMap((node) => speechNode(node, { open: false })),
+};
+
 /** One line of plain text with its macros filled in, as the prose shows them. */
 export function expandMacros(text: string, macros: ViewMacros): string {
   return expandText(text, macros, { sentenceStart: true });

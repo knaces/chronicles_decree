@@ -226,13 +226,14 @@ describe('connections and settings tabs', () => {
       'compression',
       'regex',
       'shared',
+      'appearance',
       'account',
       'admin',
       'debug',
       'about',
     ]);
     expect(DEFAULT_SETTINGS_TAB).toBe('scroll');
-    expect(normalizeSettingsTab('appearance')).toBeNull();
+    expect(normalizeSettingsTab('appearance')).toBe('appearance');
     expect(normalizeSettingsTab('regex')).toBe('regex');
     expect(normalizeSettingsTab('admin', true)).toBe('admin');
     expect(normalizeSettingsTab('admin', false)).toBeNull();

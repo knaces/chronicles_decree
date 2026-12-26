@@ -677,6 +677,7 @@ onBeforeUnmount(() => {
             data-focus-field="edit-textarea"
             :disabled="saving || busy"
             class="w-full"
+            :ui="{ base: 'text-[length:var(--text-chat)] md:text-[length:var(--text-chat)] leading-(--text-chat--line-height) font-chat' }"
             @update:model-value="onEditInput"
             @keydown="onEditKeydown"
           />

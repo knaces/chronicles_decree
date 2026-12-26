@@ -11,6 +11,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import UProgress from '@nuxt/ui/components/Progress.vue';
 import UMain from '@nuxt/ui/components/Main.vue';
+import { applyAppearance } from '@/app/appearance';
 import { useAppBoot } from '@/app/boot';
 import { routeLayout } from '@/app/guards';
 import { useChatRoute } from '@/app/chat-route';
@@ -42,12 +43,13 @@ import {
   openCommandPalette,
   openShortcuts,
 } from '@/surfaces/openers';
-import { useChatWorkspaceStore, useSessionStore } from '@/stores';
+import { useChatWorkspaceStore, useSessionStore, useUiStateStore } from '@/stores';
 
 const route = useRoute();
 const router = useRouter();
 const session = useSessionStore();
 const chatWorkspace = useChatWorkspaceStore();
+const uiState = useUiStateStore();
 const chatPanelToggle = useChatPanelToggle();
 const { chatRoute, chatId, pageOpen, chatCovered, shownRouteName } = useChatRoute();
 const boot = useAppBoot();
@@ -61,6 +63,18 @@ useWindowIntentHandler();
 onMounted(async () => {
   await start();
 });
+
+// Once the saved values are known, so a window keeps its last ones until then.
+watch(
+  () =>
+    uiState.hydrated
+      ? { appearance: uiState.prefs.appearance, customCss: uiState.prefs.customCss }
+      : null,
+  (next) => {
+    if (next) applyAppearance(next);
+  },
+  { immediate: true },
+);
 
 // Guards only run on navigation, so a session change (login, logout, expiry,
 // step-up) re-runs them for the current route. The redirect rules live in

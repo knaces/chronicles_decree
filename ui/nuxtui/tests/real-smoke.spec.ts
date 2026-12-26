@@ -1734,7 +1734,8 @@ test('State displays: put in another order, and each in its own live window', as
     await expect(travelers.locator('[data-state-field="hp"]')).toContainText('5');
     await expect(travelers.locator('[data-state-save-error]')).toHaveCount(0);
     await page.locator('[data-theme-toggle]').click();
-    await page.getByRole('menuitem', { name: 'Dark' }).click();
+    await page.locator('[data-themes]').getByText('Dark', { exact: true }).click();
+    await page.keyboard.press('Escape');
     await expect(travelers.locator('html')).toHaveClass(/dark/);
     await shot(page, 'dark');
     await shot(travelers, 'window-dark');

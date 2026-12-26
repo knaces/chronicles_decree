@@ -63,6 +63,7 @@ vi.mock('@/stores', async () => {
   });
   const ui = makeReactive({
     hydrated: true,
+    prefs: { appearance: {}, customCss: '' },
     windows: [] as unknown[],
     openWindows: [] as unknown[],
   });

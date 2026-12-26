@@ -13,7 +13,7 @@ import {
   markdownParserPlugins,
 } from './markdown-policy';
 import ProseCodeBlock from './ProseCodeBlock.vue';
-import { macroEffect, type ViewMacros } from './view-transforms';
+import { macroEffect, speechEffect, type ViewMacros } from './view-transforms';
 
 const props = withDefaults(
   defineProps<{
@@ -38,11 +38,11 @@ const MarkdownTable = defineComponent({
 });
 
 const markdownComponents = { table: MarkdownTable, pre: ProseCodeBlock };
-const effects = computed(() =>
-  props.macros && props.text.includes('{{')
-    ? [macroEffect(props.macros), ...markdownEffects]
-    : markdownEffects,
-);
+const effects = computed(() => [
+  ...(props.macros && props.text.includes('{{') ? [macroEffect(props.macros)] : []),
+  speechEffect,
+  ...markdownEffects,
+]);
 const hasContent = computed(() => (props.text ?? '').trim().length > 0);
 </script>
 
@@ -50,7 +50,7 @@ const hasContent = computed(() => (props.text ?? '').trim().length > 0);
   <div
     data-markdown-prose
     :data-streaming="props.streaming ? 'true' : 'false'"
-    class="markdown-prose text-body text-default"
+    class="markdown-prose text-chat text-default"
   >
     <!-- @comark/vue's renderer has async setup; Suspense is required to mount it. -->
     <Suspense v-if="hasContent">
@@ -72,13 +72,13 @@ const hasContent = computed(() => (props.text ?? '').trim().length > 0);
   min-width: 0;
   overflow-wrap: break-word;
   color: var(--ui-text);
-  font-family: var(--font-sans);
+  font-family: var(--font-chat);
 }
 
 .markdown-prose :deep(.comark-content) {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--chat-gap, 0.75em);
   min-width: 0;
 }
 
@@ -87,7 +87,7 @@ const hasContent = computed(() => (props.text ?? '').trim().length > 0);
 }
 
 .markdown-prose :deep(.comark-content > :is(h1, h2, h3, h4, h5, h6)) {
-  margin-top: 0.5rem;
+  margin-top: 0.5em;
   color: var(--ui-text-highlighted);
   font-weight: 600;
   line-height: 1.25;
@@ -98,21 +98,21 @@ const hasContent = computed(() => (props.text ?? '').trim().length > 0);
 }
 
 .markdown-prose :deep(.comark-content h1) {
-  font-size: var(--text-heading-lg);
+  font-size: 2em;
 }
 
 .markdown-prose :deep(.comark-content h2) {
-  font-size: var(--text-heading);
+  font-size: 1.5em;
 }
 
 .markdown-prose :deep(.comark-content h3) {
-  font-size: var(--text-heading-sm);
+  font-size: 1.25em;
 }
 
 .markdown-prose :deep(.comark-content h4),
 .markdown-prose :deep(.comark-content h5),
 .markdown-prose :deep(.comark-content h6) {
-  font-size: var(--text-body);
+  font-size: 1em;
 }
 
 .markdown-prose :deep(.comark-content strong) {
@@ -121,7 +121,12 @@ const hasContent = computed(() => (props.text ?? '').trim().length > 0);
 }
 
 .markdown-prose :deep(.comark-content em) {
+  color: var(--chat-action, inherit);
   font-style: italic;
+}
+
+.markdown-prose :deep(.chat-speech) {
+  color: var(--chat-speech, inherit);
 }
 
 .markdown-prose :deep(.comark-content del),
@@ -153,12 +158,12 @@ const hasContent = computed(() => (props.text ?? '').trim().length > 0);
 }
 
 .markdown-prose :deep(.comark-content ul) {
-  padding-left: 1.25rem;
+  padding-left: 1.25em;
   list-style: disc;
 }
 
 .markdown-prose :deep(.comark-content ol) {
-  padding-left: 1.25rem;
+  padding-left: 1.25em;
   list-style: decimal;
 }
 
@@ -207,7 +212,7 @@ const hasContent = computed(() => (props.text ?? '').trim().length > 0);
   border-radius: var(--ui-radius);
   background-color: var(--ui-bg-muted);
   font-family: var(--font-mono);
-  font-size: var(--text-control);
+  font-size: 0.875em;
   line-height: 1.5;
   tab-size: 2;
 }

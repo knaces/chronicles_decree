@@ -54,7 +54,7 @@
 
 ## 6. Settings container (`/settings/:tab?`)
 
-- `PageContainer` title `Settings` + internal tabs registry: `Scroll`, `Compression`, `Regex`, `Shared`, `Account`, `Admin` (admin-only: System, Other devices, Companion, Compression server, Backup, Users, Audit), `Debug`, `About`; unknown/hidden tab redirects to Scroll (the default); no separate Profile/Account/Users/Regex/Shared pages and no Appearance tab -- theme (system/light/dark) lives only in the top-bar ThemeToggle and persists in `ui.prefs` via `uiState.setPref('theme')` (no settings-tab duplicate). Tab bodies ride `SettingsTabPanel` (single scroll owner); sectioned tabs use the collapsible `FormSection`, Regex/Admin use the panel without section cards (nested strips own headers).
+- `PageContainer` title `Settings` + internal tabs registry: `Scroll`, `Compression`, `Regex`, `Shared`, `Appearance`, `Account`, `Admin` (admin-only: System, Other devices, Companion, Compression server, Backup, Users, Audit), `Debug`, `About`; unknown/hidden tab redirects to Scroll (the default); no separate Profile/Account/Users/Regex/Shared pages -- theme (system/light/dark) and look live only in the top-bar Display menu. Tab bodies ride `SettingsTabPanel` (single scroll owner); sectioned tabs use the collapsible `FormSection`, Regex/Admin use the panel without section cards (nested strips own headers).
 - Each tab uses shared form/editor shell sections with one footer action region (dirty highlight, Save/Cancel, conflict Reload/Overwrite, inline error/Retry) and shared `ConfigField` cells (Reset shows only when the value differs from the default; no Stored/Seed/Effective badges) + clear-to-inherit where profile config; raw JSON advanced inside sections. Account: derived auth status, password set/change/clear sole-account rule, sessions list/revoke, profile reset with keep-options confirm. Admin: contract fields/actions incl. pending-restore banner, CAS revision, last-admin and actor-password guards. Debug: toggles, sync/health summary, diagnostics links; About: version/capabilities.
 
 ## 7. Dialog/overlay and auth skeletons
@@ -83,7 +83,8 @@
 | Role defaults | Connections > Defaults | read-only inherited summaries in pickers; no duplicate selectors |
 | Profile behavior defaults | Connections > Defaults/Global Queue/Images; Scroll/Compression in Settings tabs | single field owner; clear/inherit shows source only |
 | Entity records/editors | Library container (`library.editor`) | references elsewhere read-only or via owned dialog flows |
-| Theme and look | Top bar ThemeToggle (`ui.prefs` `theme` and `look` via `uiState.setPref`) | no settings tab; no duplicate control |
+| Theme and look | Top bar Display menu (`ui.prefs` `theme` and `look` via `uiState.setPref`) | no duplicate control |
+| Chat and app text size | Display menu and Settings > Appearance (one `SizeField`, `useAppearance`) | the only two values in both; fonts, spacing, colors of speech, corners and custom CSS are in the tab alone |
 | Theme scope/color, surfaces/nav/hotkeys | one registry each | consumers read registries only |
 | Global health/outbox recovery | Top bar status trigger dot + popover | no duplicate banners; inline errors stay in owning surface; terminal toasts only |
 

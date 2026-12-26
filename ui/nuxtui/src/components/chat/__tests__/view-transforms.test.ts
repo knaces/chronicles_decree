@@ -31,6 +31,13 @@ describe('view transforms', () => {
     expect(wrapper.text()).toContain('Hi Ada');
   });
 
+  it('marks quoted speech across emphasis, not measures or code', async () => {
+    const wrapper = await render('"Go *now*," she said. A 6" nail, `"x"`.\n\n"Never closed\n\nNext');
+    const spoken = wrapper.findAll('.chat-speech').map((span) => span.text());
+    expect(spoken).toEqual(['"Go', 'now', ',"', '"Never closed']);
+    expect(wrapper.find('p').text()).toBe('"Go now," she said. A 6" nail, "x".');
+  });
+
   it('keeps single line breaks', async () => {
     const wrapper = await render('one\ntwo');
     expect(wrapper.findAll('br')).toHaveLength(1);

@@ -730,7 +730,9 @@ test('settings tabs, top bar theme switch, admin sections, command palette', asy
   const selectTheme = async (name: 'Dark' | 'Light'): Promise<void> => {
     await expect(page.locator('[data-theme-toggle]')).toBeEnabled();
     await page.locator('[data-theme-toggle]').click();
-    await page.getByRole('menuitem', { name, exact: true }).click();
+    await page.locator('[data-themes]').getByText(name, { exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-display-menu]')).toHaveCount(0);
   };
   const settingsProbes: RenderedContrastProbe[] = [
     { name: 'settings main surface', selector: '[data-view="settings"]' },

@@ -1,3 +1,4 @@
+import { DEFAULT_APPEARANCE } from '@/shared/appearance';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PREFS,
@@ -21,6 +22,8 @@ describe('UI-state defaults', () => {
     expect(DEFAULT_PREFS).toEqual({
       theme: 'system',
       look: 'dusk',
+      appearance: DEFAULT_APPEARANCE,
+      customCss: '',
       confirmStop: true,
       readReplies: false,
       rebuildHint: true,

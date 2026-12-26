@@ -6,10 +6,12 @@ import { createPinia } from 'pinia';
 import ui from '@nuxt/ui/vue-plugin';
 import '@/design/theme.css';
 import App from '@/App.vue';
+import { applyAppearance } from '@/app/appearance';
 import { applyLook } from '@/app/color-mode';
 import { router } from '@/app/router';
 
 applyLook();
+applyAppearance();
 
 const app = createApp(App);
 

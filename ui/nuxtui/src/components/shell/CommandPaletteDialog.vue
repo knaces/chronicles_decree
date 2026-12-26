@@ -47,6 +47,7 @@ const SETTINGS_TAB_LABELS: Record<SettingsTab, string> = {
   compression: 'Compression',
   regex: 'Regex',
   shared: 'Shared',
+  appearance: 'Appearance',
   account: 'Account',
   admin: 'Admin',
   debug: 'Debug',
