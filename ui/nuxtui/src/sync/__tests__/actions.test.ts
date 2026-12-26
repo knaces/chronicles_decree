@@ -716,7 +716,7 @@ describe('rpc auth mutations await the post-mutation auth refresh', () => {
       });
       await vi.waitFor(() => expect(refreshAuth).toHaveBeenCalledTimes(1));
       expect(refreshAuth).toHaveBeenCalledWith({ forceResync: true });
-      expect(observedBeforeGate).toEqual([0, true, true, true]);
+      await vi.waitFor(() => expect(observedBeforeGate).toEqual([0, true, true, true]));
       expect(settled).toBe(false);
       release();
       await expect(pending).resolves.toMatchObject({ catalog_hash: 'hash', revision: 1 });
