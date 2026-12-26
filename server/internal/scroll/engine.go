@@ -49,7 +49,8 @@ type entryState struct {
 	loreAppendWarning    string
 	loreAppendNames      []string
 	loreTransientNames   []string
-	loreFiredKeys        []string // placed transient entries that fired and stay or rest after it
+	loreFiredKeys        []string        // placed transient entries that fired and stay or rest after it
+	loreTransientRefs    map[string]bool // placed transient entries, by entry ref
 	loreTransientDropped []string
 	// Regular vs ignore_budget accounting (ignore entries stay out of the lore
 	// pool and append cap while still counting in LB/MCW).
@@ -202,6 +203,7 @@ func cloneEntry(src *entryState) *entryState {
 	dst.mainBlocks = append([]Block(nil), src.mainBlocks...)
 	dst.loreBakedTags = vals.CloneMap(src.loreBakedTags)
 	dst.sentLore = vals.CloneMap(src.sentLore)
+	dst.loreTransientRefs = vals.CloneMap(src.loreTransientRefs)
 	dst.passedOver = vals.CloneMap(src.passedOver)
 	dst.loreAppendIgnore = vals.CloneMap(src.loreAppendIgnore)
 	dst.report = src.report
@@ -1059,7 +1061,8 @@ func (e *ScrollEngine) rebuildEntry(
 	count = renderRules.expandedCount(count)
 	budgetCfg := connectionBudgetConfig(req.Connection)
 	staticBefore := buildStaticBeforeLore(snap, surface, count)
-	tailBlocks := profileTailBlocks(snap, profile, surface, count)
+	// Lore is not chosen yet, so member descriptions count as not placed.
+	tailBlocks := profileTailBlocks(snap, nil, profile, surface, count)
 	staticIncluded := profileIncludesStaticPrefix(profile)
 	loreIncluded := profileIncludesLore(profile)
 	instructBase := growth + tokensOfBlocks(measureBlockTokens(tailBlocks, renderRules, count))
@@ -1200,6 +1203,10 @@ func (e *ScrollEngine) rebuildEntry(
 	entry.loreBakedEntries = append([]lore.Entry(nil), sel.Baked...)
 	entry.loreTransientNames = loreEntryNames(sel.Transient)
 	entry.loreFiredKeys = firedKeys(sel.Transient)
+	entry.loreTransientRefs = nil
+	if loreIncluded {
+		entry.loreTransientRefs = loreRefs(sel.Transient)
+	}
 	entry.loreTransientDropped = nil
 	entry.loreBakedTags = tagsOfLore(sel.Baked)
 	entry.loreBakedTokens = sel.BakedTokens
@@ -1238,7 +1245,6 @@ func (e *ScrollEngine) rebuildEntry(
 	entry.mainKey = req.Window.Main.Key()
 	entry.mainBlocks = append([]Block(nil), planMain.Blocks...)
 	entry.mainTokens = tokensOfBlocks(planMain.Blocks)
-	entry.prefixHash = computeEntryPrefixHash(entry, snap, profile, count)
 	entry.response = ResponseChain{}
 	entry.built = true
 	entry.dirty = false
@@ -1251,6 +1257,8 @@ func (e *ScrollEngine) rebuildEntry(
 			entry.recordSentLore(en)
 		}
 	}
+	// After the placed lore is known: member info depends on it.
+	entry.prefixHash = computeEntryPrefixHash(entry, snap, profile, count)
 	entry.ruleRevision = snap.RequestRuleRevision
 	entry.budget = budgetCfg
 	return nil
@@ -1554,6 +1562,7 @@ func (e *ScrollEngine) refreshTransient(
 	sel := selectTransientCandidates(candidates, count, mcw, targetCap, unbounded)
 	entry.loreTransientNames = loreEntryNames(sel.Transient)
 	entry.loreFiredKeys = firedKeys(sel.Transient)
+	entry.loreTransientRefs = loreRefs(sel.Transient)
 	if len(sel.Dropped) > 0 {
 		entry.loreTransientDropped = append([]string(nil), sel.Dropped...)
 	} else {
@@ -1649,14 +1658,14 @@ func buildVolatileTurnBlocks(entry *entryState, planMain ResolvedMain, profile P
 func minimalLeadingPlan(profile ProfileKind, entry *entryState, snap Snapshot, count func(string) int) ProfilePlan {
 	switch profile.Normalized() {
 	case ProfilePartyShort:
-		_, ppExample, ppProfile, ppMember, _ := partyPromptBlocks(snap, count)
+		_, ppExample, ppProfile, ppMember, _ := partyPromptBlocks(snap, entry, count)
 		return ProfilePlan{
 			Kind: ProfilePartyShort, Surface: promptscope.Party,
 			Pre: snap.PartyPrompts.Pre, Example: ppExample,
 			Lore: entry.loreBlocksForShort(), Profile: ppProfile, MemberInfo: ppMember,
 		}
 	case ProfileUniverseShort:
-		_, _, _, ppMember, _ := partyPromptBlocks(snap, count)
+		_, _, _, ppMember, _ := partyPromptBlocks(snap, entry, count)
 		return ProfilePlan{
 			Kind: ProfileUniverseShort, Surface: promptscope.Universe,
 			Lore: entry.loreBlocksForShort(), MemberInfo: ppMember,
@@ -1723,7 +1732,7 @@ func (e *ScrollEngine) buildPayload(
 	postInstructions = append(postInstructions, scenPost...)
 	promptbookPost := pbPost
 
-	hardWithoutExt := tokensOfBlocks(profileTailBlocks(snap, profile, surface, count))
+	hardWithoutExt := tokensOfBlocks(profileTailBlocks(snap, entry, profile, surface, count))
 	if profileIncludesStaticPrefix(profile) {
 		hardWithoutExt += tokensOfBlocks(entry.staticBlocks) - entry.loreBakedTokens
 	}
@@ -1741,7 +1750,7 @@ func (e *ScrollEngine) buildPayload(
 		MaxWindow: entry.maxWindow, MainRef: req.Window.Main,
 		RequestRuleRevision: snap.RequestRuleRevision,
 	}
-	_, ppExample, ppProfile, ppMember, ppPost := partyPromptBlocks(snap, count)
+	_, ppExample, ppProfile, ppMember, ppPost := partyPromptBlocks(snap, entry, count)
 	reactions, rHeader, rFooter, pacing, upPost, upPostName, final, finalName :=
 		universeProfileBlocks(snap, surface, count)
 

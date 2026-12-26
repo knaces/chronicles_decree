@@ -1309,6 +1309,7 @@ No test functions.
 - TestMacroGrowthLeavesNoHole
 - TestMainReferenceMovesWithoutRebuild
 - TestMarkCacheColdClearsChainAndForcesRebuild
+- TestMemberDescriptionIsSentOnce
 - TestNilExtensionsContributorOmitted
 - TestPartyCallsKeepTheirOwnPrefixWhenContentDiffers
 - TestPartyCallsReadThePrefixTheSceneSent

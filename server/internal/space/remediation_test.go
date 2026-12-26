@@ -294,6 +294,9 @@ func TestInternalPromptPreviewPartyParity(t *testing.T) {
 		t.Fatalf("missing grouped party preview: %v", mapKeys(groupedPreview.PartyPrompts))
 	}
 	groupText := joinPreviewBlocks(groupPayload.Blocks)
+	if got := strings.Count(groupText, "MIRA DESCRIPTION"); got != 1 {
+		t.Fatalf("grouped preview has the description %d times:\n%s", got, groupText)
+	}
 	if !strings.Contains(groupText, "GROUP {{party}}") || !strings.Contains(groupText, "PROFILE APPEND") ||
 		!strings.Contains(groupText, "MEMBER APPEND") || !strings.Contains(groupText, "PIGGY POST") {
 		t.Fatalf("grouped preview prompt layering:\n%s", groupText)

@@ -793,7 +793,9 @@ func keptExtension(ext extensionContribution, drop []bool) extensionContribution
 // ---------------------------------------------------------------------------
 // Profile prompt blocks from Snapshot pieces (used by engine profile builds)
 
-func partyPromptBlocks(snap Snapshot, count func(string) int) (pre *Block, example *Block, profile []Block, memberInfo *Block, post string) {
+// partyPromptBlocks builds the party pieces; entry tells which member
+// descriptions the prompt already has as lore (nil: none).
+func partyPromptBlocks(snap Snapshot, entry *entryState, count func(string) int) (pre *Block, example *Block, profile []Block, memberInfo *Block, post string) {
 	pp := snap.PartyPrompts
 	if strings.TrimSpace(pp.Pre) != "" {
 		b := profilePartyBlock("party-pre", "system", pp.Pre)
@@ -812,10 +814,10 @@ func partyPromptBlocks(snap Snapshot, count func(string) int) (pre *Block, examp
 		}
 		profile = append(profile, blk)
 	}
-	if strings.TrimSpace(pp.MemberInfo) != "" {
+	if info := pp.memberInfoText(entry); info != "" {
 		b := Block{
 			Section: SectionVolatile, Source: SourceCharacterInfo,
-			Name: "party", Role: "system", Text: strings.TrimSpace(pp.MemberInfo),
+			Name: "party", Role: "system", Text: info,
 		}
 		b.Tokens = countText(count, b.Text)
 		memberInfo = &b
@@ -877,8 +879,8 @@ func profileIncludesLore(profile ProfileKind) bool {
 // hard blocks (post instructions, action writer, profile prompt pieces,
 // party/universe/image tail pieces, final instruction) built with the same
 // helpers as buildPayload so token accounting matches the final payload.
-func profileTailBlocks(snap Snapshot, profile ProfileKind, surface promptscope.Surface, count func(string) int) []Block {
-	_, ppExample, ppProfile, ppMember, ppPost := partyPromptBlocks(snap, count)
+func profileTailBlocks(snap Snapshot, entry *entryState, profile ProfileKind, surface promptscope.Surface, count func(string) int) []Block {
+	_, ppExample, ppProfile, ppMember, ppPost := partyPromptBlocks(snap, entry, count)
 	reactions, rHeader, rFooter, pacing, upPost, upPostName, final, finalName :=
 		universeProfileBlocks(snap, surface, count)
 	cardPost, scenarioPost, pbPost := buildPostBlocks(snap, surface, count)

@@ -205,33 +205,33 @@ func memberPersona(snap scroll.Snapshot, memberID string) string {
 	return ""
 }
 
-// buildMemberInfo layers profile member_info then each selected member's
-// roster persona / character sheet facts (Name, Description, and the texts
-// scoped to playing the character).
-func buildMemberInfo(snap scroll.Snapshot, members []party.Member, base string) string {
-	parts := []string{base}
+// memberFacts collects each selected member's roster persona and character
+// sheet facts. The prompt build leaves out a description it has as lore; one
+// that is switched off is never sent.
+func memberFacts(snap scroll.Snapshot, members []party.Member) []scroll.MemberFacts {
+	var out []scroll.MemberFacts
 	for _, member := range members {
-		lines := make([]string, 0, 4)
-		if sheet, ok := characterSheet(snap, member); ok {
+		var facts scroll.MemberFacts
+		sheet, known := characterSheet(snap, member)
+		if known {
 			name := memberDisplayName(snap, member)
-			if name != "" {
-				lines = append(lines, "Name: "+name)
-			}
-			if desc := strings.TrimSpace(macros.ExpandSelf(sheet.Description, name)); desc != "" {
-				lines = append(lines, "Description: "+desc)
+			facts.Name = name
+			if ref, on := sheet.DescriptionLore(); on {
+				facts.Description = strings.TrimSpace(macros.ExpandSelf(sheet.Description, name))
+				facts.DescriptionRef = ref
 			}
 			for _, text := range sheet.ScopedTexts(scroll.SheetPlayed) {
-				lines = append(lines, text.Label+": "+strings.TrimSpace(macros.ExpandSelf(text.Text, name)))
+				facts.More = append(facts.More, text.Label+": "+strings.TrimSpace(macros.ExpandSelf(text.Text, name)))
 			}
 		}
 		if persona := memberPersona(snap, member.ID); persona != "" {
-			lines = append(lines, "Persona: "+persona)
+			facts.More = append(facts.More, "Persona: "+persona)
 		}
-		if len(lines) > 0 {
-			parts = append(parts, strings.Join(lines, "\n"))
+		if known || len(facts.More) > 0 {
+			out = append(out, facts)
 		}
 	}
-	return joinNonEmpty("\n\n", parts...)
+	return out
 }
 
 // buildExample layers profile example then each selected member's sheet
@@ -267,7 +267,7 @@ func DecoratePartyPrompts(snap scroll.Snapshot, members []party.Member, grouped 
 // decoration: layer member info/example without party instruction selection.
 func DecorateUniversePrompts(snap scroll.Snapshot, members []party.Member) scroll.PartyPrompts {
 	pp := snap.PartyPrompts
-	pp.MemberInfo = buildMemberInfo(snap, members, pp.MemberInfo)
+	pp.Members = memberFacts(snap, members)
 	pp.Example = buildExample(snap, members, pp.Example)
 	return pp
 }
@@ -303,7 +303,7 @@ func decoratePartyPrompts(snap scroll.Snapshot, members []party.Member, grouped 
 	if piggyback && strings.TrimSpace(pp.PostPiggyback) != "" {
 		pp.Post = pp.PostPiggyback
 	}
-	pp.MemberInfo = buildMemberInfo(snap, members, pp.MemberInfo)
+	pp.Members = memberFacts(snap, members)
 	pp.Example = buildExample(snap, members, pp.Example)
 	return pp
 }

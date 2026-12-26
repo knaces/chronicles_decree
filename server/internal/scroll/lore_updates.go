@@ -26,6 +26,33 @@ func loreRef(e lore.Entry) string {
 	return e.Home + ":" + e.ID
 }
 
+func loreRefs(entries []lore.Entry) map[string]bool {
+	out := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		out[loreRef(entry)] = true
+	}
+	return out
+}
+
+// holdsLore reports whether the prompt has the entry as lore, wherever it was
+// placed.
+func (e *entryState) holdsLore(ref string) bool {
+	if e == nil {
+		return false
+	}
+	_, sent := e.sentLore[ref]
+	return sent || e.loreTransientRefs[ref]
+}
+
+// DescriptionLore is the lore identity of the sheet's description; ok is false
+// when the description is empty or switched off.
+func (c CharacterSheet) DescriptionLore() (ref string, ok bool) {
+	if c.DescriptionEntry == nil || !c.DescriptionEntry.Enabled {
+		return "", false
+	}
+	return loreRef(*c.DescriptionEntry), true
+}
+
 func (e *entryState) recordSentLore(entry lore.Entry) {
 	if e.sentLore == nil {
 		e.sentLore = map[string]sentLore{}

@@ -138,6 +138,9 @@ func TestInsertionFoundationCharacterVariants(t *testing.T) {
 			t.Fatalf("party preview missing %q:\n%s", want, partyText)
 		}
 	}
+	if got := strings.Count(partyText, "Mira is a scout."); got != 1 {
+		t.Fatalf("party preview has the description %d times:\n%s", got, partyText)
+	}
 	if strings.Contains(partyText, "Mira carries a scar.") {
 		t.Fatalf("chat-only notes leaked into party preview:\n%s", partyText)
 	}

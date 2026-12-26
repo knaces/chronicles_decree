@@ -349,19 +349,48 @@ type SpeakerExpressions struct {
 // profiles. Text is already resolved by the caller/profile.
 type PartyPrompts struct {
 	// Speakers are the member ids that a party call writes for.
-	Speakers          []string `json:"-"`
-	Pre               string   `json:"pre,omitempty"`
-	Example           string   `json:"example,omitempty"`
-	Profile           []Block  `json:"profile,omitempty"`
-	MemberInfo        string   `json:"member_info,omitempty"`
-	Post              string   `json:"post,omitempty"`
-	Single            string   `json:"single,omitempty"`
-	SingleSticky      string   `json:"single_sticky,omitempty"`
-	SingleAsked       string   `json:"single_asked,omitempty"`
-	Group             string   `json:"group,omitempty"`
-	GroupSticky       string   `json:"group_sticky,omitempty"`
-	PostPiggyback     string   `json:"post_piggyback,omitempty"`
-	InstructionAppend string   `json:"instruction_append,omitempty"`
+	Speakers   []string `json:"-"`
+	Pre        string   `json:"pre,omitempty"`
+	Example    string   `json:"example,omitempty"`
+	Profile    []Block  `json:"profile,omitempty"`
+	MemberInfo string   `json:"member_info,omitempty"`
+	// Members follow MemberInfo in the same block.
+	Members           []MemberFacts `json:"members,omitempty"`
+	Post              string        `json:"post,omitempty"`
+	Single            string        `json:"single,omitempty"`
+	SingleSticky      string        `json:"single_sticky,omitempty"`
+	SingleAsked       string        `json:"single_asked,omitempty"`
+	Group             string        `json:"group,omitempty"`
+	GroupSticky       string        `json:"group_sticky,omitempty"`
+	PostPiggyback     string        `json:"post_piggyback,omitempty"`
+	InstructionAppend string        `json:"instruction_append,omitempty"`
+}
+
+// MemberFacts is what one party call says about a member it writes, or a
+// universe reaction about the one it reacts to.
+type MemberFacts struct {
+	Name string `json:"name,omitempty"`
+	// Description is sent only while the prompt does not have it as lore.
+	Description    string `json:"description,omitempty"`
+	DescriptionRef string `json:"description_ref,omitempty"`
+	// More is the rest, one labeled line each.
+	More []string `json:"more,omitempty"`
+}
+
+func (pp PartyPrompts) memberInfoText(entry *entryState) string {
+	parts := []string{strings.TrimSpace(pp.MemberInfo)}
+	for _, member := range pp.Members {
+		var lines []string
+		if member.Name != "" {
+			lines = append(lines, "Name: "+member.Name)
+		}
+		if member.Description != "" && !entry.holdsLore(member.DescriptionRef) {
+			lines = append(lines, "Description: "+member.Description)
+		}
+		parts = append(parts, strings.Join(append(lines, member.More...), "\n"))
+	}
+	parts = slices.DeleteFunc(parts, func(part string) bool { return part == "" })
+	return strings.Join(parts, "\n\n")
 }
 
 // UniversePrompts carries universe reaction prompt pieces.

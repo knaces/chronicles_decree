@@ -3,11 +3,13 @@ package generation
 import (
 	"context"
 	"maps"
+	"reflect"
 	"strings"
 	"testing"
 
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/commands"
+	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/macros"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/regex"
@@ -179,7 +181,7 @@ func TestPartyPromptLayering(t *testing.T) {
 			Names: map[string]string{"user": "Knace", "1": "Roster Mira"},
 		},
 		Characters: map[string]scroll.CharacterSheet{
-			"c1": {ID: "c1", Name: "Sheet Mira", Description: "desc", Personality: "pers", Example: "example line"},
+			"c1": {ID: "c1", Name: "Sheet Mira", Description: "desc", DescriptionEntry: &lore.Entry{Home: "character", ID: "c1:description", Enabled: true}, Personality: "pers", Example: "example line"},
 		},
 		PartyPrompts: scroll.PartyPrompts{
 			Pre:               "base-pre",
@@ -206,11 +208,9 @@ func TestPartyPromptLayering(t *testing.T) {
 	if pp.Post != "post" {
 		t.Fatalf("short post = %q, want post", pp.Post)
 	}
-	if !strings.Contains(pp.MemberInfo, "base-info") ||
-		!strings.Contains(pp.MemberInfo, "Name: Roster Mira") ||
-		!strings.Contains(pp.MemberInfo, "Description: desc") ||
-		!strings.Contains(pp.MemberInfo, "Personality: pers") {
-		t.Fatalf("member info = %q", pp.MemberInfo)
+	if want := []scroll.MemberFacts{{Name: "Roster Mira", Description: "desc",
+		DescriptionRef: "character:c1:description", More: []string{"Personality: pers"}}}; pp.MemberInfo != "base-info" || !reflect.DeepEqual(pp.Members, want) {
+		t.Fatalf("member info = %q %+v", pp.MemberInfo, pp.Members)
 	}
 	if !strings.Contains(pp.Example, "base-example") || !strings.Contains(pp.Example, "Example of how Roster Mira speaks and acts:\nexample line") {
 		t.Fatalf("example = %q", pp.Example)
