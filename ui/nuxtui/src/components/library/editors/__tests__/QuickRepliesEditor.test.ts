@@ -60,10 +60,10 @@ describe('QuickRepliesEditor', () => {
     await settle();
 
     expect(query('[data-quickreply-editor]').getAttribute('data-quickreply-id')).toBe('q1');
-    expect(query<HTMLInputElement>('[data-quickreply-name]').value).toBe('greet');
+    expect(query<HTMLInputElement>('[data-quickreply-name]').value).toBe('Greet');
     expect(query<HTMLInputElement>('[data-quickreply-shortcut]').value).toBe('/greet');
     expect(useDraftsStore().get('quick_reply:q1')?.value).toEqual({
-      name: 'greet',
+      name: 'Greet',
       shortcut: '/greet',
       text: 'Hello there',
       category: 'social',

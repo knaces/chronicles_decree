@@ -61,11 +61,11 @@ describe('PromptbookEditor', () => {
     await settle();
 
     expect(query('[data-promptbook-editor]').getAttribute('data-promptbook-id')).toBe('pb1');
-    expect(query<HTMLInputElement>('[data-promptbook-name]').value).toBe('director');
+    expect(query<HTMLInputElement>('[data-promptbook-name]').value).toBe('Director');
     expect(
       useDraftsStore().get('promptbook:pb1')?.value,
     ).toEqual({
-      name: 'director',
+      name: 'Director',
       placement: 'instruction',
       text: 'Direct the scene.',
       scope: ['user', 'party'],

@@ -6,6 +6,7 @@
 // UniverseUpdateRequestStrict with expected_revision. `name` is the editable
 // display name (server canonicalizes `<datecode>_<display>`; created_date is
 // the date-picker input and the server stays date-code authority).
+import FieldGroup from '@/components/container/FieldGroup.vue';
 import FieldHelp from '@/components/container/FieldHelp.vue';
 import WithHelp from '@/components/container/WithHelp.vue';
 import TokenCount from '@/components/tokens/TokenCount.vue';
@@ -23,7 +24,8 @@ import EntityGallery from '@/components/library/EntityGallery.vue';
 import EntityEditorShell from './EntityEditorShell.vue';
 import BundledCharacterEditor from './BundledCharacterEditor.vue';
 import EmbeddedLoreEntries from './EmbeddedLoreEntries.vue';
-import TagListInput from './TagListInput.vue';
+import CreatedDateField from './CreatedDateField.vue';
+import MetadataSection from './MetadataSection.vue';
 import UniverseRegexSection from './UniverseRegexSection.vue';
 import UniverseStorageSection from './UniverseStorageSection.vue';
 import { cardRuleSet, regexValidationErrors, validateRegexDraft } from '@/components/settings/regex-core';
@@ -72,7 +74,7 @@ import {
 import { errorWithReasons } from '@/shared/errors';
 import { entityDisplayName, isForeignConflict } from '@/shared/entities';
 import { bundledCharacterKey } from '@/shared/universe-characters';
-import type { UniverseDraftValue } from './editor-helpers';
+import type { MetadataPatch, UniverseDraftValue } from './editor-helpers';
 import { useEditorDraft } from './use-editor-draft';
 import { useEditorTab } from './use-editor-tab';
 import { useUniverseDraftJson } from './use-draft-json';
@@ -253,20 +255,13 @@ function setName(next: unknown): void {
   updateDraft((prev) => ({ ...prev, name: asText(next) }));
 }
 
-function setCreatedBy(next: unknown): void {
-  updateDraft((prev) => ({ ...prev, created_by: asText(next) }));
+function setCreatedDate(created_date: string): void {
+  updateDraft((prev) => ({ ...prev, created_date }));
 }
 
-function setVersion(next: unknown): void {
-  updateDraft((prev) => ({ ...prev, version: asText(next) }));
-}
-
-function setCreatedDate(next: unknown): void {
-  updateDraft((prev) => ({ ...prev, created_date: asText(next).trim() }));
-}
-
-function setTags(next: string[]): void {
-  updateDraft((prev) => ({ ...prev, tags: [...next] }));
+function setMetadata({ note, ...identity }: MetadataPatch): void {
+  if (note === undefined) updateDraft((prev) => ({ ...prev, ...identity }));
+  else setDataText('note', note);
 }
 
 function setDataText(field: 'note' | 'example', next: unknown): void {
@@ -759,107 +754,73 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
             help="Counted from what a new chat starts with. A chat can switch instructions, lore and characters on or off. Your prompt book, persona and chat history come on top."
             @open="onTab"
           />
-          <div class="flex min-w-0 flex-wrap items-start gap-3">
-          <FormField
-            label="Name"
-            name="name"
-            help="What the chat calls the narrator, and what fills in {{char}}."
-            class="w-full max-w-80"
-            required
-          >
-            <UInput
-              data-universe-name
-              :model-value="value.name"
+          <div class="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3">
+            <div class="min-w-0 max-w-md flex-1 basis-64">
+              <FormField
+                label="Name"
+                name="name"
+                help="What the chat calls the narrator, and what fills in {{char}}."
+                required
+              >
+                <UInput
+                  data-universe-name
+                  :model-value="value.name"
               
-              placeholder="Display name"
-              class="w-full"
-              @update:model-value="setName"
-            />
-          </FormField>
-          <p
-            v-if="nameFieldError"
-            data-universe-field-error="name"
-            class="text-xs text-error"
-            role="alert"
-          >
-            {{ nameFieldError }}
-          </p>
-
-          <FormField
-            label="Created date"
-            name="created_date"
-            help="Part of the name used in exports. Empty keeps the current date."
-          >
-            <UInput
+                  placeholder="Display name"
+                  class="w-full"
+                  @update:model-value="setName"
+                />
+              </FormField>
+              <p
+                v-if="nameFieldError"
+                data-universe-field-error="name"
+                class="text-xs text-error"
+                role="alert"
+              >
+                {{ nameFieldError }}
+              </p>
+            </div>
+            <CreatedDateField
               data-universe-created-date
-              type="date"
-              min="2000-01-01"
-              max="2099-12-31"
               :model-value="value.created_date"
-              
-              class="w-52"
               @update:model-value="setCreatedDate"
             />
-          </FormField>
-
-            <FormField label="Created by" help="Shown with the card and in exports. Never sent to the AI." name="created_by">
-              <UInput
-                data-universe-created-by
-                :model-value="value.created_by"
-                
-                class="w-48"
-                @update:model-value="setCreatedBy"
-              />
-            </FormField>
-            <FormField label="Version" help="Your own version note, such as 1.2. Never sent to the AI." name="version">
-              <UInput
-                data-universe-version
-                :model-value="value.version"
-                
-                class="w-28"
-                @update:model-value="setVersion"
-              />
-            </FormField>
-            <FormField v-if="hasService || value.data.voice" label="Voice" name="voice" help="Reads this card's replies aloud.">
-              <VoiceField
-                data-universe-voice
-                class="w-56"
-                :model-value="value.data.voice ?? ''"
-                @update:model-value="setVoice"
-              />
-            </FormField>
-            <BrowserVoiceField
-              v-if="byBrowser"
-              class="w-56"
-              :owner="`universe:${entityId}`"
-              label="Browser voice"
-              help="Reads this card's replies aloud. Kept in this browser."
-              placeholder="Default voice"
-            />
           </div>
-
-          <FormField label="Tags" help="Words to find it by in the library. Never sent to the AI." name="tags">
-            <TagListInput
-              data-universe-tags
-              :model-value="value.tags"
-              
-              aria-label="Universe tags"
-              @update:model-value="setTags"
-            />
-          </FormField>
-
-          <div class="long-text-grid">
-          <FormField label="Note" help="For yourself. Never sent to the AI." name="note">
-            <UTextarea
-              data-universe-note
-              :model-value="value.data.note ?? ''"
-              :rows="3"
-              v-bind="LONG_TEXT_PROPS"
-              class="w-full"
-              @update:model-value="setDataText('note', $event)"
-            />
-            <TokenCount :text="value.data.note ?? ''" />
-          </FormField>
+          <MetadataSection
+            owner="universe"
+            :tags="value.tags"
+            :created-by="value.created_by"
+            :version="value.version"
+            :note="value.data.note ?? ''"
+            hint="Not sent to the AI in a chat. Guided add and pictures drawn for the card use the note."
+            note-help="What the card is about, for yourself. Guided add and pictures drawn for the card use it."
+            @update="setMetadata"
+          />
+          <div class="flex min-w-0 flex-wrap">
+            <FieldGroup
+              v-if="hasService || value.data.voice || byBrowser"
+              title="Reading aloud"
+              :fields="(hasService || value.data.voice ? 1 : 0) + (byBrowser ? 1 : 0)"
+              cell="line"
+            >
+              <FormField v-if="hasService || value.data.voice" label="Voice" name="voice" help="Reads this card's replies aloud.">
+                <VoiceField
+                  data-universe-voice
+                  class="w-full"
+                  :model-value="value.data.voice ?? ''"
+                  @update:model-value="setVoice"
+                />
+              </FormField>
+              <BrowserVoiceField
+                v-if="byBrowser"
+                class="w-full"
+                :owner="`universe:${entityId}`"
+                label="Browser voice"
+                help="Reads this card's replies aloud. Kept in this browser."
+                placeholder="Default voice"
+              />
+            </FieldGroup>
+          </div>
 
           <FormField label="Example" help="A sample of how replies should read. Every chat with this card gets it." name="example">
             <UTextarea
@@ -872,7 +833,6 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
             />
             <TokenCount :text="value.data.example ?? ''" />
           </FormField>
-          </div>
         </UCard>
 
         <!-- Instructions -->

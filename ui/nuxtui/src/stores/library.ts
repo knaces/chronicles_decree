@@ -64,8 +64,11 @@ export type LibrarySort = 'name' | 'updated' | 'created' | 'position' | 'favorit
 
 export interface LibraryViewState {
   search: string;
-  /** Opaque filter token ('' = all; consumers define tag/category semantics). */
+  /** Opaque filter token ('' = all; consumers define placement/category semantics). */
   filter: string;
+  /** Keep only what carries every one of these tags. */
+  tags: string[];
+  favoritesOnly: boolean;
   sort: LibrarySort;
   selectedId: string | null;
   selectedEntryId: string | null;
@@ -94,6 +97,8 @@ function defaultViewState(): LibraryViewState {
   return {
     search: '',
     filter: '',
+    tags: [],
+    favoritesOnly: false,
     sort: 'name',
     selectedId: null,
     selectedEntryId: null,
@@ -1016,6 +1021,14 @@ export const useLibraryStore = defineStore('library', () => {
     patchView(kind, { filter });
   }
 
+  function setTags(kind: LibraryViewKind, tags: string[]): void {
+    patchView(kind, { tags });
+  }
+
+  function setFavoritesOnly(kind: LibraryViewKind, favoritesOnly: boolean): void {
+    patchView(kind, { favoritesOnly });
+  }
+
   function setSort(kind: LibraryViewKind, sort: LibrarySort): void {
     patchView(kind, { sort });
   }
@@ -1049,6 +1062,8 @@ export const useLibraryStore = defineStore('library', () => {
     // view actions
     setSearch,
     setFilter,
+    setTags,
+    setFavoritesOnly,
     setSort,
     selectRecord,
     selectEntry,

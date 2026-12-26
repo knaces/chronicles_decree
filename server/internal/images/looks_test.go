@@ -117,14 +117,14 @@ func TestPromptWriterGetsTheLooksOfTheScene(t *testing.T) {
 func TestOwnPicturesOfACharacterUseTheAppearance(t *testing.T) {
 	env := newTestEnv(t)
 	env.mu.Lock()
-	env.entities["char1"] = EntityDetails{Name: "Mira", Description: "LIFE STORY", Note: "HABITS", Appearance: "MIRA LOOK", Tags: []string{"scout"}}
+	env.entities["char1"] = EntityDetails{Name: "Mira", Description: "LIFE STORY", Note: "HABITS", Appearance: "MIRA LOOK"}
 	env.mu.Unlock()
 	env.releaseProvider()
 	for _, tc := range []struct {
 		payload map[string]any
 		want    string
 	}{
-		{map[string]any{}, "Portrait of Mira\nMIRA LOOK\nscout\nwatercolor\npost"},
+		{map[string]any{}, "Portrait of Mira\nMIRA LOOK\nwatercolor\npost"},
 		{map[string]any{"prompt": "reading a map"}, "reading a map\nMira: MIRA LOOK"},
 		{map[string]any{"prompt": "a map", "mode": "raw"}, "a map"},
 	} {

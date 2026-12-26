@@ -21,7 +21,9 @@ import FormFooter from '@/components/container/FormFooter.vue';
 import type { FooterAction } from '@/components/container/types';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { useEditorHotkeys } from '@/composables/use-editor-hotkeys';
-import TagListInput from '@/components/library/editors/TagListInput.vue';
+import CreatedDateField from '@/components/library/editors/CreatedDateField.vue';
+import MetadataSection from '@/components/library/editors/MetadataSection.vue';
+import type { MetadataPatch } from '@/components/library/editors/editor-helpers';
 import { useCollectionsStore, useDraftsStore, useLibraryStore } from '@/stores';
 import type { Book } from '@/contracts/wire.generated';
 import {
@@ -133,20 +135,12 @@ function setName(next: unknown): void {
   updateDraft((prev) => ({ ...prev, name: asText(next) }));
 }
 
-function setCreatedBy(next: unknown): void {
-  updateDraft((prev) => ({ ...prev, created_by: asText(next) }));
+function setCreatedDate(created_date: string): void {
+  updateDraft((prev) => ({ ...prev, created_date }));
 }
 
-function setVersion(next: unknown): void {
-  updateDraft((prev) => ({ ...prev, version: asText(next) }));
-}
-
-function setCreatedDate(next: unknown): void {
-  updateDraft((prev) => ({ ...prev, created_date: asText(next).trim() }));
-}
-
-function setTags(next: string[]): void {
-  updateDraft((prev) => ({ ...prev, tags: [...next] }));
+function setMetadata(patch: MetadataPatch): void {
+  updateDraft((prev) => ({ ...prev, ...patch }));
 }
 
 // --- Footer actions -----------------------------------------------------------
@@ -326,72 +320,43 @@ function onDestructive(id: string): void {
           role="status"
         />
 
-        <FormField label="Name" help="Shown in lists and when a chat picks its lorebooks." name="name" required>
-          <UInput
-            data-lorebook-book-name
-            :model-value="value.name"
-            placeholder="Display name"
-            :disabled="draft.saving.value || deleting"
-            class="w-full sm:w-96"
-            @update:model-value="setName"
-          />
-        </FormField>
-        <p
-          v-if="nameFieldError"
-          data-lorebook-book-field-error="name"
-          class="text-xs text-error"
-          role="alert"
-        >
-          {{ nameFieldError }}
-        </p>
-
-        <FormField
-          label="Created date"
-          name="created_date"
-          help="Part of the name used in exports. Empty keeps the current date."
-        >
-          <UInput
+        <div class="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3">
+          <div class="min-w-0 max-w-md flex-1 basis-64">
+            <FormField label="Name" help="Shown in lists and when a chat picks its lorebooks." name="name" required>
+              <UInput
+                data-lorebook-book-name
+                :model-value="value.name"
+                placeholder="Display name"
+                :disabled="draft.saving.value || deleting"
+                class="w-full"
+                @update:model-value="setName"
+              />
+            </FormField>
+            <p
+              v-if="nameFieldError"
+              data-lorebook-book-field-error="name"
+              class="text-xs text-error"
+              role="alert"
+            >
+              {{ nameFieldError }}
+            </p>
+          </div>
+          <CreatedDateField
             data-lorebook-book-created-date
-            type="date"
-            min="2000-01-01"
-            max="2099-12-31"
             :model-value="value.created_date"
             :disabled="draft.saving.value || deleting"
-            class="w-full sm:w-52"
             @update:model-value="setCreatedDate"
           />
-        </FormField>
-
-        <div class="flex flex-wrap gap-3">
-          <FormField label="Created by" help="Shown with the card and in exports. Never sent to the AI." name="created_by">
-            <UInput
-              data-lorebook-book-created-by
-              :model-value="value.created_by"
-              :disabled="draft.saving.value || deleting"
-              class="w-full sm:w-48"
-              @update:model-value="setCreatedBy"
-            />
-          </FormField>
-          <FormField label="Version" help="Your own version note, such as 1.2. Never sent to the AI." name="version">
-            <UInput
-              data-lorebook-book-version
-              :model-value="value.version"
-              :disabled="draft.saving.value || deleting"
-              class="w-full sm:w-36"
-              @update:model-value="setVersion"
-            />
-          </FormField>
         </div>
 
-        <FormField label="Tags" help="Words to find it by in the library. Never sent to the AI." name="tags">
-          <TagListInput
-            data-lorebook-book-tags
-            :model-value="value.tags"
-            :disabled="draft.saving.value || deleting"
-            aria-label="Lorebook tags"
-            @update:model-value="setTags"
-          />
-        </FormField>
+        <MetadataSection
+          owner="lorebook-book"
+          :tags="value.tags"
+          :created-by="value.created_by"
+          :version="value.version"
+          :disabled="draft.saving.value || deleting"
+          @update="setMetadata"
+        />
       </form>
     </template>
 

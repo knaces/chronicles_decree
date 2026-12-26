@@ -160,8 +160,7 @@ func TestUniverseEntityImageSpaceHooksAndHints(t *testing.T) {
 	if err != nil {
 		t.Fatalf("imageEntityInfo universe: %v", err)
 	}
-	if details.Name != card.DisplayName || details.Description != "Sunken realm" ||
-		len(details.Tags) != 1 || details.Tags[0] != "fantasy" {
+	if details.Name != card.DisplayName || details.Description != "Sunken realm" {
 		t.Fatalf("universe details = %+v", details)
 	}
 	if _, err := info(ctx, "universe", "missing"); !apperr.Is(err, apperr.CodeNotFound) {

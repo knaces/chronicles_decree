@@ -13,7 +13,8 @@ import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
-import TagListInput from './TagListInput.vue';
+import CreatedDateField from './CreatedDateField.vue';
+import MetadataSection from './MetadataSection.vue';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import EntityEditorShell from './EntityEditorShell.vue';
 import { useCollectionsStore, useLibraryStore } from '@/stores';
@@ -29,7 +30,7 @@ import {
   quickReplyFieldErrors,
 } from './editor-helpers';
 import { entityDisplayName, isForeignConflict } from '@/shared/entities';
-import type { QuickReplyDraftValue } from './editor-helpers';
+import type { MetadataPatch, QuickReplyDraftValue } from './editor-helpers';
 import { useEditorDraft } from './use-editor-draft';
 
 const props = defineProps<{ context?: SurfaceContext }>();
@@ -196,16 +197,8 @@ function setCategory(next: unknown): void {
   updateDraft((prev) => ({ ...prev, category: asText(next) }));
 }
 
-function setTags(next: string[]): void {
-  updateDraft((prev) => ({ ...prev, tags: [...next] }));
-}
-
-function setCreatedBy(next: unknown): void {
-  updateDraft((prev) => ({ ...prev, created_by: asText(next) }));
-}
-
-function setVersion(next: unknown): void {
-  updateDraft((prev) => ({ ...prev, version: asText(next) }));
+function setMetadata(patch: MetadataPatch): void {
+  updateDraft((prev) => ({ ...prev, ...patch }));
 }
 
 async function handleSave(): Promise<void> {
@@ -315,51 +308,70 @@ function requestDelete(): void {
         v-if="value"
         data-quickreply-editor
         :data-quickreply-id="entityId"
-        class="flex min-w-0 flex-col gap-3"
+        class="flex max-w-4xl min-w-0 flex-col gap-3"
         :ui="{ body: 'flex min-w-0 flex-col gap-3' }"
         novalidate
         @submit.prevent="handleSave"
       >
-        <FormField label="Name" help="Shown on the button in the composer." name="name" required>
-          <UInput
-            data-quickreply-name
-            :model-value="value.name"
+        <div class="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3">
+          <div class="min-w-0 max-w-md flex-1 basis-64">
+            <FormField label="Name" help="Shown on the button in the composer." name="name" required>
+              <UInput
+                data-quickreply-name
+                :model-value="value.name"
             
-            placeholder="Name"
-            class="w-full"
-            @update:model-value="setName"
-          />
-        </FormField>
-        <p
-          v-if="fieldError('name')"
-          data-quickreply-field-error="name"
-          class="text-xs text-error"
-          role="alert"
-        >
-          {{ fieldError('name') }}
-        </p>
+                placeholder="Name"
+                class="w-full"
+                @update:model-value="setName"
+              />
+            </FormField>
+            <p
+              v-if="fieldError('name')"
+              data-quickreply-field-error="name"
+              class="text-xs text-error"
+              role="alert"
+            >
+              {{ fieldError('name') }}
+            </p>
+          </div>
+          <CreatedDateField :created-at="entity?.created_at" />
+        </div>
 
-        <FormField label="Shortcut" help="Type this in the composer to insert the text. Names of built-in commands cannot be used." name="shortcut">
-          <UInput
-            data-quickreply-shortcut
-            :model-value="value.shortcut"
+        <div class="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3">
+          <div class="w-64 min-w-0">
+            <FormField label="Shortcut" help="Type this in the composer to insert the text. Names of built-in commands cannot be used." name="shortcut">
+              <UInput
+                data-quickreply-shortcut
+                :model-value="value.shortcut"
             
-            placeholder="/shortcut"
-            class="w-full max-w-64"
-            @update:model-value="setShortcut"
-          />
-        </FormField>
-        <p v-if="shortcutPreview" class="m-0 text-xs text-muted">
-          Saved as <span data-quickreply-shortcut-preview class="font-mono">{{ shortcutPreview }}</span>
-        </p>
-        <p
-          v-if="fieldError('shortcut')"
-          data-quickreply-field-error="shortcut"
-          class="text-xs text-error"
-          role="alert"
-        >
-          {{ fieldError('shortcut') }}
-        </p>
+                placeholder="/shortcut"
+                class="w-full max-w-64"
+                @update:model-value="setShortcut"
+              />
+            </FormField>
+            <p v-if="shortcutPreview" class="m-0 text-xs text-muted">
+              Saved as <span data-quickreply-shortcut-preview class="font-mono">{{ shortcutPreview }}</span>
+            </p>
+            <p
+              v-if="fieldError('shortcut')"
+              data-quickreply-field-error="shortcut"
+              class="text-xs text-error"
+              role="alert"
+            >
+              {{ fieldError('shortcut') }}
+            </p>
+          </div>
+          <FormField label="Category" help="Groups the replies in the list." name="category">
+            <UInput
+              data-quickreply-category
+              :model-value="value.category"
+            
+              placeholder="Category"
+              class="w-full max-w-64"
+              @update:model-value="setCategory"
+            />
+          </FormField>
+        </div>
 
         <FormField label="Text" help="Put into the composer when you pick it. A line that starts with / runs as a command." name="text" required>
           <UTextarea
@@ -382,47 +394,13 @@ function requestDelete(): void {
           {{ fieldError('text') }}
         </p>
 
-        <FormField label="Category" help="Groups the replies in the list." name="category">
-          <UInput
-            data-quickreply-category
-            :model-value="value.category"
-            
-            placeholder="Category"
-            class="w-full max-w-64"
-            @update:model-value="setCategory"
-          />
-        </FormField>
-
-        <FormField label="Tags" help="Words to find it by in the library. Never sent to the AI." name="tags">
-          <TagListInput
-            data-quickreply-tags
-            :model-value="value.tags"
-            
-            aria-label="Quick reply tags"
-            @update:model-value="setTags"
-          />
-        </FormField>
-
-        <div class="flex flex-wrap gap-3">
-          <FormField label="Created by" help="Shown with the card and in exports. Never sent to the AI." name="created_by">
-            <UInput
-              data-quickreply-created-by
-              :model-value="value.created_by"
-              
-              class="w-full max-w-48"
-              @update:model-value="setCreatedBy"
-            />
-          </FormField>
-          <FormField label="Version" help="Your own version note, such as 1.2. Never sent to the AI." name="version">
-            <UInput
-              data-quickreply-version
-              :model-value="value.version"
-              
-              class="w-full max-w-36"
-              @update:model-value="setVersion"
-            />
-          </FormField>
-        </div>
+        <MetadataSection
+          owner="quickreply"
+          :tags="value.tags"
+          :created-by="value.created_by"
+          :version="value.version"
+          @update="setMetadata"
+        />
       </UCard>
     </template>
   </EntityEditorShell>

@@ -38,6 +38,7 @@ export const icons = {
   activity: 'i-lucide-activity',
   trash: 'i-lucide-trash',
   star: 'i-lucide-star',
+  tag: 'i-lucide-tag',
   loading: 'i-lucide-loader-circle',
   user: 'i-lucide-user',
   logIn: 'i-lucide-log-in',

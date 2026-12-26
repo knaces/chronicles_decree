@@ -432,11 +432,11 @@ describe('NewChatDialog', () => {
       await flushPromises();
       const ids = () => app.findAll('[data-universe-card]').map((el) => el.attributes('data-universe-card'));
       expect(ids()).toEqual(['u2', 'u1', 'u3']); // u2 is a favorite
-      await app.find('[data-universe-tag="dark"]').trigger('click');
+      await app.find('[data-filter-tag="dark"]').trigger('click');
       expect(ids()).toEqual(['u2', 'u1']);
-      await app.find('[data-universe-tag="city"]').trigger('click');
+      await app.find('[data-filter-tag="city"]').trigger('click');
       expect(ids()).toEqual(['u1']);
-      await app.find('[data-universe-tag="city"]').trigger('click');
+      await app.find('[data-filter-tag="city"]').trigger('click');
       const input = app.find('input[type="search"]');
       await input.trigger('keydown', { key: 'ArrowDown' });
       await input.trigger('keydown', { key: 'Enter' });

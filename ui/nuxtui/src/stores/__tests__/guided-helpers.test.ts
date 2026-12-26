@@ -413,9 +413,6 @@ describe('guided host context projection', () => {
       id: 'u1',
       kind: 'universe',
       name: 'Old Ember',
-      created_by: 'old-author',
-      version: '0.5',
-      tags: ['old', 'tag'],
       note: 'old note',
       example: 'old example',
       scenarios: [{ name: 'Harbor', note: 'harbor instruction' }],
@@ -423,6 +420,9 @@ describe('guided host context projection', () => {
       post_instructions: ['guard'],
       characters: ['Mara'],
     });
+    for (const metadata of ['tags', 'created_by', 'version']) {
+      expect(parsed.host).not.toHaveProperty(metadata);
+    }
     expect(parsed.step).toEqual({ kind: 'universe', path: ['universe'], target_scenario: '' });
 
     const greetingStep = buildGuidedHostContext('universe', host, {

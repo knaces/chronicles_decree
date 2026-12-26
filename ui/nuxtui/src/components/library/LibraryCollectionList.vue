@@ -9,6 +9,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
+import UToggle from '@nuxt/ui/components/Toggle.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import ListPane from '@/components/container/ListPane.vue';
@@ -23,14 +24,15 @@ import { openLibraryImport } from '@/surfaces/openers';
 import { useCollectionsStore, useGuidedStore, useLibraryStore } from '@/stores';
 import type { LibrarySort } from '@/stores';
 import LibraryCreateDialog from './LibraryCreateDialog.vue';
+import TagFilter from './TagFilter.vue';
 import {
-  FAVORITE_FILTER,
   LIBRARY_ADAPTERS,
   libraryEntitiesForKind,
   libraryEntityId,
   libraryKindImports,
   libraryListItems,
   moveQuickReplyIds,
+  tagsInUse,
 } from './library-helpers';
 import type { LibraryEntity, LibraryRouteKind } from './library-helpers';
 
@@ -133,6 +135,8 @@ const listItems = computed(() =>
   libraryListItems(props.kind, entities.value, {
     search: view.value.search,
     filter: view.value.filter,
+    tags: view.value.tags,
+    favoritesOnly: canFavorite.value && view.value.favoritesOnly,
     sort: view.value.sort,
     favorites: favorites.value,
   }),
@@ -155,8 +159,17 @@ const rowsForPane = computed<readonly LibraryEntity[] | undefined>(() =>
 );
 
 const scrollResetKey = computed(
-  () => `${props.kind}:${view.value.search}:${view.value.filter}:${view.value.sort}`,
+  () => JSON.stringify([props.kind, { ...view.value, selectedId: null, selectedEntryId: null }]),
 );
+
+const allTags = computed(() => tagsInUse(entities.value));
+
+function clearFilters(): void {
+  library.setSearch(props.kind, '');
+  library.setFilter(props.kind, '');
+  library.setTags(props.kind, []);
+  library.setFavoritesOnly(props.kind, false);
+}
 
 const sortItems = computed(() => [
   ...adapter.value.sortOptions.map((option) => ({ label: option.label, value: option.value })),
@@ -168,11 +181,7 @@ const filterItems = computed(() => {
   if (current && !options.some((option) => option.value === current)) {
     options.unshift({ label: current, value: current });
   }
-  if (canFavorite.value && current !== FAVORITE_FILTER) {
-    options.unshift({ label: 'Favorites', value: FAVORITE_FILTER });
-  } else if (current === FAVORITE_FILTER) {
-    options[0] = { label: 'Favorites', value: FAVORITE_FILTER };
-  }
+  if (options.length === 0) return [];
   return [{ label: 'All', value: FILTER_ALL_VALUE }, ...options];
 });
 const filterModel = computed(() => view.value.filter || FILTER_ALL_VALUE);
@@ -355,7 +364,7 @@ async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<
           :model-value="view.search"
           type="search"
           :icon="icons.search"
-          :placeholder="`Search ${adapter.countText(0).slice(2)}`"
+          placeholder="Search by name, tag or text"
           aria-label="Search library records"
           class="min-w-0 max-w-md flex-1 basis-56"
           :ui="{ base: 'touch-target' }"
@@ -370,7 +379,20 @@ async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<
           class="touch-target min-w-0 max-w-48 flex-1 basis-32"
           @update:model-value="onSort"
         />
+        <UToggle
+          v-if="canFavorite"
+          data-library-favorites-only
+          :model-value="view.favoritesOnly"
+          :icon="icons.star"
+          label="Favorites"
+          title="Show only favorites"
+          variant="outline"
+          active-color="warning"
+          class="touch-target"
+          @update:model-value="library.setFavoritesOnly(kind, $event === true)"
+        />
         <USelect
+          v-if="filterItems.length > 0"
           data-library-filter
           :items="filterItems"
           :model-value="filterModel"
@@ -383,6 +405,13 @@ async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<
         <p v-if="refreshing" data-library-refreshing class="m-0 text-xs text-muted" aria-live="polite">
           Refreshing...
         </p>
+        <TagFilter
+          class="w-full"
+          :tags="allTags"
+          :folded="besideRecord ? 6 : 12"
+          :model-value="view.tags"
+          @update:model-value="library.setTags(kind, $event)"
+        />
       </div>
     </template>
 
@@ -448,13 +477,24 @@ async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<
       >
         <p class="text-sm text-muted">No {{ adapter.countText(0).slice(2) }} yet.</p>
       </div>
-      <p
+      <div
         v-else-if="!loadError && total > 0 && shown === 0"
         data-library-filter-empty
-        class="p-2 text-sm text-muted"
+        class="flex flex-col items-start gap-2 p-2"
       >
-        No {{ adapter.countText(0).slice(2) }} match the current search or filters.
-      </p>
+        <p class="m-0 text-sm text-muted">
+          No {{ adapter.countText(0).slice(2) }} match the current search or filters.
+        </p>
+        <UButton
+          data-library-clear-filters
+          label="Clear search and filters"
+          size="xs"
+          color="neutral"
+          variant="outline"
+          class="touch-target"
+          @click="clearFilters"
+        />
+      </div>
       <div v-else data-library-list-idle />
     </template>
 

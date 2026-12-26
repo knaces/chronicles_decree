@@ -454,8 +454,9 @@ function entryKeys(value: unknown): string[] {
 /**
  * Build the deterministic host-context JSON string used identically by preview
  * and card generation. Format (fixed key order):
- * `{host_kind, host:{id,kind,name,created_by,version,tags, ...kind fields},
- * step:{kind,path,target_scenario}}`.
+ * `{host_kind, host:{id,kind,name, ...kind fields},
+ * step:{kind,path,target_scenario}}`. Tags, creator and version stay out: the
+ * editors say that the AI never gets them.
  * Universe hosts carry note/example/scenario names+notes/instruction names/
  * post-instruction names/character names; every step below the universe itself also
  * needs what the world says, so it carries instruction and character text plus the
@@ -480,9 +481,6 @@ export function buildGuidedHostContext(
     id: step.hostId ?? stringValue((hostValue as unknown as Record<string, unknown>).id),
     kind: hostKind,
     name: stringValue(hostValue.name).trim(),
-    created_by: stringValue(hostValue.created_by).trim(),
-    version: stringValue(hostValue.version).trim(),
-    tags: [...hostValue.tags],
   };
   if (hostKind === 'universe') {
     host.note = stringValue(data.note);

@@ -497,12 +497,16 @@ describe('library store lorebook entry mirror and view state', () => {
     expect(store.viewFor('universes')).toEqual({
       search: '',
       filter: '',
+      tags: [],
+      favoritesOnly: false,
       sort: 'name',
       selectedId: null,
       selectedEntryId: null,
     });
     store.setSearch('universes', 'ember');
-    store.setFilter('universes', 'tag:tavern');
+    store.setFilter('universes', 'x:y');
+    store.setTags('universes', ['tavern']);
+    store.setFavoritesOnly('universes', true);
     store.setSort('universes', 'updated');
     store.selectRecord('universes', 'u1');
     store.selectEntry('lorebooks', 'e1');
@@ -510,7 +514,9 @@ describe('library store lorebook entry mirror and view state', () => {
 
     expect(store.viewFor('universes')).toEqual({
       search: 'ember',
-      filter: 'tag:tavern',
+      filter: 'x:y',
+      tags: ['tavern'],
+      favoritesOnly: true,
       sort: 'updated',
       selectedId: 'u1',
       selectedEntryId: null,
@@ -535,6 +541,8 @@ describe('library store lorebook entry mirror and view state', () => {
     expect(store.viewFor('universes')).toEqual({
       search: '',
       filter: '',
+      tags: [],
+      favoritesOnly: false,
       sort: 'name',
       selectedId: null,
       selectedEntryId: null,

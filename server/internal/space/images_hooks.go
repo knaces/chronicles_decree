@@ -394,7 +394,6 @@ func imageEntityInfo(characters *character.Manager, universes *universe.Manager)
 				Description: sheet.Data.Description.Description,
 				Note:        sheet.Data.Notes.Description,
 				Appearance:  sheet.Data.Appearance,
-				Tags:        append([]string{}, sheet.Tags...),
 			}, nil
 		case "universe":
 			if universes == nil {
@@ -422,7 +421,6 @@ func imageEntityInfo(characters *character.Manager, universes *universe.Manager)
 				Cast:        cast,
 				Name:        name,
 				Description: card.Data.Note,
-				Tags:        append([]string{}, card.Tags...),
 			}, nil
 		default:
 			return images.EntityDetails{}, apperr.Validation("invalid entity kind", "kind must be character|universe")

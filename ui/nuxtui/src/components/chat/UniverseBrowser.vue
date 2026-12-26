@@ -11,14 +11,13 @@ import ULink from '@nuxt/ui/components/Link.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UToggle from '@nuxt/ui/components/Toggle.vue';
-import UToggleGroup from '@nuxt/ui/components/ToggleGroup.vue';
 import ListPane from '@/components/container/ListPane.vue';
 import {
-  FAVORITE_FILTER,
   LIBRARY_ADAPTERS,
   libraryListItems,
   tagsInUse,
 } from '@/components/library/library-helpers';
+import TagFilter from '@/components/library/TagFilter.vue';
 import type { Card } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
 import { useCollectionsStore } from '@/stores';
@@ -26,8 +25,6 @@ import type { LibrarySort } from '@/stores';
 import { countLabel } from './new-chat-helpers';
 
 const CARD_WIDTH = 250;
-/** Tags shown before "All tags" is pressed; picked ones always show. */
-const FOLDED_TAGS = 12;
 
 const props = defineProps<{ selected: Card | null }>();
 const emit = defineEmits<{ pick: [id: string]; keep: [] }>();
@@ -47,7 +44,8 @@ const shown = computed(
     libraryListItems('universes', collections.universes, {
       search: search.value,
       tags: tags.value,
-      filter: favoritesOnly.value ? FAVORITE_FILTER : '',
+      filter: '',
+      favoritesOnly: favoritesOnly.value,
       sort: sort.value,
       favorites: favorites.value,
     }) as Card[],
@@ -57,16 +55,6 @@ const listKey = computed(() =>
 );
 
 const allTags = computed(() => tagsInUse(collections.universes));
-const tagsOpen = ref(false);
-const foldsTags = computed(() => allTags.value.length > FOLDED_TAGS + 1);
-const shownTags = computed(() =>
-  foldsTags.value && !tagsOpen.value
-    ? allTags.value.filter((tag, i) => i < FOLDED_TAGS || tags.value.includes(tag))
-    : allTags.value,
-);
-const tagItems = computed(() =>
-  shownTags.value.map((tag) => ({ label: tag, value: tag, 'data-universe-tag': tag })),
-);
 
 const loading = computed(() => collections.loading.universes);
 const error = computed(() => collections.errors.universes?.message ?? null);
@@ -196,34 +184,7 @@ function contents(card: Card): string {
             class="touch-target w-40"
           />
         </div>
-        <div
-          v-if="allTags.length > 0"
-          data-universe-tags
-          class="flex min-w-0 flex-wrap items-center gap-1"
-        >
-          <UToggleGroup
-            v-model="tags"
-            type="multiple"
-            :items="tagItems"
-            aria-label="Filter by tags"
-            size="xs"
-            variant="outline"
-            active-variant="solid"
-            class="flex min-w-0 flex-wrap"
-            :ui="{ item: 'touch-target' }"
-          />
-          <UButton
-            v-if="foldsTags"
-            data-universe-tags-toggle
-            :label="tagsOpen ? 'Fewer tags' : `All ${allTags.length} tags`"
-            :aria-expanded="tagsOpen"
-            size="xs"
-            color="neutral"
-            variant="link"
-            class="touch-target"
-            @click="tagsOpen = !tagsOpen"
-          />
-        </div>
+        <TagFilter v-model="tags" :tags="allTags" />
       </div>
     </template>
     <template v-if="error" #filters>

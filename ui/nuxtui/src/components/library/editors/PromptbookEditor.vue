@@ -14,7 +14,8 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
-import TagListInput from './TagListInput.vue';
+import CreatedDateField from './CreatedDateField.vue';
+import MetadataSection from './MetadataSection.vue';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import EntityEditorShell from './EntityEditorShell.vue';
 import { useCollectionsStore, useLibraryStore } from '@/stores';
@@ -33,7 +34,7 @@ import {
   promptbookFieldErrors,
 } from './editor-helpers';
 import { entityDisplayName, isForeignConflict } from '@/shared/entities';
-import type { PromptbookDraftValue } from './editor-helpers';
+import type { MetadataPatch, PromptbookDraftValue } from './editor-helpers';
 import { useEditorDraft } from './use-editor-draft';
 
 const props = defineProps<{ context?: SurfaceContext }>();
@@ -187,22 +188,8 @@ function setText(next: unknown): void {
   updateDraft((prev) => ({ ...prev, text: next === null || next === undefined ? '' : String(next) }));
 }
 
-function setTags(next: string[]): void {
-  updateDraft((prev) => ({ ...prev, tags: [...next] }));
-}
-
-function setCreatedBy(next: unknown): void {
-  updateDraft((prev) => ({
-    ...prev,
-    created_by: next === null || next === undefined ? '' : String(next),
-  }));
-}
-
-function setVersion(next: unknown): void {
-  updateDraft((prev) => ({
-    ...prev,
-    version: next === null || next === undefined ? '' : String(next),
-  }));
+function setMetadata(patch: MetadataPatch): void {
+  updateDraft((prev) => ({ ...prev, ...patch }));
 }
 
 async function handleSave(): Promise<void> {
@@ -312,65 +299,73 @@ function requestDelete(): void {
         v-if="value"
         data-promptbook-editor
         :data-promptbook-id="entityId"
-        class="flex min-w-0 flex-col gap-3"
+        class="flex max-w-4xl min-w-0 flex-col gap-3"
         :ui="{ body: 'flex min-w-0 flex-col gap-3' }"
         novalidate
         @submit.prevent="handleSave"
       >
-        <FormField label="Name" help="Shown in lists. The AI does not read it." name="name" required>
-          <UInput
-            data-promptbook-name
-            :model-value="value.name"
+        <div class="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3">
+          <div class="min-w-0 max-w-md flex-1 basis-64">
+            <FormField label="Name" help="Shown in lists. The AI does not read it." name="name" required>
+              <UInput
+                data-promptbook-name
+                :model-value="value.name"
             
-            placeholder="Name"
-            class="w-full"
-            @update:model-value="setName"
-          />
-        </FormField>
-        <p
-          v-if="fieldError('name')"
-          data-promptbook-field-error="name"
-          class="text-xs text-error"
-          role="alert"
-        >
-          {{ fieldError('name') }}
-        </p>
+                placeholder="Name"
+                class="w-full"
+                @update:model-value="setName"
+              />
+            </FormField>
+            <p
+              v-if="fieldError('name')"
+              data-promptbook-field-error="name"
+              class="text-xs text-error"
+              role="alert"
+            >
+              {{ fieldError('name') }}
+            </p>
+          </div>
+          <CreatedDateField :created-at="entity?.created_at" />
+        </div>
 
-        <FormField label="Place in the prompt" help="Start of the prompt suits rules and style; after the messages is where the AI minds it most." name="placement" required>
-          <USelect
-            data-promptbook-placement
-            :items="PROMPTBOOK_PLACEMENT_ITEMS"
-            :model-value="value.placement"
+        <div class="flex min-w-0 flex-wrap items-start gap-x-8 gap-y-3">
+          <div class="w-56 min-w-0">
+            <FormField label="Place in the prompt" help="Start of the prompt suits rules and style; after the messages is where the AI minds it most." name="placement" required>
+              <USelect
+                data-promptbook-placement
+                :items="PROMPTBOOK_PLACEMENT_ITEMS"
+                :model-value="value.placement"
             
-            aria-label="Placement"
-            class="w-full max-w-56"
-            @update:model-value="setPlacement"
-          />
-        </FormField>
-        <p
-          v-if="fieldError('placement')"
-          data-promptbook-field-error="placement"
-          class="text-xs text-error"
-          role="alert"
-        >
-          {{ fieldError('placement') }}
-        </p>
-
-        <div class="flex min-w-0 flex-col gap-2">
-          <span class="text-sm font-medium text-highlighted">Who gets it</span>
-          <p class="text-xs text-muted">
-            Nothing ticked means every kind of reply.
-          </p>
-          <div class="flex flex-wrap gap-4">
-            <UCheckbox
-              v-for="option in PROMPT_SCOPE_ITEMS"
-              :key="option.value"
-              :data-promptbook-scope="option.value"
-              :label="option.label"
-              :model-value="value.scope.includes(option.value)"
+                aria-label="Placement"
+                class="w-full max-w-56"
+                @update:model-value="setPlacement"
+              />
+            </FormField>
+            <p
+              v-if="fieldError('placement')"
+              data-promptbook-field-error="placement"
+              class="text-xs text-error"
+              role="alert"
+            >
+              {{ fieldError('placement') }}
+            </p>
+          </div>
+          <div class="flex min-w-0 flex-col gap-2">
+            <span class="text-sm font-medium text-highlighted">Who gets it</span>
+            <p class="text-xs text-muted">
+              Nothing ticked means every kind of reply.
+            </p>
+            <div class="flex flex-wrap gap-4">
+              <UCheckbox
+                v-for="option in PROMPT_SCOPE_ITEMS"
+                :key="option.value"
+                :data-promptbook-scope="option.value"
+                :label="option.label"
+                :model-value="value.scope.includes(option.value)"
               
-              @update:model-value="toggleScope(option.value, $event)"
-            />
+                @update:model-value="toggleScope(option.value, $event)"
+              />
+            </div>
           </div>
         </div>
 
@@ -395,36 +390,13 @@ function requestDelete(): void {
           {{ fieldError('text') }}
         </p>
 
-        <FormField label="Tags" help="Words to find it by in the library. Never sent to the AI." name="tags">
-          <TagListInput
-            data-promptbook-tags
-            :model-value="value.tags"
-            
-            aria-label="Promptbook tags"
-            @update:model-value="setTags"
-          />
-        </FormField>
-
-        <div class="flex flex-wrap gap-3">
-          <FormField label="Created by" help="Shown with the card and in exports. Never sent to the AI." name="created_by">
-            <UInput
-              data-promptbook-created-by
-              :model-value="value.created_by"
-              
-              class="w-full max-w-48"
-              @update:model-value="setCreatedBy"
-            />
-          </FormField>
-          <FormField label="Version" help="Your own version note, such as 1.2. Never sent to the AI." name="version">
-            <UInput
-              data-promptbook-version
-              :model-value="value.version"
-              
-              class="w-full max-w-36"
-              @update:model-value="setVersion"
-            />
-          </FormField>
-        </div>
+        <MetadataSection
+          owner="promptbook"
+          :tags="value.tags"
+          :created-by="value.created_by"
+          :version="value.version"
+          @update="setMetadata"
+        />
       </UCard>
     </template>
   </EntityEditorShell>

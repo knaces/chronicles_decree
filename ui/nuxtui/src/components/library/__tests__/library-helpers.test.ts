@@ -209,20 +209,14 @@ describe('library collection adapters', () => {
     expect(libraryMatchesSearch(libraryAdapter('quick-replies'), reply, '/greet actions')).toBe(true);
   });
 
-  it('computes filter options from real fields and matches tag/placement/category filters', () => {
+  it('computes filter options from real fields and matches placement/category filters', () => {
     const universes = [
       card('u1', 'Alpha', { tags: ['tavern', 'city'] }),
       card('u2', 'Beta', { tags: ['tavern'] }),
       card('u3', 'Gamma', { tags: ['wild'] }),
     ];
     const uAdapter = libraryAdapter('universes');
-    expect(uAdapter.filterOptions(universes)).toEqual([
-      { value: 'tag:city', label: 'Tag: city' },
-      { value: 'tag:tavern', label: 'Tag: tavern' },
-      { value: 'tag:wild', label: 'Tag: wild' },
-    ]);
-    expect(uAdapter.matchesFilter(universes[0]!, 'tag:tavern')).toBe(true);
-    expect(uAdapter.matchesFilter(universes[2]!, 'tag:tavern')).toBe(false);
+    expect(uAdapter.filterOptions(universes)).toEqual([]);
     expect(uAdapter.matchesFilter(universes[0]!, '')).toBe(true);
 
     const prompts = [
@@ -273,7 +267,7 @@ describe('library collection adapters', () => {
       ),
     ).toEqual(['u2', 'u3', 'u1']);
     expect(
-      libraryListItems('universes', universes, { search: '', filter: 'tag:tavern', sort: 'name' }).map(
+      libraryListItems('universes', universes, { search: '', filter: '', tags: ['tavern'], sort: 'name' }).map(
         (e) => e.id,
       ),
     ).toEqual(['u3', 'u1']);

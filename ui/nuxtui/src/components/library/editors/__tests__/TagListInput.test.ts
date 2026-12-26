@@ -7,10 +7,10 @@ import TagListInput from '../TagListInput.vue';
 
 enableAutoUnmount(afterEach);
 
-function mountTags(initial: string[] = []) {
+function mountTags(initial: string[] = [], suggestions?: string[]) {
   const tags = ref<string[]>(initial);
   const field = mountInApp(
-    defineComponent(() => () => h(TagListInput, { modelValue: tags.value, 'onUpdate:modelValue': (next: string[]) => (tags.value = next) })),
+    defineComponent(() => () => h(TagListInput, { modelValue: tags.value, suggestions, 'onUpdate:modelValue': (next: string[]) => (tags.value = next) })),
   );
   return { tags, input: field.find('input') };
 }
@@ -46,5 +46,49 @@ describe('TagListInput', () => {
     input.element.dispatchEvent(paste);
     await flushPromises();
     expect(tags.value).toEqual(['alpha', 'beta', 'gamma']);
+  });
+
+  describe('with suggestions', () => {
+    const type = async (input: ReturnType<typeof mountTags>['input'], text: string) => {
+      // The menu clears its text once, right after it is mounted.
+      await flushPromises();
+      (input.element as HTMLInputElement).focus();
+      await input.setValue(text);
+      await flushPromises();
+    };
+    const offered = () =>
+      [...document.body.querySelectorAll('[role="option"]')].map((item) => item.textContent?.trim());
+
+    it('offers matching words not in the list yet, and adds the picked one alone', async () => {
+      const { tags, input } = mountTags(['sea'], ['gothic victorian', 'sea', 'Victorian', 'city']);
+      await type(input, 'vic');
+      expect(offered()).toEqual(['Add "vic"', 'Victorian', 'gothic victorian']);
+      await input.trigger('keydown', { key: 'ArrowDown' });
+      await input.trigger('keydown', { key: 'Enter' });
+      await flushPromises();
+      expect(tags.value).toEqual(['sea', 'Victorian']);
+      await input.trigger('focusout');
+      await flushPromises();
+      expect(tags.value).toEqual(['sea', 'Victorian']);
+    });
+
+    it('adds the word as typed on Enter, a comma, leaving and paste', async () => {
+      const { tags, input } = mountTags([], ['artist']);
+      await type(input, 'art');
+      await input.trigger('keydown', { key: 'Enter' });
+      await flushPromises();
+      expect(tags.value).toEqual(['art']);
+      await type(input, 'king,');
+      expect(tags.value).toEqual(['art', 'king']);
+      await type(input, 'queen');
+      await input.trigger('focusout');
+      await flushPromises();
+      expect(tags.value).toEqual(['art', 'king', 'queen']);
+      const paste = new Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(paste, 'clipboardData', { value: { getData: () => 'a, b\nc' } });
+      input.element.dispatchEvent(paste);
+      await flushPromises();
+      expect(tags.value).toEqual(['art', 'king', 'queen', 'a', 'b', 'c']);
+    });
   });
 });

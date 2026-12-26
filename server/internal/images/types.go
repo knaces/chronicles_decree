@@ -102,12 +102,12 @@ type SettingsProvider interface {
 	StyleLayers(ctx context.Context, chatID string) (ImageStyleLayers, error)
 }
 
-// EntityDetails is the deterministic prompt input for one entity.
+// EntityDetails is the deterministic prompt input for one entity. Its tags,
+// creator and version are metadata and never part of a prompt.
 type EntityDetails struct {
 	Name        string
 	Description string
 	Note        string
-	Tags        []string
 	// Appearance is a character's own look; it replaces Description and Note.
 	Appearance string
 	// Cast is a universe's characters; a picture gets those its prompt names.

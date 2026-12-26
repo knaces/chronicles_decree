@@ -144,11 +144,9 @@ describe('LibraryCollectionList', () => {
     ]);
     expect(app.find('[data-library-summary]').text()).toBe('Showing 2 of 3');
 
-    let selects = app.findAllComponents(USelect);
-    expect(selects.length).toBeGreaterThanOrEqual(2);
-    selects[1]!.vm.$emit('update:modelValue', 'tag:tavern');
+    await app.find('[data-filter-tag="tavern"]').trigger('click');
     await settle();
-    expect(useLibraryStore().viewFor('universes').filter).toBe('tag:tavern');
+    expect(useLibraryStore().viewFor('universes').tags).toEqual(['tavern']);
     expect(app.findAll('[data-library-row]').map((row) => row.attributes('data-library-row'))).toEqual([
       'u3',
       'u1',
@@ -156,8 +154,7 @@ describe('LibraryCollectionList', () => {
 
     setInput('[data-library-search]', '');
     await settle();
-    selects = app.findAllComponents(USelect);
-    selects[0]!.vm.$emit('update:modelValue', 'updated');
+    app.findAllComponents(USelect)[0]!.vm.$emit('update:modelValue', 'updated');
     await settle();
     expect(useLibraryStore().viewFor('universes').sort).toBe('updated');
     expect(app.findAll('[data-library-row]').map((row) => row.attributes('data-library-row'))).toEqual([
@@ -177,7 +174,7 @@ describe('LibraryCollectionList', () => {
     expect(
       (document.body.querySelector('[data-library-search]') as HTMLInputElement).value,
     ).toBe('');
-    expect(useLibraryStore().viewFor('universes').filter).toBe('tag:tavern');
+    expect(useLibraryStore().viewFor('universes').tags).toEqual(['tavern']);
     expect(useLibraryStore().viewFor('universes').sort).toBe('updated');
     // Switching back does not re-fetch an already loaded catalog.
     expect(harness.library.universes.list).toHaveBeenCalledTimes(1);

@@ -198,7 +198,7 @@ describe('draft value mapping + strict update bodies', () => {
   it('builds promptbook and quick reply strict bodies with canonical scope/shortcut', () => {
     const pb = promptbookDraftValueFromEntry(promptbook());
     expect(pb).toEqual({
-      name: 'director',
+      name: 'Director',
       placement: 'instruction',
       text: 'Direct the scene.',
       scope: ['user', 'party'],
@@ -229,7 +229,7 @@ describe('draft value mapping + strict update bodies', () => {
 
     const qr = quickReplyDraftValueFromEntry(quickReply());
     expect(qr).toEqual({
-      name: 'greet',
+      name: 'Greet',
       shortcut: '/greet',
       text: 'Hello there',
       category: 'social',
@@ -262,11 +262,11 @@ describe('draft value mapping + strict update bodies', () => {
     expect(adoptUniverseCard({})).toBeNull();
     expect(adoptPromptbookEntry(promptbook())).toMatchObject({
       revision: 2,
-      value: { name: 'director' },
+      value: { name: 'Director' },
     });
     expect(adoptQuickReply(quickReply())).toMatchObject({
       revision: 2,
-      value: { name: 'greet', shortcut: '/greet' },
+      value: { name: 'Greet', shortcut: '/greet' },
     });
     expect(isForeignConflict(promptbook({ id: 'other' }), 'pb1')).toBe(true);
     expect(isForeignConflict(promptbook({ id: 'pb1' }), 'pb1')).toBe(false);

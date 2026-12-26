@@ -20,7 +20,7 @@ import type {
 } from '@/contracts/wire.generated';
 import type { DraftEcho } from '@/stores/drafts';
 import { cloneValue, isRecord, jsonEqual } from '@/stores/helpers';
-import { entityDisplayName } from '@/shared/entities';
+import { IDENTITY_PREFIX_RE, entityDisplayName } from '@/shared/entities';
 import { errorMessage } from '@/shared/errors';
 
 // --- Long text boxes --------------------------------------------------------
@@ -248,7 +248,7 @@ export function characterEchoFromSheet(sheet: Sheet): DraftEcho<CharacterDraftVa
 
 export function promptbookDraftValueFromEntry(entry: PromptbookEntry): PromptbookDraftValue {
   return {
-    name: entry.name ?? '',
+    name: entityDisplayName(entry),
     placement: entry.placement === 'post' ? 'post' : 'instruction',
     text: entry.text ?? '',
     scope: [...(entry.scope ?? [])],
@@ -264,7 +264,7 @@ export function promptbookEchoFromEntry(entry: PromptbookEntry): DraftEcho<Promp
 
 export function quickReplyDraftValueFromEntry(entry: QuickReply): QuickReplyDraftValue {
   return {
-    name: entry.name ?? '',
+    name: entityDisplayName(entry),
     shortcut: entry.shortcut ?? '',
     text: entry.text ?? '',
     category: entry.category ?? '',
@@ -326,6 +326,14 @@ export function adoptQuickReply(current: unknown): DraftEcho<QuickReplyDraftValu
 }
 
 // --- Strict update bodies --------------------------------------------------
+
+/** Fields of the Metadata section that changed. */
+export interface MetadataPatch {
+  tags?: string[];
+  created_by?: string;
+  version?: string;
+  note?: string;
+}
 
 /** Strict universe update body from the draft value (`name` is the display name). */
 export function buildUniverseUpdateBody(
@@ -407,6 +415,20 @@ export function buildQuickReplyUpdateBody(
   };
 }
 
+/**
+ * Whether the server would refuse this display name: names are unique together
+ * with their date code, which an update keeps.
+ */
+function nameTaken(
+  name: string,
+  others: readonly { id: string; name: string }[],
+  entityId: string,
+): boolean {
+  const own = others.find((entry) => entry.id === entityId)?.name ?? '';
+  const code = IDENTITY_PREFIX_RE.exec(own)?.[0] ?? '';
+  return others.some((entry) => entry.id !== entityId && entry.name.trim() === `${code}${name}`);
+}
+
 // --- Promptbook validation -------------------------------------------------
 
 export function promptbookFieldErrors(
@@ -418,7 +440,7 @@ export function promptbookFieldErrors(
   const name = value.name.trim();
   if (name.length === 0) {
     errors.name = 'Name is required';
-  } else if (others.some((entry) => entry.id !== entityId && entry.name.trim() === name)) {
+  } else if (nameTaken(name, others, entityId)) {
     errors.name = 'Another promptbook entry already uses this name';
   }
   if (value.placement !== 'instruction' && value.placement !== 'post') {
@@ -482,7 +504,7 @@ export function quickReplyFieldErrors(
   const name = value.name.trim();
   if (name.length === 0) {
     errors.name = 'Name is required';
-  } else if (others.some((entry) => entry.id !== entityId && entry.name.trim() === name)) {
+  } else if (nameTaken(name, others, entityId)) {
     errors.name = 'Another quick reply already uses this name';
   }
   const shortcutError = validateQuickReplyShortcut(value.shortcut);

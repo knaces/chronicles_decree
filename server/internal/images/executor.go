@@ -891,15 +891,6 @@ func buildEntityPrompt(kind string, info EntityDetails, pieces ImagePromptPieces
 			parts = append(parts, note)
 		}
 	}
-	tags := make([]string, 0, len(info.Tags))
-	for _, tag := range info.Tags {
-		if trimmed := strings.TrimSpace(tag); trimmed != "" {
-			tags = append(tags, trimmed)
-		}
-	}
-	if len(tags) > 0 {
-		parts = append(parts, strings.Join(tags, ", "))
-	}
 	if style := strings.TrimSpace(pieces.Style); style != "" {
 		parts = append(parts, style)
 	}

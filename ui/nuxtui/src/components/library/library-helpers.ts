@@ -277,15 +277,6 @@ function filterOptionsFor(kind: LibraryEntityKind, entities: readonly LibraryEnt
       options.push({ value: `category:${category}`, label: `Category: ${category}` });
     }
   }
-  const tags = new Set<string>();
-  for (const entity of entities) {
-    for (const tag of base(entity).tags ?? []) {
-      if (typeof tag === 'string' && tag.trim().length > 0) tags.add(tag.trim());
-    }
-  }
-  for (const tag of [...tags].sort((a, b) => a.localeCompare(b))) {
-    options.push({ value: `tag:${tag}`, label: `Tag: ${tag}` });
-  }
   return options;
 }
 
@@ -296,10 +287,6 @@ function matchesFilterFor(entity: LibraryEntity, filter: string): boolean {
   if (separator <= 0) return true;
   const prefix = token.slice(0, separator);
   const value = token.slice(separator + 1);
-  if (prefix === 'tag') {
-    const wanted = value.toLowerCase();
-    return base(entity).tags.some((tag) => typeof tag === 'string' && tag.trim().toLowerCase() === wanted);
-  }
   if (prefix === 'placement') {
     return stringField((entity as PromptbookEntry).placement) === value;
   }
@@ -307,6 +294,11 @@ function matchesFilterFor(entity: LibraryEntity, filter: string): boolean {
     return stringField((entity as QuickReply).category).trim() === value;
   }
   return true;
+}
+
+function hasTag(entity: LibraryEntity, wanted: string): boolean {
+  const name = wanted.trim().toLowerCase();
+  return (base(entity).tags ?? []).some((tag) => tag.trim().toLowerCase() === name);
 }
 
 function compareName(a: LibraryEntity, b: LibraryEntity): number {
@@ -321,9 +313,18 @@ function compareUpdated(a: LibraryEntity, b: LibraryEntity): number {
   return diff !== 0 ? diff : compareName(a, b);
 }
 
+/** The created date of the card itself; without one, the day it came into the library. */
+function createdDay(entity: LibraryEntity): string {
+  const date = stringField(asRecord(entity).created_date);
+  return date || new Date(base(entity).created_at).toISOString().slice(0, 10);
+}
+
 function compareCreated(a: LibraryEntity, b: LibraryEntity): number {
-  const diff = base(b).created_at - base(a).created_at;
-  return diff !== 0 ? diff : compareName(a, b);
+  return (
+    createdDay(b).localeCompare(createdDay(a)) ||
+    base(b).created_at - base(a).created_at ||
+    compareName(a, b)
+  );
 }
 
 function comparePosition(a: LibraryEntity, b: LibraryEntity): number {
@@ -426,22 +427,26 @@ export interface LibraryListQuery {
   sort: LibrarySort;
   /** Keep only what carries every one of these tags. */
   tags?: readonly string[];
-  /** Favorite ids: the `favorite` filter and sort read them. */
+  /** Favorite ids: `favoritesOnly` and the `favorite` sort read them. */
   favorites?: ReadonlySet<string>;
+  favoritesOnly?: boolean;
 }
 
-/** Filter token that keeps favorites only. */
-export const FAVORITE_FILTER = 'favorite';
-
-/** Tags in use, the most used first. */
+/** Tags in use, the most used first; spellings that differ only in case count as one. */
 export function tagsInUse(entities: readonly LibraryEntity[]): string[] {
-  const counts = new Map<string, number>();
+  const counts = new Map<string, { tag: string; count: number }>();
   for (const entity of entities) {
-    for (const tag of new Set((base(entity).tags ?? []).map((raw) => raw.trim()).filter(Boolean))) {
-      counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    const own = new Map((base(entity).tags ?? []).map((raw) => [raw.trim().toLowerCase(), raw.trim()]));
+    for (const [key, tag] of own) {
+      if (!key) continue;
+      const known = counts.get(key);
+      if (known) known.count += 1;
+      else counts.set(key, { tag, count: 1 });
     }
   }
-  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag]) => tag);
+  return [...counts.values()]
+    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
+    .map(({ tag }) => tag);
 }
 
 /** Filter + sort entities for a library kind (pure; input untouched). */
@@ -457,10 +462,9 @@ export function libraryListItems(
     .filter(
       (entity) =>
         libraryMatchesSearch(adapter, entity, query.search) &&
-        (query.tags ?? []).every((tag) => adapter.matchesFilter(entity, `tag:${tag}`)) &&
-        (query.filter === FAVORITE_FILTER
-          ? favorite(entity)
-          : adapter.matchesFilter(entity, query.filter)),
+        (query.tags ?? []).every((tag) => hasTag(entity, tag)) &&
+        (!query.favoritesOnly || favorite(entity)) &&
+        adapter.matchesFilter(entity, query.filter),
     )
     .sort(
       (a, b) =>

@@ -221,7 +221,7 @@ func TestExecutorUniverseEntityImageGenerate(t *testing.T) {
 	env := newTestEnv(t)
 	env.mu.Lock()
 	env.entities["world1"] = EntityDetails{
-		Name: "Eldoria", Description: "A sunken realm", Tags: []string{"fantasy", "ruins"},
+		Name: "Eldoria", Description: "A sunken realm",
 	}
 	env.generateImageFn = func(ctx context.Context, req provider.GenerateImageRequest) (provider.GenerateImageResult, error) {
 		return provider.GenerateImageResult{
@@ -245,7 +245,7 @@ func TestExecutorUniverseEntityImageGenerate(t *testing.T) {
 		t.Fatalf("universe image requests = %+v", reqs)
 	}
 	req := reqs[0]
-	for _, want := range []string{"Illustration of Eldoria", "A sunken realm", "fantasy, ruins", "watercolor", "post"} {
+	for _, want := range []string{"Illustration of Eldoria", "A sunken realm", "watercolor", "post"} {
 		if !strings.Contains(req.Prompt, want) {
 			t.Fatalf("universe prompt missing %q: %s", want, req.Prompt)
 		}

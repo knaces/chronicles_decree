@@ -740,7 +740,6 @@ func TestExecutorEntityImageFlow(t *testing.T) {
 		env := newTestEnv(t)
 		details := EntityDetails{
 			Name: "Mira", Description: "A tall ranger", Note: "Likes rain",
-			Tags: []string{"ranger", "calm"},
 		}
 		env.mu.Lock()
 		env.entities["char1"] = details
@@ -766,7 +765,7 @@ func TestExecutorEntityImageFlow(t *testing.T) {
 		if req.Prompt != wantPrompt {
 			t.Fatalf("entity prompt = %q, want %q", req.Prompt, wantPrompt)
 		}
-		for _, want := range []string{"Portrait of Mira", "A tall ranger", "Likes rain", "ranger, calm", "watercolor", "post"} {
+		for _, want := range []string{"Portrait of Mira", "A tall ranger", "Likes rain", "watercolor", "post"} {
 			if !strings.Contains(req.Prompt, want) {
 				t.Fatalf("entity prompt missing %q: %s", want, req.Prompt)
 			}
