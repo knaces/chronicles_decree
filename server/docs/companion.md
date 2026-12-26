@@ -61,5 +61,4 @@ An alternative to LLMLingua, off by default, best with a cheap or local model. I
 ## Future hooks
 
 - A device choice (GPU inference); the sidecar runs on the CPU ([backlog](../../docs/plans/backlog.md)).
-- **D-087** packaging options (a bundled Node.js runtime).
 - Browser compression execution and claim/write/release routes are implemented; follow-up constraints and residuals live in `../../docs/plans/backlog.md`.

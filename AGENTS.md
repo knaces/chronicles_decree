@@ -41,4 +41,4 @@ This folder is the clean-room rebuild. Design pages define purpose, ownership, a
 - **Pre-1.0:** no compatibility shims or legacy paths. Change the shape and bump the version to fail loud.
 - **Future plans are inputs:** each aspect page lists the planned features its seams must accept without redesign; see [docs/plans/](docs/plans/).
 - **Verification ladder:** types/vet -> scoped unit/API tests -> minimal browser smoke. Broad E2E/parity/baseline suites are not part of the loop; see [docs/verification.md](docs/verification.md).
-- **Docs:** present tense, ASCII, concise, linked not duplicated; standards in [docs/AGENTS.md](docs/AGENTS.md). Folder rules live in each folder's `AGENTS.md`.
+- **Docs:** a change in behavior updates its design page in the same commit; product decisions and reasons are in [docs/DESIGN.md](docs/DESIGN.md); present tense, ASCII, concise, linked not duplicated; standards in [docs/AGENTS.md](docs/AGENTS.md). Folder rules live in each folder's `AGENTS.md`.

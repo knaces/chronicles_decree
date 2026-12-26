@@ -35,7 +35,38 @@
 - Standard chat ergonomics belong to the product: streaming stays bottom-anchored while at the bottom and releases the lock when the user scrolls up; every surface exposes a clear close/back; light/dark covers the whole canvas; complexity is hidden by default but every setting stays reachable.
 - Local-first by default: passwordless single-user setup is the default for local use; multi-user accounts/roles/admin exist for shared hosting, and modes switch both ways under one invariant (at least one active admin always exists).
 
+## Product decisions
+
+Rule, then reason. The linked page owns how it works.
+
+**Prompt**
+- Roleplay experience ranks above cache hits. The end of the prompt is rebuilt every turn on purpose, so instructions stay next to the newest message, where models weigh them most ([measurements](plans/prompt-cache-tail.md)).
+- The prompt never holds two versions of the same information, because the model may follow the old one. One exception: edited lore that was already sent appends one updated copy until the next rebuild, since rebuilding on every edit would cost the cache constantly. Lore switched off or deleted after it was sent forces a rebuild, because the user expects it gone ([prompting-lore](../server/docs/prompting-lore.md)).
+- Only chat history is compressed by itself, ahead of time. Instructions, cards and lore are text an author checks, so a lossy rewrite needs their review ([companion](../server/docs/companion.md)). An LLM is an alternative method, off by default, and shortens one turn at a time: summaries of long ranges lose facts and cost money.
+- Recalled old turns are optional and marked as past with their turn number, so the model does not take them for the present ([prompting-scroll](../server/docs/prompting-scroll.md#recall)).
+
+**Limits and waiting**
+- Judge a choice by what the user sees: waiting, limits, errors. The provider sets the hard ceilings.
+- The app invents no limits. Calls run in parallel up to the caps the user set; without a cap, the queue backs off when the provider refuses and slowly climbs again ([generation](../server/docs/generation.md)). An unset response size sends no limit, so a reply is never cut by a number nobody chose.
+- Party members answer in parallel, because waiting is worse than not seeing each other's reply. A cap of one call makes them answer in turn and see the earlier replies ([party](../server/docs/party.md)).
+- When the whole party stays silent, the universe does not react ([party](../server/docs/party.md)).
+
+**Text and display**
+- Expressions, view rules and choices never change the stored text ([expressions](../server/docs/expressions.md), [choices](../server/docs/choices.md)).
+- Choices and tracked state use the ordinary loop of tag or rule -> command -> stored data -> prompt and display. There is no separate game mode.
+- A star on lore is only a link. Starring changes no setting of the entry, and the prompt build does not read it ([chat](../server/docs/chat.md)).
+- Versions of a reply can be switched only on the last turn, because later turns were written after the chosen text ([chat](../server/docs/chat.md)).
+
+**Connection and setup**
+- Everything works over plain HTTP on a home network, so nothing depends on a Service Worker or Web Locks. Dictation is the exception: browsers give the microphone only to HTTPS or localhost.
+- Windows of the UI read and write only the local database; one SharedWorker talks to the server, over REST and SSE ([blueprint](../ui/nuxtui/docs/blueprint.md)).
+- An ended session is the only signal to reload the UI. A server update ends every session, so no version checks are needed. A lost connection never blocks an open page.
+- A model on the user's computer is called by the server directly, without a bridge in the browser ([providers](../server/docs/providers.md)).
+- Setup on Windows never starts from a PowerShell script (blocked by default) or needs Python. The companion is optional, runs on Node.js, and stays quiet when absent. Node.js is not bundled; the installer points to the official download.
+
 ## Documentation
+
+- A change in behavior updates its design page in the same commit. A decision about the product goes on the page that owns it, or above, with its reason.
 
 - Design pages are present-tense contracts of purpose and ownership, not contracts of identifiers. Invariants are explicit; implementation detail stays local to the code.
 - Page skeleton, size, and formatting rules: [AGENTS.md](AGENTS.md).

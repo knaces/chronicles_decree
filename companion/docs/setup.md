@@ -39,5 +39,4 @@
 
 ## Future hooks
 
-- **D-087** packaging options (a bundled Node.js runtime) keep the same setup and protocol contract.
 - A device choice (GPU inference) belongs to server supervision and sidecar flags.

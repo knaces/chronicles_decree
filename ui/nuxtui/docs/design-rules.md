@@ -31,3 +31,11 @@
 - **Zero layout shift:** container geometry stays stable during streaming and phase/label changes so adjacent actions never move under the cursor; busy buttons keep width ([design-system.md](design-system.md)).
 - **Act by blast radius, not blanket optimism:** apply UI-local and low-risk reversible changes (selection, copy feedback, tabs/panels/prefs/drafts, disclosure/open-close) immediately without a blocking spinner or confirmation; destructive, irreversible, or work-interrupting actions (chat/row/turn delete, live-generation stop, profile reset, admin/security changes) confirm with concrete blast radius (ids/names/counts) and stay busy-guarded and recoverable; network mutations show inline pending/error and never fake success. Chat rows stay server-canonical: streaming is provisional, never an optimistic canonical row, and commits adopt the server echo ([functional-spec.md](functional-spec.md), [blueprint.md](blueprint.md)).
 - **Stale-while-revalidate:** render cached/local state immediately and refresh in the background, surfacing inline errors/Retry where the failure occurred; keep usable content visible during refreshes (initial loads use geometry-matching skeletons, explicit user-triggered work may show inline busy state) ([functional-spec.md](functional-spec.md)).
+
+## Forms, dialogs, and settings
+
+- **Working dialogs close only through their own buttons or Escape:** a click beside one does nothing, and closing with unsaved input asks first (`DialogContainer` `unsaved`). Only a dialog that merely shows something (`informational`) also closes on a click beside it.
+- **Nothing is cut off and unreachable:** long names widen their menu or wrap; a region that can overflow scrolls.
+- **Plain-words help:** every setting and icon button has a tooltip that says what it does.
+- **Settings read as an overview first:** collapsible sections in titled groups, real default values shown in number fields, quick picks instead of sliders.
+- **A chat is self-contained:** its own top bar, editors and settings in panels beside or over it, one clear exit ([surface-composition.md](surface-composition.md)).

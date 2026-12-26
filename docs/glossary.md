@@ -41,11 +41,11 @@
 | Guided workflow | Transient dialog stepper/chaining universe -> scenarios -> greetings (+character); host-draft context structured summary sent identically to preview and generation; stale-host guard; accepted results merge into host draft (greeting targets selected scenario append/replace; universe replaces shell; scenarios appended), never writes server; host Save only. |
 | Scroll | Read-only context assembly that fits prompt blocks into the context window under budgets and cache rules. |
 | MCW | Max context window used by scroll budgets (explicit connection context size or chat setting; no silent fallback). |
-| Budget buckets | Hard order `INSTRUCT -> CT -> MRT -> LB`; available `AT` split into R (recent), V (verbatim), C (compressed), S (summary). |
+| Budget buckets | Hard order `INSTRUCT -> CT -> MRT -> LB`; available `AT` split into R (append headroom), V (verbatim), C (compressed), S (summary). |
 | Surface | Audience slice of scoped prompt blocks: `user`, `party`, `universe`; lore `surfaces` filter entries per surface. |
 | Scroll profile / scope ID | Named payload shape (`scene`, `party-piggyback`, `party-short`, `universe-party`, `universe-short`, `image-textgen`) and its stable caller id (`main`, `party:<memberId>`, `party:group`, `universe:...`, `image`). |
 | Cache entry | Engine state per `(chat, cache identity, surface, grouping, profile, scope id)`; owns blocks, prefix hash, prompt cache key, response-id chain, TTLs. |
-| Prefix hash | Hash over static blocks + scroll blocks (summary/middle/verbatim/lore appends) + request-rule revision; never includes transient lore, action writer, volatile turns, post instructions, or main. |
+| Prefix hash | Hash over static blocks + scroll blocks (summary/middle/verbatim) + request-rule revision; never includes lore appends, transient lore, action writer, volatile turns, post instructions, or main. |
 | Prompt cache key / MainKey | Prompt cache key = `cd-`(chat, cache identity), stable while the prefix grows; MainKey hashes the main message and gates response-id reuse only. |
 | Sticky presence / OFFSTAGE | Sticky-mode party member stays present until an `OFFSTAGE` output or removal; normal mode triggers per turn. |
 | Action queue / message key | Per-owner FIFO queue for queued LLM operations (`send`, `regenerate`, `continue`, `party`, `cancel`, `image`, `image.regenerate`, entity `image.generate`, guided); unique message key (`Idempotency-Key`) dedupes, group/owner lock serializes; one active generation action, cancel applied immediately; mirrored by the UI outbox; distinct from commands/action tags. |
@@ -61,3 +61,25 @@
 | Companion | Optional Node.js LLMLingua-2 sidecar over loopback for prompt compression. |
 | Job lost | Typed stream error when a live job cannot be resumed (e.g. server restart); the client resyncs from the state snapshot. |
 | Capabilities | `GET /capabilities` handshake: API version, feature flags, build version. |
+
+## Decision ids
+
+Design pages cite old design items by id. The register itself ended with the December 2026 rebuild; its text is in git (`git show a634dc28^:docs/plans/PLAN.md` and `a634dc28^:docs/archive/deferred-resolved.md`). Ids cited today:
+
+| Id | Subject |
+|---|---|
+| D-031, D-119 | Retrieval: relevance scoring, vectors, web search ([retrieval](plans/retrieval.md)) |
+| D-038, D-107 | Chat sharing bundle; names of shared files |
+| D-052 | Scripting in the command system: math and conditions, not a script engine |
+| D-056 | Character expressions |
+| D-083 | Resending a captured provider request without storing the result |
+| D-087 | Packaging and setup of the companion |
+| D-088, D-110, D-113 | Gallery work; moving and editing images in a chat; image links |
+| D-106 | SillyTavern card import |
+| D-112 | Display-only macros and regex over the shown history |
+| D-121 | Copying a chat lorebook into a user lorebook |
+| D-144, D-158 | Guided generation: diagnostics; more content kinds |
+| D-161 | Lore `surfaces`, separate from trigger scope |
+| D-162 | Model metadata sources |
+| D-164, D-165 | Tags, favorites and sorting for universes and new chats |
+| D-170 | Compression split: the system owns server policy, the profile owns its own choices |

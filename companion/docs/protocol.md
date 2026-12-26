@@ -27,4 +27,3 @@
 ## Future hooks
 
 - Residency flags (`--allow`, `--preload`, `--max-resident`) are in [operations.md](operations.md); they do not change the protocol.
-- D-087 packaging may bundle a Node.js runtime; the protocol stays identical.

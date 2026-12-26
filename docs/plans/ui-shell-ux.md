@@ -5,7 +5,7 @@ Purpose: remediate shell/settings UX regressions in `ui/nuxtui`. User-mandated c
 1. Horizontal destination nav (chats/library/connections/settings) in the top bar, collapsing into a single hamburger dropdown ONLY below `md` (768px). No dropdown-as-primary-nav on desktop, no sidebar, no ghost-invisible menu triggers.
 2. Theme control (light/dark/system) as a top-right selector in the top bar. No single-purpose Appearance settings tab.
 3. Profile menu is meaningful: identity/auth status, Account settings link (password change + sessions already implemented via `POST /account/password`, `GET /account/sessions`), conditional sign in/out.
-4. `max_concurrency` is not a default-form required option: creation default (4), field demoted to an Advanced disclosure. Adaptive concurrency stays server-owned (`server/internal/generation/stream_retry.go`, defaults enabled in `server/defaults/configs/profile.jsonc:296-311`); no UI exposure.
+4. `max_concurrency` is not a default-form required option: a new connection has no cap (unset), field demoted to an Advanced disclosure. Adaptive concurrency stays server-owned (`server/internal/generation/stream_retry.go`, defaults enabled in `server/defaults/configs/profile.jsonc:296-311`); no UI exposure.
 5. Settings tabs share one scroll-wrapper + section-card component; simple options render as compact single-line rows; no content clipped by caps without internal scroll.
 
 ## Verified facts
@@ -37,7 +37,7 @@ Files: `app/guards.ts`, `views/SettingsView.vue`, deleted `SettingsAppearanceTab
 - Verification: typecheck, scoped vitest (config-form/settings/queue/defaults/images/profile-config-core + views/guards), check-vendor, check-design, boundary-lint -- all pass.
 
 ### Phase 3 [x] Connections: max_concurrency default + advanced demotion
-Files: `ApiEditor.vue`, `ConnectionEditor.vue`, `stores/connections-core.ts` (`DEFAULT_MAX_CONCURRENCY = 4`, applied by empty-draft initializers; validators/builders untouched so value stays always-sent and >=1), `stores/index.ts` re-export; tests `ConnectionEditorsC/D`, `connection-editor-draft`, `connections-core`.
+Files: `ApiEditor.vue`, `ConnectionEditor.vue`, `stores/connections-core.ts` (a prefilled cap of 4 at the time; now unset, which means no cap), `stores/index.ts` re-export; tests `ConnectionEditorsC/D`, `connection-editor-draft`, `connections-core`.
 - Field removed from default forms; vendor `UCollapsible` Advanced disclosure (auto-opens on field error; `data-*-advanced-toggle` + kept `data-*-max-concurrency` hooks); ConnectionEditor effective value inside Advanced.
 - No adaptive-concurrency UI (server-owned, defaults enabled). No server/wire changes.
 - Verification: typecheck, scoped vitest (connections suite + core), boundary-lint, check-vendor -- all pass.
