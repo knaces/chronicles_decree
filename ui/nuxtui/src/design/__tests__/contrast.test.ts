@@ -285,6 +285,47 @@ describe('design token contrast contract', () => {
   });
 });
 
+describe('prompt part colors', () => {
+  const parts = (block: RegExp): [string, Rgba][] =>
+    [...(block.exec(stripCssComments(themeCss))?.[1] ?? '').matchAll(/--part-([a-z]+):\s*([^;]+);/g)].map(
+      (match) => [match[1]!, parseCssColor(match[2]!)],
+    );
+  /** Distance as the eye sees it (OKLab). */
+  const oklab = ({ r, g, b }: Rgba): number[] => {
+    const [x, y, z] = [r, g, b].map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+    const l = Math.cbrt(0.4122214708 * x + 0.5363325363 * y + 0.0514459929 * z);
+    const m = Math.cbrt(0.2119034982 * x + 0.6806995451 * y + 0.1073969566 * z);
+    const s = Math.cbrt(0.0883024619 * x + 0.2817188376 * y + 0.6299787005 * z);
+    return [
+      0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+      1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+      0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+    ];
+  };
+  const distance = (a: Rgba, b: Rgba): number => {
+    const other = oklab(b);
+    return Math.hypot(...oklab(a).map((value, index) => value - other[index]!));
+  };
+
+  it.each([
+    ['light', tokens.light, /:root,\s*:host,\s*\.light\s*\{([^}]*)\}/],
+    ['dark', tokens.dark, /(?:^|\n)\.dark\s*\{([^}]*)\}/],
+  ] as const)('are far apart from each other and the warning, and visible (%s)', (_name, mode, block) => {
+    const colors = [...parts(block), ['warning', tokenColor(mode, '--ui-warning')] as [string, Rgba]];
+    expect(colors).toHaveLength(6);
+    const problems: string[] = [];
+    colors.forEach(([name, color], index) => {
+      const ratio = contrastRatio(color, surfaceColor(mode, '--ui-bg'));
+      if (ratio < CONTROL_MIN) problems.push(`${name}: ${ratio.toFixed(2)}:1`);
+      for (const [other, against] of colors.slice(index + 1)) {
+        const gap = distance(color, against);
+        if (gap < 0.12) problems.push(`${name} ~ ${other}: ${gap.toFixed(3)}`);
+      }
+    });
+    expect(problems).toEqual([]);
+  });
+});
+
 describe('color parsing and alpha compositing', () => {
   it('parses hex, rgb/rgba, hsl, oklab/oklch, and color() literals into sRGB + alpha', () => {
     const white: Rgba = { r: 1, g: 1, b: 1, a: 1 };

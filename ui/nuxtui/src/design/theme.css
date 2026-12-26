@@ -87,6 +87,13 @@
   --ui-info: var(--ui-color-info-700);
   --ui-warning: var(--ui-color-warning-800);
   --ui-error: var(--ui-color-error-700);
+  /* What fills a prompt (components/context/context-parts.ts). Kept apart from
+     each other and from the warning color, which marks a part that is too big. */
+  --part-instructions: oklch(27% 0.01 60);
+  --part-lore: oklch(58% 0.17 150);
+  --part-older: oklch(60% 0.24 335);
+  --part-turns: oklch(54% 0.21 258);
+  --part-summary: oklch(60% 0.11 205);
 }
 
 .dark {
@@ -112,6 +119,11 @@
   --ui-info: var(--ui-color-info-300);
   --ui-warning: var(--ui-color-warning-400);
   --ui-error: var(--ui-color-error-300);
+  --part-instructions: oklch(94% 0.01 60);
+  --part-lore: oklch(74% 0.19 150);
+  --part-older: oklch(70% 0.21 338);
+  --part-turns: oklch(66% 0.18 256);
+  --part-summary: oklch(82% 0.12 200);
 }
 
 @layer base {

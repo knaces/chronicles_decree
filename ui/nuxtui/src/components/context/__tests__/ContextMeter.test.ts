@@ -22,9 +22,8 @@ it('names each part with its tokens and its share of the context', () => {
   expect(app.text()).toContain('Instructions and cards');
   expect(app.text()).toContain('6,000');
   expect(app.findAll('[data-context-share]').map((el) => el.text())).toEqual(['75%', '<1%', '25%']);
-  expect(app.get('[data-context-segment=lore]').attributes('title')).toBe(
-    'Lore: 20 tokens, <1% of the context',
-  );
+  // The list names every part, so nothing pops up over it.
+  expect(app.find('[title]').exists()).toBe(false);
   // Oversized instructions carry a sign in words, not only a colour.
   expect(app.findAll('[data-context-heavy]').map((el) => el.text())).toEqual(['A lot']);
 });

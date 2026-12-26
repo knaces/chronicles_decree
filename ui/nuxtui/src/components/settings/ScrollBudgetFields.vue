@@ -4,11 +4,15 @@
 // tab. The tab is the mode, and only its fields show. Advanced fields show the
 // value in force, worked out from the context size until somebody sets one.
 import { computed } from 'vue';
+import UProgressGroup from '@nuxt/ui/components/ProgressGroup.vue';
 import UTabs from '@nuxt/ui/components/Tabs.vue';
 import ConfigField from '@/components/config-form/ConfigField.vue';
 import ConfigFieldControl from '@/components/config-form/ConfigFieldControl.vue';
 import ConfigNumberField from '@/components/config-form/ConfigNumberField.vue';
 import FieldGroup from '@/components/container/FieldGroup.vue';
+import { FREE_UI, PROMPT_PARTS } from '@/components/context/context-parts';
+import type { PromptPart } from '@/components/context/context-parts';
+import type { ProgressGroupItem } from '@nuxt/ui';
 import type { ConfigControlController, ConfigFieldController } from '@/components/config-form/types';
 import {
   BUDGET_SHARE_PATHS,
@@ -112,18 +116,24 @@ const summaryHint = computed(() => {
   return `The rest, ${percent}%, holds the summary of still older turns. Changing one sets all three.`;
 });
 
-const splitText = computed(() => {
+/** The split as the same bar the chat shows, in its order and colors. */
+const splitItems = computed<ProgressGroupItem[]>(() => {
   const { reserved, verbatim, compression, summary } = split.value;
-  const parts = [
-    [reserved, 'free for new turns'],
-    [verbatim, 'recent turns word for word'],
-    [compression, 'older turns shortened'],
-    [summary, 'summary'],
-  ] as const;
+  const parts: [PromptPart, number, string][] = [
+    ['summary', summary, 'Summary'],
+    ['older', compression, 'Older turns, shortened'],
+    ['turns', verbatim, 'Recent turns, word for word'],
+    ['free', reserved, 'Free for new turns'],
+  ];
   return parts
-    .filter(([share]) => share > 0.0005)
-    .map(([share, label]) => `${tokens(share)} ${label}`)
-    .join(', ');
+    .filter(([, share]) => share > 0.0005)
+    .map(([part, share, label]) => ({
+      ...PROMPT_PARTS[part],
+      value: share * 100,
+      label,
+      tokens: tokens(share),
+      ui: part === 'free' ? FREE_UI : undefined,
+    }));
 });
 </script>
 
@@ -234,10 +244,18 @@ const splitText = computed(() => {
         </template>
       </UTabs>
     </ConfigField>
-    <p v-if="props.windowTokens" data-budget-split class="m-0 text-xs text-muted">
-      Of {{ contextSize.toLocaleString('en-US') }} tokens: {{ splitText }}. Instructions, lore and the
-      newest turns come off first.
-    </p>
+    <div v-if="props.windowTokens" data-budget-split class="flex min-w-0 max-w-md flex-col gap-2 text-sm">
+      <UProgressGroup :items="splitItems">
+        <template #item-trailing="{ item, percent }">
+          <span class="tabular-nums">{{ item.tokens }}</span>
+          <span class="inline-block w-10 text-end tabular-nums text-muted">{{ Math.round(percent) }}%</span>
+        </template>
+      </UProgressGroup>
+      <p class="m-0 text-xs text-muted">
+        Of {{ contextSize.toLocaleString('en-US') }} tokens. Instructions, lore and the newest turns come off
+        first.
+      </p>
+    </div>
     <slot />
   </div>
 </template>

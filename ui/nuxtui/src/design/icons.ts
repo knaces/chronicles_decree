@@ -64,6 +64,8 @@ export const icons = {
   pin: 'i-lucide-pin',
   pinOff: 'i-lucide-pin-off',
   history: 'i-lucide-history',
+  scrollText: 'i-lucide-scroll-text',
+  circleDashed: 'i-lucide-circle-dashed',
   arrowDown: 'i-lucide-arrow-down',
   chevronsDown: 'i-lucide-chevrons-down',
   chevronsUp: 'i-lucide-chevrons-up',
