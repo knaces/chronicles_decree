@@ -28,6 +28,7 @@ import (
 	"chronicles-decree/server/internal/publiclink"
 	"chronicles-decree/server/internal/space"
 	"chronicles-decree/server/internal/statichost"
+	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/syscontrol"
 )
 
@@ -946,6 +947,9 @@ func (s *Server) pinAccountSpace(ctx context.Context, accountID string) (*space.
 		}
 		if apperr.Is(err, apperr.CodeBusy) {
 			continue
+		}
+		if errors.Is(err, storage.ErrSchemaTooOld) {
+			return nil, nil, err
 		}
 		if errors.Is(err, space.ErrOpenFailed) {
 			return nil, nil, newStatusError(http.StatusServiceUnavailable, apperr.CodeBusy,

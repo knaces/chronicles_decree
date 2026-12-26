@@ -3,7 +3,9 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 )
@@ -831,11 +833,9 @@ var tierMigrations = map[Tier][]migration{
 			statements: []string{dropNamespaceKey("display"), dropNamespaceKey("columns")},
 		},
 		{
-			// v17: how a keyword of several words matches is one setting.
+			// v17: score_match became word_order inside stored entries; older data
+			// is refused, see oldestReadable.
 			version: 17,
-			statements: append(append(scoreMatchToWordOrder("universe", "data_json"),
-				scoreMatchToWordOrder("character_sheet", "data_json")...),
-				scoreMatchToWordOrder("lorebook_entry", "spec_json")...),
 		},
 	},
 	Chat: {
@@ -993,17 +993,47 @@ FROM party_state_v11`,
 			},
 		},
 		{
-			// v14: a member's keywords are searched as a lore entry's are, and how
-			// one of several words matches is one setting.
+			// v14: a member's keywords are searched as a lore entry's are. In stored
+			// entries score_match became word_order; older data is refused, see
+			// oldestReadable.
 			version: 14,
-			statements: append(scoreMatchToWordOrder("chat_lorebook_entry", "spec_json"),
+			statements: []string{
 				`ALTER TABLE party_member ADD COLUMN match_turns INTEGER NOT NULL DEFAULT 1 CHECK (match_turns >= 1)`,
 				`ALTER TABLE party_member ADD COLUMN fuzzy INTEGER NOT NULL DEFAULT 1 CHECK (fuzzy IN (0, 1))`,
 				`ALTER TABLE party_member ADD COLUMN word_order TEXT NOT NULL DEFAULT 'any_order' CHECK (word_order IN ('phrase', 'in_order', 'any_order'))`,
 				`ALTER TABLE party_member ADD COLUMN cooldown INTEGER NOT NULL DEFAULT 0 CHECK (cooldown >= 0)`,
-			),
+			},
 		},
 	},
+}
+
+// oldestReadable is the version from which a tier's stored data has the shape
+// this binary reads. Data from before it is refused untouched: until 1.0 stored
+// entries are not converted. A tier without one takes every older version.
+var oldestReadable = map[Tier]int64{Profile: 17, Chat: 14}
+
+// checkNotTooOld refuses a database file from before oldestReadable, without
+// writing to it. A new or still empty file passes.
+func checkNotTooOld(ctx context.Context, path string, tier Tier) error {
+	oldest := oldestReadable[tier]
+	if oldest == 0 {
+		return nil
+	}
+	if info, err := os.Stat(path); errors.Is(err, os.ErrNotExist) || err == nil && info.Size() == 0 {
+		return nil
+	}
+	version, err := SchemaVersion(ctx, path)
+	if err != nil {
+		return err
+	}
+	return tooOld(version, tier)
+}
+
+func tooOld(version int64, tier Tier) error {
+	if version > 0 && version < oldestReadable[tier] {
+		return fmt.Errorf("%w: tier %s at version %d, binary reads %d and later", ErrSchemaTooOld, tier, version, oldestReadable[tier])
+	}
+	return nil
 }
 
 // dropNamespaceKey removes a key from the first 8 namespaces of the first 8
@@ -1018,24 +1048,6 @@ func dropNamespaceKey(key string) string {
 	return `UPDATE universe SET data_json = json_remove(data_json` + paths.String() + `) WHERE data_json LIKE '%"namespaces"%'`
 }
 
-// scoreMatchToWordOrder replaces every score_match block of the lore entries in
-// a JSON column, however deep: one that was off becomes word_order "phrase", the
-// rest had no effect beyond the default. Each round of the recursion handles one.
-func scoreMatchToWordOrder(table, column string) []string {
-	return []string{`UPDATE ` + table + ` SET ` + column + ` = (
-WITH RECURSIVE step(doc) AS (
-    SELECT ` + column + `
-    UNION ALL
-    SELECT (SELECT json_remove(
-                CASE WHEN json_extract(doc, fullkey || '.enabled') = 0 THEN json_set(doc, path || '.keyword.word_order', 'phrase') ELSE doc END,
-                fullkey)
-            FROM json_tree(doc) WHERE key = 'score_match' LIMIT 1)
-    FROM step WHERE EXISTS (SELECT 1 FROM json_tree(doc) WHERE key = 'score_match')
-)
-SELECT doc FROM step WHERE NOT EXISTS (SELECT 1 FROM json_tree(doc) WHERE key = 'score_match'))
-WHERE ` + column + ` LIKE '%"score_match"%'`}
-}
-
 // SchemaSQL returns the tier's ordered migration DDL as descriptive SQL; the
 // slice index is version-1. It is exported for docsgen and does not execute
 // anything.
@@ -1046,6 +1058,10 @@ func SchemaSQL(tier Tier) []string {
 	}
 	out := make([]string, len(migs))
 	for i, m := range migs {
+		if len(m.statements) == 0 {
+			out[i] = "-- No change to the tables;"
+			continue
+		}
 		parts := make([]string, len(m.statements))
 		for j, stmt := range m.statements {
 			s := strings.TrimSpace(stmt)
@@ -1060,7 +1076,8 @@ func SchemaSQL(tier Tier) []string {
 }
 
 // migrate ensures schema_migration exists, rejects databases newer than the
-// binary, and applies each missing migration in its own immediate transaction.
+// binary, and applies the missing migrations in one immediate transaction, so a
+// crash never leaves a database between two versions.
 func migrate(ctx context.Context, sqlDB *sql.DB, migs []migration) error {
 	maxVersion := len(migs)
 	for i, m := range migs {
@@ -1069,23 +1086,18 @@ func migrate(ctx context.Context, sqlDB *sql.DB, migs []migration) error {
 		}
 	}
 
-	var current int
-	err := execImmediate(ctx, sqlDB, func(tx Tx) error {
+	return execImmediate(ctx, sqlDB, func(tx Tx) error {
 		if _, err := tx.Exec(ctx, createSchemaMigration); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migration`).Scan(&current)
-	})
-	if err != nil {
-		return err
-	}
-	if current > maxVersion {
-		return ErrSchemaTooNew
-	}
-
-	for _, m := range migs[current:] {
-		m := m
-		err := execImmediate(ctx, sqlDB, func(tx Tx) error {
+		var current int
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migration`).Scan(&current); err != nil {
+			return err
+		}
+		if current > maxVersion {
+			return ErrSchemaTooNew
+		}
+		for _, m := range migs[current:] {
 			for _, stmt := range m.statements {
 				if _, err := tx.Exec(ctx, stmt); err != nil {
 					return fmt.Errorf("storage: apply migration %d: %w", m.version, err)
@@ -1097,11 +1109,7 @@ func migrate(ctx context.Context, sqlDB *sql.DB, migs []migration) error {
 			); err != nil {
 				return fmt.Errorf("storage: record migration %d: %w", m.version, err)
 			}
-			return nil
-		})
-		if err != nil {
-			return err
 		}
-	}
-	return nil
+		return nil
+	})
 }

@@ -16,6 +16,7 @@
 
 - One account = one profile space directory; every path addresses ids inside that space; cross-tier references are explicit ids, never joins.
 - Each tier owns its schema version. A fresh install creates the baseline schema; every later change is an appended migration. Versions escalate independently; opening a newer schema than the binary knows fails loudly.
+- Until 1.0 stored content is not converted when its shape changes. `oldestReadable` in `storage` names the version from which a tier's data has the shape the server reads (profile 17, chat 14). `storage.Open` refuses an older file before writing to it, requests answer 503 `not_configured` with a plain message, and a backup with such a file is not restored.
 - `storage` is the only package importing `database/sql`. Repositories serve the owning manager; no other package reaches around an owner.
 
 ## Handles and transactions
@@ -58,9 +59,9 @@
 ## Failure modes
 
 - Lock contention -> busy timeout then typed conflict/timeout error; never an unbounded retry loop.
-- Crash mid-migration -> the migration transaction rolls back; the version row stays at the prior version.
+- Crash mid-migration -> all missing migrations share one transaction, so the database stays at the prior version, or empty when it was new.
 - Disk or handle failure -> typed error; manager state stays consistent; callers see failure, not partial success.
-- Stale schema -> startup fails loudly with a rebuild/upgrade message.
+- Stale system schema -> startup fails loudly. Stale profile or chat data -> the app says it comes from an older version; nothing in it changes.
 - Interrupted restore -> journaled swap rolls back or blocks startup with a failed marker; no half-restored state is served.
 - `POST /admin/backups/pending/apply` applies a staged restore by reloading the server in the same process: the swap replaces every database, so it runs with all of them closed, as at start. When the staged files are refused or the swap is rolled back, a reload continues on the previous data and reports `restore_error` in `GET /admin/status`; a start stops with the error instead.
 

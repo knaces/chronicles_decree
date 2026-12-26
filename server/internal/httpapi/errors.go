@@ -9,6 +9,7 @@ import (
 
 	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/storage"
 )
 
 // statusError pairs a typed application error with an explicit HTTP status for
@@ -60,6 +61,8 @@ func statusForCode(code apperr.Code) int {
 	}
 }
 
+const oldDataMessage = "This data was saved by an older version of the app, and this version cannot open it. Nothing in it was changed. To start fresh, close the app and move the data folder away."
+
 // classify resolves an error to its HTTP status and typed app error. Unknown
 // errors become internal without exposing their text.
 func classify(err error) (int, *apperr.Error) {
@@ -74,6 +77,9 @@ func classify(err error) (int, *apperr.Error) {
 			ae = apperr.Internal(err)
 		}
 		return status, ae
+	}
+	if errors.Is(err, storage.ErrSchemaTooOld) {
+		return http.StatusServiceUnavailable, &apperr.Error{Code: apperr.CodeNotConfigured, Message: oldDataMessage, Cause: err}
 	}
 	if ae, ok := apperr.From(err); ok {
 		if ae.Code == apperr.CodeInternal {

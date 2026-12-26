@@ -34,6 +34,7 @@ var (
 	ErrBusy         = errors.New("storage: database busy")
 	ErrConstraint   = errors.New("storage: constraint violation")
 	ErrSchemaTooNew = errors.New("storage: database schema is newer than this binary")
+	ErrSchemaTooOld = errors.New("storage: database is from an older version that this binary does not read")
 	ErrClosed       = errors.New("storage: database is closed")
 )
 
@@ -106,11 +107,15 @@ type Rows interface {
 // Open opens or creates the database at path for tier, creates parent
 // directories, applies DSN pragmas, and migrates the schema to the binary's
 // maximum version. It fails with ErrSchemaTooNew when the stored schema is
-// newer than this binary supports.
+// newer than this binary supports, and with ErrSchemaTooOld, before writing
+// anything, when it is from before oldestReadable.
 func Open(ctx context.Context, path string, tier Tier) (*DB, error) {
 	migs, ok := tierMigrations[tier]
 	if !ok {
 		return nil, fmt.Errorf("storage: unknown tier %q", tier)
+	}
+	if err := checkNotTooOld(ctx, path, tier); err != nil {
+		return nil, err
 	}
 	sqlDB, err := newSQLDB(ctx, path)
 	if err != nil {

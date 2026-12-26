@@ -1,10 +1,12 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -152,96 +154,6 @@ func TestPragmas(t *testing.T) {
 	}
 }
 
-func TestProfileAPINameMigrationBackfill(t *testing.T) {
-	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "backfill.db")
-	sqlDB, err := newSQLDB(ctx, path)
-	if err != nil {
-		t.Fatalf("newSQLDB: %v", err)
-	}
-	defer func() { _ = sqlDB.Close() }()
-	migs := tierMigrations[Profile]
-	if len(migs) != 17 {
-		t.Fatalf("profile migrations = %d, want 17", len(migs))
-	}
-	if err := migrate(ctx, sqlDB, migs[:5]); err != nil {
-		t.Fatalf("migrate v5: %v", err)
-	}
-	legacy := []string{
-		`INSERT INTO api_config (id, protocol, base_url, endpoint_mode, fixed_host, fixed_port, auth_mode, auth_header, secret_name, extra_headers_json, max_concurrency, created_at, updated_at, revision)
-			VALUES ('api-mode', 'openai', 'https://api.example.test/v1', 'api', '', 0, 'bearer', '', '', '{}', 1, 1, 1, 1)`,
-		`INSERT INTO api_config (id, protocol, base_url, endpoint_mode, fixed_host, fixed_port, auth_mode, auth_header, secret_name, extra_headers_json, max_concurrency, created_at, updated_at, revision)
-			VALUES ('fixed-mode', 'koboldcpp', '', 'fixed', '127.0.0.1', 5001, 'bearer', '', '', '{}', 1, 1, 1, 1)`,
-	}
-	for _, stmt := range legacy {
-		if _, err := sqlDB.ExecContext(ctx, stmt); err != nil {
-			t.Fatalf("insert legacy api row: %v", err)
-		}
-	}
-	if err := migrate(ctx, sqlDB, migs); err != nil {
-		t.Fatalf("migrate v6: %v", err)
-	}
-	rows, err := sqlDB.QueryContext(ctx, `SELECT id, name FROM api_config ORDER BY id`)
-	if err != nil {
-		t.Fatalf("query names: %v", err)
-	}
-	defer rows.Close()
-	names := map[string]string{}
-	for rows.Next() {
-		var id, name string
-		if err := rows.Scan(&id, &name); err != nil {
-			t.Fatalf("scan name: %v", err)
-		}
-		names[id] = name
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("rows: %v", err)
-	}
-	if names["api-mode"] != "https://api.example.test/v1" {
-		t.Fatalf("api-mode backfilled name = %q", names["api-mode"])
-	}
-	if names["fixed-mode"] != "koboldcpp 127.0.0.1:5001" {
-		t.Fatalf("fixed-mode backfilled name = %q", names["fixed-mode"])
-	}
-}
-
-func TestOldNamespaceLookIsDropped(t *testing.T) {
-	ctx := context.Background()
-	sqlDB, err := newSQLDB(ctx, filepath.Join(t.TempDir(), "look.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = sqlDB.Close() }()
-	migs := tierMigrations[Profile]
-	if err := migrate(ctx, sqlDB, migs[:15]); err != nil {
-		t.Fatal(err)
-	}
-	for id, data := range map[string]string{
-		"old":   `{"extensions":[{"namespaces":[{"name":"a","columns":["x"]},{"name":"b","display":{"title":"B"}}]}]}`,
-		"plain": `{"text":"columns"}`,
-	} {
-		if _, err := sqlDB.ExecContext(ctx, `INSERT INTO universe (id, name, display_name, data_json, fingerprint, created_at, updated_at)
-			VALUES (?, ?, ?, ?, '', 1, 1)`, id, id, id, data); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := migrate(ctx, sqlDB, migs); err != nil {
-		t.Fatal(err)
-	}
-	for id, want := range map[string]string{
-		"old":   `{"extensions":[{"namespaces":[{"name":"a"},{"name":"b"}]}]}`,
-		"plain": `{"text":"columns"}`,
-	} {
-		var got string
-		if err := sqlDB.QueryRowContext(ctx, `SELECT data_json FROM universe WHERE id = ?`, id).Scan(&got); err != nil {
-			t.Fatal(err)
-		}
-		if got != want {
-			t.Errorf("%s = %s, want %s", id, got, want)
-		}
-	}
-}
-
 func TestErrSchemaTooNew(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "too-new.db")
@@ -268,6 +180,40 @@ func TestErrSchemaTooNew(t *testing.T) {
 	}
 }
 
+// Data from before the oldest readable version is refused and stays as it is.
+func TestErrSchemaTooOld(t *testing.T) {
+	ctx := context.Background()
+	for tier, oldest := range oldestReadable {
+		path := filepath.Join(t.TempDir(), "old.db")
+		sqlDB, err := newSQLDB(ctx, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := migrate(ctx, sqlDB, tierMigrations[tier][:oldest-1]); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sqlDB.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+			t.Fatal(err)
+		}
+		if err := sqlDB.Close(); err != nil {
+			t.Fatal(err)
+		}
+		before, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if db, err := Open(ctx, path, tier); db != nil || !errors.Is(err, ErrSchemaTooOld) {
+			t.Fatalf("Open old %s = %v, %v; want ErrSchemaTooOld", tier, db, err)
+		}
+		if err := CheckCompatible(ctx, path, tier); !errors.Is(err, ErrSchemaTooOld) {
+			t.Fatalf("CheckCompatible old %s = %v, want ErrSchemaTooOld", tier, err)
+		}
+		if after, err := os.ReadFile(path); err != nil || !bytes.Equal(before, after) {
+			t.Fatalf("the old %s database changed (%v)", tier, err)
+		}
+	}
+}
+
 func TestMigrationRollbackOnFailure(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "migroll.db")
@@ -288,19 +234,10 @@ func TestMigrationRollbackOnFailure(t *testing.T) {
 		t.Fatal("migrate with failing v2 should fail")
 	}
 
-	var version int64
-	var v2Count int
-	if err := sqlDB.QueryRow(`SELECT COALESCE(MAX(version), 0) FROM schema_migration`).Scan(&version); err != nil {
-		t.Fatalf("read version: %v", err)
-	}
-	if version != 1 {
-		t.Fatalf("version after failed migration = %d, want 1", version)
-	}
-	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'v2_partial'`).Scan(&v2Count); err != nil {
-		t.Fatalf("check partial table: %v", err)
-	}
-	if v2Count != 0 {
-		t.Fatal("partial v2 table survived failed migration")
+	// Nothing stays, also not the first step, which worked.
+	var left int
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'`).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("tables after a failed migration = %d, %v; want none", left, err)
 	}
 
 	fixed := []migration{
@@ -310,6 +247,7 @@ func TestMigrationRollbackOnFailure(t *testing.T) {
 	if err := migrate(ctx, sqlDB, fixed); err != nil {
 		t.Fatalf("retry migration: %v", err)
 	}
+	var version int64
 	if err := sqlDB.QueryRow(`SELECT COALESCE(MAX(version), 0) FROM schema_migration`).Scan(&version); err != nil {
 		t.Fatalf("read retried version: %v", err)
 	}

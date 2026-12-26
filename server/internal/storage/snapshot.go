@@ -68,8 +68,8 @@ func SchemaVersion(ctx context.Context, path string) (int64, error) {
 	return version, nil
 }
 
-// CheckCompatible verifies that the database at path is not newer than this
-// binary's max migration version for tier. It opens the file read-only and
+// CheckCompatible verifies that this binary reads the database at path: it is
+// neither newer than the tier's last migration nor older than oldestReadable. It opens the file read-only and
 // never migrates, checkpoints, or creates sidecars.
 func CheckCompatible(ctx context.Context, path string, tier Tier) error {
 	migs, ok := tierMigrations[tier]
@@ -83,7 +83,7 @@ func CheckCompatible(ctx context.Context, path string, tier Tier) error {
 	if version > int64(len(migs)) {
 		return fmt.Errorf("%w: tier %s at version %d, binary supports %d", ErrSchemaTooNew, tier, version, len(migs))
 	}
-	return nil
+	return tooOld(version, tier)
 }
 
 func openReadOnly(ctx context.Context, path string) (*sql.DB, error) {

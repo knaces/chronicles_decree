@@ -531,7 +531,7 @@ func validateStageFiles(stageDir string, manifest Manifest) error {
 }
 
 // validateStageCompat rejects unknown database paths and databases whose
-// schema is newer than this binary supports.
+// schema this binary does not read.
 func validateStageCompat(ctx context.Context, stageDir string, manifest Manifest) error {
 	for _, entry := range manifest.Files {
 		tier, ok := classifyDBTier(entry.Path)
@@ -548,6 +548,9 @@ func validateStageCompat(ctx context.Context, stageDir string, manifest Manifest
 		if err := storage.CheckCompatible(ctx, p, tier); err != nil {
 			if errors.Is(err, storage.ErrSchemaTooNew) {
 				return validationErr(fmt.Sprintf("backup file %q schema is newer than this build supports", entry.Path), err)
+			}
+			if errors.Is(err, storage.ErrSchemaTooOld) {
+				return validationErr(fmt.Sprintf("backup file %q is from an older version that this build does not read", entry.Path), err)
 			}
 			return validationErr(fmt.Sprintf("backup file %q is not a valid %s database", entry.Path, tier), err)
 		}
