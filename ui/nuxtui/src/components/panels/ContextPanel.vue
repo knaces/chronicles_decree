@@ -41,9 +41,6 @@ import type { SurfaceContext } from '@/surfaces/types';
 
 const props = defineProps<{ context?: SurfaceContext }>();
 
-const PAYLOAD_DEBUG_HINT =
-  'Payload preview is a debug view. Enable it in Settings > Debug.';
-
 const chat = useChatStore();
 const uiState = useUiStateStore();
 
@@ -89,14 +86,11 @@ function setPartyOpen(key: string, open: boolean): void {
   partyOpen.value = { ...partyOpen.value, [key]: open };
 }
 
-// --- Payload preview state (debug-gated; explicit load only) ----------------
+// --- Full prompt (loads only when asked) -------------------------------------
 
 const payloadPreview = computed(() => chat.payloadPreview ?? null);
 const payloadLoading = computed(() => Boolean(chat.payloadLoading));
 const payloadError = computed(() => chat.payloadError ?? null);
-const payloadDebugEnabled = computed<boolean>(
-  () => uiState.prefs?.debug?.payloadPreview === true,
-);
 const payloadSurface = ref<PayloadSurface>('user');
 const payloadErrorMeta = computed(() => formatUiErrorMeta(payloadError.value));
 const payloadRows = computed(() => payloadMetaRows(payloadPreview.value));
@@ -296,142 +290,132 @@ function loadPayload(): void {
 
       <UsageSection :key="chatId" :chat-id="chatId" />
 
-      <FormSection data-context-technical title="Technical details" closed body-class="flex min-w-0 flex-col gap-4">
+      <FormSection ref="technical" data-context-technical title="Technical details" closed body-class="flex min-w-0 flex-col gap-4">
         <MetaList v-if="contextPreview" data-context-summary :rows="contextRows" />
 
       <section
+        ref="promptSection"
         data-payload-preview
         class="flex min-w-0 flex-col gap-2"
-        aria-label="Payload preview"
+        aria-label="Full prompt of the next reply"
       >
-        <h3 class="m-0 text-compact font-semibold text-highlighted">Payload preview</h3>
-        <div data-payload-gate class="flex min-w-0 flex-col gap-2">
-          <p
-            v-if="!payloadDebugEnabled"
-            class="m-0 text-meta text-muted"
-            data-payload-debug-hint
-          >
-            {{ PAYLOAD_DEBUG_HINT }}
-          </p>
-          <template v-else>
-            <div class="flex flex-wrap items-end gap-2">
-              <USelect
-                v-model="payloadSurface"
-                :items="PAYLOAD_SURFACE_OPTIONS"
-                aria-label="Payload surface"
-                title="Whose prompt to show"
-                size="sm"
-                class="w-36"
-                data-payload-surface
-              />
-              <UButton
-                :icon="icons.play"
-                label="Load payload preview"
-                size="sm"
-                color="primary"
-                variant="outline"
-                :loading="payloadLoading"
-                :disabled="!chatId"
-                data-payload-load
-                @click="loadPayload"
-              />
-            </div>
+        <h3 class="m-0 text-compact font-semibold text-highlighted">Full prompt of the next reply</h3>
+        <div class="flex flex-wrap items-end gap-2">
+          <USelect
+            v-model="payloadSurface"
+            :items="PAYLOAD_SURFACE_OPTIONS"
+            aria-label="Payload surface"
+            title="Whose prompt to show"
+            size="sm"
+            class="w-36"
+            data-payload-surface
+          />
+          <UButton
+            :icon="icons.play"
+            label="Load the prompt"
+            size="sm"
+            color="primary"
+            variant="outline"
+            :loading="payloadLoading"
+            :disabled="!chatId"
+            data-payload-load
+            @click="loadPayload"
+          />
+        </div>
 
-            <UAlert
-              v-if="payloadErrorMeta"
-              color="error"
-              variant="subtle"
-              :title="payloadErrorMeta.message"
-              :description="payloadErrorMeta.meta || undefined"
-              role="alert"
-              data-payload-error
-            >
-              <template #actions>
-                <UButton
-                  label="Retry"
-                  size="xs"
-                  color="neutral"
-                  variant="outline"
-                  :loading="payloadLoading"
-                  data-payload-retry
-                  @click="loadPayload"
-                />
-              </template>
-            </UAlert>
-
-            <div
-              v-else-if="payloadLoading && !payloadPreview"
-              class="flex flex-col gap-2"
-              aria-busy="true"
-              aria-live="polite"
-              data-payload-loading
-            >
-              <USkeleton class="h-4 w-1/2" />
-              <USkeleton class="h-16 w-full" />
-              <USkeleton class="h-4 w-5/6" />
-            </div>
-
-            <p
-              v-else-if="!payloadPreview"
-              class="m-0 text-meta text-muted"
-              data-payload-empty
-            >
-              Pick who the prompt is for and load it to see the full text.
-            </p>
-
-            <div v-else data-payload-result class="flex min-w-0 flex-col gap-3">
-              <div class="flex min-w-0 flex-wrap items-center gap-1">
-                <UBadge
-                  v-for="(badge, index) in payloadTagBadges"
-                  :key="`${badge.label}:${index}`"
-                  :label="badge.label"
-                  :color="badge.color"
-                  variant="subtle"
-                  size="sm"
-                  class="max-w-full break-all"
-                />
-              </div>
-
-              <NoticeList title="Warnings" :items="payloadWarnings" data-payload-warnings />
-
-              <MetaList :rows="payloadRows" />
-
-              <div data-payload-budget class="flex min-w-0 flex-col gap-2">
-                <h4 class="m-0 text-meta font-semibold uppercase tracking-wide text-muted">
-                  Budget report
-                </h4>
-                <BudgetReport :report="payloadPreview.budget ?? null" />
-              </div>
-
-              <div data-payload-lore-activation class="flex min-w-0 flex-col gap-2">
-                <h4 class="m-0 text-meta font-semibold uppercase tracking-wide text-muted">
-                  Lore activation
-                </h4>
-                <LoreActivationSummary :activation="payloadPreview.lore_activation ?? null" />
-              </div>
-
-              <div data-payload-blocks class="flex min-w-0 flex-col gap-3">
-                <div class="flex min-w-0 flex-col gap-2" data-payload-effective-blocks>
-                  <h4 class="m-0 text-meta font-semibold uppercase tracking-wide text-muted">
-                    Everything, in order ({{ payloadPreview.blocks?.length ?? 0 }})
-                  </h4>
-                  <BlocksList
-                    :blocks="payloadPreview.blocks ?? []"
-                    empty-text="No prompt blocks returned."
-                  />
-                </div>
-                <div class="flex min-w-0 flex-col gap-2" data-payload-main-blocks>
-                  <h4 class="m-0 text-meta font-semibold uppercase tracking-wide text-muted">
-                    Shared by everyone ({{ payloadPreview.main?.length ?? 0 }})
-                  </h4>
-                  <BlocksList
-                    :blocks="payloadPreview.main ?? []"
-                    empty-text="No main blocks returned."
-                  />
-                </div>
-              </div>
-            </div>
+        <UAlert
+          v-if="payloadErrorMeta"
+          color="error"
+          variant="subtle"
+          :title="payloadErrorMeta.message"
+          :description="payloadErrorMeta.meta || undefined"
+          role="alert"
+          data-payload-error
+        >
+          <template #actions>
+            <UButton
+              label="Retry"
+              size="xs"
+              color="neutral"
+              variant="outline"
+              :loading="payloadLoading"
+              data-payload-retry
+              @click="loadPayload"
+            />
           </template>
+        </UAlert>
+
+        <div
+          v-else-if="payloadLoading && !payloadPreview"
+          class="flex flex-col gap-2"
+          aria-busy="true"
+          aria-live="polite"
+          data-payload-loading
+        >
+          <USkeleton class="h-4 w-1/2" />
+          <USkeleton class="h-16 w-full" />
+          <USkeleton class="h-4 w-5/6" />
+        </div>
+
+        <p
+          v-else-if="!payloadPreview"
+          class="m-0 text-meta text-muted"
+          data-payload-empty
+        >
+          Pick who the prompt is for and load it to see the full text.
+        </p>
+
+        <div v-else data-payload-result class="flex min-w-0 flex-col gap-3">
+          <div class="flex min-w-0 flex-wrap items-center gap-1">
+            <UBadge
+              v-for="(badge, index) in payloadTagBadges"
+              :key="`${badge.label}:${index}`"
+              :label="badge.label"
+              :color="badge.color"
+              variant="subtle"
+              size="sm"
+              class="max-w-full break-all"
+            />
+          </div>
+
+          <NoticeList title="Warnings" :items="payloadWarnings" data-payload-warnings />
+
+          <MetaList :rows="payloadRows" />
+
+          <div data-payload-budget class="flex min-w-0 flex-col gap-2">
+            <h4 class="m-0 text-meta font-semibold uppercase tracking-wide text-muted">
+              Budget report
+            </h4>
+            <BudgetReport :report="payloadPreview.budget ?? null" />
+          </div>
+
+          <div data-payload-lore-activation class="flex min-w-0 flex-col gap-2">
+            <h4 class="m-0 text-meta font-semibold uppercase tracking-wide text-muted">
+              Lore activation
+            </h4>
+            <LoreActivationSummary :activation="payloadPreview.lore_activation ?? null" />
+          </div>
+
+          <div data-payload-blocks class="flex min-w-0 flex-col gap-3">
+            <div class="flex min-w-0 flex-col gap-2" data-payload-effective-blocks>
+              <h4 class="m-0 text-meta font-semibold uppercase tracking-wide text-muted">
+                Everything, in order ({{ payloadPreview.blocks?.length ?? 0 }})
+              </h4>
+              <BlocksList
+                :blocks="payloadPreview.blocks ?? []"
+                empty-text="No prompt blocks returned."
+              />
+            </div>
+            <div class="flex min-w-0 flex-col gap-2" data-payload-main-blocks>
+              <h4 class="m-0 text-meta font-semibold uppercase tracking-wide text-muted">
+                Shared by everyone ({{ payloadPreview.main?.length ?? 0 }})
+              </h4>
+              <BlocksList
+                :blocks="payloadPreview.main ?? []"
+                empty-text="No main blocks returned."
+              />
+            </div>
+          </div>
         </div>
       </section>
 

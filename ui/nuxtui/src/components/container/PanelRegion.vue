@@ -24,6 +24,8 @@ const props = withDefaults(
     popped?: boolean;
     /** Every tab this side can show, for the + menu. */
     choices?: PanelTabChoice[];
+    /** New chats start with a layout the user kept. */
+    ownDefault?: boolean;
     /** Ephemeral overlay-drawer presentation (fills the vendor slideover, no resize slider). */
     drawer?: boolean;
   }>(),
@@ -33,6 +35,7 @@ const props = withDefaults(
     collapsed: false,
     popped: false,
     choices: () => [],
+    ownDefault: false,
     drawer: false,
   },
 );
@@ -42,6 +45,8 @@ const emit = defineEmits<{
   'toggle-collapse': [];
   popout: [id: string];
   'reset-layout': [];
+  'keep-layout': [];
+  'forget-layout': [];
   focus: [];
   dock: [];
   'add-tab': [id: string];
@@ -135,7 +140,13 @@ const addTabItems = computed<DropdownMenuItem[][]>(() => [
       onSelect: () => emit('add-tab', tab.id),
     };
   }),
-  [{ label: 'Reset layout', icon: icons.rotateCcw, onSelect: () => emit('reset-layout') }],
+  [
+    { label: 'Use this layout for new chats', icon: icons.check, onSelect: () => emit('keep-layout') },
+    { label: 'Reset to default', icon: icons.rotateCcw, onSelect: () => emit('reset-layout') },
+    ...(props.ownDefault
+      ? [{ label: 'Forget my default layout', icon: icons.trash, onSelect: () => emit('forget-layout') }]
+      : []),
+  ],
 ]);
 
 function tabItems(tab: SurfaceTab): DropdownMenuItem[] {
@@ -202,7 +213,7 @@ defineExpose({ footerTarget: panelFooterTarget });
     :data-collapsed="collapsed ? 'true' : 'false'"
     :data-popped="popped ? 'true' : 'false'"
     :aria-hidden="collapsed ? 'true' : undefined"
-    class="relative flex min-h-0 min-w-0 flex-1 flex-col border-default"
+    class="@container relative flex min-h-0 min-w-0 flex-1 flex-col border-default"
     :class="[
       drawer ? 'h-full w-full min-w-0 bg-default' : side === 'left' ? 'border-r' : 'border-l',
       drawer ? '' : collapsed ? 'overflow-hidden' : 'bg-default',
@@ -308,13 +319,14 @@ defineExpose({ footerTarget: panelFooterTarget });
           <span ref="spacer" class="min-w-0 flex-1" aria-hidden="true" />
 
           <template v-if="activeTab">
+            <!-- Where the tabs need the room, it is in the menu beside it only. -->
             <UTooltip :text="`Pop out ${activeTab.label}`" ignore-non-keyboard-focus>
               <UButton
                 :icon="icons.popout"
                 color="neutral"
                 variant="ghost"
                 square
-                class="hit-target size-8 shrink-0"
+                class="hit-target size-8 shrink-0 @max-md:hidden"
                 :aria-label="`Pop out ${activeTab.label}`"
                 data-panel-popout
                 @click="emit('popout', activeTab.id)"

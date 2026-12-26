@@ -435,7 +435,6 @@ export {
   windowRecordKey,
 } from './uistate-core';
 export type {
-  DebugPrefs,
   HistoryFilters,
   PrefKey,
   PrefsState,

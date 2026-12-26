@@ -68,7 +68,7 @@ export interface ChatSettingDef {
 
 /** Explicit registry mirroring the server-supported chat settings keys. */
 export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
-  // General (name + read-only connection summary are owned by the dialog).
+  // General (name and connection are owned by the dialog).
   {
     key: 'promptbook.refs',
     section: 'general',
@@ -300,13 +300,6 @@ export type ChatSettingsValues = Record<string, unknown>;
 export interface SettingValidationOptions {
   /** When provided, connection-reference keys are validated against this list. */
   connections?: readonly ConnectionDTO[] | null;
-}
-
-export interface ConnectionSummary {
-  text: string;
-  source?: 'override' | 'inherited';
-  warning: boolean;
-  loading: boolean;
 }
 
 export interface SelectOption {

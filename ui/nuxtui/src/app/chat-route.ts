@@ -1,37 +1,54 @@
-// The chat the main window shows. A chat stays open while a page (library,
-// connections, activity, settings) opens beside it, so its reply, scroll position and
-// text go on; leaving for the chats list closes it. Chat components read the
-// chat from here, not from the route, which then names the page.
+// The chat the main window shows. A chat stays open while a page (its settings,
+// library, connections, activity, settings) shows in a dialog over it, so its
+// reply, scroll position, panels and text go on; leaving for the chats list
+// closes it. Chat components read the chat from here, not from the route, which
+// then names the page.
 import { computed, shallowRef } from 'vue';
 import { useRouter } from 'vue-router';
 import type { RouteLocationNormalizedLoaded } from 'vue-router';
-import { useMediaQuery } from '@vueuse/core';
 
-const PAGES_BESIDE_CHAT: ReadonlySet<unknown> = new Set([
+/** The settings of the open chat; only ever shown over it. */
+export const CHAT_SETTINGS_ROUTE = 'chatSettings';
+const PAGES_OVER_CHAT: ReadonlySet<unknown> = new Set([
+  CHAT_SETTINGS_ROUTE,
   'library',
   'connections',
   'activity',
   'settings',
 ]);
-/** Room for the page and a full reading column; below it the page covers the chat. */
-const BESIDE_MEDIA_QUERY = '(min-width: 1536px)';
 
 const lastChatRoute = shallowRef<RouteLocationNormalizedLoaded | null>(null);
+/** The page last shown over a chat; null stands for that chat's own settings. */
+const lastPage = shallowRef<string | null>('/library');
 
-/** Router hook: remember the chat while pages open beside it, forget it after. */
+/** Router hook: remember the chat while pages open over it, forget it after. */
 export function followChatRoute(to: RouteLocationNormalizedLoaded): void {
   if (to.name === 'chat') lastChatRoute.value = to;
-  else if (!PAGES_BESIDE_CHAT.has(to.name)) lastChatRoute.value = null;
+  else if (!PAGES_OVER_CHAT.has(to.name)) lastChatRoute.value = null;
+  else if (lastChatRoute.value) lastPage.value = to.name === CHAT_SETTINGS_ROUTE ? null : to.path;
 }
 
 /** True when going to `name` keeps the open chat. */
 export function keepsChat(name: unknown): boolean {
-  return lastChatRoute.value !== null && (name === 'chat' || PAGES_BESIDE_CHAT.has(name));
+  return lastChatRoute.value !== null && (name === 'chat' || PAGES_OVER_CHAT.has(name));
 }
 
 /** True when `path` is the chat that is open now. */
 export function isOpenChat(path: string): boolean {
   return lastChatRoute.value?.path === path;
+}
+
+export function chatPath(chatId: string): string {
+  return `/chat/${encodeURIComponent(chatId)}`;
+}
+
+export function chatSettingsPath(chatId: string): string {
+  return `${chatPath(chatId)}/settings`;
+}
+
+/** Where the dialog over a chat opens: on the page it showed last. */
+export function lastPagePath(chatId: string): string {
+  return lastPage.value ?? chatSettingsPath(chatId);
 }
 
 /** Drafts of the chat's own panels: a page that closes does not touch them. */
@@ -45,25 +62,20 @@ export function pageDraftKeys(dirtyKeys: readonly string[]): string[] {
 export function useChatRoute() {
   // Not useRoute: inside the chat's own view that names the chat, always.
   const current = useRouter().currentRoute;
-  const wide = useMediaQuery(BESIDE_MEDIA_QUERY);
 
   const chatRoute = computed<RouteLocationNormalizedLoaded | null>(() => {
     if (current.value.name === 'chat') return current.value;
-    return PAGES_BESIDE_CHAT.has(current.value.name) ? lastChatRoute.value : null;
+    return PAGES_OVER_CHAT.has(current.value.name) ? lastChatRoute.value : null;
   });
   const chatId = computed(() => {
     const raw = chatRoute.value?.params?.id;
     const id = Array.isArray(raw) ? raw[0] : raw;
     return typeof id === 'string' ? id : '';
   });
-  /** A page is open beside (or over) the chat. */
+  /** A page is open over the chat. */
   const pageOpen = computed(() => chatRoute.value !== null && current.value.name !== 'chat');
-  /** The page covers the chat instead of sitting beside it. */
-  const chatCovered = computed(() => pageOpen.value && !wide.value);
-  /** The route name to judge what is on screen by: the chat while it shows. */
-  const shownRouteName = computed(() =>
-    chatRoute.value !== null && !chatCovered.value ? 'chat' : current.value.name,
-  );
+  /** The route name to judge what is on screen by: a page over the chat covers it. */
+  const shownRouteName = computed(() => current.value.name);
 
-  return { chatRoute, chatId, pageOpen, chatCovered, shownRouteName };
+  return { chatRoute, chatId, pageOpen, shownRouteName };
 }

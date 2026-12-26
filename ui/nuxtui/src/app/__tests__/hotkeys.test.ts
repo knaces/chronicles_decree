@@ -28,6 +28,7 @@ const REGISTRY_IDS = [
   'global.toggleRightRail',
   'global.toggleJobs',
   'global.help',
+  'chat.search',
   'chat.prevTurn',
   'chat.nextTurn',
   'chat.latestTurn',
@@ -120,7 +121,7 @@ describe('hotkey registry', () => {
     expect(shortcutsForScope('global').map((entry) => entry.id)).toEqual(
       REGISTRY_IDS.slice(0, 6),
     );
-    expect(shortcutsForScope('chat')).toHaveLength(5);
+    expect(shortcutsForScope('chat')).toHaveLength(6);
     expect(shortcutsForScope('composer')).toHaveLength(4);
     expect(shortcutsForScope('editor')).toHaveLength(2);
     const total =

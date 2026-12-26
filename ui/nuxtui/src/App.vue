@@ -17,6 +17,7 @@ import { routeLayout } from '@/app/guards';
 import { useChatRoute } from '@/app/chat-route';
 import { modalDialogOpen } from '@/app/hotkeys';
 import { buildDestinationMenuItems, buildTopBarNavItems } from '@/app/menus';
+import { useOpenInAppHandler } from '@/app/open-in-app';
 import { useWindowIntentHandler } from '@/app/window-intents';
 import AppTopBar from '@/components/container/AppTopBar.vue';
 import ChatMainBar from '@/components/chat/ChatMainBar.vue';
@@ -51,7 +52,7 @@ const session = useSessionStore();
 const chatWorkspace = useChatWorkspaceStore();
 const uiState = useUiStateStore();
 const chatPanelToggle = useChatPanelToggle();
-const { chatRoute, chatId, pageOpen, chatCovered, shownRouteName } = useChatRoute();
+const { chatRoute, chatId, pageOpen, shownRouteName } = useChatRoute();
 const boot = useAppBoot();
 const { booting, bootError, retryBoot, start } = boot;
 
@@ -59,6 +60,7 @@ useUnloadGuard();
 // Main window owns close/dock intent handling over ui.windows tombstones;
 // popout minimal routes never install the handler.
 useWindowIntentHandler();
+useOpenInAppHandler();
 
 onMounted(async () => {
   await start();
@@ -274,23 +276,25 @@ watch(showShell, (visible) => {
         <div
           v-if="chatRoute"
           class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-          :inert="chatCovered || undefined"
           data-chat-slot
         >
           <RouterView v-slot="{ Component }" :route="chatRoute">
             <component :is="Component" :key="`chat:${chatId}`" />
           </RouterView>
         </div>
-        <component
-          :is="pageOpen ? ChatPagePane : 'div'"
-          v-if="route.name !== 'chat'"
+        <ChatPagePane v-if="chatRoute && pageOpen" :chat-id="chatId" :chat-path="chatRoute.fullPath">
+          <RouterView v-slot="{ Component, route: viewRoute }">
+            <component :is="Component" :key="String(viewRoute.name ?? viewRoute.path)" />
+          </RouterView>
+        </ChatPagePane>
+        <div
+          v-else-if="!chatRoute"
           class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-          v-bind="pageOpen ? { chatPath: chatRoute?.fullPath } : {}"
         >
           <RouterView v-slot="{ Component, route: viewRoute }">
             <component :is="Component" :key="String(viewRoute.name ?? viewRoute.path)" />
           </RouterView>
-        </component>
+        </div>
       </UMain>
     </div>
 

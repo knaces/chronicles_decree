@@ -1,13 +1,16 @@
 <script setup lang="ts">
 // Chat settings History tab: context history limits.
 import ChatSettingsNumberField from './ChatSettingsNumberField.vue';
+import { FROM_SETTINGS } from './chat-settings-inherited';
+import type { InheritedText } from './chat-settings-inherited';
 import { chatTabDefs, hasOverride } from './chat-settings-helpers';
 import type { ChatSettingsValues } from './chat-settings-helpers';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
+  inherited?: InheritedText;
   draft: ChatSettingsValues;
   errors: Record<string, string>;
-}>();
+}>(), { inherited: () => FROM_SETTINGS });
 
 const emit = defineEmits<{
   'set-value': [key: string, value: unknown];
@@ -27,6 +30,7 @@ const defs = chatTabDefs('history');
         :draft-value="props.draft[def.key]"
         :override="hasOverride(def.key, props.draft)"
         :error="props.errors[def.key]"
+        :placeholder="props.inherited(def.key)"
         @set-value="(value) => emit('set-value', def.key, value)"
         @clear="emit('clear-value', def.key)"
       />

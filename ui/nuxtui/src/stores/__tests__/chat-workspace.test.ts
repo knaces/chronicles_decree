@@ -10,7 +10,7 @@ import { applyMergePatch } from '@/sync/ui-state';
 // state, per-chat persisted panel layout under `ui.layout`/`panels`/`chat:<id>`
 // (changed fields only, debounced width, external adoption), default/dedupe
 // merging, panel tab actions, side routing, popped placeholder derivation,
-// and the default-left party loading race.
+// and the starting layouts (built in, and the user's own).
 
 const mocks = vi.hoisted(() => ({
   ui: null as any,
@@ -39,6 +39,7 @@ import {
   PANEL_MIN_WIDTH,
   PANEL_WIDTH_DEBOUNCE_MS,
   mergeChatPanels,
+  startingPanels,
   useChatWorkspaceStore,
 } from '../chatWorkspace';
 import { panelSurfaces } from '@/surfaces/registry';
@@ -47,7 +48,7 @@ function makeRow(id: string, position: number): Pick<Row, 'id' | 'position'> {
   return { id, position };
 }
 
-/** The left panel opens by default only at the wide breakpoint. */
+/** The panels open by default only at the wide breakpoint. */
 function stubWideWindow(wide: boolean): void {
   vi.stubGlobal('matchMedia', () => ({ matches: wide }));
 }
@@ -79,18 +80,22 @@ beforeEach(() => {
     openWindows: computed(() => openWindowsRef.value),
     getRow: vi.fn((namespace: string, key: string, scope: string) => {
       if (namespace !== 'ui.layout' || key !== CHAT_PANELS_ROW_KEY) return undefined;
+      // Read like the mirror: a new emission shows what is stored now.
+      void rowsRef.value;
       const value = stored[storedKey(scope)];
       if (value === undefined) return undefined;
       return { namespace, key, scope, value };
     }),
     patchValue,
+    setValue: vi.fn(async (_namespace: string, _key: string, scope: string, value: unknown) => {
+      stored[storedKey(scope)] = value;
+      rowsRef.value = [...rowsRef.value, { scope }];
+      return true;
+    }),
   });
 
   mocks.chat = reactive({
     activeChatId: 'c1' as string | null,
-    party: { members: [] } as { members: unknown[] } | null,
-    partyLoaded: true,
-    hasEnabledParty: false,
     rows: [] as Pick<Row, 'id' | 'position'>[],
   });
 });
@@ -103,15 +108,21 @@ function setStored(scope: string, value: unknown): void {
   mocks.stored[storedKey(scope)] = value;
 }
 
-function touchRows(): void {
-  mocks.rowsRef.value = [...mocks.rowsRef.value, { scope: 'external' }];
+/** A chat whose panels were changed to one tab on each side. */
+function storeSmall(left = 'chat.lore'): void {
+  setStored('chat:c1', {
+    left: { tabs: [left], active: left, collapsed: false, width: PANEL_DEFAULT_WIDTH },
+    right: {
+      tabs: ['chat.activity'],
+      active: 'chat.activity',
+      collapsed: false,
+      width: PANEL_DEFAULT_WIDTH,
+    },
+  });
 }
 
-function enableParty(members = 1): void {
-  mocks.chat.hasEnabledParty = true;
-  mocks.chat.party = {
-    members: Array.from({ length: members }, (_, index) => ({ id: `p${index + 1}` })),
-  };
+function touchRows(): void {
+  mocks.rowsRef.value = [...mocks.rowsRef.value, { scope: 'external' }];
 }
 
 describe('chat workspace transient state', () => {
@@ -120,9 +131,7 @@ describe('chat workspace transient state', () => {
     workspace.bindChat('c1');
     expect(workspace.activeChatId).toBe('c1');
 
-    workspace.openSearch('c1', 'needle');
-    expect(workspace.searchOpen).toBe(true);
-    expect(workspace.searchInitialQuery).toBe('needle');
+    workspace.askSearch('c1', 'needle');
 
     mocks.chat.rows = [makeRow('r1', 1), makeRow('r2', 2)];
     workspace.setSelectionMode(true);
@@ -134,8 +143,7 @@ describe('chat workspace transient state', () => {
 
     workspace.bindChat('c2');
     expect(workspace.activeChatId).toBe('c2');
-    expect(workspace.searchOpen).toBe(false);
-    expect(workspace.searchInitialQuery).toBe('');
+    expect(workspace.searchAsked).toBeNull();
     expect(workspace.selectionMode).toBe(false);
     expect(workspace.selectedIds).toEqual([]);
     // Panel local state stayed keyed by chat.
@@ -143,19 +151,17 @@ describe('chat workspace transient state', () => {
     expect(workspace.panelsFor('c2').left.collapsed).toBe(false);
   });
 
-  it('opens and closes search with an optional seed query, binding on another chat', () => {
+  it('hands an asked search to its chat once', () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
-    workspace.openSearch('c2', 'q');
-    expect(workspace.activeChatId).toBe('c2');
-    expect(workspace.searchOpen).toBe(true);
-    expect(workspace.searchInitialQuery).toBe('q');
-    workspace.closeSearch();
-    expect(workspace.searchOpen).toBe(false);
-    expect(workspace.searchInitialQuery).toBe('');
-    workspace.openSearch('c2');
-    expect(workspace.searchInitialQuery).toBe('');
-    expect(workspace.searchOpen).toBe(true);
+    workspace.askSearch('c1', 'q');
+    expect(workspace.takeSearch('c2')).toBeNull();
+    expect(workspace.takeSearch('c1')).toBe('q');
+    expect(workspace.takeSearch('c1')).toBeNull();
+    workspace.askSearch('c1');
+    expect(workspace.takeSearch('c1')).toBe('');
+    workspace.askSearch('', 'q');
+    expect(workspace.searchAsked).toBeNull();
   });
 
   it('toggles contiguous selection ranges: single, range, clear on selected click, mode off clears', () => {
@@ -202,56 +208,68 @@ describe('chat workspace transient state', () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
     mocks.chat.rows = [makeRow('r1', 1)];
-    workspace.openSearch('c1', 'needle');
+    workspace.askSearch('c1', 'needle');
     workspace.setSelectionMode(true);
     workspace.toggleRow('r1');
-    expect(workspace.searchOpen).toBe(true);
     expect(workspace.selectedIds).toEqual(['r1']);
 
     workspace.bindChat(null);
     expect(workspace.activeChatId).toBeNull();
-    expect(workspace.searchOpen).toBe(false);
-    expect(workspace.searchInitialQuery).toBe('');
+    expect(workspace.searchAsked).toBeNull();
     expect(workspace.selectionMode).toBe(false);
     expect(workspace.selectedIds).toEqual([]);
-
-    workspace.openSearch('', 'again');
-    expect(workspace.searchOpen).toBe(true);
-    workspace.bindChat(null);
-    expect(workspace.searchOpen).toBe(false);
-    expect(workspace.searchInitialQuery).toBe('');
   });
 });
 
 describe('chat workspace panel defaults', () => {
-  it('serves new-shape defaults (Lore left, Activity right, both open) and derives Party when enabled members exist', () => {
+  it('starts with the usual tabs on both sides, the first of each active', () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
-
     expect(workspace.panelsFor('c1')).toEqual({
       left: {
-        tabs: ['chat.lore'],
-        active: 'chat.lore',
+        tabs: ['chat.party', 'chat.card', 'chat.lore'],
+        active: 'chat.party',
         collapsed: false,
         width: PANEL_DEFAULT_WIDTH,
       },
       right: {
-        tabs: ['chat.activity'],
+        tabs: ['chat.activity', 'chat.media', 'chat.prompts', 'chat.connection', 'chat.search'],
         active: 'chat.activity',
         collapsed: false,
         width: PANEL_DEFAULT_WIDTH,
       },
     });
+    expect(mocks.ui.patchValue).not.toHaveBeenCalled();
+  });
 
-    // Enabled LLM members loaded later switch the unpersisted default to Party.
-    enableParty();
-    expect(workspace.panelsFor('c1').left).toEqual({
-      tabs: ['chat.party'],
-      active: 'chat.party',
-      collapsed: false,
-      width: PANEL_DEFAULT_WIDTH,
-    });
-    expect(workspace.panelsFor('c1').right.active).toBe('chat.activity');
+  it('starts chats from the layout the user keeps, and forgets it again', async () => {
+    const workspace = useChatWorkspaceStore();
+    workspace.bindChat('c1');
+    storeSmall();
+    workspace.setPanelWidth('c1', 'left', 420);
+    expect(workspace.hasOwnDefault).toBe(false);
+
+    await workspace.keepAsDefault('c1');
+    touchRows();
+    await nextTick();
+    expect(workspace.hasOwnDefault).toBe(true);
+    expect(workspace.panelsFor('c2')).toEqual(workspace.panelsFor('c1'));
+    // What a chat changed itself wins; the rest still follows.
+    workspace.togglePanel('c2', 'right');
+    expect(workspace.panelsFor('c2').right).toMatchObject({ tabs: ['chat.activity'], collapsed: true });
+    expect(workspace.panelsFor('c2').left.width).toBe(420);
+
+    await workspace.forgetOwnDefault();
+    touchRows();
+    await nextTick();
+    expect(workspace.hasOwnDefault).toBe(false);
+    expect(workspace.panelsFor('c3')).toEqual(startingPanels());
+    expect(workspace.panelsFor('c1').left.tabs).toEqual(['chat.lore']);
+  });
+
+  it('keeps the active tab of the start when only a side is folded', () => {
+    const start = startingPanels({ left: { tabs: ['chat.lore', 'chat.card'], active: 'chat.card' } });
+    expect(mergeChatPanels({ left: { collapsed: true } }, start).left.active).toBe('chat.card');
   });
 
   it('collapses both default panels below the wide breakpoint', () => {
@@ -265,7 +283,6 @@ describe('chat workspace panel defaults', () => {
   it('merges persisted layout over defaults, filters unknown ids, and clamps widths', () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
-    enableParty();
 
     setStored('chat:c1', {
       left: {
@@ -297,26 +314,21 @@ describe('chat workspace panel defaults', () => {
   });
 
   it('falls back on malformed persisted values and rejects unknown surface ids', () => {
-    expect(mergeChatPanels(null, true).left).toEqual({
-      tabs: ['chat.party'],
-      active: 'chat.party',
-      collapsed: false,
-      width: PANEL_DEFAULT_WIDTH,
-    });
-    expect(mergeChatPanels('oops', false).left.tabs).toEqual(['chat.lore']);
+    expect(mergeChatPanels(null)).toEqual(startingPanels());
+    expect(mergeChatPanels('oops')).toEqual(startingPanels());
     // A card with an open display starts with the State panel; a stored layout wins.
-    expect(mergeChatPanels(null, false, true).right).toMatchObject({ active: 'chat.state', collapsed: false });
-    expect(mergeChatPanels({ right: { collapsed: true } }, false, true).right.collapsed).toBe(true);
-    expect(mergeChatPanels(null, false, false).right.active).not.toBe('chat.state');
-    expect(mergeChatPanels({ left: [] }, false).left.collapsed).toBe(false);
-    expect(mergeChatPanels({ left: { width: 10 } }, false).left.width).toBe(PANEL_MIN_WIDTH);
+    const shown = startingPanels(null, true);
+    expect(shown.right).toMatchObject({ active: 'chat.state', collapsed: false });
+    expect(mergeChatPanels({ right: { collapsed: true } }, shown).right.collapsed).toBe(true);
+    expect(startingPanels().right.tabs).not.toContain('chat.state');
+    expect(mergeChatPanels({ left: [] }).left.collapsed).toBe(false);
+    expect(mergeChatPanels({ left: { width: 10 } }).left.width).toBe(PANEL_MIN_WIDTH);
 
     const malformed = mergeChatPanels(
       {
         left: { tabs: ['chat.bogus', 'chat.lore', 'chat.unknown'], active: 'chat.bogus' },
         right: { tabs: ['chat.unknown'], active: 'chat.unknown', collapsed: true },
       },
-      false,
     );
     expect(malformed.left).toEqual({
       tabs: ['chat.lore'],
@@ -330,7 +342,6 @@ describe('chat workspace panel defaults', () => {
         left: { tabs: [], active: 'chat.lore', collapsed: true },
         right: { tabs: ['chat.context'], active: 'chat.context', collapsed: false },
       },
-      false,
     );
     expect(emptySide.left).toEqual({
       tabs: [],
@@ -346,7 +357,6 @@ describe('chat workspace panel defaults', () => {
         left: { tabs: ['chat.party', 'chat.media'], active: 'chat.party' },
         right: { tabs: ['chat.media', 'chat.context'], active: 'chat.media', collapsed: false },
       },
-      true,
     );
     expect(dupLore.left.tabs).toEqual(['chat.party', 'chat.media']);
     expect(dupLore.right.tabs).toEqual(['chat.context']);
@@ -357,7 +367,6 @@ describe('chat workspace panel defaults', () => {
         left: { tabs: ['chat.context'], active: 'chat.context' },
         right: { tabs: ['chat.context'], active: 'chat.context', collapsed: true },
       },
-      false,
     );
     expect(contextDup.left.tabs).toEqual(['chat.context']);
     expect(contextDup.left.active).toBe('chat.context');
@@ -370,7 +379,6 @@ describe('chat workspace panel mutations + persistence', () => {
   it('toggles sides, expands an empty side onto its default surface, and persists the layout row', async () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
-    enableParty();
 
     workspace.togglePanel('c1', 'left');
     expect(workspace.panelsFor('c1').left.collapsed).toBe(true);
@@ -389,6 +397,7 @@ describe('chat workspace panel mutations + persistence', () => {
   it('expanding an emptied side repopulates the side default surface and activates it', () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
+    storeSmall();
 
     workspace.closePanelTab('c1', 'left', 'chat.lore');
     expect(workspace.panelsFor('c1').left).toEqual({
@@ -400,8 +409,8 @@ describe('chat workspace panel mutations + persistence', () => {
 
     workspace.togglePanel('c1', 'left');
     expect(workspace.panelsFor('c1').left).toEqual({
-      tabs: ['chat.lore'],
-      active: 'chat.lore',
+      tabs: ['chat.party'],
+      active: 'chat.party',
       collapsed: false,
       width: PANEL_DEFAULT_WIDTH,
     });
@@ -410,7 +419,7 @@ describe('chat workspace panel mutations + persistence', () => {
   it('adds/activates/moves one surface per workspace and closes with active fallback', () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
-    enableParty();
+    storeSmall('chat.party');
 
     workspace.placePanelTab('c1', 'left', 'chat.lore');
     expect(workspace.panelsFor('c1').left).toEqual({
@@ -534,6 +543,7 @@ describe('chat workspace panel mutations + persistence', () => {
   it('keeps a change made while an earlier one is being written', async () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
+    storeSmall();
     workspace.openPanelSurface('c1', 'chat.media');
     workspace.openPanelSurface('c1', 'chat.context');
     await nextTick();
@@ -605,6 +615,7 @@ describe('chat workspace openPanelSurface side rules', () => {
   it('activates/uncollapses placed surfaces idempotently and adds unplaced ones on their mapped side', () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
+    storeSmall();
     mocks.ui.patchValue.mockClear();
 
     // Activity is the default right active tab: opening it brings the side back.
@@ -660,7 +671,7 @@ describe('chat workspace openPanelSurface side rules', () => {
       'chat:c1',
       expect.objectContaining({
         left: expect.objectContaining({ active: 'chat.context' }),
-        right: { tabs: ['chat.activity'], active: 'chat.activity', collapsed: false, width: 320 },
+        right: { tabs: ['chat.activity'], active: 'chat.activity', collapsed: false, width: PANEL_DEFAULT_WIDTH },
       }),
     );
   });
@@ -668,7 +679,7 @@ describe('chat workspace openPanelSurface side rules', () => {
   it('activates an existing side when a placed surface is opened without an explicit side', () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
-    enableParty();
+    storeSmall('chat.party');
 
     workspace.placePanelTab('c1', 'left', 'chat.context');
     workspace.togglePanel('c1', 'left');
@@ -686,6 +697,7 @@ describe('chat workspace openPanelSurface side rules', () => {
   it('ignores unknown surface ids in adds and opens without writing', () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
+    storeSmall();
     mocks.ui.patchValue.mockClear();
 
     workspace.openPanelSurface('c1', 'chat.bogus');
@@ -696,111 +708,12 @@ describe('chat workspace openPanelSurface side rules', () => {
   });
 });
 
-describe('chat workspace default-left party loading race', () => {
-  it('starts at Lore before party loads and flips to Party once enabled members arrive', async () => {
-    mocks.chat.partyLoaded = false;
-    mocks.chat.party = { members: [] };
-    mocks.chat.hasEnabledParty = false;
-    const workspace = useChatWorkspaceStore();
-    workspace.bindChat('c1');
-    expect(workspace.panelsFor('c1').left.tabs).toEqual(['chat.lore']);
-
-    enableParty();
-    mocks.chat.partyLoaded = true;
-    await nextTick();
-    expect(workspace.panelsFor('c1').left).toEqual({
-      tabs: ['chat.party'],
-      active: 'chat.party',
-      collapsed: false,
-      width: PANEL_DEFAULT_WIDTH,
-    });
-  });
-
-  it('keeps an explicit left choice made before party load and persists it', async () => {
-    mocks.chat.partyLoaded = false;
-    mocks.chat.party = { members: [] };
-    mocks.chat.hasEnabledParty = false;
-    const workspace = useChatWorkspaceStore();
-    workspace.bindChat('c1');
-
-    workspace.openPanelSurface('c1', 'chat.lore');
-    expect(mocks.ui.patchValue).toHaveBeenCalledTimes(1);
-    expect(mocks.ui.patchValue).toHaveBeenLastCalledWith(
-      'ui.layout',
-      'panels',
-      'chat:c1',
-      expect.objectContaining({
-        left: {
-          tabs: ['chat.lore'],
-          active: 'chat.lore',
-          collapsed: false,
-          width: PANEL_DEFAULT_WIDTH,
-        },
-      }),
-    );
-
-    enableParty();
-    mocks.chat.partyLoaded = true;
-    await nextTick();
-    expect(workspace.panelsFor('c1').left.tabs).toEqual(['chat.lore']);
-    expect(mocks.ui.patchValue).toHaveBeenCalledTimes(1);
-  });
-
-  it('marks an explicit left tab add before party load and keeps it after party resolves', async () => {
-    mocks.chat.partyLoaded = false;
-    mocks.chat.party = { members: [] };
-    mocks.chat.hasEnabledParty = false;
-    const workspace = useChatWorkspaceStore();
-    workspace.bindChat('c1');
-
-    workspace.placePanelTab('c1', 'left', 'chat.activity');
-    expect(mocks.ui.patchValue).toHaveBeenCalledTimes(1);
-
-    enableParty();
-    mocks.chat.partyLoaded = true;
-    await nextTick();
-    expect(workspace.panelsFor('c1').left).toEqual({
-      tabs: ['chat.lore', 'chat.activity'],
-      active: 'chat.activity',
-      collapsed: false,
-      width: PANEL_DEFAULT_WIDTH,
-    });
-    expect(mocks.ui.patchValue).toHaveBeenCalledTimes(1);
-  });
-
-  it('stores only the side that was toggled, so the left default still follows the party', async () => {
-    mocks.chat.partyLoaded = false;
-    const workspace = useChatWorkspaceStore();
-    workspace.bindChat('c1');
-
-    workspace.togglePanel('c1', 'right');
-    expect(workspace.panelsFor('c1').left.tabs).toEqual(['chat.lore']);
-    enableParty();
-    await nextTick();
-    expect(workspace.panelsFor('c1').left.tabs).toEqual(['chat.party']);
-    expect(workspace.panelsFor('c1').right.collapsed).toBe(true);
-    expect(mocks.ui.patchValue).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps Party where the user put it once members are enabled', () => {
-    const workspace = useChatWorkspaceStore();
-    workspace.bindChat('c1');
-    workspace.openPanelSurface('c1', 'chat.party', { side: 'right' });
-    enableParty();
-    expect(workspace.panelsFor('c1').left.tabs).toEqual(['chat.lore']);
-    expect(workspace.panelsFor('c1').right.active).toBe('chat.party');
-  });
-});
-
 describe('chat workspace eviction', () => {
   it('evicts per-chat panel caches, active binding, transient state, and pending timers', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    mocks.chat.partyLoaded = false;
-    mocks.chat.party = { members: [] };
-    mocks.chat.hasEnabledParty = false;
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
-    workspace.openSearch('c1', 'needle');
+    workspace.askSearch('c1', 'needle');
     mocks.chat.rows = [makeRow('r1', 1), makeRow('r2', 2)];
     workspace.setSelectionMode(true);
     workspace.toggleRow('r1');
@@ -809,14 +722,13 @@ describe('chat workspace eviction', () => {
 
     workspace.evictChat('c1');
     expect(workspace.activeChatId).toBeNull();
-    expect(workspace.searchOpen).toBe(false);
+    expect(workspace.searchAsked).toBeNull();
     expect(workspace.selectionMode).toBe(false);
     expect(workspace.selectedIds).toEqual([]);
     expect(workspace.panelsFor('c1').left.width).toBe(PANEL_DEFAULT_WIDTH);
 
     // The debounced width write never fires.
     await vi.advanceTimersByTimeAsync(PANEL_WIDTH_DEBOUNCE_MS + 20);
-    mocks.chat.partyLoaded = true;
     await nextTick();
     expect(mocks.ui.patchValue).not.toHaveBeenCalled();
 
@@ -833,7 +745,6 @@ describe('chat workspace popped placeholder derivation', () => {
   it('derives popped state from the side active tab having an open window-hosted record for this chat', () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
-    enableParty();
 
     mocks.openWindowsRef.value = [
       { surface: 'chat.party', instanceKey: 'chat:c1', host: 'window', open: true },
@@ -885,7 +796,6 @@ describe('chat workspace popped placeholder derivation', () => {
   it('matches the surface registry instance-key derivation for every panel surface', () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
-    enableParty();
 
     for (const definition of panelSurfaces()) {
       const instanceKey = definition.instanceKey({ surfaceId: definition.id, chatId: 'c1' });

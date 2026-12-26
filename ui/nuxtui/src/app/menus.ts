@@ -5,6 +5,7 @@ import type { TopBarMenuItem, TopBarNavItem } from '@/components/container/types
 import type { IconRef } from '@/design/icons';
 import { icons } from '@/design/icons';
 import { getSurface } from '@/surfaces/registry';
+import { chatSettingsPath } from './chat-route';
 
 export const APP_NAME = 'Chronicles Decree';
 
@@ -16,6 +17,7 @@ interface MenuDestinationDef {
   path: string;
   description: string;
   keywords: string;
+  icon: IconRef;
   isActive: (path: string) => boolean;
 }
 
@@ -26,6 +28,7 @@ export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
     path: '/',
     description: 'Chats home and chat list',
     keywords: 'chats home landing conversations chat list',
+    icon: icons.messageSquare,
     isActive: (path) => path === '/' || path.startsWith('/chat/'),
   },
   {
@@ -34,6 +37,7 @@ export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
     path: '/library',
     description: 'Universes, characters, lorebooks, promptbook, quick replies',
     keywords: 'library universes characters lorebooks promptbook quick replies',
+    icon: icons.book,
     isActive: (path) => path === '/library' || path.startsWith('/library/'),
   },
   {
@@ -42,6 +46,7 @@ export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
     path: '/connections',
     description: 'Connections, defaults, global queue, images',
     keywords: 'connections api endpoints secrets providers models defaults queue images',
+    icon: icons.plug,
     isActive: (path) => path === '/connections' || path.startsWith('/connections/'),
   },
   {
@@ -50,6 +55,7 @@ export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
     path: '/activity',
     description: 'Running and finished work of every chat, guided add and the library',
     keywords: 'activity jobs queue running finished guided drafts notifications',
+    icon: icons.activity,
     isActive: (path) => path === '/activity',
   },
   {
@@ -58,6 +64,7 @@ export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
     path: '/settings',
     description: 'Scroll, compression, regex, shared, account, admin, debug, about',
     keywords: 'settings preferences configuration scroll compression regex shared account admin debug about',
+    icon: icons.settings,
     isActive: (path) => path === '/settings' || path.startsWith('/settings/'),
   },
 ]);
@@ -162,6 +169,34 @@ export function buildDestinationMenuItems(currentPath: string): TopBarMenuItem[]
       ...(active ? ({ 'aria-current': 'page' as const } satisfies TopBarMenuItem) : {}),
     };
   });
+}
+
+export const CHAT_PAGES_TITLE = 'Library & settings';
+
+export interface ChatPage {
+  id: string;
+  label: string;
+  path: string;
+  icon: IconRef;
+  active: boolean;
+}
+
+/** The pages of the dialog over an open chat, the chat's own settings first. */
+export function pagesOverChat(chatId: string, currentPath: string): ChatPage[] {
+  const own = chatSettingsPath(chatId);
+  const debug = '/settings/debug';
+  return [
+    { id: 'chat', label: 'This chat', path: own, icon: icons.messageSquare, active: currentPath === own },
+    ...MENU_DESTINATIONS.filter((dest) => dest.id !== 'chats').map((dest) => ({
+      id: dest.id,
+      // The chat has an Activity of its own.
+      label: dest.id === 'activity' ? 'All activity' : dest.label,
+      path: dest.path,
+      icon: dest.icon,
+      active: dest.isActive(currentPath) && currentPath !== debug,
+    })),
+    { id: 'debug', label: 'Debug', path: debug, icon: icons.bug, active: currentPath === debug },
+  ];
 }
 
 export interface TitleRouteLike {

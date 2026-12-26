@@ -9,6 +9,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useChatRoute } from '@/app/chat-route';
+import { useOpenInApp } from '@/app/open-in-app';
 import PanelEmpty from '@/components/panels/PanelEmpty.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
@@ -80,6 +81,7 @@ const media = useMediaStore();
 const guided = useGuidedStore();
 const { shownRouteName } = useChatRoute();
 const router = useRouter();
+const openInApp = useOpenInApp();
 
 // --- Injected clock (1s tick; tests drive with fake timers/system time) ----
 
@@ -161,13 +163,13 @@ async function openTarget(target: JobActivityOpenTarget): Promise<void> {
       const query: Record<string, string> = {};
       if (target.row) query.row = target.row;
       if (target.turnId) query.turn = target.turnId;
-      await router.push({ path: `/chat/${encodeURIComponent(target.chatId)}`, query });
+      await openInApp({ path: `/chat/${encodeURIComponent(target.chatId)}`, query });
       closeOverlay();
       return;
     }
     if (target.type === 'entity') {
       const segment = target.entityKind === 'universe' ? 'universes' : 'characters';
-      await router.push(`/library/${segment}/${encodeURIComponent(target.entityId)}`);
+      await openInApp(`/library/${segment}/${encodeURIComponent(target.entityId)}`);
       closeOverlay();
     }
   } catch {

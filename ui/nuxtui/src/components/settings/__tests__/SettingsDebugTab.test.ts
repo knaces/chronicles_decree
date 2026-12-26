@@ -21,7 +21,7 @@ vi.mock('vue-router', () => {
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');
   const ui = reactive({
-    prefs: { theme: 'system', debug: { payloadPreview: false } },
+    prefs: { theme: 'system', rebuildHint: true },
     errorFor: vi.fn((..._args: unknown[]): any => null),
     setPref: vi.fn(async (_key: string, _value: unknown) => true),
   });
@@ -58,7 +58,7 @@ import SettingsDebugTab from '../SettingsDebugTab.vue';
 enableAutoUnmount(afterEach);
 
 function resetMocks(): void {
-  mocks.ui.prefs = { theme: 'system', debug: { payloadPreview: false } };
+  mocks.ui.prefs = { theme: 'system', rebuildHint: true };
   mocks.ui.errorFor.mockReset();
   mocks.ui.errorFor.mockReturnValue(null);
   mocks.ui.setPref.mockReset();
@@ -106,37 +106,11 @@ afterEach(() => {
 });
 
 describe('SettingsDebugTab toggles', () => {
-  it('binds the payloadPreview switch to ui.prefs.debug and persists each change immediately', async () => {
-    const wrapper = mountTab();
-    await settle();
-
-    expect(wrapper.find('[data-settings-debug]').exists()).toBe(true);
-    expect(wrapper.find('[data-debug-toggle="payloadPreview"]').exists()).toBe(true);
-    expect(wrapper.find('[data-debug-toggle="showRaw"]').exists()).toBe(false);
-    expect(wrapper.find('[data-debug-toggle-row="showRaw"]').exists()).toBe(false);
-
-    const switches = wrapper.findAllComponents(USwitch) as any[];
-    expect(switches).toHaveLength(2);
-    expect(switches[0]!.props('modelValue')).toBe(false);
-
-    await switches[0]!.vm.$emit('update:modelValue', true);
-    await settle();
-    expect(mocks.ui.setPref).toHaveBeenCalledWith('debug', { payloadPreview: true });
-    expect(mocks.ui.prefs.debug).toEqual({ payloadPreview: true });
-
-    await switches[0]!.vm.$emit('update:modelValue', false);
-    await settle();
-    expect(mocks.ui.setPref).toHaveBeenLastCalledWith('debug', { payloadPreview: false });
-    expect(mocks.ui.prefs.debug).toEqual({ payloadPreview: false });
-
-    expect(wrapper.find('[data-footer-save]').exists()).toBe(false);
-  });
-
   it('turns the rebuild hint back on', async () => {
     Object.assign(mocks.ui.prefs, { rebuildHint: false });
     const wrapper = mountTab();
     await settle();
-    const toggle = (wrapper.findAllComponents(USwitch) as any[])[1]!;
+    const toggle = (wrapper.findAllComponents(USwitch) as any[])[0]!;
     expect(toggle.props('modelValue')).toBe(false);
     toggle.vm.$emit('update:modelValue', true);
     await settle();
@@ -146,7 +120,7 @@ describe('SettingsDebugTab toggles', () => {
   it('shows an inline error when a debug pref write fails and clears it on the next successful write', async () => {
     mocks.ui.setPref.mockResolvedValueOnce(false);
     mocks.ui.errorFor.mockReturnValueOnce({
-      message: 'Failed to save debug preference.',
+      message: 'Failed to save the preference.',
       code: 'ui_state',
       requestId: 'req-debug',
     });
@@ -154,21 +128,21 @@ describe('SettingsDebugTab toggles', () => {
     await settle();
 
     const switches = wrapper.findAllComponents(USwitch) as any[];
-    await switches[0]!.vm.$emit('update:modelValue', true);
+    await switches[0]!.vm.$emit('update:modelValue', false);
     await settle();
 
-    expect(mocks.ui.errorFor).toHaveBeenCalledWith('ui.prefs', 'debug', 'ui');
+    expect(mocks.ui.errorFor).toHaveBeenCalledWith('ui.prefs', 'rebuildHint', 'ui');
     const alert = wrapper.find('[data-debug-error]');
     expect(alert.exists()).toBe(true);
     expect(alert.attributes('role')).toBe('alert');
-    expect(alert.text()).toContain('Failed to save debug preference.');
+    expect(alert.text()).toContain('Failed to save the preference.');
     expect(alert.text()).toContain('Request ID: req-debug');
-    expect(mocks.ui.prefs.debug).toEqual({ payloadPreview: false });
+    expect(mocks.ui.prefs.rebuildHint).toBe(true);
 
-    await switches[0]!.vm.$emit('update:modelValue', true);
+    await switches[0]!.vm.$emit('update:modelValue', false);
     await settle();
     expect(wrapper.find('[data-debug-error]').exists()).toBe(false);
-    expect(mocks.ui.prefs.debug.payloadPreview).toBe(true);
+    expect(mocks.ui.prefs.rebuildHint).toBe(false);
   });
 });
 
@@ -229,13 +203,8 @@ describe('SettingsDebugTab health and capabilities', () => {
 
     const payloadItem = wrapper
       .findAll('[data-debug-diagnostics-links] > div')
-      .find((node) => node.text().includes('Payload preview'));
-    expect(payloadItem?.text()).toContain('Context');
-
-    const switches = wrapper.findAllComponents(USwitch) as any[];
-    await switches[0]!.vm.$emit('update:modelValue', true);
-    await settle();
-    expect(payloadItem?.text()).toContain('use the payload preview section');
+      .find((node) => node.text().includes('Full prompt'));
+    expect(payloadItem?.text()).toContain('Context panel of a chat');
 
     await wrapper.find('[data-debug-diag-link="connection-test"]').trigger('click');
     await settle();

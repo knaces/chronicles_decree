@@ -20,7 +20,6 @@ const h_state = vi.hoisted(() => ({
   panels: null as any,
   timeline: null as any,
   timelineCapability: { hasTurns: true, canPrevVariant: true, canNextVariant: true },
-  openChatSettings: null as any,
   openOverlay: null as any,
   openSurfaceWindow: null as any,
   focusOrReopenSurfaceWindow: null as any,
@@ -206,10 +205,9 @@ vi.mock('@/components/shell/ThemeToggle.vue', () => ({
 }));
 
 // Partial surface mock: registry/window helpers stay real; overlay opener
-// spies isolate ChatMainBar's settings action.
+// spies isolate what the workspace opens.
 vi.mock('@/surfaces', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/surfaces')>();
-  const openChatSettings = vi.fn(() => true);
   const openOverlay = vi.fn(() => true);
   const openSurfaceWindow = vi.fn(() => ({ ok: true, window: {} as Window }));
   const focusOrReopenSurfaceWindow = vi.fn(() => ({
@@ -217,13 +215,11 @@ vi.mock('@/surfaces', async (importOriginal) => {
     window: {} as Window,
     reopened: true,
   }));
-  h_state.openChatSettings = openChatSettings;
   h_state.openOverlay = openOverlay;
   h_state.openSurfaceWindow = openSurfaceWindow;
   h_state.focusOrReopenSurfaceWindow = focusOrReopenSurfaceWindow;
   return {
     ...actual,
-    openChatSettings,
     openOverlay,
     openSurfaceWindow,
     focusOrReopenSurfaceWindow,
@@ -398,8 +394,7 @@ vi.mock('@/stores', async () => {
 
   const workspace: any = reactive({
     activeChatId: 'c1' as string | null,
-    searchOpen: false,
-    searchInitialQuery: '',
+    hasOwnDefault: false,
     selectionMode: false,
     selectedIds: [] as string[],
     leftPopped: false,
@@ -409,15 +404,9 @@ vi.mock('@/stores', async () => {
   workspace.bindChat = vi.fn((id: string | null) => {
     workspace.activeChatId = id;
   });
-  workspace.openSearch = vi.fn((chatId: string, query = '') => {
-    workspace.activeChatId = chatId;
-    workspace.searchInitialQuery = query ?? '';
-    workspace.searchOpen = true;
-  });
-  workspace.closeSearch = vi.fn(() => {
-    workspace.searchOpen = false;
-    workspace.searchInitialQuery = '';
-  });
+  workspace.askSearch = vi.fn();
+  workspace.keepAsDefault = vi.fn(async () => true);
+  workspace.forgetOwnDefault = vi.fn(async () => true);
   workspace.setSelectionMode = vi.fn((value: boolean) => {
     workspace.selectionMode = value;
     if (!value) workspace.selectedIds = [];
@@ -447,8 +436,6 @@ vi.mock('@/stores', async () => {
     workspace.selectionMode = false;
   });
   workspace.resetTransient = vi.fn(() => {
-    workspace.searchOpen = false;
-    workspace.searchInitialQuery = '';
     workspace.selectionMode = false;
     workspace.selectedIds = [];
   });
@@ -630,7 +617,6 @@ import AppTopBar from '@/components/container/AppTopBar.vue';
 import { closeOverlay, overlayState } from '@/surfaces/overlay';
 import ChatMainBar from '../ChatMainBar.vue';
 import ChatWorkspace from '../ChatWorkspace.vue';
-import SearchStrip from '../SearchStrip.vue';
 import ChatView from '@/views/ChatView.vue';
 import App from '@/App.vue';
 import { closeCommandPalette, commandPaletteOpen } from '@/surfaces/openers';
@@ -832,15 +818,12 @@ function resetFakes(): void {
 
   const workspace = h_state.workspace;
   workspace.activeChatId = 'c1';
-  workspace.searchOpen = false;
-  workspace.searchInitialQuery = '';
   workspace.selectionMode = false;
   workspace.selectedIds = [];
   workspace.leftPopped = false;
   workspace.rightPopped = false;
   workspace.bindChat.mockClear();
-  workspace.openSearch.mockClear();
-  workspace.closeSearch.mockClear();
+  workspace.askSearch.mockClear();
   workspace.setSelectionMode.mockClear();
   workspace.toggleRow.mockClear();
   workspace.clearSelection.mockClear();
@@ -904,7 +887,6 @@ function resetFakes(): void {
   h_state.timeline = null;
   h_state.timelineCapability = { hasTurns: true, canPrevVariant: true, canNextVariant: true };
   h_state.viewComponent = null;
-  h_state.openChatSettings.mockClear();
   h_state.openOverlay.mockClear();
 }
 
@@ -955,17 +937,6 @@ function mountMainBarWithWorkspace(workspaceProps: { chatId: string }) {
     },
     attachTo: document.body,
   });
-}
-
-function mountSearchStrip(props: Record<string, unknown> = {}) {
-  const reactiveProps: any = reactive({ chatId: 'c1', ...props });
-  const app = mount(UApp, {
-    props: { toaster: null },
-    slots: { default: () => h(SearchStrip, reactiveProps as never) },
-    attachTo: document.body,
-  });
-  const strip = app.findComponent(SearchStrip);
-  return { app, strip, props: reactiveProps };
 }
 
 function altKey(key: string, extra: KeyboardEventInit = {}): KeyboardEventInit {
@@ -1536,18 +1507,23 @@ describe('Chat context bar and status pill', () => {
 });
 
 describe('ChatWorkspace search and stale banner', () => {
-  it('opens and closes the search strip over the messages', async () => {
+  it('shows its Search panel when asked, and focuses the window it is in instead', async () => {
     const wrapper = mountWorkspace();
     await flushPromises();
-    expect(wrapper.find('[data-search-strip]').exists()).toBe(false);
+    const composer = wrapper.findComponent({ name: 'ChatComposer' });
+    composer.vm.$emit('open-search', 'needle');
+    await nextTick();
+    expect(h_state.workspace.openPanelSurface).toHaveBeenCalledWith('c1', 'chat.search');
+    expect(h_state.workspace.askSearch).toHaveBeenCalledWith('c1', 'needle');
 
-    h_state.workspace.openSearch('c1');
+    h_state.workspace.askSearch.mockClear();
+    h_state.ui.openWindows = [
+      { surface: 'chat.search', instanceKey: 'chat:c1', host: 'window', open: true },
+    ];
+    dispatchKey({ key: 'F', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true });
     await nextTick();
-    expect(wrapper.find('[data-search-strip]').exists()).toBe(true);
-    await wrapper.find('[data-search-close]').trigger('click');
-    expect(h_state.workspace.closeSearch).toHaveBeenCalled();
-    await nextTick();
-    expect(wrapper.find('[data-search-strip]').exists()).toBe(false);
+    expect(h_state.focusOrReopenSurfaceWindow).toHaveBeenCalled();
+    expect(h_state.workspace.askSearch).not.toHaveBeenCalled();
   });
 
   it('shows a stale banner with precedence messages and Refresh -> resyncChat', async () => {
@@ -1713,11 +1689,6 @@ describe('ChatWorkspace selection toolbar and delete confirm', () => {
     await nextTick();
     expect(h_state.workspace.setSelectionMode).toHaveBeenCalledWith(false);
     expect(wrapper.findComponent({ name: 'ChatComposer' }).props('selectionMode')).toBe(false);
-
-    composer.vm.$emit('open-search', 'needle');
-    await nextTick();
-    expect(h_state.workspace.openSearch).toHaveBeenCalledWith('c1', 'needle');
-    expect(wrapper.findComponent(SearchStrip).props('initialQuery')).toBe('needle');
   });
 });
 
@@ -2322,7 +2293,7 @@ describe('ChatWorkspace responsive drawers below md', () => {
     expect(menu?.classList.contains('touch-target')).toBe(true);
     // Chat actions stay reachable through the existing overflow dropdown.
     document.body.querySelector<HTMLButtonElement>('[data-menu-item="Search"]')?.click();
-    expect(h_state.workspace.openSearch).toHaveBeenCalledWith('c1');
+    expect(h_state.workspace.openPanelSurface).toHaveBeenCalledWith('c1', 'chat.search');
 
     // The tools fold into one menu, large enough to touch.
     expect(document.body.querySelector('[data-chat-tools]')).toBeNull();
@@ -2594,29 +2565,21 @@ describe('ChatMainBar in AppTopBar #chat slot', () => {
     expect(h_state.collections.ensureLoaded).toHaveBeenCalledWith('universes');
   });
 
-  it('opens chat tools from the bar and keeps the chat menu to the chat itself', async () => {
-    mountMainBar();
+  it('has one way to the pages in the bar, and only the chat itself in its menu', async () => {
+    const wrapper = mountMainBar();
     await flushPromises();
-    const tool = (id: string) =>
-      document.body.querySelector<HTMLButtonElement>(`[data-chat-tool="${id}"]`)!;
-    tool('search').click();
-    expect(h_state.workspace.openSearch).toHaveBeenCalledWith('c1');
-    tool('settings').click();
-    expect(h_state.openChatSettings).toHaveBeenCalledWith('c1');
-    tool('chat.media').click();
-    await nextTick();
-    expect(h_state.workspace.openPanelSurface).toHaveBeenCalledWith('c1', 'chat.media');
-    // A shown panel's button hides it.
-    expect(tool('chat.media').getAttribute('aria-pressed')).toBe('true');
-    tool('chat.media').click();
-    expect(h_state.workspace.togglePanel).toHaveBeenCalledWith('c1', 'right');
-    tool('card').click();
-    expect(h_state.push).toHaveBeenCalledWith('/library/universes/u1');
+    const tools = wrapper.findAll('[data-chat-tool]');
+    expect(tools.map((tool) => [tool.attributes('data-chat-tool'), tool.text()])).toEqual([
+      ['pages', 'Library & settings'],
+    ]);
+    await tools[0]!.trigger('click');
+    expect(h_state.push).toHaveBeenCalledWith('/library');
 
-    const labels = [...document.body.querySelectorAll('[data-chat-main-bar] [data-menu-item]')].map(
-      (item) => item.getAttribute('data-menu-item'),
-    );
-    expect(labels).toEqual(['Rename', 'Branch', 'Change scenario', 'Export chat', 'Delete chat']);
+    expect(
+      wrapper.findAll('[data-chat-main-bar] [data-menu-item]').map((item) => item.attributes('data-menu-item')),
+    ).toEqual(['Rename', 'Chat settings', 'Change scenario', 'Export chat', 'Delete chat']);
+    openTool('Chat settings');
+    expect(h_state.push).toHaveBeenCalledWith('/chat/c1/settings');
   });
 
   it('renames from the chat menu', async () => {
@@ -2631,46 +2594,6 @@ describe('ChatMainBar in AppTopBar #chat slot', () => {
     expect(
       document.body.querySelector<HTMLInputElement>('[data-chat-rename-input]')?.value,
     ).toBe('The Tavern');
-  });
-
-  it('branches from the last-positioned row and navigates to the new chat', async () => {
-    h_state.chat.rows = [
-      makeRow({ id: 'row-a', position: 1 }),
-      makeRow({ id: 'row-b', position: 2 }),
-    ];
-    h_state.chat.branchFrom = vi.fn(async () => ({ id: 'branch 1', name: 'branch' }));
-    mountMainBar();
-    await flushPromises();
-    const branch = document.body.querySelector<HTMLButtonElement>(
-      '[data-chat-main-bar] [data-menu-item="Branch"]',
-    );
-    expect(branch?.disabled).toBe(false);
-    branch?.click();
-    await flushPromises();
-    expect(h_state.chat.branchFrom).toHaveBeenCalledWith('row-b');
-    expect(h_state.push).toHaveBeenCalledWith('/chat/branch%201');
-  });
-
-  it('disables Branch with a visible reason when empty or generating', async () => {
-    const wrapper = mountMainBar();
-    await flushPromises();
-    const branchButton = () =>
-      document.body.querySelector<HTMLButtonElement>(
-        '[data-chat-main-bar] [data-menu-item="Branch"]',
-      );
-    expect(branchButton()?.disabled).toBe(true);
-    expect(branchButton()?.textContent).toContain('No messages to branch from');
-    branchButton()?.click();
-    expect(h_state.chat.branchFrom).not.toHaveBeenCalled();
-
-    h_state.chat.rows = [makeRow({ id: 'row-a', position: 1 })];
-    h_state.chat.isGenerating = true;
-    await nextTick();
-    expect(branchButton()?.disabled).toBe(true);
-    expect(branchButton()?.textContent).toContain('Cannot branch while generation is in progress');
-    branchButton()?.click();
-    expect(h_state.chat.branchFrom).not.toHaveBeenCalled();
-    expect(wrapper.find('[data-chat-main-bar]').exists()).toBe(true);
   });
 
   it('confirms Delete chat naming the chat id and removes with the known revision', async () => {
@@ -2847,173 +2770,5 @@ describe('AppTopBar chat slot', () => {
     });
     await nextTick();
     expect(withoutSlot.find('[data-app-top-bar-chat]').exists()).toBe(false);
-  });
-});
-
-describe('SearchStrip surface', () => {
-  it('lists up to 8 recent chats for an empty query and navigates on click', async () => {
-    h_state.chats.chats = Array.from({ length: 10 }, (_, index) => ({
-      id: `chat-${index + 1}`,
-      name: `Chat ${index + 1}`,
-      created_at: 1,
-      updated_at: 10 + index,
-      revision: 1,
-    }));
-    const { app } = mountSearchStrip();
-    await flushPromises();
-    const recent = app.findAll('[data-recent-chat]');
-    expect(recent).toHaveLength(8);
-    expect(app.text()).toContain('Recent chats');
-    await recent[1]!.trigger('click');
-    expect(h_state.push).toHaveBeenCalledWith('/chat/chat-2');
-  });
-
-  it('runs an initial query search, reports the real hit count, and jumps via route query', async () => {
-    const row = makeRow({
-      id: 'row-1',
-      position: 4,
-      turn_ordinal: 2,
-      author: 'Aria',
-      role: 'assistant',
-      origin: 'universe',
-      text: 'x'.repeat(200),
-    });
-    const hit = makeHit(row);
-    h_state.chat.searchChat = vi.fn(async (query: string) => {
-      h_state.chat.searchQuery = query.trim();
-      h_state.chat.searchHits = [hit];
-      return [hit];
-    });
-    h_state.route.query = { tab: 'info' };
-    const { app, strip } = mountSearchStrip({ initialQuery: 'ember' });
-    await flushPromises();
-    expect(h_state.chat.searchChat).toHaveBeenCalledWith('ember');
-
-    const count = app.find('[data-search-count]');
-    expect(count.attributes('role')).toBe('status');
-    expect(count.text()).toBe('1 result');
-    expect(app.findAll('[data-search-hit]')).toHaveLength(1);
-    const hitButton = app.find('[data-search-hit]');
-    expect(hitButton.text()).toContain('Turn 2');
-    expect(hitButton.text()).toContain('Aria');
-    expect(hitButton.text()).toContain('universe');
-    const excerptText = hitButton.text().slice(hitButton.text().indexOf('xxxx'));
-    expect(excerptText.length).toBeLessThanOrEqual(160);
-    expect(hitButton.text()).toContain('...');
-
-    await hitButton.trigger('click');
-    expect(h_state.replace).toHaveBeenCalledWith({
-      path: '/chat/c1',
-      query: { tab: 'info', turn: '2', row: 'row-1' },
-    });
-    expect(strip.emitted('jump')).toEqual([[hit]]);
-  });
-
-  it('debounces typed queries by ~250ms and clears search on an empty query', async () => {
-    vi.useFakeTimers();
-    const { app } = mountSearchStrip();
-    await nextTick();
-    await nextTick();
-
-    const input = app.find('input');
-    await input.setValue('needle');
-    expect(app.find('[data-search-recent]').exists()).toBe(false);
-    expect(app.find('[data-search-results-wrap]').exists()).toBe(true);
-    expect(h_state.chat.searchChat).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(249);
-    expect(h_state.chat.searchChat).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(h_state.chat.searchChat).toHaveBeenCalledWith('needle');
-
-    h_state.chat.searchQuery = 'needle';
-    h_state.chat.searchHits = [];
-    await nextTick();
-    await input.setValue('');
-    expect(h_state.chat.clearSearch).toHaveBeenCalled();
-    expect(app.find('[data-search-recent]').exists()).toBe(true);
-    vi.useRealTimers();
-  });
-
-  it('shows the search error with request id and a Retry button, and emits close on Escape/Close', async () => {
-    h_state.chat.searchError = {
-      message: 'Search failed',
-      code: 'internal',
-      requestId: 'req-s',
-    };
-    h_state.chat.searchQuery = 'ember';
-    h_state.chat.searchChat = vi.fn(async () => null);
-    const { app, strip } = mountSearchStrip({ initialQuery: 'ember' });
-    await flushPromises();
-    const alert = app.find('[data-search-error]');
-    expect(alert.exists()).toBe(true);
-    expect(alert.attributes('role')).toBe('alert');
-    expect(alert.text()).toContain('Search failed');
-    expect(alert.text()).toContain('Request ID: req-s');
-    expect(alert.find('button[aria-label="Copy request ID"]').exists()).toBe(true);
-    await alert.find('[data-search-retry]').trigger('click');
-    await flushPromises();
-    expect(h_state.chat.searchChat).toHaveBeenCalledTimes(2);
-    expect(h_state.chat.searchChat).toHaveBeenLastCalledWith('ember');
-
-    const input = app.find('input');
-    await input.trigger('keydown', { key: 'Escape' });
-    expect(strip.emitted('close')).toHaveLength(1);
-    await app.find('[data-search-close]').trigger('click');
-    expect(strip.emitted('close')).toHaveLength(2);
-  });
-
-  it('ignores IME composition Escape events in the search input', async () => {
-    const { app, strip } = mountSearchStrip();
-    await flushPromises();
-    const input = app.find('input');
-
-    const composing = new KeyboardEvent('keydown', {
-      key: 'Escape',
-      bubbles: true,
-      cancelable: true,
-      isComposing: true,
-    });
-    input.element.dispatchEvent(composing);
-    await nextTick();
-    expect(strip.emitted('close')).toBeUndefined();
-
-    const legacy = new KeyboardEvent('keydown', {
-      key: 'Escape',
-      bubbles: true,
-      cancelable: true,
-    });
-    Object.defineProperty(legacy, 'keyCode', { value: 229 });
-    input.element.dispatchEvent(legacy);
-    await nextTick();
-    expect(strip.emitted('close')).toBeUndefined();
-
-    await input.trigger('keydown', { key: 'Escape' });
-    expect(strip.emitted('close')).toHaveLength(1);
-  });
-
-  it('watches initialQuery and chatId resets and clears search on unmount', async () => {
-    h_state.chat.searchChat = vi.fn(async (query: string) => {
-      h_state.chat.searchQuery = query.trim();
-      return [];
-    });
-    const { app, props } = mountSearchStrip();
-    await flushPromises();
-    expect(h_state.chat.searchChat).not.toHaveBeenCalled();
-
-    props.initialQuery = 'second';
-    await nextTick();
-    await flushPromises();
-    expect(h_state.chat.searchChat).toHaveBeenCalledWith('second');
-    expect(app.findComponent(SearchStrip).props('initialQuery')).toBe('second');
-
-    props.initialQuery = '';
-    await nextTick();
-    expect(h_state.chat.clearSearch).toHaveBeenCalled();
-
-    const beforeUnmount = (h_state.chat.clearSearch as ReturnType<typeof vi.fn>).mock.calls.length;
-    app.unmount();
-    expect((h_state.chat.clearSearch as ReturnType<typeof vi.fn>).mock.calls.length).toBe(
-      beforeUnmount + 1,
-    );
   });
 });

@@ -7,6 +7,8 @@ import BrowserVoiceField from '@/components/speech/BrowserVoiceField.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
 import { useVoiceSource } from '@/composables/use-voice-source';
 import ChatSettingsField from './ChatSettingsField.vue';
+import { FROM_SETTINGS } from './chat-settings-inherited';
+import type { InheritedText } from './chat-settings-inherited';
 import {
   INHERIT_SELECT_VALUE,
   chatSettingDef,
@@ -15,14 +17,15 @@ import {
 } from './chat-settings-helpers';
 import type { ChatSettingDef, ChatSettingsValues, SelectOption } from './chat-settings-helpers';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
+  inherited?: InheritedText;
   chatId: string;
   draft: ChatSettingsValues;
   errors: Record<string, string>;
   /** Speech connections only. */
   connectionOptions: SelectOption[];
   connectionsLoading: boolean;
-}>();
+}>(), { inherited: () => FROM_SETTINGS });
 
 const emit = defineEmits<{
   'set-value': [key: string, value: unknown];
@@ -42,17 +45,17 @@ const { byBrowser, hasService } = useVoiceSource(() => text(connectionDef.key));
 const selects = computed(() => {
   const current = text(connectionDef.key);
   const known = props.connectionOptions.some((option) => option.value === current);
-  const inherit = { label: 'Inherit (profile setting)', value: INHERIT_SELECT_VALUE };
+  const inherit = (key: string) => ({ label: props.inherited(key), value: INHERIT_SELECT_VALUE });
   return [
     {
       def: connectionDef,
       items: [
-        inherit,
+        inherit(connectionDef.key),
         ...props.connectionOptions,
         ...(current && !known ? [{ label: 'Unavailable connection', value: current }] : []),
       ],
     },
-    { def: readDef, items: [inherit, ...(readDef.choices ?? [])] },
+    { def: readDef, items: [inherit(readDef.key), ...(readDef.choices ?? [])] },
   ];
 });
 
@@ -94,7 +97,7 @@ function setText(key: string, value: unknown): void {
         :data-setting-input="voiceDef.key"
         :connection-id="text(connectionDef.key) || undefined"
         :model-value="formatTextInput(props.draft[voiceDef.key])"
-        placeholder="From Settings"
+        :placeholder="props.inherited(voiceDef.key)"
         @update:model-value="(value) => setText(voiceDef.key, value)"
       />
     </ChatSettingsField>

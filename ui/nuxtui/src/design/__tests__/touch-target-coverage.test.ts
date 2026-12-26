@@ -83,7 +83,7 @@ function expectTagTarget(file: string, tag: OpeningTag, tokens: readonly TargetT
 
 const P0_P1_BUTTON_FILES = [
   'components/container/FormFooter.vue',
-  'components/chat/SearchStrip.vue',
+  'components/panels/SearchPanel.vue',
   'components/chat/ChatTimeline.vue',
   'components/panels/MediaPanel.vue',
   'components/chat/TurnMessage.vue',
@@ -132,14 +132,14 @@ const RECIPE_HOOKS: ReadonlyArray<{
 }> = [
   { file: 'components/container/FormFooter.vue', match: 'data-footer-reload', tokens: ['touch-target'], min: 1 },
   { file: 'components/container/FormFooter.vue', match: 'data-footer-overwrite', tokens: ['touch-target'], min: 1 },
-  { file: 'components/chat/SearchStrip.vue', match: 'data-search-input', tokens: ['touch-target'], min: 1 },
+  { file: 'components/panels/SearchPanel.vue', match: 'data-search-input', tokens: ['touch-target'], min: 1 },
   {
-    file: 'components/chat/SearchStrip.vue',
+    file: 'components/panels/SearchPanel.vue',
     match: 'data-search-copy-request-id',
     tokens: ['hit-target', 'touch-square'],
     min: 1,
   },
-  { file: 'components/chat/SearchStrip.vue', match: 'data-search-retry', tokens: ['touch-target'], min: 1 },
+  { file: 'components/panels/SearchPanel.vue', match: 'data-search-retry', tokens: ['touch-target'], min: 1 },
   { file: 'components/chat/ChatTimeline.vue', match: '@click="loadOlder"', tokens: ['touch-target'], min: 2 },
   { file: 'components/panels/MediaPanel.vue', match: '@click="loadOlder"', tokens: ['touch-target'], min: 1 },
   { file: 'views/PopoutView.vue', match: 'Back to app', tokens: ['touch-target'], min: 1 },

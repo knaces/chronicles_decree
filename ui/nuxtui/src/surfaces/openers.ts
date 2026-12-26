@@ -54,12 +54,6 @@ export function openChatTurnInfo(
   return openOverlay('chat.turn-info', ctx);
 }
 
-/** Open the chat settings editor overlay for a chat. */
-export function openChatSettings(chatId: string | null | undefined): boolean {
-  if (typeof chatId !== 'string' || chatId.length === 0) return false;
-  return openOverlay('chat.settings', { surfaceId: 'chat.settings', chatId });
-}
-
 /** Open the activity surface (chat scoped for a resolved chat, else profile). */
 export function openActivity(chatId?: string | null): boolean {
   return openOverlay('chat.activity', chatContext('chat.activity', chatId));

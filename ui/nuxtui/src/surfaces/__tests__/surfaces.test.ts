@@ -4,7 +4,6 @@ import {
   canHostSurface,
   chatInstanceKey,
   contextInstanceKey,
-  defaultPanelSurface,
   getSurface,
   imageInstanceKey,
   isFlatOverlaySurface,
@@ -21,7 +20,6 @@ import {
   commandPaletteOpen,
   openActivity,
   openChatContext,
-  openChatSettings,
   openChatTurnInfo,
   openCommandPalette,
   openLibraryImport,
@@ -56,9 +54,12 @@ const EXPECTED_IDS = [
   'chat.settings',
   'chat.search',
   'chat.party',
+  'chat.card',
   'chat.lore',
   'chat.activity',
   'chat.media',
+  'chat.prompts',
+  'chat.connection',
   'chat.state',
   'chat.context',
   'chat.turn-info',
@@ -82,7 +83,6 @@ const VALID_HOSTS: SurfaceHost[] = [
   'panel',
   'overlay',
   'window',
-  'inline',
   'route',
 ];
 
@@ -111,17 +111,14 @@ describe('surface registry', () => {
 
   it('assigns the frozen IA default hosts', () => {
     expect(getSurface('chats.new')?.defaultHost).toBe('overlay');
-    expect(getSurface('chat.settings')?.defaultHost).toBe('overlay');
-    expect(getSurface('chat.settings')?.overlayVariant).toBe('slideover');
-    expect(getSurface('chat.search')?.defaultHost).toBe('inline');
+    expect(getSurface('chat.settings')?.defaultHost).toBe('page');
+    expect(getSurface('chat.search')?.defaultHost).toBe('panel');
     expect(getSurface('chat.party')?.defaultHost).toBe('panel');
     expect(getSurface('chat.lore')?.defaultHost).toBe('panel');
     expect(getSurface('chat.activity')?.defaultHost).toBe('panel');
     expect(getSurface('chat.media')?.defaultHost).toBe('panel');
     expect(getSurface('chat.context')?.defaultHost).toBe('panel');
     expect(getSurface('chat.turn-info')?.defaultHost).toBe('overlay');
-    // Overlay frame variant is registry-owned; unset means centered dialog.
-    expect(getSurface('chat.turn-info')?.overlayVariant).toBeUndefined();
     expect(getSurface('chat.turn-info')?.hosts).toEqual(['overlay', 'window']);
     expect(getSurface('chat.turn-info')?.contexts).toEqual(['chat']);
     expect(getSurface('chat.turn-info')?.title()).toBe('Turn info');
@@ -142,22 +139,28 @@ describe('surface registry', () => {
     expect(getSurface('auth.step-up')?.defaultHost).toBe('overlay');
   });
 
-  it('exposes panel surfaces and the default left panel surface', () => {
+  it('exposes the panel surfaces in the order the menus list them', () => {
     expect(panelSurfaces().map((def) => def.id)).toEqual([
+      'chat.search',
       'chat.party',
+      'chat.card',
       'chat.lore',
       'chat.activity',
       'chat.media',
+      'chat.prompts',
+      'chat.connection',
       'chat.state',
       'chat.context',
     ]);
-    expect(defaultPanelSurface(true)).toBe('chat.party');
-    expect(defaultPanelSurface(false)).toBe('chat.lore');
   });
 
   it('assigns panel surface definitions their lucide icon (single registry icon owner)', () => {
     const expected = new Map<string, string>([
+      ['chat.search', icons.search],
       ['chat.party', icons.users],
+      ['chat.card', icons.globe],
+      ['chat.prompts', icons.list],
+      ['chat.connection', icons.plug],
       ['chat.lore', icons.book],
       ['chat.activity', icons.activity],
       ['chat.media', icons.image],
@@ -174,14 +177,14 @@ describe('surface registry', () => {
     expect(canHostSurface('chat.party', 'panel')).toBe(true);
     expect(canHostSurface('chat.party', 'overlay')).toBe(true);
     expect(canHostSurface('chat.party', 'window')).toBe(true);
-    expect(canHostSurface('chat.party', 'inline')).toBe(false);
     expect(canHostSurface('chat.media', 'panel')).toBe(true);
     expect(canHostSurface('chat.media', 'overlay')).toBe(false);
     expect(canHostSurface('chat.turn-info', 'overlay')).toBe(true);
     expect(canHostSurface('chat.turn-info', 'window')).toBe(true);
     expect(canHostSurface('chat.turn-info', 'panel')).toBe(false);
-    expect(canHostSurface('chat.search', 'inline')).toBe(true);
-    expect(canHostSurface('chat.search', 'window')).toBe(false);
+    expect(canHostSurface('chat.search', 'panel')).toBe(true);
+    expect(canHostSurface('chat.search', 'window')).toBe(true);
+    expect(canHostSurface('chat.settings', 'panel')).toBe(false);
     expect(canHostSurface('chats.new', 'overlay')).toBe(true);
     expect(canHostSurface('chats.new', 'window')).toBe(false);
     expect(canHostSurface('auth.step-up', 'overlay')).toBe(false);
@@ -235,7 +238,7 @@ describe('surface registry', () => {
     expect(windows).toContain('library.editor');
     expect(windows).toContain('connection.editor');
     expect(windows).not.toContain('chats.new');
-    expect(windows).not.toContain('chat.search');
+    expect(windows).toContain('chat.search');
     expect(windows).not.toContain('guided.dialog');
     expect(windows).not.toContain('library.import');
     expect(windows).not.toContain('app.command-palette');
@@ -481,16 +484,7 @@ describe('surface reachability openers', () => {
     });
   });
 
-  it('opens chat settings, activity, new chat, and shortcuts with matching context', () => {
-    expect(openChatSettings('c1')).toBe(true);
-    expect(overlayState.value).toEqual({
-      surfaceId: 'chat.settings',
-      context: { surfaceId: 'chat.settings', chatId: 'c1' },
-    });
-    expect(openChatSettings('')).toBe(false);
-    expect(openChatSettings(null)).toBe(false);
-    expect(overlayState.value?.surfaceId).toBe('chat.settings');
-
+  it('opens activity, new chat, and shortcuts with matching context', () => {
     expect(openActivity('c1')).toBe(true);
     expect(overlayState.value).toEqual({
       surfaceId: 'chat.activity',

@@ -20,7 +20,7 @@ import USlideover from '@nuxt/ui/components/Slideover.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import DraggableDialog from './DraggableDialog.vue';
 import { useScrollFade } from '@/composables/use-scroll-fade';
-import { MODAL_RESPONSIVE_CLASS } from './dialog-responsive';
+import { MODAL_PAGE_CLASS, MODAL_RESPONSIVE_CLASS } from './dialog-responsive';
 
 // Consumer bodies and form/action footers already own their internal spacing.
 // Keep the vendor regions compact, with one scrolling body and fixed chrome.
@@ -43,6 +43,8 @@ const props = withDefaults(
     fullscreen?: boolean;
     /** Room for things side by side (modal only). */
     wide?: boolean;
+    /** Holds a whole page: nearly the whole window, at a fixed height (modal only). */
+    page?: boolean;
     /** Closable now; false while a request runs. */
     dismissible?: boolean;
     /** Only shows something: a click beside it closes it too. */
@@ -59,6 +61,7 @@ const props = withDefaults(
     draggable: false,
     fullscreen: false,
     wide: false,
+    page: false,
     dismissible: true,
     informational: false,
     unsaved: false,
@@ -153,7 +156,7 @@ const content = computed(() =>
     :content="content"
     :fullscreen="mode === 'modal' ? fullscreen : undefined"
     :side="mode === 'slideover' ? side : undefined"
-    :class="mode === 'modal' ? [MODAL_RESPONSIVE_CLASS, wide && 'max-w-4xl'] : undefined"
+    :class="mode === 'modal' ? [MODAL_RESPONSIVE_CLASS, page ? MODAL_PAGE_CLASS : wide && 'max-w-4xl'] : undefined"
     @update:open="updateOpen"
   >
     <template v-if="$slots.title" #title><slot name="title" /></template>

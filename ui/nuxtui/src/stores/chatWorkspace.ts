@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { computed, onScopeDispose, ref, shallowReactive, watch } from 'vue';
+import { computed, onScopeDispose, ref, shallowReactive, shallowRef, watch } from 'vue';
 import type { JsonObject } from '../contracts/common';
 import { isPlainJsonObject } from '@/shared/json';
 import { showsState } from '@/shared/state-displays';
@@ -8,10 +8,11 @@ import { useUiStateStore } from './uiState';
 import { UI_NAMESPACE_NAMES } from './uistate-core';
 import { jsonEqual } from './helpers';
 
-// Per-active-chat transient workspace state (search strip + contiguous
+// Per-active-chat transient workspace state (asked search + contiguous
 // selection) and per-chat persisted panel layout (`ui.layout` key `panels`,
 // scope `chat:<id>`): `{ left, right: { tabs, active, collapsed, width } }`.
-// Only what the user changed is stored; the rest follows the defaults.
+// Only what the user changed is stored; the rest follows the user's own default
+// for new chats (same key, scope `ui`), then the built-in one.
 //
 // Boundary note: stores may not import `@/surfaces` (scripts/boundary-lint.mjs),
 // so this module carries only the pure chat-scoped key mirror
@@ -36,22 +37,23 @@ export interface ChatPanelsState {
 export const CHAT_PANELS_ROW_KEY = 'panels';
 export const PANEL_MIN_WIDTH = 224;
 export const PANEL_MAX_WIDTH = 640;
-export const PANEL_DEFAULT_WIDTH = 320;
+export const PANEL_DEFAULT_WIDTH = 360;
 export const PANEL_WIDTH_DEBOUNCE_MS = 250;
 
-const LEFT_DEFAULT_SURFACES = new Set(['chat.party', 'chat.lore']);
+/** What a new chat has open on each side; the first tab is the active one. */
+const DEFAULT_TABS: Record<ChatPanelSide, readonly string[]> = {
+  left: ['chat.party', 'chat.card', 'chat.lore'],
+  right: ['chat.activity', 'chat.media', 'chat.prompts', 'chat.connection', 'chat.search'],
+};
+const STATE_SURFACE = 'chat.state';
 const KNOWN_PANEL_SURFACES = new Set([
-  'chat.party',
-  'chat.lore',
-  'chat.activity',
-  'chat.media',
-  'chat.state',
+  ...DEFAULT_TABS.left,
+  ...DEFAULT_TABS.right,
+  STATE_SURFACE,
   'chat.context',
 ]);
-const DEFAULT_RIGHT_SURFACE = 'chat.activity';
-const DEFAULT_RIGHT_SURFACE_STATE = 'chat.state';
-const DEFAULT_LEFT_SURFACE_NO_PARTY = 'chat.lore';
-const DEFAULT_LEFT_SURFACE_PARTY = 'chat.party';
+/** Scope of the layout the user keeps as the start of new chats. */
+const OWN_DEFAULT_SCOPE = 'ui';
 
 function chatScope(chatId: string): string {
   return `chat:${chatId}`;
@@ -70,18 +72,7 @@ function chatInstanceKeyFor(chatId: string): string {
  * surfaces have no panel instance key. Parity with the registry is tested.
  */
 function panelInstanceKeyFor(surfaceId: string, chatId: string): string | null {
-  if (!chatId) return null;
-  switch (surfaceId) {
-    case 'chat.party':
-    case 'chat.lore':
-    case 'chat.activity':
-    case 'chat.media':
-    case 'chat.state':
-    case 'chat.context':
-      return chatInstanceKeyFor(chatId);
-    default:
-      return null;
-  }
+  return chatId && KNOWN_PANEL_SURFACES.has(surfaceId) ? chatInstanceKeyFor(chatId) : null;
 }
 
 function clampWidth(value: unknown): number {
@@ -95,41 +86,52 @@ function validSurfaceId(value: unknown): string | null {
   return KNOWN_PANEL_SURFACES.has(trimmed) ? trimmed : null;
 }
 
-function defaultLeftSurface(hasPartyMembers: boolean): string {
-  return hasPartyMembers ? DEFAULT_LEFT_SURFACE_PARTY : DEFAULT_LEFT_SURFACE_NO_PARTY;
-}
-
 /**
  * Panels start open only where the center keeps a full reading column beside
  * them; below that they start as rails so the story gets the room. Applies
  * until the user changes the layout, which then persists.
  */
-const PANELS_OPEN_MEDIA_QUERY = '(min-width: 1600px)';
+const PANELS_OPEN_MEDIA_QUERY = '(min-width: 1400px)';
+
+const matchRoom = (): MediaQueryList | undefined =>
+  typeof window === 'undefined' ? undefined : window.matchMedia?.(PANELS_OPEN_MEDIA_QUERY);
+/** Followed, so panels nobody changed open and fold as the window is resized. */
+const roomChanges = shallowRef(0);
+matchRoom()?.addEventListener?.('change', () => {
+  roomChanges.value += 1;
+});
 
 function panelsOpenByDefault(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia?.(PANELS_OPEN_MEDIA_QUERY).matches === true;
+  return roomChanges.value >= 0 && matchRoom()?.matches === true;
 }
 
-function defaultRightSurface(showsState: boolean): string {
-  return showsState ? DEFAULT_RIGHT_SURFACE_STATE : DEFAULT_RIGHT_SURFACE;
-}
-
-function defaultSideLayout(side: ChatPanelSide, hasPartyMembers: boolean, showsState: boolean): PanelLayout {
-  const surfaceId = side === 'left' ? defaultLeftSurface(hasPartyMembers) : defaultRightSurface(showsState);
-  return {
-    tabs: [surfaceId],
-    active: surfaceId,
-    // A card that shows its state by default has it open at any width.
-    collapsed: !panelsOpenByDefault() && !(side === 'right' && showsState),
+function builtInPanels(): ChatPanelsState {
+  const side = (id: ChatPanelSide): PanelLayout => ({
+    tabs: [...DEFAULT_TABS[id]],
+    active: DEFAULT_TABS[id][0] ?? null,
+    collapsed: false,
     width: PANEL_DEFAULT_WIDTH,
-  };
+  });
+  return { left: side('left'), right: side('right') };
 }
 
-function defaultPanelsState(hasPartyMembers: boolean, showsState = false): ChatPanelsState {
-  return {
-    left: defaultSideLayout('left', hasPartyMembers, showsState),
-    right: defaultSideLayout('right', hasPartyMembers, showsState),
-  };
+/**
+ * The layout a chat starts with: the user's own default over the built-in one,
+ * collapsed where the window has no room for it. A card with a display that is
+ * open by default brings its State panel, at any width.
+ */
+export function startingPanels(ownDefault: unknown = null, showsState = false): ChatPanelsState {
+  const start = mergeChatPanels(ownDefault, builtInPanels());
+  if (!panelsOpenByDefault()) {
+    start.left.collapsed = true;
+    start.right.collapsed = true;
+  }
+  if (showsState) {
+    const side = start.left.tabs.includes(STATE_SURFACE) ? 'left' : 'right';
+    const tabs = [STATE_SURFACE, ...start[side].tabs.filter((id) => id !== STATE_SURFACE)];
+    start[side] = { ...start[side], tabs, active: STATE_SURFACE, collapsed: false };
+  }
+  return start;
 }
 
 function cloneLayout(layout: PanelLayout): PanelLayout {
@@ -180,12 +182,11 @@ function addTabToSide(layout: PanelLayout, surfaceId: string, activate: boolean)
 }
 
 /**
- * Merge persisted panel layout over defaults; malformed fields fall back,
- * unknown surface ids are rejected, and each surface is placed on one side
+ * Merge a stored panel layout over the one it starts from; malformed fields fall
+ * back, unknown surface ids are rejected, and each surface is placed on one side
  * only (left keeps ownership; duplicates are removed from right).
  */
-export function mergeChatPanels(raw: unknown, hasPartyMembers: boolean, showsState = false): ChatPanelsState {
-  const base = defaultPanelsState(hasPartyMembers, showsState);
+export function mergeChatPanels(raw: unknown, base: ChatPanelsState = startingPanels()): ChatPanelsState {
   if (!isPlainJsonObject(raw)) return base;
   const mergeSide = (side: ChatPanelSide): PanelLayout => {
     const fallback = base[side];
@@ -201,7 +202,9 @@ export function mergeChatPanels(raw: unknown, hasPartyMembers: boolean, showsSta
     } else {
       tabs = [...fallback.tabs];
     }
-    const activeCandidate = validSurfaceId(candidate.active);
+    const activeCandidate = validSurfaceId(
+      candidate.active === undefined ? fallback.active : candidate.active,
+    );
     const active =
       activeCandidate !== null && tabs.includes(activeCandidate)
         ? activeCandidate
@@ -265,14 +268,13 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
   // --- Active chat + transient search/selection state ----------------------
 
   const activeChatId = ref<string | null>(null);
-  const searchOpen = ref(false);
-  const searchInitialQuery = ref('');
+  /** A search somebody asked for, until the Search panel takes it up. */
+  const searchAsked = shallowRef<{ chatId: string; query: string } | null>(null);
   const selectionMode = ref(false);
   const selectedIds = ref<string[]>([]);
 
   function resetTransient(): void {
-    searchOpen.value = false;
-    searchInitialQuery.value = '';
+    searchAsked.value = null;
     selectionMode.value = false;
     selectedIds.value = [];
   }
@@ -290,15 +292,16 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
     resetTransient();
   }
 
-  function openSearch(chatId: string, query = ''): void {
-    if (chatId && activeChatId.value !== chatId) bindChat(chatId);
-    searchInitialQuery.value = query ?? '';
-    searchOpen.value = true;
+  function askSearch(chatId: string, query = ''): void {
+    if (chatId) searchAsked.value = { chatId, query };
   }
 
-  function closeSearch(): void {
-    searchOpen.value = false;
-    searchInitialQuery.value = '';
+  /** The search asked for in this chat; it is handed out once. */
+  function takeSearch(chatId: string): string | null {
+    const asked = searchAsked.value;
+    if (!asked || asked.chatId !== chatId) return null;
+    searchAsked.value = null;
+    return asked.query;
   }
 
   function setSelectionMode(enabled: boolean): void {
@@ -349,12 +352,6 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
   /** Dragging a divider saves once it rests. */
   let widthSave: { chatId: string; timer: ReturnType<typeof setTimeout> } | null = null;
 
-  /** Chat store owns which members are enabled LLM party members. */
-  function chatHasPartyMembers(chatId: string): boolean {
-    if (chat.activeChatId !== chatId) return false;
-    return chat.hasEnabledParty === true;
-  }
-
   /** Whether the chat's card has a display that is open by default. */
   function chatShowsState(chatId: string): boolean {
     return chat.activeChatId === chatId && showsState(chat.extensionDefinitions);
@@ -367,10 +364,36 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
     return patch ? applyPanelsPatch(stored, patch) : stored;
   }
 
-  /** Effective panel layout for a chat: what is stored or being stored, over the defaults. */
+  const ownDefault = computed<unknown>(
+    () => uiState.getRow(UI_NAMESPACE_NAMES.layout, CHAT_PANELS_ROW_KEY, OWN_DEFAULT_SCOPE)?.value,
+  );
+  /** The user keeps a layout of their own for new chats. */
+  const hasOwnDefault = computed(
+    () => isPlainJsonObject(ownDefault.value) && Object.keys(ownDefault.value).length > 0,
+  );
+
+  function startFor(chatId: string): ChatPanelsState {
+    return startingPanels(ownDefault.value, chatShowsState(chatId));
+  }
+
+  /** Effective panel layout for a chat: what is stored or being stored, over how it starts. */
   function panelsFor(chatId: string): ChatPanelsState {
-    if (!chatId) return defaultPanelsState(false);
-    return mergeChatPanels(layoutRow(chatId), chatHasPartyMembers(chatId), chatShowsState(chatId));
+    return chatId ? mergeChatPanels(layoutRow(chatId), startFor(chatId)) : startingPanels();
+  }
+
+  /** New chats, and those whose panels were never changed, start like this chat. */
+  function keepAsDefault(chatId: string): Promise<boolean> {
+    const layout = panelsFor(chatId);
+    // A card that shows its state brings that panel itself.
+    if (chatShowsState(chatId)) {
+      layout.left = removeTabFromSide(layout.left, STATE_SURFACE);
+      layout.right = removeTabFromSide(layout.right, STATE_SURFACE);
+    }
+    return uiState.setValue(UI_NAMESPACE_NAMES.layout, CHAT_PANELS_ROW_KEY, OWN_DEFAULT_SCOPE, layout);
+  }
+
+  function forgetOwnDefault(): Promise<boolean> {
+    return uiState.setValue(UI_NAMESPACE_NAMES.layout, CHAT_PANELS_ROW_KEY, OWN_DEFAULT_SCOPE, {});
   }
 
   function cancelWidthSave(): void {
@@ -428,10 +451,7 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
     if (layout.collapsed && layout.tabs.length === 0) {
       // Its usual tab, unless that is open on the other side: then the side
       // opens empty and offers its + menu.
-      const usual =
-        side === 'left'
-          ? defaultLeftSurface(chatHasPartyMembers(chatId))
-          : defaultRightSurface(chatShowsState(chatId));
+      const usual = startFor(chatId)[side].active ?? DEFAULT_TABS[side][0]!;
       const taken = panelsFor(chatId)[side === 'left' ? 'right' : 'left'].tabs.includes(usual);
       mutatePanels(chatId, (current) =>
         withSide(
@@ -495,7 +515,11 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
 
   /** Back to the layout a new chat starts with. */
   function resetPanels(chatId: string): void {
-    mutatePanels(chatId, () => defaultPanelsState(chatHasPartyMembers(chatId)));
+    if (!chatId) return;
+    if (widthSave?.chatId === chatId) cancelWidthSave();
+    written.delete(chatId);
+    delete unsaved[chatId];
+    void uiState.setValue(UI_NAMESPACE_NAMES.layout, CHAT_PANELS_ROW_KEY, chatScope(chatId), {});
   }
 
   function setPanelWidth(chatId: string, side: ChatPanelSide, width: number): void {
@@ -510,7 +534,7 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
   }
 
   function sideForSurface(surfaceId: string): ChatPanelSide {
-    return LEFT_DEFAULT_SURFACES.has(surfaceId) ? 'left' : 'right';
+    return DEFAULT_TABS.left.includes(surfaceId) ? 'left' : 'right';
   }
 
   /**
@@ -611,10 +635,9 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
     // active chat + transient
     activeChatId,
     bindChat,
-    searchOpen,
-    searchInitialQuery,
-    openSearch,
-    closeSearch,
+    searchAsked,
+    askSearch,
+    takeSearch,
     selectionMode,
     selectedIds,
     setSelectionMode,
@@ -630,6 +653,9 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
     movePanelTab,
     placePanelTab,
     resetPanels,
+    hasOwnDefault,
+    keepAsDefault,
+    forgetOwnDefault,
     setPanelWidth,
     openPanelSurface,
     flushPendingWidths,

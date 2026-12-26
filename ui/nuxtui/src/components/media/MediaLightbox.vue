@@ -11,8 +11,8 @@
 // prevented keys stop here so the vendor overlay does not double-handle Escape.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import { useRouter } from 'vue-router';
 import ScrollPane from '@/components/container/ScrollPane.vue';
+import { useOpenInApp } from '@/app/open-in-app';
 import ImageTile from './ImageTile.vue';
 import PublicLinkButton from './PublicLinkButton.vue';
 import MediaSurfaceFrame from './MediaSurfaceFrame.vue';
@@ -75,7 +75,7 @@ const group = computed(() => variantGroup(images.value, currentId.value));
 
 // --- Turns ----------------------------------------------------------------------------
 
-const router = useRouter();
+const openInApp = useOpenInApp();
 const turnGroups = computed(() => galleryTurns(images.value, chat.turns ?? []));
 const turnIndex = computed(() =>
   turnGroups.value.findIndex((entry) => entry.images.some((row) => row.id === currentId.value)),
@@ -129,7 +129,7 @@ function goToTurn(): void {
   if (!target || !resolvedChatId.value) return;
   const location = turnLocation(resolvedChatId.value, target);
   requestClose();
-  void router.push(location);
+  void openInApp(location);
 }
 
 const stage = ref<InstanceType<typeof LightboxPicture> | null>(null);

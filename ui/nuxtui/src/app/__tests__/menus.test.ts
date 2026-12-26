@@ -7,6 +7,7 @@ import {
   buildTopBarNavItems,
   destinationForPath,
   getMenuAction,
+  pagesOverChat,
   resolveDocumentTitle,
 } from '../menus';
 
@@ -84,6 +85,24 @@ describe('top bar nav builders', () => {
     expect(buildTopBarNavItems('/chat/c1').filter((item) => item.active).map((item) => item.id)).toEqual([
       'chats',
     ]);
+  });
+
+  it("offers the chat's own settings first, then every page but the chat list, and Debug by itself", () => {
+    const pages = pagesOverChat('c 1', '/library/universes');
+    expect(pages.map((page) => [page.label, page.path])).toEqual([
+      ['This chat', '/chat/c%201/settings'],
+      ['Library', '/library'],
+      ['Connections', '/connections'],
+      ['All activity', '/activity'],
+      ['Settings', '/settings'],
+      ['Debug', '/settings/debug'],
+    ]);
+    const active = (path: string) =>
+      pagesOverChat('c1', path).filter((page) => page.active).map((page) => page.id);
+    expect(active('/library/universes')).toEqual(['library']);
+    expect(active('/chat/c1/settings')).toEqual(['chat']);
+    expect(active('/settings/scroll')).toEqual(['settings']);
+    expect(active('/settings/debug')).toEqual(['debug']);
   });
 
   it('builds the same destinations as mobile dropdown link items with the active destination flagged', () => {

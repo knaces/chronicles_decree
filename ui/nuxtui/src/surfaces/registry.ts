@@ -41,9 +41,12 @@ export function stateDisplayInstanceKey(chatId: string, display?: string): strin
 /** Host-agnostic placeholder loader for declared-only surfaces (auth.step-up). */
 const placeholderSurface = () => import('@/components/surfaces/SurfacePlaceholder.vue');
 const newChatDialog = () => import('@/components/chat/NewChatDialog.vue');
-const chatSettingsDialog = () => import('@/components/settings/ChatSettingsDialog.vue');
-const chatSearchStrip = () => import('@/components/chat/SearchStrip.vue');
+const chatSettingsForm = () => import('@/components/settings/ChatSettingsDialog.vue');
+const chatSearchPanel = () => import('@/components/panels/SearchPanel.vue');
 const chatPartyPanel = () => import('@/components/panels/PartyPanel.vue');
+const chatCardPanel = () => import('@/components/panels/CardPanel.vue');
+const chatPromptsPanel = () => import('@/components/panels/PromptsPanel.vue');
+const chatConnectionPanel = () => import('@/components/panels/ConnectionPanel.vue');
 const chatLorePanel = () => import('@/components/panels/LorePanel.vue');
 const chatActivityPanel = () => import('@/components/panels/ActivityPanel.vue');
 const chatMediaPanel = () => import('@/components/panels/MediaPanel.vue');
@@ -74,23 +77,15 @@ const SURFACE_LIST: SurfaceDefinition[] = [
     load: newChatDialog,
   },
   {
-    id: 'chat.settings',
-    title: () => 'Chat settings',
-    contexts: ['chat'],
-    hosts: ['overlay', 'window'],
-    defaultHost: 'overlay',
-    instanceKey: chatInstanceKey,
-    overlayVariant: 'slideover',
-    load: chatSettingsDialog,
-  },
-  {
     id: 'chat.search',
     title: () => 'Search',
     contexts: ['chat'],
-    hosts: ['inline'],
-    defaultHost: 'inline',
+    hosts: ['panel', 'window'],
+    defaultHost: 'panel',
     instanceKey: chatInstanceKey,
-    load: chatSearchStrip,
+    windowSize: { width: 520, height: 720 },
+    icon: icons.search,
+    load: chatSearchPanel,
   },
   {
     id: 'chat.party',
@@ -101,6 +96,16 @@ const SURFACE_LIST: SurfaceDefinition[] = [
     instanceKey: chatInstanceKey,
     icon: icons.users,
     load: chatPartyPanel,
+  },
+  {
+    id: 'chat.card',
+    title: () => 'Card',
+    contexts: ['chat'],
+    hosts: ['panel', 'window'],
+    defaultHost: 'panel',
+    instanceKey: chatInstanceKey,
+    icon: icons.globe,
+    load: chatCardPanel,
   },
   {
     id: 'chat.lore',
@@ -131,6 +136,36 @@ const SURFACE_LIST: SurfaceDefinition[] = [
     instanceKey: chatInstanceKey,
     icon: icons.image,
     load: chatMediaPanel,
+  },
+  {
+    id: 'chat.prompts',
+    title: () => 'Prompts',
+    contexts: ['chat'],
+    hosts: ['panel', 'window'],
+    defaultHost: 'panel',
+    instanceKey: chatInstanceKey,
+    icon: icons.list,
+    load: chatPromptsPanel,
+  },
+  {
+    id: 'chat.connection',
+    title: () => 'Connection',
+    contexts: ['chat'],
+    hosts: ['panel', 'window'],
+    defaultHost: 'panel',
+    instanceKey: chatInstanceKey,
+    icon: icons.plug,
+    load: chatConnectionPanel,
+  },
+  {
+    id: 'chat.settings',
+    title: () => 'Chat settings',
+    contexts: ['chat'],
+    hosts: ['page', 'window'],
+    defaultHost: 'page',
+    instanceKey: chatInstanceKey,
+    icon: icons.settings,
+    load: chatSettingsForm,
   },
   {
     id: 'chat.state',
@@ -306,11 +341,6 @@ export function surfacesForHost(host: SurfaceHost): SurfaceDefinition[] {
 /** Declared panel-hosted surfaces (symmetric left/right panel registry, IA order). */
 export function panelSurfaces(): SurfaceDefinition[] {
   return surfacesForHost('panel');
-}
-
-/** Default left panel surface: Party when the chat has members, else Lore. */
-export function defaultPanelSurface(hasMembers: boolean): string {
-  return hasMembers ? 'chat.party' : 'chat.lore';
 }
 
 /** All surfaces that can open in a real browser window. */

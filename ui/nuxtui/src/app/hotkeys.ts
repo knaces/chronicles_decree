@@ -58,6 +58,7 @@ export const SHORTCUTS: readonly ShortcutEntry[] = Object.freeze([
   { id: 'global.help', keys: '?', label: 'Show keyboard shortcuts', scope: 'global' },
 
   // --- Chat workspace (implemented by the chat workspace) ---
+  { id: 'chat.search', keys: 'Mod+Shift+F', label: 'Search this chat', scope: 'chat' },
   { id: 'chat.prevTurn', keys: 'Alt+ArrowUp', label: 'Previous turn', scope: 'chat' },
   { id: 'chat.nextTurn', keys: 'Alt+ArrowDown', label: 'Next turn', scope: 'chat' },
   { id: 'chat.latestTurn', keys: 'Alt+End', label: 'Jump to latest turn', scope: 'chat' },

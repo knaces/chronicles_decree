@@ -1,6 +1,6 @@
 // Surface registry types (blueprint section 9): one definition per surface,
 // usable in every host it allows (menu, page, panel, overlay, browser window,
-// inline strip, or auth route).
+// or auth route).
 import type { IconRef } from '@/design/icons';
 
 export type SurfaceHost =
@@ -9,7 +9,6 @@ export type SurfaceHost =
   | 'panel'
   | 'overlay'
   | 'window'
-  | 'inline'
   | 'route';
 
 /** Context carried by a surface instance; routes encode it as query params. */
@@ -31,14 +30,6 @@ export interface SurfaceContext {
   entityId?: string;
   extra?: Record<string, string>;
 }
-
-/**
- * Overlay-host presentation, owned by the registry: `dialog` (default) renders
- * the centered modal frame, `slideover` renders the full-height side drawer
- * (right edge). Non-overlay hosts ignore it (`SurfaceHost` has no `rail`
- * value: framing-doc "rail" is the panel/menu/inline host family).
- */
-export type SurfaceOverlayVariant = 'dialog' | 'slideover';
 
 export interface SurfaceDefinition {
   id: string;
@@ -68,15 +59,8 @@ export interface SurfaceDefinition {
    * host, isFlatOverlaySurface is false, and openOverlay rejects it.
    */
   declaredOnly?: boolean;
-  /**
-   * Overlay-host frame variant for flat overlay surfaces (`overlay` host): the
-   * generic overlay host renders `dialog` (default) as a centered modal and
-   * `slideover` as a full-height right side drawer. Only the frame changes;
-   * body/footer/chrome contracts stay identical.
-   */
   /** Overlay that only shows something: a click beside it closes it. */
   informational?: boolean;
-  overlayVariant?: SurfaceOverlayVariant;
   /** Wider centered modal, for a body with things side by side. */
   wide?: boolean;
 }

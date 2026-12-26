@@ -33,11 +33,6 @@ export interface HistoryFilters {
   [key: string]: string | undefined;
 }
 
-export interface DebugPrefs {
-  payloadPreview: boolean;
-  [key: string]: JsonValue;
-}
-
 /** A named set of tags the user applies to gallery pictures. */
 export interface TagSet {
   name: string;
@@ -59,7 +54,6 @@ export interface PrefsState {
   rebuildHint: boolean;
   historyFilters: HistoryFilters;
   quickReplySend: QuickReplySendPreference;
-  debug: DebugPrefs;
   /** Last opened chat id (landing resume card). */
   lastChatId: string | null;
   /** Persona of the chat made last: '' for none, null before the first. */
@@ -82,7 +76,6 @@ export const PREF_KEYS = [
   'rebuildHint',
   'historyFilters',
   'quickReplySend',
-  'debug',
   'lastChatId',
   'lastPersonaId',
   'pinnedChatIds',
@@ -101,7 +94,6 @@ export const DEFAULT_PREFS: PrefsState = {
   rebuildHint: true,
   historyFilters: {},
   quickReplySend: 'send',
-  debug: { payloadPreview: false },
   lastChatId: null,
   lastPersonaId: null,
   pinnedChatIds: [],
@@ -191,7 +183,6 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
     rebuildHint: DEFAULT_PREFS.rebuildHint,
     historyFilters: {},
     quickReplySend: DEFAULT_PREFS.quickReplySend,
-    debug: { ...DEFAULT_PREFS.debug },
     lastChatId: null,
     lastPersonaId: null,
     pinnedChatIds: [],
@@ -232,15 +223,6 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
       if (value !== undefined) next[key] = value;
     }
     out.historyFilters = next;
-  }
-  const debug = rowValues.debug;
-  if (isRecord(debug)) {
-    const next: DebugPrefs = { ...DEFAULT_PREFS.debug };
-    for (const [key, value] of Object.entries(debug)) {
-      if (value !== undefined) next[key] = cloneValue(value as JsonValue);
-    }
-    if (typeof next.payloadPreview !== 'boolean') next.payloadPreview = false;
-    out.debug = next;
   }
   return out;
 }

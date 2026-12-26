@@ -26,7 +26,9 @@ import {
   login,
   normalizeText,
   openChat,
+  openChatSettings,
   openPanelTab,
+  popOutPanelTab,
   readMockState,
   releaseSaves,
   releaseStream,
@@ -247,13 +249,11 @@ test('panels, popout + restore focus/content + dock, image flow', async ({ page,
   const composer = page.getByRole('textbox', { name: 'Message text' });
   await expect(composer).toBeVisible();
 
-  // Left panel starts as a rail and defaults to Party (seeded chat has LLM members).
+  // Both sides start open: Party on the left (the seeded chat has LLM members).
   const leftPanel = page.locator('[data-panel-side="left"]');
-  await page.getByRole('button', { name: 'Expand left panel', exact: true }).click();
   await expect(leftPanel.locator('[data-party-panel]')).toBeVisible();
 
   // The right panel opens on Activity; Context is a tab beside it.
-  await page.getByRole('button', { name: 'Expand right panel', exact: true }).click();
   const rightPanel = page.locator('[data-panel-side="right"]');
   await expect(rightPanel.locator('[data-activity-panel]')).toBeVisible();
   await openPanelTab(page, 'right', 'chat.context', 'Context');
@@ -303,7 +303,7 @@ test('panels, popout + restore focus/content + dock, image flow', async ({ page,
     .toBeLessThanOrEqual(2);
   await expect(leftPanel.locator('[data-party-panel]')).toHaveCount(1);
   await expect(rightPanel.locator('[data-context-panel]')).toHaveCount(1);
-  // Desktop pressure constrains both rails without saving the computed sizes.
+  // Desktop pressure constrains the rails without saving the computed sizes.
   const rightDesiredWidth = (await rightPanel.boundingBox())!.width;
   await page.setViewportSize({ width: 800, height: 900 });
   await expect.poll(async () => (await center.boundingBox())!.width).toBeGreaterThanOrEqual(316);
@@ -316,9 +316,7 @@ test('panels, popout + restore focus/content + dock, image flow', async ({ page,
 
   // Pop the left panel out to a real browser window: the panel shows a
   // placeholder and the popup renders the pinned surface content.
-  const popupPromise = context.waitForEvent('page');
-  await leftPanel.locator('[data-panel-popout]').click();
-  const popup = await popupPromise;
+  const popup = await popOutPanelTab(page, 'left');
   await popup.waitForLoadState('domcontentloaded');
   await expect(popup).toHaveURL(/\/popout\/chat\.party/);
   await expect(popup.locator('[data-party-panel]')).toBeVisible();
@@ -373,12 +371,10 @@ test('panels, popout + restore focus/content + dock, image flow', async ({ page,
   await expect(leftPanel.locator('[data-party-member]')).toHaveCount(2);
   await expect(page.locator('[data-party-panel]:visible')).toHaveCount(1);
 
-  // Chat settings uses a named slideover and a footer outside its body.
-  await page.locator('[data-chat-tool="settings"]').click();
-  const chatSettings = page.getByRole('dialog', { name: 'Chat settings' });
-  await expect(chatSettings.getByRole('heading', { name: 'Chat settings' })).toBeVisible();
-  await expect(chatSettings.locator('[data-overlay-dialog-footer] [data-footer-save]')).toBeVisible();
-  await chatSettings.getByRole('button', { name: 'Close', exact: true }).click();
+  // Chat settings is a page of the dialog over the chat, with its own footer.
+  const chatSettings = await openChatSettings(page);
+  await expect(chatSettings.locator('[data-footer-save]')).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(chatSettings).toBeHidden();
 
   // Timeline media card -> lightbox -> close.
@@ -1435,9 +1431,6 @@ test('resizing across layout breakpoints keeps open work', async ({ page }) => {
   const log = page.locator('[data-chat-timeline-scroller]');
   await page.locator('[data-chat-center] textarea').first().fill('Unsent draft');
   const panel = page.locator('[data-panel-body="left"]');
-  if (!(await panel.isVisible())) {
-    await page.getByRole('button', { name: 'Expand left panel', exact: true }).click();
-  }
   await expect.poll(() => panel.evaluate((element) => {
     element.scrollTop = 150;
     return element.scrollTop;
@@ -1461,7 +1454,6 @@ test('party members reply when asked, alone and together', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page);
   await openChat(page, 'c1');
-  await page.getByRole('button', { name: 'Expand left panel', exact: true }).click();
   const party = page.locator('[data-panel-side="left"] [data-party-panel]');
   const rows = async () =>
     page.evaluate(async () => (await (await fetch('/chats/c1/state')).json()).rows as { id: string; text: string; role: string; member_id?: string }[]);
@@ -1536,8 +1528,6 @@ test('side panels: bodies render, move/collapse survival, narrow drawer', async 
   const left = page.locator('[data-panel-side="left"]');
   const right = page.locator('[data-panel-side="right"]');
 
-  await page.getByRole('button', { name: 'Expand left panel', exact: true }).click();
-
   // Party is the default left body: compact member cards, one FormFooter
   // save in the host target, and an independently scrolling panel body.
   await expect(left.locator('[data-party-panel]')).toBeVisible();
@@ -1551,7 +1541,6 @@ test('side panels: bodies render, move/collapse survival, narrow drawer', async 
   expect(scrolled).toBeGreaterThan(0);
 
   // The right side opens on Activity; Context loads its summary by itself.
-  await page.getByRole('button', { name: 'Expand right panel', exact: true }).click();
   await expect(right.locator('[data-activity-panel]')).toBeVisible();
   await expect(right.locator('[data-activity-active-empty]')).toContainText('Nothing is running');
   await openPanelTab(page, 'right', 'chat.context', 'Context');
@@ -1718,8 +1707,7 @@ test('media/dialogs: settings tabs, lightbox zoom, help/restore/confirm/status, 
   await openChat(page, 'c1');
 
   // Chat settings: UTabs tabpanel switching, one guarded footer, clean close.
-  await page.locator('[data-chat-tool="settings"]').click();
-  const settingsDialog = page.getByRole('dialog', { name: 'Chat settings' });
+  const settingsDialog = await openChatSettings(page);
   await expect(page.locator('[data-chat-settings-dialog]')).toBeVisible();
   await expect(page.locator('[data-chat-settings-tabs]')).toHaveAttribute(
     'data-active-tab',
@@ -1731,9 +1719,8 @@ test('media/dialogs: settings tabs, lightbox zoom, help/restore/confirm/status, 
     'history',
   );
   await expect(page.locator('[data-chat-settings-tab="history"]')).toBeVisible();
-  await expect(settingsDialog.getByRole('button', { name: 'Close', exact: true })).toHaveCount(1);
   await expect(settingsDialog.locator('[data-footer-save]')).toBeDisabled();
-  await settingsDialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.keyboard.press('Escape');
   await expect(settingsDialog).toBeHidden();
 
   // Composer commands help opens from the composer overflow menu (the
@@ -1956,11 +1943,92 @@ test('an exported chat imports as a new chat and names what is missing', async (
   await expect(page).toHaveURL(/\/chat\/[^/]+$/);
 });
 
+// Library, Connections, Settings and the chat's own settings are pages of one
+// dialog over the chat, which stays open behind it.
+test('one dialog over the chat holds the pages and asks before unsaved changes are left', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page);
+  await openChat(page, 'c1');
+  const composer = page.getByRole('textbox', { name: 'Message text' });
+  await composer.fill('Unsent words');
+  const pages = page.locator('[data-chat-tool="pages"]');
+  const pane = page.locator('[data-chat-page-pane]');
+
+  await pages.click();
+  await page.locator('[data-chat-page="connections"]').click();
+  await expect(page).toHaveURL(/\/connections/);
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveCount(0);
+  await expect(page).toHaveURL(/\/chat\/c1$/);
+  await expect(composer).toHaveValue('Unsent words');
+
+  // It opens on the page it was last on.
+  await pages.click();
+  await expect(page).toHaveURL(/\/connections/);
+  await page.locator('[data-chat-page="chat"]').click();
+  await pane.locator('[data-chat-settings-name]').fill('Another name');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /Discard/ }).last().click();
+  await expect(pane).toHaveCount(0);
+  await expect(page.locator('[data-chat-name]')).not.toHaveText('Another name');
+
+  // A phone gets the whole screen for it.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.locator('[data-chat-tools-menu]').click();
+  await page.getByRole('menuitem', { name: 'Library & settings', exact: true }).click();
+  await expect(pane).toBeVisible();
+  const box = async () => {
+    const at = (await page.getByRole('dialog').filter({ has: pane }).boundingBox())!;
+    return [at.x, at.y, at.width, at.height].map(Math.round);
+  };
+  await expect.poll(box).toEqual([0, 0, 390, 800]);
+});
+
+test('search keeps its results after a jump and moves the chat from its own window', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page);
+  await openChat(page, 'c3');
+  await page.keyboard.press('Control+Shift+F');
+  const input = page.locator('[data-search-input]');
+  await expect(input).toBeFocused();
+  await input.fill('the');
+  const hits = page.locator('[data-search-hit]');
+  await hits.first().click();
+  await expect(page).toHaveURL(/[?&]row=/);
+  await expect(hits.first()).toBeVisible();
+
+  const popup = await popOutPanelTab(page, 'right');
+  await popup.locator('[data-search-input]').fill('the');
+  await expect(popup.locator('[data-search-hit]').nth(3)).toBeVisible();
+  const before = page.url();
+  await popup.locator('[data-search-hit]').nth(3).click();
+  await expect.poll(() => page.url()).not.toBe(before);
+  await expect(popup).toHaveURL(/\/popout\/chat\.search/);
+});
+
+test('the layout of side panels becomes the start of new chats when asked', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page);
+  await openChat(page, 'c1');
+  const left = page.locator('[data-panel-side="left"]');
+  await openPanelTab(page, 'left', 'chat.lore', 'Lore');
+  await expect(left.locator('[data-lore-panel]')).toBeVisible();
+  // Another chat still starts as shipped, until the layout is kept.
+  await openChat(page, 'c3');
+  await expect(left.locator('[data-party-panel]')).toBeVisible();
+  await openChat(page, 'c1');
+  await expect(left.locator('[data-lore-panel]')).toBeVisible();
+  await left.locator('[data-panel-add-tab]').click();
+  await page.getByRole('menuitem', { name: /^Use this layout for new chats/ }).click();
+  await openChat(page, 'c3');
+  await expect(left.locator('[data-lore-panel]')).toBeVisible();
+});
+
 test('chat search marks the match and browses messages by page', async ({ page }) => {
   await login(page);
   await openChat(page, 'c3');
-  await page.locator('[data-chat-tool="search"]').click();
-  const strip = page.locator('[data-search-strip]');
+  await openPanelTab(page, 'right', 'chat.search', 'Search');
+  const strip = page.locator('[data-search-panel]');
   await strip.locator('[data-search-browse]').click();
   const hits = strip.locator('[data-search-hit]');
   await expect(hits.first()).toBeVisible();
@@ -1987,7 +2055,7 @@ test('a message is read aloud with a speech connection chosen for the chat', asy
   });
   await page.reload({ waitUntil: 'domcontentloaded' });
 
-  await page.locator('[data-chat-tool="settings"]').click();
+  await openChatSettings(page);
   await page.getByRole('tab', { name: 'Speech' }).click();
   await page.locator('[data-setting-input="speech.connection_id"]').click();
   await page.getByRole('option', { name: /Voices/ }).click();
