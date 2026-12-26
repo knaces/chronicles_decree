@@ -1,7 +1,8 @@
 package provider
 
-// session.go adds the per-conversation session header that some hosts require
-// to route a conversation and reuse its prompt cache.
+// session.go holds what single hosts of a shared protocol want differently: the
+// per-conversation session header some need to route a conversation and reuse
+// its prompt cache, and request fields one refuses.
 
 import (
 	"crypto/sha256"
@@ -42,4 +43,11 @@ func sessionHeaders(headers map[string]string, baseURL, chatID, connectionID str
 	}
 	out[openCodeSessionHeader] = "cd-" + hex.EncodeToString(sum[:16])
 	return out
+}
+
+// refusesStreamOptions names the host whose published request schema allows no
+// unknown fields and lacks stream_options (Mistral).
+func refusesStreamOptions(baseURL string) bool {
+	u, err := url.Parse(baseURL)
+	return err == nil && strings.EqualFold(u.Hostname(), "api.mistral.ai")
 }

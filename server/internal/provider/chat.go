@@ -97,6 +97,7 @@ func (m *Manager) OpenChat(ctx context.Context, req OpenChatRequest) (*ChatStrea
 	}
 	apiReq.CacheControl = cacheControlFor(target.protocol, target.connection.Model,
 		connectionOptionsMap(target.connection.Options), req.Breakpoints)
+	apiReq.NoStreamOptions = refusesStreamOptions(target.apiRow.BaseURL)
 	target.headers = sessionHeaders(target.headers, target.apiRow.BaseURL, req.Tag.ChatID, req.ConnectionID)
 	errs := m.errorReporter(target.auth, target.headers)
 	call := m.trackCall(ctx, req, target, apiReq)

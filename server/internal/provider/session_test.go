@@ -19,3 +19,9 @@ func TestSessionHeadersOnlyForOpenCode(t *testing.T) {
 		t.Fatalf("configured header replaced: %v", got)
 	}
 }
+
+func TestStreamOptionsLeftOutForMistralOnly(t *testing.T) {
+	if !refusesStreamOptions("https://api.mistral.ai/v1") || refusesStreamOptions("https://api.deepseek.com") {
+		t.Fatal("wrong host treated as refusing stream_options")
+	}
+}

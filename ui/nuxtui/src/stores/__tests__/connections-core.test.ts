@@ -29,7 +29,6 @@ import {
   validateApiDraft,
   validateConnectionDraft,
   API_PROTOCOLS,
-  baseUrlForProtocol,
   CONNECTION_SCROLL_CACHE_BILLING_MODES,
   CONNECTION_SCROLL_CACHE_KEEPALIVE_MODES,
   connectionScrollCacheValue,
@@ -671,14 +670,5 @@ describe('filtering', () => {
       connection: 'connection:__new__',
     });
     expect(connectionNewEntityId('api')).toBe('api:__new__');
-  });
-});
-
-describe('provider base URL presets', () => {
-  it('prefills fixed-address providers and keeps a typed URL', () => {
-    expect(baseUrlForProtocol('openrouter', '')).toBe('https://openrouter.ai/api/v1');
-    expect(baseUrlForProtocol('nanogpt', 'https://openrouter.ai/api/v1')).toBe('https://api.nano-gpt.com');
-    expect(baseUrlForProtocol('openai', 'https://api.nano-gpt.com')).toBe('');
-    expect(baseUrlForProtocol('nanogpt', 'http://my-proxy:5000')).toBe('http://my-proxy:5000');
   });
 });

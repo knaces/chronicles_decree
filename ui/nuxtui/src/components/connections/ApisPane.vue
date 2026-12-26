@@ -15,6 +15,7 @@ import {
   API_PROTOCOLS,
   apiDisplayName,
   apiEndpointSummary,
+  apiProtocolLabel,
   filterApis,
   useConnectionsStore,
   useSettingsStore,
@@ -28,19 +29,6 @@ const settings = useSettingsStore();
 const connections = useConnectionsStore();
 
 const FILTER_ALL = '__all__';
-const PROTOCOL_LABELS: Record<string, string> = {
-  openai: 'OpenAI',
-  openrouter: 'OpenRouter',
-  nanogpt: 'NanoGPT',
-  koboldcpp: 'KoboldCPP',
-};
-
-function protocolLabel(protocol: string): string {
-  const known = PROTOCOL_LABELS[protocol.toLowerCase()];
-  if (known) return known;
-  return protocol.length > 0 ? protocol.charAt(0).toUpperCase() + protocol.slice(1) : protocol;
-}
-
 const search = computed(() => connections.filters.api.search);
 const filter = computed(() => connections.filters.api.filter);
 
@@ -68,11 +56,11 @@ const filterItems = computed(() => {
     { label: 'All protocols', value: FILTER_ALL },
   ];
   for (const protocol of API_PROTOCOLS) {
-    items.push({ label: protocolLabel(protocol), value: protocol });
+    items.push({ label: apiProtocolLabel(protocol), value: protocol });
   }
   const current = filter.value;
   if (current && !items.some((item) => item.value.toLowerCase() === current.toLowerCase())) {
-    items.push({ label: protocolLabel(current), value: current });
+    items.push({ label: apiProtocolLabel(current), value: current });
   }
   return items;
 });
@@ -99,7 +87,7 @@ function rowLabel(item: unknown): string {
 function rowMeta(item: unknown): string {
   const api = asApi(item);
   const endpoint = apiEndpointSummary(api);
-  const protocol = protocolLabel(api.protocol.trim()) || 'unknown protocol';
+  const protocol = apiProtocolLabel(api.protocol.trim()) || 'unknown protocol';
   return `${endpoint} - ${protocol}`;
 }
 

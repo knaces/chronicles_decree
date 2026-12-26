@@ -2,6 +2,8 @@
 // UFormField with its `help` as a FieldHelp beside the label. The text stays in
 // the DOM for screen readers, so the control is still described by it. `note`
 // is a short fact about the current value and stays visible under the control.
+// `groupLabel` is what shows inside a titled group whose title already says the
+// rest; `label` stays the full name for screen readers and the help button.
 import { useSlots } from 'vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
 import { useSectionField } from './sections';
@@ -12,12 +14,13 @@ defineOptions({ inheritAttrs: false });
 const props = withDefaults(
   defineProps<{
     label?: string;
+    groupLabel?: string | undefined;
     help?: string;
     note?: string;
     error?: string | boolean;
     ui?: Record<string, string>;
   }>(),
-  { label: undefined, help: undefined, note: undefined, error: undefined, ui: () => ({}) },
+  { label: undefined, groupLabel: undefined, help: undefined, note: undefined, error: undefined, ui: () => ({}) },
 );
 
 useSectionField(() => ({ error: Boolean(props.error) }));
@@ -27,7 +30,8 @@ const slots = useSlots();
 // later (an error) renders this component again.
 const forwarded = (): string[] => Object.keys(slots).filter((name) => name !== 'hint');
 const theme = (): Record<string, string> => ({
-  labelWrapper: 'justify-start',
+  // relative: the hidden full label must not stretch the page it is scrolled in.
+  labelWrapper: 'relative justify-start',
   ...props.ui,
   ...(slots.help ? {} : { help: 'sr-only' }),
 });
@@ -40,6 +44,10 @@ const theme = (): Record<string, string> => ({
         <FieldHelp v-if="props.help" :text="props.help" :label="props.label" />
         <slot name="hint" />
       </span>
+    </template>
+    <template v-if="props.groupLabel && props.groupLabel !== props.label" #label>
+      <span aria-hidden="true">{{ props.groupLabel }}</span>
+      <span class="sr-only">{{ props.label }}</span>
     </template>
     <template v-for="name in forwarded()" :key="name" #[name]="scope">
       <slot :name="name" v-bind="scope ?? {}" />

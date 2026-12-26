@@ -61,6 +61,7 @@ function changed(group: SystemSectionGroup): boolean {
         >
           <FormField
             :label="def.label"
+            :group-label="def.groupLabel"
             :name="def.path"
             :help="def.help"
             :error="form.fieldError(def.path) || undefined"

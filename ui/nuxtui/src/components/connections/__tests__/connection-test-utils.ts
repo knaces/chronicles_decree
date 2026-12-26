@@ -13,6 +13,7 @@ import type { VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import UApp from '@nuxt/ui/components/App.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import { of } from 'rxjs';
 import type {
@@ -273,6 +274,13 @@ export async function chooseSelect(
       ? selectByAttribute(app, hook, attrValue)
       : selectByHookValue(app, hook);
   select.vm.$emit('update:modelValue', value);
+  await settle();
+}
+
+/** Choose a provider in the API editor. */
+export async function chooseProvider(app: VueWrapper, id: string): Promise<void> {
+  const select = app.findComponent(USelectMenu) as unknown as VueWrapper;
+  select.vm.$emit('update:modelValue', id);
   await settle();
 }
 

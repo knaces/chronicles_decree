@@ -224,8 +224,8 @@ describe('SettingsScrollTab', () => {
     for (const path of ADVANCED_FIELDS) expect(field(app, path).exists(), path).toBe(true);
     expect(field(app, 'scroll.connection.budget.preset').exists()).toBe(false);
     expect(app.findAll('[data-budget-fields] [data-field-group] legend').map((el) => el.text())).toEqual([
-      'How the context is split',
-      'Shortening and rebuilds',
+      'Shares in percent',
+      'Chat history',
     ]);
     const reserved = field(app, 'scroll.connection.budget.shares.reserved').find('input');
     expect((reserved.element as HTMLInputElement).value).toBe('30');

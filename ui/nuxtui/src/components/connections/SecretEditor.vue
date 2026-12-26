@@ -346,6 +346,7 @@ const deleteMessage = computed(() => {
             <FormField
               v-if="askValue"
               label="Secret value"
+              group-label="Value"
               name="value"
               required
               help="Write-only: sent once, never shown again."
@@ -382,7 +383,7 @@ const deleteMessage = computed(() => {
               </template>
             </FormField>
             <div v-else data-secret-stored class="flex min-w-0 flex-col gap-1">
-              <span class="text-sm font-medium text-highlighted">Secret value</span>
+              <span class="text-sm font-medium text-highlighted">Value</span>
               <div class="flex min-w-0 flex-wrap items-center gap-2">
                 <span class="font-mono text-sm text-muted" aria-hidden="true">••••••••••••</span>
                 <span class="text-sm text-muted">Key saved</span>

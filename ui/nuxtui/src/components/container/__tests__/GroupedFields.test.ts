@@ -2,6 +2,9 @@
 import { expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import GroupedFields from '../GroupedFields.vue';
+import FormField from '../FormField.vue';
+import { PROFILE_FIELD_DEFS } from '@/stores/profile-config-core';
+import { SYSTEM_LEAF_DEFS } from '@/components/settings/admin/admin-system-catalog';
 
 it('shows fields without a group first, then each group once under its title', () => {
   const app = mount(GroupedFields, {
@@ -17,4 +20,22 @@ it('shows fields without a group first, then each group once under its title', (
   });
   expect(app.findAll('i').map((el) => el.text())).toEqual(['b', 'a', 'd', 'c']);
   expect(app.findAll('fieldset').map((el) => el.get('legend').text())).toEqual(['All lore', 'Mid-chat']);
+});
+
+it('shows the short label under a title and keeps the full one for screen readers', () => {
+  const app = mount(FormField, {
+    props: { label: 'Image width', groupLabel: 'Width' },
+    slots: { default: '<input>' },
+  });
+  const label = app.get('label');
+  expect(label.get('[aria-hidden]').text()).toBe('Width');
+  expect(label.get('.sr-only').text()).toBe('Image width');
+});
+
+it('no group title says again what its fields are called', () => {
+  const plain = (text: string) => text.toLowerCase().replace(/\(.*?\)/g, '').trim();
+  for (const def of [...PROFILE_FIELD_DEFS, ...SYSTEM_LEAF_DEFS]) {
+    if (!def.subgroup) continue;
+    expect(plain(def.groupLabel ?? def.label), def.path).not.toContain(plain(def.subgroup));
+  }
 });

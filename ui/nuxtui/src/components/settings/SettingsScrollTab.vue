@@ -63,6 +63,7 @@ const SUMMARY: Record<string, string> = {
           :form="form"
           :defs="group.defs"
           :window-tokens="sample?.context_size ?? 0"
+          titled
           @reset="form.resetField"
         >
           <p data-budget-basis class="m-0 text-xs text-muted">
@@ -81,6 +82,7 @@ const SUMMARY: Record<string, string> = {
               :form="form"
               :path="def.path"
               :label="def.label"
+              :group-label="def.groupLabel"
               :help="def.help"
               :inline="isSimpleConfigControl(def.control)"
               @reset="form.resetField(def.path)"

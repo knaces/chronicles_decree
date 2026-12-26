@@ -403,7 +403,7 @@ func (c *Client) ListProviders(ctx context.Context, protocol Protocol, ep Endpoi
 	if protocol == nil {
 		return nil, &UpstreamError{Message: "protocol is not registered"}
 	}
-	base, err := endpointBase(ep)
+	base, err := endpointBase(protocol, ep)
 	if err != nil {
 		return nil, err
 	}
@@ -443,7 +443,7 @@ func (c *Client) do(ctx context.Context, protocol Protocol, ep Endpoint, auth Au
 	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") {
 		target = path
 	} else {
-		base, err := endpointBase(ep)
+		base, err := endpointBase(protocol, ep)
 		if err != nil {
 			return nil, &UpstreamError{Message: err.Error(), Type: "validation"}
 		}

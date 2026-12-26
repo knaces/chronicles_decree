@@ -62,6 +62,15 @@ type openAIProtocol struct {
 
 func (p *openAIProtocol) Name() string { return p.kind.name }
 
+// FixedBasePath is where OpenAI-compatible programs keep the API when only a
+// host and port are given.
+func (p *openAIProtocol) FixedBasePath() string {
+	if p.kind.name == ProtocolOpenAI {
+		return "/v1"
+	}
+	return ""
+}
+
 func (p *openAIProtocol) ChatPath(req *Request) (string, error) {
 	return p.kind.chatPath, nil
 }
@@ -84,7 +93,7 @@ func (p *openAIProtocol) Frame(req *Request) (map[string]any, error) {
 		"messages": p.frameMessages(messages, req.CacheControl),
 		"stream":   req.Stream,
 	}
-	if req.Stream {
+	if req.Stream && !req.NoStreamOptions {
 		body["stream_options"] = map[string]any{"include_usage": true}
 	}
 	return body, nil
@@ -755,6 +764,8 @@ type providerModel struct {
 	ID              string  `json:"id"`
 	OwnedBy         string  `json:"owned_by"`
 	ContextLength   flexInt `json:"context_length"`
+	ContextWindow   flexInt `json:"context_window"`   // DeepSeek
+	MaxInputTokens  flexInt `json:"max_input_tokens"` // Anthropic
 	MaxOutputTokens flexInt `json:"max_output_tokens"`
 	TopProvider     struct {
 		MaxCompletionTokens flexInt `json:"max_completion_tokens"`
@@ -808,8 +819,10 @@ func modelsFromProvider(rows []providerModel) []Model {
 		if model.MaxOutputTokens == 0 {
 			model.MaxOutputTokens = int64(row.TopProvider.MaxCompletionTokens)
 		}
-		if model.ContextWindow == 0 {
-			model.ContextWindow = int64(row.Limit.Context)
+		for _, listed := range []flexInt{row.Limit.Context, row.ContextWindow, row.MaxInputTokens} {
+			if model.ContextWindow == 0 {
+				model.ContextWindow = int64(listed)
+			}
 		}
 		if model.MaxOutputTokens == 0 {
 			model.MaxOutputTokens = int64(row.Limit.Output)

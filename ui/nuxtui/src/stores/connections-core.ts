@@ -32,24 +32,6 @@ export function connectionNewEntityId(kind: ConnectionEntityKind): string {
 export const API_PROTOCOLS = ['openai', 'openrouter', 'nanogpt', 'koboldcpp'] as const;
 export type ApiProtocol = (typeof API_PROTOCOLS)[number];
 
-/**
- * Fixed public API address per protocol, prefilled in the API editor. Each
- * value is the base the server's protocol paths append to (NanoGPT paths
- * already carry `/api/v1`). `openai` and `koboldcpp` serve arbitrary hosts.
- */
-export const API_PROTOCOL_BASE_URLS: Partial<Record<ApiProtocol, string>> = {
-  openrouter: 'https://openrouter.ai/api/v1',
-  nanogpt: 'https://api.nano-gpt.com',
-};
-
-/** Base URL after a protocol switch: keeps anything the user typed. */
-export function baseUrlForProtocol(protocol: string, current: string): string {
-  const text = current.trim();
-  const presets = Object.values(API_PROTOCOL_BASE_URLS);
-  if (text.length > 0 && !presets.includes(text)) return current;
-  return API_PROTOCOL_BASE_URLS[protocol as ApiProtocol] ?? '';
-}
-
 export const ENDPOINT_MODES = ['api', 'fixed'] as const;
 export type EndpointMode = (typeof ENDPOINT_MODES)[number];
 
@@ -518,26 +500,25 @@ export function validateApiDraft(
   }
   const endpointMode = trimmed(draft.endpoint_mode).toLowerCase();
   if (!(ENDPOINT_MODES as readonly string[]).includes(endpointMode)) {
-    issues.push({ path: 'endpoint_mode', message: 'Endpoint mode must be api or fixed.' });
+    issues.push({ path: 'endpoint_mode', message: 'Address type must be api or fixed.' });
   } else if (endpointMode === 'api') {
     const baseUrl = trimmed(draft.base_url);
     if (baseUrl.length === 0) {
-      issues.push({
-        path: 'base_url',
-        message: 'Base URL is required for API endpoint mode.',
-      });
+      issues.push({ path: 'base_url', message: 'Address is required.' });
+    } else if (/^https?:\/\/my-computer:(\/|$)/i.test(baseUrl)) {
+      issues.push({ path: 'base_url', message: 'Port is required.' });
     } else if (!isHttpUrl(baseUrl)) {
       issues.push({
         path: 'base_url',
-        message: 'Base URL must be a valid http:// or https:// URL.',
+        message: 'Address must be a valid http:// or https:// URL.',
       });
     }
   } else {
     if (trimmed(draft.fixed_host).length === 0) {
-      issues.push({ path: 'fixed_host', message: 'Host is required for fixed endpoint mode.' });
+      issues.push({ path: 'fixed_host', message: 'Host is required.' });
     }
     if (draft.fixed_port === null || draft.fixed_port === undefined) {
-      issues.push({ path: 'fixed_port', message: 'Port is required for fixed endpoint mode.' });
+      issues.push({ path: 'fixed_port', message: 'Port is required.' });
     } else if (
       typeof draft.fixed_port !== 'number' ||
       !Number.isInteger(draft.fixed_port) ||
@@ -554,12 +535,12 @@ export function validateApiDraft(
   if (!(AUTH_MODES as readonly string[]).includes(authMode)) {
     issues.push({
       path: 'auth_mode',
-      message: `Auth mode must be one of: ${AUTH_MODES.join(', ')}.`,
+      message: `Sign-in method must be one of: ${AUTH_MODES.join(', ')}.`,
     });
   } else if (authMode === 'header' && trimmed(draft.auth_header).length === 0) {
     issues.push({
       path: 'auth_header',
-      message: 'Header name is required when auth mode is header.',
+      message: 'Header name is required for this sign-in method.',
     });
   }
   const secretName = trimmed(draft.secret_name);
@@ -573,7 +554,7 @@ export function validateApiDraft(
   ) {
     issues.push({
       path: 'max_concurrency',
-      message: 'Max concurrency must be a whole number, or empty for no limit.',
+      message: 'Requests at once must be a whole number, or empty for no limit.',
     });
   }
   const headersError = validateExtraHeadersMap(draft.extra_headers);

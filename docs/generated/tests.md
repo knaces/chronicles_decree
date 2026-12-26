@@ -52,6 +52,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestOpenChatResponseIDAndMetadata
 - TestOpenChatStatusErrorsAndRetryable
 - TestOpenChatUsesSingleParseChatPath
+- TestParseModelsContextNames
 - TestParseModelsWithObjectCapabilities
 - TestPerCallOverrideIsProtocolTranslated
 - TestPerCallOverrideWinsOverTypedParamsAndRaw
@@ -1175,6 +1176,7 @@ No test functions.
 - TestSnapshotExcludesSecretPlaintext
 - TestStoredClientEndpointModeFailsLoud
 - TestStoredEndpointModeValidation
+- TestStreamOptionsLeftOutForMistralOnly
 - TestTestAPIAndListProviders
 - TestTestAPIHealthAndConfigErrors
 - TestUpstreamBaseAllowsLocalResult

@@ -187,8 +187,22 @@ export {
   validateApiDraft,
   validateConnectionDraft,
   validateSecretDraft,
-  baseUrlForProtocol,
 } from './connections-core';
+export {
+  API_PROVIDERS,
+  apiAddressType,
+  apiProtocolLabel,
+  apiProvider,
+  apiProviderAddress,
+  applyApiProvider,
+  atProviderAddress,
+  clientAddress,
+  clientAddressPort,
+  hasOwnApiAddress,
+  providerFor,
+  withClientAddressPort,
+} from './api-providers';
+export type { ApiAddressType, ApiProvider, ApiProviderGroup } from './api-providers';
 export type {
   ApiDraftValidationOptions,
   ApiDraftValue,

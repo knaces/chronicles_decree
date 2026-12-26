@@ -77,6 +77,8 @@ type Request struct {
 	// CacheControl turns message CacheBreaks into explicit cache breakpoints
 	// (nil = none sent).
 	CacheControl *CacheControl
+	// NoStreamOptions leaves stream_options out, for a host that refuses it.
+	NoStreamOptions bool
 	// OnBody, when set, receives the exact request body about to be sent.
 	OnBody func([]byte)
 }
@@ -414,8 +416,12 @@ func ValidateHeaders(headers map[string]string) error {
 	return nil
 }
 
+// fixedBaseProtocol is a protocol whose servers keep their API below a path
+// that a bare host and port does not name.
+type fixedBaseProtocol interface{ FixedBasePath() string }
+
 // endpointBase resolves an endpoint mode to a base URL string.
-func endpointBase(ep Endpoint) (string, error) {
+func endpointBase(protocol Protocol, ep Endpoint) (string, error) {
 	mode := strings.TrimSpace(ep.Mode)
 	switch mode {
 	case "api":
@@ -432,7 +438,11 @@ func endpointBase(ep Endpoint) (string, error) {
 		if ep.Port < 1 || ep.Port > 65535 {
 			return "", fmt.Errorf("api: fixed endpoint port %d is invalid", ep.Port)
 		}
-		return "http://" + net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(ep.Port)), nil
+		base := "http://" + net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(ep.Port))
+		if p, ok := protocol.(fixedBaseProtocol); ok {
+			base += p.FixedBasePath()
+		}
+		return base, nil
 	default:
 		return "", fmt.Errorf("api: unknown endpoint mode %q", ep.Mode)
 	}

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-// API editor (`connection.editor` entityKind='api'): name, protocol,
-// endpoint mode (api base URL or fixed host/port), auth mode/header, secret
-// reference (write-only metadata), extra headers JSON, and advanced max
-// concurrency (defaulted to 4 on creation, editable under Advanced).
+// API editor (`connection.editor` entityKind='api'): the provider comes first
+// and decides which fields show. A hosted one needs a name and a key, a local
+// program where it runs, and Other shows all: protocol, address, sign-in.
+// Extra headers and the request limit are under Advanced.
 // Full payload create/update via the shared drafts store; Test action in the
 // footer secondary slot disabled with a visible reason while creating, dirty,
 // or saving; ConfirmDialog delete with inline failure errors.
@@ -16,6 +16,7 @@ import FormSection from '@/components/container/FormSection.vue';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ObjectJsonField from '@/components/library/editors/ObjectJsonField.vue';
 import EntityEditorShell from '@/components/library/editors/EntityEditorShell.vue';
@@ -24,16 +25,27 @@ import { icons } from '@/design/icons';
 import type { SurfaceContext } from '@/surfaces/types';
 import {
   API_PROTOCOLS,
+  API_PROVIDERS,
+  apiAddressType,
+  apiProtocolLabel,
+  apiProvider,
+  apiProviderAddress,
+  applyApiProvider,
+  atProviderAddress,
   buildApiCreateBody,
   buildApiUpdateBody,
   emptyApiDraft,
   apiDraftFromEntity,
-  baseUrlForProtocol,
+  clientAddress,
+  clientAddressPort,
+  hasOwnApiAddress,
+  providerFor,
   useConnectionsStore,
   useSettingsStore,
   validateApiDraft,
+  withClientAddressPort,
 } from '@/stores';
-import type { ApiDraftValue } from '@/stores';
+import type { ApiAddressType, ApiDraftValue, ApiProviderGroup } from '@/stores';
 import type { APIDTO } from '@/contracts/wire.generated';
 import {
   adoptApiDraft,
@@ -54,25 +66,6 @@ const settings = useSettingsStore();
 const connections = useConnectionsStore();
 
 const NO_SECRET = '__none__';
-// "my-computer" is the server's name for the user's own machine (providers.md).
-const LOCAL_SERVERS = [
-  { name: 'Ollama', url: 'http://my-computer:11434/v1' },
-  { name: 'LM Studio', url: 'http://my-computer:1234/v1' },
-  { name: 'KoboldCpp', url: 'http://my-computer:5001' },
-];
-const PROTOCOL_LABELS: Record<string, string> = {
-  openai: 'OpenAI',
-  openrouter: 'OpenRouter',
-  nanogpt: 'NanoGPT',
-  koboldcpp: 'KoboldCPP',
-};
-
-function protocolLabel(protocol: string): string {
-  const known = PROTOCOL_LABELS[protocol.toLowerCase()];
-  if (known) return known;
-  return protocol.length > 0 ? protocol.charAt(0).toUpperCase() + protocol.slice(1) : protocol;
-}
-
 const target = computed(() => {
   const normalized = normalizeConnectionEditorContext(props.context);
   return normalized && normalized.kind === 'api' ? normalized : null;
@@ -170,6 +163,12 @@ const fixedPortField = useConnectionNumberField({
     draft.update((prev) => ({ ...prev, fixed_port: next }));
   },
 });
+const clientPortField = useConnectionNumberField({
+  value: () => clientAddressPort(value.value?.base_url ?? ''),
+  set: (next) => {
+    updateDraft((prev) => ({ ...prev, base_url: withClientAddressPort(prev.base_url, next) }));
+  },
+});
 const maxConcurrencyField = useConnectionNumberField({
   value: () => value.value?.max_concurrency ?? null,
   set: (next) => {
@@ -195,17 +194,135 @@ function setName(next: unknown): void {
   updateDraft((prev) => ({ ...prev, name: asText(next) }));
 }
 function setProtocol(next: unknown): void {
-  const protocol = asText(next);
-  updateDraft((prev) => ({
-    ...prev,
-    protocol,
-    base_url: baseUrlForProtocol(protocol, prev.base_url),
-  }));
+  updateDraft((prev) => ({ ...prev, protocol: asText(next) }));
 }
-function setEndpointMode(next: unknown): void {
-  updateDraft((prev) => ({ ...prev, endpoint_mode: asText(next) }));
+
+// --- Provider and address ----------------------------------------------------
+
+type Address = Pick<ApiDraftValue, 'endpoint_mode' | 'base_url'>;
+
+// What was chosen here. A provider is not saved, so after opening a record it
+// is found from the protocol and address.
+const chosenProvider = ref('');
+const showAddress = ref(false);
+const typesClientUrl = ref(false);
+/** The address a hosted provider's own took the place of. */
+const putAside = ref<Address | null>(null);
+/** Addresses of the other address types, to come back to. */
+const kept = ref<{ client?: string; url?: string }>({});
+
+function forgetChoices(): void {
+  chosenProvider.value = '';
+  showAddress.value = false;
+  typesClientUrl.value = false;
+  putAside.value = null;
+  kept.value = {};
 }
+watch([entityId, creating], forgetChoices);
+
+const provider = computed(() => {
+  const current = value.value;
+  if (!current) return null;
+  if (chosenProvider.value) return apiProvider(chosenProvider.value);
+  const untouched =
+    creating.value &&
+    current.endpoint_mode === 'api' &&
+    ![current.name, current.base_url, current.secret_name].some((text) => text.trim());
+  return untouched ? null : providerFor(current);
+});
+interface ProviderItem {
+  label: string;
+  id?: string;
+  type?: 'label';
+  search?: string;
+}
+const providerItems: ProviderItem[][] = (
+  [
+    ['hosted', 'Hosted'],
+    ['local', 'On your own computer'],
+    ['other', 'Other'],
+  ] as ReadonlyArray<[ApiProviderGroup, string]>
+).map(([group, label]) => [
+  { type: 'label' as const, label },
+  ...API_PROVIDERS.filter((each) => each.group === group).map(({ id, label: name, search }) => ({
+    id,
+    label: name,
+    search: search ?? '',
+  })),
+]);
+
+function setProvider(id: unknown): void {
+  const next = apiProvider(asText(id));
+  const before = value.value;
+  if (!before) return;
+  putAside.value =
+    next.group === 'hosted'
+      ? hasOwnApiAddress(before)
+        ? { endpoint_mode: before.endpoint_mode, base_url: before.base_url }
+        : putAside.value
+      : null;
+  chosenProvider.value = next.id;
+  showAddress.value = false;
+  typesClientUrl.value = false;
+  updateDraft((prev) => applyApiProvider(prev, next));
+}
+function useAddress(address: Address): void {
+  putAside.value = null;
+  updateDraft((prev) => ({ ...prev, ...address }));
+}
+function useProviderAddress(): void {
+  if (!provider.value) return;
+  showAddress.value = false;
+  useAddress({ endpoint_mode: 'api', base_url: apiProviderAddress(provider.value) });
+}
+
+const hosted = computed(() => provider.value?.group === 'hosted');
+const usualAddress = computed(
+  () => value.value !== null && provider.value !== null && atProviderAddress(value.value, provider.value),
+);
+const addressOpen = computed(() => !hosted.value || showAddress.value || !usualAddress.value);
+const putAsideText = computed(() => {
+  if (!putAside.value) return '';
+  return putAside.value.endpoint_mode === 'fixed'
+    ? `${value.value?.fixed_host}:${value.value?.fixed_port ?? ''}`
+    : putAside.value.base_url;
+});
+
+const addressType = computed<ApiAddressType>(() => {
+  const type = value.value ? apiAddressType(value.value) : 'url';
+  return type === 'client' && typesClientUrl.value ? 'url' : type;
+});
+function setAddressType(next: unknown): void {
+  const from = addressType.value;
+  const to = asText(next) as ApiAddressType;
+  const current = value.value;
+  if (!current || from === to) return;
+  if (from !== 'fixed') kept.value[from] = current.base_url;
+  typesClientUrl.value = to === 'url';
+  const port = clientAddressPort(current.base_url) ?? current.fixed_port ?? provider.value?.port ?? null;
+  updateDraft((prev) => {
+    if (to === 'fixed') return { ...prev, endpoint_mode: 'fixed', fixed_port: prev.fixed_port ?? port };
+    const base_url =
+      to === 'client'
+        ? (kept.value.client ??
+          (apiAddressType({ ...prev, endpoint_mode: 'api' }) === 'client'
+            ? prev.base_url
+            : clientAddress(prev.protocol, port)))
+        : (kept.value.url ?? prev.base_url);
+    return { ...prev, endpoint_mode: 'api', base_url };
+  });
+}
+
+/** Sign-in method: only where it can differ from the usual one. */
+const showMethod = computed(() => provider.value?.group === 'other' || value.value?.auth_mode !== 'bearer');
+const showSecret = computed(() => !provider.value?.noKey || showMethod.value || Boolean(value.value?.secret_name.trim()));
+const accessFields = computed(
+  () => (showMethod.value ? (value.value?.auth_mode === 'header' ? 2 : 1) : 0) + 1,
+);
+
 function setBaseUrl(next: unknown): void {
+  // Typing my-computer does not take the field away.
+  typesClientUrl.value = true;
   updateDraft((prev) => ({ ...prev, base_url: asText(next) }));
 }
 function setFixedHost(next: unknown): void {
@@ -234,18 +351,19 @@ function onExtraHeadersInvalid(errors: string[]): void {
 
 const protocolItems = computed(() => {
   const items: Array<{ label: string; value: string }> = API_PROTOCOLS.map((protocol) => ({
-    label: protocolLabel(protocol),
+    label: apiProtocolLabel(protocol),
     value: protocol,
   }));
   const current = value.value?.protocol ?? '';
   if (current && !items.some((item) => item.value === current)) {
-    items.push({ label: protocolLabel(current), value: current });
+    items.push({ label: apiProtocolLabel(current), value: current });
   }
   return items;
 });
-const endpointModeItems = [
-  { label: 'API base URL', value: 'api' },
-  { label: 'Fixed host and port', value: 'fixed' },
+const addressTypeItems: Array<{ label: string; value: ApiAddressType }> = [
+  { label: 'Full address', value: 'url' },
+  { label: 'Host and port', value: 'fixed' },
+  { label: "The computer I'm using", value: 'client' },
 ];
 const authModeItems = [
   { label: 'Bearer', value: 'bearer' },
@@ -284,6 +402,9 @@ const activeNumericErrors = computed<Record<string, string>>(() => {
   const out: Record<string, string> = {};
   if (fixedPortField.error.value && value.value?.endpoint_mode === 'fixed') {
     out.fixed_port = fixedPortField.error.value;
+  }
+  if (clientPortField.error.value && addressType.value === 'client') {
+    out.base_url = clientPortField.error.value;
   }
   if (maxConcurrencyField.error.value) out.max_concurrency = maxConcurrencyField.error.value;
   return out;
@@ -331,6 +452,12 @@ const testAction = useConnectionTestAction({
 });
 const { testing, disabled: testDisabled, reason: testReason, runTest } = testAction;
 
+const testLimit = computed(() =>
+  provider.value?.publicModels && usualAddress.value
+    ? 'Does not check the key: this service shows its models to everyone. Test on a chat connection does.'
+    : '',
+);
+
 // --- Footer / delete ---------------------------------------------------------
 
 async function handleSave(): Promise<void> {
@@ -340,6 +467,7 @@ async function handleSave(): Promise<void> {
 
 async function handleReload(): Promise<void> {
   if (draft.saving.value) return;
+  forgetChoices();
   await draft.reload();
 }
 
@@ -412,7 +540,7 @@ const deleteMessage = computed(() => {
       <TestAction
         :testing="testing"
         :disabled="testDisabled"
-        :note="testReason"
+        :note="testReason || testLimit"
         @run="runTest"
       />
     </template>
@@ -431,8 +559,21 @@ const deleteMessage = computed(() => {
             title="Service"
             body-class="flex min-w-0 flex-wrap items-stretch gap-3"
           >
-            <FieldGroup title="Name and protocol" :fields="2" wide>
-              <FormField label="Name" help="Shown where you choose an API." name="name" required
+            <FieldGroup title="Basics" :fields="!provider ? 1 : provider.group === 'other' ? 3 : 2" cell="line">
+              <FormField label="Provider" help="Who runs the model. It sets the protocol and the address." name="provider" required>
+                <USelectMenu
+                  data-api-provider
+                  :items="providerItems"
+                  :model-value="provider?.id"
+                  value-key="id"
+                  :filter-fields="['label', 'search']"
+                  placeholder="Choose a provider"
+                  aria-label="Provider"
+                  class="w-full"
+                  @update:model-value="setProvider"
+                />
+              </FormField>
+              <FormField v-if="provider" label="Name" help="Shown where you choose an API." name="name" required
                 :error="fieldError('name') || undefined">
                 <UInput
                   data-api-name
@@ -451,7 +592,7 @@ const deleteMessage = computed(() => {
                   </p>
                 </template>
               </FormField>
-              <FormField label="Protocol" help="The way the service expects requests. Most hosted and local services speak OpenAI's; pick the service's own when it is listed." name="protocol" required
+              <FormField v-if="provider?.group === 'other'" label="Protocol" help="The way the service expects requests. Most hosted and local services speak OpenAI's." name="protocol" required
                 :error="fieldError('protocol') || undefined">
                 <USelect
                   data-api-protocol
@@ -471,21 +612,59 @@ const deleteMessage = computed(() => {
                   </p>
                 </template>
               </FormField>
+              <p v-if="provider?.note" data-api-provider-note class="col-span-full m-0 text-xs text-muted">
+                {{ provider.note }}
+              </p>
+              <p
+                v-if="provider && !addressOpen"
+                data-api-usual-address
+                class="col-span-full m-0 flex flex-wrap items-center gap-x-2 text-xs text-muted"
+              >
+                <span class="wrap-anywhere">Address: {{ value.base_url }}</span>
+                <UButton
+                  data-api-change-address
+                  label="Change"
+                  aria-label="Change address"
+                  size="xs"
+                  color="neutral"
+                  variant="link"
+                  class="touch-target"
+                  @click="showAddress = true"
+                />
+              </p>
+              <p
+                v-if="putAsideText"
+                data-api-put-aside
+                role="status"
+                class="col-span-full m-0 flex flex-wrap items-center gap-x-2 text-xs text-muted"
+              >
+                <span class="wrap-anywhere">Your address {{ putAsideText }} is not used now.</span>
+                <UButton
+                  label="Use it"
+                  aria-label="Use my address"
+                  size="xs"
+                  color="neutral"
+                  variant="link"
+                  class="touch-target"
+                  @click="putAside && useAddress(putAside)"
+                />
+              </p>
             </FieldGroup>
-            <FieldGroup title="Address" :fields="3" wide>
+            <FieldGroup v-if="provider && addressOpen" title="Location" :fields="addressType === 'fixed' ? 3 : 2" cell="line">
               <FormField
                 label="Address type"
+                group-label="Type"
                 name="endpoint_mode"
                 required
-                help="A web address, or a host and port on your network."
+                help="A full web address, a host and port on your network, or the computer you open this app on."
                 :error="fieldError('endpoint_mode') || undefined">
                 <USelect
-                  data-api-endpoint-mode
-                  :items="endpointModeItems"
-                  :model-value="value.endpoint_mode"
-                  aria-label="Endpoint mode"
+                  data-api-address-type
+                  :items="addressTypeItems"
+                  :model-value="addressType"
+                  aria-label="Address type"
                   class="w-full max-w-64"
-                  @update:model-value="setEndpointMode"
+                  @update:model-value="setAddressType"
                 />
                 <template #error v-if="fieldError('endpoint_mode')">
                   <p
@@ -497,7 +676,7 @@ const deleteMessage = computed(() => {
                   </p>
                 </template>
               </FormField>
-              <template v-if="value.endpoint_mode === 'fixed'">
+              <template v-if="addressType === 'fixed'">
                 <FormField label="Host" help="The computer the model runs on. 127.0.0.1 is the computer this server runs on." name="fixed_host" required
                   :error="fieldError('fixed_host') || undefined">
                   <UInput
@@ -539,6 +718,29 @@ const deleteMessage = computed(() => {
                   </template>
                 </FormField>
                 </template>
+              <FormField
+                v-else-if="addressType === 'client'"
+                label="Port"
+                help="The port the program listens on."
+                note="The server fills in your computer's address. The program must accept network connections."
+                name="client_port"
+                required
+                :error="fieldError('base_url') || undefined">
+                <UInput
+                  data-api-client-port
+                  type="text"
+                  inputmode="numeric"
+                  :model-value="clientPortField.text.value"
+                  placeholder="For example 5001"
+                  class="w-full max-w-40"
+                  @update:model-value="clientPortField.onInput"
+                />
+                <template #error v-if="fieldError('base_url')">
+                  <p data-api-field-error="base_url" class="m-0 text-xs text-error" role="alert">
+                    {{ fieldError('base_url') }}
+                  </p>
+                </template>
+              </FormField>
               <template v-else>
                 <FormField label="Address" help="The service's API address, usually ending in /v1. Models and chats are asked for below it." name="base_url" required
                   :error="fieldError('base_url') || undefined">
@@ -549,16 +751,6 @@ const deleteMessage = computed(() => {
                     class="w-full"
                     @update:model-value="setBaseUrl"
                   />
-                  <template #help>
-                    <span class="flex flex-wrap items-center gap-2">
-                      Model on the computer you are using:
-                      <UButton v-for="local in LOCAL_SERVERS" :key="local.name" data-local-server
-                        size="xs" color="neutral" variant="outline" @click="setBaseUrl(local.url)">
-                        {{ local.name }}
-                      </UButton>
-                      <span>The server fills in your address. The program must accept network connections.</span>
-                    </span>
-                  </template>
                   <template #error v-if="fieldError('base_url')">
                     <p
                       data-api-field-error="base_url"
@@ -570,15 +762,25 @@ const deleteMessage = computed(() => {
                   </template>
                 </FormField>
                 </template>
+              <UButton
+                v-if="hosted"
+                data-api-reset-address
+                :label="`Use ${provider.label}'s address`"
+                size="xs"
+                color="neutral"
+                variant="link"
+                class="touch-target col-span-full justify-self-start"
+                @click="useProviderAddress"
+              />
             </FieldGroup>
-            <FieldGroup title="Sign-in" :fields="value.auth_mode === 'header' ? 3 : 2" wide>
-              <FormField label="Sign-in" help="How the key is sent. Bearer is usual; choose None for a local model without a key." name="auth_mode" required
+            <FieldGroup v-if="provider && showSecret" title="Access" :fields="accessFields" cell="line">
+              <FormField v-if="showMethod" label="Sign-in method" group-label="Method" help="How the key is sent. Bearer is usual." name="auth_mode" required
                 :error="fieldError('auth_mode') || undefined">
                 <USelect
                   data-api-auth-mode
                   :items="authModeItems"
                   :model-value="value.auth_mode"
-                  aria-label="Auth mode"
+                  aria-label="Sign-in method"
                   class="w-full max-w-64"
                   @update:model-value="setAuthMode"
                 />
@@ -617,7 +819,7 @@ const deleteMessage = computed(() => {
               <FormField
                 label="Secret"
                 name="secret_name"
-                help="The saved key this API signs in with. Its value is never shown."
+                :help="hosted ? 'The saved key this API signs in with. Its value is never shown.' : 'The saved key this API signs in with. None for a program without a key.'"
                 :error="fieldError('secret_name') || undefined">
                 <div class="flex min-w-0 items-center gap-2">
                   <USelect

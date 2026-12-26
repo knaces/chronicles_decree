@@ -173,7 +173,7 @@ function setVoice(next: unknown): void {
         />
       </FormField>
     </FieldGroup>
-    <FieldGroup v-if="hasService || value.data.voice || browserVoice" title="Voice" :fields="1">
+    <FieldGroup v-if="hasService || value.data.voice || browserVoice" title="Reading aloud" :fields="hasService || value.data.voice ? (browserVoice ? 2 : 1) : 1" cell="line">
       <FormField v-if="hasService || value.data.voice" label="Voice" name="voice" help="Reads this character aloud.">
         <VoiceField
           data-character-voice

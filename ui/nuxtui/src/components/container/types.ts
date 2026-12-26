@@ -8,6 +8,9 @@ import type { IconRef } from '@/design/icons';
 /** Top-level container chrome variant; drives header chrome defaults. */
 export type ContainerVariant = 'page' | 'panel' | 'dialog' | 'window';
 
+/** Room one field of a FieldGroup gets. */
+export type FieldCell = 'short' | 'line' | 'text';
+
 /** Side a docked panel region occupies inside the workspace. */
 export type PanelSide = 'left' | 'right';
 

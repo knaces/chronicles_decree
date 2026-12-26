@@ -1436,7 +1436,9 @@ func TestGenerateImageStatusErrorsAndUnsupported(t *testing.T) {
 
 func TestEndpointModes(t *testing.T) {
 	t.Parallel()
+	paths := make(chan string, 2)
 	srv := newProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		paths <- r.URL.Path
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}]}`)
 	})
@@ -1455,6 +1457,9 @@ func TestEndpointModes(t *testing.T) {
 	if _, err := client.Chat(context.Background(), p,
 		api.Endpoint{Mode: "fixed", Host: host, Port: port}, api.Auth{}, nil, req, nil); err != nil {
 		t.Fatalf("fixed endpoint: %v", err)
+	}
+	if got := <-paths; got != "/v1/chat/completions" {
+		t.Fatalf("fixed endpoint path = %q", got)
 	}
 	if _, err := client.Chat(context.Background(), p,
 		api.Endpoint{Mode: "client"}, api.Auth{}, nil, req, nil); err == nil {

@@ -20,6 +20,8 @@ const props = withDefaults(
     form: ConfigFieldController;
     path: string;
     label?: string;
+    /** Shorter label inside a titled group (see FormField). */
+    groupLabel?: string | undefined;
     help?: string;
     /** Short fact about the current value, under the control. */
     note?: string;
@@ -32,6 +34,7 @@ const props = withDefaults(
   }>(),
   {
     label: '',
+    groupLabel: undefined,
     help: '',
     note: '',
     error: null,
@@ -85,6 +88,7 @@ const resolvedError = computed(() => {
     :data-profile-seed="seedStatus ?? undefined"
     :data-profile-effective="effectiveDisplay || 'Unset'"
     :label="resolvedLabel"
+    :group-label="props.groupLabel"
     :name="props.path"
     :help="resolvedError ? undefined : resolvedHelp"
     :note="props.note || undefined"

@@ -74,6 +74,7 @@ Rule, then reason. The linked page owns how it works.
 - HTTPS for other devices is built in and optional: no separate proxy, no certificate to install, and no port opened to the internet. The DNS provider list stays small, so each one can be explained and checked ([home-access](../server/docs/home-access.md)).
 - Windows of the UI read and write only the local database; one SharedWorker talks to the server, over REST and SSE ([blueprint](../ui/nuxtui/docs/blueprint.md)).
 - An ended session is the only signal to reload the UI. A server update ends every session, so no version checks are needed. A lost connection never blocks an open page.
+- An API starts with its provider, and only what that provider needs shows. The provider is a preset, not saved: the row keeps protocol and address. Plain OpenAI compatibility is enough for services that add to it ([provider presets](../server/docs/provider-presets.md)).
 - A model on the user's computer is called by the server directly, without a bridge in the browser ([providers](../server/docs/providers.md)).
 - Setup on Windows never starts from a PowerShell script (blocked by default) or needs Python. The companion is optional, runs on Node.js, and stays quiet when absent. Node.js is not bundled; the installer points to the official download.
 

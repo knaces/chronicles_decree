@@ -12,6 +12,7 @@ import ConnectionEditor from '../ConnectionEditor.vue';
 import {
   apiFixture,
   chooseSelect,
+  chooseProvider,
   clickButton,
   configResponse,
   connHarness,
@@ -296,8 +297,9 @@ describe('Connection setup shortcuts', () => {
     expect(useConnectionsStore().selection).toMatchObject({ kind: 'api', creating: true });
     first.app.unmount();
 
-    mountInApp(ApiEditor, { context: context('api', '') });
+    const second = mountInApp(ApiEditor, { context: context('api', '') });
     await settle();
+    await chooseProvider(second.app, 'openrouter');
     clickButton('[data-api-create-secret]');
     await settle();
     expect(useConnectionsStore().selection).toMatchObject({ kind: 'secret', creating: true });

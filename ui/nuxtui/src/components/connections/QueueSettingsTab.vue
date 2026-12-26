@@ -44,6 +44,7 @@ const groups = profileSectionGroups('global-queue', QUEUE_SETTING_SECTIONS);
               :form="form"
               :path="def.path"
               :label="def.label"
+              :group-label="def.groupLabel"
               :help="def.help"
               :inline="isSimpleConfigControl(def.control)"
               @reset="form.resetField(def.path)"

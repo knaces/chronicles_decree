@@ -11,6 +11,7 @@ import ApiEditor from '../ApiEditor.vue';
 import {
   apiFixture,
   connectionFixture,
+  chooseProvider,
   chooseSelect,
   clickButton,
   connHarness,
@@ -349,7 +350,7 @@ describe('ApiEditor', () => {
     expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
 
     // Fixed endpoint mode reveals host/port fields; non-integer port blocks Save inline.
-    await chooseSelect(app, 'data-api-endpoint-mode', 'fixed');
+    await chooseSelect(app, 'data-api-address-type', 'fixed');
     expect(query('[data-api-fixed-host]')).toBeTruthy();
     expect(query('[data-api-fixed-port]')).toBeTruthy();
     setInput('[data-api-fixed-host]', '127.0.0.1');
@@ -557,6 +558,8 @@ describe('ApiEditor', () => {
     await settle();
     expect(query<HTMLInputElement>('[data-api-max-concurrency]').value).toBe('');
 
+    expect(queryAll('[data-api-name]')).toHaveLength(0);
+    await chooseProvider(app, 'other');
     setInput('[data-api-name]', 'New API');
     setInput('[data-api-base-url]', 'https://new.example.test/v1');
     await settle();
@@ -591,6 +594,46 @@ describe('ApiEditor', () => {
       creating: false,
     });
     expect(useDraftsStore().drafts[draftKey('api', 'api:__new__')]).toBeUndefined();
+    app.unmount();
+  });
+
+  it('shows only what the chosen provider needs and never drops a typed address silently', async () => {
+    connHarness.apis.list.mockResolvedValue([]);
+    connHarness.secrets.list.mockResolvedValue([secretFixture('Key', { account: 'work' })]);
+    const { app } = mountInApp(ApiEditor, { context: apiCreateContext });
+    await settle();
+    const groups = () => queryAll('[data-field-group] legend').map((legend) => legend.textContent);
+
+    // Hosted: name and key; the address is known and can be changed.
+    await chooseProvider(app, 'deepseek');
+    expect(groups()).toEqual(['Basics', 'Access']);
+    expect(query<HTMLInputElement>('[data-api-name]').value).toBe('DeepSeek');
+    expect(query('[data-api-usual-address]').textContent).toContain('https://api.deepseek.com');
+    expect(queryAll('[data-api-protocol], [data-api-auth-mode], [data-api-base-url]')).toHaveLength(0);
+    clickButton('[data-api-change-address]');
+    await settle();
+    setInput('[data-api-base-url]', 'https://proxy.example/v1');
+    await settle();
+
+    // A local program keeps the address; Ollama takes no key.
+    await chooseProvider(app, 'ollama');
+    expect(query<HTMLInputElement>('[data-api-base-url]').value).toBe('https://proxy.example/v1');
+    expect(groups()).toEqual(['Basics', 'Location']);
+    await chooseSelect(app, 'data-api-address-type', 'client');
+    expect(query<HTMLInputElement>('[data-api-client-port]').value).toBe('11434');
+    await chooseSelect(app, 'data-api-address-type', 'url');
+    expect(query<HTMLInputElement>('[data-api-base-url]').value).toBe('https://proxy.example/v1');
+
+    // Hosted again: its own address is used, the typed one can be taken back.
+    await chooseProvider(app, 'mistral');
+    expect(query('[data-api-usual-address]').textContent).toContain('https://api.mistral.ai/v1');
+    expect(query('[data-api-put-aside]').textContent).toContain('https://proxy.example/v1');
+    clickButton('[data-api-put-aside] button');
+    await settle();
+    expect(query<HTMLInputElement>('[data-api-base-url]').value).toBe('https://proxy.example/v1');
+    clickButton('[data-api-reset-address]');
+    await settle();
+    expect(query('[data-api-usual-address]').textContent).toContain('https://api.mistral.ai/v1');
     app.unmount();
   });
 

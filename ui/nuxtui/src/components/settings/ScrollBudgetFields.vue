@@ -38,8 +38,10 @@ const props = withDefaults(
     defs: readonly ProfileFieldDef[];
     /** The context size the values are worked out for; 0 when there is none. */
     windowTokens?: number;
+    /** The section around it is titled Context split. */
+    titled?: boolean;
   }>(),
-  { windowTokens: 0 },
+  { windowTokens: 0, titled: false },
 );
 const emit = defineEmits<{ reset: [path: string] }>();
 
@@ -134,6 +136,7 @@ const splitText = computed(() => {
       :form="props.form"
       :path="MODE"
       :label="def(MODE).label"
+      :group-label="props.titled ? 'How to set it' : undefined"
       :help="def(MODE).help"
       @reset="emit('reset', MODE)"
     >
@@ -164,13 +167,14 @@ const splitText = computed(() => {
             <ConfigFieldControl :form="props.form" :def="def(PRESET)" />
           </ConfigField>
           <div v-else class="flex min-w-0 flex-wrap items-stretch gap-3">
-            <FieldGroup title="How the context is split" :fields="3" :hint="summaryHint">
+            <FieldGroup title="Shares in percent" :fields="3" :hint="summaryHint">
               <ConfigField
                 v-for="path in BUDGET_SHARE_PATHS"
                 :key="path"
                 :form="props.form"
                 :path="path"
                 :label="def(path).label"
+                :group-label="def(path).groupLabel"
                 :help="def(path).help"
                 :note="shareNote(path)"
                 inline
@@ -190,7 +194,7 @@ const splitText = computed(() => {
                 />
               </ConfigField>
             </FieldGroup>
-            <FieldGroup title="Shortening and rebuilds" :fields="3">
+            <FieldGroup title="Chat history" :fields="3">
               <ConfigField
                 :form="props.form"
                 :path="COMPRESSION"
@@ -207,6 +211,7 @@ const splitText = computed(() => {
                 :form="props.form"
                 :path="path"
                 :label="def(path).label"
+                :group-label="def(path).groupLabel"
                 :help="def(path).help"
                 inline
                 @reset="reset(path)"

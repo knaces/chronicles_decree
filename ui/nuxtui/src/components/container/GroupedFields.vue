@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T extends { path: string; subgroup?: string }">
 // The fields of one form section: first those on their own, then one titled
 // FieldGroup per `subgroup`, side by side while they fit. Used in the body of a
-// FormSection with `form`. `wide` tells which fields need more room (long text).
+// FormSection with `form`. `wide` tells which fields hold long text.
 import { computed } from 'vue';
 import FieldGroup from './FieldGroup.vue';
 
@@ -33,7 +33,7 @@ const groups = computed(() => {
       :key="group.title"
       :title="group.title"
       :fields="group.fields.length"
-      :wide="group.wide"
+      :cell="group.wide ? 'text' : 'short'"
     >
       <template v-for="field in group.fields" :key="field.path"><slot :field="field" /></template>
     </FieldGroup>

@@ -1163,7 +1163,7 @@ const deleteMessage = computed(() => {
 
           <FormSection
             v-if="isSpeech"
-            title="Voice"
+            title="Speech"
             data-connection-speech
             body-class="flex min-w-0 flex-wrap items-start gap-x-6 gap-y-3"
           >
@@ -1325,6 +1325,7 @@ const deleteMessage = computed(() => {
             <FieldGroup
               v-if="value.type === 'chat'"
               title="Caching"
+              :fields="2 + cacheDefs.length"
               :hint="cacheHint"
               class="col-span-full"
               data-connection-cache-fields
@@ -1354,6 +1355,7 @@ const deleteMessage = computed(() => {
               </FormField>
               <FormField
                 label="Cache keepalive"
+                group-label="Keepalive"
                 name="scroll.cache.keepalive"
                 help="Auto sends small calls that keep the provider's cache from expiring while you write. Off sends none."
                 :error="fieldError('scroll.cache.keepalive') || undefined">
@@ -1381,6 +1383,7 @@ const deleteMessage = computed(() => {
                 :form="budget.form"
                 :path="def.path"
                 :label="def.label"
+                :group-label="def.groupLabel"
                 :help="def.help"
                 inline
                 @reset="budget.form.resetField(def.path)"

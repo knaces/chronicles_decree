@@ -733,8 +733,8 @@ function onFooterKeydown(event: KeyboardEvent): void {
           Any one of these is enough: every so many turns, a keyword or similar wording, or chance.
         </p>
         <div class="flex min-w-0 flex-wrap items-stretch gap-3">
-          <FieldGroup title="Keywords and similar wording" :fields="5">
-            <FormField label="Search for keywords in" :help="HELP.scan" class="col-span-full">
+          <FieldGroup title="Text search" :fields="hasScoreMatch ? 8 : 5">
+            <FormField label="Search for keywords in" group-label="Look in" :help="HELP.scan" class="col-span-full">
               <div class="flex flex-wrap gap-4">
                 <UCheckbox
                   v-for="option in scopeOptions"
@@ -757,7 +757,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
                 @update:model-value="setTurnType"
               />
             </FormField>
-            <FormField label="Recent turns searched" name="match_turns" :error="err('match.match_turns')" :help="HELP.matchTurns">
+            <FormField label="Recent turns searched" group-label="Recent turns" name="match_turns" :error="err('match.match_turns')" :help="HELP.matchTurns">
               <UInput
                 data-entry-match-turns
                 type="number"
@@ -770,7 +770,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
                 @blur="refill($event, effectiveSpec.match.match_turns)"
               />
             </FormField>
-            <FormField label="Tokens searched at most" name="match_token_window" :error="err('match.match_token_window')" :help="HELP.matchTokens">
+            <FormField label="Tokens searched at most" group-label="Tokens at most" name="match_token_window" :error="err('match.match_token_window')" :help="HELP.matchTokens">
               <UInput
                 data-entry-match-token-window
                 type="number"
@@ -843,7 +843,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
               </FormField>
             </template>
           </FieldGroup>
-          <FieldGroup title="Turns and chance" :fields="4">
+          <FieldGroup title="How often" :fields="4">
             <FormField label="Every so many turns" name="on_turn_count" :error="err('on_turn_count')" :help="HELP.cadence">
               <UInput
                 data-entry-on-turn-count
