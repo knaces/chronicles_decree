@@ -43,6 +43,8 @@ const target = computed(() => {
   return normalized && normalized.kind === 'secret' ? normalized : null;
 });
 const creating = computed(() => target.value?.creating === true);
+const accountHelp =
+  'Tells your provider accounts apart, so each keeps its own prompt cache. Keys with the same label, or none, count as one account. Letters and numbers only.';
 const entityId = computed(() =>
   target.value && !target.value.creating ? target.value.entityId : '',
 );
@@ -328,14 +330,14 @@ const deleteMessage = computed(() => {
             <FormField
               label="Account"
               name="account"
-              :help="askValue ? 'Optional account label saved with the key.' : 'Saved with the key; replace the key to change it.'"
+              :help="askValue ? accountHelp : `${accountHelp} Replace the key to change it.`"
             >
               <UInput
                 data-secret-account
                 :model-value="value.account"
                 :readonly="!askValue"
                 :aria-readonly="!askValue ? 'true' : undefined"
-                placeholder="Account"
+                placeholder="e.g. work"
                 class="w-full"
                 @update:model-value="setAccount"
               />
