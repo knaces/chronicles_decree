@@ -336,8 +336,8 @@ function toggle(note: StarredNote, enabled: boolean): Promise<StarredNote | null
                 class="ms-1"
                 :model-value="note.enabled"
                 :disabled="busy"
-                :title="note.enabled ? 'The AI sees this note' : 'Kept here, not sent to the AI'"
-                :aria-label="`Send ${noteName(note)} to the AI`"
+                :title="note.enabled ? 'Triggers enabled' : 'Triggers off: kept here, not sent to the AI'"
+                :aria-label="`Triggers of ${noteName(note)}`"
                 @update:model-value="toggle(note, $event)"
               />
             </template>

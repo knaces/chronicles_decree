@@ -671,7 +671,7 @@ describe('entryJoinSentence', () => {
   it.each([
     ['Always on: it joins every turn.', {}],
     ['Always on: it joins every turn.', { on_turn_count: 1, ...keyword('storm') }],
-    ['Not in use, so it never joins.', { enabled: false }],
+    ['Triggers are off, so it never joins.', { enabled: false }],
     ['Joins every 3 turns, when "storm" or "ship" comes up or by a 30% chance.', { on_turn_count: 3, probability: 30, ...keyword('storm', 'ship') }],
     ['Joins when "a", "b" or 2 more comes up.', keyword('a', 'b', 'c', 'd')],
     ['Never joins: a 0% chance is its only trigger.', { probability: 0 }],

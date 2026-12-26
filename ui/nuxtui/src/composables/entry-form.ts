@@ -711,7 +711,7 @@ export function entryIsTransient(spec: LoreSpecValue): boolean {
 
 /** When the entry joins the prompt, following the server's trigger order. */
 export function entryJoinSentence(spec: LoreSpecValue): string {
-  if (!spec.enabled) return 'Not in use, so it never joins.';
+  if (!spec.enabled) return 'Triggers are off, so it never joins.';
   const { on_turn_count: every = 0, probability } = spec;
   const { sticky = 0, cooldown = 0 } = entryComesAndGoes(spec) ? spec : {};
   const turns = (count: number): string => (count === 1 ? '1 turn' : `${count} turns`);

@@ -84,6 +84,7 @@ function setExtraEntries(entries: CharacterLoreEntry[]): void {
           variant="character-block"
           embedded
           unnamed
+          enabled-help="Off: nothing triggers the Description, so it never joins the story, and neither do Appearance and Personality, which go with it. The AI still gets those two when it plays the character or the universe reacts to them, and pictures still use Appearance."
           @change="handleBlockChange('description', $event)"
         >
           <template #more-text>
