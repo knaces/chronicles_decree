@@ -1453,6 +1453,34 @@ test('resizing across layout breakpoints keeps open work', async ({ page }) => {
   await expect(page.locator('[data-chat-center] textarea').first()).toHaveValue('Unsent draft');
 });
 
+// Reply now: members of the party speak on top of the latest turn, one from the
+// card and several from the top, and no turn opens.
+test('party members reply when asked, alone and together', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page);
+  await openChat(page, 'c1');
+  await page.getByRole('button', { name: 'Expand left panel', exact: true }).click();
+  const party = page.locator('[data-panel-side="left"] [data-party-panel]');
+  const rows = async () =>
+    page.evaluate(async () => (await (await fetch('/chats/c1/state')).json()).rows as { role: string; member_id?: string }[]);
+  const before = await rows();
+
+  await party.locator('[data-party-member-ask]').last().click();
+  await expect.poll(async () => (await rows()).length).toBe(before.length + 1);
+  const together = party.locator('[data-party-ask-reply]');
+  await expect(together).toBeDisabled();
+  for (const box of await party.locator('[data-party-ask] [role="checkbox"]').all()) await box.click();
+  await expect(together).toBeEnabled();
+  await together.click();
+  await expect(together).toBeDisabled();
+  await expect.poll(async () => (await rows()).length).toBe(before.length + 3);
+  await expect(together).toBeEnabled();
+
+  const added = (await rows()).slice(before.length);
+  expect(added.every((row) => row.role === 'assistant')).toBe(true);
+  expect(added.map((row) => row.member_id)).toEqual([added[0]!.member_id, added[1]!.member_id, added[0]!.member_id]);
+});
+
 // S7a chat side bodies: Party/Lore(+Starred/ChatLorebooks)/Context/Activity/
 // Media render their vendor compositions in the rails, TurnInfo opens as one
 // overlay, tab move + collapse keep the visited body, and the narrow drawer

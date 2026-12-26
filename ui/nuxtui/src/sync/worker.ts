@@ -773,6 +773,7 @@ async function executeStreamAction(
   if (outboxCtx.signal.aborted) throw actionLeaseLostError();
   const actionPath = row.path;
   const actionType = row.actionType;
+  const jobKind = jobKindFor(actionType, row.payload);
   const route = parseActionPath(actionPath);
   let chatId = row.chatId ?? route.chatId ?? null;
   const controller = new AbortController();
@@ -790,7 +791,7 @@ async function executeStreamAction(
       if (chatId === null) adoptChatId(await resolveJobChatId(row.jobId));
       maybeReconcileDestructiveJob(row.messageKey, chatId, {
         actionType,
-        kind: jobKindForActionType(actionType),
+        kind: jobKind,
       });
       const terminal = await attachOnceForOutbox(row.jobId, chatId, controller.signal);
       return { result: terminalResult(terminal) };
@@ -888,7 +889,7 @@ async function executeStreamAction(
                 jobId: waitingJobId,
                 chatId,
                 operation: null,
-                kind: jobKindForActionType(actionType),
+                kind: jobKind,
                 owner,
               });
               await session.apply(event, parsed.seq);
@@ -915,7 +916,7 @@ async function executeStreamAction(
             jobId: nextJobId,
             chatId,
             operation: event.event === 'start' ? event.operation : null,
-            kind: jobKindForActionType(actionType),
+            kind: jobKind,
             owner,
           });
           const registeredTask: JobTask = {
@@ -983,11 +984,6 @@ async function executeStreamAction(
     deletedStreamAborts.delete(controller);
     streamSettled.resolve(undefined);
   }
-}
-
-/** Server job kind for an outbox action row type (shared canonical table). */
-function jobKindForActionType(actionType: string): string {
-  return jobKindFor(actionType);
 }
 
 /** Tail of the serialized destructive-job reconciles per chat. */

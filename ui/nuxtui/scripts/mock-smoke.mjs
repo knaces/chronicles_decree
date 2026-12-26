@@ -6409,6 +6409,19 @@ async function main() {
   check('draft announces the text and writes no row',
     draftArtifact?.kind === 'draft' && draftArtifact.row.text.includes('hello') && draftChat.rows.length === draftRows);
 
+  draftChat.party = { members: [{ id: 'a1', name: 'Ann', enabled: false }, { id: 'b1', name: 'Ben', enabled: false }] };
+  const askedSse = await fetchSse(`/chats/${draftChat.id}/actions`, {
+    method: 'POST', headers: { 'Idempotency-Key': 'smoke-asked-1' }, body: { type: 'party', payload: { member_ids: ['b1', 'a1'] } },
+  });
+  await askedSse.reader.all(10000);
+  check('asked party members reply after the rows that are there',
+    draftChat.rows.slice(draftRows).map((row) => row.member_id).join() === 'b1,a1');
+  for (const ids of [[], ['nobody'], ['a1', 'a1']]) {
+    expectError(`party member_ids ${JSON.stringify(ids)} -> 400`, await request('POST', `/chats/${draftChat.id}/actions`, {
+      headers: { 'Idempotency-Key': `smoke-asked-bad-${ids.length}-${ids[0]}` }, body: { type: 'party', payload: { member_ids: ids } },
+    }), 400, 'validation');
+  }
+
   const speechChat = await newFixtureChat('Speech Chat');
   const speechRow = speechChat.rows[0];
   const speak = async (key, rowId = speechRow.id) => {

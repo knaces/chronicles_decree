@@ -3,6 +3,7 @@ package party
 import (
 	"context"
 	"math/rand"
+	"slices"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
@@ -254,12 +255,11 @@ func SelectParty(p Party, tc TriggerContext) Selection {
 	return sel
 }
 
-// Select loads the roster read-only, marks members whose character reference
-// cannot be resolved, and computes selection without mutating the database.
-func (m *Manager) Select(ctx context.Context, chatID string, tc TriggerContext) (Selection, error) {
+// loadRoster reads the roster without mutating the database.
+func (m *Manager) loadRoster(ctx context.Context, chatID string) (Party, error) {
 	sess, err := m.acquireExisting(ctx, chatID)
 	if err != nil {
-		return Selection{}, err
+		return Party{}, err
 	}
 	defer sess.Release()
 	var p Party
@@ -271,6 +271,67 @@ func (m *Manager) Select(ctx context.Context, chatID string, tc TriggerContext) 
 		p = lp.Party
 		return nil
 	})
+	return p, err
+}
+
+// resolvable reports whether a member can speak: its character exists, or it
+// has none but a name. It always holds without a character resolver.
+func (m *Manager) resolvable(ctx context.Context, mem Member) (bool, error) {
+	if m.hooks.ResolveCharacter == nil {
+		return true, nil
+	}
+	charID := strings.TrimSpace(mem.CharacterID)
+	if charID == "" {
+		return strings.TrimSpace(mem.Name) != "", nil
+	}
+	if _, err := m.hooks.ResolveCharacter(ctx, charID); err != nil {
+		if apperr.Is(err, apperr.CodeNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+// SelectAsked selects the members the user asked to reply, in the given order.
+// Triggers, enabled, presence, and the roster's order and response modes have no
+// say; each member gets a call of its own and the universe does not react.
+func (m *Manager) SelectAsked(ctx context.Context, chatID string, memberIDs []string) (Selection, error) {
+	p, err := m.loadRoster(ctx, chatID)
+	if err != nil {
+		return Selection{}, err
+	}
+	sel := Selection{
+		OrderMode:       OrderRoster,
+		ResponseMode:    ResponseIndividual,
+		UniverseMode:    UniverseReactionOff,
+		Asked:           true,
+		Members:         make([]Member, 0, len(memberIDs)),
+		Reacting:        []Member{},
+		PresenceChanges: map[string]bool{},
+		Skipped:         []string{},
+	}
+	for _, id := range memberIDs {
+		i := slices.IndexFunc(p.Members, func(mem Member) bool { return mem.ID == id })
+		if i < 0 {
+			return Selection{}, apperr.Validation("no such party member in this chat", "member_ids: "+id)
+		}
+		ok, err := m.resolvable(ctx, p.Members[i])
+		if err != nil {
+			return Selection{}, err
+		}
+		if !ok {
+			return Selection{}, apperr.Validation("the party member has no character to play", "member_ids: "+id)
+		}
+		sel.Members = append(sel.Members, p.Members[i])
+	}
+	return sel, nil
+}
+
+// Select loads the roster read-only, marks members whose character reference
+// cannot be resolved, and computes selection without mutating the database.
+func (m *Manager) Select(ctx context.Context, chatID string, tc TriggerContext) (Selection, error) {
+	p, err := m.loadRoster(ctx, chatID)
 	if err != nil {
 		return Selection{}, err
 	}
@@ -281,18 +342,11 @@ func (m *Manager) Select(ctx context.Context, chatID string, tc TriggerContext) 
 			unres[id] = v
 		}
 		for _, mem := range p.Members {
-			charID := strings.TrimSpace(mem.CharacterID)
-			if charID != "" {
-				if _, rerr := m.hooks.ResolveCharacter(ctx, charID); rerr != nil {
-					if apperr.Is(rerr, apperr.CodeNotFound) {
-						unres[mem.ID] = true
-						continue
-					}
-					return Selection{}, rerr
-				}
-				continue
+			ok, err := m.resolvable(ctx, mem)
+			if err != nil {
+				return Selection{}, err
 			}
-			if strings.TrimSpace(mem.Name) == "" {
+			if !ok {
 				unres[mem.ID] = true
 			}
 		}

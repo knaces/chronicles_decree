@@ -88,6 +88,9 @@ type replyRun struct {
 	primaryRowID  string // the reply that later stages react to
 	// extendRowID is the reply a continue extends, consumed by settlement.
 	extendRowID string
+	// earlierRowIDs are the rows of the turn after the primary that were there
+	// before this run and that it answers too.
+	earlierRowIDs []string
 	// partyRowIDs are the party rows committed by this run, in slot order.
 	partyRowIDs []string
 }
@@ -562,6 +565,13 @@ func (r *replyRun) contextForExplicitParty(rows []chat.Row, latestReply string, 
 // --- party action ---
 
 func (r *replyRun) runParty(_ actionRecord) jobResult {
+	var p partyPayload
+	if err := decodePayloadMap(r.j.payloadMap(), &p); err != nil {
+		return jobResult{Err: err}
+	}
+	if len(p.MemberIDs) > 0 {
+		return r.runAskedMembers(p.MemberIDs)
+	}
 	if !party.PartyEnabled(r.st.settings.Values) {
 		return jobResult{Err: apperr.Validation("party is disabled for this chat", "party")}
 	}
@@ -617,6 +627,21 @@ func (r *replyRun) runParty(_ actionRecord) jobResult {
 	ctx := withPartyPlan(r.ctx, &partyPlan{selection: sel, plans: plans})
 	opErr := r.m.chat.RegenerateParty(ctx, r.chatID, targetPrimary.ID, plans)
 	return r.finalizeRegenerate(opErr, rows)
+}
+
+// runAskedMembers lets the members the user picked reply to the latest turn as
+// it stands. Nothing is replaced, and no switch of the party has a say.
+func (r *replyRun) runAskedMembers(memberIDs []string) jobResult {
+	if r.m.party == nil {
+		return jobResult{Err: apperr.NotConfigured("party manager is not configured")}
+	}
+	sel, err := r.m.party.SelectAsked(r.ctx, r.chatID, memberIDs)
+	if err != nil {
+		return jobResult{Err: err}
+	}
+	plans := r.stagePlansForSelection(sel, "")
+	ctx := withPartyPlan(r.ctx, &partyPlan{selection: sel, plans: plans})
+	return r.finalizeResult(r.m.chat.AddPartyReplies(ctx, r.chatID, plans))
 }
 
 // buildPartyPlan runs party selection over rows for a party action or an
@@ -691,6 +716,10 @@ func (r *replyRun) runStageRequest(req chat.StageRunRequest) error {
 			return r.runPhaseStages(req, r.st.mainRowID, req.PrimaryPosition, true)
 		}
 		return nil
+	}
+	if len(req.AnswersRowIDs) > 0 {
+		r.earlierRowIDs = req.AnswersRowIDs[1:]
+		return r.runPhaseStages(req, req.AnswersRowIDs[0], req.PrimaryPosition, false)
 	}
 	primaryRef := firstNonEmptyString(req.KeepThroughRowID, req.TailRowID, req.BoundaryID)
 	return r.runPhaseStages(req, primaryRef, req.PrimaryPosition, false)

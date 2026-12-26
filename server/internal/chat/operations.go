@@ -37,9 +37,11 @@ type StagePlan struct {
 // passes it to every settlement so replacement rows keep earlier variants.
 // ExtendRowID names the reply a continue extends (PrimaryPosition is then that
 // row's own position); the runner passes it to the main stage's settlement.
+// AnswersRowIDs are the rows of the turn that added party replies answer, oldest
+// first (AddPartyReplies).
 type StageRunRequest struct {
 	ChatID           string               `json:"chat_id"`
-	Operation        string               `json:"operation"` // "send" | "regenerate" | "continue"
+	Operation        string               `json:"operation"` // "send" | "regenerate" | "continue" | "party"
 	KeepThroughRowID string               `json:"keep_through_row_id"`
 	BoundaryID       string               `json:"boundary_id,omitempty"`
 	BoundaryPosition int64                `json:"boundary_position"`
@@ -49,6 +51,7 @@ type StageRunRequest struct {
 	PriorVariants    map[string][]string  `json:"prior_variants,omitempty"`
 	PriorMarks       map[string]TextMarks `json:"prior_marks,omitempty"`
 	ExtendRowID      string               `json:"extend_row_id,omitempty"`
+	AnswersRowIDs    []string             `json:"answers_row_ids,omitempty"`
 }
 
 // StageRunner executes generation stages for a chat operation. Provider calls
@@ -753,4 +756,70 @@ func (m *Manager) Continue(ctx context.Context, chatID string) error {
 		return err
 	}
 	return nil
+}
+
+// AddPartyReplies runs party stages after everything the latest turn has. It
+// deletes nothing and opens no turn: the new rows take the next free positions.
+// They answer the turn from its primary reply on, or from its boundary while it
+// has none. An empty chat is refused with apperr.CodeGenerateRequired.
+func (m *Manager) AddPartyReplies(ctx context.Context, chatID string, stages []StagePlan) error {
+	plans, err := normalizeStagePlans(stages)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(plans, func(p StagePlan) bool { return p.Stage == promptscope.StageMain }) {
+		return apperr.Validation("invalid operation stages", "party replies cannot include the primary stage")
+	}
+	if err := m.finishSettlement(ctx, chatID); err != nil {
+		return err
+	}
+	sess, err := m.acquireExisting(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	defer sess.Release()
+	runner := m.stageRunner()
+	if runner == nil {
+		return apperr.NotConfigured("stage runner is not configured")
+	}
+	if err := m.checkLiveAction(ctx, chatID); err != nil {
+		return err
+	}
+	req := StageRunRequest{ChatID: chatID, Operation: "party", Stages: plans}
+	err = sess.DB.Read(ctx, func(tx storage.Tx) error {
+		rows, err := m.listAllRowsTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return generateRequired("there is nothing to reply to yet")
+		}
+		deriveRows(rows)
+		turn := rows
+		for i := range rows {
+			if isBoundaryRow(rows[i]) {
+				turn = rows[i:]
+				req.BoundaryID, req.BoundaryPosition = rows[i].ID, rows[i].Position
+			}
+		}
+		req.TailRowID = rows[len(rows)-1].ID
+		if i := slices.IndexFunc(turn, isPrimaryReplyRow); i > 0 {
+			turn = turn[i:]
+		}
+		for _, row := range turn {
+			req.AnswersRowIDs = append(req.AnswersRowIDs, row.ID)
+		}
+		next, err := m.alloc.Next(ctx, tx, m.reservedPositions(chatID))
+		if err != nil {
+			return err
+		}
+		// Party slots start one gap after the primary position.
+		req.PrimaryPosition = next - PositionGap
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	sess.Release()
+	return runner.RunStages(ctx, req)
 }

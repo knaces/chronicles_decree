@@ -715,6 +715,7 @@ No test functions.
 - TestFirstSetupThroughContainerPort
 - TestForwardedClientCannotClaimLoopback
 - TestForwardedClientCannotDodgeThrottle
+- TestGenerationE2EAskedMembersReply
 - TestGenerationE2ECancelAndFailureInvariants
 - TestGenerationE2ECancelStopAndSend
 - TestGenerationE2EChoicesAndState

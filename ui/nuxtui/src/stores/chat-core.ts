@@ -715,8 +715,9 @@ export function buildContinuePayload(): JsonObject {
   return {};
 }
 
-export function buildPartyPayload(): JsonObject {
-  return {};
+/** Without members: the party block again. With them: these reply now, in this order. */
+export function buildPartyPayload(memberIds: readonly string[] = []): JsonObject {
+  return memberIds.length > 0 ? { member_ids: [...memberIds] } : {};
 }
 
 /** One regenerate stage spec in the server action payload. */

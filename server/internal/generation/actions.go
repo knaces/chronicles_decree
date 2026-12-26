@@ -2,6 +2,7 @@ package generation
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -117,6 +118,31 @@ func validateDirection(p regeneratePayload) error {
 }
 
 type emptyPayload struct{}
+
+// partyPayload is the chat party action. Without member_ids it regenerates the
+// party block of the newest reply; with them these members reply now, after
+// everything the turn already has.
+type partyPayload struct {
+	MemberIDs []string `json:"member_ids"`
+}
+
+// decodePartyPayload also refuses an empty list, which would otherwise replace
+// the party block instead of adding nothing.
+func decodePartyPayload(canonical []byte) (partyPayload, error) {
+	var p partyPayload
+	if err := decodeStrict(canonical, &p); err != nil {
+		return partyPayload{}, err
+	}
+	if p.MemberIDs != nil && len(p.MemberIDs) == 0 {
+		return partyPayload{}, apperr.Validation("invalid action payload", "member_ids must name at least one member")
+	}
+	for i, id := range p.MemberIDs {
+		if strings.TrimSpace(id) == "" || slices.Contains(p.MemberIDs[:i], id) {
+			return partyPayload{}, apperr.Validation("invalid action payload", fmt.Sprintf("member_ids[%d] is blank or duplicated", i))
+		}
+	}
+	return p, nil
+}
 
 // SpeechPayload is the chat speech action: read this row aloud.
 type SpeechPayload struct {
@@ -268,12 +294,16 @@ func analyzeChatAction(owner Owner, typ string, canonical []byte) (actionSpecInf
 			TargetLock: TargetLock{ChatID: owner.ID, Type: "text"},
 		}, nil
 	case "party":
-		var p emptyPayload
-		if err := decodeStrict(canonical, &p); err != nil {
+		p, err := decodePartyPayload(canonical)
+		if err != nil {
 			return actionSpecInfo{}, err
 		}
+		kind := KindRegenerate
+		if len(p.MemberIDs) > 0 {
+			kind = KindReply
+		}
 		return actionSpecInfo{
-			Kind: KindRegenerate, Priority: priorityForKind(KindRegenerate), TextAction: true,
+			Kind: kind, Priority: priorityForKind(kind), TextAction: true,
 			TargetLock: TargetLock{ChatID: owner.ID, Type: "text"},
 		}, nil
 	case "image":

@@ -164,9 +164,12 @@ type TriggerContext struct {
 // PresenceChanges maps member ids newly entering sticky presence this turn
 // (entries are true only); callers persist it with Manager.ApplyPresence.
 type Selection struct {
-	OrderMode       string
-	ResponseMode    string
-	Grouped         bool
+	OrderMode    string
+	ResponseMode string
+	Grouped      bool
+	// Asked marks members the user asked to reply (SelectAsked). Their replies
+	// leave presence as it is.
+	Asked           bool
 	Members         []Member
 	UniverseMode    string
 	Reacting        []Member

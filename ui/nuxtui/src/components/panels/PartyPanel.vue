@@ -17,6 +17,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
+import UCheckboxGroup from '@nuxt/ui/components/CheckboxGroup.vue';
 import UForm from '@nuxt/ui/components/Form.vue';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
@@ -25,6 +26,7 @@ import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import FormFooter from '@/components/container/FormFooter.vue';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import { usePanelSurfaceActive } from '@/composables/panel-surface-active';
 import { useDraftBinding } from '@/composables/use-draft-binding';
@@ -533,6 +535,41 @@ function moveMember(index: number, delta: -1 | 1): void {
   members.splice(target, 0, moved);
 }
 
+// --- Reply now --------------------------------------------------------------
+
+/** Members the server knows, in the panel's order. */
+const askableMembers = computed(() => draftParty.value.members.filter((member) => member.id));
+const askItems = computed(() =>
+  askableMembers.value.map((member) => ({ label: memberDisplayLabel(member), value: member.id })),
+);
+const picked = ref<string[]>([]);
+/** In the panel's order, whatever order they were ticked in. */
+const pickedMembers = computed(() =>
+  askableMembers.value.map((member) => member.id).filter((id) => picked.value.includes(id)),
+);
+const asking = ref(false);
+const askError = ref('');
+useOutcomeToasts({ failed: () => askError.value });
+const canAsk = computed(
+  () => chat.activeChatId === chatId.value && chat.canGenerateParty && !asking.value,
+);
+const askBlockedReason = computed(() => (canAsk.value ? '' : 'Wait until the running reply is done'));
+
+/** The members reply to the story as it stands; no switch of the party changes. */
+async function askForReply(memberIds: string[]): Promise<void> {
+  if (!canAsk.value || memberIds.length === 0) return;
+  asking.value = true;
+  askError.value = '';
+  const res = await chat.generateParty(memberIds);
+  asking.value = false;
+  if (!res.ok) askError.value = res.reason ?? res.error?.message ?? 'The reply could not be started';
+}
+
+watch(chatId, () => {
+  picked.value = [];
+  askError.value = '';
+});
+
 // --- Triggers --------------------------------------------------------------
 
 function addTriggerToken(member: PartyDraftMember, token: string): void {
@@ -754,6 +791,38 @@ onMounted(() => {
         <section :aria-labelledby="`${uid}-roster`" class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-3">
           <h3 :id="`${uid}-roster`" class="col-span-full text-sm font-semibold text-highlighted">Roster</h3>
 
+          <!-- Several members at once; one member has the button on its card -->
+          <div
+            v-if="askItems.length > 1"
+            data-party-ask
+            class="col-span-full flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-md bg-elevated px-3 py-2"
+          >
+            <UCheckboxGroup
+              v-model="picked"
+              data-party-ask-members
+              :items="askItems"
+              orientation="horizontal"
+              aria-label="Who replies now"
+              :ui="{ fieldset: 'flex-wrap gap-x-4 gap-y-1' }"
+              class="min-w-0"
+            />
+            <UButton
+              data-party-ask-reply
+              :label="pickedMembers.length > 1 ? 'Reply now together' : 'Reply now'"
+              :icon="icons.messagesSquare"
+              color="primary"
+              variant="soft"
+              size="sm"
+              class="touch-target ms-auto shrink-0"
+              :disabled="!canAsk || pickedMembers.length === 0"
+              :title="askBlockedReason || (pickedMembers.length === 0 ? 'Pick who replies first' : 'Lets them reply to the story as it stands, muted or not')"
+              @click="askForReply(pickedMembers)"
+            />
+          </div>
+          <p v-if="askError" data-party-ask-error class="col-span-full text-meta text-error" role="alert">
+            {{ askError }}
+          </p>
+
           <!-- User / persona row -->
           <UCard
             data-party-user
@@ -899,6 +968,19 @@ onMounted(() => {
             </FormField>
 
             <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <UButton
+                data-party-member-ask
+                label="Reply now"
+                :icon="icons.messageSquare"
+                color="primary"
+                variant="soft"
+                size="sm"
+                class="touch-target shrink-0"
+                :disabled="!canAsk || !member.id"
+                :aria-label="`Reply now: ${memberDisplayLabel(member)}`"
+                :title="!member.id ? 'Save the party first' : askBlockedReason || 'Replies to the story as it stands, muted or not'"
+                @click="askForReply([member.id])"
+              />
               <WithHelp
                 label="Replies automatically"
                 :text="member.enabled ? 'Replies automatically' : 'Muted: stays in the story, replies only when you ask'"
@@ -1406,7 +1488,7 @@ onMounted(() => {
               @update:model-value="setSettingsEnabled($event)"
             />
             <p class="text-meta text-muted">
-              Off keeps the members but nobody of the party speaks.
+              Off keeps the members but nobody of the party speaks by itself. Reply now still works.
             </p>
           </div>
 

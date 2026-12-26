@@ -34,9 +34,11 @@ export function isSideJobKind(kind: string | null | undefined): boolean {
 
 /**
  * Server job kind for an action/operation type. Unknown types (including the
- * job-less `cancel`) fall back to the non-job default `reply`.
+ * job-less `cancel`) fall back to the non-job default `reply`. A party action
+ * that names members adds their replies, so it is a `reply` too.
  */
-export function jobKindFor(type: string): string {
+export function jobKindFor(type: string, payload?: unknown): string {
+  if (type === 'party' && payload && typeof payload === 'object' && 'member_ids' in payload) return 'reply';
   return ACTION_JOB_KIND_TABLE[type] ?? 'reply';
 }
 

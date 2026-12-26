@@ -318,12 +318,8 @@ func (m *Manager) Submit(ctx context.Context, req SubmitRequest) (SubmitResult, 
 		}
 	}
 	if owner.Kind == OwnerChat && typ == "party" && m.chat != nil {
-		settings, err := m.chat.GetSettings(ctx, owner.ID)
-		if err != nil {
+		if err := m.checkPartyAction(ctx, owner.ID, canonical); err != nil {
 			return SubmitResult{}, err
-		}
-		if !party.PartyEnabled(settings.Values) {
-			return SubmitResult{}, apperr.Validation("party is disabled for this chat", "party")
 		}
 	}
 	if m.opts.ValidateAction != nil {
@@ -506,6 +502,30 @@ func idempotencyConflictError(existingID string) error {
 
 func queueFullError(limit int) error {
 	return apperr.New(apperr.CodeQueueFull, "action queue is full", map[string]any{"limit": limit, "retry_after": 1})
+}
+
+// checkPartyAction refuses the party block of a chat whose party is off. Members
+// the user asks for by name reply anyway; they only have to exist.
+func (m *Manager) checkPartyAction(ctx context.Context, chatID string, canonical []byte) error {
+	p, err := decodePartyPayload(canonical)
+	if err != nil {
+		return err
+	}
+	if len(p.MemberIDs) > 0 {
+		if m.party == nil {
+			return apperr.NotConfigured("party manager is not configured")
+		}
+		_, err := m.party.SelectAsked(ctx, chatID, p.MemberIDs)
+		return err
+	}
+	settings, err := m.chat.GetSettings(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	if !party.PartyEnabled(settings.Values) {
+		return apperr.Validation("party is disabled for this chat", "party")
+	}
+	return nil
 }
 
 func (m *Manager) checkTextGuard(rows []Action) error {

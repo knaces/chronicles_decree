@@ -26,6 +26,8 @@ vi.mock('@/stores', async () => {
     partyLoaded: true,
     settings: null as any,
     error: null as any,
+    canGenerateParty: true,
+    generateParty: vi.fn(async () => ({ ok: true }) as any),
     loadParty: vi.fn(async () => null as any),
     updateParty: vi.fn(async () => null as any),
     clearPartyError: vi.fn(() => {
@@ -184,6 +186,9 @@ function resetMocks(options: ResetOptions = {}) {
       : makeSettings({ 'party.response_connection_id': 'conn-1' }, 11);
   mocks.chat.error = options.error ?? null;
 
+  mocks.chat.canGenerateParty = true;
+  mocks.chat.generateParty.mockReset();
+  mocks.chat.generateParty.mockResolvedValue({ ok: true });
   mocks.chat.loadParty.mockReset();
   mocks.chat.loadParty.mockResolvedValue(mocks.chat.party ?? null);
   mocks.chat.updateParty.mockReset();
@@ -397,6 +402,37 @@ describe('PartyPanel', () => {
     expect(text).not.toMatch(/max[_\s-]?window/i);
     expect(text).not.toContain('Party tab');
     expect(wrapper.findAll('[role="tab"]')).toHaveLength(0);
+  });
+
+  it('asks one member or several for a reply without touching the switches', async () => {
+    resetMocks({ party: makeParty({ members: [makeMember({ enabled: false }), makeMember({ id: '2', name: 'Nolan' })] }) });
+    const wrapper = mountPanel();
+    await flush();
+    const one = wrapper.findAll('[data-party-member-ask]');
+    await one[0]!.trigger('click');
+    await flush();
+    expect(mocks.chat.generateParty).toHaveBeenLastCalledWith(['1']);
+
+    // Ticked last to first, they still reply in the panel's order.
+    const together = wrapper.find('[data-party-ask-reply]');
+    expect(together.attributes('disabled')).toBeDefined();
+    const boxes = wrapper.findAll('[data-party-ask] [role="checkbox"]');
+    await boxes[1]!.trigger('click');
+    await boxes[0]!.trigger('click');
+    await together.trigger('click');
+    await flush();
+    expect(mocks.chat.generateParty).toHaveBeenLastCalledWith(['1', '2']);
+    expect(mocks.chat.updateParty).not.toHaveBeenCalled();
+    expect(saveButton(wrapper).attributes('data-dirty')).not.toBe('true');
+
+    mocks.chat.generateParty.mockResolvedValue({ ok: false, reason: 'A message was not sent' });
+    await one[1]!.trigger('click');
+    await flush();
+    expect(wrapper.find('[data-party-ask-error]').text()).toBe('A message was not sent');
+
+    mocks.chat.canGenerateParty = false;
+    await flush();
+    expect(wrapper.findAll('[data-party-member-ask]').every((button) => button.attributes('disabled') !== undefined)).toBe(true);
   });
 
   it('adds a character of the universe through the library, like any other member', async () => {

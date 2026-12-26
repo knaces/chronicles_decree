@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"slices"
 	"strings"
 
 	"chronicles-decree/server/internal/api"
@@ -97,6 +98,7 @@ type phaseCall struct {
 	grouped         bool
 	members         []party.Member
 	sticky          bool
+	asked           bool // the user asked for this reply; presence stays as it is
 	scopeID         string
 	position        int64
 	slotMemberID    string
@@ -136,7 +138,9 @@ func (r *replyRun) buildPhaseCalls(sel party.Selection, mainPosition int64) []ph
 		}
 		calls = append(calls, phaseCall{
 			stage: slot.Stage, kind: "party", callKind: CallPartyMember,
-			members: []party.Member{member}, sticky: member.TriggerMode == party.TriggerModeSticky,
+			members: []party.Member{member}, asked: sel.Asked,
+			// Only the sticky instruction offers to leave the scene.
+			sticky:  !sel.Asked && member.TriggerMode == party.TriggerModeSticky,
 			scopeID: promptscope.PartyScope(member.ID), position: slot.Position,
 			slotMemberID: member.ID, plan: plan,
 		})
@@ -308,7 +312,9 @@ func filterPresenceSelection(sel party.Selection, calls []phaseCall) party.Selec
 
 func (r *replyRun) runPhaseStages(req chat.StageRunRequest, primaryRef string, mainPosition int64, hasMain bool) error {
 	r.primaryRowID = primaryRef
-	if !party.PartyEnabled(r.st.settings.Values) {
+	pp := partyPlanFromCtx(r.ctx)
+	// A planned selection was checked by the action that made it.
+	if pp == nil && !party.PartyEnabled(r.st.settings.Values) {
 		return nil
 	}
 	// Explicit stage filtering applies to regenerate operations; send/continue
@@ -325,7 +331,6 @@ func (r *replyRun) runPhaseStages(req chat.StageRunRequest, primaryRef string, m
 	if !hasMain && strings.TrimSpace(primaryRef) == "" {
 		return nil
 	}
-	pp := partyPlanFromCtx(r.ctx)
 	if r.m.party == nil {
 		if pp != nil {
 			return apperr.NotConfigured("party manager is not configured")
@@ -676,7 +681,7 @@ func (r *replyRun) preparePhaseCall(call phaseCall, primaryRef string) *phaseRun
 		Grouping: resolved.Grouping,
 		Profile:  profile,
 		ScopeID:  call.scopeID,
-		Main:     partyCallMain(primaryRef, r.partyRowIDs),
+		Main:     partyCallMain(primaryRef, slices.Concat(r.earlierRowIDs, r.partyRowIDs)),
 	}
 	payload, err := r.m.scroll.Pull(r.ctx, snapshotSource{snap: snap}, scroll.PullRequest{Window: win, Connection: resolved.Scroll})
 	if err != nil {
@@ -868,6 +873,9 @@ func (r *replyRun) planSinglePartyOutput(call phaseCall, snap scroll.Snapshot, r
 		return phasePlanOut{}
 	}
 	if party.IsOffstageOutput(body) {
+		if call.asked {
+			return phasePlanOut{}
+		}
 		return phasePlanOut{offstage: []string{member.ID}}
 	}
 	out := r.finalTransform(body, engine, target, expand, false)

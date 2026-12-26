@@ -1651,10 +1651,21 @@ export const useChatStore = defineStore('chat', () => {
     );
   }
 
-  /** Out-of-turn party generation (`party {}`; R3 block, no per-member target). */
-  async function generateParty(): Promise<ActionResult<string>> {
+  /** True when nothing of this chat is being written or waits to be. */
+  const canGenerateParty = computed(
+    () =>
+      activeChatId.value !== null &&
+      !isGenerating.value &&
+      !outboxRowsForActiveChat().some((row) => row.state !== 'done' && row.state !== 'failed'),
+  );
+
+  /**
+   * Out-of-turn party generation. `party {}` writes the party block of the turn
+   * again (R3); with members, these reply after what the turn already has.
+   */
+  async function generateParty(memberIds: readonly string[] = []): Promise<ActionResult<string>> {
     if (isGenerating.value) return { ok: false, reason: 'Generation in progress' };
-    const payload = buildPartyPayload();
+    const payload = buildPartyPayload(memberIds);
     return submitChatAction(
       (id, options) => sync.partyChat(id, payload, options),
       'party',
@@ -2286,6 +2297,7 @@ export const useChatStore = defineStore('chat', () => {
     regenerateTurn,
     generateReply,
     continueTail,
+    canGenerateParty,
     generateParty,
     // images
     generateImage,

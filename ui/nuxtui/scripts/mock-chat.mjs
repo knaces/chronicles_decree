@@ -455,6 +455,19 @@ export function chatCommandResult(kind, message, data) {
 
 // --- Action queue / job simulation -------------------------------------------
 
+/** The `member_ids` of a party action name members of the chat, each once. */
+function checkPartyMembers(chat, ids) {
+  if (ids === undefined) return;
+  if (!Array.isArray(ids) || ids.length === 0 || new Set(ids).size !== ids.length) {
+    throw badPayload('invalid action payload', 'member_ids must name each member once');
+  }
+  for (const id of ids) {
+    if (!(chat.party?.members ?? []).some((m) => m.id === id)) {
+      throw badPayload('no such party member in this chat', `member_ids: ${id}`);
+    }
+  }
+}
+
 const TEXT_ACTION_TYPES = new Set(['send', 'regenerate', 'continue', 'party']);
 const ACTION_TYPES_BY_OWNER = {
   chat: new Set(['send', 'regenerate', 'continue', 'party', 'cancel', 'image', 'image.regenerate', 'speech', 'draft']),
@@ -714,8 +727,9 @@ function analyzePayload(owner, type, payload) {
         if (Object.keys(payload).length > 0) throw badPayload('invalid action payload', 'unexpected fields in continue payload');
         return { kind: 'continue', priority: 0, textAction: true, lock: { chat_id: owner.id, type: 'text' } };
       case 'party':
-        if (Object.keys(payload).length > 0) throw badPayload('invalid action payload', 'unexpected fields in party payload');
-        return { kind: 'regenerate', priority: 0, textAction: true, lock: { chat_id: owner.id, type: 'text' } };
+        rejectUnknown(payload, ['member_ids'], 'invalid action payload');
+        checkPartyMembers(requireChat(owner.id), payload.member_ids);
+        return { kind: payload.member_ids ? 'reply' : 'regenerate', priority: 0, textAction: true, lock: { chat_id: owner.id, type: 'text' } };
       case 'image': {
         const fields = validateImagePayload(payload);
         return {
@@ -1676,7 +1690,7 @@ function runTextPlan(job, action, initial) {
     transportFailureApplied: false,
   };
   job.runtime = rt;
-  const deliver = (text, stage, phase, chunks, reasoningText, onCommitted) => {
+  const deliver = (text, stage, phase, chunks, reasoningText, onCommitted, last = true) => {
     rt.stageName = stage;
     rt.stagePhase = phase;
     // Provider throttle retries happen before visible deltas (possibly before
@@ -1713,7 +1727,7 @@ function runTextPlan(job, action, initial) {
           jobEmit(job, 'commit', { rows: [eventRow(row)], stage });
           jobEmit(job, 'stage', { stage, state: 'done' });
           if (onCommitted) onCommitted(row);
-          jobDone(job, rt.outcome);
+          if (last) jobDone(job, rt.outcome);
         });
         return;
       }
@@ -1931,6 +1945,47 @@ function runTextPlan(job, action, initial) {
       );
       jobEmit(job, 'stage', { stage: 'main', state: 'start' });
       deliver(REGEN_TEXT, 'main', 'reply', 6, REASONING_REGEN_TEXT);
+    });
+    return;
+  }
+
+  if (action.type === 'party' && action.payload.member_ids) {
+    scheduleStep(job, 15, () => {
+      const rows = deriveChatRows(chat);
+      if (rows.length === 0) throw new HttpError(400, 'generate_required', 'there is nothing to reply to yet');
+      const boundary = rows.findLast(isBoundaryRow) ?? null;
+      const members = action.payload.member_ids.map((id) => chat.party.members.find((m) => m.id === id));
+      const first = nextFreePosition(chat);
+      const stages = members.map((member, i) => ({
+        stage: `party:${member.id}`, kind: 'party', role: 'assistant', author: member.name, member_id: member.id, origin: 'party', position: first + i * 1000,
+      }));
+      rt.stageStarted = true;
+      rt.origin = 'party';
+      rt.parent = boundary ? boundary.id : '';
+      job.turn_id = boundary ? boundary.id : rows[rows.length - 1].id;
+      jobEmit(job, 'start', startPayload(job, action, {
+        operation: 'party',
+        stages,
+        reserved: [],
+        boundary_id: boundary ? boundary.id : '',
+        boundary_position: boundary ? boundary.position : 0,
+        primary_position: first - 1000,
+        tail_row_id: rows[rows.length - 1].id,
+      }));
+      // Members reply in turn, as on a connection that takes one call at a time.
+      const speak = (index) => {
+        const stage = stages[index];
+        rt.author = stage.author || 'Assistant';
+        rt.memberId = stage.member_id;
+        rt.primaryPosition = stage.position;
+        rt.receivedText = '';
+        rt.deltaSeq = 0;
+        rt.mainCommitted = false;
+        jobEmit(job, 'stage', { stage: stage.stage, state: 'start' });
+        const last = index === stages.length - 1;
+        deliver(PARTY_TEXT, stage.stage, 'party', 4, REASONING_PARTY_TEXT, last ? undefined : () => speak(index + 1), last);
+      };
+      speak(0);
     });
     return;
   }
