@@ -181,9 +181,12 @@ type QuickReplyReorderRequest struct {
 }
 
 // BundleImportRequest is POST /bundles/import.
+// Either Bundle or Text is set. Text is a bundle file as written, which may
+// hold comments and <<< >>> text blocks.
 type BundleImportRequest struct {
-	Mode   string            `json:"mode"`
-	Bundle bundle.JSONBundle `json:"bundle"`
+	Mode   string             `json:"mode"`
+	Bundle *bundle.JSONBundle `json:"bundle,omitempty"`
+	Text   string             `json:"text,omitempty"`
 }
 
 // BundleImportResponse is the JSON bundle/archive import response.

@@ -4679,8 +4679,8 @@
         {
           "json": "bundle",
           "go": "Bundle",
-          "type": "bundle.JSONBundle",
-          "required": true,
+          "type": "*bundle.JSONBundle",
+          "required": false,
           "nested": [
             "bundle.JSONBundle"
           ]
@@ -4690,6 +4690,13 @@
           "go": "Mode",
           "type": "string",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "text",
+          "go": "Text",
+          "type": "string",
+          "required": false,
           "nested": []
         }
       ]

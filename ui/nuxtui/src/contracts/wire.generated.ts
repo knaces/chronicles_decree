@@ -447,14 +447,16 @@ export const JSONBundleStrictSchema = z.strictObject({
 export type JSONBundleStrict = z.infer<typeof JSONBundleStrictSchema>;
 
 export const BundleImportRequestSchema = z.looseObject({
-  bundle: JSONBundleSchema,
+  bundle: JSONBundleSchema.nullable().optional(),
   mode: z.string(),
+  text: z.string().optional(),
 });
 export type BundleImportRequest = z.infer<typeof BundleImportRequestSchema>;
 
 export const BundleImportRequestStrictSchema = z.strictObject({
-  bundle: JSONBundleStrictSchema,
+  bundle: JSONBundleStrictSchema.nullable().optional(),
   mode: z.string(),
+  text: z.string().optional(),
 });
 export type BundleImportRequestStrict = z.infer<typeof BundleImportRequestStrictSchema>;
 

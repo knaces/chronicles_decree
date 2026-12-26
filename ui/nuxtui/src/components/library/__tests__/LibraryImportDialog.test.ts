@@ -392,13 +392,22 @@ describe('LibraryImportDialog import flow', () => {
     await settle();
     expect(q('[data-import-file-error]').textContent).toContain('Unsupported file: bad.bmp');
 
-    // Invalid JSON / wrong shape / extra keys are rejected client-side.
-    uploadFile(app, new File(['{not json'], 'broken.json', { type: 'application/json' }));
+    // A file that is not plain JSON goes to the server, which reads comments
+    // and <<< >>> text blocks and names the line of a mistake.
+    harness.library.bundles.importBundle.mockResolvedValueOnce({
+      tally: tallyFixture({ added: 1 }),
+      results: [],
+      unresolved: [],
+    });
+    const written = '// my card\n{"kind": "universe"}';
+    uploadFile(app, new File([written], 'mine.jsonc'));
     await settle();
     clickButton('[data-import-submit]');
     await settle();
-    expect(q('[data-import-file-error]').textContent).toContain('not valid JSON');
-    expect(harness.library.bundles.importBundle).not.toHaveBeenCalled();
+    expect(harness.library.bundles.importBundle).toHaveBeenCalledExactlyOnceWith({ text: written, mode: 'overwrite' });
+    harness.library.bundles.importBundle.mockClear();
+
+    // Wrong shape / extra keys are rejected client-side.
 
     uploadFile(
       app,

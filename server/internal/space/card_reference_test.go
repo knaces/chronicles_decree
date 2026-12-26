@@ -22,11 +22,11 @@ import (
 
 func readCardExample(t *testing.T, kind string) bundle.JSONBundle {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "generated", "example-"+kind+".json"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "defaults", kind+".jsonc"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := bundle.DecodeJSON(raw, kind)
+	b, err := bundle.DecodeFile(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,6 +208,62 @@ func TestCardReferences(t *testing.T) {
 		t.Fatal(err)
 	}
 	want("newest reply deleted", `{"torch":{"qty":2}}`)
+}
+
+// The RP stats example imports as it is, and its rules store the block, leave
+// it out of the reply, and keep the old values when a line is broken.
+func TestRPStatsExample(t *testing.T) {
+	ctx := context.Background()
+	sp, _, _, _ := newInternalSpace(t)
+	res, err := sp.Catalog.ImportBundle(ctx, readCardExample(t, "universe-rp-stats"), library.ModeSkip)
+	if err != nil || res.Tally.Added != 1 {
+		t.Fatalf("import = %+v, %v", res, err)
+	}
+	card, err := sp.Universes.Get(ctx, res.Results[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := sp.CreateChat(ctx, chat.CreateInput{Name: "Bridge", UniverseID: card.ID, Scenario: "the toll bridge"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rules regex.RuleSet
+	if err := json.Unmarshal(card.Data.Regex, &rules); err != nil {
+		t.Fatal(err)
+	}
+	engine, errs := regex.CompileSet(rules, "User", card.DisplayName)
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	hero := `"User":{"condition":"cut","energy":8,"hp":14,"max_energy":10,"max_hp":20,"mood":"wary"}`
+	garrick := `"Garrick \"the Wall\"":{"condition":"none","energy":9,"hp":18,"max_energy":10,"max_hp":18,"mood":"angry"}`
+	for _, step := range []struct{ name, reply, stats, world string }{
+		{"first", "Hit.\n\n<stats>\nworld | day 1 | dawn | bridge\nwho | User | hp 14/20 | energy 8/10 | wary | cut\nwho | Garrick \"the Wall\" | hp 18/18 | energy 9/10 | angry | none\n</stats>",
+			"{" + garrick + "," + hero + "}", `{"now":{"day":1,"place":"bridge","time":"dawn"}}`},
+		{"broken line", "Hit.\n<stats>\nworld | day two | noon | camp\nwho | User | hp many\n</stats>",
+			"{" + garrick + "," + hero + "}", `{"now":{"day":1,"place":"bridge","time":"dawn"}}`},
+		{"cut off, in a code fence", "Hit.\n```\n<STATS>\nWorld | Day 2 | noon | camp |\nWho | User | hp 9/2",
+			"{" + garrick + "," + hero + "}", `{"now":{"day":2,"place":"camp","time":"noon"}}`},
+	} {
+		shown, cmds := engine.ApplyResponse(step.reply, regex.TargetToUserResponse)
+		if strings.TrimSpace(shown) != "Hit." {
+			t.Errorf("%s: shown %q", step.name, shown)
+		}
+		for _, cmd := range cmds {
+			if _, err := sp.Commands.Execute(ctx, cmd.Text, commands.RequestMeta{ChatID: created.ID, Context: commands.ContextGenerated}); err != nil {
+				t.Errorf("%s: %s: %v", step.name, cmd.Text, err)
+			}
+		}
+		values, err := sp.Extensions.StoreValues(ctx, created.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stats, _ := json.Marshal(values["stats"])
+		world, _ := json.Marshal(values["world"])
+		if string(stats) != step.stats || string(world) != step.world {
+			t.Errorf("%s: %s %s", step.name, stats, world)
+		}
+	}
 }
 
 // withCharacter returns the card with one more bundled character.

@@ -1032,8 +1032,9 @@ Type: `BundleImportRequest`
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
-| `bundle` | Bundle | `bundle.JSONBundle` | yes | nested shape: bundle.JSONBundle |
+| `bundle` | Bundle | `*bundle.JSONBundle` | no | nested shape: bundle.JSONBundle |
 | `mode` | Mode | `string` | yes | - |
+| `text` | Text | `string` | no | - |
 
 ### Response
 

@@ -1581,10 +1581,10 @@ const rpcMethodHandlers = {
         });
       },
       'library.bundles.import': async (p, ctx) => {
-        const body = reqBody(p) as { bundle?: { kind?: string } };
+        const body = reqBody(p) as { bundle?: { kind?: string }; text?: string };
         const res = await requestRoute<BundleImportResponse>('bundles.import', { body });
         // The library reads its collections again; connections are mirrored here.
-        if (body.bundle?.kind === 'connection') {
+        if (body.text !== undefined || body.bundle?.kind === 'connection') {
           await rereadMirror(ctx, () => fetchRecordList('api'), readConnections);
         }
         return res;

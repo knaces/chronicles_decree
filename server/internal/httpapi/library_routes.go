@@ -601,7 +601,18 @@ func (h *handlers) importBundle(c *Call, req BundleImportRequest) (BundleImportR
 	if err != nil {
 		return BundleImportResponse{}, err
 	}
-	res, err := c.Space.Catalog.ImportBundle(c.Context, req.Bundle, mode)
+	if (req.Bundle == nil) == (req.Text == "") {
+		return BundleImportResponse{}, apperr.Validation("invalid import request", "send either bundle or text")
+	}
+	in := req.Bundle
+	if in == nil {
+		file, err := bundle.DecodeFile([]byte(req.Text))
+		if err != nil {
+			return BundleImportResponse{}, err
+		}
+		in = &file
+	}
+	res, err := c.Space.Catalog.ImportBundle(c.Context, *in, mode)
 	if err != nil {
 		return BundleImportResponse{}, err
 	}

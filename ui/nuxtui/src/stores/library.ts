@@ -850,13 +850,16 @@ export const useLibraryStore = defineStore('library', () => {
     return result.ok ? result.value : null;
   }
 
+  /** `source` is a bundle, or the text of a bundle file that is not plain JSON. */
   async function importBundle(
-    bundle: JSONBundle,
+    source: JSONBundle | string,
     mode: ImportMode = 'skip',
   ): Promise<BundleImportResponse | null> {
     bundleImport.value = { loading: true, error: null, result: null };
     const result = await runStoreMutation(() =>
-      sync.library.bundles.importBundle({ bundle: bundleForStrict(bundle), mode }),
+      sync.library.bundles.importBundle(
+        typeof source === 'string' ? { text: source, mode } : { bundle: bundleForStrict(source), mode },
+      ),
     );
     if (!result.ok) {
       bundleImport.value = { loading: false, error: result.error, result: null };

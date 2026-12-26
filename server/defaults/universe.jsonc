@@ -1,8 +1,11 @@
 // Universe card: instructions, scenarios, lore, regex rules, and storage.
 // This file explains every field, with an inventory that follows the story as
-// the worked example. It is only for reading: the app loads cards from the
-// characters and universes folders, never from here. To use it, copy it, change
-// it, remove the comments, and import it in the library.
+// the worked example. The app loads cards from the characters and universes
+// folders, never from here. To make a card, copy this file, change it, and
+// import it in the library as it is.
+//
+// Long text may stand between <<< and >>> instead of quotes, over any number of
+// lines, with nothing to escape. It ends at the first >>>.
 //
 // [required]  must be present       [optional]  leave it out for the default
 // [model]     reaches the model     [app]       only for people and the app
@@ -46,7 +49,8 @@
           {
             "name": "inventory_tags",
             "note": "Makes the model write the tags that the rules below read.",
-            "instructions": "When the party gains or loses items, write a tag for each on its own, such as [+2 healing potion] or [-1 torch]. The tags are hidden from {{user}}.{{= default(items.torch.qty, 0) < 1 ? \" The party has no light.\" : \"\" }}",
+            "instructions": <<<When the party gains or loses items, write a tag for each on its own, such as [+2 healing potion] or [-1 torch]. The tags are hidden from {{user}}.
+{{= default(items.torch.qty, 0) < 1 ? "The party has no light." : "" }}>>>,
             "default_toggle": true
           }
         ],
@@ -85,7 +89,7 @@
               "note": "Older ((asides)) are not sent.", // [optional]
               "targets": ["user_message", "party_message", "party_generation_request"], // [required]
               "find": "\\(\\(.*?\\)\\)", // [required] pattern (Go RE2: no lookaround)
-              "replace": "",             // $1 or $name inserts what was captured
+              "replace": "",             // empty removes the match; $0 keeps it, $1 or $name inserts a capture
               "flags": "s",              // i, m, s, U
               "instruction": false,      // which parts of the prompt; at least one must be true
               "lore": false,
@@ -105,7 +109,7 @@
               "find": "\\[\\+(\\d+) ([^\\]]+)\\]",
               "replace": "",
               // json() puts the name in quotes, so it may contain spaces.
-              "command": "/item {{= json(\"$2\") }} set {\"qty\": {{= default(items[\"$2\"].qty, 0) + $1 }}}"
+              "command": <<</item {{= json("$2") }} set {"qty": {{= default(items["$2"].qty, 0) + $1 }}}>>>
             },
             {
               "id": "item_lost",
@@ -114,7 +118,7 @@
               "find": "\\[-(\\d+) ([^\\]]+)\\]",
               "replace": "",
               // Lower the number, or remove the item when none are left.
-              "command": "/if default(items[\"$2\"].qty, 0) > $1 :: /item {{= json(\"$2\") }} set {\"qty\": {{= items[\"$2\"].qty - $1 }}} :: /if items[\"$2\"] :: /item {{= json(\"$2\") }} delete"
+              "command": <<</if default(items["$2"].qty, 0) > $1 :: /item {{= json("$2") }} set {"qty": {{= items["$2"].qty - $1 }}} :: /if items["$2"] :: /item {{= json("$2") }} delete>>>
             },
             {
               "id": "hide_plan",

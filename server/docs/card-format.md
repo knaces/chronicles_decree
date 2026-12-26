@@ -8,7 +8,9 @@
 | Universe | [universe.jsonc](../defaults/universe.jsonc) | [example-universe.json](../../docs/generated/example-universe.json) |
 
 - The commented files ship with the app, loose in its `defaults` folder. The app never loads them: it reads cards only from `defaults/characters` and `defaults/universes`.
-- Import takes plain JSON, without comments. The plain files are generated from the commented ones (`scripts/docs.ps1`).
+- Import takes these files as they are, `.json` or `.jsonc`: `//` and `/* */` comments, a comma after the last item, and text between `<<<` and `>>>`. The plain copies are generated (`scripts/docs.ps1`).
+- Text between `<<<` and `>>>` is taken literally, over any number of lines, with no escapes. It ends at the first `>>>`, so text that ends in `>` or contains `>>>` needs normal quotes. Inside quotes the marks mean nothing.
+- In plain JSON nothing changes: it is read exactly as before.
 - In the app, the Advanced tab of the character and universe editors shows the same `data` as JSON. Regex rules and storage of a card have no form yet.
 
 ## What each card can define
@@ -24,6 +26,19 @@
 - `characters_default_on` and `lorebook_default_off` set what a new chat starts with; the chat can choose otherwise.
 - Pictures of the card and its characters travel only in an archive (`.tar.zst`), not in a JSON file. More: [libraries-sharing](libraries-sharing.md#characters-and-lorebook-of-a-universe).
 - Rules and storage in detail: [extensions](extensions.md), [actions](actions.md), [command expressions](command-expressions.md).
+
+## Regex replacements
+
+A response rule runs when a reply comes in, before it is saved. Its replacement decides what stays in the saved text, on the page, and in later prompts.
+
+| In `replace` or `command` | Stands for |
+|---|---|
+| empty | nothing: the match is left out |
+| `$0`, `$&`, or `{{match}}` | the whole match |
+| `$1`, `$2`, `$name` | a capture group; `${1}0` when a digit follows |
+| `$$` | a dollar sign |
+
+This is the same in request, response, and display rules. A rule sees what the rules before it left, so one that removes a block comes after those that read it.
 
 ## Storage commands
 
@@ -42,6 +57,10 @@
 1. A post instruction asks the model for tags such as `[+2 healing potion]`.
 2. The rule `item gained` finds the tag, removes it from the text, and runs `/item "healing potion" set {"qty": 2}`.
 3. The next prompt lists the values near its end, and the State panel shows them.
+
+## Worked example: RP stats
+
+[universe-rp-stats.jsonc](../defaults/universe-rp-stats.jsonc) can be imported and played. A post instruction sends the stored stats and asks for a `<stats>` block; rules store each line and remove the block; the State panel shows health and energy as bars. A line that does not fit is dropped and the old value stays.
 
 ## What undoes itself
 

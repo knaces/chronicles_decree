@@ -93,7 +93,7 @@ export function bundleKindForLibraryContext(entityKind?: string): BundleExportKi
 export const EXPORT_KIND_UNAVAILABLE_REASON =
   'Export is available only from a library collection.';
 
-export const IMPORT_ACCEPT_ATTR = '.json,.tar.zst,.zst,application/json,application/zstd';
+export const IMPORT_ACCEPT_ATTR = '.json,.jsonc,.tar.zst,.zst,application/json,application/zstd';
 
 export type ImportFileKind = 'bundle' | 'archive';
 
@@ -107,7 +107,7 @@ export interface ImportFileLike {
 export function detectImportFileKind(file: ImportFileLike): ImportFileKind | null {
   const name = (file.name ?? '').trim().toLowerCase();
   const type = (file.type ?? '').trim().toLowerCase();
-  if (name.endsWith('.json')) return 'bundle';
+  if (name.endsWith('.json') || name.endsWith('.jsonc')) return 'bundle';
   if (name.endsWith('.tar.zst') || name.endsWith('.zst')) return 'archive';
   if (type === 'application/json') return 'bundle';
   if (type === 'application/zstd' || type === 'application/x-zstd') return 'archive';
@@ -118,13 +118,15 @@ export function importFileError(file: ImportFileLike): string | null {
   const size = typeof file.size === 'number' ? file.size : 0;
   if (size <= 0) return 'File is empty.';
   if (detectImportFileKind(file) === null) {
-    return 'Choose a JSON bundle (.json) or an archive (.tar.zst or .zst).';
+    return 'Choose a JSON bundle (.json or .jsonc) or an archive (.tar.zst or .zst).';
   }
   return null;
 }
 
 export interface JsonBundleParseResult {
   bundle: JSONBundle | null;
+  /** The file is not plain JSON; the server reads comments and <<< >>> blocks. */
+  text?: string;
   error: string | null;
 }
 
@@ -141,7 +143,7 @@ export function parseJsonBundleText(text: string): JsonBundleParseResult {
   try {
     raw = JSON.parse(trimmed);
   } catch {
-    return { bundle: null, error: 'File is not valid JSON.' };
+    return { bundle: null, text, error: null };
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return { bundle: null, error: 'Bundle JSON must be an object.' };

@@ -7,6 +7,7 @@ import (
 	"io"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/defaults"
 )
 
 // JSONFormat and JSONVersion identify the JSON bundle envelope.
@@ -78,6 +79,24 @@ func DecodeJSON(raw []byte, expectKind string) (JSONBundle, error) {
 		return JSONBundle{}, err
 	}
 	return b, nil
+}
+
+// DecodeFile decodes a bundle file as a person wrote it: plain JSON exactly
+// like DecodeJSON, and anything else as JSON with comments, trailing commas,
+// and <<< >>> text blocks.
+func DecodeFile(raw []byte) (JSONBundle, error) {
+	if json.Valid(raw) {
+		return DecodeJSON(raw, "")
+	}
+	value, err := defaults.ParseJSONC(raw)
+	if err != nil {
+		return JSONBundle{}, apperr.Validation("invalid JSON bundle", err.Error())
+	}
+	plain, err := json.Marshal(value)
+	if err != nil {
+		return JSONBundle{}, apperr.Validation("invalid JSON bundle", err.Error())
+	}
+	return DecodeJSON(plain, "")
 }
 
 // Validate checks a decoded envelope without re-serializing it.

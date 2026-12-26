@@ -1,7 +1,10 @@
 // Character sheet: a person who can join the party or be the user's persona.
-// This file explains every field. It is only for reading: the app loads cards
-// from the characters and universes folders, never from here. To use it, copy
-// it, change it, remove the comments, and import it in the library.
+// This file explains every field. The app loads cards from the characters and
+// universes folders, never from here. To make a character, copy this file,
+// change it, and import it in the library as it is.
+//
+// Long text may stand between <<< and >>> instead of quotes, over any number of
+// lines, with nothing to escape. It ends at the first >>>.
 //
 // [required]  must be present       [optional]  leave it out for the default
 // [model]     reaches the model     [app]       only for people and the app
@@ -29,7 +32,8 @@
         // Only "description" is normally needed: the other fields are the same
         // trigger settings as in "entries" below.
         "description": {
-          "description": "{{self}} is a careful scout who counts everything twice." // [model]
+          "description": <<<{{self}} is a careful scout who counts everything twice.
+She says "twice is once, and once is never.">>> // [model]
         },
 
         // Smaller facts, sent only when the character's name comes up.

@@ -1016,3 +1016,47 @@ func TestResponseStreamPartialBoundary(t *testing.T) {
 		t.Fatalf("empty text = %q hidden=%v", got, hidden)
 	}
 }
+
+// The whole match can be put back in every form people know, wherever a rule
+// runs: requests, saved replies, the live stream, display, and commands.
+func TestWholeMatchReferences(t *testing.T) {
+	t.Parallel()
+	for _, ref := range []string{"$0", "${0}", "$&", "{{match}}", "{{Match}}"} {
+		rule := func(target string) regex.Rule {
+			return regex.Rule{Find: `a(b)c`, Replace: "[" + ref + "]", Targets: []string{target}}
+		}
+		request, response, display := rule(regex.TargetUserMessage), rule(regex.TargetToUserResponse), rule(regex.TargetShownReply)
+		request.History = true
+		response.Command = "/x " + ref + ` {{= json("` + ref + `") }}`
+		bounded := rule(regex.TargetToPartyResponse)
+		bounded.BoundaryBegin, bounded.BoundaryEnd = "a", "c"
+		engine, errs := regex.Compile([]regex.Rule{request, response, display, bounded})
+		if len(errs) != 0 {
+			t.Fatalf("%s: %v", ref, errs)
+		}
+		saved, commands := engine.ApplyResponse("-abc-", regex.TargetToUserResponse)
+		stream, _ := engine.ResponseStream("-abc-", regex.TargetToPartyResponse)
+		span, _ := engine.ResponseGates(regex.TargetToPartyResponse)[0].ReplaceSpan("abc")
+		for where, got := range map[string]string{
+			"request": engine.ApplyRequest("-abc-", regex.TargetUserMessage, regex.GroupHistory, 0),
+			"reply":   saved,
+			"display": engine.ApplyDisplay("-abc-", regex.TargetShownReply),
+			"stream":  stream,
+			"gate":    "-" + span + "-",
+		} {
+			if got != "-[abc]-" {
+				t.Errorf("%s in %s = %q", ref, where, got)
+			}
+		}
+		if len(commands) != 1 || commands[0].Text != `/x abc {{= json("abc") }}` {
+			t.Errorf("%s in a command = %+v", ref, commands)
+		}
+	}
+	engine, errs := regex.Compile([]regex.Rule{{Find: `(\d+) (?P<unit>\w+)`, Replace: "$1x$unit $$& $$1", Targets: []string{regex.TargetToUserResponse}}})
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	if got, _ := engine.ApplyResponse("3 cups", regex.TargetToUserResponse); got != "3xcups $& $1" {
+		t.Errorf("letters after a number, names, and $$ = %q", got)
+	}
+}

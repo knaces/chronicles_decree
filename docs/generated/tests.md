@@ -159,6 +159,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 ## internal/bundle
 
 - TestCheckLimitsMatchesRead
+- TestDecodeFile
 - TestDeterministicBytes
 - TestJSONBundleRoundTrip
 - TestReadLimits
@@ -1194,6 +1195,7 @@ No test functions.
 - TestTargetsSelectMessages
 - TestValidateRuleSet
 - TestValidationCategories
+- TestWholeMatchReferences
 
 ## internal/safefs
 
@@ -1475,6 +1477,7 @@ No test functions.
 - TestPricingFromEntryPreservesUnknown
 - TestProfilePartyRolePairAndImageTextRoleValidation
 - TestPromptbookRefsClearedDoesNotReinheritProfileDefault
+- TestRPStatsExample
 - TestReleaseIdempotent
 - TestReplyStoredValuesFollowRows
 - TestRestatedValueSurvivesOlderDelete

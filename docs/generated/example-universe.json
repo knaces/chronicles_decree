@@ -145,7 +145,7 @@
         "post_instructions": [
           {
             "default_toggle": true,
-            "instructions": "When the party gains or loses items, write a tag for each on its own, such as [+2 healing potion] or [-1 torch]. The tags are hidden from {{user}}.{{= default(items.torch.qty, 0) < 1 ? \" The party has no light.\" : \"\" }}",
+            "instructions": "When the party gains or loses items, write a tag for each on its own, such as [+2 healing potion] or [-1 torch]. The tags are hidden from {{user}}.\n{{= default(items.torch.qty, 0) < 1 ? \"The party has no light.\" : \"\" }}",
             "name": "inventory_tags",
             "note": "Makes the model write the tags that the rules below read."
           }

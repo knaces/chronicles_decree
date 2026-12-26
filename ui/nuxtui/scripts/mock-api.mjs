@@ -5142,7 +5142,16 @@ handlers['bundles.export'] = (ctx) =>
 
 handlers['bundles.import'] = (ctx) => {
   const mode = importMode(ctx.body.mode);
-  const result = importJSONBundle(ctx.body.bundle, mode);
+  let bundle = ctx.body.bundle;
+  if (ctx.body.text) {
+    // The real server also reads comments and <<< >>> text blocks here.
+    try {
+      bundle = JSON.parse(ctx.body.text);
+    } catch {
+      throw bad('invalid JSON bundle', 'the mock reads plain JSON only');
+    }
+  }
+  const result = importJSONBundle(bundle, mode);
   return ok(result);
 };
 

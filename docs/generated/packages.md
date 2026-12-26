@@ -12,7 +12,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/apperr` | - |
 | `internal/auth` | internal/apperr, internal/storage |
 | `internal/backup` | internal/apperr, internal/auth, internal/publiclink, internal/storage |
-| `internal/bundle` | internal/apperr |
+| `internal/bundle` | internal/apperr, internal/defaults |
 | `internal/cachekeep` | - |
 | `internal/catalog` | internal/apperr, internal/bundle, internal/character, internal/identity, internal/library, internal/lorebook, internal/media, internal/promptbook, internal/provider, internal/quickreply, internal/sillytavern, internal/storage, internal/universe |
 | `internal/character` | internal/apperr, internal/identity, internal/library, internal/lore, internal/storage |

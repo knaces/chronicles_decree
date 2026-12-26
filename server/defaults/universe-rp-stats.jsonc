@@ -1,0 +1,164 @@
+// RP stats: a universe card that keeps health, energy, mood, day, and place.
+// Import it in the library as it is. The app does not load it by itself.
+//
+// 1. The post instruction "stats" sends the stored values and asks the model to
+//    end its reply with a <stats> block.
+// 2. The regex rules read that block when the reply comes in, store each line,
+//    and leave the block out of the reply. So it is not in the history either.
+// 3. The State button in the chat shows the stored values.
+//
+// <<< and >>> hold text as it is: no quotes or line breaks to escape, and a
+// regex needs no double backslashes. universe.jsonc explains every field.
+{
+  "format": "chronicles-decree",
+  "version": 1,
+  "kind": "universe",
+  "items": [
+    {
+      "name": "RP Stats Example",
+      "created_date": "2026-12-26",
+      "created_by": "Example",
+      "version": "1.0.0",
+      "tags": ["example", "stats"],
+      "data": {
+        "note": "Tracks health, energy, mood, day, and place.",
+
+        "instructions": [
+          {
+            "name": "narrator",
+            "instructions": <<<You are the narrator of a fantasy adventure around {{user}}. Describe the world, its people, and what follows from what {{user}} does. Never speak or decide for {{user}}.
+Actions have a cost: wounds lower health, effort lowers energy, and rest brings both back.>>>,
+            "default_toggle": true
+          }
+        ],
+
+        "post_instructions": [
+          {
+            "name": "stats",
+            "note": "Sends the stored stats and asks for the block that the regex rules read.",
+            // Party members do not see it: only the narrator keeps the stats.
+            "scope": ["user", "universe"],
+            "default_toggle": true,
+            // default() covers the first reply, when nothing is stored yet.
+            // json(stats) lists everyone at once.
+            "instructions": <<<Stats before this reply:
+Day {{= default(world.now.day, 1) }}, {{= default(world.now.time, "time not set") }}, {{= default(world.now.place, "place not set") }}
+{{= len(stats) > 0 ? json(stats) : "{{user}}: hp 20/20, energy 10/10" }}
+{{= default(stats["{{user}}"].hp, 20) <= 5 ? "{{user}} is badly hurt; let it show." : "" }}
+End the reply with the stats after it, in exactly this form, with one "who" line for {{user}} and for each other person who matters in the scene:
+<stats>
+world | day 1 | morning | market square
+who | {{user}} | hp 20/20 | energy 10/10 | calm | no injuries
+</stats>
+Lines: "world", day, time of day, place; "who", name, health, energy, mood, condition. Change only what the story changed. The block is hidden from {{user}}, so never mention it.>>>
+          }
+        ],
+
+        "scenarios": [
+          {
+            "name": "the toll bridge",
+            "note": "A short start that can become a fight or a talk.",
+            "instruction": "{{user}} reaches an old stone bridge at dawn. Garrick, a tired mercenary, demands a toll.",
+            "greetings": [
+              <<<Mist hangs over the river. A broad man with a dented shield steps onto the bridge and raises a hand. "Two silver to cross," he says. "Or turn around.">>>
+            ]
+          }
+        ],
+
+        // The rules run in this order on every reply that comes in. "replace"
+        // decides what stays: empty leaves the match out, and $0 puts it back.
+        // To keep the block in the text and the history, use $0 in all three.
+        "regex": {
+          "response": [
+            {
+              // who | name | hp 14/20 | energy 8/10 | mood | condition
+              "id": "stats_who",
+              "name": "stats: person",
+              "targets": ["to_user_response", "to_party_response", "to_party_generation"],
+              "flags": "im",
+              "find": <<<^[ \t]*who[ \t]*\|[ \t]*([^|\n]+?)[ \t]*\|[ \t]*hp[ \t:]*(\d{1,4})[ \t]*/[ \t]*(\d{1,4})[ \t]*\|[ \t]*energy[ \t:]*(\d{1,4})[ \t]*/[ \t]*(\d{1,4})[ \t]*\|[ \t]*([^|\n]*?)[ \t]*\|[ \t]*([^|\n]*?)[ \t]*\|?[ \t]*\r?$>>>,
+              "replace": "",
+              "command": <<</stat {{= json("$1") }} set {"hp": {{= min($2, $3) }}, "max_hp": {{= $3 }}, "energy": {{= min($4, $5) }}, "max_energy": {{= $5 }}, "mood": {{= json("$6") }}, "condition": {{= json("$7") }}}>>>
+            },
+            {
+              // world | day 2 | evening | old mill
+              "id": "stats_world",
+              "name": "stats: world",
+              "targets": ["to_user_response", "to_party_response", "to_party_generation"],
+              "flags": "im",
+              "find": <<<^[ \t]*world[ \t]*\|[ \t]*day[ \t:]*(\d{1,5})[ \t]*\|[ \t]*([^|\n]+?)[ \t]*\|[ \t]*([^|\n]+?)[ \t]*\|?[ \t]*\r?$>>>,
+              "replace": "",
+              "command": <<</world now set {"day": {{= $1 }}, "time": {{= json("$2") }}, "place": {{= json("$3") }}}>>>
+            },
+            {
+              // Removes what is left: the tags and any line that did not fit.
+              // The boundary also hides the block while the reply is written,
+              // and \z covers a reply that ends without the closing tag.
+              "id": "stats_hide",
+              "name": "stats: hide the block",
+              "targets": ["to_user_response", "to_party_response", "to_party_generation"],
+              "boundary_begin": "(?i)(?:```[a-z]*\\s*)?<stats>",
+              "boundary_end": <<<(?i)</stats>(?:\s*```)?|\z>>>,
+              "find": <<<(?s)^.+$>>>,
+              "replace": ""
+            }
+          ]
+        },
+
+        "extensions": [
+          {
+            "ext_uid": "example.rpstats",
+            "name": "RP stats",
+            "namespaces": [
+              {
+                "name": "stats",
+                "label": "People",
+                "fields": [
+                  { "name": "hp", "type": "integer", "label": "Health" },
+                  { "name": "max_hp", "type": "integer" },
+                  { "name": "energy", "type": "integer", "label": "Energy" },
+                  { "name": "max_energy", "type": "integer" },
+                  { "name": "mood", "type": "string", "label": "Mood" },
+                  { "name": "condition", "type": "string", "label": "Condition" }
+                ],
+                "columns": ["hp", "energy", "mood", "condition"],
+                "display": {
+                  "view": "cards",
+                  "meters": { "hp": { "max": "max_hp" }, "energy": { "max": "max_energy" } }
+                },
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "hp": { "type": "integer", "minimum": 0 },
+                    "max_hp": { "type": "integer", "minimum": 1 },
+                    "energy": { "type": "integer", "minimum": 0 },
+                    "max_energy": { "type": "integer", "minimum": 1 },
+                    "mood": { "type": "string" },
+                    "condition": { "type": "string" }
+                  },
+                  "required": ["hp", "max_hp", "energy", "max_energy", "mood", "condition"],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "name": "world",
+                "label": "World",
+                "fields": [
+                  { "name": "day", "type": "integer", "label": "Day" },
+                  { "name": "time", "type": "string", "label": "Time" },
+                  { "name": "place", "type": "string", "label": "Place" }
+                ]
+              }
+            ],
+            "commands": [
+              { "name": "stat", "target": "stats", "description": "One person." },
+              { "name": "world", "target": "world", "description": "Day, time, and place." }
+            ],
+            // The post instruction already sends the values.
+            "prompt": { "enabled": false }
+          }
+        ]
+      }
+    }
+  ]
+}

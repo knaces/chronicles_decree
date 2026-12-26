@@ -307,7 +307,7 @@ function onOlderThan(value: unknown): void {
         <FormField
           label="Replace"
           name="replace"
-          help="Capture groups use $1, $2, ... in the replacement text."
+          help="Empty removes the match. $0 (or $&amp; or {{match}}) puts the whole match back, $1, $2, ... a capture group."
         >
           <UTextarea
             data-regex-row-replace
@@ -415,7 +415,7 @@ function onOlderThan(value: unknown): void {
         <FormField
           label="Optional command"
           name="command"
-          help="$1 or $name is a capture. {{= expression }} is computed, and /if <condition> :: /<command> runs one only when the condition holds."
+          help="$0 is the whole match, $1 or $name a capture. {{= expression }} is computed, and /if <condition> :: /<command> runs one only when the condition holds."
           class="max-w-3xl"
         >
           <UInput

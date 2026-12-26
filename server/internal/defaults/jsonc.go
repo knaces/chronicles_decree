@@ -57,7 +57,12 @@ type parser struct {
 	pos  int
 	line int
 	col  int
+	// depth counts open objects and arrays. Imported files come through here,
+	// and nesting without a limit would exhaust the stack.
+	depth int
 }
+
+const maxDepth = 1000
 
 func (p *parser) errAt(line, col int, msg string) error {
 	return &ParseError{Line: line, Column: col, Msg: msg}
@@ -145,6 +150,10 @@ func (p *parser) parseValue() (any, error) {
 	if p.pos >= len(p.data) {
 		return nil, p.err("unexpected end of input")
 	}
+	if p.depth++; p.depth > maxDepth {
+		return nil, p.err("nested too deeply")
+	}
+	defer func() { p.depth-- }()
 	switch b := p.data[p.pos]; {
 	case b == '{':
 		return p.parseObject()

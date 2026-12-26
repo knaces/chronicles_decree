@@ -205,7 +205,27 @@ func compileRule(r Rule, index int, expected string) (*compiledRule, error) {
 			return nil, fmt.Errorf("regex rule %q: boundary_begin must not match an empty string", label)
 		}
 	}
+	r.Replace = normalizeTemplate(r.Replace)
+	r.Command = normalizeTemplate(r.Command)
 	return &compiledRule{rule: r, label: label, section: section, re: re, begin: begin, end: end}, nil
+}
+
+var templateRef = regexp.MustCompile(`\$\$|\$&|(?i:\{\{match\}\})|\$[0-9]+`)
+
+// normalizeTemplate puts the capture references of a replacement or command
+// into the form regexp.Expand reads. The whole match may be written $0, $&
+// (JavaScript) or {{match}} (SillyTavern), and a letter may follow a number:
+// "$1st" would otherwise name a group "1st". "$$" stays a literal "$".
+func normalizeTemplate(template string) string {
+	return templateRef.ReplaceAllStringFunc(template, func(ref string) string {
+		switch {
+		case ref == "$$":
+			return ref
+		case ref[1] >= '0' && ref[1] <= '9':
+			return "${" + ref[1:] + "}"
+		}
+		return "${0}"
+	})
 }
 
 // validFlags enforces the inline flag allowlist grammar: only Go/RE2 i, m, s,

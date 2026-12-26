@@ -124,8 +124,8 @@ func (h *handlers) importSharedFile(c *Call, _ Empty) (BundleImportResponse, err
 		}
 		return BundleImportResponse{Tally: res.Tally, Results: res.Results, Unresolved: res.Unresolved}, nil
 	}
-	var in bundle.JSONBundle
-	if err := library.DecodeStrictJSON(data, &in); err != nil {
+	in, err := bundle.DecodeFile(data)
+	if err != nil {
 		return BundleImportResponse{}, err
 	}
 	res, err := c.Space.Catalog.ImportBundle(c.Context, in, mode)

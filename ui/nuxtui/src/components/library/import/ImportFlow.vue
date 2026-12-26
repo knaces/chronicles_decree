@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// `library.import` flow "import": choose a JSON bundle (.json) or archive
+// `library.import` flow "import": choose a JSON bundle (.json, or .jsonc with comments) or archive
 // (.tar.zst/.zst), pick the shared decision mode (skip/overwrite/copy), read
 // bytes client-side, and call the library store (importBundle/importArchive).
 // Shows inline file/server errors and the tally/results/unresolved report.
@@ -73,8 +73,8 @@ function onReject(files: File[]): void {
   library.resetBundleImport();
   fileError.value =
     names.length > 0
-      ? `Unsupported file: ${names.join(', ')}. Choose a JSON bundle (.json) or an archive (.tar.zst or .zst).`
-      : 'Unsupported file. Choose a JSON bundle (.json) or an archive (.tar.zst or .zst).';
+      ? `Unsupported file: ${names.join(', ')}. Choose a JSON bundle (.json or .jsonc) or an archive (.tar.zst or .zst).`
+      : 'Unsupported file. Choose a JSON bundle (.json or .jsonc) or an archive (.tar.zst or .zst).';
 }
 
 function setMode(value: unknown): void {
@@ -103,6 +103,10 @@ async function submit(): Promise<void> {
         return;
       }
       const parsed = parseJsonBundleText(text);
+      if (parsed.text !== undefined) {
+        await library.importBundle(parsed.text, selectedMode);
+        return;
+      }
       if (parsed.error !== null || parsed.bundle === null) {
         fileError.value = parsed.error ?? 'Bundle file is invalid.';
         return;
@@ -131,7 +135,7 @@ async function submit(): Promise<void> {
     <FormField
       label="Bundle or archive file"
       name="file"
-      help="JSON bundle (.json) or archive (.tar.zst or .zst)."
+      help="JSON bundle (.json, or .jsonc with comments) or archive (.tar.zst or .zst)."
     >
       <UFileUpload
         data-import-file
