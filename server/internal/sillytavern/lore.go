@@ -240,20 +240,18 @@ func mapLoreEntry(raw loreEntryRaw, used map[string]bool, names loreMacros, warn
 			}
 		}
 	}
-	if rawSecondary, ok := reader.has("secondary_keys", "keysecondary"); ok {
+	// SillyTavern reads the second list only on a selective entry, and never on
+	// a constant one, so nothing is lost otherwise.
+	selective, given, valid := reader.boolean("selective")
+	if rawSecondary, ok := reader.has("secondary_keys", "keysecondary"); ok && !constant && (selective || !given || !valid) {
 		values, nonStrings, malformed := decodeStringSlice(rawSecondary)
-		if malformed || nonStrings > 0 {
-			warn.add("lore entries: secondary_keys ignored")
-		}
+		filtered := malformed || nonStrings > 0
 		for _, value := range values {
-			if strings.TrimSpace(value) != "" {
-				warn.add("lore entries: secondary_keys ignored")
-				break
-			}
+			filtered = filtered || strings.TrimSpace(value) != ""
 		}
-	}
-	if reader.boolTrue("selective") {
-		warn.add("lore entries: selective ignored")
+		if filtered {
+			warn.add(fmt.Sprintf("lore entry %q: its second keyword list is not supported; it joins on its main keywords alone", label))
+		}
 	}
 	if constant {
 		if len(keys) > 0 {

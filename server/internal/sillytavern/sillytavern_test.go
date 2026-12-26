@@ -418,6 +418,33 @@ func TestParseLorebookTargetHelpers(t *testing.T) {
 	}
 }
 
+// Only an entry that loses its second keyword list is named.
+func TestSecondKeywordListWarning(t *testing.T) {
+	entry := func(name string, extra map[string]any) map[string]any {
+		out := map[string]any{"comment": name, "keys": []any{"k"}, "content": "text"}
+		for key, value := range extra {
+			out[key] = value
+		}
+		return out
+	}
+	card := map[string]any{"name": "Mira", "character_book": map[string]any{"entries": []any{
+		entry("Filtered", map[string]any{"selective": true, "secondary_keys": []any{"night"}}),
+		entry("Also filtered", map[string]any{"keysecondary": []any{"rain"}}),
+		entry("Empty list", map[string]any{"selective": true, "secondary_keys": []any{" "}}),
+		entry("No list", map[string]any{"selective": true}),
+		entry("Not selective", map[string]any{"selective": false, "secondary_keys": []any{"night"}}),
+		entry("Constant", map[string]any{"constant": true, "selective": true, "secondary_keys": []any{"night"}}),
+	}}}
+	parsed := parseCard(t, mustJSON(t, card), sillytavern.Options{Lorebook: sillytavern.LorebookUser})
+	if n := countWarning(parsed.Warnings, "second keyword list"); n != 2 ||
+		!hasWarning(parsed.Warnings, `"Filtered"`) || !hasWarning(parsed.Warnings, `"Also filtered"`) {
+		t.Fatalf("second list warnings = %v", parsed.Warnings)
+	}
+	if hasWarning(parsed.Warnings, "selective ignored") {
+		t.Fatalf("selective alone loses nothing: %v", parsed.Warnings)
+	}
+}
+
 func TestLoreEntryMapping(t *testing.T) {
 	card := map[string]any{
 		"name": "Mira",
@@ -504,8 +531,7 @@ func TestLoreEntryMapping(t *testing.T) {
 		!hasWarning(parsed.Warnings, "blank content") ||
 		!hasWarning(parsed.Warnings, "no keys") ||
 		!hasWarning(parsed.Warnings, "constant lore entry keys ignored") ||
-		!hasWarning(parsed.Warnings, "secondary_keys") ||
-		!hasWarning(parsed.Warnings, "selective") ||
+		!hasWarning(parsed.Warnings, `lore entry "Early": its second keyword list`) ||
 		!hasWarning(parsed.Warnings, "probability clamped") {
 		t.Fatalf("warnings missing expected: %v", parsed.Warnings)
 	}

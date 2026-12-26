@@ -1405,6 +1405,7 @@ No test functions.
 - TestParsePNGMalformed
 - TestParsePNGTextITXtZTXtPreference
 - TestRegexLoreKeysAreSkipped
+- TestSecondKeywordListWarning
 - TestWorldInfoMappingShapesAndNames
 
 ## internal/space
