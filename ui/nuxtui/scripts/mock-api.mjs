@@ -5267,7 +5267,6 @@ handlers['bundles.importArchive'] = (ctx) => {
       tally,
       results: [{ index: 0, action: 'added', name: 'Imported chat', id: created.body.chat.id }],
       unresolved: ['universe card "u-elsewhere"'],
-      warnings: [],
     });
   }
   const prefix = 'mock-archive\n';
