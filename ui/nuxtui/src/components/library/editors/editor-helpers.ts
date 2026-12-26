@@ -28,15 +28,15 @@ import { errorMessage } from '@/shared/errors';
 /**
  * Shared autosize for prose fields. `field-sizing-content` also sizes boxes in
  * hidden tabs, which the component's scroll-height measurement reads as zero;
- * `max-h-96` caps growth, after which the box scrolls.
+ * the height is capped at 20 whole lines, after which the box scrolls.
  */
 export const LONG_TEXT_PROPS = {
   autoresize: true,
-  maxrows: 16,
+  maxrows: 20,
   // A text alone keeps a readable line; side by side (`long-text-grid`) texts
   // share the whole width.
   class: 'max-w-(--long-text-width,52rem)',
-  ui: { base: 'field-sizing-content min-h-20 max-h-96' },
+  ui: { base: 'field-sizing-content min-h-20 max-h-[calc(20lh+0.75rem)]' },
 } as const;
 
 /** A note: one line like the fields beside it, more when its text needs them. */

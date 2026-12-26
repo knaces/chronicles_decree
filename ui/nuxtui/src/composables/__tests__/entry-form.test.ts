@@ -6,6 +6,7 @@ import {
   DEFAULT_RECURSION_MAX,
   entryFormDirty,
   entryFormOutput,
+  entryIsTransient,
   entryJoinSentence,
   entryRecordsDirty,
   normalizeLoreSpec,
@@ -649,6 +650,19 @@ describe('probability gate, stay and cooldown', () => {
     expect(errors.probability_gate).toBe('Rolling probability first needs a chance');
     expect(errors.cooldown).toContain('0 or more');
     expect(errors.sticky).toContain('0 or more');
+  });
+});
+
+describe('entryIsTransient', () => {
+  it.each([
+    [{}, false],
+    [{ probability: 50 }, false],
+    [{ transient: true }, true],
+    [{ cooldown: 2 }, false],
+    [{ probability: 50, cooldown: 2 }, true],
+    [{ probability: 50, probability_gate: true }, true],
+  ])('%j -> %s', (spec, expected) => {
+    expect(entryIsTransient(normalizeLoreSpec({ description: 'x', ...spec }, 'lorebook'))).toBe(expected);
   });
 });
 

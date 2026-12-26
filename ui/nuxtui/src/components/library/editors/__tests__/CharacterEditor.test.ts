@@ -131,6 +131,13 @@ describe('CharacterEditor', () => {
     expect(notesStub.getAttribute('data-stub-key')).toBe('notes');
     expect(notesStub.getAttribute('data-stub-variant')).toBe('character-block');
 
+    // Each lore part says how it is sent; personality and example are not lore.
+    const kindOf = (wrap: Element) => wrap.querySelector('[data-lore-kind]')?.textContent?.trim();
+    expect(kindOf(descriptionWrap)).toBe('Normal lore');
+    expect(kindOf(notesWrap)).toBe('Transient lore');
+    expect(query('[data-sheet-group="playing"]').querySelector('[data-character-personality]')).not.toBeNull();
+    expect(query('[data-sheet-group="playing"]').querySelector('[data-lore-kind]')).toBeNull();
+
     descriptionStub.querySelector<HTMLButtonElement>('[data-stub-edit]')!.click();
     descriptionStub.querySelector<HTMLButtonElement>('[data-stub-save]')!.click();
     await settle();

@@ -700,6 +700,15 @@ function joinWords(parts: string[]): string {
   return parts.length < 2 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} or ${parts.at(-1)}`;
 }
 
+/** Whether the server always sends the entry fresh at the end: a roll at the start does that, and a chance with turns to stay or stay out. */
+export function entryIsTransient(spec: LoreSpecValue): boolean {
+  return (
+    spec.transient ||
+    spec.probability_gate === true ||
+    (entryComesAndGoes(spec) && Boolean(spec.sticky || spec.cooldown))
+  );
+}
+
 /** When the entry joins the prompt, following the server's trigger order. */
 export function entryJoinSentence(spec: LoreSpecValue): string {
   if (!spec.enabled) return 'Not in use, so it never joins.';

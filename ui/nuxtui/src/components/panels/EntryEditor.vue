@@ -19,6 +19,7 @@ import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import FieldGroup from '@/components/container/FieldGroup.vue';
 import TriggerStep from '@/components/container/TriggerStep.vue';
 import TagListInput from '@/components/library/editors/TagListInput.vue';
+import { LONG_TEXT_PROPS } from '@/components/library/editors/editor-helpers';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
@@ -730,7 +731,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
       </div>
     </div>
 
-    <div v-if="mode === 'form'" class="flex min-w-0 max-w-[60rem] flex-col gap-3">
+    <div v-if="mode === 'form'" class="flex min-w-0 max-w-[60rem] flex-col gap-3 [--long-text-width:none]">
       <FormField
         :label="descriptionLabel"
         name="description"
@@ -741,8 +742,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
           data-entry-description
           :model-value="effectiveSpec.description"
           :rows="4"
-          autoresize
-          :maxrows="24"
+          v-bind="LONG_TEXT_PROPS"
           :disabled="isReadonly"
           class="w-full"
           @update:model-value="setDescription"
