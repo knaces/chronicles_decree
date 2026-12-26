@@ -30,7 +30,7 @@
 ## Change feed
 
 - One ordered per-profile feed; each committed put/delete/scope-removal increments a profile change sequence. Events carry `{seq, op, ui, namespace, key, scope, revision}` (or `scope_removed {scope}`).
-- Retained bounded; if a client cursor is older than retention, the stream emits `reset` requiring a batch read. Server-originated writes (cleanup, migrations) publish like any other.
+- Retained bounded; if a client cursor is older than retention or ahead of the feed, the stream emits `reset` requiring a batch read. Server-originated writes (cleanup, migrations) publish like any other.
 - The feed is the only cross-client notification path; UI-local broadcast is an in-memory optimization inside the UI's sync layer.
 
 ## Ownership and client contract

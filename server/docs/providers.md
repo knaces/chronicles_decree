@@ -32,6 +32,7 @@
 - `listed_context` is what the provider's own model list said when the model was picked (`listed_context` of `GET /apis/{id}/models`; its `context_window` may come from the catalog). The client sends it with the model; 0 says the provider listed none. Left out of a PATCH it is kept while API and model stay, and cleared when either changes. A changed protocol or address of the API clears it on all its connections. Duplicates and bundles carry it.
 - No reply limit is added: without `max_tokens` none is sent, except to KoboldCpp, which would stop at its own `--defaultgenamt` and therefore gets the room the prompt leaves as `max_length`.
 - Passthrough extension params are explicit and validated; unknown keys are never silently merged into provider bodies.
+- Configured headers never set `Host`, `Content-Length`, or hop-by-hop headers, and never contain control characters (`api.ValidateHeaders`).
 
 ## Tokenizer and model catalog
 
