@@ -758,27 +758,6 @@ type streamErrorWire struct {
 	RetryAfter any    `json:"retry_after"`
 }
 
-func (e *streamErrorWire) text() string {
-	if e == nil {
-		return ""
-	}
-	if v := strings.TrimSpace(e.Message); v != "" {
-		return v
-	}
-	if v := strings.TrimSpace(e.Detail); v != "" {
-		return v
-	}
-	if v := strings.TrimSpace(e.Type); v != "" {
-		return v
-	}
-	if e.Code != nil {
-		if v := strings.TrimSpace(fmt.Sprint(e.Code)); v != "" {
-			return v
-		}
-	}
-	return "unspecified"
-}
-
 func (e *streamErrorWire) upstreamError() *UpstreamError {
 	ue := &UpstreamError{Status: 200, Type: "provider_error"}
 	if e != nil {

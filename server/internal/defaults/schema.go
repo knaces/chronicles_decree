@@ -270,10 +270,6 @@ func indexPath(path string, index int) string {
 	return jsonschema.IndexPath(path, index)
 }
 
-func displayPath(path string) string {
-	return jsonschema.DisplayPath(path)
-}
-
 func typeName(v any) string {
 	return jsonschema.TypeName(v)
 }

@@ -239,45 +239,6 @@ func toInt(v any) (int, bool) {
 	}
 }
 
-func toFloat(v any) (float64, bool) {
-	switch n := v.(type) {
-	case int:
-		return float64(n), true
-	case int32:
-		return float64(n), true
-	case int64:
-		return float64(n), true
-	case float32:
-		return float64(n), true
-	case float64:
-		if math.IsNaN(n) || math.IsInf(n, 0) {
-			return 0, false
-		}
-		return n, true
-	case json.Number:
-		f, err := n.Float64()
-		if err != nil {
-			return 0, false
-		}
-		return f, true
-	default:
-		return 0, false
-	}
-}
-
-func readFloat(section map[string]any, prefix, key string) (float64, error) {
-	path := prefix + "." + key
-	v, ok := section[key]
-	if !ok {
-		return 0, fieldErr(path, "missing")
-	}
-	f, ok := toFloat(v)
-	if !ok {
-		return 0, fieldErr(path, "must be a number")
-	}
-	return f, nil
-}
-
 func readStringList(section map[string]any, prefix, key string) ([]string, error) {
 	path := prefix + "." + key
 	v, ok := section[key]

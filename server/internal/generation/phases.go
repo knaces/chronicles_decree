@@ -187,16 +187,6 @@ func (r *replyRun) stagePlansForSelection(sel party.Selection, universeAuthor st
 	return plans
 }
 
-func nonMainPlans(stages []chat.StagePlan) []chat.StagePlan {
-	out := make([]chat.StagePlan, 0, len(stages))
-	for _, plan := range stages {
-		if plan.Stage != promptscope.StageMain {
-			out = append(out, plan)
-		}
-	}
-	return out
-}
-
 func hasOnlyMainStages(stages []chat.StagePlan) bool {
 	if len(stages) == 0 {
 		return false

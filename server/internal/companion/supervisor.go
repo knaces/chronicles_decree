@@ -105,7 +105,6 @@ type Manager struct {
 	failures       int
 	backoff        time.Duration
 	backoffUntil   time.Time
-	resolvedScript string
 	runtimeCheckAt time.Time
 	setupLogged    bool
 	lastErrorLog   string

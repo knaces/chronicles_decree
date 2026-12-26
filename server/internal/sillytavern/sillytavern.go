@@ -341,30 +341,6 @@ func stringField(m jsonObject, key string) (string, bool, bool) {
 	return s, true, true
 }
 
-func boolField(m jsonObject, key string) (bool, bool, bool) {
-	raw, ok := m[key]
-	if !ok || isNullRaw(raw) {
-		return false, false, false
-	}
-	v, valid := parseBoolRaw(raw)
-	if !valid {
-		return false, true, false
-	}
-	return v, true, true
-}
-
-func numberField(m jsonObject, key string) (float64, bool, bool) {
-	raw, ok := m[key]
-	if !ok || isNullRaw(raw) {
-		return 0, false, false
-	}
-	f, valid := parseNumberRaw(raw)
-	if !valid {
-		return 0, true, false
-	}
-	return f, true, true
-}
-
 func scalarStringField(m jsonObject, key string) (string, bool) {
 	raw, ok := m[key]
 	if !ok || isNullRaw(raw) {

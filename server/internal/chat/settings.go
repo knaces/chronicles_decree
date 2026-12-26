@@ -500,7 +500,6 @@ func (m *Manager) validateTypedSettings(ctx context.Context, ts typedSettings) (
 
 type settingsRow struct {
 	dataJSON  string
-	values    map[string]any
 	createdAt int64
 	updatedAt int64
 	revision  int64

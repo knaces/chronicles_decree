@@ -15,13 +15,6 @@ const actionColumns = `id, idempotency_key, body_hash, type, payload_json, state
 
 func isChatOwner(owner Owner) bool { return owner.Kind == OwnerChat }
 
-func actionTable(owner Owner) string {
-	if isChatOwner(owner) {
-		return "chat_action"
-	}
-	return "owner_action"
-}
-
 func scanActionRow(sc storage.Row, owner Owner) (Action, error) {
 	var (
 		act         Action

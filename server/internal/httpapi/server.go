@@ -238,21 +238,6 @@ func (s *Server) logger() *slog.Logger {
 	return slog.Default()
 }
 
-func (s *Server) now() time.Time {
-	if s.deps.Clock != nil {
-		return s.deps.Clock()
-	}
-	return time.Now()
-}
-
-// applicationValues resolves the effective application config.
-func (s *Server) applicationValues(ctx context.Context) (map[string]any, error) {
-	if s.deps.Resolver == nil {
-		return nil, apperr.Internal(errors.New("httpapi: resolver is not configured"))
-	}
-	return s.deps.Resolver.Application(ctx)
-}
-
 // Call carries the resolved request context for a handler.
 type Call struct {
 	Context        context.Context
@@ -983,31 +968,4 @@ func configString(values map[string]any, path string) (string, bool) {
 	}
 	s, ok := v.(string)
 	return s, ok
-}
-
-// configInt64 reads an integer at a dotted path from resolved config values.
-func configInt64(values map[string]any, path string) (int64, bool) {
-	v, ok := config.GetPath(values, path)
-	if !ok || v == nil {
-		return 0, false
-	}
-	switch n := v.(type) {
-	case int:
-		return int64(n), true
-	case int64:
-		return n, true
-	case float64:
-		if math.IsNaN(n) || math.IsInf(n, 0) || math.Trunc(n) != n {
-			return 0, false
-		}
-		return int64(n), true
-	case json.Number:
-		i, err := n.Int64()
-		if err != nil {
-			return 0, false
-		}
-		return i, true
-	default:
-		return 0, false
-	}
 }

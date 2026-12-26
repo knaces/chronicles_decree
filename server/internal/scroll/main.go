@@ -176,13 +176,6 @@ func lastUserGroup(groups [][]Row) int {
 	return -1
 }
 
-func currentTurnTokens(groups [][]Row, idx int, count func(string) int) int {
-	if idx < 0 || idx >= len(groups) {
-		return 0
-	}
-	return groupTokensRows(groups[idx], count, false)
-}
-
 // tailGroupTokens sums every row in the volatile tail groups at and after
 // from (recent/current-turn rows), so assistant/party rows in the current turn
 // are charged to CT rather than slipping out of the hard budget.

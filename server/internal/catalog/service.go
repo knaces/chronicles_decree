@@ -200,24 +200,6 @@ func plainName(name, createdDate string) bool {
 	return !identity.HasPrefix(strings.TrimSpace(name)) && strings.TrimSpace(createdDate) == ""
 }
 
-func (p preparedItem) canonicalName() string {
-	switch p.kind {
-	case kindUniverse:
-		return p.universe.Input.Name
-	case kindCharacter:
-		return p.character.Input.Name
-	case kindPromptbook:
-		return p.prompt.Input.Name
-	case kindLorebook:
-		return p.lorebook.Item.Name
-	case kindQuickReply:
-		return p.quick.Name
-	case kindConnection:
-		return p.conn.Name()
-	}
-	return ""
-}
-
 // importItemError wraps a per-item validation error with its index.
 func importItemError(index int, err error) error {
 	return apperr.Validation("invalid bundle item", fmt.Sprintf("items[%d]: %s", index, library.ErrorText(err)))

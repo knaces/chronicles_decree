@@ -347,11 +347,7 @@ func jobFromContext(ctx context.Context) *job {
 func (j *job) context() context.Context { return j.ctx }
 func (j *job) jobID() string            { return j.id }
 func (j *job) actionID() string         { return j.actionIDValue }
-func (j *job) actionType() string       { return j.actionTypeValue }
-func (j *job) kind() JobKind            { return j.kindValue }
-func (j *job) owner() Owner             { return j.ownerValue }
 func (j *job) chatID() string           { return j.chatIDValue }
-func (j *job) requestID() string        { return j.requestIDValue }
 func (j *job) payloadMap() map[string]any {
 	return cloneMap(j.payload)
 }

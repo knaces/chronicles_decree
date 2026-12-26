@@ -6,8 +6,6 @@ import (
 	"fmt"
 	mathrand "math/rand/v2"
 	"slices"
-	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -1224,13 +1222,6 @@ func overWindowErrorMessage(mcw, total int, hard BudgetHard) string {
 		mcw, hard.Instructions, hard.CurrentTurn, hard.RecentRounds, hard.Lore, total)
 }
 
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}
-
 // loreEntryName returns the diagnostic name for one lore entry: its Name,
 // falling back to ID and tag for synthesized entries with a blank name.
 func loreEntryName(e lore.Entry) string {
@@ -1350,20 +1341,6 @@ func (e *entryState) regularAppendTokens() int {
 		total += b.Tokens
 	}
 	return total
-}
-
-func sortRefIDs(ids []string) {
-	sort.SliceStable(ids, func(i, j int) bool {
-		a, aok := strconv.ParseInt(ids[i], 10, 64)
-		b, bok := strconv.ParseInt(ids[j], 10, 64)
-		if aok == nil && bok == nil {
-			if a != b {
-				return a < b
-			}
-			return ids[i] < ids[j]
-		}
-		return ids[i] < ids[j]
-	})
 }
 
 // appendCapFor resolves the regular-append allowance through the single lore
@@ -1899,14 +1876,6 @@ func (e *ScrollEngine) buildPayload(
 	payload.Rebuilt = rebuilt
 	payload.Cached = !rebuilt && entry.built
 	return payload
-}
-
-func postAllBlocks(cardPost, scenarioPost, promptbookPost []Block) []Block {
-	out := make([]Block, 0, len(cardPost)+len(scenarioPost)+len(promptbookPost))
-	out = append(out, cardPost...)
-	out = append(out, scenarioPost...)
-	out = append(out, promptbookPost...)
-	return out
 }
 
 func reusableResponseID(entry *entryState, cacheCfg resolvedCache, conn ConnectionSnapshot, currentMainKey string) string {
