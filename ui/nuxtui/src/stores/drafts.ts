@@ -198,9 +198,23 @@ export const useDraftsStore = defineStore('drafts', () => {
   let guardResolve: ((proceed: boolean) => void) | null = null;
   let guardPromise: Promise<boolean> | null = null;
 
+  /** Typed text a draft cannot hold yet (invalid JSON), by the field showing it. */
+  const unfinished = ref<Record<string, { key: string; message: string }>>({});
+
+  /** `message` says what is wrong with the text; empty once it is in the draft. */
+  function setUnfinished(field: string, key: string, message: string): void {
+    if (!message && !unfinished.value[field]) return;
+    const { [field]: _previous, ...rest } = unfinished.value;
+    unfinished.value = message ? { ...rest, [field]: { key, message } } : rest;
+  }
+
+  const unfinishedText = (key: string): string =>
+    Object.values(unfinished.value).find((text) => text.key === key)?.message ?? '';
+
+  /** Drafts that leaving would lose something of: unsaved values or unfinished text. */
   const dirtyKeys = computed<string[]>(() =>
     Object.values(drafts.value)
-      .filter((draft) => isDraftDirty(draft))
+      .filter((draft) => isDraftDirty(draft) || unfinishedText(draft.key) !== '')
       .map((draft) => draft.key),
   );
   const hasDirty = computed<boolean>(() => dirtyKeys.value.length > 0);
@@ -563,7 +577,9 @@ export const useDraftsStore = defineStore('drafts', () => {
       if (guardPromise !== decision) return; // The user chose to stay.
       error = results.map(failureOf).find((failure) => failure !== null) ?? error;
     }
-    const left = (pendingGuard.value?.keys ?? []).filter(isDirty);
+    const left = (pendingGuard.value?.keys ?? []).filter((key) =>
+      dirtyKeys.value.includes(key),
+    );
     if (left.length === 0) finishGuard(true);
     else showGuard(left, { error });
   }
@@ -578,7 +594,8 @@ export const useDraftsStore = defineStore('drafts', () => {
     for (const key of state.keys) {
       const draft = drafts.value[key];
       if (!draft) continue;
-      failure = failureOf(await save(key));
+      const message = unfinishedText(key);
+      failure = message ? { message, code: 'unfinished' } : failureOf(await save(key));
       if (failure) break;
     }
     if (failure) {
@@ -616,6 +633,7 @@ export const useDraftsStore = defineStore('drafts', () => {
     pendingGuard,
     dirtyKeys,
     hasDirty,
+    setUnfinished,
     // draft lifecycle
     open,
     external,

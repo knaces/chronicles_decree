@@ -3,7 +3,7 @@
 // SplitPaneLayout: with no record open the list fills the page as cards; with one
 // it is a rail (with the kind's New, Guided add and Import) -> flex
 // detail, or a responsive single-pane list/detail flow below the container
-// breakpoint, where the open record carries Close. Both layouts
+// breakpoint. The open record carries Close. Both layouts
 // are the same mounted panes (SplitPaneLayout `stacked`), so resizing keeps
 // editors, dialogs, and scroll; the narrow list is inert + aria-hidden while
 // the detail pane covers it. Route
@@ -141,11 +141,8 @@ async function onTab(id: string): Promise<void> {
 }
 
 async function onSelect(id: string): Promise<void> {
-  // Clicking the selected row toggles the selection off (guarded like any switch).
-  if (id === recordId.value) {
-    await navigateLibrary(activeKind.value, null);
-    return;
-  }
+  // The open record stays open; Close is the way back to the whole list.
+  if (id === recordId.value) return;
   lastOpened = { id, entityKind: adapter.value.entityKind };
   narrowDetailFocus.activate();
   const changed = await navigateLibrary(activeKind.value, id);
@@ -157,10 +154,10 @@ async function onBack(): Promise<void> {
   await navigateLibrary(activeKind.value, null);
 }
 
-// Beside the list, picking another row is enough; on top of it, it needs a way back.
+// The editor takes the place of the cards, so it carries the way back to them.
 provide(
   EDITOR_CLOSE_KEY,
-  computed(() => (narrowActive.value ? () => void onBack() : null)),
+  computed(() => () => void onBack()),
 );
 </script>
 

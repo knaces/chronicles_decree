@@ -27,6 +27,7 @@ import UTabs from '@nuxt/ui/components/Tabs.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import FormFooter from '@/components/container/FormFooter.vue';
 import CompressReview from './CompressReview.vue';
+import { useUnfinishedText } from '@/composables/use-unfinished-text';
 import { useManualCompression } from '@/stores';
 import {
   detectPlatform,
@@ -158,6 +159,13 @@ const jsonErrors = computed<string[]>(() => {
   const parsed = jsonParse.value;
   return parsed && !parsed.ok ? parsed.errors : [];
 });
+/** Invalid text never reaches the draft, so leaving would lose it. */
+const unfinished = computed(() => jsonErrors.value.length > 0);
+useUnfinishedText(() =>
+  unfinished.value && !isReadonly.value
+    ? 'The JSON of an entry is not valid yet. Stay to fix it, or discard it.'
+    : '',
+);
 const effectiveSpec = computed<LoreSpecValue>(() => {
   if (mode.value === 'json') {
     const parsed = jsonParse.value;
@@ -558,7 +566,7 @@ function requestSave(): void {
 
 function requestCancel(): void {
   if (isReadonly.value || props.saving) return;
-  if (dirty.value) {
+  if (dirty.value || unfinished.value) {
     guardOpen.value = true;
     return;
   }
@@ -589,7 +597,7 @@ function onKeydown(event: KeyboardEvent): void {
       guardOpen.value = false;
       return;
     }
-    if (!isReadonly.value && !props.saving && dirty.value) {
+    if (!isReadonly.value && !props.saving && (dirty.value || unfinished.value)) {
       event.preventDefault();
       event.stopPropagation();
       guardOpen.value = true;

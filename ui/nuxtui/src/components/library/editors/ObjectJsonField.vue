@@ -4,6 +4,7 @@
 // undefined when cleared. Never used for the entity-wide Advanced JSON.
 import { ref, watch } from 'vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
+import { useUnfinishedText } from '@/composables/use-unfinished-text';
 import { errorMessage } from '@/shared/errors';
 import { jsonEqual } from '@/stores/helpers';
 
@@ -29,6 +30,9 @@ const emit = defineEmits<{
 
 const text = ref(formatValue(props.modelValue));
 const errors = ref<string[]>([]);
+useUnfinishedText(() =>
+  errors.value.length > 0 ? `${props.ariaLabel} is not valid yet. Stay to fix it, or discard it.` : '',
+);
 
 function setErrors(next: string[]): void {
   errors.value = next;

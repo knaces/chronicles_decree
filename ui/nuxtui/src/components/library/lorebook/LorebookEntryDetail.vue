@@ -10,6 +10,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import EntryEditor from '@/components/panels/EntryEditor.vue';
 import { useDraftsStore, useLibraryStore } from '@/stores';
 import type { DraftState } from '@/stores';
+import { provideDraftKey } from '@/composables/use-unfinished-text';
 import { entryRecordsDirty } from '@/composables/entry-form';
 import type { EntryEditorOutput } from '@/composables/entry-form';
 import type { EntryRecord } from '@/contracts/wire.generated';
@@ -33,6 +34,7 @@ const library = useLibraryStore();
 const drafts = useDraftsStore();
 
 const key = computed(() => entryDraftKey(props.entry.id));
+provideDraftKey(key);
 const draftState = computed<DraftState<EntryDraftValue> | undefined>(
   () => drafts.drafts[key.value] as DraftState<EntryDraftValue> | undefined,
 );

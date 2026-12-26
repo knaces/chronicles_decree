@@ -7,7 +7,7 @@
 // open) and the detail pane covers it opaquely. Both layouts style the same two
 // elements, so resizing never remounts them. Detail hosts the
 // `connection.editor` surface body with the selection context. Selection
-// changes, create drafts, and deselect go through the shared drafts leave
+// changes, create drafts, and Close go through the shared drafts leave
 // guard.
 import { computed, provide, ref } from 'vue';
 import { EDITOR_CLOSE_KEY } from '@/components/container/editor-host';
@@ -101,12 +101,8 @@ async function guardSelection(next: () => void, to?: string): Promise<boolean> {
 
 async function onSelect(kind: ConnectionEntityKind, id: string): Promise<void> {
   const current = connections.selection;
-  if (current && current.kind === kind && current.id === id && !current.creating) {
-    await guardSelection(() => {
-      connections.clearSelection();
-    });
-    return;
-  }
+  // The open record stays open; Close is the way back to the overview.
+  if (current && current.kind === kind && current.id === id && !current.creating) return;
   narrowDetailFocus.activate();
   const changed = await guardSelection(() => {
     lastActivated = { kind, id };

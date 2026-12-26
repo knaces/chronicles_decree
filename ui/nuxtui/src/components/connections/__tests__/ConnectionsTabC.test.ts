@@ -119,7 +119,7 @@ afterEach(() => {
 });
 
 describe('ConnectionsTab panes and selection', () => {
-  it('renders split layout with three metadata-only panes, guards selection toggles, and hosts connection.editor context', async () => {
+  it('renders split layout with three metadata-only panes, keeps the open record open, and hosts connection.editor context', async () => {
     const { app } = mountInApp(ConnectionsTab, { props: { narrow: false } });
     await settle();
 
@@ -187,8 +187,13 @@ describe('ConnectionsTab panes and selection', () => {
     );
     expect(app.find('[data-connections-row-id="c1"]').attributes('aria-selected')).toBe('true');
 
-    // Clicking the selected row toggles selection off (guarded, clean -> allowed).
+    // Clicking the open row again leaves it open.
     await app.find('[data-connections-row-id="c1"]').trigger('click');
+    await settle();
+    expect(useConnectionsStore().selection).toEqual({ kind: 'connection', id: 'c1', creating: false });
+    expect(app.find('[data-surface-stub]').exists()).toBe(true);
+
+    useConnectionsStore().clearSelection();
     await settle();
     expect(useConnectionsStore().selection).toBeNull();
     expect(app.find('[data-surface-stub]').exists()).toBe(false);

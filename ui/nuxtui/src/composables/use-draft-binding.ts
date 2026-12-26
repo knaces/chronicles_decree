@@ -11,6 +11,7 @@
 
 import { computed, onBeforeUnmount, watch } from 'vue';
 import type { ComputedRef } from 'vue';
+import { provideDraftKey } from '@/composables/use-unfinished-text';
 import { draftKey, useDraftsStore } from '@/stores';
 import type {
   DraftConflict,
@@ -330,6 +331,7 @@ export function useDraftBinding<T, E extends { revision: number }>(
   source: DraftBindingSource<T, E>,
 ): DraftBinding<T> {
   const controller = createDraftBindingController(source);
+  provideDraftKey(controller.key);
   watch(
     [source.target, source.entity],
     (_current, previous) => {

@@ -4,6 +4,7 @@
 
 import { onBeforeUnmount, ref, watch } from 'vue';
 import { useDraftsStore } from '@/stores/drafts';
+import { provideDraftKey } from '@/composables/use-unfinished-text';
 import { entryRecordsDirty } from '@/composables/entry-form';
 import type {
   EntryEditorOutput,
@@ -14,6 +15,7 @@ import type {
 export function useEntryLeaveGuard(variant: EntryVariant, onDiscard: () => void) {
   const drafts = useDraftsStore();
   const key = ref<string | null>(null);
+  provideDraftKey(key);
   const kind = `entry_editor_${variant}`;
   let persist: ((output: EntryEditorOutput) => Promise<void>) | null = null;
 

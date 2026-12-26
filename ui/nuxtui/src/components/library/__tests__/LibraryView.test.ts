@@ -240,8 +240,15 @@ describe('LibraryView', () => {
     expect(useLibraryStore().viewFor('universes').selectedId).toBe('u1');
     expect(app.find('[data-library-row="u1"]').attributes('aria-selected')).toBe('true');
 
-    // Clicking the selected row clears selection via a route push without id.
+    // Clicking the open row again leaves it open, without navigating.
+    const pushes = mocks.push!.mock.calls.length;
     await clickRow(app, 'u1');
+    expect(mocks.push).toHaveBeenCalledTimes(pushes);
+    expect(app.find('[data-surface-stub]').attributes('data-surface-entity-id')).toBe('u1');
+
+    // Close in the editor is the way back to the whole list.
+    await app.find('[data-editor-close]').trigger('click');
+    await settle();
     expect(mocks.push).toHaveBeenLastCalledWith(
       expect.objectContaining({ name: 'library', params: { kind: 'universes' } }),
     );
