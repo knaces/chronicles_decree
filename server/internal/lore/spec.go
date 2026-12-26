@@ -224,9 +224,15 @@ func Tag(home, id string) string {
 // Tag is the entry's anchor.
 func (e Entry) Tag() string { return Tag(e.Home, e.ID) }
 
-// CooldownKey identifies the entry in cooldown state. Profile entries carry
-// ordinal ids, so the name keeps an inserted neighbor from inheriting it.
-func (e Entry) CooldownKey() string { return e.Tag() + e.Name }
+// CooldownKey identifies the entry in cooldown state. Numbers follow the list
+// order, so only Ref survives an added neighbor; without one, the name keeps
+// that neighbor from inheriting it.
+func (e Entry) CooldownKey() string {
+	if e.Ref != "" {
+		return e.Ref
+	}
+	return e.Tag() + e.Name
+}
 
 func boolValue(p *bool, def bool) bool {
 	if p == nil {

@@ -44,7 +44,6 @@ type entryState struct {
 	loreBudget           int
 	loreDropped          []string
 	loreWarnings         []string
-	recheckStatic        bool // the card or party changed: rebuild only if the static section did
 	ruleRevision         string
 	loreDeferred         []string
 	loreAppendWarning    string
@@ -54,12 +53,11 @@ type entryState struct {
 	loreTransientDropped []string
 	// Regular vs ignore_budget accounting (ignore entries stay out of the lore
 	// pool and append cap while still counting in LB/MCW).
-	loreRegularBakedTokens     int
-	loreRegularTransientTokens int
-	loreIgnoreTokens           int
-	loreAppendIgnore           map[string]bool
-	transientBlocks            []Block
-	transientWarnings          []string
+	loreRegularBakedTokens int
+	loreIgnoreTokens       int
+	loreAppendIgnore       map[string]bool
+	transientBlocks        []Block
+	transientWarnings      []string
 
 	budget             ScrollBudgetConfig
 	loreSettings       LoreSettings
@@ -707,11 +705,7 @@ func (e *ScrollEngine) ApplyChange(_ context.Context, change Change) {
 		}
 		return
 	case ChangeCard, ChangeParty:
-		for _, entry := range e.entries {
-			if targets(entry) {
-				entry.recheckStatic = true
-			}
-		}
+		// Every pull compares the static section with what was sent.
 		return
 	default:
 		reason := BuildSettings
@@ -773,6 +767,7 @@ func (e *ScrollEngine) pullEntry(
 	rbt := ResolveRebuildTurns(snap.Settings, budgetCfg, mcw)
 	planMain := ResolveMain(req.Window.Main, snap.Rows, grouping, count)
 	snap.state = newPromptState(snap.Extensions, planMain.History)
+	snap.rolls = &rollTape{rand: e.rand}
 	renderRules := RuntimeRenderRules(snap, profile)
 	rawMainTokens := tokensOfBlocks(planMain.Blocks)
 	planMain.Blocks = measureBlockTokens(planMain.Blocks, renderRules, count)
@@ -793,14 +788,12 @@ func (e *ScrollEngine) pullEntry(
 		if entry.dirty {
 			rebuildFor(cmp.Or(entry.staleReason, BuildSettings))
 		}
-		// A card edit that left the instructions alone, such as one to its
-		// lorebook, keeps what was sent.
-		if entry.recheckStatic {
-			entry.recheckStatic = false
-			if entry.ruleRevision != snap.RequestRuleRevision ||
-				!entry.sameStatic(buildStaticBeforeLore(snap, surface, count)) {
-				rebuildFor(BuildSettings)
-			}
+		// Compared on every pull: an edit saved after an earlier pull read its
+		// snapshot is not in that pull. A card edit that left the instructions
+		// alone, such as one to its lorebook, keeps what was sent.
+		if entry.ruleRevision != snap.RequestRuleRevision ||
+			!entry.sameStatic(buildStaticBeforeLore(snap, surface, count)) {
+			rebuildFor(BuildSettings)
 		}
 		// A referenced main strips history from its row on. The volatile turns
 		// are cut from the live rows on every pull, so only a frontier inside
@@ -838,7 +831,6 @@ func (e *ScrollEngine) pullEntry(
 	recall := recallRequest(entry, snap, profile, planMain)
 	rebuilt := false
 	var payload Payload
-	havePayload := false
 	failRebuild := func(err error) (Payload, error) {
 		entry.built = false
 		entry.dirty = true
@@ -846,11 +838,46 @@ func (e *ScrollEngine) pullEntry(
 		entry.response = ResponseChain{}
 		return Payload{}, err
 	}
+	// A build divides the room before request rules run over the history and lore.
+	// Rules that lengthen text make it run again with that growth set aside,
+	// instead of losing turns out of the middle.
+	rebuild := func() error {
+		rebuilt = true
+		build := func(growth int) error {
+			if err := e.rebuildEntry(entry, snap, req, profile, surface, grouping, mcw, rbt, growth, planMain, count, renderRules); err != nil {
+				return err
+			}
+			payload = e.buildPayload(entry, snap, req, key, profile, surface, grouping, planMain, count, cacheCfg, rebuilt, renderRules)
+			return nil
+		}
+		growth := 0
+		if err := build(growth); err != nil {
+			return err
+		}
+		for range maxGrowthBuilds {
+			over := payload.TotalTokens + payload.trimmedTokens - mcw
+			if over <= 0 {
+				return nil
+			}
+			fits := !payload.OverWindow() && payload.TotalTokens <= mcw
+			// Whole turns leave the history, so a little less room may change
+			// nothing.
+			more := 2*growth + over
+			if err := build(more); err != nil {
+				if !fits {
+					return err
+				}
+				// Nothing else can give way, so older turns do.
+				return build(growth)
+			}
+			growth = more
+		}
+		return nil
+	}
 	if reason != "" {
-		if err := e.rebuildEntry(entry, snap, req, profile, surface, grouping, mcw, rbt, planMain, count); err != nil {
+		if err := rebuild(); err != nil {
 			return failRebuild(err)
 		}
-		rebuilt = true
 	} else {
 		needRebuildAfterAppend, err := e.rollAppendEntry(entry, snap, req.Window.Main, planMain.History, surface, mcw, count)
 		if err != nil {
@@ -858,10 +885,9 @@ func (e *ScrollEngine) pullEntry(
 		}
 		if needRebuildAfterAppend {
 			reason = BuildLore
-			if err := e.rebuildEntry(entry, snap, req, profile, surface, grouping, mcw, rbt, planMain, count); err != nil {
+			if err := rebuild(); err != nil {
 				return failRebuild(err)
 			}
-			rebuilt = true
 		} else {
 			entry.dropOtherRecall(recall)
 			newHash := computeEntryPrefixHash(entry, snap, profile, count)
@@ -889,19 +915,16 @@ func (e *ScrollEngine) pullEntry(
 				// silent overage, or a hole where trimming dropped turns
 				// between the scroll section and the recent ones.
 				reason = BuildRoom
-				if err := e.rebuildEntry(entry, snap, req, profile, surface, grouping, mcw, rbt, planMain, count); err != nil {
+				if err := rebuild(); err != nil {
 					return failRebuild(err)
 				}
-				rebuilt = true
 			} else {
 				payload = candidate
-				havePayload = true
 			}
 		}
 	}
 
-	if !havePayload {
-		payload = e.buildPayload(entry, snap, req, key, profile, surface, grouping, planMain, count, cacheCfg, rebuilt, renderRules)
+	if rebuilt {
 		if payload.OverWindow() || payload.TotalTokens > mcw {
 			return Payload{}, apperr.Validation(
 				overWindowErrorMessage(mcw, payload.TotalTokens, entry.report.Hard), "mcw")
@@ -980,6 +1003,11 @@ func pendingCommittedTokens(rows []Row, lastID string, count func(string) int, m
 	return total
 }
 
+// maxGrowthBuilds bounds the builds repeated for text that grows when rendered.
+const maxGrowthBuilds = 8
+
+// rebuildEntry divides the room anew. growth is room kept free for text that
+// comes out longer than it was authored.
 func (e *ScrollEngine) rebuildEntry(
 	entry *entryState,
 	snap Snapshot,
@@ -989,20 +1017,23 @@ func (e *ScrollEngine) rebuildEntry(
 	grouping Grouping,
 	mcw int,
 	rbt int,
+	growth int,
 	planMain ResolvedMain,
 	count func(string) int,
+	renderRules RenderRules,
 ) error {
+	count = renderRules.expandedCount(count)
 	budgetCfg := connectionBudgetConfig(req.Connection)
 	staticBefore := buildStaticBeforeLore(snap, surface, count)
 	tailBlocks := profileTailBlocks(snap, profile, surface, count)
 	staticIncluded := profileIncludesStaticPrefix(profile)
 	loreIncluded := profileIncludesLore(profile)
-	instructBase := tokensOfBlocks(tailBlocks)
+	instructBase := growth + tokensOfBlocks(measureBlockTokens(tailBlocks, renderRules, count))
 	if staticIncluded {
-		instructBase += tokensOfBlocks(staticBefore)
+		instructBase += tokensOfBlocks(measureBlockTokens(staticBefore, renderRules, count))
 	}
 
-	eval := evaluateLoreRebuild(snap, surface, loreRows(snap.Rows, req.Window.Main), count, e.rand, mcw)
+	eval := evaluateLoreRebuild(snap, surface, loreRows(snap.Rows, req.Window.Main), count, snap.rolls.replay(), mcw)
 	sel := eval.selection
 	var bakedBlock, transientBlock *Block
 	setLoreBlocks := func() {
@@ -1012,7 +1043,7 @@ func (e *ScrollEngine) rebuildEntry(
 			return
 		}
 		bakedBlock = bakedLoreBlock(lore.RenderBaked(sel.Baked), count)
-		transientBlock = transientLoreBlock(snap.state.fill(lore.RenderTransient(sel.Transient)), count)
+		transientBlock = transientLoreBlock(lore.RenderTransient(sel.Transient), count)
 	}
 	setLoreBlocks()
 	loreTokens := selectionLoreTokens(sel, loreIncluded)
@@ -1096,7 +1127,7 @@ func (e *ScrollEngine) rebuildEntry(
 			return apperr.Validation(hardMinimumErrorMessage(
 				mcw, instruct, effectiveCT, ignoreTokens, recentTok, configuredRounds), "mcw")
 		}
-		return apperr.Validation(overWindowErrorMessage(mcw, mandatory, alloc.Report.Hard), "mcw")
+		return apperr.Validation(overWindowErrorMessage(mcw, hardTotal, alloc.Report.Hard), "mcw")
 	}
 	if loreTrimWarning != "" {
 		extraWarnings = append(extraWarnings, loreTrimWarning)
@@ -1139,7 +1170,6 @@ func (e *ScrollEngine) rebuildEntry(
 	entry.loreBakedTags = tagsOfLore(sel.Baked)
 	entry.loreBakedTokens = sel.BakedTokens
 	entry.loreRegularBakedTokens = sel.RegularBakedTokens
-	entry.loreRegularTransientTokens = sel.RegularTransientTokens
 	entry.loreIgnoreTokens = ignoreTokens
 	entry.loreBudget = sel.Ceiling
 	entry.loreDropped = append([]string(nil), sel.Dropped...)
@@ -1189,7 +1219,6 @@ func (e *ScrollEngine) rebuildEntry(
 			entry.recordSentLore(en)
 		}
 	}
-	entry.recheckStatic = false
 	entry.ruleRevision = snap.RequestRuleRevision
 	entry.budget = budgetCfg
 	return nil
@@ -1345,10 +1374,11 @@ func (e *entryState) regularAppendTokens() int {
 
 // appendCapFor resolves the regular-append allowance through the single lore
 // owner. ignore_budget usage is excluded from both the configured sides and
-// the shared pool (regular rendered tokens only).
+// the shared pool (regular rendered tokens only). Transient lore is chosen after
+// the appends and takes what they leave, so it does not count here.
 func appendCapFor(entry *entryState, settings LoreSettings, mcw int) int {
 	cfg := loreBudgetConfig(mcw, settings)
-	return lore.AppendCapFor(cfg, entry.loreBudget, entry.loreRegularBakedTokens, entry.loreRegularTransientTokens)
+	return lore.AppendCapFor(cfg, entry.loreBudget, entry.loreRegularBakedTokens, 0)
 }
 
 // makeAppendBlock builds one living append placed after the row anchor (""
@@ -1406,7 +1436,7 @@ func (e *ScrollEngine) rollAppendEntry(
 	ctx := buildLoreContext(snap, surface, scanRows, count)
 	// The same evaluation as a rebuild, so recursion agrees on both paths and
 	// probability rolls once per pull.
-	matches := lore.EvaluateSurface(entries, surface, ctx, e.rand)
+	matches := lore.EvaluateSurface(entries, surface, ctx, snap.rolls.replay())
 	settings := ResolveLoreSettings(snap.Scroll.Lore)
 	entry.loreSettings = settings
 
@@ -1475,7 +1505,7 @@ func (e *ScrollEngine) refreshTransient(
 		if entry.loreBakedTags[tag] || entry.hasLoreAppendTag(tag) {
 			continue
 		}
-		candidates = append(candidates, match.Entry)
+		candidates = append(candidates, match.Entry.Filled(state.fill))
 	}
 	ceiling := entry.loreBudget
 	if ceiling <= 0 && !(settings.Tokens == 0 && settings.Percent == 0) {
@@ -1490,7 +1520,6 @@ func (e *ScrollEngine) refreshTransient(
 		}
 	}
 	sel := selectTransientCandidates(candidates, count, mcw, targetCap, unbounded)
-	entry.loreRegularTransientTokens = sel.RegularTransientTokens
 	entry.loreTransientNames = loreEntryNames(sel.Transient)
 	entry.loreCooldownKeys = cooldownKeys(sel.Transient)
 	if len(sel.Dropped) > 0 {
@@ -1499,7 +1528,7 @@ func (e *ScrollEngine) refreshTransient(
 		entry.loreTransientDropped = nil
 	}
 	entry.transientBlocks = nil
-	if text := state.fill(lore.RenderTransient(sel.Transient)); strings.TrimSpace(text) != "" {
+	if text := lore.RenderTransient(sel.Transient); strings.TrimSpace(text) != "" {
 		if block := transientLoreBlock(text, count); block != nil {
 			entry.transientBlocks = []Block{*block}
 		}
@@ -1850,7 +1879,11 @@ func (e *ScrollEngine) buildPayload(
 	budgetCopy.Warnings = allWarnings
 	budgetCopy.HardError = ""
 	budgetCopy.LoreCeiling = entry.loreBudget
-	budgetCopy.LoreDropped = append([]string(nil), entry.loreDropped...)
+	// An entry the build had no room for may have joined since.
+	loreDropped := slices.DeleteFunc(slices.Clone(entry.loreDropped), func(name string) bool {
+		return slices.Contains(entry.loreAppendNames, name)
+	})
+	budgetCopy.LoreDropped = loreDropped
 	budgetCopy.Hard.Instructions = hardWithoutExt + tokensOfBlocks(keptExt.Blocks)
 	if profileIncludesLore(profile) {
 		budgetCopy.Hard.Lore = entry.loreBakedTokens + tokensOfBlocks(entry.transientBlocks) + tokensOfBlocks(entry.loreAppends)
@@ -1865,7 +1898,7 @@ func (e *ScrollEngine) buildPayload(
 		Transient: vals.CloneSliceNonNil(entry.loreTransientNames),
 		Appends:   vals.CloneSliceNonNil(entry.loreAppendNames),
 		Deferred:  vals.CloneSliceNonNil(entry.loreDeferred),
-		Dropped:   uniqueStrings(append(append([]string{}, entry.loreDropped...), entry.loreTransientDropped...)),
+		Dropped:   uniqueStrings(append(slices.Clone(loreDropped), entry.loreTransientDropped...)),
 		Budget:    entry.loreBudget,
 		Used:      budgetCopy.Used.Lore,
 		Warnings:  vals.CloneSliceNonNil(activationWarnings),

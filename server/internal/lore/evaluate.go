@@ -195,6 +195,12 @@ func (e Entry) triggerDescription() string {
 	return e.Description
 }
 
+// Filled returns the entry with fill applied to its text.
+func (e Entry) Filled(fill func(string) string) Entry {
+	e.Description = fill(e.triggerDescription())
+	return e
+}
+
 // UniverseTurnIndex is the zero-based count of universe main responses
 // (assistant replies to the user, excluding party). The greeting counts as
 // turn 0; a chat with no universe response yet is also turn 0.

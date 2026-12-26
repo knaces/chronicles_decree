@@ -357,6 +357,7 @@ func BuildProfile(plan ProfilePlan, opt ProfileOptions) Payload {
 			}
 		}
 	}
+	untrimmed := tokensOfBlocks(blocks)
 	trimmed, trimInfo := TrimBlocks(blocks, trimPrefix, plan.MaxWindow, count)
 	if trimInfo.Trimmed > 0 {
 		// Window trimming drops the oldest turns, so the history start moves
@@ -413,6 +414,7 @@ func BuildProfile(plan ProfilePlan, opt ProfileOptions) Payload {
 		Warnings:           trimInfoWarnings,
 		trimOver:           trimInfo.Over,
 		trimmed:            trimInfo.Trimmed,
+		trimmedTokens:      untrimmed - total,
 	}
 }
 

@@ -2,7 +2,6 @@ package scroll
 
 import (
 	"fmt"
-	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -529,34 +528,11 @@ func loreBudgetConfig(mcw int, settings LoreSettings) lore.BudgetConfig {
 	}
 }
 
-// budgetConfigForCeiling derives a lore.BudgetConfig whose ceiling is the
-// requested token cap. available <= 0 uses ceiling 1 so all regular entries
-// are trimmed while ignore_budget entries stay.
+// budgetConfigForCeiling is a lore.BudgetConfig with exactly available tokens of
+// room. Without room the ceiling is 1, so all regular entries are trimmed while
+// ignore_budget entries stay.
 func budgetConfigForCeiling(mcw, available int) lore.BudgetConfig {
-	cfg := lore.BudgetConfig{MCW: mcw}
-	if mcw <= 0 {
-		mcw = 1
-	}
-	if available <= 0 {
-		cfg.Tokens = 1
-		cfg.Percent = 0
-		return cfg
-	}
-	if available <= 64000 {
-		cfg.Tokens = available
-		cfg.Percent = 0
-		return cfg
-	}
-	pct := int(math.Ceil(float64(available) * 100 / float64(mcw)))
-	if pct < 1 {
-		pct = 1
-	}
-	if pct > 80 {
-		pct = 80
-	}
-	cfg.Tokens = 0
-	cfg.Percent = pct
-	return cfg
+	return lore.BudgetConfig{MCW: mcw, Ceiling: max(1, available)}
 }
 
 type loreEvaluation struct {
@@ -576,7 +552,7 @@ func evaluateLoreRebuild(snap Snapshot, surface promptscope.Surface, rows []Row,
 	for _, match := range matches {
 		switch match.Placement {
 		case lore.PlacementTransient:
-			transient = append(transient, match.Entry)
+			transient = append(transient, match.Entry.Filled(snap.state.fill))
 		default:
 			baked = append(baked, match.Entry)
 		}

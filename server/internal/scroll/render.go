@@ -196,6 +196,29 @@ func RuntimeRenderRules(snap Snapshot, profile ProfileKind) RenderRules {
 	}
 }
 
+func (r RenderRules) macros() macros.Context {
+	return macros.Context{
+		User:       r.User,
+		Universe:   r.Universe,
+		Self:       r.Self,
+		Party:      r.Party,
+		ImageModel: r.ImageModel,
+		Roster:     r.Roster,
+		HasUser:    r.HasUser,
+	}
+}
+
+// expandedCount counts text as it reads once its macros are filled in.
+func (r RenderRules) expandedCount(count func(string) int) func(string) int {
+	ctx := r.macros()
+	return func(text string) int {
+		if strings.Contains(text, "{{") {
+			text = macros.Expand(text, ctx)
+		}
+		return countText(count, text)
+	}
+}
+
 // PrepareBlocks runs the macro expansion and request-regex pass over blocks
 // before trimming/token counting (design order: macros -> request rules ->
 // trim/token count). Blocks are marked rendered so RenderMessages does not
@@ -216,15 +239,7 @@ func PrepareBlocks(blocks []Block, rules RenderRules, count func(string) int) []
 	if target == "" {
 		target = regex.TargetUserMessage
 	}
-	ctx := macros.Context{
-		User:       rules.User,
-		Universe:   rules.Universe,
-		Self:       rules.Self,
-		Party:      rules.Party,
-		ImageModel: rules.ImageModel,
-		Roster:     rules.Roster,
-		HasUser:    rules.HasUser,
-	}
+	ctx := rules.macros()
 	out := make([]Block, 0, len(blocks))
 	for _, b := range blocks {
 		group, age := blockGroup(b), 0

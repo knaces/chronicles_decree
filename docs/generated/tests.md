@@ -194,6 +194,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 
 ## internal/catalog
 
+- TestAddNewerBundledKeepsEditedLibraryCharacter
 - TestAddUniverseCharacters
 - TestArchiveCopyImportNextToSource
 - TestArchiveExportImportAndAssets
@@ -201,6 +202,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestDuplicateCopiesContentAndGallery
 - TestExportImportRoundTripAllKinds
 - TestImportDecisionMatrix
+- TestImportModesForEveryKind
 - TestImportPromptbookLorebookNamesAndEntries
 - TestImportValidationAndAtomicPreValidation
 - TestMediaAssetPortArchiveRoundTripAndRollback
@@ -530,6 +532,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestManagerCRUDCASAndOrdering
 - TestManagerCapsAndRollback
 - TestReadSnapshotEmptyNonNil
+- TestSchemaNestingIsBounded
 - TestStoreExecutorAndCommandSeam
 - TestStoreExecutorNilNotifierNoOp
 - TestStoreExecutorNotifierPostCommitAndSuppression
@@ -664,6 +667,8 @@ No test functions.
 - TestAdminSecurityOperationsAudited
 - TestAdminStatusAndBackupIntegrationFlow
 - TestArchiveImportRawBodyRoutes
+- TestAskedMarkSurvivesBranchAndEdit
+- TestAskedReplyWithHiddenMain
 - TestAuthStatusSetupLoopbackOnly
 - TestAutomaticPictureFollowsEveryNthReply
 - TestBrowserHTMLNavigationServesSPABeforeAPIRoutes
@@ -693,6 +698,7 @@ No test functions.
 - TestConnectionImportKeepsStoredCredentials
 - TestCreateAccountPasswordActorPasswordAndInvitationLifecycle
 - TestCrossSiteGetDoesNotAutoEnter
+- TestCutOffThinkingIsNotSilence
 - TestDefaultPromptDepsCommandRoutes
 - TestDefaultPromptDepsCompressionClearPath
 - TestDefaultPromptDepsDisplayRoute
@@ -706,11 +712,13 @@ No test functions.
 - TestDraftWritesTheUsersNextMessageOutsideTheChat
 - TestDuplicateAndAccountProfileRoutes
 - TestEmptyBodyOptionalRoutes
+- TestEndingSessions
 - TestEntityMediaLifecycleAndBytes
 - TestEntityMediaRouteRegistrationMetadata
 - TestEntityMediaUploadValidationAndOversize
 - TestExtensionRouteIntegrationFlow
 - TestExtensionRouteRegistrationMetadata
+- TestFailedRegenerateAnnouncesLaterAsked
 - TestFavoritesAndBulkGalleryRoutes
 - TestFirstSetupThroughContainerPort
 - TestForwardedClientCannotClaimLoopback
@@ -762,6 +770,7 @@ No test functions.
 - TestLibraryCreatedDateHTTP
 - TestLibraryDeleteReferenceGuardsHTTP
 - TestLibraryIntegrationFlow
+- TestLibraryRoutesForEveryKind
 - TestLockoutGuardsAndAccountDeletionHTTP
 - TestLoopbackRequiresLocalHost
 - TestLorebookEntriesReorderHTTP
@@ -795,6 +804,15 @@ No test functions.
 - TestPublicLinkShowsOnePictureUntilItEnds
 - TestPumpEventSourceFailureEmitsErrorThenTerminal
 - TestRefusedRequestKeepsNewerSessionCookies
+- TestRegenerateHidesLaterAskedReply
+- TestRegenerateOrderAfterGroupedReply
+- TestRegenerateOrderAskedBeforeMain
+- TestRegeneratePartyNeedsMainReply
+- TestReorderQuickReplies
+- TestRewriteKeepsAndRestoresValues
+- TestRewriteLeavesResponseChain
+- TestRewriteLoreIgnoresOldText
+- TestRewriteTakesBackStoredValues
 - TestRouteRegistrationMetadata
 - TestSSEWriterConcurrentWriteAndHeartbeat
 - TestSSEWriterHeartbeatAndClose
@@ -828,6 +846,7 @@ No test functions.
 - TestTransparentAccessRefreshOnSessionRoutes
 - TestTrustedProxyConfigAndBehavior
 - TestUIStateIntegrationFlow
+- TestUnclosedThinkingAtLimit
 - TestUniverseActionRouteSubmission
 - TestUnknownAPIPathJSON404AndStaticFallback
 - TestValidateCacheIntent
@@ -1192,6 +1211,7 @@ No test functions.
 - TestCharacterSynthesisAndSelfPrefix
 - TestChatLoreAppendOrderStable
 - TestCompressibleRows
+- TestCooldownSurvivesNewNeighbor
 - TestCurrentTurnOverflowAndPendingDoubleCount
 - TestDeathTTLZeroAndEviction
 - TestDefaultLoreCapsBakeAndAppend
@@ -1199,17 +1219,21 @@ No test functions.
 - TestDraftShares
 - TestDraftSharesTheScenePrefixAndStaysOutOfItsEntry
 - TestDroppedSynthesizedEntryNames
+- TestEditDuringSendReachesNextSend
 - TestEditedLoreIsSentAsUpdate
 - TestEntryIsolationAcrossScopesAndProfiles
 - TestExplicitZeroBudgetSettings
 - TestExtensionChangeKindNoOpAndRenderedOnNextPull
 - TestExtensionContributorVolatileAndTrimmed
 - TestExtensionRenderingDeclaredAndUndeclaredExtras
+- TestFadedTransientFreesAppendRoom
+- TestFilledLoreIsMeasured
 - TestForcedLoreIgnoresAppendCap
 - TestForcedLoreRebuildsOnceWhenRoomIsShort
 - TestGroupRowsModesAndGreeting
 - TestIgnoreBudgetSelectionParityAndAppendCap
 - TestImageTextgenIncludesExtensionVolatileAndKeepsPrefix
+- TestLargeLoreTrimFits
 - TestLateCompressedTextWaitsForNextRebuild
 - TestLoreAppendCapDeferredUntilRebuild
 - TestLoreAppendFollowsRecursionLikeRebuild
@@ -1217,11 +1241,13 @@ No test functions.
 - TestLoreAppendsKeepSentTurnsCached
 - TestLoreCooldownAcrossPulls
 - TestLoreEditsKeepSentPromptUnchanged
+- TestLoreGivesWayToMacroGrowth
 - TestLoreIsSentOnce
 - TestLoreOncePerPartyCall
 - TestLoreStarvationRecentTrimIgnoreBudgetAndOverage
 - TestLoreSwitchedBetweenTransientAndNormal
 - TestLoreTriggersOnMessageBeingSent
+- TestMacroGrowthLeavesNoHole
 - TestMainReferenceMovesWithoutRebuild
 - TestMarkCacheColdClearsChainAndForcesRebuild
 - TestNilExtensionsContributorOmitted
@@ -1241,11 +1267,13 @@ No test functions.
 - TestPlanBudgetSimpleRampEnds
 - TestPlanBudgetTraditional
 - TestPrefixHashBoundariesAndExclusions
+- TestProbabilityRollsOncePerPull
 - TestProfileGoldenBlockOrder
 - TestProfileLoreHomeOrderAndSelfExpansion
 - TestProfilePrefixStableAppendVoiceChangeAndPreview
 - TestPromptBuildReasons
 - TestQuickNoteTransientEditKeepsPrefix
+- TestRandomChatsKeepPromptRules
 - TestRebuildHintCountsOnlyRoom
 - TestRebuildPredicateClockRBTAndPending
 - TestRecallDropsAQuoteAtTheTopOfTheTail
@@ -1270,6 +1298,7 @@ No test functions.
 - TestShortAndImageHashBoundaries
 - TestSimpleSplitIgnoresSavedAdvancedValues
 - TestSplitFixtureMatchesTheBrowser
+- TestStarDoesNotSendPassedOver
 - TestTightCauseRespectsTheModelLimit
 - TestTouchCacheWarmOnlyOnMatchingHash
 - TestTransientLoreDropsRollingCacheBreak
@@ -1381,6 +1410,7 @@ No test functions.
 - TestEndWithUserAppendsPlaceholderAfterBreak
 - TestEndpointHostPath
 - TestGuidedProfileOverrideValidation
+- TestHiddenVersionReturnsAfterOlderDelete
 - TestIdleSecondsAndMissCooldown
 - TestIdleSweepSkipsBusyAndClosesIdle
 - TestIdleSweepSkipsBusySpace
@@ -1435,6 +1465,8 @@ No test functions.
 - TestPromptbookRefsClearedDoesNotReinheritProfileDefault
 - TestReleaseIdempotent
 - TestReplyStoredValuesFollowRows
+- TestRestatedValueSurvivesOlderDelete
+- TestRewriteWithSameTextStoresOnce
 - TestScanCompressionDefersToReadyBrowser
 - TestScenarioImageStyleIgnoresLegacyScopeFields
 - TestSharedEntryUndoUnderLaterReply
@@ -1458,6 +1490,7 @@ No test functions.
 - TestSpaceWiresW3EntityHooks
 - TestUniverseCharacterPictureLifetime
 - TestUniverseEntityImageSpaceHooksAndHints
+- TestUniverseSwitchSeedsStartingValues
 - TestValidateShippedTemplatesAtStartup
 
 ## internal/speech

@@ -51,6 +51,8 @@ type BudgetConfig struct {
 	AppendTokens     int
 	AppendPercent    int
 	AllowOverage     bool
+	// Ceiling is an exact ceiling that replaces Tokens and Percent when set.
+	Ceiling int
 }
 
 // CountFunc measures rendered prompt text. A nil CountFunc falls back to rune
@@ -209,6 +211,9 @@ func Select(in SelectionInput) Selection {
 	}
 	cfg := in.Budget
 	out := Selection{Ceiling: LoreBudgetFor(cfg.MCW, cfg.Tokens, cfg.Percent)}
+	if cfg.Ceiling > 0 {
+		out.Ceiling = cfg.Ceiling
+	}
 	finite := out.Ceiling > 0
 
 	ignoreBaked, regularBaked := splitIgnoreBudget(in.Baked)

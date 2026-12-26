@@ -397,6 +397,8 @@ type Snapshot struct {
 
 	// loreLastPlaced is the engine's cooldown state for the pulled surface.
 	loreLastPlaced map[string]int
+	// rolls are the chances drawn for this pull.
+	rolls *rollTape
 	// state fills the expressions of one pull's tail text.
 	state *promptState
 }
@@ -607,6 +609,7 @@ type Payload struct {
 	Build              *PromptBuild        `json:"-"` // for the usage record
 	trimOver           bool
 	trimmed            int // blocks the final window trim dropped
+	trimmedTokens      int // and their size
 }
 
 // OverWindow reports whether final block trimming left the payload over its
