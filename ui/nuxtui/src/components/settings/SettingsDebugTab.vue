@@ -1,6 +1,5 @@
 <script setup lang="ts">
-// Settings > Debug: client-local debug toggles (ui.prefs.debug: payloadPreview;
-// ui.prefs.rebuildHint),
+// Settings > Debug: the rebuild hint (ui.prefs.rebuildHint),
 // sync/health summary, capabilities feature list, and capability-gated
 // diagnostics links to existing surfaces. No state-dump or stored-request
 // capture/replay routes exist on the server, so no speculative controls render.
@@ -18,9 +17,8 @@ import FormSection from '@/components/container/FormSection.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
 import { useHealthStore, useSessionStore, useUiStateStore } from '@/stores';
 import { derivedAuthSummary } from '@/stores/auth-modes';
-import type { DebugPrefs, UiError } from '@/stores';
+import type { UiError } from '@/stores';
 
-type DebugFlag = 'payloadPreview';
 type DiagnosticsAction = 'connections' | 'admin';
 
 interface DiagnosticsLink {
@@ -35,7 +33,6 @@ const health = useHealthStore();
 const session = useSessionStore();
 const router = useRouter();
 
-const debugPrefs = computed<DebugPrefs>(() => uiState.prefs.debug);
 const saveError = ref<UiError | null>(null);
 useOutcomeToasts({ failed: () => saveError.value?.message });
 
@@ -61,19 +58,13 @@ const companionAvailable = computed(() => features.value.companion === true);
 
 const derivedStatus = computed(() => derivedAuthSummary(session));
 
-const payloadPreviewHint = computed(() =>
-  debugPrefs.value.payloadPreview
-    ? "Open a chat and use the payload preview section in its Context panel."
-    : "Open a chat's Context panel; turn on the switch above to use it.",
-);
-
 const diagnosticsLinks = computed<DiagnosticsLink[]>(() => {
   const links: DiagnosticsLink[] = [];
   if (streamingAvailable.value) {
     links.push({
       id: 'payload-preview',
-      label: 'Payload preview',
-      description: payloadPreviewHint.value,
+      label: 'Full prompt of the next reply',
+      description: "The exact text the next call would send: in the Context panel of a chat, which the context bar above it opens.",
     });
     links.push({
       id: 'context-inspector',
@@ -108,19 +99,6 @@ const diagnosticsLinks = computed<DiagnosticsLink[]>(() => {
   }
   return links;
 });
-
-async function setDebugFlag(key: DebugFlag, value: unknown): Promise<void> {
-  saveError.value = null;
-  const next: DebugPrefs = { ...debugPrefs.value, [key]: value === true };
-  const ok = await uiState.setPref('debug', next);
-  if (!ok) {
-    saveError.value =
-      uiState.errorFor('ui.prefs', 'debug', 'ui') ?? {
-        message: 'Failed to save debug preference.',
-        code: 'ui_state',
-      };
-  }
-}
 
 async function setRebuildHint(value: boolean): Promise<void> {
   saveError.value = null;
@@ -157,20 +135,6 @@ function actionLabel(action: DiagnosticsAction): string {
           :description="saveError.requestId ? `Request ID: ${saveError.requestId}` : undefined"
           role="alert"
         />
-
-        <FormField
-          data-debug-toggle-row="payloadPreview"
-          label="Show the full prompt in the Context panel"
-          name="debug-payload-preview"
-          help="Adds a part to the Context panel of a chat with the exact text the next call would send."
-        >
-          <USwitch
-            data-debug-toggle="payloadPreview"
-            :model-value="debugPrefs.payloadPreview"
-            aria-label="Show the full prompt in the Context panel"
-            @update:model-value="(value) => setDebugFlag('payloadPreview', value)"
-          />
-        </FormField>
 
         <FormField
           data-debug-toggle-row="rebuildHint"

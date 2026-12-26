@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, nextTick, provide, ref } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import UApp from '@nuxt/ui/components/App.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
@@ -22,6 +23,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');
   const { resolveWorkerBootError } = await import('@/stores/helpers');
+  const { calculatedBudgetValue } = await import('@/stores/scroll-budget-core');
+  // The real one: leaving with unsaved changes is its business.
+  const { useDraftsStore } = await import('@/stores/drafts');
   mocks.chats = reactive({
     initialized: true,
     loading: false,
@@ -42,6 +46,10 @@ vi.mock('@/stores', async () => {
     chat: null as any,
     settings: null as any,
     error: null as any,
+    textJobs: [] as any[],
+    connectionOverrideId: null as string | null,
+    normalChatDefaultConnectionId: null as string | null,
+    setConnection: vi.fn(async () => true),
     resyncChat: vi.fn(async () => false),
     updateSettings: vi.fn(async () => null as any),
     clearError: vi.fn(() => {
@@ -56,6 +64,7 @@ vi.mock('@/stores', async () => {
     chatConnections: [] as any[],
     roleDefault: '',
     profileEffective: null as any,
+    effectiveValues: {} as Record<string, any>,
     profileRegex: null as any,
     regexLoaded: true,
     regexLoading: false,
@@ -121,20 +130,25 @@ vi.mock('@/stores', async () => {
     useSessionStore: () => mocks.session,
     useBrowserVoicesStore: () => ({ available: false }),
     useSoundStore: () => ({ previewing: null, previewKey: () => '', hasHeard: () => false }),
+    calculatedBudgetValue,
+    scenarioLabel: (name: string) => name,
+    useDraftsStore,
     resolveWorkerBootError,
   };
 });
 
 import ChatSettingsDialog from '../ChatSettingsDialog.vue';
+import { useDraftsStore } from '@/stores/drafts';
 
 enableAutoUnmount(afterEach);
+beforeEach(() => setActivePinia(createPinia()));
 afterEach(() => {
   document.querySelectorAll('[data-chat-settings-footer-target]').forEach((node) => node.remove());
 });
 
 const DEFAULT_CONNECTIONS = [
-  { id: 'conn-1', name: 'Default chat', model: 'model-a', type: 'chat' },
-  { id: 'conn-2', name: 'Override chat', model: 'model-b', type: 'chat' },
+  { id: 'conn-1', name: 'Default chat', model: 'model-a', type: 'chat', context_size: 8192 },
+  { id: 'conn-2', name: 'Override chat', model: 'model-b', type: 'chat', context_size: 8192 },
 ];
 
 function makeChatDoc(overrides: Record<string, unknown> = {}) {
@@ -395,8 +409,7 @@ describe('ChatSettingsDialog', () => {
       'Old name',
     );
     expect(nameInput(wrapper).attributes('maxlength')).toBe('200');
-    expect(wrapper.text()).toContain('This chat uses connection "Override chat (model-b)".');
-    expect(wrapper.text()).toContain('Change it below the message box.');
+    expect(wrapper.find('[data-connection-facts]').text()).toContain('model-b');
 
     const save = footerSave(wrapper);
     expect(save.attributes('data-dirty')).toBe('false');
@@ -457,7 +470,9 @@ describe('ChatSettingsDialog', () => {
     await clickClear(wrapper, 'context.settings.max_tokens');
     expect(maxTokens.attributes('data-setting-override')).toBe('false');
     expect(maxTokens.find('[data-setting-state]').exists()).toBe(false);
-    expect(maxTokens.find('[data-setting-input]').attributes('placeholder')).toBe('From Settings');
+    expect(maxTokens.find('[data-setting-input]').attributes('placeholder')).toBe(
+      'From the connection',
+    );
   });
 
   it('uses the context tab when valid and falls back to General otherwise', async () => {
@@ -849,7 +864,7 @@ describe('ChatSettingsDialog', () => {
     expect(setting(wrapper, 'actions.toggles.db').attributes('data-setting-override')).toBe(
       'false',
     );
-    expect(setting(wrapper, 'actions.toggles.db').text()).toContain('From Settings');
+    expect(setting(wrapper, 'actions.toggles.db').text()).toContain('On (default)');
     const clearedValues: Record<string, unknown> = { ...expectedValues };
     delete clearedValues['actions.toggles.db'];
     mocks.chat.updateSettings.mockResolvedValueOnce(makeSettings(4, clearedValues));
@@ -873,7 +888,9 @@ describe('ChatSettingsDialog', () => {
 
     expect(mocks.collections.ensureLoaded).toHaveBeenCalledWith('promptbook');
     expect(setting(wrapper, 'promptbook.refs').attributes('data-setting-override')).toBe('true');
-    const menu = wrapper.findComponent(USelectMenu) as any;
+    const menu = wrapper
+      .findAllComponents(USelectMenu)
+      .find((entry) => setting(wrapper, 'promptbook.refs').element.contains(entry.element)) as any;
     expect(menu.props('items')).toEqual([
       { label: 'Core', value: 'pb1' },
       { label: 'Style', value: 'pb2' },
@@ -1193,46 +1210,55 @@ describe('ChatSettingsDialog', () => {
     );
   });
 
-  it('renders a read-only connection summary with inherited/override/invalid states and no picker', async () => {
+  it('says in an empty field what the chat gets without it, and from where', async () => {
     resetMocks({
+      connections: [{ ...DEFAULT_CONNECTIONS[0], context_size: 65536, scroll: {} }],
       roleDefault: 'conn-1',
-      chatSettings: makeSettings(0, {}),
     });
+    mocks.settings.effectiveValues = {
+      expressions: { mode: 'keywords' },
+      history: { main_turns: 12 },
+      scroll: { connection: { budget: { mode: 'advanced', rebuild_turns: 9 } } },
+    };
     const wrapper = mountDialog();
     await flushPromises();
+    const placeholder = (key: string) => settingInput(wrapper, key).attributes('placeholder');
+    expect(wrapper.find('[data-connection-picker]').exists()).toBe(true);
+    expect(wrapper.find('[data-connection-facts]').text()).toBe('model-a, 65,536 tokens of context');
+    expect(placeholder('context.settings.max_tokens')).toBe('65,536 (from the connection)');
+    expect(placeholder('context.settings.rebuild_turns')).toBe('9 (from Settings)');
+    expect(setting(wrapper, 'expressions.mode').text()).toContain('Keywords only (from Settings)');
+    expect(setting(wrapper, 'actions.toggles.db').text()).toContain('On (default)');
+    await selectTab(wrapper, 'History');
+    expect(placeholder('history.main_turns')).toBe('12 (from Settings)');
+    expect(placeholder('history.older_turns')).toBe('From Settings');
 
-    expect(wrapper.text()).toContain(
-      'This chat uses the Normal chat connection from Settings: "Default chat (model-a)".',
-    );
-    expect(wrapper.text()).toContain('Change it below the message box.');
-    expect(wrapper.find('[data-connection-summary]').text()).toContain('Default chat');
-    const section = wrapper.find('#chat-settings-connection-heading').element.parentElement;
-    expect(section?.querySelector('select, [role="combobox"]')).toBeNull();
-    expect(wrapper.find('[data-setting="connection_id"]').exists()).toBe(false);
+    // Unless the budget is set by hand, the context size decides, the chat's own first.
+    mocks.settings.effectiveValues = {};
+    await settingInput(wrapper, 'context.settings.max_tokens').setValue('8192');
+    expect(placeholder('context.settings.rebuild_turns')).toBe('4 (from the context size)');
+  });
 
-    mocks.chat.settings = makeSettings(1, { connection_id: 'conn-2' });
-    await nextTick();
-    expect(wrapper.text()).toContain('This chat uses connection "Override chat (model-b)".');
-    expect(wrapper.text()).toContain('Set for this chat');
-    expect(wrapper.find('[data-connection-summary]').text()).toContain('Override chat');
+  it('asks before unsaved changes are left', async () => {
+    resetMocks();
+    const drafts = useDraftsStore();
+    const wrapper = mountDialog();
+    await flushPromises();
+    expect(drafts.hasDirty).toBe(false);
+    await nameInput(wrapper).setValue('New name');
+    expect(drafts.dirtyKeys).toEqual(['chat-settings:c1']);
 
-    mocks.chat.settings = makeSettings(2, { connection_id: 'ghost' });
-    await nextTick();
-    expect(wrapper.text()).toContain('Connection override "ghost" is not available.');
-    expect(wrapper.text()).toContain('Change it below the message box.');
-
-    mocks.chat.settings = makeSettings(3, {});
-    mocks.settings.roleDefault = '';
-    await nextTick();
-    expect(wrapper.text()).toContain('No connection is chosen for Normal chat in Settings.');
-
-    // Popout/non-active chat window: settings come from the chat document.
-    mocks.chat.activeChatId = 'another-chat';
-    mocks.chats.docs.c1 = makeChatDoc({
-      settings: makeSettings(4, { connection_id: 'conn-2' }),
-    });
-    await nextTick();
-    expect(wrapper.text()).toContain('This chat uses connection "Override chat (model-b)".');
+    // Saving from the question saves the form; a failure keeps the question open.
+    const leave = drafts.requestLeave();
+    mocks.chats.error = { message: 'No room', code: 'internal' };
+    await drafts.guardSave();
+    expect(drafts.pendingGuard?.error?.message).toBe('No room');
+    mocks.chats.update.mockResolvedValue(makeChatDoc({ name: 'New name', revision: 8 }));
+    await drafts.guardSave();
+    expect(await leave).toBe(true);
+    expect(drafts.hasDirty).toBe(false);
+    wrapper.unmount();
+    expect(drafts.drafts).toEqual({});
   });
 
   it('adopts clean external updates and holds dirty drafts while advancing known revisions', async () => {

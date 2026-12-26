@@ -29,7 +29,6 @@ describe('UI-state defaults', () => {
       rebuildHint: true,
       historyFilters: {},
       quickReplySend: 'send',
-      debug: { payloadPreview: false },
       lastChatId: null,
       lastPersonaId: null,
       pinnedChatIds: [],
@@ -44,7 +43,6 @@ describe('UI-state defaults', () => {
     const empty = mergePrefs({});
     expect(empty).toEqual(DEFAULT_PREFS);
     expect(empty).not.toBe(DEFAULT_PREFS);
-    expect(empty.debug).not.toBe(DEFAULT_PREFS.debug);
     expect(empty.historyFilters).not.toBe(DEFAULT_PREFS.historyFilters);
 
     const merged = mergePrefs({
@@ -52,7 +50,6 @@ describe('UI-state defaults', () => {
       confirmStop: false,
       quickReplySend: 'insert',
       historyFilters: { role: 'user', origin: 'party', bogus: 'x' },
-      debug: { payloadPreview: true, extra: 5 },
       lastChatId: 'chat:1',
       lastPersonaId: '',
       tourSeen: true,
@@ -62,7 +59,6 @@ describe('UI-state defaults', () => {
     expect(merged.confirmStop).toBe(false);
     expect(merged.quickReplySend).toBe('insert');
     expect(merged.historyFilters).toEqual({ role: 'user', origin: 'party' });
-    expect(merged.debug).toEqual({ payloadPreview: true, extra: 5 });
     expect(merged.lastChatId).toBe('chat:1');
     expect(merged.lastPersonaId).toBe('');
     expect(merged.tourSeen).toBe(true);
@@ -87,7 +83,6 @@ describe('UI-state defaults', () => {
       confirmStop: 'yes' as never,
       quickReplySend: 'paste' as never,
       historyFilters: 'nope' as never,
-      debug: false as never,
       lastChatId: 42 as never,
       tourSeen: 'yes' as never,
     });

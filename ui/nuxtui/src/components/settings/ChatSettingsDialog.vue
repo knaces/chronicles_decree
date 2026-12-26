@@ -1,11 +1,11 @@
 <script setup lang="ts">
-// `chat.settings` surface body (the overlay dialog chrome, including header
-// Close, is owned by OverlaySurfaceDialog). Tabs General/History/Images/Regex
-// share one draft, one sticky footer Save/Cancel, CAS revisions, inline field
-// validation, and 409 conflict Reload. Only keys in CHAT_SETTING_DEFS are
-// editable; reserved/creation-only/unknown persisted keys stay hidden. Party
-// settings live in `chat.party`; the composer owns the connection picker.
-import { computed, onMounted, reactive, ref, Teleport, watch } from 'vue';
+// `chat.settings` surface body: a page of the dialog over the chat, or its own
+// window. Tabs General/History/Images/Speech/Regex share one draft, one footer
+// Save/Cancel, CAS revisions, inline field validation, and 409 conflict Reload.
+// Only keys in CHAT_SETTING_DEFS are editable; reserved/creation-only/unknown
+// persisted keys stay hidden. Party settings live in `chat.party`; which
+// connection writes applies at once, through the same picker as the composer.
+import { computed, onBeforeUnmount, onMounted, reactive, ref, Teleport, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UForm from '@nuxt/ui/components/Form.vue';
@@ -17,6 +17,7 @@ import ChatSettingsHistoryTab from './ChatSettingsHistoryTab.vue';
 import ChatSettingsImagesTab from './ChatSettingsImagesTab.vue';
 import ChatSettingsSpeechTab from './ChatSettingsSpeechTab.vue';
 import ChatSettingsRegexTab from './ChatSettingsRegexTab.vue';
+import { useInheritedChatSettings } from './chat-settings-inherited';
 import {
   CHAT_SETTING_TAB_LABELS,
   CHAT_SETTINGS_TABS,
@@ -36,7 +37,6 @@ import {
 import type {
   ChatSettingsTab,
   ChatSettingsValues,
-  ConnectionSummary,
   SelectOption,
 } from './chat-settings-helpers';
 import type { SurfaceContext } from '@/surfaces/types';
@@ -47,10 +47,12 @@ import {
   useChatsStore,
   useChatStore,
   useCollectionsStore,
+  useDraftsStore,
   useSessionStore,
   useSettingsStore,
 } from '@/stores';
 import type { UiError } from '@/stores';
+import { draftKey } from '@/stores/drafts';
 import { isConflictError, jsonEqual } from '@/stores/helpers';
 import type { ChatSettings, ConnectionDTO } from '@/contracts/wire.generated';
 
@@ -171,7 +173,7 @@ const missingDescription = computed(() => {
   return `Chat #${chatId.value} could not be loaded.`;
 });
 
-// --- Connections (read-only summary + image option catalogs) -----------------
+// --- Connections -------------------------------------------------------------
 
 function formatConnectionLabel(connection: ConnectionDTO): string {
   const name = connection.name.trim() || connection.id;
@@ -214,70 +216,21 @@ const roleDefaultConnectionId = computed(() => {
   return typeof id === 'string' ? id.trim() : '';
 });
 
-const connectionSummary = computed<ConnectionSummary>(() => {
-  if (!settings.loaded) {
-    if (settings.error && !settings.loading) {
-      return {
-        text: 'Connection summary unavailable.',
-        warning: true,
-        loading: false,
-      };
-    }
-    return {
-      text: 'Loading connection summary...',
-      warning: false,
-      loading: true,
-    };
-  }
-  const overrideId = connectionOverrideId.value;
-  if (overrideId) {
-    const connection = resolveChatConnection(overrideId);
-    if (!connection) {
-      return {
-        text: `Connection override "${overrideId}" is not available.`,
-        source: 'override',
-        warning: true,
-        loading: false,
-      };
-    }
-    return {
-      text: `This chat uses connection "${formatConnectionLabel(connection)}".`,
-      source: 'override',
-      warning: false,
-      loading: false,
-    };
-  }
-  const roleId = roleDefaultConnectionId.value;
-  if (!roleId) {
-    return {
-      text: 'No connection is chosen for Normal chat in Settings.',
-      source: 'inherited',
-      warning: false,
-      loading: false,
-    };
-  }
-  const connection = resolveChatConnection(roleId);
-  if (!connection) {
-    return {
-      text: `The connection chosen for Normal chat in Settings is not available: ${roleId}.`,
-      source: 'inherited',
-      warning: true,
-      loading: false,
-    };
-  }
-  return {
-    text: `This chat uses the Normal chat connection from Settings: "${formatConnectionLabel(connection)}".`,
-    source: 'inherited',
-    warning: false,
-    loading: false,
-  };
+const chatConnection = computed(() =>
+  resolveChatConnection(connectionOverrideId.value ?? roleDefaultConnectionId.value),
+);
+
+const inherited = useInheritedChatSettings({
+  connection: () => chatConnection.value,
+  ownSize: () => {
+    const size = Number(draft.values['context.settings.max_tokens']);
+    return Number.isFinite(size) && size > 0 ? size : undefined;
+  },
 });
 
 // Once the server knows what the model of this chat takes; else no limit.
 const contextLimit = computed(() => {
-  const connection = resolveChatConnection(
-    connectionOverrideId.value ?? roleDefaultConnectionId.value,
-  );
+  const connection = chatConnection.value;
   const tokens = connection?.model_context_window ?? 0;
   return connection && tokens > 0 ? { model: connection.model, tokens } : null;
 });
@@ -487,6 +440,39 @@ async function save(): Promise<void> {
   }
 }
 
+// Leaving with unsaved changes is asked about like in every other form: the
+// drafts store holds whether there are any, the values stay here.
+const drafts = useDraftsStore();
+const guardKey = draftKey('chat-settings', chatId.value);
+type GuardState = 'clean' | 'edited';
+function openGuard(): void {
+  drafts.open<GuardState>({
+    kind: 'chat-settings',
+    id: chatId.value,
+    value: 'clean',
+    revision: 0,
+    save: async () => {
+      await save();
+      if (dirty.value) {
+        throw {
+          message: saveErrorText.value || 'Check the marked fields first.',
+          code: 'save_failed',
+        } satisfies UiError;
+      }
+      return { value: 'clean', revision: 0 };
+    },
+  });
+}
+watch(
+  dirty,
+  (now) => {
+    if (!drafts.get(guardKey)) openGuard();
+    if (!drafts.get(guardKey)?.saving) drafts.setValue(guardKey, now ? 'edited' : 'clean');
+  },
+  { immediate: true, flush: 'sync' },
+);
+onBeforeUnmount(() => drafts.close(guardKey, { discard: true }));
+
 async function refreshChatsBestEffort(): Promise<void> {
   // Forced refresh: a previously stuck loading flag must never turn Retry into
   // a silent no-op; the store refresh itself has no loading guard.
@@ -665,7 +651,8 @@ onMounted(() => {
               :name-error="nameError"
               :draft="draft.values"
               :errors="settingsErrors"
-              :connection-summary="connectionSummary"
+              :connection="chatConnection"
+              :inherited="inherited"
               :context-limit="contextLimit"
               :instructions="instructionSets"
               :promptbook-options="promptbookOptions"
@@ -680,6 +667,7 @@ onMounted(() => {
             <ChatSettingsHistoryTab
               v-else-if="item.value === 'history'"
               data-chat-settings-tab="history"
+              :inherited="inherited"
               :draft="draft.values"
               :errors="settingsErrors"
               @set-value="setDraftValue"
@@ -688,6 +676,7 @@ onMounted(() => {
             <ChatSettingsImagesTab
               v-else-if="item.value === 'images'"
               data-chat-settings-tab="images"
+              :inherited="inherited"
               :draft="draft.values"
               :errors="settingsErrors"
               :connection-options="connectionOptions"
@@ -700,6 +689,7 @@ onMounted(() => {
             <ChatSettingsSpeechTab
               v-else-if="item.value === 'speech'"
               data-chat-settings-tab="speech"
+              :inherited="inherited"
               :chat-id="chatId"
               :draft="draft.values"
               :errors="settingsErrors"

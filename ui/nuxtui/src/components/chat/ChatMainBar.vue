@@ -1,41 +1,33 @@
 <script setup lang="ts">
 // The chat's own top bar: name and scenario (the menu with what is done to the
-// chat as a whole), how full the context is, and the tools used while playing.
-// A tool opens a panel, or a page beside the chat; the chat itself stays open.
-// On a phone the tools fold into one menu.
+// chat as a whole), how full the context is, and the one way to the app's pages, which open in a dialog over the chat. The side
+// panels have their own tabs; on a phone, where those are away, one menu opens
+// them too.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
-import { useChatRoute } from '@/app/chat-route';
+import { chatSettingsPath, lastPagePath, useChatRoute } from '@/app/chat-route';
+import { CHAT_PAGES_TITLE } from '@/app/menus';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { useChatPanelToggle } from '@/components/chat/chat-panel-drawer';
 import { icons } from '@/design/icons';
-import type { IconRef } from '@/design/icons';
 import ChatContextBar from '@/components/chat/ChatContextBar.vue';
 import { downloadBlob, safeExportSlug } from '@/components/library/editors/download';
 import ChatRenameDialog from '@/components/chat/ChatRenameDialog.vue';
 import ChatScenarioDialog from '@/components/chat/ChatScenarioDialog.vue';
-import { openChatSettings } from '@/surfaces';
-import {
-  useChatStore,
-  useChatWorkspaceStore,
-  useChatsStore,
-  useCollectionsStore,
-  useConnectionsStore,
-  scenarioLabel,
-} from '@/stores';
+import { useChatCard } from '@/composables/chat-card';
+import { panelTabsFor } from '@/composables/chatWorkspace';
+import { useChatStore, useChatsStore, useCollectionsStore } from '@/stores';
 
 const router = useRouter();
 const chat = useChatStore();
 const chats = useChatsStore();
 const collections = useCollectionsStore();
-const workspace = useChatWorkspaceStore();
-const connections = useConnectionsStore();
-const { isNarrow, closeDrawer, togglePanel, showPanel } = useChatPanelToggle();
-const { chatRoute, chatId, pageOpen } = useChatRoute();
+const { isNarrow, closeDrawer, showPanel } = useChatPanelToggle();
+const { chatId } = useChatRoute();
 
 const activeChatDoc = computed(() => {
   if (!chatId.value || chat.activeChatId !== chatId.value) return null;
@@ -49,77 +41,19 @@ const chatName = computed(() => {
   return chatId.value ? `Chat #${chatId.value}` : 'Chat';
 });
 
-const currentSettings = computed(() => {
-  if (activeChatDoc.value?.settings) return activeChatDoc.value.settings;
-  if (listedChat.value?.settings) return listedChat.value.settings;
-  return null;
-});
-
-const universeId = computed(() => {
-  const raw = currentSettings.value?.values?.['universe_id'];
-  return typeof raw === 'string' ? raw.trim() : '';
-});
-const scenarioValue = computed(() => {
-  const raw = currentSettings.value?.values?.['scenario'];
-  return typeof raw === 'string' ? raw.trim() : '';
-});
-const universeCard = computed(() => {
-  const id = universeId.value;
-  if (!id) return undefined;
-  return (collections.universes ?? []).find((universe) => universe.id === id);
-});
-const universeLabel = computed(() => {
-  const card = universeCard.value;
-  if (card) {
-    const label = card.display_name || card.name || card.id;
-    if (label) return label;
-  }
-  return universeId.value;
-});
-const scenarioName = computed(() => {
-  const scenario = scenarioValue.value;
-  if (!scenario) return '';
-  const scenarios = universeCard.value?.data?.scenarios ?? [];
-  const match = scenarios.find((entry) => entry.name === scenario);
-  return scenarioLabel(match?.name || scenario);
-});
+const {
+  card: universeCard,
+  cardName: universeLabel,
+  scenario: scenarioValue,
+  scenarioName,
+} = useChatCard(() => chatId.value);
 const contextLabel = computed(() =>
   [universeLabel.value, scenarioName.value].filter((part) => part.length > 0).join(' / '),
 );
 
 // --- Tools ------------------------------------------------------------------
 
-interface ChatTool {
-  id: string;
-  label: string;
-  hint: string;
-  icon: IconRef;
-  active: boolean;
-  run: (trigger: HTMLElement | null) => void;
-}
-
-function openPage(path: string): void {
-  void router.push(path).catch(() => undefined);
-}
-
-function panelOpen(surfaceId: string): boolean {
-  if (isNarrow.value || pageOpen.value) return false;
-  const { left, right } = workspace.panelsFor(chatId.value);
-  return [left, right].some((side) => !side.collapsed && side.active === surfaceId);
-}
-
-async function runPanel(surfaceId: string, trigger: HTMLElement | null): Promise<void> {
-  const id = chatId.value;
-  if (panelOpen(surfaceId)) {
-    togglePanel(id, workspace.panelsFor(id).left.active === surfaceId ? 'left' : 'right');
-    return;
-  }
-  // A page beside the chat takes the place of its panels.
-  if (pageOpen.value && (await router.push(chatRoute.value?.fullPath ?? '/').catch(() => true))) return;
-  showPanel(id, surfaceId, trigger);
-}
-
-// What the card tracks decides whether State is offered at all.
+// What the card tracks decides whether State is offered on a phone.
 watch(
   () => chat.activeChatId,
   (id) => {
@@ -128,129 +62,32 @@ watch(
   { immediate: true },
 );
 
-function panelTool(surfaceId: string, label: string, hint: string, icon: IconRef): ChatTool {
-  return {
-    id: surfaceId,
-    label,
-    hint,
-    icon,
-    active: panelOpen(surfaceId),
-    run: (trigger) => void runPanel(surfaceId, trigger),
-  };
+function openPage(path: string): void {
+  void router.push(path).catch(() => undefined);
 }
 
-function openConnection(): void {
-  const id = chat.selectedConnectionId;
-  if (id) connections.select('connection', id);
-  openPage('/connections/connections');
+function openPages(): void {
+  openPage(lastPagePath(chatId.value));
 }
-
-const tools = computed<ChatTool[]>(() => {
-  if (!chatId.value) return [];
-  const card = universeCard.value;
-  return [
-    ...(card
-      ? [
-          {
-            id: 'card',
-            label: 'Card',
-            hint: `Edit ${universeLabel.value}`,
-            icon: icons.globe,
-            active: false,
-            run: () => openPage(`/library/universes/${encodeURIComponent(card.id)}`),
-          },
-        ]
-      : []),
-    panelTool('chat.party', 'Party', 'You and the characters who speak beside the story', icons.users),
-    panelTool('chat.lore', 'Lore', "This chat's own lore and pinned notes", icons.book),
-    panelTool('chat.media', 'Gallery', 'Pictures made in this chat', icons.image),
-    // Cards that track nothing have nothing to show there.
-    ...((chat.extensionDefinitions?.length ?? 0) > 0
-      ? [panelTool('chat.state', 'State', 'What the card keeps track of', icons.info)]
-      : []),
-    panelTool('chat.activity', 'Activity', 'What is being written or waits', icons.activity),
-    {
-      id: 'prompts',
-      label: 'Prompts',
-      hint: 'Prompts and instructions that shape the replies',
-      icon: icons.list,
-      active: false,
-      run: () => openPage('/library/promptbook'),
-    },
-    {
-      id: 'connection',
-      label: 'Connection',
-      hint: 'The connection and model this chat uses',
-      icon: icons.plug,
-      active: false,
-      run: openConnection,
-    },
-    {
-      id: 'settings',
-      label: 'Chat settings',
-      hint: 'Settings for this chat only',
-      icon: icons.settings,
-      active: false,
-      run: () => openChatSettings(chatId.value),
-    },
-    {
-      id: 'search',
-      label: 'Search',
-      hint: 'Search this chat',
-      icon: icons.search,
-      active: false,
-      run: () => workspace.openSearch(chatId.value),
-    },
-  ];
-});
 
 const toolsButton = ref<{ $el?: unknown } | null>(null);
-const toolMenuItems = computed<DropdownMenuItem[]>(() =>
-  tools.value.map((tool) => ({
-    label: tool.label,
-    icon: tool.icon,
-    onSelect: () => {
-      const trigger = toolsButton.value?.$el;
-      tool.run(trigger instanceof HTMLElement ? trigger : null);
-    },
-  })),
-);
-
-function runTool(tool: ChatTool, event: Event): void {
-  tool.run(event.currentTarget instanceof HTMLElement ? event.currentTarget : null);
+function toolsTrigger(): HTMLElement | null {
+  const trigger = toolsButton.value?.$el;
+  return trigger instanceof HTMLElement ? trigger : null;
 }
+
+const toolMenuItems = computed<DropdownMenuItem[][]>(() => [
+  panelTabsFor(chatId.value)
+    .filter(({ id }) => id !== 'chat.state' || (chat.extensionDefinitions?.length ?? 0) > 0)
+    .map(({ id, label, icon }) => ({
+      label,
+      icon,
+      onSelect: () => showPanel(chatId.value, id, toolsTrigger()),
+    })),
+  [{ label: CHAT_PAGES_TITLE, icon: icons.settings, onSelect: openPages }],
+]);
 
 // --- Chat menu actions -----------------------------------------------------
-
-const hasRows = computed(() => (chat.rows?.length ?? 0) > 0);
-
-const branchDisabledReason = computed<string | null>(() => {
-  if (!chatId.value) return 'Open a chat to branch';
-  if (chat.isGenerating) return 'Cannot branch while generation is in progress';
-  if (!hasRows.value) return 'No messages to branch from';
-  return null;
-});
-
-function lastRowId(): string | null {
-  const ordered = [...(chat.rows ?? [])].sort((a, b) => {
-    if (a.position !== b.position) return a.position - b.position;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-  });
-  return ordered[ordered.length - 1]?.id ?? null;
-}
-
-async function branchFromLatest(): Promise<void> {
-  if (branchDisabledReason.value) return;
-  const target = lastRowId();
-  if (!target) return;
-  const info = await chat.branchFrom(target);
-  if (!info) return;
-  try {
-    await router.push(`/chat/${encodeURIComponent(info.id)}`);
-  } catch {
-    // Navigation aborted; the branch itself was created.
-  }
-}
 
 const renameOpen = ref(false);
 const scenarioOpen = ref(false);
@@ -389,8 +226,9 @@ async function exportChat(id: string): Promise<void> {
 
 const chatMenuItems = computed<DropdownMenuItem[]>(() => {
   const id = chatId.value;
-  const branchReason = branchDisabledReason.value;
   return [
+    { type: 'label', slot: 'about' },
+    { type: 'separator' },
     {
       label: 'Rename',
       icon: icons.pencil,
@@ -399,16 +237,13 @@ const chatMenuItems = computed<DropdownMenuItem[]>(() => {
         renameOpen.value = true;
       },
     },
-    { type: 'separator' },
     {
-      label: 'Branch',
-      icon: icons.branch,
-      disabled: branchReason !== null,
-      ...(branchReason ? { description: branchReason } : {}),
-      onSelect: () => {
-        void branchFromLatest();
-      },
+      label: 'Chat settings',
+      icon: icons.settings,
+      disabled: !id,
+      onSelect: () => openPage(chatSettingsPath(id)),
     },
+    { type: 'separator' },
     {
       label: 'Change scenario',
       icon: icons.play,
@@ -477,6 +312,14 @@ onBeforeUnmount(() => {
           </span>
         </span>
       </UButton>
+      <!-- The bar cuts long names off; here they show whole. -->
+      <template #about>
+        <span class="flex max-w-80 min-w-0 flex-col text-sm font-normal" data-chat-menu-about>
+          <span class="font-semibold wrap-anywhere text-highlighted">{{ chatName }}</span>
+          <span v-if="universeLabel" class="wrap-anywhere text-muted">{{ universeLabel }}</span>
+          <span v-if="scenarioName" class="wrap-anywhere text-muted">{{ scenarioName }}</span>
+        </span>
+      </template>
     </UDropdownMenu>
 
     <ChatContextBar v-if="chatId && chat.activeChatId === chatId" :key="chatId" :chat-id="chatId" />
@@ -495,23 +338,18 @@ onBeforeUnmount(() => {
         data-chat-tools-menu
       />
     </UDropdownMenu>
-    <div v-else class="flex shrink-0 items-center gap-0.5" role="toolbar" aria-label="Chat tools" data-chat-tools>
-      <UTooltip v-for="tool in tools" :key="tool.id" :text="tool.active ? `Hide ${tool.label}` : tool.hint">
-        <UButton
-          :icon="tool.icon"
-          :color="tool.active ? 'primary' : 'neutral'"
-          :variant="tool.active ? 'soft' : 'ghost'"
-          size="sm"
-          class="touch-target touch-square justify-center"
-          :aria-label="tool.label"
-          :aria-pressed="tool.active ? 'true' : undefined"
-          :data-chat-tool="tool.id"
-          @click="runTool(tool, $event)"
-        >
-          <span class="hidden 2xl:inline">{{ tool.label }}</span>
-        </UButton>
-      </UTooltip>
-    </div>
+    <UTooltip v-else text="Chat settings, library, connections, settings and debug">
+      <UButton
+        :icon="icons.settings"
+        :label="CHAT_PAGES_TITLE"
+        color="neutral"
+        variant="ghost"
+        size="sm"
+        class="touch-target shrink-0"
+        data-chat-tool="pages"
+        @click="openPages"
+      />
+    </UTooltip>
 
     <ChatRenameDialog
       v-model:open="renameOpen"

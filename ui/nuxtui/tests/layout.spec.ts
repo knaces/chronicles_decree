@@ -95,7 +95,6 @@ test('sections of side panels keep their height and width', async ({ page }) => 
   const found: Found = new Map();
   await page.setViewportSize({ width: 1440, height: HEIGHT });
   await openChat(page, 'c1');
-  await page.getByRole('button', { name: 'Expand left panel', exact: true }).click();
   for (const surface of panelSurfaces()) {
     await openPanelTab(page, 'left', surface.id, surface.title());
     await page.evaluate(settle, 200);

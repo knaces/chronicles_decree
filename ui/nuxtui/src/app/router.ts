@@ -13,7 +13,14 @@ import {
   resolveAdminRedirect,
   resolveAuthRedirect,
 } from './guards';
-import { followChatRoute, isOpenChat, keepsChat, pageDraftKeys } from './chat-route';
+import {
+  CHAT_SETTINGS_ROUTE,
+  chatPath,
+  followChatRoute,
+  isOpenChat,
+  keepsChat,
+  pageDraftKeys,
+} from './chat-route';
 import { resolveDocumentTitle } from './menus';
 
 declare module 'vue-router' {
@@ -40,6 +47,17 @@ const routes: RouteRecordRaw[] = [
     name: 'chat',
     component: () => import('@/views/ChatView.vue'),
     meta: { layout: 'shell', title: 'Chat' },
+  },
+  {
+    path: '/chat/:id/settings',
+    name: CHAT_SETTINGS_ROUTE,
+    component: () => import('@/views/ChatSettingsView.vue'),
+    meta: { layout: 'shell', title: 'Chat settings' },
+    // Shown over its chat only, so a reload lands in the chat itself.
+    beforeEnter: (to) => {
+      const chat = chatPath(String(to.params.id));
+      return isOpenChat(chat) || { path: chat, replace: true };
+    },
   },
   {
     path: '/library/:kind?/:id?',
@@ -180,7 +198,7 @@ router.beforeEach(async (to, from) => {
   // changes keep the page; auth/admin redirects are handled above and re-enter
   // the guard on the redirect target when it leaves dirty drafts.
   if (from.matched.length > 0 && to.path !== from.path) {
-    // A page opens beside its chat and closes back to it: the chat's drafts stay.
+    // A page opens over its chat and closes back to it: the chat's drafts stay.
     const staysInChat = keepsChat(to.name) && (to.name !== 'chat' || isOpenChat(to.path));
     if (staysInChat && from.name === 'chat') return true;
     const drafts = useDraftsStore();

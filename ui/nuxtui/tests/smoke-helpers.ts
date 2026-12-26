@@ -526,6 +526,23 @@ export async function assertRenderedContrast(
   return { dark: options.dark ?? raw[0]?.dark ?? false, checked, skipped, samples };
 }
 
+/** Chat settings from the chat name menu: a page of the dialog over the chat. */
+export async function openChatSettings(page: Page): Promise<Locator> {
+  await page.locator('[data-chat-menu-trigger]').click();
+  await page.getByRole('menuitem', { name: 'Chat settings', exact: true }).click();
+  const settings = page.locator('[data-chat-page-pane]');
+  await expect(settings.locator('[data-chat-settings-dialog]')).toBeVisible();
+  return settings;
+}
+
+/** Pop the shown tab of a chat side panel out into its own window. */
+export async function popOutPanelTab(page: Page, side: 'left' | 'right'): Promise<Page> {
+  const opened = page.context().waitForEvent('page');
+  await page.locator(`[data-panel-side="${side}"] [data-tab-menu]`).click();
+  await page.getByRole('menuitem', { name: 'Pop out', exact: true }).click();
+  return opened;
+}
+
 /**
  * Open a chat side-panel surface: click its rendered tab when present,
  * otherwise add it from the + menu.
@@ -537,6 +554,9 @@ export async function openPanelTab(
   label: string,
 ): Promise<void> {
   const region = page.locator(`[data-panel-side="${side}"]`);
+  // Narrower windows start with the sides as rails.
+  const expand = page.getByRole('button', { name: `Expand ${side} panel`, exact: true });
+  if (await expand.isVisible()) await expand.click();
   const tabButton = region
     .locator(`[data-panel-tab-id="${surfaceId}"] button[aria-pressed]`)
     .first();

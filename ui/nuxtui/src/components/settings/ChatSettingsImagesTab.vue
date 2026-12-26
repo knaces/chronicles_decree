@@ -8,6 +8,8 @@ import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import ChatSettingsField from './ChatSettingsField.vue';
 import ChatSettingsNumberField from './ChatSettingsNumberField.vue';
+import { FROM_SETTINGS } from './chat-settings-inherited';
+import type { InheritedText } from './chat-settings-inherited';
 import {
   INHERIT_SELECT_VALUE,
   chatSettingDef,
@@ -21,14 +23,15 @@ import type {
   SelectOption,
 } from './chat-settings-helpers';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
+  inherited?: InheritedText;
   draft: ChatSettingsValues;
   errors: Record<string, string>;
   connectionOptions: SelectOption[];
   chatConnectionOptions: SelectOption[];
   connectionsLoading: boolean;
   connectionsLoaded: boolean;
-}>();
+}>(), { inherited: () => FROM_SETTINGS });
 
 const emit = defineEmits<{
   'set-value': [key: string, value: unknown];
@@ -57,10 +60,7 @@ function optionsFor(def: ChatSettingDef): SelectOption[] {
   const base = def.connectionKind === 'chat' ? props.chatConnectionOptions : props.connectionOptions;
   const items: SelectOption[] = [
     {
-      label:
-        def.connectionKind === 'chat'
-          ? 'Inherit (profile image text connection)'
-          : 'Inherit (profile image connection)',
+      label: props.inherited(def.key),
       value: INHERIT_SELECT_VALUE,
     },
     ...base,
@@ -151,7 +151,7 @@ const connectionsDisabled = (): boolean => props.connectionsLoading && !props.co
           :data-setting-input="styleDef.key"
           :model-value="formatTextInput(props.draft[styleDef.key])"
           :rows="2"
-          placeholder="Inherit profile image style"
+          :placeholder="props.inherited(styleDef.key)"
           class="w-full"
           @update:model-value="onStyleInput"
         />
@@ -171,6 +171,7 @@ const connectionsDisabled = (): boolean => props.connectionsLoading && !props.co
           :draft-value="props.draft[def.key]"
           :override="hasOverride(def.key, props.draft)"
           :error="props.errors[def.key]"
+          :placeholder="props.inherited(def.key)"
           @set-value="(value) => emit('set-value', def.key, value)"
           @clear="emit('clear-value', def.key)"
         />

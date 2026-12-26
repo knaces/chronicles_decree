@@ -5,7 +5,7 @@
 // body: natural flow only (the outer panel region owns scrolling); no delete
 // or regenerate controls here (inspector and timeline card own those).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useOpenInApp } from '@/app/open-in-app';
 import PanelEmpty from '@/components/panels/PanelEmpty.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -27,7 +27,7 @@ import type { SurfaceContext } from '@/surfaces/types';
 
 const props = defineProps<{ context?: SurfaceContext }>();
 
-const router = useRouter();
+const openInApp = useOpenInApp();
 const chat = useChatStore();
 const media = useMediaStore();
 
@@ -191,7 +191,7 @@ function openTurn(group: MediaTurnGroup): void {
   const chatId = resolvedChatId.value;
   const target = group.openTurn;
   if (!chatId || !target) return;
-  void router.push(turnLocation(chatId, target));
+  void openInApp(turnLocation(chatId, target));
 }
 
 function openLightbox(image: ImageRow): void {

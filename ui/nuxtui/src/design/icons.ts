@@ -33,6 +33,7 @@ export const icons = {
   alertCircle: 'i-lucide-circle-alert',
   search: 'i-lucide-search',
   command: 'i-lucide-command',
+  bug: 'i-lucide-bug',
   circleHelp: 'i-lucide-circle-help',
   refreshCw: 'i-lucide-refresh-cw',
   activity: 'i-lucide-activity',

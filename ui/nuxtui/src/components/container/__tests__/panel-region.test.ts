@@ -160,12 +160,26 @@ describe('PanelRegion', () => {
       ['Lore', 'Moves here from the right'],
       ['Notes', undefined],
     ]);
-    expect(layout!.map((item) => item.label)).toEqual(['Reset layout']);
+    expect(layout!.map((item) => item.label)).toEqual([
+      'Use this layout for new chats',
+      'Reset to default',
+    ]);
 
     await plus.find('[data-menu-item="Lore"]').trigger('click');
     expect(wrapper.emitted('add-tab')).toEqual([['lore']]);
-    await plus.find('[data-menu-item="Reset layout"]').trigger('click');
+    await plus.find('[data-menu-item="Reset to default"]').trigger('click');
     expect(wrapper.emitted('reset-layout')).toHaveLength(1);
+    await plus.find('[data-menu-item="Use this layout for new chats"]').trigger('click');
+    expect(wrapper.emitted('keep-layout')).toHaveLength(1);
+
+    // There is something to forget only once a layout is kept.
+    expect(plus.find('[data-menu-item="Forget my default layout"]').exists()).toBe(false);
+    const kept = mountInApp(PanelRegion, {
+      props: { side: 'left', tabs: TABS.slice(0, 1), activeId: 'party', ownDefault: true },
+    });
+    await kept.vm.$nextTick();
+    await kept.find('[data-menu-item="Forget my default layout"]').trigger('click');
+    expect(kept.emitted('forget-layout')).toHaveLength(1);
   });
 
   it('moves, pops out and closes the open tab from its menu, and only the open tab has an x', async () => {

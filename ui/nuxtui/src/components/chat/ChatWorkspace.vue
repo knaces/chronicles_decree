@@ -2,13 +2,14 @@
 // Chat workspace frame (/chat/:id): symmetric left/right PanelRegions over the
 // single surface registry (tab bodies are the registered surfaces, lazily
 // mounted per visited tab and kept alive across tab switch/collapse/popout so
-// dock restores state), center column (selection bar or Search strip ->
+// dock restores state), center column (selection bar ->
 // Stale banner -> single-scroll ChatTimeline -> ChatComposer),
 // deduped live-region announcements for generation start/finish/fail, and
 // chat timeline hotkeys dispatched from the shared shortcut registry.
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import { useResizeObserver } from '@vueuse/core';
+import { useToast } from '@nuxt/ui/composables/useToast';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USlideover from '@nuxt/ui/components/Slideover.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
@@ -20,11 +21,10 @@ import ChatPanelBody from '@/components/chat/ChatPanelBody.vue';
 import ChatComposer from '@/components/chat/ChatComposer.vue';
 import ChatSelectionBar from '@/components/chat/ChatSelectionBar.vue';
 import ChatTimeline from '@/components/chat/ChatTimeline.vue';
-import SearchStrip from '@/components/chat/SearchStrip.vue';
 import StaleBanner from '@/components/chat/StaleBanner.vue';
-import { useChatRoute } from '@/app/chat-route';
 import { modalDialogOpen } from '@/app/hotkeys';
 import { useChatPanelDrawer, restoreClosedDrawerFocus } from '@/components/chat/chat-panel-drawer';
+import { useChatSearch } from '@/composables/chat-search';
 import { useChatWorkspacePanels } from '@/composables/chatWorkspace';
 import { useHotkeys } from '@/composables/hotkeys';
 import { provideViewDisplay } from '@/composables/view-display';
@@ -43,6 +43,7 @@ provideViewExpressions();
 provideViewDisplay();
 const workspace = useChatWorkspaceStore();
 const panelsApi = useChatWorkspacePanels();
+const toast = useToast();
 
 const {
   isNarrow,
@@ -50,7 +51,6 @@ const {
   openDrawer,
   closeDrawer,
 } = useChatPanelDrawer();
-const { pageOpen } = useChatRoute();
 const panelSides: readonly ChatPanelSide[] = ['left', 'right'];
 
 interface TimelineHandle {
@@ -133,7 +133,7 @@ const bodyTargets = reactive<Record<ChatPanelSide, HTMLElement | null>>({ left: 
 const panelRegions = reactive<Record<ChatPanelSide, { footerTarget: HTMLElement | null } | null>>({ left: null, right: null });
 
 const movedScroll: Partial<Record<ChatPanelSide, number>> = {};
-watch(isNarrow, () => {
+watch([isNarrow, () => left.value.collapsed, () => right.value.collapsed], () => {
   for (const side of panelSides) {
     const body = bodyTargets[side];
     if (body && body.clientHeight > 0) movedScroll[side] = body.scrollTop;
@@ -161,7 +161,6 @@ function surfaceSide(id: string): ChatPanelSide {
   return left.value.tabs.includes(id) ? 'left' : 'right';
 }
 function panelVisible(side: ChatPanelSide): boolean {
-  if (pageOpen.value) return false;
   return isNarrow.value ? drawerSide.value === side : !panelLayoutFor(side).collapsed;
 }
 function surfaceActive(id: string): boolean {
@@ -239,6 +238,15 @@ function onRailOpen(side: ChatPanelSide, surfaceId: string): void {
 function onPopout(surfaceId: string): void {
   panelsApi.popoutPanel(props.chatId, surfaceId);
 }
+async function onKeepLayout(): Promise<void> {
+  if (await workspace.keepAsDefault(props.chatId)) {
+    toast.add({
+      title: 'New chats start with these panels',
+      description: 'So do chats whose panels you have not changed.',
+      color: 'success',
+    });
+  }
+}
 function onFocus(side: ChatPanelSide): void {
   panelsApi.focusPanel(props.chatId, side);
 }
@@ -246,17 +254,12 @@ function onDock(side: ChatPanelSide): void {
   panelsApi.dockPanel(props.chatId, side);
 }
 
-// --- Search strip / selection ---------------------------------------------
+// --- Search / selection ---------------------------------------------------
 
-const searchOpen = computed(() => Boolean(workspace.searchOpen));
-const searchInitialQuery = computed(() => workspace.searchInitialQuery ?? '');
-
-function closeSearch(): void {
-  workspace.closeSearch();
-}
+const openSearch = useChatSearch();
 
 function onComposerSearch(query: string): void {
-  workspace.openSearch(props.chatId, query);
+  openSearch(props.chatId, query);
 }
 
 const selectionMode = computed(() => Boolean(workspace.selectionMode));
@@ -691,6 +694,10 @@ function stepVariantShortcut(delta: -1 | 1): boolean {
 
 useHotkeys(
   {
+    'chat.search': () => {
+      openSearch(props.chatId);
+      return true;
+    },
     'chat.prevTurn': {
       active: timelineHasTurns,
       handler: () => stepTurnShortcut(-1),
@@ -754,7 +761,10 @@ onBeforeUnmount(() => {
           @update:active-id="onPanelActive(side, $event)"
           @toggle-collapse="isNarrow ? closeDrawer() : onTogglePanel(side)"
           @popout="onPopout"
+          :own-default="workspace.hasOwnDefault"
           @reset-layout="workspace.resetPanels(props.chatId)"
+          @keep-layout="onKeepLayout"
+          @forget-layout="workspace.forgetOwnDefault()"
           @drop-tab="(id, before) => onDropTab(side, id, before)"
           @focus="onFocus(side)"
           @dock="onDock(side)"
@@ -773,7 +783,7 @@ onBeforeUnmount(() => {
     <SplitPaneLayout
       :panes="panes"
       :widths="widths"
-      :stacked="isNarrow || pageOpen ? 1 : undefined"
+      :stacked="isNarrow ? 1 : undefined"
       @resize="onSplitResize"
       @collapse="onSplitCollapse"
     >
@@ -826,12 +836,6 @@ onBeforeUnmount(() => {
             {{ announcement }}
           </div>
 
-          <SearchStrip
-            v-if="searchOpen"
-            :chat-id="chatId"
-            :initial-query="searchInitialQuery"
-            @close="closeSearch"
-          />
           <ChatSelectionBar v-if="selectionMode" />
 
           <StaleBanner />

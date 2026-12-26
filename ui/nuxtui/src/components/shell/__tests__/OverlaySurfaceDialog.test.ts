@@ -84,21 +84,6 @@ describe('OverlaySurfaceDialog instance close scoping', () => {
     expect(open.findAll('[data-overlay-dialog-footer]')).toHaveLength(1);
   });
 
-  it('renders slideover surfaces as the registry-declared drawer variant', () => {
-    const settings = mount(OverlaySurfaceDialog, {
-      props: { open: true, surfaceId: 'chat.settings', context: { surfaceId: 'chat.settings' } },
-    });
-    expect(dialogStub(settings).props('mode')).toBe('slideover');
-    expect(settings.find('[data-surface-stub]').exists()).toBe(true);
-
-    // Other overlay surfaces keep the default centered modal frame.
-    const turnInfo = mount(OverlaySurfaceDialog, {
-      props: { open: true, surfaceId: 'chat.turn-info', context: { surfaceId: 'chat.turn-info' } },
-    });
-    expect(dialogStub(turnInfo).props('mode')).toBe('modal');
-    expect(turnInfo.find('[data-surface-stub]').exists()).toBe(true);
-  });
-
   it('clears only the overlay state object the dialog instance was opened from', async () => {
     expect(openOverlay('app.shortcuts')).toBe(true);
     const openedState = overlayState.value!;

@@ -74,6 +74,11 @@ Rule, then reason. The linked page owns how it works.
 - A star on lore is only a link. Starring changes no setting of the entry, and the prompt build does not read it ([chat](../server/docs/chat.md)).
 - Versions of a reply can be switched only on the last turn, because later turns were written after the chosen text ([chat](../server/docs/chat.md)).
 
+**Chat window**
+- What the side panels offer has no second button in the top bar: a chat starts with useful tabs open, and the user's changes are kept. The start is a shipped default, then the user's own, then what the chat last had ([functional-spec](../ui/nuxtui/docs/functional-spec.md)).
+- Pages of the app open in one centered dialog over a chat, not beside it, because beside it they compete with the right panel. Chat settings is one of these pages ([functional-spec](../ui/nuxtui/docs/functional-spec.md)).
+- Search in a chat is a side panel like the others, so it can have a window of its own ([functional-spec](../ui/nuxtui/docs/functional-spec.md)).
+
 **Connection and setup**
 - Everything works over plain HTTP on a home network, so nothing depends on a Service Worker or Web Locks. Dictation is the exception: browsers give the microphone only to HTTPS or localhost.
 - HTTPS for other devices is built in and optional: no separate proxy, no certificate to install, and no port opened to the internet. The DNS provider list stays small, so each one can be explained and checked ([home-access](../server/docs/home-access.md)).

@@ -43,9 +43,11 @@ function onSave(): void {
 </script>
 
 <template>
+  <!-- Mounted when it asks, so it lies over any dialog that is already open. -->
   <DialogContainer
+    v-if="open"
     mode="modal"
-    :open="open"
+    open
     :title="title"
     :closable="!busy"
     :dismissible="!busy"

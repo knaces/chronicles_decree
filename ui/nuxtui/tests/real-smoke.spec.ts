@@ -38,6 +38,7 @@ import {
   watchForBootScreens,
   withRealEnvironment,
 } from './real-smoke-helpers';
+import { openChatSettings, openPanelTab, popOutPanelTab } from './smoke-helpers';
 import type { ChatRow, ChatStateResponse, ChatSummary, JobResponse } from './real-smoke-helpers';
 
 // Real-server smoke gate: runs the production UI build
@@ -377,12 +378,10 @@ test('chat delete: idle peer/popout eviction and active-action cancel-then-delet
     await pageB.goto(`${origin}/chat/${world.chatId}`, { waitUntil: 'domcontentloaded' });
     await expect(pageB.getByRole('log', { name: 'Chat history' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Expand right panel', exact: true }).click();
     const rightPanel = page.locator('[data-panel-side="right"]');
+    await openPanelTab(page, 'right', 'chat.activity', 'Activity');
     await expect(rightPanel.locator('[data-activity-panel]')).toBeVisible();
-    const popupPromise = context.waitForEvent('page');
-    await rightPanel.locator('[data-panel-popout]').click();
-    const popup = await popupPromise;
+    const popup = await popOutPanelTab(page, 'right');
     await popup.waitForLoadState('domcontentloaded');
     await expect(popup.locator('[data-view="popout"]').first()).toBeVisible();
     await expect(popup.locator('[data-popout-chat-deleted]')).toHaveCount(0);
@@ -1680,8 +1679,7 @@ test('choices and tracked state: turned on in chat settings, answered by button,
     });
 
     await gotoChat(page, origin, world.chatId);
-    await page.locator('[data-chat-tool="settings"]').click();
-    const settings = page.getByRole('dialog', { name: 'Chat settings' });
+    const settings = await openChatSettings(page);
     await settings.getByText('Add promptbook extras').click();
     await page.getByRole('option', { name: /Choices/ }).click();
     await page.keyboard.press('Escape');
@@ -1860,9 +1858,7 @@ test('pop-out windows open where they were left, on another screen once the brow
       const world = await seedStubWorld(page, stub);
       await gotoChat(page, origin, world.chatId);
       const popOut = async (): Promise<Page> => {
-        const opened = context.waitForEvent('page');
-        await page.getByRole('button', { name: 'Pop out Lore' }).click();
-        const popup = await opened;
+        const popup = await popOutPanelTab(page, 'left');
         await expect(popup.getByRole('button', { name: 'Close', exact: true })).toBeVisible();
         return popup;
       };
@@ -1874,9 +1870,7 @@ test('pop-out windows open where they were left, on another screen once the brow
         await closed;
       };
 
-      if (!(await page.getByRole('button', { name: 'Pop out Lore' }).isVisible())) {
-        await page.locator('[data-chat-tool="chat.lore"]').click();
-      }
+      await openPanelTab(page, 'left', 'chat.lore', 'Lore');
       let popup = await popOut();
       await popup.evaluate(() => {
         window.resizeTo(700, 600);

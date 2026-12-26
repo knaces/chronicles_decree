@@ -32,7 +32,7 @@ vi.mock('@/stores', async () => {
     extensionsLoaded: false,
     loadExtensions: vi.fn(async () => undefined),
   });
-  mocks.ui = vueReactive({ setPref: vi.fn(), prefs: { rebuildHint: true, debug: { payloadPreview: false } } });
+  mocks.ui = vueReactive({ setPref: vi.fn(), prefs: { rebuildHint: true } });
   return {
     useChatStore: () => mocks.chat,
     useUiStateStore: () => mocks.ui,
@@ -184,7 +184,7 @@ function resetMocks() {
   mocks.chat.extensionsError = null;
   mocks.chat.extensionsLoaded = false;
   mocks.chat.loadExtensions = vi.fn(async () => undefined);
-  mocks.ui.prefs = { rebuildHint: true, debug: { payloadPreview: false } };
+  mocks.ui.prefs = { rebuildHint: true };
 }
 
 async function flush(): Promise<void> {
@@ -488,30 +488,12 @@ describe('ContextPanel context inspector', () => {
   });
 });
 
-describe('ContextPanel payload preview (debug-gated)', () => {
-  it('hides request controls and shows the hint when debug.payloadPreview is false', async () => {
+describe('ContextPanel full prompt', () => {
+  it('does not load by itself and loads the chosen surface', async () => {
     mocks.chat.contextPreview = makeContextPreview();
     const { app } = mountPanel();
     await flush();
 
-    const gate = app.find('[data-payload-gate]');
-    expect(gate.exists()).toBe(true);
-    expect(gate.find('[data-payload-debug-hint]').text()).toBe(
-      'Payload preview is a debug view. Enable it in Settings > Debug.',
-    );
-    expect(app.find('[data-payload-load]').exists()).toBe(false);
-    expect(app.find('[data-payload-result]').exists()).toBe(false);
-    expect(app.findAllComponents(USelect)).toHaveLength(0);
-    expect(mocks.chat.loadPayloadPreview).not.toHaveBeenCalled();
-  });
-
-  it('reveals surface + Load when enabled, does not auto-load, and loads the chosen surface', async () => {
-    mocks.chat.contextPreview = makeContextPreview();
-    mocks.ui.prefs.debug.payloadPreview = true;
-    const { app } = mountPanel();
-    await flush();
-
-    expect(app.find('[data-payload-debug-hint]').exists()).toBe(false);
     expect(app.find('[data-payload-load]').exists()).toBe(true);
     const select = app.findComponent(USelect);
     expect(select.exists()).toBe(true);
@@ -540,25 +522,7 @@ describe('ContextPanel payload preview (debug-gated)', () => {
     expect(mocks.chat.loadPayloadPreview).toHaveBeenLastCalledWith({ surface: 'universe' });
   });
 
-  it('reacts to the debug pref flipping after mount', async () => {
-    const { app } = mountPanel();
-    await flush();
-    expect(app.find('[data-payload-debug-hint]').exists()).toBe(true);
-    expect(app.find('[data-payload-load]').exists()).toBe(false);
-
-    mocks.ui.prefs.debug.payloadPreview = true;
-    await flush();
-    expect(app.find('[data-payload-debug-hint]').exists()).toBe(false);
-    expect(app.find('[data-payload-load]').exists()).toBe(true);
-
-    mocks.ui.prefs.debug.payloadPreview = false;
-    await flush();
-    expect(app.find('[data-payload-load]').exists()).toBe(false);
-    expect(app.find('[data-payload-debug-hint]').exists()).toBe(true);
-  });
-
   it('renders payload result meta, badges, warnings, budget, lore activation, and blocks', async () => {
-    mocks.ui.prefs.debug.payloadPreview = true;
     mocks.chat.payloadPreview = makePayloadPreview();
     const { app } = mountPanel();
     await flush();
@@ -609,7 +573,6 @@ describe('ContextPanel payload preview (debug-gated)', () => {
   });
 
   it('renders payload loading, empty, and error + Retry states', async () => {
-    mocks.ui.prefs.debug.payloadPreview = true;
     mocks.chat.payloadLoading = true;
     const loading = mountPanel();
     await flush();
