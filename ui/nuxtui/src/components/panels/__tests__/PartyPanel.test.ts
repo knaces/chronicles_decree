@@ -338,7 +338,12 @@ function memberIds(wrapper: VueWrapper): Array<string | undefined> {
 }
 
 function menuItems(wrapper: VueWrapper, index: number): any[] {
-  return (wrapper.findAllComponents(UDropdownMenu)[index]!.props() as { items: any[][] }).items.flat();
+  // The grip has a menu of its own.
+  const menus = wrapper
+    .findAllComponents(UDropdownMenu)
+    .map((menu) => (menu.props() as { items: any[] }).items.flat())
+    .filter((items) => items.some((item) => item.label === 'Remove'));
+  return menus[index]!;
 }
 
 function menuLabels(wrapper: VueWrapper, index: number): string[] {
@@ -395,7 +400,7 @@ describe('PartyPanel', () => {
       'More for Mira',
     ]);
     expect(menuLabels(wrapper, 0)).toEqual([
-      'When they reply', 'Connection', 'Extra instructions', 'Move up', 'Move down', 'Remove',
+      'When they reply', 'Connection', 'Extra instructions', 'Remove',
     ]);
     expect(cards[0]!.findAll('[data-party-trigger][data-on="true"]')).toHaveLength(1);
     expect((cards[0]!.find('[data-party-member-name]').element as HTMLInputElement).value).toBe(
@@ -531,16 +536,20 @@ describe('PartyPanel', () => {
     await flush();
 
     expect(memberIds(wrapper)).toEqual(['1', '2']);
-    expect(menuItems(wrapper, 0).find((item) => item.label === 'Move up').disabled).toBe(true);
-    expect(menuItems(wrapper, 1).find((item) => item.label === 'Move down').disabled).toBe(true);
+    const press = async (at: number, key: string): Promise<void> => {
+      await wrapper.findAll('[data-party-member] [data-drag-grip]')[at]!.trigger('keydown', { key });
+      await flush();
+    };
+    await press(0, 'ArrowUp');
+    expect(memberIds(wrapper)).toEqual(['1', '2']);
 
-    await pickMenu(wrapper, 0, 'Move down');
+    await press(0, 'ArrowDown');
     expect(memberIds(wrapper)).toEqual(['2', '1']);
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
     expect(wrapper.find('[data-footer-cancel]').exists()).toBe(true);
 
     // Moving back restores order; canonical dirty clears.
-    await pickMenu(wrapper, 1, 'Move up');
+    await press(1, 'ArrowUp');
     expect(memberIds(wrapper)).toEqual(['1', '2']);
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
 

@@ -12,7 +12,9 @@ import USelect from '@nuxt/ui/components/Select.vue';
 import UToggle from '@nuxt/ui/components/Toggle.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
+import DragGrip from '@/components/container/DragGrip.vue';
 import ListPane from '@/components/container/ListPane.vue';
+import { placeBefore, useDragOrder } from '@/composables/use-drag-order';
 import { useListLoadState } from '@/composables/list-load-state';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
@@ -31,7 +33,7 @@ import {
   libraryEntityId,
   libraryKindImports,
   libraryListItems,
-  moveQuickReplyIds,
+  sortQuickRepliesForReorder,
   tagsInUse,
 } from './library-helpers';
 import type { LibraryEntity, LibraryRouteKind } from './library-helpers';
@@ -245,20 +247,15 @@ function onCreated(entity: LibraryEntity): void {
 }
 
 const isQuickReplyList = computed(() => adapter.value.entityKind === 'quick_reply');
-const quickRepliesForReorder = computed(() =>
-  props.kind === 'quick-replies' ? collections.quickReplies : [],
+/** Dragging means something only while the list shows the whole order. */
+const orderShown = computed(
+  () => isQuickReplyList.value && view.value.sort === 'position' && shown.value === total.value,
 );
+const order = useDragOrder(() => listItems.value.map(libraryEntityId), moveQuickReply);
 
-function canMoveQuickReply(item: unknown, direction: 'up' | 'down'): boolean {
-  if (!isQuickReplyList.value || reorderingQuickReplies.value) return false;
-  return moveQuickReplyIds(quickRepliesForReorder.value, rowEntityId(item), direction) !== null;
-}
-
-async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<void> {
-  if (!isQuickReplyList.value || reorderingQuickReplies.value) return;
-  const id = rowEntityId(item);
-  const ids = moveQuickReplyIds(quickRepliesForReorder.value, id, direction);
-  if (!ids) return;
+async function moveQuickReply(id: string, beforeId: string | null): Promise<void> {
+  if (reorderingQuickReplies.value) return;
+  const ids = placeBefore(sortQuickRepliesForReorder(collections.quickReplies).map((reply) => reply.id), id, beforeId);
   reorderError.value = null;
   library.clearError();
   reorderingQuickReplies.value = true;
@@ -499,7 +496,14 @@ async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<
     </template>
 
     <template #row="{ item }">
-      <div class="flex h-full min-w-0 items-center gap-1">
+      <div class="flex h-full min-w-0 items-center gap-1" v-bind="orderShown ? order.item(rowEntityId(item)) : {}">
+        <DragGrip
+          v-if="orderShown"
+          :order="order"
+          :id="rowEntityId(item)"
+          :label="adapter.label(asEntity(item))"
+          :disabled="reorderingQuickReplies"
+        />
         <UButton
           :data-library-row="rowEntityId(item)"
           :data-library-kind="adapter.entityKind"
@@ -540,32 +544,6 @@ async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<
           class="touch-target touch-square justify-center"
           @click.stop="toggleFavorite(item)"
         />
-        <template v-if="isQuickReplyList">
-          <UButton
-            :data-library-row-move-up="rowEntityId(item)"
-            :icon="icons.chevronUp"
-            :aria-label="`Move ${adapter.label(asEntity(item))} up`"
-            :title="`Move ${adapter.label(asEntity(item))} up`"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            square
-            :disabled="!canMoveQuickReply(item, 'up')"
-            @click.stop="moveQuickReply(item, 'up')"
-           class="touch-target touch-square"/>
-          <UButton
-            :data-library-row-move-down="rowEntityId(item)"
-            :icon="icons.chevronDown"
-            :aria-label="`Move ${adapter.label(asEntity(item))} down`"
-            :title="`Move ${adapter.label(asEntity(item))} down`"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            square
-            :disabled="!canMoveQuickReply(item, 'down')"
-            @click.stop="moveQuickReply(item, 'down')"
-           class="touch-target touch-square"/>
-        </template>
       </div>
     </template>
   </ListPane>

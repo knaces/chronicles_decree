@@ -19,6 +19,7 @@ import UModal from '@nuxt/ui/components/Modal.vue';
 import USlideover from '@nuxt/ui/components/Slideover.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import DraggableDialog from './DraggableDialog.vue';
+import { useScrollFade } from '@/composables/use-scroll-fade';
 import { MODAL_RESPONSIVE_CLASS } from './dialog-responsive';
 
 // Consumer bodies and form/action footers already own their internal spacing.
@@ -91,6 +92,10 @@ const frameComponent = computed(() => (props.mode === 'slideover' ? USlideover :
 
 const asking = ref(false);
 
+// The scrolling body belongs to the vendor; this finds it from inside.
+const inBody = ref<HTMLElement | null>(null);
+useScrollFade(computed(() => inBody.value?.parentElement ?? null));
+
 function updateOpen(open: boolean) {
   if (!open && props.unsaved) asking.value = true;
   else emit('update:open', open);
@@ -154,6 +159,7 @@ const content = computed(() =>
     <template v-if="$slots.title" #title><slot name="title" /></template>
     <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     <template v-if="$slots.body" #body>
+      <span ref="inBody" class="hidden" />
       <slot name="body" :close="requestClose" />
     </template>
     <template v-if="$slots.footer" #footer>

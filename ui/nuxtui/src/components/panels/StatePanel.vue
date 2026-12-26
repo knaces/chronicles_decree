@@ -5,6 +5,7 @@
 // surface with the display named in its context. Every value can be edited in
 // place.
 import { computed, ref, useId, watch } from 'vue';
+import DragGrip from '@/components/container/DragGrip.vue';
 import PanelEmpty from '@/components/panels/PanelEmpty.vue';
 import StateDisplay from '@/components/panels/StateDisplay.vue';
 import { icons } from '@/design/icons';
@@ -14,7 +15,6 @@ import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
 import UContextMenu from '@nuxt/ui/components/ContextMenu.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
-import UIcon from '@nuxt/ui/components/Icon.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import { withValueAt } from '@/components/context/state-view';
@@ -31,7 +31,7 @@ const chatId = computed(() => props.context?.chatId ?? chat.activeChatId ?? null
 const { sections, reordered, place, resetOrder, isPopped, popOut, focus, dock } = useStateDisplays(
   () => chatId.value,
 );
-const { draggedId, startDrag, allowDrop, onDragOver, endDrag, drop, dropLine } = useDragOrder(
+const displayOrder = useDragOrder(
   () => sections.value.map((section) => section.key),
   place,
 );
@@ -67,8 +67,7 @@ function isOpen(section: StateSection): boolean {
   return toggled.value[section.key] ?? section.show;
 }
 
-function menu(section: StateSection, index: number): DropdownMenuItem[][] {
-  const order = sections.value;
+function menu(section: StateSection): DropdownMenuItem[][] {
   const items: DropdownMenuItem[][] = [
     isPopped(section)
       ? [
@@ -77,22 +76,6 @@ function menu(section: StateSection, index: number): DropdownMenuItem[][] {
         ]
       : [{ label: 'Pop out', icon: icons.popout, onSelect: () => popOut(section) }],
   ];
-  if (order.length > 1) {
-    items.push([
-      {
-        label: 'Move up',
-        icon: icons.chevronUp,
-        disabled: index === 0,
-        onSelect: () => place(section.key, order[index - 1]!.key),
-      },
-      {
-        label: 'Move down',
-        icon: icons.chevronDown,
-        disabled: index === order.length - 1,
-        onSelect: () => place(section.key, order[index + 2]?.key ?? null),
-      },
-    ]);
-  }
   if (reordered.value) {
     items.push([{ label: "Use the card's order", icon: icons.rotateCcw, onSelect: resetOrder }]);
   }
@@ -138,38 +121,17 @@ function menu(section: StateSection, index: number): DropdownMenuItem[][] {
     </p>
 
     <StateDisplay v-if="onlySection" :section="onlySection" :disabled="locked" @save="save" />
-    <ul v-else-if="!only && !empty" class="m-0 flex min-w-0 list-none flex-col gap-4 p-0" @dragover="allowDrop" @drop.prevent="drop">
+    <ul v-else-if="!only && !empty" class="m-0 flex min-w-0 list-none flex-col gap-4 p-0">
       <li
         v-for="(section, index) in sections"
         :key="section.key"
-        class="relative min-w-0"
-        :class="draggedId === section.key && 'opacity-50'"
+        class="min-w-0"
         :data-state-section="section.key"
-        @dragover="onDragOver($event, index)"
+        v-bind="displayOrder.item(section.key)"
       >
-        <div
-          v-if="dropLine(section.key)"
-          data-state-drop
-          class="absolute inset-x-0 h-0.5 rounded-full bg-primary"
-          :class="dropLine(section.key) === 'after' ? '-bottom-2' : '-top-2'"
-          aria-hidden="true"
-        />
-        <UContextMenu :items="menu(section, index)">
+        <UContextMenu :items="menu(section)">
           <div class="flex min-w-0 items-center gap-1">
-            <button
-              v-if="sections.length > 1"
-              type="button"
-              draggable="true"
-              tabindex="-1"
-              aria-hidden="true"
-              data-state-drag
-              class="-ms-1 flex shrink-0 cursor-grab items-center self-stretch text-dimmed hover:text-default pointer-coarse:hidden"
-              title="Drag to reorder"
-              @dragstart="startDrag($event, section.key)"
-              @dragend="endDrag"
-            >
-              <UIcon :name="icons.dragHandle" class="size-4" />
-            </button>
+            <DragGrip :order="displayOrder" :id="section.key" :label="section.title" />
             <template v-if="isPopped(section)">
               <div class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 px-1">
                 <p class="m-0 flex min-w-0 flex-wrap items-baseline gap-x-2 break-words" data-state-popped>
@@ -230,7 +192,7 @@ function menu(section: StateSection, index: number): DropdownMenuItem[][] {
               </UTooltip>
             </template>
             <UTooltip :text="`More for ${section.title}`" ignore-non-keyboard-focus>
-              <UDropdownMenu :items="menu(section, index)" :content="{ align: 'end' }">
+              <UDropdownMenu :items="menu(section)" :content="{ align: 'end' }">
                 <UButton
                   :icon="icons.ellipsis"
                   color="neutral"

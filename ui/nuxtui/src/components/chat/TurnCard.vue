@@ -17,6 +17,7 @@ import TurnChoices from './TurnChoices.vue';
 import TurnImages from './TurnImages.vue';
 import TurnMessage from './TurnMessage.vue';
 import VariantPager from './VariantPager.vue';
+import type { MessagePages } from './helpers';
 
 const props = withDefaults(
   defineProps<{
@@ -118,33 +119,49 @@ const greetingPages = computed(
   () => greetingTurn.value && greetingTotal.value > 1 && props.turn.isTail,
 );
 
-async function stepGreeting(delta: -1 | 1): Promise<void> {
-  if (chat.isGenerating || chat.loading) return;
+async function switchGreeting(run: () => Promise<boolean>): Promise<boolean> {
+  if (chat.isGenerating || chat.loading) return false;
   const id = chatId.value;
   const turnKey = props.turn.key;
   rowUi.setGreetingError(id, turnKey, '');
   rowUi.setGreetingPending(id, turnKey, true);
   try {
-    const ok = await chat.stepGreeting(delta);
-    if (guard.disposed) return;
+    const ok = await run();
+    if (guard.disposed) return ok;
     if (!ok) {
       rowUi.setGreetingError(
         id,
         turnKey,
         chat.error?.message ?? 'Could not switch greeting',
       );
-      return;
+      return false;
     }
     try {
       await chat.resyncChat();
     } catch {
-      if (guard.disposed) return;
+      if (guard.disposed) return true;
       rowUi.setGreetingError(id, turnKey, 'Could not refresh the greeting.');
     }
+    return true;
   } finally {
     rowUi.setGreetingPending(id, turnKey, false);
   }
 }
+
+const greetingVersions = computed<MessagePages | null>(() => {
+  if (!greetingPages.value) return null;
+  const index = greetingIndex.value;
+  const pending = rowUi.turnEntry(chatId.value, props.turn.key)?.greetingPending === true;
+  return {
+    index,
+    // The message itself follows a moment after the switch.
+    texts: chat.greetingVariants.map((text, at) =>
+      at === index && !pending ? (props.turn.boundary?.text ?? text) : text,
+    ),
+    show: (next) => switchGreeting(() => chat.setGreetingIndex(next)),
+    locked: pending || chat.isGenerating || chat.loading,
+  };
+});
 
 function onToggleSelect(rowId: string): void {
   emit('toggle-select', rowId);
@@ -175,6 +192,7 @@ function onToggleSelect(rowId: string): void {
     <TurnMessage
       v-if="props.turn.boundary"
       :row="props.turn.boundary"
+      :pages="greetingVersions"
       :selection-mode="props.selectionMode"
       :selected="selectedSet.has(props.turn.boundary.id)"
       @toggle-select="onToggleSelect"
@@ -185,7 +203,7 @@ function onToggleSelect(rowId: string): void {
           :index="greetingIndex"
           :total="greetingTotal"
           :busy="chat.isGenerating || chat.loading"
-          @step="stepGreeting"
+          @step="switchGreeting(() => chat.stepGreeting($event))"
         />
       </template>
     </TurnMessage>

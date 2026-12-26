@@ -336,16 +336,14 @@ describe('LibraryCollectionList', () => {
       'q2',
       'q3',
     ]);
-    expect(
-      app.find('[data-library-row-move-up="q1"]').attributes('disabled'),
-    ).toBeDefined();
-    expect(
-      app.find('[data-library-row-move-down="q3"]').attributes('disabled'),
-    ).toBeDefined();
+    const grip = (id: string) => app.find(`[data-drag-item$="|${id}"] [data-drag-grip]`);
+    await grip('q1').trigger('keydown', { key: 'ArrowUp' });
+    await grip('q3').trigger('keydown', { key: 'ArrowDown' });
+    expect(harness.library.quickReplies.reorder).not.toHaveBeenCalled();
 
     const reordered = [qr('q2', 0, 2), qr('q1', 1, 2), qr('q3', 2, 1)];
     harness.library.quickReplies.reorder.mockResolvedValueOnce(reordered);
-    await app.find('[data-library-row-move-up="q2"]').trigger('click');
+    await grip('q2').trigger('keydown', { key: 'ArrowUp' });
     await settle();
     expect(harness.library.quickReplies.reorder).toHaveBeenCalledWith({
       ids: ['q2', 'q1', 'q3'],
@@ -366,7 +364,7 @@ describe('LibraryCollectionList', () => {
       qr('q3', 1, 2),
       qr('q1', 2, 3),
     ]);
-    await app.find('[data-library-row-move-down="q1"]').trigger('click');
+    await grip('q1').trigger('keydown', { key: 'ArrowDown' });
     await settle();
     expect(harness.library.quickReplies.reorder).toHaveBeenLastCalledWith({
       ids: ['q2', 'q3', 'q1'],
@@ -378,7 +376,7 @@ describe('LibraryCollectionList', () => {
       code: 'unavailable',
       message: 'quick reply reorder failed',
     });
-    await app.find('[data-library-row-move-up="q3"]').trigger('click');
+    await grip('q3').trigger('keydown', { key: 'ArrowUp' });
     await settle();
     expect(app.find('[data-library-reorder-error]').text()).toContain(
       'quick reply reorder failed',
@@ -386,6 +384,11 @@ describe('LibraryCollectionList', () => {
     await app.find('[data-library-reorder-error-dismiss]').trigger('click');
     await settle();
     expect(app.find('[data-library-reorder-error]').exists()).toBe(false);
+
+    // By name there is no order to change.
+    useLibraryStore().setSort('quick-replies', 'name');
+    await settle();
+    expect(app.find('[data-drag-grip]').exists()).toBe(false);
   });
 
   it('opens the create dialog from the ListPane actions slot and emits select with the created id', async () => {

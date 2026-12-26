@@ -645,13 +645,16 @@ describe('LorebookEditor', () => {
       'Alpha description!',
     );
 
-    // Filter active; reorder still sends every book entry id.
+    // A filtered list is not the whole order, so nothing can be dragged in it.
     setInput('[data-lorebook-entry-search]', 'alpha');
+    await settle();
+    expect(app.find('[data-drag-grip]').exists()).toBe(false);
+    setInput('[data-lorebook-entry-search]', '');
     await settle();
     harness.library.lorebooks.entries.reorder.mockRejectedValueOnce(
       conflictError(clone(server.server.book), 'lorebook revision conflict'),
     );
-    await app.find('[data-lorebook-entry-move-down="e1"]').trigger('click');
+    await app.find('[data-lorebook-entry-id="e1"] [data-drag-grip]').trigger('keydown', { key: 'ArrowDown' });
     await settle();
 
     const firstReorder = harness.library.lorebooks.entries.reorder.mock.calls[0] as [

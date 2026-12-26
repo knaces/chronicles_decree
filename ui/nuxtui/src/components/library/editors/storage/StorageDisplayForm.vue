@@ -147,7 +147,7 @@ const setAction = (at: number, changes: Record<string, unknown>): void =>
     :disabled="saving"
     :full="core.actionsOf(display).length >= core.MAX_ACTIONS"
     @add="setActions((list) => [...list, { label: 'Button', text: '{entry}' }])"
-    @move="(at, direction) => setActions((list) => moveArrayItem(list, at, direction) ?? list)"
+    @move="(from, to) => setActions((list) => moveArrayItem(list, from, to))"
     @duplicate="(at) => setActions((list) => duplicateArrayItem(list, at))"
     @remove="(at) => setActions((list) => list.filter((_, i) => i !== at))"
   >

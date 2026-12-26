@@ -34,23 +34,21 @@ const props = withDefaults(
     expanded?: boolean;
     issues?: RegexValidationIssue[];
     saving?: boolean;
-    /** Which ways the rule can move; none hides the buttons. */
-    moves?: { up: boolean; down: boolean } | undefined;
   }>(),
   {
     expanded: false,
     issues: () => [],
     saving: false,
-    moves: undefined,
   },
 );
 
+/** `leading` holds the grip where the rules can be put in another order. */
+defineSlots<{ leading?: () => unknown }>();
 const emit = defineEmits<{
   'toggle-expand': [];
   update: [patch: Partial<Rule>];
   duplicate: [];
   delete: [];
-  move: [direction: 'up' | 'down'];
 }>();
 
 const name = computed(() => {
@@ -174,6 +172,7 @@ function onOlderThan(value: unknown): void {
     class="flex min-h-16 min-w-0 flex-col gap-2 rounded-md border border-default bg-default p-2"
   >
     <div class="flex min-w-0 items-start gap-2">
+      <slot name="leading" />
       <div class="flex min-w-0 flex-1 flex-col gap-1">
         <div class="flex min-w-0 flex-wrap items-center gap-1.5">
           <span
@@ -223,24 +222,6 @@ function onOlderThan(value: unknown): void {
         class="min-h-8 shrink-0 items-center"
         @update:model-value="onEnabled"
       />
-      <div v-if="props.moves" class="flex shrink-0 items-center">
-        <UButton
-          v-for="direction in (['up', 'down'] as const)"
-          :key="direction"
-          :data-regex-row-move="direction"
-          type="button"
-          :icon="direction === 'up' ? icons.chevronUp : icons.chevronDown"
-          :aria-label="`Move ${name} ${direction}`"
-          :title="direction === 'up' ? 'Move up: runs earlier' : 'Move down: runs later'"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          square
-          class="hit-target"
-          :disabled="props.saving || !props.moves[direction]"
-          @click="emit('move', direction)"
-        />
-      </div>
       <UButton
         data-regex-row-toggle
         type="button"

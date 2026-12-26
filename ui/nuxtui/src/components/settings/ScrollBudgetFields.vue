@@ -121,7 +121,7 @@ const splitItems = computed<ProgressGroupItem[]>(() => {
   const { reserved, verbatim, compression, summary } = split.value;
   const parts: [PromptPart, number, string][] = [
     ['summary', summary, 'Summary'],
-    ['older', compression, 'Older turns, shortened'],
+    ['older', compression, 'Older turns, compressed'],
     ['turns', verbatim, 'Recent turns, word for word'],
     ['free', reserved, 'Free for new turns'],
   ];

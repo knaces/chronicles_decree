@@ -35,7 +35,7 @@ const props = withDefaults(
   }>(),
   { name: '', headingId: undefined, summary: '', changedLabel: 'Changed', fields: undefined, bodyClass: '' },
 );
-defineSlots<{ default?: () => unknown; actions?: () => unknown }>();
+defineSlots<{ default?: () => unknown; leading?: () => unknown; actions?: () => unknown }>();
 
 const contentId = useId();
 const section = useSection({
@@ -75,6 +75,7 @@ const body = computed(() => {
   >
     <template #header>
       <div class="flex min-w-0 items-center justify-between gap-2">
+        <slot name="leading" />
         <component :is="props.row ? 'h4' : 'h3'" :id="props.headingId" class="m-0 flex min-w-0 flex-1">
           <button
             type="button"

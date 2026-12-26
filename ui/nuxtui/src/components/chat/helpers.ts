@@ -455,3 +455,12 @@ export function compareConfirmCounts(
   if (changes.length === 0) return null;
   return `The turn changed since this dialog opened (${changes.join(', ')}). Nothing was sent; review the new counts and confirm again.`;
 }
+
+/** The versions of one message, a swipe apart. */
+export interface MessagePages {
+  index: number;
+  texts: readonly string[];
+  /** Asked for after a swipe; false when it could not be switched. */
+  show: (index: number) => Promise<boolean>;
+  locked: boolean;
+}

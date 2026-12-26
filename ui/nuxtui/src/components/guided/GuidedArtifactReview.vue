@@ -70,8 +70,8 @@ const fields = computed(() => {
   if (props.kind === 'scenario') {
     return [
       { label: 'Note', text: text(value.note) },
-      { label: 'Rules', text: text(value.instruction) },
-      { label: 'Late rules', text: text(value.post_instruction) },
+      { label: 'Instruction', text: text(value.instruction) },
+      { label: 'Post instruction', text: text(value.post_instruction) },
       { label: 'Image style', text: text(value.image_style) },
     ].filter((field) => field.text);
   }

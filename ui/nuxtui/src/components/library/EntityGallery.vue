@@ -25,12 +25,14 @@ import UIcon from '@nuxt/ui/components/Icon.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
+import DragGrip from '@/components/container/DragGrip.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import GalleryTagBar from '@/components/library/GalleryTagBar.vue';
 import GalleryViewer from '@/components/library/GalleryViewer.vue';
 import TagSetPicker from '@/components/library/TagSetPicker.vue';
 import PublicLinkButton from '@/components/media/PublicLinkButton.vue';
 import TagListInput from '@/components/library/editors/TagListInput.vue';
+import { placeBefore, useDragOrder } from '@/composables/use-drag-order';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { icons } from '@/design/icons';
 import { useLibraryStore } from '@/stores';
@@ -483,11 +485,10 @@ async function applyBulkTags(change: { add?: string[]; remove?: string[] }): Pro
   }
 }
 
-async function moveAsset(index: number, step: 1 | -1): Promise<void> {
-  const ids = assets.value.map((asset) => asset.id);
-  const to = index + step;
-  if (bulkBusy.value || to < 0 || to >= ids.length) return;
-  [ids[index], ids[to]] = [ids[to]!, ids[index]!];
+const order = useDragOrder(() => assets.value.map((asset) => asset.id), moveAsset);
+async function moveAsset(id: string, beforeId: string | null): Promise<void> {
+  if (bulkBusy.value) return;
+  const ids = placeBefore(assets.value.map((asset) => asset.id), id, beforeId);
   bulkBusy.value = true;
   try {
     await library.reorderEntityMedia(mediaKind.value, props.entityId, ids);
@@ -842,6 +843,7 @@ function dismissError(): void {
         :key="asset.id"
         :data-gallery-asset="asset.id"
         :data-gallery-asset-id="asset.id"
+        v-bind="order.item(asset.id)"
         class="min-w-0"
         :ui="{ body: 'flex min-w-0 flex-col gap-2 p-3 sm:flex-row' }"
       >
@@ -885,36 +887,13 @@ function dismissError(): void {
         </button>
         <div class="flex min-w-0 flex-1 flex-col gap-2">
           <div class="flex flex-wrap items-center gap-2">
+            <DragGrip :order="order" :id="asset.id" :label="`picture ${index + 1}`" :disabled="bulkBusy" />
             <UCheckbox
               :data-gallery-asset-select="asset.id"
               :model-value="selected.includes(asset.id)"
               label="Select"
               :aria-label="`Select picture ${index + 1}`"
               @update:model-value="toggleSelected(asset.id)"
-            />
-            <UButton
-              :data-gallery-asset-earlier="asset.id"
-              :icon="icons.chevronUp"
-              :aria-label="`Move picture ${index + 1} earlier`"
-              :title="`Move picture ${index + 1} earlier`"
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              :disabled="index === 0 || bulkBusy"
-              class="touch-target touch-square"
-              @click="moveAsset(index, -1)"
-            />
-            <UButton
-              :data-gallery-asset-later="asset.id"
-              :icon="icons.chevronDown"
-              :aria-label="`Move picture ${index + 1} later`"
-              :title="`Move picture ${index + 1} later`"
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              :disabled="index === assets.length - 1 || bulkBusy"
-              class="touch-target touch-square"
-              @click="moveAsset(index, 1)"
             />
             <UBadge :label="asset.mime.replace('image/', '').toUpperCase()" color="neutral" variant="subtle" size="sm" />
             <span

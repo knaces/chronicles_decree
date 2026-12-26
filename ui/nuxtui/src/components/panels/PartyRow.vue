@@ -16,7 +16,7 @@ import { icons } from '@/design/icons';
 import { characterLabel } from './party-helpers';
 
 const props = defineProps<{ name: string; initials: string; character?: Sheet | undefined }>();
-defineSlots<{ line?: () => unknown; actions?: () => unknown; default?: () => unknown }>();
+defineSlots<{ leading?: () => unknown; line?: () => unknown; actions?: () => unknown; default?: () => unknown }>();
 
 const contentId = useId();
 const { open, setOpen, error } = useSection({ key: 'party-row', defaultOpen: false, forget: true });
@@ -28,6 +28,7 @@ const portrait = 'flex size-8 shrink-0 items-center justify-center rounded-full 
 <template>
   <UCard :data-open="open ? 'true' : 'false'" :ui="{ body: 'p-0 sm:p-0' }" class="min-w-0">
     <div data-party-row class="flex min-w-0 items-center gap-2 p-2">
+      <slot name="leading" />
       <UPopover v-if="props.character" :content="{ side: 'bottom', align: 'start' }">
         <UButton
           data-party-avatar

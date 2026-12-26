@@ -312,6 +312,8 @@ export interface ConnectionSummary {
 export interface SelectOption {
   label: string;
   value: string;
+  /** What a look at it shows. */
+  text?: string;
 }
 
 function hasOwnKey(values: unknown, key: string): boolean {

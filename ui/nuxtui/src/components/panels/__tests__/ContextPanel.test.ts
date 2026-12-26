@@ -352,9 +352,9 @@ describe('ContextPanel context inspector', () => {
     expect(progress.attributes('aria-valuetext')).toBe('120 of 500 tokens');
     for (const text of [
       '120 of 500 tokens',
-      'In a fixed place',
+      'In the prompt prefix',
       'The Silver Key',
-      'At the end',
+      'Transient, at the end',
       'Mood',
       'Added since the last rebuild',
       'Lore App',

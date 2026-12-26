@@ -1,25 +1,25 @@
 <script setup lang="ts">
 // MediaLightbox.vue: fullscreen image viewer, stepping through a chat's
 // pictures turn by turn (with a jump to the turn), bound to
-// the media store (root host) or the pinned popout context. ZoomStage owns zoom
-// and pan. Here: variant arrows within the variant group, missing/404 retry,
-// status placeholders, and Inspect opener. Overlay Close comes from
+// the media store (root host) or the pinned popout context. LightboxPicture
+// owns each picture with its zoom and states, SwipePages the swipe between them.
+// Here: arrows within the variant group (or the turn's pictures) and the
+// Inspect opener. Overlay Close comes from
 // DialogContainer; window Close is provided by the page frame. Global
 // +/-/0/ArrowLeft/ArrowRight/Escape keys apply only while this lightbox is the
 // topmost visible dialog and no editable field or inspector is in front;
 // prevented keys stop here so the vendor overlay does not double-handle Escape.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import { useRouter } from 'vue-router';
+import ScrollPane from '@/components/container/ScrollPane.vue';
 import ImageTile from './ImageTile.vue';
 import PublicLinkButton from './PublicLinkButton.vue';
 import MediaSurfaceFrame from './MediaSurfaceFrame.vue';
 import ZoomControls from './ZoomControls.vue';
-import ZoomStage from './ZoomStage.vue';
+import LightboxPicture from './LightboxPicture.vue';
+import SwipePages from '@/components/container/SwipePages.vue';
 import { isEditableTarget, isTopmostDialog, shortcutBlocked, topmostDialog } from '@/app/hotkeys';
-import { useImageLoadState } from '@/composables/use-image-load-state';
 import { useMediaDialogFrame } from '@/composables/use-media-dialog-frame';
 import { icons } from '@/design/icons';
 import { useChatStore, useMediaStore } from '@/stores';
@@ -27,8 +27,6 @@ import type { SurfaceContext } from '@/surfaces/types';
 import {
   galleryTurnLabel,
   galleryTurns,
-  imageAriaLabel,
-  imageErrorLabel,
   statusLabel,
   turnLocation,
   variantGroup,
@@ -134,30 +132,25 @@ function goToTurn(): void {
   void router.push(location);
 }
 
-const stage = ref<InstanceType<typeof ZoomStage> | null>(null);
+const stage = ref<InstanceType<typeof LightboxPicture> | null>(null);
 const zoom = ref(1);
+watch(currentId, () => (zoom.value = 1));
 
-const {
-  src: imgSrc,
-  loaded,
-  failed: loadFailed,
-  onLoad,
-  onError,
-  retry: retryLoad,
-} = useImageLoadState({
-  imageId: () => currentId.value,
-  status: () => image.value?.status ?? '',
-  chatId: () => resolvedChatId.value,
-  baseUrl: () => (image.value ? chat.imageUrl(image.value, resolvedChatId.value) : null),
+/** What the arrows and a swipe step through: the variants, else the turn's pictures. */
+const pages = computed(() => {
+  if (group.value.count > 1) return { ...group.value, noun: 'variant' };
+  const list = turnGroup.value?.images ?? (image.value ? [image.value] : []);
+  const index = Math.max(0, list.findIndex((row) => row.id === currentId.value));
+  return { images: list, index, count: list.length, noun: 'picture' };
 });
 
+function showPage(index: number): void {
+  const next = pages.value.images[index];
+  if (next) showImage(next.id);
+}
+
 function stepImage(delta: -1 | 1): void {
-  const current = group.value;
-  if (current.count <= 1) return;
-  const nextIndex = wrapIndex(current.index + delta, current.count);
-  const next = current.images[nextIndex];
-  if (!next) return;
-  showImage(next.id);
+  if (pages.value.count > 1) showPage(wrapIndex(pages.value.index + delta, pages.value.count));
 }
 
 function openInspector(): void {
@@ -237,7 +230,7 @@ onBeforeUnmount(() => {
     <template #default>
       <div ref="rootRef" data-media-lightbox class="flex h-full min-h-0 min-w-0 flex-col gap-2 p-3">
         <div class="flex flex-wrap items-center gap-2">
-          <template v-if="group.count > 1">
+          <template v-if="pages.count > 1">
             <UButton
               data-lightbox-prev
               :icon="icons.chevronLeft"
@@ -246,12 +239,12 @@ onBeforeUnmount(() => {
               variant="ghost"
               square
               class="touch-target touch-square"
-              aria-label="Previous variant"
-              title="Previous variant"
+              :aria-label="`Previous ${pages.noun}`"
+              :title="`Previous ${pages.noun}`"
               @click="stepImage(-1)"
             />
             <span data-lightbox-count class="text-meta text-muted tabular-nums">
-              {{ group.index + 1 }} / {{ group.count }}
+              {{ pages.index + 1 }} / {{ pages.count }}
             </span>
             <UButton
               data-lightbox-next
@@ -261,8 +254,8 @@ onBeforeUnmount(() => {
               variant="ghost"
               square
               class="touch-target touch-square"
-              aria-label="Next variant"
-              title="Next variant"
+              :aria-label="`Next ${pages.noun}`"
+              :title="`Next ${pages.noun}`"
               @click="stepImage(1)"
             />
           </template>
@@ -334,73 +327,27 @@ onBeforeUnmount(() => {
           class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-md bg-elevated"
           data-lightbox-stage
         >
-          <template v-if="image">
-            <template v-if="image.status === 'ready'">
-              <ZoomStage
-                v-if="imgSrc && !loadFailed"
-                ref="stage"
-                v-model:scale="zoom"
-                :reset-key="`${resolvedChatId}:${currentId}`"
-                data-lightbox-viewer
-              >
-                <img
-                  :src="imgSrc"
-                  :alt="imageAriaLabel(image)"
-                  draggable="false"
-                  data-lightbox-img
-                  class="max-h-full max-w-full object-contain"
-                  :class="loaded ? '' : 'opacity-0'"
-                  @load="onLoad"
-                  @error="onError"
-                />
-                <USkeleton v-if="!loaded" class="absolute h-40 w-40" />
-              </ZoomStage>
-              <div
-                v-else
-                data-lightbox-missing
-                class="flex flex-col items-center gap-2 p-4 text-center"
-              >
-                <p class="text-sm text-muted">Image unavailable</p>
-                <UButton
-                  data-lightbox-retry
-                  :icon="icons.refreshCw"
-                  label="Retry"
-                  size="sm"
-                  color="neutral"
-                  variant="outline"
-                  class="touch-target touch-square"
-                  @click="retryLoad"
-                />
-              </div>
-            </template>
-
-            <div
-              v-else-if="image.status === 'queued' || image.status === 'generating'"
-              data-lightbox-status
-              class="flex flex-col items-center gap-2 p-4"
-              role="status"
-            >
-              <USkeleton class="h-24 w-40" />
-              <span class="text-sm text-muted">{{ statusLabel(image.status) }}</span>
-            </div>
-
-            <div v-else-if="image.status === 'error'" data-lightbox-error class="p-4" role="alert">
-              <UAlert color="error" variant="subtle" :title="imageErrorLabel(image)" />
-            </div>
-
-            <div
-              v-else-if="image.status === 'cancelled'"
-              data-lightbox-cancelled
-              class="p-4 text-sm text-muted"
-              role="status"
-            >
-              Image was cancelled.
-            </div>
-
-            <div v-else class="p-4 text-sm text-muted" role="status">
-              {{ statusLabel(image.status) }}
-            </div>
-          </template>
+          <SwipePages
+            v-if="image"
+            v-slot="{ index, active }"
+            :index="pages.index"
+            :total="pages.count"
+            :label="`Pictures: ${pages.noun}s`"
+            :show="showPage"
+            :locked="zoom > 1"
+            mouse
+            fill
+            class="w-full"
+          >
+            <LightboxPicture
+              :ref="(picture) => { if (active) stage = picture as typeof stage; }"
+              :image="pages.images[index] ?? image"
+              :chat-id="resolvedChatId"
+              :active="active"
+              :scale="active ? zoom : 1"
+              @update:scale="(scale) => { if (active) zoom = scale; }"
+            />
+          </SwipePages>
 
           <div
             v-else
@@ -448,9 +395,9 @@ onBeforeUnmount(() => {
             :media-id="image.id"
           />
           <span v-if="image.width && image.height">{{ image.width }} x {{ image.height }}</span>
-          <span class="min-w-0 flex-1 truncate" data-lightbox-prompt>
+          <ScrollPane class="max-h-24 min-w-0 flex-1 basis-60 wrap-anywhere" data-lightbox-prompt>
             {{ image.prompt || 'No prompt' }}
-          </span>
+          </ScrollPane>
         </div>
       </div>
     </template>

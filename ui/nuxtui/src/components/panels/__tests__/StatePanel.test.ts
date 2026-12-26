@@ -165,13 +165,9 @@ describe('StatePanel', () => {
     mocks.chat.extensionRecords = [hp, items];
     const wrapper = mountInApp(StatePanel, { props: { context: { surfaceId: 'chat.state', chatId: 'c1' } } });
     const titles = () => wrapper.findAll('[data-state-toggle]').map((toggle) => toggle.text());
-    const choose = async (index: number, label: string): Promise<void> => {
-      const items = wrapper.findAllComponents({ name: 'DropdownMenu' })[index]!.props('items') as any[][];
-      items.flat().find((item) => item.label === label).onSelect();
-      await nextTick();
-    };
     expect(titles()).toEqual(['Party', 'Bag']);
-    await choose(0, 'Move down');
+    await wrapper.find('[data-drag-grip]').trigger('keydown', { key: 'ArrowDown' });
+    await nextTick();
     expect(titles()).toEqual(['Bag', 'Party']);
     expect(mocks.ui.setValue).toHaveBeenLastCalledWith('ui.layout', 'state-order.u1', 'ui', [
       'demo/bag/bag', 'demo/stats/party',
@@ -184,7 +180,9 @@ describe('StatePanel', () => {
     mocks.chat.extensionRecords = [hp, items];
     await nextTick();
     expect(titles()).toEqual(['Bag', 'Party']);
-    await choose(0, "Use the card's order");
+    const menus = wrapper.findAllComponents({ name: 'DropdownMenu' }).map((menu) => (menu.props('items') as any[]).flat());
+    menus.flat().find((item) => item.label === "Use the card's order").onSelect();
+    await nextTick();
     expect(titles()).toEqual(['Party', 'Bag']);
   });
 

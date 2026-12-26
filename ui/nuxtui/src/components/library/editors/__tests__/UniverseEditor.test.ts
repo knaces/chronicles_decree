@@ -27,6 +27,7 @@ import {
   clickOuterFooter,
   clickTab,
   mountEditor,
+  pressKey,
   query,
   queryAll,
   queryOuterFooter,
@@ -194,7 +195,7 @@ describe('UniverseEditor', () => {
     expect(draftOf()!.value.data.instructions![1]!.default_toggle).toBe(true);
     setInput('[data-universe-instruction-text="instructions:1"]', 'Keep going');
     await settle();
-    clickButton('[data-universe-instruction-move-up="instructions:1"]');
+    pressKey('[data-universe-instruction-row="instructions:1"] [data-drag-grip]', 'ArrowUp');
     await settle();
     expect(draftOf()!.value.data.instructions![0]!).toMatchObject({
       name: 'Instruction',
@@ -219,7 +220,7 @@ describe('UniverseEditor', () => {
     await settle();
     setInput('[data-universe-greeting="1:1"]', 'Second greeting');
     await settle();
-    clickButton('[data-universe-greeting-move-up="1:1"]');
+    pressKey('[data-universe-greeting-row="1:1"] [data-drag-grip]', 'ArrowUp');
     await settle();
     expect(draftOf()!.value.data.scenarios![1]!).toMatchObject({
       name: 'Beach',
@@ -616,7 +617,7 @@ describe('UniverseEditor', () => {
     expect(query('[data-form-section="Regex rules"] [data-section-summary]').textContent).toBe('3 rules, 1 off');
     clickButton('[data-form-section="Regex rules"] [data-section-toggle]');
 
-    clickButton('[data-regex-row] [data-regex-row-move="down"]');
+    pressKey('[data-regex-row] [data-drag-grip]', 'ArrowDown');
     await settle();
     clickButton('[data-regex-add]');
     await settle();

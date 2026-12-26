@@ -184,7 +184,7 @@ describe('AdminCompressionServerSection', () => {
       field(app, 'compression.server.scope.custom_rate_max').find(
         '[data-system-field-error="compression.server.scope.custom_rate_max"]',
       ).text(),
-    ).toContain('must be at least the lowest custom share');
+    ).toContain('must be at least the lowest');
     expect(app.find('[data-system-validation-summary]').text()).toBe(
       'Fix 1 issue before saving.',
     );

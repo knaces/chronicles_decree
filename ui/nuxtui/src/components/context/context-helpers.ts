@@ -124,7 +124,7 @@ export function budgetSections(report: BudgetReport | null | undefined): BudgetS
         { key: 'verbatim', label: 'Recent turns, word for word', value: share(true, used.verbatim, targets.verbatim) },
         {
           key: 'compression',
-          label: 'Older turns, shortened',
+          label: 'Older turns, compressed',
           value: share(targets.compression > 0, used.compression, targets.compression),
         },
         { key: 'summary', label: 'Summary', value: share(Boolean(report.summary_on), used.summary, targets.summary) },
@@ -172,8 +172,8 @@ export function loreActivationGroups(
 ): LoreGroupVM[] {
   if (!activation) return [];
   return [
-    { key: 'baked', label: 'In a fixed place', items: stringArray(activation.baked) },
-    { key: 'transient', label: 'At the end', items: stringArray(activation.transient) },
+    { key: 'baked', label: 'In the prompt prefix', items: stringArray(activation.baked) },
+    { key: 'transient', label: 'Transient, at the end', items: stringArray(activation.transient) },
     { key: 'appends', label: 'Added since the last rebuild', items: stringArray(activation.appends) },
     { key: 'deferred', label: 'Waiting for the next rebuild', items: stringArray(activation.deferred) },
     { key: 'dropped', label: 'Left out, no room', items: stringArray(activation.dropped) },
@@ -512,7 +512,7 @@ export function contextUsage(preview: PromptContextResponse | null): ContextUsag
     parts: [
       { key: 'instructions', label: 'Instructions and cards', value: instructions },
       { key: 'lore', label: 'Lore', value: lore },
-      { key: 'older', label: 'Older turns, shortened', value: older },
+      { key: 'older', label: 'Older turns, compressed', value: older },
       { key: 'turns', label: 'Turns, word for word', value: left },
       { key: 'free', label: 'Free', value: unused },
     ],

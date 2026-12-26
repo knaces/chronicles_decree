@@ -48,6 +48,8 @@ describe('storage definition edits', () => {
     expect(core.removeField(core.addField(card(), 0), 0, 3)).toEqual(card());
     expect(core.removeTable(core.addTable(card()), 2)).toEqual(card());
     expect(core.removeDisplay(core.addDisplay(card()), 2)).toEqual(card());
+    expect(core.moveTable(core.moveTable(card(), 0, 1), 1, 0)).toEqual(card());
+    expect(core.tablesOf(core.moveTable(card(), 1, 0))[0]).toEqual(core.tablesOf(card())[1]);
     expect(core.removeEntry(core.addEntry(card(), core.tablesOf(card())[0]!), 'people', 'New entry')).toEqual(card());
   });
 

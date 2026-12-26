@@ -78,11 +78,11 @@ export const PROFILE_HELP: Record<string, string> = {
   'generation.max_chat_jobs':
     'How much of that one chat may use.',
   'generation.adaptive.enabled':
-    'When a service answers that it is busy, fewer calls run at once until it recovers.',
+    'Adaptive concurrency: when a service answers that it is busy or a rate limit is reached, fewer calls run at once until it recovers.',
   'generation.adaptive.min_concurrency':
     'Slowing down stops here.',
   'generation.adaptive.pool_max':
-    'Also the most it goes back up to.',
+    'It starts with this many and, after slowing down, goes back up to it.',
   'generation.adaptive.increment_timer_secs':
     'Shorter returns to full speed sooner and is refused more often.',
   'generation.adaptive.initial_cooldown_secs':
@@ -130,7 +130,7 @@ export const PROFILE_HELP: Record<string, string> = {
   'scroll.lore.append_tokens':
     'The smaller of this and the percent counts; 0 means this side sets no limit.',
   'scroll.lore.transient_percent':
-    'Part of the lore budget for entries that are sent anew every turn. Not a hard limit.',
+    'Part of the lore budget for transient entries, which are sent anew at the end every turn. Not a hard limit.',
   'scroll.recall.max_tokens':
     'Quotes old turns that left the prompt when a new message touches on them. 0 is off; 1000 is a sensible start.',
   'scroll.connection.budget.mode':
@@ -150,17 +150,17 @@ export const PROFILE_HELP: Record<string, string> = {
   'scroll.connection.budget.shares.compression':
     'Room for turns before those, in shortened form. Higher reaches further back in some detail and leaves less for the summary. Lower sums up more of them.',
   'scroll.connection.cache.ttl_secs':
-    'When a chat rested longer, the prompt is built anew, since there is no cache left to save. 0 never does that.',
+    'How long the provider keeps a cached prompt. When a chat rested longer, the prompt is built anew, since there is no cache left to save. 0 never does that.',
   'scroll.connection.cache.death_secs':
     'Frees memory for chats nobody has used for this long. The next reply builds the prompt again.',
   'scroll.connection.cache.previous_response_id':
-    'Auto sends nothing. On never affects a new message; it only marks a repeated call without one, such as writing an image prompt, for a service that takes previous_response_id.',
+    'The id of the last response, so a service can continue from it. Auto sends nothing. On never affects a new message; it only marks a repeated call without one, such as writing an image prompt, for a service that takes previous_response_id.',
   'scroll.connection.cache.prompt_cache_key':
     'Helps services such as OpenAI find the cache of this chat again. Auto sends it where it is known to work.',
   'scroll.connection.cache.breakpoints':
-    'Claude caches only what the request marks. Auto marks Claude models on OpenRouter and NanoGPT; choose On only for another service that takes cache_control.',
+    'Breakpoints mark which part of the prompt to cache. Claude caches only what the request marks. Auto marks Claude models on OpenRouter and NanoGPT; choose On only for another service that takes cache_control.',
   'scroll.connection.cache.breakpoint_ttl':
-    'Each use renews them. One hour costs more to write (2x input price instead of 1.25x) and pays off when turns are often more than 5 minutes apart.',
+    'How long a marked part stays cached. Each use renews it. One hour costs more to write (2x input price instead of 1.25x) and pays off when turns are often more than 5 minutes apart.',
   'scroll.connection.cache.billing_mode':
     'A subscription or credit plan that counts cached tokens in full gains nothing from keeping the cache alive, so that is turned off.',
   'scroll.connection.cache.keepalive':

@@ -312,10 +312,10 @@ function removeInstruction(section: 'instructions' | 'post_instructions', index:
 
 function moveInstruction(
   section: 'instructions' | 'post_instructions',
-  index: number,
-  direction: 'up' | 'down',
+  from: number,
+  to: number,
 ): void {
-  updateInstructionList(section, (list) => moveArrayItem(list, index, direction) ?? list);
+  updateInstructionList(section, (list) => moveArrayItem(list, from, to));
 }
 
 function mutateInstruction(
@@ -400,8 +400,8 @@ function removeScenario(index: number): void {
   updateScenarioList((list) => list.filter((_, current) => current !== index));
 }
 
-function moveScenario(index: number, direction: 'up' | 'down'): void {
-  updateScenarioList((list) => moveArrayItem(list, index, direction) ?? list);
+function moveScenario(from: number, to: number): void {
+  updateScenarioList((list) => moveArrayItem(list, from, to));
 }
 
 function mutateScenario(index: number, mutator: (scenario: Scenario) => Scenario): void {
@@ -465,11 +465,8 @@ function removeGreeting(index: number, greetingIndex: number): void {
   );
 }
 
-function moveGreeting(index: number, greetingIndex: number, direction: 'up' | 'down'): void {
-  updateScenarioGreetings(
-    index,
-    (greetings) => moveArrayItem(greetings, greetingIndex, direction) ?? greetings,
-  );
+function moveGreeting(index: number, from: number, to: number): void {
+  updateScenarioGreetings(index, (greetings) => moveArrayItem(greetings, from, to));
 }
 
 function setGreeting(index: number, greetingIndex: number, next: unknown): void {
@@ -865,7 +862,7 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
               :text-of="(item) => item.instructions"
               :disabled="draft.saving.value"
               @add="addInstruction(section)"
-              @move="(index, direction) => moveInstruction(section, index, direction)"
+              @move="(from, to) => moveInstruction(section, from, to)"
               @duplicate="(index) => updateInstructionList(section, (list) => duplicateArrayItem(list, index, 'name'))"
               @remove="(index) => removeInstruction(section, index)"
             >
@@ -1056,7 +1053,7 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
               :landed="landedIn(`scenarios/${index}/greetings`)"
               @guided="guidedAdd('greeting', scenario.name)"
               @add="addGreeting(index)"
-              @move="(greetingIndex, direction) => moveGreeting(index, greetingIndex, direction)"
+              @move="(from, to) => moveGreeting(index, from, to)"
               @duplicate="(greetingIndex) => updateScenarioGreetings(index, (list) => duplicateArrayItem(list, greetingIndex))"
               @remove="(greetingIndex) => removeGreeting(index, greetingIndex)"
             >
@@ -1119,7 +1116,7 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
             :landed="landedIn('characters')"
             @guided="guidedAdd('character')"
             @add="addCharacter"
-            @move="(index, direction) => updateCharacters((list) => moveArrayItem(list, index, direction) ?? list)"
+            @move="(from, to) => updateCharacters((list) => moveArrayItem(list, from, to))"
             @duplicate="duplicateCharacter"
             @remove="(index) => updateCharacters((list) => list.filter((_, current) => current !== index))"
           >

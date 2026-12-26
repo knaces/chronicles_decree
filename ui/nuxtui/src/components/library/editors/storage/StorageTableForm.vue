@@ -77,7 +77,7 @@ const isGroup = (value: unknown): value is JsonObject => core.fitsType('object',
     :summary-of="core.fieldSummary"
     :disabled="saving"
     @add="emit('change', core.addField(definition, index))"
-    @move="(at, direction) => emit('change', core.moveField(definition, index, at, direction))"
+    @move="(from, to) => emit('change', core.moveField(definition, index, from, to))"
     @duplicate="(at) => emit('change', core.duplicateField(definition, index, at))"
     @remove="(at) => emit('change', core.removeField(definition, index, at))"
   >

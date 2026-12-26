@@ -45,10 +45,13 @@ import {
   speakerName,
   splitBadges,
 } from './helpers';
+import type { MessagePages } from './helpers';
 import ChatProse from './ChatProse.vue';
 import { injectViewExpressions } from '@/composables/view-expressions';
 import { injectViewMacros } from '@/composables/view-macros';
 import ExpressionPortrait from './ExpressionPortrait.vue';
+import ScrollPane from '@/components/container/ScrollPane.vue';
+import SwipePages from '@/components/container/SwipePages.vue';
 import VariantPager from './VariantPager.vue';
 
 const props = withDefaults(
@@ -57,6 +60,8 @@ const props = withDefaults(
     selectionMode?: boolean;
     selected?: boolean;
     variantInfo?: RowVariants | null;
+    /** Versions the host switches itself: the greetings of a scenario. */
+    pages?: MessagePages | null;
     /** Optional portrait source supplied by the host; no avatar when absent. */
     avatarSrc?: string | null;
     /** Live stage that extends this reply or writes a new version of it. */
@@ -66,6 +71,7 @@ const props = withDefaults(
     selectionMode: false,
     selected: false,
     variantInfo: null,
+    pages: null,
     avatarSrc: null,
     continuation: null,
   },
@@ -513,14 +519,34 @@ async function stepVariant(delta: -1 | 1): Promise<void> {
     return;
   }
   const next = chat.nextVariantIndex(rowId, delta);
-  if (next === null) return;
+  if (next !== null) await showVariant(next);
+}
+
+async function showVariant(index: number): Promise<boolean> {
+  if (variantBusy.value) return false;
+  const id = chatId.value;
+  const rowId = props.row.id;
   variantBusy.value = true;
   rowUi.clearInlineError(id, rowId);
-  const ok = await chat.selectVariant(rowId, next);
-  if (guard.disposed) return;
+  const ok = await chat.selectVariant(rowId, index);
+  if (guard.disposed) return ok;
   variantBusy.value = false;
   if (!ok) rowUi.setInlineError(id, rowId, chat.actionError?.message ?? 'Could not switch version');
+  return ok;
 }
+
+/** Versions a swipe leads to. A new one is only written by the button or its key. */
+const pages = computed<MessagePages | null>(() => {
+  if (props.pages) return props.pages;
+  const info = props.variantInfo;
+  if (!info || info.total < 2) return null;
+  return {
+    index: info.index,
+    texts: props.row.variants.map((text, index) => (index === info.index ? props.row.text : text)),
+    show: showVariant,
+    locked: variantBusy.value,
+  };
+});
 
 async function writeVersion(): Promise<void> {
   if (variantBusy.value) return;
@@ -709,10 +735,11 @@ onBeforeUnmount(() => {
           color="warning"
           variant="subtle"
           title="This message changed while you were editing"
-          :description="`Current text: ${props.row.text}`"
-          :ui="{ description: 'line-clamp-4 whitespace-pre-wrap' }"
           role="alert"
         >
+          <template #description>
+            <ScrollPane class="max-h-40 whitespace-pre-wrap wrap-anywhere">Current text: {{ props.row.text }}</ScrollPane>
+          </template>
           <template #actions>
             <UButton
               label="Keep my text"
@@ -762,11 +789,27 @@ onBeforeUnmount(() => {
             :items="feelingItems"
           />
           <ChatProse
+            v-if="!pages || props.continuation"
             class="flex-1"
             :text="bodyText"
             :target="displayTarget"
             :streaming="props.continuation !== null"
           />
+          <SwipePages
+            v-else
+            v-slot="{ index }"
+            class="flex-1"
+            :index="pages.index"
+            :total="pages.texts.length"
+            :label="`Versions of the message from ${speaker}`"
+            :show="pages.show"
+            :locked="pages.locked"
+          >
+            <ChatProse
+              :text="pages.texts[index] ?? ''"
+              :target="displayTarget"
+            />
+          </SwipePages>
         </div>
         <span v-if="props.continuation" class="text-meta text-muted" data-continuing>
           {{ rewriting ? 'Writing a new version' : 'Continuing' }} &middot; not saved yet

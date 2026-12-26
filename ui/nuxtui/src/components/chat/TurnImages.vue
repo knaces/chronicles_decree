@@ -13,6 +13,7 @@ import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
+import SwipePages from '@/components/container/SwipePages.vue';
 import ImageTile from '@/components/media/ImageTile.vue';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import {
@@ -111,9 +112,12 @@ function stepVariant(rootId: string, delta: -1 | 1): void {
     0,
     group.images.findIndex((image) => image.id === current.id),
   );
-  const next = group.images[wrapIndex(currentIndex + delta, group.images.length)];
-  if (!next) return;
-  activeIds.value = { ...activeIds.value, [rootId]: next.id };
+  showVariant(rootId, wrapIndex(currentIndex + delta, group.images.length));
+}
+
+function showVariant(rootId: string, index: number): void {
+  const next = groups.value.find((group) => group.rootId === rootId)?.images[index];
+  if (next) activeIds.value = { ...activeIds.value, [rootId]: next.id };
 }
 
 function metaLabel(image: ImageRow): string {
@@ -354,13 +358,22 @@ function stripGlyph(status: string): string {
             :data-turn-image-group="card.rootId"
             :aria-label="`Image ${statusLabel(card.active.status)}: ${card.active.prompt || card.active.id}`"
           >
-            <ImageTile
-              :image="card.active"
-              :chat-id="chat.activeChatId"
-              max-height="14rem"
-              openable
-              @open="openLightbox"
-            />
+            <SwipePages
+              v-slot="{ index }"
+              :index="card.index"
+              :total="card.total"
+              label="Image variants"
+              :show="(index) => showVariant(card.rootId, index)"
+              mouse
+            >
+              <ImageTile
+                :image="card.root.images[index] ?? card.active"
+                :chat-id="chat.activeChatId"
+                max-height="14rem"
+                openable
+                @open="openLightbox"
+              />
+            </SwipePages>
 
             <div
               v-if="card.total > 1"

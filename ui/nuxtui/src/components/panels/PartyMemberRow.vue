@@ -12,6 +12,8 @@ import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
+import DragGrip from '@/components/container/DragGrip.vue';
+import type { DragOrder } from '@/composables/use-drag-order';
 import FormField from '@/components/container/FormField.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import WithHelp from '@/components/container/WithHelp.vue';
@@ -42,15 +44,13 @@ const props = defineProps<{
   activity?: PartyMemberActivity | undefined;
   canAsk: boolean;
   askBlockedReason: string;
-  first: boolean;
-  last: boolean;
+  order: DragOrder;
 }>();
 const emit = defineEmits<{
   ask: [];
   stop: [];
   /** A change that is saved at once. */
   now: [change: Partial<Pick<PartyDraftMember, 'enabled' | 'present'>>];
-  move: [delta: -1 | 1];
   remove: [];
 }>();
 
@@ -103,10 +103,6 @@ const menu = computed<DropdownMenuItem[][]>(() => [
     { label: 'Connection', icon: icons.plug, onSelect: () => void openSection(connectionSection.value) },
     { label: 'Extra instructions', icon: icons.pencil, onSelect: () => void openSection(instructionSection.value) },
   ],
-  [
-    { label: 'Move up', icon: icons.chevronUp, disabled: props.first, onSelect: () => emit('move', -1) },
-    { label: 'Move down', icon: icons.chevronDown, disabled: props.last, onSelect: () => emit('move', 1) },
-  ],
   [{ label: 'Remove', icon: icons.trash, color: 'error', onSelect: () => emit('remove') }],
 ]);
 </script>
@@ -115,12 +111,16 @@ const menu = computed<DropdownMenuItem[][]>(() => [
   <PartyRow
     ref="row"
     data-party-member
+    v-bind="props.order.item(props.member.key)"
     :data-member-id="props.member.id"
     :data-member-key="props.member.key"
     :name="props.name"
     :initials="initials(props.name)"
     :character="props.character"
   >
+    <template #leading>
+      <DragGrip :id="props.member.key" :order="props.order" :label="props.name" />
+    </template>
     <template #line>
       <span
         v-if="status"

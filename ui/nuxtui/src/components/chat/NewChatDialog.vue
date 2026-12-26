@@ -13,6 +13,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UForm from '@nuxt/ui/components/Form.vue';
 import FormField from '@/components/container/FormField.vue';
+import PickedList from '@/components/container/PickedList.vue';
 import ScrollPane from '@/components/container/ScrollPane.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import ULink from '@nuxt/ui/components/Link.vue';
@@ -126,7 +127,10 @@ const partyCharacterIds = computed(() =>
   selectedCharacterIds.value.filter((id) => id !== personaId.value),
 );
 const characterOptions = computed(() =>
-  collections.characters.filter((sheet) => sheet.id !== personaId.value).map((sheet) => ({ label: entityDisplayName(sheet) || sheet.id, value: sheet.id })),
+  collections.characters.filter((sheet) => sheet.id !== personaId.value).map((sheet) => ({ label: entityDisplayName(sheet) || sheet.id,
+    value: sheet.id,
+    text: sheet.data?.description?.description ?? '',
+  })),
 );
 
 const settingsLoading = computed(() => settings.loading);
@@ -191,6 +195,7 @@ const promptbookOptions = computed(() =>
   collections.promptbookEntries.map((entry) => ({
     label: entry.name || entry.display_name || entry.id,
     value: entry.id,
+    text: entry.text,
   })),
 );
 const lorebookOptions = computed(() =>
@@ -596,6 +601,12 @@ onMounted(() => {
               :disabled="creating || promptbookLoading || !promptbookLoaded"
               class="w-full"
             />
+            <PickedList
+              v-model="selectedPromptbookRefs"
+              :items="promptbookOptions"
+              label="Added promptbook entries, in the order of the prompt"
+              :disabled="creating"
+            />
             <div v-if="promptbookError" class="mt-2">
               <UAlert color="error" variant="subtle" title="Promptbook unavailable" :description="promptbookError" role="alert">
                 <template #actions>
@@ -678,6 +689,12 @@ onMounted(() => {
               :loading="charactersLoading"
               :disabled="creating || charactersLoading || !charactersLoaded"
               class="w-full"
+            />
+            <PickedList
+              v-model="selectedCharacterIds"
+              :items="characterOptions"
+              label="Added characters, in the order of the party"
+              :disabled="creating"
             />
             <div v-if="charactersError" class="mt-2">
               <UAlert color="error" variant="subtle" title="Characters unavailable" :description="charactersError" role="alert">
