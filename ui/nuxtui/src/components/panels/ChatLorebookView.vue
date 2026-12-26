@@ -208,7 +208,7 @@ function entryKey(item: unknown): string {
         size="xs"
         square
         color="neutral"
-        variant="ghost"
+        variant="soft"
         class="touch-target touch-square -ms-1"
         title="Back to notes and lorebooks"
         aria-label="Back to notes and lorebooks"

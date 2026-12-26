@@ -351,7 +351,7 @@ if (hostsOwnChrome) {
             label="Close"
             aria-label="Close"
             color="neutral"
-            variant="ghost"
+            variant="soft"
             class="touch-target"
             :disabled="popoutFooterBusy"
             @click="closePopout"

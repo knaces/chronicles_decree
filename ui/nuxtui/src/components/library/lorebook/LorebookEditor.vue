@@ -314,7 +314,7 @@ async function onCancelEntry(): Promise<void> {
               :icon="icons.chevronLeft"
               label="Back to entries"
               color="neutral"
-              variant="ghost"
+              variant="soft"
               size="sm"
               class="touch-target"
               @click="onCancelEntry"

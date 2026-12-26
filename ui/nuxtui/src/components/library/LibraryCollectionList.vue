@@ -287,7 +287,7 @@ async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<
         data-library-show-all
         :icon="icons.grid"
         color="neutral"
-        variant="ghost"
+        variant="soft"
         size="sm"
         square
         class="touch-target touch-square"

@@ -99,7 +99,7 @@ function onClose(): void {
           label="Close"
           aria-label="Close"
           color="neutral"
-          variant="ghost"
+          variant="soft"
           class="touch-target"
           @click="onClose"
         />

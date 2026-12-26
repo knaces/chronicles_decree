@@ -22,10 +22,10 @@ const pages = computed(() => buildTopBarNavItems(route.path).filter((item) => it
     <div class="flex shrink-0 flex-wrap items-center gap-1 border-b border-default px-2 py-1">
       <UButton
         :to="chatPath"
-        :icon="icons.close"
+        :icon="icons.chevronLeft"
         label="Back to the chat"
-        color="neutral"
-        variant="soft"
+        color="primary"
+        variant="solid"
         size="sm"
         class="touch-target"
         data-back-to-chat

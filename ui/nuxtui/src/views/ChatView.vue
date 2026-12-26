@@ -142,8 +142,8 @@ function closeChat(): void {
           />
           <UButton
             label="Close chat"
-            color="neutral"
-            variant="ghost"
+            color="error"
+            variant="outline"
             size="sm"
             data-chat-error-close
             @click="closeChat"

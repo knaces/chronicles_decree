@@ -53,6 +53,9 @@ const selectContent =
 const comboboxContent =
   'w-auto min-w-(--reka-combobox-trigger-width) max-w-(--reka-combobox-content-available-width)';
 
+const neutralButtonFill =
+  'bg-accented/80 hover:bg-accented active:bg-accented disabled:bg-accented/80 aria-disabled:bg-accented/80';
+
 /**
  * `theme` plugin option: color aliases exposed to components and the default
  * variant applied to components whose own default is primary/md.
@@ -106,6 +109,14 @@ export const appConfigUi: AppConfigUI = {
     base: 'flex min-h-0 min-w-0 flex-1 flex-col mt-0 pb-0 space-y-0',
   },
   chatReasoning: chatReasoningUi,
+  // The vendor fills a soft or subtle neutral button with `bg-elevated`, which
+  // is white on near-white paper here; `bg-accented` reads as a button.
+  button: {
+    compoundVariants: [
+      { color: 'neutral', variant: 'soft', class: neutralButtonFill },
+      { color: 'neutral', variant: 'subtle', class: neutralButtonFill },
+    ],
+  },
   select: { slots: { content: selectContent, ...wrappedItem } },
   selectMenu: { slots: { content: comboboxContent, ...wrappedItem } },
   inputMenu: { slots: { content: comboboxContent, ...wrappedItem } },

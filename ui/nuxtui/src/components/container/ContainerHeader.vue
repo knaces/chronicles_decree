@@ -109,7 +109,7 @@ const actionsWrapperClass = computed(() =>
       <UButton
         :icon="icons.chevronLeft"
         color="neutral"
-        variant="ghost"
+        variant="soft"
         square
         :class="chromeButtonClass"
         aria-label="Back"
