@@ -17,7 +17,7 @@
 |---|---|
 | Shared label-help copy system | Unified label-help tooltips/copy across editors and settings; unscheduled. Current UI uses per-field inline help + vendor tooltips + tour/shortcut help. |
 | Live debug activity terminal | Live client activity log/debug terminal; unscheduled. Current Debug surface covers toggles, sync/health summary, and diagnostics links only. |
-| Panel-local free arrangement on side panels | Blank side panels can host freely arranged surfaces on top of them (panel-local window-style placement/z-order); unscheduled. |
+| Draggable windows and empty side panels | The user wants this for later (2026-12-26): add an empty side panel and put dialog-based tools on it as draggable windows, for things that do not need a whole side panel. Placement and stacking stay within the panel. `DraggableDialog.vue`, `DialogSurface.vue` and `dialog-drag.ts` (`ui/nuxtui/src/components/container/`) are kept for it, although no screen uses them yet. |
 | Action types and open studies | Action-type allowlist tightening (client `ActionRequest` vs server allowlist; contract-coordinated) + 3 unstarted deep-dives (card extension authoring, prompt-cache keepalive UI fit, selection-delete semantics). |
 | Vectors, lore by meaning, web search | Designed: [retrieval.md](retrieval.md). Vectors are a low-priority option: the user expects little from them. |
 | Guided research follow-ups | Lorebook steps search the web and read pages ([guided](../../server/docs/guided.md#research-lorebook-lore-entry)). Not tried with a real OpenRouter or NanoGPT account. Not built: a search service the user configures (for local models), research for universe and character steps (`KindSpec.Research`), a separate page reader for wikis that refuse automated readers. |

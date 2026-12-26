@@ -6,6 +6,8 @@
 // DialogSurface renders the visible title decoratively. Position is centered
 // on open and clamped during drag and viewport resize; dragging is disabled on
 // touch/narrow viewports.
+// No screen uses this yet. Keep it, with DialogSurface and dialog-drag: it is for
+// "Draggable windows and empty side panels" in docs/plans/backlog.md.
 import { computed, nextTick, ref, watch } from 'vue';
 import { useDraggable, useEventListener, useMediaQuery } from '@vueuse/core';
 import UModal from '@nuxt/ui/components/Modal.vue';
