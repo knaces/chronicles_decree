@@ -150,22 +150,41 @@ function onDoubleClick(event: MouseEvent): void {
   emit('collapse', { index, collapsed: !props.panes[index]?.collapsed });
 }
 
+/** The wanted widths, narrowed together where the window cannot hold them all. */
+function fittingWidths(): number[] {
+  const min = (index: number): number => props.panes[index]?.minWidth ?? 200;
+  const wanted = props.panes.map((pane, index) =>
+    pane.flex ? min(index) : pane.collapsed ? COLLAPSED_WIDTH : (props.widths[index] ?? min(index)),
+  );
+  const spare = wanted.map((value, index) =>
+    props.panes[index]!.flex || props.panes[index]!.collapsed ? 0 : Math.max(0, value - min(index)),
+  );
+  const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0);
+  const over = sum(wanted) - available.value;
+  const share = over > 0 && sum(spare) > 0 ? Math.min(1, over / sum(spare)) : 0;
+  return wanted.map((value, index) => value - spare[index]! * share);
+}
+
 function syncDesired(): void {
   if (layout.length !== props.panes.length || dragIndex !== null || keyboardIndex !== null) return;
   syncing = true;
   try {
-    props.panes.forEach((pane, index) => {
-      if (pane.flex) return;
+    const target = width.value > 0 ? fittingWidths() : [...props.widths];
+    // Those that give up room go first, or the others find none.
+    const order = props.panes.map((_, index) => index)
+      .filter((index) => !props.panes[index]!.flex)
+      .sort((a, b) => ((target[a] ?? 0) - (layout[a] ?? 0)) - ((target[b] ?? 0) - (layout[b] ?? 0)));
+    for (const index of order) {
       const panel = splitter.value?.panelsRef[index];
-      if (!panel) return;
-      if (pane.collapsed) {
+      if (!panel) continue;
+      if (props.panes[index]!.collapsed) {
         if (!panel.isCollapsed) panel.collapse();
-      } else {
-        if (panel.isCollapsed) panel.expand();
-        const desired = props.widths[index];
-        if (desired !== undefined && Math.abs((layout[index] ?? 0) - desired) >= 1) panel.resize(desired);
+        continue;
       }
-    });
+      // Never expand(): it takes the width from before, at the cost of the other side.
+      const desired = target[index];
+      if (desired !== undefined && Math.abs((layout[index] ?? 0) - desired) >= 1) panel.resize(desired);
+    }
   } finally {
     syncing = false;
   }
