@@ -422,12 +422,12 @@ type BudgetShares struct {
 // ScrollBudgetConfig is the connection-scroll budget block (shipped fallback
 // scroll.connection.budget when the connection carries no override).
 type ScrollBudgetConfig struct {
-	Mode               string       `json:"mode,omitempty"`        // simple | advanced
-	Preset             string       `json:"preset,omitempty"`      // balanced | traditional
-	Compression        string       `json:"compression,omitempty"` // off | light | balanced | strong | custom
-	RebuildTurns       int          `json:"rebuild_turns,omitempty"`
-	RecentRounds       *int         `json:"recent_rounds,omitempty"`
-	Shares             BudgetShares `json:"shares,omitempty"`
+	Mode         string       `json:"mode,omitempty"`        // simple | advanced
+	Preset       string       `json:"preset,omitempty"`      // balanced | traditional
+	Compression  string       `json:"compression,omitempty"` // off | light | balanced | strong | custom
+	RebuildTurns int          `json:"rebuild_turns,omitempty"`
+	RecentRounds *int         `json:"recent_rounds,omitempty"`
+	Shares       BudgetShares `json:"shares,omitempty"`
 }
 
 // ScrollCacheConfig is the connection-scroll lifecycle/cache block. Scroll
@@ -544,14 +544,14 @@ type BudgetUsed struct {
 
 // BudgetReport is the planner snapshot shown in previews and payload metadata.
 type BudgetReport struct {
-	MCW        int           `json:"mcw"`
-	Mode       string        `json:"mode"`
-	Preset     string        `json:"preset"`
-	Hard       BudgetHard    `json:"hard"`
-	Available  int           `json:"available"`
-	Targets    BudgetTargets `json:"targets"`
-	Used       BudgetUsed    `json:"used"`
-	Warnings   []string      `json:"warnings,omitempty"`
+	MCW       int           `json:"mcw"`
+	Mode      string        `json:"mode"`
+	Preset    string        `json:"preset"`
+	Hard      BudgetHard    `json:"hard"`
+	Available int           `json:"available"`
+	Targets   BudgetTargets `json:"targets"`
+	Used      BudgetUsed    `json:"used"`
+	Warnings  []string      `json:"warnings,omitempty"`
 	// Hints say why a working prompt is tight; their messages are in Warnings.
 	Hints       []BudgetHint `json:"hints,omitempty"`
 	LoreCeiling int          `json:"lore_ceiling,omitempty"`
