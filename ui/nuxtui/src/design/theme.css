@@ -162,7 +162,20 @@
   display: grid;
   min-width: 0;
   gap: 0.75rem;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 52rem));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
+  --long-text-width: none;
+}
+
+/* The inset ring is painted under a scrollbar, so a scrolling text box would
+   lose its edge there. The outline draws the same ring above it. */
+textarea.ring-inset {
+  outline: 1px solid var(--tw-ring-color);
+  outline-offset: -1px;
+}
+
+textarea.ring-inset:focus-visible {
+  outline-width: 2px;
+  outline-offset: -2px;
 }
 
 .touch-target {

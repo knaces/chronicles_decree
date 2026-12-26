@@ -1914,13 +1914,164 @@ describe('guided rewrite of one greeting', () => {
     // Asking about another place starts empty and does not take this draft over.
     await store.openGuidedForHost({ hostKind: 'universe', hostId: 'u1' }, { kind: 'greeting', scenario: 'Harbor' });
     expect(store.activeInput.brief).toBe('');
-    expect(store.pendingResult).toBeNull();
+    expect(store.pendingResults).toHaveLength(1);
     await store.openGuidedForHost(
       { hostKind: 'universe', hostId: 'u1' },
       { kind: 'greeting', scenario: 'Harbor', greeting: 0 },
     );
     expect(await store.finishGuided()).toEqual({ ok: true });
     expect(greetings()).toEqual(['One.', ...before.slice(1)]);
+  });
+});
+
+describe('guided drafts are never lost', () => {
+  const HOST = { hostKind: 'universe' as const, hostId: 'u1' };
+  const value = (): UniverseDraftValue =>
+    useDraftsStore().get(draftKey('universe', 'u1'))!.value as UniverseDraftValue;
+  const greetings = (): string[] => value().data.scenarios![0]!.greetings!;
+
+  async function start(store: ReturnType<typeof useGuidedStore>, kind = 'greeting'): Promise<void> {
+    await store.openGuidedForHost(HOST, { kind, ...(kind === 'greeting' ? { scenario: 'Harbor' } : {}) });
+    store.setBrief('write one');
+    await flush();
+    await advancePreview();
+  }
+
+  async function generate(
+    store: ReturnType<typeof useGuidedStore>,
+    artifact: Record<string, unknown>,
+    kind = 'greeting',
+  ): Promise<string> {
+    expect((await store.generateCard()).ok).toBe(true);
+    await flush();
+    const id = await completeLatestRequest(store, artifact, kind);
+    await advancePreview();
+    return id;
+  }
+
+  async function ready(first = 'Greeting A'): Promise<ReturnType<typeof useGuidedStore>> {
+    const store = useGuidedStore();
+    const draft = universeDraft();
+    draft.data.scenarios![0]!.greetings = [first];
+    openUniverseDraft('u1', draft);
+    await start(store);
+    return store;
+  }
+
+  it('adds three greetings written in one dialog, the first in the empty place', async () => {
+    const store = await ready(' ');
+    for (const text of ['One.', 'Two.', 'Three.']) await generate(store, { greetings: [text] });
+    expect(store.pendingResults).toHaveLength(3);
+    expect(store.unaddedDrafts).toHaveLength(0);
+    expect(await store.finishGuided()).toEqual({ ok: true });
+    expect(greetings()).toEqual(['One.', 'Two.', 'Three.']);
+    expect(store.landed?.scrollTo).toBe('scenarios/0/greetings/0');
+    expect(store.landed?.open).toHaveLength(4);
+  });
+
+  it('adds three greetings when guided add is opened three times', async () => {
+    const store = await ready();
+    for (const text of ['One.', 'Two.', 'Three.']) {
+      await start(store);
+      await generate(store, { greetings: [text] });
+      expect(await store.finishGuided()).toEqual({ ok: true });
+    }
+    expect(greetings()).toEqual(['Greeting A', 'One.', 'Two.', 'Three.']);
+  });
+
+  it('keeps drafts when the dialog closes and opens again', async () => {
+    const store = await ready();
+    await generate(store, { greetings: ['One.'] });
+    store.close();
+    await start(store);
+    await generate(store, { greetings: ['Two.'] });
+    expect(await store.finishGuided()).toEqual({ ok: true });
+    expect(greetings()).toEqual(['Greeting A', 'One.', 'Two.']);
+  });
+
+  it('keeps the order they were written in, whichever was kept first', async () => {
+    const store = await ready();
+    await generate(store, { greetings: ['One.'] });
+    const two = await generate(store, { greetings: ['Two.'] });
+    await generate(store, { greetings: ['Three.'] });
+    store.acceptRequest(two);
+    await store.finishGuided();
+    expect(greetings()).toEqual(['Greeting A', 'One.', 'Two.', 'Three.']);
+  });
+
+  it('leaves out only what the user leaves out, and says so before it is dropped', async () => {
+    const store = await ready();
+    const one = await generate(store, { greetings: ['One.'] });
+    const two = await generate(store, { greetings: ['Two.'] });
+    store.leaveOut(one);
+    store.acceptRequest(two);
+    store.leaveOut(two);
+    expect(store.unaddedDrafts.map((draft) => draft.id)).toEqual([one, two]);
+    expect(store.finishBlockReason?.code).toBe('no_accepted');
+    store.acceptRequest(two);
+    expect(store.unaddedDrafts.map((draft) => draft.id)).toEqual([one]);
+    await store.finishGuided();
+    expect(greetings()).toEqual(['Greeting A', 'Two.']);
+  });
+
+  it('does not finish while a draft is being written', async () => {
+    const store = await ready();
+    await generate(store, { greetings: ['One.'] });
+    await store.generateCard();
+    await flush();
+    expect(store.hasLiveRequest).toBe(true);
+    expect((await store.finishGuided()).reason).toContain('Wait for the draft');
+    expect(store.requests).toHaveLength(2);
+    await completeLatestRequest(store, { greetings: ['Two.'] }, 'greeting');
+    expect((await store.finishGuided()).ok).toBe(true);
+    expect(greetings()).toEqual(['Greeting A', 'One.', 'Two.']);
+  });
+
+  it('adds every scenario, and one universe: the kept one, else the newest', async () => {
+    const store = await ready();
+    await start(store, 'scenario');
+    await generate(store, { name: 'Storm' }, 'scenario');
+    await generate(store, { name: 'Calm' }, 'scenario');
+    await start(store, 'universe');
+    const first = await generate(store, { ...UNIVERSE_ARTIFACT, name: 'First' }, 'universe');
+    const second = await generate(store, { ...UNIVERSE_ARTIFACT, name: 'Second' }, 'universe');
+    expect(store.unaddedDrafts.map((draft) => draft.id)).toEqual([first]);
+    store.acceptRequest(second);
+    store.acceptRequest(first);
+    expect(store.unaddedDrafts.map((draft) => draft.id)).toEqual([second]);
+    expect((await store.finishGuided()).ok).toBe(true);
+    expect(value().name).toBe('First');
+    expect(value().data.scenarios!.map((scenario) => scenario.name)).toEqual(['Harbor', 'Storm', 'Calm']);
+  });
+
+  it('creates every new character, and every entry of a book', async () => {
+    const store = await ready();
+    store.close();
+    const make = async (kind: string, artifact: Record<string, unknown>): Promise<void> => {
+      store.setBrief('write one');
+      await flush();
+      await advancePreview();
+      await generate(store, artifact, kind);
+    };
+    await store.openGuidedNew('character');
+    mocks.charactersCreate
+      .mockResolvedValueOnce({ id: 'c1', name: 'Ana' })
+      .mockResolvedValueOnce({ id: 'c2', name: 'Bo' });
+    const sheet = { description: { content: 'x' }, notes: { content: '' } };
+    await make('character', { name: 'Ana', ...sheet });
+    await make('character', { name: 'Bo', ...sheet });
+    expect(await store.finishGuided()).toEqual({ ok: true, created: { kind: 'character', id: 'c2' } });
+    expect(mocks.charactersCreate).toHaveBeenCalledTimes(2);
+
+    await store.openGuidedLoreEntry({ chatId: null, id: 'b1', name: 'Harbor', entries: [] });
+    mocks.entryCreate.mockImplementation(async (_book: string, body: { key: string }) => ({ id: body.key, book_id: 'b1', ...body }));
+    await make('lore_entry', { key: 'Fog', spec: { description: 'a' } });
+    await make('lore_entry', { key: 'Fog', spec: { description: 'b' } });
+    expect((await store.finishGuided()).ok).toBe(true);
+    expect(mocks.entryCreate.mock.calls.map((call) => [call[1].key, call[1].position])).toEqual([
+      ['Fog', 0],
+      ['Fog 2', 1],
+    ]);
   });
 });
 

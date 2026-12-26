@@ -37,6 +37,8 @@ import {
   guidedGreetingScenarioOptions,
   guidedHostDraftKey,
   guidedKindAppliesToHost,
+  guidedLandings,
+  guidedSlot,
   guidedLorebookBundle,
   guidedReachableKinds,
   guidedResultSources,
@@ -72,6 +74,7 @@ import type {
   GuidedBook,
   GuidedFitError,
   GuidedHostBinding,
+  GuidedLanding,
   GuidedRewrite,
   GuidedHostDraftLike,
   GuidedHostEntityLike,
@@ -116,6 +119,8 @@ interface GuidedCard {
   editedJson?: string;
   draftError: string | null;
   accepted: boolean;
+  /** The user said not to add it. */
+  leftOut?: boolean;
   /** Name under which this result was saved to the library. */
   savedAs?: string;
   saving?: boolean;
@@ -296,6 +301,8 @@ export const useGuidedStore = defineStore('guided', () => {
   let previewTimer: ReturnType<typeof setTimeout> | null = null;
 
   const submitting = ref(false);
+  /** Where the last finished drafts went; the editor showing them clears it. */
+  const landed = ref<GuidedLanding | null>(null);
   /** The finished record is being created. */
   const saving = ref(false);
 
@@ -693,36 +700,48 @@ export const useGuidedStore = defineStore('guided', () => {
     }),
   );
 
-  /** The newest finished result of this step, when none of the step is accepted yet. */
-  const pendingResult = computed<GuidedRequest | null>(() => {
-    const kind = activeKind.value;
-    const { greetingTargetScenario: scenario, greetingIndex: index } = activeInput.value;
-    // A draft that rewrites one greeting never stands in for another's.
-    const sameTarget = (at: number | null | undefined, of: string | null): boolean =>
-      kind !== GUIDED_GREETING_KIND || ((at ?? null) === index && (index === null || of === scenario));
-    if (
-      currentHostAccepted.value.some(
-        (item) => item.kind === kind && sameTarget(item.rewrites?.index, item.targetScenario),
-      )
-    ) {
-      return null;
-    }
-    return (
-      [...requests.value].reverse().find(
-        (request) =>
-          request.kind === kind &&
-          sameTarget(request.rewrites?.index, request.greetingTargetScenario) &&
-          request.state === 'done' &&
-          !request.draftError &&
-          requestMatchesHost(request, boundHost.value),
-      ) ?? null
+  const hostDrafts = computed(() =>
+    requests.value.filter(
+      (request) =>
+        request.state === 'done' &&
+        request.artifact !== null &&
+        requestMatchesHost(request, boundHost.value),
+    ),
+  );
+
+  /**
+   * Finished drafts that finishing adds although nobody chose them: every one
+   * not left out. Where only one fits, the kept one, else the newest.
+   */
+  const pendingResults = computed<GuidedRequest[]>(() => {
+    const taken = new Set(
+      hostDrafts.value.filter((draft) => draft.accepted).map((draft) => guidedSlot(draft)),
     );
+    const pending: GuidedRequest[] = [];
+    for (const draft of [...hostDrafts.value].reverse()) {
+      if (draft.accepted || draft.draftError) continue;
+      const slot = guidedSlot(draft);
+      if (slot && taken.has(slot)) continue;
+      taken.add(slot);
+      if (!draft.leftOut) pending.unshift(draft);
+    }
+    return pending;
   });
+
+  /** Finished drafts that finishing would drop. */
+  const unaddedDrafts = computed<GuidedRequest[]>(() =>
+    hostDrafts.value.filter(
+      (draft) =>
+        !draft.accepted && draft.savedAs === undefined && !pendingResults.value.includes(draft),
+    ),
+  );
 
   const finishBlockReason = computed<GuidedBlockReason | null>(() =>
     computeGuidedFinishBlockReason({
       hasBoundHost: boundHost.value !== null,
-      acceptedCount: currentHostAccepted.value.length + (pendingResult.value ? 1 : 0),
+      writing:
+        liveRequest.value !== null && requestMatchesHost(liveRequest.value, boundHost.value),
+      acceptedCount: currentHostAccepted.value.length + pendingResults.value.length,
       hasHostDraft: hostHasDraft.value,
       hostValueAvailable: hostValue.value !== null,
       staleHost: staleHost.value,
@@ -1183,10 +1202,30 @@ export const useGuidedStore = defineStore('guided', () => {
       artifact: cloneValue(parsed.value),
       draftJson: request.draftJson,
     };
-    const others = acceptedArtifacts.value.filter((item) => item.requestId !== request.id);
-    acceptedArtifacts.value = [...others, accepted];
-    patchCard(requestId, { accepted: true, draftError: null });
+    const slot = guidedSlot(request);
+    const replaced = requests.value
+      .filter((entry) => slot && entry.id !== requestId && hostMatch(host, entry.host))
+      .filter((entry) => guidedSlot(entry) === slot)
+      .map((entry) => entry.id);
+    for (const id of replaced) patchCard(id, { accepted: false });
+    // In the order they were written, whichever was kept first.
+    const order = cards.value.map((card) => card.id);
+    acceptedArtifacts.value = [
+      ...acceptedArtifacts.value.filter(
+        (item) => item.requestId !== requestId && !replaced.includes(item.requestId),
+      ),
+      accepted,
+    ].sort((a, b) => order.indexOf(a.requestId) - order.indexOf(b.requestId));
+    patchCard(requestId, { accepted: true, leftOut: false, draftError: null });
     return { ok: true };
+  }
+
+  /** Finishing skips this draft; it can still be kept later. */
+  function leaveOut(requestId: string): void {
+    patchCard(requestId, { accepted: false, leftOut: true });
+    acceptedArtifacts.value = acceptedArtifacts.value.filter(
+      (item) => item.requestId !== requestId,
+    );
   }
 
   /**
@@ -1222,9 +1261,13 @@ export const useGuidedStore = defineStore('guided', () => {
     return { ok: true, id };
   }
 
-  /** Take the result just read, unless one of this step was accepted already. */
+  /** Take every finished draft that was not left out. */
   function acceptPending(): { ok: boolean; reason?: string } {
-    return pendingResult.value ? acceptRequest(pendingResult.value.id) : { ok: true };
+    for (const { id } of pendingResults.value) {
+      const accepted = acceptRequest(id);
+      if (!accepted.ok) return accepted;
+    }
+    return { ok: true };
   }
 
   /** Keep this level and go one down, building on it. */
@@ -1261,6 +1304,7 @@ export const useGuidedStore = defineStore('guided', () => {
       return { ok: false, reason: 'The record is not open. Open it in its editor before finishing.' };
     }
     let created: { kind: string; id: string } | undefined;
+    let landing: GuidedLanding | null = null;
     if (createsHost.value) {
       saving.value = true;
       const kind = entryKind.value || binding.hostKind;
@@ -1269,10 +1313,19 @@ export const useGuidedStore = defineStore('guided', () => {
       });
       if (!made.id) return { ok: false, reason: made.reason };
       created = { kind, id: made.id };
+      if (binding.book) landing = { host: binding, open: [], scrollTo: '', entryId: made.id };
     } else {
+      if (binding.hostKind === 'universe' && hostValue.value) {
+        const where = guidedLandings(
+          hostValue.value as UniverseDraftValue,
+          value as UniverseDraftValue,
+        );
+        if (where) landing = { host: binding, ...where };
+      }
       drafts.setValue(draftKey(binding.hostKind, binding.hostId), value);
     }
     endSession(binding);
+    landed.value = landing;
     return created ? { ok: true, created } : { ok: true };
   }
 
@@ -1282,8 +1335,14 @@ export const useGuidedStore = defineStore('guided', () => {
   ): Promise<{ id?: string; reason?: string }> {
     if (boundHost.value?.book) return createLoreEntries(boundHost.value.book);
     if (kind !== 'universe') {
-      const result = [...currentHostAccepted.value].reverse().find((item) => item.kind === kind);
-      return result ? saveToLibrary(result.requestId) : { reason: 'Generate a result first.' };
+      let id = '';
+      for (const { requestId } of currentHostAccepted.value) {
+        const made = await saveToLibrary(requestId);
+        if (!made.id) return made;
+        id = made.id;
+        dismissRequest(requestId);
+      }
+      return id ? { id } : { reason: 'Generate a result first.' };
     }
     const library = useLibraryStore();
     const card = await library.createUniverse(guidedUniverseInput(value as UniverseDraftValue));
@@ -1297,19 +1356,18 @@ export const useGuidedStore = defineStore('guided', () => {
     if (book.chatId !== null && book.chatId !== chatLore.activeChatId) {
       return { reason: 'Open the chat this entry belongs to first.' };
     }
+    const present =
+      book.chatId === null
+        ? library.entriesForBook(book.id)
+        : chatLore.entries.filter((item) => item.book_id === book.id);
+    const taken = new Set(present.map((item) => item.key.toLowerCase()));
+    let position = present.reduce((max, item) => Math.max(max, item.position), -1);
     let id = '';
     for (const { requestId, artifact } of currentHostAccepted.value) {
       const entry = guidedLoreEntry(artifact);
       if (!entry) continue;
-      const present =
-        book.chatId === null
-          ? library.entriesForBook(book.id)
-          : chatLore.entries.filter((item) => item.book_id === book.id);
-      const body = {
-        key: freeName(entry.key, new Set(present.map((item) => item.key.toLowerCase()))),
-        position: present.reduce((max, item) => Math.max(max, item.position), -1) + 1,
-        spec: entry.spec,
-      };
+      position += 1;
+      const body = { key: freeName(entry.key, taken), position, spec: entry.spec };
       const made =
         book.chatId === null
           ? await library.createLorebookEntry(book.id, body)
@@ -1376,6 +1434,7 @@ export const useGuidedStore = defineStore('guided', () => {
     at: { kind?: string; scenario?: string; greeting?: number } = {},
   ): Promise<void> {
     const prev = boundHost.value;
+    landed.value = null;
     entryKind.value = at.kind ?? '';
     const sameHost =
       prev !== null && prev.hostKind === host.hostKind && prev.hostId === host.hostId;
@@ -1635,8 +1694,10 @@ export const useGuidedStore = defineStore('guided', () => {
     createsHost,
     entryKind,
     nextSteps,
-    pendingResult,
+    pendingResults,
+    unaddedDrafts,
     saving,
+    landed,
     continueTo,
     openGuidedNew,
     // catalog / stepper
@@ -1708,6 +1769,7 @@ export const useGuidedStore = defineStore('guided', () => {
     dismissRequest,
     setRequestDraft,
     acceptRequest,
+    leaveOut,
     saveToLibrary,
     finishGuided,
     close,

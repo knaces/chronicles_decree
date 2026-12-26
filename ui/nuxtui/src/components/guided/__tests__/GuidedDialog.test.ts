@@ -70,7 +70,8 @@ vi.mock('@/stores', async () => {
     previewRequest: null as any,
     nextSteps: [] as any[],
     currentHostAccepted: [] as any[],
-    pendingResult: null as any,
+    pendingResults: [] as any[],
+    unaddedDrafts: [] as any[],
     createsHost: false,
     entryKind: 'universe',
     hostState: null as any,
@@ -89,6 +90,7 @@ vi.mock('@/stores', async () => {
     retryPreview: vi.fn(),
     generateCard: vi.fn(async () => ({ ok: true, requestId: 'req-new' })),
     acceptRequest: vi.fn(() => ({ ok: true })),
+    leaveOut: vi.fn(),
     retryRequest: vi.fn(async () => ({ ok: true })),
     cancelRequest: vi.fn(async () => ({ ok: true })),
     cancelLive: vi.fn(async () => ({ ok: true })),
@@ -230,6 +232,8 @@ function resetGuided(): void {
   g.previewFitError = null;
   g.nextSteps = [];
   g.currentHostAccepted = [];
+  g.pendingResults = [];
+  g.unaddedDrafts = [];
   for (const method of [
     'init',
     'selectStep',
@@ -1183,6 +1187,22 @@ describe('GuidedDialog footer lifecycle and confirms', () => {
     await flush();
     expect(mocks.guided.finishGuided).toHaveBeenCalledTimes(1);
     expect(q('[data-confirm-dialog-confirm]')).toBeNull();
+  });
+
+  it('says how many drafts finishing adds, and asks before it drops one', async () => {
+    mocks.guided.finishBlockReason = null;
+    mocks.guided.pendingResults = [{ id: 'a' }, { id: 'b' }];
+    mocks.guided.unaddedDrafts = [{ id: 'c' }];
+    mountDialog();
+    await flush();
+    expect(q('[data-guided-finish]')?.textContent).toContain('Add 2 drafts and finish');
+    click('[data-guided-finish]');
+    await flush();
+    expect(mocks.guided.finishGuided).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('One draft is not added. Finishing discards it.');
+    click('[data-confirm-dialog-confirm]');
+    await flush();
+    expect(mocks.guided.finishGuided).toHaveBeenCalledTimes(1);
   });
 
   it('surfaces a direct Finish failure inline and leaves the dialog open', async () => {

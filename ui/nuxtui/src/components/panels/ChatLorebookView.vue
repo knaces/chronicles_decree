@@ -3,7 +3,7 @@
 // the entries in a list that scrolls by itself, however many there are. An entry
 // opens its editor in the same place. The star links an entry into Notes and
 // never changes the entry.
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { DropdownMenuItem } from '@nuxt/ui';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -59,6 +59,18 @@ function guidedAdd(): void {
 
 /** Entry whose editor is open; `null` adds a new one. */
 const editing = ref<ChatLorebookEntry | null | undefined>(undefined);
+
+// The kept draft opens, unless another entry is being edited.
+watch(
+  () => guided.landed,
+  (now) => {
+    const book = now?.host.book;
+    if (!now?.entryId || book?.id !== props.book.id || book.chatId !== lore.activeChatId) return;
+    guided.landed = null;
+    const entry = findEntry(lore.entries, book.id, now.entryId);
+    if (entry && editing.value === undefined) editing.value = entry;
+  },
+);
 
 const writingId = ref<string | null>(null);
 async function write(entry: ChatLorebookEntry, run: () => Promise<unknown>): Promise<void> {

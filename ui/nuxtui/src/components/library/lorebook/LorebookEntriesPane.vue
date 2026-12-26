@@ -362,6 +362,17 @@ function guidedAddEntry(): void {
   });
 }
 
+// The kept draft opens like an entry added by hand.
+watch(
+  () => guided.landed,
+  async (now) => {
+    const book = now?.host.book;
+    if (!now?.entryId || !book || book.chatId !== null || book.id !== props.bookId) return;
+    guided.landed = null;
+    if (await leaveCurrentDraft()) emit('select', now.entryId);
+  },
+);
+
 // --- Reorder (complete permutation + book revision CAS) -------------------
 
 async function moveEntry(

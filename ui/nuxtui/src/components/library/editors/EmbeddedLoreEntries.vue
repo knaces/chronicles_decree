@@ -26,8 +26,9 @@ const props = withDefaults(
     hint?: string;
     emptyText?: string;
     guided?: boolean;
+    landed?: { open: readonly number[]; scrollTo: number } | null;
   }>(),
-  { title: 'Entries', hint: '', emptyText: 'No entries yet.', guided: false },
+  { title: 'Entries', hint: '', emptyText: 'No entries yet.', guided: false, landed: null },
 );
 const emit = defineEmits<{ 'update:modelValue': [entries: EmbeddedLoreEntry[]]; guided: [] }>();
 
@@ -72,6 +73,7 @@ function changeEntry(index: number, { key, spec }: EntryEditorOutput): void {
     :empty="emptyText"
     :items="entries"
     :guided="guided"
+    :landed="landed"
     :title-of="(entry) => entry.key || 'Unnamed'"
     :summary-of="(entry) => firstLine(text(entry))"
     :text-of="text"

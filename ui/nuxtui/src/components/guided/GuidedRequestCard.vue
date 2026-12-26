@@ -36,10 +36,13 @@ const props = defineProps<{
   hostMatches: boolean;
   /** The bound host is a universe: lore and character results can join it. */
   universeHost?: boolean;
+  /** Finishing adds this draft. */
+  included?: boolean;
 }>();
 
 const emit = defineEmits<{
   accept: [requestId: string];
+  'leave-out': [requestId: string];
   dismiss: [requestId: string];
   retry: [requestId: string];
   cancel: [requestId: string];
@@ -225,6 +228,14 @@ onBeforeUnmount(() => {
           data-guided-card-accepted
         />
         <UBadge
+          v-else-if="props.included || props.request.leftOut"
+          :label="props.included ? 'Will be added' : 'Left out'"
+          :color="props.included ? 'primary' : 'neutral'"
+          variant="subtle"
+          size="sm"
+          :data-guided-card-included="props.included ? 'true' : 'false'"
+        />
+        <UBadge
           v-if="props.request.recovered"
           label="Recovered"
           color="neutral"
@@ -407,15 +418,28 @@ onBeforeUnmount(() => {
 
     <div class="flex flex-wrap items-center gap-2">
       <UButton
+        v-if="!props.request.accepted"
         data-guided-card-accept
-        :label="props.request.accepted ? 'Update kept result' : 'Keep this result'"
+        :label="props.included ? 'Build on it' : 'Add this one'"
         size="xs"
-        color="primary"
-        variant="soft"
+        :color="props.included ? 'neutral' : 'primary'"
+        :variant="props.included ? 'outline' : 'soft'"
         class="touch-target"
         :disabled="acceptBlock !== null"
         :aria-describedby="acceptBlock ? `${props.request.id}-accept-reason` : undefined"
+        :title="props.included ? 'The next drafts see this one too' : 'Finishing adds it, and the next drafts see it'"
         @click="emit('accept', props.request.id)"
+      />
+      <UButton
+        v-if="props.request.accepted || props.included"
+        data-guided-card-leave-out
+        label="Leave out"
+        title="Finishing does not add this draft"
+        size="xs"
+        color="neutral"
+        variant="outline"
+        class="touch-target"
+        @click="emit('leave-out', props.request.id)"
       />
       <UButton
         v-if="canSaveToLibrary"

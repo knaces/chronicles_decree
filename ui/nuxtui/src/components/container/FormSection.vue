@@ -40,6 +40,7 @@ const section = useSection({
   forget: props.row,
 });
 const { open, error } = section;
+defineExpose({ show: () => section.setOpen(true) });
 const summary = computed(() => props.summary || section.summary.value);
 const changed = computed(() => props.changed || section.changed.value);
 

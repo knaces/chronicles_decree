@@ -5,13 +5,17 @@ import { enableAutoUnmount } from '@vue/test-utils';
 import type { Card } from '@/contracts/wire.generated';
 
 const guidedMock = vi.hoisted(() => ({
+  store: { landed: null as unknown },
   openGuidedForHost: vi.fn(async (_binding: { hostKind: string; hostId: string }) => {}),
 }));
 
 vi.mock('@/sync', async () => (await import('../../__tests__/sync-harness')).createSyncModule());
 vi.mock('@/stores', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/stores')>();
-  return { ...actual, useGuidedStore: () => guidedMock };
+  const { reactive } = await import('vue');
+  const store = reactive({ landed: null, openGuidedForHost: guidedMock.openGuidedForHost });
+  guidedMock.store = store;
+  return { ...actual, useGuidedStore: () => store };
 });
 vi.mock('@/components/panels/EntryEditor.vue', async () => ({
   default: (await import('./entry-editor-stub')).EntryEditorStub,
@@ -610,6 +614,33 @@ describe('UniverseEditor', () => {
     await clickTab('Characters');
     clickButton('[data-universe-character-guided]');
     expect(added(3)).toEqual([host, { kind: 'character', scenario: undefined }]);
+    app.unmount();
+  });
+
+  it('opens what guided add brought, and only that', async () => {
+    const card = cardFixture();
+    card.data.scenarios = [
+      { name: 'Tavern', greetings: ['A', 'B'] },
+      { name: 'Road', greetings: ['C', 'D'] },
+    ];
+    harness.library.universes.list.mockResolvedValueOnce([card]);
+    const { app } = mountEditor(UniverseEditor, context());
+    await settle();
+    await clickTab('Scenarios');
+    const open = (hook: string): string | null => query(`[data-universe-${hook}]`).getAttribute('data-open');
+    expect(open('scenario-row="1"')).toBe('false');
+
+    guidedMock.store.landed = {
+      host: { hostKind: 'universe', hostId: 'u1' },
+      open: ['scenarios/1', 'scenarios/1/greetings/1'],
+      scrollTo: 'scenarios/1/greetings/1',
+    };
+    await settle();
+    expect(open('scenario-row="1"')).toBe('true');
+    expect(open('greeting-row="1:1"')).toBe('true');
+    expect(open('scenario-row="0"')).toBe('false');
+    expect(open('greeting-row="1:0"')).toBe('false');
+    expect(guidedMock.store.landed).toBeNull();
     app.unmount();
   });
 

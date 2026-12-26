@@ -1100,6 +1100,8 @@ export function computeGuidedRetryBlockReason(
 
 export interface GuidedFinishGateInput {
   hasBoundHost: boolean;
+  /** A draft for this record is still being written. */
+  writing?: boolean;
   acceptedCount: number;
   hasHostDraft: boolean;
   hostValueAvailable: boolean;
@@ -1117,6 +1119,9 @@ export function computeGuidedFinishBlockReason(
       message:
         'The record these drafts belong to is not open, so they can only be read.',
     };
+  }
+  if (input.writing) {
+    return { code: 'writing', message: 'Wait for the draft being written, or stop it.' };
   }
   if (input.acceptedCount === 0) {
     return { code: 'no_accepted', message: 'Generate a result first.' };
@@ -1430,9 +1435,16 @@ export function mergeScenarioIntoUniverse(
   };
 }
 
+/** New greetings fill the empty places first; the rest go to the end. */
+function addGreetings(existing: readonly string[], added: readonly string[]): string[] {
+  const rest = [...added];
+  const filled = existing.map((text) => (text.trim() ? text : (rest.shift() ?? text)));
+  return [...filled, ...rest];
+}
+
 /**
- * Greeting artifact merge: append in order to the greetings of the
- * target scenario, or take the place of the one at `index`. Missing targets leave the host unchanged.
+ * Greeting artifact merge: add in order to the greetings of the target
+ * scenario, or take the place of the one at `index`. Missing targets leave the host unchanged.
  */
 export function mergeGreetingsIntoUniverse(
   host: UniverseDraftValue,
@@ -1458,7 +1470,7 @@ export function mergeGreetingsIntoUniverse(
     ...existing,
     greetings:
       index === null
-        ? [...existingGreetings, ...greetings]
+        ? addGreetings(existingGreetings, greetings)
         : existingGreetings.map((text, place) => (place === index ? (greetings[0] ?? text) : text)),
   };
   return {
@@ -1590,7 +1602,10 @@ export function applyGuidedMerges(
   hostValue: GuidedHostValue,
   accepted: readonly GuidedAcceptedArtifact[],
 ): GuidedHostValue {
-  const ordered = [...accepted].sort((a, b) => a.stepIndex - b.stepIndex);
+  // Rewrites go before new greetings, which may fill an empty place.
+  const ordered = [...accepted].sort(
+    (a, b) => a.stepIndex - b.stepIndex || Number(!a.rewrites) - Number(!b.rewrites),
+  );
   if (hostKind === 'universe') {
     let current = cloneValue(hostValue as UniverseDraftValue);
     for (const item of ordered) {
@@ -1618,6 +1633,64 @@ export function applyGuidedMerges(
     if (item.kind === 'character') current = mergeCharacterIntoSheet(current, item.artifact);
   }
   return current;
+}
+
+/**
+ * The one place a draft can go, when a second draft would replace it: the
+ * universe itself, an open character, one rewritten greeting. Empty for drafts
+ * that are added side by side.
+ */
+export function guidedSlot(draft: {
+  kind: string;
+  host: GuidedHostBinding | null;
+  greetingTargetScenario: string | null;
+  rewrites: GuidedRewrite | null;
+}): string {
+  if (draft.kind === 'universe') return 'universe';
+  if (draft.rewrites) return `greeting:${draft.rewrites.index}:${draft.greetingTargetScenario ?? ''}`;
+  if (draft.host?.hostKind === 'character' && !isGuidedNewHost(draft.host)) return 'character';
+  return '';
+}
+
+/** Where finished drafts landed, for their editor to open and show them. */
+export interface GuidedLanding {
+  host: GuidedHostBinding;
+  /** Paths in the record, outermost first, such as `scenarios/2/greetings/0`. */
+  open: string[];
+  /** The first of them that is new or changed. */
+  scrollTo: string;
+  /** The entry added to a lorebook. */
+  entryId?: string;
+}
+
+/** The items of a universe that finishing added or rewrote. */
+export function guidedLandings(
+  before: UniverseDraftValue,
+  after: UniverseDraftValue,
+): Pick<GuidedLanding, 'open' | 'scrollTo'> | null {
+  const open: string[] = [];
+  let scrollTo = '';
+  const land = (path: string, changed = true): void => {
+    open.push(path);
+    if (changed && !scrollTo) scrollTo = path;
+  };
+  const old = before.data.scenarios ?? [];
+  (after.data.scenarios ?? []).forEach((scenario, at) => {
+    const known = old[at]?.greetings ?? [];
+    const greetings = (scenario.greetings ?? []).flatMap((text, index) =>
+      text === known[index] ? [] : [index],
+    );
+    const added = at >= old.length;
+    if (!added && greetings.length === 0) return;
+    land(`scenarios/${at}`, added);
+    for (const index of greetings) land(`scenarios/${at}/greetings/${index}`);
+  });
+  for (const list of ['characters', 'lorebook'] as const) {
+    const from = before.data[list]?.length ?? 0;
+    const to = after.data[list]?.length ?? 0;
+    for (let at = from; at < to; at += 1) land(`${list}/${at}`);
+  }
+  return scrollTo ? { open, scrollTo } : null;
 }
 
 /** The scenarios a greeting can be written for. */

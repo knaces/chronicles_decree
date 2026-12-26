@@ -7,12 +7,14 @@ import { computed } from 'vue';
 import FormField from '@/components/container/FormField.vue';
 import FieldGroup from '@/components/container/FieldGroup.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
+import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import TagListInput from './TagListInput.vue';
 import BrowserVoiceField from '@/components/speech/BrowserVoiceField.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
 import type { SheetData } from '@/contracts/wire.generated';
 import { useVoiceSource } from '@/composables/use-voice-source';
+import { NOTE_PROPS } from './editor-helpers';
 import type { CharacterDraftValue } from './editor-helpers';
 
 const props = withDefaults(
@@ -146,8 +148,9 @@ function setVoice(next: unknown): void {
         />
       </FormField>
       <FormField label="Note" name="note" help="For yourself. Never sent to the AI.">
-        <UInput
+        <UTextarea
           data-character-note
+          v-bind="NOTE_PROPS"
           class="w-full"
           :model-value="value.data.note ?? ''"
           @update:model-value="setNote"

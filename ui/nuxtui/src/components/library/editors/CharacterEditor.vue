@@ -37,6 +37,8 @@ import type { CharacterDraftValue } from './editor-helpers';
 import { useEditorDraft } from './use-editor-draft';
 import { useEditorTab } from './use-editor-tab';
 import { useCharacterDraftJson } from './use-draft-json';
+import ContentSize from './ContentSize.vue';
+import { sheetSizeParts } from './content-size';
 
 const props = defineProps<{ context?: SurfaceContext }>();
 
@@ -301,6 +303,12 @@ function requestDelete(): void {
           class="flex min-w-0 flex-col gap-3"
           :ui="{ body: '@container flex min-w-0 flex-col gap-3' }"
         >
+          <ContentSize
+            :parts="sheetSizeParts(value.data)"
+            when="with every message while this character is in a chat"
+            help="Personality and example are sent only when the AI plays this character. Notes and other entries are sent when something in the chat triggers them."
+            @open="onTab"
+          />
           <CharacterIdentityFields
             :value="value"
             :name-error="nameFieldError"

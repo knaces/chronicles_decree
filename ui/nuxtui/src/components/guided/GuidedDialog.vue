@@ -124,11 +124,17 @@ const stepperItems = computed(() =>
     disabled: guided.createsHost && step.kind !== guided.entryKind && !hasDraft.value,
   })),
 );
+/** How many drafts finishing adds. */
+const draftCount = computed(() => guided.currentHostAccepted.length + guided.pendingResults.length);
 /** Something is kept, or ready to be. */
 const hasDraft = computed(
-  () => guided.currentHostAccepted.length > 0 || guided.pendingResult !== null,
+  () => draftCount.value > 0,
 );
 const finishLabel = computed(() => {
+  const several = draftCount.value > 1 && !(guided.createsHost && guided.entryKind === 'universe');
+  if (several) {
+    return `${guided.createsHost ? 'Save' : 'Add'} ${draftCount.value} drafts and finish`;
+  }
   if (guided.createsHost) return 'Save and finish';
   return rewriting.value ? 'Replace and finish' : 'Add and finish';
 });
@@ -238,9 +244,10 @@ function onUpdateDraft(requestId: string, text: string): void {
 }
 
 // --- Confirm dialog (single instance) ---------------------------------------
-type ConfirmKind = 'cancel-session' | 'dismiss';
+type ConfirmKind = 'cancel-session' | 'dismiss' | 'finish';
 type ConfirmRequest =
   | { kind: 'cancel-session' }
+  | { kind: 'finish' }
   | { kind: 'dismiss'; requestId: string };
 
 const deletion = useConfirmDelete<ConfirmRequest>({
@@ -253,6 +260,7 @@ const deletion = useConfirmDelete<ConfirmRequest>({
       }
       return true;
     }
+    if (request.kind === 'finish') return true;
     if (guided.hasLiveRequest) {
       const result = await guided.cancelLive();
       if (!result.ok) {
@@ -267,6 +275,7 @@ const deletion = useConfirmDelete<ConfirmRequest>({
   },
   onSuccess: (request) => {
     if (request.kind === 'cancel-session') guided.close();
+    if (request.kind === 'finish') void finish();
   },
 });
 const {
@@ -287,6 +296,7 @@ const confirmKind = computed<ConfirmKind | null>(() => confirmRequest.value?.kin
 const confirmTitle = computed(() => {
   if (confirmKind.value === 'cancel-session') return 'Close guided add?';
   if (confirmKind.value === 'dismiss') return 'Discard this draft?';
+  if (confirmKind.value === 'finish') return 'Finish without every draft?';
   return 'Confirm';
 });
 
@@ -295,6 +305,12 @@ const confirmMessage = computed(() => {
     return guided.hasLiveRequest
       ? 'The draft being written stops. Finished drafts are kept until you reload the page.'
       : 'Nothing is added yet. The drafts are kept until you reload the page.';
+  }
+  if (confirmKind.value === 'finish') {
+    const count = guided.unaddedDrafts.length;
+    return count === 1
+      ? 'One draft is not added. Finishing discards it.'
+      : `${count} drafts are not added. Finishing discards them.`;
   }
   if (confirmKind.value === 'dismiss') {
     return 'You kept this draft. Discarding it leaves it out when you finish.';
@@ -307,6 +323,7 @@ const confirmLabel = computed(() => {
     return guided.hasLiveRequest ? 'Stop and close' : 'Close';
   }
   if (confirmKind.value === 'dismiss') return 'Discard';
+  if (confirmKind.value === 'finish') return 'Finish';
   return 'Confirm';
 });
 
@@ -353,9 +370,14 @@ const LIBRARY_KIND: Record<string, string> = {
   lorebook: 'lorebooks',
 };
 
-async function onFinish(): Promise<void> {
+function onFinish(): void {
   clearSessionError();
   if (finishReason.value) return;
+  if (guided.unaddedDrafts.length > 0) requestConfirm({ kind: 'finish' });
+  else void finish();
+}
+
+async function finish(): Promise<void> {
   const host = guided.boundHost;
   const result = await guided.finishGuided();
   if (!result.ok) {
@@ -850,7 +872,9 @@ async function onFinish(): Promise<void> {
                 :host-matches="requestMatchesHost(request)"
                 :universe-host="host?.hostKind === 'universe' && !guided.createsHost"
                 @save-library="onSaveLibrary"
+                :included="request.accepted || guided.pendingResults.some((entry) => entry.id === request.id)"
                 @accept="onAccept"
+                @leave-out="guided.leaveOut"
                 @dismiss="onDismiss"
                 @retry="onRetry"
                 @cancel="onCancelRequest"

@@ -291,6 +291,7 @@ export type {
   GuidedFitError,
   GuidedGenerateGateInput,
   GuidedHostBinding,
+  GuidedLanding,
   GuidedHostKind,
   GuidedHostSnapshot,
   GuidedHostState,

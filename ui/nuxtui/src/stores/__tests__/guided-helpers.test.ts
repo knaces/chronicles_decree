@@ -45,6 +45,7 @@ import {
   resolveGuidedHostState,
   snapshotGuidedHost,
   universeValueFromCard,
+  guidedLandings,
   validateSchemaOverrideText,
   validateTemplateOverrideText,
 } from '../guided-helpers';
@@ -490,6 +491,30 @@ describe('guided host context projection', () => {
     expect(
       buildGuidedHostContext('character', undefined, { kind: 'character', path: ['character'] }),
     ).toBe('');
+  });
+});
+
+describe('where finished drafts landed', () => {
+  it('names what is new, with the scenario around a new greeting', () => {
+    const before = universeDraft();
+    const lore = structuredClone(before);
+    lore.data.lorebook!.push({ key: 'new', position: 2, spec: { description: 'x' } } as never);
+    expect(guidedLandings(before, lore)).toEqual({ open: ['lorebook/1'], scrollTo: 'lorebook/1' });
+
+    const greeting = structuredClone(before);
+    greeting.data.scenarios![0]!.greetings!.push('Greeting B');
+    expect(guidedLandings(before, greeting)).toEqual({
+      open: ['scenarios/0', 'scenarios/0/greetings/1'],
+      scrollTo: 'scenarios/0/greetings/1',
+    });
+
+    const scenario = structuredClone(before);
+    scenario.data.scenarios!.push({ name: 'Depths', greetings: ['Down.'] });
+    expect(guidedLandings(before, scenario)).toEqual({
+      open: ['scenarios/1', 'scenarios/1/greetings/0'],
+      scrollTo: 'scenarios/1',
+    });
+    expect(guidedLandings(before, before)).toBeNull();
   });
 });
 

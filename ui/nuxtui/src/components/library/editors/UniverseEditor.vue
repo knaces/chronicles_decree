@@ -9,7 +9,7 @@
 import FieldHelp from '@/components/container/FieldHelp.vue';
 import WithHelp from '@/components/container/WithHelp.vue';
 import TokenCount from '@/components/tokens/TokenCount.vue';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
@@ -44,12 +44,16 @@ import type {
   UniverseLoreEntry,
 } from '@/contracts/wire.generated';
 import NestedList from './NestedList.vue';
+import ContentSize from './ContentSize.vue';
+import { cardSizeParts } from './content-size';
 import GuidedAddButton from '@/components/guided/GuidedAddButton.vue';
+import type { GuidedLanding } from '@/stores';
 import { openNewChat } from '@/surfaces/openers';
 import type { SurfaceContext } from '@/surfaces/types';
 import type { SurfaceTab } from '@/components/container/types';
 import {
   LONG_TEXT_PROPS,
+  NOTE_PROPS,
   PROMPT_SCOPES,
   PROMPT_SCOPE_ITEMS,
   adoptUniverseCard,
@@ -550,6 +554,30 @@ function guidedAdd(kind: string, scenario?: string, greeting?: number): void {
   void guided.openGuidedForHost({ hostKind: 'universe', hostId: entityId.value }, { kind, scenario, greeting });
 }
 
+/** What guided add just put into this card, shown once and then forgotten. */
+const landed = ref<GuidedLanding | null>(null);
+watch(
+  () => guided.landed,
+  async (now) => {
+    if (now?.host.hostKind !== 'universe' || now.host.hostId !== entityId.value) return;
+    landed.value = now;
+    guided.landed = null;
+    await nextTick();
+    await nextTick();
+    landed.value = null;
+  },
+);
+
+function landedIn(list: string): { open: number[]; scrollTo: number } | null {
+  if (!landed.value) return null;
+  const at = (path: string): number => {
+    const rest = path.startsWith(`${list}/`) ? path.slice(list.length + 1) : '';
+    return /^\d+$/.test(rest) ? Number(rest) : -1;
+  };
+  const open = landed.value.open.map(at).filter((index) => index >= 0);
+  return open.length > 0 ? { open, scrollTo: at(landed.value.scrollTo) } : null;
+}
+
 // --- Footer actions ---------------------------------------------------------
 
 async function handleSave(): Promise<void> {
@@ -688,6 +716,12 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
           class="flex min-w-0 flex-col gap-3"
           :ui="{ body: '@container flex min-w-0 flex-col gap-3' }"
         >
+          <ContentSize
+            :parts="cardSizeParts(value.data)"
+            when="with every message"
+            help="Counted from what a new chat starts with. A chat can switch instructions, lore and characters on or off. Your prompt book, persona and chat history come on top."
+            @open="onTab"
+          />
           <div class="flex min-w-0 flex-wrap items-start gap-3">
           <FormField
             label="Name"
@@ -777,7 +811,7 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
             />
           </FormField>
 
-          <div class="grid min-w-0 gap-3 @4xl:grid-cols-2">
+          <div class="long-text-grid">
           <FormField label="Note" help="For yourself. Never sent to the AI." name="note">
             <UTextarea
               data-universe-note
@@ -847,25 +881,27 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
                 >Off: not sent</span>
               </template>
               <template #default="{ item, index }">
-              <div class="flex flex-wrap gap-3">
+              <div class="@container">
+              <div class="grid min-w-0 items-start gap-3 @2xl:grid-cols-[1fr_2fr]">
                 <FormField label="Name" help="Shown in this list." name="instruction_name">
                   <UInput
                     :data-universe-instruction-name="`${section}:${index}`"
                     :model-value="item.name"
                     
-                    class="w-full max-w-64"
+                    class="w-full"
                     @update:model-value="setInstructionField(section, index, 'name', $event)"
                   />
                 </FormField>
                 <FormField label="Note" help="For yourself. Never sent to the AI." name="instruction_note">
-                  <UInput
+                  <UTextarea
                     :data-universe-instruction-note="`${section}:${index}`"
                     :model-value="item.note ?? ''"
-                    
-                    class="w-full max-w-64"
+                    v-bind="NOTE_PROPS"
+                    class="w-full"
                     @update:model-value="setInstructionField(section, index, 'note', $event)"
                   />
                 </FormField>
+              </div>
               </div>
 
               <FormField label="Instructions" help="Sent as written, every turn." name="instruction_text">
@@ -946,6 +982,7 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
             :text-of="(scenario) => [scenario.instruction, scenario.post_instruction].filter(Boolean).join('\n')"
             :disabled="draft.saving.value"
             guided
+            :landed="landedIn('scenarios')"
             @guided="guidedAdd('scenario')"
             @add="addScenario"
             @move="moveScenario"
@@ -953,59 +990,58 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
             @remove="removeScenario"
           >
             <template #default="{ item: scenario, index }">
-            <div class="long-text-grid">
-            <FormField label="Name" help="Shown when a chat starts and in Change scenario." name="scenario_name" required>
-              <UInput
-                :data-universe-scenario-name="index"
-                :model-value="scenario.name"
-                
-                class="w-full"
-                @update:model-value="setScenarioField(index, 'name', $event)"
-              />
-            </FormField>
-
-            <FormField label="Instruction" help="Rules for this scenario, sent after the card's own." name="scenario_instruction">
-              <UTextarea
-                :data-universe-scenario-instruction="index"
-                :model-value="scenario.instruction ?? ''"
-                :rows="3"
-                v-bind="LONG_TEXT_PROPS"
-                class="w-full"
-                @update:model-value="setScenarioField(index, 'instruction', $event)"
-              />
-              <TokenCount :text="scenario.instruction ?? ''" />
-            </FormField>
-
-            <FormField label="Post instruction" help="A rule near the end of the prompt, where the AI minds it most." name="scenario_post_instruction">
-              <UTextarea
-                :data-universe-scenario-post-instruction="index"
-                :model-value="scenario.post_instruction ?? ''"
-                :rows="3"
-                v-bind="LONG_TEXT_PROPS"
-                class="w-full"
-                @update:model-value="setScenarioField(index, 'post_instruction', $event)"
-              />
-              <TokenCount :text="scenario.post_instruction ?? ''" />
-            </FormField>
-
-              <FormField label="Note" help="Shown to you when you pick the scenario. Never sent to the AI." name="scenario_note">
-                <UInput
-                  :data-universe-scenario-note="index"
-                  :model-value="scenario.note ?? ''"
-                  
-                  class="w-full"
-                  @update:model-value="setScenarioField(index, 'note', $event)"
-                />
-              </FormField>
-              <FormField label="Image style" help="Words added to every picture made in this scenario, such as 'watercolour'." name="scenario_image_style">
-                <UInput
-                  :data-universe-scenario-image-style="index"
-                  :model-value="scenario.image_style ?? ''"
-                  
-                  class="w-full"
-                  @update:model-value="setScenarioField(index, 'image_style', $event)"
-                />
-              </FormField>
+            <div class="@container flex min-w-0 flex-col gap-3">
+              <div class="grid min-w-0 items-start gap-3 @2xl:grid-cols-2 @5xl:grid-cols-[1fr_2fr_1fr]">
+                <FormField label="Name" help="Shown when a chat starts and in Change scenario." name="scenario_name" required>
+                  <UInput
+                    :data-universe-scenario-name="index"
+                    :model-value="scenario.name"
+                    class="w-full"
+                    @update:model-value="setScenarioField(index, 'name', $event)"
+                  />
+                </FormField>
+                <FormField label="Note" help="Shown to you when you pick the scenario. A chat never sends it; guided add reads it to know what the scenario is about." name="scenario_note">
+                  <UTextarea
+                    :data-universe-scenario-note="index"
+                    :model-value="scenario.note ?? ''"
+                    v-bind="NOTE_PROPS"
+                    class="w-full"
+                    @update:model-value="setScenarioField(index, 'note', $event)"
+                  />
+                </FormField>
+                <FormField label="Image style" help="Words added to every picture made in this scenario, such as 'watercolour'." name="scenario_image_style">
+                  <UInput
+                    :data-universe-scenario-image-style="index"
+                    :model-value="scenario.image_style ?? ''"
+                    class="w-full"
+                    @update:model-value="setScenarioField(index, 'image_style', $event)"
+                  />
+                </FormField>
+              </div>
+              <div class="long-text-grid">
+                <FormField label="Instruction" help="Rules for this scenario, sent after the card's own." name="scenario_instruction">
+                  <UTextarea
+                    :data-universe-scenario-instruction="index"
+                    :model-value="scenario.instruction ?? ''"
+                    :rows="3"
+                    v-bind="LONG_TEXT_PROPS"
+                    class="w-full"
+                    @update:model-value="setScenarioField(index, 'instruction', $event)"
+                  />
+                  <TokenCount :text="scenario.instruction ?? ''" />
+                </FormField>
+                <FormField label="Post instruction" help="A rule near the end of the prompt, where the AI minds it most." name="scenario_post_instruction">
+                  <UTextarea
+                    :data-universe-scenario-post-instruction="index"
+                    :model-value="scenario.post_instruction ?? ''"
+                    :rows="3"
+                    v-bind="LONG_TEXT_PROPS"
+                    class="w-full"
+                    @update:model-value="setScenarioField(index, 'post_instruction', $event)"
+                  />
+                  <TokenCount :text="scenario.post_instruction ?? ''" />
+                </FormField>
+              </div>
             </div>
 
             <NestedList
@@ -1020,6 +1056,7 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
               :text-of="(greeting) => greeting"
               :disabled="draft.saving.value"
               guided
+              :landed="landedIn(`scenarios/${index}/greetings`)"
               @guided="guidedAdd('greeting', scenario.name)"
               @add="addGreeting(index)"
               @move="(greetingIndex, direction) => moveGreeting(index, greetingIndex, direction)"
@@ -1082,6 +1119,7 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
             :text-of="(row) => [row.data?.description?.description, row.data?.notes?.description].filter(Boolean).join('\n')"
             :disabled="draft.saving.value"
             guided
+            :landed="landedIn('characters')"
             @guided="guidedAdd('character')"
             @add="addCharacter"
             @move="(index, direction) => updateCharacters((list) => moveArrayItem(list, index, direction) ?? list)"
@@ -1125,6 +1163,7 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
             hint="Facts that come with this card. An entry joins the prompt when its keywords come up, or always when it has none."
             empty-text="No lore entries yet."
             guided
+            :landed="landedIn('lorebook')"
             @guided="guidedAdd('lorebook')"
             @update:model-value="setLorebookEntries"
           />

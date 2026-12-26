@@ -272,7 +272,7 @@ export function entryLabels(entry: ChatLorebookEntry): string[] {
 const TOKENS = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 
 /** "about 130": the server counts with one tokenizer, whichever connection is used. */
-function aboutTokens(tokens: number): string {
+export function aboutTokens(tokens: number): string {
   const rounded = tokens >= 100 ? Math.round(tokens / 10) * 10 : tokens;
   return `about ${TOKENS.format(rounded).replace('K', 'k')}`;
 }

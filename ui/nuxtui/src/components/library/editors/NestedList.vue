@@ -4,7 +4,7 @@
 // is a collapsed row with its number, name, first line and size, and carries
 // its own move, duplicate and delete. The owner holds the items and answers the
 // events. `name` prefixes the data hooks, `listKey` tells lists of one name apart.
-import { ref, watch } from 'vue';
+import { nextTick, onMounted, ref, watch } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import FormSection from '@/components/container/FormSection.vue';
@@ -31,8 +31,10 @@ const props = withDefaults(
     summaryOf?: (item: T, index: number) => string;
     /** The texts of an item that reach the model, for its size. */
     textOf?: (item: T) => string;
+    /** Items that just arrived from elsewhere: opened, and one scrolled to. */
+    landed?: { open: readonly number[]; scrollTo: number } | null;
   }>(),
-  { listKey: '', hint: '', empty: '', summaryOf: undefined, textOf: undefined },
+  { landed: null, listKey: '', hint: '', empty: '', summaryOf: undefined, textOf: undefined },
 );
 const emit = defineEmits<{
   add: [];
@@ -60,6 +62,26 @@ watch(
   },
   { immediate: true, flush: 'sync' },
 );
+
+const list = ref<HTMLElement | null>(null);
+const rows = ref<Array<{ show: () => void; $el: HTMLElement } | null>>([]);
+async function showLanded(): Promise<void> {
+  const landed = props.landed;
+  if (!landed) return;
+  for (const index of landed.open) rows.value[index]?.show();
+  await nextTick();
+  const target = rows.value[landed.scrollTo]?.$el;
+  // While a row still opens, there may be nothing to scroll yet.
+  if (list.value?.getAnimations) {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await Promise.allSettled(
+      list.value.getAnimations({ subtree: true }).map((animation) => animation.finished),
+    );
+  }
+  target?.scrollIntoView?.({ block: 'start' });
+}
+onMounted(showLanded);
+watch(() => props.landed, showLanded, { flush: 'post' });
 
 const itemKey = (index: number): string => (props.listKey ? `${props.listKey}:${index}` : `${index}`);
 const hook = (part: string, value: string): Record<string, string> => ({
@@ -89,7 +111,7 @@ function remove(index: number): void {
 
 <template>
   <SectionGroup :id="props.name">
-    <div class="flex min-w-0 flex-col gap-2 rounded-lg border border-default bg-elevated/30 p-2 sm:p-3" data-nested-list>
+    <div ref="list" class="flex min-w-0 flex-col gap-2 rounded-lg border border-default bg-elevated/30 p-2 sm:p-3" data-nested-list>
       <div class="flex min-w-0 flex-wrap items-center gap-2">
         <span class="text-sm font-semibold text-highlighted">{{ props.title }}</span>
         <UBadge :label="String(props.items.length)" color="neutral" variant="soft" size="sm" data-nested-list-count />
@@ -103,7 +125,9 @@ function remove(index: number): void {
       <FormSection
         v-for="(item, index) in props.items"
         :key="ids[index]"
+        :ref="(row) => { rows[index] = row as never; }"
         row
+        class="scroll-mt-3"
         v-bind="hook('row', itemKey(index))"
         :closed="props.items.length > 1 && ids[index] !== opened"
         :title="`${index + 1}. ${props.titleOf(item, index)}`"

@@ -33,9 +33,18 @@ import { errorMessage } from '@/shared/errors';
 export const LONG_TEXT_PROPS = {
   autoresize: true,
   maxrows: 16,
-  // Lines past this length are hard to read; wide screens add columns instead.
-  class: 'max-w-[52rem]',
+  // A text alone keeps a readable line; side by side (`long-text-grid`) texts
+  // share the whole width.
+  class: 'max-w-(--long-text-width,52rem)',
   ui: { base: 'field-sizing-content min-h-20 max-h-96' },
+} as const;
+
+/** A note: one line like the fields beside it, more when its text needs them. */
+export const NOTE_PROPS = {
+  autoresize: true,
+  rows: 1,
+  maxrows: 6,
+  ui: { base: 'field-sizing-content min-h-8 max-h-40' },
 } as const;
 
 // --- Lists of big items -----------------------------------------------------
