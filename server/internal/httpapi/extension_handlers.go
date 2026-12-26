@@ -33,6 +33,21 @@ func (h *handlers) chatExtensions(c *Call, _ NoRequest) (ChatExtensionsResponse,
 	if err != nil {
 		return ChatExtensionsResponse{}, err
 	}
+	return extensionsResponse(defs, records)
+}
+
+func (h *handlers) extensionPreview(c *Call, req ExtensionPreviewRequest) (ChatExtensionsResponse, error) {
+	if c.Space == nil || c.Space.Extensions == nil {
+		return ChatExtensionsResponse{}, apperr.Internal(errors.New("httpapi: extension manager is not available"))
+	}
+	def, err := c.Space.Extensions.ValidateDefinition(req.Definition)
+	if err != nil {
+		return ChatExtensionsResponse{}, err
+	}
+	return extensionsResponse([]extensions.Definition{def}, def.InitRecords())
+}
+
+func extensionsResponse(defs []extensions.Definition, records []extensions.Record) (ChatExtensionsResponse, error) {
 	rawDefs := make([]json.RawMessage, 0, len(defs))
 	for _, def := range defs {
 		if len(def.Raw) > 0 {

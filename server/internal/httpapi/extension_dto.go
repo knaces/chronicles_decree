@@ -28,6 +28,13 @@ type ChatExtensionsResponse struct {
 	Layouts     []ExtensionLayoutView `json:"layouts"`
 }
 
+// ExtensionPreviewRequest is POST /extensions/preview: one definition as an
+// editor holds it. The response lists its init values as records. Nothing is
+// stored.
+type ExtensionPreviewRequest struct {
+	Definition json.RawMessage `json:"definition"`
+}
+
 // ExtensionLayoutView is the own layout of one display, filled in for each of
 // its entries. Nodes are a tree of tags and text (extensions.LayoutNode). With
 // error set the display shows as a plain list.

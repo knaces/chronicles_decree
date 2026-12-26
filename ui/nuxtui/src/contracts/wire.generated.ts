@@ -1883,6 +1883,16 @@ export const EntryRecordSchema = z.looseObject({
 });
 export type EntryRecord = z.infer<typeof EntryRecordSchema>;
 
+export const ExtensionPreviewRequestSchema = z.looseObject({
+  definition: z.unknown(),
+});
+export type ExtensionPreviewRequest = z.infer<typeof ExtensionPreviewRequestSchema>;
+
+export const ExtensionPreviewRequestStrictSchema = z.strictObject({
+  definition: z.unknown(),
+});
+export type ExtensionPreviewRequestStrict = z.infer<typeof ExtensionPreviewRequestStrictSchema>;
+
 export const FavoriteRequestSchema = z.looseObject({
   favorite: z.boolean(),
 });

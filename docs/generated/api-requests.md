@@ -3225,6 +3225,31 @@ Type: `DefaultsResponse`
 | `provenance` | Provenance | `[]seed.Provenance` | yes | nested shape: seed.Provenance |
 | `skipped` | Skipped | `bool` | yes | - |
 
+## POST /extensions/preview
+
+- Access: `session`
+- Summary: Show the starting values of an unsaved extension definition as a new chat has them
+- Request type: `ExtensionPreviewRequest`
+- Response type: `ChatExtensionsResponse`
+
+### Request
+
+Type: `ExtensionPreviewRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `definition` | Definition | `json.RawMessage` | yes | - |
+
+### Response
+
+Type: `ChatExtensionsResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `definitions` | Definitions | `[]json.RawMessage` | yes | - |
+| `layouts` | Layouts | `[]ExtensionLayoutView` | yes | nested shape: ExtensionLayoutView |
+| `records` | Records | `[]ExtensionRecordView` | yes | nested shape: ExtensionRecordView |
+
 ## GET /guided
 
 - Access: `session`

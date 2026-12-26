@@ -69,8 +69,8 @@ export default defineComponent({
         'span',
         {
           key,
-          // A badge stays as low as one that cannot be edited.
-          class: ['-mx-1 inline-flex max-w-[calc(100%+0.5rem)] align-baseline has-[input]:mx-0', inBadge && '-my-1.5 max-md:-my-4 pointer-coarse:-my-4'],
+          // The room to press a value would make its badge taller.
+          class: ['-mx-1 inline-flex max-w-[calc(100%+0.5rem)] align-baseline has-[input]:mx-0', inBadge && !props.disabled && '-my-1.5 max-md:-my-4 pointer-coarse:-my-4'],
           'data-state-field': field.key,
         },
         h(StateValue, { field, disabled: props.disabled, onSave: (value: unknown) => emit('save', field, value) }),

@@ -44,6 +44,6 @@ A display with a `layout` ([card-format.md](card-format.md)) is drawn by it, onc
 
 | Concern | Owner |
 |---|---|
-| Reading and filling in | `internal/extensions/layout.go`; the result is `layouts` in `GET /chats/{id}/extensions` |
+| Reading and filling in | `internal/extensions/layout.go`; the result is `layouts` in `GET /chats/{id}/extensions`, and in `POST /extensions/preview` for a definition that is not saved |
 | Expressions | `internal/script` |
 | Drawing and editing | `StateLayout.vue` in the UI; another UI draws the same tree its own way |

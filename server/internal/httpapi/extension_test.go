@@ -29,8 +29,8 @@ func TestExtensionRouteRegistrationMetadata(t *testing.T) {
 	httpapi.RegisterRoutes(baseReg, httpapi.Deps{Modules: []httpapi.RouteModule{}})
 	baseCount := len(baseReg.Routes())
 	httpapi.RegisterExtensionRoutes(baseReg, httpapi.Deps{})
-	if got := len(baseReg.Routes()) - baseCount; got != 2 {
-		t.Fatalf("extension routes = %d, want 2", got)
+	if got := len(baseReg.Routes()) - baseCount; got != 3 {
+		t.Fatalf("extension routes = %d, want 3", got)
 	}
 	rt := baseReg.Routes()[baseCount]
 	if rt.Method != want.method || rt.Path != want.path || rt.Access != httpapi.AccessSession ||
@@ -110,6 +110,35 @@ func TestExtensionRouteIntegrationFlow(t *testing.T) {
 	if e := resp.errorBody(t); e.Code != "validation" {
 		t.Fatalf("invalid extension definition code = %q", e.Code)
 	}
+
+	// An unsaved definition shows its starting values and its own layout.
+	preview := func(layout string) *apiResponse {
+		return h.jsonReq(t, client, http.MethodPost, "/extensions/preview", map[string]any{
+			"definition": map[string]any{
+				"ext_uid":    "demo.preview",
+				"namespaces": []any{map[string]any{"name": "people"}},
+				"displays":   []any{map[string]any{"name": "people", "data": "people", "layout": layout}},
+				"init":       map[string]any{"people": map[string]any{"Mira": map[string]any{"hp": 7}}},
+			},
+		})
+	}
+	resp = preview("<p>{{= entry }} has {{= value.hp }}</p>")
+	resp.expect(t, http.StatusOK)
+	var shown httpapi.ChatExtensionsResponse
+	resp.decode(t, &shown)
+	if len(shown.Records) != 1 || shown.Records[0].Entry != "Mira" || len(shown.Layouts) != 1 ||
+		shown.Layouts[0].Error != "" || len(shown.Layouts[0].Entries) != 1 ||
+		!strings.Contains(string(shown.Layouts[0].Entries[0].Nodes), `" has "`) {
+		t.Fatalf("preview = %s", string(resp.Body))
+	}
+	resp = preview("<p>{{= entry }}")
+	resp.expect(t, http.StatusOK)
+	resp.decode(t, &shown)
+	if shown.Layouts[0].Error == "" {
+		t.Fatalf("a mistake in the layout is not reported: %s", string(resp.Body))
+	}
+	resp = h.jsonReq(t, client, http.MethodPost, "/extensions/preview", map[string]any{"definition": map[string]any{}})
+	resp.expect(t, http.StatusBadRequest)
 
 	// Create a card with an enabled and a disabled valid definition.
 	resp = h.jsonReq(t, client, http.MethodPost, "/universes", map[string]any{

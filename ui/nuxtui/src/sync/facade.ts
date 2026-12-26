@@ -84,6 +84,7 @@ import type {
   DeleteRequestStrict,
   EntityMediaAssetResponse,
   EntityMediaUpdateRequestStrict,
+  ExtensionPreviewRequestStrict,
   EntityMediaTagsRequestStrict,
   EntityMediaReorderRequestStrict,
   EntryInputStrict,
@@ -1113,6 +1114,12 @@ const promptedTokensApi = {
     rpc('prompting.tokens', { body }),
 };
 
+const extensionsApi = {
+  /** Shows an unsaved definition's starting values; stores nothing. */
+  preview: (body: ExtensionPreviewRequestStrict): Promise<ChatExtensionsResponse> =>
+    rpc('extensions.preview', { body }),
+};
+
 const guidedApi = {
   /** Reads one public web page as text; nothing is stored. */
   page: (url: string): Promise<GuidedPageResponse> => rpc('guided.page', { body: { url } }),
@@ -1782,6 +1789,7 @@ export const sync = {
     shares: (body: ShareDraftRequestStrict): Promise<ShareDraftResponse> =>
       rpc('scroll.shares', { body }),
   },
+  extensions: extensionsApi,
   guided: guidedApi,
   library: libraryApi,
   admin: adminApi,

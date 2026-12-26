@@ -117,7 +117,7 @@ function parseNamespace(raw: unknown): ExtensionNamespaceDef | null {
   }
   const namespaceDef: ExtensionNamespaceDef = {
     name,
-    label: readTrimmedString(raw.label) || name,
+    label: readTrimmedString(raw.label) || humanizeFieldName(name),
     fields,
   };
   const section = readTrimmedString(raw.section);

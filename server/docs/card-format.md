@@ -11,7 +11,7 @@
 - Import takes these files as they are, `.json` or `.jsonc`: `//` and `/* */` comments, a comma after the last item, and text between `<<<` and `>>>`. The plain copies are generated (`scripts/docs.ps1`).
 - Text between `<<<` and `>>>` is taken literally, over any number of lines, with no escapes. It ends at the first `>>>`, so text that ends in `>` or contains `>>>` needs normal quotes. Inside quotes the marks mean nothing.
 - In plain JSON nothing changes: it is read exactly as before.
-- In the app, the Advanced tab of the character and universe editors shows the same `data` as JSON. A universe's regex rules have a form on its Regex tab; storage has none yet.
+- In the app, the Advanced tab of the character and universe editors shows the same `data` as JSON. A universe's regex rules have a form on its Regex tab, and its storage on Stored data: tables, fields, starting entries and displays with a preview. Schemas, short commands and the prompt order of storage are JSON only.
 
 ## What each card can define
 

@@ -2332,6 +2332,23 @@
       }
     },
     {
+      "method": "POST",
+      "path": "/extensions/preview",
+      "access": "session",
+      "summary": "Show the starting values of an unsaved extension definition as a new chat has them",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "ExtensionPreviewRequest",
+        "shape": "ExtensionPreviewRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "ChatExtensionsResponse",
+        "shape": "ChatExtensionsResponse"
+      }
+    },
+    {
       "method": "GET",
       "path": "/guided",
       "access": "session",
@@ -7273,6 +7290,19 @@
           "json": "ext_uid",
           "go": "ExtUID",
           "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "ExtensionPreviewRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "definition",
+          "go": "Definition",
+          "type": "json.RawMessage",
           "required": true,
           "nested": []
         }

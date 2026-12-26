@@ -1348,6 +1348,8 @@ const rpcMethodHandlers = {
           params: { id: reqString(p, 'chatId') },
           body: reqBody(p),
         }),
+      'extensions.preview': async (p) =>
+        requestRoute<ChatExtensionsResponse>('extensions.preview', { body: reqBody(p) }),
       'prompting.tokens': async (p, ctx) => {
         return requestRoute<PromptTokensResponse>('prompting.tokens', { body: reqBody(p) });
       },

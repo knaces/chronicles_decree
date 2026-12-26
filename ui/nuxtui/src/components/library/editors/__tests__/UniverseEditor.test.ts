@@ -634,6 +634,45 @@ describe('UniverseEditor', () => {
     app.unmount();
   });
 
+  it('edits what the card stores and saves the rest of it as written', async () => {
+    const definition = {
+      ext_uid: 'demo',
+      unknown: { kept: true },
+      namespaces: [{ name: 'people', fields: [{ name: 'hp', type: 'integer', max: 9 }], schema: { type: 'object' } }],
+      displays: [{ name: 'people', data: 'people', layout: '<p>{{= entry }}</p>' }],
+      init: { people: { Mira: { hp: 5 } } },
+    };
+    const card = cardFixture();
+    harness.library.universes.list.mockResolvedValueOnce([{ ...card, data: { ...card.data, extensions: [definition] } }]);
+    harness.library.universes.update.mockResolvedValueOnce(card);
+    const { app } = mountEditor(UniverseEditor, context());
+    await settle();
+    await clickTab('Stored data');
+    expect(queryAll('[data-storage-field-row]')).toHaveLength(1);
+    expect(draftOf()?.value.data.extensions).toEqual([definition]);
+
+    const name = query<HTMLInputElement>('input[data-storage-field-name], [data-storage-field-name] input');
+    const finish = async (text: string) => {
+      name.value = text;
+      name.dispatchEvent(new Event('input', { bubbles: true }));
+      name.dispatchEvent(new Event('blur'));
+      await settle();
+    };
+    // A wrong name stays out of the card and says so.
+    await finish('');
+    expect(query('[data-commit-error]').textContent).toContain('A name is required');
+    expect(draftOf()?.value.data.extensions).toEqual([definition]);
+    await finish('health');
+    clickOuterFooter('[data-footer-save]');
+    await settle();
+    expect(harness.library.universes.update.mock.calls[0]![1].data.extensions).toEqual([{
+      ...definition,
+      namespaces: [{ ...definition.namespaces[0], fields: [{ name: 'health', type: 'integer', max: 9 }] }],
+      init: { people: { Mira: { health: 5 } } },
+    }]);
+    app.unmount();
+  });
+
   it('starts a guided add from the list it adds to', async () => {
     harness.library.universes.list.mockResolvedValueOnce([cardFixture()]);
     const { app } = mountEditor(UniverseEditor, context());

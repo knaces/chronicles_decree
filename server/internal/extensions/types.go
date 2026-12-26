@@ -6,6 +6,8 @@ package extensions
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -193,4 +195,17 @@ func NewManager(clock func() time.Time) *Manager {
 		clock = time.Now
 	}
 	return &Manager{clock: clock, caps: DefaultCaps(), hooks: StoreHooks{}}
+}
+
+// InitRecords is what a new chat with the definition starts with, by namespace
+// and entry.
+func (d Definition) InitRecords() []Record {
+	out := []Record{}
+	for _, namespace := range slices.Sorted(maps.Keys(d.Init)) {
+		for _, entry := range slices.Sorted(maps.Keys(d.Init[namespace])) {
+			out = append(out, Record{ExtUID: d.ExtUID, Namespace: namespace, Entry: entry,
+				ValueJSON: string(d.Init[namespace][entry]), Revision: 1})
+		}
+	}
+	return out
 }

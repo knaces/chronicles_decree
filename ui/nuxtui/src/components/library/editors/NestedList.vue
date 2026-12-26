@@ -25,6 +25,10 @@ const props = withDefaults(
     hint?: string;
     empty?: string;
     disabled?: boolean;
+    /** The items have no order of their own, so none can be moved. */
+    unordered?: boolean;
+    /** As many as there may be: none can be added. */
+    full?: boolean;
     /** Offer to have the AI draft one. */
     guided?: boolean;
     titleOf: (item: T, index: number) => string;
@@ -140,6 +144,7 @@ function remove(index: number): void {
             <TokenCount compact :text="props.textOf(item)" />&nbsp;tokens
           </span>
           <UButton
+            v-if="!props.unordered"
             v-bind="hook('move-up', itemKey(index))"
             :icon="icons.chevronUp"
             :aria-label="`Move ${props.noun} ${index + 1} up`"
@@ -153,6 +158,7 @@ function remove(index: number): void {
             @click="move(index, 'up')"
           />
           <UButton
+            v-if="!props.unordered"
             v-bind="hook('move-down', itemKey(index))"
             :icon="icons.chevronDown"
             :aria-label="`Move ${props.noun} ${index + 1} down`"
@@ -174,7 +180,7 @@ function remove(index: number): void {
             color="neutral"
             variant="ghost"
             square
-            :disabled="props.disabled"
+            :disabled="props.disabled || props.full"
             class="hit-target"
             @click="duplicate(index)"
           />
@@ -203,7 +209,7 @@ function remove(index: number): void {
           color="neutral"
           variant="outline"
           class="touch-target self-start"
-          :disabled="props.disabled"
+          :disabled="props.disabled || props.full"
           @click="add"
         />
         <GuidedAddButton

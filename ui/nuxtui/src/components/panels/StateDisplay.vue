@@ -14,7 +14,12 @@ import type { TableColumn } from '@nuxt/ui/components/Table.vue';
 import type { StateAction, StateEntry, StateField, StateSection } from '@/components/context/state-view';
 import { useChatStore } from '@/stores';
 
-const props = defineProps<{ section: StateSection; disabled: boolean }>();
+const props = defineProps<{
+  section: StateSection;
+  disabled: boolean;
+  /** Only a picture of the display: its buttons do nothing. */
+  preview?: boolean;
+}>();
 const emit = defineEmits<{ save: [field: StateField, value: unknown] }>();
 
 const chat = useChatStore();
@@ -32,6 +37,7 @@ function actionButton(action: StateAction, index: number) {
     color: 'neutral',
     variant: 'outline',
     class: 'touch-target',
+    disabled: props.preview,
     'data-state-action': '',
     onClick: () => chat.addToDraft(action.text),
   });

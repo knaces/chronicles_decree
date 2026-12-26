@@ -4114,6 +4114,17 @@ async function main() {
   );
   assertSchema('ChatExtensionsResponseSchema', extList.body);
 
+  const extPreview = await request('POST', '/extensions/preview', {
+    body: { definition: { ext_uid: 'x', namespaces: [{ name: 'a' }], init: { a: { one: { hp: 3 } } } } },
+  });
+  check(
+    'POST /extensions/preview lists the starting values',
+    extPreview.status === 200 && extPreview.body.records.length === 1 && extPreview.body.records[0].value.hp === 3,
+  );
+  assertSchema('ChatExtensionsResponseSchema', extPreview.body);
+  const extPreviewBad = await request('POST', '/extensions/preview', { body: { definition: { ext_uid: '' } } });
+  expectError('POST /extensions/preview refused definition -> 400', extPreviewBad, 400, 'validation');
+
   // Entity media reads + uploads
   const uMedia = await request('GET', '/universes/u1/media');
   check('GET /universes/u1/media lists assets', uMedia.status === 200 && uMedia.body.assets.length === 1 && uMedia.body.assets[0].id === 'ga1');

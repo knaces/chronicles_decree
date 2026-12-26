@@ -7908,6 +7908,19 @@ handlers['chats.extensions.list'] = (ctx) => {
   return ok({ definitions: cloneJson(definitions), records, layouts: [] });
 };
 
+/** The mock reads no layouts, so a display with one shows as a plain list. */
+handlers['extensions.preview'] = (ctx) => {
+  const definition = ctx.body.definition;
+  const error = validateExtensionDefinitions([definition]);
+  if (error) throw bad('invalid extension definition', error);
+  const records = Object.entries(definition.init ?? {}).flatMap(([namespace, entries]) =>
+    Object.entries(entries).map(([entry, value]) => extensionRecordDto({
+      ext_uid: definition.ext_uid, namespace, entry, value, revision: 1, created_at: 0, updated_at: 0,
+    })),
+  );
+  return ok({ definitions: [cloneJson(definition)], records, layouts: [] });
+};
+
 handlers['chats.images.list'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   const before = beforePositionQuery(ctx);

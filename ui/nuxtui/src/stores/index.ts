@@ -51,6 +51,7 @@ export type {
   CompanionControlAction,
 } from './admin';
 export { useSharedStore } from './shared';
+export { previewStorage } from './storagePreview';
 export { previewCompression, useManualCompression } from './compressPreview';
 export type { CompressPreviewResult } from './compressPreview';
 export { useCompressionStore } from './compression';

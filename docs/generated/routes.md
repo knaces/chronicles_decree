@@ -143,6 +143,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | POST | `/connections/{id}/duplicate` | session | Copy a connection; the copy shares the API and secret reference |
 | POST | `/connections/{id}/test` | session | Probe the API behind a connection |
 | GET | `/defaults` | session | Shipped catalogs, define metadata, catalog hash, skip state, and provenance |
+| POST | `/extensions/preview` | session | Show the starting values of an unsaved extension definition as a new chat has them |
 | GET | `/guided` | session | Get effective guided kinds and template/schema catalog (read-only) |
 | POST | `/guided/actions` | session | Submit a guided owner action (202 JSON or SSE with Accept: text/event-stream) |
 | POST | `/guided/page` | session | Read one public web page as plain text for a guided request (stores nothing) |

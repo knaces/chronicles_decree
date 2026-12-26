@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Universe editor (`library.editor` entityKind='universe'): EditorShell tabs
-// Overview, Instructions, Scenarios, Characters, Lorebook, Regex, Gallery, Advanced. One
-// draft value `{name, created_by, created_date, version, tags, data}` spans all
+// Overview, Instructions, Scenarios, Characters, Lorebook, Regex, Stored data, Gallery,
+// Advanced. One draft value `{name, created_by, created_date, version, tags, data}` spans all
 // tabs (mounted via v-show so state survives switches); Save sends the full
 // UniverseUpdateRequestStrict with expected_revision. `name` is the editable
 // display name (server canonicalizes `<datecode>_<display>`; created_date is
@@ -25,6 +25,7 @@ import BundledCharacterEditor from './BundledCharacterEditor.vue';
 import EmbeddedLoreEntries from './EmbeddedLoreEntries.vue';
 import TagListInput from './TagListInput.vue';
 import UniverseRegexSection from './UniverseRegexSection.vue';
+import UniverseStorageSection from './UniverseStorageSection.vue';
 import { cardRuleSet, regexValidationErrors, validateRegexDraft } from '@/components/settings/regex-core';
 import BrowserVoiceField from '@/components/speech/BrowserVoiceField.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
@@ -90,6 +91,7 @@ type UniverseTab =
   | 'characters'
   | 'lorebook'
   | 'regex'
+  | 'storage'
   | 'gallery'
   | 'advanced';
 
@@ -100,6 +102,7 @@ const TAB_IDS: readonly UniverseTab[] = [
   'characters',
   'lorebook',
   'regex',
+  'storage',
   'gallery',
   'advanced',
 ];
@@ -110,6 +113,7 @@ const tabs: SurfaceTab[] = [
   { id: 'characters', label: 'Characters' },
   { id: 'lorebook', label: 'Lorebook' },
   { id: 'regex', label: 'Regex' },
+  { id: 'storage', label: 'Stored data' },
   { id: 'gallery', label: 'Gallery' },
   { id: 'advanced', label: 'Advanced' },
 ];
@@ -484,10 +488,12 @@ function setGreeting(index: number, greetingIndex: number, next: unknown): void 
 
 /** The forms are big, so they are built when the tab is first opened. */
 const charactersSeen = ref(false);
+const storageSeen = ref(false);
 watch(
   activeTab,
   (tab) => {
     if (tab === 'characters') charactersSeen.value = true;
+    if (tab === 'storage') storageSeen.value = true;
   },
   { immediate: true },
 );
@@ -558,6 +564,15 @@ function setRegex(regex: unknown): void {
   updateData((data) => {
     const { regex: _regex, ...others } = data;
     return regex === undefined ? others : { ...others, regex };
+  });
+}
+
+// --- Stored data ------------------------------------------------------------
+
+function setExtensions(extensions: unknown): void {
+  updateData((data) => {
+    const { extensions: _extensions, ...others } = data;
+    return extensions === undefined ? others : { ...others, extensions };
   });
 }
 
@@ -1199,6 +1214,17 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
           :issues="regexIssues"
           :saving="draft.saving.value"
           @update="setRegex"
+        />
+
+        <!-- Stored data -->
+        <UniverseStorageSection
+          v-if="storageSeen"
+          v-show="activeTab === 'storage'"
+          data-universe-tab="storage"
+          :extensions="value.data.extensions"
+          :card-name="value.name"
+          :saving="draft.saving.value"
+          @update="setExtensions"
         />
 
         <!-- Gallery -->
