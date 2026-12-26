@@ -28,6 +28,22 @@ it('names each part with its tokens and its share of the context', () => {
   expect(app.findAll('[data-context-heavy]').map((el) => el.text())).toEqual(['A lot']);
 });
 
+it('tells which part the pointer is on, and marks it in the list', async () => {
+  const usage = {
+    used: 60, size: 100, state: 'ok' as const, heavyInstructions: false, hints: [],
+    parts: [
+      { key: 'instructions' as const, label: 'Instructions and cards', value: 40 },
+      { key: 'lore' as const, label: 'Lore', value: 20 },
+    ],
+  };
+  const bar = mount(ContextMeter, { props: { usage } });
+  const segments = bar.findAll('[data-slot="segment"]');
+  await segments[1]!.find('[data-slot="indicator"]').trigger('pointermove');
+  expect(bar.emitted('point')).toEqual([['lore']]);
+  const list = mount(ContextMeter, { props: { usage, detailed: true, pointed: 'lore' } });
+  expect(list.findAll('li').map((item) => item.classes('font-medium'))).toEqual([false, true]);
+});
+
 it('marks instructions from half of the context on, or when the server blames them', () => {
   const heavy = (instructions: number, cause?: string) =>
     contextUsage({

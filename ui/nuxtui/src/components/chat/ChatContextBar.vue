@@ -5,7 +5,7 @@
 // `chat.context` panel), and one read-only chat sync/activity status pill.
 // Rendered inside the chat's top bar, never as its own bar. The
 // pill stays hidden while the chat is simply in sync.
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
@@ -15,6 +15,7 @@ import ContextMeter from '@/components/context/ContextMeter.vue';
 import { contextShare, contextUsage, rebuildHint } from '@/components/context/context-helpers';
 import { useChatPanelToggle } from '@/components/chat/chat-panel-drawer';
 import { icons } from '@/design/icons';
+import type { ContextPart } from '@/components/context/context-helpers';
 import type { IconRef } from '@/design/icons';
 import { useChatStore, useHealthStore, useUiStateStore } from '@/stores';
 
@@ -45,6 +46,8 @@ const contextLoading = computed(() => Boolean(chat.contextLoading));
 const contextError = computed(() => chat.contextError ?? null);
 
 const usage = computed(() => contextUsage(preview.value));
+/** The part of the bar under the pointer, marked in the breakdown. */
+const pointed = ref<ContextPart['key'] | null>(null);
 
 const contextLabel = computed(() => {
   const now = usage.value;
@@ -228,10 +231,11 @@ onMounted(() => {
         :data-context-heavy="heavyLabel ? '' : undefined"
         :data-context-state="usage?.state"
         data-context-usage
+        @pointerleave="pointed = null"
         @click="openContext"
       >
         <span v-if="stateLabel" data-context-state-label class="shrink-0 font-medium">{{ stateLabel }}</span>
-        <ContextMeter v-if="usage" :usage="usage" class="w-20 min-w-8 shrink sm:w-40" />
+        <ContextMeter v-if="usage" :usage="usage" class="w-20 min-w-8 shrink sm:w-40 lg:w-64" @point="pointed = $event" />
         <span class="shrink-0 tabular-nums">
           <template v-if="usage">
             <span class="md:hidden">{{ COMPACT.format(usage.used) }}</span>
@@ -247,7 +251,7 @@ onMounted(() => {
             About {{ usage.used.toLocaleString('en-US') }} of
             {{ usage.size.toLocaleString('en-US') }} tokens. Click for the whole prompt.
           </p>
-          <ContextMeter :usage="usage" detailed />
+          <ContextMeter :usage="usage" detailed :pointed="pointed" />
           <p v-if="rebuildNote" data-context-rebuild-note class="m-0 text-xs text-muted">{{ rebuildNote }}</p>
         </div>
       </template>
