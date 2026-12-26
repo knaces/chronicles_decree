@@ -397,7 +397,7 @@ describe('PartyPanel', () => {
     expect(menuLabels(wrapper, 0)).toEqual([
       'When they reply', 'Connection', 'Extra instructions', 'Move up', 'Move down', 'Remove',
     ]);
-    expect(cards[0]!.findAll('[data-party-trigger]')).toHaveLength(1);
+    expect(cards[0]!.findAll('[data-party-trigger][data-on="true"]')).toHaveLength(1);
     expect((cards[0]!.find('[data-party-member-name]').element as HTMLInputElement).value).toBe(
       'Mira',
     );
@@ -513,7 +513,7 @@ describe('PartyPanel', () => {
     expect(componentProp(wrapper, USelectMenu, 'data-party-member-connection', 'modelValue', 2)).toBe(
       INHERIT_CONNECTION_VALUE,
     );
-    expect(added.findAll('[data-party-trigger]')).toHaveLength(0);
+    expect(added.findAll('[data-party-trigger][data-on="true"]')).toHaveLength(0);
     expect(added.findAll('[data-party-toggle]')).toHaveLength(0);
     expect(
       (added.find('[data-party-override-instruction]').element as HTMLTextAreaElement).value,
@@ -579,7 +579,7 @@ describe('PartyPanel', () => {
     await chooseSelect(wrapper, 'data-party-override-generation', 'conn-2', 0);
     await setInput(wrapper, '[data-party-override-instruction]', 'Be concise', 0);
 
-    await click(wrapper, '[data-party-trigger-add="turn"]', 0);
+    await click(wrapper, '[data-party-trigger="turn"] [data-step-switch]', 0);
 
     // Toggles: flip existing state, add a declared toggle, name it, toggle on.
     await click(wrapper, '[data-party-toggle-state]', 0);
@@ -874,10 +874,9 @@ describe('PartyPanel', () => {
       'every turn',
       'while "focus" is on',
     ]);
-    for (const kind of ['keyword', 'turn', 'probability']) await click(wrapper, `[data-party-trigger-add="${kind}"]`);
-    expect(wrapper.find('[data-party-trigger-add]').exists()).toBe(false);
+    for (const kind of ['keyword', 'turn', 'probability']) await click(wrapper, `[data-party-trigger="${kind}"] [data-step-switch]`);
     // Keywords without a word are not ready, and the closed row opens to say so.
-    expect(wrapper.find('[data-party-trigger-error]').text()).toBe('Add at least one keyword.');
+    expect(wrapper.find('[data-party-trigger="keyword"]').text()).toContain('Add at least one keyword.');
     expect(memberCards(wrapper)[0]!.attributes('data-open')).toBe('true');
     expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
 
@@ -888,13 +887,17 @@ describe('PartyPanel', () => {
     componentByAttr(wrapper, UInputNumber, 'data-party-trigger-chance').vm.$emit('update:modelValue', 25);
     await flush();
     await click(wrapper, '[data-party-trigger-remove]', 0);
-    expect(wrapper.find('[data-party-trigger-error]').exists()).toBe(false);
+    expect(wrapper.find('[data-party-trigger="keyword"]').text()).not.toContain('Add at least one keyword.');
+    // Off and on again brings the keywords back.
+    await click(wrapper, '[data-party-trigger="keyword"] [data-step-switch]');
+    expect(wrapper.find('[data-party-trigger-keywords]').exists()).toBe(false);
+    await click(wrapper, '[data-party-trigger="keyword"] [data-step-switch]');
     await clickSave(wrapper);
     expect(mocks.chat.updateParty.mock.calls[0]![0].members[0].triggers).toEqual([
       'toggle:focus',
-      'keyword:iron sword, magic',
       'turn:round:4',
       'probability:0.25',
+      'keyword:iron sword, magic',
     ]);
   });
 
@@ -905,15 +908,16 @@ describe('PartyPanel', () => {
     await flush();
     // Without keywords there is nothing to search.
     expect(wrapper.find('[data-party-member-match-turns]').exists()).toBe(false);
-    await click(wrapper, '[data-party-trigger-add="keyword"]');
+    await click(wrapper, '[data-party-trigger="keyword"] [data-step-switch]');
     wrapper.findComponent(TagListInput).vm.$emit('update:modelValue', ['magic']);
     expect(componentProp(wrapper, UInputNumber, 'data-party-member-match-turns', 'modelValue')).toBe(1);
     expect(switchState(wrapper, 'data-party-member-fuzzy', 0)).toBe(true);
     componentByAttr(wrapper, UInputNumber, 'data-party-member-match-turns').vm.$emit('update:modelValue', 4);
+    await click(wrapper, '[data-party-trigger="cooldown"] [data-step-switch]');
     componentByAttr(wrapper, UInputNumber, 'data-party-member-cooldown').vm.$emit('update:modelValue', 2);
     await click(wrapper, '[data-party-member-fuzzy]');
     componentByAttr(wrapper, USelect, 'data-party-member-word-order').vm.$emit('update:modelValue', 'phrase');
-    expect(wrapper.find('[data-party-member-when]').text()).toBe('50% chance or keywords: magic, then rests 2 turns');
+    expect(wrapper.find('[data-party-member-when]').text()).toBe('50% chance or keywords: magic; cooldown 2 turns');
     await clickSave(wrapper);
     expect(mocks.chat.updateParty.mock.calls[0]![0].members[0]).toMatchObject({ match_turns: 4, fuzzy: false, word_order: 'phrase', cooldown: 2 });
   });
@@ -1106,17 +1110,15 @@ describe('PartyPanel', () => {
     expect(wrapper.find('[data-party-override-response]').exists()).toBe(false);
     expect(wrapper.text()).not.toContain('Connection "ghost" not found.');
 
-    // A stored trigger the app cannot read is shown as it is and can only go.
+    // A stored chance the app cannot read says so in its row.
     text = wrapper.text();
-    expect(wrapper.find('[data-party-trigger-error]').exists()).toBe(true);
-    expect(wrapper.find('[data-party-trigger-error]').text()).toContain('Probability');
+    expect(wrapper.find('[data-party-trigger="probability"]').text()).toContain('Probability must be');
     expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
     await clickSave(wrapper);
     expect(mocks.chat.updateParty).not.toHaveBeenCalled();
 
-    await click(wrapper, '[data-party-trigger-remove]', 0);
-    expect(wrapper.find('[data-party-trigger-error]').exists()).toBe(false);
+    await click(wrapper, '[data-party-trigger="probability"] [data-step-switch]');
     expect(saveButton(wrapper).attributes('disabled')).toBeUndefined();
 
     // Blank and duplicate toggle names; undeclared toggle trigger after removal.

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-// What makes one member reply by themself: a list of triggers with a field for
-// each kind, and switches flipped by hand. Edits the member's draft in place;
+// What makes one member reply by themself: the trigger rows of the lore entry
+// form, a cooldown, and switches flipped by hand. Edits the member's draft in place;
 // `party-helpers.ts` owns how a trigger is stored.
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import UInputNumber from '@nuxt/ui/components/InputNumber.vue';
@@ -10,6 +10,7 @@ import USelect from '@nuxt/ui/components/Select.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import { WORD_ORDER_HELP, WORD_ORDER_LABEL, WORD_ORDER_OPTIONS, readWordOrder } from '@/composables/entry-form';
 import FormField from '@/components/container/FormField.vue';
+import TriggerStep from '@/components/container/TriggerStep.vue';
 import FieldHelp from '@/components/container/FieldHelp.vue';
 import { useSectionField } from '@/components/container/sections';
 import TagListInput from '@/components/library/editors/TagListInput.vue';
@@ -27,45 +28,66 @@ useSectionField(() => ({
   ),
 }));
 
-const rows = computed(() =>
-  props.member.triggers.map((token) => {
-    // A keyword trigger without its first word is not valid yet, but has its field.
-    const parsed = parseTriggerToken(token);
-    const keywords = token.trim() === 'keyword:' ? [] : parsed?.kind === 'keyword' ? parsed.keywords : null;
-    return { token, parsed, keywords };
-  }),
-);
+type Kind = 'turn' | 'keyword' | 'probability';
+const STARTERS: Record<Kind, string> = { turn: 'turn:universe:3', keyword: 'keyword:', probability: 'probability:0.3' };
 
-const STARTERS = [
-  { kind: 'keyword', label: 'Keywords', token: 'keyword:' },
-  { kind: 'turn', label: 'Every few turns', token: 'turn:universe:3' },
-  { kind: 'probability', label: 'Chance', token: 'probability:0.3' },
-];
-const hasKeywords = computed(() => rows.value.some((row) => row.keywords));
+/** The one trigger of a kind that its row edits: a second would say the same. */
+function find(kind: Kind): { index: number; error?: string } {
+  const index = props.member.triggers.findIndex((token) => token.trim().startsWith(`${kind}:`));
+  return { index, error: props.errors[`${prefix.value}.triggers.${index}`] };
+}
+const steps = computed(() => ({ turn: find('turn'), keyword: find('keyword'), probability: find('probability') }));
 
-function setCount(field: 'matchTurns' | 'cooldown', least: number, value: number | null | undefined): void {
-  if (typeof value === 'number') props.member[field] = Math.max(least, Math.trunc(value));
+const turn = computed(() => {
+  const parsed = parseTriggerToken(props.member.triggers[steps.value.turn.index] ?? '');
+  return parsed?.kind === 'turn' ? parsed : { basis: 'universe', every: 1 };
+});
+const keywords = computed(() => {
+  const parsed = parseTriggerToken(props.member.triggers[steps.value.keyword.index] ?? '');
+  return parsed?.kind === 'keyword' ? parsed.keywords : [];
+});
+const percent = computed(() => {
+  const parsed = parseTriggerToken(props.member.triggers[steps.value.probability.index] ?? '');
+  return parsed?.kind === 'probability' ? Math.round(parsed.chance * 1000) / 10 : 0;
+});
+/** Triggers without a row of their own, such as "always" from an older party. */
+const others = computed(() => {
+  const own = Object.values(steps.value).map((step) => step.index);
+  return props.member.triggers.map((token, index) => ({ token, index })).filter(({ index }) => !own.includes(index));
+});
+
+/** What switching a trigger off took away, so switching it on brings it back. */
+const removed = ref<Partial<Record<Kind, string>>>({});
+
+const turnCount = (count: number): string => (count === 1 ? '1 turn' : `${count} turns`);
+const summaries = computed(() => ({
+  turn: steps.value.turn.index < 0 ? 'Off' : turn.value.every === 1 ? 'Every turn' : `Every ${turn.value.every} turns`,
+  keyword: steps.value.keyword.index < 0 ? 'Off' : keywords.value.join(', ') || 'No keywords yet',
+  probability: steps.value.probability.index < 0 ? 'Off' : `${percent.value}%`,
+  cooldown: props.member.cooldown > 0 ? turnCount(props.member.cooldown) : 'Off',
+}));
+
+function switchTrigger(kind: Kind, on: boolean): void {
+  const { index } = steps.value[kind];
+  if (on && index < 0) props.member.triggers.push(removed.value[kind] ?? STARTERS[kind]);
+  else if (!on && index >= 0) removed.value[kind] = props.member.triggers.splice(index, 1)[0];
 }
 
-/** One of each kind: a second would say the same, and keywords share one field. */
-const addable = computed(() =>
-  STARTERS.filter(({ kind }) => !props.member.triggers.some((token) => token.trim().startsWith(`${kind}:`))),
-);
-
-function add(token: string): void {
-  props.member.triggers.push(token);
+function set(kind: Kind, token: string): void {
+  const { index } = steps.value[kind];
+  if (index >= 0) props.member.triggers[index] = token;
 }
 
-function set(index: number, token: string): void {
-  props.member.triggers[index] = token;
+function setTurn(basis: string, every: number | null | undefined): void {
+  if (every) set('turn', `turn:${basis}:${Math.max(1, Math.trunc(every))}`);
 }
 
-function setTurn(index: number, basis: string, every: number | null | undefined): void {
-  if (every) set(index, `turn:${basis}:${Math.max(1, Math.trunc(every))}`);
+function setChance(value: number | null | undefined): void {
+  if (typeof value === 'number') set('probability', `probability:${value / 100}`);
 }
 
-function setChance(index: number, percent: number | null | undefined): void {
-  if (typeof percent === 'number') set(index, `probability:${percent / 100}`);
+function setCount(field: 'matchTurns' | 'cooldown', value: number | null | undefined): void {
+  if (typeof value === 'number') props.member[field] = Math.max(1, Math.trunc(value));
 }
 
 function addToggle(): void {
@@ -82,113 +104,53 @@ function removeToggle(toggle: PartyDraftToggle): void {
   <div class="flex min-w-0 flex-col gap-3">
     <div data-party-triggers class="flex min-w-0 flex-col gap-2">
       <p class="m-0 text-meta text-muted">
-        {{ rows.length > 0 ? 'Any one of these is enough.' : 'No triggers: they reply every turn. Add one to make them reply less often.' }}
+        {{ props.member.triggers.length > 0 ? 'Any one of these is enough.' : 'All off: they reply every turn. Switch one on to make them reply less often.' }}
       </p>
-      <ul v-if="rows.length > 0" class="m-0 flex min-w-0 list-none flex-col gap-2 p-0">
-        <li v-for="(row, index) in rows" :key="index" data-party-trigger class="flex min-w-0 flex-col gap-1">
-          <div class="flex min-w-0 items-center gap-2">
-            <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-sm">
-              <template v-if="row.keywords">
-                <span class="shrink-0">Keywords</span>
-                <TagListInput
-                  data-party-trigger-keywords
-                  :model-value="row.keywords"
-                  :aria-label="`Keywords for ${props.name}`"
-                  class="min-w-40 flex-1"
-                  @update:model-value="set(index, `keyword:${$event.join(', ')}`)"
-                />
-              </template>
-              <template v-else-if="row.parsed?.kind === 'turn'">
-                <span class="shrink-0">Every</span>
-                <UInputNumber
-                  data-party-trigger-every
-                  :model-value="row.parsed.every"
-                  :min="1"
-                  :aria-label="`How many turns between replies of ${props.name}`"
-                  class="w-28"
-                  @update:model-value="setTurn(index, row.parsed.basis, $event)"
-                />
-                <USelect
-                  data-party-trigger-basis
-                  :items="PARTY_TRIGGER_TURN_BASIS_OPTIONS"
-                  :model-value="row.parsed.basis === 'universe' ? 'universe' : 'round'"
-                  aria-label="What is counted"
-                  class="w-36"
-                  @update:model-value="setTurn(index, String($event), row.parsed.every)"
-                />
-              </template>
-              <template v-else-if="row.parsed?.kind === 'probability'">
-                <span class="shrink-0">Chance each turn</span>
-                <UInputNumber
-                  data-party-trigger-chance
-                  :model-value="Math.round(row.parsed.chance * 1000) / 10"
-                  :min="0"
-                  :max="100"
-                  :step="5"
-                  :step-snapping="false"
-                  :aria-label="`Chance in percent that ${props.name} replies`"
-                  class="w-28"
-                  @update:model-value="setChance(index, $event)"
-                />
-                <span>%</span>
-              </template>
-              <span v-else data-party-trigger-text class="min-w-0 break-words first-letter:uppercase">{{ triggerText(row.token) }}</span>
-            </div>
-            <UButton
-              data-party-trigger-remove
-              :icon="icons.close"
-              color="neutral"
-              variant="ghost"
-              square
-              size="sm"
-              class="touch-target touch-square shrink-0"
-              :aria-label="`Remove trigger: ${triggerText(row.token)}`"
-              title="Remove trigger"
-              @click="props.member.triggers.splice(index, 1)"
-            />
-          </div>
-          <p
-            v-if="props.errors[`${prefix}.triggers.${index}`]"
-            data-party-trigger-error
-            class="m-0 text-meta text-error"
-            role="alert"
-          >
-            {{ props.errors[`${prefix}.triggers.${index}`] }}
-          </p>
-        </li>
-      </ul>
       <p v-if="props.errors[`${prefix}.triggers`]" class="m-0 text-meta text-error" role="alert">
         {{ props.errors[`${prefix}.triggers`] }}
       </p>
-      <div v-if="addable.length > 0" class="flex flex-wrap gap-1">
-        <UButton
-          v-for="starter in addable"
-          :key="starter.kind"
-          :data-party-trigger-add="starter.kind"
-          :label="starter.label"
-          :icon="icons.plus"
-          size="xs"
-          color="neutral"
-          variant="outline"
-          class="touch-target"
-          @click="add(starter.token)"
-        />
-      </div>
-    </div>
-
-    <div class="flex min-w-0 flex-wrap items-start gap-x-6 gap-y-3">
-      <template v-if="hasKeywords">
-        <FormField
-          label="Recent messages searched"
-          help="1 looks for the keywords in the story's newest reply only. 2 adds your message before it, 3 the reply before that, and so on. What party members say is never searched, so one never sets off another. Words that already made this member reply do not count again."
-          :name="`party-member-${props.member.key}-match-turns`"
-        >
+      <TriggerStep
+        data-party-trigger="turn"
+        title="Cadence"
+        :on="steps.turn.index >= 0"
+        :summary="summaries.turn"
+        help="Replies every so many turns, whatever is said."
+        @update:on="switchTrigger('turn', $event)"
+      >
+        <FormField label="Every so many turns" :name="`party-member-${props.member.key}-every`" :error="steps.turn.error" help="1 is every turn.">
           <UInputNumber
-            data-party-member-match-turns
-            :model-value="props.member.matchTurns"
+            data-party-trigger-every
+            :model-value="turn.every"
             :min="1"
             class="w-28"
-            @update:model-value="setCount('matchTurns', 1, $event)"
+            @update:model-value="setTurn(turn.basis, $event)"
+          />
+        </FormField>
+        <FormField label="Counted" :name="`party-member-${props.member.key}-basis`">
+          <USelect
+            data-party-trigger-basis
+            :items="PARTY_TRIGGER_TURN_BASIS_OPTIONS"
+            :model-value="turn.basis === 'universe' ? 'universe' : 'round'"
+            class="w-36 max-w-full"
+            @update:model-value="setTurn(String($event), turn.every)"
+          />
+        </FormField>
+      </TriggerStep>
+      <TriggerStep
+        data-party-trigger="keyword"
+        title="Keywords"
+        :on="steps.keyword.index >= 0"
+        :summary="summaries.keyword"
+        help="Replies when any one of the keywords comes up in the scanned messages. Words that already made this member reply do not count again."
+        @update:on="switchTrigger('keyword', $event)"
+      >
+        <FormField label="Keywords" :name="`party-member-${props.member.key}-keywords`" :error="steps.keyword.error" class="col-span-full">
+          <TagListInput
+            data-party-trigger-keywords
+            :model-value="keywords"
+            :aria-label="`Keywords for ${props.name}`"
+            placeholder="Type a word or phrase and press Enter"
+            @update:model-value="set('keyword', `keyword:${$event.join(', ')}`)"
           />
         </FormField>
         <FormField :label="WORD_ORDER_LABEL" :help="WORD_ORDER_HELP" :name="`party-member-${props.member.key}-word-order`">
@@ -200,28 +162,87 @@ function removeToggle(toggle: PartyDraftToggle): void {
             @update:model-value="props.member.wordOrder = readWordOrder($event)"
           />
         </FormField>
-        <FormField label="Close spellings count" help="Also finds close spellings of the words. Can make them reply when nobody meant it.">
+        <FormField label="Fuzzy matching" help="Also accepts near spellings of a keyword, in words of five letters or more.">
           <USwitch
             data-party-member-fuzzy
-            aria-label="Close spellings count"
+            aria-label="Fuzzy matching"
             :model-value="props.member.fuzzy"
             @update:model-value="props.member.fuzzy = $event === true"
           />
         </FormField>
-      </template>
-      <FormField
-        label="Rest after a reply, in turns"
-        help="After they reply, nothing triggers them for this many turns, and no chance is rolled. Then only something new does: words from before or during the rest do not count. Staying in the scene and Reply now ignore it."
-        :name="`party-member-${props.member.key}-cooldown`"
+        <FormField
+          label="Scan depth, messages"
+          help="1 looks for the keywords in the story's newest reply only. 2 adds your message before it, 3 the reply before that, and so on. What party members say is never scanned, so one never sets off another."
+          :name="`party-member-${props.member.key}-match-turns`"
+        >
+          <UInputNumber
+            data-party-member-match-turns
+            :model-value="props.member.matchTurns"
+            :min="1"
+            class="w-28"
+            @update:model-value="setCount('matchTurns', $event)"
+          />
+        </FormField>
+      </TriggerStep>
+      <TriggerStep
+        data-party-trigger="probability"
+        title="Probability"
+        :on="steps.probability.index >= 0"
+        :summary="summaries.probability"
+        help="Replies by chance, rolled once each turn."
+        @update:on="switchTrigger('probability', $event)"
       >
-        <UInputNumber
-          data-party-member-cooldown
-          :model-value="props.member.cooldown"
-          :min="0"
-          class="w-28"
-          @update:model-value="setCount('cooldown', 0, $event)"
+        <FormField label="Chance, percent" :name="`party-member-${props.member.key}-chance`" :error="steps.probability.error" help="100 always replies, 0 never replies by chance.">
+          <UInputNumber
+            data-party-trigger-chance
+            :model-value="percent"
+            :min="0"
+            :max="100"
+            :step="5"
+            :step-snapping="false"
+            class="w-28"
+            @update:model-value="setChance"
+          />
+        </FormField>
+      </TriggerStep>
+      <div v-for="other in others" :key="other.index" data-party-trigger-other class="flex min-w-0 items-center gap-2 text-sm">
+        <div class="min-w-0 flex-1">
+          <span data-party-trigger-text class="block break-words first-letter:uppercase">{{ triggerText(other.token) }}</span>
+          <p v-if="props.errors[`${prefix}.triggers.${other.index}`]" class="m-0 text-meta text-error" role="alert">
+            {{ props.errors[`${prefix}.triggers.${other.index}`] }}
+          </p>
+        </div>
+        <UButton
+          data-party-trigger-remove
+          :icon="icons.close"
+          color="neutral"
+          variant="ghost"
+          square
+          size="sm"
+          class="touch-target touch-square shrink-0"
+          :aria-label="`Remove trigger: ${triggerText(other.token)}`"
+          title="Remove trigger"
+          @click="props.member.triggers.splice(other.index, 1)"
         />
-      </FormField>
+      </div>
+      <TriggerStep
+        data-party-trigger="cooldown"
+        title="Cooldown"
+        :on="props.member.cooldown > 0"
+        :summary="summaries.cooldown"
+        help="After they reply, nothing triggers them for a while and no chance is rolled. Then only something new does: words from before or during the wait do not count. Staying in the scene and Reply now ignore it."
+        @update:on="props.member.cooldown = $event ? 3 : 0"
+      >
+        <FormField label="Turns" help="Turns they stay quiet. A turn is one universe reply." :name="`party-member-${props.member.key}-cooldown`">
+          <UInputNumber
+            data-party-member-cooldown
+            :model-value="props.member.cooldown"
+            :min="1"
+            class="w-28"
+            @update:model-value="setCount('cooldown', $event)"
+          />
+        </FormField>
+      </TriggerStep>
     </div>
 
     <div data-party-toggles class="flex min-w-0 flex-col gap-2">

@@ -710,8 +710,8 @@ describe('when a member replies, in words', () => {
     ['While "awake" is on', { toggles: [toggle('awake', false)] }],
     ['Every turn while "awake" is on', { triggers: ['keyword:storm'], toggles: [toggle('awake', true)] }],
     ['Keywords: storm', { triggers: ['keyword:storm'], triggerMode: 'sticky' as const }],
-    ['Keywords: storm, then rests 2 turns', { triggers: ['keyword:storm'], cooldown: 2 }],
-    ['Every turn, then rests 1 turn', { cooldown: 1 }],
+    ['Keywords: storm; cooldown 2 turns', { triggers: ['keyword:storm'], cooldown: 2 }],
+    ['Every turn; cooldown 1 turn', { cooldown: 1 }],
     ['Every turn while in the scene', { cooldown: 2, triggerMode: 'sticky' as const, present: true }],
     ['Every turn while in the scene', { triggers: ['keyword:storm'], triggerMode: 'sticky' as const, present: true }],
   ])('%s', (text, member) => {

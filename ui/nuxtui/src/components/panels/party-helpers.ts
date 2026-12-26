@@ -560,7 +560,7 @@ export function memberRepliesWhen(
     if (parts.includes('every turn')) parts.splice(0, parts.length, 'every turn');
   }
   let text = parts.join(' or ');
-  if (member.cooldown > 0 && !staying) text += `, then rests ${member.cooldown} ${member.cooldown === 1 ? 'turn' : 'turns'}`;
+  if (member.cooldown > 0 && !staying) text += `; cooldown ${member.cooldown} ${member.cooldown === 1 ? 'turn' : 'turns'}`;
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
