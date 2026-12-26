@@ -2033,7 +2033,10 @@ test('without a speech connection the voices of the browser read, picked per car
   await expect(page.locator('[data-reading="playing"]')).toBeVisible();
   await page.getByRole('button', { name: 'Stop reading aloud' }).click();
   await expect(page.locator('[data-reading]')).toHaveCount(0);
-  expect(await saidByBrowser(page)).toHaveLength(1);
+  // How many parts were read by then depends on the machine; after Stop none follows.
+  const said = await saidByBrowser(page);
+  await page.waitForTimeout(600);
+  expect(await saidByBrowser(page)).toEqual(said);
   expect(asked).toEqual([]);
 });
 
