@@ -1613,7 +1613,7 @@ test('choices and tracked state: turned on in chat settings, answered by button,
       stub.enqueue({ steps: [{ kind: 'text', text }, { kind: 'done' }] });
     const choices = page.locator('[data-turn-choice]');
     const composer = page.getByRole('textbox', { name: 'Message text' });
-    await page.locator('[data-chat-tool="chat.state"]').click();
+    // The card has an open display, so the panel is there without a click.
     const panel = page.locator('[data-state-panel]');
     await expect(panel.locator('[data-state-empty]')).toBeVisible();
 
