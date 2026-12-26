@@ -74,7 +74,7 @@
                 "chat": true,
                 "instructions": false,
                 "active_party": true,
-                "lorebooks": false,     // text of other entries
+                "lorebooks": false,     // text of entries that joined
                 "recursion_max": 1,     // how many steps entries may trigger entries
                 "recursion_only": 0     // above 0: only another entry can trigger it
               }

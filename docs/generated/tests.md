@@ -959,6 +959,7 @@ No test functions.
 - TestMalformedStoredEntrySkipped
 - TestMethodOrderAndAlwaysOn
 - TestNormalizeDefaultsAndValidation
+- TestOnlyThroughOthers
 - TestProbabilityGateFiltersOtherTriggers
 - TestProbabilityGateHoldsInRecursion
 - TestProbabilityRules

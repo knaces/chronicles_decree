@@ -749,6 +749,45 @@ func TestLoreScanReadsOnlyJoinedEntries(t *testing.T) {
 	}
 }
 
+// An entry that joins only through others needs its keyword in one of them; the
+// chat, the instructions, and the party do not count, even beside a joined entry.
+func TestOnlyThroughOthers(t *testing.T) {
+	t.Parallel()
+	ctx := lore.Context{
+		Chat:         []lore.Turn{{Text: "you enter the cave with an oath", Role: "user", Tokens: 5}},
+		Instructions: "keep the oath", ActiveParty: "Mira of the oath", CurrentTurn: 1,
+	}
+	oath := func(step int, scope lore.ScopeSpec) lore.Entry {
+		scope.RecursionOnly, scope.RecursionMax = &step, &step
+		return placedEntry(t, lore.HomeChat, "9", "oath", lore.Spec{
+			Description: "The oath is old.", Scope: scope,
+			Match: &lore.MatchSpec{Keyword: &lore.Keyword{List: []string{"oath"}}},
+		})
+	}
+	everything := lore.ScopeSpec{Instructions: ptrBool(true), Lorebooks: ptrBool(true)}
+	plain := placedEntry(t, lore.HomeChat, "1", "cave", keywordSpec("The cave is dark.", "cave"))
+	naming := placedEntry(t, lore.HomeChat, "1", "cave", keywordSpec("The cave asks for an oath.", "cave"))
+	for _, tc := range []struct {
+		name    string
+		entries []lore.Entry
+		want    string
+	}{
+		{"another entry joined without naming it", []lore.Entry{plain, oath(1, everything)}, "cave"},
+		{"another joined entry names it", []lore.Entry{naming, oath(1, everything)}, "cave,oath"},
+		{"looking at other entries need not be switched on", []lore.Entry{naming, oath(1, lore.ScopeSpec{})}, "cave,oath"},
+		{"too early a step", []lore.Entry{naming, oath(2, everything)}, "cave"},
+		{"alone", []lore.Entry{oath(1, everything)}, ""},
+	} {
+		var names []string
+		for _, m := range lore.Evaluate(tc.entries, ctx, nil) {
+			names = append(names, m.Entry.Name)
+		}
+		if got := strings.Join(names, ","); got != tc.want {
+			t.Errorf("%s: joined %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestSurfacesIndependent(t *testing.T) {
 	t.Parallel()
 	ctx := lore.Context{

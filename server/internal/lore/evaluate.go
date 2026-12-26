@@ -46,7 +46,7 @@ func (e Entry) trigger(ctx Context, corpus string, cache map[scopeKey]*preparedT
 		if len(e.Keywords) == 0 {
 			return false, false
 		}
-		return e.keywordMatch(ctx, corpus, cache, false), false
+		return e.throughOthers().keywordMatch(ctx, corpus, cache, false), false
 	}
 	if e.turnCondition(ctx) {
 		return true, false
@@ -71,6 +71,16 @@ func (e Entry) trigger(ctx Context, corpus string, cache map[scopeKey]*preparedT
 	// No method configured at all: always-on (the deliberate default). A
 	// configured method that missed must not fall through to here.
 	return e.TurnCount <= 0 && len(e.Keywords) == 0, false
+}
+
+// throughOthers is the entry as a recursion pass scans it. One that joins only
+// through others reads nothing but the entries that joined, whatever else its
+// scope names: a keyword in the chat is not another entry.
+func (e Entry) throughOthers() Entry {
+	if e.Scope.RecursionOnly > 0 {
+		e.Scope.Chat, e.Scope.Instructions, e.Scope.ActiveParty, e.Scope.Lorebooks = false, false, false, true
+	}
+	return e
 }
 
 // keywordMatch applies the keyword method and, when withScore is set, the
