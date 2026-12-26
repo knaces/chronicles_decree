@@ -1069,6 +1069,7 @@ No test functions.
 - TestConnectionPartySchemaValidation
 - TestConnectionScrollStrictWriteAndTypeSwitch
 - TestConnectionValidationOptionsAndMerge
+- TestContextSizeHeldToKnownModelMaximum
 - TestDecodeImageDataVariants
 - TestDeleteConnectionReferenceGuard
 - TestEnableWebSearch

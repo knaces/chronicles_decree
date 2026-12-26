@@ -595,6 +595,9 @@ func (m *Manager) CreateConnection(ctx context.Context, in ConnectionInput) (Con
 	if err := validateConnectionFields(ctx, m, &candidate); err != nil {
 		return Connection{}, err
 	}
+	if err := m.holdContextSize(ctx, &candidate); err != nil {
+		return Connection{}, err
+	}
 	now := m.nowMillis()
 	candidate.CreatedAt = now
 	candidate.UpdatedAt = now
@@ -850,6 +853,9 @@ func (m *Manager) UpdateConnection(ctx context.Context, id string, expectedRevis
 		candidate.Party = party
 	}
 	if err := validateConnectionFields(ctx, m, &candidate); err != nil {
+		return Connection{}, err
+	}
+	if err := m.holdContextSize(ctx, &candidate); err != nil {
 		return Connection{}, err
 	}
 	partyRaw, err := marshalJSONObject(candidate.Party)
@@ -1154,6 +1160,28 @@ func (m *Manager) ModelLimits(protocol, model string) (window, maxOutput int) {
 	}
 	entry, _ := m.models.Lookup(protocol, model)
 	return int(max(entry.ContextWindow, 0)), int(max(entry.MaxOutput, 0))
+}
+
+// HeldContextSize is the context size of a connection, never above what its
+// model takes. Rows saved before the maximum was known can hold more.
+func (m *Manager) HeldContextSize(protocol string, conn Connection) int {
+	window, _ := m.ModelLimits(protocol, conn.Model)
+	return heldTo(conn.ContextSize, window)
+}
+
+// holdContextSize lowers a size above the model's known maximum before it is
+// stored. It does not refuse it: the maximum comes from a catalog that may load
+// or change later, and must not make a rename or an import fail.
+func (m *Manager) holdContextSize(ctx context.Context, conn *Connection) error {
+	row, err := m.GetAPI(ctx, conn.APIID)
+	if apperr.Is(err, apperr.CodeNotFound) {
+		return nil // the write itself reports the missing API
+	}
+	if err != nil {
+		return err
+	}
+	conn.ContextSize = m.HeldContextSize(row.Protocol, *conn)
+	return nil
 }
 
 // ResolveConnection builds a runtime snapshot without decrypting secrets.

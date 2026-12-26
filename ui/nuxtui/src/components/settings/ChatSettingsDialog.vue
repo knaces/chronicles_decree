@@ -273,6 +273,15 @@ const connectionSummary = computed<ConnectionSummary>(() => {
   };
 });
 
+// Once the server knows what the model of this chat takes; else no limit.
+const contextLimit = computed(() => {
+  const connection = resolveChatConnection(
+    connectionOverrideId.value ?? roleDefaultConnectionId.value,
+  );
+  const tokens = connection?.model_context_window ?? 0;
+  return connection && tokens > 0 ? { model: connection.model, tokens } : null;
+});
+
 // --- Promptbook / regex data ------------------------------------------------
 
 const promptbookOptions = computed<SelectOption[]>(() =>
@@ -657,6 +666,7 @@ onMounted(() => {
               :draft="draft.values"
               :errors="settingsErrors"
               :connection-summary="connectionSummary"
+              :context-limit="contextLimit"
               :instructions="instructionSets"
               :promptbook-options="promptbookOptions"
               :promptbook-loading="promptbookLoading"

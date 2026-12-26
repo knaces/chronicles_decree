@@ -1112,6 +1112,62 @@ func TestOpenChatProviderCancelAndResolutionErrors(t *testing.T) {
 	})
 }
 
+func TestContextSizeHeldToKnownModelMaximum(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, map[string]map[string]any{
+		"gpt-4o": {"provider": "openai", "model": "gpt-4o", "context_window": 128000},
+	})
+	ctx := context.Background()
+	apiRow, err := env.m.CreateAPI(ctx, validAPIInput())
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+	size := func(n int) *int { return &n }
+	model := func(s string) *string { return &s }
+
+	in := validConnectionInput(apiRow.ID)
+	in.ContextSize = 500000
+	conn, err := env.m.CreateConnection(ctx, in)
+	if err != nil || conn.ContextSize != 128000 {
+		t.Fatalf("create above the maximum = %d err=%v", conn.ContextSize, err)
+	}
+	// Not known: taken as sent. Changing to a model with a maximum lowers it.
+	conn, err = env.m.UpdateConnection(ctx, conn.ID, conn.Revision, provider.ConnectionPatch{Model: model("local"), ContextSize: size(500000)})
+	if err != nil || conn.ContextSize != 500000 {
+		t.Fatalf("unknown maximum = %d err=%v", conn.ContextSize, err)
+	}
+	portable, err := env.m.ExportConnection(ctx, conn.ID)
+	if err != nil {
+		t.Fatalf("ExportConnection: %v", err)
+	}
+	conn, err = env.m.UpdateConnection(ctx, conn.ID, conn.Revision, provider.ConnectionPatch{Model: model("gpt-4o")})
+	if err != nil || conn.ContextSize != 128000 {
+		t.Fatalf("model change = %d err=%v", conn.ContextSize, err)
+	}
+	if _, err := env.m.PrepareImport(ctx, portable); err != nil {
+		t.Fatalf("PrepareImport: %v", err)
+	}
+
+	// A row saved before the maximum was known is held when it is read.
+	if err := env.db.Write(ctx, func(tx storage.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE connection SET context_size = 500000 WHERE id = ?`, conn.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := env.m.GetConnection(ctx, conn.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := env.m.HeldContextSize(api.ProtocolOpenAI, stored); got != 128000 {
+		t.Fatalf("held size = %d", got)
+	}
+	snap, err := env.m.ResolveConnection(ctx, conn.ID)
+	if err != nil || snap.UsableContext() != 128000-4096 {
+		t.Fatalf("usable context = %d err=%v", snap.UsableContext(), err)
+	}
+}
+
 func TestConnectionPartySchemaValidation(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t, nil)

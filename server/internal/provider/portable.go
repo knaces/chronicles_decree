@@ -199,6 +199,7 @@ func (m *Manager) PrepareImport(ctx context.Context, in PortableConnection) (Pre
 	if err := validateConnectionFields(ctx, m, &conn); err != nil {
 		return PreparedConnection{}, err
 	}
+	conn.ContextSize = m.HeldContextSize(row.Protocol, conn)
 	return PreparedConnection{conn: conn, api: row, omitted: in.Omitted}, nil
 }
 

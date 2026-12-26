@@ -53,7 +53,7 @@ import {
 } from '@/stores';
 import type { ConnectionDraftValue, StoreResult } from '@/stores';
 import type { ConnectionDTO, ModelInfoDTO, TestConnectionResponse } from '@/contracts/wire.generated';
-import { CONTEXT_SIZE_PICKS, REPLY_SIZE_PICKS, picksWithin } from '@/shared/number-picks';
+import { CONTEXT_SIZE_PICKS, REPLY_SIZE_PICKS, contextSizeLimitText, picksWithin } from '@/shared/number-picks';
 import {
   adoptConnectionDraft,
   connectionEchoFromConnection,
@@ -101,6 +101,7 @@ watch(
     contextSizeTyped = false;
     contextSizeFilled = null;
     contextNote.value = '';
+    contextSizeField.reset();
   },
   { flush: 'sync' },
 );
@@ -192,15 +193,6 @@ let contextSizeTyped = false;
 let contextSizeFilled: number | null = null;
 /** What happened to the size on its own; gone once it is set by hand. */
 const contextNote = ref('');
-const contextSizeField = useConnectionNumberField({
-  value: () => value.value?.context_size ?? null,
-  set: (next) => {
-    if (!value.value) return;
-    contextSizeTyped = true;
-    contextNote.value = '';
-    updateDraft((prev) => ({ ...prev, context_size: next }));
-  },
-});
 const maxConcurrencyField = useConnectionNumberField({
   value: () => value.value?.max_concurrency ?? null,
   set: (next) => {
@@ -340,6 +332,16 @@ const modelLimits = computed(() => {
     maxOutput: chosenModel.value?.max_output_tokens || saved?.model_max_output || 0,
   };
 });
+const contextSizeField = useConnectionNumberField({
+  value: () => value.value?.context_size ?? null,
+  max: () => (value.value?.type === 'tts' ? 0 : modelLimits.value.window),
+  set: (next) => {
+    if (!value.value) return;
+    contextSizeTyped = true;
+    contextNote.value = '';
+    updateDraft((prev) => ({ ...prev, context_size: next }));
+  },
+});
 const contextIsMax = computed(
   () => modelLimits.value.window > 0 && value.value?.context_size === modelLimits.value.window,
 );
@@ -456,7 +458,7 @@ function fillContextSize(modelId: string): void {
       (creating.value && current === DEFAULT_CONTEXT_SIZE));
   if (!own) {
     contextNote.value =
-      known > 0 && current !== known
+      known > 0 && current !== null && current < known
         ? `${model.id} takes up to ${known.toLocaleString('en-US')} tokens; your context size is kept.`
         : '';
     return;
@@ -672,7 +674,13 @@ function fieldError(field: string): string {
   // An untouched new form asks for nothing yet.
   if (creating.value && !draft.dirty.value) return '';
   const duplicate = field === 'name' ? (duplicateDraftError.value?.message ?? '') : '';
-  return duplicate || activeNumericErrors.value[field] || coreFieldErrors.value[field] || '';
+  return duplicate || activeNumericErrors.value[field] || coreFieldErrors.value[field] || limitError(field);
+}
+
+/** Says why the size changed; the size itself is fine, so saving stays open. */
+function limitError(field: string): string {
+  if (field !== 'context_size' || !contextSizeField.limited.value) return '';
+  return contextSizeLimitText(value.value?.model ?? '', modelLimits.value.window);
 }
 
 const saveDisabled = computed(
@@ -1028,6 +1036,7 @@ const deleteMessage = computed(() => {
                 :model-value="contextSizeField.text.value"
                 class="w-full max-w-40"
                 @update:model-value="contextSizeField.onInput"
+                @change="contextSizeField.onCommit"
               />
               <NumberPicks
                 label="Context size"

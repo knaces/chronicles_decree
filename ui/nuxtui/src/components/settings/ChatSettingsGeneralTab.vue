@@ -38,13 +38,15 @@ const props = withDefaults(
     draft: ChatSettingsValues;
     errors: Record<string, string>;
     connectionSummary: ConnectionSummary;
+    /** Model of this chat and the most it takes; null while not known. */
+    contextLimit?: { model: string; tokens: number } | null;
     instructions: InstructionToggle[];
     promptbookOptions: SelectOption[];
     promptbookLoading: boolean;
     promptbookLoaded: boolean;
     promptbookError?: string | null;
   }>(),
-  { nameError: null, promptbookError: null },
+  { nameError: null, contextLimit: null, promptbookError: null },
 );
 
 const emit = defineEmits<{
@@ -237,6 +239,7 @@ function overrideFor(key: string): boolean {
           :draft-value="props.draft[def.key]"
           :override="overrideFor(def.key)"
           :error="props.errors[def.key]"
+          :limit="def.key === 'context.settings.max_tokens' ? props.contextLimit : null"
           @set-value="(value) => setValue(def.key, value)"
           @clear="clearValue(def.key)"
         />

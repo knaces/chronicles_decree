@@ -441,29 +441,46 @@ export interface ConnectionNumberFieldBinding {
   text: ComputedRef<string>;
   error: ComputedRef<string | null>;
   invalid: ComputedRef<boolean>;
+  /** The value was above the maximum and is the maximum now. */
+  limited: ComputedRef<boolean>;
   onInput(value: unknown): void;
+  /** Typing is done: shows the maximum in place of a larger number. */
+  onCommit(): void;
+  /** Another record is shown: starts over from its value. */
+  reset(): void;
 }
 
 export interface ConnectionNumberFieldSource {
   value: () => number | null | undefined;
   set: (value: number | null) => void;
+  /** Largest value, 0 while not known. */
+  max?: () => number;
 }
 
 /**
  * Local-text integer field over one draft number|null: typing preserves raw
  * text/errors until valid, emits numbers/null to the draft, and re-syncs on
- * external draft changes (echo/reload/discard).
+ * external draft changes (echo/reload/discard). The draft never holds more than
+ * a known maximum, also when that becomes known or changes later.
  */
 export function useConnectionNumberField(
   source: ConnectionNumberFieldSource,
 ): ConnectionNumberFieldBinding {
   const text = ref(formatIntegerField(source.value()));
   const error = ref<string | null>(null);
+  const over = ref(false);
+  const isOver = (value: number | null | undefined): boolean => {
+    const max = source.max?.() ?? 0;
+    return max > 0 && typeof value === 'number' && value > max;
+  };
 
   watch(
     () => source.value(),
     (next) => {
       const normalized = typeof next === 'number' && Number.isFinite(next) ? next : null;
+      // A number above the maximum stays readable while it is typed.
+      if (over.value && normalized === source.max?.()) return;
+      over.value = false;
       const parsed = parseIntegerText(text.value);
       if (parsed.value === normalized) {
         if (parsed.error === null) error.value = null;
@@ -473,20 +490,44 @@ export function useConnectionNumberField(
       error.value = null;
     },
   );
+  watch(
+    () => isOver(source.value()),
+    (exceeds) => {
+      if (!exceeds) return;
+      over.value = true;
+      source.set(source.max?.() ?? null);
+      onCommit();
+    },
+    { immediate: true },
+  );
 
   function onInput(raw: unknown): void {
     const nextText = raw === null || raw === undefined ? '' : String(raw);
     text.value = nextText;
     const parsed = parseIntegerText(nextText);
     error.value = parsed.error;
-    source.set(parsed.value);
+    over.value = isOver(parsed.value);
+    source.set(over.value ? (source.max?.() ?? null) : parsed.value);
+  }
+
+  function onCommit(): void {
+    if (over.value) text.value = formatIntegerField(source.max?.());
+  }
+
+  function reset(): void {
+    over.value = false;
+    error.value = null;
+    text.value = formatIntegerField(source.value());
   }
 
   return {
     text: computed(() => text.value),
     error: computed(() => error.value),
     invalid: computed(() => error.value !== null),
+    limited: computed(() => over.value && source.value() === source.max?.()),
     onInput,
+    onCommit,
+    reset,
   };
 }
 

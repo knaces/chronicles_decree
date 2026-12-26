@@ -269,7 +269,7 @@ func (m *Manager) replyRoom(target upstreamTarget, req OpenChatRequest) int {
 	}
 	size := req.ContextSize
 	if size <= 0 {
-		size = conn.ContextSize
+		size = m.HeldContextSize(target.apiRow.Protocol, conn)
 	}
 	used := m.promptSize(conn, req.Messages)
 	return max(size-used-used/4, koboldMinReply)

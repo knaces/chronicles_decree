@@ -81,7 +81,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'general',
     type: 'int',
     label: 'Context size for this chat',
-    hint: 'Used in place of the context size of the connection; empty uses the one of the connection.',
+    hint: 'Used in place of the context size of the connection; empty uses the one of the connection. Never more than the model takes.',
     picks: CONTEXT_SIZE_PICKS,
     min: 1,
   },

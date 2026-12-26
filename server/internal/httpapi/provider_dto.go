@@ -372,6 +372,7 @@ func (h *handlers) connectionDTOWithCacheIdentity(c *Call, row provider.Connecti
 		dto.CacheIdentity = identity
 		if api, err := c.Space.Providers.GetAPI(c.Context, row.APIID); err == nil {
 			dto.ModelContextWindow, dto.ModelMaxOutput = c.Space.Providers.ModelLimits(api.Protocol, row.Model)
+			dto.ContextSize = c.Space.Providers.HeldContextSize(api.Protocol, row)
 		}
 	}
 	return dto, nil

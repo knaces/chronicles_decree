@@ -61,15 +61,20 @@ func replyBuffer(window int) int {
 // UsableContext is the most that may be sent with this connection: its context
 // size, held the reply buffer under the model's window when that is known.
 func (s ConnectionSnapshot) UsableContext() int {
-	if s.ModelWindow <= 0 {
-		return s.ContextSize
-	}
-	return min(s.ContextSize, s.inputLimit())
+	return heldTo(s.ContextSize, s.inputLimit())
 }
 
 // inputLimit is the most the model takes beside a reply; 0 when not known.
 func (s ConnectionSnapshot) inputLimit() int {
 	return s.ModelWindow - replyBuffer(s.ModelWindow)
+}
+
+// heldTo is a size held to a limit; a limit of 0 is not known and holds nothing.
+func heldTo(size, limit int) int {
+	if limit <= 0 {
+		return size
+	}
+	return min(size, limit)
 }
 
 // ScrollConnectionSnapshot maps a resolved provider connection snapshot to the
