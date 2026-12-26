@@ -1192,6 +1192,8 @@ No test functions.
 - TestExtensionChangeKindNoOpAndRenderedOnNextPull
 - TestExtensionContributorVolatileAndTrimmed
 - TestExtensionRenderingDeclaredAndUndeclaredExtras
+- TestForcedLoreIgnoresAppendCap
+- TestForcedLoreRebuildsOnceWhenRoomIsShort
 - TestGroupRowsModesAndGreeting
 - TestIgnoreBudgetSelectionParityAndAppendCap
 - TestImageTextgenIncludesExtensionVolatileAndKeepsPrefix
