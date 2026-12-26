@@ -8,18 +8,12 @@ import (
 // historyAllocation is the pure allocation outcome for one history split.
 type historyAllocation struct {
 	ScrollBlocks       []Block
-	VolatileBlocks     []Block
-	MainBlocks         []Block
 	SummaryText        string
 	Report             BudgetReport
 	VolatileStartIndex int
 	DerivedRowIDs      map[string]bool
 	CompressedRowIDs   map[string]bool
 	CompressibleRowIDs map[string]bool
-	RecentRoundsUsed   int
-	HardInstruct       int
-	HardLore           int
-	MainKey            string
 }
 
 func tokensOfBlocks(blocks []Block) int {
@@ -153,11 +147,7 @@ func allocateHistory(
 ) historyAllocation {
 	resolved := resolveBudgetConfig(cfg)
 	groups := plan.Groups
-	out := historyAllocation{
-		MainBlocks:   append([]Block(nil), plan.Blocks...),
-		HardInstruct: hardInstruct,
-		HardLore:     hardLore,
-	}
+	out := historyAllocation{}
 
 	// Current-turn buffer is a cache-build reserve only when no main/user
 	// turn exists; a measured CT always wins.
@@ -190,8 +180,6 @@ func allocateHistory(
 		},
 	})
 	out.Report = report
-	out.RecentRoundsUsed = resolved.RecentRounds
-	out.MainKey = Main{}.Key()
 	if err != nil {
 		out.Report.HardError = report.HardError
 		return out
@@ -327,7 +315,6 @@ func allocateHistory(
 	}
 
 	out.ScrollBlocks = scrollBlocks
-	out.VolatileBlocks = volatileBlocks
 	out.DerivedRowIDs = derived
 	out.CompressedRowIDs = compressedRows
 	// Once turns leave the verbatim part, compressed text is used for the ones
@@ -340,9 +327,6 @@ func allocateHistory(
 	}
 	out.SummaryText = summaryText
 	out.Report = report
-	out.HardInstruct = hardInstruct
-	out.HardLore = hardLore
-	out.RecentRoundsUsed = cfgResolved.RecentRounds
 	out.VolatileStartIndex = 0
 	for i := 0; i < mrtStart && i < len(groups); i++ {
 		out.VolatileStartIndex += len(groups[i])

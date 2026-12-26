@@ -36,7 +36,6 @@ type Placement string
 const (
 	PlacementBaked     Placement = "baked"
 	PlacementTransient Placement = "transient"
-	PlacementAppend    Placement = "append"
 )
 
 // Defaults for optional fields.
@@ -162,7 +161,6 @@ type Entry struct {
 	ProbabilitySet   bool
 	ProbabilityGate  bool
 	Cooldown         int
-	UpdatedAtToken   string
 }
 
 // Turn is the minimal history view the engine needs.

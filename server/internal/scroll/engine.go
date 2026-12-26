@@ -60,7 +60,6 @@ type entryState struct {
 	transientWarnings      []string
 
 	budget             ScrollBudgetConfig
-	loreSettings       LoreSettings
 	maxWindow          int
 	rebuildTurns       int
 	report             BudgetReport
@@ -74,7 +73,6 @@ type entryState struct {
 	compressedRowIDs   map[string]bool // rows whose placed text came from compressed text
 	compressibleRowIDs map[string]bool // rows whose compressed text a coming rebuild can place
 
-	mainRef    Main
 	mainKey    string
 	mainBlocks []Block
 	mainTokens int
@@ -895,7 +893,6 @@ func (e *ScrollEngine) pullEntry(
 				entry.prefixHash = newHash
 				entry.response = ResponseChain{}
 			}
-			entry.mainRef = req.Window.Main
 			entry.mainKey = req.Window.Main.Key()
 			entry.mainBlocks = append([]Block(nil), planMain.Blocks...)
 			entry.mainTokens = tokensOfBlocks(planMain.Blocks)
@@ -1182,7 +1179,6 @@ func (e *ScrollEngine) rebuildEntry(
 	}
 	entry.transientWarnings = nil
 	entry.budget = budgetCfg
-	entry.loreSettings = ResolveLoreSettings(snap.Scroll.Lore)
 	entry.maxWindow = mcw
 	entry.rebuildTurns = rbt
 	entry.report = report
@@ -1202,7 +1198,6 @@ func (e *ScrollEngine) rebuildEntry(
 	entry.compressibleRowIDs = alloc.CompressibleRowIDs
 	entry.groupsAtRebuild = len(GroupRows(snap.Rows, grouping))
 	entry.turnsSinceRebuild = 0
-	entry.mainRef = req.Window.Main
 	entry.mainKey = req.Window.Main.Key()
 	entry.mainBlocks = append([]Block(nil), planMain.Blocks...)
 	entry.mainTokens = tokensOfBlocks(planMain.Blocks)
@@ -1438,7 +1433,6 @@ func (e *ScrollEngine) rollAppendEntry(
 	// probability rolls once per pull.
 	matches := lore.EvaluateSurface(entries, surface, ctx, snap.rolls.replay())
 	settings := ResolveLoreSettings(snap.Scroll.Lore)
-	entry.loreSettings = settings
 
 	// New appends follow the turns already sent, which keeps them cached.
 	anchor := ""
