@@ -26,7 +26,7 @@ func TestApplyPresencePersistsEnteringSticky(t *testing.T) {
 		},
 	})
 	ctx := context.Background()
-	sel, err := env.mgr.Select(ctx, "chat1", TriggerContext{LatestReply: "please ENTER now"})
+	sel, err := env.mgr.Select(ctx, "chat1", TriggerContext{Story: heard("please ENTER now")})
 	if err != nil {
 		t.Fatalf("Select: %v", err)
 	}
@@ -163,7 +163,7 @@ func TestOffstageClearPersistsAndClearsNextSelection(t *testing.T) {
 		t.Fatalf("cleared sticky selected without trigger: %+v", sel)
 	}
 	// Trigger re-enters sticky presence and reports the change.
-	sel, err = env.mgr.Select(ctx, "chat1", TriggerContext{LatestReply: "enter"})
+	sel, err = env.mgr.Select(ctx, "chat1", TriggerContext{Story: heard("enter")})
 	if err != nil {
 		t.Fatalf("Select re-enter: %v", err)
 	}

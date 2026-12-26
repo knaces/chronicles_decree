@@ -7,6 +7,7 @@ package party
 import (
 	"context"
 
+	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/storage"
 
 	"chronicles-decree/server/internal/promptscope"
@@ -36,6 +37,9 @@ const (
 
 	TriggerModeNormal = "normal"
 	TriggerModeSticky = "sticky"
+
+	// DefaultMatchTurns has keywords read the newest story reply only.
+	DefaultMatchTurns = 1
 
 	StageGroup     = promptscope.StagePartyGroup
 	OffstageOutput = "OFFSTAGE"
@@ -83,20 +87,24 @@ type User struct {
 
 // Member is one NPC party roster row with its persisted flow state.
 type Member struct {
-	ID           string          `json:"id"`
-	Name         string          `json:"name"`
-	CharacterID  string          `json:"character_id"`
-	Enabled      bool            `json:"enabled"`
-	Present      bool            `json:"present"`
-	TriggerMode  string          `json:"trigger_mode"`
-	Triggers     []string        `json:"triggers"`
-	Toggles      map[string]bool `json:"toggles"`
-	ToggleState  map[string]any  `json:"toggle_state"`
-	ConnectionID string          `json:"connection_id"`
-	Overrides    map[string]any  `json:"overrides"`
-	CreatedAt    int64           `json:"created_at"`
-	UpdatedAt    int64           `json:"updated_at"`
-	Revision     int64           `json:"revision"`
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	CharacterID string          `json:"character_id"`
+	Enabled     bool            `json:"enabled"`
+	Present     bool            `json:"present"`
+	TriggerMode string          `json:"trigger_mode"`
+	Triggers    []string        `json:"triggers"`
+	Toggles     map[string]bool `json:"toggles"`
+	ToggleState map[string]any  `json:"toggle_state"`
+	// MatchTurns, Fuzzy, and Cooldown mean what they mean on a lore entry.
+	MatchTurns   int            `json:"match_turns"`
+	Fuzzy        bool           `json:"fuzzy"`
+	Cooldown     int            `json:"cooldown"`
+	ConnectionID string         `json:"connection_id"`
+	Overrides    map[string]any `json:"overrides"`
+	CreatedAt    int64          `json:"created_at"`
+	UpdatedAt    int64          `json:"updated_at"`
+	Revision     int64          `json:"revision"`
 }
 
 // Party is the full party aggregate returned by Get/Put.
@@ -131,6 +139,9 @@ type MemberInput struct {
 	Triggers     []string        `json:"triggers"`
 	Toggles      map[string]bool `json:"toggles"`
 	ToggleState  map[string]any  `json:"toggle_state"`
+	MatchTurns   *int            `json:"match_turns,omitempty"`
+	Fuzzy        *bool           `json:"fuzzy,omitempty"`
+	Cooldown     *int            `json:"cooldown,omitempty"`
 	ConnectionID string          `json:"connection_id"`
 	Overrides    map[string]any  `json:"overrides"`
 }
@@ -157,8 +168,12 @@ type TurnCounts struct {
 // Active is the active-label set: a trigger token with no known prefix matches
 // Active[token]; Active[m.ID] or Explicit[m.ID] selects that member directly.
 type TriggerContext struct {
-	Counts        TurnCounts
-	LatestReply   string
+	Counts TurnCounts
+	// Story is what keywords read and cooldowns count on: the user's messages
+	// and the story's replies up to the newest one, without any party message
+	// or world reaction, so no member sets off another. LastPlaced maps a member
+	// id to the last reply it gave by itself before this turn.
+	Story         lore.Context
 	Active        map[string]bool
 	ActiveToggles map[string]bool
 	Explicit      map[string]bool

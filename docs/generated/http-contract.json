@@ -8703,6 +8703,13 @@
           "nested": []
         },
         {
+          "json": "cooldown",
+          "go": "Cooldown",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "created_at",
           "go": "CreatedAt",
           "type": "int64",
@@ -8717,9 +8724,23 @@
           "nested": []
         },
         {
+          "json": "fuzzy",
+          "go": "Fuzzy",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "id",
           "go": "ID",
           "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "match_turns",
+          "go": "MatchTurns",
+          "type": "int",
           "required": true,
           "nested": []
         },
@@ -8807,8 +8828,22 @@
           "nested": []
         },
         {
+          "json": "cooldown",
+          "go": "Cooldown",
+          "type": "*int",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "enabled",
           "go": "Enabled",
+          "type": "*bool",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "fuzzy",
+          "go": "Fuzzy",
           "type": "*bool",
           "required": false,
           "nested": []
@@ -8818,6 +8853,13 @@
           "go": "ID",
           "type": "string",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "match_turns",
+          "go": "MatchTurns",
+          "type": "*int",
+          "required": false,
           "nested": []
         },
         {

@@ -635,6 +635,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestTextGuardStopAndSend
 - TestThrottleLowersPoolBelowRefusedCalls
 - TestTriggerContextRows
+- TestTriggerContextStory
 - TestValidateActionOrderAndNil
 - TestValidateActionRejectsBeforeAdmission
 - TestValidateActionReplaySkipsValidation
@@ -1070,9 +1071,11 @@ No test functions.
 - TestConnectionRefsTxTolerantMalformedAndEmpty
 - TestGetPutMissingChatAndState
 - TestInitDefaultsAndPersona
+- TestKeywordReadsAsManyMessagesAsSet
 - TestMalformedChatIDRejectedBeforeHook
 - TestManagerSelectSkipsMissingCharacterAndIsReadOnly
 - TestMapGroupSections
+- TestMemberCooldown
 - TestMemberOverridesInstructionAppend
 - TestOffstageClearPersistsAndClearsNextSelection
 - TestPartyAndUniverseStageSlots
@@ -1081,6 +1084,7 @@ No test functions.
 - TestPromptRosterOrderNamesAndUserRow
 - TestPublishReleasesChatSessionBeforeNotify
 - TestPutConflictReturnsCurrentParty
+- TestPutMemberSearchSettings
 - TestPutNotifySuccessValidationConflict
 - TestPutOmissionMatrixTable
 - TestPutRequiredFieldValidationTable

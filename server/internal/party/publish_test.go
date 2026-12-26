@@ -92,7 +92,7 @@ func TestPublishReleasesChatSessionBeforeNotify(t *testing.T) {
 			TriggerMode: TriggerModeSticky, Triggers: []string{"keyword:go"},
 		}},
 	})
-	sel, err := env.mgr.Select(ctx, "chat1", TriggerContext{LatestReply: "go"})
+	sel, err := env.mgr.Select(ctx, "chat1", TriggerContext{Story: heard("go")})
 	if err != nil {
 		t.Fatalf("Select: %v", err)
 	}

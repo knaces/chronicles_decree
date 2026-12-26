@@ -15,14 +15,15 @@ type scopeKey struct {
 	matchTurns, matchTokenWindow               int
 	turnType                                   string
 	corpus                                     string
+	usedThrough                                int
 }
 
-func (e Entry) scopeKey(corpus string) scopeKey {
+func (e Entry) scopeKey(ctx Context, corpus string) scopeKey {
 	key := scopeKey{
 		chat: e.Scope.Chat, instructions: e.Scope.Instructions,
 		activeParty: e.Scope.ActiveParty, lorebooks: e.Scope.Lorebooks,
 		matchTurns: e.MatchTurns, matchTokenWindow: e.MatchTokenWindow,
-		turnType: e.TurnType,
+		turnType: e.TurnType, usedThrough: e.usedThrough(ctx),
 	}
 	if e.Scope.Lorebooks {
 		key.corpus = corpus
@@ -93,7 +94,7 @@ func (e Entry) keywordMatch(ctx Context, corpus string, cache map[scopeKey]*prep
 		p := prepareText(e.scopedText(ctx, corpus))
 		prepared = &p
 	} else {
-		key := e.scopeKey(corpus)
+		key := e.scopeKey(ctx, corpus)
 		cached, ok := cache[key]
 		if !ok {
 			p := prepareText(e.scopedText(ctx, corpus))
@@ -126,6 +127,9 @@ func (e Entry) scopedText(ctx Context, loreCorpus string) string {
 	var b strings.Builder
 	if e.Scope.Chat {
 		window := windowTurns(ctx.Chat, e.MatchTurns, e.MatchTokenWindow)
+		if fresh := turnsAfter(ctx.Chat, e.usedThrough(ctx)); len(fresh) < len(window) {
+			window = fresh
+		}
 		for _, t := range window {
 			if !turnMatches(t, e.TurnType) {
 				continue
@@ -229,16 +233,46 @@ func UniverseReplyCount(chat []Turn) int {
 	return count
 }
 
-// coolingDown reports whether the entry was placed on one of the last Cooldown
-// turns. The turn that placed it is not suppressed, so a regenerate sees the
-// same lore; a placement on a since-deleted turn no longer counts.
-func (e Entry) coolingDown(ctx Context) bool {
-	if e.Cooldown <= 0 {
-		return false
-	}
+// firedBefore returns how many turns ago the entry last fired. Firing on the
+// turn being decided does not count, so a regenerate decides as the first time.
+func (e Entry) firedBefore(ctx Context) (since int, ok bool) {
 	last, ok := ctx.LastPlaced[e.CooldownKey()]
-	since := ctx.ReplyCount - last
-	return ok && since > 0 && since <= e.Cooldown
+	since = ctx.ReplyCount - last
+	return since, ok && since > 0
+}
+
+// CoolingDown reports whether the entry fired on one of the last Cooldown turns.
+func (e Entry) CoolingDown(ctx Context) bool {
+	since, ok := e.firedBefore(ctx)
+	return ok && since <= e.Cooldown
+}
+
+// usedThrough is the last turn, counted from 1, whose text can no longer fire
+// the entry: a cooldown uses up the text the entry fired on and what was
+// written while it rested, so only a new match counts afterwards.
+func (e Entry) usedThrough(ctx Context) int {
+	since, ok := e.firedBefore(ctx)
+	if !ok || (e.Cooldown <= 0 && !e.Once) {
+		return 0
+	}
+	return ctx.ReplyCount - since + 1 + e.Cooldown
+}
+
+// turnsAfter returns the messages written after the given turn. A turn ends
+// with its universe main response, and what follows belongs to the next one.
+func turnsAfter(turns []Turn, turn int) []Turn {
+	for i := 0; turn > 0; i++ {
+		if i == len(turns) {
+			return nil
+		}
+		if turnMatches(turns[i], TurnUniverse) {
+			turn--
+		}
+		if turn == 0 {
+			return turns[i+1:]
+		}
+	}
+	return turns
 }
 
 // eligible drops entries that cannot fire in this pull whatever their triggers
@@ -248,7 +282,7 @@ func (e Entry) coolingDown(ctx Context) bool {
 func eligible(entries []Entry, ctx Context, rand func() float64) []Entry {
 	out := make([]Entry, 0, len(entries))
 	for _, e := range entries {
-		if !e.Enabled || e.coolingDown(ctx) {
+		if !e.Enabled || e.CoolingDown(ctx) {
 			continue
 		}
 		if e.ProbabilityGate {

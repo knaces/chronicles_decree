@@ -61,9 +61,13 @@ func TestLoreCooldownAcrossPulls(t *testing.T) {
 	if !pull(3) {
 		t.Fatal("entry stayed out after its cooldown")
 	}
-	// Deleting the placing turn frees the entry, also once the chat regrows.
-	if !pull(1) || pull(2) {
+	// Going back to a turn decides it as the first time: the placement at 3 is
+	// gone, the one at 0 still holds.
+	if pull(1) || pull(2) || !pull(3) || !pull(3) || pull(4) {
 		t.Fatal("cooldown does not follow deleted turns")
+	}
+	if !pull(0) || pull(1) {
+		t.Fatal("cooldown does not start over at the first turn")
 	}
 	eng.ForgetChat("c")
 	if len(eng.cooldowns) != 0 {

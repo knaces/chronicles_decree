@@ -22,6 +22,9 @@ type PartyMember struct {
 	Triggers     []string        `json:"triggers"`
 	Toggles      map[string]bool `json:"toggles"`
 	ToggleState  map[string]any  `json:"toggle_state"`
+	MatchTurns   int             `json:"match_turns"`
+	Fuzzy        bool            `json:"fuzzy"`
+	Cooldown     int             `json:"cooldown"`
 	ConnectionID string          `json:"connection_id"`
 	Overrides    map[string]any  `json:"overrides"`
 	CreatedAt    int64           `json:"created_at"`
@@ -59,6 +62,9 @@ type PartyMemberInput struct {
 	Triggers     []string        `json:"triggers"`
 	Toggles      map[string]bool `json:"toggles"`
 	ToggleState  map[string]any  `json:"toggle_state"`
+	MatchTurns   *int            `json:"match_turns,omitempty"`
+	Fuzzy        *bool           `json:"fuzzy,omitempty"`
+	Cooldown     *int            `json:"cooldown,omitempty"`
 	ConnectionID string          `json:"connection_id"`
 	Overrides    map[string]any  `json:"overrides"`
 }
@@ -92,6 +98,9 @@ func partyDTO(p party.Party) Party {
 			Triggers:     vals.CloneSliceNonNil(m.Triggers),
 			Toggles:      vals.CloneMapNonNil(m.Toggles),
 			ToggleState:  vals.CloneMapNonNil(m.ToggleState),
+			MatchTurns:   m.MatchTurns,
+			Fuzzy:        m.Fuzzy,
+			Cooldown:     m.Cooldown,
 			ConnectionID: m.ConnectionID,
 			Overrides:    vals.CloneMapNonNil(m.Overrides),
 			CreatedAt:    m.CreatedAt,
@@ -126,6 +135,9 @@ func partyPutInput(req PartyPutRequest) party.PutInput {
 			Triggers:     vals.CloneSlice(m.Triggers),
 			Toggles:      vals.CloneMap(m.Toggles),
 			ToggleState:  vals.CloneMap(m.ToggleState),
+			MatchTurns:   m.MatchTurns,
+			Fuzzy:        m.Fuzzy,
+			Cooldown:     m.Cooldown,
 			ConnectionID: m.ConnectionID,
 			Overrides:    vals.CloneMap(m.Overrides),
 		}

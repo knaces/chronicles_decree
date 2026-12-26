@@ -59,6 +59,7 @@ function makeMember(overrides: Partial<PartyMember> = {}): PartyMember {
     present: false,
     revision: 1,
     toggle_state: {},
+    match_turns: 1, fuzzy: true, cooldown: 0,
     toggles: {},
     trigger_mode: 'normal',
     triggers: [],
@@ -143,6 +144,9 @@ describe('party draft model', () => {
       triggerMode: 'normal',
       triggers: [],
       toggles: [],
+      matchTurns: 1,
+      fuzzy: true,
+      cooldown: 0,
       overrides: { responseConnectionId: '', generationConnectionId: '', instructionAppend: '' },
     });
     // Only display_name seeds the name; a missing display_name leaves it blank.
@@ -168,6 +172,7 @@ describe('party draft model', () => {
           triggers: ['keyword:hi', 'always'],
           toggles: { mood: false, focus: true },
           toggle_state: { focus: false, ghost: true, mood: 'bad' },
+          match_turns: 1, fuzzy: true, cooldown: 0,
           overrides: {
             response_connection_id: ' conn-1 ',
             generation_connection_id: 'conn-2',
@@ -237,6 +242,7 @@ describe('party draft model', () => {
           triggers: [' keyword:hi ', 'always'],
           toggles: { focus: true, mood: false },
           toggle_state: { focus: false, ghost: true },
+          match_turns: 1, fuzzy: true, cooldown: 0,
           overrides: {
             response_connection_id: ' conn-1 ',
             generation_connection_id: '',
@@ -264,6 +270,7 @@ describe('party draft model', () => {
           triggers: ['keyword:hi', 'always'],
           toggles: { focus: true, mood: false },
           toggle_state: { focus: false, mood: false },
+          match_turns: 1, fuzzy: true, cooldown: 0,
           overrides: { response_connection_id: 'conn-1', instruction_append: 'Be brief' },
         },
       ],
@@ -271,8 +278,11 @@ describe('party draft model', () => {
     expect(Object.keys(body.members[0]!).sort()).toEqual([
       'character_id',
       'connection_id',
+      'cooldown',
       'enabled',
+      'fuzzy',
       'id',
+      'match_turns',
       'name',
       'overrides',
       'present',
@@ -301,6 +311,7 @@ describe('party draft model', () => {
       triggers: [],
       toggles: {},
       toggle_state: {},
+      match_turns: 1, fuzzy: true, cooldown: 0,
       overrides: {},
     });
     // Blank names are allowed (server resolves from character or leaves empty).
@@ -315,6 +326,7 @@ describe('party draft model', () => {
           id: '5',
           toggles: { focus: true, mood: false },
           toggle_state: { focus: false, ghost: true, mood: 'bad' },
+          match_turns: 1, fuzzy: true, cooldown: 0,
         }),
       ],
     });
@@ -696,6 +708,9 @@ describe('when a member replies, in words', () => {
     ['While "awake" is on', { toggles: [toggle('awake', false)] }],
     ['Every turn while "awake" is on', { triggers: ['keyword:storm'], toggles: [toggle('awake', true)] }],
     ['Keywords: storm', { triggers: ['keyword:storm'], triggerMode: 'sticky' as const }],
+    ['Keywords: storm, then rests 2 turns', { triggers: ['keyword:storm'], cooldown: 2 }],
+    ['Every turn, then rests 1 turn', { cooldown: 1 }],
+    ['Every turn while in the scene', { cooldown: 2, triggerMode: 'sticky' as const, present: true }],
     ['Every turn while in the scene', { triggers: ['keyword:storm'], triggerMode: 'sticky' as const, present: true }],
   ])('%s', (text, member) => {
     expect(memberRepliesWhen(freshMember(member))).toBe(text);

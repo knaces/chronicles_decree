@@ -338,7 +338,7 @@ func TestPartySwitchesKeepThePrompt(t *testing.T) {
 	put(func(in *party.PutInput) { in.Members[0].Triggers = []string{"keyword:mira"} })
 	p.want("trigger", false, "MIRA-SHEET")
 	for reply, want := range map[string]int{"Mira, your turn.": 1, "Nobody speaks.": 0} {
-		sel, err := sp.Party.Select(ctx, p.chat, party.TriggerContext{LatestReply: reply})
+		sel, err := sp.Party.Select(ctx, p.chat, party.TriggerContext{Story: lore.Context{Chat: []lore.Turn{{Role: "assistant", Text: reply}}}})
 		if err != nil || len(sel.Members) != want {
 			t.Fatalf("selection after %q = %+v, %v", reply, sel.Members, err)
 		}

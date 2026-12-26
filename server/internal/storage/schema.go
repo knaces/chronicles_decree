@@ -985,6 +985,15 @@ FROM party_state_v11`,
 				`ALTER TABLE party_member DROP COLUMN last_spoke_turn`,
 			},
 		},
+		{
+			// v14: a member's keywords are searched as a lore entry's are.
+			version: 14,
+			statements: []string{
+				`ALTER TABLE party_member ADD COLUMN match_turns INTEGER NOT NULL DEFAULT 1 CHECK (match_turns >= 1)`,
+				`ALTER TABLE party_member ADD COLUMN fuzzy INTEGER NOT NULL DEFAULT 1 CHECK (fuzzy IN (0, 1))`,
+				`ALTER TABLE party_member ADD COLUMN cooldown INTEGER NOT NULL DEFAULT 0 CHECK (cooldown >= 0)`,
+			},
+		},
 	},
 }
 

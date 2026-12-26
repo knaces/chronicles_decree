@@ -103,6 +103,7 @@ function makeMember(overrides: Record<string, unknown> = {}) {
     triggers: ['keyword:hi'],
     toggles: { focus: false },
     toggle_state: { focus: false },
+    match_turns: 1, fuzzy: true, cooldown: 0,
     overrides: {},
     created_at: 1,
     updated_at: 1,
@@ -129,6 +130,7 @@ function makeParty(overrides: Record<string, unknown> = {}) {
         triggers: [],
         toggles: {},
         toggle_state: {},
+        match_turns: 1, fuzzy: true, cooldown: 0,
       }),
     ],
     ...overrides,
@@ -613,6 +615,7 @@ describe('PartyPanel', () => {
           triggers: ['keyword:hi', 'turn:universe:3'],
           toggles: { focus: false, alert: false },
           toggle_state: { focus: true, alert: true },
+          match_turns: 1, fuzzy: true, cooldown: 0,
           overrides: {
             generation_connection_id: 'conn-2',
             instruction_append: 'Be concise',
@@ -629,6 +632,7 @@ describe('PartyPanel', () => {
           triggers: [],
           toggles: {},
           toggle_state: {},
+          match_turns: 1, fuzzy: true, cooldown: 0,
           overrides: {},
         },
       ],
@@ -799,6 +803,7 @@ describe('PartyPanel', () => {
           triggers: ['keyword:hi'],
           toggles: { focus: false },
           toggle_state: { focus: false },
+          match_turns: 1, fuzzy: true, cooldown: 0,
           overrides: {},
         },
         {
@@ -812,6 +817,7 @@ describe('PartyPanel', () => {
           triggers: [],
           toggles: {},
           toggle_state: {},
+          match_turns: 1, fuzzy: true, cooldown: 0,
           overrides: {},
         },
       ],
@@ -890,6 +896,25 @@ describe('PartyPanel', () => {
       'turn:round:4',
       'probability:0.25',
     ]);
+  });
+
+  it('searches and rests like a lore entry, on the newest reply unless told otherwise', async () => {
+    resetMocks({ party: makeParty({ members: [makeMember({ triggers: ['probability:0.5'], toggles: {}, toggle_state: {} })] }) });
+    mocks.chat.updateParty.mockImplementation(async (body: any) => echoPartyFromBody(body, 8));
+    const wrapper = mountPanel();
+    await flush();
+    // Without keywords there is nothing to search.
+    expect(wrapper.find('[data-party-member-match-turns]').exists()).toBe(false);
+    await click(wrapper, '[data-party-trigger-add="keyword"]');
+    wrapper.findComponent(TagListInput).vm.$emit('update:modelValue', ['magic']);
+    expect(componentProp(wrapper, UInputNumber, 'data-party-member-match-turns', 'modelValue')).toBe(1);
+    expect(switchState(wrapper, 'data-party-member-fuzzy', 0)).toBe(true);
+    componentByAttr(wrapper, UInputNumber, 'data-party-member-match-turns').vm.$emit('update:modelValue', 4);
+    componentByAttr(wrapper, UInputNumber, 'data-party-member-cooldown').vm.$emit('update:modelValue', 2);
+    await click(wrapper, '[data-party-member-fuzzy]');
+    expect(wrapper.find('[data-party-member-when]').text()).toBe('50% chance or keywords: magic, then rests 2 turns');
+    await clickSave(wrapper);
+    expect(mocks.chat.updateParty.mock.calls[0]![0].members[0]).toMatchObject({ match_turns: 4, fuzzy: false, cooldown: 2 });
   });
 
   it('mutes at once and leaves other edits unsaved', async () => {

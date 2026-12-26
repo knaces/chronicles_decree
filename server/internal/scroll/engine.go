@@ -93,9 +93,9 @@ type entryState struct {
 type ScrollEngine struct {
 	mu      sync.Mutex
 	entries map[EntryKey]*entryState
-	// cooldowns holds the reply count at which each entry with a cooldown was
+	// cooldowns holds the reply counts at which each entry with a cooldown was
 	// last placed. It outlives cache entries, so a rebuild keeps it.
-	cooldowns map[cooldownScope]map[string]int
+	cooldowns map[cooldownScope]map[string][]int
 	clock     func() time.Time
 	rand      func() float64
 }
@@ -120,7 +120,7 @@ func NewEngine(opts EngineOptions) *ScrollEngine {
 	}
 	return &ScrollEngine{
 		entries:   make(map[EntryKey]*entryState),
-		cooldowns: make(map[cooldownScope]map[string]int),
+		cooldowns: make(map[cooldownScope]map[string][]int),
 		clock:     clock,
 		rand:      randFn,
 	}
@@ -343,7 +343,7 @@ func (e *ScrollEngine) Pull(ctx context.Context, source PromptSource, req PullRe
 	refreshLifecycle(entry, res.cacheCfg, res.now)
 	e.sharePrefix(entry, res, req.Connection)
 	scope := cooldownScope{chatID: res.key.ChatID, surface: res.surface}
-	res.snap.loreLastPlaced = e.cooldowns[scope]
+	res.snap.loreLastPlaced = lastPlaced(e.cooldowns[scope], res.snap.Rows)
 	payload, err := e.pullEntry(entry, res.snap, req, res.key, res.profile, res.surface, res.grouping, res.mcw, res.count, res.cacheCfg)
 	if err != nil {
 		if !exists && !entry.built {
@@ -366,18 +366,44 @@ func (e *ScrollEngine) recordCooldowns(scope cooldownScope, placed []string, row
 		return
 	}
 	replies := lore.UniverseReplyCount(loreTurns(rows, nil))
-	for key, last := range state {
-		if last > replies {
+	for key, turns := range state {
+		if turns = turns[:firstAfter(turns, replies)]; len(turns) == 0 {
 			delete(state, key)
+		} else {
+			state[key] = turns
 		}
 	}
 	if state == nil {
-		state = make(map[string]int, len(placed))
+		state = make(map[string][]int, len(placed))
 		e.cooldowns[scope] = state
 	}
 	for _, key := range placed {
-		state[key] = replies
+		if turns := state[key]; len(turns) == 0 || turns[len(turns)-1] < replies {
+			state[key] = append(turns, replies)
+		}
 	}
+}
+
+// firstAfter is the index of the first turn past the given one.
+func firstAfter(turns []int, turn int) int {
+	i, _ := slices.BinarySearch(turns, turn+1)
+	return i
+}
+
+// lastPlaced returns for each entry the last turn that placed it before the
+// turn being pulled, so writing a turn again starts from the same state.
+func lastPlaced(state map[string][]int, rows []Row) map[string]int {
+	if len(state) == 0 {
+		return nil
+	}
+	replies := lore.UniverseReplyCount(loreTurns(rows, nil))
+	out := make(map[string]int, len(state))
+	for key, turns := range state {
+		if i := firstAfter(turns, replies-1); i > 0 {
+			out[key] = turns[i-1]
+		}
+	}
+	return out
 }
 
 // Preview computes a read-only preview payload. It never mutates stored entry
@@ -390,7 +416,7 @@ func (e *ScrollEngine) Preview(ctx context.Context, source PromptSource, req Pul
 
 	e.mu.Lock()
 	clone := e.predictEntry(res, req.Connection)
-	res.snap.loreLastPlaced = vals.CloneMap(e.cooldowns[cooldownScope{chatID: res.key.ChatID, surface: res.surface}])
+	res.snap.loreLastPlaced = lastPlaced(e.cooldowns[cooldownScope{chatID: res.key.ChatID, surface: res.surface}], res.snap.Rows)
 	e.mu.Unlock()
 	return e.pullEntry(clone, res.snap, req, res.key, res.profile, res.surface, res.grouping, res.mcw, res.count, res.cacheCfg)
 }
@@ -445,7 +471,7 @@ func (e *ScrollEngine) WarmSnapshot(ctx context.Context, source PromptSource, re
 
 	e.mu.Lock()
 	clone := e.predictEntry(res, req.Connection)
-	res.snap.loreLastPlaced = vals.CloneMap(e.cooldowns[cooldownScope{chatID: res.key.ChatID, surface: res.surface}])
+	res.snap.loreLastPlaced = lastPlaced(e.cooldowns[cooldownScope{chatID: res.key.ChatID, surface: res.surface}], res.snap.Rows)
 	e.mu.Unlock()
 	if _, err := e.pullEntry(clone, res.snap, req, res.key, res.profile, res.surface, res.grouping, res.mcw, res.count, res.cacheCfg); err != nil {
 		return WarmSnapshot{}, err

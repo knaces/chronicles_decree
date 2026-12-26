@@ -25,7 +25,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/defaults` | internal/cachekeep, internal/guided/grammar, internal/identity, internal/jsonschema, internal/promptbook, internal/promptscope, internal/values |
 | `internal/expression` | internal/apperr, internal/chat, internal/commands, internal/media, internal/party |
 | `internal/extensions` | internal/apperr, internal/commands, internal/library, internal/lore, internal/promptscope, internal/script, internal/scroll, internal/storage |
-| `internal/generation` | internal/api, internal/apperr, internal/chat, internal/commands, internal/library, internal/macros, internal/party, internal/promptscope, internal/provider, internal/regex, internal/scroll, internal/storage |
+| `internal/generation` | internal/api, internal/apperr, internal/chat, internal/commands, internal/library, internal/lore, internal/macros, internal/party, internal/promptscope, internal/provider, internal/regex, internal/scroll, internal/storage |
 | `internal/guided` | internal/api, internal/apperr, internal/config, internal/defaults, internal/generation, internal/guided/grammar, internal/jsonschema, internal/lore, internal/provider, internal/webfetch |
 | `internal/guided/grammar` | internal/api, internal/jsonschema |
 | `internal/homeaccess` | internal/apperr, internal/secrets, internal/storage |
@@ -40,7 +40,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/media` | internal/apperr, internal/bundle, internal/library, internal/safefs, internal/storage |
 | `internal/modelinfo` | - |
 | `internal/notify` | - |
-| `internal/party` | internal/apperr, internal/chat, internal/notify, internal/promptscope, internal/scroll, internal/storage, internal/values |
+| `internal/party` | internal/apperr, internal/chat, internal/lore, internal/notify, internal/promptscope, internal/scroll, internal/storage, internal/values |
 | `internal/promptbook` | internal/apperr, internal/identity, internal/library, internal/promptscope, internal/storage |
 | `internal/promptscope` | internal/apperr |
 | `internal/provider` | internal/api, internal/apperr, internal/config, internal/library, internal/modelinfo, internal/scroll, internal/secrets, internal/storage, internal/tokenizer, internal/values, internal/webfetch |

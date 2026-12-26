@@ -8,7 +8,9 @@ import (
 	"sort"
 	"testing"
 
+	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/storage"
 )
 
@@ -41,7 +43,7 @@ func TestSelectPartyNormalAndSticky(t *testing.T) {
 		},
 	}
 	before := clonePartyDeep(p)
-	sel := SelectParty(p, TriggerContext{LatestReply: "Well HELLO there"})
+	sel := SelectParty(p, TriggerContext{Story: heard("Well HELLO there")})
 	// Sticky member 5 is present and speaks regardless of its non-matching
 	// trigger; normal member 2 ignores persisted Present and does not fire.
 	if got := selectionIDs(sel.Members); !reflect.DeepEqual(got, []string{"1", "4", "5", "6"}) {
@@ -79,7 +81,7 @@ func TestSelectPartyStickyPresenceSemantics(t *testing.T) {
 		t.Fatalf("presence changes = %#v, want empty map", sel.PresenceChanges)
 	}
 
-	sel = SelectParty(p, TriggerContext{LatestReply: "please enter"})
+	sel = SelectParty(p, TriggerContext{Story: heard("please enter")})
 	if got := selectionIDs(sel.Members); !reflect.DeepEqual(got, []string{"1", "2", "5"}) {
 		t.Fatalf("members = %v, want [1 2 5]", got)
 	}
@@ -87,7 +89,7 @@ func TestSelectPartyStickyPresenceSemantics(t *testing.T) {
 		t.Fatalf("presence changes = %+v, want entering sticky 2 and 5", sel.PresenceChanges)
 	}
 	// Present sticky members never appear in PresenceChanges.
-	sel = SelectParty(p, TriggerContext{LatestReply: "please enter"})
+	sel = SelectParty(p, TriggerContext{Story: heard("please enter")})
 	if _, ok := sel.PresenceChanges["1"]; ok {
 		t.Fatalf("present sticky 1 reported as entering: %+v", sel.PresenceChanges)
 	}
@@ -103,14 +105,14 @@ func TestTriggerTokens(t *testing.T) {
 
 	t.Run("always and keyword", func(t *testing.T) {
 		m := Member{ID: "1", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"keyword:sword, magic"}}
-		if !selected(one(t, m, TriggerContext{LatestReply: "A MAGIC bolt appears"})) {
+		if !selected(one(t, m, TriggerContext{Story: heard("A MAGIC bolt appears")})) {
 			t.Fatal("keyword comma list case-insensitive should match")
 		}
-		if selected(one(t, m, TriggerContext{LatestReply: "nothing here"})) {
+		if selected(one(t, m, TriggerContext{Story: heard("nothing here")})) {
 			t.Fatal("keyword should not match")
 		}
 		m.Triggers = []string{"keyword:  "}
-		if selected(one(t, m, TriggerContext{LatestReply: "anything"})) {
+		if selected(one(t, m, TriggerContext{Story: heard("anything")})) {
 			t.Fatal("blank keyword payload should not match")
 		}
 		m.Triggers = []string{"always"}
@@ -531,6 +533,136 @@ func TestSelectPartyFallback(t *testing.T) {
 	delete(tc.LastSpoke, "1")
 	delete(tc.LastSpoke, "3")
 	check("the list breaks ties", "1")
-	tc.LatestReply = "A storm rises"
+	tc.Story = heard("A storm rises")
 	check("a trigger fired", "4")
+}
+
+// A story of user messages and replies; the last one is the reply just written.
+func storyOf(last map[string]int, texts ...string) TriggerContext {
+	turns := make([]lore.Turn, len(texts))
+	for i, text := range texts {
+		role := "user"
+		if (len(texts)-1-i)%2 == 0 {
+			role = "assistant"
+		}
+		turns[i] = lore.Turn{Role: role, Text: text}
+	}
+	return TriggerContext{Story: lore.Context{
+		Chat: turns, ReplyCount: lore.UniverseReplyCount(turns) - 1, LastPlaced: last,
+	}}
+}
+
+func TestKeywordReadsAsManyMessagesAsSet(t *testing.T) {
+	m := Member{ID: "1", Enabled: true, Triggers: []string{"keyword:storm"}}
+	texts := []string{"a storm", "go on", "calm", "the storm is over", "calm again"}
+	for turns, want := range map[int]bool{0: false, 1: false, 2: true} {
+		m.MatchTurns = turns
+		if got := memberFires(m, storyOf(nil, texts...), nil); got != want {
+			t.Errorf("match_turns %d fires %v, want %v", turns, got, want)
+		}
+	}
+	m.MatchTurns = 1
+	if !memberFires(m, storyOf(nil, "go on", "The STORM breaks"), nil) {
+		t.Error("the newest reply does not fire")
+	}
+	near := storyOf(nil, "go on", "they talk of lightening")
+	m.Triggers = []string{"keyword:lightning"}
+	if memberFires(m, near, nil) {
+		t.Error("a near spelling fires without fuzzy")
+	}
+	m.Fuzzy = true
+	if !memberFires(m, near, nil) {
+		t.Error("a near spelling does not fire with fuzzy")
+	}
+}
+
+// Once a member spoke, the text up to then is used up; a cooldown also uses up
+// what is written while it runs.
+func TestMemberCooldown(t *testing.T) {
+	m := Member{ID: "1", Enabled: true, MatchTurns: 9, Triggers: []string{"keyword:storm"}}
+	// Turn 1 fired. LastPlaced counts the replies before that turn.
+	last := map[string]int{"1": 0}
+	old := []string{"go", "a storm"}
+	for _, tc := range []struct {
+		name     string
+		cooldown int
+		later    []string
+		want     bool
+	}{
+		{"old text", 0, []string{"go", "calm"}, false},
+		{"new text", 0, []string{"go", "a storm"}, true},
+		{"new text of the user", 0, []string{"a storm?", "calm"}, true},
+		{"during the cooldown", 1, []string{"go", "a storm"}, false},
+		{"text from the cooldown", 1, []string{"go", "a storm", "go", "calm"}, false},
+		{"text after the cooldown", 1, []string{"go", "a storm", "go", "a storm"}, true},
+		{"longer cooldown", 2, []string{"go", "a storm", "go", "a storm"}, false},
+	} {
+		m.Cooldown = tc.cooldown
+		if got := memberFires(m, storyOf(last, append(append([]string{}, old...), tc.later...)...), nil); got != tc.want {
+			t.Errorf("%s: fires %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	// Every other trigger waits as well, without a roll.
+	m.Cooldown = 1
+	rolls := 0
+	roll := func() float64 { rolls++; return 0 }
+	for _, triggers := range [][]string{nil, {"always"}, {"turn:any:1"}, {"probability:1"}} {
+		m.Triggers = triggers
+		tc := storyOf(last, "go", "calm", "go", "calm")
+		tc.Counts = TurnCounts{Any: 1}
+		if memberFires(m, tc, roll) {
+			t.Errorf("%v fires during the cooldown", triggers)
+		}
+		tc = storyOf(last, "go", "calm", "go", "calm", "go", "calm")
+		tc.Counts = TurnCounts{Any: 1}
+		if !memberFires(m, tc, roll) {
+			t.Errorf("%v does not fire after the cooldown", triggers)
+		}
+	}
+	if rolls != 1 {
+		t.Errorf("%d rolls, want 1", rolls)
+	}
+	// Who stays in the scene replies every turn, whatever the cooldown.
+	m.Triggers, m.TriggerMode, m.Present = []string{"keyword:storm"}, TriggerModeSticky, true
+	if got := SelectParty(Party{Members: []Member{m}}, storyOf(last, "go", "calm", "go", "calm")); len(got.Members) != 1 {
+		t.Error("a member in the scene is held back by its cooldown")
+	}
+}
+
+func TestPutMemberSearchSettings(t *testing.T) {
+	ctx := context.Background()
+	env := newPartyEnv(t)
+	env.createChat("chat1")
+	put := func(in MemberInput) (Party, error) {
+		p, err := env.mgr.Get(ctx, "chat1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return env.mgr.Put(ctx, "chat1", PutInput{ExpectedRevision: p.Revision, Fallback: FallbackNone, Order: OrderRoster,
+			ResponseMode: ResponseParallel, UniverseReaction: UniverseReactionOff, Members: []MemberInput{in}})
+	}
+	check := func(p Party, err error, turns int, fuzzy bool, cooldown int) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := p.Members[0]; m.MatchTurns != turns || m.Fuzzy != fuzzy || m.Cooldown != cooldown {
+			t.Fatalf("member = %+v", m)
+		}
+	}
+	p, err := put(MemberInput{Name: "Ann"})
+	check(p, err, 1, true, 0)
+	turns, fuzzy, cooldown := 3, false, 2
+	p, err = put(MemberInput{ID: "1", Name: "Ann", MatchTurns: &turns, Fuzzy: &fuzzy, Cooldown: &cooldown})
+	check(p, err, 3, false, 2)
+	p, err = put(MemberInput{ID: "1", Name: "Ann"})
+	check(p, err, 3, false, 2)
+	p, err = env.mgr.Get(ctx, "chat1")
+	check(p, err, 3, false, 2)
+	zero, negative := 0, -1
+	for _, in := range []MemberInput{{ID: "1", Name: "Ann", MatchTurns: &zero}, {ID: "1", Name: "Ann", Cooldown: &negative}} {
+		if _, err := put(in); !apperr.Is(err, apperr.CodeValidation) {
+			t.Errorf("%+v = %v, want validation", in, err)
+		}
+	}
 }

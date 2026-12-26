@@ -119,7 +119,8 @@ type Spec struct {
 	// ProbabilityGate makes probability a filter over the other trigger
 	// methods instead of a trigger of its own. Gated entries are transient.
 	ProbabilityGate *bool `json:"probability_gate,omitempty"`
-	// Cooldown is the number of turns the entry stays out after it was placed.
+	// Cooldown is the number of turns the entry stays out after it was placed;
+	// only text written after them can bring it back.
 	// Entries with a cooldown are transient.
 	Cooldown *int       `json:"cooldown,omitempty"`
 	Match    *MatchSpec `json:"match,omitempty"`
@@ -161,6 +162,9 @@ type Entry struct {
 	ProbabilitySet   bool
 	ProbabilityGate  bool
 	Cooldown         int
+	// Once uses up the text of a match even without a cooldown. Party members
+	// set it: the same words never make a member speak twice.
+	Once bool
 }
 
 // Turn is the minimal history view the engine needs.
@@ -182,9 +186,9 @@ type Context struct {
 	// cadence. The greeting is turn 0; a chat with no universe reply is also
 	// turn 0.
 	CurrentTurn int
-	// ReplyCount is the number of universe main responses, the clock cooldowns
-	// count on. LastPlaced maps CooldownKey to the ReplyCount at which the entry
-	// was last placed.
+	// ReplyCount is the number of universe main responses before the turn being
+	// decided, the clock cooldowns count on. LastPlaced maps CooldownKey to the
+	// ReplyCount at which the entry last fired before this turn.
 	ReplyCount int
 	LastPlaced map[string]int
 }

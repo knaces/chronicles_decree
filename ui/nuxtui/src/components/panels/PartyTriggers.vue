@@ -8,6 +8,7 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import UInputNumber from '@nuxt/ui/components/InputNumber.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
+import FormField from '@/components/container/FormField.vue';
 import FieldHelp from '@/components/container/FieldHelp.vue';
 import { useSectionField } from '@/components/container/sections';
 import TagListInput from '@/components/library/editors/TagListInput.vue';
@@ -39,6 +40,12 @@ const STARTERS = [
   { kind: 'turn', label: 'Every few turns', token: 'turn:universe:3' },
   { kind: 'probability', label: 'Chance', token: 'probability:0.3' },
 ];
+const hasKeywords = computed(() => rows.value.some((row) => row.keywords));
+
+function setCount(field: 'matchTurns' | 'cooldown', least: number, value: number | null | undefined): void {
+  if (typeof value === 'number') props.member[field] = Math.max(least, Math.trunc(value));
+}
+
 /** One of each kind: a second would say the same, and keywords share one field. */
 const addable = computed(() =>
   STARTERS.filter(({ kind }) => !props.member.triggers.some((token) => token.trim().startsWith(`${kind}:`))),
@@ -166,6 +173,45 @@ function removeToggle(toggle: PartyDraftToggle): void {
           @click="add(starter.token)"
         />
       </div>
+    </div>
+
+    <div class="flex min-w-0 flex-wrap items-start gap-x-6 gap-y-3">
+      <template v-if="hasKeywords">
+        <FormField
+          label="Recent messages searched"
+          help="1 looks for the keywords in the story's newest reply only. 2 adds your message before it, 3 the reply before that, and so on. What party members say is never searched, so one never sets off another. Words that already made this member reply do not count again."
+          :name="`party-member-${props.member.key}-match-turns`"
+        >
+          <UInputNumber
+            data-party-member-match-turns
+            :model-value="props.member.matchTurns"
+            :min="1"
+            class="w-28"
+            @update:model-value="setCount('matchTurns', 1, $event)"
+          />
+        </FormField>
+        <FormField label="Close spellings count" help="Also finds close spellings of the keywords, and the words of a phrase in another order. Can make them reply when nobody meant it.">
+          <USwitch
+            data-party-member-fuzzy
+            aria-label="Close spellings count"
+            :model-value="props.member.fuzzy"
+            @update:model-value="props.member.fuzzy = $event === true"
+          />
+        </FormField>
+      </template>
+      <FormField
+        label="Rest after a reply, in turns"
+        help="After they reply, nothing triggers them for this many turns, and no chance is rolled. Then only something new does: words from before or during the rest do not count. Staying in the scene and Reply now ignore it."
+        :name="`party-member-${props.member.key}-cooldown`"
+      >
+        <UInputNumber
+          data-party-member-cooldown
+          :model-value="props.member.cooldown"
+          :min="0"
+          class="w-28"
+          @update:model-value="setCount('cooldown', 0, $event)"
+        />
+      </FormField>
     </div>
 
     <div data-party-toggles class="flex min-w-0 flex-col gap-2">

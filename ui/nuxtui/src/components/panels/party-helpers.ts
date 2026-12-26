@@ -116,6 +116,12 @@ export interface PartyDraftMember {
   triggerMode: PartyTriggerMode;
   triggers: string[];
   toggles: PartyDraftToggle[];
+  /** Newest messages of you and the story that keywords search; 1 is the newest story reply. */
+  matchTurns: number;
+  /** Close spellings of a keyword count. */
+  fuzzy: boolean;
+  /** Turns the member stays quiet after a reply. */
+  cooldown: number;
   overrides: PartyMemberOverridesDraft;
 }
 
@@ -201,6 +207,9 @@ function buildDraftMember(raw: unknown, index: number): PartyDraftMember {
     triggerMode: normalizeTriggerMode(record.trigger_mode),
     triggers: triggersRaw.map((token) => stringValue(token)),
     toggles,
+    matchTurns: typeof record.match_turns === 'number' ? record.match_turns : 1,
+    fuzzy: record.fuzzy !== false,
+    cooldown: typeof record.cooldown === 'number' ? record.cooldown : 0,
     overrides: {
       responseConnectionId: stringValue(overridesRaw['response_connection_id']).trim(),
       generationConnectionId: stringValue(overridesRaw['generation_connection_id']).trim(),
@@ -251,6 +260,9 @@ export function createMemberFromCharacter(
     triggerMode: 'normal',
     triggers: [],
     toggles: [],
+    matchTurns: 1,
+    fuzzy: true,
+    cooldown: 0,
     overrides: { responseConnectionId: '', generationConnectionId: '', instructionAppend: '' },
   };
 }
@@ -300,6 +312,9 @@ function toMemberInput(member: PartyDraftMember): PartyMemberInputStrict {
     triggers: member.triggers.map((token) => token.trim()),
     toggles: buildTogglesMap(member.toggles),
     toggle_state: buildToggleStateMap(member.toggles),
+    match_turns: member.matchTurns,
+    fuzzy: member.fuzzy,
+    cooldown: member.cooldown,
     overrides: buildOverrides(member.overrides),
   };
 }
@@ -520,7 +535,7 @@ export function triggerText(token: string): string {
 
 /** When a member replies by themself, in plain words, such as "Keywords: storm, ship or 30% chance". */
 export function memberRepliesWhen(
-  member: Pick<PartyDraftMember, 'present' | 'triggerMode' | 'triggers' | 'toggles'>,
+  member: Pick<PartyDraftMember, 'present' | 'triggerMode' | 'triggers' | 'toggles' | 'cooldown'>,
 ): string {
   const parts: string[] = [];
   const add = (part: string): void => {
@@ -528,7 +543,8 @@ export function memberRepliesWhen(
   };
   const switches = member.toggles.filter((toggle) => toggle.name.trim());
   const on = switches.find((toggle) => toggle.state);
-  if (member.triggerMode === 'sticky' && member.present) add('every turn while in the scene');
+  const staying = member.triggerMode === 'sticky' && member.present;
+  if (staying) add('every turn while in the scene');
   else if (on) add(`every turn while "${on.name.trim()}" is on`);
   else if (member.triggers.length === 0 && switches.length === 0) add('every turn');
   else {
@@ -536,7 +552,8 @@ export function memberRepliesWhen(
     for (const toggle of switches) add(`while "${toggle.name.trim()}" is on`);
     if (parts.includes('every turn')) parts.splice(0, parts.length, 'every turn');
   }
-  const text = parts.join(' or ');
+  let text = parts.join(' or ');
+  if (member.cooldown > 0 && !staying) text += `, then rests ${member.cooldown} ${member.cooldown === 1 ? 'turn' : 'turns'}`;
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 

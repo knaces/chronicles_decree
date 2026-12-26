@@ -2,6 +2,7 @@ package generation
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"testing"
 
@@ -333,7 +334,7 @@ func TestTriggerContextRows(t *testing.T) {
 	if tc.Counts.Any != 3 || tc.Counts.Round != 3 || tc.Counts.Universe != 2 {
 		t.Fatalf("counts = %+v, want Any/Round 3, Universe 2 (greeting boundary counts)", tc.Counts)
 	}
-	if tc.LatestReply != "latest" || tc.Seed == 0 || tc.Rand != nil {
+	if tc.Story.Chat[len(tc.Story.Chat)-1].Text != "latest" || tc.Seed == 0 || tc.Rand != nil {
 		t.Fatalf("trigger context = %+v", tc)
 	}
 	// Party replies after the newest reply are this turn's own: a regenerate
@@ -356,6 +357,39 @@ func TestTriggerContextRows(t *testing.T) {
 	nextTurn := append(append([]chat.Row(nil), rows...), chat.Row{Role: "user"})
 	if later := triggerContextForRows("chat1", nextTurn, "latest"); later.Seed == tc.Seed {
 		t.Fatalf("later turn reused seed %d", tc.Seed)
+	}
+}
+
+// Members hear the user and the story, never another member or the world's
+// reaction, and a reply the user asked for is not one of their own.
+func TestTriggerContextStory(t *testing.T) {
+	party := func(id string, asked bool) chat.Row {
+		return chat.Row{Role: "assistant", Text: "party", Origin: "party", MemberID: id, Meta: chat.RowMeta{Phase: "party", Asked: asked}}
+	}
+	reply := chat.Row{Role: "assistant", Text: "reply", Meta: chat.RowMeta{Phase: "reply"}}
+	rows := []chat.Row{
+		{Role: "assistant", Text: "greeting", Origin: "greeting", Meta: chat.RowMeta{Phase: "greeting"}},
+		{Role: "user", Text: "one"}, reply, party("1", false),
+		{Role: "assistant", Text: "world", Origin: "universe", Meta: chat.RowMeta{Phase: "universe"}},
+		{Role: "user", Text: "two"}, reply, party("2", false), party("1", true),
+		{Role: "user", Text: "three"}, reply,
+	}
+	want := "greeting|one|reply|two|reply|three|latest"
+	// This turn's own party replies change nothing, so a regenerate decides alike.
+	for _, rows := range [][]chat.Row{rows, append(append([]chat.Row(nil), rows...), party("1", false), party("2", false))} {
+		story := triggerContextForRows("chat1", rows, "latest").Story
+		var texts []string
+		for _, turn := range story.Chat {
+			texts = append(texts, turn.Text)
+		}
+		if got := strings.Join(texts, "|"); got != want {
+			t.Errorf("story = %s, want %s", got, want)
+		}
+		// Greeting, one and two were answered before this turn; member 1 spoke
+		// by itself after one reply before its turn, member 2 after two.
+		if story.ReplyCount != 3 || !maps.Equal(story.LastPlaced, map[string]int{"1": 1, "2": 2}) {
+			t.Errorf("replies %d, last placed %v", story.ReplyCount, story.LastPlaced)
+		}
 	}
 }
 

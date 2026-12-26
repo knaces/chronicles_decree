@@ -73,6 +73,7 @@ func (m *Manager) ImportTx(ctx context.Context, tx storage.Tx, p Party, used []s
 			Enabled: &mem.Enabled, Present: &mem.Present,
 			TriggerMode: mem.TriggerMode, Triggers: mem.Triggers,
 			Toggles: mem.Toggles, ToggleState: mem.ToggleState,
+			MatchTurns: &mem.MatchTurns, Fuzzy: &mem.Fuzzy, Cooldown: &mem.Cooldown,
 			Overrides: mem.Overrides,
 		})
 	}

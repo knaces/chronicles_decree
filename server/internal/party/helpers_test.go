@@ -11,6 +11,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/notify"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/storage"
@@ -253,4 +254,9 @@ func mustJSONContainsAll(t *testing.T, v any, keys ...string) {
 			t.Fatalf("JSON %s missing key %q", raw, k)
 		}
 	}
+}
+
+// heard is the story when its newest reply is text.
+func heard(text string) lore.Context {
+	return lore.Context{Chat: []lore.Turn{{Role: "assistant", Text: text}}}
 }

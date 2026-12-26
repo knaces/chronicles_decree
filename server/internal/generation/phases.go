@@ -17,6 +17,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/commands"
+	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/promptscope"
 	"chronicles-decree/server/internal/provider"
@@ -29,7 +30,8 @@ import (
 // scene replies (assistant, normal origin, no member). The seed is stable for
 // retries of a chat turn and differs across chats and later turns. LastSpoke
 // stops at the newest primary reply, so a regenerate, whatever party replies it
-// replaces or keeps, picks from the state the turn started with.
+// replaces or keeps, picks from the state the turn started with. So does
+// Story.LastPlaced, which leaves out replies the user asked for.
 func triggerContextForRows(chatID string, rows []chat.Row, latestReply string) party.TriggerContext {
 	boundaries := 0
 	primaryReplies := 0
@@ -44,11 +46,21 @@ func triggerContextForRows(chatID string, rows []chat.Row, latestReply string) p
 		}
 	}
 	lastSpoke := map[string]int{}
+	lastPlaced := map[string]int{}
+	story := make([]lore.Turn, 0, newestReply+1)
 	for i, row := range rows[:newestReply] {
-		if row.Origin == "party" && row.MemberID != "" {
+		switch {
+		case row.Origin == "party" && row.MemberID != "":
 			lastSpoke[row.MemberID] = i + 1
+			if !row.Meta.Asked {
+				lastPlaced[row.MemberID] = lore.UniverseReplyCount(story) - 1
+			}
+		case row.Origin != "party" && row.Origin != "universe":
+			story = append(story, lore.Turn{ID: row.ID, Text: row.Text, Role: row.Role, Origin: row.Origin})
 		}
 	}
+	replies := lore.UniverseReplyCount(story)
+	story = append(story, lore.Turn{Role: "assistant", Text: latestReply})
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(chatID))
 	seed := h.Sum64() ^ (uint64(boundaries) << 32) ^ uint64(primaryReplies)
@@ -56,10 +68,10 @@ func triggerContextForRows(chatID string, rows []chat.Row, latestReply string) p
 		seed = 1
 	}
 	return party.TriggerContext{
-		Counts:      party.TurnCounts{Universe: primaryReplies, Round: boundaries, Any: boundaries},
-		LatestReply: latestReply,
-		LastSpoke:   lastSpoke,
-		Seed:        int64(seed),
+		Counts:    party.TurnCounts{Universe: primaryReplies, Round: boundaries, Any: boundaries},
+		Story:     lore.Context{Chat: story, ReplyCount: replies, LastPlaced: lastPlaced},
+		LastSpoke: lastSpoke,
+		Seed:      int64(seed),
 	}
 }
 

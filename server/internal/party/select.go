@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/storage"
 )
 
@@ -67,6 +68,16 @@ func toggleActive(m Member, name string, tc TriggerContext) bool {
 	return false
 }
 
+// loreEntry is the member as a transient lore entry: whether it speaks is
+// decided anew every turn, by the search and the cooldown of the lorebook.
+func (m Member) loreEntry(keywords []string) lore.Entry {
+	return lore.Entry{
+		Ref: m.ID, Enabled: true, Keywords: keywords, Fuzzy: m.Fuzzy, BM25Enabled: m.Fuzzy,
+		Scope: lore.Scope{Chat: true}, TurnType: lore.TurnAny, MatchTurns: max(m.MatchTurns, DefaultMatchTurns),
+		Cooldown: m.Cooldown, Once: true,
+	}
+}
+
 // triggerMatches evaluates one stored trigger token. Malformed or undeclared
 // tokens (legacy stored data) are tolerated and never fire.
 func triggerMatches(m Member, tc TriggerContext, token string, rng func() float64) bool {
@@ -78,13 +89,7 @@ func triggerMatches(m Member, tc TriggerContext, token string, rng func() float6
 	case triggerAlways:
 		return true
 	case triggerKeyword:
-		reply := strings.ToLower(tc.LatestReply)
-		for _, kw := range parsed.keywords {
-			if strings.Contains(reply, strings.ToLower(kw)) {
-				return true
-			}
-		}
-		return false
+		return len(lore.Evaluate([]lore.Entry{m.loreEntry(parsed.keywords)}, tc.Story, nil)) > 0
 	case triggerTurn:
 		var count int
 		switch parsed.basis {
@@ -110,11 +115,14 @@ func triggerMatches(m Member, tc TriggerContext, token string, rng func() float6
 }
 
 // memberFires evaluates normal/sticky-entry firing: direct explicit/member-id
-// active selection wins, then any active declared toggle, then trigger tokens;
+// active selection wins, a member in its cooldown stays out, then any active declared toggle, then trigger tokens;
 // a member with no triggers and no toggles fires every turn.
 func memberFires(m Member, tc TriggerContext, rng func() float64) bool {
 	if tc.Explicit[m.ID] || tc.Active[m.ID] {
 		return true
+	}
+	if m.loreEntry(nil).CoolingDown(tc.Story) {
+		return false
 	}
 	if len(m.Triggers) == 0 && len(m.Toggles) == 0 {
 		return true

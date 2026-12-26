@@ -5781,9 +5781,12 @@ Nested struct shapes referenced by route request and response field tables.
 |---|---|---|---|---|
 | `character_id` | CharacterID | `string` | yes | - |
 | `connection_id` | ConnectionID | `string` | yes | - |
+| `cooldown` | Cooldown | `int` | yes | - |
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `enabled` | Enabled | `bool` | yes | - |
+| `fuzzy` | Fuzzy | `bool` | yes | - |
 | `id` | ID | `string` | yes | - |
+| `match_turns` | MatchTurns | `int` | yes | - |
 | `name` | Name | `string` | yes | - |
 | `overrides` | Overrides | `map[string]any` | yes | - |
 | `present` | Present | `bool` | yes | - |
@@ -5800,8 +5803,11 @@ Nested struct shapes referenced by route request and response field tables.
 |---|---|---|---|---|
 | `character_id` | CharacterID | `string` | yes | - |
 | `connection_id` | ConnectionID | `string` | yes | - |
+| `cooldown` | Cooldown | `*int` | no | - |
 | `enabled` | Enabled | `*bool` | no | - |
+| `fuzzy` | Fuzzy | `*bool` | no | - |
 | `id` | ID | `string` | yes | - |
+| `match_turns` | MatchTurns | `*int` | no | - |
 | `name` | Name | `string` | yes | - |
 | `overrides` | Overrides | `map[string]any` | yes | - |
 | `present` | Present | `*bool` | no | - |

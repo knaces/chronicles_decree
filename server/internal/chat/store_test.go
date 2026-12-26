@@ -162,8 +162,8 @@ func TestStoreLazyOpenMigratesChatSchemaAndReusesHandle(t *testing.T) {
 		t.Fatalf("chat file after Acquire: %v", err)
 	}
 	version, err := storage.SchemaVersion(ctx, path)
-	if err != nil || version != 13 {
-		t.Fatalf("SchemaVersion = %d, %v; want 13", version, err)
+	if err != nil || version != 14 {
+		t.Fatalf("SchemaVersion = %d, %v; want 14", version, err)
 	}
 	insertProbeRow(t, sess.DB, "probe")
 	if got := countRows(t, sess.DB); got != 1 {
