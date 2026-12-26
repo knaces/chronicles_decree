@@ -27,6 +27,7 @@ import {
   buildStarredEnabledPatch,
   buildEntryTransientBody,
   buildStarredMovePatch,
+  entryLabelHelp,
   entrySpecFlags,
   findChatEntryForNote,
   isQuickNote,
@@ -374,6 +375,7 @@ function toggle(note: StarredNote, enabled: boolean): Promise<StarredNote | null
               :key="label"
               data-starred-difference
               :label="label"
+              :title="entryLabelHelp(label)"
               color="neutral"
               variant="subtle"
               size="sm"

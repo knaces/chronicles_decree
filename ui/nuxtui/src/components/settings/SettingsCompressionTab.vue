@@ -12,6 +12,7 @@ import ConfigFormShell from '@/components/config-form/ConfigFormShell.vue';
 import { isSimpleConfigControl } from '@/components/config-form/config-form-helpers';
 import FormFooter from '@/components/container/FormFooter.vue';
 import FormSection from '@/components/container/FormSection.vue';
+import GroupedFields from '@/components/container/GroupedFields.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
 import {
   COMPRESSION_SETTING_SECTIONS,
@@ -143,36 +144,36 @@ function onLlmConnection(value: unknown): void {
           Not working right now. Older turns are sent uncompressed and are compressed once it
           works. Administrators can see why in Settings &gt; Admin &gt; Compression server.
         </p>
-        <ConfigField
-          v-for="def in group.defs"
-          :key="def.path"
-          :form="form"
-          :path="def.path"
-          :label="def.label"
-          :help="def.help"
-          :inline="isSimpleConfigControl(def.control)"
-          @reset="form.resetField(def.path)"
-        >
-          <USelect
-            v-if="def.control === 'connection'"
-            :data-profile-input="def.path"
-            :model-value="llmConnectionId || ROLE_INHERIT_VALUE"
-            :items="llmConnectionOptions"
-            :aria-label="def.label"
-            :disabled="form.saving"
-            class="touch-target w-full"
-            @update:model-value="onLlmConnection"
-          />
-          <ConfigFieldControl
-            v-else
+        <GroupedFields v-slot="{ field: def }" :fields="group.defs" :wide="(def) => !isSimpleConfigControl(def.control)">
+          <ConfigField
             :form="form"
-            :def="def"
-            :min="def.min"
-            :max="def.max"
-            :disabled="serverUnavailable && group.section === 'Server compression'"
-            :unavailable-engines="serverUnavailable ? ['server'] : []"
-          />
-        </ConfigField>
+            :path="def.path"
+            :label="def.label"
+            :help="def.help"
+            :inline="isSimpleConfigControl(def.control)"
+            @reset="form.resetField(def.path)"
+          >
+            <USelect
+              v-if="def.control === 'connection'"
+              :data-profile-input="def.path"
+              :model-value="llmConnectionId || ROLE_INHERIT_VALUE"
+              :items="llmConnectionOptions"
+              :aria-label="def.label"
+              :disabled="form.saving"
+              class="touch-target w-full"
+              @update:model-value="onLlmConnection"
+            />
+            <ConfigFieldControl
+              v-else
+              :form="form"
+              :def="def"
+              :min="def.min"
+              :max="def.max"
+              :disabled="serverUnavailable && group.section === 'Server compression'"
+              :unavailable-engines="serverUnavailable ? ['server'] : []"
+            />
+          </ConfigField>
+        </GroupedFields>
       </FormSection>
     </SettingsTabPanel>
 

@@ -11,7 +11,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UPopover from '@nuxt/ui/components/Popover.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import ContextMeter from '@/components/context/ContextMeter.vue';
-import { contextUsage } from '@/components/context/context-helpers';
+import { contextShare, contextUsage } from '@/components/context/context-helpers';
 import { useChatPanelToggle } from '@/components/chat/chat-panel-drawer';
 import { icons } from '@/design/icons';
 import type { IconRef } from '@/design/icons';
@@ -60,6 +60,12 @@ const stateLabel = computed(() => {
 const stateClass = computed(() => {
   if (usage.value?.state === 'full') return 'text-error';
   return usage.value?.state === 'tight' ? 'text-warning' : 'text-muted';
+});
+/** Read out where the bar shows an amber part and the warning sign. */
+const heavyLabel = computed(() => {
+  const now = usage.value;
+  const part = now?.heavyInstructions ? now.parts.find(({ key }) => key === 'instructions') : undefined;
+  return now && part ? `Instructions take ${contextShare(now, part)}.` : '';
 });
 
 const contextTooltip = computed(() => {
@@ -209,9 +215,11 @@ onMounted(() => {
         size="xs"
         class="touch-target min-w-0 gap-2"
         :class="stateClass"
-        :aria-label="`Context: ${contextLabel} tokens. ${stateLabel} Open context panel`"
+        :aria-label="`Context: ${contextLabel} tokens. ${stateLabel} ${heavyLabel} Open context panel`"
         :title="usage ? undefined : contextTooltip"
-        :icon="stateLabel ? icons.warning : undefined"
+        :icon="stateLabel || heavyLabel ? icons.warning : undefined"
+        :ui="heavyLabel && !stateLabel ? { leadingIcon: 'text-warning' } : undefined"
+        :data-context-heavy="heavyLabel ? '' : undefined"
         :data-context-state="usage?.state"
         data-context-usage
         @click="openContext"

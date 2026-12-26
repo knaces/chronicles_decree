@@ -489,7 +489,15 @@ export interface ContextUsage {
   size: number;
   parts: ContextPart[];
   state: ContextState;
+  /** Instructions and cards crowd out the story: worth a mark, not a message. */
+  heavyInstructions: boolean;
   hints: string[];
+}
+
+/** A part as a share of the context, in whole percent. */
+export function contextShare(usage: ContextUsage, part: ContextPart): string {
+  const percent = (part.value / usage.size) * 100;
+  return percent > 0 && percent < 1 ? '<1%' : `${Math.round(percent)}%`;
 }
 
 /** What fills the context, from the server's report of the built prompt. */
@@ -520,6 +528,10 @@ export function contextUsage(preview: PromptContextResponse | null): ContextUsag
       { key: 'free', label: 'Free', value: unused },
     ],
     state: budget.hard_error || used > size ? 'full' : hints.length > 0 ? 'tight' : 'ok',
+    // The server names them as the cause only once the prompt is tight; half of
+    // the context, its own measure for blaming them, is a lot before that too.
+    heavyInstructions:
+      instructions * 2 >= size || (budget.hints ?? []).some((hint) => hint.cause === 'instructions'),
     hints,
   };
 }

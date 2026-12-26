@@ -242,11 +242,11 @@ describe('lore-helpers', () => {
   it('labels only what sets an entry apart', () => {
     const plain = makeEntry({ spec: { ...variantDefaults('lorebook'), description: 'Desc' } });
     expect(entryLabels(plain)).toEqual([]);
-    expect(noteDifferences(plain)).toEqual(['Counts toward budget']);
+    expect(noteDifferences(plain)).toEqual(['Ignore budget off']);
     const spec = normalizeLoreSpec({ ...variantDefaults('lorebook'), transient: true, ignore_budget: true }, 'lorebook', 'Entry');
     spec.match.keyword.list = ['key'];
     const keyed = makeEntry({ spec });
-    expect(entryLabels(keyed)).toEqual(['Keyword', 'Ignores budget', 'At the end']);
+    expect(entryLabels(keyed)).toEqual(['Keyword', 'Ignore budget', 'At the end']);
     expect(noteDifferences(keyed)).toEqual(['Keyword']);
   });
 
