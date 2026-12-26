@@ -129,6 +129,13 @@ func meaningfulTerms(words []string) []string {
 	return out
 }
 
+// NearName reports whether text nearly holds name, by the fuzzy keyword rules:
+// "the sword" is near "iron sword", and "ring" is not near "string".
+func NearName(text, name string) bool {
+	terms := meaningfulTerms(wordsOf(strings.ToLower(name)))
+	return fuzzyHit(strings.ToLower(text), strings.Join(terms, " "))
+}
+
 func fuzzyHit(text, keyword string) bool {
 	textWords := wordsOf(text)
 	kwWords := strings.Fields(keyword)

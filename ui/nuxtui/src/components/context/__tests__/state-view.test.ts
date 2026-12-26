@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { ExtensionRecordView } from '@/contracts/wire.generated';
-import { fillActionText, stateSections } from '../state-view';
+import { showsState } from '@/shared/state-displays';
+import { fillActionText, stateSections, withValueAt } from '../state-view';
 
 const rec = (entry: string, value: unknown, namespace = 'stats'): ExtensionRecordView => ({
   ext_uid: 'demo', namespace, entry, value, revision: 1, created_at: 1, updated_at: 1,
 });
-const definition = (namespace: Record<string, unknown>) => [
-  { ext_uid: 'demo', name: 'Demo', namespaces: [{ name: 'stats', ...namespace }] },
+const definition = (namespace: Record<string, unknown>, displays?: unknown) => [
+  { ext_uid: 'demo', name: 'Demo', namespaces: [{ name: 'stats', ...namespace }, { name: 'bag' }], displays },
 ];
 const FIELDS = [
-  { name: 'hp', label: 'HP' }, { name: 'max_hp' }, { name: 'items' }, { name: 'awake' },
+  { name: 'hp', label: 'HP', max: 'max_hp' }, { name: 'max_hp' }, { name: 'items' }, { name: 'awake' },
 ];
 
 describe('stateSections', () => {
@@ -20,33 +21,63 @@ describe('stateSections', () => {
     );
     expect(section).toMatchObject({ title: 'stats', view: 'cards', undeclared: false });
     expect(section!.entries[0]!.fields.map((field) => [field.label, field.cell.kind, field.cell.text])).toEqual([
-      ['Hp', 'text', '3'], ['Awake', 'text', 'Yes'], ['Items', 'badges', 'rope, 2'], ['Deep', 'text', '{"a":1}'],
+      ['Hp', 'text', '3'], ['Awake', 'text', 'Yes'], ['Items', 'badges', 'rope, 2'], ['Deep', 'group', 'A: 1'],
     ]);
-    expect(stateSections([rec('day', 4)], definition({}))[0]!.entries[0]!.fields[0]!.cell.text).toBe('4');
   });
 
-  it('follows columns, meters, and actions of the card', () => {
-    const [section] = stateSections(
-      [rec('Mira', { hp: 12, max_hp: 10, items: ['rope'] })],
-      definition({
-        label: 'Party', fields: FIELDS, columns: ['items', 'hp'],
-        display: { view: 'table', meters: { hp: { max: 'max_hp' } }, actions: [{ label: 'Use', text: '{entry} uses {items} {nope}' }] },
-      }),
-    );
-    expect(section).toMatchObject({ title: 'Party', view: 'table' });
-    const entry = section!.entries[0]!;
+  it('gathers entries of one value and groups nested ones', () => {
+    const [bag] = stateSections([rec('gold', 12), rec('items', ['rope', 'sword x2'])], definition({}));
+    expect(bag!.entries).toHaveLength(1);
+    expect(bag!.entries[0]!.fields.map((field) => [field.label, field.cell.kind, field.path])).toEqual([
+      ['gold', 'text', []], ['items', 'badges', []],
+    ]);
+    const [hero] = stateSections([rec('hero', { gear: { head: { armor: 2 } }, log: [{ day: 1 }] })], definition({}));
+    const gear = hero!.entries[0]!.fields[0]!;
+    const head = gear.cell.kind === 'group' ? gear.cell.fields[0]! : null;
+    expect(head?.cell.kind === 'group' && head.cell.fields[0]).toMatchObject({
+      label: 'Armor', value: 2, path: ['gear', 'head', 'armor'],
+    });
+  });
+
+  it('shows what the card lists, in its order, and nothing else', () => {
+    const records = [rec('Mira', { hp: 12, max_hp: 10, items: ['rope'] }), rec('gold', 3, 'bag'), rec('x', 1, 'secret')];
+    const listed = definition({ label: 'Party', fields: FIELDS }, [
+      { name: 'purse', data: 'bag', label: 'Purse', show: false },
+      {
+        name: 'people', data: 'stats', view: 'table', fields: ['items', 'hp'],
+        actions: [{ label: 'Use', text: '{entry} uses {items} {nope}' }],
+      },
+    ]);
+    const sections = stateSections(records, listed);
+    expect(sections.map((section) => [section.title, section.show, section.view])).toEqual([
+      ['Purse', false, 'cards'], ['Party', true, 'table'],
+    ]);
+    const entry = sections[1]!.entries[0]!;
     expect(entry.fields.map((field) => field.key)).toEqual(['items', 'hp']);
     expect(entry.fields[1]!.cell).toEqual({ kind: 'meter', value: 10, max: 10, text: '12 / 10' });
+    expect(entry.fields[1]!.value).toBe(12);
     expect(entry.actions).toEqual([{ label: 'Use', text: 'Mira uses rope {nope}' }]);
+    expect(stateSections(records, definition({}, []))).toEqual([]);
+    expect([listed, definition({}), definition({}, [{ name: 'a', data: 'bag', show: false }])].map(showsState)).toEqual([
+      true, false, false,
+    ]);
   });
 
-  it('hides hidden namespaces, marks undeclared ones, and survives malformed displays', () => {
-    expect(stateSections([rec('a', 1)], definition({ display: { view: 'hidden' } }))).toEqual([]);
+  it('marks undeclared records and survives malformed displays', () => {
     expect(stateSections([rec('a', 1)], [])[0]).toMatchObject({ undeclared: true, view: 'cards' });
-    const bad = { view: 'script', meters: [], actions: [{ label: 1 }, 'x', { label: 'a' }] };
-    expect(stateSections([rec('a', { hp: 1 })], definition({ fields: FIELDS, display: bad }))[0]).toMatchObject({
-      view: 'cards', entries: [{ actions: [], fields: [{ cell: { kind: 'text', text: '1' } }] }],
+    const bad = [{ name: 'a', data: 'stats', view: 'script', actions: [{ label: 1 }, 'x', { label: 'a' }] }, 'x'];
+    expect(stateSections([rec('a', { hp: 1 })], definition({ fields: FIELDS }, bad))).toMatchObject([
+      { view: 'cards', entries: [{ actions: [], fields: [{ cell: { kind: 'text', text: '1' } }] }] },
+    ]);
+  });
+
+  it('replaces one value in a record and leaves the rest', () => {
+    const value = { hp: 3, gear: [{ name: 'cap', armor: 1 }, { name: 'boots', armor: 2 }] };
+    expect(withValueAt(value, ['gear', 1, 'armor'], 5)).toEqual({
+      hp: 3, gear: [{ name: 'cap', armor: 1 }, { name: 'boots', armor: 5 }],
     });
+    expect(withValueAt(4, [], 6)).toBe(6);
+    expect(value.gear[1]!.armor).toBe(2);
   });
 
   it('takes action values only from the record and bounds the text', () => {

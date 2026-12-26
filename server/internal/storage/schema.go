@@ -804,6 +804,13 @@ var tierMigrations = map[Tier][]migration{
 			version:    15,
 			statements: []string{`ALTER TABLE connection ADD COLUMN listed_context INTEGER NOT NULL DEFAULT 0 CHECK (listed_context >= 0)`},
 		},
+		{
+			// v16: a card lists its displays beside its namespaces. The old
+			// per-namespace look goes, so those definitions stay valid and show
+			// in the general way.
+			version:    16,
+			statements: []string{dropNamespaceKey("display"), dropNamespaceKey("columns")},
+		},
 	},
 	Chat: {
 		{
@@ -909,7 +916,35 @@ var tierMigrations = map[Tier][]migration{
 )`,
 			},
 		},
+		{
+			// v11: a message that changed stored values keeps all of them as they
+			// are after it, per version of its text; row_id '' holds the ones from
+			// before the first change. The undo history of v10 is not carried over.
+			version: 11,
+			statements: []string{
+				`CREATE TABLE extension_dataset (
+    row_id TEXT NOT NULL,
+    version TEXT NOT NULL,
+    values_json TEXT NOT NULL,
+    showing INTEGER NOT NULL,
+    PRIMARY KEY (row_id, version)
+)`,
+				`DROP TABLE extension_change`,
+			},
+		},
 	},
+}
+
+// dropNamespaceKey removes a key from the first 8 namespaces of the first 8
+// extensions of every universe card.
+func dropNamespaceKey(key string) string {
+	var paths strings.Builder
+	for ext := range 8 {
+		for ns := range 8 {
+			fmt.Fprintf(&paths, ", '$.extensions[%d].namespaces[%d].%s'", ext, ns, key)
+		}
+	}
+	return `UPDATE universe SET data_json = json_remove(data_json` + paths.String() + `) WHERE data_json LIKE '%"namespaces"%'`
 }
 
 // SchemaSQL returns the tier's ordered migration DDL as descriptive SQL; the

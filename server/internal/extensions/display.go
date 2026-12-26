@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -12,18 +11,19 @@ import (
 	"chronicles-decree/server/internal/library"
 )
 
-// A namespace's display says how a client shows its records: which of a fixed
-// set of views, which numbers are meters, and which buttons put a text into the
-// message box. It is data from a card, so it has no markup and nothing to run.
+// A card lists its displays: each names the namespace it shows, whether it is
+// open by default, which of a fixed set of views and fields it uses, and which
+// buttons put a text into the message box. It is data from a card, so it has no
+// markup and nothing to run.
 
 var (
-	displayViews = []string{"cards", "table", "hidden"}
-	displayKeys  = keySet("view", "meters", "actions")
-	meterKeys    = keySet("max")
+	displayViews = []string{"cards", "table"}
+	displayKeys  = keySet("name", "data", "label", "show", "view", "fields", "actions")
 	actionKeys   = keySet("label", "text")
 )
 
 const (
+	maxDisplays   = 16
 	maxActions    = 6
 	maxLabelRunes = 40
 	maxTextRunes  = 500
@@ -33,14 +33,59 @@ func displayError(path, format string, args ...any) error {
 	return apperr.Validation("invalid extension definition", path+": "+fmt.Sprintf(format, args...))
 }
 
-// validateDisplay checks a namespace display against the fields it declares.
-func validateDisplay(raw json.RawMessage, path string, fields map[string]bool) error {
-	display, err := objectFields(raw, path)
+// validateDisplays checks the display list against the declared namespaces.
+func validateDisplays(raw json.RawMessage, path string, namespaces []Namespace) error {
+	items, err := arrayFields(raw, path)
 	if err != nil {
 		return err
 	}
-	if err := rejectUnknownKeys(display, displayKeys, path); err != nil {
-		return err
+	if len(items) > maxDisplays {
+		return displayError(path, "at most %d displays", maxDisplays)
+	}
+	names := map[string]bool{}
+	for i, item := range items {
+		at := fmt.Sprintf("%s[%d]", path, i)
+		display, err := objectFields(item, at)
+		if err != nil {
+			return err
+		}
+		if err := rejectUnknownKeys(display, displayKeys, at); err != nil {
+			return err
+		}
+		var name, data, label string
+		for key, dst := range map[string]*string{"name": &name, "data": &data, "label": &label} {
+			if err := optionalString(display, key, at, dst); err != nil {
+				return err
+			}
+		}
+		if !namespacePattern.MatchString(name) {
+			return displayError(at+".name", "%q is not a valid name", name)
+		}
+		if names[name] {
+			return displayError(at+".name", "duplicates display %q", name)
+		}
+		names[name] = true
+		of := slices.IndexFunc(namespaces, func(ns Namespace) bool { return ns.Name == data })
+		if of < 0 {
+			return displayError(at+".data", "%q is not a declared namespace", data)
+		}
+		if err := validateDisplay(display, at, namespaces[of]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateDisplay(display map[string]json.RawMessage, path string, ns Namespace) error {
+	fields := map[string]bool{}
+	for _, field := range ns.Fields {
+		fields[field.Name] = true
+	}
+	if rawShow, ok := display["show"]; ok {
+		var show *bool
+		if err := json.Unmarshal(rawShow, &show); err != nil || show == nil {
+			return displayError(path+".show", "must be true or false")
+		}
 	}
 	if rawView, ok := display["view"]; ok {
 		view, err := parseJSONString(rawView, path+".view")
@@ -51,56 +96,19 @@ func validateDisplay(raw json.RawMessage, path string, fields map[string]bool) e
 			return displayError(path+".view", "must be one of %s", strings.Join(displayViews, ", "))
 		}
 	}
-	if rawMeters, ok := display["meters"]; ok {
-		if err := validateMeters(rawMeters, path+".meters", fields); err != nil {
-			return err
+	if rawFields, ok := display["fields"]; ok {
+		shown, err := parseStringArray(rawFields, path+".fields")
+		if err != nil {
+			return displayError(path+".fields", "%s", library.ErrorText(err))
+		}
+		for _, name := range shown {
+			if !fields[name] {
+				return displayError(path+".fields", "%q does not name a declared field", name)
+			}
 		}
 	}
 	if rawActions, ok := display["actions"]; ok {
 		return validateActions(rawActions, path+".actions")
-	}
-	return nil
-}
-
-// validateMeters checks {field: {"max": number above 0 | field}}.
-func validateMeters(raw json.RawMessage, path string, fields map[string]bool) error {
-	meters, err := objectFields(raw, path)
-	if err != nil {
-		return err
-	}
-	names := make([]string, 0, len(meters))
-	for name := range meters {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		at := path + "." + name
-		if !fields[name] {
-			return displayError(at, "does not name a declared field")
-		}
-		meter, err := objectFields(meters[name], at)
-		if err != nil {
-			return err
-		}
-		if err := rejectUnknownKeys(meter, meterKeys, at); err != nil {
-			return err
-		}
-		limit, err := library.DecodeStrictJSONValue(meter["max"])
-		if err != nil {
-			return displayError(at+".max", "is required")
-		}
-		switch limit := limit.(type) {
-		case string:
-			if !fields[limit] {
-				return displayError(at+".max", "%q does not name a declared field", limit)
-			}
-		case json.Number:
-			if n, err := limit.Float64(); err != nil || n <= 0 {
-				return displayError(at+".max", "must be above 0")
-			}
-		default:
-			return displayError(at+".max", "must be a number or a field name")
-		}
 	}
 	return nil
 }

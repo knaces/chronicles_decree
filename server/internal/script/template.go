@@ -9,11 +9,12 @@ import (
 
 // Expressions sit in a command text in two places: "{{= expression }}" stands
 // for its result, and "/if condition :: /command [:: /command]" starts with
-// one.
+// one. "/command ;; /command" runs both in order.
 const (
 	Open      = "{{="
 	Close     = "}}"
 	Separator = "::"
+	Chain     = ";;"
 )
 
 const maxExpanded = 1 << 20
@@ -44,27 +45,43 @@ func Expand(text string, env Env) (string, error) {
 	}
 }
 
-var branch = regexp.MustCompile(`\s::\s+/`)
+var (
+	// A separator stands between spaces and before a "/", and outside of
+	// expressions; "::" and ";;" elsewhere are plain text.
+	separator = regexp.MustCompile(`(?:^|\s)(::|;;)\s+/`)
+	ifPrefix  = regexp.MustCompile(`(?i)^\s*/if\s`)
+	ifCommand = regexp.MustCompile(`(?i)(?:^|\s)/if\s`)
+)
+
+// Next cuts the first command off a chain. An /if takes the whole rest, so a
+// chain after its condition belongs to the branch it stands in.
+func Next(text string) (first, rest string) {
+	if ifPrefix.MatchString(text) {
+		return text, ""
+	}
+	first, rest = cut(text, SlotNext)
+	return first, strings.TrimSpace(rest)
+}
+
+func cut(text string, at Slot) (before, after string) {
+	size := 0
+	for _, piece := range Split(text) {
+		if piece.Slot == at {
+			return text[:size], text[size+len(piece.Text):]
+		}
+		size += len(piece.Text)
+	}
+	return text, ""
+}
 
 // Choose evaluates the condition of "condition :: yes [:: no]" and returns the
-// chosen command text, empty when there is none. A separator between commands
-// stands between spaces, before a "/", and outside of expressions, so "::" elsewhere is plain text.
+// chosen command text, empty when there is none.
 func Choose(text string, env Env) (string, error) {
 	value, rest, err := EvalPrefix(text, Separator, env)
 	if err != nil {
 		return "", err
 	}
-	yes, no := rest, ""
-	at := 0
-	for _, piece := range Split(rest) {
-		if piece.Slot == SlotPlain {
-			if loc := branch.FindStringIndex(piece.Text); loc != nil {
-				yes, no = rest[:at+loc[0]], rest[at+loc[1]-1:]
-				break
-			}
-		}
-		at += len(piece.Text)
-	}
+	yes, no := cut(rest, SlotElse)
 	yes = strings.TrimSpace(yes)
 	if !strings.HasPrefix(yes, "/") {
 		return "", fail("a command starting with / is expected after %q", Separator)
@@ -82,6 +99,8 @@ const (
 	SlotPlain  Slot = iota // command text
 	SlotValue              // inside an expression
 	SlotQuoted             // inside a quoted text of an expression
+	SlotElse               // "::" before a command
+	SlotNext               // ";;" before a command
 )
 
 // Piece is one part of a command template.
@@ -89,8 +108,6 @@ type Piece struct {
 	Text string
 	Slot Slot
 }
-
-var ifPrefix = regexp.MustCompile(`(?i)^\s*/if\s`)
 
 // Split cuts a command template into pieces, so that captured text can be
 // filled in as a value and never as part of an expression.
@@ -127,27 +144,47 @@ func Split(template string) []Piece {
 		}
 		return ""
 	}
-	if loc := ifPrefix.FindStringIndex(template); loc != nil {
-		add(template[:loc[1]], SlotPlain)
-		template = expression(template[loc[1]:], Separator)
-	}
-	for template != "" {
-		before, rest, found := strings.Cut(template, Open)
-		if !found {
-			add(before, SlotPlain)
+	for start := true; template != ""; {
+		if loc := ifPrefix.FindStringIndex(template); start && loc != nil {
+			add(template[:loc[1]], SlotPlain)
+			template = expression(template[loc[1]:], Separator)
+			if after, ok := strings.CutPrefix(template, Separator); ok {
+				add(Separator, SlotPlain)
+				template = after
+			}
+			continue // the command after the condition may be another /if
+		}
+		start = false
+		open := strings.Index(template, Open)
+		if loc := separator.FindStringSubmatchIndex(template); loc != nil && (open < 0 || loc[0] < open) {
+			add(template[:loc[0]], SlotPlain)
+			slot := SlotElse
+			if template[loc[2]:loc[3]] == Chain {
+				slot = SlotNext
+			}
+			add(template[loc[0]:loc[1]-1], slot)
+			template, start = template[loc[1]-1:], true
+			continue
+		}
+		if open < 0 {
+			add(template, SlotPlain)
 			break
 		}
-		add(before+Open, SlotPlain)
-		template = expression(rest, Close)
+		add(template[:open+len(Open)], SlotPlain)
+		template = expression(template[open+len(Open):], Close)
 	}
 	return out
 }
 
-var inert = strings.NewReplacer(Open, "{ {=", Separator, ": :")
+var (
+	inert       = strings.NewReplacer(Open, "{ {=", Chain, "; ;")
+	inertBranch = strings.NewReplacer(Open, "{ {=", Chain, "; ;", Separator, ": :")
+)
 
 // Fill renders captured text for a slot. In an expression it is a number when
 // it reads as one, else a quoted text; a group that matched nothing is null.
-// In command text it cannot start an expression or, after /if, a branch.
+// In command text it cannot start an expression, another command or, in a
+// template with an /if, a branch.
 func Fill(captured string, matched bool, slot Slot, conditional bool) string {
 	switch slot {
 	case SlotValue:
@@ -166,14 +203,14 @@ func Fill(captured string, matched bool, slot Slot, conditional bool) string {
 		return escape(captured)
 	}
 	if conditional {
-		return inert.Replace(captured)
+		return inertBranch.Replace(captured)
 	}
-	return strings.ReplaceAll(captured, Open, "{ {=")
+	return inert.Replace(captured)
 }
 
 func escape(text string) string {
 	return strings.NewReplacer(`\`, `\\`, `"`, `\"`, `'`, `\'`, "\n", `\n`).Replace(text)
 }
 
-// IsConditional reports whether a command template is an /if command.
-func IsConditional(template string) bool { return ifPrefix.MatchString(template) }
+// IsConditional reports whether a command template has an /if command.
+func IsConditional(template string) bool { return ifCommand.MatchString(template) }

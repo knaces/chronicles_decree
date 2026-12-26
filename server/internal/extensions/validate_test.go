@@ -43,8 +43,6 @@ func TestDefaultCapsAndDefinitionEnvelope(t *testing.T) {
 					{"name": "hp", "type": "number", "label": "HP", "description": "Hit points", "default": 10},
 					{"name": "mood", "type": "string"}
 				],
-				"columns": ["hp", "mood"],
-				"display": {"view": "cards", "meters": {"hp": {"max": 20}}, "actions": [{"label": "Rest", "text": "{entry} rests."}]},
 				"schema": {
 					"type": "object",
 					"properties": {
@@ -55,6 +53,11 @@ func TestDefaultCapsAndDefinitionEnvelope(t *testing.T) {
 					"additionalProperties": false
 				}
 			}
+		],
+		"displays": [
+			{"name": "people", "data": "stats", "label": "People", "show": false, "view": "cards", "fields": ["hp", "mood"],
+				"actions": [{"label": "Rest", "text": "{entry} rests."}]},
+			{"name": "short", "data": "stats"}
 		],
 		"commands": [{"name": "hp", "target": "stats", "description": "Store", "args_schema": {"type": "object"}}],
 		"init": {"stats": {"hero": {"hp": 10, "mood": "calm"}}},
@@ -68,7 +71,7 @@ func TestDefaultCapsAndDefinitionEnvelope(t *testing.T) {
 		t.Fatalf("definition = %+v", def)
 	}
 	if len(def.Namespaces) != 1 || def.Namespaces[0].Name != "stats" || def.Namespaces[0].Label != "Stats" ||
-		len(def.Namespaces[0].Fields) != 2 || len(def.Namespaces[0].Columns) != 2 {
+		len(def.Namespaces[0].Fields) != 2 || len(def.Displays) == 0 {
 		t.Fatalf("namespaces = %+v", def.Namespaces)
 	}
 	if got := def.Surfaces; len(got) != 2 || got[0] != promptscope.User || got[1] != promptscope.Universe {
@@ -107,10 +110,13 @@ func TestDefinitionValidationRejectsInvalidShapes(t *testing.T) {
 		{"field missing name", `{"ext_uid":"ok","namespaces":[{"name":"stats","fields":[{"type":"string"}]}]}`},
 		{"duplicate field", `{"ext_uid":"ok","namespaces":[{"name":"stats","fields":[{"name":"hp"},{"name":"hp"}]}]}`},
 		{"bad field type", `{"ext_uid":"ok","namespaces":[{"name":"stats","fields":[{"name":"hp","type":"date"}]}]}`},
-		{"column not string", `{"ext_uid":"ok","namespaces":[{"name":"stats","columns":["hp",1]}]}`},
-		{"column not declared field", `{"ext_uid":"ok","namespaces":[{"name":"stats","fields":[{"name":"hp"}],"columns":["mood"]}]}`},
-		{"column without fields", `{"ext_uid":"ok","namespaces":[{"name":"stats","columns":["hp"]}]}`},
-		{"namespace display not object", `{"ext_uid":"ok","namespaces":[{"name":"stats","display":[]}]}`},
+		{"displays not a list", `{"ext_uid":"ok","namespaces":[{"name":"stats"}],"displays":{}}`},
+		{"display on a namespace", `{"ext_uid":"ok","namespaces":[{"name":"stats","display":{}}]}`},
+		{"display without name", `{"ext_uid":"ok","namespaces":[{"name":"stats"}],"displays":[{"data":"stats"}]}`},
+		{"display names twice", `{"ext_uid":"ok","namespaces":[{"name":"stats"}],"displays":[{"name":"a","data":"stats"},{"name":"a","data":"stats"}]}`},
+		{"display of unknown data", `{"ext_uid":"ok","namespaces":[{"name":"stats"}],"displays":[{"name":"a","data":"bag"}]}`},
+		{"display show not a switch", `{"ext_uid":"ok","namespaces":[{"name":"stats"}],"displays":[{"name":"a","data":"stats","show":"yes"}]}`},
+		{"display unknown field", `{"ext_uid":"ok","namespaces":[{"name":"stats"}],"displays":[{"name":"a","data":"stats","fields":["hp"]}]}`},
 		{"schema unknown keyword", `{"ext_uid":"ok","namespaces":[{"name":"stats","schema":{"type":"object","pattern":"x"}}]}`},
 		{"schema bad type", `{"ext_uid":"ok","namespaces":[{"name":"stats","schema":{"type":"date"}}]}`},
 		{"schema empty type array", `{"ext_uid":"ok","namespaces":[{"name":"stats","schema":{"type":[]}}]}`},
@@ -135,16 +141,15 @@ func TestDefinitionValidationRejectsInvalidShapes(t *testing.T) {
 		{"prompt removed section", `{"ext_uid":"ok","prompt":{"section":"volatile_tail"}}`},
 		{"prompt enabled wrong", `{"ext_uid":"ok","prompt":{"enabled":"yes"}}`},
 		{"prompt order wrong", `{"ext_uid":"ok","prompt":{"order":1.5}}`},
-		{"display belongs to a namespace", `{"ext_uid":"ok","display":{"view":"table"}}`},
-		{"display unknown key", `{"ext_uid":"ok","namespaces":[{"name":"stats","display":{"html":"<b>"}}]}`},
-		{"display unknown view", `{"ext_uid":"ok","namespaces":[{"name":"stats","display":{"view":"script"}}]}`},
-		{"meter without field", `{"ext_uid":"ok","namespaces":[{"name":"stats","display":{"meters":{"hp":{"max":5}}}}]}`},
-		{"meter without max", `{"ext_uid":"ok","namespaces":[{"name":"stats","fields":[{"name":"hp"}],"display":{"meters":{"hp":{}}}}]}`},
-		{"meter max not above 0", `{"ext_uid":"ok","namespaces":[{"name":"stats","fields":[{"name":"hp"}],"display":{"meters":{"hp":{"max":0}}}}]}`},
-		{"meter max unknown field", `{"ext_uid":"ok","namespaces":[{"name":"stats","fields":[{"name":"hp"}],"display":{"meters":{"hp":{"max":"top"}}}}]}`},
-		{"action without text", `{"ext_uid":"ok","namespaces":[{"name":"stats","display":{"actions":[{"label":"Go"}]}}]}`},
-		{"action label too long", `{"ext_uid":"ok","namespaces":[{"name":"stats","display":{"actions":[{"label":"` + strings.Repeat("x", 41) + `","text":"a"}]}}]}`},
-		{"too many actions", `{"ext_uid":"ok","namespaces":[{"name":"stats","display":{"actions":[` + strings.Repeat(`{"label":"a","text":"b"},`, 6) + `{"label":"a","text":"b"}]}}]}`},
+		{"display unknown key", `{"ext_uid":"ok","namespaces":[{"name":"stats"}],"displays":[{"name":"a","data":"stats","html":"<b>"}]}`},
+		{"display unknown view", `{"ext_uid":"ok","namespaces":[{"name":"stats"}],"displays":[{"name":"a","data":"stats","view":"script"}]}`},
+		{"bound on a text", `{"ext_uid":"ok","namespaces":[{"name":"stats","fields":[{"name":"mood","type":"string","max":5}]}]}`},
+		{"bound names no field", `{"ext_uid":"ok","namespaces":[{"name":"stats","fields":[{"name":"hp","max":"top"}]}]}`},
+		{"bound names itself", `{"ext_uid":"ok","namespaces":[{"name":"stats","fields":[{"name":"hp","max":"hp"}]}]}`},
+		{"bound of another kind", `{"ext_uid":"ok","namespaces":[{"name":"stats","fields":[{"name":"hp","min":true}]}]}`},
+		{"action without text", `{"ext_uid":"ok","namespaces":[{"name":"stats"}],"displays":[{"name":"a","data":"stats","actions":[{"label":"Go"}]}]}`},
+		{"action label too long", `{"ext_uid":"ok","namespaces":[{"name":"stats"}],"displays":[{"name":"a","data":"stats","actions":[{"label":"` + strings.Repeat("x", 41) + `","text":"a"}]}]}`},
+		{"too many actions", `{"ext_uid":"ok","namespaces":[{"name":"stats"}],"displays":[{"name":"a","data":"stats","actions":[` + strings.Repeat(`{"label":"a","text":"b"},`, 6) + `{"label":"a","text":"b"}]}]}`},
 		{"non-object top", `[]`},
 	}
 	for _, tc := range cases {

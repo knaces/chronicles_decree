@@ -243,6 +243,7 @@ func (m *Manager) Set(ctx context.Context, tx storage.Tx, defs []Definition, ext
 	if err != nil {
 		return Record{}, apperr.Validation("invalid extension value", library.ErrorText(err))
 	}
+	ns.clamp(decoded)
 	if err := validateValue(ns.schema, decoded, "invalid extension value", "value"); err != nil {
 		return Record{}, err
 	}
@@ -467,6 +468,7 @@ func (m *Manager) InitTx(ctx context.Context, tx storage.Tx, defs []Definition) 
 		return nil
 	}
 	now := m.nowMs()
+	added := make(dataset, len(planned))
 	for _, item := range planned {
 		if _, err := tx.Exec(ctx,
 			`INSERT INTO extension_store (ext_uid, namespace, entry, value_json, bytes, created_at, updated_at, revision)
@@ -474,8 +476,9 @@ func (m *Manager) InitTx(ctx context.Context, tx storage.Tx, defs []Definition) 
 			item.extUID, item.namespace, item.entry, item.valueJSON, item.rowBytes, now, now); err != nil {
 			return err
 		}
+		added[dataKey{item.extUID, item.namespace, item.entry}] = json.RawMessage(item.valueJSON)
 	}
-	return nil
+	return m.addStartingTx(ctx, tx, added)
 }
 
 // Clone copies every source extension record into the destination transaction
@@ -513,7 +516,7 @@ func (m *Manager) Clone(ctx context.Context, srcTx, dstTx storage.Tx) error {
 			return err
 		}
 	}
-	return cloneChangesTx(ctx, srcTx, dstTx)
+	return cloneDatasetsTx(ctx, srcTx, dstTx)
 }
 
 // ImportTx writes exported records into a new chat. Like Clone it keeps records

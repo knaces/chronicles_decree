@@ -1,7 +1,9 @@
 // View model of the State panel: stored records shown through a fixed set of
-// parts (text, badges, meters, buttons) chosen by the card's declared
-// `display`. A card supplies data only, never markup or code.
+// parts (text, badges, meters, groups, buttons). A card lists its `displays`;
+// without that list every record shows in a general way. A card supplies data
+// only, never markup or code.
 import { humanizeFieldName } from '@/shared/field-name';
+import { displaysOf } from '@/shared/state-displays';
 import type { ExtensionRecordView } from '@/contracts/wire.generated';
 import {
   extensionColumns,
@@ -13,21 +15,27 @@ import {
   definitionForExtUid,
   parseExtensionDefinitions,
 } from './extension-helpers';
-import type { ExtensionColumn } from './extension-helpers';
+import type { ExtensionColumn, ExtensionDefinition, ExtensionRecordGroup } from './extension-helpers';
 
 const MAX_FIELDS = 40;
 const MAX_ACTIONS = 6;
 const MAX_ACTION_CHARS = 2000;
+const MAX_DEPTH = 6;
 
 export type StateCell =
   | { kind: 'text'; text: string }
   | { kind: 'badges'; items: string[]; text: string }
-  | { kind: 'meter'; value: number; max: number; text: string };
+  | { kind: 'meter'; value: number; max: number; text: string }
+  | { kind: 'group'; fields: StateField[]; text: string };
 
 export interface StateField {
   key: string;
   label: string;
   cell: StateCell;
+  /** The stored value the cell shows, and where it is in its record. */
+  value: unknown;
+  record: ExtensionRecordView;
+  path: (string | number)[];
 }
 
 export interface StateAction {
@@ -37,6 +45,7 @@ export interface StateAction {
 
 export interface StateEntry {
   key: string;
+  /** Empty for the card that gathers entries holding a single value. */
   entry: string;
   fields: StateField[];
   actions: StateAction[];
@@ -50,43 +59,81 @@ export interface StateSection {
   description: string;
   /** The card no longer declares these records, so the model does not see them. */
   undeclared: boolean;
+  /** Open until the person closes it. */
+  show: boolean;
   view: 'cards' | 'table';
   columns: { key: string; label: string }[];
   entries: StateEntry[];
 }
 
-function plainObject(value: unknown): Record<string, unknown> | null {
+type PlainObject = Record<string, unknown>;
+
+function plainObject(value: unknown): PlainObject | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
+    ? (value as PlainObject)
     : null;
 }
 
-function own(value: Record<string, unknown> | null, key: string): unknown {
+function own(value: PlainObject | null, key: string): unknown {
   return value && Object.hasOwn(value, key) ? value[key] : undefined;
 }
 
 function cellText(value: unknown): string {
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-  if (Array.isArray(value) && value.every((item) => plainObject(item) === null)) {
-    return value.length > 0 ? value.map((item) => formatExtensionCell(item)).join(', ') : '-';
+  if (Array.isArray(value)) {
+    return value.length > 0 ? value.map(cellText).join(', ') : '-';
+  }
+  const fields = plainObject(value);
+  if (fields) {
+    const parts = Object.entries(fields).map(([key, item]) => `${humanizeFieldName(key)}: ${cellText(item)}`);
+    return parts.length > 0 ? parts.join(', ') : '-';
   }
   return formatExtensionCell(value);
 }
 
-function stateCell(value: unknown, meterMax: unknown): StateCell {
-  if (typeof value === 'number' && typeof meterMax === 'number' && meterMax > 0) {
-    return {
-      kind: 'meter',
-      value: Math.min(Math.max(value, 0), meterMax),
-      max: meterMax,
-      text: `${value} / ${meterMax}`,
-    };
-  }
+function stateField(
+  record: ExtensionRecordView,
+  path: (string | number)[],
+  label: string,
+  value: unknown,
+  meterMax: unknown = undefined,
+): StateField {
   const text = cellText(value);
-  if (Array.isArray(value) && value.length > 0 && value.every((item) => typeof item !== 'object')) {
-    return { kind: 'badges', items: value.map((item) => String(item)), text };
+  const field = { key: path.join('.') || record.entry, label, value, record, path };
+  if (typeof value === 'number' && typeof meterMax === 'number' && meterMax > 0) {
+    const shown = Math.min(Math.max(value, 0), meterMax);
+    return { ...field, cell: { kind: 'meter', value: shown, max: meterMax, text: `${value} / ${meterMax}` } };
   }
-  return { kind: 'text', text };
+  if (typeof value === 'object' && value !== null) {
+    if (Array.isArray(value) && value.every((item) => typeof item !== 'object')) {
+      return { ...field, cell: { kind: 'badges', items: value.map((item) => String(item)), text } };
+    }
+    if (path.length < MAX_DEPTH) {
+      const children: [string | number, unknown][] = Array.isArray(value)
+        ? value.map((item, index) => [index, item])
+        : Object.entries(value);
+      const fields = children
+        .slice(0, MAX_FIELDS)
+        .map(([key, item]) =>
+          stateField(record, [...path, key], typeof key === 'number' ? `${key + 1}` : humanizeFieldName(key), item),
+        );
+      return { ...field, cell: { kind: 'group', fields, text } };
+    }
+  }
+  return { ...field, cell: { kind: 'text', text } };
+}
+
+/** A record's value with the part at `path` replaced. */
+export function withValueAt(value: unknown, path: readonly (string | number)[], next: unknown): unknown {
+  const [key, ...rest] = path;
+  if (key === undefined) return next;
+  if (Array.isArray(value)) {
+    return value.map((item, index) => (index === key ? withValueAt(item, rest, next) : item));
+  }
+  const fields = plainObject(value) ?? {};
+  return Object.fromEntries(
+    Object.entries(fields).map(([name, item]) => [name, name === key ? withValueAt(item, rest, next) : item]),
+  );
 }
 
 /** Put a record into an action's text: `{entry}` or `{field}`; unknown names stay. */
@@ -101,7 +148,7 @@ export function fillActionText(text: string, entry: string, value: unknown): str
     .slice(0, MAX_ACTION_CHARS);
 }
 
-function parseActions(display: Record<string, unknown> | null): StateAction[] {
+function parseActions(display: PlainObject | null): StateAction[] {
   const raw = own(display, 'actions');
   if (!Array.isArray(raw)) return [];
   return raw.slice(0, MAX_ACTIONS).flatMap((item) => {
@@ -114,15 +161,15 @@ function parseActions(display: Record<string, unknown> | null): StateAction[] {
   });
 }
 
-/** Fields to show: the declared ones, otherwise the keys the records have. */
+/** Fields to show: the chosen or declared ones, otherwise the keys the records have. */
 function sectionColumns(
   declared: ExtensionColumn[],
-  order: string[] | undefined,
+  chosen: unknown,
   records: readonly ExtensionRecordView[],
 ): ExtensionColumn[] {
   if (declared.length > 0) {
-    if (!order) return declared;
-    return order.flatMap((name) => declared.filter((column) => column.key === name));
+    if (!Array.isArray(chosen)) return declared;
+    return chosen.flatMap((name) => declared.filter((column) => column.key === name));
   }
   const keys = new Set<string>();
   for (const record of records) {
@@ -131,55 +178,79 @@ function sectionColumns(
   return [...keys].slice(0, MAX_FIELDS).map((key) => ({ key, label: humanizeFieldName(key) }));
 }
 
+function stateSection(
+  group: ExtensionRecordGroup,
+  definition: ExtensionDefinition | null,
+  display: PlainObject | null,
+): StateSection {
+  const namespace = namespaceForDefinition(definition, group.namespace);
+  const actions = parseActions(display);
+  const columns = sectionColumns(extensionColumns(namespace), own(display, 'fields'), group.records);
+  const label = own(display, 'label');
+  const view = own(display, 'view') === 'table' ? 'table' : 'cards';
+  const entries: StateEntry[] = [];
+  // Entries that hold one value each read as one list, not a card apiece.
+  const single: StateEntry = { key: `${group.key}\u0000`, entry: '', fields: [], actions: [] };
+  for (const record of group.records) {
+    const value = plainObject(record.value);
+    if (!value && view === 'cards' && actions.length === 0) {
+      if (single.fields.length === 0) entries.push(single);
+      single.fields.push(stateField(record, [], record.entry, record.value));
+      continue;
+    }
+    entries.push({
+      key: extensionRecordKey(record),
+      entry: record.entry,
+      fields: value
+        ? columns.flatMap((column) => {
+            const item = own(value, column.key);
+            if (item === undefined) return [];
+            const max = namespace?.fields.find((field) => field.name === column.key)?.max;
+            return stateField(
+              record, [column.key], column.label, item, typeof max === 'string' ? own(value, max) : max,
+            );
+          })
+        : [{ ...stateField(record, [], 'Value', record.value), key: 'value' }],
+      actions: actions.map((action) => ({
+        label: action.label,
+        text: fillActionText(action.text, record.entry, record.value),
+      })),
+    });
+  }
+  const valueOnly = group.records.some((record) => !plainObject(record.value));
+  return {
+    key: `${group.key}\u0000${String(own(display, 'name') ?? '')}`,
+    extUid: group.extUid,
+    namespace: group.namespace,
+    title:
+      typeof label === 'string' && label
+        ? label
+        : (namespace?.label ?? `${extensionDisplayTitle(definition, group.extUid)}: ${group.namespace}`),
+    description: namespace?.description ?? '',
+    undeclared: !namespace,
+    show: own(display, 'show') !== false,
+    view,
+    columns: valueOnly ? [...columns, { key: 'value', label: 'Value' }] : columns,
+    entries,
+  };
+}
+
 export function stateSections(
   records: readonly ExtensionRecordView[] | null | undefined,
   rawDefinitions: readonly unknown[] | null | undefined,
 ): StateSection[] {
   const definitions = parseExtensionDefinitions(rawDefinitions);
-  const sections: StateSection[] = [];
-  for (const group of groupExtensionRecords(records)) {
+  const groups = groupExtensionRecords(records);
+  const listed = definitions.flatMap((definition) =>
+    (displaysOf(definition?.raw) ?? []).flatMap((display) =>
+      groups
+        .filter((group) => group.extUid === definition.extUid && group.namespace === own(display, 'data'))
+        .map((group) => stateSection(group, definition, display)),
+    ),
+  );
+  const others = groups.flatMap((group) => {
     const definition = definitionForExtUid(definitions, group.extUid);
-    const namespace = namespaceForDefinition(definition, group.namespace);
-    const display = plainObject(namespace?.display);
-    const view = own(display, 'view');
-    if (view === 'hidden') continue;
-    const meters = plainObject(own(display, 'meters'));
-    const actions = parseActions(display);
-    const columns = sectionColumns(extensionColumns(namespace), namespace?.columns, group.records);
-    sections.push({
-      key: group.key,
-      extUid: group.extUid,
-      namespace: group.namespace,
-      title: namespace?.label ?? `${extensionDisplayTitle(definition, group.extUid)}: ${group.namespace}`,
-      description: namespace?.description ?? '',
-      undeclared: !namespace,
-      view: view === 'table' ? 'table' : 'cards',
-      columns,
-      entries: group.records.map((record) => {
-        const value = plainObject(record.value);
-        const fields: StateField[] = value
-          ? columns
-              .filter((column) => own(value, column.key) !== undefined)
-              .map((column) => {
-                const max = own(plainObject(own(meters, column.key)), 'max');
-                return {
-                  key: column.key,
-                  label: column.label,
-                  cell: stateCell(own(value, column.key), typeof max === 'string' ? own(value, max) : max),
-                };
-              })
-          : [{ key: 'value', label: 'Value', cell: stateCell(record.value, null) }];
-        return {
-          key: extensionRecordKey(record),
-          entry: record.entry,
-          fields,
-          actions: actions.map((action) => ({
-            label: action.label,
-            text: fillActionText(action.text, record.entry, record.value),
-          })),
-        };
-      }),
-    });
-  }
-  return sections;
+    return displaysOf(definition?.raw) ? [] : stateSection(group, definition, null);
+  });
+  return [...listed, ...others];
 }

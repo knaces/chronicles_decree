@@ -2,12 +2,13 @@ package chat
 
 import (
 	"context"
+	"errors"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/storage"
 )
 
-// ReplyValues follows the values replies store (tracked card data). Every
+// ReplyValues follows the values each message stored (tracked card data). Every
 // method runs in the transaction that changed the rows. A version names one
 // text of a row; a deleted row shows "".
 type ReplyValues interface {
@@ -27,6 +28,18 @@ func (m *Manager) RowVersionTx(ctx context.Context, tx storage.Tx, rowID string)
 		return "", err
 	}
 	return textKey(row.Text), nil
+}
+
+// NewestValueRowTx names the message a change made by the user belongs to: the
+// chat's last row. It is "" while the chat holds only its opener, where a change
+// is a starting value.
+func (m *Manager) NewestValueRowTx(ctx context.Context, tx storage.Tx) (string, error) {
+	var id, origin string
+	err := tx.QueryRow(ctx, `SELECT id, origin FROM chat_row ORDER BY position DESC, id DESC LIMIT 1`).Scan(&id, &origin)
+	if errors.Is(err, storage.ErrNoRows) || (err == nil && origin == "greeting") {
+		return "", nil
+	}
+	return id, err
 }
 
 func (m *Manager) rowsGoneTx(ctx context.Context, tx storage.Tx, ids []string) error {

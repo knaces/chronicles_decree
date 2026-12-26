@@ -176,13 +176,6 @@ function onOlderThan(value: unknown): void {
             {{ name }}
           </span>
           <UBadge
-            data-regex-row-enabled
-            :label="enabled ? 'On' : 'Off'"
-            :color="enabled ? 'success' : 'neutral'"
-            variant="subtle"
-            size="sm"
-          />
-          <UBadge
             v-for="target in targets"
             :key="target"
             data-regex-target-chip
@@ -213,6 +206,16 @@ function onOlderThan(value: unknown): void {
           {{ warningText }}
         </p>
       </div>
+      <USwitch
+        data-regex-row-enabled-switch
+        :label="enabled ? 'On' : 'Off'"
+        :aria-label="`Run ${name}`"
+        title="Off keeps the rule here but never runs it."
+        :model-value="enabled"
+        :disabled="props.saving"
+        class="min-h-8 shrink-0 items-center"
+        @update:model-value="onEnabled"
+      />
       <UButton
         data-regex-row-toggle
         type="button"
@@ -255,15 +258,6 @@ function onOlderThan(value: unknown): void {
             @update:model-value="onNoteInput"
           />
         </FormField>
-        <WithHelp label="Enabled" text="Off keeps the rule here but never runs it.">
-          <USwitch
-            data-regex-row-enabled-switch
-            :label="enabled ? 'Enabled' : 'Disabled'"
-            :model-value="enabled"
-            :disabled="props.saving"
-            @update:model-value="onEnabled"
-          />
-        </WithHelp>
         <FormField label="Applies to" help="Which calls the rule runs in: your chat, party members, reactions and so on." name="targets" required orientation="horizontal" :ui="FIELD_UI">
           <USelectMenu
             data-regex-row-targets
@@ -415,7 +409,7 @@ function onOlderThan(value: unknown): void {
         <FormField
           label="Optional command"
           name="command"
-          help="$0 is the whole match, $1 or $name a capture. {{= expression }} is computed, and /if <condition> :: /<command> runs one only when the condition holds."
+          help="$0 is the whole match, $1 or $name a capture. {{= expression }} is computed, /if <condition> :: /<command> runs one only when the condition holds, and ;; between commands runs several in order."
           class="max-w-3xl"
         >
           <UInput

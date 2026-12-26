@@ -53,7 +53,7 @@ const deleteMessage = computed(() => {
   const images = countRowImages(chat.images ?? [], rows.map((row) => row.id));
   const what = [count(rows.length, 'message'), ...(images > 0 ? [count(images, 'image')] : [])].join(' and ');
   if (goesBack.value) {
-    return `Deletes the ${what} after this one. This message becomes the last one, and tracked values the deleted replies changed go back. Lorebooks, party and settings stay as they are now. This cannot be undone; to keep the messages, branch the chat first.`;
+    return `Deletes the ${what} after this one. This message becomes the last one, and tracked values that changed with the deleted messages go back, your own changes to them too. Lorebooks, party and settings stay as they are now. This cannot be undone; to keep the messages, branch the chat first.`;
   }
   if (rows.length > 1) return `Deletes this message and the replies to it: ${what}. This cannot be undone.`;
   return `Delete this message${images > 0 ? ` and ${count(images, 'image')}` : ''}? This cannot be undone.`;

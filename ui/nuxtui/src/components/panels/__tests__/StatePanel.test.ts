@@ -12,16 +12,22 @@ vi.mock('@/stores', async () => {
     extensionDefinitions: [
       {
         ext_uid: 'demo',
-        namespaces: [{
-          name: 'stats', label: 'Party', fields: [{ name: 'hp', label: 'Health' }],
-          display: { meters: { hp: { max: 10 } }, actions: [{ label: 'Rest', text: '{entry} rests.' }] },
-        }],
+        namespaces: [
+          { name: 'stats', label: 'Party', fields: [{ name: 'hp', label: 'Health', max: 10 }, { name: 'awake' }] },
+          { name: 'bag' },
+        ],
+        displays: [
+          { name: 'party', data: 'stats', actions: [{ label: 'Rest', text: '{entry} rests.' }] },
+          { name: 'bag', data: 'bag', label: 'Bag', view: 'table', show: false },
+        ],
       },
     ],
     extensionsLoading: false,
     extensionsError: null,
     loadExtensions: vi.fn(),
     addToDraft: vi.fn(),
+    isGenerating: false,
+    setStoredValue: vi.fn(async (): Promise<string | null> => null),
     send: vi.fn(),
   });
   return { useChatStore: () => mocks.chat };
@@ -40,7 +46,7 @@ describe('StatePanel', () => {
 
     mocks.chat.extensionRecords = [{ ext_uid: 'demo', namespace: 'stats', entry: '<i>Mira</i>', value: { hp: 7 }, revision: 1 }];
     await nextTick();
-    expect(wrapper.find('h3').text()).toBe('Party');
+    expect(wrapper.find('[data-state-toggle]').text()).toBe('Party');
     expect(wrapper.find('h4').text()).toBe('<i>Mira</i>');
     expect(wrapper.find('[data-state-field="hp"]').text()).toContain('7 / 10');
     expect(wrapper.find('[role="progressbar"]').attributes('aria-valuenow')).toBe('7');
@@ -48,5 +54,49 @@ describe('StatePanel', () => {
     await wrapper.find('[data-state-action]').trigger('click');
     expect(mocks.chat.addToDraft).toHaveBeenCalledWith('<i>Mira</i> rests.');
     expect(mocks.chat.send).not.toHaveBeenCalled();
+  });
+  it('edits values in place, keeps their type, and waits for a reply', async () => {
+    const mira = { ext_uid: 'demo', namespace: 'stats', entry: 'Mira', value: { hp: 7, awake: true }, revision: 4 };
+    const items = { ext_uid: 'demo', namespace: 'bag', entry: 'items', value: ['rope', 'sword x2'], revision: 1 };
+    mocks.chat.extensionRecords = [mira, items];
+    const wrapper = mountInApp(StatePanel, { props: { context: { surfaceId: 'chat.state', chatId: 'c1' } } });
+    await nextTick();
+    const hp = wrapper.find('[data-state-field="hp"]');
+    await hp.find('[data-state-edit]').trigger('click');
+    await hp.find('input').setValue('3');
+    await hp.find('input').trigger('keydown', { key: 'Enter' });
+    expect(mocks.chat.setStoredValue).toHaveBeenLastCalledWith(mira, { hp: 3, awake: true });
+
+    await wrapper.find('[data-state-field="awake"] [role="switch"]').trigger('click');
+    expect(mocks.chat.setStoredValue).toHaveBeenLastCalledWith(mira, { hp: 7, awake: false });
+
+    // Nothing to save: left empty, unchanged, or cancelled.
+    mocks.chat.setStoredValue.mockClear();
+    for (const [text, key] of [['', 'Enter'], ['7', 'Enter'], ['9', 'Escape']] as const) {
+      await hp.find('[data-state-edit]').trigger('click');
+      await hp.find('input').setValue(text);
+      await hp.find('input').trigger('keydown', { key });
+    }
+    expect(mocks.chat.setStoredValue).not.toHaveBeenCalled();
+
+    // A display that is not shown by default opens on demand; a table edits too.
+    expect(wrapper.find('table').exists()).toBe(false);
+    await wrapper.findAll('[data-state-toggle]')[1]!.trigger('click');
+    await nextTick();
+    mocks.chat.setStoredValue.mockResolvedValueOnce('It changed in the meantime.');
+    await wrapper.find('table [data-state-edit]').trigger('click');
+    await nextTick();
+    wrapper.findComponent({ name: 'TagListInput' }).vm.$emit('update:modelValue', ['rope']);
+    await nextTick();
+    await wrapper.find('[data-state-save]').trigger('click');
+    expect(mocks.chat.setStoredValue).toHaveBeenLastCalledWith(items, ['rope']);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(wrapper.find('[data-state-save-error]').text()).toContain('It changed in the meantime.');
+
+    mocks.chat.isGenerating = true;
+    await nextTick();
+    expect(wrapper.find('[data-state-locked]').exists()).toBe(true);
+    expect(wrapper.find('[data-state-edit]').exists()).toBe(false);
+    mocks.chat.isGenerating = false;
   });
 });

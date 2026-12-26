@@ -51,9 +51,9 @@ func TestOpenBaselineAndReopen(t *testing.T) {
 	want := map[Tier][]string{
 		System:  {"account", "auth_audit", "invitation", "public_link", "schema_migration", "session_family", "signing_key", "system_config"},
 		Profile: {"api_config", "character_sheet", "chat", "connection", "entity_favorite", "entity_media", "llm_call", "lorebook", "lorebook_entry", "owner_action", "profile_config", "promptbook_entry", "quick_reply", "schema_migration", "secret", "seed_marker", "seed_provenance", "ui_state", "ui_state_event", "ui_state_feed", "universe"},
-		Chat:    {"chat_action", "chat_audio", "chat_image", "chat_lorebook", "chat_lorebook_entry", "chat_row", "chat_row_fts", "chat_row_fts_config", "chat_row_fts_content", "chat_row_fts_data", "chat_row_fts_docsize", "chat_row_fts_idx", "chat_settings", "compression_lease", "extension_change", "extension_store", "llm_call", "party_member", "party_state", "replaced_row", "schema_migration", "starred_note"},
+		Chat:    {"chat_action", "chat_audio", "chat_image", "chat_lorebook", "chat_lorebook_entry", "chat_row", "chat_row_fts", "chat_row_fts_config", "chat_row_fts_content", "chat_row_fts_data", "chat_row_fts_docsize", "chat_row_fts_idx", "chat_settings", "compression_lease", "extension_dataset", "extension_store", "llm_call", "party_member", "party_state", "replaced_row", "schema_migration", "starred_note"},
 	}
-	wantMaxVersion := map[Tier]int64{System: 6, Profile: 15, Chat: 10}
+	wantMaxVersion := map[Tier]int64{System: 6, Profile: 16, Chat: 11}
 	for tier, expected := range want {
 		t.Run(string(tier), func(t *testing.T) {
 			// Nested path verifies parent directory creation.
@@ -161,8 +161,8 @@ func TestProfileAPINameMigrationBackfill(t *testing.T) {
 	}
 	defer func() { _ = sqlDB.Close() }()
 	migs := tierMigrations[Profile]
-	if len(migs) != 15 {
-		t.Fatalf("profile migrations = %d, want 15", len(migs))
+	if len(migs) != 16 {
+		t.Fatalf("profile migrations = %d, want 16", len(migs))
 	}
 	if err := migrate(ctx, sqlDB, migs[:5]); err != nil {
 		t.Fatalf("migrate v5: %v", err)
@@ -202,6 +202,43 @@ func TestProfileAPINameMigrationBackfill(t *testing.T) {
 	}
 	if names["fixed-mode"] != "koboldcpp 127.0.0.1:5001" {
 		t.Fatalf("fixed-mode backfilled name = %q", names["fixed-mode"])
+	}
+}
+
+func TestOldNamespaceLookIsDropped(t *testing.T) {
+	ctx := context.Background()
+	sqlDB, err := newSQLDB(ctx, filepath.Join(t.TempDir(), "look.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sqlDB.Close() }()
+	migs := tierMigrations[Profile]
+	if err := migrate(ctx, sqlDB, migs[:15]); err != nil {
+		t.Fatal(err)
+	}
+	for id, data := range map[string]string{
+		"old":   `{"extensions":[{"namespaces":[{"name":"a","columns":["x"]},{"name":"b","display":{"title":"B"}}]}]}`,
+		"plain": `{"text":"columns"}`,
+	} {
+		if _, err := sqlDB.ExecContext(ctx, `INSERT INTO universe (id, name, display_name, data_json, fingerprint, created_at, updated_at)
+			VALUES (?, ?, ?, ?, '', 1, 1)`, id, id, id, data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := migrate(ctx, sqlDB, migs); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{
+		"old":   `{"extensions":[{"namespaces":[{"name":"a"},{"name":"b"}]}]}`,
+		"plain": `{"text":"columns"}`,
+	} {
+		var got string
+		if err := sqlDB.QueryRowContext(ctx, `SELECT data_json FROM universe WHERE id = ?`, id).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%s = %s, want %s", id, got, want)
+		}
 	}
 }
 
@@ -861,7 +898,7 @@ func TestSchemaSQL(t *testing.T) {
 		}
 	}
 	prof := SchemaSQL(Profile)
-	if len(prof) != 15 {
+	if len(prof) != 16 {
 		t.Fatalf("Profile SchemaSQL len = %d, want 15", len(prof))
 	}
 	for _, want := range []string{"profile_config", "seed_provenance", "seed_marker"} {
@@ -902,7 +939,7 @@ func TestSchemaSQL(t *testing.T) {
 		}
 	}
 	chat := SchemaSQL(Chat)
-	if len(chat) != 10 || !strings.Contains(chat[0], "schema_migration") || strings.Contains(chat[0], "CREATE TABLE account") {
+	if len(chat) != 11 || !strings.Contains(chat[0], "schema_migration") || strings.Contains(chat[0], "CREATE TABLE account") {
 		t.Fatalf("Chat baseline = %v", chat)
 	}
 	for _, want := range []string{"chat_settings", "chat_row", "compression_lease", "chat_lorebook", "chat_lorebook_entry", "starred_note", "party_state", "party_member", "extension_store"} {

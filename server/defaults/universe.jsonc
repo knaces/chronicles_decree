@@ -96,7 +96,7 @@
               "scenario": false,
               "history": true,
               "older_than": 0,           // history only: -1 all, 0 all but the last reply, N older than N turns
-              "enabled": true
+              "enabled": true            // false: kept, but never runs. Default: true. For every rule below too.
             }
           ],
           // response: read or change a reply before it is saved. "command" runs
@@ -109,7 +109,8 @@
               "find": "\\[\\+(\\d+) ([^\\]]+)\\]",
               "replace": "",
               // json() puts the name in quotes, so it may contain spaces.
-              "command": <<</item {{= json("$2") }} set {"qty": {{= default(items["$2"].qty, 0) + $1 }}}>>>
+              "command": <<</item {{= json("$2") }} add {"qty": $1}>>>,
+              "enabled": true // what is already stored stays when you turn it off
             },
             {
               "id": "item_lost",
@@ -118,7 +119,7 @@
               "find": "\\[-(\\d+) ([^\\]]+)\\]",
               "replace": "",
               // Lower the number, or remove the item when none are left.
-              "command": <<</if default(items["$2"].qty, 0) > $1 :: /item {{= json("$2") }} set {"qty": {{= items["$2"].qty - $1 }}} :: /if items["$2"] :: /item {{= json("$2") }} delete>>>
+              "command": <<</if default(items["$2"].qty, 0) > $1 :: /item {{= json("$2") }} add {"qty": -$1} :: /if items["$2"] :: /item {{= json("$2") }} delete>>>
             },
             {
               "id": "hide_plan",
@@ -139,7 +140,8 @@
               "name": "nice dashes",
               "targets": ["shown_user_message", "shown_reply", "shown_party_reply"],
               "find": " -- ",
-              "replace": " - "
+              "replace": " - ",
+              "enabled": true
             }
           ]
         },
@@ -172,7 +174,6 @@
             "description": "What the party carries.", // [optional] [app]
 
             // A namespace is a table, and an entry is one row in it.
-            // Use one entry per item, so that each change can be undone alone.
             "namespaces": [
               {
                 "name": "items",        // [required] lower case
@@ -185,27 +186,35 @@
                     "type": "integer",  // string, number, integer, boolean, array, object
                     "label": "Amount",  // [app]
                     "description": "How many are left.", // [app]
-                    "default": 0        // [app] a hint; it is not stored for you
-                  },
-                  { "name": "max", "type": "integer", "label": "Most" }
+                    "default": 0,       // [optional] what "add" and "update" start from
+                    "min": 0,           // [optional] numbers only: the value stops here
+                    "max": 10           // the same; also draws a bar. Can name a field that holds it
+                  }
                 ],
-                "columns": ["qty"],     // [optional] [app] which fields to show, in order
-                "display": {            // [optional] [app] look of the State panel
-                  "view": "table",      // cards, table, hidden
-                  "meters": { "qty": { "max": 10 } }, // draw as a bar; max is a number or a field
-                  "actions": [          // up to 6 buttons that fill the message box
-                    { "label": "Use", "text": "I use the {entry}." }
-                  ]
-                },
                 "schema": {             // [optional] a value that does not fit is refused
                   "type": "object",
                   "properties": {
-                    "qty": { "type": "integer", "minimum": 0 },
-                    "max": { "type": "integer" }
+                    "qty": { "type": "integer" }
                   },
                   "required": ["qty"],
                   "additionalProperties": false
                 }
+              }
+            ],
+
+            // [optional] [app] What the State panel shows, in this order. Without
+            // this list it shows everything; with it, only what is named here.
+            "displays": [
+              {
+                "name": "bag",          // [required] lower case, unique
+                "data": "items",        // [required] the namespace it shows
+                "label": "Bag",         // default: the label of the namespace
+                "show": true,           // false: closed until the user opens it
+                "view": "table",        // cards or table
+                "fields": ["qty"],      // which fields to show, in order; default: all
+                "actions": [            // up to 6 buttons that fill the message box
+                  { "label": "Use", "text": "I use the {entry}." }
+                ]
               }
             ],
 
@@ -216,7 +225,7 @@
                 "name": "item",         // [required] not the name of a built-in command
                 "target": "items",      // namespace it works on
                 "description": "Party items.", // [optional] [app]
-                "args_schema": { "type": "object" } // [optional] extra check on "set"
+                "args_schema": { "type": "object" } // [optional] extra check on the stored value
               }
             ],
 

@@ -10,6 +10,8 @@ export interface ExtensionFieldDef {
   name: string;
   type?: string;
   label?: string;
+  /** Upper bound: a number, or the field of the entry that holds it. */
+  max?: number | string;
 }
 
 export interface ExtensionNamespaceDef {
@@ -18,9 +20,6 @@ export interface ExtensionNamespaceDef {
   fields: ExtensionFieldDef[];
   section?: string;
   description?: string;
-  columns?: string[];
-  /** How the State panel shows the records (see state-view.ts). */
-  display?: unknown;
   schema?: unknown;
 }
 
@@ -98,6 +97,7 @@ function parseField(raw: unknown): ExtensionFieldDef | null {
   if (type) field.type = type;
   const label = readTrimmedString(raw.label);
   if (label) field.label = label;
+  if (typeof raw.max === 'number' || typeof raw.max === 'string') field.max = raw.max;
   return field;
 }
 
@@ -124,13 +124,6 @@ function parseNamespace(raw: unknown): ExtensionNamespaceDef | null {
   if (section) namespaceDef.section = section;
   const description = readTrimmedString(raw.description);
   if (description) namespaceDef.description = description;
-  if (Array.isArray(raw.columns)) {
-    const columns = raw.columns
-      .map((column) => readTrimmedString(column))
-      .filter((column) => column.length > 0);
-    if (columns.length > 0) namespaceDef.columns = columns;
-  }
-  if (raw.display !== undefined) namespaceDef.display = raw.display;
   if (raw.schema !== undefined) namespaceDef.schema = raw.schema;
   return namespaceDef;
 }

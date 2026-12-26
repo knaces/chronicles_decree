@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   open: vi.fn(),
   contextPreview: vi.fn(),
   partyGet: vi.fn(),
+  runCommand: vi.fn(),
 }));
 
 vi.mock('@/sync', async () => {
@@ -126,7 +127,7 @@ vi.mock('@/sync', async () => {
       branch: vi.fn(),
       selectVariant: vi.fn(),
       removeVariant: vi.fn(),
-      runCommand: vi.fn(),
+      runCommand: mocks.runCommand,
       cacheIntent: vi.fn(async () => undefined),
     },
     auth: { stepUp: vi.fn() },
@@ -233,5 +234,33 @@ describe('composer busy over stale outbox send rows', () => {
     await vi.waitFor(() => expect(chat.composerPhase).toBe('running'));
     mocks.outbox$.next([cancel('other')]);
     await vi.waitFor(() => expect(chat.composerPhase).toBe('stopping'));
+  });
+});
+
+describe('editing a stored value', () => {
+  const record = { ext_uid: 'demo.a', namespace: 'stats', entry: 'The "Wall"', revision: 4, value: { hp: 3 } } as unknown as Parameters<
+    ReturnType<typeof useChatStore>['setStoredValue']
+  >[0];
+
+  it('sends one /store set with the revision that was read, and returns the error text', async () => {
+    const chat = useChatStore();
+    await chat.openChat('c1');
+    mocks.runCommand.mockResolvedValueOnce({ kind: 'toast', message: 'stored' });
+    expect(await chat.setStoredValue(record, { hp: 5 })).toBeNull();
+    expect(mocks.runCommand).toHaveBeenCalledWith('c1', {
+      text: '/store demo.a stats "The \\"Wall\\"" set --rev 4 {"hp":5}',
+    });
+    mocks.runCommand.mockResolvedValueOnce({ kind: 'error', message: 'hp must be a number' });
+    expect(await chat.setStoredValue(record, { hp: 'x' })).toBe('hp must be a number');
+  });
+
+  it('is refused while a reply is being written', async () => {
+    const chat = useChatStore();
+    await chat.openChat('c1');
+    mocks.outbox$.next([strandedRow()]);
+    mocks.jobs$.next([jobDoc({ state: 'running' })]);
+    await vi.waitFor(() => expect(chat.isGenerating).toBe(true));
+    expect(await chat.setStoredValue(record, { hp: 5 })).toContain('once the reply is finished');
+    expect(mocks.runCommand).not.toHaveBeenCalled();
   });
 });

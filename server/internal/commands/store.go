@@ -16,15 +16,19 @@ import (
 type StoreAction string
 
 const (
-	StoreActionGet    StoreAction = "get"
-	StoreActionSet    StoreAction = "set"
+	StoreActionGet StoreAction = "get"
+	StoreActionSet StoreAction = "set"
+	// StoreActionUpdate replaces only the given fields of an object.
+	StoreActionUpdate StoreAction = "update"
+	// StoreActionAdd adds to a number, or adds and removes items of a list.
+	StoreActionAdd    StoreAction = "add"
 	StoreActionDelete StoreAction = "delete"
 )
 
 // StoreCommand is one parsed /store invocation:
 //
 //	/store <ext_uid> <namespace> <entry> get
-//	/store <ext_uid> <namespace> <entry> set [--rev <n>] <json>
+//	/store <ext_uid> <namespace> <entry> set|update|add [--rev <n>] <json>
 //	/store <ext_uid> <namespace> <entry> delete [--rev <n>]
 type StoreCommand struct {
 	ExtUID           string
@@ -69,7 +73,7 @@ func (r *Registry) executeStore(ctx context.Context, argText string, inv Invocat
 	return executor.ExecuteStore(ctx, cmd, inv)
 }
 
-// executeDeclared runs "/<name> <entry> get|set|delete ..." as the /store
+// executeDeclared runs "/<name> <entry> get|set|update|add|delete ..." as the /store
 // command of the namespace the active card binds name to. declared is false
 // when the card has no such command.
 func (r *Registry) executeDeclared(ctx context.Context, inv Invocation) (res Result, declared bool, err error) {
@@ -92,7 +96,7 @@ func (r *Registry) executeDeclared(ctx context.Context, inv Invocation) (res Res
 	return res, true, err
 }
 
-const storeUsage = "usage: /store <ext_uid> <namespace> <entry> get|delete | set [--rev <n>] <json>; quote an entry name with spaces"
+const storeUsage = "usage: /store <ext_uid> <namespace> <entry> get|delete | set|update|add [--rev <n>] <json>; quote an entry name with spaces"
 
 // checkStoreTokenCap bounds one metadata token by the command text cap. The
 // set value is not bounded here: extension store caps and the HTTP request body
@@ -221,7 +225,7 @@ func ParseStoreCommand(argText string) (StoreCommand, error) {
 				return StoreCommand{}, apperr.Validation("invalid /store command", "unexpected arguments after --rev")
 			}
 		}
-	case StoreActionSet:
+	case StoreActionSet, StoreActionUpdate, StoreActionAdd:
 		saved := rest
 		trimmedRest := strings.TrimLeft(rest, " \t\r\n")
 		rest = trimmedRest
@@ -240,7 +244,7 @@ func ParseStoreCommand(argText string) (StoreCommand, error) {
 		}
 		valueText := strings.TrimSpace(rest)
 		if valueText == "" {
-			return StoreCommand{}, apperr.Validation("invalid /store command", "set requires a JSON value")
+			return StoreCommand{}, apperr.Validation("invalid /store command", string(action)+" requires a JSON value")
 		}
 		if _, err := library.DecodeStrictJSONValue([]byte(valueText)); err != nil {
 			return StoreCommand{}, apperr.Validation("invalid /store value", library.ErrorText(err))
@@ -248,7 +252,7 @@ func ParseStoreCommand(argText string) (StoreCommand, error) {
 		cmd.Value = json.RawMessage(valueText)
 	default:
 		return StoreCommand{}, apperr.Validation("invalid /store command",
-			fmt.Sprintf("action must be get, set, or delete, got %q", rawAction))
+			fmt.Sprintf("action must be get, set, update, add, or delete, got %q", rawAction))
 	}
 	return cmd, nil
 }

@@ -154,7 +154,8 @@ describe('SettingsRegexTab', () => {
     const reqRow = row(app, 'req-1');
     expect(reqRow.exists()).toBe(true);
     expect(reqRow.find('[data-regex-row-name]').text()).toBe('Alpha');
-    expect(reqRow.find('[data-regex-row-enabled]').text()).toBe('On');
+    // The switch is in the list itself, without opening the rule.
+    expect(reqRow.findComponent(USwitch).text()).toBe('On');
     const chips = reqRow.findAll('[data-regex-target-chip]').map((node) => node.text().trim());
     expect(chips).toEqual(['user_message', 'party_message']);
     expect(reqRow.find('[data-regex-preview]').text()).toBe('/foo/i - remove tags');
@@ -319,11 +320,11 @@ describe('SettingsRegexTab', () => {
       'party_message',
     ]);
 
-    const enabledSwitch = edit.findComponent(USwitch) as any;
+    const enabledSwitch = reqRow.findComponent(USwitch) as any;
     await enabledSwitch.vm.$emit('update:modelValue', false);
     await settleRegex();
     expect(drafts().value.request[0].enabled).toBe(false);
-    expect(reqRow.find('[data-regex-row-enabled]').text()).toBe('Off');
+    expect(reqRow.findComponent(USwitch).text()).toBe('Off');
 
     await edit.find('[data-regex-row-duplicate]').trigger('click');
     await settleRegex();

@@ -47,11 +47,16 @@ type Record struct {
 
 // Field is one declarative namespace field hint.
 type Field struct {
-	Name        string          `json:"name"`
-	Type        string          `json:"type,omitempty"`
-	Label       string          `json:"label,omitempty"`
-	Description string          `json:"description,omitempty"`
-	Default     json.RawMessage `json:"default,omitempty"`
+	Name        string `json:"name"`
+	Type        string `json:"type,omitempty"`
+	Label       string `json:"label,omitempty"`
+	Description string `json:"description,omitempty"`
+	// Default is what "add" and "update" start from while an entry has no value.
+	Default json.RawMessage `json:"default,omitempty"`
+	// Min and Max keep a number within bounds: a number, or the name of the
+	// field of the same entry that holds the bound.
+	Min json.RawMessage `json:"min,omitempty"`
+	Max json.RawMessage `json:"max,omitempty"`
 }
 
 // Namespace is one record namespace declared by a card extension definition.
@@ -61,15 +66,13 @@ type Namespace struct {
 	Description string          `json:"description,omitempty"`
 	Section     string          `json:"section,omitempty"`
 	Fields      []Field         `json:"fields,omitempty"`
-	Columns     []string        `json:"columns,omitempty"`
-	Display     json.RawMessage `json:"display,omitempty"`
 	Schema      json.RawMessage `json:"schema,omitempty"`
 
 	schema *schemaNode
 }
 
 // Command is one command declared by an extension definition. A command with a
-// Target runs "/<name> <entry> get|set|delete ..." against that namespace, and
+// Target runs "/<name> <entry> get|set|update|add|delete ..." against that namespace, and
 // ArgsSchema checks its set values on top of the namespace schema. Without a
 // Target it only documents the extension.
 type Command struct {
@@ -94,6 +97,7 @@ type Definition struct {
 	Title       string                                `json:"title,omitempty"`
 	Description string                                `json:"description,omitempty"`
 	Namespaces  []Namespace                           `json:"namespaces,omitempty"`
+	Displays    json.RawMessage                       `json:"displays,omitempty"`
 	Commands    []Command                             `json:"commands,omitempty"`
 	Init        map[string]map[string]json.RawMessage `json:"init,omitempty"`
 	Surfaces    promptscope.Set                       `json:"surfaces,omitempty"`

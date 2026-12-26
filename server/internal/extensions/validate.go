@@ -18,9 +18,9 @@ var (
 	extUIDPattern    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 	namespacePattern = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}$`)
 	fieldTypes       = map[string]bool{"string": true, "number": true, "integer": true, "boolean": true, "array": true, "object": true}
-	definitionKeys   = keySet("ext_uid", "name", "title", "description", "namespaces", "commands", "init", "surfaces", "prompt")
-	namespaceKeys    = keySet("name", "label", "description", "section", "fields", "columns", "display", "schema")
-	fieldKeys        = keySet("name", "type", "label", "description", "default")
+	definitionKeys   = keySet("ext_uid", "name", "title", "description", "namespaces", "displays", "commands", "init", "surfaces", "prompt")
+	namespaceKeys    = keySet("name", "label", "description", "section", "fields", "schema")
+	fieldKeys        = keySet("name", "type", "label", "description", "default", "min", "max")
 	commandKeys      = keySet("name", "target", "description", "args_schema")
 	promptKeys       = keySet("enabled", "order")
 )
@@ -274,32 +274,12 @@ func validateDefinition(raw json.RawMessage, caps Caps) (Definition, error) {
 						}
 						field.Default = append(json.RawMessage(nil), bytes.TrimSpace(rawDefault)...)
 					}
+					field.Min, field.Max = fieldObj["min"], fieldObj["max"]
 					ns.Fields = append(ns.Fields, field)
 				}
-			}
-			if rawColumns, ok := nsFields["columns"]; ok {
-				columns, err := parseStringArray(rawColumns, nsPath+".columns")
-				if err != nil {
-					return Definition{}, apperr.Validation("invalid extension definition", nsPath+".columns: "+library.ErrorText(err))
-				}
-				ns.Columns = make([]string, 0, len(columns))
-				for _, column := range columns {
-					column = strings.TrimSpace(column)
-					if column == "" {
-						return Definition{}, apperr.Validation("invalid extension definition", nsPath+".columns: column name must not be empty")
-					}
-					if !seenFields[column] {
-						return Definition{}, apperr.Validation("invalid extension definition",
-							fmt.Sprintf("%s.columns: column %q is not a declared field", nsPath, column))
-					}
-					ns.Columns = append(ns.Columns, column)
-				}
-			}
-			if rawDisplay, ok := nsFields["display"]; ok {
-				if err := validateDisplay(rawDisplay, nsPath+".display", seenFields); err != nil {
+				if err := validateBounds(ns.Fields, nsPath+".fields"); err != nil {
 					return Definition{}, err
 				}
-				ns.Display = append(json.RawMessage(nil), bytes.TrimSpace(rawDisplay)...)
 			}
 			if rawSchema, ok := nsFields["schema"]; ok {
 				trimmed := bytes.TrimSpace(rawSchema)
@@ -317,6 +297,12 @@ func validateDefinition(raw json.RawMessage, caps Caps) (Definition, error) {
 		}
 	}
 
+	if rawDisplays, ok := fields["displays"]; ok {
+		if err := validateDisplays(rawDisplays, "extension.displays", def.Namespaces); err != nil {
+			return Definition{}, err
+		}
+		def.Displays = append(json.RawMessage(nil), bytes.TrimSpace(rawDisplays)...)
+	}
 	if rawCommands, ok := fields["commands"]; ok {
 		list, err := arrayFields(rawCommands, "extension.commands")
 		if err != nil {

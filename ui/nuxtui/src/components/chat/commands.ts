@@ -50,7 +50,7 @@ export const SLASH_COMMANDS: readonly SlashCommandDef[] = [
   {
     name: 'if',
     summary: 'Run a command when a condition holds',
-    usage: '/if <condition> :: /<command> [:: /<other command>]',
+    usage: '/if <condition> :: /<command> [;; /<next>] [:: /<other command>]',
   },
   {
     name: 'calc',
@@ -199,7 +199,7 @@ export function declaredCommands(definitions: readonly unknown[]): SlashCommandD
           typeof command.description === 'string' && command.description
             ? command.description
             : `Read or change ${command.target}`,
-        usage: `/${name} <entry> get|set|delete ...`,
+        usage: `/${name} <entry> get|set|update|add|delete ...`,
       });
     }
   }

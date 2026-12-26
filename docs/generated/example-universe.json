@@ -34,6 +34,24 @@
               }
             ],
             "description": "What the party carries.",
+            "displays": [
+              {
+                "actions": [
+                  {
+                    "label": "Use",
+                    "text": "I use the {entry}."
+                  }
+                ],
+                "data": "items",
+                "fields": [
+                  "qty"
+                ],
+                "label": "Bag",
+                "name": "bag",
+                "show": true,
+                "view": "table"
+              }
+            ],
             "ext_uid": "example.inventory",
             "init": {
               "items": {
@@ -45,35 +63,15 @@
             "name": "Inventory",
             "namespaces": [
               {
-                "columns": [
-                  "qty"
-                ],
                 "description": "One entry per item.",
-                "display": {
-                  "actions": [
-                    {
-                      "label": "Use",
-                      "text": "I use the {entry}."
-                    }
-                  ],
-                  "meters": {
-                    "qty": {
-                      "max": 10
-                    }
-                  },
-                  "view": "table"
-                },
                 "fields": [
                   {
                     "default": 0,
                     "description": "How many are left.",
                     "label": "Amount",
+                    "max": 10,
+                    "min": 0,
                     "name": "qty",
-                    "type": "integer"
-                  },
-                  {
-                    "label": "Most",
-                    "name": "max",
                     "type": "integer"
                   }
                 ],
@@ -82,11 +80,7 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
-                    "max": {
-                      "type": "integer"
-                    },
                     "qty": {
-                      "minimum": 0,
                       "type": "integer"
                     }
                   },
@@ -153,6 +147,7 @@
         "regex": {
           "display": [
             {
+              "enabled": true,
               "find": " -- ",
               "id": "nice_dashes",
               "name": "nice dashes",
@@ -187,7 +182,8 @@
           ],
           "response": [
             {
-              "command": "/item {{= json(\"$2\") }} set {\"qty\": {{= default(items[\"$2\"].qty, 0) + $1 }}}",
+              "command": "/item {{= json(\"$2\") }} add {\"qty\": $1}",
+              "enabled": true,
               "find": "\\[\\+(\\d+) ([^\\]]+)\\]",
               "id": "item_gained",
               "name": "item gained",
@@ -199,7 +195,7 @@
               ]
             },
             {
-              "command": "/if default(items[\"$2\"].qty, 0) > $1 :: /item {{= json(\"$2\") }} set {\"qty\": {{= items[\"$2\"].qty - $1 }}} :: /if items[\"$2\"] :: /item {{= json(\"$2\") }} delete",
+              "command": "/if default(items[\"$2\"].qty, 0) > $1 :: /item {{= json(\"$2\") }} add {\"qty\": -$1} :: /if items[\"$2\"] :: /item {{= json(\"$2\") }} delete",
               "find": "\\[-(\\d+) ([^\\]]+)\\]",
               "id": "item_lost",
               "name": "item lost",

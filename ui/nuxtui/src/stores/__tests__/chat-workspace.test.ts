@@ -304,6 +304,10 @@ describe('chat workspace panel defaults', () => {
       width: PANEL_DEFAULT_WIDTH,
     });
     expect(mergeChatPanels('oops', false).left.tabs).toEqual(['chat.lore']);
+    // A card with an open display starts with the State panel; a stored layout wins.
+    expect(mergeChatPanels(null, false, true).right).toMatchObject({ active: 'chat.state', collapsed: false });
+    expect(mergeChatPanels({ right: { collapsed: true } }, false, true).right.collapsed).toBe(true);
+    expect(mergeChatPanels(null, false, false).right.active).not.toBe('chat.state');
     expect(mergeChatPanels({ left: [] }, false).left.collapsed).toBe(false);
     expect(mergeChatPanels({ left: { width: 10 } }, false).left.width).toBe(PANEL_MIN_WIDTH);
 

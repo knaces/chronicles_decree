@@ -118,7 +118,8 @@ function toggleRule(ruleId: string, enabled: unknown): void {
           <div class="flex flex-wrap items-center gap-2">
             <UCheckbox
               :data-regex-toggle="rule.id"
-              :model-value="!disabledIds.includes(rule.id)"
+              :model-value="!rule.off && !disabledIds.includes(rule.id)"
+              :disabled="rule.off"
               :label="rule.name"
               @update:model-value="(checked) => toggleRule(rule.id, checked)"
             />
@@ -129,6 +130,7 @@ function toggleRule(ruleId: string, enabled: unknown): void {
               size="sm"
             />
             <span class="font-mono text-xs text-muted">{{ rule.id }}</span>
+            <span v-if="rule.off" class="text-xs text-muted" data-regex-rule-off>Off where it is written</span>
           </div>
           <p v-if="rule.summary" class="text-xs text-muted">{{ rule.summary }}</p>
         </li>

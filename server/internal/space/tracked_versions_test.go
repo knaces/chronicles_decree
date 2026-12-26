@@ -12,7 +12,8 @@ import (
 )
 
 // Values written by replies go back, newest first, when the replies are deleted
-// or left out of a branch, and follow an edit; values changed by hand stay.
+// or left out of a branch, and follow an edit. The user's own changes belong to
+// the message that was the newest and go with it.
 func TestReplyStoredValuesFollowRows(t *testing.T) {
 	ctx := context.Background()
 	sp, _, _, _ := newInternalSpace(t)
@@ -98,7 +99,8 @@ func TestReplyStoredValuesFollowRows(t *testing.T) {
 	if err := sp.Chat.DeleteRow(ctx, created.ID, rows[0].ID, rows[0].Revision); err != nil {
 		t.Fatal(err)
 	}
-	want("hand value stays", created.ID, `{"hp":33}`, "")
+	want("the first turn takes the hand value along", created.ID, `{"hp":100}`, "")
+	store("", `hero set {"hp":33}`) // no message left: a starting value
 
 	// Taking the chat back over several turns undoes all their writes.
 	kept := add("user", "three")
@@ -112,10 +114,14 @@ func TestReplyStoredValuesFollowRows(t *testing.T) {
 	if err := sp.Chat.DeleteRange(ctx, created.ID, from.ID, last.ID); err != nil {
 		t.Fatal(err)
 	}
-	want("taken back", created.ID, `{"hp":60}`, "")
+	want("taken back to the user's message and its change", created.ID, `{"hp":60}`, "")
 	if rows, err = sp.Chat.AllRows(ctx, created.ID); err != nil || rows[len(rows)-1].ID != kept.ID {
 		t.Fatalf("rows after going back = %+v, %v", rows, err)
 	}
+	if err := sp.Chat.DeleteRow(ctx, created.ID, rows[len(rows)-1].ID, rows[len(rows)-1].Revision); err != nil {
+		t.Fatal(err)
+	}
+	want("starting value stays", created.ID, `{"hp":33}`, "")
 }
 
 // Two replies write one shared entry. Taking the older reply's write away, or
@@ -269,11 +275,74 @@ func TestSharedEntryUndoUnderLaterReply(t *testing.T) {
 		del(t, w.id, w.second.ID)
 		want(t, "both deleted", w.id, start)
 	})
-	t.Run("value set by hand in between stays", func(t *testing.T) {
+	t.Run("value set by hand goes with its reply", func(t *testing.T) {
 		w := setup(t, nil, nil, `["hand"]`)
 		set(w.id, w.second.ID, both)
-		del(t, w.id, w.first.ID)
 		del(t, w.id, w.second.ID)
-		want(t, "both deleted", w.id, `["hand"]`)
+		want(t, "later deleted", w.id, `["hand"]`)
+		w = setup(t, nil, nil, `["hand"]`)
+		set(w.id, w.second.ID, both)
+		del(t, w.id, w.first.ID)
+		want(t, "older deleted", w.id, both)
+		del(t, w.id, w.second.ID)
+		want(t, "both deleted", w.id, start)
+	})
+	t.Run("value set by hand stays with the version it was set on", func(t *testing.T) {
+		w := setup(t, nil, []string{"second", "other"}, "")
+		set(w.id, w.second.ID, both)
+		set(w.id, "", `["hand"]`)
+		pick(t, w.id, w.second.ID, 1)
+		want(t, "other version", w.id, rope)
+		pick(t, w.id, w.second.ID, 0)
+		want(t, "first version again", w.id, `["hand"]`)
+	})
+	t.Run("value set by hand after an earlier reply of the turn", func(t *testing.T) {
+		w := setup(t, []string{"first", "other"}, nil, "")
+		set(w.id, w.second.ID, both)
+		set(w.id, "", `["hand"]`)
+		pick(t, w.id, w.first.ID, 1)
+		want(t, "earlier reply swiped", w.id, `["hand"]`)
+		del(t, w.id, w.second.ID)
+		want(t, "later reply deleted", w.id, start)
+	})
+	t.Run("a change is counted once per version", func(t *testing.T) {
+		w := setup(t, nil, []string{"second", "other"}, "")
+		add := func(row, value string) {
+			t.Helper()
+			meta := commands.RequestMeta{ChatID: w.id, Context: commands.ContextGenerated,
+				Reply: commands.ReplyContext{RowID: row}}
+			if _, err := sp.Commands.Execute(ctx, "/store demo.bag bag all add "+value, meta); err != nil {
+				t.Fatal(err)
+			}
+		}
+		add(w.second.ID, `["+ torch", "- rope"]`)
+		pick(t, w.id, w.second.ID, 1)
+		want(t, "other version starts from the message before", w.id, rope)
+		add(w.second.ID, `["+ torch"]`)
+		for range 3 {
+			pick(t, w.id, w.second.ID, 0)
+			want(t, "first version", w.id, `["torch x2"]`)
+			pick(t, w.id, w.second.ID, 1)
+			want(t, "other version", w.id, `["torch x2","rope"]`)
+		}
+		del(t, w.id, w.second.ID)
+		want(t, "deleted", w.id, rope)
+	})
+	t.Run("value set by hand on the opener is a starting value", func(t *testing.T) {
+		c, err := sp.Chat.Create(ctx, chat.CreateInput{Name: "Bag", UniverseID: card.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		greeting, err := sp.Chat.AppendRow(ctx, c.ID, chat.RowInput{Role: "assistant", Origin: "greeting", Text: "Hello."})
+		if err != nil {
+			t.Fatal(err)
+		}
+		set(c.ID, "", `["hand"]`)
+		if _, err := sp.Chat.EditRow(ctx, c.ID, greeting.ID, greeting.Revision, "Welcome."); err != nil {
+			t.Fatal(err)
+		}
+		want(t, "other opener", c.ID, `["hand"]`)
+		del(t, c.ID, greeting.ID)
+		want(t, "opener deleted", c.ID, `["hand"]`)
 	})
 }

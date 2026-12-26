@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/script"
 )
 
 // Registry is the single command registry/parser/executor shared by the
@@ -128,7 +129,7 @@ func NewRegistry() *Registry {
 	})
 	must(Command{
 		Name: "if", Summary: "Run a command when a condition holds",
-		Usage: "/if <condition> :: /<command> [:: /<other command>]", Contexts: allContexts,
+		Usage: "/if <condition> :: /<command> [;; /<next>] [:: /<other command>]", Contexts: allContexts,
 		Handler: r.executeIf, RawArgs: true,
 	})
 	must(Command{
@@ -364,8 +365,25 @@ func (r *Registry) Parse(text string) (Invocation, bool, error) {
 // registered may still be a store command declared by the chat's active card;
 // registered names always win. It checks context
 // membership (empty Contexts allows no context), runs Gate, then Handler.
-// Handlers commit nothing directly and return typed errors.
+// Handlers commit nothing directly and return typed errors. A chain
+// "/command ;; /command" runs in order, each one seeing what the ones before it
+// changed; the first error ends it. The result is that of the last command.
 func (r *Registry) Execute(ctx context.Context, text string, meta RequestMeta) (Result, error) {
+	for range maxChain {
+		first, rest := script.Next(text)
+		res, err := r.executeOne(ctx, first, meta)
+		if err != nil || rest == "" {
+			return res, err
+		}
+		text = rest
+	}
+	return Result{}, apperr.Validation("invalid command", "too many commands in one chain")
+}
+
+// maxChain bounds one chain of commands.
+const maxChain = 32
+
+func (r *Registry) executeOne(ctx context.Context, text string, meta RequestMeta) (Result, error) {
 	inv, isCommand, err := r.Parse(text)
 	if err != nil {
 		if inv.Raw != "" {

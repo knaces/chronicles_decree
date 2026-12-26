@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { computed, onScopeDispose, ref, shallowReactive, watch } from 'vue';
 import type { JsonObject } from '../contracts/common';
 import { isPlainJsonObject } from '@/shared/json';
+import { showsState } from '@/shared/state-displays';
 import { useChatStore } from './chat';
 import { useUiStateStore } from './uiState';
 import { UI_NAMESPACE_NAMES } from './uistate-core';
@@ -48,6 +49,7 @@ const KNOWN_PANEL_SURFACES = new Set([
   'chat.context',
 ]);
 const DEFAULT_RIGHT_SURFACE = 'chat.activity';
+const DEFAULT_RIGHT_SURFACE_STATE = 'chat.state';
 const DEFAULT_LEFT_SURFACE_NO_PARTY = 'chat.lore';
 const DEFAULT_LEFT_SURFACE_PARTY = 'chat.party';
 
@@ -108,20 +110,25 @@ function panelsOpenByDefault(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.(PANELS_OPEN_MEDIA_QUERY).matches === true;
 }
 
-function defaultSideLayout(side: ChatPanelSide, hasPartyMembers: boolean): PanelLayout {
-  const surfaceId = side === 'left' ? defaultLeftSurface(hasPartyMembers) : DEFAULT_RIGHT_SURFACE;
+function defaultRightSurface(showsState: boolean): string {
+  return showsState ? DEFAULT_RIGHT_SURFACE_STATE : DEFAULT_RIGHT_SURFACE;
+}
+
+function defaultSideLayout(side: ChatPanelSide, hasPartyMembers: boolean, showsState: boolean): PanelLayout {
+  const surfaceId = side === 'left' ? defaultLeftSurface(hasPartyMembers) : defaultRightSurface(showsState);
   return {
     tabs: [surfaceId],
     active: surfaceId,
-    collapsed: !panelsOpenByDefault(),
+    // A card that shows its state by default has it open at any width.
+    collapsed: !panelsOpenByDefault() && !(side === 'right' && showsState),
     width: PANEL_DEFAULT_WIDTH,
   };
 }
 
-function defaultPanelsState(hasPartyMembers: boolean): ChatPanelsState {
+function defaultPanelsState(hasPartyMembers: boolean, showsState = false): ChatPanelsState {
   return {
-    left: defaultSideLayout('left', hasPartyMembers),
-    right: defaultSideLayout('right', hasPartyMembers),
+    left: defaultSideLayout('left', hasPartyMembers, showsState),
+    right: defaultSideLayout('right', hasPartyMembers, showsState),
   };
 }
 
@@ -177,8 +184,8 @@ function addTabToSide(layout: PanelLayout, surfaceId: string, activate: boolean)
  * unknown surface ids are rejected, and each surface is placed on one side
  * only (left keeps ownership; duplicates are removed from right).
  */
-export function mergeChatPanels(raw: unknown, hasPartyMembers: boolean): ChatPanelsState {
-  const base = defaultPanelsState(hasPartyMembers);
+export function mergeChatPanels(raw: unknown, hasPartyMembers: boolean, showsState = false): ChatPanelsState {
+  const base = defaultPanelsState(hasPartyMembers, showsState);
   if (!isPlainJsonObject(raw)) return base;
   const mergeSide = (side: ChatPanelSide): PanelLayout => {
     const fallback = base[side];
@@ -348,6 +355,11 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
     return chat.hasEnabledParty === true;
   }
 
+  /** Whether the chat's card has a display that is open by default. */
+  function chatShowsState(chatId: string): boolean {
+    return chat.activeChatId === chatId && showsState(chat.extensionDefinitions);
+  }
+
   function layoutRow(chatId: string): unknown {
     const stored = uiState.getRow(UI_NAMESPACE_NAMES.layout, CHAT_PANELS_ROW_KEY, chatScope(chatId))
       ?.value;
@@ -358,7 +370,7 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
   /** Effective panel layout for a chat: what is stored or being stored, over the defaults. */
   function panelsFor(chatId: string): ChatPanelsState {
     if (!chatId) return defaultPanelsState(false);
-    return mergeChatPanels(layoutRow(chatId), chatHasPartyMembers(chatId));
+    return mergeChatPanels(layoutRow(chatId), chatHasPartyMembers(chatId), chatShowsState(chatId));
   }
 
   function cancelWidthSave(): void {
@@ -417,7 +429,9 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
       // Its usual tab, unless that is open on the other side: then the side
       // opens empty and offers its + menu.
       const usual =
-        side === 'left' ? defaultLeftSurface(chatHasPartyMembers(chatId)) : DEFAULT_RIGHT_SURFACE;
+        side === 'left'
+          ? defaultLeftSurface(chatHasPartyMembers(chatId))
+          : defaultRightSurface(chatShowsState(chatId));
       const taken = panelsFor(chatId)[side === 'left' ? 'right' : 'left'].tabs.includes(usual);
       mutatePanels(chatId, (current) =>
         withSide(

@@ -2188,6 +2188,22 @@ export const useChatStore = defineStore('chat', () => {
     return result.ok ? result.value : null;
   }
 
+  /**
+   * Store a value the user edited, unless it changed since it was read. It goes
+   * the way of a typed command, so it belongs to the newest message. Returns
+   * what went wrong, or null.
+   */
+  async function setStoredValue(record: ExtensionRecordView, value: unknown): Promise<string | null> {
+    const id = activeChatId.value;
+    if (!id) return 'No chat is open.';
+    if (isGenerating.value) return 'Values can be edited once the reply is finished.';
+    const text = `/store ${record.ext_uid} ${record.namespace} ${JSON.stringify(record.entry)} set --rev ${record.revision} ${JSON.stringify(value)}`;
+    const result = await runStoreMutation(() => sync.chats.runCommand(id, { text }));
+    void loadExtensions(id);
+    if (result.ok) return result.value.kind === 'error' ? (result.value.message ?? 'Command failed') : null;
+    return result.error.status === 409 ? 'It changed in the meantime. Here is the new value.' : result.error.message;
+  }
+
   // --- Errors / misc clears --------------------------------------------------
 
   function clearError(): void {
@@ -2369,6 +2385,7 @@ export const useChatStore = defineStore('chat', () => {
     stepGreeting,
     setConnection,
     runCommand,
+    setStoredValue,
     // error clears
     clearError,
     reportActionError,

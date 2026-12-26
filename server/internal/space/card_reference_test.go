@@ -3,6 +3,7 @@ package space
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -203,7 +204,8 @@ func TestCardReferences(t *testing.T) {
 	if err := sp.Chat.DeleteRow(ctx, created.ID, first.ID, first.Revision); err != nil {
 		t.Fatal(err)
 	}
-	want("older reply deleted", `{}`)
+	// The newest message keeps the whole bag as it was after it.
+	want("older reply deleted", `{"Bram's \"old\" key":{"qty":1},"healing potion":{"qty":2}}`)
 	if err := sp.Chat.DeleteRow(ctx, created.ID, second.ID, second.Revision); err != nil {
 		t.Fatal(err)
 	}
@@ -235,15 +237,18 @@ func TestRPStatsExample(t *testing.T) {
 	if len(errs) > 0 {
 		t.Fatal(errs)
 	}
-	hero := `"User":{"condition":"cut","energy":8,"hp":14,"max_energy":10,"max_hp":20,"mood":"wary"}`
-	garrick := `"Garrick \"the Wall\"":{"condition":"none","energy":9,"hp":18,"max_energy":10,"max_hp":18,"mood":"angry"}`
+	garrick := `"Garrick \"the Wall\"":{"energy":10,"gold":0,"hp":18,"items":[],"level":1,"max_energy":10,"max_hp":18,"status":"angry","xp":0}`
+	hero := func(hp, maxHP, gold, xp int, status, items string) string {
+		return fmt.Sprintf(`{%s,"User":{"energy":10,"gold":%d,"hp":%d,"items":[%s],"level":%d,"max_energy":10,"max_hp":%d,"status":"%s","xp":%d}}`,
+			garrick, gold, hp, items, 1+(maxHP-20)/10, maxHP, status, xp)
+	}
 	for _, step := range []struct{ name, reply, stats, world string }{
-		{"first", "Hit.\n\n<stats>\nworld | day 1 | dawn | bridge\nwho | User | hp 14/20 | energy 8/10 | wary | cut\nwho | Garrick \"the Wall\" | hp 18/18 | energy 9/10 | angry | none\n</stats>",
-			"{" + garrick + "," + hero + "}", `{"now":{"day":1,"place":"bridge","time":"dawn"}}`},
-		{"broken line", "Hit.\n<stats>\nworld | day two | noon | camp\nwho | User | hp many\n</stats>",
-			"{" + garrick + "," + hero + "}", `{"now":{"day":1,"place":"bridge","time":"dawn"}}`},
-		{"cut off, in a code fence", "Hit.\n```\n<STATS>\nWorld | Day 2 | noon | camp |\nWho | User | hp 9/2",
-			"{" + garrick + "," + hero + "}", `{"now":{"day":2,"place":"camp","time":"noon"}}`},
+		{"first", "Hit.\n\n<stats>\nUser | hp -6\nUser | gold +5\nUser | + iron sword\nUser | + torch x3\nGarrick \"the Wall\" | hp 18/18\nGarrick \"the Wall\" | status: angry\nworld | day 1 | dawn | bridge\n</stats>",
+			hero(14, 20, 5, 0, "fine", `"iron sword","torch x3"`), `{"now":{"day":1,"place":"bridge","time":"dawn"}}`},
+		{"broken lines", "Hit.\n<stats>\nworld | day two | noon | camp\nUser | hp many\nUser | gold -9\nUser | - lantern\n</stats>",
+			hero(14, 20, 0, 0, "fine", `"iron sword","torch x3"`), `{"now":{"day":1,"place":"bridge","time":"dawn"}}`},
+		{"cut off, in a code fence", "Hit.\n```\n<STATS>\nWorld | Day 2 | noon | camp |\nUser | HP ++5\nUser | HP: + 99\nUser | XP +110\nUser | Status: tired\nUser | - Torch (2)\nUser | - the sword\nUser | hp",
+			hero(30, 30, 0, 10, "tired", `"torch"`), `{"now":{"day":2,"place":"camp","time":"noon"}}`},
 	} {
 		shown, cmds := engine.ApplyResponse(step.reply, regex.TargetToUserResponse)
 		if strings.TrimSpace(shown) != "Hit." {

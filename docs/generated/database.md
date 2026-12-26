@@ -173,9 +173,9 @@ No foreign keys.
 
 ## Tier: profile
 
-Schema version: 15
+Schema version: 16
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16
 
 ### Tables
 
@@ -611,9 +611,9 @@ No foreign keys.
 
 ## Tier: chat
 
-Schema version: 10
+Schema version: 11
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
 
 ### Tables
 
@@ -867,21 +867,18 @@ No foreign keys.
 
 No foreign keys.
 
-#### extension_change
+#### extension_dataset
 
 | Column | Type | Not null | Default | PK |
 |---|---|---|---|---|
-| ord | INTEGER | yes | - | - |
-| row_id | TEXT | yes | - | - |
-| version | TEXT | yes | - | - |
-| ext_uid | TEXT | yes | - | - |
-| namespace | TEXT | yes | - | - |
-| entry | TEXT | yes | - | - |
-| before_json | TEXT | no | - | - |
-| after_json | TEXT | no | - | - |
-| applied | INTEGER | yes | - | - |
+| row_id | TEXT | yes | - | 1 |
+| version | TEXT | yes | - | 2 |
+| values_json | TEXT | yes | - | - |
+| showing | INTEGER | yes | - | - |
 
-No indexes.
+| Index | Unique | Origin | Columns |
+|---|---|---|---|
+| sqlite_autoindex_extension_dataset_1 | yes | pk | row_id, version |
 
 No foreign keys.
 

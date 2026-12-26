@@ -31,6 +31,8 @@
 
 A response rule runs when a reply comes in, before it is saved. Its replacement decides what stays in the saved text, on the page, and in later prompts.
 
+Every rule (`request`, `response`, `display`) may say `"enabled": false`: it is kept but never runs, and what it stored before stays. A rule with an `id` can also be switched off for one chat, in Chat settings > Regex.
+
 | In `replace` or `command` | Stands for |
 |---|---|
 | empty | nothing: the match is left out |
@@ -46,32 +48,46 @@ This is the same in request, response, and display rules. A rule sees what the r
 |---|---|
 | `/db ext <ext_uid> <namespace> <entry> get` | show one value |
 | `/db ext <ext_uid> <namespace> <entry> set <json>` | store any JSON value: number, text, list, object |
+| `/db ext <ext_uid> <namespace> <entry> update <json>` | replace only the given fields, at any depth |
+| `/db ext <ext_uid> <namespace> <entry> add <json>` | sum numbers, add or remove list items; see below |
 | `/db ext <ext_uid> <namespace> <entry> delete` | remove the entry |
-| `/item <entry> get\|set\|delete` | the same through a command the card declares |
+| `/item <entry> get\|set\|update\|add\|delete` | the same through a command the card declares |
 
 - An entry name with spaces goes in quotes: `/item "healing potion" get`. In a rule, `{{= json("$2") }}` quotes a capture safely.
-- There is no append. A rule reads the value, works out the new one, and sets it: `{{= default(items["$2"].qty, 0) + $1 }}`.
+- Several commands run in order with ` ;; /` between them, and `/if` asks first ([command-expressions.md](command-expressions.md)).
+
+| `add` with | Stored | Result |
+|---|---|---|
+| `{"hp": -4}`, `{"hp": "+4"}` | a number | the sum, within the field's `min` and `max` |
+| `{"hp": "++5"}`, `{"hp": "--5"}` | a number whose `max` names a field | that field, so the most `hp` can be, changes |
+| `{"items": "+ sword"}` | a list | one more; the second one makes `sword x2` |
+| `{"items": ["- sword x2", "+ rope (3)"]}` | a list | two swords fewer, three ropes more |
+
+A field's `default` is what a new entry starts with. A removal that fits no item, or several different ones, changes nothing.
+
+## Displays
+
+`displays` lists what the State panel shows, in order; without it the panel shows everything. Each names a namespace (`data`) and may set `label`, `show` (`false`: closed until opened), `view` (`cards` or `table`), `fields`, and `actions`. A number with a `max` gets a bar. Every value can be edited there.
 
 ## Worked example: an inventory
 
 1. A post instruction asks the model for tags such as `[+2 healing potion]`.
-2. The rule `item gained` finds the tag, removes it from the text, and runs `/item "healing potion" set {"qty": 2}`.
+2. The rule `item gained` finds the tag, removes it from the text, and runs `/item "healing potion" add {"qty": 2}`.
 3. The next prompt lists the values near its end, and the State panel shows them.
 
 ## Worked example: RP stats
 
-[universe-rp-stats.jsonc](../defaults/universe-rp-stats.jsonc) can be imported and played. A post instruction sends the stored stats and asks for a `<stats>` block; rules store each line and remove the block; the State panel shows health and energy as bars. A line that does not fit is dropped and the old value stays.
+[universe-rp-stats.jsonc](../defaults/universe-rp-stats.jsonc) can be imported and played. A post instruction sends the stored values and asks for a `<stats>` block with only what changed, such as `Mira | hp -4`, `Mira | + iron sword`, or `Mira | status: bleeding`. Rules add it up, remove the block, and raise the level at 100 experience; the State panel shows the result. A line that does not fit is dropped and the old value stays.
 
 ## What undoes itself
 
 | Change to a reply | Stored values |
 |---|---|
-| Another version is chosen, or the reply is regenerated | follow the version that shows |
-| The newest reply is deleted | go back |
-| An older reply is deleted | go back at once for entries no later reply changed; in an entry a later reply changed too, once those later replies are gone |
+| Another version is chosen, or the reply is regenerated | those of the version that shows; a new one starts from the message before |
+| The newest messages are deleted | go back to the newest message that is left |
+| An older message is deleted | stay as they are |
 | The text is edited | stay; tags added in an edit are not read |
-
-Use one entry per item, not one entry holding the whole bag. In a single shared entry, a deleted older reply's items stay for as long as a later reply that also changed the entry stays.
+| You changed a value yourself | it belongs to the newest message, like a change by that reply |
 
 ## Ownership
 

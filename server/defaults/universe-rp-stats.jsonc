@@ -1,11 +1,13 @@
-// RP stats: a universe card that keeps health, energy, mood, day, and place.
+// RP stats: a universe card that keeps health, energy, experience, levels,
+// gold, a status, what each person carries, and the day and place.
 // Import it in the library as it is. The app does not load it by itself.
 //
 // 1. The post instruction "stats" sends the stored values and asks the model to
-//    end its reply with a <stats> block.
-// 2. The regex rules read that block when the reply comes in, store each line,
-//    and leave the block out of the reply. So it is not in the history either.
-// 3. The State button in the chat shows the stored values.
+//    end its reply with a <stats> block that says only what changed.
+// 2. The regex rules read that block when the reply comes in, let the app do
+//    the sums, and leave the block out of the reply and the history.
+// 3. The State panel shows the values, and they can be edited there.
+// 4. A typed command works too: /stat "Mira" add {"xp": 50}
 //
 // <<< and >>> hold text as it is: no quotes or line breaks to escape, and a
 // regex needs no double backslashes. universe.jsonc explains every field.
@@ -21,7 +23,7 @@
       "version": "1.0.0",
       "tags": ["example", "stats"],
       "data": {
-        "note": "Tracks health, energy, mood, day, and place.",
+        "note": "Tracks health, energy, experience, gold, status, belongings, day, and place.",
 
         "instructions": [
           {
@@ -39,18 +41,22 @@ Actions have a cost: wounds lower health, effort lowers energy, and rest brings 
             // Party members do not see it: only the narrator keeps the stats.
             "scope": ["user", "universe"],
             "default_toggle": true,
-            // default() covers the first reply, when nothing is stored yet.
-            // json(stats) lists everyone at once.
+            // json(stats) lists everyone at once. The second line covers the
+            // first reply, when nothing is stored yet.
             "instructions": <<<Stats before this reply:
 Day {{= default(world.now.day, 1) }}, {{= default(world.now.time, "time not set") }}, {{= default(world.now.place, "place not set") }}
-{{= len(stats) > 0 ? json(stats) : "{{user}}: hp 20/20, energy 10/10" }}
+{{= len(stats) > 0 ? json(stats) : "{{user}}: hp 20/20, energy 10/10, no gold, nothing carried" }}
 {{= default(stats["{{user}}"].hp, 20) <= 5 ? "{{user}} is badly hurt; let it show." : "" }}
-End the reply with the stats after it, in exactly this form, with one "who" line for {{user}} and for each other person who matters in the scene:
+End the reply with what changed in it, one change per line, in exactly this form:
 <stats>
+{{user}} | hp -4
+{{user}} | xp +10
+{{user}} | + iron sword
+{{user}} | - torch x2
+{{user}} | status: bleeding, on edge
 world | day 1 | morning | market square
-who | {{user}} | hp 20/20 | energy 10/10 | calm | no injuries
 </stats>
-Lines: "world", day, time of day, place; "who", name, health, energy, mood, condition. Change only what the story changed. The block is hidden from {{user}}, so never mention it.>>>
+The numbers are hp, energy, xp, and gold. Write the change with + or -, never the total; the sums are done for you. "hp ++5" raises the most someone can have, and "hp --5" lowers it. Levels are counted for you. A new person starts with hp 20/20 and energy 10/10; write "hp 12/12" to give other numbers. "+" and "-" before a thing mean gained and lost or broken. "status" replaces the old one. Leave out what did not change. The block is hidden from {{user}}, so never mention it.>>>
           }
         ],
 
@@ -67,18 +73,55 @@ Lines: "world", day, time of day, place; "who", name, health, energy, mood, cond
 
         // The rules run in this order on every reply that comes in. "replace"
         // decides what stays: empty leaves the match out, and $0 puts it back.
-        // To keep the block in the text and the history, use $0 in all three.
+        // To keep the block in the text and the history, use $0 in all of them.
         "regex": {
           "response": [
             {
-              // who | name | hp 14/20 | energy 8/10 | mood | condition
-              "id": "stats_who",
-              "name": "stats: person",
+              // name | hp -4      name | hp ++5
+              // "add" sums, and ++ or -- changes the max instead. The field's
+              // min and max keep the result in bounds.
+              // Then the level: ;; runs the next command, which sees what the
+              // one before it changed, and /if asks first. 100 xp make a level,
+              // which raises the most hp by 5 and heals 5.
+              "id": "stats_change",
+              "name": "stats: number up or down",
               "targets": ["to_user_response", "to_party_response", "to_party_generation"],
               "flags": "im",
-              "find": <<<^[ \t]*who[ \t]*\|[ \t]*([^|\n]+?)[ \t]*\|[ \t]*hp[ \t:]*(\d{1,4})[ \t]*/[ \t]*(\d{1,4})[ \t]*\|[ \t]*energy[ \t:]*(\d{1,4})[ \t]*/[ \t]*(\d{1,4})[ \t]*\|[ \t]*([^|\n]*?)[ \t]*\|[ \t]*([^|\n]*?)[ \t]*\|?[ \t]*\r?$>>>,
+              "find": <<<^[ \t]*([^|\n]+?)[ \t]*\|[ \t]*(hp|energy|xp|gold)[ \t:]*((?:\+\+?|--?)[ \t]*\d{1,6})[ \t]*\r?$>>>,
               "replace": "",
-              "command": <<</stat {{= json("$1") }} set {"hp": {{= min($2, $3) }}, "max_hp": {{= $3 }}, "energy": {{= min($4, $5) }}, "max_energy": {{= $5 }}, "mood": {{= json("$6") }}, "condition": {{= json("$7") }}}>>>
+              "command": <<</stat {{= json("$1") }} add {"{{= lower("$2") }}": "$3"} ;; /if stats["$1"].xp >= 100 :: /stat {{= json("$1") }} add {"xp": -100, "level": 1, "max_hp": 5, "hp": 5}>>>
+            },
+            {
+              // name | hp 12/20
+              // "update" replaces these fields and keeps the others.
+              "id": "stats_total",
+              "name": "stats: number out of a most",
+              "targets": ["to_user_response", "to_party_response", "to_party_generation"],
+              "flags": "im",
+              "find": <<<^[ \t]*([^|\n]+?)[ \t]*\|[ \t]*(hp|energy)[ \t:]*(\d{1,6})[ \t]*/[ \t]*(\d{1,6})[ \t]*\r?$>>>,
+              "replace": "",
+              "command": <<</stat {{= json("$1") }} update {"{{= lower("$2") }}": {{= $3 }}, "max_{{= lower("$2") }}": {{= $4 }}}>>>
+            },
+            {
+              // name | + iron sword      name | - torch x2
+              // On a list, "add" puts in what has a + and takes out what has a -.
+              "id": "stats_item",
+              "name": "stats: thing gained or lost",
+              "targets": ["to_user_response", "to_party_response", "to_party_generation"],
+              "flags": "im",
+              "find": <<<^[ \t]*([^|\n]+?)[ \t]*\|[ \t]*([+-][ \t]*[^|\n]+?)[ \t]*\r?$>>>,
+              "replace": "",
+              "command": <<</stat {{= json("$1") }} add {"items": [{{= json("$2") }}]}>>>
+            },
+            {
+              // name | status: bleeding
+              "id": "stats_status",
+              "name": "stats: status",
+              "targets": ["to_user_response", "to_party_response", "to_party_generation"],
+              "flags": "im",
+              "find": <<<^[ \t]*([^|\n]+?)[ \t]*\|[ \t]*status[ \t]*:[ \t]*([^|\n]+?)[ \t]*\r?$>>>,
+              "replace": "",
+              "command": <<</stat {{= json("$1") }} update {"status": {{= json("$2") }}}>>>
             },
             {
               // world | day 2 | evening | old mill
@@ -114,29 +157,31 @@ Lines: "world", day, time of day, place; "who", name, health, energy, mood, cond
                 "name": "stats",
                 "label": "People",
                 "fields": [
-                  { "name": "hp", "type": "integer", "label": "Health" },
-                  { "name": "max_hp", "type": "integer" },
-                  { "name": "energy", "type": "integer", "label": "Energy" },
-                  { "name": "max_energy", "type": "integer" },
-                  { "name": "mood", "type": "string", "label": "Mood" },
-                  { "name": "condition", "type": "string", "label": "Condition" }
+                  // "default" is what a new person starts with. A bound is a
+                  // number or the field that holds it, so max_hp can change too.
+                  { "name": "hp", "type": "integer", "label": "Health", "default": 20, "min": 0, "max": "max_hp" },
+                  { "name": "max_hp", "type": "integer", "default": 20, "min": 1 },
+                  { "name": "energy", "type": "integer", "label": "Energy", "default": 10, "min": 0, "max": "max_energy" },
+                  { "name": "max_energy", "type": "integer", "default": 10, "min": 1 },
+                  { "name": "level", "type": "integer", "label": "Level", "default": 1, "min": 1 },
+                  { "name": "xp", "type": "integer", "label": "Experience", "default": 0, "min": 0 },
+                  { "name": "gold", "type": "integer", "label": "Gold", "default": 0, "min": 0 },
+                  { "name": "status", "type": "string", "label": "Status", "default": "fine" },
+                  { "name": "items", "type": "array", "label": "Carries", "default": [] }
                 ],
-                "columns": ["hp", "energy", "mood", "condition"],
-                "display": {
-                  "view": "cards",
-                  "meters": { "hp": { "max": "max_hp" }, "energy": { "max": "max_energy" } }
-                },
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "hp": { "type": "integer", "minimum": 0 },
-                    "max_hp": { "type": "integer", "minimum": 1 },
-                    "energy": { "type": "integer", "minimum": 0 },
-                    "max_energy": { "type": "integer", "minimum": 1 },
-                    "mood": { "type": "string" },
-                    "condition": { "type": "string" }
+                    "hp": { "type": "integer" },
+                    "max_hp": { "type": "integer" },
+                    "energy": { "type": "integer" },
+                    "max_energy": { "type": "integer" },
+                    "level": { "type": "integer" },
+                    "xp": { "type": "integer" },
+                    "gold": { "type": "integer" },
+                    "status": { "type": "string" },
+                    "items": { "type": "array", "items": { "type": "string" } }
                   },
-                  "required": ["hp", "max_hp", "energy", "max_energy", "mood", "condition"],
                   "additionalProperties": false
                 }
               },
@@ -149,6 +194,12 @@ Lines: "world", day, time of day, place; "who", name, health, energy, mood, cond
                   { "name": "place", "type": "string", "label": "Place" }
                 ]
               }
+            ],
+            // What the State panel shows, in this order. Data no display names
+            // stays out of it.
+            "displays": [
+              { "name": "people", "data": "stats", "fields": ["hp", "energy", "status", "items", "gold", "level", "xp"] },
+              { "name": "world", "data": "world", "show": false }
             ],
             "commands": [
               { "name": "stat", "target": "stats", "description": "One person." },

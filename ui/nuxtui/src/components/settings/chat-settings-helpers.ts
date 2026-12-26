@@ -687,6 +687,8 @@ export interface ChatRegexRule {
   name: string;
   set: ChatRegexRuleSetName;
   summary?: string;
+  /** Switched off where it is written, so a chat cannot run it. */
+  off?: boolean;
 }
 
 function previewRuleSummary(rule: Record<string, unknown>): string | undefined {
@@ -717,6 +719,7 @@ function collectRuleEntries(
     const rule: ChatRegexRule = { id, name, set };
     const summary = previewRuleSummary(entry);
     if (summary) rule.summary = summary;
+    if (entry.enabled === false) rule.off = true;
     out.push(rule);
   }
 }

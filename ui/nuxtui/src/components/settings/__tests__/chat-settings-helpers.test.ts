@@ -475,6 +475,7 @@ describe('regex rule extraction and toggles', () => {
 
   it('defensively ignores malformed card/profile shapes', () => {
     expect(extractChatRegexRules(null, null)).toEqual([]);
+    expect(extractChatRegexRules(null, { response: [{ id: 'a', find: 'x', enabled: false }, { id: 'b', find: 'y' }] }).map((rule) => rule.off)).toEqual([true, undefined]);
     expect(extractChatRegexRules(undefined, 'bad')).toEqual([]);
     expect(extractChatRegexRules(undefined, ['not-an-object'])).toEqual([]);
     expect(extractChatRegexRules(undefined, { request: 'nope', response: [1, 'x'] })).toEqual([]);

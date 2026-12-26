@@ -1,6 +1,7 @@
 package extensions
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -21,40 +22,63 @@ type StoreHooks struct {
 	WriteChat   func(ctx context.Context, chatID string, fn func(tx storage.Tx) error) error
 	Definitions func(ctx context.Context, tx storage.Tx) ([]Definition, error)
 	// RowVersion names the text a row shows now, "" when the row is gone. Nil
-	// keeps no history of a reply's writes.
+	// keeps no history of the writes.
 	RowVersion func(ctx context.Context, tx storage.Tx, rowID string) (string, error)
+	// NewestRow names the message a write without a reply belongs to, "" when
+	// the write is a starting value of the chat.
+	NewestRow func(ctx context.Context, tx storage.Tx) (string, error)
 }
 
-// replyWrite runs one write and, when a reply made it, records what it replaced.
-func (m *Manager) replyWrite(ctx context.Context, tx storage.Tx, inv commands.Invocation,
-	cmd commands.StoreCommand, write func() (Record, error)) (Record, error) {
-	rowID, version := inv.Meta.Reply.RowID, ""
-	if rowID == "" {
-		rowID = inv.Meta.Reply.AnchorRowID
+// writeTx runs one change on the values of the message it belongs to: the reply
+// that made it or, when the user did, the message that is the newest now.
+func (m *Manager) writeTx(ctx context.Context, tx storage.Tx, inv commands.Invocation,
+	cmd commands.StoreCommand, defs []Definition) (rec Record, err error) {
+	rowID, version := "", ""
+	if inv.Meta.Context == commands.ContextGenerated {
+		rowID = cmp.Or(inv.Meta.Reply.RowID, inv.Meta.Reply.AnchorRowID)
 	}
-	if versionOf := m.storeHooks().RowVersion; versionOf != nil && rowID != "" &&
-		inv.Meta.Context == commands.ContextGenerated {
-		var err error
-		if version, err = versionOf(ctx, tx, rowID); err != nil {
-			return Record{}, err
+	if hooks := m.storeHooks(); hooks.RowVersion != nil && hooks.NewestRow != nil {
+		if rowID == "" {
+			if rowID, err = hooks.NewestRow(ctx, tx); err != nil {
+				return Record{}, err
+			}
+		}
+		if rowID != "" {
+			if version, err = hooks.RowVersion(ctx, tx, rowID); err != nil {
+				return Record{}, err
+			}
 		}
 	}
-	extUID, namespace, entry := strings.TrimSpace(cmd.ExtUID), strings.TrimSpace(cmd.Namespace), strings.TrimSpace(cmd.Entry)
-	before, err := valueTx(ctx, tx, extUID, namespace, entry)
-	if err != nil {
-		return Record{}, err
-	}
-	rec, err := write()
-	if err != nil || version == "" {
-		return rec, err
-	}
-	// A write that repeats the value counts too: the reply still says it when an
-	// older reply that said it is deleted.
-	after, err := valueTx(ctx, tx, extUID, namespace, entry)
-	if err != nil {
-		return rec, err
-	}
-	return rec, recordChangeTx(ctx, tx, rowID, version, extUID, namespace, entry, before, after)
+	err = m.changeTx(ctx, tx, rowID, version, func() error {
+		if cmd.Action == commands.StoreActionDelete {
+			rec, err = m.Delete(ctx, tx, cmd.ExtUID, cmd.Namespace, cmd.Entry, cmd.ExpectedRevision)
+			return err
+		}
+		if cmd.Action != commands.StoreActionSet {
+			current, exists, err := readStoredRecordTx(ctx, tx, cmd.ExtUID, cmd.Namespace, cmd.Entry)
+			if err != nil {
+				return err
+			}
+			var held *string
+			if exists {
+				held = &current.ValueJSON
+			}
+			def, _ := definitionByUID(defs, strings.TrimSpace(cmd.ExtUID))
+			ns, ok := def.namespace(strings.TrimSpace(cmd.Namespace))
+			if !ok {
+				return apperr.NotFound("extension namespace not found")
+			}
+			if cmd.Value, err = amendValue(ns, cmd.Action, held, cmd.Value); err != nil {
+				return err
+			}
+		}
+		if err := validateDeclaredValue(defs, cmd); err != nil {
+			return err
+		}
+		rec, err = m.Set(ctx, tx, defs, cmd.ExtUID, cmd.Namespace, cmd.Entry, cmd.Value, cmd.ExpectedRevision)
+		return err
+	})
+	return rec, err
 }
 
 // SetStoreHooks wires chat access and active card definition resolution for
@@ -200,9 +224,9 @@ func storeResult(verb string, rec Record) commands.Result {
 
 // ExecuteStore implements commands.StoreExecutor over the chat transaction
 // supplied by StoreHooks, consuming the command parsed once by the command
-// registry: get reads in a chat read transaction, set/delete mutate in one
+// registry: get reads in a chat read transaction, the others mutate in one
 // write transaction after resolving active card definitions. Committed
-// set/delete mutations notify the optional ChangeNotifier after WriteChat
+// mutations notify the optional ChangeNotifier after WriteChat
 // returns nil; get and failed operations never notify. Direct Set/Delete
 // callers own their own post-commit notification, and init/clone for a new
 // chat id publish nothing.
@@ -233,33 +257,7 @@ func (m *Manager) ExecuteStore(ctx context.Context, cmd commands.StoreCommand, i
 			return commands.Result{}, err
 		}
 		return storeResult("retrieved", rec), nil
-	case commands.StoreActionSet:
-		if hooks.WriteChat == nil || hooks.Definitions == nil {
-			return commands.Result{}, apperr.NotConfigured("/store requires chat write access")
-		}
-		var rec Record
-		err := hooks.WriteChat(ctx, chatID, func(tx storage.Tx) error {
-			defs, err := hooks.Definitions(ctx, tx)
-			if err != nil {
-				return err
-			}
-			if err := validateDeclaredValue(defs, cmd); err != nil {
-				return err
-			}
-			rec, err = m.replyWrite(ctx, tx, inv, cmd, func() (Record, error) {
-				return m.Set(ctx, tx, defs, cmd.ExtUID, cmd.Namespace, cmd.Entry, cmd.Value, cmd.ExpectedRevision)
-			})
-			return err
-		})
-		if err != nil {
-			return commands.Result{}, err
-		}
-		m.notifyChange(chatID, scroll.Change{
-			ChatID: chatID, Kind: scroll.ChangeExtension,
-			RefID: cmd.ExtUID + "/" + cmd.Namespace + "/" + cmd.Entry,
-		})
-		return storeResult("stored", rec), nil
-	case commands.StoreActionDelete:
+	case commands.StoreActionSet, commands.StoreActionUpdate, commands.StoreActionAdd, commands.StoreActionDelete:
 		if hooks.WriteChat == nil || hooks.Definitions == nil {
 			return commands.Result{}, apperr.NotConfigured("/store requires chat write access")
 		}
@@ -272,9 +270,7 @@ func (m *Manager) ExecuteStore(ctx context.Context, cmd commands.StoreCommand, i
 			if err := validateStoreTarget(defs, cmd.ExtUID, cmd.Namespace, cmd.Entry); err != nil {
 				return err
 			}
-			rec, err = m.replyWrite(ctx, tx, inv, cmd, func() (Record, error) {
-				return m.Delete(ctx, tx, cmd.ExtUID, cmd.Namespace, cmd.Entry, cmd.ExpectedRevision)
-			})
+			rec, err = m.writeTx(ctx, tx, inv, cmd, defs)
 			return err
 		})
 		if err != nil {
@@ -284,7 +280,11 @@ func (m *Manager) ExecuteStore(ctx context.Context, cmd commands.StoreCommand, i
 			ChatID: chatID, Kind: scroll.ChangeExtension,
 			RefID: cmd.ExtUID + "/" + cmd.Namespace + "/" + cmd.Entry,
 		})
-		return storeResult("deleted", rec), nil
+		verb := "stored"
+		if cmd.Action == commands.StoreActionDelete {
+			verb = "deleted"
+		}
+		return storeResult(verb, rec), nil
 	default:
 		return commands.Result{}, apperr.Validation("invalid /store command", "unknown store action")
 	}

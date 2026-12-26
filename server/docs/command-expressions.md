@@ -5,7 +5,9 @@
 ## Where
 
 - **`{{= expression }}`** in the arguments of any command stands for its result: `/store demo.stats stats hero set {{= with(stats.hero, "hp", stats.hero.hp - 5) }}`.
-- **`/if <condition> :: /<command> [:: /<other command>]`** runs the first or the second command. The second may be another `/if`; at most 32 in one command. With neither, the result says "condition not met". A `::` between commands stands between spaces and before a `/`.
+- **`/if <condition> :: /<command> [:: /<other command>]`** runs the first or the second command. The second may be another `/if`; at most 32 in one command. With neither, the result says "condition not met".
+- **`/<command> ;; /<command>`** runs up to 32 commands in order. Each sees what the ones before it changed, all belong to the same message, and the first error ends the chain. After an `/if`, the chain belongs to the branch it stands in, so a command that must always run comes before the `/if`.
+- `::` and `;;` between commands stand between spaces and before a `/`; anywhere else they are plain text.
 - **`/calc <expression>`** shows a result, in the composer only.
 - Expressions work wherever commands run: composer, quick replies, response regex rules, and command tags. They are evaluated when the command runs, after the reply is stored, so a later command of the same reply sees what an earlier one changed.
 
@@ -44,6 +46,10 @@ A rule that finds `(\d+) damage` in a reply, with this command, lowers the hit p
 
     /if stats.hero.hp > 0 :: /store demo.stats stats hero set {{= with(stats.hero, "hp", max(0, stats.hero.hp - $1)) }}
 
+With `"min": 0` on the field, `/store demo.stats stats hero add {"hp": -$1}` does the same ([extensions.md](extensions.md)). Experience and a level:
+
+    /stat hero add {"xp": $1} ;; /if stats.hero.xp >= 100 :: /stat hero add {"xp": -100, "level": 1, "hp": "++5"}
+
 ## Ownership
 
 | Concern | Owner |
@@ -57,7 +63,7 @@ A rule that finds `(\d+) damage` in a reply, with this command, lowers the hit p
 ## Invariants
 
 - One pass: a result is never evaluated again and never becomes a command name or another command.
-- Text written by the model cannot change an expression, start one, or add a branch to an `/if`.
+- Text written by the model cannot change an expression, start one, or add a command or a branch.
 - A computed value meets the same schema, size, and permission checks as a typed one.
 - Cost is bounded: 4096 bytes per expression, 64 levels, 64 KiB per text, 1 MiB per command.
 

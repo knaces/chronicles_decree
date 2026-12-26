@@ -358,6 +358,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestActionRegistryStreamGate
 - TestCapturesAreValues
 - TestChoicesCommand
+- TestCommandChains
 - TestDBCommandExecute
 - TestExecuteContextsGatesAndUIOnly
 - TestExpressionsInCommands
@@ -525,16 +526,19 @@ Test functions declared per package, sorted by package and name. Passing state i
 
 ## internal/extensions
 
+- TestAmendValue
 - TestCapAwareDefinitionValidationAndSharedCaps
 - TestCloneConflictRollsBackDestination
 - TestDeclaredCommandWritesItsNamespace
 - TestDefaultCapsAndDefinitionEnvelope
 - TestDefinitionValidationRejectsInvalidShapes
+- TestFieldDefaultsAndBounds
 - TestInitCloneAndSnapshot
 - TestManagerCRUDCASAndOrdering
 - TestManagerCapsAndRollback
 - TestReadSnapshotEmptyNonNil
 - TestSchemaNestingIsBounded
+- TestSplitCount
 - TestStoreExecutorAndCommandSeam
 - TestStoreExecutorNilNotifierNoOp
 - TestStoreExecutorNotifierPostCommitAndSuppression
@@ -1175,6 +1179,7 @@ No test functions.
 - TestCompileScopedCardSelfVsProfileLiteral
 - TestCompileSetRejectsWrongListSection
 - TestCutUnclosed
+- TestDisabledResponseRuleDoesNothing
 - TestDisabledRulesSkippedSilently
 - TestDisplayRules
 - TestExplicitDefaultOlderThanAllowedWithoutHistory
@@ -1547,6 +1552,7 @@ No test functions.
 - TestErrSchemaTooNew
 - TestExecCAS
 - TestMigrationRollbackOnFailure
+- TestOldNamespaceLookIsDropped
 - TestOpenBaselineAndReopen
 - TestOpenUnknownTier
 - TestPragmas

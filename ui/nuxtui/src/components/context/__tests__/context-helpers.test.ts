@@ -131,7 +131,6 @@ const rawDefinition = {
         { name: 'hp', type: 'number', label: 'HP', description: 'Hit points', default: 10 },
         { name: 'mood', type: 'string', label: 'Mood', description: 'Current mood', default: 'calm' },
       ],
-      columns: ['hp', 'mood'],
       schema: {
         type: 'object',
         properties: { hp: { type: 'number' }, mood: { type: 'string' } },
@@ -533,7 +532,6 @@ describe('extension definition parsing', () => {
       { name: 'mood', type: 'string', label: 'Mood' },
     ]);
     expect(namespace.schema).toEqual(rawDefinition.namespaces[0]?.schema);
-    expect(namespace.columns).toEqual(['hp', 'mood']);
   });
 
   it('falls back title/name/label and skips malformed entries', () => {
