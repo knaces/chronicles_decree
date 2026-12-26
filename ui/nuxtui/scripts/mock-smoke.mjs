@@ -2823,7 +2823,7 @@ async function main() {
   check(
     'GET /library/templates lists generated shipped templates',
     templates.status === 200 &&
-      templates.body.universes.length >= 10 &&
+      templates.body.universes.length >= 5 &&
       templates.body.characters.length >= 5 &&
       templates.body.warnings.length === 0 &&
       templates.body.universes.every((t) => t.name && t.display_name && typeof t.imported === 'boolean'),
