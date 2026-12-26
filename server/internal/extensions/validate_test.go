@@ -241,3 +241,18 @@ func TestValidDefinitionsSkipsMalformedAndDuplicates(t *testing.T) {
 		t.Fatal("valid definitions lost raw envelopes")
 	}
 }
+
+// Every level is read again by the one above it, so nesting is bounded.
+func TestSchemaNestingIsBounded(t *testing.T) {
+	define := func(levels int) error {
+		schema := strings.Repeat(`{"items":`, levels-1) + `{}` + strings.Repeat(`}`, levels-1)
+		_, err := extensions.ValidateDefinition(json.RawMessage(`{"ext_uid":"d","namespaces":[{"name":"s","schema":` + schema + `}]}`))
+		return err
+	}
+	if err := define(64); err != nil {
+		t.Fatalf("deepest allowed schema: %v", err)
+	}
+	if err := define(65); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("deeper schema = %v, want a validation error", err)
+	}
+}

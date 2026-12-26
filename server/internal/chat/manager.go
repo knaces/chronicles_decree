@@ -98,6 +98,9 @@ type Hooks struct {
 	// InitParty adds the library characters picked for a new chat to its party,
 	// inside the chat creation transaction after the InitChat hooks.
 	InitParty func(ctx context.Context, tx storage.Tx, characterIDs []string) error
+	// UniverseChanged runs inside the settings transaction that gave the chat
+	// another universe card, after the settings are written. Nil does nothing.
+	UniverseChanged func(ctx context.Context, tx storage.Tx) error
 	// CloneChat hooks run inside the branch destination transaction with the
 	// source read transaction and destination write transaction.
 	CloneChat []func(ctx context.Context, srcTx, dstTx storage.Tx) error

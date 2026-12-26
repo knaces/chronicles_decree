@@ -906,6 +906,11 @@ func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevi
 		if err != nil {
 			return err
 		}
+		if curUniverse != nextUniverseID && nextUniverseID != "" && m.hooks.UniverseChanged != nil {
+			if err := m.hooks.UniverseChanged(ctx, tx); err != nil {
+				return err
+			}
+		}
 		out = Settings{Values: values, Revision: currentRow.revision + 1, UpdatedAt: now}
 		return nil
 	})

@@ -45,8 +45,20 @@ var schemaKeywords = map[string]bool{
 	"default": true, "description": true, "title": true,
 }
 
+// maxSchemaDepth bounds nesting: every level reads the rest of the text again,
+// so a card with thousands of levels would keep the server busy for seconds.
+const maxSchemaDepth = 64
+
 // parseSchema validates one schema-subset object and returns its node.
 func parseSchema(raw json.RawMessage, path string) (*schemaNode, error) {
+	return parseSchemaLevel(raw, path, 1)
+}
+
+func parseSchemaLevel(raw json.RawMessage, path string, depth int) (*schemaNode, error) {
+	if depth > maxSchemaDepth {
+		return nil, apperr.Validation("invalid extension definition",
+			fmt.Sprintf("schema is nested deeper than %d levels", maxSchemaDepth))
+	}
 	fields, err := objectFields(raw, path)
 	if err != nil {
 		return nil, err
@@ -87,7 +99,7 @@ func parseSchema(raw json.RawMessage, path string) (*schemaNode, error) {
 					return nil, apperr.Validation("invalid extension definition",
 						fieldPath+": property name must not be empty")
 				}
-				child, err := parseSchema(props[name], fieldPath+"."+name)
+				child, err := parseSchemaLevel(props[name], fieldPath+"."+name, depth+1)
 				if err != nil {
 					return nil, err
 				}
@@ -122,7 +134,7 @@ func parseSchema(raw json.RawMessage, path string) (*schemaNode, error) {
 				return nil, apperr.Validation("invalid extension definition",
 					fieldPath+": must be a boolean or schema object")
 			}
-			child, err := parseSchema(trimmed, fieldPath)
+			child, err := parseSchemaLevel(trimmed, fieldPath, depth+1)
 			if err != nil {
 				return nil, err
 			}
@@ -133,7 +145,7 @@ func parseSchema(raw json.RawMessage, path string) (*schemaNode, error) {
 				return nil, apperr.Validation("invalid extension definition",
 					fieldPath+": must be a schema object")
 			}
-			child, err := parseSchema(trimmed, fieldPath)
+			child, err := parseSchemaLevel(trimmed, fieldPath, depth+1)
 			if err != nil {
 				return nil, err
 			}

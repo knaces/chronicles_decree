@@ -122,16 +122,12 @@ func rebaseLaterTx(ctx context.Context, tx storage.Tx, c change, from, to *strin
 		return false, err
 	}
 	next := slices.IndexFunc(later, func(l change) bool { return l.applied })
-	if next < 0 {
-		return false, nil
-	}
-	top := later[next]
-	// The other versions of these replies started from the same value. Only the
-	// first write of a version did.
+	// The other versions of these replies started from the same value, also when
+	// none of them shows now. Only the first write of a version did.
 	seen := map[[2]string]bool{}
 	for _, l := range later {
 		key := [2]string{l.rowID, l.version}
-		if seen[key] || (l.ord > top.ord && l.rowID != top.rowID) {
+		if seen[key] || (next >= 0 && l.ord > later[next].ord && l.rowID != later[next].rowID) {
 			continue
 		}
 		seen[key] = true
@@ -142,7 +138,7 @@ func rebaseLaterTx(ctx context.Context, tx storage.Tx, c change, from, to *strin
 			return false, err
 		}
 	}
-	return true, nil
+	return next >= 0, nil
 }
 
 // moveValueTx sets a value from one side of a change to the other, and only when
@@ -150,6 +146,9 @@ func rebaseLaterTx(ctx context.Context, tx storage.Tx, c change, from, to *strin
 func (m *Manager) moveValueTx(ctx context.Context, tx storage.Tx, c change, from, to *string, applied bool) error {
 	if _, err := tx.Exec(ctx, `UPDATE extension_change SET applied = ? WHERE rowid = ?`, applied, c.id); err != nil {
 		return err
+	}
+	if sameValue(from, to) {
+		return nil
 	}
 	if buried, err := rebaseLaterTx(ctx, tx, c, from, to); err != nil || buried {
 		return err
@@ -171,6 +170,16 @@ func (m *Manager) moveValueTx(ctx context.Context, tx storage.Tx, c change, from
 		   value_json = excluded.value_json, bytes = excluded.bytes,
 		   updated_at = excluded.updated_at, revision = revision + 1`,
 		c.extUID, c.namespace, c.name, *to, len(*to), now, now)
+	return err
+}
+
+// ForgetTx undoes and drops the writes of one version of a row's reply, for a
+// run that writes that version anew.
+func (m *Manager) ForgetTx(ctx context.Context, tx storage.Tx, rowID, version string) error {
+	if err := m.SyncRowsTx(ctx, tx, map[string]string{rowID: ""}); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `DELETE FROM extension_change WHERE row_id = ? AND version = ?`, rowID, version)
 	return err
 }
 

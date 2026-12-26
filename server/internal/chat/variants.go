@@ -131,6 +131,13 @@ func (m *Manager) addVersionHeld(ctx context.Context, sess *Session, in StageCom
 		if err := m.writeRowTextTx(ctx, tx, current, text, variants, selected, m.nowMs(), extend); err != nil {
 			return err
 		}
+		if !extend && m.hooks.ReplyValues != nil {
+			// The new run may repeat an earlier text. Its commands then replace
+			// what that text stored instead of running on top of it.
+			if err := m.hooks.ReplyValues.ForgetTx(ctx, tx, current.ID, textKey(text)); err != nil {
+				return err
+			}
+		}
 		current.Meta.JobID = in.Meta.JobID
 		if in.CutOff {
 			current.Text = text

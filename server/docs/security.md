@@ -14,7 +14,7 @@
 
 ## Sessions and tokens
 
-- Access token: short-lived (15m), HttpOnly SameSite=Lax cookie (Secure on HTTPS). Refresh token: sliding 30d, signed envelope carrying family, user, device, generation, issued/expiry; only hashes are stored.
+- Access token: short-lived (15m), HttpOnly SameSite=Lax cookie (Secure on HTTPS). Refresh token: sliding 30d, signed envelope carrying family, user, device, generation, issued/expiry; only hashes are stored. Browsers share cookies between ports, so two installs on one host name sign each other out; give each its own host name.
 - Rotation: refresh consumes the old token and writes the replacement pair in one transaction. Replay within the grace window (default 30s; `auth.refresh_grace_seconds=0` disables replay) returns the same winning refresh credential (server derives the winning envelope until grace expires); replay after grace or on device mismatch revokes the whole family.
 - Device strictness is one rule: a missing device cookie on a device-bound family is a mismatch for both refresh and live access checks.
 - Device mismatch is a hard `403 forbidden`. User-agent and IP-prefix are non-revoking risk signals: any session/admin request from a drifted family is rejected `403 step_up_required` until password step-up rebinds both signals (passwordless sole-admin auto-login waives drift; `/auth/step-up` is the only allow-drift session route).

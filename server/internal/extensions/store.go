@@ -48,8 +48,10 @@ func (m *Manager) replyWrite(ctx context.Context, tx storage.Tx, inv commands.In
 	if err != nil || version == "" {
 		return rec, err
 	}
+	// A write that repeats the value counts too: the reply still says it when an
+	// older reply that said it is deleted.
 	after, err := valueTx(ctx, tx, extUID, namespace, entry)
-	if err != nil || sameValue(before, after) {
+	if err != nil {
 		return rec, err
 	}
 	return rec, recordChangeTx(ctx, tx, rowID, version, extUID, namespace, entry, before, after)

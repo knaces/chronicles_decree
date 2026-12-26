@@ -126,3 +126,48 @@ func TestAddUniverseCharacters(t *testing.T) {
 		t.Fatalf("unknown key err = %v", err)
 	}
 }
+
+// Adding a bundled character with a newer version must not rewrite the library
+// character the user edited (and its pictures).
+func TestAddNewerBundledKeepsEditedLibraryCharacter(t *testing.T) {
+	ctx := context.Background()
+	f, gallery, _ := newMediaFixture(t)
+	mk := func(version, text string) universe.Card {
+		card, err := f.universes.Create(ctx, universe.CardInput{Name: "World " + version, Data: universe.CardData{Characters: []universe.Character{
+			{Key: "mira", SheetInput: character.SheetInput{Name: "Mira", CreatedBy: "Ann", Version: version, Data: character.SheetData{Personality: text}}}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return card
+	}
+	one, two := mk("1.0", "calm"), mk("1.1", "stern")
+	if _, err := gallery.Add(ctx, "universe", universe.CharacterMediaID(two.ID, "mira"), testMediaPNG, nil, "two"); err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.service.AddUniverseCharacters(ctx, one.ID, []string{"mira"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := res.Results[0].ID
+	mira, _ := f.characters.Get(ctx, id)
+	if _, err := f.characters.Update(ctx, id, mira.Revision, character.SheetInput{Name: mira.Name, CreatedBy: "Ann", Version: "1.0",
+		Data: character.SheetData{Personality: "MY EDIT"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gallery.Add(ctx, "character", id, testMediaPNG, nil, "my picture"); err != nil {
+		t.Fatal(err)
+	}
+	res, err = f.service.AddUniverseCharacters(ctx, two.ID, []string{"mira"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := f.characters.Get(ctx, id)
+	pics, _ := gallery.List(ctx, "character", id)
+	note := ""
+	if len(pics) > 0 {
+		note = pics[0].Note
+	}
+	if got.Data.Personality != "MY EDIT" || note != "my picture" {
+		t.Fatalf("action %s: edited character now %q, picture %q", res.Results[0].Action, got.Data.Personality, note)
+	}
+}

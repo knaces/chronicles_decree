@@ -13,6 +13,7 @@ import (
 type ReplyValues interface {
 	SyncRowsTx(ctx context.Context, tx storage.Tx, showing map[string]string) error
 	CarryTx(ctx context.Context, tx storage.Tx, rowID, from, to string) error
+	ForgetTx(ctx context.Context, tx storage.Tx, rowID, version string) error
 	AdoptTx(ctx context.Context, tx storage.Tx, rowID string, versions []string) error
 }
 

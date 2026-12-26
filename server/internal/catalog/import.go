@@ -48,6 +48,9 @@ func applyOne(ctx context.Context, s *Service, tx storage.Tx, target importTarge
 	if err != nil {
 		return Result{}, err
 	}
+	if item.reuseIdentical {
+		upgrade = false // it is a copy; the user may have edited the older one
+	}
 	decision, err := library.Resolve(exists, same, upgrade, mode, func() (string, error) {
 		return target.copyCandidate(ctx, tx)
 	})
