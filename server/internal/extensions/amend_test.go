@@ -83,11 +83,22 @@ func TestSplitCount(t *testing.T) {
 		"sword (worn) x2": {"sword (worn)", 2},
 		"Model-x2":        {"Model-x2", 1},
 		"x2":              {"x2", 1},
-		"3 potions":       {"3 potions", 1},
+		"3 potions":       {"potions", 3},
+		"1 iron key":      {"iron key", 1},
+		"7 League Boots":  {"7 League Boots", 1},
 	} {
 		if name, count := splitCount(item); name != want.name || count != want.count {
 			t.Errorf("%q = %q, %d", item, name, count)
 		}
+	}
+}
+
+func TestPluralItems(t *testing.T) {
+	ns := &Namespace{Name: "n"}
+	held := `["key"]`
+	got, err := amendValue(ns, commands.StoreActionAdd, &held, json.RawMessage(`["+ 2 torches", "+ torch", "- 1 torch", "+ glass", "- glas"]`))
+	if err != nil || string(got) != `["key","torches x2","glass"]` {
+		t.Fatalf("got %s, %v", got, err)
 	}
 }
 

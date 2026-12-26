@@ -47,16 +47,22 @@ Actions have a cost: wounds lower health, effort lowers energy, and rest brings 
 Day {{= default(world.now.day, 1) }}, {{= default(world.now.time, "time not set") }}, {{= default(world.now.place, "place not set") }}
 {{= len(stats) > 0 ? json(stats) : "{{user}}: hp 20/20, energy 10/10, no gold, nothing carried" }}
 {{= default(stats["{{user}}"].hp, 20) <= 5 ? "{{user}} is badly hurt; let it show." : "" }}
-End the reply with what changed in it, one change per line, in exactly this form:
+End every reply with a <stats> block that lists what changed in it, for {{user}} and for everyone else in the scene, one change per line, without remarks. For example:
 <stats>
 {{user}} | hp -4
 {{user}} | xp +10
 {{user}} | + iron sword
-{{user}} | - torch x2
+{{user}} | + torch x2
+{{user}} | - torch
 {{user}} | status: bleeding, on edge
+Mira | hp -6
+Mira | - iron sword
 world | day 1 | morning | market square
 </stats>
-The numbers are hp, energy, xp, and gold. Write the change with + or -, never the total; the sums are done for you. "hp ++5" raises the most someone can have, and "hp --5" lowers it. Levels are counted for you. A new person starts with hp 20/20 and energy 10/10; write "hp 12/12" to give other numbers. "+" and "-" before a thing mean gained and lost or broken. "status" replaces the old one. Leave out what did not change. The block is hidden from {{user}}, so never mention it.>>>
+Start each line with the name of the person it happened to. Someone who is wounded, tired, or loses a thing gets lines too, not only {{user}}.
+The numbers are hp, energy, xp, and gold. Write the change with + or -, never the total; the sums are done for you. "hp ++5" raises the most someone can have, and "hp --5" lowers it. Levels are counted for you. A new person starts with hp 20/20 and energy 10/10; write "hp 12/12" to give other numbers.
+"+ thing" is for what someone took and now carries, not for what they only see. "- thing" is for what was used up, thrown, broken, given away, or taken from them. "status" replaces the old one.
+Leave out what did not change. If nothing changed, write the block with only the world line. A reply without a <stats> block is not finished. The block is hidden from {{user}}, so never mention it.>>>
           }
         ],
 
@@ -78,6 +84,8 @@ The numbers are hp, energy, xp, and gold. Write the change with + or -, never th
           "response": [
             {
               // name | hp -4      name | hp ++5
+              // A remark after it, "hp -4 (bruised)" or "hp -4 | bruised", is
+              // ignored; models like to add one. The rules below do the same.
               // "add" sums, and ++ or -- changes the max instead. The field's
               // min and max keep the result in bounds.
               // Then the level: ;; runs the next command, which sees what the
@@ -87,7 +95,7 @@ The numbers are hp, energy, xp, and gold. Write the change with + or -, never th
               "name": "stats: number up or down",
               "targets": ["to_user_response", "to_party_response", "to_party_generation"],
               "flags": "im",
-              "find": <<<^[ \t]*([^|\n]+?)[ \t]*\|[ \t]*(hp|energy|xp|gold)[ \t:]*((?:\+\+?|--?)[ \t]*\d{1,6})[ \t]*\r?$>>>,
+              "find": <<<^[ \t]*([^|\n]+?)[ \t]*\|[ \t]*(hp|energy|xp|gold)[ \t:]*((?:\+\+?|--?)[ \t]*\d{1,6})[ \t]*(?:[|(].*)?\r?$>>>,
               "replace": "",
               "command": <<</stat {{= json("$1") }} add {"{{= lower("$2") }}": "$3"} ;; /if stats["$1"].xp >= 100 :: /stat {{= json("$1") }} add {"xp": -100, "level": 1, "max_hp": 5, "hp": 5}>>>
             },
@@ -98,7 +106,7 @@ The numbers are hp, energy, xp, and gold. Write the change with + or -, never th
               "name": "stats: number out of a most",
               "targets": ["to_user_response", "to_party_response", "to_party_generation"],
               "flags": "im",
-              "find": <<<^[ \t]*([^|\n]+?)[ \t]*\|[ \t]*(hp|energy)[ \t:]*(\d{1,6})[ \t]*/[ \t]*(\d{1,6})[ \t]*\r?$>>>,
+              "find": <<<^[ \t]*([^|\n]+?)[ \t]*\|[ \t]*(hp|energy)[ \t:]*(\d{1,6})[ \t]*/[ \t]*(\d{1,6})[ \t]*(?:[|(].*)?\r?$>>>,
               "replace": "",
               "command": <<</stat {{= json("$1") }} update {"{{= lower("$2") }}": {{= $3 }}, "max_{{= lower("$2") }}": {{= $4 }}}>>>
             },
@@ -109,7 +117,7 @@ The numbers are hp, energy, xp, and gold. Write the change with + or -, never th
               "name": "stats: thing gained or lost",
               "targets": ["to_user_response", "to_party_response", "to_party_generation"],
               "flags": "im",
-              "find": <<<^[ \t]*([^|\n]+?)[ \t]*\|[ \t]*([+-][ \t]*[^|\n]+?)[ \t]*\r?$>>>,
+              "find": <<<^[ \t]*([^|\n]+?)[ \t]*\|[ \t]*([+-][ \t]*[^|\n]+?)[ \t]*(?:\([^)\n]*[a-z][^)\n]*\)[ \t]*)?(?:\|.*)?\r?$>>>,
               "replace": "",
               "command": <<</stat {{= json("$1") }} add {"items": [{{= json("$2") }}]}>>>
             },
@@ -119,7 +127,7 @@ The numbers are hp, energy, xp, and gold. Write the change with + or -, never th
               "name": "stats: status",
               "targets": ["to_user_response", "to_party_response", "to_party_generation"],
               "flags": "im",
-              "find": <<<^[ \t]*([^|\n]+?)[ \t]*\|[ \t]*status[ \t]*:[ \t]*([^|\n]+?)[ \t]*\r?$>>>,
+              "find": <<<^[ \t]*([^|\n]+?)[ \t]*\|[ \t]*status[ \t]*:[ \t]*([^|\n]+?)[ \t]*(?:\|.*)?\r?$>>>,
               "replace": "",
               "command": <<</stat {{= json("$1") }} update {"status": {{= json("$2") }}}>>>
             },
@@ -129,7 +137,7 @@ The numbers are hp, energy, xp, and gold. Write the change with + or -, never th
               "name": "stats: world",
               "targets": ["to_user_response", "to_party_response", "to_party_generation"],
               "flags": "im",
-              "find": <<<^[ \t]*world[ \t]*\|[ \t]*day[ \t:]*(\d{1,5})[ \t]*\|[ \t]*([^|\n]+?)[ \t]*\|[ \t]*([^|\n]+?)[ \t]*\|?[ \t]*\r?$>>>,
+              "find": <<<^[ \t]*world[ \t]*\|[ \t]*day[ \t:]*(\d{1,5})[ \t]*\|[ \t]*([^|\n]+?)[ \t]*\|[ \t]*([^|\n]+?)[ \t]*(?:\|.*)?\r?$>>>,
               "replace": "",
               "command": <<</world now set {"day": {{= $1 }}, "time": {{= json("$2") }}, "place": {{= json("$3") }}}>>>
             },

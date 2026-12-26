@@ -228,10 +228,12 @@ func addItems(list []any, change any) []any {
 }
 
 // Items a list holds more than once are kept as one with a count, "sword x2".
-// A change can name several the same way, or as "sword (2)" or "2x sword".
+// A change can name several the same way, or as "sword (2)", "2x sword", or "2 swords". A name in
+// capitals after a bare number, "7 League Boots", is left alone.
 var (
 	countAfter  = regexp.MustCompile(`^(.*\S)(?:\s+[xX\x{d7}](\d{1,6})|\s*\((\d{1,6})\))$`)
-	countBefore = regexp.MustCompile(`^(\d{1,6})\s?[xX\x{d7}]\s+(.+)$`)
+	countBefore = regexp.MustCompile(`^(\d{1,6})(?:\s?[xX\x{d7}]\s+(.+)|\s+(\p{Ll}.+))$`)
+	plural      = regexp.MustCompile(`(ch|sh|x|z)es\b|([^s\s]{2})s\b`)
 )
 
 func splitCount(item string) (name string, count int) {
@@ -240,7 +242,7 @@ func splitCount(item string) (name string, count int) {
 	if m := countAfter.FindStringSubmatch(item); m != nil {
 		name, digits = m[1], m[2]+m[3]
 	} else if m := countBefore.FindStringSubmatch(item); m != nil {
-		name, digits = m[2], m[1]
+		name, digits = m[2]+m[3], m[1]
 	}
 	if n, _ := strconv.Atoi(digits); n > 0 {
 		return name, n
@@ -255,11 +257,13 @@ func joinCount(name string, count int) string {
 	return fmt.Sprintf("%s x%d", name, count)
 }
 
-// findItem finds an item by name, ignoring case and spacing. With loose set, an
+// findItem finds an item by name, ignoring case, spacing, and a plural s. With loose set, an
 // item that nearly has the name does too when it is the only one. It is -1 when
 // nothing fits.
 func findItem(list []any, name string, loose bool) int {
-	plain := func(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
+	plain := func(s string) string {
+		return plural.ReplaceAllString(strings.ToLower(strings.Join(strings.Fields(s), " ")), "$1$2")
+	}
 	near, hits := -1, 0
 	for i, item := range list {
 		text, ok := item.(string)

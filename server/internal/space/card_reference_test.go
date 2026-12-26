@@ -243,7 +243,7 @@ func TestRPStatsExample(t *testing.T) {
 			garrick, gold, hp, items, 1+(maxHP-20)/10, maxHP, status, xp)
 	}
 	for _, step := range []struct{ name, reply, stats, world string }{
-		{"first", "Hit.\n\n<stats>\nUser | hp -6\nUser | gold +5\nUser | + iron sword\nUser | + torch x3\nGarrick \"the Wall\" | hp 18/18\nGarrick \"the Wall\" | status: angry\nworld | day 1 | dawn | bridge\n</stats>",
+		{"first", "Hit.\n\n<stats>\nUser | hp -6 (a cut)\nUser | gold +5 | found\nUser | + iron sword\nUser | + 3 torch (from the wall)\nGarrick \"the Wall\" | hp 18/18\nGarrick \"the Wall\" | status: angry\nworld | day 1 | dawn | bridge\n</stats>",
 			hero(14, 20, 5, 0, "fine", `"iron sword","torch x3"`), `{"now":{"day":1,"place":"bridge","time":"dawn"}}`},
 		{"broken lines", "Hit.\n<stats>\nworld | day two | noon | camp\nUser | hp many\nUser | gold -9\nUser | - lantern\n</stats>",
 			hero(14, 20, 0, 0, "fine", `"iron sword","torch x3"`), `{"now":{"day":1,"place":"bridge","time":"dawn"}}`},
