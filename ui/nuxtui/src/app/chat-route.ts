@@ -1,5 +1,5 @@
 // The chat the main window shows. A chat stays open while a page (library,
-// connections, settings) opens beside it, so its reply, scroll position and
+// connections, activity, settings) opens beside it, so its reply, scroll position and
 // text go on; leaving for the chats list closes it. Chat components read the
 // chat from here, not from the route, which then names the page.
 import { computed, shallowRef } from 'vue';
@@ -7,7 +7,12 @@ import { useRouter } from 'vue-router';
 import type { RouteLocationNormalizedLoaded } from 'vue-router';
 import { useMediaQuery } from '@vueuse/core';
 
-const PAGES_BESIDE_CHAT: ReadonlySet<unknown> = new Set(['library', 'connections', 'settings']);
+const PAGES_BESIDE_CHAT: ReadonlySet<unknown> = new Set([
+  'library',
+  'connections',
+  'activity',
+  'settings',
+]);
 /** Room for the page and a full reading column; below it the page covers the chat. */
 const BESIDE_MEDIA_QUERY = '(min-width: 1536px)';
 

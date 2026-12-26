@@ -6,6 +6,7 @@ import type {
   ChatImageResponse,
   ChatRow,
 } from '../contracts/wire.generated';
+import type { JsonObject } from '../contracts/common';
 import type { SseFrame } from './sse';
 import { errorMessage } from '../shared/errors';
 import {
@@ -1008,6 +1009,7 @@ export interface StreamSessionOptions {
   operation?: string | null;
   kind?: string;
   owner?: ActionOwner;
+  about?: JsonObject;
   scheduler?: StreamScheduler;
   coalesceMs?: number;
   now?: () => number;
@@ -1027,6 +1029,7 @@ export class StreamSession {
   private readonly scheduler: StreamScheduler;
   private readonly coalesceMs: number;
   private readonly now: () => number;
+  private readonly about: JsonObject | undefined;
   private timer: unknown = null;
   private dirty = false;
   /** The job is stored as waiting for the provider. */
@@ -1040,6 +1043,7 @@ export class StreamSession {
     this.scheduler = options?.scheduler ?? defaultStreamScheduler;
     this.coalesceMs = options?.coalesceMs ?? DELTA_COALESCE_MS;
     this.now = options?.now ?? (() => Date.now());
+    this.about = options?.about;
   }
 
   /** Open a session, resuming from the persisted live doc when present. */
@@ -1200,6 +1204,7 @@ export class StreamSession {
           created_at: state.createdAt ?? now,
           updated_at: now,
           localUpdatedAt: now,
+          ...(this.about ? { about: this.about } : {}),
         };
         return created;
       };

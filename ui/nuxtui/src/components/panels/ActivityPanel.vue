@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// Activity surface body (chat.activity panel, global dialog, popout): Active
-// list (running/queued jobs + queued chat actions across owners) and Completed
-// list (cap 50 from the jobs store, newest first) with filters, clear, media
+// Activity surface body (chat.activity panel, dialog, popout, Activity page).
+// With a chat in its context it lists that chat's work only, else everybody's:
+// an Active list (running/queued jobs + queued chat actions) and a Completed
+// list (cap 50, newest first) with filters, clear, media
 // thumbnails, Open routing, and ownership-gated Cancel. Host-agnostic: no page
 // chrome, no internal scroll (the host scrolls), no fabricated progress or
 // queue positions.
-import { computed, onBeforeUnmount, onMounted, reactive, ref, useId } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useChatRoute } from '@/app/chat-route';
 import PanelEmpty from '@/components/panels/PanelEmpty.vue';
@@ -18,8 +19,10 @@ import UIcon from '@nuxt/ui/components/Icon.vue';
 import { formatTimestamp } from '@/components/chat/helpers';
 import {
   ACTIVITY_FILTER_TABS,
+  CHAT_ACTIVITY_FILTER_TABS,
   activityElapsedLabel,
   activityKindLabel,
+  activityOpeningWords,
   activityStagesLabel,
   activityStageLines,
   activityRetryLabel,
@@ -50,13 +53,23 @@ import type {
 } from '@/stores/jobs-core';
 import { errorMessage } from '@/shared/errors';
 import { closeOverlay } from '@/surfaces/overlay';
-import { useChatStore, useGuidedStore, useJobsStore, useMediaStore } from '@/stores';
+import { isTextJobKind } from '@/shared/jobs';
+import {
+  useChatStore,
+  useChatsStore,
+  useCollectionsStore,
+  useGuidedStore,
+  useJobsStore,
+  useMediaStore,
+} from '@/stores';
 import { formatUiErrorMeta } from '@/stores/helpers';
 import type { UiErrorMeta } from '@/stores/helpers';
 import type { SurfaceContext } from '@/surfaces/types';
 
 const GUIDED_UNSTARTED_REASON = 'The guided job has not started yet';
 const OWNED_HINT = 'Stop in the composer';
+/** A shorter wait is ordinary, so other work is not named as its reason. */
+const HELD_AFTER_MS = 3000;
 
 const props = defineProps<{ context?: SurfaceContext }>();
 
@@ -88,8 +101,12 @@ onBeforeUnmount(() => {
 
 // --- Store projections ------------------------------------------------------
 
-const activeItems = computed<ActivityActiveItem[]>(() => jobs.activeItems ?? []);
-const completedJobs = computed<ActivityJobDoc[]>(() => jobs.completedJobs ?? []);
+/** The chat whose work is listed; null lists all work. */
+const scope = computed(() => cleanText(props.context?.chatId));
+const inScope = (item: ActivityActiveItem) => scope.value === null || item.chatId === scope.value;
+
+const activeItems = computed<ActivityActiveItem[]>(() => jobs.activeItems.filter(inScope));
+const completedJobs = computed<ActivityJobDoc[]>(() => jobs.completedIn(scope.value));
 const jobsError = computed(() => jobs.lastError ?? null);
 const jobsErrorMeta = computed(() => formatUiErrorMeta(jobsError.value));
 const hasCompleted = computed(() => completedJobs.value.length > 0);
@@ -97,7 +114,9 @@ const visibleChatIds = computed(() =>
   visibleChatIdsForRoute({ routeName: shownRouteName.value, activeChatId: chat.activeChatId }),
 );
 
-const FILTERS = [...ACTIVITY_FILTER_TABS];
+const filters = computed(() => [
+  ...(scope.value === null ? ACTIVITY_FILTER_TABS : CHAT_ACTIVITY_FILTER_TABS),
+]);
 const completedFilter = ref<ActivityFilterTab>('all');
 const filteredCompletedJobs = computed(() =>
   filterCompletedByTab(completedJobs.value, completedFilter.value),
@@ -109,19 +128,13 @@ function setFilter(tab: ActivityFilterTab): void {
 
 function clearCompletedList(): void {
   if (!hasCompleted.value) return;
-  jobs.clearCompleted();
+  jobs.clearCompleted(scope.value);
 }
 
 // --- Open targets / routing -------------------------------------------------
 
 function resolveOpenTarget(item: ActivityActiveItem | ActivityJobDoc): JobActivityOpenTarget {
-  const direct = jobActivityOpenTarget(item);
-  if (direct) return direct;
-  const fallbackChatId = props.context?.chatId;
-  if (typeof fallbackChatId === 'string' && fallbackChatId.length > 0) {
-    return jobActivityOpenTarget(item, { chatId: fallbackChatId });
-  }
-  return null;
+  return jobActivityOpenTarget(item, { chatId: scope.value });
 }
 
 async function openTarget(target: JobActivityOpenTarget): Promise<void> {
@@ -129,6 +142,12 @@ async function openTarget(target: JobActivityOpenTarget): Promise<void> {
   if (target.type === 'guided') {
     if (!target.jobId) return;
     guidedOpenError.value = null;
+    // Its record opens first, so the draft can be added to it from here.
+    const path = guided.recordPathOf(target.jobId);
+    if (path !== null && router.currentRoute.value.path !== path) {
+      const failure = await router.push(path).catch((error: unknown) => error);
+      if (failure) return;
+    }
     const result = await guided.openGuidedJob(target.jobId);
     if (!result.ok) {
       guidedOpenError.value = result.reason ?? 'Unable to open the guided result.';
@@ -271,9 +290,58 @@ const activeRows = computed<ActiveRowVM[]>(() => {
   });
 });
 
+// --- What the chat's reply waits for ---------------------------------------
+
+/** A reply was asked for and nothing runs for it yet. */
+const replyPending = computed(
+  () =>
+    scope.value !== null &&
+    scope.value === chat.activeChatId &&
+    chat.isGenerating &&
+    !activeItems.value.some((item) => isTextJobKind(item.kind)),
+);
+const chatWaits = computed(
+  () =>
+    scope.value !== null &&
+    !activeItems.value.some((item) => item.state === 'running') &&
+    (replyPending.value || activeItems.value.length > 0),
+);
+const waitsSince = ref(0);
+watch(
+  chatWaits,
+  (waits) => {
+    waitsSince.value = waits ? Date.now() : 0;
+  },
+  { immediate: true },
+);
+
+/** Running work of other chats, guided add and the library. */
+const otherWork = computed(() =>
+  scope.value === null
+    ? []
+    : jobs.activeItems.filter((item) => !inScope(item) && item.state === 'running'),
+);
+const heldBy = computed(() =>
+  chatWaits.value && nowMs.value - waitsSince.value >= HELD_AFTER_MS
+    ? otherWork.value
+        .map((item) => `${activityKindLabel(item)} (${activityTargetLabel(item, targetNames)})`)
+        .join(', ')
+    : '',
+);
+const showAllLink = computed(() => scope.value !== null && shownRouteName.value !== 'popout');
+
 // --- Completed row view-models + thumbnails --------------------------------
 
 const targetNames = useTargetNames();
+// The list of everything names records that no page may have loaded yet.
+onMounted(() => {
+  if (scope.value !== null) return;
+  const collections = useCollectionsStore();
+  void collections.ensureLoaded('universes');
+  void collections.ensureLoaded('characters');
+  const chats = useChatsStore();
+  if (chats.chats.length === 0) void chats.refresh();
+});
 const brokenThumbs = reactive(new Set<string>());
 
 function markThumbError(key: string): void {
@@ -298,6 +366,7 @@ interface CompletedRowVM {
   errorMeta: UiErrorMeta | null;
   finishedLabel: string;
   openTarget: JobActivityOpenTarget;
+  openingWords: string;
   isImageJob: boolean;
   thumbnail: ThumbnailVM | null;
   inLightbox: boolean;
@@ -348,6 +417,7 @@ const completedRows = computed<CompletedRowVM[]>(() =>
       }),
       finishedLabel: formatTimestamp(job.finished_at ?? job.updated_at ?? job.localUpdatedAt),
       openTarget: resolveOpenTarget(job),
+      openingWords: activityOpeningWords(job),
       isImageJob: isImageJob(job),
       thumbnail,
       inLightbox: thumbnail ? isLightboxTarget(thumbnail.chatId, thumbnail.imageId) : false,
@@ -384,17 +454,40 @@ const completedRows = computed<CompletedRowVM[]>(() =>
     >
       <div class="flex items-center justify-between gap-2">
         <h3 id="activity-active-heading" class="text-sm font-semibold text-highlighted">Now</h3>
+        <UButton
+          v-if="showAllLink"
+          data-activity-all
+          to="/activity"
+          :label="otherWork.length > 0 ? `All activity (${otherWork.length} running)` : 'All activity'"
+          title="Work of other chats, guided add and the library"
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          class="touch-target"
+          @click="closeOverlay()"
+        />
       </div>
 
+      <p v-if="replyPending" class="m-0 text-sm text-toned" role="status" data-activity-pending>
+        Waiting for the provider to answer
+      </p>
+      <p v-if="heldBy" class="m-0 text-meta text-muted" data-activity-held>
+        Other work is running and may have to finish first: {{ heldBy }}
+      </p>
+
       <PanelEmpty
-        v-if="activeRows.length === 0"
+        v-if="activeRows.length === 0 && !replyPending"
         data-activity-active-empty
         :icon="icons.activity"
         title="Nothing is running"
-        text="While a reply is written you see here who is thinking or writing, how far they are, and any wait or retry. Pictures and other background work show up too."
+        :text="
+          scope === null
+            ? 'Replies, pictures, guided add and library work show up here while they run.'
+            : 'While a reply is written you see here who is thinking or writing, how far they are, and any wait or retry. Pictures of this chat show up too.'
+        "
       />
 
-      <ul v-else class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-2">
+      <ul v-else-if="activeRows.length > 0" class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-2">
         <li
           v-for="(row, rowIndex) in activeRows"
           :key="row.key"
@@ -567,7 +660,7 @@ const completedRows = computed<CompletedRowVM[]>(() =>
       <UTabs
         v-if="hasCompleted"
         data-activity-filter
-        :items="FILTERS"
+        :items="filters"
         :model-value="completedFilter"
         :content="false"
         size="xs"
@@ -641,6 +734,14 @@ const completedRows = computed<CompletedRowVM[]>(() =>
               <span v-if="row.finishedLabel" data-activity-finished>{{ row.finishedLabel }}</span>
             </div>
           </div>
+
+          <p
+            v-if="row.openingWords"
+            class="m-0 line-clamp-2 text-meta text-toned"
+            data-activity-opening
+          >
+            {{ row.openingWords }}
+          </p>
 
           <div
             v-if="row.errorMeta"

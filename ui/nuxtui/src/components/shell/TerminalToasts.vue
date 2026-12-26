@@ -21,7 +21,7 @@ import {
 } from '@/components/activity/activity-helpers';
 import { useTargetNames } from '@/composables/use-target-names';
 import { useChatPanelDrawer } from '@/components/chat/chat-panel-drawer';
-import { isTerminalJob } from '@/stores/jobs-core';
+import { isTerminalJob, jobChatId } from '@/stores/jobs-core';
 import {
   useChatStore,
   useChatWorkspaceStore,
@@ -79,13 +79,21 @@ function panelShowsSurface(surfaceId: string): boolean {
   });
 }
 
-function visibilityContext() {
+/** What the Activity surfaces on screen list: null is all work, an id one chat's. */
+function shownActivity(): (string | null)[] {
+  const shown: (string | null)[] = [];
+  const overlay = overlayState.value;
+  if (route.name === 'activity') shown.push(null);
+  if (overlay?.surfaceId === 'chat.activity') shown.push(overlay.context?.chatId ?? null);
+  if (popoutOwnsActivity(popoutSurfaceId())) shown.push(popoutChatId());
+  if (panelShowsSurface('chat.activity')) shown.push(activeChatId());
+  return shown;
+}
+
+function visibilityContext(job: Parameters<typeof jobChatId>[0]) {
   const popoutSurface = popoutSurfaceId();
   return {
-    activityVisible:
-      overlayState.value?.surfaceId === 'chat.activity' ||
-      popoutOwnsActivity(popoutSurface) ||
-      panelShowsSurface('chat.activity'),
+    activityVisible: shownActivity().some((chatId) => chatId === null || chatId === jobChatId(job)),
     mediaVisible:
       (media.lightbox ?? null) !== null ||
       popoutOwnsMedia(popoutSurface) ||
@@ -111,7 +119,7 @@ watch(
       if (!isTerminalJob(job)) continue;
       if (seen.has(job.id)) continue;
       seen.add(job.id);
-      const visibleToast = jobs.shouldToastTerminal(job, visibilityContext());
+      const visibleToast = jobs.shouldToastTerminal(job, visibilityContext(job));
       if (!jobs.consumeTerminal(job.id)) continue;
       if (!visibleToast) continue;
       const duration = jobs.toastDurationMs(job);

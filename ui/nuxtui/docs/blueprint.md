@@ -30,7 +30,7 @@
 ui/nuxtui/   AGENTS.md docs/ scripts/ tests/ index.html package*.json tsconfig.json vite/vitest/playwright config
 src/main.ts, src/App.vue
 src/app/          boot, router, guards, menus, hotkey registry, window-intents, chat-deleted, color-mode bridge
-src/views/        route pages (chats, chat, library, connections, settings, auth, popout, not-found)
+src/views/        route pages (chats, chat, library, connections, activity, settings, auth, popout, not-found)
 src/components/   container/ (AppContainer, PanelRegion, DialogContainer, EditorShell, ListPane, ...), config-form/, chat/,
                   panels/ (Party, Lore, Activity, Media, Context, EntryEditor, Starred), library/, connections/, settings/,
                   guided/, media/, shell/ (AppTopBar, OverlayHost, SelfDialogHost, Toasts, ThemeToggle, StatusPopover, ProfileMenu),

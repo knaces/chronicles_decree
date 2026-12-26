@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
+import { until } from '@vueuse/core';
 import { useObservable } from '@vueuse/rxjs';
 import { firstValueFrom } from 'rxjs';
 import { sync } from '@/sync';
@@ -47,6 +48,8 @@ import {
   guidedSheetInput,
   guidedStartKind,
   freeName,
+  guidedAboutOf,
+  guidedAboutRecord,
   guidedGreetingText,
   guidedLoreEntry,
   GUIDED_CHARACTER_KIND,
@@ -99,6 +102,9 @@ import type {
 // writes it; a record that does not exist yet is created from it.
 
 /** What this window holds of a request; its progress is read from the mirror. */
+/** How long a recovered draft waits for its record's editor; it opens read-only after. */
+const RECORD_OPEN_MS = 5000;
+
 interface GuidedCard {
   id: string;
   kind: string;
@@ -1065,7 +1071,15 @@ export const useGuidedStore = defineStore('guided', () => {
       },
     ];
     submitting.value = true;
-    const result = await runStoreMutation(() => sync.guided.card(payload, idempotencyKey));
+    const about = input.host && {
+      kind: input.kind,
+      host: input.host,
+      scenario: input.greetingTargetScenario,
+      rewrites: input.rewrites,
+    };
+    const result = await runStoreMutation(() =>
+      sync.guided.card(payload, idempotencyKey, about ? guidedAboutRecord(about) : undefined),
+    );
     submitting.value = false;
     if (!result.ok) {
       patchCard(id, { submitError: result.error });
@@ -1516,11 +1530,12 @@ export const useGuidedStore = defineStore('guided', () => {
   }
 
   function recoveredCard(job: JobDoc): GuidedCard {
+    const about = guidedAboutOf(job);
     const row = findOutboxRowForJob(job.id, job.action_id, outboxRows.value ?? []);
     const body = extractGuidedBodyFromOutbox(row);
     return {
       id: prefixedId('guided-req'),
-      kind: body?.kind || guidedArtifactRowOf(job.artifacts)?.kind || 'guided',
+      kind: about?.kind || body?.kind || guidedArtifactRowOf(job.artifacts)?.kind || 'guided',
       stepIndex: 0,
       brief: body?.brief ?? '',
       frozenBody: body,
@@ -1529,14 +1544,44 @@ export const useGuidedStore = defineStore('guided', () => {
       outboxMessageKey: row?.messageKey,
       actionId: row?.actionId ?? (job.action_id || null),
       jobId: job.id,
-      host: null,
-      greetingTargetScenario: null,
-      rewrites: null,
+      host: about?.host ?? null,
+      greetingTargetScenario: about?.scenario ?? null,
+      rewrites: about?.rewrites ?? null,
       draftError: null,
       accepted: false,
       recovered: true,
       createdAt: Date.now(),
     };
+  }
+
+  function isKnown(host: GuidedHostBinding): boolean {
+    return entityForHost(host) !== null || draftLikeForHost(host) !== null;
+  }
+
+  /** The page with the record a draft is for; null when it is new, deleted or unknown. */
+  function recordPathOf(jobId: string): string | null {
+    const job = (jobDocs.value ?? []).find((entry) => entry.id === jobId);
+    const host =
+      cards.value.find((card) => card.jobId === jobId)?.host ?? (job && guidedAboutOf(job)?.host);
+    if (!host) return null;
+    if (host.book) {
+      return host.book.chatId
+        ? `/chat/${encodeURIComponent(host.book.chatId)}`
+        : `/library/lorebooks/${encodeURIComponent(host.book.id)}`;
+    }
+    if (isGuidedNewHost(host) || !isKnown(host)) return null;
+    const list = host.hostKind === 'universe' ? 'universes' : 'characters';
+    return `/library/${list}/${encodeURIComponent(host.hostId)}`;
+  }
+
+  /** Finishing needs what the record's page loads: its editor's draft, or the book's entries. */
+  async function recordReady(host: GuidedHostBinding): Promise<void> {
+    if (host.book) {
+      if (host.book.chatId === null) await useLibraryStore().loadLorebookEntries(host.book.id);
+      return;
+    }
+    if (isGuidedNewHost(host) || !isKnown(host)) return;
+    await until(() => draftLikeForHost(host) !== null).toBe(true, { timeout: RECORD_OPEN_MS });
   }
 
   async function openGuidedJob(
@@ -1566,6 +1611,7 @@ export const useGuidedStore = defineStore('guided', () => {
       cards.value = [...cards.value, request];
     }
     const host = request.host;
+    if (host) await recordReady(host);
     const prev = boundHost.value;
     entryKind.value =
       host && !host.book && isGuidedNewHost(host) ? host.hostId.slice('new:'.length) : request.kind;
@@ -1776,5 +1822,6 @@ export const useGuidedStore = defineStore('guided', () => {
     openGuidedForHost,
     openGuidedLoreEntry,
     openGuidedJob,
+    recordPathOf,
   };
 });

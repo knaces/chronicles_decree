@@ -2151,3 +2151,31 @@ test('a character of a universe is read from New chat, on top or in its own wind
   await expect(reader).toHaveCount(0);
   await expect(page.locator('[data-new-chat-universe-characters-toggle]')).toBeVisible();
 });
+
+test('activity: a chat lists its own work; a guided draft goes back to its card from the page', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 860 });
+  await login(page);
+  await page.goto('/library/universes/u2');
+  await page.getByRole('tab', { name: /^Scenarios/ }).click();
+  await page.locator('[data-universe-scenario-guided]').click();
+  await page.locator('[data-guided-brief]').fill('a foggy pier at night');
+  await page.locator('[data-guided-generate]').click();
+  await expect(page.locator('[data-guided-review]')).toBeVisible();
+  // The reload drops the open dialog and the card's editor tab.
+  await page.reload();
+
+  await openChat(page, 'c1');
+  const panel = page.locator('[data-panel-region][data-side="right"] [data-activity-panel]');
+  await expect(panel.locator('[data-activity-active-empty]')).toBeVisible();
+  await expect(panel.locator('[data-activity-item]')).toHaveCount(0);
+  await panel.locator('[data-activity-all]').click();
+  await expect(page).toHaveURL(/\/activity$/);
+
+  const row = page.locator('[data-view="activity"] [data-activity-item]').filter({ hasText: 'a foggy pier' });
+  await expect(row).toContainText('Guided scenario');
+  await row.locator('[data-activity-open]').click();
+  await expect(page).toHaveURL(/\/library\/universes\/u2$/);
+  await page.locator('[data-guided-finish]').click();
+  await expect(page.locator('[data-guided-dialog]')).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: /^Scenarios/ })).toHaveAttribute('aria-selected', 'true');
+});

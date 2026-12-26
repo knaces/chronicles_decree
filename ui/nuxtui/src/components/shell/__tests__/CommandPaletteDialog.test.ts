@@ -265,7 +265,7 @@ describe('CommandPaletteDialog registry-derived groups', () => {
     const actionItems = groups.get('Actions') ?? [];
     expect(actionItems.some((text) => text.includes('New chat'))).toBe(true);
     expect(actionItems.some((text) => text.includes('Help & shortcuts'))).toBe(true);
-    expect(actionItems.some((text) => text.includes('Activity'))).toBe(true);
+    expect(actionItems.some((text) => text.includes('Activity'))).toBe(false);
     expect(actionItems.some((text) => text.includes('Restore windows'))).toBe(true);
     expect(actionItems.some((text) => text.includes('Sign out'))).toBe(true);
     // The palette never lists itself as an action; sign-in is only for anonymous.
@@ -363,13 +363,6 @@ describe('CommandPaletteDialog selection', () => {
     expect(overlayState.value?.surfaceId).toBe('chats.new');
 
     await mountPalette();
-    await clickItem('Actions', 'Activity');
-    expect(overlayState.value).toEqual({
-      surfaceId: 'chat.activity',
-      context: { surfaceId: 'chat.activity' },
-    });
-
-    await mountPalette();
     await clickItem('Actions', 'Help & shortcuts');
     expect(overlayState.value?.surfaceId).toBe('app.shortcuts');
 
@@ -377,29 +370,6 @@ describe('CommandPaletteDialog selection', () => {
     await clickItem('Actions', 'Sign out');
     expect(commandPaletteOpen.value).toBe(false);
     expect(mocks.session.logout).toHaveBeenCalledTimes(1);
-  });
-
-  it('opens activity with the active chat context only on the chat route', async () => {
-    const chatPalette = await mountPalette('/chat/c1');
-    mocks.workspace.activeChatId = 'c1';
-    await clickItem('Actions', 'Activity');
-    expect(overlayState.value).toEqual({
-      surfaceId: 'chat.activity',
-      context: { surfaceId: 'chat.activity', chatId: 'c1' },
-    });
-    closeOverlay();
-    chatPalette.app.unmount();
-    document.body.innerHTML = '';
-
-    closeCommandPalette();
-    const noChatPalette = await mountPalette('/chat/c2');
-    mocks.workspace.activeChatId = null;
-    await clickItem('Actions', 'Activity');
-    expect(overlayState.value).toEqual({
-      surfaceId: 'chat.activity',
-      context: { surfaceId: 'chat.activity' },
-    });
-    noChatPalette.app.unmount();
   });
 
   it('enables Restore windows only when open window records exist and opens the dialog', async () => {

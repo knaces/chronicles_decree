@@ -82,14 +82,16 @@ export function selectActiveJobs(jobs: readonly JobDoc[]): JobDoc[] {
   return jobs.filter(isLiveJob).sort(compareActive);
 }
 
-/** Terminal jobs newest first, capped (default 50). */
+/** Terminal jobs newest first, capped (default 50); of one chat when it is named. */
 export function selectCompletedJobs(
   jobs: readonly JobDoc[],
   cap = COMPLETED_CAP,
   excludeIds?: ReadonlySet<string>,
+  chatId: string | null = null,
 ): JobDoc[] {
   return jobs
     .filter((job) => isTerminalJob(job) && !(excludeIds?.has(job.id) ?? false))
+    .filter((job) => chatId === null || jobChatId(job) === chatId)
     .sort(compareTerminalNewestFirst)
     .slice(0, cap);
 }
@@ -259,7 +261,10 @@ export interface ActivityActionItem {
 
 export type ActivityActiveItem = ActivityJobItem | ActivityActionItem;
 
-function jobChatId(job: Pick<JobDoc, 'chatId' | 'chat_id' | 'owner'>): string | null {
+/** The chat a job works for, if any. */
+export function jobChatId(
+  job: Pick<JobDoc, 'chat_id'> & { chatId?: string | null; owner?: ActionOwner | null },
+): string | null {
   if (typeof job.chatId === 'string' && job.chatId.length > 0) return job.chatId;
   if (typeof job.chat_id === 'string' && job.chat_id.length > 0) return job.chat_id;
   if (job.owner?.kind === 'chat' && job.owner.id.length > 0) return job.owner.id;
@@ -435,7 +440,7 @@ export function activityOwnership(
 // --- Terminal toast gate (owning-surface visibility) ------------------------
 
 export interface TerminalToastContext {
-  /** The Activity surface (panel/dialog) is visible in this window. */
+  /** An Activity surface that lists this job is visible in this window. */
   activityVisible: boolean;
   /** The chat Media panel (or lightbox/inspector) is visible in this window. */
   mediaVisible: boolean;
@@ -446,8 +451,8 @@ export interface TerminalToastContext {
 
 /**
  * Terminal toast gate with owning-surface visibility:
- * terminal only; not acknowledged; suppressed when Activity is
- * visible (covers cancelled jobs and owning surface for every terminal);
+ * terminal only; not acknowledged; suppressed when an Activity
+ * that lists the job is visible (a chat's own lists only that chat's work);
  * chat text jobs are suppressed while their chat timeline is visible; chat
  * image jobs (`image`) are suppressed while the Media panel is visible.
  * `entity_image` jobs live in entity galleries outside the chat Media panel,

@@ -79,6 +79,12 @@ const routes: RouteRecordRaw[] = [
     },
   },
   {
+    path: '/activity',
+    name: 'activity',
+    component: () => import('@/views/ActivityView.vue'),
+    meta: { layout: 'shell' },
+  },
+  {
     path: '/settings/:tab?',
     name: 'settings',
     component: () => import('@/views/SettingsView.vue'),

@@ -372,7 +372,11 @@ describe('jobs store terminal dedupe ownership and pruning', () => {
     const done = makeJob({ id: 'p1', state: 'done', kind: 'reply', chat_id: 'c1', chatId: 'c1' });
     mocks.jobs$?.next([done]);
     await nextTick();
-    jobs.clearCompleted();
+    jobs.clearCompleted('c2');
+    expect(jobs.completedIn('c1').map((job) => job.id)).toEqual(['p1']);
+    expect(jobs.completedIn('c2')).toEqual([]);
+    jobs.clearCompleted(null);
+    expect(jobs.completedIn(null)).toEqual([]);
     jobs.consumeTerminal('p1');
     expect(jobs.clearedCompletedIds.has('p1')).toBe(true);
     expect(jobs.acknowledgedIds.has('p1')).toBe(true);

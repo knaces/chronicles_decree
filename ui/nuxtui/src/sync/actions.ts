@@ -32,6 +32,7 @@ export interface QueuedActionInput {
   chatId?: string;
   /** The text of this send is the chat's draft. */
   fromDraft?: boolean;
+  about?: JsonObject;
 }
 
 /**
@@ -71,6 +72,7 @@ function actionIntent(input: QueuedActionInput): EnqueueIntentInput {
     payload: toCloneSafe(input.payload, 'payload') as JsonObject,
     chatId,
     fromDraft: input.fromDraft,
+    about: input.about && (toCloneSafe(input.about, 'about') as JsonObject),
   };
 }
 

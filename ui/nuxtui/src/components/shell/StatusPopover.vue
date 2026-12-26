@@ -3,19 +3,16 @@
 // failed outbox writes with Retry/Discard (step_up rows gate through the
 // session prompt), and the Activity shortcut with active job count.
 import { computed, reactive } from 'vue';
-import { useChatRoute } from '@/app/chat-route';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UPopover from '@nuxt/ui/components/Popover.vue';
 import { icons } from '@/design/icons';
 import {
-  useChatWorkspaceStore,
   useHealthStore,
   useJobsStore,
   useSessionStore,
   useUiStateStore,
 } from '@/stores';
-import { activityChatIdFor, openActivity } from '@/surfaces/openers';
 
 interface FailedRowLike {
   seq?: number;
@@ -26,12 +23,10 @@ interface FailedRowLike {
   error?: { status?: number; code?: string; message?: string; details?: unknown } | null;
 }
 
-const { shownRouteName } = useChatRoute();
 const health = useHealthStore();
 const jobs = useJobsStore();
 const session = useSessionStore();
 const ui = useUiStateStore();
-const workspace = useChatWorkspaceStore();
 const busy = reactive<Record<number, boolean>>({});
 
 const failedRows = computed<FailedRowLike[]>(() => ui.failedOutboxRows as FailedRowLike[]);
@@ -124,10 +119,6 @@ async function discardRow(row: FailedRowLike): Promise<void> {
   }
 }
 
-function openActivityPanel(close?: () => void): void {
-  close?.();
-  openActivity(activityChatIdFor(shownRouteName.value, workspace.activeChatId));
-}
 </script>
 
 <template>
@@ -224,7 +215,8 @@ function openActivityPanel(close?: () => void): void {
             block
             class="touch-target"
             :aria-label="`Open activity (${jobs.activeCount} active jobs)`"
-            @click="openActivityPanel(close)"
+            to="/activity"
+            @click="close?.()"
           />
         </div>
       </div>

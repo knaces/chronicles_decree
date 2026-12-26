@@ -19,6 +19,7 @@ import type {
   JSONBundleStrict,
   SheetInputStrict,
 } from '../contracts/wire.generated';
+import type { JsonObject } from '../contracts/common';
 import { cloneValue, isRecord, jsonEqual } from './helpers';
 import { errorMessage } from '@/shared/errors';
 import { bundledCharacterKey } from '@/shared/universe-characters';
@@ -115,6 +116,43 @@ export interface GuidedHostBinding {
   hostKind: GuidedHostKind;
   hostId: string;
   book?: GuidedBook;
+}
+
+/** What a draft is for. Its job keeps this, so a later session can still place it. */
+export interface GuidedAbout {
+  kind: string;
+  host: GuidedHostBinding;
+  /** The scenario a greeting goes to. */
+  scenario: string | null;
+  rewrites: GuidedRewrite | null;
+}
+
+/** `about` as a job stores it: without the card a chat's lorebook was opened from. */
+export function guidedAboutRecord(about: GuidedAbout): JsonObject {
+  const { host } = about;
+  return cloneValue({
+    ...about,
+    host: host.book ? { ...host, book: { ...host.book, universe: null } } : host,
+  }) as unknown as JsonObject;
+}
+
+export function guidedAboutOf(job: { about?: unknown }): GuidedAbout | null {
+  const about = job.about;
+  if (!isRecord(about) || typeof about.kind !== 'string' || !isRecord(about.host)) return null;
+  return about as unknown as GuidedAbout;
+}
+
+/** The first words of a result, to recognise it in a list. */
+export function guidedOpeningWords(artifact: unknown): string {
+  if (!isRecord(artifact)) return '';
+  const text = (value: unknown) => stringValue(value).trim();
+  const [greeting] = stringArrayValue(artifact.greetings);
+  const entry = guidedLoreEntry(artifact);
+  return (
+    text(greeting) ||
+    (entry ? [entry.key, text(entry.spec.description)].filter(Boolean).join(': ') : '') ||
+    [text(artifact.name), text(artifact.note)].filter(Boolean).join(': ')
+  );
 }
 
 /** Universe host draft value stored at `draftKey('universe', hostId)`. */

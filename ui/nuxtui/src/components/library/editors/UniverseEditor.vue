@@ -582,6 +582,8 @@ watch(
     if (now?.host.hostKind !== 'universe' || now.host.hostId !== entityId.value) return;
     landed.value = now;
     guided.landed = null;
+    // From Activity the card opens on another tab than the one it went to.
+    onTab(now.scrollTo.split('/')[0] ?? '');
     await nextTick();
     await nextTick();
     landed.value = null;

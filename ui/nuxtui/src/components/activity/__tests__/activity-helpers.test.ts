@@ -5,6 +5,7 @@ import {
   actionTitle,
   activityElapsedLabel,
   activityKindLabel,
+  activityOpeningWords,
   activityRetryLabel,
   activityStatusColor,
   activityStatusLabel,
@@ -102,6 +103,50 @@ function actionItem(row: QueuedActionRow, overrides: Partial<ActivityActionItem>
     ...overrides,
   };
 }
+
+describe('guided work', () => {
+  const about = (host: Record<string, unknown>, extra = {}) => ({
+    kind: 'greeting',
+    host,
+    scenario: 'Harbor at dawn',
+    rewrites: null,
+    ...extra,
+  });
+  const names = { universe: (id: string) => (id === 'u1' ? 'Tidewater' : undefined) };
+
+  it('names what was written, for which card, and how it begins', () => {
+    const job = makeJob({
+      kind: 'guided',
+      state: 'done',
+      owner: { kind: 'guided', id: '' },
+      chat_id: undefined,
+      chatId: null,
+      about: about({ hostKind: 'universe', hostId: 'u1' }),
+      artifacts: [{ kind: 'guided', row: { kind: 'greeting', artifact: { greetings: ['The bell rings.'] } } }],
+    } as unknown as Partial<ActivityJobDoc>);
+    expect(activityKindLabel(job)).toBe('Guided greeting');
+    expect(activityTargetLabel(job, names)).toBe('Tidewater / Harbor at dawn');
+    expect(activityOpeningWords(job)).toBe('The bell rings.');
+    expect(toastTitle(job)).toBe('Guided greeting completed');
+  });
+
+  it('names a lorebook, a new record and a deleted card', () => {
+    const target = (host: Record<string, unknown>, extra = {}) =>
+      activityTargetLabel(
+        makeJob({
+          kind: 'guided',
+          owner: { kind: 'guided', id: '' },
+          chat_id: undefined,
+          chatId: null,
+          about: about(host, { scenario: null, ...extra }),
+        } as unknown as Partial<ActivityJobDoc>),
+        names,
+      );
+    expect(target({ hostKind: 'lore_entry', hostId: 'b1', book: { name: 'Tides' } })).toBe('Lorebook Tides');
+    expect(target({ hostKind: 'universe', hostId: 'new:universe' }, { kind: 'universe' })).toBe('New universe');
+    expect(target({ hostKind: 'universe', hostId: 'gone' })).toBe('Deleted card');
+  });
+});
 
 describe('activity titles', () => {
   it('maps job kinds and falls back to raw kinds', () => {
@@ -206,7 +251,7 @@ describe('activity target labels', () => {
       chat_id: undefined,
       chatId: null,
     });
-    expect(activityTargetLabel(guided)).toBe('Guided');
+    expect(activityTargetLabel(guided)).toBe('Guided add');
     const owner = makeJob({
       kind: 'custom',
       owner: { kind: 'system', id: 'sys' },
@@ -697,7 +742,7 @@ describe('terminal toast helpers', () => {
       code: 'upstream',
     });
     expect(toastTitle(guidedError)).toBe('Guided failed');
-    expect(toastDescription(guidedError)).toBe('Model failed (upstream) - Guided');
+    expect(toastDescription(guidedError)).toBe('Model failed (upstream) - Guided add');
     expect(toastColorForJob(guidedError)).toBe('error');
 
     const untypedError = makeJob({

@@ -753,7 +753,7 @@ function submitAction(
   routeId: ActionRouteId,
   routeParams: Record<string, string | number>,
   envelope: { type: string; payload: JsonObject },
-  options: ChatActionOptions & { chatId?: string } = {},
+  options: ChatActionOptions & { chatId?: string; about?: JsonObject } = {},
 ): Promise<ActionSubmitResult> {
   return nudged(
     queueAction({
@@ -764,6 +764,7 @@ function submitAction(
       group: options.group,
       chatId: options.chatId,
       fromDraft: options.fromDraft,
+      about: options.about,
     }),
   );
 }
@@ -1118,12 +1119,17 @@ const guidedApi = {
   get: (): Promise<GuidedCatalogResponse> => rpc('guided.get'),
   preview: (body: GuidedPreviewRequestStrict): Promise<GuidedPreviewResponse> =>
     rpc('guided.preview', { body }),
-  card: (payload: GuidedCardPayload, idempotencyKey?: string): Promise<ActionSubmitResult> =>
+  /** `about` names what the draft is for; it stays in this browser. */
+  card: (
+    payload: GuidedCardPayload,
+    idempotencyKey?: string,
+    about?: JsonObject,
+  ): Promise<ActionSubmitResult> =>
     submitAction(
       'guided.actions.submit',
       {},
       { type: 'card', payload: payload as unknown as JsonObject },
-      { idempotencyKey: idempotencyKey ?? `guided:card:${randomToken()}` },
+      { idempotencyKey: idempotencyKey ?? `guided:card:${randomToken()}`, about },
     ),
   cancel: (idempotencyKey?: string): Promise<ActionSubmitResult> =>
     guidedCancel({ idempotencyKey }),

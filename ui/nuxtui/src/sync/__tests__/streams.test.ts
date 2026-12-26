@@ -734,6 +734,7 @@ describe('StreamSession Dexie applier', () => {
       actionId: 'a1',
       operation: 'send',
       scheduler,
+      about: { kind: 'greeting' },
     });
     await session.apply(startEvent(), 1);
     await session.apply({ event: 'delta', stage: 'main', sequence: 1, text: 'abc' }, 2);
@@ -762,6 +763,7 @@ describe('StreamSession Dexie applier', () => {
     expect(await db.live.get('j1')).toBeUndefined();
     const doneJob = await db.jobs.get('j1');
     expect(doneJob?.state).toBe('done');
+    expect(doneJob?.about).toEqual({ kind: 'greeting' });
     expect(doneJob?.outcome).toEqual({ ok: true });
     expect(doneJob?.finished_at).toEqual(expect.any(Number));
     expect(await getMeta(jobCursorKey('j1'))).toBeUndefined();

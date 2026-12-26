@@ -1791,6 +1791,8 @@ describe('ChatWorkspace panels', () => {
     await flushPromises();
     const leftRegion = () => wrapper.find('[data-panel-region][data-side="left"]');
 
+    panels.left.active = 'chat.lore';
+    await nextTick();
     await leftRegion().find('[data-panel-tab-id="chat.lore"] [data-tab-close]').trigger('click');
     expect(h_state.workspace.closePanelTab).toHaveBeenCalledWith('c1', 'left', 'chat.lore');
     await nextTick();
@@ -1921,13 +1923,13 @@ describe('ChatWorkspace panels', () => {
 
     // Closing a tab prunes its visited body.
     await wrapper
-      .find('[data-panel-region][data-side="left"] [data-panel-tab-id="chat.party"] [data-tab-close]')
+      .find('[data-panel-region][data-side="left"] [data-panel-tab-id="chat.lore"] [data-tab-close]')
       .trigger('click');
-    expect(h_state.workspace.closePanelTab).toHaveBeenCalledWith('c1', 'left', 'chat.party');
+    expect(h_state.workspace.closePanelTab).toHaveBeenCalledWith('c1', 'left', 'chat.lore');
     await nextTick();
     expect(leftBody().findAll('[data-surface-stub]')).toHaveLength(1);
-    expect(leftBody().find('[data-surface-id="chat.party"]').exists()).toBe(false);
-    expect(leftBody().find('[data-surface-id="chat.lore"]').exists()).toBe(true);
+    expect(leftBody().find('[data-surface-id="chat.lore"]').exists()).toBe(false);
+    expect(leftBody().find('[data-surface-id="chat.party"]').exists()).toBe(true);
   });
 });
 

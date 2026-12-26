@@ -23,7 +23,9 @@ vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');
   const jobs = reactive({
     activeItems: [] as unknown[],
-    completedJobs: [] as unknown[],
+    completedJobs: [] as ActivityJobDoc[],
+    completedIn: (chatId: string | null): ActivityJobDoc[] =>
+      jobs.completedJobs.filter((job) => chatId === null || job.chatId === chatId),
     lastError: null as any,
     cancelActivityItem: vi.fn(),
     clearCompleted: vi.fn(),
@@ -32,6 +34,7 @@ vi.mock('@/stores', async () => {
     activeChatId: 'c1' as string | null,
     images: [] as any[],
     liveDocs: [] as unknown[],
+    isGenerating: false,
     party: null,
     imageUrl: vi.fn(
       (image: { id: string }, chatId?: string | null) =>
@@ -41,6 +44,7 @@ vi.mock('@/stores', async () => {
   const media = reactive({ lightbox: null as { chatId: string; imageId: string } | null });
   const guided = reactive({
     openGuidedJob: vi.fn(async (_jobId: string) => ({ ok: true })),
+    recordPathOf: vi.fn((_jobId: string): string | null => null),
   });
   mocks.jobs = jobs;
   mocks.chat = chat;
@@ -51,16 +55,17 @@ vi.mock('@/stores', async () => {
     useChatStore: () => chat,
     useMediaStore: () => media,
     useGuidedStore: () => guided,
-    useChatsStore: () => ({ get: (id: string) => (id === 'c1' ? { name: 'Harbor' } : undefined) }),
-    useCollectionsStore: () => ({ universes: [{ id: 'u1', name: 'Tidewater' }], characters: [] }),
+    useChatsStore: () => ({ chats: [{}], get: (id: string) => (id === 'c1' ? { name: 'Harbor' } : undefined) }),
+    useCollectionsStore: () => ({ universes: [{ id: 'u1', name: 'Tidewater' }], characters: [], ensureLoaded: vi.fn() }),
   };
 });
 
 vi.mock('vue-router', async () => {
   const { reactive } = await import('vue');
-  const route = reactive({ name: 'chat' as string | symbol | null, query: {} as Record<string, unknown> });
+  const route = reactive({ name: 'chat' as string | symbol | null, path: '/chat/c1', query: {} as Record<string, unknown> });
   mocks.route = route;
   return {
+    RouterLink: (await import('@/components/container/__tests__/router-link-stub')).RouterLinkStub,
     useRoute: () => route,
     useRouter: () => ({ currentRoute: { value: route }, push: mocks.push }),
   };
@@ -137,6 +142,8 @@ beforeEach(() => {
   mocks.jobs.cancelActivityItem.mockReset();
   mocks.jobs.cancelActivityItem.mockResolvedValue({ ok: true });
   mocks.jobs.clearCompleted.mockReset();
+  mocks.chat.isGenerating = false;
+  mocks.guided.recordPathOf.mockReturnValue(null);
   mocks.guided.openGuidedJob.mockReset();
   mocks.guided.openGuidedJob.mockResolvedValue({ ok: true });
   mocks.chat.activeChatId = 'c1';
@@ -238,7 +245,7 @@ describe('ActivityPanel active list', () => {
     expect(row(wrapper, 'action:c1:act-q1').find('[data-activity-elapsed]').text()).toBe('0:01');
   });
 
-  it('opens chat, entity, queued-action, and fallback-context targets with exact routes', async () => {
+  it('opens chat, entity, and queued-action targets with exact routes', async () => {
     const chatJob = makeJob({
       id: 'job-chat',
       state: 'running',
@@ -272,14 +279,6 @@ describe('ActivityPanel active list', () => {
       chat_id: undefined,
       chatId: null,
     });
-    const fallbackJob = makeJob({
-      id: 'job-fallback',
-      state: 'running',
-      kind: 'reply',
-      owner: { kind: 'system', id: '' },
-      chat_id: undefined,
-      chatId: null,
-    });
     const actionRow = toQueuedActionRow(
       'c1',
       makeAction({
@@ -291,12 +290,11 @@ describe('ActivityPanel active list', () => {
       }),
     );
     mocks.jobs.activeItems = selectActiveActivity(
-      [chatJob, plainChatJob, universeJob, characterJob, fallbackJob],
+      [chatJob, plainChatJob, universeJob, characterJob],
       [actionRow],
     );
 
-    // Context chatId is only a fallback for items without their own target.
-    const wrapper = mountPanel({ surfaceId: 'chat.activity', chatId: 'c1' });
+    const wrapper = mountPanel();
     await flush();
 
     expect(openOverlay('chat.activity', { surfaceId: 'chat.activity', chatId: 'c1' })).toBe(true);
@@ -334,12 +332,6 @@ describe('ActivityPanel active list', () => {
       query: { row: 'r7' },
     });
     expect(overlayState.value).toBeNull();
-
-    expect(openOverlay('chat.activity', { surfaceId: 'chat.activity', chatId: 'c1' })).toBe(true);
-    await row(wrapper, 'job:job-fallback').find('[data-activity-open]').trigger('click');
-    await flush();
-    expect(mocks.push).toHaveBeenLastCalledWith({ path: '/chat/c1', query: {} });
-    expect(overlayState.value).toBeNull();
   });
 
   it('closes the flat overlay only after target navigation succeeds', async () => {
@@ -361,7 +353,7 @@ describe('ActivityPanel active list', () => {
     });
     mocks.jobs.activeItems = selectActiveActivity([chatJob, universeJob], []);
 
-    const wrapper = mountPanel({ surfaceId: 'chat.activity', chatId: 'c1' });
+    const wrapper = mountPanel();
     await flush();
 
     expect(openOverlay('chat.activity', { surfaceId: 'chat.activity', chatId: 'c1' })).toBe(true);
@@ -887,5 +879,82 @@ describe('ActivityPanel completed list', () => {
     );
     expect(row(wrapper, 'job:done-reply').find('[data-activity-thumb]').exists()).toBe(false);
     expect(mocks.chat.imageUrl).not.toHaveBeenCalled();
+  });
+});
+
+describe('ActivityPanel of one chat', () => {
+  const CHAT = { surfaceId: 'chat.activity', chatId: 'c1' };
+  const guided = (overrides: Partial<ActivityJobDoc> = {}) =>
+    makeJob({
+      id: 'guided',
+      kind: 'guided',
+      owner: { kind: 'guided', id: '' },
+      chat_id: undefined,
+      chatId: null,
+      ...overrides,
+    });
+
+  it('lists, filters and clears only the work of that chat', async () => {
+    const other = { owner: { kind: 'chat', id: 'c2' }, chat_id: 'c2', chatId: 'c2' };
+    mocks.jobs.activeItems = selectActiveActivity(
+      [makeJob({ id: 'mine' }), makeJob({ id: 'theirs', ...other }), guided()],
+      [],
+    );
+    mocks.jobs.completedJobs = [
+      makeJob({ id: 'mine-done', state: 'done' }),
+      makeJob({ id: 'theirs-done', state: 'done', ...other }),
+      guided({ id: 'guided-done', state: 'done' }),
+    ];
+    const wrapper = mountPanel(CHAT);
+    await flush();
+    expect(
+      wrapper.findAll('[data-activity-item]').map((node) => node.attributes('data-activity-item')),
+    ).toEqual(['job:mine', 'job:mine-done']);
+    expect(
+      wrapper.findAll('[data-activity-filter] [role="tab"]').map((tab) => tab.text()),
+    ).toEqual(['All', 'Replies', 'Images']);
+    expect(wrapper.find('[data-activity-all]').text()).toBe('All activity (2 running)');
+    await wrapper.find('[data-activity-clear]').trigger('click');
+    expect(mocks.jobs.clearCompleted).toHaveBeenCalledWith('c1');
+  });
+
+  it('names other running work once a reply has waited for a while', async () => {
+    vi.useFakeTimers({ now: T0 });
+    try {
+      mocks.chat.isGenerating = true;
+      mocks.jobs.activeItems = selectActiveActivity([guided()], []);
+      const wrapper = mountPanel(CHAT);
+      await nextTick();
+      expect(wrapper.find('[data-activity-pending]').text()).toContain('Waiting for the provider');
+      expect(wrapper.find('[data-activity-held]').exists()).toBe(false);
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(wrapper.find('[data-activity-held]').text()).toContain('Guided (Guided add)');
+
+      mocks.jobs.activeItems = selectActiveActivity([makeJob({ id: 'mine' }), guided()], []);
+      await nextTick();
+      expect(wrapper.find('[data-activity-pending]').exists()).toBe(false);
+      expect(wrapper.find('[data-activity-held]').exists()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('ActivityPanel guided drafts', () => {
+  it('opens the card a draft is for before the draft', async () => {
+    mocks.jobs.completedJobs = [makeJob({ id: 'g1', kind: 'guided', state: 'done', chatId: null, chat_id: undefined, owner: { kind: 'guided', id: '' } })];
+    mocks.guided.recordPathOf.mockReturnValue('/library/universes/u1');
+    const wrapper = mountPanel();
+    await flush();
+
+    mocks.push.mockResolvedValueOnce(new Error('Stayed on unsaved changes'));
+    await row(wrapper, 'job:g1').find('[data-activity-open]').trigger('click');
+    await flush();
+    expect(mocks.guided.openGuidedJob).not.toHaveBeenCalled();
+
+    await row(wrapper, 'job:g1').find('[data-activity-open]').trigger('click');
+    await flush();
+    expect(mocks.push).toHaveBeenLastCalledWith('/library/universes/u1');
+    expect(mocks.guided.openGuidedJob).toHaveBeenCalledWith('g1');
   });
 });

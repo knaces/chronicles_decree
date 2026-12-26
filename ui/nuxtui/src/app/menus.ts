@@ -8,7 +8,7 @@ import { getSurface } from '@/surfaces/registry';
 
 export const APP_NAME = 'Chronicles Decree';
 
-export type MenuDestinationId = 'chats' | 'library' | 'connections' | 'settings';
+export type MenuDestinationId = 'chats' | 'library' | 'connections' | 'activity' | 'settings';
 
 interface MenuDestinationDef {
   id: MenuDestinationId;
@@ -45,6 +45,14 @@ export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
     isActive: (path) => path === '/connections' || path.startsWith('/connections/'),
   },
   {
+    id: 'activity',
+    label: 'Activity',
+    path: '/activity',
+    description: 'Running and finished work of every chat, guided add and the library',
+    keywords: 'activity jobs queue running finished guided drafts notifications',
+    isActive: (path) => path === '/activity',
+  },
+  {
     id: 'settings',
     label: 'Settings',
     path: '/settings',
@@ -63,7 +71,6 @@ export type MenuActionId =
   | 'command-palette'
   | 'help-shortcuts'
   | 'restore-windows'
-  | 'activity'
   | 'sign-in'
   | 'sign-out';
 
@@ -103,13 +110,6 @@ export const MENU_ACTIONS: readonly MenuActionDef[] = Object.freeze([
     description: 'Reopen previously popped-out surface windows',
     keywords: 'restore windows popout reopen',
     icon: icons.refreshCw,
-  },
-  {
-    id: 'activity',
-    label: 'Activity',
-    description: 'Active and completed jobs, queue, notifications',
-    keywords: 'activity jobs queue notifications',
-    icon: icons.activity,
   },
   {
     id: 'sign-in',

@@ -891,6 +891,7 @@ async function executeStreamAction(
                 operation: null,
                 kind: jobKind,
                 owner,
+                about: row.about,
               });
               await session.apply(event, parsed.seq);
             }
@@ -918,6 +919,7 @@ async function executeStreamAction(
             operation: event.event === 'start' ? event.operation : null,
             kind: jobKind,
             owner,
+            about: row.about,
           });
           const registeredTask: JobTask = {
             promise: deferred.promise,

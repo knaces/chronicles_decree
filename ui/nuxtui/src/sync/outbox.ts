@@ -93,6 +93,8 @@ export interface OutboxRow {
   afterMessageKey?: string;
   /** A send whose text is the chat's draft: once accepted it leaves the draft. */
   fromDraft?: boolean;
+  /** What the action is for, kept on its job; the server never sees it. */
+  about?: JsonObject;
   /**
    * Client-side delta metadata for a patch-derived create put: on 409 the put
    * re-bases as a patch of this delta onto the server current row.
@@ -119,6 +121,7 @@ export interface EnqueueIntentInput {
   jobId?: string;
   /** The text of this send is the chat's draft. */
   fromDraft?: boolean;
+  about?: JsonObject;
   /** Client-side source patch metadata for a patch-derived create put. */
   sourcePatch?: JsonObject;
 }
@@ -194,6 +197,7 @@ export async function enqueueIntentWithin(input: EnqueueIntentInput): Promise<Ou
     actionType: input.actionType,
     payload: input.payload,
     fromDraft: input.fromDraft,
+    about: input.about,
     sourcePatch: input.sourcePatch,
     afterMessageKey: input.afterMessageKey,
   };

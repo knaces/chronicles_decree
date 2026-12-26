@@ -39,7 +39,8 @@ vi.mock('@/stores', async () => {
   };
 });
 
-vi.mock('vue-router', () => ({
+vi.mock('vue-router', async () => ({
+  RouterLink: (await import('@/components/container/__tests__/router-link-stub')).RouterLinkStub,
   useRoute: () => mocks.route,
   useRouter: () => ({ currentRoute: { get value() { return mocks.route; } } }),
 }));
@@ -206,48 +207,19 @@ describe('StatusPopover failed-write recovery', () => {
       expect(button.className).toContain('touch-target');
       expect(button.className).toContain('touch-square');
     }
-    const activity = buttonWithText('Activity');
-    expect(activity.className).toContain('touch-target');
+    const activity = document.body.querySelector('[data-status-popover] a');
+    expect(activity?.className).toContain('touch-target');
   });
 });
 
 describe('StatusPopover activity opener', () => {
-  it('opens activity with the active chat only on the chat route', async () => {
-    const chatApp = await openPopover();
-    mocks.route.name = 'chat';
-    mocks.workspace.activeChatId = 'c1';
-    buttonWithText('Activity').click();
-    await flushPromises();
-    expect(mocks.openOverlay).toHaveBeenCalledWith('chat.activity', {
-      surfaceId: 'chat.activity',
-      chatId: 'c1',
-    });
-    chatApp.unmount();
-    document.body.innerHTML = '';
-
-    mocks.openOverlay.mockClear();
-    mocks.route.name = 'library';
-    mocks.workspace.activeChatId = 'c1';
-    const libraryApp = await openPopover();
-    buttonWithText('Activity').click();
-    await flushPromises();
-    expect(mocks.openOverlay).toHaveBeenCalledWith('chat.activity', {
-      surfaceId: 'chat.activity',
-    });
-    libraryApp.unmount();
-    document.body.innerHTML = '';
-
-    mocks.openOverlay.mockClear();
-    mocks.route.name = 'chat';
-    mocks.workspace.activeChatId = null;
-    const noChatApp = await openPopover();
-    buttonWithText('Activity').click();
-    await flushPromises();
-    expect(mocks.openOverlay).toHaveBeenCalledWith('chat.activity', {
-      surfaceId: 'chat.activity',
-    });
-    noChatApp.unmount();
+  it('leads to the page with all work', async () => {
+    await openPopover();
+    const link = document.body.querySelector('[data-status-popover] a');
+    expect(link?.textContent).toContain('Activity (2)');
+    expect(link?.getAttribute('href')).toBe('/activity');
   });
+
 });
 
 describe('StatusPopover live trigger state', () => {

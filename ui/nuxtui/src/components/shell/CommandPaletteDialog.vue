@@ -10,7 +10,6 @@
 // and close so out-of-order responses never win.
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { useChatRoute } from '@/app/chat-route';
 import UCommandPalette from '@nuxt/ui/components/CommandPalette.vue';
 import type {
   CommandPaletteGroup,
@@ -29,10 +28,8 @@ import type { SettingsTab } from '@/app/guards';
 import { MENU_ACTIONS, MENU_DESTINATIONS } from '@/app/menus';
 import type { MenuActionDef } from '@/app/menus';
 import {
-  activityChatIdFor,
   closeCommandPalette,
   commandPaletteOpen,
-  openActivity,
   openNewChat,
   openRestoreWindows,
   openShortcuts,
@@ -60,11 +57,9 @@ const GLOBAL_SEARCH_DEBOUNCE_MS = 250;
 const GLOBAL_SEARCH_MIN_CHARS = 2;
 const GLOBAL_SEARCH_LIMIT = 10;
 
-const { shownRouteName } = useChatRoute();
 const router = useRouter();
 const chats = useChatsStore();
 const session = useSessionStore();
-const workspace = useChatWorkspaceStore();
 const toast = useToast();
 
 const searchTerm = ref('');
@@ -251,12 +246,6 @@ function actionItem(action: MenuActionDef): CommandPaletteItem | null {
       return { ...base, onSelect: () => run(() => openNewChat()) };
     case 'help-shortcuts':
       return { ...base, onSelect: () => run(() => openShortcuts()) };
-    case 'activity':
-      return {
-        ...base,
-        onSelect: () =>
-          run(() => openActivity(activityChatIdFor(shownRouteName.value, workspace.activeChatId))),
-      };
     case 'restore-windows': {
       const count = restoreCount.value;
       return {

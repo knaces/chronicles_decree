@@ -1663,6 +1663,37 @@ describe('guided job recovery', () => {
     expect(store.finishBlockReason).toBeNull();
   });
 
+  it('puts a draft back to its card from what its job says, and finishes into it', async () => {
+    const store = useGuidedStore();
+    await prepareReady(store, 'a city');
+    await store.generateCard();
+    await flush();
+    const about = mocks.guidedCard.mock.calls.at(-1)![2];
+    expect(about).toEqual({
+      kind: 'universe',
+      host: { hostKind: 'universe', hostId: 'u1' },
+      scenario: null,
+      rewrites: null,
+    });
+    store.dismissRequest(await completeLatestRequest(store, UNIVERSE_ARTIFACT, 'universe'));
+    mocks.jobs$?.next([
+      jobDoc({
+        id: 'job-later',
+        action_id: 'act-later',
+        state: 'done',
+        about,
+        artifacts: guidedArtifacts(UNIVERSE_ARTIFACT, 'universe'),
+        outcome: { kind: 'universe', response_id: 'r', finish_reason: 'stop' },
+      }),
+    ]);
+    await flush();
+    expect(store.recordPathOf('job-later')).toBe('/library/universes/u1');
+    await store.openGuidedJob('job-later');
+    expect(store.boundHost).toEqual({ hostKind: 'universe', hostId: 'u1' });
+    expect(store.finishBlockReason).toBeNull();
+    expect((await store.finishGuided()).ok).toBe(true);
+  });
+
   it('recovers an external job unbound (read-only) with artifact/outcome/diagnostics', async () => {
     const store = useGuidedStore();
     const details: GuidedInvalidDetails = {

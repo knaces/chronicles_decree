@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A page (library, connections, settings) opened from a chat: beside it on a
+// A page (library, connections, activity, settings) opened from a chat: beside it on a
 // wide window, over it on a smaller one. The chat stays open underneath.
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';

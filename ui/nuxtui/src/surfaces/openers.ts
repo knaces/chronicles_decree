@@ -18,7 +18,7 @@ function chatContext(surfaceId: string, chatId?: string | null): SurfaceContext 
 /**
  * Activity overlay context rule: carry the active chatId only when the shell
  * is on the `chat` route with an active chat; every other shell context
- * (chats home, library, connections, settings) opens the profile-scoped
+ * (chats home, library, connections, activity, settings) opens the profile-scoped
  * activity surface with chatId omitted. Callers resolve route + active chat
  * and pass the result to `openActivity(chatId?)`.
  */

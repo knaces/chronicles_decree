@@ -6,7 +6,9 @@ import type { JobDoc, RecordDoc } from '@/sync';
 import type { ActionOwner, ActionResponse } from '../contracts/wire.generated';
 import {
   COMPLETED_CAP,
+  isTerminalJob,
   isTerminalTransition,
+  jobChatId,
   selectActiveActivity,
   selectCompletedJobs,
   selectQueuedActions,
@@ -80,10 +82,10 @@ export const useJobsStore = defineStore('jobs', () => {
     selectActiveActivity(jobDocs.value ?? [], queuedActions.value),
   );
 
-  /** Terminal jobs newest first (cap 50), excluding cleared. */
-  const completedJobs = computed<JobDoc[]>(() =>
-    selectCompletedJobs(jobDocs.value ?? [], COMPLETED_CAP, clearedCompletedIds),
-  );
+  /** Terminal jobs newest first (cap 50), excluding cleared; null is every chat and none. */
+  function completedIn(chatId: string | null): JobDoc[] {
+    return selectCompletedJobs(jobDocs.value ?? [], COMPLETED_CAP, clearedCompletedIds, chatId);
+  }
 
   /** Queued actions count as active queue work alongside live job docs. */
   const activeCount = computed(() => activeItems.value.length);
@@ -171,15 +173,14 @@ export const useJobsStore = defineStore('jobs', () => {
     return fresh;
   }
 
-  function clearCompleted(): void {
+  /** Take finished work off the list: one chat's, or all of it (null). */
+  function clearCompleted(chatId: string | null): void {
+    const cleared = (job: JobDoc) =>
+      isTerminalJob(job) && (chatId === null || jobChatId(job) === chatId);
     for (const job of jobDocs.value ?? []) {
-      if (job.state === 'done' || job.state === 'cancelled' || job.state === 'error') {
-        markBounded(clearedCompletedIds, job.id);
-      }
+      if (cleared(job)) markBounded(clearedCompletedIds, job.id);
     }
-    recentTerminals.value = recentTerminals.value.filter(
-      (job) => job.state === 'queued' || job.state === 'running',
-    );
+    recentTerminals.value = recentTerminals.value.filter((job) => !cleared(job));
   }
 
   // --- Job / action cancel routing -------------------------------------------
@@ -270,7 +271,7 @@ export const useJobsStore = defineStore('jobs', () => {
     jobs,
     queuedActions,
     activeItems,
-    completedJobs,
+    completedIn,
     activeCount,
     recentTerminals,
     clearedCompletedIds,

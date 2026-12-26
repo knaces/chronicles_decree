@@ -156,6 +156,6 @@ describe('store construction smoke', () => {
     jobs.init();
     expect(jobs.jobs).toEqual([]);
     expect(jobs.activeItems).toEqual([]);
-    expect(jobs.completedJobs).toEqual([]);
+    expect(jobs.completedIn(null)).toEqual([]);
   });
 });

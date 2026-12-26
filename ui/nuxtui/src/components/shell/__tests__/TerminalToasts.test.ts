@@ -185,7 +185,7 @@ describe('TerminalToasts', () => {
     // Store returns null for persistent error toasts; Nuxt UI uses duration 0.
     expect(mocks.add).toHaveBeenNthCalledWith(3, {
       title: 'Guided failed',
-      description: 'Model failed (upstream) - Guided',
+      description: 'Model failed (upstream) - Guided add',
       color: 'error',
       duration: 0,
     });
@@ -327,10 +327,28 @@ describe('TerminalToasts', () => {
       left: { tabs: ['chat.activity'], active: 'chat.activity', collapsed: false, width: 320 },
       right: { tabs: ['chat.context'], active: 'chat.context', collapsed: true, width: 320 },
     });
+    mocks.workspace.activeChatId = 'c1';
     mocks.jobs.recentTerminals = [makeJob({ id: 'panel-image', state: 'done', kind: 'image', image_id: 'img2' })];
     await flush();
     expect(mocks.add).not.toHaveBeenCalled();
     expect(mocks.jobs.shouldToastTerminal.mock.calls.at(-1)![1].activityVisible).toBe(true);
+
+    // The chat's panel does not list other work, so that still gets its toast.
+    mocks.jobs.recentTerminals = [
+      makeJob({ id: 'elsewhere', kind: 'guided', owner: { kind: 'guided', id: '' }, chat_id: undefined, chatId: null }),
+    ];
+    await flush();
+    expect(mocks.add).toHaveBeenCalledTimes(1);
+    mocks.add.mockClear();
+
+    // The Activity page lists everything.
+    mocks.route.name = 'activity';
+    mocks.jobs.recentTerminals = [
+      makeJob({ id: 'on-page', kind: 'guided', owner: { kind: 'guided', id: '' }, chat_id: undefined, chatId: null }),
+    ];
+    await flush();
+    expect(mocks.add).not.toHaveBeenCalled();
+    mocks.route.name = 'chat';
 
     // Collapsed Activity panel does not suppress.
     mocks.workspace.panelsFor.mockReturnValue({

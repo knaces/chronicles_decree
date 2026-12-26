@@ -1,6 +1,6 @@
 import Dexie from 'dexie';
 import type { Table } from 'dexie';
-import type { JsonValue } from '../contracts/common';
+import type { JsonObject, JsonValue } from '../contracts/common';
 import type {
   Chat,
   ChatImageResponse,
@@ -121,6 +121,8 @@ export type JobDoc = JobResponse & {
   artifacts?: LiveArtifactDoc[];
   throttled?: boolean;
   outcome?: Record<string, unknown> | null;
+  /** What the window that asked for it said it is for. */
+  about?: JsonObject;
 };
 
 export interface DraftDoc {

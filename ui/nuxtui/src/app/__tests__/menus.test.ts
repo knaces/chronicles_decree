@@ -11,23 +11,26 @@ import {
 } from '../menus';
 
 describe('menu destination registry', () => {
-  it('defines the four global destinations once in display order', () => {
+  it('defines the five global destinations once in display order', () => {
     expect(MENU_DESTINATIONS.map((dest) => dest.id)).toEqual([
       'chats',
       'library',
       'connections',
+      'activity',
       'settings',
     ]);
     expect(MENU_DESTINATIONS.map((dest) => dest.label)).toEqual([
       'Chats',
       'Library',
       'Connections',
+      'Activity',
       'Settings',
     ]);
     expect(MENU_DESTINATIONS.map((dest) => dest.path)).toEqual([
       '/',
       '/library',
       '/connections',
+      '/activity',
       '/settings',
     ]);
   });
@@ -56,7 +59,6 @@ describe('menu action registry', () => {
       'command-palette',
       'help-shortcuts',
       'restore-windows',
-      'activity',
       'sign-in',
       'sign-out',
     ]);
@@ -74,6 +76,7 @@ describe('top bar nav builders', () => {
       { id: 'chats', label: 'Chats', path: '/', active: true },
       { id: 'library', label: 'Library', path: '/library', active: false },
       { id: 'connections', label: 'Connections', path: '/connections', active: false },
+      { id: 'activity', label: 'Activity', path: '/activity', active: false },
       { id: 'settings', label: 'Settings', path: '/settings', active: false },
     ]);
     const settings = buildTopBarNavItems('/settings/scroll');
@@ -88,6 +91,7 @@ describe('top bar nav builders', () => {
       { label: 'Chats', to: '/', active: true, 'aria-current': 'page' },
       { label: 'Library', to: '/library', active: false },
       { label: 'Connections', to: '/connections', active: false },
+      { label: 'Activity', to: '/activity', active: false },
       { label: 'Settings', to: '/settings', active: false },
     ]);
     // Mobile active flags agree with the desktop nav for the same path.

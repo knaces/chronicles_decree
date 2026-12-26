@@ -11,6 +11,8 @@ import type {
   ActivityJobItem,
   QueuedActionRow,
 } from '@/stores/jobs-core';
+import { guidedAboutOf, guidedOpeningWords, isGuidedNewHost } from '@/stores/guided-helpers';
+import type { GuidedAbout } from '@/stores/guided-helpers';
 import { isGuidedWork } from '@/shared/jobs';
 
 /** JobDoc mirror shape exposed through the jobs-core activity item wrapper. */
@@ -27,6 +29,13 @@ export interface ActivityFilterOption {
   value: ActivityFilterTab;
   label: string;
 }
+
+/** Kinds of work a chat has of its own. */
+export const CHAT_ACTIVITY_FILTER_TABS: readonly ActivityFilterOption[] = [
+  { value: 'all', label: 'All' },
+  { value: 'chat', label: 'Replies' },
+  { value: 'images', label: 'Images' },
+];
 
 export const ACTIVITY_FILTER_TABS: readonly ActivityFilterOption[] = [
   { value: 'all', label: 'All' },
@@ -284,7 +293,35 @@ export function isImageJob(item: ActivityHelperItem): boolean {
 export function activityKindLabel(item: ActivityHelperItem): string {
   const facts = factsFor(item);
   if (facts.source === 'action') return actionTitle(facts.actionType ?? facts.kind);
-  return jobTitle(facts.kind);
+  return facts.job ? jobLabel(facts.job) : jobTitle(facts.kind);
+}
+
+/** A guided job is named by what it writes ("Guided greeting"). */
+function jobLabel(job: ActivityJobDoc): string {
+  const kind = isGuidedWork(job.kind, job.owner?.kind) ? guidedKind(job) : '';
+  return kind ? `Guided ${kind.replaceAll('_', ' ')}` : jobTitle(job.kind);
+}
+
+function guidedResult(job: ActivityJobDoc): Record<string, unknown> | null {
+  return recordValue(job.artifacts?.find((entry) => entry.kind === 'guided')?.row);
+}
+
+function guidedKind(job: ActivityJobDoc): string {
+  return guidedAboutOf(job)?.kind || cleanKey(guidedResult(job)?.kind);
+}
+
+/** The first words of what a guided job wrote; '' for other work. */
+export function activityOpeningWords(job: ActivityJobDoc): string {
+  return guidedOpeningWords(guidedResult(job)?.artifact);
+}
+
+function guidedTarget(about: GuidedAbout, names: ActivityNames): string {
+  const { host, scenario } = about;
+  if (host.book) return `Lorebook ${host.book.name}`;
+  if (isGuidedNewHost(host)) return `New ${about.kind.replaceAll('_', ' ')}`;
+  const record = host.hostKind === 'universe' ? names.universe : names.character;
+  const name = cleanText(record?.(host.hostId)) ?? 'Deleted card';
+  return scenario ? `${name} / ${scenario}` : name;
 }
 
 /** Display names for target labels; an unknown id is never shown to the user. */
@@ -304,7 +341,9 @@ export function activityTargetLabel(item: ActivityHelperItem, names: ActivityNam
   const named = (kind: 'chat' | 'universe' | 'character', id: string, fallback: string): string =>
     cleanText(names[kind]?.(id)) ?? fallback;
 
-  if (isGuided) parts.push('Guided');
+  const about = isGuided && facts.job ? guidedAboutOf(facts.job) : null;
+  if (about) parts.push(guidedTarget(about, names));
+  else if (isGuided) parts.push('Guided add');
   else if (facts.owner?.kind === 'guided') parts.push('Voice preview');
   if (chatId) parts.push(named('chat', chatId, 'Chat'));
   if (facts.imageId) parts.push('Picture');
@@ -598,7 +637,7 @@ export function popoutOwnsMedia(surfaceId: string | null | undefined): boolean {
 // --- Terminal toast text/color ---------------------------------------------
 
 export function toastTitle(job: ActivityJobDoc): string {
-  const base = jobTitle(job.kind);
+  const base = jobLabel(job);
   if (job.state === 'done') return `${base} completed`;
   if (job.state === 'cancelled') return `${base} cancelled`;
   if (job.state === 'error') return `${base} failed`;
@@ -606,7 +645,7 @@ export function toastTitle(job: ActivityJobDoc): string {
 }
 
 export function toastDescription(job: ActivityJobDoc, names?: ActivityNames): string {
-  const base = jobTitle(job.kind);
+  const base = jobLabel(job);
   const target = activityTargetLabel(job, names);
   const hasTarget = target.length > 0 && target !== 'No target';
   if (job.state === 'error') {
