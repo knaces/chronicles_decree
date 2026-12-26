@@ -60,7 +60,7 @@ describe('LorebookReader', () => {
     expect(rows()[0]!.text()).toContain('Keyword');
     expect(rows()[0]!.text()).toContain('Keywords: leave, gate');
     expect(rows()[1]!.text()).toContain('Always active');
-    expect(rows()[2]!.text()).toContain('Off');
+    expect(rows()[2]!.text()).toContain('Triggers off');
     expect(rows()[2]!.text()).not.toContain('Always active');
 
     await app.find('input[type="search"]').setValue('gate');

@@ -80,8 +80,17 @@ const props = withDefaults(
     embedded?: boolean;
     /** The host names the block itself, so there is no name to type. */
     unnamed?: boolean;
+    /** What the Triggers enabled switch does here, when that is more than for any entry. */
+    enabledHelp?: string;
   }>(),
-  { readonly: false, saving: false, footerTarget: null, baseline: undefined, embedded: false },
+  {
+    readonly: false,
+    saving: false,
+    footerTarget: null,
+    baseline: undefined,
+    embedded: false,
+    enabledHelp: 'Off: nothing triggers this entry, so it never joins the story. Its settings are kept.',
+  },
 );
 
 const emit = defineEmits<{
@@ -239,6 +248,8 @@ const triggers = computed<TriggerName[]>(() => {
   // The other two cannot be combined with "only by recursion".
   return onlyByRecursion.value ? order.filter((name) => name === 'keywords' || on.value[name]) : order;
 });
+/** Switched off as a whole there is nothing to set, but an error stays in sight. */
+const showTriggers = computed(() => effectiveSpec.value.enabled || Object.keys(formErrors.value).length > 0);
 const joinSentence = computed(() => entryJoinSentence(effectiveSpec.value));
 const orderNote = computed(() => {
   if (onlyByRecursion.value) return '';
@@ -707,16 +718,6 @@ function onFooterKeydown(event: KeyboardEvent): void {
           @update:model-value="setKey"
         />
       </FormField>
-      <WithHelp label="In use" text="Off keeps the entry here but never sends it.">
-        <USwitch
-          label="In use"
-          :model-value="effectiveSpec.enabled"
-          :disabled="isReadonly"
-          class="touch-target items-center"
-          data-entry-enabled
-          @update:model-value="setEnabled"
-        />
-      </WithHelp>
       <div data-entry-mode>
         <UTabs
           :items="modeItems"
@@ -833,11 +834,21 @@ function onFooterKeydown(event: KeyboardEvent): void {
       <section class="flex min-w-0 flex-col gap-2" aria-label="Triggers" data-entry-triggers>
         <div>
           <h3 class="m-0 text-sm font-semibold text-highlighted">Triggers</h3>
+          <WithHelp label="Triggers enabled" :text="enabledHelp">
+            <USwitch
+              label="Triggers enabled"
+              :model-value="effectiveSpec.enabled"
+              :disabled="isReadonly"
+              class="touch-target items-center"
+              data-entry-enabled
+              @update:model-value="setEnabled"
+            />
+          </WithHelp>
           <p class="m-0 text-sm text-toned" data-entry-joins aria-live="polite">{{ joinSentence }}</p>
-          <p v-if="orderNote" class="m-0 text-xs text-muted">{{ orderNote }}</p>
+          <p v-if="showTriggers && orderNote" class="m-0 text-xs text-muted">{{ orderNote }}</p>
           <p v-if="err('match')" class="m-0 text-xs text-error" role="alert">{{ err('match') }}</p>
         </div>
-        <template v-for="(name, index) in triggers" :key="name">
+        <template v-for="(name, index) in showTriggers ? triggers : []" :key="name">
           <TriggerStep
             v-if="name === 'cadence'"
             data-trigger-step="cadence"
@@ -1001,7 +1012,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
         </template>
       </section>
 
-      <section class="flex min-w-0 flex-col gap-2" aria-label="Recursion, sticky and cooldown">
+      <section v-if="showTriggers" class="flex min-w-0 flex-col gap-2" aria-label="Recursion, sticky and cooldown">
         <TriggerStep
           data-trigger-step="recursion"
           title="Recursion"

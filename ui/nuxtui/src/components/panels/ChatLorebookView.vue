@@ -307,8 +307,8 @@ function entryKey(item: unknown): string {
             :data-entry-toggle="asEntry(item).id"
             :model-value="entrySpecFlags(asEntry(item)).enabled"
             :disabled="writingId !== null"
-            :aria-label="`Use ${asEntry(item).key}`"
-            title="Use this entry"
+            :aria-label="`Triggers of ${asEntry(item).key}`"
+            :title="entrySpecFlags(asEntry(item)).enabled ? 'Triggers enabled' : 'Triggers off'"
             @update:model-value="toggle(asEntry(item), $event)"
           />
         </div>

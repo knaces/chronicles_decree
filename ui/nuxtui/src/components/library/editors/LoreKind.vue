@@ -11,7 +11,7 @@ const props = defineProps<{ spec: unknown; variant: EntryVariant; entryKey: stri
 
 const kind = computed(() => {
   const spec = normalizeLoreSpec(props.spec, props.variant, props.entryKey);
-  if (!spec.enabled) return { label: 'Not in use', help: 'Switched off, so it is never sent.' };
+  if (!spec.enabled) return { label: 'Triggers off', help: 'Nothing triggers it, so it is not sent as lore.' };
   return entryIsTransient(spec)
     ? {
         label: 'Transient lore',

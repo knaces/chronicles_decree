@@ -290,7 +290,7 @@ export function entryReadingLabels(entry: LoreEntryText, variant: EntryVariant =
     ...(spec.ignore_budget ? [IGNORE_BUDGET_LABEL] : []),
     ...(spec.transient ? ['At the end'] : []),
   ];
-  if (!spec.enabled) return ['Off', ...triggers, ...labels];
+  if (!spec.enabled) return ['Triggers off', ...triggers, ...labels];
   return [...(triggers.length > 0 ? triggers : ['Always active']), ...labels];
 }
 

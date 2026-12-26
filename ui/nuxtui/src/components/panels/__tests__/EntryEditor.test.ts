@@ -186,6 +186,21 @@ describe('EntryEditor', () => {
     expect(editor.find('[data-footer-cancel]').exists()).toBe(true);
   });
 
+  it('hides the triggers when they are switched off as a whole, and keeps them', async () => {
+    const { editor } = mountEditor({
+      value: { key: 'Entry', spec: { description: 'x', match: { keyword: { list: ['storm'] } } } },
+    });
+    await flush();
+    await toggle(editor, '[data-entry-enabled]');
+    expect(editor.find('[data-entry-joins]').text()).toBe('Triggers are off, so it never joins.');
+    expect(editor.find('[data-trigger-step]').exists()).toBe(false);
+    await editor.find('[data-footer-save]').trigger('click');
+    await flush();
+    const { spec } = savePayload(editor);
+    expect(spec.enabled).toBe(false);
+    expect(spec.match.keyword.list).toEqual(['storm']);
+  });
+
   it('brings switched-off keywords back, and says what saving removes', async () => {
     const { editor } = mountEditor({
       value: { key: 'Entry', spec: { description: 'x', match: { keyword: { list: ['storm', 'red dragon'] } } } },

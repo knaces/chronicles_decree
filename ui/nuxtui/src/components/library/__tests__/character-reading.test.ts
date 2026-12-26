@@ -22,7 +22,7 @@ describe('characterTexts', () => {
       ['Appearance', 'Grey coat.', ['With the description', 'In pictures', 'When the AI plays them'], [], false],
       ['Personality', 'Dry.', ['With the description', 'When the AI plays them'], [], false],
       ['lamp', 'Brass.', ['Keyword'], ['lamp'], false],
-      ['old', 'Gone.', ['Off'], [], true],
+      ['old', 'Gone.', ['Triggers off'], [], true],
     ]);
   });
 });
