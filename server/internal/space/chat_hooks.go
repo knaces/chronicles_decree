@@ -10,6 +10,7 @@ import (
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/lorebook"
+	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/promptbook"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/universe"
@@ -37,6 +38,52 @@ func profileRefDefaults(profile *config.ProfileConfig, defs *defaults.Manager, p
 			return nil, err
 		}
 		return vals.NormalizeRefs(stringSlicePath(values, path)), nil
+	}
+}
+
+// chatSettingDefaults maps the chat settings a chat takes over when it is made
+// to the profile value they start with. A setting belongs here when someone
+// would tune it for one chat; anything else stays with the profile
+// (server/docs/configuration.md, "Creation defaults").
+var chatSettingDefaults = map[string]string{
+	chat.SettingConnectionID:            profileChatConnectionKey,
+	party.SettingResponseConnectionID:   "party.role.response_connection_id",
+	party.SettingGenerationConnectionID: "party.role.generation_connection_id",
+	imageSettingConnectionID:            imageSettingConnectionID,
+	imageSettingTextConnectionID:        imageSettingTextConnectionID,
+	imageSettingAutoEvery:               imageSettingAutoEvery,
+	imageSettingMaxTokens:               imageSettingMaxTokens,
+	imageSettingMaxTurns:                imageSettingMaxTurns,
+	imageSettingWidth:                   imageSettingWidth,
+	imageSettingHeight:                  imageSettingHeight,
+	imageSettingSteps:                   imageSettingSteps,
+	imageSettingCfg:                     imageSettingCfg,
+	speechSettingConnectionID:           speechSettingConnectionID,
+	speechSettingRead:                   speechSettingRead,
+	speechSettingNarratorVoice:          speechSettingNarratorVoice,
+	settingExpressionMode:               settingExpressionMode,
+	scrollSettingLorePercent:            scrollSettingLorePercent,
+	scrollSettingLoreTokens:             scrollSettingLoreTokens,
+	scrollSettingRecallTokens:           scrollSettingRecallTokens,
+}
+
+func profileSettingDefaults(profile *config.ProfileConfig, defs *defaults.Manager) func(context.Context) (map[string]any, error) {
+	return func(ctx context.Context) (map[string]any, error) {
+		values, err := effectiveProfileValues(ctx, profile, defs)
+		if err != nil {
+			return nil, err
+		}
+		out := make(map[string]any, len(chatSettingDefaults))
+		for key, path := range chatSettingDefaults {
+			value, ok := config.GetPath(values, path)
+			// A chat cannot run without its main connection, so one made before
+			// there is a default does not hold on to "none".
+			if !ok || value == nil || (key == chat.SettingConnectionID && value == "") {
+				continue
+			}
+			out[key] = value
+		}
+		return out, nil
 	}
 }
 
@@ -99,6 +146,7 @@ func chatHooks(
 		},
 		PromptbookDefaults: profileRefDefaults(profile, defs, "prompting.promptbook"),
 		LorebookDefaults:   profileRefDefaults(profile, defs, "prompting.lorebook"),
+		SettingDefaults:    profileSettingDefaults(profile, defs),
 		ResolveProfileLoreEntry: func(ctx context.Context, bookID, entryID string) (string, string, bool, error) {
 			entry, err := lorebooks.GetEntry(ctx, bookID, entryID)
 			if err != nil {

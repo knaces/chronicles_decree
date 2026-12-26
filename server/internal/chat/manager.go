@@ -86,6 +86,10 @@ type Hooks struct {
 	// LorebookDefaults returns the effective profile prompting.lorebook
 	// attachment ids materialized into new chats.
 	LorebookDefaults func(ctx context.Context) ([]string, error)
+	// SettingDefaults returns the profile values a chat takes over when it is
+	// made, by chat settings key. From then on the chat holds its own; clearing
+	// such a key takes the profile value of that moment.
+	SettingDefaults func(ctx context.Context) (map[string]any, error)
 	// ResolveProfileLoreEntry resolves one profile lorebook entry for a
 	// profile-scope starred note. A missing entry returns found=false, nil.
 	ResolveProfileLoreEntry func(ctx context.Context, bookID, entryID string) (title, text string, found bool, err error)

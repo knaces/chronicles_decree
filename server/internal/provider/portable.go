@@ -194,6 +194,9 @@ func (m *Manager) PrepareImport(ctx context.Context, in PortableConnection) (Pre
 	if conn.Scroll, _, err = parseJSONObjectRaw(in.Scroll, "scroll"); err != nil {
 		return PreparedConnection{}, err
 	}
+	if conn.Scroll, err = m.withOwnBudget(ctx, conn.Type, conn.Scroll); err != nil {
+		return PreparedConnection{}, err
+	}
 	if conn.Party, err = parsePartyMap(in.Party); err != nil {
 		return PreparedConnection{}, err
 	}

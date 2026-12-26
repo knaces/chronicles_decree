@@ -115,6 +115,25 @@ type ConnectionDuplicateRequest struct {
 	Name string `json:"name,omitempty"`
 }
 
+// ConnectionUsesResponse is GET /connections/{id}/uses and POST
+// /connections/{id}/replace: what names the connection, or named it before.
+type ConnectionUsesResponse struct {
+	// Defaults are profile keys, such as image.connection_id.
+	Defaults []string            `json:"defaults"`
+	Chats    []ConnectionUseChat `json:"chats"`
+}
+
+// ConnectionUseChat is one chat that uses a connection.
+type ConnectionUseChat struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// ConnectionReplaceRequest is POST /connections/{id}/replace.
+type ConnectionReplaceRequest struct {
+	With string `json:"with"`
+}
+
 // ProviderConfigDTO is the connection provider_config JSON shape.
 type ProviderConfigDTO struct {
 	Allow          []string `json:"allow,omitempty"`

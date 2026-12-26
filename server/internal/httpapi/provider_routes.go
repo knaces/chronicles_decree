@@ -8,6 +8,7 @@ import (
 	"chronicles-decree/server/internal/modelinfo"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/secrets"
+	"chronicles-decree/server/internal/space"
 )
 
 // RegisterProviderRoutes registers the provider/secrets/model-info routes.
@@ -54,6 +55,10 @@ func RegisterProviderRoutes(reg *Registry, deps Deps) {
 		"Delete a connection", AccessSession, h.deleteConnection)
 	Register[ConnectionDuplicateRequest, ConnectionResponse](reg, http.MethodPost, "/connections/{id}/duplicate",
 		"Copy a connection; the copy shares the API and secret reference", AccessSession, h.duplicateConnection)
+	Register[NoRequest, ConnectionUsesResponse](reg, http.MethodGet, "/connections/{id}/uses",
+		"List the defaults and chats that use a connection and so block its deletion", AccessSession, h.connectionUses)
+	Register[ConnectionReplaceRequest, ConnectionUsesResponse](reg, http.MethodPost, "/connections/{id}/replace",
+		"Give everything that uses a connection another one of the same type; returns what was moved", AccessSession, h.replaceConnection)
 	Register[Empty, TestConnectionResponse](reg, http.MethodPost, "/connections/{id}/test",
 		"Probe the API behind a connection", AccessSession, h.testConnection)
 
@@ -324,6 +329,36 @@ func (h *handlers) patchConnection(c *Call, req ConnectionPatchRequest) (Connect
 		return ConnectionResponse{}, err
 	}
 	return ConnectionResponse{Connection: dto}, nil
+}
+
+func connectionUsesFrom(uses space.ConnectionUses) ConnectionUsesResponse {
+	out := ConnectionUsesResponse{Defaults: uses.Defaults, Chats: make([]ConnectionUseChat, len(uses.Chats))}
+	for i, item := range uses.Chats {
+		out.Chats[i] = ConnectionUseChat{ID: item.ID, Name: item.Name}
+	}
+	return out
+}
+
+func (h *handlers) connectionUses(c *Call, _ NoRequest) (ConnectionUsesResponse, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return ConnectionUsesResponse{}, err
+	}
+	uses, err := c.Space.ConnectionUses(c.Context, c.Params["id"])
+	if err != nil {
+		return ConnectionUsesResponse{}, err
+	}
+	return connectionUsesFrom(uses), nil
+}
+
+func (h *handlers) replaceConnection(c *Call, req ConnectionReplaceRequest) (ConnectionUsesResponse, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return ConnectionUsesResponse{}, err
+	}
+	uses, err := c.Space.ReplaceConnection(c.Context, c.Params["id"], req.With)
+	if err != nil {
+		return ConnectionUsesResponse{}, err
+	}
+	return connectionUsesFrom(uses), nil
 }
 
 func (h *handlers) deleteConnection(c *Call, req DeleteRequest) (Empty, error) {

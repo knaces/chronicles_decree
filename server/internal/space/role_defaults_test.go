@@ -56,8 +56,8 @@ func TestNormalChatRoleDefaultOverrideClearAndMissing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("clear chat connection_id: %v", err)
 	}
-	if _, ok := cleared.Values["connection_id"]; ok {
-		t.Fatalf("cleared chat still stores connection_id: %v", cleared.Values)
+	if cleared.Values["connection_id"] != connB.ID {
+		t.Fatalf("cleared chat did not take the default: %v", cleared.Values)
 	}
 	resolved, err = sp.connectionResolver.resolve(ctx, generation.ConnectionQuery{
 		ChatID: explicit.ID, CallKind: generation.CallScene,
@@ -66,8 +66,8 @@ func TestNormalChatRoleDefaultOverrideClearAndMissing(t *testing.T) {
 		t.Fatalf("scene inherited profile default = %+v, %v; want %s", resolved, err, connB.ID)
 	}
 
-	// A chat created without an explicit connection inherits the profile role
-	// default (no connection_id key materialized at creation) and previews use
+	// A chat created without an explicit connection takes over the profile
+	// role default and previews use
 	// the same resolution.
 	inherited, err := sp.Chat.Create(ctx, chat.CreateInput{Name: "Inherited"})
 	if err != nil {
@@ -77,8 +77,8 @@ func TestNormalChatRoleDefaultOverrideClearAndMissing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetSettings inherited: %v", err)
 	}
-	if _, ok := inheritedSettings.Values["connection_id"]; ok {
-		t.Fatalf("inherited chat stored connection_id: %v", inheritedSettings.Values)
+	if inheritedSettings.Values["connection_id"] != connB.ID {
+		t.Fatalf("new chat did not take the default connection_id: %v", inheritedSettings.Values)
 	}
 	resolved, err = sp.connectionResolver.resolve(ctx, generation.ConnectionQuery{
 		ChatID: inherited.ID, CallKind: generation.CallScene,
@@ -116,9 +116,9 @@ func TestNormalChatRoleDefaultOverrideClearAndMissing(t *testing.T) {
 		t.Fatalf("patch image connection err = %v, want validation", err)
 	}
 
-	// Clearing the profile default blocks scene resolution and previews with a
-	// typed not_configured error (no silent substitute); the explicit override
-	// continues to resolve.
+	// Without a profile default, a new chat has no connection and blocks with a
+	// typed not_configured error (no silent substitute); chats that hold one
+	// keep it.
 	profile, err = sp.Profile.Get(ctx)
 	if err != nil {
 		t.Fatalf("Profile.Get clear: %v", err)
@@ -126,15 +126,24 @@ func TestNormalChatRoleDefaultOverrideClearAndMissing(t *testing.T) {
 	if _, err := sp.Profile.Patch(ctx, profile.Revision, nil, []string{"chat.connection_id"}); err != nil {
 		t.Fatalf("Profile.Patch clear chat.connection_id: %v", err)
 	}
-	if _, err := sp.connectionResolver.resolve(ctx, generation.ConnectionQuery{
+	if kept, err := sp.connectionResolver.resolve(ctx, generation.ConnectionQuery{
 		ChatID: inherited.ID, CallKind: generation.CallScene,
+	}); err != nil || kept.ConnectionID != connB.ID {
+		t.Fatalf("clearing the default reached an existing chat: %+v, %v", kept, err)
+	}
+	unset, err := sp.Chat.Create(ctx, chat.CreateInput{Name: "Unset"})
+	if err != nil {
+		t.Fatalf("Chat.Create unset: %v", err)
+	}
+	if _, err := sp.connectionResolver.resolve(ctx, generation.ConnectionQuery{
+		ChatID: unset.ID, CallKind: generation.CallScene,
 	}); !apperr.Is(err, apperr.CodeNotConfigured) {
 		t.Fatalf("scene missing default err = %v, want not_configured", err)
 	}
-	if _, err := sp.PayloadPreview(ctx, inherited.ID, PromptPayloadPreviewOptions{}); !apperr.Is(err, apperr.CodeNotConfigured) {
+	if _, err := sp.PayloadPreview(ctx, unset.ID, PromptPayloadPreviewOptions{}); !apperr.Is(err, apperr.CodeNotConfigured) {
 		t.Fatalf("PayloadPreview missing default err = %v, want not_configured", err)
 	}
-	if _, err := sp.ContextPreview(ctx, inherited.ID); !apperr.Is(err, apperr.CodeNotConfigured) {
+	if _, err := sp.ContextPreview(ctx, unset.ID); !apperr.Is(err, apperr.CodeNotConfigured) {
 		t.Fatalf("ContextPreview missing default err = %v, want not_configured", err)
 	}
 	settings, err = sp.Chat.GetSettings(ctx, explicit.ID)

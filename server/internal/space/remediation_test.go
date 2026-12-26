@@ -21,18 +21,20 @@ func TestInternalProfileScrollConnectionOverridesAndFallback(t *testing.T) {
 	apiID := seedProviderAPIInternal(t, sp)
 	conn := createConnectionInternal(t, sp, apiID, "scroll-conn", 8192)
 
-	// Shipped defaults apply when no profile override exists.
+	// Shipped defaults apply when no profile override exists. The
+	// budget is the connection's own from when it was made; the cache follows
+	// the profile.
 	base, err := sp.ScrollConnection(ctx, conn.ID)
 	if err != nil {
 		t.Fatalf("ScrollConnection default: %v", err)
 	}
-	if base.Scroll == nil || base.Scroll.Budget.RecentRounds == nil || *base.Scroll.Budget.RecentRounds != 4 ||
+	if base.Scroll == nil || base.Scroll.Budget.Mode != "simple" ||
 		base.Scroll.Cache.TTLSeconds != 86400 {
 		t.Fatalf("default scroll fallback = %+v", base.Scroll)
 	}
 
-	// Effective profile scroll.connection.* overrides feed the connection
-	// fallback live (explicit zeros preserved).
+	// Effective profile scroll.connection.cache.* overrides feed the connection
+	// fallback live; the budget does not.
 	profileSnap, err := sp.Profile.Get(ctx)
 	if err != nil {
 		t.Fatalf("Profile.Get: %v", err)
@@ -52,8 +54,8 @@ func TestInternalProfileScrollConnectionOverridesAndFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ScrollConnection override: %v", err)
 	}
-	if overridden.Scroll == nil || overridden.Scroll.Budget.RecentRounds == nil ||
-		*overridden.Scroll.Budget.RecentRounds != 2 ||
+	if overridden.Scroll == nil || overridden.Scroll.Budget.Mode != "simple" ||
+		overridden.Scroll.Budget.RecentRounds != nil ||
 		overridden.Scroll.Cache.TTLSeconds != 123 ||
 		overridden.Scroll.Cache.PreviousResponseID != "off" ||
 		overridden.Scroll.Cache.BillingMode != "subscription" ||
@@ -72,14 +74,13 @@ func TestInternalProfileScrollConnectionOverridesAndFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve scene: %v", err)
 	}
-	if resolved.Scroll.Scroll == nil || resolved.Scroll.Scroll.Budget.RecentRounds == nil ||
-		*resolved.Scroll.Scroll.Budget.RecentRounds != 2 ||
+	if resolved.Scroll.Scroll == nil || resolved.Scroll.Scroll.Budget.Mode != "simple" ||
 		resolved.Scroll.Scroll.Cache.TTLSeconds != 123 {
 		t.Fatalf("resolver scroll fallback = %+v", resolved.Scroll.Scroll)
 	}
 
-	// A connection scroll block is laid over the profile key by key: a key it
-	// leaves out keeps the profile value (ttl 123), and explicit zero
+	// A connection cache block is laid over the profile key by key: a key it
+	// leaves out keeps the profile value (ttl 123), and an explicit zero
 	// recent_rounds/current_turn_percent stay zero.
 	overrideConn, err := sp.Providers.CreateConnection(ctx, provider.ConnectionInput{
 		Name: "scroll-override-conn", Type: "chat", APIID: apiID, Model: "gpt-test",
@@ -125,8 +126,7 @@ func TestInternalProfileScrollConnectionOverridesAndFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ScrollConnection cleared: %v", err)
 	}
-	if cleared.Scroll == nil || cleared.Scroll.Budget.RecentRounds == nil ||
-		*cleared.Scroll.Budget.RecentRounds != 4 || cleared.Scroll.Cache.TTLSeconds != 86400 ||
+	if cleared.Scroll == nil || cleared.Scroll.Budget.Mode != "simple" || cleared.Scroll.Cache.TTLSeconds != 86400 ||
 		cleared.Scroll.Cache.BillingMode != "payg" || cleared.Scroll.Cache.Keepalive != "auto" ||
 		cleared.Scroll.Cache.Override != nil {
 		t.Fatalf("cleared scroll fallback = %+v", cleared.Scroll)
@@ -137,11 +137,6 @@ func TestInternalExplicitZeroScrollSettingsResolution(t *testing.T) {
 	ctx := context.Background()
 	sp, _, _, _ := newInternalSpace(t)
 	apiID := seedProviderAPIInternal(t, sp)
-	conn := createConnectionInternal(t, sp, apiID, "zero-scroll-conn", 8192)
-	created, err := sp.Chat.Create(ctx, chat.CreateInput{Name: "Zero Scroll Chat", ConnectionID: conn.ID})
-	if err != nil {
-		t.Fatalf("Chat.Create: %v", err)
-	}
 	profileSnap, err := sp.Profile.Get(ctx)
 	if err != nil {
 		t.Fatalf("Profile.Get: %v", err)
@@ -155,6 +150,11 @@ func TestInternalExplicitZeroScrollSettingsResolution(t *testing.T) {
 		"scroll.connection.budget.recent_rounds": 0,
 	}, nil); err != nil {
 		t.Fatalf("Profile.Patch zero scroll: %v", err)
+	}
+	conn := createConnectionInternal(t, sp, apiID, "zero-scroll-conn", 8192)
+	created, err := sp.Chat.Create(ctx, chat.CreateInput{Name: "Zero Scroll Chat", ConnectionID: conn.ID})
+	if err != nil {
+		t.Fatalf("Chat.Create: %v", err)
 	}
 	snap, err := sp.promptSource.Snapshot(ctx, created.ID)
 	if err != nil {

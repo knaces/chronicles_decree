@@ -17,6 +17,7 @@ import (
 	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/modelinfo"
+	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/secrets"
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/tokenizer"
@@ -65,10 +66,13 @@ type Manager struct {
 	clock                func() time.Time
 	client               *api.Client
 	ConnectionReferences ConnectionReferenceChecker
-	notifyChange         func(connectionID string)
-	showProviderText     func(ctx context.Context) bool
-	onCall               func(context.Context, CallReport)
-	clientAddress        atomic.Pointer[string]
+	// ScrollDefaults reads the profile scroll block a new connection takes its
+	// prompt split from. Nil copies nothing.
+	ScrollDefaults   func(ctx context.Context) (*scroll.ConnectionScroll, error)
+	notifyChange     func(connectionID string)
+	showProviderText func(ctx context.Context) bool
+	onCall           func(context.Context, CallReport)
+	clientAddress    atomic.Pointer[string]
 }
 
 // SetCallRecorder installs the receiver of one report per tagged
@@ -598,6 +602,9 @@ func (m *Manager) CreateConnection(ctx context.Context, in ConnectionInput) (Con
 	if err != nil {
 		return Connection{}, err
 	}
+	if scroll, err = m.withOwnBudget(ctx, candidate.Type, scroll); err != nil {
+		return Connection{}, err
+	}
 	candidate.Options = options
 	candidate.ProviderConfig = providerConfig
 	candidate.Scroll = scroll
@@ -837,20 +844,18 @@ func (m *Manager) UpdateConnection(ctx context.Context, id string, expectedRevis
 	if err != nil {
 		return Connection{}, apperr.Internal(err)
 	}
-	scrollRaw := ""
 	if len(patch.Scroll) > 0 {
-		scroll, raw, err := parseJSONObjectRaw(patch.Scroll, "scroll")
+		scroll, _, err := parseJSONObjectRaw(patch.Scroll, "scroll")
 		if err != nil {
 			return Connection{}, err
 		}
-		candidate.Scroll = scroll
-		scrollRaw = raw
-	} else {
-		raw, err := marshalJSONObject(candidate.Scroll)
-		if err != nil {
-			return Connection{}, apperr.Internal(err)
+		if candidate.Scroll, err = m.withOwnBudget(ctx, candidateType, scroll); err != nil {
+			return Connection{}, err
 		}
-		scrollRaw = raw
+	}
+	scrollRaw, err := marshalJSONObject(candidate.Scroll)
+	if err != nil {
+		return Connection{}, apperr.Internal(err)
 	}
 	if _, err := decodeConnectionScroll(candidate.Scroll); err != nil {
 		return Connection{}, err

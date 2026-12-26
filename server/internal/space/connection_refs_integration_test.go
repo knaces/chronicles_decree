@@ -93,8 +93,8 @@ func TestInternalSpaceConnectionReferenceGuardAndPartySettings(t *testing.T) {
 		t.Fatalf("clear party connection settings: %v", err)
 	}
 	for _, key := range []string{"party.response_connection_id", "party.generation_connection_id"} {
-		if _, present := clearedPartySettings.Values[key]; present {
-			t.Fatalf("cleared settings still present: %v", clearedPartySettings.Values)
+		if clearedPartySettings.Values[key] != "" {
+			t.Fatalf("cleared settings are not the empty default: %v", clearedPartySettings.Values)
 		}
 	}
 	if err := sp.Providers.DeleteConnectionWithRevision(ctx, connResp.ID, connResp.Revision); err != nil {

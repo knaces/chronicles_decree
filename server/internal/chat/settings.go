@@ -594,7 +594,8 @@ func (m *Manager) GetSettings(ctx context.Context, chatID string) (Settings, err
 // clear inputs; unknown inputs, wrong types, and null patch values reject with
 // apperr.Validation. Unknown keys already persisted in data_json are preserved
 // untouched and skipped by the typed projection (malformed known keys still
-// reject). Clear wins over a value for the same key. The resulting
+// reject). Clear wins over a value for the same key; a cleared key that a chat
+// takes over when it is made gets the profile value of now. The resulting
 // universe/scenario/connection/promptbook/greetings references are validated
 // before writing. Greeting-row semantics:
 //   - A universe_id/scenario change resolves the new scenario's greetings
@@ -648,6 +649,14 @@ func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevi
 		explicitGreetingIndex = true
 	}
 
+	var defaults map[string]any
+	if len(clearSet) > 0 {
+		var err error
+		if defaults, err = m.settingDefaults(ctx); err != nil {
+			return Settings{}, err
+		}
+	}
+
 	sess, err := m.acquireExisting(ctx, chatID)
 	if err != nil {
 		return Settings{}, err
@@ -696,6 +705,9 @@ func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevi
 		}
 		for key := range clearSet {
 			delete(next, key)
+			if value, ok := defaults[key]; ok {
+				next[key] = value
+			}
 		}
 
 		curUniverse := effectiveStringSetting(currentValues, SettingUniverseID)

@@ -142,7 +142,27 @@ func (m *Manager) ListTx(ctx context.Context, tx storage.Tx) ([]Chat, error) {
 	return out, nil
 }
 
+// settingDefaults are the profile values a chat holds as its own, validated
+// like values sent by a client.
+func (m *Manager) settingDefaults(ctx context.Context) (map[string]any, error) {
+	out := map[string]any{}
+	if m.hooks.SettingDefaults == nil {
+		return out, nil
+	}
+	values, err := m.hooks.SettingDefaults(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for key, value := range values {
+		if out[key], err = m.normalizeSettingValue(key, value); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 type preparedCreate struct {
+	defaults     map[string]any
 	name         string
 	universeID   string
 	scenario     string
@@ -180,6 +200,11 @@ func (m *Manager) prepareCreate(ctx context.Context, in CreateInput) (preparedCr
 		return preparedCreate{}, err
 	}
 	loreRefs := vals.NormalizeRefs(append(append([]string{}, profileLore...), in.LorebookRefs...))
+
+	defaults, err := m.settingDefaults(ctx)
+	if err != nil {
+		return preparedCreate{}, err
+	}
 
 	var info UniverseInfo
 	var resolved bool
@@ -259,6 +284,7 @@ func (m *Manager) prepareCreate(ctx context.Context, in CreateInput) (preparedCr
 		universeLore = *in.UniverseLorebook
 	}
 	return preparedCreate{
+		defaults:     defaults,
 		name:         name,
 		universeID:   universeID,
 		scenario:     scenario,
@@ -309,8 +335,9 @@ func (m *Manager) Create(ctx context.Context, in CreateInput) (Chat, error) {
 			SettingGreetingIndex:   prepared.greetingIdx,
 			SettingTogglesLorebook: map[string]bool{LorebookToggleUniverse: prepared.universeLore},
 		}
-		// connection_id is a live override (clear restores profile
-		// chat.connection_id); only an explicit creation choice is stored.
+		for key, value := range prepared.defaults {
+			values[key] = value
+		}
 		if prepared.connectionID != "" {
 			values[SettingConnectionID] = prepared.connectionID
 		}
