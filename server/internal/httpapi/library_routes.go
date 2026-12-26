@@ -159,7 +159,7 @@ func (h *handlers) duplicateUniverse(c *Call, _ Empty) (UniverseResponse, error)
 	if err != nil {
 		return UniverseResponse{}, err
 	}
-	return UniverseResponse{Universe: out}, nil
+	return UniverseResponse{Universe: withUniverseLorebookSize(c, out)}, nil
 }
 
 func (h *handlers) duplicateCharacter(c *Call, _ Empty) (CharacterResponse, error) {
@@ -240,6 +240,9 @@ func (h *handlers) listUniverses(c *Call, _ NoRequest) (UniversesResponse, error
 	if err != nil {
 		return UniversesResponse{}, err
 	}
+	for i := range items {
+		items[i] = withUniverseLorebookSize(c, items[i])
+	}
 	return UniversesResponse{Universes: items, FavoriteIDs: favorites}, nil
 }
 
@@ -248,7 +251,7 @@ func (h *handlers) createUniverse(c *Call, req universe.CardInput) (UniverseResp
 	if err != nil {
 		return UniverseResponse{}, err
 	}
-	return UniverseResponse{Universe: card}, nil
+	return UniverseResponse{Universe: withUniverseLorebookSize(c, card)}, nil
 }
 
 func (h *handlers) getUniverse(c *Call, _ NoRequest) (UniverseResponse, error) {
@@ -256,7 +259,7 @@ func (h *handlers) getUniverse(c *Call, _ NoRequest) (UniverseResponse, error) {
 	if err != nil {
 		return UniverseResponse{}, err
 	}
-	return UniverseResponse{Universe: card}, nil
+	return UniverseResponse{Universe: withUniverseLorebookSize(c, card)}, nil
 }
 
 func (h *handlers) updateUniverse(c *Call, req UniverseUpdateRequest) (UniverseResponse, error) {
@@ -264,7 +267,7 @@ func (h *handlers) updateUniverse(c *Call, req UniverseUpdateRequest) (UniverseR
 	if err != nil {
 		return UniverseResponse{}, err
 	}
-	return UniverseResponse{Universe: card}, nil
+	return UniverseResponse{Universe: withUniverseLorebookSize(c, card)}, nil
 }
 
 func (h *handlers) deleteUniverse(c *Call, req LibraryDeleteRequest) (Empty, error) {

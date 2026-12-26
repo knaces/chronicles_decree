@@ -18,6 +18,12 @@ import { idsAfterMove } from '@/shared/list-order';
 /** The chat lorebook the server keeps quick notes in; it is storage, not a book to browse. */
 export const NOTES_BOOK_NAME = 'Notes';
 
+/** What an entry says for itself, wherever it is stored. */
+export interface LoreEntryText {
+  key: string;
+  spec: unknown;
+}
+
 export interface EntrySpecFlags {
   transient: boolean;
   ignoreBudget: boolean;
@@ -97,7 +103,7 @@ export function readEntrySpecFlags(spec: unknown): EntrySpecFlags {
   };
 }
 
-export function entrySpecFlags(entry: ChatLorebookEntry): EntrySpecFlags {
+export function entrySpecFlags(entry: LoreEntryText): EntrySpecFlags {
   return readEntrySpecFlags(entry.spec);
 }
 
@@ -152,15 +158,14 @@ export function browsableBooks(
   );
 }
 
-export function filterBookEntries(
-  entries: readonly ChatLorebookEntry[],
+export function filterBookEntries<Entry extends LoreEntryText>(
+  entries: readonly Entry[],
   search: string,
-): ChatLorebookEntry[] {
+): Entry[] {
   const query = search.trim().toLowerCase();
   if (!query) return [...entries];
   return entries.filter((entry) => {
-    const { keyword } = normalizeLoreSpec(entry.spec, 'lorebook', entry.key).match;
-    return [entry.key, entryDescription(entry), ...keyword.list].some((text) =>
+    return [entry.key, entryDescription(entry), ...entryKeywords(entry)].some((text) =>
       text.toLowerCase().includes(query),
     );
   });
@@ -226,19 +231,25 @@ export function buildEntryCreateBody(
   };
 }
 
-export function entryDescription(entry: ChatLorebookEntry): string {
+export function entryKeywords(entry: LoreEntryText): string[] {
+  return normalizeLoreSpec(entry.spec, 'lorebook', entry.key).match.keyword.list;
+}
+
+export function entryDescription(entry: LoreEntryText): string {
   const spec = entry.spec;
   if (!isPlainObject(spec) || typeof spec.description !== 'string') return '';
   return spec.description;
 }
 
 /** What decides that an entry joins the prompt; empty when it is always in. */
-function entryTriggers(entry: ChatLorebookEntry): string[] {
+function entryTriggers(entry: LoreEntryText): string[] {
   const spec = normalizeLoreSpec(entry.spec, 'lorebook', entry.key);
   const labels: string[] = [];
   if (spec.match.keyword.list.length > 0) labels.push('Keyword');
   if (spec.match.score_match?.enabled) labels.push('Similar wording');
-  if (spec.on_turn_count !== undefined) labels.push(`Every ${spec.on_turn_count} turns`);
+  if (spec.on_turn_count !== undefined) {
+    labels.push(spec.on_turn_count === 1 ? 'Every turn' : `Every ${spec.on_turn_count} turns`);
+  }
   if (spec.probability !== undefined) labels.push(`${spec.probability}% chance`);
   return labels;
 }
@@ -258,13 +269,22 @@ export function noteDifferences(entry: ChatLorebookEntry): string[] {
 }
 
 /** Labels of a lorebook entry row; an ordinary always-on entry has none. */
-export function entryLabels(entry: ChatLorebookEntry): string[] {
+export function entryLabels(entry: LoreEntryText): string[] {
   const flags = entrySpecFlags(entry);
   return [
     ...entryTriggers(entry),
     ...(flags.ignoreBudget ? [IGNORE_BUDGET_LABEL] : []),
     ...(flags.transient ? ['At the end'] : []),
   ];
+}
+
+/** Every label of an entry for someone who only reads, "Always active" included. */
+export function entryReadingLabels(entry: LoreEntryText): string[] {
+  const { cooldown } = normalizeLoreSpec(entry.spec, 'lorebook', entry.key);
+  const triggers = [...entryTriggers(entry), ...(cooldown ? ['Rests after use'] : [])];
+  const labels = entryLabels(entry).filter((label) => !triggers.includes(label));
+  if (!entrySpecFlags(entry).enabled) return ['Off', ...triggers, ...labels];
+  return [...(triggers.length > 0 ? triggers : ['Always active']), ...labels];
 }
 
 // --- Lorebook size ----------------------------------------------------------

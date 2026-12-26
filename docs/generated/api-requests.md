@@ -1673,6 +1673,7 @@ Type: `ChatCreateRequest`
 | `universe_characters` | UniverseCharacters | `[]string` | no | - |
 | `universe_id` | UniverseID | `string` | yes | - |
 | `universe_lorebook` | UniverseLorebook | `*bool` | no | - |
+| `user_character_id` | UserCharacterID | `*string` | no | - |
 
 ### Response
 
@@ -6558,6 +6559,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `display_name` | DisplayName | `string` | yes | - |
 | `fingerprint` | Fingerprint | `string` | yes | - |
 | `id` | ID | `string` | yes | - |
+| `lorebook_size` | LorebookSize | `*lore.BookSize` | no | nested shape: lore.BookSize |
 | `name` | Name | `string` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
 | `tags` | Tags | `[]string` | yes | - |

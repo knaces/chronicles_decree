@@ -130,6 +130,9 @@ type ChatCreateRequest struct {
 	GreetingIndex  *int     `json:"greeting_index,omitempty"`
 	// PartyCharacterIDs are library characters that join the party.
 	PartyCharacterIDs []string `json:"party_character_ids,omitempty"`
+	// UserCharacterID is the library character the user plays. Absent takes the
+	// default persona of the profile, empty is no persona.
+	UserCharacterID *string `json:"user_character_id,omitempty"`
 	// UniverseCharacters are keys of characters bundled with the universe. They
 	// are copied into the library and join the party after the others. Absent
 	// takes the default of the card.

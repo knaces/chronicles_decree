@@ -43,6 +43,9 @@ type CreateInput struct {
 	UniverseLorebook *bool
 	// PartyCharacterIDs are the library characters that join the party.
 	PartyCharacterIDs []string
+	// UserCharacterID is the user's persona, a library character. Nil takes the
+	// profile persona, empty is no persona.
+	UserCharacterID *string
 }
 
 const chatColumns = `SELECT id, name, created_at, updated_at, revision, active_at, preview_at, preview_json FROM chat`
@@ -151,6 +154,7 @@ type preparedCreate struct {
 	displayName  string
 	universeLore bool
 	party        []string
+	persona      *string
 }
 
 // prepareCreate validates all creation references before any chat storage is
@@ -266,6 +270,7 @@ func (m *Manager) prepareCreate(ctx context.Context, in CreateInput) (preparedCr
 		displayName:  info.DisplayName,
 		universeLore: universeLore,
 		party:        vals.NormalizeRefs(in.PartyCharacterIDs),
+		persona:      in.UserCharacterID,
 	}, nil
 }
 
@@ -321,7 +326,7 @@ func (m *Manager) Create(ctx context.Context, in CreateInput) (Chat, error) {
 			}
 		}
 		if m.hooks.InitParty != nil {
-			if err := m.hooks.InitParty(ctx, tx, prepared.party); err != nil {
+			if err := m.hooks.InitParty(ctx, tx, prepared.persona, prepared.party); err != nil {
 				return err
 			}
 		}

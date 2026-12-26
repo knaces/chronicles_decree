@@ -5142,6 +5142,13 @@
           "type": "*bool",
           "required": false,
           "nested": []
+        },
+        {
+          "json": "user_character_id",
+          "go": "UserCharacterID",
+          "type": "*string",
+          "required": false,
+          "nested": []
         }
       ]
     },
@@ -15051,6 +15058,15 @@
           "type": "string",
           "required": true,
           "nested": []
+        },
+        {
+          "json": "lorebook_size",
+          "go": "LorebookSize",
+          "type": "*lore.BookSize",
+          "required": false,
+          "nested": [
+            "lore.BookSize"
+          ]
         },
         {
           "json": "name",

@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   settings: null as any,
   collections: null as any,
   chats: null as any,
+  uiState: null as any,
+  library: null as any,
 }));
 
 vi.mock('@/surfaces/overlay', () => ({
@@ -31,6 +33,8 @@ vi.mock('@/stores', async () => {
     chatConnectionFor: (role: string): string =>
       mocks.settings.defaultConnectionForRole(role) ||
       (mocks.settings.chatConnections.length === 1 ? mocks.settings.chatConnections[0].id : ''),
+    effectiveValues: {},
+    connectionById: () => null,
     ensureLoaded: vi.fn(async () => undefined),
     refresh: vi.fn(async () => undefined),
   });
@@ -61,10 +65,23 @@ vi.mock('@/stores', async () => {
     ensureLoaded: vi.fn(async () => undefined),
     refresh: vi.fn(async () => undefined),
     loadUniverse: vi.fn(async () => null),
+    favoriteIds: () => new Set(['u2']),
+    setFavorite: vi.fn(async () => undefined),
   });
   mocks.chats = reactive({
     error: null,
     create: vi.fn(async () => null),
+    clearError: vi.fn(),
+  });
+  mocks.uiState = reactive({
+    hydrated: true,
+    prefs: { lastPersonaId: null },
+    setPref: vi.fn(async () => true),
+  });
+  mocks.library = reactive({
+    error: null,
+    conflict: null,
+    createCharacter: vi.fn(),
     clearError: vi.fn(),
   });
   return {
@@ -72,6 +89,8 @@ vi.mock('@/stores', async () => {
     useSettingsStore: () => mocks.settings,
     useCollectionsStore: () => mocks.collections,
     useChatsStore: () => mocks.chats,
+    useUiStateStore: () => mocks.uiState,
+    useLibraryStore: () => mocks.library,
   };
 });
 

@@ -6,6 +6,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import type { SurfaceContext } from '@/surfaces/types';
 
@@ -277,19 +278,24 @@ function componentProp(
   return props[prop];
 }
 
+/** Lists that grow with the user's content can be searched; fixed ones are plain selects. */
+function pickerFor(attr: string): any {
+  return /character|connection|override-/.test(attr) ? USelectMenu : USelect;
+}
+
 async function chooseSelect(
   wrapper: VueWrapper,
   attr: string,
   value: unknown,
   index = 0,
 ): Promise<void> {
-  const select = componentByAttr(wrapper, USelect, attr, index);
+  const select = componentByAttr(wrapper, pickerFor(attr), attr, index);
   select.vm.$emit('update:modelValue', value);
   await flush();
 }
 
 function selectItems(wrapper: VueWrapper, attr: string, index = 0) {
-  return componentProp(wrapper, USelect, attr, 'items', index) as Array<{
+  return componentProp(wrapper, pickerFor(attr), attr, 'items', index) as Array<{
     label: string;
     value: string;
   }>;
@@ -482,7 +488,7 @@ describe('PartyPanel', () => {
     expect(componentProp(wrapper, USelect, 'data-party-member-trigger-mode', 'modelValue', 2)).toBe(
       'normal',
     );
-    expect(componentProp(wrapper, USelect, 'data-party-member-connection', 'modelValue', 2)).toBe(
+    expect(componentProp(wrapper, USelectMenu, 'data-party-member-connection', 'modelValue', 2)).toBe(
       INHERIT_CONNECTION_VALUE,
     );
     expect(added.findAll('[data-party-trigger-token]')).toHaveLength(0);
@@ -678,10 +684,10 @@ describe('PartyPanel', () => {
     const wrapper = mountPanel();
     await flush();
 
-    expect(componentProp(wrapper, USelect, 'data-party-response-connection', 'modelValue')).toBe(
+    expect(componentProp(wrapper, USelectMenu, 'data-party-response-connection', 'modelValue')).toBe(
       'conn-1',
     );
-    expect(componentProp(wrapper, USelect, 'data-party-generation-connection', 'modelValue')).toBe(
+    expect(componentProp(wrapper, USelectMenu, 'data-party-generation-connection', 'modelValue')).toBe(
       'conn-2',
     );
     expect(selectItems(wrapper, 'data-party-response-connection')[0]).toEqual({

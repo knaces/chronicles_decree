@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h, nextTick } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
-import USelect from '@nuxt/ui/components/Select.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import type { GuidedRequest } from '@/stores/guided';
 
 const mocks = vi.hoisted(() => ({ guided: null as any }));
@@ -639,9 +639,9 @@ describe('GuidedDialog preview readout and inputs', () => {
     expect(selects.length).toBe(1);
     const wrapper = mountDialog();
     await flush();
-    const selectComponents = wrapper.findAllComponents(USelect);
+    const selectComponents = wrapper.findAllComponents(USelectMenu) as any[];
     expect(selectComponents.length).toBeGreaterThan(0);
-    await selectComponents[0]!.vm.$emit('update:modelValue', 'chat-2');
+    await selectComponents[0].vm.$emit('update:modelValue', 'chat-2');
     expect(mocks.guided.setConnectionId).toHaveBeenCalledWith('chat-2');
 
     mocks.guided.activeSchemaError = 'Schema override must be valid JSON: Unexpected token';

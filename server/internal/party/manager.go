@@ -270,6 +270,10 @@ func (m *Manager) initDefaultsTx(ctx context.Context, tx storage.Tx, now int64) 
 	if err != nil {
 		return err
 	}
+	return insertDefaultsTx(ctx, tx, name, charID, now)
+}
+
+func insertDefaultsTx(ctx context.Context, tx storage.Tx, name, charID string, now int64) error {
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO party_state (id, next_member_seq, order_mode, response_mode, universe_reaction,
 		                          created_at, updated_at, revision)
@@ -277,7 +281,7 @@ func (m *Manager) initDefaultsTx(ctx context.Context, tx storage.Tx, now int64) 
 		OrderRoster, ResponseParallel, UniverseReactionOff, now, now); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx,
+	_, err := tx.Exec(ctx,
 		`INSERT INTO party_member (member_id, position, is_user, name, character_id, enabled, present,
 		                           trigger_mode, triggers_json, toggles_json, toggle_state_json,
 		                           last_spoke_turn, connection_id, overrides_json, created_at, updated_at, revision)
@@ -290,6 +294,20 @@ func (m *Manager) initDefaultsTx(ctx context.Context, tx storage.Tx, now int64) 
 // persona. It runs inside the chat creation transaction.
 func (m *Manager) InitTx(ctx context.Context, tx storage.Tx) error {
 	return m.initDefaultsTx(ctx, tx, m.nowMs())
+}
+
+// InitPersonaTx is InitTx with the persona picked for this chat; empty is no
+// persona. The profile persona is not read.
+func (m *Manager) InitPersonaTx(ctx context.Context, tx storage.Tx, characterID string) error {
+	characterID = strings.TrimSpace(characterID)
+	name := ""
+	if characterID != "" {
+		var err error
+		if name, err = m.resolveCharacterForWrite(ctx, characterID); err != nil {
+			return err
+		}
+	}
+	return insertDefaultsTx(ctx, tx, name, characterID, m.nowMs())
 }
 
 // SeedMembersTx fills the roster of a chat being created with library

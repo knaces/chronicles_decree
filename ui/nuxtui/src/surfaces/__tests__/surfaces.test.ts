@@ -66,6 +66,7 @@ const EXPECTED_IDS = [
   'media.inspector',
   'guided.dialog',
   'library.editor',
+  'lorebook.view',
   'library.import',
   'connection.editor',
   'app.command-palette',

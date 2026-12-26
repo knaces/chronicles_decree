@@ -11,6 +11,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/character"
+	"chronicles-decree/server/internal/lore"
 )
 
 // LoreEntry is one embedded universe lore entry (home G2).
@@ -158,6 +159,8 @@ type Card struct {
 	CreatedAt   int64    `json:"created_at"`
 	UpdatedAt   int64    `json:"updated_at"`
 	Revision    int64    `json:"revision"`
+	// LorebookSize is filled where a card is shown, never stored or compared.
+	LorebookSize *lore.BookSize `json:"lorebook_size,omitempty"`
 }
 
 // CardInput is the create/update/import/export surface for a universe card.

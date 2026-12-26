@@ -35,6 +35,11 @@ function expandText(text: string, macros: ViewMacros, prose: Prose): string {
   return expanded;
 }
 
+/** One line of plain text with its macros filled in, as the prose shows them. */
+export function expandMacros(text: string, macros: ViewMacros): string {
+  return expandText(text, macros, { sentenceStart: true });
+}
+
 function expandNode(node: Node, macros: ViewMacros, prose: Prose): Node {
   if (typeof node === 'string') return expandText(node, macros, prose);
   if (!Array.isArray(node) || node[0] === null) return node;

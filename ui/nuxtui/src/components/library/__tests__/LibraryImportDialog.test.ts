@@ -7,6 +7,7 @@ import UApp from '@nuxt/ui/components/App.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import type { Book, Card, PromptbookEntry, Sheet } from '@/contracts/wire.generated';
 
 vi.mock('@/sync', async () => (await import('./sync-harness')).createSyncModule());
@@ -193,7 +194,7 @@ function rejectUpload(app: ReturnType<typeof mountDialog>, files: File[]): void 
 }
 
 function selects(app: ReturnType<typeof mountDialog>): Array<{ vm: { $emit: (event: string, ...args: unknown[]) => void }; props: (name: string) => unknown }> {
-  return app.findAllComponents(USelect) as unknown as Array<{
+  return [...app.findAllComponents(USelect), ...app.findAllComponents(USelectMenu)] as unknown as Array<{
     vm: { $emit: (event: string, ...args: unknown[]) => void };
     props: (name: string) => unknown;
   }>;

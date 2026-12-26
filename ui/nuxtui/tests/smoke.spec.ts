@@ -1615,19 +1615,19 @@ test('side panels: bodies render, move/collapse survival, narrow drawer', async 
   await expect(drawer).toBeHidden();
 });
 
-// Workflows: NewChat is one form with one footer; Guided is a controlled
+// Workflows: NewChat opens at its universe browser with one footer; Guided is a controlled
 // UStepper whose Back/Next/Finish stay validation-gated before any accepted
 // result; library import runs UFileUpload -> parser -> outcome rows.
 test('workflows: new chat form, guided stepper, import accept', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page);
 
-  // New chat: single form + footer + header Close, clean close.
+  // New chat: universe browser first, one footer, header Close, clean close.
   await page.getByRole('button', { name: 'New chat', exact: true }).click();
   const newChat = page.locator('[data-new-chat-form]');
   await expect(newChat).toBeVisible();
   await expect(page.locator('[data-new-chat-footer]')).toHaveCount(1);
-  await expect(newChat).toContainText('Universe');
+  await expect(newChat).toContainText('Choose a universe');
   const newChatDialog = page.getByRole('dialog').filter({ has: newChat });
   await expect(newChatDialog.getByRole('button', { name: 'Close', exact: true })).toHaveCount(1);
   await newChatDialog.getByRole('button', { name: 'Close', exact: true }).click();

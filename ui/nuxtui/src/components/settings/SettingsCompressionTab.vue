@@ -5,7 +5,7 @@
 // only edits profile leaves.
 import { computed } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
-import USelect from '@nuxt/ui/components/Select.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import ConfigField from '@/components/config-form/ConfigField.vue';
 import ConfigFieldControl from '@/components/config-form/ConfigFieldControl.vue';
 import ConfigFormShell from '@/components/config-form/ConfigFormShell.vue';
@@ -154,10 +154,11 @@ function onLlmConnection(value: unknown): void {
             :inline="isSimpleConfigControl(def.control)"
             @reset="form.resetField(def.path)"
           >
-            <USelect
+            <USelectMenu
               v-if="def.control === 'connection'"
               :data-profile-input="def.path"
               :model-value="llmConnectionId || ROLE_INHERIT_VALUE"
+              value-key="value"
               :items="llmConnectionOptions"
               :aria-label="def.label"
               :disabled="form.saving"

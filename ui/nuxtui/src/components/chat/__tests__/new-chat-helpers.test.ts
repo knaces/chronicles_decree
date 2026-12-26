@@ -3,6 +3,7 @@ import {
   DEFAULT_CHAT_NAME,
   buildNewChatPayload,
   clampGreetingIndex,
+  defaultPersonaId,
   scenarioGreetings,
   scenarioSwitchEffect,
   uniqueScenarioNames,
@@ -17,6 +18,13 @@ describe('new chat scenario/greeting helpers', () => {
     expect(scenarioSwitchEffect([opener], true)).toBe('replace');
     expect(scenarioSwitchEffect([reply, opener], true)).toBe('append');
     expect(scenarioSwitchEffect([{ ...opener, position: 3 }, reply], true)).toBe('replace');
+  });
+
+  it('starts with the profile persona, else the last one, and passes over one that is gone', () => {
+    const sheets = [{ id: 'a' }, { id: 'b' }];
+    expect(defaultPersonaId('a', 'b', sheets)).toBe('a');
+    expect(defaultPersonaId('gone', 'b', sheets)).toBe('b');
+    expect(defaultPersonaId(undefined, 'gone', sheets)).toBe('');
   });
 
   it('reads the greeting texts of a scenario', () => {

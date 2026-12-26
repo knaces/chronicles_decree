@@ -13,7 +13,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
 import ExpandablePreview from '@/components/container/ExpandablePreview.vue';
 import FormField from '@/components/container/FormField.vue';
-import USelect from '@nuxt/ui/components/Select.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import UStepper from '@nuxt/ui/components/Stepper.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
@@ -477,9 +477,10 @@ async function finish(): Promise<void> {
 
           <div class="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2">
             <FormField label="Connection" help="The model that writes the draft." name="guided-connection" orientation="horizontal" class="justify-start gap-2">
-              <USelect
+              <USelectMenu
                 data-guided-connection-select
                 :model-value="guided.activeConnectionId"
+                value-key="value"
                 :items="connectionItems"
                 placeholder="Select a chat connection"
                 :loading="guided.settingsLoading"
@@ -496,9 +497,10 @@ async function finish(): Promise<void> {
                 class="justify-start gap-2"
                 data-guided-greeting-fields
               >
-                <USelect
+                <USelectMenu
                   data-guided-greeting-target
                   :model-value="guided.activeInput.greetingTargetScenario"
+                  value-key="value"
                   :items="scenarioItems"
                   placeholder="Select scenario"
                   :disabled="scenarioItems.length === 0"

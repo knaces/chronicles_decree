@@ -4,7 +4,6 @@ import { defineComponent, h, nextTick, provide, ref } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import UApp from '@nuxt/ui/components/App.vue';
-import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
@@ -984,7 +983,7 @@ describe('ChatSettingsDialog', () => {
     await flushPromises();
     await selectTab(wrapper, 'Images');
 
-    const selects = (wrapper.find('[data-chat-settings-tab="images"]').findAllComponents(USelect) as any[]).filter(
+    const selects = (wrapper.find('[data-chat-settings-tab="images"]').findAllComponents(USelectMenu) as any[]).filter(
       (select) => select.props('items').some((item: any) => item.value === INHERIT_SELECT_VALUE),
     );
     expect(selects).toHaveLength(2);

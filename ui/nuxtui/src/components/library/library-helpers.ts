@@ -423,12 +423,25 @@ export interface LibraryListQuery {
   search: string;
   filter: string;
   sort: LibrarySort;
+  /** Keep only what carries every one of these tags. */
+  tags?: readonly string[];
   /** Favorite ids: the `favorite` filter and sort read them. */
   favorites?: ReadonlySet<string>;
 }
 
 /** Filter token that keeps favorites only. */
 export const FAVORITE_FILTER = 'favorite';
+
+/** Tags in use, the most used first. */
+export function tagsInUse(entities: readonly LibraryEntity[]): string[] {
+  const counts = new Map<string, number>();
+  for (const entity of entities) {
+    for (const tag of new Set((base(entity).tags ?? []).map((raw) => raw.trim()).filter(Boolean))) {
+      counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    }
+  }
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag]) => tag);
+}
 
 /** Filter + sort entities for a library kind (pure; input untouched). */
 export function libraryListItems(
@@ -443,6 +456,7 @@ export function libraryListItems(
     .filter(
       (entity) =>
         libraryMatchesSearch(adapter, entity, query.search) &&
+        (query.tags ?? []).every((tag) => adapter.matchesFilter(entity, `tag:${tag}`)) &&
         (query.filter === FAVORITE_FILTER
           ? favorite(entity)
           : adapter.matchesFilter(entity, query.filter)),
@@ -548,6 +562,18 @@ export function buildLibraryCreateBody(
     case 'quick-replies':
       return { name, text: draft.text.trim() } satisfies QuickreplyInputStrict;
   }
+}
+
+/** A character the user plays, with `text` as its description. */
+export function buildPersonaCreateBody(draft: LibraryCreateDraft): SheetInputStrict {
+  return {
+    name: draft.name.trim(),
+    persona: true,
+    data: {
+      description: { description: draft.text.trim() },
+      notes: { description: '' },
+    },
+  };
 }
 
 export function libraryCreateTitle(kind: LibraryRouteKind): string {

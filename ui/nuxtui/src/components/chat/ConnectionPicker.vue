@@ -8,7 +8,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import ULink from '@nuxt/ui/components/Link.vue';
-import USelect from '@nuxt/ui/components/Select.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import { icons } from '@/design/icons';
 import { errorMessage } from '@/shared/errors';
 import { useChatStore, useSettingsStore } from '@/stores';
@@ -103,9 +103,10 @@ onMounted(() => {
     data-connection-picker
     :data-compact="props.compact ? 'true' : 'false'"
   >
-    <USelect
+    <USelectMenu
       type="button"
       :model-value="modelValue"
+      value-key="value"
       :items="selectItems"
       :disabled="selectDisabled"
       :loading="changing"

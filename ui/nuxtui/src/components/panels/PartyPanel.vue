@@ -22,6 +22,7 @@ import UForm from '@nuxt/ui/components/Form.vue';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
@@ -883,8 +884,9 @@ onMounted(() => {
             </FormField>
 
             <FormField label="Your persona" help="The character you play. The AI gets their description." name="party-user-character">
-              <USelect
+              <USelectMenu
                 data-party-user-character
+                value-key="value"
                 :items="userCharacterItems"
                 :model-value="characterSelectValue(draftParty.user.characterId)"
                 :loading="collections.loading.characters && !collections.loaded.characters"
@@ -1033,8 +1035,9 @@ onMounted(() => {
                 help="The character sheet this member plays. The AI gets its description."
                 :name="`party-member-${member.key}-character`"
               >
-                <USelect
+                <USelectMenu
                   data-party-member-character
+                  value-key="value"
                   :items="memberCharacterItems(member)"
                   :model-value="characterSelectValue(member.characterId)"
                   :loading="collections.loading.characters && !collections.loaded.characters"
@@ -1049,8 +1052,9 @@ onMounted(() => {
                 :error="allErrors[`members.${member.key}.connectionId`]"
                 help="Blank inherits the chat party connection."
               >
-                <USelect
+                <USelectMenu
                   data-party-member-connection
+                  value-key="value"
                   :items="memberConnectionItems(member)"
                   :model-value="connectionSelectValue(member.connectionId)"
                   :loading="settings.loading && !settings.loaded"
@@ -1373,8 +1377,9 @@ onMounted(() => {
                 :name="`party-member-${member.key}-override-response`"
                 :error="allErrors[`members.${member.key}.overrides.responseConnectionId`]"
               >
-                <USelect
+                <USelectMenu
                   data-party-override-response
+                  value-key="value"
                   :items="responseOverrideItems(member)"
                   :model-value="connectionSelectValue(member.overrides.responseConnectionId)"
                   :loading="settings.loading && !settings.loaded"
@@ -1387,8 +1392,9 @@ onMounted(() => {
                 :name="`party-member-${member.key}-override-generation`"
                 :error="allErrors[`members.${member.key}.overrides.generationConnectionId`]"
               >
-                <USelect
+                <USelectMenu
                   data-party-override-generation
+                  value-key="value"
                   :items="generationOverrideItems(member)"
                   :model-value="connectionSelectValue(member.overrides.generationConnectionId)"
                   :loading="settings.loading && !settings.loaded"
@@ -1438,8 +1444,9 @@ onMounted(() => {
                   : 'Only characters not already in the roster are offered.'
               "
             >
-              <USelect
+              <USelectMenu
                 data-party-add-character
+                value-key="value"
                 :items="addCharacterItems"
                 :model-value="addCharacterId"
                 placeholder="Select a character"
@@ -1577,8 +1584,9 @@ onMounted(() => {
                 :error="allErrors['settings.responseConnectionId']"
                 help="The model that writes one member at a time, parallel or sequential, and Reply now."
               >
-                <USelect
+                <USelectMenu
                   data-party-response-connection
+                  value-key="value"
                   :items="settingsResponseConnectionItems"
                   :model-value="connectionSelectValue(draftSettings.responseConnectionId)"
                   :loading="settings.loading && !settings.loaded"
@@ -1592,8 +1600,9 @@ onMounted(() => {
                 :error="allErrors['settings.generationConnectionId']"
                 help="The model that writes the whole party at once, and the world reacting to them."
               >
-                <USelect
+                <USelectMenu
                   data-party-generation-connection
+                  value-key="value"
                   :items="settingsGenerationConnectionItems"
                   :model-value="connectionSelectValue(draftSettings.generationConnectionId)"
                   :loading="settings.loading && !settings.loaded"

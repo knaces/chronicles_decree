@@ -5,7 +5,7 @@
 // image.text_connection_id); selecting "From Settings" clears the override.
 import TokenCount from '@/components/tokens/TokenCount.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
-import USelect from '@nuxt/ui/components/Select.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import ChatSettingsField from './ChatSettingsField.vue';
 import ChatSettingsNumberField from './ChatSettingsNumberField.vue';
 import {
@@ -107,9 +107,10 @@ const connectionsDisabled = (): boolean => props.connectionsLoading && !props.co
           :error="props.errors[connectionDef.key]"
           @clear="emit('clear-value', connectionDef.key)"
         >
-          <USelect
+          <USelectMenu
             :data-setting-input="connectionDef.key"
             :model-value="selectValue(connectionDef.key)"
+            value-key="value"
             :items="optionsFor(connectionDef)"
             :placeholder="connectionsPlaceholder()"
             :loading="props.connectionsLoading"
@@ -124,9 +125,10 @@ const connectionsDisabled = (): boolean => props.connectionsLoading && !props.co
           :error="props.errors[textConnectionDef.key]"
           @clear="emit('clear-value', textConnectionDef.key)"
         >
-          <USelect
+          <USelectMenu
             :data-setting-input="textConnectionDef.key"
             :model-value="selectValue(textConnectionDef.key)"
+            value-key="value"
             :items="optionsFor(textConnectionDef)"
             :placeholder="connectionsPlaceholder()"
             :loading="props.connectionsLoading"

@@ -40,6 +40,8 @@ const props = withDefaults(
     title?: string;
     draggable?: boolean;
     fullscreen?: boolean;
+    /** Room for things side by side (modal only). */
+    wide?: boolean;
     /** Closable now; false while a request runs. */
     dismissible?: boolean;
     /** Only shows something: a click beside it closes it too. */
@@ -55,6 +57,7 @@ const props = withDefaults(
     title: '',
     draggable: false,
     fullscreen: false,
+    wide: false,
     dismissible: true,
     informational: false,
     unsaved: false,
@@ -145,7 +148,7 @@ const content = computed(() =>
     :content="content"
     :fullscreen="mode === 'modal' ? fullscreen : undefined"
     :side="mode === 'slideover' ? side : undefined"
-    :class="mode === 'modal' ? MODAL_RESPONSIVE_CLASS : undefined"
+    :class="mode === 'modal' ? [MODAL_RESPONSIVE_CLASS, wide && 'max-w-4xl'] : undefined"
     @update:open="updateOpen"
   >
     <template v-if="$slots.title" #title><slot name="title" /></template>

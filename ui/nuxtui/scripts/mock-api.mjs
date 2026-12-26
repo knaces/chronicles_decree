@@ -3289,6 +3289,7 @@ function cardDto(card) {
     created_at: card.created_at,
     updated_at: card.updated_at,
     revision: card.revision,
+    ...(card.data?.lorebook?.length ? { lorebook_size: bookSize(card.data.lorebook) } : {}),
   };
 }
 
@@ -6731,13 +6732,12 @@ handlers['chats.create'] = (ctx) => {
   } else if (greetingIndex >= greetings.length) {
     throw bad('invalid chat creation', 'greeting_index out of range');
   }
-  const personaId = typeof profileValues?.party?.user_character_id === 'string'
-    ? profileValues.party.user_character_id.trim()
-    : '';
+  // Absent: the profile's persona; empty: none.
+  const personaId = String(b.user_character_id ?? profileValues?.party?.user_character_id ?? '').trim();
   let userName = '';
   if (personaId) {
     const sheet = findCharacter(personaId);
-    if (!sheet) throw bad('invalid profile persona', `character not found: ${personaId}`);
+    if (!sheet) throw bad('invalid chat creation', `user_character_id: character not found: ${personaId}`);
     userName = sheet.display_name;
   }
   const now = tick();

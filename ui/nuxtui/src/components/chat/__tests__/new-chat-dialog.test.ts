@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   settings: null as any,
   collections: null as any,
   chats: null as any,
+  uiState: null as any,
+  library: null as any,
 }));
 
 vi.mock('@/surfaces/overlay', () => ({
@@ -31,6 +33,8 @@ vi.mock('@/stores', async () => {
     chatConnectionFor: (role: string): string =>
       mocks.settings.defaultConnectionForRole(role) ||
       (mocks.settings.chatConnections.length === 1 ? mocks.settings.chatConnections[0].id : ''),
+    effectiveValues: {},
+    connectionById: () => null,
     ensureLoaded: vi.fn(async () => undefined),
     refresh: vi.fn(async () => undefined),
   });
@@ -61,10 +65,23 @@ vi.mock('@/stores', async () => {
     ensureLoaded: vi.fn(async () => undefined),
     refresh: vi.fn(async () => undefined),
     loadUniverse: vi.fn(async () => null),
+    favoriteIds: () => new Set(['u2']),
+    setFavorite: vi.fn(async () => undefined),
   });
   mocks.chats = reactive({
     error: null,
     create: vi.fn(async () => null),
+    clearError: vi.fn(),
+  });
+  mocks.uiState = reactive({
+    hydrated: true,
+    prefs: { lastPersonaId: null },
+    setPref: vi.fn(async () => true),
+  });
+  mocks.library = reactive({
+    error: null,
+    conflict: null,
+    createCharacter: vi.fn(),
     clearError: vi.fn(),
   });
   return {
@@ -72,6 +89,8 @@ vi.mock('@/stores', async () => {
     useSettingsStore: () => mocks.settings,
     useCollectionsStore: () => mocks.collections,
     useChatsStore: () => mocks.chats,
+    useUiStateStore: () => mocks.uiState,
+    useLibraryStore: () => mocks.library,
   };
 });
 
@@ -134,10 +153,15 @@ describe('NewChatDialog', () => {
     const { app } = mountDialog();
     await flushPromises();
 
+    // Nothing but the browser until a universe is picked.
+    expect(app.findAll('label')).toHaveLength(0);
+    await app.find('[data-universe-card="u1"] button').trigger('click');
+    await flushPromises();
+    expect(app.find('[data-universe-browser]').exists()).toBe(false);
     const labels = app.findAll('label').map((label) => label.text());
     expect(labels).toEqual([
-      'Universe',
       'Scenario',
+      'Your persona',
       'Name',
       'Connection',
       'Promptbook entries',
@@ -174,12 +198,14 @@ describe('NewChatDialog', () => {
     try {
       const { app } = mountDialog();
       await flushPromises();
+      expect(app.text()).toContain('Pick a universe to start.');
+      dialogState(app).pickUniverse('u1');
+      await flushPromises();
 
       expect(app.text()).toContain('No chat connection is configured.');
       const link = app.find('a[href="/connections/connections"]');
       expect(link.exists()).toBe(true);
       expect(link.text()).toContain('Configure connections');
-      expect(app.text()).toContain('Select a universe to start.');
     } finally {
       mocks.settings.chatConnections = [...original];
       mocks.settings.defaultConnectionForRole = previousDefault;
@@ -236,7 +262,8 @@ describe('NewChatDialog', () => {
   it('starts with the universe it was opened for', async () => {
     const { app } = mountDialog({ surfaceId: 'chats.new', entityKind: 'universe', entityId: 'u1' });
     await flushPromises();
-    expect(app.text()).toContain('Ember Tavern');
+    expect(app.find('[data-new-chat-universe]').text()).toContain('Ember Tavern');
+    expect(app.find('[data-universe-browser]').exists()).toBe(false);
   });
 
   it('preselects the first scenario, shows its note and full greeting, and keeps an explicit none', async () => {
@@ -254,10 +281,10 @@ describe('NewChatDialog', () => {
       await flushPromises();
       expect(state.scenarioValue).toBe('night');
       expect(app.find('[data-new-chat-scenario-note]').text()).toBe('Set after dark.');
-      expect(app.find('[data-new-chat-greeting]').text()).toBe(long);
-      await app.find('button[aria-label="Next greeting"]').trigger('click');
+      expect(app.find('[data-greeting-text] [data-markdown-prose]').text()).toBe(long);
+      await app.find('[data-greeting-line="1"]').trigger('click');
       await flushPromises();
-      expect(app.find('[data-new-chat-greeting]').text()).toBe('Short.');
+      expect(app.find('[data-greeting-text] [data-markdown-prose]').text()).toBe('Short.');
 
       state.pickScenario('__no_scenario__');
       await nextTick();
@@ -332,6 +359,118 @@ describe('NewChatDialog', () => {
       await flushPromises();
       expect(state.universeLorebook).toBe(false);
       expect(count()).toBe('Choose characters: 2 of 2 picked');
+    } finally {
+      card.data = original;
+    }
+  });
+
+  it('starts with the profile persona, else the last one used, and sends what is shown', async () => {
+    mocks.uiState.prefs.lastPersonaId = 'ch1';
+    mocks.chats.create.mockResolvedValue({ id: 'c1' });
+    try {
+      const { app } = mountDialog();
+      await flushPromises();
+      const state = dialogState(app);
+      expect(state.personaId).toBe('ch1');
+      mocks.settings.effectiveValues = { party: { user_character_id: 'ch2' } };
+      mocks.collections.characters = [{ id: 'ch1', name: 'zel' }, { id: 'ch2', name: 'Ann', persona: true }];
+      await flushPromises();
+      expect(state.personaId).toBe('ch2');
+      expect(state.characterOptions.map((option: any) => option.value)).toEqual(['ch1']);
+
+      state.pickUniverse('u1');
+      state.pickedPersona = '';
+      state.selectedConnectionId = 'chat-1';
+      state.selectedCharacterIds = ['ch1'];
+      await flushPromises();
+      await state.submit();
+      expect(mocks.chats.create).toHaveBeenCalledWith(
+        expect.objectContaining({ user_character_id: '', party_character_ids: ['ch1'] }),
+      );
+      expect(mocks.uiState.setPref).toHaveBeenCalledWith('lastPersonaId', '');
+    } finally {
+      mocks.uiState.prefs.lastPersonaId = null;
+      mocks.settings.effectiveValues = {};
+      mocks.collections.characters = [{ id: 'ch1', name: 'zel', display_name: 'Zel' }];
+    }
+  });
+
+  it('makes a persona on the spot and picks it', async () => {
+    mocks.library.createCharacter.mockResolvedValue({ id: 'ch9', name: 'Ivy' });
+    const { app } = mountDialog({ surfaceId: 'chats.new', entityKind: 'universe', entityId: 'u1' });
+    await flushPromises();
+    await app.find('[data-new-chat-persona-create]').trigger('click');
+    await flushPromises();
+    const field = (hook: string) => document.body.querySelector<HTMLInputElement>(`[${hook}]`)!;
+    for (const [hook, text] of [
+      ['data-library-create-name', 'Ivy'],
+      ['data-library-create-description', 'A sailor.'],
+    ] as const) {
+      field(hook).value = text;
+      field(hook).dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    field('data-library-create-submit').click();
+    await flushPromises();
+    expect(mocks.library.createCharacter).toHaveBeenCalledWith({
+      name: 'Ivy',
+      persona: true,
+      data: { description: { description: 'A sailor.' }, notes: { description: '' } },
+    });
+    expect(dialogState(app).personaId).toBe('ch9');
+  });
+
+  it('finds a universe by tags, favorites and keyboard, and keeps the form when changing it', async () => {
+    const original = mocks.collections.universes;
+    const card = (id: string, name: string, tags: string[]) => ({ id, name, display_name: name, tags, data: { scenarios: [] } });
+    mocks.collections.universes = [
+      card('u1', 'Ash', ['dark', 'city']),
+      card('u2', 'Birch', ['dark']),
+      card('u3', 'Cedar', ['calm']),
+    ];
+    try {
+      const { app } = mountDialog();
+      await flushPromises();
+      const ids = () => app.findAll('[data-universe-card]').map((el) => el.attributes('data-universe-card'));
+      expect(ids()).toEqual(['u2', 'u1', 'u3']); // u2 is a favorite
+      await app.find('[data-universe-tag="dark"]').trigger('click');
+      expect(ids()).toEqual(['u2', 'u1']);
+      await app.find('[data-universe-tag="city"]').trigger('click');
+      expect(ids()).toEqual(['u1']);
+      await app.find('[data-universe-tag="city"]').trigger('click');
+      const input = app.find('input[type="search"]');
+      await input.trigger('keydown', { key: 'ArrowDown' });
+      await input.trigger('keydown', { key: 'Enter' });
+      await flushPromises();
+      const state = dialogState(app);
+      expect(state.selectedUniverseId).toBe('u1');
+
+      state.chatName = 'Mine';
+      state.selectedConnectionId = 'chat-1';
+      await app.find('[data-new-chat-universe-change]').trigger('click');
+      expect(state.canCreate).toBe(false);
+      await app.find('[data-universe-card="u3"] button').trigger('click');
+      await flushPromises();
+      expect([state.selectedUniverseId, state.chatName, state.selectedConnectionId, state.canCreate]).toEqual(['u3', 'Mine', 'chat-1', true]);
+    } finally {
+      mocks.collections.universes = original;
+    }
+  });
+
+  it('lists greetings by their opening words with the persona filled in, and names an empty one', async () => {
+    const card = mocks.collections.universes[0];
+    const original = card.data;
+    card.data = { scenarios: [{ name: 'night', greetings: ['', '**Hello** {{user}}.\n\nMore text.'] }] };
+    try {
+      const { app } = mountDialog();
+      await flushPromises();
+      const state = dialogState(app);
+      state.pickedPersona = 'ch1';
+      state.pickUniverse('u1');
+      await flushPromises();
+      expect(app.findAll('[data-greeting-line]').map((line) => line.text())).toEqual(['1Empty', '2Hello Zel.']);
+      expect(app.find('[data-greeting-empty]').text()).toBe('This greeting is empty.');
+      await app.find('[data-greeting-line="1"]').trigger('click');
+      expect(state.greetingIndex).toBe(1);
     } finally {
       card.data = original;
     }

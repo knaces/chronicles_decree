@@ -186,11 +186,9 @@ watch(
   },
 );
 
-// Another number of columns puts every row elsewhere; stay at the open one.
-watch(columns, async () => {
-  const rows = props.rows;
-  if (!rows || props.currentKey === null) return;
-  const index = rows.findIndex((item, at) => rowKeyFor(item, at) === props.currentKey);
+/** Scroll the row with this key into view. */
+async function reveal(key: string | number): Promise<void> {
+  const index = props.rows?.findIndex((item, at) => rowKeyFor(item, at) === key) ?? -1;
   if (index < 0) return;
   await nextTick();
   if (virtualized.value) {
@@ -198,7 +196,14 @@ watch(columns, async () => {
   } else {
     rowsEl.value?.querySelector(`[data-index="${index}"]`)?.scrollIntoView({ block: 'nearest' });
   }
+}
+
+// Another number of columns puts every row elsewhere; stay at the open one.
+watch(columns, () => {
+  if (props.currentKey !== null) void reveal(props.currentKey);
 });
+
+defineExpose({ columns, reveal });
 </script>
 
 <template>

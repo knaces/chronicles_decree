@@ -7,11 +7,10 @@ import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import FormField from '@/components/container/FormField.vue';
-import USelect from '@nuxt/ui/components/Select.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import ContainerFooter from '@/components/container/ContainerFooter.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
-import GreetingPreview from './GreetingPreview.vue';
-import VariantPager from './VariantPager.vue';
+import GreetingPicker from './GreetingPicker.vue';
 import type { Card } from '@/contracts/wire.generated';
 import { useChatStore } from '@/stores';
 import {
@@ -44,7 +43,6 @@ const scenarioOptions = computed(() => buildScenarioOptions(scenarios.value));
 const selected = computed(() => scenarios.value.find((entry) => entry.name === pickedName.value));
 const note = computed(() => selected.value?.note?.trim() ?? '');
 const greetings = computed(() => scenarioGreetings(selected.value));
-const greetingText = computed(() => greetings.value[greetingIndex.value]?.trim() ?? '');
 const changed = computed(() => pickedName.value !== props.scenario);
 const effect = computed(() => scenarioSwitchEffect(chat.rows ?? [], greetings.value.length > 0));
 const canApply = computed(() => changed.value && !chat.isGenerating && !busy.value);
@@ -102,8 +100,9 @@ async function apply(): Promise<void> {
         @submit.prevent="apply"
       >
         <FormField label="Scenario" help="A scenario sets the situation and rules on top of the card." name="scenario">
-          <USelect
+          <USelectMenu
             v-model="picked"
+            value-key="value"
             :items="scenarioOptions"
             :disabled="busy"
             data-chat-scenario-select
@@ -119,19 +118,12 @@ async function apply(): Promise<void> {
               Replies from now on follow {{ pickedName ? 'the new scenario' : 'the universe card alone' }}.
             </p>
           </div>
-          <GreetingPreview
-            v-if="greetingText"
-            data-chat-scenario-greeting
-            :text="greetingText"
+          <GreetingPicker
+            v-if="greetings.length > 0"
+            v-model:index="greetingIndex"
+            :greetings="greetings"
             :universe="props.universe"
-          />
-          <VariantPager
-            v-if="greetings.length > 1"
-            noun="greeting"
-            :index="greetingIndex"
-            :total="greetings.length"
-            :busy="busy"
-            @step="greetingIndex += $event"
+            :disabled="busy"
           />
         </template>
         <p v-else class="text-sm text-muted" role="status">This scenario is already active.</p>

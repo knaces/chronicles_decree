@@ -6,16 +6,26 @@ import { computed, ref } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
+import LorebookSize from '@/components/panels/LorebookSize.vue';
 import WithHelp from '@/components/container/WithHelp.vue';
 import { universeCharacterItems } from '@/components/library/universe-character-items';
 import type { Card } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
+import { useSettingsStore } from '@/stores';
 
-const props = withDefaults(defineProps<{ universe: Card; disabled?: boolean }>(), { disabled: false });
+const emit = defineEmits<{ viewLorebook: [] }>();
+const settings = useSettingsStore();
+const props = withDefaults(defineProps<{ universe: Card; connectionId?: string; disabled?: boolean }>(), {
+  connectionId: '',
+  disabled: false,
+});
 const lorebook = defineModel<boolean>('lorebook', { required: true });
 const picked = defineModel<string[]>('characters', { required: true });
 
 const items = computed(() => universeCharacterItems(props.universe));
+const contextSize = computed(
+  () => settings.connectionById(props.connectionId)?.context_size,
+);
 const entryCount = computed(() => props.universe.data?.lorebook?.length ?? 0);
 const open = ref(false);
 const allPicked = computed(() => picked.value.length === items.value.length);
@@ -37,18 +47,36 @@ function pick(key: string, on: boolean): void {
     class="col-span-full m-0 flex min-w-0 flex-col gap-3 rounded-md border border-default px-3 pt-1 pb-3"
   >
     <legend class="px-1 text-sm font-semibold text-toned">From this universe</legend>
-    <WithHelp
-      v-if="entryCount > 0"
-      label="Lorebook of the universe"
-      text="Facts that join the prompt when they come up. You can change this later in the Lore panel of the chat. The description and instructions of the universe always apply."
-    >
-      <USwitch
-        v-model="lorebook"
-        data-new-chat-universe-lorebook
-        :label="`Use its lorebook (${entryCount === 1 ? '1 entry' : `${entryCount} entries`})`"
-        :disabled="props.disabled"
+    <div v-if="entryCount > 0" class="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-1">
+      <WithHelp
+        label="Lorebook of the universe"
+        text="Facts that join the prompt when they come up. You can change this later in the Lore panel of the chat. The description and instructions of the universe always apply."
+      >
+        <USwitch
+          v-model="lorebook"
+          data-new-chat-universe-lorebook
+          label="Use its lorebook"
+          :disabled="props.disabled"
+        />
+      </WithHelp>
+      <LorebookSize
+        v-if="props.universe.lorebook_size"
+        :size="props.universe.lorebook_size"
+        :context-size="contextSize"
       />
-    </WithHelp>
+      <UButton
+        data-new-chat-universe-lorebook-view
+        label="View"
+        title="Read its entries"
+        aria-label="View the lorebook of the universe"
+        :icon="icons.eye"
+        size="sm"
+        color="neutral"
+        variant="outline"
+        class="touch-target"
+        @click="emit('viewLorebook')"
+      />
+    </div>
     <template v-if="items.length > 0">
       <WithHelp
         label="Characters of the universe"

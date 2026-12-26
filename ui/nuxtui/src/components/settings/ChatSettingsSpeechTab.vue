@@ -2,7 +2,7 @@
 // Chat settings Speech tab: this chat's overrides for reading messages aloud.
 // Emptying a control returns it to the profile's value.
 import { computed } from 'vue';
-import USelect from '@nuxt/ui/components/Select.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import BrowserVoiceField from '@/components/speech/BrowserVoiceField.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
 import { useVoiceSource } from '@/composables/use-voice-source';
@@ -73,9 +73,10 @@ function setText(key: string, value: unknown): void {
       :error="props.errors[def.key]"
       @clear="emit('clear-value', def.key)"
     >
-      <USelect
+      <USelectMenu
         :data-setting-input="def.key"
         :model-value="text(def.key) || INHERIT_SELECT_VALUE"
+        value-key="value"
         :items="items"
         :disabled="props.connectionsLoading"
         class="w-full"

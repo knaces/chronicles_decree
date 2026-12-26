@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h, nextTick, reactive, ref } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
-import USelect from '@nuxt/ui/components/Select.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 
 const mocks = vi.hoisted(() => ({ chat: null as any }));
 
@@ -62,7 +62,7 @@ async function openDialog() {
   await nextTick();
   await flushPromises();
   const pick = async (value: string) => {
-    wrapper.findAllComponents(USelect)[0]!.vm.$emit('update:modelValue', value);
+    (wrapper.findAllComponents(USelectMenu)[0] as any).vm.$emit('update:modelValue', value);
     await flushPromises();
   };
   const submit = async () => {
@@ -83,9 +83,9 @@ describe('ChatScenarioDialog', () => {
 
     await pick('Dusk');
     expect(effect()).toContain('is replaced');
-    query('button[aria-label="Next greeting"]')!.click();
+    query('[data-greeting-line="1"]')!.click();
     await flushPromises();
-    expect(query('[data-chat-scenario-greeting]')?.textContent).toBe('Lanterns glow.');
+    expect(query('[data-greeting-text] [data-markdown-prose]')?.textContent).toBe('Lanterns glow.');
 
     mocks.chat.rows = [greetingRow, storyRow];
     await nextTick();

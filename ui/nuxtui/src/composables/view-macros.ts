@@ -4,7 +4,10 @@
 // message rows inject them.
 import { computed, inject, onMounted, provide, type ComputedRef, type InjectionKey } from 'vue';
 import type { ViewMacros } from '@/components/chat/view-transforms';
-import { useChatStore, useCollectionsStore } from '@/stores';
+import type { Card } from '@/contracts/wire.generated';
+import { entityDisplayName } from '@/shared/entities';
+import { useChatStore, useCollectionsStore, useSettingsStore } from '@/stores';
+import { getByPath } from '@/stores/helpers';
 
 const NO_COMPANION = 'a companion';
 const VIEW_MACROS: InjectionKey<ComputedRef<ViewMacros>> = Symbol('view-macros');
@@ -27,6 +30,30 @@ export function startingViewMacros(universe: string, user: string): ViewMacros {
     allparty: name,
     allnotuser: NO_COMPANION,
   };
+}
+
+/**
+ * Macro values for a greeting: those of the open chat, else those a new chat
+ * starts with. `userName` is the persona picked for it; without one the persona
+ * of the profile counts.
+ */
+export function useGreetingMacros(
+  universe: () => Card | null,
+  userName: () => string | undefined,
+): ComputedRef<ViewMacros> {
+  const collections = useCollectionsStore();
+  const settings = useSettingsStore();
+  const chatMacros = injectViewMacros();
+  return computed(() => {
+    if (chatMacros.value) return chatMacros.value;
+    const card = universe();
+    const id = getByPath(settings.effectiveValues, 'party.user_character_id');
+    const persona = (collections.characters ?? []).find((entry) => entry.id === id);
+    return startingViewMacros(
+      card ? entityDisplayName(card) : '',
+      userName() ?? (persona ? entityDisplayName(persona) : ''),
+    );
+  });
 }
 
 export function provideViewMacros(): void {

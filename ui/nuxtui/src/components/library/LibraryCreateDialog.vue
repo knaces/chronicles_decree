@@ -15,6 +15,7 @@ import DialogContainer from '@/components/container/DialogContainer.vue';
 import { useLibraryStore } from '@/stores';
 import {
   buildLibraryCreateBody,
+  buildPersonaCreateBody,
   defaultLibraryCreateDraft,
   libraryCreateTitle,
   validateLibraryCreate,
@@ -30,8 +31,10 @@ const props = withDefaults(
   defineProps<{
     kind: LibraryRouteKind;
     open?: boolean;
+    /** A character the user plays; asks for the description too. */
+    persona?: boolean;
   }>(),
-  { open: false },
+  { open: false, persona: false },
 );
 
 const emit = defineEmits<{
@@ -46,7 +49,7 @@ const fieldErrors = ref<Partial<Record<LibraryCreateField, string>>>({});
 const formError = ref<string | null>(null);
 const busy = ref(false);
 
-const title = computed(() => libraryCreateTitle(props.kind));
+const title = computed(() => (props.persona ? 'New persona' : libraryCreateTitle(props.kind)));
 const needsText = computed(
   () => props.kind === 'promptbook' || props.kind === 'quick-replies',
 );
@@ -104,7 +107,11 @@ async function createEntity(): Promise<LibraryEntity | null> {
     case 'universes':
       return library.createUniverse(buildLibraryCreateBody('universes', draftValue));
     case 'characters':
-      return library.createCharacter(buildLibraryCreateBody('characters', draftValue));
+      return library.createCharacter(
+        props.persona
+          ? buildPersonaCreateBody(draftValue)
+          : buildLibraryCreateBody('characters', draftValue),
+      );
     case 'lorebooks':
       return library.createLorebook(buildLibraryCreateBody('lorebooks', draftValue));
     case 'promptbook':
@@ -215,6 +222,22 @@ async function submit(): Promise<void> {
         >
           {{ fieldErrors.placement }}
         </p>
+
+        <FormField
+          v-if="persona"
+          label="Description" help="Who you are in the story. The AI reads it. You can add more in the Library later."
+          name="text"
+        >
+          <UTextarea
+            data-library-create-description
+            :model-value="draft.text"
+            :rows="4"
+            :disabled="busy"
+            placeholder="Looks, manner, background"
+            class="w-full"
+            @update:model-value="setField('text', $event)"
+          />
+        </FormField>
 
         <FormField
           v-if="needsText"

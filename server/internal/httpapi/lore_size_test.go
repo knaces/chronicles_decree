@@ -105,3 +105,67 @@ func TestLorebookSizes(t *testing.T) {
 		})
 	}
 }
+
+// A universe says what its own lorebook holds in every read; one without
+// entries has no size.
+func TestUniverseLorebookSize(t *testing.T) {
+	h := newHarness(t, harnessOptions{})
+	client := newJarClient(t)
+	h.setupAdmin(t, client)
+
+	type card struct {
+		ID   string         `json:"id"`
+		Size *lore.BookSize `json:"lorebook_size"`
+	}
+	create := func(name string, lorebook []map[string]any) card {
+		t.Helper()
+		var out struct {
+			Universe card `json:"universe"`
+		}
+		resp := h.jsonReq(t, client, http.MethodPost, "/universes", map[string]any{
+			"name": name, "data": map[string]any{"lorebook": lorebook},
+		})
+		resp.expect(t, http.StatusOK)
+		resp.decode(t, &out)
+		return out.Universe
+	}
+	bare := create("bare", nil)
+	if bare.Size != nil {
+		t.Fatalf("no lorebook, but size = %+v", bare.Size)
+	}
+	full := create("harbor", []map[string]any{
+		{"key": "fog", "spec": map[string]any{"description": "Fog hides the harbor every night."}},
+		{"key": "curse", "spec": map[string]any{
+			"description": "Nobody leaves the town.", "ignore_budget": true,
+			"match": map[string]any{"keyword": map[string]any{"list": []string{"leave"}}},
+		}},
+	})
+
+	var one struct {
+		Universe card `json:"universe"`
+	}
+	resp := h.jsonReq(t, client, http.MethodGet, "/universes/"+full.ID, nil)
+	resp.expect(t, http.StatusOK)
+	resp.decode(t, &one)
+	var list struct {
+		Universes []card `json:"universes"`
+	}
+	resp = h.jsonReq(t, client, http.MethodGet, "/universes", nil)
+	resp.expect(t, http.StatusOK)
+	resp.decode(t, &list)
+	reads := []card{full, one.Universe}
+	for _, item := range list.Universes {
+		if item.ID == full.ID {
+			reads = append(reads, item)
+		}
+	}
+	if len(reads) != 3 {
+		t.Fatal("the universe is not listed")
+	}
+	for _, read := range reads {
+		size := read.Size
+		if size == nil || size.Entries != 2 || size.AlwaysEntries != 1 || size.IgnoreBudgetEntries != 1 || size.Tokens <= 0 {
+			t.Fatalf("size = %+v, want 2 entries, 1 always active, 1 ignoring the budget", size)
+		}
+	}
+}

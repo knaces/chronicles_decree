@@ -11,6 +11,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import FormField from '@/components/container/FormField.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import { useCollectionsStore, useLibraryStore, useSettingsStore } from '@/stores';
 import type { CollectionKind } from '@/stores';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
@@ -215,8 +216,9 @@ function retryFailed(): void {
         name="entity"
         :help="`Choose the ${kindLabel.toLowerCase()} to export.`"
       >
-        <USelect
+        <USelectMenu
           data-export-entity
+          value-key="value"
           :items="entityOptions"
           :model-value="selectedId"
           :placeholder="

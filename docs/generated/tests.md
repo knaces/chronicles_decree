@@ -884,6 +884,7 @@ No test functions.
 - TestUIStateIntegrationFlow
 - TestUnclosedThinkingAtLimit
 - TestUniverseActionRouteSubmission
+- TestUniverseLorebookSize
 - TestUnknownAPIPathJSON404AndStaticFallback
 - TestValidateCacheIntent
 - TestValidateCompressionRequests

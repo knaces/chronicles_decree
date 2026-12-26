@@ -75,6 +75,7 @@ func (h *handlers) createChat(c *Call, req ChatCreateRequest) (ChatResponse, err
 		GreetingIndex:     req.GreetingIndex,
 		UniverseLorebook:  req.UniverseLorebook,
 		PartyCharacterIDs: req.PartyCharacterIDs,
+		UserCharacterID:   req.UserCharacterID,
 	}, req.UniverseCharacters)
 	if err != nil {
 		return ChatResponse{}, err

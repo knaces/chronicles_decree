@@ -1,8 +1,11 @@
 package httpapi
 
 import (
+	"encoding/json"
+
 	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/lorebook"
+	"chronicles-decree/server/internal/universe"
 )
 
 // Book sizes are added to lorebook responses here, so managers never count
@@ -18,6 +21,20 @@ func (h *handlers) withLorebookSizes(c *Call, books []lorebook.Book) error {
 		books[i].Size = &size
 	}
 	return nil
+}
+
+// withUniverseLorebookSize adds the size of the card's own lorebook, if it has one.
+func withUniverseLorebookSize(c *Call, card universe.Card) universe.Card {
+	if len(card.Data.Lorebook) == 0 {
+		return card
+	}
+	specs := make([]json.RawMessage, len(card.Data.Lorebook))
+	for i, entry := range card.Data.Lorebook {
+		specs[i] = entry.Spec
+	}
+	size := c.Space.LoreSizes.Size(specs)
+	card.LorebookSize = &size
+	return card
 }
 
 // lorebookSize is nil when the entries cannot be read: a save that is already

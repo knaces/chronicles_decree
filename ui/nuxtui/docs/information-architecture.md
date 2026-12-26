@@ -71,7 +71,7 @@ Main Bar: [Close chat] [Chat Name + Universe / Scenario = chat menu: Rename, Bra
 
 | Surface id | Contexts | Default host | Allowed hosts | Purpose |
 |---|---|---|---|---|
-| `chats.new` | profile | overlay (dialog) | overlay | new chat form |
+| `chats.new` | profile | overlay (wide dialog) | overlay | universe browser, then the new chat form |
 | `chat.settings` | chat | overlay (slideover) | overlay, window | General/History/Images/Regex |
 | `chat.search` | chat | inline strip | inline | in-chat search strip |
 | `chat.party` | chat | panel tab | panel, window, overlay | party roster/settings |
@@ -85,6 +85,7 @@ Main Bar: [Close chat] [Chat Name + Universe / Scenario = chat menu: Rename, Bra
 | `media.inspector` | chat image | overlay | overlay, window | image metadata/anchor/move/delete/regenerate |
 | `guided.dialog` | host-bound | overlay (fullscreen dialog) | overlay only | overlay-only self-dialog: stepper + request cards + merge |
 | `library.editor` | kind+id | page pane | page, window | record editor body inside Library container |
+| `lorebook.view` | kind+id | own window (in the app a dialog on top of what opened it) | window | read-only lorebook of the library or of a universe |
 | `library.import` | library | overlay | overlay | bundle/archive/SillyTavern/templates flows |
 | `connection.editor` | kind+id | page pane | page pane, window | record editor body inside Connections container |
 | `app.command-palette` | profile | overlay (self-dialog) | overlay | command palette/spotlight (navigation/actions/profile search) |

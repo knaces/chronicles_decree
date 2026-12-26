@@ -11,6 +11,7 @@ import (
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/space"
+	"chronicles-decree/server/internal/universe"
 )
 
 func TestSpacePartyProfilePersonaInitialization(t *testing.T) {
@@ -67,6 +68,51 @@ func TestSpacePartyProfilePersonaInitialization(t *testing.T) {
 	}
 	if personaParty.User.CharacterID != sheet.ID || personaParty.User.Name != sheet.DisplayName {
 		t.Fatalf("party user = %+v, want id=%s name=%s", personaParty.User, sheet.ID, sheet.DisplayName)
+	}
+
+	// A persona picked for the chat wins over the profile, is in place before
+	// the greeting is written, and may be none.
+	card, err := sp.Universes.Create(ctx, universe.CardInput{Name: "Inn", Data: universe.CardData{
+		Scenarios: []universe.Scenario{{Name: "door", Greetings: []string{"Welcome, {{user}}."}}},
+	}})
+	if err != nil {
+		t.Fatalf("Universes.Create: %v", err)
+	}
+	other, err := sp.Characters.Create(ctx, character.SheetInput{Name: "Other Self"})
+	if err != nil {
+		t.Fatalf("Characters.Create other: %v", err)
+	}
+	none := ""
+	for _, tc := range []struct {
+		persona  *string
+		id, name string
+		greeting string
+	}{
+		{nil, sheet.ID, sheet.DisplayName, "Welcome, " + sheet.DisplayName + "."},
+		{&other.ID, other.ID, other.DisplayName, "Welcome, " + other.DisplayName + "."},
+		{&none, "", "", "Welcome, User."},
+	} {
+		created, err := sp.Chat.Create(ctx, chat.CreateInput{
+			Name: "Picked", UniverseID: card.ID, Scenario: "door", UserCharacterID: tc.persona,
+		})
+		if err != nil {
+			t.Fatalf("Chat.Create picked %q: %v", tc.id, err)
+		}
+		state, err := sp.Party.Get(ctx, created.ID)
+		if err != nil {
+			t.Fatalf("Party.Get picked %q: %v", tc.id, err)
+		}
+		if state.User.CharacterID != tc.id || state.User.Name != tc.name {
+			t.Fatalf("picked party user = %+v, want id=%q name=%q", state.User, tc.id, tc.name)
+		}
+		rows, err := sp.Chat.AllRows(ctx, created.ID)
+		if err != nil || len(rows) != 1 || rows[0].Text != tc.greeting {
+			t.Fatalf("greeting rows = %+v, %v, want %q", rows, err, tc.greeting)
+		}
+	}
+	unknown := "missing-pick"
+	if _, err := sp.Chat.Create(ctx, chat.CreateInput{Name: "Bad pick", UserCharacterID: &unknown}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("Chat.Create unknown persona err = %v, want validation", err)
 	}
 
 	// An unknown persona character id fails chat creation and rolls back.

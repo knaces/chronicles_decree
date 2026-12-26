@@ -357,10 +357,16 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	chatOpts.GreetingRoster = func(ctx context.Context, tx storage.Tx) (scroll.PartyRoster, error) {
 		return partyMgr.PromptRoster(ctx, tx)
 	}
-	chatOpts.InitChat = append(chatOpts.InitChat, func(ctx context.Context, tx storage.Tx) error {
-		return partyMgr.InitTx(ctx, tx)
-	})
-	chatOpts.InitParty = func(ctx context.Context, tx storage.Tx, characterIDs []string) error {
+	chatOpts.InitParty = func(ctx context.Context, tx storage.Tx, personaID *string, characterIDs []string) error {
+		var err error
+		if personaID == nil {
+			err = partyMgr.InitTx(ctx, tx)
+		} else {
+			err = partyMgr.InitPersonaTx(ctx, tx, *personaID)
+		}
+		if err != nil {
+			return err
+		}
 		return partyMgr.SeedMembersTx(ctx, tx, characterIDs)
 	}
 	chatOpts.CloneChat = append(chatOpts.CloneChat, func(ctx context.Context, srcTx, dstTx storage.Tx) error {

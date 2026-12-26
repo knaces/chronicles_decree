@@ -93,11 +93,13 @@ type Hooks struct {
 	// macros. Nil leaves {{user}} and roster macros literal.
 	GreetingRoster func(ctx context.Context, tx storage.Tx) (scroll.PartyRoster, error)
 	// InitChat hooks run inside the chat creation transaction after settings
-	// and before the initial greeting row, which needs the seeded roster.
+	// and before the party is made.
 	InitChat []func(ctx context.Context, tx storage.Tx) error
-	// InitParty adds the library characters picked for a new chat to its party,
-	// inside the chat creation transaction after the InitChat hooks.
-	InitParty func(ctx context.Context, tx storage.Tx, characterIDs []string) error
+	// InitParty makes the party of a new chat: its user (nil takes the profile
+	// persona, empty is no persona) and the library characters picked for it. It
+	// runs inside the chat creation transaction after the InitChat hooks and
+	// before the initial greeting row, which needs the roster.
+	InitParty func(ctx context.Context, tx storage.Tx, personaID *string, characterIDs []string) error
 	// UniverseChanged runs inside the settings transaction that gave the chat
 	// another universe card, after the settings are written. Nil does nothing.
 	UniverseChanged func(ctx context.Context, tx storage.Tx) error

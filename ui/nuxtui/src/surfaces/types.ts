@@ -77,6 +77,8 @@ export interface SurfaceDefinition {
   /** Overlay that only shows something: a click beside it closes it. */
   informational?: boolean;
   overlayVariant?: SurfaceOverlayVariant;
+  /** Wider centered modal, for a body with things side by side. */
+  wide?: boolean;
 }
 
 export type { SurfaceDefinition as SurfaceDef };

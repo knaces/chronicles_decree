@@ -27,6 +27,7 @@ describe('UI-state defaults', () => {
       quickReplySend: 'send',
       debug: { payloadPreview: false },
       lastChatId: null,
+      lastPersonaId: null,
       pinnedChatIds: [],
       tourSeen: false,
       galleryTagSets: [],
@@ -49,6 +50,7 @@ describe('UI-state defaults', () => {
       historyFilters: { role: 'user', origin: 'party', bogus: 'x' },
       debug: { payloadPreview: true, extra: 5 },
       lastChatId: 'chat:1',
+      lastPersonaId: '',
       tourSeen: true,
       rebuildHint: false,
     });
@@ -58,6 +60,7 @@ describe('UI-state defaults', () => {
     expect(merged.historyFilters).toEqual({ role: 'user', origin: 'party' });
     expect(merged.debug).toEqual({ payloadPreview: true, extra: 5 });
     expect(merged.lastChatId).toBe('chat:1');
+    expect(merged.lastPersonaId).toBe('');
     expect(merged.tourSeen).toBe(true);
     expect(merged.rebuildHint).toBe(false);
   });

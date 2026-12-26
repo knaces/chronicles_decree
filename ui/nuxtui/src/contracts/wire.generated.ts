@@ -784,6 +784,7 @@ export const CardSchema = z.looseObject({
   display_name: z.string(),
   fingerprint: z.string(),
   id: z.string(),
+  lorebook_size: BookSizeSchema.nullable().optional(),
   name: z.string(),
   revision: z.number().int(),
   tags: z.array(z.string()),
@@ -942,6 +943,7 @@ export const ChatCreateRequestSchema = z.looseObject({
   universe_characters: z.array(z.string()).optional(),
   universe_id: z.string(),
   universe_lorebook: z.boolean().nullable().optional(),
+  user_character_id: z.string().nullable().optional(),
 });
 export type ChatCreateRequest = z.infer<typeof ChatCreateRequestSchema>;
 
@@ -956,6 +958,7 @@ export const ChatCreateRequestStrictSchema = z.strictObject({
   universe_characters: z.array(z.string()).optional(),
   universe_id: z.string(),
   universe_lorebook: z.boolean().nullable().optional(),
+  user_character_id: z.string().nullable().optional(),
 });
 export type ChatCreateRequestStrict = z.infer<typeof ChatCreateRequestStrictSchema>;
 

@@ -9,6 +9,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import WithHelp from '@/components/container/WithHelp.vue';
 import FormField from '@/components/container/FormField.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
@@ -222,9 +223,10 @@ async function confirmDelete(): Promise<void> {
               class="touch-target w-44"
             />
           </FormField>
-          <USelect
+          <USelectMenu
             v-model="exportId"
             data-shared-export-item
+            value-key="value"
             :items="exportItems"
             placeholder="Choose one"
             aria-label="Item to export"

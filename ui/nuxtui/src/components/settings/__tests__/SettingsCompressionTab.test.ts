@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { enableAutoUnmount } from '@vue/test-utils';
-import USelect from '@nuxt/ui/components/Select.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import ConfigField from '@/components/config-form/ConfigField.vue';
 import { useDraftsStore } from '@/stores';
@@ -212,7 +212,7 @@ describe('SettingsCompressionTab', () => {
     expect(app.find('[data-compression-llm-note]').text()).toContain('alternative');
     expect(app.find('[data-compression-llm-no-connection]').exists()).toBe(true);
 
-    const select = field(app, 'compression.llm.connection_id').findComponent(USelect) as any;
+    const select = field(app, 'compression.llm.connection_id').findComponent(USelectMenu) as any;
     expect(select.props('items').map((item: { label: string }) => item.label).join()).not.toContain('Painter');
     await select.vm.$emit('update:modelValue', 'cheap');
     await nextTick();

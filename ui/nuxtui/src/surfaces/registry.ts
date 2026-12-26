@@ -54,6 +54,7 @@ const mediaLightbox = () => import('@/components/media/MediaLightbox.vue');
 const mediaInspector = () => import('@/components/media/MediaInspector.vue');
 const libraryEditorHost = () => import('@/components/library/LibraryEditorHost.vue');
 const connectionEditorHost = () => import('@/components/connections/ConnectionEditorHost.vue');
+const lorebookReader = () => import('@/components/library/lorebook/LorebookReader.vue');
 const libraryImportDialog = () => import('@/components/library/LibraryImportDialog.vue');
 const guidedDialog = () => import('@/components/guided/GuidedDialog.vue');
 const commandPaletteDialog = () => import('@/components/shell/CommandPaletteDialog.vue');
@@ -68,6 +69,7 @@ const SURFACE_LIST: SurfaceDefinition[] = [
     hosts: ['overlay'],
     defaultHost: 'overlay',
     instanceKey: () => profileInstanceKey(),
+    wide: true,
     load: newChatDialog,
   },
   {
@@ -200,6 +202,16 @@ const SURFACE_LIST: SurfaceDefinition[] = [
     defaultHost: 'page',
     instanceKey: contextInstanceKey,
     load: libraryEditorHost,
+  },
+  {
+    // In the app it is the body of LorebookReaderDialog, on top of what opened it.
+    id: 'lorebook.view',
+    title: () => 'Lorebook',
+    contexts: ['kind+id'],
+    hosts: ['window'],
+    defaultHost: 'window',
+    instanceKey: contextInstanceKey,
+    load: lorebookReader,
   },
   {
     id: 'library.import',

@@ -11,6 +11,27 @@ export interface SelectOption<Value extends string | number = string> {
   value: Value;
 }
 
+/** "1 scenario", "3 scenarios"; empty for none. */
+export function countLabel(count: number, noun: string): string {
+  if (count === 0) return '';
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
+
+/**
+ * The persona a new chat starts with: the one of the profile, else the one the
+ * last chat was made with, else none. A character that is gone is passed over.
+ */
+export function defaultPersonaId(
+  profileId: unknown,
+  lastId: string | null,
+  characters: readonly { id: string }[],
+): string {
+  return (
+    [profileId, lastId].find(
+      (id): id is string => typeof id === 'string' && characters.some((sheet) => sheet.id === id),
+    ) ?? ''
+  );
+}
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -89,6 +110,8 @@ export interface NewChatPayloadInput {
   name: string;
   universeId: string;
   scenario?: string | null;
+  /** Character the user plays: '' for none, null leaves it to the profile. */
+  personaId?: string | null;
   connectionId: string;
   promptbookRefs: readonly string[];
   lorebookRefs?: readonly string[];
@@ -120,6 +143,7 @@ export function buildNewChatPayload(input: NewChatPayloadInput): ChatCreateReque
     universe_characters: [...(input.universeCharacters ?? [])],
     universe_lorebook: input.universeLorebook ?? true,
   };
+  if (typeof input.personaId === 'string') payload.user_character_id = input.personaId;
   if (input.characterIds && input.characterIds.length > 0) {
     payload.party_character_ids = [...input.characterIds];
   }

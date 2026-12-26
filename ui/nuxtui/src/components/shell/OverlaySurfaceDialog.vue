@@ -65,6 +65,7 @@ function onOpen(open: boolean): void {
     :closable="!busy"
     :dismissible="!busy"
     :informational="definition?.informational"
+    :wide="definition?.wide"
     :unsaved="footer.unsaved.value"
     @update:open="onOpen"
   >
