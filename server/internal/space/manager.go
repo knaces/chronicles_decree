@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"strings"
 	"sync"
@@ -46,7 +45,8 @@ import (
 )
 
 // Options configures the space manager. IdleTTL <= 0 disables idle sweeping.
-// ModelInfo and Tokenizer are shared app-wide services; nil creates defaults.
+// ModelInfo and Tokenizer are shared app-wide services; nil creates defaults,
+// a ModelInfo without downloads.
 // AppValues resolves effective application config values for the per-space
 // compression worker (nil disables it). SidecarAvailable reports whether the
 // compression sidecar at an endpoint is ready, else why (nil = never ready).
@@ -78,14 +78,13 @@ type spaceEntry struct {
 // space or opens a fresh one after a close completes. Delete refuses pinned
 // spaces with apperr.Busy; an absent space deletes idempotently.
 type Manager struct {
-	dataDir       string
-	defs          *defaults.Manager
-	clock         func() time.Time
-	opts          Options
-	modelInfo     *modelinfo.Service
-	ownsModelInfo bool
-	tokenizers    *tokenizer.Factory
-	loreSizes     *lore.Sizer
+	dataDir    string
+	defs       *defaults.Manager
+	clock      func() time.Time
+	opts       Options
+	modelInfo  *modelinfo.Service
+	tokenizers *tokenizer.Factory
+	loreSizes  *lore.Sizer
 
 	mu     sync.Mutex
 	spaces map[string]*spaceEntry
@@ -115,11 +114,9 @@ func NewManager(dataDir string, defs *defaults.Manager, clock func() time.Time, 
 		clock = time.Now
 	}
 	modelInfo := opts.ModelInfo
-	ownsModelInfo := false
 	if modelInfo == nil {
-		modelInfo = modelinfo.New(dataDir, http.DefaultClient, clock)
-		modelInfo.Start()
-		ownsModelInfo = true
+		// Not started: only the caller's own service downloads catalogs.
+		modelInfo = modelinfo.New(dataDir, nil, clock)
 	}
 	opts.ModelInfo = modelInfo
 	tokenizers := opts.Tokenizer
@@ -128,17 +125,16 @@ func NewManager(dataDir string, defs *defaults.Manager, clock func() time.Time, 
 	}
 	opts.Tokenizer = tokenizers
 	return &Manager{
-		dataDir:       dataDir,
-		defs:          defs,
-		clock:         clock,
-		opts:          opts,
-		modelInfo:     modelInfo,
-		ownsModelInfo: ownsModelInfo,
-		tokenizers:    tokenizers,
-		loreSizes:     newLoreSizer(tokenizers),
-		spaces:        make(map[string]*spaceEntry),
-		deleting:      make(map[string]bool),
-		checking:      make(map[string]int),
+		dataDir:    dataDir,
+		defs:       defs,
+		clock:      clock,
+		opts:       opts,
+		modelInfo:  modelInfo,
+		tokenizers: tokenizers,
+		loreSizes:  newLoreSizer(tokenizers),
+		spaces:     make(map[string]*spaceEntry),
+		deleting:   make(map[string]bool),
+		checking:   make(map[string]int),
 	}
 }
 
@@ -692,12 +688,7 @@ func (m *Manager) Close(ctx context.Context) error {
 			errs = append(errs, fmt.Errorf("space: close %q: %w", id, err))
 		}
 	}
-	ownsModelInfo := m.ownsModelInfo
-	m.ownsModelInfo = false
 	m.mu.Unlock()
-	if ownsModelInfo && m.modelInfo != nil {
-		m.modelInfo.Close()
-	}
 	return errors.Join(errs...)
 }
 

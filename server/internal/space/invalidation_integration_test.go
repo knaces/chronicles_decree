@@ -447,20 +447,22 @@ func TestInternalDeleteConnectionReferenceGuard(t *testing.T) {
 }
 
 func TestInternalDeleteConnectionConcurrentChatReference(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
 	for i := 0; i < 5; i++ {
+		setup := context.Background()
 		sp, _, _, _ := newInternalSpace(t)
 		apiID := seedProviderAPIInternal(t, sp)
 		conn := createConnectionInternal(t, sp, apiID, "race-conn", 8192)
-		created, err := sp.Chat.Create(ctx, chat.CreateInput{Name: "Race Chat"})
+		created, err := sp.Chat.Create(setup, chat.CreateInput{Name: "Race Chat"})
 		if err != nil {
 			t.Fatalf("Chat.Create: %v", err)
 		}
-		settings, err := sp.Chat.GetSettings(ctx, created.ID)
+		settings, err := sp.Chat.GetSettings(setup, created.ID)
 		if err != nil {
 			t.Fatalf("GetSettings: %v", err)
 		}
+		// The limit covers the race only: opening the databases can be slow.
+		ctx, cancel := context.WithTimeout(setup, 5*time.Second)
+		defer cancel()
 		var wg sync.WaitGroup
 		var deleteErr, patchErr error
 		wg.Add(2)
