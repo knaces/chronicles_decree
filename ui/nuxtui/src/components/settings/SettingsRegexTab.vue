@@ -6,14 +6,13 @@
 // store updates mirror while clean. Body owns one rows scroll region; rows
 // virtualize above 50 filtered rules; inline validation errors block Save.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import type { ComponentPublicInstance } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
+import UScrollArea from '@nuxt/ui/components/ScrollArea.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTabs from '@nuxt/ui/components/Tabs.vue';
-import { useVirtualizer } from '@tanstack/vue-virtual';
 import FormFooter from '@/components/container/FormFooter.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { icons } from '@/design/icons';
@@ -347,45 +346,20 @@ async function onOverwrite(): Promise<void> {
   await drafts.overwrite(key);
 }
 
-const virtualizerOptions = computed(() => ({
-  count: filteredRules.value.length,
-  getScrollElement: () => rowsElement(),
-  estimateSize: () => REGEX_VIRTUAL_ROW_HEIGHT,
+/** UScrollArea virtualizes the rows; the tab panel around them does the scrolling. */
+const virtualize = {
+  getScrollElement: rowsElement,
+  estimateSize: REGEX_VIRTUAL_ROW_HEIGHT,
   overscan: 5,
-  enabled: virtualized.value,
+  gap: 8,
   getItemKey: (index: number) => filteredRules.value[index]?.id ?? index,
-  measureElement: (element: Element) => {
-    const el = element as HTMLElement;
-    const height = typeof el.offsetHeight === 'number' ? el.offsetHeight : 0;
-    return height > 0 ? height : REGEX_VIRTUAL_ROW_HEIGHT;
-  },
-}));
-const virtualizer = useVirtualizer(virtualizerOptions);
-
-const virtualRows = computed(() => {
-  if (!virtualized.value) return [];
-  const count = filteredRules.value.length;
-  return virtualizer.value
-    .getVirtualItems()
-    .filter((item) => item.index >= 0 && item.index < count)
-    .map((item) => ({ item, rule: filteredRules.value[item.index] as Rule }));
-});
-const totalVirtualSize = computed(() =>
-  virtualized.value ? virtualizer.value.getTotalSize() : 0,
-);
-
-function assignRowElement(target: Element | ComponentPublicInstance | null): void {
-  if (target && typeof Element !== 'undefined' && target instanceof Element) {
-    virtualizer.value.measureElement(target);
-  }
-}
+};
 
 watch(
   () => `${section.value}|${search.value}|${sort.value}`,
   () => {
     const element = rowsElement();
     if (element) element.scrollTop = 0;
-    if (virtualized.value) virtualizer.value.scrollToOffset(0);
   },
 );
 
@@ -552,38 +526,31 @@ onBeforeUnmount(() => {
             />
           </div>
         </div>
-        <div
+        <UScrollArea
           v-else-if="virtualized"
+          v-slot="{ item: rule, index }"
           data-regex-virtual
           role="list"
           :aria-label="`${section} regex rules`"
-          class="relative w-full"
-          :style="{ height: `${totalVirtualSize}px` }"
+          :items="filteredRules"
+          :virtualize="virtualize"
+          class="shrink-0"
         >
-          <div
-            v-for="{ item, rule } in virtualRows"
-            :key="String(item.key)"
-            :data-index="item.index"
-            :ref="(el) => assignRowElement(el)"
+          <RegexRuleRow
             role="listitem"
             :aria-setsize="String(filteredRules.length)"
-            :aria-posinset="String(item.index + 1)"
-            class="absolute left-0 top-0 w-full"
-            :style="{ transform: `translateY(${item.start}px)` }"
-          >
-            <RegexRuleRow
-              :rule="rule"
-              :section="section"
-              :expanded="isExpanded(rule)"
-              :issues="issuesForRule(rule)"
-              :saving="saving"
-              @toggle-expand="toggleExpand(rule)"
-              @update="(patch) => onRuleUpdate(rule, patch)"
-              @duplicate="onDuplicate(rule)"
-              @delete="requestDelete(rule)"
-            />
-          </div>
-        </div>
+            :aria-posinset="String(index + 1)"
+            :rule="rule"
+            :section="section"
+            :expanded="isExpanded(rule)"
+            :issues="issuesForRule(rule)"
+            :saving="saving"
+            @toggle-expand="toggleExpand(rule)"
+            @update="(patch) => onRuleUpdate(rule, patch)"
+            @duplicate="onDuplicate(rule)"
+            @delete="requestDelete(rule)"
+          />
+        </UScrollArea>
         <div
           v-else
           data-regex-list

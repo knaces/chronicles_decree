@@ -11,6 +11,7 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
+import UToggleGroup from '@nuxt/ui/components/ToggleGroup.vue';
 import type { ConfigControlController, ConfigControlDef } from './types';
 import ConfigJsonTextarea from './ConfigJsonTextarea.vue';
 import ConfigKeywordsTextarea from './ConfigKeywordsTextarea.vue';
@@ -94,7 +95,10 @@ const selectValue = computed(() => {
 });
 
 /** The option in force: set here, else the inherited one. */
-const quickValue = computed(() => listed(storedValue.value ?? effective.value));
+const quickValue = computed(() => listed(storedValue.value ?? effective.value) as string | undefined);
+const quickItems = computed(() =>
+  selectOptions.value.map((option) => ({ ...option, 'data-profile-option': option.value })),
+);
 
 const listValue = computed(() => {
   if (!Array.isArray(storedValue.value)) return undefined;
@@ -231,6 +235,11 @@ function onSelect(value: unknown): void {
     return;
   }
   props.form.setField(props.def.path, undefined);
+}
+
+/** Pressing the option in force reports nothing chosen; it is kept, now set here. */
+function onQuick(value: unknown): void {
+  onSelect(value ?? quickValue.value);
 }
 </script>
 
@@ -369,27 +378,18 @@ function onSelect(value: unknown): void {
         {{ booleanValue ? 'Enabled' : 'Disabled' }}
       </span>
     </div>
-    <div
+    <UToggleGroup
       v-else-if="props.def.control === 'select' && props.def.quick"
       :data-profile-input="props.def.path"
-      role="group"
       :aria-label="props.def.label"
-      class="flex min-w-0 flex-wrap items-center gap-1"
-    >
-      <UButton
-        v-for="option in selectOptions"
-        :key="option.value"
-        type="button"
-        :data-profile-option="option.value"
-        :label="option.label"
-        :aria-pressed="quickValue === option.value ? 'true' : 'false'"
-        :color="quickValue === option.value ? 'primary' : 'neutral'"
-        :variant="quickValue === option.value ? 'soft' : 'outline'"
-        class="touch-target"
-        :disabled="controlDisabled"
-        @click="onSelect(option.value)"
-      />
-    </div>
+      :items="quickItems"
+      :model-value="quickValue"
+      :disabled="controlDisabled"
+      variant="outline"
+      class="flex-wrap"
+      :ui="{ item: 'touch-target' }"
+      @update:model-value="onQuick"
+    />
     <USelect
       v-else-if="props.def.control === 'select'"
       :data-profile-input="props.def.path"

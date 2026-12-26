@@ -793,7 +793,7 @@ describe('SettingsRegexTab', () => {
     const renderedRows = large.app.findAll('[data-regex-row]');
     expect(renderedRows.length).toBeGreaterThan(0);
     expect(renderedRows.length).toBeLessThan(51);
-    expect((virtual.element as HTMLElement).style.height).not.toBe('');
+    expect(virtual.find<HTMLElement>('[data-slot="viewport"]').element.style.blockSize).not.toBe('');
     large.app.unmount();
 
     resetRegexHarness(
