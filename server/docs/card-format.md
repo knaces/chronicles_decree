@@ -79,6 +79,8 @@ A field's `default` is what a new entry starts with. A removal that fits no item
 
 [universe-rp-stats.jsonc](../defaults/universe-rp-stats.jsonc) can be imported and played. A post instruction sends the stored values and asks for a `<stats>` block with only what changed, such as `Mira | hp -4`, `Mira | + iron sword`, or `Mira | status: bleeding`. Rules add it up, remove the block, and raise the level at 100 experience; the State panel shows the result. A line that does not fit is dropped and the old value stays.
 
+The shipped TTRPG universe works the same way without energy and place, and adds a party: `Mira | joins`, `Mira | leaves`, and `Mira | gone`, which removes the person (`TestTTRPGUniverse`).
+
 ## What undoes itself
 
 | Change to a reply | Stored values |

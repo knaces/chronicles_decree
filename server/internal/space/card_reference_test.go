@@ -316,24 +316,8 @@ func TestCustomLayoutExample(t *testing.T) {
 		string(jobs) != `{"Find the ferryman":{"done":1,"note":"No trace.","steps":3}}` {
 		t.Errorf("stored %s %s", road, jobs)
 	}
-	var layouts []extensions.Layout
-	err = sp.Chat.ReadTx(ctx, created.ID, func(tx storage.Tx) error {
-		defs, err := ActiveExtensionDefinitionsTx(ctx, tx, sp.Universes, sp.Extensions)
-		if err != nil {
-			return err
-		}
-		records, err := sp.Extensions.ListRecords(ctx, tx)
-		if err != nil {
-			return err
-		}
-		layouts, err = extensions.Layouts(defs, records)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	drawn := map[string]int{}
-	for _, layout := range layouts {
+	for _, layout := range drawLayouts(t, sp, created.ID) {
 		if layout.Error != "" {
 			t.Errorf("%s: %s", layout.Display, layout.Error)
 		}
@@ -372,4 +356,94 @@ func mergeRules(card any) {
 		all = append(all, rules[section].([]any)...)
 	}
 	rules["request"] = all
+}
+
+// The shipped TTRPG universe: its rules keep health, experience, money,
+// belongings, and the party, and its layout can be drawn.
+func TestTTRPGUniverse(t *testing.T) {
+	ctx := context.Background()
+	sp, _, _, _ := newInternalSpace(t)
+	raw, err := os.ReadFile(filepath.Join("..", "..", "defaults", "universes", "7L7_TTRPG.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var in universe.CardInput
+	if err := library.DecodeStrictJSON(raw, &in); err != nil {
+		t.Fatal(err)
+	}
+	in.Name = "TTRPG" // the 7L7 prefix is reserved for shipped cards
+	card, err := sp.Universes.Create(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := sp.CreateChat(ctx, chat.CreateInput{Name: "Vault", UniverseID: card.ID, Scenario: in.Data.Scenarios[0].Name}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rules regex.RuleSet
+	if err := json.Unmarshal(card.Data.Regex, &rules); err != nil {
+		t.Fatal(err)
+	}
+	engine, errs := regex.CompileSet(rules, "User", card.DisplayName)
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	person := func(hp, maxHP, level, xp, money int, status, items, party string) string {
+		return fmt.Sprintf(`{"hp":%d,"items":[%s],"level":%d,"max_hp":%d,"money":%d%s,"status":"%s","xp":%d}`,
+			hp, items, level, maxHP, money, party, status, xp)
+	}
+	for _, step := range []struct{ name, reply, people string }{
+		{"first", "Hit.\n<stats>\nUser | money +10 | silver\nUser | + oil flask x2\nTamsin | joins\nTamsin \"Red\" | hp 12/12\n</stats>",
+			`{"Tamsin":` + person(20, 20, 1, 0, 0, "fine", "", `,"party":true`) + `,"Tamsin \"Red\"":` + person(12, 12, 1, 0, 0, "fine", "", "") +
+				`,"User":` + person(20, 20, 1, 0, 10, "fine", `"oil flask x2"`, "") + `}`},
+		{"two levels at once, someone gone", "Hit.\n<stats>\nUser | hp -8 (a cut)\nUser | xp +210\nUser | gold -4\nUser | - oil flask\nTamsin | leaves the party\nTamsin | status: angry\nTamsin \"Red\" | gone\nNobody | gone\nUser | gone\n</stats>",
+			`{"Tamsin":` + person(20, 20, 1, 0, 0, "angry", "", `,"party":false`) + `,"User":` + person(22, 30, 3, 10, 6, "fine", `"oil flask"`, "") + `}`},
+		{"nothing changed", "Hit.\n<stats>\nnone\n</stats>",
+			`{"Tamsin":` + person(20, 20, 1, 0, 0, "angry", "", `,"party":false`) + `,"User":` + person(22, 30, 3, 10, 6, "fine", `"oil flask"`, "") + `}`},
+	} {
+		shown, cmds := engine.ApplyResponse(step.reply, regex.TargetToUserResponse)
+		if strings.TrimSpace(shown) != "Hit." {
+			t.Errorf("%s: shown %q", step.name, shown)
+		}
+		for _, cmd := range cmds {
+			if _, err := sp.Commands.Execute(ctx, cmd.Text, commands.RequestMeta{ChatID: created.ID, Context: commands.ContextGenerated}); err != nil {
+				t.Errorf("%s: %s: %v", step.name, cmd.Text, err)
+			}
+		}
+		values, err := sp.Extensions.StoreValues(ctx, created.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if people, _ := json.Marshal(values["people"]); string(people) != step.people {
+			t.Errorf("%s:\n got %s\nwant %s", step.name, people, step.people)
+		}
+	}
+	for _, layout := range drawLayouts(t, sp, created.ID) {
+		if layout.Error != "" || len(layout.Entries) != 2 {
+			t.Errorf("%s: %d entries, %s", layout.Display, len(layout.Entries), layout.Error)
+		}
+	}
+}
+
+// drawLayouts fills in the layouts of the chat's card.
+func drawLayouts(t *testing.T, sp *Space, chatID string) []extensions.Layout {
+	t.Helper()
+	ctx := context.Background()
+	var layouts []extensions.Layout
+	err := sp.Chat.ReadTx(ctx, chatID, func(tx storage.Tx) error {
+		defs, err := ActiveExtensionDefinitionsTx(ctx, tx, sp.Universes, sp.Extensions)
+		if err != nil {
+			return err
+		}
+		records, err := sp.Extensions.ListRecords(ctx, tx)
+		if err != nil {
+			return err
+		}
+		layouts, err = extensions.Layouts(defs, records)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return layouts
 }

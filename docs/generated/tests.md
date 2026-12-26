@@ -1512,6 +1512,7 @@ No test functions.
 - TestSpacePartyWiringAndChatHooks
 - TestSpaceSeedsShippedTemplatesOnceAndRestoresOnReset
 - TestSpaceWiresW3EntityHooks
+- TestTTRPGUniverse
 - TestUniverseCharacterPictureLifetime
 - TestUniverseEntityImageSpaceHooksAndHints
 - TestUniverseSwitchSeedsStartingValues
