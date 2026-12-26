@@ -8511,6 +8511,13 @@
       "empty": false,
       "fields": [
         {
+          "json": "cached_input_cost_per_million",
+          "go": "CachedInputCostPerMillion",
+          "type": "float64",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "context_window",
           "go": "ContextWindow",
           "type": "int64",
@@ -8570,6 +8577,20 @@
           "json": "owned_by",
           "go": "OwnedBy",
           "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "subscription_included",
+          "go": "SubscriptionIncluded",
+          "type": "*bool",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "subscription_input_multiplier",
+          "go": "SubscriptionInputMultiplier",
+          "type": "float64",
           "required": false,
           "nested": []
         },

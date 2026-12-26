@@ -2254,6 +2254,7 @@ export const ModelCatalogResponseSchema = z.looseObject({
 export type ModelCatalogResponse = z.infer<typeof ModelCatalogResponseSchema>;
 
 export const ModelInfoDTOSchema = z.looseObject({
+  cached_input_cost_per_million: z.number().optional(),
   context_window: z.number().int().optional(),
   id: z.string(),
   input_cost_per_million: z.number().optional(),
@@ -2263,6 +2264,8 @@ export const ModelInfoDTOSchema = z.looseObject({
   mode: z.string().optional(),
   output_cost_per_million: z.number().optional(),
   owned_by: z.string().optional(),
+  subscription_included: z.boolean().nullable().optional(),
+  subscription_input_multiplier: z.number().optional(),
   supports_reasoning: z.boolean().optional(),
   supports_vision: z.boolean().optional(),
 });

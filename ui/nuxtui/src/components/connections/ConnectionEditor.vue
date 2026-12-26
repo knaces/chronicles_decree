@@ -29,7 +29,10 @@ import NumberPicks from '@/components/config-form/NumberPicks.vue';
 import ScrollBudgetFields from '@/components/settings/ScrollBudgetFields.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
 import EntityEditorShell from '@/components/library/editors/EntityEditorShell.vue';
+import ModelListControls from './ModelListControls.vue';
 import TestAction from './TestAction.vue';
+import { modelCostText, pickModels } from './model-list-helpers';
+import type { ModelSort } from './model-list-helpers';
 import { icons } from '@/design/icons';
 import type { SurfaceContext } from '@/surfaces/types';
 import {
@@ -341,22 +344,26 @@ const modelsLoading = ref(false);
 const modelsStatus = ref('');
 const modelsError = ref('');
 // Typed since the list opened: opening shows every model again, so another one
-// can be picked. Each typed word must occur somewhere in the id.
+// can be picked.
 const modelSearch = ref('');
+const modelSort = ref<ModelSort>('name');
+const modelsIncluded = ref(false);
 let modelsRequest = 0;
 
-const modelItems = computed(() => {
-  const words = modelSearch.value.toLowerCase().split(/\s+/).filter(Boolean);
-  return models.value
-    .filter(({ id }) => words.every((word) => id.toLowerCase().includes(word)))
-    .map((model) => ({
-      label: model.id,
-      value: model.id,
-      description: model.context_window
-        ? `Context ${model.context_window.toLocaleString('en-US')}`
-        : 'Context size not known',
-    }));
-});
+const modelItems = computed(() =>
+  pickModels(models.value, {
+    search: modelSearch.value,
+    sort: modelSort.value,
+    included: modelsIncluded.value,
+  }).map((model) => ({
+    label: model.id,
+    value: model.id,
+    description: model.context_window
+      ? `Context ${model.context_window.toLocaleString('en-US')}`
+      : 'Context size not known',
+    cost: modelCostText(model),
+  })),
+);
 function listedModel(id: string): ModelInfoDTO | undefined {
   return models.value.find((model) => model.id === id.trim());
 }
@@ -461,6 +468,7 @@ const modelsEmptyText = computed(() => {
 function resetModels(): void {
   modelsRequest += 1;
   models.value = [];
+  modelsIncluded.value = false;
   modelsLoading.value = false;
   modelsStatus.value = '';
   modelsError.value = '';
@@ -1035,6 +1043,10 @@ const deleteMessage = computed(() => {
                   @update:model-value="setModel"
                 >
                   <template #empty>{{ modelsEmptyText }}</template>
+                  <template #item-description="{ item }">
+                    {{ item.description }}
+                    <span v-if="item.cost" data-model-cost class="block truncate" :title="item.cost">{{ item.cost }}</span>
+                  </template>
                 </UInputMenu>
                 <UButton
                   data-connection-fetch-models
@@ -1051,6 +1063,14 @@ const deleteMessage = computed(() => {
                   @click="fetchModels"
                 />
               </div>
+              <p v-if="chosenModel && modelCostText(chosenModel)" data-connection-model-cost class="m-0 mt-1 text-xs text-muted">
+                {{ modelCostText(chosenModel) }}
+              </p>
+              <ModelListControls
+                v-model:sort="modelSort"
+                v-model:included="modelsIncluded"
+                :models="models"
+              />
               <p
                 v-if="modelsStatus"
                 data-connection-models-status

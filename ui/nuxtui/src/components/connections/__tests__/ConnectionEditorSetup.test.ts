@@ -89,6 +89,37 @@ describe('ConnectionEditor model discovery', () => {
     expect(draftValue()).toMatchObject({ model: 'my-custom-model', context_size: 128000 });
   });
 
+  it('shows what models cost and orders and filters by it, only where the list says', async () => {
+    connHarness.apis.models.mockResolvedValue({
+      models: [
+        { id: 'a-paid', input_cost_per_million: 3, output_cost_per_million: 15, subscription_included: false },
+        { id: 'b-plan', input_cost_per_million: 0.15, output_cost_per_million: 0.6, subscription_included: true },
+      ],
+      warnings: [],
+    });
+    const { app } = mountInApp(ConnectionEditor, { context: context('connection', 'conn1') });
+    await settle();
+    expect(queryAll('[data-model-list-controls]')).toHaveLength(0);
+    clickButton('[data-connection-fetch-models]');
+    await settle();
+    const ids = () => (modelMenu(app).props('items' as never) as ModelItem[]).map((item) => item.value);
+    await chooseSelect(app, 'data-model-sort', 'price');
+    expect(ids()).toEqual(['b-plan', 'a-paid']);
+    query<HTMLButtonElement>('[data-model-included]').click();
+    await settle();
+    expect(ids()).toEqual(['b-plan']);
+    modelMenu(app).vm.$emit('update:modelValue', 'b-plan');
+    await settle();
+    expect(query('[data-connection-model-cost]').textContent).toContain(
+      '$0.15 in, $0.60 out per million tokens · In the subscription',
+    );
+
+    connHarness.apis.models.mockResolvedValue({ models: [{ id: 'plain' }], warnings: [] });
+    clickButton('[data-connection-fetch-models]');
+    await settle();
+    expect(queryAll('[data-model-list-controls]')).toHaveLength(0);
+  });
+
   it('starts a new connection at 64k, less for a smaller model, 32k when unknown', async () => {
     connHarness.apis.models.mockResolvedValue({
       models: [{ id: 'big-model', context_window: 128000 }, { id: 'small', context_window: 40000 }, { id: 'plain' }],

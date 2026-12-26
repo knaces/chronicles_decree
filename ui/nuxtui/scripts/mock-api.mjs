@@ -2690,6 +2690,7 @@ handlers['apis.models.list'] = (ctx) => {
       mode: 'chat',
       supports_vision: m.capabilities.includes('vision'),
       supports_reasoning: m.capabilities.includes('reasoning'),
+      ...m.cost,
       metadata_source: 'catalog',
     }));
   return ok({ models, warnings: [] });

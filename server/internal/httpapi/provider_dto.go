@@ -211,10 +211,14 @@ type ModelInfoDTO struct {
 	MaxOutputTokens      int64   `json:"max_output_tokens,omitempty"`
 	InputCostPerMillion  float64 `json:"input_cost_per_million,omitempty"`
 	OutputCostPerMillion float64 `json:"output_cost_per_million,omitempty"`
-	Mode                 string  `json:"mode,omitempty"`
-	SupportsVision       bool    `json:"supports_vision,omitempty"`
-	SupportsReasoning    bool    `json:"supports_reasoning,omitempty"`
-	MetadataSource       string  `json:"metadata_source,omitempty"`
+	// Prices and the plan come from the provider's list only; absent means not told.
+	CachedInputCostPerMillion   float64 `json:"cached_input_cost_per_million,omitempty"`
+	SubscriptionIncluded        *bool   `json:"subscription_included,omitempty"`
+	SubscriptionInputMultiplier float64 `json:"subscription_input_multiplier,omitempty"`
+	Mode                        string  `json:"mode,omitempty"`
+	SupportsVision              bool    `json:"supports_vision,omitempty"`
+	SupportsReasoning           bool    `json:"supports_reasoning,omitempty"`
+	MetadataSource              string  `json:"metadata_source,omitempty"`
 }
 
 // ModelsResponse is GET /apis/{id}/models.
@@ -432,10 +436,15 @@ func modelInfoDTOFrom(m provider.ModelInfo) ModelInfoDTO {
 		MaxOutputTokens:      m.MaxOutputTokens,
 		InputCostPerMillion:  m.InputCostPerMillion,
 		OutputCostPerMillion: m.OutputCostPerMillion,
-		Mode:                 m.Mode,
-		SupportsVision:       m.SupportsVision,
-		SupportsReasoning:    m.SupportsReasoning,
-		MetadataSource:       m.MetadataSource,
+
+		CachedInputCostPerMillion:   m.CachedInputCostPerMillion,
+		SubscriptionIncluded:        m.SubscriptionIncluded,
+		SubscriptionInputMultiplier: m.SubscriptionInputMultiplier,
+
+		Mode:              m.Mode,
+		SupportsVision:    m.SupportsVision,
+		SupportsReasoning: m.SupportsReasoning,
+		MetadataSource:    m.MetadataSource,
 	}
 }
 

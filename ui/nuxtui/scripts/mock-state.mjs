@@ -148,7 +148,38 @@ function makeSeedState({ emptyAccounts = false } = {}) {
     mkConn('conn2', 'Universe Long', 'chat', 'gpt-4o', 32768, { temperature: 0.7 }),
     mkConn('conn3', 'Mock Image', 'image', 'mock-image', 8192, {}),
   ];
+  // Routers list prices, NanoGPT also what its subscription includes.
+  const routerModel = (provider, model, context, output, cost = {}) => ({
+    id: `${provider}/${model}`,
+    provider,
+    model,
+    name: model,
+    context_window: context,
+    max_output_tokens: output,
+    capabilities: ['chat'],
+    cost,
+  });
+  const price = (input, out, cached) => ({
+    input_cost_per_million: input,
+    output_cost_per_million: out,
+    ...(cached ? { cached_input_cost_per_million: cached } : {}),
+  });
   const models = [
+    routerModel('openrouter', 'anthropic/claude-sonnet-4.6', 1000000, 64000, price(3, 15, 0.3)),
+    routerModel('openrouter', 'deepseek/deepseek-v3.2', 163840, 65536, price(0.25, 0.4, 0.025)),
+    routerModel('openrouter', 'meta-llama/llama-3.3-70b-instruct:free', 65536, 8192),
+    routerModel('openrouter', 'openrouter/auto', 2000000, 0),
+    routerModel('nanogpt', 'anthropic/claude-sonnet-4.6', 1000000, 64000, { ...price(3, 15, 0.3), subscription_included: false }),
+    routerModel('nanogpt', 'deepseek/deepseek-v3.2', 163840, 65536, {
+      ...price(0.27, 0.42, 0.027),
+      subscription_included: true,
+      subscription_input_multiplier: 1,
+    }),
+    routerModel('nanogpt', 'zai-org/glm-5', 200000, 65536, {
+      ...price(1, 3.2, 0.2),
+      subscription_included: true,
+      subscription_input_multiplier: 2,
+    }),
     {
       id: 'openai/gpt-4o-mini',
       provider: 'openai',

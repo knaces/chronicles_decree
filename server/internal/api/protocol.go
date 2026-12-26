@@ -228,10 +228,16 @@ type Model struct {
 	MaxOutputTokens      int64   `json:"max_output_tokens,omitempty"`
 	InputCostPerMillion  float64 `json:"input_cost_per_million,omitempty"`
 	OutputCostPerMillion float64 `json:"output_cost_per_million,omitempty"`
-	Mode                 string  `json:"mode,omitempty"`
-	SupportsVision       bool    `json:"supports_vision,omitempty"`
-	SupportsReasoning    bool    `json:"supports_reasoning,omitempty"`
-	MetadataSource       string  `json:"metadata_source,omitempty"`
+	// CachedInputCostPerMillion is the price of input read from the cache.
+	CachedInputCostPerMillion float64 `json:"cached_input_cost_per_million,omitempty"`
+	// SubscriptionIncluded is nil when the provider says nothing about a plan.
+	SubscriptionIncluded *bool `json:"subscription_included,omitempty"`
+	// SubscriptionInputMultiplier is how often an input token counts in the plan.
+	SubscriptionInputMultiplier float64 `json:"subscription_input_multiplier,omitempty"`
+	Mode                        string  `json:"mode,omitempty"`
+	SupportsVision              bool    `json:"supports_vision,omitempty"`
+	SupportsReasoning           bool    `json:"supports_reasoning,omitempty"`
+	MetadataSource              string  `json:"metadata_source,omitempty"`
 }
 
 // ProviderInfo is one selectable upstream provider of an aggregate router.

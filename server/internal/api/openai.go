@@ -773,8 +773,22 @@ type providerModel struct {
 	Pricing struct {
 		Prompt     flexFloat `json:"prompt"`
 		Completion flexFloat `json:"completion"`
+		CacheRead  flexFloat `json:"input_cache_read"`
 		Unit       string    `json:"unit"`
+		// NanoGPT: per thousand tokens whatever the unit of the others.
+		CacheReadPer1k flexFloat `json:"cacheReadInputPer1kTokens"`
 	} `json:"pricing"`
+	// Chutes: dollars per million tokens; its pricing object names no unit.
+	Price struct {
+		Input     usdPrice `json:"input"`
+		Output    usdPrice `json:"output"`
+		CacheRead usdPrice `json:"input_cache_read"`
+	} `json:"price"`
+	// NanoGPT.
+	Subscription struct {
+		Included             *bool     `json:"included"`
+		InputTokenMultiplier flexFloat `json:"inputTokenMultiplier"`
+	} `json:"subscription"`
 	Capabilities struct {
 		Vision    flexBool `json:"vision"`
 		Reasoning flexBool `json:"reasoning"`
@@ -789,6 +803,9 @@ type providerModel struct {
 		Text struct {
 			Input struct {
 				Price flexFloat `json:"price"`
+				Cache struct {
+					Read flexFloat `json:"read"`
+				} `json:"cache"`
 			} `json:"input"`
 			Output struct {
 				Price flexFloat `json:"price"`
@@ -803,6 +820,47 @@ type providerModel struct {
 		OutputModalities []string `json:"output_modalities"`
 	} `json:"architecture"`
 	Category string `json:"category"`
+}
+
+type usdPrice struct {
+	USD flexFloat `json:"usd"`
+}
+
+// maxCostPerMillion is far above any real token price: a listed price beyond it
+// was given in a unit the list does not name, so it is not shown.
+const maxCostPerMillion = 10_000
+
+// costPerMillion turns a listed price into dollars per million tokens, 0 when it
+// tells no price (OpenRouter lists -1 where the price depends on the route).
+func costPerMillion(price flexFloat, scale float64) float64 {
+	cost := float64(price) * scale
+	if cost <= 0 || cost > maxCostPerMillion {
+		return 0
+	}
+	return cost
+}
+
+// setCosts takes the prices from the first shape of the row that has any.
+func (row *providerModel) setCosts(model *Model) {
+	scale := 1_000_000.0
+	if strings.EqualFold(strings.TrimSpace(row.Pricing.Unit), "per_million_tokens") {
+		scale = 1
+	}
+	cached := costPerMillion(row.Pricing.CacheRead, scale)
+	if cached == 0 {
+		cached = costPerMillion(row.Pricing.CacheReadPer1k, 1000)
+	}
+	text := row.Cost.Text
+	for _, cost := range [][3]float64{
+		{costPerMillion(row.Price.Input.USD, 1), costPerMillion(row.Price.Output.USD, 1), costPerMillion(row.Price.CacheRead.USD, 1)},
+		{costPerMillion(row.Pricing.Prompt, scale), costPerMillion(row.Pricing.Completion, scale), cached},
+		{costPerMillion(text.Input.Price, 1), costPerMillion(text.Output.Price, 1), costPerMillion(text.Input.Cache.Read, 1)},
+	} {
+		if cost[0] > 0 || cost[1] > 0 {
+			model.InputCostPerMillion, model.OutputCostPerMillion, model.CachedInputCostPerMillion = cost[0], cost[1], cost[2]
+			return
+		}
+	}
 }
 
 func modelsFromProvider(rows []providerModel) []Model {
@@ -840,17 +898,12 @@ func modelsFromProvider(rows []providerModel) []Model {
 		if row.Capabilities.Speech {
 			model.Mode = ModeSpeech
 		}
-		scale := 1.0
-		if !strings.EqualFold(strings.TrimSpace(row.Pricing.Unit), "per_million_tokens") {
-			scale = 1_000_000
-		}
 		if model.Mode != ModeSpeech { // speech is not priced by tokens
-			model.InputCostPerMillion = float64(row.Pricing.Prompt) * scale
-			model.OutputCostPerMillion = float64(row.Pricing.Completion) * scale
+			row.setCosts(&model)
 		}
-		if model.Mode != ModeSpeech && model.InputCostPerMillion == 0 && model.OutputCostPerMillion == 0 {
-			model.InputCostPerMillion = float64(row.Cost.Text.Input.Price)
-			model.OutputCostPerMillion = float64(row.Cost.Text.Output.Price)
+		model.SubscriptionIncluded = row.Subscription.Included
+		if row.Subscription.Included != nil && *row.Subscription.Included {
+			model.SubscriptionInputMultiplier = float64(row.Subscription.InputTokenMultiplier)
 		}
 		if model.ContextWindow > 0 || model.MaxOutputTokens > 0 ||
 			model.InputCostPerMillion > 0 || model.OutputCostPerMillion > 0 ||
