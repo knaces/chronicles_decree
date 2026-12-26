@@ -1,6 +1,6 @@
 // Pure view-model helpers for recorded model call usage. Provider-reported
 // numbers and local estimates are never mixed in one figure without saying so.
-import type { UsageCall, UsageTotals } from '@/contracts/wire.generated';
+import type { BuildTiming, PromptBuild, PromptBuilds, UsageCall, UsageTotals } from '@/contracts/wire.generated';
 
 export interface UsageStat {
   key: string;
@@ -14,6 +14,7 @@ export function formatCount(value: number): string {
 }
 
 export function formatMs(ms: number): string {
+  if (ms > 0 && ms < 0.5) return '<1 ms';
   if (ms < 1000) return `${Math.round(ms)} ms`;
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
   return `${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s`;
@@ -181,6 +182,72 @@ const PURPOSE_LABELS: Record<string, string> = {
 
 export function purposeLabel(purpose: string): string {
   return PURPOSE_LABELS[purpose] ?? (purpose || 'Other');
+}
+
+const REBUILD_REASONS: Record<string, string> = {
+  new: 'First prompt, app restart or other model',
+  expired: 'Cache expired',
+  history: 'Older turns changed',
+  summary: 'Summary updated',
+  lore: 'Lore switched off or deleted',
+  settings: 'Settings or instructions changed',
+  interval: 'Planned',
+  room: 'Room used up (normal)',
+};
+
+export function rebuildReason(reason: string): string {
+  return REBUILD_REASONS[reason] ?? reason;
+}
+
+/** "12 rebuilds, 88 appends, about 8 turns apart" */
+export function buildsLine(builds: PromptBuilds): string {
+  const count = (value: number, word: string) => `${formatCount(value)} ${word}${value === 1 ? '' : 's'}`;
+  const parts = [count(builds.rebuilds, 'rebuild'), count(builds.appends, 'append')];
+  if (builds.turns_between) {
+    parts.push(`about ${count(Math.round(builds.turns_between), 'turn')} apart`);
+  }
+  return parts.join(', ');
+}
+
+export interface BuildKind {
+  key: 'rebuild' | 'append';
+  label: string;
+  /** Absent when no turn of this kind brought text. */
+  firstWords?: string;
+  build: string;
+}
+
+/** Average times of rebuilt and appended turns, for the kinds the chat has. */
+export function buildKinds(builds: PromptBuilds): BuildKind[] {
+  const kind = (key: BuildKind['key'], label: string, time: BuildTiming): BuildKind => ({
+    key,
+    label,
+    ...(time.first_token_turns > 0 ? { firstWords: formatMs(time.first_token_ms) } : {}),
+    build: formatMs(time.build_ms),
+  });
+  return [
+    ...(builds.rebuilds > 0 ? [kind('rebuild', 'Rebuilt turns, average', builds.rebuild_time)] : []),
+    ...(builds.appends > 0 ? [kind('append', 'Appended turns, average', builds.append_time)] : []),
+  ];
+}
+
+/**
+ * How the prompt of a turn came about, from its calls (newest first): the call
+ * that rebuilt stands for the turn, else the first one. Older calls say nothing.
+ */
+export function turnBuildLine(calls: readonly UsageCall[]): string | null {
+  const builds = calls
+    .filter((call) => call.purpose === 'reply')
+    .map((call) => call.build)
+    .filter((build): build is PromptBuild => Boolean(build));
+  const build = builds.filter((entry) => entry.rebuilt).at(-1) ?? builds.at(-1);
+  if (!build) return null;
+  const how = !build.rebuilt
+    ? 'Appended'
+    : build.reason
+      ? `Rebuilt: ${rebuildReason(build.reason)}`
+      : 'Rebuilt';
+  return `${how}, built in ${formatMs(build.build_ms)}`;
 }
 
 /** One-line token/timing summary of a call. */

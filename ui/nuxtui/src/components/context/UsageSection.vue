@@ -9,6 +9,7 @@ import { downloadBlob } from '@/components/library/editors/download';
 import { useChatStore } from '@/stores';
 import { useUsageStore } from '@/stores/usage';
 import UsageCallList from './UsageCallList.vue';
+import PromptBuildsSummary from './PromptBuildsSummary.vue';
 import { callsCsv, formatCount, purposeLabel, totalsLine, totalsStats } from './usage-helpers';
 import type { UsageTotals } from '@/contracts/wire.generated';
 
@@ -105,9 +106,12 @@ watch(comparing, (on) => {
       </template>
     </template>
 
-    <p v-else-if="overview && overview.totals.calls === 0" class="m-0 text-meta text-muted" data-usage-empty>
-      No model calls recorded for this chat yet.
-    </p>
+    <template v-else-if="overview && overview.totals.calls === 0">
+      <p class="m-0 text-meta text-muted" data-usage-empty>
+        No model calls recorded for this chat yet.
+      </p>
+      <PromptBuildsSummary :builds="overview.builds" />
+    </template>
 
     <template v-else-if="overview">
       <dl class="m-0 grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-2" data-usage-totals>
@@ -126,6 +130,8 @@ watch(comparing, (on) => {
           </p>
         </div>
       </template>
+
+      <PromptBuildsSummary :builds="overview.builds" />
 
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h4 class="m-0 text-meta font-semibold uppercase tracking-wide text-muted">Calls</h4>

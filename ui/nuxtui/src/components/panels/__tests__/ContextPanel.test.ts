@@ -32,7 +32,7 @@ vi.mock('@/stores', async () => {
     extensionsLoaded: false,
     loadExtensions: vi.fn(async () => undefined),
   });
-  mocks.ui = vueReactive({ prefs: { debug: { payloadPreview: false } } });
+  mocks.ui = vueReactive({ setPref: vi.fn(), prefs: { rebuildHint: true, debug: { payloadPreview: false } } });
   return {
     useChatStore: () => mocks.chat,
     useUiStateStore: () => mocks.ui,
@@ -184,7 +184,7 @@ function resetMocks() {
   mocks.chat.extensionsError = null;
   mocks.chat.extensionsLoaded = false;
   mocks.chat.loadExtensions = vi.fn(async () => undefined);
-  mocks.ui.prefs = { debug: { payloadPreview: false } };
+  mocks.ui.prefs = { rebuildHint: true, debug: { payloadPreview: false } };
 }
 
 async function flush(): Promise<void> {
@@ -251,6 +251,39 @@ describe('ContextPanel loading and chat binding', () => {
     expect(app.find('[data-context-technical]').exists()).toBe(false);
     expect(mocks.chat.loadContextPreview).not.toHaveBeenCalled();
     expect(mocks.chat.loadExtensions).not.toHaveBeenCalled();
+  });
+});
+
+describe('ContextPanel rebuild hint', () => {
+  const hint = { kind: 'rebuilds', cause: 'context', message: 'Built again in 6 of the last 8 turns.' };
+  const roomy = () => ({
+    ...makeContextPreview(),
+    budget: makeBudget({ hard_error: undefined }),
+    rebuild_hint: hint,
+  });
+
+  it('shows the message until it is hidden for every chat', async () => {
+    mocks.chat.contextPreview = roomy();
+    const { app } = mountPanel();
+    await flush();
+    expect(app.get('[data-context-rebuild-hint]').text()).toContain(hint.message);
+    await app.get('[data-context-rebuild-hint-hide]').trigger('click');
+    expect(mocks.ui.setPref).toHaveBeenCalledWith('rebuildHint', false);
+    mocks.ui.prefs.rebuildHint = false;
+    await flush();
+    expect(app.find('[data-context-rebuild-hint]').exists()).toBe(false);
+  });
+
+  it('yields to the hint of a tight context', async () => {
+    const tight = { kind: 'append', cause: 'context', message: 'Little room is left.' };
+    mocks.chat.contextPreview = {
+      ...roomy(),
+      budget: makeBudget({ hard_error: undefined, hints: [tight] }),
+    };
+    const { app } = mountPanel();
+    await flush();
+    expect(app.get('[data-context-hint]').text()).toContain(tight.message);
+    expect(app.find('[data-context-rebuild-hint]').exists()).toBe(false);
   });
 });
 

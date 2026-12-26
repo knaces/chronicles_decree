@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Settings > Debug: client-local debug toggles (ui.prefs.debug: payloadPreview),
+// Settings > Debug: client-local debug toggles (ui.prefs.debug: payloadPreview;
+// ui.prefs.rebuildHint),
 // sync/health summary, capabilities feature list, and capability-gated
 // diagnostics links to existing surfaces. No state-dump or stored-request
 // capture/replay routes exist on the server, so no speculative controls render.
@@ -121,6 +122,15 @@ async function setDebugFlag(key: DebugFlag, value: unknown): Promise<void> {
   }
 }
 
+async function setRebuildHint(value: boolean): Promise<void> {
+  saveError.value = null;
+  if (await uiState.setPref('rebuildHint', value)) return;
+  saveError.value = uiState.errorFor('ui.prefs', 'rebuildHint', 'ui') ?? {
+    message: 'Failed to save the preference.',
+    code: 'ui_state',
+  };
+}
+
 function openDiagnosticsAction(action: DiagnosticsAction): void {
   if (action === 'connections') {
     void router.push('/connections');
@@ -159,6 +169,20 @@ function actionLabel(action: DiagnosticsAction): string {
             :model-value="debugPrefs.payloadPreview"
             aria-label="Show the full prompt in the Context panel"
             @update:model-value="(value) => setDebugFlag('payloadPreview', value)"
+          />
+        </FormField>
+
+        <FormField
+          data-debug-toggle-row="rebuildHint"
+          label="Say when the prompt is rebuilt often"
+          name="debug-rebuild-hint"
+          help="Marks the context bar of a chat while nearly every turn runs out of room. The Context panel says why."
+        >
+          <USwitch
+            data-debug-toggle="rebuildHint"
+            :model-value="uiState.prefs.rebuildHint"
+            aria-label="Say when the prompt is rebuilt often"
+            @update:model-value="setRebuildHint"
           />
         </FormField>
 

@@ -106,7 +106,7 @@ afterEach(() => {
 });
 
 describe('SettingsDebugTab toggles', () => {
-  it('renders only the payloadPreview switch bound to ui.prefs.debug and persists each change immediately', async () => {
+  it('binds the payloadPreview switch to ui.prefs.debug and persists each change immediately', async () => {
     const wrapper = mountTab();
     await settle();
 
@@ -116,7 +116,7 @@ describe('SettingsDebugTab toggles', () => {
     expect(wrapper.find('[data-debug-toggle-row="showRaw"]').exists()).toBe(false);
 
     const switches = wrapper.findAllComponents(USwitch) as any[];
-    expect(switches).toHaveLength(1);
+    expect(switches).toHaveLength(2);
     expect(switches[0]!.props('modelValue')).toBe(false);
 
     await switches[0]!.vm.$emit('update:modelValue', true);
@@ -130,6 +130,19 @@ describe('SettingsDebugTab toggles', () => {
     expect(mocks.ui.prefs.debug).toEqual({ payloadPreview: false });
 
     expect(wrapper.find('[data-footer-save]').exists()).toBe(false);
+  });
+
+  it('turns the rebuild hint back on', async () => {
+    Object.assign(mocks.ui.prefs, { rebuildHint: false });
+    const wrapper = mountTab();
+    await settle();
+    const toggle = wrapper
+      .findAllComponents(USwitch)
+      .find((entry) => entry.attributes('data-debug-toggle') === 'rebuildHint')!;
+    expect(toggle.props('modelValue')).toBe(false);
+    toggle.vm.$emit('update:modelValue', true);
+    await settle();
+    expect(mocks.ui.setPref).toHaveBeenLastCalledWith('rebuildHint', true);
   });
 
   it('shows an inline error when a debug pref write fails and clears it on the next successful write', async () => {

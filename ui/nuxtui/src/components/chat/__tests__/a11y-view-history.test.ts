@@ -553,6 +553,7 @@ vi.mock('@/stores', async () => {
 
   const ui = reactive({
     hydrated: true,
+    prefs: { rebuildHint: true },
     windows: [] as any[],
     openWindows: [] as any[],
     markWindowOpen: vi.fn(async () => true),
@@ -1428,6 +1429,34 @@ describe('Chat context bar and status pill', () => {
     usage?.click();
     await nextTick();
     expect(h_state.workspace.openPanelSurface).toHaveBeenCalledWith('c1', 'chat.context');
+  });
+
+  it('marks a prompt that is rebuilt often, unless the hint is off or the context is tight', async () => {
+    mountMainBar();
+    await flushPromises();
+    const mark = () => document.body.querySelector('[data-context-rebuild-mark]');
+    const preview = (hints: unknown[]) => ({
+      chat_id: 'c1',
+      token_estimate: 120,
+      budget: { mcw: 6144, hard: {}, used: {}, hints },
+      rebuild_hint: { kind: 'rebuilds', cause: 'context', message: 'Built again often.' },
+    });
+    h_state.chat.contextPreview = preview([]);
+    await nextTick();
+    expect(mark()).not.toBeNull();
+    expect(document.body.querySelector('[data-context-usage]')?.getAttribute('aria-label')).toContain(
+      'The prompt is rebuilt often.',
+    );
+
+    h_state.chat.contextPreview = preview([{ kind: 'append', cause: 'context', message: 'tight' }]);
+    await nextTick();
+    expect(document.body.querySelector('[data-context-state-label]')?.textContent).toBe('Context tight');
+    expect(mark()).toBeNull();
+
+    h_state.chat.contextPreview = preview([]);
+    h_state.ui.prefs.rebuildHint = false;
+    await nextTick();
+    expect(mark()).toBeNull();
   });
 
   it('shows a loading skeleton, an unavailable error with retry, and never fabricates numbers', async () => {

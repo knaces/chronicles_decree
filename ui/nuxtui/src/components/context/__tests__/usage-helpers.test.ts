@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { UsageCall, UsageTotals } from '@/contracts/wire.generated';
+import type { PromptBuild, PromptBuilds, UsageCall, UsageTotals } from '@/contracts/wire.generated';
 import {
+  buildKinds,
+  buildsLine,
   callRows,
   callSummary,
   callsCsv,
@@ -8,6 +10,7 @@ import {
   sentMessages,
   totalsLine,
   totalsStats,
+  turnBuildLine,
 } from '../usage-helpers';
 
 const totals: UsageTotals = {
@@ -57,6 +60,47 @@ const call: UsageCall = {
 };
 
 const stat = (key: string, from: UsageTotals) => totalsStats(from).find((entry) => entry.key === key);
+
+describe('prompt rebuilds', () => {
+  const builds: PromptBuilds = {
+    turns: 100,
+    rebuilds: 12,
+    appends: 88,
+    turns_between: 8.2,
+    reasons: [],
+    rebuild_time: { build_ms: 35, first_token_ms: 2100, first_token_turns: 12 },
+    append_time: { build_ms: 0.2, first_token_ms: 0, first_token_turns: 0 },
+  };
+
+  it('sums up the turns and leaves out what is not known', () => {
+    expect(buildsLine(builds)).toBe('12 rebuilds, 88 appends, about 8 turns apart');
+    expect(buildsLine({ ...builds, rebuilds: 1, appends: 0, turns_between: undefined })).toBe(
+      '1 rebuild, 0 appends',
+    );
+    expect(buildKinds(builds)).toMatchObject([
+      { key: 'rebuild', firstWords: '2.1 s', build: '35 ms' },
+      { key: 'append', build: '<1 ms' },
+    ]);
+    expect(buildKinds(builds)[1]).not.toHaveProperty('firstWords');
+    expect(buildKinds({ ...builds, rebuilds: 0 }).map(({ key }) => key)).toEqual(['append']);
+  });
+
+  it('says how the prompt of a turn came about', () => {
+    const built = (build: Partial<PromptBuild>, purpose = 'reply'): UsageCall => ({
+      ...call,
+      purpose,
+      build: { rebuilt: false, build_ms: 12, context_size: 8000, instructions: 1, lore: 0, ...build },
+    });
+    const expired = built({ rebuilt: true, reason: 'expired', build_ms: 40 });
+    expect(turnBuildLine([built({})])).toBe('Appended, built in 12 ms');
+    // Newest first: a swipe that only appended does not hide the rebuild.
+    expect(turnBuildLine([built({}), expired])).toBe('Rebuilt: Cache expired, built in 40 ms');
+    expect(turnBuildLine([built({ rebuilt: true, reason: 'new' }, 'party'), built({})])).toBe(
+      'Appended, built in 12 ms',
+    );
+    expect(turnBuildLine([call])).toBeNull();
+  });
+});
 
 describe('usage helpers', () => {
   it('shows what picture and speech calls are billed by, without token figures', () => {

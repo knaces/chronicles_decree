@@ -29,6 +29,7 @@ import {
   contextUsage,
   partyPromptSummaries,
   partyPromptTitle,
+  rebuildHint,
   payloadBadges,
   payloadMetaRows,
 } from '@/components/context/context-helpers';
@@ -66,6 +67,9 @@ function loadContext(): void {
 
 const contextErrorMeta = computed(() => formatUiErrorMeta(contextError.value));
 const usage = computed(() => contextUsage(contextPreview.value));
+const rebuildNote = computed(() =>
+  uiState.prefs.rebuildHint ? rebuildHint(contextPreview.value) : null,
+);
 const contextRows = computed(() => contextMetaRows(contextPreview.value));
 const contextWarnings = computed<string[]>(() => {
   const warnings = contextPreview.value?.warnings;
@@ -180,6 +184,18 @@ function loadPayload(): void {
 
         <template v-else>
           <ContextMeter v-if="usage" :usage="usage" detailed />
+          <div v-if="rebuildNote" data-context-rebuild-hint class="flex min-w-0 flex-col items-start gap-1">
+            <p class="m-0 text-meta text-muted">{{ rebuildNote }}</p>
+            <UButton
+              label="Don't show again"
+              title="Hides this hint in every chat. Settings > Debug turns it back on."
+              size="xs"
+              color="neutral"
+              variant="outline"
+              data-context-rebuild-hint-hide
+              @click="uiState.setPref('rebuildHint', false)"
+            />
+          </div>
           <NoticeList title="Warnings" :items="contextWarnings" data-context-warnings />
 
 

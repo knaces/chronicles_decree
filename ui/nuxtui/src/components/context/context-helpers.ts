@@ -500,6 +500,11 @@ export function contextShare(usage: ContextUsage, part: ContextPart): string {
   return percent > 0 && percent < 1 ? '<1%' : `${Math.round(percent)}%`;
 }
 
+/** Why the prompt is rebuilt unusually often; a prompt that is tight says that instead. */
+export function rebuildHint(preview: PromptContextResponse | null): string | null {
+  return contextUsage(preview)?.state === 'ok' ? (preview?.rebuild_hint?.message ?? null) : null;
+}
+
 /** What fills the context, from the server's report of the built prompt. */
 export function contextUsage(preview: PromptContextResponse | null): ContextUsage | null {
   const budget = preview?.budget;

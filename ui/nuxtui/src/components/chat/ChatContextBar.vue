@@ -8,19 +8,21 @@
 import { computed, onMounted } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
 import UPopover from '@nuxt/ui/components/Popover.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import ContextMeter from '@/components/context/ContextMeter.vue';
-import { contextShare, contextUsage } from '@/components/context/context-helpers';
+import { contextShare, contextUsage, rebuildHint } from '@/components/context/context-helpers';
 import { useChatPanelToggle } from '@/components/chat/chat-panel-drawer';
 import { icons } from '@/design/icons';
 import type { IconRef } from '@/design/icons';
-import { useChatStore, useHealthStore } from '@/stores';
+import { useChatStore, useHealthStore, useUiStateStore } from '@/stores';
 
 const props = defineProps<{ chatId: string }>();
 
 const chat = useChatStore();
 const health = useHealthStore();
+const uiState = useUiStateStore();
 const { showPanel } = useChatPanelToggle();
 
 // Chat / ChatStateResponse carry no branch metadata (Phase 2 pre-flight
@@ -67,6 +69,11 @@ const heavyLabel = computed(() => {
   const part = now?.heavyInstructions ? now.parts.find(({ key }) => key === 'instructions') : undefined;
   return now && part ? `Instructions take ${contextShare(now, part)}.` : '';
 });
+
+/** Information only: a muted mark on the bar, the reason in the breakdown. */
+const rebuildNote = computed(() =>
+  uiState.prefs.rebuildHint ? rebuildHint(preview.value) : null,
+);
 
 const contextTooltip = computed(() => {
   const failure = contextError.value;
@@ -215,7 +222,7 @@ onMounted(() => {
         size="xs"
         class="touch-target min-w-0 gap-2"
         :class="stateClass"
-        :aria-label="`Context: ${contextLabel} tokens. ${stateLabel} ${heavyLabel} Open context panel`"
+        :aria-label="`Context: ${contextLabel} tokens. ${stateLabel} ${heavyLabel} ${rebuildNote ? 'The prompt is rebuilt often.' : ''} Open context panel`"
         :title="usage ? undefined : contextTooltip"
         :icon="stateLabel || heavyLabel ? icons.warning : undefined"
         :ui="heavyLabel && !stateLabel ? { leadingIcon: 'text-warning' } : undefined"
@@ -233,6 +240,7 @@ onMounted(() => {
           </template>
           <template v-else>{{ contextLabel }}</template>
         </span>
+        <UIcon v-if="rebuildNote" :name="icons.refreshCw" data-context-rebuild-mark class="size-3.5 shrink-0 text-muted" />
       </UButton>
       <template v-if="usage" #content>
         <div class="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 p-3 text-sm">
@@ -241,6 +249,7 @@ onMounted(() => {
             {{ usage.size.toLocaleString('en-US') }} tokens. Click for the whole prompt.
           </p>
           <ContextMeter :usage="usage" detailed />
+          <p v-if="rebuildNote" data-context-rebuild-note class="m-0 text-xs text-muted">{{ rebuildNote }}</p>
         </div>
       </template>
     </UPopover>

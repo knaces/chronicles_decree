@@ -23,6 +23,7 @@ import { contextMetaRows, partyMemberName } from '@/components/context/context-h
 import { icons } from '@/design/icons';
 import { useChatStore } from '@/stores';
 import UsageCallList from '@/components/context/UsageCallList.vue';
+import { turnBuildLine } from '@/components/context/usage-helpers';
 import { useUsageStore } from '@/stores/usage';
 import type { TurnVM } from '@/stores';
 import { formatUiErrorMeta } from '@/stores/helpers';
@@ -92,6 +93,10 @@ const turnCalls = computed(() => {
   const jobs = new Set(turn.value?.rows.map((row) => row.meta?.job_id).filter(Boolean));
   const calls = chatId.value ? (usage.overviews[chatId.value]?.calls ?? []) : [];
   return calls.filter((call) => call.job_id && jobs.has(call.job_id));
+});
+const buildRows = computed(() => {
+  const line = turnBuildLine(turnCalls.value);
+  return line ? [{ key: 'prompt', label: 'Prompt', value: line }] : [];
 });
 watch(
   [chatId, () => turn.value?.rows.map((row) => row.meta?.job_id).join()],
@@ -248,7 +253,7 @@ watch(
               @click="refreshContext"
             />
           </div>
-          <MetaList :rows="overviewRows" />
+          <MetaList :rows="[...overviewRows, ...buildRows]" />
         </section>
 
       <section v-if="chatId && turnCalls.length > 0" data-turn-info-calls class="flex min-w-0 flex-col gap-2" aria-label="Model calls">

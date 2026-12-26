@@ -22,6 +22,7 @@ describe('UI-state defaults', () => {
       theme: 'system',
       confirmStop: true,
       readReplies: false,
+      rebuildHint: true,
       historyFilters: {},
       quickReplySend: 'send',
       debug: { payloadPreview: false },
@@ -49,6 +50,7 @@ describe('UI-state defaults', () => {
       debug: { payloadPreview: true, extra: 5 },
       lastChatId: 'chat:1',
       tourSeen: true,
+      rebuildHint: false,
     });
     expect(merged.theme).toBe('dark');
     expect(merged.confirmStop).toBe(false);
@@ -57,6 +59,7 @@ describe('UI-state defaults', () => {
     expect(merged.debug).toEqual({ payloadPreview: true, extra: 5 });
     expect(merged.lastChatId).toBe('chat:1');
     expect(merged.tourSeen).toBe(true);
+    expect(merged.rebuildHint).toBe(false);
   });
 
   it('accepts the system theme preference', () => {
