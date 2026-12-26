@@ -51,6 +51,8 @@ import {
   buildSendPayload,
   COMPOSER_REASONS,
   canGenerateVariant,
+  canRewriteReply,
+  buildRewriteReplyPayload,
   canContinueTail,
   canGenerateReply as canGenerateReplyTail,
   chatSettingValue,
@@ -143,6 +145,8 @@ export interface SilentReplyNotice {
   jobId: string;
   memberIds: string[];
   names: string[];
+  /** The reply that was to get a new version; '' when a reply was to be added. */
+  rowId: string;
 }
 
 export type ComposerPhase =
@@ -722,6 +726,7 @@ export const useChatStore = defineStore('chat', () => {
       jobId: job.id,
       memberIds: members.map((member) => member.id),
       names: members.map((member) => member.name),
+      rowId: job.kind === 'regenerate' ? String(job.outcome?.row_id ?? '') : '',
     };
   });
 
@@ -1597,23 +1602,43 @@ export const useChatStore = defineStore('chat', () => {
 
   const swipePending = ref(false);
 
+  const partyMemberIds = computed(() => (party.value?.members ?? []).map((member) => member.id));
+
   /** True when "next" on this row's last variant generates a new one (swipe). */
   function canSwipeVariant(rowId: string): boolean {
-    if (isGenerating.value || swipePending.value) return false;
-    if (outboxRowsForActiveChat().some((row) => row.state !== 'done')) return false;
-    const turn = turns.value[turns.value.length - 1];
-    return turn ? canGenerateVariant(turn, rowId) : false;
+    const turn = turns.value.at(-1);
+    return !versionBlocked() && !!turn && canGenerateVariant(turn, rowId, partyMemberIds.value);
   }
 
-  /** Swipe: regenerate the newest turn's sole reply, keeping its variants. */
+  function versionBlocked(): boolean {
+    return (
+      isGenerating.value ||
+      swipePending.value ||
+      outboxRowsForActiveChat().some((row) => row.state !== 'done')
+    );
+  }
+
+  /** True for the reply of one party member on the newest turn. */
+  function isRewritableReply(rowId: string): boolean {
+    const turn = turns.value.at(-1);
+    const row = turn?.tailRows.find((candidate) => candidate.id === rowId);
+    return !!turn && !!row && canRewriteReply(turn, row, partyMemberIds.value);
+  }
+
+  /** Swipe: a new version of a member's reply, or of the turn's main reply. */
   async function swipeVariant(rowId: string): Promise<ActionResult<string>> {
-    const turn = turns.value[turns.value.length - 1];
-    if (!turn || !canSwipeVariant(rowId)) {
+    const rewrite = isRewritableReply(rowId);
+    const turn = turns.value.at(-1);
+    if (!turn || (rewrite ? versionBlocked() : !canSwipeVariant(rowId))) {
       return { ok: false, reason: 'A new version cannot be written here' };
     }
     swipePending.value = true;
     try {
-      return await regeneratePrimary(turn.key);
+      if (!rewrite) return await regeneratePrimary(turn.key);
+      return await submitChatAction(
+        (id, options) => sync.regenerateChat(id, buildRewriteReplyPayload(rowId), options),
+        'regenerate',
+      );
     } finally {
       swipePending.value = false;
     }
@@ -2210,6 +2235,7 @@ export const useChatStore = defineStore('chat', () => {
     nextVariantIndex,
     canSwipeVariant,
     swipeVariant,
+    isRewritableReply,
     selectVariant,
     removeVariant,
     setRowHidden,

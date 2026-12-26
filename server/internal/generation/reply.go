@@ -90,6 +90,9 @@ type replyRun struct {
 	primaryRowID  string // the reply that later stages react to
 	// extendRowID is the reply a continue extends, consumed by settlement.
 	extendRowID string
+	// rewriteRowID is the party reply that gets a new version, consumed by
+	// settlement.
+	rewriteRowID string
 	// earlierRowIDs are the rows of the turn after the primary that were there
 	// before this run and that it answers too.
 	earlierRowIDs []string
@@ -423,6 +426,9 @@ func (r *replyRun) runRegenerate(_ actionRecord) jobResult {
 			break
 		}
 	}
+	if rowID := strings.TrimSpace(p.RowID); rowID != "" {
+		return r.runRewrite(rowID)
+	}
 	r.st.direction = strings.TrimSpace(p.Direction)
 	keepThrough := strings.TrimSpace(p.KeepThrough)
 	rows, err := r.m.chat.AllRows(r.ctx, r.chatID)
@@ -537,7 +543,8 @@ func (r *replyRun) finalizeRegenerate(opErr error, before []chat.Row) jobResult 
 		}
 		restored := make([]EventRow, 0)
 		for _, row := range after[rowIndexByID(after, r.st.replacedAfter)+1:] {
-			if rowIndexByID(before, row.ID) >= 0 {
+			// Asked replies were never gone.
+			if rowIndexByID(before, row.ID) >= 0 && !row.Meta.Asked {
 				restored = append(restored, RowToEventRow(row))
 			}
 		}
@@ -649,6 +656,31 @@ func (r *replyRun) runAskedMembers(memberIDs []string) jobResult {
 	return r.finalizeResult(r.m.chat.AddPartyReplies(ctx, r.chatID, plans))
 }
 
+// runRewrite writes a new version of one party reply. Pressing for it is asking
+// that member, so it runs as an asked reply: no switch has a say, and a member
+// that answers with nothing leaves the reply as it is.
+func (r *replyRun) runRewrite(rowID string) jobResult {
+	if r.m.party == nil {
+		return jobResult{Err: apperr.NotConfigured("party manager is not configured")}
+	}
+	row, err := r.m.chat.GetRow(r.ctx, r.chatID, rowID)
+	if err != nil {
+		return jobResult{Err: err}
+	}
+	if row.Origin != "party" || row.MemberID == "" {
+		return jobResult{Err: apperr.Validation("invalid regenerate target", "row_id is not the reply of one party member")}
+	}
+	sel, err := r.m.party.SelectAsked(r.ctx, r.chatID, []string{row.MemberID})
+	if err != nil {
+		return jobResult{Err: err}
+	}
+	plans := r.stagePlansForSelection(sel, "")
+	ctx := withPartyPlan(r.ctx, &partyPlan{selection: sel, plans: plans})
+	res := r.finalizeResult(r.m.chat.RewritePartyReply(ctx, r.chatID, rowID, plans[0]))
+	res.Outcome["row_id"] = rowID
+	return res
+}
+
 // buildPartyPlan runs party selection over rows for a party action or an
 // empty-stages response-target regenerate and builds the ordered stage plans.
 func (r *replyRun) buildPartyPlan(rows []chat.Row, latestReply string) ([]chat.StagePlan, party.Selection, error) {
@@ -693,12 +725,12 @@ func (m *Manager) RunStages(ctx context.Context, req chat.StageRunRequest) error
 		}
 		st = &runState{settings: settings}
 	}
-	r := &replyRun{m: m, j: j, ctx: ctx, chatID: req.ChatID, st: st, priorVariants: req.PriorVariants, priorMarks: req.PriorMarks, extendRowID: req.ExtendRowID}
+	r := &replyRun{m: m, j: j, ctx: ctx, chatID: req.ChatID, st: st, priorVariants: req.PriorVariants, priorMarks: req.PriorMarks, extendRowID: req.ExtendRowID, rewriteRowID: req.RewriteRowID}
 	return r.runStageRequest(req)
 }
 
 func (r *replyRun) runStageRequest(req chat.StageRunRequest) error {
-	if req.Operation == "regenerate" {
+	if req.Operation == "regenerate" && req.RewriteRowID == "" {
 		r.st.replacedAfter = req.KeepThroughRowID
 	}
 	var mainPlan *chat.StagePlan

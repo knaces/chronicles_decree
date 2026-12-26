@@ -35,6 +35,9 @@ type StageCommitInput struct {
 	PriorVariants map[string][]string
 	PriorMarks    map[string]TextMarks
 	ExtendRowID   string
+	// RewriteRowID is StageRunRequest.RewriteRowID: Text is a new version of
+	// that row.
+	RewriteRowID string
 	// CutOff marks a text that a length limit ended.
 	CutOff bool
 }
@@ -356,7 +359,8 @@ func (m *Manager) dropStagesLocked(chatID string, stages []string) {
 // SettleStage ends a stage reservation. Non-empty text commits one row at the
 // reserved position, with the texts of the replaced row it stands in for as its
 // earlier variants (the new text is selected), and publishes ChangeAppended.
-// With ExtendRowID it instead extends that row and publishes ChangeEdited.
+// With ExtendRowID or RewriteRowID it instead adds a version to that row and
+// publishes ChangeEdited.
 // Empty text releases the reservation without a row, and is a no-op once the
 // stage has settled. CommitStage is the identical completion-name alias.
 func (m *Manager) SettleStage(ctx context.Context, chatID, stage string, in StageCommitInput) (Row, bool, error) {
@@ -393,8 +397,8 @@ func (m *Manager) SettleStage(ctx context.Context, chatID, stage string, in Stag
 		return Row{}, false, apperr.Validation("invalid stage settlement", "stage is not reserved")
 	}
 
-	if in.ExtendRowID != "" {
-		out, err := m.extendRowHeld(ctx, sess, in)
+	if in.ExtendRowID != "" || in.RewriteRowID != "" {
+		out, err := m.addVersionHeld(ctx, sess, in)
 		if err != nil {
 			return Row{}, false, err
 		}

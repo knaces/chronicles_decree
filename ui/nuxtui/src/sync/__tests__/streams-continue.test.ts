@@ -25,6 +25,13 @@ describe('continue stream state', () => {
     expect(liveDocToState(liveStateToDoc(state)).extendRowId).toBe('r1');
   });
 
+  it('keeps the row that gets a new version the same way', () => {
+    const state = run([{ ...start, extend_row_id: undefined, rewrite_row_id: 'p1' } as unknown as StreamEvent]);
+    expect(liveDocToState(liveStateToDoc(state)).rewriteRowId).toBe('p1');
+    const snapshot = { event: 'snapshot', job_id: 'j1', state: 'running', last_seq: 3, stages: [], rewrite_row_id: 'p2' };
+    expect(run([snapshot as unknown as StreamEvent]).rewriteRowId).toBe('p2');
+  });
+
   it('takes the extended row id from a snapshot, and drops it when absent', () => {
     const snapshot = { event: 'snapshot', job_id: 'j1', state: 'running', last_seq: 3, stages: [] };
     const extended = run([{ ...snapshot, extend_row_id: 'r1' } as unknown as StreamEvent]);

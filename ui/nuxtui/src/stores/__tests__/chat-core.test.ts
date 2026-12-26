@@ -272,9 +272,43 @@ describe('variants + greeting helpers', () => {
     // Party rows after the reply would be deleted.
     const party = makeRow({ id: 'p1', position: 3, parent: 'u1', origin: 'party', member_id: '1' });
     expect(allowed(user, reply, party)).toBe(false);
+    // One the user asked for stays, so nothing is lost.
+    expect(allowed(user, reply, { ...party, meta: { phase: 'party', asked: true } })).toBe(true);
     // Older turns keep the confirmed Regenerate path.
     const next = makeRow({ id: 'u2', position: 3, role: 'user', turn_ordinal: 2 });
     expect(allowed(user, reply, next)).toBe(false);
+  });
+
+  it('allows a swipe on any reply of a present member on the newest turn', () => {
+    const user = makeRow({ id: 'u1', position: 1, role: 'user' });
+    const reply = makeRow({ id: 'a1', position: 2, parent: 'u1' });
+    const one = makeRow({ id: 'p1', position: 3, parent: 'u1', origin: 'party', member_id: '1' });
+    const two = { ...one, id: 'p2', position: 4, member_id: '2' };
+    const allowed = (rowId: string, members: string[], ...rows: ChatRow[]) =>
+      canGenerateVariant(projectTurns(rows, [])[0]!, rowId, members);
+
+    expect(allowed('p1', ['1', '2'], user, reply, one, two)).toBe(true);
+    expect(allowed('p2', ['1', '2'], user, reply, one, two)).toBe(true);
+    expect(allowed('p2', ['1'], user, reply, one, two)).toBe(false);
+    const variants = ['first', 'second'];
+    expect(allowed('p1', ['1'], user, reply, { ...one, variants, variant_index: 0 })).toBe(false);
+    const next = makeRow({ id: 'u2', position: 5, role: 'user', turn_ordinal: 2 });
+    expect(allowed('p1', ['1'], user, reply, one, next)).toBe(false);
+    // A reply after the greeting is no greeting.
+    const greeting = makeRow({ id: 'g1', position: 1, origin: 'greeting', role: 'assistant' });
+    expect(allowed('p1', ['1'], greeting, one)).toBe(true);
+  });
+
+  it('marks the stage that writes a new version of a reply', () => {
+    const user = makeRow({ id: 'u1', position: 1, role: 'user' });
+    const one = makeRow({ id: 'p1', position: 3, parent: 'u1', origin: 'party', member_id: '1' });
+    const stages = [{ id: 'party:1', kind: 'party', state: 'start', text: 'New', position: 3 }] as LiveDoc['stages'];
+    const stage = (live: Partial<LiveDoc>) =>
+      projectTurns([user, one], [makeLive({ operation: 'regenerate', stages, ...live })])[0]!.liveStages[0]!;
+    expect(stage({ rewriteRowId: 'p1' })).toMatchObject({ rewriteRowId: 'p1' });
+    expect(stage({ rewriteRowId: 'p1' }).beforeAsked).toBeUndefined();
+    expect(stage({}).beforeAsked).toBe(true);
+    expect(stage({ operation: 'party' }).beforeAsked).toBeUndefined();
   });
 
   it('reads greetings from chat settings values and clamps/wraps index', () => {
@@ -579,6 +613,12 @@ describe('payload builders', () => {
       keepThrough: 'u1',
       stages: [{ stage: 'main' }],
     });
+  });
+
+  it('party regenerate keeps the main reply when the universe spoke last', () => {
+    const world = makeRow({ id: 'w1', position: 4, parent: 'u1', origin: 'universe' });
+    const full = { boundary: user, rows: [user, main, party, world], tailRows: [main, party, world] };
+    expect(buildRegeneratePartyPayload(full)).toMatchObject({ keepThrough: 'a1' });
   });
 
   it('party regenerate keeps the boundary when only party rows exist', () => {

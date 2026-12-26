@@ -38,6 +38,7 @@ export function rowMetaOut(meta) {
   }
   if (Array.isArray(meta?.choices) && meta.choices.length > 0) out.choices = [...meta.choices];
   if (meta?.hidden === true) out.hidden = true;
+  if (meta?.asked === true) out.asked = true;
   return out;
 }
 
@@ -848,7 +849,10 @@ function rejectUnknown(obj, allowed, label) {
 }
 
 function normalizeRegeneratePayload(payload) {
-  rejectUnknown(payload, ['keepThrough', 'stages', 'direction'], 'invalid action payload');
+  rejectUnknown(payload, ['keepThrough', 'stages', 'direction', 'row_id'], 'invalid action payload');
+  if (payload.row_id !== undefined && (typeof payload.row_id !== 'string' || Object.keys(payload).length > 1)) {
+    throw badPayload('invalid action payload', 'row_id takes no other fields');
+  }
   if (payload.keepThrough !== undefined && typeof payload.keepThrough !== 'string') {
     throw badPayload('invalid action payload', 'keepThrough must be a string');
   }
@@ -1389,6 +1393,7 @@ function buildSnapshot(job) {
     }),
   };
   if (job.extend_row_id) out.extend_row_id = job.extend_row_id;
+  if (job.rewrite_row_id) out.rewrite_row_id = job.rewrite_row_id;
   const provisional = {};
   const reasoning = {};
   for (const name of job.stageOrder) {
@@ -1572,6 +1577,7 @@ const CONTINUE_TEXT =
   'The fire pops and sends a thin ribbon of smoke toward the rafters. Outside, the rain eases to a steady hush, and somewhere in the room a chair creaks as someone leans closer to listen.';
 const PARTY_TEXT =
   'Mara leans on the bar and says, "If you mean to go down there, take a lamp. The stairs have a way of moving in the dark."';
+const PARTY_VERSION_TEXT = 'Mara shakes her head. "Not tonight. Ask me again when the lamps are lit."';
 // Provisional per-stage reasoning text (frozen contract: docs/archive/plans/reasoning-display.md).
 // Emitted before visible deltas as `reasoning` events and carried in running
 // snapshots; never committed to rows, history, state, or search.
@@ -1612,6 +1618,7 @@ function startPayload(job, action, fields) {
   if (fields.keep_through_row_id) out.keep_through_row_id = fields.keep_through_row_id;
   if (fields.tail_row_id) out.tail_row_id = fields.tail_row_id;
   if (fields.extend_row_id) out.extend_row_id = fields.extend_row_id;
+  if (fields.rewrite_row_id) out.rewrite_row_id = fields.rewrite_row_id;
   return out;
 }
 
@@ -1658,10 +1665,28 @@ function joinContinuation(text, next) {
   return /^[,.;:!?)\]}\u2026\u201d\u2019]/.test(tail) ? text + tail : `${text} ${tail}`;
 }
 
-/** The longer text becomes a new selected variant of the extended reply. */
-function extendReply(chat, row, part, jobId) {
+/** Write a stage's text: into the reply it targets, or as a new row. */
+function commitReply(chat, rt, text, jobId, phase) {
+  if (rt.extendRow) return addVersion(chat, rt.extendRow, joinContinuation(rt.extendRow.text, text), jobId);
+  if (rt.rewriteRow) return addVersion(chat, rt.rewriteRow, text, jobId);
+  const row = addChatRow(chat, {
+    position: rt.primaryPosition,
+    parent: rt.parent ?? '',
+    role: 'assistant',
+    author: rt.author || 'Assistant',
+    member_id: rt.memberId ?? '',
+    text,
+    origin: rt.origin ?? '',
+    meta: { phase, job_id: jobId, asked: rt.asked === true },
+  });
+  adoptPriorVariants(row, rt.priorVariants);
+  return row;
+}
+
+/** The text becomes a new selected variant of a committed reply. */
+function addVersion(chat, row, text, jobId) {
   const variants = row.variants?.length ? [...row.variants] : [row.text];
-  row.text = joinContinuation(row.text, part);
+  row.text = text;
   if (!variants.includes(row.text)) variants.push(row.text);
   row.variants = variants;
   row.variant_index = variants.indexOf(row.text);
@@ -1709,21 +1734,11 @@ function runTextPlan(job, action, initial) {
     const stepDelta = () => {
       if (index >= parts.length) {
         scheduleStep(job, 15, () => {
-          const row = rt.extendRow ? extendReply(chat, rt.extendRow, text, job.id) : addChatRow(chat, {
-            position: rt.primaryPosition,
-            parent: rt.parent ?? '',
-            role: 'assistant',
-            author: rt.author || 'Assistant',
-            member_id: rt.memberId ?? '',
-            text,
-            origin: rt.origin ?? '',
-            meta: { phase, job_id: job.id },
-          });
+          const row = commitReply(chat, rt, text, job.id, phase);
           rt.mainCommitted = true;
           rt.mainRow = row;
           rt.outcome.row_id = row.id;
           rt.outcome.turn_id = row.id;
-          adoptPriorVariants(row, rt.priorVariants);
           jobEmit(job, 'commit', { rows: [eventRow(row)], stage });
           jobEmit(job, 'stage', { stage, state: 'done' });
           if (onCommitted) onCommitted(row);
@@ -1854,6 +1869,50 @@ function runTextPlan(job, action, initial) {
     return;
   }
 
+  if (action.type === 'regenerate' && action.payload.row_id) {
+    scheduleStep(job, 15, () => {
+      const rows = deriveChatRows(chat);
+      const row = findRow(chat, action.payload.row_id);
+      const member = (chat.party?.members ?? []).find((m) => m.id === row?.member_id);
+      if (!row) throw new HttpError(404, 'not_found', 'chat row not found');
+      if (row.origin !== 'party' || !member) {
+        throw badPayload('invalid regenerate target', 'row_id is not the reply of one party member');
+      }
+      const boundary = rows.findLast(isBoundaryRow) ?? null;
+      if (boundary && row.position < boundary.position) {
+        throw badPayload('only the last turn can switch versions; branch the chat to use another one here', 'variant');
+      }
+      const stage = `party:${member.id}`;
+      rt.rewriteRow = row;
+      rt.stageName = stage;
+      rt.stageStarted = true;
+      rt.outcome.row_id = row.id;
+      job.rewrite_row_id = row.id;
+      job.turn_id = boundary ? boundary.id : row.id;
+      jobEmit(job, 'start', startPayload(job, action, {
+        operation: 'regenerate',
+        stages: [{ stage, kind: 'party', role: 'assistant', author: member.name, member_id: member.id, origin: 'party', position: row.position }],
+        reserved: [],
+        boundary_id: boundary ? boundary.id : '',
+        boundary_position: boundary ? boundary.position : 0,
+        primary_position: row.position - 1000,
+        tail_row_id: rows[rows.length - 1].id,
+        rewrite_row_id: row.id,
+      }));
+      jobEmit(job, 'stage', { stage, state: 'start' });
+      if (rt.script?.silent) {
+        scheduleStep(job, 15, () => {
+          rt.outcome.silent = [member.id];
+          jobEmit(job, 'stage', { stage, state: 'remove' });
+          jobDone(job, rt.outcome);
+        });
+        return;
+      }
+      deliver(PARTY_VERSION_TEXT, stage, 'party', 4, REASONING_PARTY_TEXT);
+    });
+    return;
+  }
+
   if (action.type === 'regenerate') {
     scheduleStep(job, 15, () => {
       const p = action.payload;
@@ -1887,7 +1946,12 @@ function runTextPlan(job, action, initial) {
       }
       // Delete rows after target.
       const targetIndex = rows.findIndex((row) => row.id === target.id);
-      const deleted = rows.slice(targetIndex + 1);
+      // Replies the user asked for stay with their turn; later turns go whole.
+      const after = rows.slice(targetIndex + 1);
+      const nextTurn = after.findIndex(isBoundaryRow);
+      const turnEnd = nextTurn < 0 ? after.length : nextTurn;
+      const deleted = after.filter((row, i) => i >= turnEnd || !row.meta?.asked);
+      const kept = after.slice(0, turnEnd).find((row) => row.meta?.asked);
       rt.priorVariants = priorVariants(deleted);
       chat.rows = chat.rows.filter((row) => !deleted.some((d) => d.id === row.id));
       deriveChatRows(chat);
@@ -1896,6 +1960,9 @@ function runTextPlan(job, action, initial) {
         primaryPosition = target.position + 1000;
       } else {
         primaryPosition = nextFreePosition(chat);
+      }
+      if (kept && primaryPosition >= kept.position) {
+        primaryPosition = Math.floor((target.position + kept.position) / 2);
       }
       rt.parent = parent;
       rt.primaryPosition = primaryPosition;
@@ -1960,6 +2027,7 @@ function runTextPlan(job, action, initial) {
         stage: `party:${member.id}`, kind: 'party', role: 'assistant', author: member.name, member_id: member.id, origin: 'party', position: first + i * 1000,
       }));
       rt.stageStarted = true;
+      rt.asked = true;
       rt.origin = 'party';
       rt.parent = boundary ? boundary.id : '';
       job.turn_id = boundary ? boundary.id : rows[rows.length - 1].id;
@@ -2526,17 +2594,7 @@ function settleCancelledJob(job) {
     const stage = rt.stageName ?? 'main';
     const chat = state.chats[job.owner.id];
     if (chat && String(rt.receivedText ?? '').trim() !== '') {
-      const row = rt.extendRow ? extendReply(chat, rt.extendRow, rt.receivedText, job.id) : addChatRow(chat, {
-        position: rt.primaryPosition,
-        parent: rt.parent ?? '',
-        role: 'assistant',
-        author: rt.author || 'Assistant',
-        member_id: rt.memberId ?? '',
-        text: rt.receivedText,
-        origin: rt.origin ?? '',
-        meta: { phase: rt.stagePhase || (job.kind === 'continue' ? 'continue' : 'reply'), job_id: job.id },
-      });
-      adoptPriorVariants(row, rt.priorVariants);
+      const row = commitReply(chat, rt, rt.receivedText, job.id, rt.stagePhase || (job.kind === 'continue' ? 'continue' : 'reply'));
       rt.mainCommitted = true;
       rt.mainRow = row;
       rt.outcome = { ...(rt.outcome ?? {}), row_id: row.id, turn_id: row.id };

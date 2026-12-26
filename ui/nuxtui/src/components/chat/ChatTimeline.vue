@@ -987,10 +987,12 @@ function canStepVariant(delta: -1 | 1): boolean {
   return variantTargetForTurn(turn, delta) !== null || swipeRowId(turn, delta) !== null;
 }
 
-/** Row whose "next" step generates a new variant (newest reply, last variant). */
+/** Main reply whose "next" step generates a new variant (newest turn, last variant). */
 function swipeRowId(turn: TurnVM, delta: -1 | 1): string | null {
   if (delta !== 1) return null;
-  return turn.tailRows.find((row) => chat.canSwipeVariant?.(row.id))?.id ?? null;
+  return (
+    turn.tailRows.find((row) => row.origin === '' && chat.canSwipeVariant?.(row.id))?.id ?? null
+  );
 }
 
 async function stepTurn(delta: -1 | 1): Promise<void> {

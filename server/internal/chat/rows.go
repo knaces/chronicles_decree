@@ -27,6 +27,9 @@ type RowMeta struct {
 	CutOff bool `json:"cut_off,omitempty"`
 	// Hidden keeps the row in the chat and out of everything sent to a model.
 	Hidden bool `json:"hidden,omitempty"`
+	// Asked marks a party reply the user asked for by name. A regenerate of its
+	// turn keeps it.
+	Asked bool `json:"asked,omitempty"`
 }
 
 // Row is one committed chat log row plus derived parent/turn fields. Author is
@@ -66,6 +69,7 @@ type rowMetaRecord struct {
 	Stage  string `json:"stage,omitempty"`
 	// Hidden is also read by the compression scan (compress.Scan).
 	Hidden bool `json:"hidden,omitempty"`
+	Asked  bool `json:"asked,omitempty"`
 
 	Marks map[string]TextMarks `json:"marks,omitempty"`
 }
@@ -110,7 +114,7 @@ func validateRowFields(role, origin string, meta RowMeta) error {
 }
 
 func encodeRowMeta(r Row) (string, error) {
-	raw, err := json.Marshal(rowMetaRecord{Phase: r.Meta.Phase, JobID: r.Meta.JobID, Author: r.Author, Stage: r.Stage, Hidden: r.Meta.Hidden, Marks: r.Marks})
+	raw, err := json.Marshal(rowMetaRecord{Phase: r.Meta.Phase, JobID: r.Meta.JobID, Author: r.Author, Stage: r.Stage, Hidden: r.Meta.Hidden, Asked: r.Meta.Asked, Marks: r.Marks})
 	if err != nil {
 		return "", apperr.Internal(err)
 	}
@@ -136,7 +140,7 @@ func scanRow(sc storage.Row) (Row, error) {
 		if err := json.Unmarshal([]byte(metaJSON), &meta); err != nil {
 			return Row{}, apperr.Internal(fmt.Errorf("chat row meta: %w", err))
 		}
-		r.Meta = RowMeta{Phase: meta.Phase, JobID: meta.JobID, Hidden: meta.Hidden}
+		r.Meta = RowMeta{Phase: meta.Phase, JobID: meta.JobID, Hidden: meta.Hidden, Asked: meta.Asked}
 		if r.Marks = meta.Marks; len(r.Marks) > 0 {
 			marks := r.Marks[textKey(r.Text)]
 			r.Meta.Expression, r.Meta.Choices, r.Meta.CutOff = marks.Expression, marks.Choices, marks.CutOff
@@ -167,8 +171,8 @@ func (m *Manager) listAllRowsTx(ctx context.Context, tx storage.Tx) ([]Row, erro
 	return queryRowsTx(ctx, tx, rowColumns+` ORDER BY position ASC, id ASC`)
 }
 
-func queryRowsTx(ctx context.Context, tx storage.Tx, query string) ([]Row, error) {
-	rows, err := tx.Query(ctx, query)
+func queryRowsTx(ctx context.Context, tx storage.Tx, query string, args ...any) ([]Row, error) {
+	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

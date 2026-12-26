@@ -103,14 +103,19 @@ func priorVariants(turnRows []Row) map[string][]string {
 	return out
 }
 
-// extendRowHeld appends a continuation to a committed reply: the longer text
-// becomes a new selected variant, so the text it continues stays selectable.
-// The row keeps its identity and takes the continuing job's id. The caller
-// holds the chat session.
-func (m *Manager) extendRowHeld(ctx context.Context, sess *Session, in StageCommitInput) (Row, error) {
+// addVersionHeld adds the text of a stage to a committed reply as a new selected
+// variant: the reply continued by it (ExtendRowID), or it alone (RewriteRowID).
+// The earlier text stays selectable. The row keeps its identity and takes the
+// writing job's id. The caller holds the chat session.
+func (m *Manager) addVersionHeld(ctx context.Context, sess *Session, in StageCommitInput) (Row, error) {
 	var out Row
+	extend := in.ExtendRowID != ""
+	rowID := in.RewriteRowID
+	if extend {
+		rowID = in.ExtendRowID
+	}
 	err := sess.DB.Write(ctx, func(tx storage.Tx) error {
-		current, err := m.getRowTx(ctx, tx, in.ExtendRowID)
+		current, err := m.getRowTx(ctx, tx, rowID)
 		if err != nil {
 			return err
 		}
@@ -118,9 +123,12 @@ func (m *Manager) extendRowHeld(ctx context.Context, sess *Session, in StageComm
 		if len(prior) == 0 {
 			prior = []string{current.Text}
 		}
-		text := joinContinuation(current.Text, in.Text)
+		text := in.Text
+		if extend {
+			text = joinContinuation(current.Text, in.Text)
+		}
 		variants, selected := appendVariant(prior, text)
-		if err := m.writeRowTextTx(ctx, tx, current, text, variants, selected, m.nowMs(), true); err != nil {
+		if err := m.writeRowTextTx(ctx, tx, current, text, variants, selected, m.nowMs(), extend); err != nil {
 			return err
 		}
 		current.Meta.JobID = in.Meta.JobID

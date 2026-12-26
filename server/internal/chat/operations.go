@@ -37,8 +37,9 @@ type StagePlan struct {
 // passes it to every settlement so replacement rows keep earlier variants.
 // ExtendRowID names the reply a continue extends (PrimaryPosition is then that
 // row's own position); the runner passes it to the main stage's settlement.
-// AnswersRowIDs are the rows of the turn that added party replies answer, oldest
-// first (AddPartyReplies).
+// RewriteRowID names the party reply that gets a new version (RewritePartyReply).
+// AnswersRowIDs are the rows of the turn that such a reply, or added party
+// replies (AddPartyReplies), answer, oldest first.
 type StageRunRequest struct {
 	ChatID           string               `json:"chat_id"`
 	Operation        string               `json:"operation"` // "send" | "regenerate" | "continue" | "party"
@@ -51,6 +52,7 @@ type StageRunRequest struct {
 	PriorVariants    map[string][]string  `json:"prior_variants,omitempty"`
 	PriorMarks       map[string]TextMarks `json:"prior_marks,omitempty"`
 	ExtendRowID      string               `json:"extend_row_id,omitempty"`
+	RewriteRowID     string               `json:"rewrite_row_id,omitempty"`
 	AnswersRowIDs    []string             `json:"answers_row_ids,omitempty"`
 }
 
@@ -271,7 +273,8 @@ func (m *Manager) GenerateResponses(ctx context.Context, chatID string, stages [
 // transaction, publishes ChangeDeleted for removed rows, then invokes the
 // StageRunner outside the chat session lock. Greeting rows are never
 // regenerate targets; response targets (R3) must be primary replies; empty
-// tails (R5) require the primary stage. Any conflict (including a shared
+// tails (R5) require the primary stage. Replies of the target turn that the user
+// asked for by name stay where they are. Any conflict (including a shared
 // allocator position conflict) returns before deleting rows. When the runner
 // settles without committing any row after keepThrough (provider failure,
 // cancel before text, fully suppressed output), the deleted rows are
@@ -414,16 +417,17 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 			return apperr.Validation("invalid regenerate target", "unknown target kind")
 		}
 		if targetKind != "empty_tail" {
-			deletedRows = append(deletedRows, rows[idx+1:]...)
+			turn, later := rows[idx+1:], []Row(nil)
+			if end := slices.IndexFunc(turn, isBoundaryRow); end >= 0 {
+				turn, later = turn[:end], turn[end:]
+			}
+			turn = slices.DeleteFunc(slices.Clone(turn), func(r Row) bool { return r.Meta.Asked })
+			deletedRows = slices.Concat(turn, later)
 			for _, r := range deletedRows {
 				deletedIDs = append(deletedIDs, r.ID)
 			}
-			turnEnd := slices.IndexFunc(deletedRows, isBoundaryRow)
-			if turnEnd < 0 {
-				turnEnd = len(deletedRows)
-			}
-			prior = priorVariants(deletedRows[:turnEnd])
-			marks = priorMarks(deletedRows[:turnEnd])
+			prior = priorVariants(turn)
+			marks = priorMarks(turn)
 		}
 		if hasMainPlan {
 			vacated := make(map[int64]bool, len(deletedRows))
@@ -595,14 +599,15 @@ func journalReplacedRowTx(ctx context.Context, tx storage.Tx, keepThrough, rowID
 
 // settleReplacedRows is the one restore-or-discard rule for journaled rows: when
 // nothing committed after the kept row they return verbatim, variants included;
-// otherwise the replacement stands. The journal clears in the same transaction.
-// It returns the first restored row id, or "" when none returned. The caller
-// holds the per-chat operation lock.
+// otherwise the replacement stands. Asked replies stayed there through the
+// regenerate, which itself never writes one, so they do not count. The journal
+// clears in the same transaction. It returns the first restored row id, or ""
+// when none returned. The caller holds the per-chat operation lock.
 func (m *Manager) settleReplacedRows(ctx context.Context, db *storage.DB) (string, error) {
 	var (
 		replaced    []Row
 		keepThrough string
-		tail        string
+		restore     bool
 	)
 	err := db.Read(ctx, func(tx storage.Tx) error {
 		var err error
@@ -613,16 +618,14 @@ func (m *Manager) settleReplacedRows(ctx context.Context, db *storage.DB) (strin
 		if err := tx.QueryRow(ctx, `SELECT keep_through_id FROM replaced_row LIMIT 1`).Scan(&keepThrough); err != nil {
 			return err
 		}
-		err = tx.QueryRow(ctx, `SELECT id FROM chat_row ORDER BY position DESC, id DESC LIMIT 1`).Scan(&tail)
-		if errors.Is(err, storage.ErrNoRows) {
-			return nil
-		}
+		tail, err := queryRowsTx(ctx, tx, rowColumns+` WHERE (position, id) >=
+			(SELECT position, id FROM chat_row WHERE id = ?) ORDER BY position ASC, id ASC`, keepThrough)
+		restore = len(tail) > 0 && !slices.ContainsFunc(tail[1:], func(r Row) bool { return !r.Meta.Asked })
 		return err
 	})
 	if err != nil || len(replaced) == 0 {
 		return "", err
 	}
-	restore := tail == keepThrough
 	err = db.Write(ctx, func(tx storage.Tx) error {
 		if restore {
 			for _, row := range replaced {
@@ -821,5 +824,85 @@ func (m *Manager) AddPartyReplies(ctx context.Context, chatID string, stages []S
 		return err
 	}
 	sess.Release()
+	return runner.RunStages(ctx, req)
+}
+
+// RewritePartyReply writes a new version of one party member's reply on the last
+// turn. The row and everything after it stay: the stage is reserved at the row's
+// own position and settles as a new selected variant of it (RewriteRowID). It
+// answers what comes before it in the turn, from the primary reply on, or from
+// the boundary when there is none.
+func (m *Manager) RewritePartyReply(ctx context.Context, chatID, rowID string, stage StagePlan) error {
+	plans, err := normalizeStagePlans([]StagePlan{stage})
+	if err != nil {
+		return err
+	}
+	runner := m.stageRunner()
+	if runner == nil {
+		return apperr.NotConfigured("stage runner is not configured")
+	}
+	if err := m.finishSettlement(ctx, chatID); err != nil {
+		return err
+	}
+	sess, err := m.acquireExisting(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	defer sess.Release()
+	if err := m.checkLiveAction(ctx, chatID); err != nil {
+		return err
+	}
+	req := StageRunRequest{ChatID: chatID, Operation: "regenerate", Stages: plans, RewriteRowID: rowID}
+	var position int64
+	err = sess.DB.Read(ctx, func(tx storage.Tx) error {
+		target, err := m.getRowTx(ctx, tx, rowID)
+		if err != nil {
+			return err
+		}
+		if target.Origin != "party" || target.MemberID == "" {
+			return apperr.Validation("invalid regenerate target", "row_id is not the reply of one party member")
+		}
+		if err := m.requireLastTurnTx(ctx, tx, target); err != nil {
+			return err
+		}
+		position = target.Position
+		rows, err := m.listAllRowsTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		deriveRows(rows)
+		at := slices.IndexFunc(rows, func(r Row) bool { return r.ID == target.ID })
+		turn := rows[:at]
+		for i := range turn {
+			if isBoundaryRow(rows[i]) {
+				turn = rows[i:at]
+				req.BoundaryID, req.BoundaryPosition = rows[i].ID, rows[i].Position
+			}
+		}
+		// A hidden row is in no prompt, so it cannot be what the reply answers.
+		turn = slices.DeleteFunc(slices.Clone(turn), func(r Row) bool { return r.Meta.Hidden })
+		if i := slices.IndexFunc(turn, isPrimaryReplyRow); i > 0 {
+			turn = turn[i:]
+		}
+		if len(turn) == 0 {
+			return generateRequired("there is nothing before this reply to answer")
+		}
+		for _, row := range turn {
+			req.AnswersRowIDs = append(req.AnswersRowIDs, row.ID)
+		}
+		req.TailRowID = rows[len(rows)-1].ID
+		// Party slots start one gap after the primary position.
+		req.PrimaryPosition = position - PositionGap
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	// The slot is occupied by the row itself.
+	if _, _, err := m.reserveStageSlot(chatID, plans[0].Stage, position); err != nil {
+		return err
+	}
+	sess.Release()
+	defer m.dropPlannedStages(chatID, plans)
 	return runner.RunStages(ctx, req)
 }

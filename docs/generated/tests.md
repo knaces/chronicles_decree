@@ -732,8 +732,10 @@ No test functions.
 - TestGenerationE2EPartyParallel
 - TestGenerationE2EPreDeltaFailureBoundary
 - TestGenerationE2EReasoningStream
+- TestGenerationE2ERegenerateKeepsAskedReplies
 - TestGenerationE2ERegenerateWithoutCommitRestoresReply
 - TestGenerationE2EResponseIDCacheHints
+- TestGenerationE2ERewritePartyReply
 - TestGenerationE2ESendFlow
 - TestGenerationE2ESilentPartySkipsReaction
 - TestGenerationE2EStageProgressInStream

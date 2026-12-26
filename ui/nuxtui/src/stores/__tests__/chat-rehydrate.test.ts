@@ -366,6 +366,28 @@ describe('variant swipe', () => {
   });
 });
 
+describe('party reply swipe', () => {
+  it('asks for a new version of that row only', async () => {
+    const chat = useChatStore();
+    await chat.openChat('c1');
+    const base = {
+      author: 'A', member_id: '', origin: '', meta: { phase: 'reply' }, turn_ordinal: 1,
+      created_at: 1, updated_at: 1, revision: 1, variants: [], variant_index: 0,
+    };
+    mocks.party$.next({ data: { members: [{ id: 'm1', name: 'Mira' }] } } as unknown as RecordDoc<Party>);
+    mocks.rows$.next([
+      { ...base, id: 'u1', position: 1, role: 'user', parent: '', text: 'hi' },
+      { ...base, id: 'a1', position: 2, role: 'assistant', parent: 'u1', text: 'reply' },
+      { ...base, id: 'p1', position: 3, role: 'assistant', parent: 'u1', text: 'words', origin: 'party', member_id: 'm1' },
+    ]);
+    await vi.waitFor(() => expect(chat.canSwipeVariant('p1')).toBe(true));
+    expect(chat.isRewritableReply('a1')).toBe(false);
+    expect((await chat.swipeVariant('p1')).ok).toBe(true);
+    expect(mocks.regenerateChat).toHaveBeenCalledTimes(1);
+    expect(mocks.regenerateChat.mock.calls[0]![1]).toEqual({ row_id: 'p1' });
+  });
+});
+
 describe('variant selection', () => {
   it('selects and removes on any turn by row revision', async () => {
     const chat = useChatStore();
@@ -911,7 +933,7 @@ describe('silent reply notice', () => {
     mocks.party$.next({ data: { members: [{ id: 'm1', name: 'Mira' }] } } as unknown as RecordDoc<Party>);
     mocks.jobs$.next([silent]);
     await vi.waitFor(() =>
-      expect(chat.silentReplyNotice).toEqual({ jobId: 'job-s', memberIds: ['m1'], names: ['Mira'] }),
+      expect(chat.silentReplyNotice).toEqual({ jobId: 'job-s', memberIds: ['m1'], names: ['Mira'], rowId: '' }),
     );
     expect(chat.jobErrorNotice).toBeNull();
 
@@ -923,6 +945,12 @@ describe('silent reply notice', () => {
     await nextTick();
     chat.dismissJobError(chat.silentReplyNotice?.jobId);
     expect(chat.silentReplyNotice).toBeNull();
+
+    mocks.jobs$.next([
+      jobDoc({ id: 'job-3', kind: 'regenerate', state: 'done', created_at: 3, outcome: { silent: ['m1'], row_id: 'p1' } }),
+    ]);
+    await nextTick();
+    expect(chat.silentReplyNotice?.rowId).toBe('p1');
   });
 });
 

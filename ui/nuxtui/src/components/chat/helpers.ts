@@ -447,6 +447,7 @@ export const CONFIRM_LABELS: Record<string, string> = {
   primary: 'main messages',
   party: 'party messages',
   images: 'images',
+  asked: 'asked replies',
   laterTurns: 'later turns',
 };
 

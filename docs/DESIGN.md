@@ -56,6 +56,7 @@ Rule, then reason. The linked page owns how it works.
 - A new chat asks which characters of the universe join (off by default) and whether its lorebook is used (on by default). The card may set other defaults; the choice belongs to the chat.
 - A party member is part of the story while attached, so muting one changes who replies by itself and not the prompt. Only removing a member takes them out ([party](../server/docs/party.md)).
 - The user can make members reply at once, past every party switch, for finer control than triggers give. Such a reply is added to the turn and replaces nothing, and only the members asked for speak: no universe reaction follows ([party](../server/docs/party.md)).
+- Regenerating a turn keeps the replies the user asked for by name: the user chose them, and members picked by their switches might not speak again. Such a reply changes only when the user writes a new version of it or deletes it. A new version of one member's reply never touches the other replies ([party](../server/docs/party.md)).
 - When the whole party stays silent, the universe does not react ([party](../server/docs/party.md)).
 
 **Text and display**

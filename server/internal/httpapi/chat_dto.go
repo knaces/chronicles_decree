@@ -30,6 +30,9 @@ type ChatRowMeta struct {
 	CutOff bool `json:"cut_off,omitempty"`
 	// Hidden messages stay in the chat but are never sent to a model.
 	Hidden bool `json:"hidden,omitempty"`
+	// Asked marks a party reply the user asked for by name; regenerating its turn
+	// keeps it.
+	Asked bool `json:"asked,omitempty"`
 }
 
 // ChatRow is the public committed chat row view. Summary/compression columns

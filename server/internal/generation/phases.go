@@ -381,19 +381,11 @@ func (r *replyRun) runPhaseStages(req chat.StageRunRequest, primaryRef string, m
 	if len(calls) == 0 {
 		return nil
 	}
-	planned := make([]int64, len(calls))
-	for i, call := range calls {
-		planned[i] = call.position
-	}
-	slots, err := r.m.chat.StageSlots(r.ctx, r.chatID, mainPosition, planned)
-	if err != nil {
-		return err
-	}
-	for i := range calls {
-		calls[i].position = slots[i]
-	}
-	if err := r.reservePhaseSlots(calls); err != nil {
-		return err
+	// A new version keeps the position of its row, which the chat reserved.
+	if r.rewriteRowID == "" {
+		if err := r.placePhaseCalls(calls, mainPosition); err != nil {
+			return err
+		}
 	}
 	defer r.discardReservedCalls(calls)
 	stages := make([]string, len(calls))
@@ -469,7 +461,25 @@ func (r *replyRun) emitPhaseStart(req chat.StageRunRequest, calls []phaseCall) {
 		PrimaryPosition:  req.PrimaryPosition,
 		KeepThroughRowID: req.KeepThroughRowID,
 		TailRowID:        req.TailRowID,
+		RewriteRowID:     req.RewriteRowID,
 	})
+}
+
+// placePhaseCalls gives the calls free positions after mainPosition and reserves
+// them.
+func (r *replyRun) placePhaseCalls(calls []phaseCall, mainPosition int64) error {
+	planned := make([]int64, len(calls))
+	for i, call := range calls {
+		planned[i] = call.position
+	}
+	slots, err := r.m.chat.StageSlots(r.ctx, r.chatID, mainPosition, planned)
+	if err != nil {
+		return err
+	}
+	for i := range calls {
+		calls[i].position = slots[i]
+	}
+	return r.reservePhaseSlots(calls)
 }
 
 func (r *replyRun) reservePhaseSlots(calls []phaseCall) error {
@@ -890,7 +900,7 @@ func (r *replyRun) planSinglePartyOutput(call phaseCall, snap scroll.Snapshot, r
 	row := phaseRowPlan{
 		input: chat.StageCommitInput{
 			Text: visible, Role: "assistant", Author: author, MemberID: member.ID,
-			Origin: "party", Meta: chat.RowMeta{Phase: "party", JobID: r.j.jobID()},
+			Origin: "party", Meta: chat.RowMeta{Phase: "party", JobID: r.j.jobID(), Asked: call.asked},
 		},
 		bodyText: body, out: out, memberID: member.ID,
 		reply: partyMemberReplyContext(member.ID),
@@ -1083,6 +1093,7 @@ func (r *replyRun) commitPhaseRows(call phaseCall, plans []phaseRowPlan) ([]comm
 			stageName = tempName
 		}
 		plan.input.PriorVariants, plan.input.PriorMarks = r.priorVariants, r.priorMarks
+		plan.input.RewriteRowID = r.rewriteRowID
 		row, _, err := r.m.chat.SettleStage(r.settleCtx(), r.chatID, stageName, plan.input)
 		if tempName != "" {
 			if derr := r.m.chat.DropStage(r.settleCtx(), r.chatID, tempName); derr != nil {

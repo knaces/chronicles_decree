@@ -49,6 +49,10 @@ export interface LiveStageVM {
   sections?: GroupedPartySection[];
   /** Committed reply this stage extends; its text is shown in that message. */
   extendRowId?: string;
+  /** Committed party reply this stage writes a new version of, shown in it. */
+  rewriteRowId?: string;
+  /** Part of a regenerated turn, whose asked replies stay after it. */
+  beforeAsked?: boolean;
   index: number;
 }
 
@@ -208,6 +212,8 @@ function stageToVM(
     index,
   };
   if (kind === 'continue' && live.extendRowId) vm.extendRowId = live.extendRowId;
+  if (party && live.rewriteRowId) vm.rewriteRowId = live.rewriteRowId;
+  else if (live.operation === 'regenerate') vm.beforeAsked = true;
   if (kind === 'party_group') {
     vm.sections = parseGroupedPartyText(text);
   }
@@ -388,18 +394,52 @@ export function stepVariantIndex(info: RowVariants, delta: -1 | 1): number | nul
   return next >= 0 && next < info.total ? next : null;
 }
 
+/** Replies a regenerate of the turn replaces; the ones asked for by name stay. */
+export function replacedRows(turn: Pick<TurnAnchor, 'tailRows'>): Row[] {
+  return turn.tailRows.filter((row) => row.meta?.asked !== true);
+}
+
+/**
+ * True for a reply that one member of the party can write again on its own. The
+ * rest of the turn stays, so only the newest turn is needed.
+ */
+export function canRewriteReply(
+  turn: TurnVM,
+  row: Row,
+  memberIds: readonly string[],
+): boolean {
+  return (
+    turn.isTail &&
+    row.origin === 'party' &&
+    memberIds.includes(row.member_id) &&
+    turn.tailRows.some((candidate) => candidate.id === row.id)
+  );
+}
+
 /**
  * True when "next" on the last variant may generate a new one without a
- * confirm (swipe). Regeneration deletes every row after the boundary, so this
- * requires the newest turn with the primary reply as its only reply.
+ * confirm (swipe): on a member's reply, or on the primary reply when a
+ * regenerate would replace nothing else.
  */
-export function canGenerateVariant(turn: TurnVM, rowId: string): boolean {
-  if (!turn.isTail || turn.hasLive || !turn.boundary || isGreetingBoundary(turn)) return false;
-  const row = turn.tailRows[0];
-  if (turn.tailRows.length !== 1 || !row || row.id !== rowId) return false;
-  if (row.origin !== '' || row.meta.phase === 'continue') return false;
+export function canGenerateVariant(
+  turn: TurnVM,
+  rowId: string,
+  memberIds: readonly string[] = [],
+): boolean {
+  if (!turn.isTail || turn.hasLive) return false;
+  const row = turn.tailRows.find((candidate) => candidate.id === rowId);
+  if (!row) return false;
   const info = rowVariants(row);
-  return info.index === info.total - 1;
+  if (info.index !== info.total - 1) return false;
+  if (row.origin === 'party') return canRewriteReply(turn, row, memberIds);
+  if (!turn.boundary || isGreetingBoundary(turn)) return false;
+  const replaced = replacedRows(turn);
+  return (
+    replaced.length === 1 &&
+    replaced[0]?.id === rowId &&
+    row.origin === '' &&
+    row.meta.phase !== 'continue'
+  );
 }
 
 // --- Greeting variants ------------------------------------------------------
@@ -772,13 +812,18 @@ export function buildRegeneratePrimaryPayload(
   return buildRegeneratePayload({ keepThrough: keep.id, stages: [MAIN_STAGE], direction });
 }
 
+/** A new version of one party member's reply; the rest of the turn stays. */
+export function buildRewriteReplyPayload(rowId: string): JsonObject {
+  return { row_id: rowId };
+}
+
 /** R3: regenerate the party block only (keeps the main reply when present). */
 export function buildRegeneratePartyPayload(turn: TurnAnchor): JsonObject | null {
   if (isGreetingBoundary(turn)) return null;
   let keep: Row | null = turn.boundary;
   for (let i = turn.tailRows.length - 1; i >= 0; i--) {
     const row = turn.tailRows[i];
-    if (row && row.origin !== 'party') {
+    if (row?.origin === '') {
       keep = row;
       break;
     }
@@ -796,7 +841,7 @@ export function buildRegenerateTurnPayload(
   const keep = turn.boundary ?? turnAnchorRow(turn);
   if (!keep) return null;
   const hasParty =
-    opts.hasEnabledParty === true || turn.tailRows.some((row) => row.origin === 'party');
+    opts.hasEnabledParty === true || replacedRows(turn).some((row) => row.origin === 'party');
   return buildRegeneratePayload({
     keepThrough: keep.id,
     stages: hasParty ? [MAIN_STAGE, PARTY_STAGE] : [MAIN_STAGE],

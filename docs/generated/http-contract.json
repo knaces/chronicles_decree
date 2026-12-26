@@ -5926,6 +5926,13 @@
       "empty": false,
       "fields": [
         {
+          "json": "asked",
+          "go": "Asked",
+          "type": "bool",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "choices",
           "go": "Choices",
           "type": "[]string",

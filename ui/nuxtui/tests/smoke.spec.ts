@@ -1462,7 +1462,7 @@ test('party members reply when asked, alone and together', async ({ page }) => {
   await page.getByRole('button', { name: 'Expand left panel', exact: true }).click();
   const party = page.locator('[data-panel-side="left"] [data-party-panel]');
   const rows = async () =>
-    page.evaluate(async () => (await (await fetch('/chats/c1/state')).json()).rows as { role: string; member_id?: string }[]);
+    page.evaluate(async () => (await (await fetch('/chats/c1/state')).json()).rows as { id: string; text: string; role: string; member_id?: string }[]);
   const before = await rows();
 
   await party.locator('[data-party-member-ask]').last().click();
@@ -1489,6 +1489,35 @@ test('party members reply when asked, alone and together', async ({ page }) => {
   await note.getByRole('button', { name: 'Try again' }).click();
   await expect.poll(async () => (await rows()).length).toBe(before.length + 4);
   await expect(note).toHaveCount(0);
+
+  // The arrow of one member's reply writes a new version into that message.
+  const log = page.getByRole('log', { name: 'Chat history' });
+  const settled = await rows();
+  const target = settled.at(-2)!;
+  const message = log.locator(`[data-row-id="${target.id}"]`);
+  await message.scrollIntoViewIfNeeded();
+  await holdStream(page.request, 2);
+  await message.getByRole('button', { name: 'Write a new version' }).click();
+  const job = await waitForParkedJob(page.request, 'c1', 'regenerate');
+  await expect(message.locator('[data-continuing]')).toContainText('Writing a new version');
+  await expect(liveStages(page)).toHaveCount(0);
+  await releaseStream(page.request);
+  await waitForJobState(page.request, job.id, 'done');
+  await expect(message.locator('[data-continuing]')).toHaveCount(0);
+  await expect(message).toContainText('2 / 2');
+  const swiped = await rows();
+  expect(swiped.map((row) => row.id)).toEqual(settled.map((row) => row.id));
+  expect(swiped.filter((row, i) => row.text !== settled[i]!.text).map((row) => row.id)).toEqual([target.id]);
+
+  // Regenerating the turn keeps every reply that was asked for.
+  const asked = settled.slice(before.length).map((row) => row.id);
+  await page.getByRole('button', { name: 'More turn actions' }).last().click();
+  await page.getByRole('menuitem', { name: /^Regenerate everything after your message/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('4 replies you asked for with Reply now stay.');
+  await dialog.locator('[data-confirm-dialog-confirm]').click();
+  await expect.poll(async () => (await rows()).some((row) => settled.every((old) => old.id !== row.id))).toBe(true);
+  expect((await rows()).slice(-asked.length).map((row) => row.id)).toEqual(asked);
 });
 
 // S7a chat side bodies: Party/Lore(+Starred/ChatLorebooks)/Context/Activity/

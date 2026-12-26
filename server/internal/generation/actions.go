@@ -96,6 +96,9 @@ type regeneratePayload struct {
 	// Direction guides the main reply of this one regenerate; it is sent with
 	// the final instruction and never saved as a chat row.
 	Direction string `json:"direction"`
+	// RowID asks for a new version of one party member's reply on the last turn
+	// and leaves the rest of the turn alone; it stands without the other fields.
+	RowID string `json:"row_id"`
 }
 
 // validateDirection rejects a direction no stage would use.
@@ -279,6 +282,9 @@ func analyzeChatAction(owner Owner, typ string, canonical []byte) (actionSpecInf
 		}
 		if err := validateDirection(p); err != nil {
 			return actionSpecInfo{}, err
+		}
+		if p.RowID != "" && (p.KeepThrough != "" || len(p.Stages) > 0 || p.Direction != "") {
+			return actionSpecInfo{}, apperr.Validation("invalid action payload", "row_id takes no other fields")
 		}
 		return actionSpecInfo{
 			Kind: KindRegenerate, Priority: priorityForKind(KindRegenerate), TextAction: true,

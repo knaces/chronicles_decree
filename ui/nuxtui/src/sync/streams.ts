@@ -78,6 +78,7 @@ const StartEventSchema = z.looseObject({
   keep_through_row_id: z.string().optional(),
   tail_row_id: z.string().optional(),
   extend_row_id: z.string().optional(),
+  rewrite_row_id: z.string().optional(),
 });
 
 const CommitEventSchema = z.looseObject({
@@ -147,6 +148,8 @@ const SnapshotEventSchema = z.looseObject({
   code: z.string().optional(),
   // The reply a continue extends; absent otherwise.
   extend_row_id: z.string().optional(),
+  // The party reply that gets a new version; absent otherwise.
+  rewrite_row_id: z.string().optional(),
   // Reply-stage counts; an absent field means 0.
   stages_total: z.number().int().optional(),
   stages_committed: z.number().int().optional(),
@@ -218,6 +221,7 @@ export interface StartPayload {
   keep_through_row_id?: string;
   tail_row_id?: string;
   extend_row_id?: string;
+  rewrite_row_id?: string;
 }
 
 export interface CommitPayload {
@@ -288,6 +292,7 @@ export interface SnapshotPayload {
   error?: string;
   code?: string;
   extend_row_id?: string;
+  rewrite_row_id?: string;
   stages_total?: number;
   stages_committed?: number;
 }
@@ -501,6 +506,8 @@ export interface LiveState {
   cursors: { job: number; stages: Record<string, number> };
   /** Committed reply a continue extends (named by `start`). */
   extendRowId?: string;
+  /** Committed party reply that gets a new version (named by `start`). */
+  rewriteRowId?: string;
   throttled?: LiveThrottleState;
   outcome?: Record<string, unknown>;
   error?: string;
@@ -686,6 +693,7 @@ export function applyStreamEvent(
       next.kind = next.kind ?? jobKindForOperation(event.operation);
       next.stages = event.stages.map(mapIncomingStage);
       next.extendRowId = event.extend_row_id || undefined;
+      next.rewriteRowId = event.rewrite_row_id || undefined;
       next.throttled = undefined;
       next.outcome = undefined;
       next.error = undefined;
@@ -829,6 +837,7 @@ export function applyStreamEvent(
       // Snapshot replaces job-local state completely (never merges).
       if (event.job_id !== '') next.jobId = event.job_id;
       next.extendRowId = event.extend_row_id || undefined;
+      next.rewriteRowId = event.rewrite_row_id || undefined;
       const snapshotTerminal =
         event.state === 'done' || event.state === 'cancelled' || event.state === 'error';
       next.stages = event.stages.map((stage) => {
@@ -940,6 +949,7 @@ export function liveStateToDoc(state: LiveState, updatedAt = state.updatedAt): L
     committedRows: [...state.committedRows],
     cursors: { job: state.cursors.job, stages: { ...state.cursors.stages } },
     extendRowId: state.extendRowId,
+    rewriteRowId: state.rewriteRowId,
     throttled: state.throttled ? { ...state.throttled } : undefined,
     outcome: state.outcome ? { ...state.outcome } : undefined,
     error: state.error,
@@ -964,6 +974,7 @@ export function liveDocToState(doc: LiveDoc): LiveState {
     committedRows: [...doc.committedRows],
     cursors: { job: doc.cursors.job, stages: { ...doc.cursors.stages } },
     extendRowId: doc.extendRowId,
+    rewriteRowId: doc.rewriteRowId,
     throttled: doc.throttled ? { ...doc.throttled } : undefined,
     outcome: doc.outcome ? { ...doc.outcome } : undefined,
     error: doc.error,

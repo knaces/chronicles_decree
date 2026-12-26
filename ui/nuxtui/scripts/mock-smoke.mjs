@@ -6431,7 +6431,22 @@ async function main() {
   });
   await askedSse.reader.all(10000);
   check('asked party members reply after the rows that are there',
-    draftChat.rows.slice(draftRows).map((row) => row.member_id).join() === 'b1,a1');
+    draftChat.rows.slice(draftRows).map((row) => row.member_id).join() === 'b1,a1' &&
+      draftChat.rows.slice(draftRows).every((row) => row.meta.asked === true));
+  const rewritten = draftChat.rows.at(-2);
+  const rowsBefore = draftChat.rows.map((row) => row.id).join();
+  const firstText = rewritten.text;
+  const rewriteSse = await fetchSse(`/chats/${draftChat.id}/actions`, {
+    method: 'POST', headers: { 'Idempotency-Key': 'smoke-rewrite-1' }, body: { type: 'regenerate', payload: { row_id: rewritten.id } },
+  });
+  const rewriteFrames = await rewriteSse.reader.all(10000);
+  check('a new version of one member reply is written into its row',
+    rewriteFrames.find((frame) => frame.event === 'start')?.data.rewrite_row_id === rewritten.id &&
+      draftChat.rows.map((row) => row.id).join() === rowsBefore &&
+      rewritten.variants.length === 2 && rewritten.variants[0] === firstText && rewritten.variant_index === 1);
+  expectError('regenerate row_id with stages -> 400', await request('POST', `/chats/${draftChat.id}/actions`, {
+    headers: { 'Idempotency-Key': 'smoke-rewrite-bad' }, body: { type: 'regenerate', payload: { row_id: rewritten.id, stages: [] } },
+  }), 400, 'validation');
   await request('POST', '/__mock/stream', { sendAuth: false, body: { script: { silent: true } } });
   const silentRows = draftChat.rows.length;
   const silentSse = await fetchSse(`/chats/${draftChat.id}/actions`, {

@@ -309,6 +309,7 @@ type RowMeta struct {
 	Choices    []string `json:"choices,omitempty"`
 	CutOff     bool     `json:"cut_off,omitempty"`
 	Hidden     bool     `json:"hidden,omitempty"`
+	Asked      bool     `json:"asked,omitempty"`
 }
 
 // RowToEventRow converts a committed chat row to its event projection.
@@ -367,6 +368,9 @@ type StartPayload struct {
 	// ExtendRowID is the committed reply a continue extends: deltas carry only
 	// the new text, and the commit replaces that row.
 	ExtendRowID string `json:"extend_row_id,omitempty"`
+	// RewriteRowID is the committed party reply that gets a new version: the
+	// commit replaces that row, and no other row changes.
+	RewriteRowID string `json:"rewrite_row_id,omitempty"`
 }
 
 // CommitPayload is the commit event payload.
@@ -441,7 +445,9 @@ type SnapshotPayload struct {
 	StageProgress
 	// ExtendRowID repeats StartPayload.ExtendRowID: provisional text continues
 	// that committed row.
-	ExtendRowID   string             `json:"extend_row_id,omitempty"`
+	ExtendRowID string `json:"extend_row_id,omitempty"`
+	// RewriteRowID repeats StartPayload.RewriteRowID.
+	RewriteRowID  string             `json:"rewrite_row_id,omitempty"`
 	Provisional   map[string]string  `json:"provisional,omitempty"`
 	Reasoning     map[string]string  `json:"reasoning,omitempty"`
 	CommittedRows []EventRow         `json:"committed_rows,omitempty"`

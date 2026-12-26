@@ -5358,6 +5358,7 @@ Nested struct shapes referenced by route request and response field tables.
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `asked` | Asked | `bool` | no | - |
 | `choices` | Choices | `[]string` | no | - |
 | `cut_off` | CutOff | `bool` | no | - |
 | `expression` | Expression | `string` | no | - |

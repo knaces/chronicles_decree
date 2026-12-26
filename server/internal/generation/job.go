@@ -142,6 +142,7 @@ type job struct {
 	stageOrder            []string
 	sentProgress          StageProgress
 	extendRowID           string   // the committed reply a continue extends
+	rewriteRowID          string   // the committed party reply that gets a new version
 	plannedStages         []string // reserved stages, some of them not announced yet
 	committedMap          map[string]EventRow
 	committedOrder        []string
@@ -408,7 +409,7 @@ func (m *Manager) applyRollupLocked(j *job, event string, data []byte) {
 		if json.Unmarshal(data, &p) != nil {
 			return
 		}
-		j.extendRowID = p.ExtendRowID
+		j.extendRowID, j.rewriteRowID = p.ExtendRowID, p.RewriteRowID
 		for _, spec := range p.Stages {
 			m.ensureStageLocked(j, spec.Stage)
 		}
@@ -869,6 +870,7 @@ func (m *Manager) buildSnapshotLocked(j *job) SnapshotPayload {
 
 		StageProgress: j.progressLocked(),
 		ExtendRowID:   j.extendRowID,
+		RewriteRowID:  j.rewriteRowID,
 	}
 	for _, name := range j.stageOrder {
 		st := j.stageMap[name]

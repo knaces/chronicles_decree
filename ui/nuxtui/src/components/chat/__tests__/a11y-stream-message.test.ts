@@ -899,6 +899,39 @@ describe('TurnMessage variant swipe', () => {
   });
 });
 
+describe('live replies of a turn with party rows', () => {
+  const boundary = makeRow({ id: 'u', position: 1, role: 'user' });
+  const reply = makeRow({ id: 'a', position: 2, text: 'Old reply' });
+  const asked = makeRow({
+    id: 'p', position: 3, text: 'Old words', origin: 'party', member_id: 'm1',
+    meta: { phase: 'party', asked: true },
+  });
+  const mountTurn = (tailRows: typeof asked[], stage: Partial<LiveStageVM>) =>
+    mountInAppReactive(TurnCard, {
+      turn: makeTurn({
+        key: 'live-party', boundary, rows: [boundary, ...tailRows], tailRows, isTail: true,
+        liveStages: [makeStage({ id: 'live', state: 'start', ...stage })], hasLive: true,
+      }),
+    }).child;
+
+  it('shows a new version inside the reply it is for', async () => {
+    const child = mountTurn([reply, asked], { text: 'New words', origin: 'party', rewriteRowId: 'p' });
+    await flushPromises();
+    const row = child.find('[data-row-id="p"]');
+    await vi.waitFor(() => expect(row.text()).toContain('New words'));
+    expect(row.text()).toContain('Writing a new version');
+    expect(row.text()).not.toContain('Old words');
+    expect(child.findAll('article')).toHaveLength(3);
+  });
+
+  it('keeps asked replies after the reply that is written before them', async () => {
+    const child = mountTurn([asked], { text: 'New reply', beforeAsked: true });
+    await flushPromises();
+    await vi.waitFor(() => expect(child.text()).toContain('New reply'));
+    expect(child.text().indexOf('New reply')).toBeLessThan(child.text().indexOf('Old words'));
+  });
+});
+
 describe('Vendor ChatMessage prop contract and stable parts', () => {
   it('keeps required id/role presentation-only on TurnMessage and binds real row anchors', async () => {
     const row = makeRow({

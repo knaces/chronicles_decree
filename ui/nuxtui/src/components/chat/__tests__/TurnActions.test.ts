@@ -260,6 +260,26 @@ describe('TurnActions eligibility and labels', () => {
     expect(text).toContain('Delete replies (3)');
   });
 
+  it('counts asked replies apart and says that they stay', async () => {
+    const boundary = makeRow({ id: 'b1', position: 1, role: 'user' });
+    const primary = makeRow({ id: 'p-main', position: 2 });
+    const asked = makeRow({ id: 'p-asked', position: 3, origin: 'party', meta: { phase: 'party', asked: true } });
+    const turn = makeTurn({
+      key: 'turn-asked',
+      boundary,
+      rows: [boundary, primary, asked],
+      tailRows: [primary, asked],
+    });
+    mocks.chat.turns = [turn];
+    const { child } = mountActions(turn);
+    await flushPromises();
+    await clickOverflowItem(child, 'Regenerate everything after your message (1)');
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('Writes everything after your message again: 1 message.');
+    expect(text).toContain('The reply you asked for with Reply now stays.');
+    expect(text).not.toContain('Regenerate party replies');
+  });
+
   it('opens a regenerate confirm with live counts and sends the live turn key', async () => {
     const boundary = makeRow({ id: 'b1', position: 1, role: 'user' });
     const primary = makeRow({ id: 'p-main', position: 2 });

@@ -103,6 +103,12 @@ describe('TurnErrorNotice silent replies', () => {
     const [again, dismiss] = note.findAll('button');
     await again!.trigger('click');
     expect(mocks.chat.generateParty).toHaveBeenCalledWith(['m1', 'm2']);
+    mocks.chat.swipeVariant = vi.fn(async () => ({ ok: true }));
+    mocks.chat.silentReplyNotice = { jobId: 'job-s', memberIds: ['m1'], names: ['Mira'], rowId: 'p1' };
+    await nextTick();
+    await again!.trigger('click');
+    expect(mocks.chat.swipeVariant).toHaveBeenCalledWith('p1');
+    expect(mocks.chat.generateParty).toHaveBeenCalledTimes(1);
     await dismiss!.trigger('click');
     expect(mocks.chat.dismissJobError).toHaveBeenCalledWith('job-s');
 

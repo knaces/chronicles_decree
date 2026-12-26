@@ -34,6 +34,7 @@ import { icons } from '@/design/icons';
 import { openChatTurnInfo } from '@/surfaces/openers';
 import { useChatRowUiStore, useChatStore, useSpeechStore } from '@/stores';
 import type { LiveStageVM, Row, RowVariants } from '@/stores';
+import { replacedRows } from '@/stores/chat-core';
 import { joinContinuation } from '@/shared/turns';
 import {
   EMPTY_MESSAGE_PARTS,
@@ -57,7 +58,7 @@ const props = withDefaults(
     variantInfo?: RowVariants | null;
     /** Optional portrait source supplied by the host; no avatar when absent. */
     avatarSrc?: string | null;
-    /** Live continue stage extending this reply, shown as part of its text. */
+    /** Live stage that extends this reply or writes a new version of it. */
     continuation?: LiveStageVM | null;
   }>(),
   {
@@ -117,9 +118,12 @@ const presentationRole = computed(() => (isUserRow.value ? 'user' : 'assistant')
 const avatar = computed(() => avatarFor(speaker.value, props.avatarSrc));
 const timestamp = computed(() => formatTimestamp(props.row.created_at));
 
-const bodyText = computed(() =>
-  joinContinuation(props.row.text, props.continuation?.text ?? ''),
-);
+const rewriting = computed(() => Boolean(props.continuation?.rewriteRowId));
+// The current version stays readable until the new one has words.
+const bodyText = computed(() => {
+  const text = props.continuation?.text ?? '';
+  return rewriting.value ? text || props.row.text : joinContinuation(props.row.text, text);
+});
 /** The model stopped at a length limit, not where it wanted to. */
 const cutOff = computed(() => props.row.meta?.cut_off === true && props.continuation === null);
 const cutOffText = computed(() =>
@@ -284,6 +288,19 @@ const overflowItems = computed<DropdownMenuItem[]>(() => [
     onSelect: () => openRowInfo(),
   },
   { type: 'separator' },
+  ...(chat.isRewritableReply?.(props.row.id)
+    ? [
+        {
+          label: 'Regenerate this reply',
+          icon: icons.rotateCcw,
+          disabled: deleteDisabled.value,
+          description: busy.value
+            ? 'Unavailable during generation'
+            : 'Keeps this text as another version',
+          onSelect: () => void writeVersion(),
+        },
+      ]
+    : []),
   ...(feeling.value
     ? [{ label: 'Set expression', icon: icons.image, children: feelingItems.value }]
     : []),
@@ -468,14 +485,12 @@ const variantBusy = ref(false);
 // At the last version of the newest reply, "next" writes a new one. With other
 // replies after it, those are written again too, so the turn asks first.
 const canSwipe = computed(() => chat.canSwipeVariant?.(props.row.id) === true);
-const asksFirst = computed(
-  () =>
-    !canSwipe.value &&
-    !chat.isGenerating &&
-    props.row.origin === '' &&
-    chat.turns.at(-1)?.tailRows[0]?.id === props.row.id &&
-    (chat.turns.at(-1)?.tailRows.length ?? 0) > 1,
-);
+const asksFirst = computed(() => {
+  if (canSwipe.value || chat.isGenerating || props.row.origin !== '') return false;
+  const turn = chat.turns.at(-1);
+  const replaced = turn ? replacedRows(turn) : [];
+  return replaced.length > 1 && replaced[0]?.id === props.row.id;
+});
 
 async function stepVariant(delta: -1 | 1): Promise<void> {
   const info = props.variantInfo;
@@ -487,14 +502,7 @@ async function stepVariant(delta: -1 | 1): Promise<void> {
     return;
   }
   if (delta === 1 && canSwipe.value) {
-    variantBusy.value = true;
-    rowUi.clearInlineError(id, rowId);
-    const res = await chat.swipeVariant(rowId);
-    if (guard.disposed) return;
-    variantBusy.value = false;
-    if (!res.ok) {
-      rowUi.setInlineError(id, rowId, res.reason ?? res.error?.message ?? 'Could not write a new version');
-    }
+    await writeVersion();
     return;
   }
   const next = chat.nextVariantIndex(rowId, delta);
@@ -505,6 +513,20 @@ async function stepVariant(delta: -1 | 1): Promise<void> {
   if (guard.disposed) return;
   variantBusy.value = false;
   if (!ok) rowUi.setInlineError(id, rowId, chat.actionError?.message ?? 'Could not switch version');
+}
+
+async function writeVersion(): Promise<void> {
+  if (variantBusy.value) return;
+  const id = chatId.value;
+  const rowId = props.row.id;
+  variantBusy.value = true;
+  rowUi.clearInlineError(id, rowId);
+  const res = await chat.swipeVariant(rowId);
+  if (guard.disposed) return;
+  variantBusy.value = false;
+  if (!res.ok) {
+    rowUi.setInlineError(id, rowId, res.reason ?? res.error?.message ?? 'Could not write a new version');
+  }
 }
 
 async function removeVariant(): Promise<void> {
@@ -739,7 +761,7 @@ onBeforeUnmount(() => {
           />
         </div>
         <span v-if="props.continuation" class="text-meta text-muted" data-continuing>
-          Continuing &middot; not saved yet
+          {{ rewriting ? 'Writing a new version' : 'Continuing' }} &middot; not saved yet
         </span>
 
         <div

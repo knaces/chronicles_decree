@@ -53,12 +53,13 @@ const showPendingTail = computed(
     props.turn.liveStages.length === 0 &&
     chat.isGenerating === true,
 );
-// A continue that extends a committed reply streams inside that message. A
-// failed stage keeps its own card, which carries the error.
+// A continue that extends a committed reply, and a new version of a member's
+// reply, stream inside that message. A failed stage keeps its own card, which carries the error.
+const targetOf = (stage: LiveStageVM): string => stage.extendRowId ?? stage.rewriteRowId ?? '';
 const continuations = computed(() => {
   const out = new Map<string, LiveStageVM>();
   for (const stage of props.turn.liveStages) {
-    const rowId = stage.extendRowId;
+    const rowId = targetOf(stage);
     if (!rowId || stage.state === 'error' || stage.error) continue;
     if (props.turn.tailRows.some((row) => row.id === rowId)) out.set(rowId, stage);
   }
@@ -66,13 +67,14 @@ const continuations = computed(() => {
 });
 const separateStages = computed(() =>
   props.turn.liveStages.filter(
-    (stage) => continuations.value.get(stage.extendRowId ?? '') !== stage,
+    (stage) => continuations.value.get(targetOf(stage)) !== stage,
   ),
 );
 const showLive = computed(() => separateStages.value.length > 0 || showPendingTail.value);
 
 // Versions are switched on the last turn only: anything earlier has been built
-// on. Its first reply always shows the pager, because "next" writes a new one.
+// on. Its first reply and each member's reply always show the pager, because
+// "next" writes a new one.
 const mainReplyId = computed(
   () =>
     props.turn.tailRows.find((row) => row.origin === '' && row.meta.phase !== 'continue')?.id ?? '',
@@ -81,10 +83,25 @@ const tailItems = computed(() =>
   props.turn.tailRows.map((row) => {
     const info = rowVariants(row);
     const pages =
-      props.turn.isTail && !greetingTurn.value && (info.total > 1 || row.id === mainReplyId.value);
+      props.turn.isTail &&
+      (chat.isRewritableReply?.(row.id) ||
+        (!greetingTurn.value && (info.total > 1 || row.id === mainReplyId.value)));
     return { row, variantInfo: pages ? info : null };
   }),
 );
+// Replies asked for by name stay when the turn is regenerated, after what is
+// being written.
+const keptItems = computed(() =>
+  separateStages.value.some((stage) => stage.beforeAsked)
+    ? tailItems.value.filter((item) => item.row.meta?.asked === true)
+    : [],
+);
+/** The replies in order; null stands for the images and the live reply. */
+const tailParts = computed(() => [
+  ...tailItems.value.filter((item) => !keptItems.value.includes(item)),
+  null,
+  ...keptItems.value,
+]);
 const actions = useTemplateRef('actions');
 
 const turnLabel = computed(() => {
@@ -173,26 +190,28 @@ function onToggleSelect(rowId: string): void {
       </template>
     </TurnMessage>
 
-    <TurnMessage
-      v-for="item in tailItems"
-      :key="item.row.id"
-      :row="item.row"
-      :selection-mode="props.selectionMode"
-      :selected="selectedSet.has(item.row.id)"
-      :variant-info="item.variantInfo"
-      :continuation="continuations.get(item.row.id) ?? null"
-      @toggle-select="onToggleSelect"
-      @regenerate="actions?.askRegenerateTurn()"
-    />
+    <template v-for="item in tailParts" :key="item?.row.id ?? 'live'">
+      <TurnMessage
+        v-if="item"
+        :row="item.row"
+        :selection-mode="props.selectionMode"
+        :selected="selectedSet.has(item.row.id)"
+        :variant-info="item.variantInfo"
+        :continuation="continuations.get(item.row.id) ?? null"
+        @toggle-select="onToggleSelect"
+        @regenerate="actions?.askRegenerateTurn()"
+      />
+      <template v-else>
+        <TurnImages v-if="props.images.length > 0" :images="props.images" />
 
-    <TurnImages v-if="props.images.length > 0" :images="props.images" />
-
-    <LiveTurn
-      v-if="showLive"
-      :stages="separateStages"
-      :pending="showPendingTail"
-      :turn-key="props.turn.key"
-    />
+        <LiveTurn
+          v-if="showLive"
+          :stages="separateStages"
+          :pending="showPendingTail"
+          :turn-key="props.turn.key"
+        />
+      </template>
+    </template>
 
     <TurnChoices :turn="props.turn" />
 

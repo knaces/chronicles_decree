@@ -112,7 +112,9 @@ function refresh(): void {
 }
 
 function askAgain(): void {
-  if (silent.value) void chat.generateParty(silent.value.memberIds);
+  if (!silent.value) return;
+  if (silent.value.rowId) void chat.swipeVariant(silent.value.rowId);
+  else void chat.generateParty(silent.value.memberIds);
 }
 
 function dismissJobError(): void {

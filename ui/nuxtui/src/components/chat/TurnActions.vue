@@ -22,7 +22,7 @@ import { icons } from '@/design/icons';
 import { openChatTurnInfo } from '@/surfaces/openers';
 import { useChatRowUiStore, useChatStore } from '@/stores';
 import type { ImageRow, Row, TurnVM } from '@/stores';
-import { canGenerateReplyTurn, isGreetingBoundary } from '@/stores/chat-core';
+import { canGenerateReplyTurn, isGreetingBoundary, replacedRows } from '@/stores/chat-core';
 import {
   CONFIRM_LABELS,
   compareConfirmCounts,
@@ -67,6 +67,12 @@ const busy = computed(() => chat.isGenerating === true);
 const greetingTurn = computed(() => isGreetingBoundary(props.turn));
 const turnImages = computed(() => props.images ?? []);
 const tailCounts = computed(() => turnTailCounts(props.turn, turnImages.value));
+/** What a regenerate replaces, and what the user asked for and so stays. */
+function regenCounts(turn: TurnVM): ConfirmCounts {
+  const tailRows = replacedRows(turn);
+  return { ...turnTailCounts({ tailRows }), asked: turn.tailRows.length - tailRows.length };
+}
+const replacedCounts = computed(() => regenCounts(props.turn));
 const deleteCounts = computed(() => turnDeleteCounts(props.turn, turnImages.value));
 
 const turnLabel = computed(() =>
@@ -77,7 +83,7 @@ const turnLabel = computed(() =>
 
 const tailRowCount = computed(() => tailCounts.value.rows ?? 0);
 const tailPrimaryCount = computed(() => tailCounts.value.primary ?? 0);
-const tailPartyCount = computed(() => tailCounts.value.party ?? 0);
+const tailPartyCount = computed(() => replacedCounts.value.party ?? 0);
 
 // Structural eligibility (ignores busy; live enabled checks add !busy).
 const structuralPrimary = computed(
@@ -291,7 +297,9 @@ const regenItems = computed<DropdownMenuItem[]>(() => {
   }
   if (structuralTurn.value) {
     items.push({
-      label: `Regenerate everything after your message (${tailRowCount.value})`,
+      label: replacedCounts.value.rows
+        ? `Regenerate everything after your message (${replacedCounts.value.rows})`
+        : 'Generate the main reply',
       icon: icons.rotateCcw,
       onSelect: () => openConfirm('regen_turn'),
     });
@@ -400,8 +408,9 @@ function laterTurnCount(turn: TurnVM): number {
 
 function currentCounts(kind: ConfirmKind, turn: TurnVM): ConfirmCounts {
   if (kind === 'delete_turn') return turnDeleteCounts(turn, turnImages.value);
-  const counts = turnTailCounts(turn, turnImages.value);
-  return deletesLaterTurns(kind) ? { ...counts, laterTurns: laterTurnCount(turn) } : counts;
+  return deletesLaterTurns(kind)
+    ? { ...regenCounts(turn), laterTurns: laterTurnCount(turn) }
+    : turnTailCounts(turn, turnImages.value);
 }
 
 function openConfirm(kind: ConfirmKind): void {
@@ -465,13 +474,19 @@ function confirmMessage(kind: ConfirmKind, counts: ConfirmCounts): string {
     later > 0
       ? ` ${later} later ${later === 1 ? 'turn' : 'turns'} after this one will be permanently deleted. This cannot be undone.`
       : '';
+  const asked = counts.asked ?? 0;
+  const askedText =
+    asked > 0
+      ? ` ${asked === 1 ? 'The reply' : `The ${asked} replies`} you asked for with Reply now ${asked === 1 ? 'stays' : 'stay'}.`
+      : '';
   switch (kind) {
     case 'regen_primary':
-      return `Writes the reply again and keeps the current one as another version.${party > 0 ? ` ${countLabel('party', party)} after it will be deleted.` : ''}${laterText}`;
+      return `Writes the reply again and keeps the current one as another version.${party > 0 ? ` ${countLabel('party', party)} after it will be deleted.` : ''}${askedText}${laterText}`;
     case 'regen_party':
-      return `Writes ${countLabel('party', party)} again and keeps the current text as another version.${laterText}`;
+      return `Writes ${countLabel('party', party)} again and keeps the current text as another version.${askedText}${laterText}`;
     case 'regen_turn':
-      return `Writes everything after your message again: ${countLabel('rows', rows)}. Whoever answers again keeps the current text as another version.${laterText}`;
+      if (rows === 0) return `Writes a reply to your message.${askedText}${laterText}`;
+      return `Writes everything after your message again: ${countLabel('rows', rows)}. Whoever answers again keeps the current text as another version.${askedText}${laterText}`;
     case 'delete_response':
       return `Delete the replies of this turn: ${parts(rows, images)}. This cannot be undone.`;
     case 'delete_turn':
