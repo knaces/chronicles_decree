@@ -23,7 +23,6 @@ type ProviderConfig struct {
 // PartyConfig is the strict typed connection party behavior block.
 type PartyConfig struct {
 	Specialize bool `json:"specialize,omitempty"`
-	MaxWindow  int  `json:"max_window,omitempty"`
 }
 
 // RoutingMap returns the canonical provider routing object used for body
@@ -150,14 +149,14 @@ type ConnectionSnapshot struct {
 	SecretAccount       string
 	ContextSize         int
 	// ModelWindow is the most the model takes (0 = not known).
-	ModelWindow int
-	TokenizerName   string
-	Counter         tokenizer.Counter
-	Options         map[string]any
-	ProviderConfig  ProviderConfig
-	ExtraHeaders    map[string]string
-	Scroll          map[string]any
-	Party           map[string]any
+	ModelWindow    int
+	TokenizerName  string
+	Counter        tokenizer.Counter
+	Options        map[string]any
+	ProviderConfig ProviderConfig
+	ExtraHeaders   map[string]string
+	Scroll         map[string]any
+	Party          map[string]any
 	// MaxConcurrency is the connection's own cap; APIMaxConcurrency is the cap
 	// all connections of the API share. 0 is no cap.
 	MaxConcurrency    int

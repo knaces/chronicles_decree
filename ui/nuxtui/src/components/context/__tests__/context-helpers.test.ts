@@ -371,7 +371,7 @@ describe('context and payload metadata rows', () => {
       main_key: 'main-p',
       token_estimate: 150,
       total_tokens: 140,
-      max_window: 8192,
+      context_size: 8192,
       rebuild_turns: 4,
       turns_since_rebuild: 2,
       cached: true,
@@ -403,13 +403,13 @@ describe('context and payload metadata rows', () => {
       { key: 'main_key', label: 'Main key', value: 'main-p', mono: true, copyable: true },
       { key: 'token_estimate', label: 'Token estimate', value: '~150 tokens' },
       { key: 'total_tokens', label: 'Total tokens', value: '140' },
-      { key: 'max_window', label: 'Max window', value: '8192' },
+      { key: 'context_size', label: 'Context size', value: '8192' },
       { key: 'rebuild_turns', label: 'Rebuild turns', value: '4' },
       { key: 'turns_since_rebuild', label: 'Turns since rebuild', value: '2' },
     ]);
 
     expect(payloadMetaRows({ ...payload, prefix_hash: '', main_key: '' }).map((r) => r.key)).toEqual(
-      ['prompt_cache_key', 'previous_response_id', 'token_estimate', 'total_tokens', 'max_window', 'rebuild_turns', 'turns_since_rebuild'],
+      ['prompt_cache_key', 'previous_response_id', 'token_estimate', 'total_tokens', 'context_size', 'rebuild_turns', 'turns_since_rebuild'],
     );
 
     expect(payloadBadges(null)).toEqual([]);
@@ -437,7 +437,7 @@ describe('party prompt summaries', () => {
   const payload: Payload = {
     blocks: [baseBlock()],
     main: [],
-    max_window: 8192,
+    context_size: 8192,
     rebuild_turns: 4,
     turns_since_rebuild: 1,
     token_estimate: 30,

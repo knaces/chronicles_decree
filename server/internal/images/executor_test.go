@@ -242,18 +242,21 @@ func TestCapTextgenSnapshot(t *testing.T) {
 		},
 		Scroll: scroll.ScrollSettings{TurnGrouping: scroll.GroupingFullRound},
 	}
+	chatSize := 9000
+	snap.Settings.MaxTokens = &chatSize
 	capped, err := capTextgenSnapshot(snap, ImageSettings{MaxTokens: 321, MaxTurns: 2})
 	if err != nil {
 		t.Fatalf("capTextgenSnapshot: %v", err)
 	}
-	if capped.Settings.MaxTokens == nil || *capped.Settings.MaxTokens != 321 {
+	// The description limit is no context size, and neither is the chat's override.
+	if capped.Settings.MaxTokens != nil {
 		t.Fatalf("capped MaxTokens = %v", capped.Settings.MaxTokens)
 	}
 	if len(capped.Rows) != 2 || capped.Rows[0].ID != "a2" || capped.Rows[1].ID != "a3" {
 		t.Fatalf("capped rows = %+v", capped.Rows)
 	}
 	// Source snapshot untouched (pointer not aliased).
-	if snap.Settings.MaxTokens != nil {
+	if snap.Settings.MaxTokens == nil || *snap.Settings.MaxTokens != 9000 {
 		t.Fatalf("source snapshot mutated: %v", *snap.Settings.MaxTokens)
 	}
 }

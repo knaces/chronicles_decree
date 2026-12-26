@@ -593,7 +593,7 @@ type Payload struct {
 	PreviousResponseID string              `json:"previous_response_id,omitempty"`
 	MainKey            string              `json:"main_key,omitempty"`
 	TotalTokens        int                 `json:"total_tokens"`
-	MaxWindow          int                 `json:"max_window"`
+	MaxWindow          int                 `json:"context_size"`
 	Budget             *BudgetReport       `json:"budget,omitempty"`
 	LoreActivation     *LoreActivation     `json:"lore_activation,omitempty"`
 	Warnings           []string            `json:"warnings,omitempty"`

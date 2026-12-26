@@ -794,6 +794,11 @@ var tierMigrations = map[Tier][]migration{
 				`DELETE FROM seed_provenance WHERE path IN ('scroll.connection.budget.ramp_min', 'scroll.connection.budget.ramp_max', 'scroll.connection.budget.current_turn_percent', 'scroll.connection.budget.current_turn_tokens')`,
 			},
 		},
+		{
+			// v14: a party call uses its connection's context size.
+			version:    14,
+			statements: []string{`UPDATE connection SET party_json = json_remove(party_json, '$.max_window')`},
+		},
 	},
 	Chat: {
 		{

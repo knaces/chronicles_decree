@@ -2304,11 +2304,11 @@ Type: `PromptPayloadResponse`
 | `budget` | Budget | `*scroll.BudgetReport` | no | nested shape: scroll.BudgetReport |
 | `cached` | Cached | `bool` | yes | - |
 | `chat_id` | ChatID | `string` | yes | - |
+| `context_size` | ContextSize | `int` | yes | - |
 | `grouping` | Grouping | `scroll.Grouping` | yes | - |
 | `lore_activation` | LoreActivation | `*PromptLoreActivation` | no | nested shape: PromptLoreActivation |
 | `main` | Main | `[]scroll.Block` | yes | nested shape: scroll.Block |
 | `main_key` | MainKey | `string` | yes | - |
-| `max_window` | MaxWindow | `int` | yes | - |
 | `prefix_hash` | PrefixHash | `string` | yes | - |
 | `previous_response_id` | PreviousResponseID | `string` | yes | - |
 | `profile` | Profile | `scroll.ProfileKind` | yes | - |
@@ -6201,11 +6201,11 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `budget` | Budget | `*scroll.BudgetReport` | no | nested shape: scroll.BudgetReport |
 | `cached` | Cached | `bool` | no | - |
 | `chat_id` | ChatID | `string` | no | - |
+| `context_size` | MaxWindow | `int` | yes | - |
 | `grouping` | Grouping | `scroll.Grouping` | no | - |
 | `lore_activation` | LoreActivation | `*scroll.LoreActivation` | no | nested shape: scroll.LoreActivation |
 | `main` | Main | `[]scroll.Block` | no | nested shape: scroll.Block |
 | `main_key` | MainKey | `string` | no | - |
-| `max_window` | MaxWindow | `int` | yes | - |
 | `prefix_hash` | PrefixHash | `string` | no | - |
 | `previous_response_id` | PreviousResponseID | `string` | no | - |
 | `profile` | Profile | `scroll.ProfileKind` | no | - |

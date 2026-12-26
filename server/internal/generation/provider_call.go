@@ -78,6 +78,7 @@ func (r *replyRun) streamStageMessages(resolved ResolvedConnection, messages []a
 		PreviousResponseID: payload.PreviousResponseID,
 		PromptCacheKey:     payload.PromptCacheKey,
 		Breakpoints:        payload.Breakpoints,
+		ContextSize:        payload.MaxWindow,
 	}
 	out := StreamWithPreDeltaRetry(PreDeltaCall{
 		Context:     r.ctx,

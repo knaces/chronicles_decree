@@ -348,7 +348,7 @@ export function payloadMetaRows(
     value: `~${response.token_estimate} tokens`,
   });
   rows.push({ key: 'total_tokens', label: 'Total tokens', value: String(response.total_tokens) });
-  rows.push({ key: 'max_window', label: 'Max window', value: String(response.max_window) });
+  rows.push({ key: 'context_size', label: 'Context size', value: String(response.context_size) });
   rows.push({
     key: 'rebuild_turns',
     label: 'Rebuild turns',

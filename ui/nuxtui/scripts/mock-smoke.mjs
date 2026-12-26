@@ -406,7 +406,7 @@ async function main() {
   );
   check('unknown system config key rejected', validateSystemPatch({}, { bogus: { x: 1 } }, []) !== null);
   check('bad scroll config rejected', validateScrollConfigError({ budget: { bogus: 1 } }) !== null);
-  check('bad party config rejected', validatePartyConfigError({ max_window: -1 }) !== null);
+  check('bad party config rejected', validatePartyConfigError({ specialize: 1 }) !== null);
   check('bad connection options rejected', normalizeConnectionOptions('chat', { cache_hints: true }).error !== undefined);
   check(
     'regex validator rejects unknown target/flags/request-group pairing',
@@ -1389,9 +1389,9 @@ async function main() {
   });
   expectError('POST /connections unknown scroll.cache.override key -> 400', badCacheOverride, 400, 'validation');
   const badParty = await request('POST', '/connections', {
-    body: { name: 'Bad Party', type: 'chat', api_id: 'api1', model: 'm', context_size: 4096, max_concurrency: 1, party: { max_window: -1 } },
+    body: { name: 'Bad Party', type: 'chat', api_id: 'api1', model: 'm', context_size: 4096, max_concurrency: 1, party: { nope: true } },
   });
-  expectError('POST /connections negative party max_window -> 400', badParty, 400, 'validation');
+  expectError('POST /connections unknown party field -> 400', badParty, 400, 'validation');
   const badTypeSwitch = await request('PATCH', `/connections/${connFoldedId}`, { body: { expected_revision: 1, type: 'image' } });
   expectError('PATCH /connections type change without options -> 400', badTypeSwitch, 400, 'validation');
   const connPatchStale = await request('PATCH', `/connections/${connId}`, { body: { expected_revision: 9, context_size: 8192 } });
@@ -1800,7 +1800,7 @@ async function main() {
       p5ConnCreate.body.connection.scroll.cache.keepalive === 'auto' &&
       p5ConnCreate.body.connection.scroll.cache.override.profile === 'deepseek-disk' &&
       p5ConnCreate.body.connection.party.specialize === true &&
-      p5ConnCreate.body.connection.party.max_window === 2048,
+      p5ConnCreate.body.connection.party.max_window === undefined,
   );
   assertSchema('ConnectionResponseSchema', p5ConnCreate.body, 'p5 create');
   const p5ConnId = p5ConnCreate.body.connection.id;
@@ -1851,7 +1851,7 @@ async function main() {
       p5ConnUpdate.body.connection.scroll.cache.billing_mode === 'subscription' &&
       p5ConnUpdate.body.connection.scroll.cache.keepalive === 'off' &&
       p5ConnUpdate.body.connection.scroll.cache.override.profile === 'mimo-hybrid' &&
-      p5ConnUpdate.body.connection.party.max_window === 1024 &&
+      p5ConnUpdate.body.connection.party.max_window === undefined &&
       !('specialize' in p5ConnUpdate.body.connection.party) &&
       p5ConnUpdate.body.connection.cache_identity === p5ConnIdentity0,
   );
@@ -3459,7 +3459,7 @@ async function main() {
       payloadRes.body.surface === 'user' &&
       payloadRes.body.grouping === 'full_round' &&
       payloadRes.body.scope_id === 'main' &&
-      payloadRes.body.max_window === 32768 &&
+      payloadRes.body.context_size === 32768 &&
       payloadRes.body.blocks.length > 0 &&
       payloadRes.body.main.length === 1 &&
       payloadRes.body.main[0].text === 'What happens next?' &&
@@ -3494,7 +3494,7 @@ async function main() {
       payloadPartyContinue.body.surface === 'party' &&
       payloadPartyContinue.body.grouping === 'party_rows' &&
       payloadPartyContinue.body.scope_id === 'party:pm1' &&
-      payloadPartyContinue.body.max_window === 32768 &&
+      payloadPartyContinue.body.context_size === 32768 &&
       payloadPartyContinue.body.budget &&
       payloadPartyContinue.body.budget.mcw === 32768 &&
       payloadPartyContinue.body.main.length === 1 &&

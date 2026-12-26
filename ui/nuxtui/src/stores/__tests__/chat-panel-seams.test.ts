@@ -332,7 +332,7 @@ function payloadFixture(overrides: Partial<PromptPayloadResponse> = {}): PromptP
     lore_activation: null,
     main: [],
     main_key: 'main-key',
-    max_window: 8192,
+    context_size: 8192,
     prefix_hash: 'prefix-hash',
     previous_response_id: '',
     profile: 'scene',

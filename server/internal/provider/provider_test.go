@@ -333,7 +333,7 @@ func TestConnectionValidationOptionsAndMerge(t *testing.T) {
 	if got.Scroll["budget"] == nil {
 		t.Fatalf("scroll raw shape lost: %v", got.Scroll)
 	}
-	if got.Party["specialize"] != true || got.Party["max_window"] != float64(4096) {
+	if got.Party["specialize"] != true || got.Party["max_window"] != nil {
 		t.Fatalf("party shape lost: %v", got.Party)
 	}
 
@@ -1127,21 +1127,21 @@ func TestConnectionPartySchemaValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateConnection valid party: %v", err)
 	}
-	if conn.Party["specialize"] != true || conn.Party["max_window"] != 4096 {
+	if conn.Party["specialize"] != true || conn.Party["max_window"] != nil {
 		t.Fatalf("stored party = %v", conn.Party)
 	}
 	got, err := env.m.GetConnection(ctx, conn.ID)
 	if err != nil {
 		t.Fatalf("GetConnection: %v", err)
 	}
-	if got.Party["specialize"] != true || got.Party["max_window"] != float64(4096) {
+	if got.Party["specialize"] != true || got.Party["max_window"] != nil {
 		t.Fatalf("reloaded party = %v", got.Party)
 	}
 	snap, err := env.m.ResolveConnection(ctx, conn.ID)
 	if err != nil {
 		t.Fatalf("ResolveConnection: %v", err)
 	}
-	if snap.Party["specialize"] != true || snap.Party["max_window"] != float64(4096) {
+	if snap.Party["specialize"] != true || snap.Party["max_window"] != nil {
 		t.Fatalf("snapshot party = %v", snap.Party)
 	}
 
@@ -1161,8 +1161,6 @@ func TestConnectionPartySchemaValidation(t *testing.T) {
 	}{
 		{"unknown key", `{"specialized":{"enabled":true}}`},
 		{"wrong bool type", `{"specialize":"yes"}`},
-		{"wrong int type", `{"max_window":"big"}`},
-		{"negative max_window", `{"max_window":-1}`},
 		{"non-object", `"string"`},
 	}
 	for _, tc := range badCases {
@@ -1188,7 +1186,7 @@ func TestConnectionPartySchemaValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpdateConnection party: %v", err)
 	}
-	if updated.Party["specialize"] != nil || updated.Party["max_window"] != float64(2048) {
+	if len(updated.Party) != 0 {
 		t.Fatalf("updated party = %v", updated.Party)
 	}
 	cleared, err := env.m.UpdateConnection(ctx, conn.ID, updated.Revision, provider.ConnectionPatch{

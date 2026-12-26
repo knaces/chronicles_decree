@@ -335,19 +335,28 @@ func parseJSONObjectRaw(raw json.RawMessage, field string) (map[string]any, stri
 }
 
 // parsePartyConfig decodes the strict connection party behavior object.
-// Unknown keys, wrong types, and negative max_window are rejected; empty/null
-// becomes the zero configuration.
+// Unknown keys and wrong types are rejected; empty/null becomes the zero
+// configuration. max_window was a setting once and is dropped, so data saved
+// or exported with it still loads.
 func parsePartyConfig(raw json.RawMessage) (PartyConfig, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || string(trimmed) == "null" {
 		return PartyConfig{}, nil
 	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(trimmed, &fields) == nil {
+		if _, ok := fields["max_window"]; ok {
+			delete(fields, "max_window")
+			data, err := json.Marshal(fields)
+			if err != nil {
+				return PartyConfig{}, apperr.Internal(err)
+			}
+			trimmed = data
+		}
+	}
 	var cfg PartyConfig
 	if err := decodeStrict(trimmed, &cfg, "party"); err != nil {
 		return PartyConfig{}, err
-	}
-	if cfg.MaxWindow < 0 {
-		return PartyConfig{}, apperr.Validation("invalid party", "max_window must be >= 0")
 	}
 	return cfg, nil
 }
@@ -356,9 +365,6 @@ func partyConfigMap(cfg PartyConfig) map[string]any {
 	out := map[string]any{}
 	if cfg.Specialize {
 		out["specialize"] = true
-	}
-	if cfg.MaxWindow > 0 {
-		out["max_window"] = cfg.MaxWindow
 	}
 	return out
 }

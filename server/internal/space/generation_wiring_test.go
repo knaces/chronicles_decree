@@ -200,8 +200,7 @@ func TestConnectionResolverPrecedenceAndProfiles(t *testing.T) {
 		t.Fatalf("resolve party member default: %v", err)
 	}
 	if partyMember.ConnectionID != connA.ID || partyMember.Profile != scroll.ProfilePartyPiggyback ||
-		partyMember.Grouping != "" || partyMember.Specialize || partyMember.MaxWindow != 0 ||
-		partyMember.Scroll.ID != connA.ID {
+		partyMember.Grouping != "" || partyMember.Specialize || partyMember.Scroll.ID != connA.ID {
 		t.Fatalf("default party member resolution = %+v", partyMember)
 	}
 	universeUser, err := sp.connectionResolver.resolve(ctx, generation.ConnectionQuery{
@@ -216,8 +215,8 @@ func TestConnectionResolverPrecedenceAndProfiles(t *testing.T) {
 	}
 
 	// Profile role response connection beats the chat connection; different
-	// provider identity plus specialize yields the short profile and caps the
-	// scroll window only when smaller.
+	// provider identity plus specialize yields the short profile, which uses
+	// that connection\'s context size.
 	profileSnap, err := sp.Profile.Get(ctx)
 	if err != nil {
 		t.Fatalf("Profile.Get: %v", err)
@@ -236,7 +235,7 @@ func TestConnectionResolverPrecedenceAndProfiles(t *testing.T) {
 	}
 	if roleMember.ConnectionID != connB.ID || roleMember.Profile != scroll.ProfilePartyShort ||
 		roleMember.Grouping != scroll.GroupingPartyRows || !roleMember.Specialize ||
-		roleMember.MaxWindow != 1024 || roleMember.Scroll.ContextSize != 512 {
+		roleMember.Scroll.ContextSize != 512 {
 		t.Fatalf("role party member resolution = %+v", roleMember)
 	}
 
@@ -286,8 +285,8 @@ func TestConnectionResolverPrecedenceAndProfiles(t *testing.T) {
 	}
 
 	// Profile role generation connection drives universe short profiles; a
-	// same-identity specialized connection still selects universe-short and
-	// applies max_window when smaller than the connection context size.
+	// same-identity specialized connection still selects universe-short.
+	// A saved max_window has no effect.
 	profileSnap, err = sp.Profile.Get(ctx)
 	if err != nil {
 		t.Fatalf("Profile.Get second: %v", err)
@@ -305,7 +304,7 @@ func TestConnectionResolverPrecedenceAndProfiles(t *testing.T) {
 		t.Fatalf("resolve universe role: %v", err)
 	}
 	if roleUniverse.ConnectionID != connB.ID || roleUniverse.Profile != scroll.ProfileUniverseShort ||
-		roleUniverse.Grouping != scroll.GroupingPartyRows || roleUniverse.MaxWindow != 1024 ||
+		roleUniverse.Grouping != scroll.GroupingPartyRows ||
 		roleUniverse.Scroll.ContextSize != 512 {
 		t.Fatalf("universe role resolution = %+v", roleUniverse)
 	}
@@ -318,7 +317,7 @@ func TestConnectionResolverPrecedenceAndProfiles(t *testing.T) {
 	}
 	if specializedSame.ConnectionID != connC.ID || specializedSame.Profile != scroll.ProfileUniverseShort ||
 		specializedSame.Grouping != scroll.GroupingPartyRows || !specializedSame.Specialize ||
-		specializedSame.MaxWindow != 2048 || specializedSame.Scroll.ContextSize != 2048 {
+		specializedSame.Scroll.ContextSize != 8192 {
 		t.Fatalf("specialized universe member resolution = %+v", specializedSame)
 	}
 

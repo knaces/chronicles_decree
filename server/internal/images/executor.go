@@ -687,10 +687,9 @@ func (s snapshotSource) Snapshot(_ context.Context, _ string) (scroll.Snapshot, 
 }
 
 func capTextgenSnapshot(snap scroll.Snapshot, settings ImageSettings) (scroll.Snapshot, error) {
-	if settings.MaxTokens > 0 {
-		v := settings.MaxTokens
-		snap.Settings.MaxTokens = &v
-	}
+	// The prompt is built for the writer's own context size; the chat's
+	// override belongs to the chat's prompt.
+	snap.Settings.MaxTokens = nil
 	if settings.MaxTurns > 0 && len(snap.Rows) > 0 {
 		grouping, err := scroll.ResolveGrouping(
 			scroll.Window{Profile: scroll.ProfileImageTextgen},
@@ -775,6 +774,11 @@ func (m *Manager) resolveChatPrompt(ctx context.Context, job *generation.JobHand
 			blocks, rules = shared.Blocks, shared.Rules
 			req.PromptCacheKey, req.Breakpoints = shared.PromptCacheKey, shared.Breakpoints
 		}
+	}
+	req.ContextSize = payload.MaxWindow
+	if admit.MaxTokens > 0 {
+		limit := admit.MaxTokens
+		req.Overrides = &provider.ChatOptionOverrides{MaxTokens: &limit}
 	}
 	for _, msg := range scroll.RenderMessages(blocks, rules) {
 		req.Messages = append(req.Messages, api.Message{Role: msg.Role, Content: msg.Content, CacheBreaks: msg.CacheBreaks})

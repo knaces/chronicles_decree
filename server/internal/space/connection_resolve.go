@@ -12,7 +12,6 @@ import (
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/scroll"
-	vals "chronicles-decree/server/internal/values"
 )
 
 // connectionResolver is the single W5 connection precedence resolver used by
@@ -79,19 +78,9 @@ func overrideConnectionString(overrides map[string]any, key string) string {
 	return strings.TrimSpace(s)
 }
 
-func partyBehavior(snap provider.ConnectionSnapshot) (specialize bool, maxWindow int) {
-	if snap.Party == nil {
-		return false, 0
-	}
-	if v, ok := snap.Party["specialize"].(bool); ok {
-		specialize = v
-	}
-	if raw, ok := snap.Party["max_window"]; ok && raw != nil {
-		if n, ok := vals.IntValue(raw); ok && n > 0 {
-			maxWindow = n
-		}
-	}
-	return specialize, maxWindow
+func partyBehavior(snap provider.ConnectionSnapshot) (specialize bool) {
+	specialize, _ = snap.Party["specialize"].(bool)
+	return specialize
 }
 
 // effectiveChatConnectionID resolves the live chat connection override else
@@ -196,7 +185,7 @@ func (r *connectionResolver) resolve(ctx context.Context, q generation.Connectio
 			sameIdentity = true
 		}
 	}
-	specialize, maxWindow := partyBehavior(snap)
+	specialize := partyBehavior(snap)
 	piggyback := !specialize && sameIdentity && snap.ProviderIdentityKey != ""
 	universe := q.CallKind == generation.CallUniverseIndividual ||
 		q.CallKind == generation.CallUniverseGrouped ||
@@ -218,9 +207,6 @@ func (r *connectionResolver) resolve(ctx context.Context, q generation.Connectio
 	grouping := scroll.Grouping("")
 	if !piggyback {
 		grouping = scroll.GroupingPartyRows
-		if maxWindow > 0 && (sc.ContextSize == 0 || maxWindow < sc.ContextSize) {
-			sc.ContextSize = maxWindow
-		}
 	}
 	return generation.ResolvedConnection{
 		ConnectionID: resolvedID,
@@ -228,7 +214,6 @@ func (r *connectionResolver) resolve(ctx context.Context, q generation.Connectio
 		Scroll:       sc,
 		Profile:      profile,
 		Grouping:     grouping,
-		MaxWindow:    maxWindow,
 		Specialize:   specialize,
 	}, nil
 }

@@ -8176,7 +8176,7 @@ handlers['chats.context.get'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   const connId = String(chat.settings.values?.connection_id ?? '').trim();
   const conn = state.connections.find((c) => c.id === connId) ?? null;
-  const mcw = conn?.context_size || 8192;
+  const mcw = conn?.context_size ?? 0;
   const { blocks, main, total } = buildContextBlocks(chat, null);
   return ok({
     chat_id: chat.id,
@@ -8276,7 +8276,8 @@ handlers['chats.payload.preview'] = (ctx) => {
   const surface = typeof b.surface === 'string' && b.surface.trim() ? b.surface.trim() : 'user';
   const grouping = typeof b.grouping === 'string' && b.grouping.trim() ? b.grouping.trim() : 'full_round';
   const scopeId = typeof b.scope_id === 'string' && b.scope_id.trim() ? b.scope_id.trim() : 'main';
-  const maxWindow = conn.context_size || 8192;
+  const maxWindow = conn.context_size;
+  if (!maxWindow) return bad('invalid connection', 'context_size must be > 0');
   const { blocks, main, total } = buildContextBlocks(chat, mainText);
   const prefixHash = `mock-prefix-${simpleFingerprint(blocks.map((block) => block.text))}`;
   return ok({
@@ -8295,7 +8296,7 @@ handlers['chats.payload.preview'] = (ctx) => {
     main_key: `mock-main-${simpleFingerprint(mainText ?? '')}`,
     token_estimate: total,
     total_tokens: total,
-    max_window: maxWindow,
+    context_size: maxWindow,
     rebuild_turns: 8,
     turns_since_rebuild: 0,
     warnings: [],

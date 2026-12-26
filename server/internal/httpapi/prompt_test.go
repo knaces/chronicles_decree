@@ -575,7 +575,7 @@ func TestPromptPreviewRoutes(t *testing.T) {
 				PromptCacheKey: "cd-key-2",
 				TokenEstimate:  55,
 				TotalTokens:    65,
-				MaxWindow:      16384,
+				ContextSize:    16384,
 				Warnings:       []string{"preview warning"},
 				Cached:         true,
 				Rebuilt:        true,
@@ -651,7 +651,7 @@ func TestPromptPreviewRoutes(t *testing.T) {
 	for _, key := range []string{
 		"chat_id", "profile", "surface", "grouping", "scope_id", "blocks", "main",
 		"budget", "prefix_hash", "prompt_cache_key", "token_estimate", "total_tokens",
-		"max_window", "warnings", "cached", "rebuilt",
+		"context_size", "warnings", "cached", "rebuilt",
 	} {
 		if _, ok := payloadRaw[key]; !ok {
 			t.Fatalf("payload response missing %q: %s", key, string(resp.Body))
@@ -663,7 +663,7 @@ func TestPromptPreviewRoutes(t *testing.T) {
 		payloadResp.Surface != promptscope.User || payloadResp.Grouping != scroll.GroupingFullRound ||
 		payloadResp.ScopeID != "main" || payloadResp.PrefixHash != "prefix-hash-2" ||
 		payloadResp.PromptCacheKey != "cd-key-2" || payloadResp.TokenEstimate != 55 ||
-		payloadResp.TotalTokens != 65 || payloadResp.MaxWindow != 16384 ||
+		payloadResp.TotalTokens != 65 || payloadResp.ContextSize != 16384 ||
 		!payloadResp.Cached || !payloadResp.Rebuilt {
 		t.Fatalf("payload response = %+v", payloadResp)
 	}

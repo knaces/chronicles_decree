@@ -242,7 +242,7 @@ func TestDefaultPromptDepsPreviewRoutes(t *testing.T) {
 		"chat_id", "profile", "surface", "grouping", "scope_id", "blocks", "main",
 		"budget", "lore_activation", "prefix_hash", "prompt_cache_key",
 		"previous_response_id", "main_key", "token_estimate", "total_tokens",
-		"max_window", "rebuild_turns", "turns_since_rebuild", "warnings", "cached", "rebuilt",
+		"context_size", "rebuild_turns", "turns_since_rebuild", "warnings", "cached", "rebuilt",
 	} {
 		if _, ok := payloadRaw[key]; !ok {
 			t.Fatalf("payload response missing %q: %s", key, string(resp.Body))
@@ -276,7 +276,7 @@ func TestDefaultPromptDepsPreviewRoutes(t *testing.T) {
 		payloadResp.MainKey == "" || payloadResp.LoreActivation == nil ||
 		payloadResp.LoreActivation.Warnings == nil || payloadResp.RebuildTurns <= 0 ||
 		payloadResp.TotalTokens <= 0 || payloadResp.TokenEstimate != payloadResp.TotalTokens ||
-		payloadResp.MaxWindow <= 0 || payloadResp.Warnings == nil {
+		payloadResp.ContextSize <= 0 || payloadResp.Warnings == nil {
 		t.Fatalf("payload response = %+v", payloadResp)
 	}
 	if !strings.Contains(payloadResp.Main[0].Text, "Fresh user line") {

@@ -152,7 +152,7 @@ func promptPayloadResponseFrom(src scroll.Payload) PromptPayloadResponse {
 		MainKey:            src.MainKey,
 		TokenEstimate:      src.TotalTokens,
 		TotalTokens:        src.TotalTokens,
-		MaxWindow:          src.MaxWindow,
+		ContextSize:        src.MaxWindow,
 		RebuildTurns:       src.RebuildTurns,
 		TurnsSinceRebuild:  src.TurnsSinceRebuild,
 		Warnings:           vals.CloneSliceNonNil(src.Warnings),

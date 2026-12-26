@@ -203,7 +203,6 @@ type ResolvedConnection struct {
 	Scroll       scroll.ConnectionSnapshot
 	Profile      scroll.ProfileKind
 	Grouping     scroll.Grouping
-	MaxWindow    int
 	Specialize   bool
 }
 

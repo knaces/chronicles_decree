@@ -1466,16 +1466,12 @@ function validatePartyConfig(raw) {
   if (raw === undefined || raw === null) return { value: {} };
   if (!isPlainObject(raw)) return { error: 'party must be a JSON object' };
   for (const key of Object.keys(raw)) {
-    if (key !== 'specialize' && key !== 'max_window') return { error: `party: unknown field "${key}"` };
+    if (key !== 'specialize' && key !== 'max_window' /* retired: dropped */) return { error: `party: unknown field "${key}"` };
   }
   const out = {};
   if (raw.specialize !== undefined && raw.specialize !== null) {
     if (typeof raw.specialize !== 'boolean') return { error: 'party.specialize must be a boolean' };
     if (raw.specialize) out.specialize = true;
-  }
-  if (raw.max_window !== undefined && raw.max_window !== null) {
-    if (!Number.isInteger(raw.max_window) || raw.max_window < 0) return { error: 'party.max_window must be >= 0' };
-    if (raw.max_window > 0) out.max_window = raw.max_window;
   }
   return { value: out };
 }

@@ -24,6 +24,8 @@ type OpenChatRequest struct {
 	PromptCacheKey     string
 	Breakpoints        scroll.BreakpointPolicy
 	Overrides          *ChatOptionOverrides
+	// ContextSize is the size the prompt was built for; 0 is the connection's.
+	ContextSize int
 	// WebSearch lets the provider search the web while the model answers.
 	WebSearch bool
 	// Tag attributes the call to a chat for usage recording; calls without a
@@ -82,7 +84,7 @@ func (m *Manager) OpenChat(ctx context.Context, req OpenChatRequest) (*ChatStrea
 	}
 	apiReq, err := buildChatRequest(target.connection, req)
 	if err == nil {
-		apiReq.ReplyRoom = m.replyRoom(target, req.Messages)
+		apiReq.ReplyRoom = m.replyRoom(target, req)
 		m.fitReplySize(apiReq, target, req)
 	}
 	if err != nil {
@@ -260,13 +262,17 @@ const koboldMinReply = 1024
 // estimates for most local models, and a server trims the prompt when both do
 // not fit, so a quarter of the prompt's count stays out of it. It has no part
 // in how the prompt is built.
-func (m *Manager) replyRoom(target upstreamTarget, messages []api.Message) int {
+func (m *Manager) replyRoom(target upstreamTarget, req OpenChatRequest) int {
 	conn := target.connection
 	if target.apiRow.Protocol != api.ProtocolKoboldCpp {
 		return 0
 	}
-	used := m.promptSize(conn, messages)
-	return max(conn.ContextSize-used-used/4, koboldMinReply)
+	size := req.ContextSize
+	if size <= 0 {
+		size = conn.ContextSize
+	}
+	used := m.promptSize(conn, req.Messages)
+	return max(size-used-used/4, koboldMinReply)
 }
 
 func (m *Manager) promptSize(conn Connection, messages []api.Message) int {

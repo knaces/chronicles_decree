@@ -65,7 +65,7 @@ type PromptPayloadResponse struct {
 	MainKey            string                `json:"main_key"`
 	TokenEstimate      int                   `json:"token_estimate"`
 	TotalTokens        int                   `json:"total_tokens"`
-	MaxWindow          int                   `json:"max_window"`
+	ContextSize        int                   `json:"context_size"`
 	RebuildTurns       int                   `json:"rebuild_turns"`
 	TurnsSinceRebuild  int                   `json:"turns_since_rebuild"`
 	Warnings           []string              `json:"warnings"`
