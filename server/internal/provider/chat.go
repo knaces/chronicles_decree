@@ -364,6 +364,7 @@ func buildChatRequest(conn Connection, req OpenChatRequest) (*api.Request, error
 		Typed:           typed,
 		Params:          params,
 		ProviderRouting: conn.ProviderConfig.RoutingMap(),
+		Session:         sessionID(req.Tag.ChatID),
 		Overrides:       overrides,
 	}, nil
 }

@@ -58,6 +58,7 @@ export const connHarness = {
     test: vi.fn(),
     models: vi.fn(),
     voices: vi.fn(),
+    providers: vi.fn(),
   },
   secrets: {
     list: vi.fn(),

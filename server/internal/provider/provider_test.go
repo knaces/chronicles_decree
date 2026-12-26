@@ -534,7 +534,7 @@ func TestProviderIdentityKey(t *testing.T) {
 			"seed": 42, "stop": []string{"STOP"},
 			"reasoning_effort": "high",
 		},
-		ProviderConfig: provider.ProviderConfig{Order: []string{"novita"}, Sticky: true},
+		ProviderConfig: provider.ProviderConfig{Order: []string{"novita"}},
 	}
 
 	base := provider.ProviderIdentityKey(apiRow, conn, "work")
@@ -581,7 +581,7 @@ func TestProviderIdentityKey(t *testing.T) {
 
 	// Routing change splits; revert restores.
 	routed := conn
-	routed.ProviderConfig = provider.ProviderConfig{Order: []string{"together"}, Sticky: true}
+	routed.ProviderConfig = provider.ProviderConfig{Order: []string{"together"}}
 	if key := provider.ProviderIdentityKey(apiRow, routed, "work"); key == base {
 		t.Fatal("routing change did not split identity")
 	}
@@ -1392,9 +1392,9 @@ func TestTestAPIAndListProviders(t *testing.T) {
 	var failHealth int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case strings.HasSuffix(r.URL.Path, "/providers"):
+		case strings.HasSuffix(r.URL.Path, "/endpoints"):
 			atomic.AddInt32(&providerFetches, 1)
-			_, _ = io.WriteString(w, `{"data":[{"slug":"openai","name":"OpenAI"},{"slug":"anthropic","name":"Anthropic"}]}`)
+			_, _ = io.WriteString(w, `{"data":{"endpoints":[{"tag":"openai","provider_name":"OpenAI"},{"tag":"anthropic","provider_name":"Anthropic"}]}}`)
 		case strings.HasSuffix(r.URL.Path, "/models"):
 			if atomic.LoadInt32(&failHealth) == 1 {
 				w.WriteHeader(http.StatusUnauthorized)
@@ -1431,7 +1431,7 @@ func TestTestAPIAndListProviders(t *testing.T) {
 		t.Fatalf("bad health = %+v", badHealth)
 	}
 
-	providers, err := env.m.ListAPIProviders(ctx, apiRow.ID)
+	providers, err := env.m.ListAPIProviders(ctx, apiRow.ID, "acme/one")
 	if err != nil {
 		t.Fatalf("ListAPIProviders: %v", err)
 	}
@@ -1445,14 +1445,14 @@ func TestTestAPIAndListProviders(t *testing.T) {
 	if firstFetches != 1 {
 		t.Fatalf("provider fetches = %d, want 1", firstFetches)
 	}
-	if _, err := env.m.ListAPIProviders(ctx, apiRow.ID); err != nil {
+	if _, err := env.m.ListAPIProviders(ctx, apiRow.ID, "acme/one"); err != nil {
 		t.Fatalf("ListAPIProviders cached: %v", err)
 	}
 	if got := atomic.LoadInt32(&providerFetches); got != 1 {
 		t.Fatalf("provider fetches after cached call = %d, want 1", got)
 	}
 	// Missing API -> not_found.
-	if _, err := env.m.ListAPIProviders(ctx, "missing"); !apperr.Is(err, apperr.CodeNotFound) {
+	if _, err := env.m.ListAPIProviders(ctx, "missing", "acme/one"); !apperr.Is(err, apperr.CodeNotFound) {
 		t.Fatalf("missing api providers err = %v", err)
 	}
 }

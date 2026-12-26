@@ -36,13 +36,21 @@ func sessionHeaders(headers map[string]string, baseURL, chatID, connectionID str
 	if seed == "" {
 		seed = connectionID
 	}
-	sum := sha256.Sum256([]byte("chronicles-session:" + seed))
 	out := maps.Clone(headers)
 	if out == nil {
 		out = map[string]string{}
 	}
-	out[openCodeSessionHeader] = "cd-" + hex.EncodeToString(sum[:16])
+	out[openCodeSessionHeader] = sessionID(seed)
 	return out
+}
+
+// sessionID names a conversation to a provider without revealing its id.
+func sessionID(seed string) string {
+	if seed == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte("chronicles-session:" + seed))
+	return "cd-" + hex.EncodeToString(sum[:16])
 }
 
 // refusesStreamOptions names the host whose published request schema allows no

@@ -45,6 +45,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestListModelsAndHealth
 - TestLocalGenerationCallsWaitLonger
 - TestMalformed200ModelsAndHealth
+- TestMapRouting
 - TestNonStreamingAndHTTPErrors
 - TestOddModelEntriesDoNotCostTheOthers
 - TestOpenChatCancelCloseAndPostDeltaError
@@ -63,6 +64,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestReasoningOutsideCompletionIsOutput
 - TestRegistryClosedAndDefaults
 - TestRetryAfterBodyAndPastDate
+- TestRoutingFieldsInTheBody
 - TestSSEPartialTCPChunksCRLFCommentOnlyAndOversized
 - TestSanitizedUpstreamErrorsDoNotLeakBodyText
 - TestStalledBodyAndStreamTimeouts
@@ -1143,6 +1145,7 @@ No test functions.
 - TestApiCRUDCASDeleteGuardsAndSecrets
 - TestAudioSeconds
 - TestCacheBreakpointGate
+- TestChatRequestNamesTheConversation
 - TestClientHostFollowsTheUser
 - TestConcurrentReferenceGuardsStayConsistent
 - TestConnectionPartySchemaValidation

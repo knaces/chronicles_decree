@@ -14,6 +14,7 @@ import type {
   DefaultsResponse,
   ProfileConfigPatchRequestStrict,
   ModelsResponse,
+  ProvidersResponse,
   VoicesResponse,
   ProfileConfigResponse,
   ProfileEffectiveResponse,
@@ -339,6 +340,11 @@ export const useSettingsStore = defineStore('settings', () => {
     return result.ok ? (result.value.entry?.context_window ?? 0) : 0;
   }
 
+  /** The upstream providers a router has for a model. */
+  function listApiProviders(id: string, model: string): Promise<StoreResult<ProvidersResponse>> {
+    return runStoreMutation(() => sync.providers.apis.providers(id, model));
+  }
+
   /** The voices an API names for a speech model; an empty list is normal. */
   function listApiVoices(id: string, model: string): Promise<StoreResult<VoicesResponse>> {
     return runStoreMutation(() => sync.providers.apis.voices(id, model));
@@ -502,6 +508,7 @@ export const useSettingsStore = defineStore('settings', () => {
     setDefaultChatConnection,
     listApiModels,
     catalogContextWindow,
+    listApiProviders,
     listApiVoices,
     putProfileRegex,
   };

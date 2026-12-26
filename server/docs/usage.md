@@ -22,7 +22,9 @@ against the provider's own records.
 - `prompt_tokens` is the whole prompt, cached part included. Anthropic-shaped
   `input_tokens` has the cache read and write counts added to it.
 - The provider's usage object is kept verbatim, with the response id, served
-  model and served provider, for matching against provider records.
+  model and served provider, for matching against provider records. The line of
+  a call starts with the served provider ("via DeepInfra"), so that a cache lost
+  to a switch of upstream can be seen.
 - `cost_usd` is only what the provider reported. `est_cost_usd` prices the call
   from the model catalog at call time and is empty when the price is unknown.
   On a subscription that charges nothing to the balance, the provider's list

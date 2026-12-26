@@ -1582,7 +1582,7 @@ export const ProviderConfigDTOSchema = z.looseObject({
   allow_fallbacks: z.boolean().nullable().optional(),
   fallback: z.array(z.string()).optional(),
   order: z.array(z.string()).optional(),
-  sticky: z.boolean().optional(),
+  sticky: z.boolean().nullable().optional(),
 });
 export type ProviderConfigDTO = z.infer<typeof ProviderConfigDTOSchema>;
 
@@ -2768,9 +2768,12 @@ export type PromptbookUpdateRequestStrict = z.infer<typeof PromptbookUpdateReque
 
 export const ProviderInfoDTOSchema = z.looseObject({
   available: z.boolean().nullable().optional(),
+  context_window: z.number().int().optional(),
   description: z.string().optional(),
   id: z.string(),
+  input_cost_per_million: z.number().optional(),
   name: z.string().optional(),
+  output_cost_per_million: z.number().optional(),
 });
 export type ProviderInfoDTO = z.infer<typeof ProviderInfoDTOSchema>;
 

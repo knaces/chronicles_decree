@@ -121,7 +121,7 @@ type ProviderConfigDTO struct {
 	Order          []string `json:"order,omitempty"`
 	Fallback       []string `json:"fallback,omitempty"`
 	AllowFallbacks *bool    `json:"allow_fallbacks,omitempty"`
-	Sticky         bool     `json:"sticky,omitempty"`
+	Sticky         *bool    `json:"sticky,omitempty"`
 }
 
 // ConnectionDTO is the connection response shape. ListedContext is what the
@@ -233,6 +233,10 @@ type ProviderInfoDTO struct {
 	Name        string `json:"name,omitempty"`
 	Description string `json:"description,omitempty"`
 	Available   *bool  `json:"available,omitempty"`
+	// What this provider lists for the model; absent means not told.
+	ContextWindow        int64   `json:"context_window,omitempty"`
+	InputCostPerMillion  float64 `json:"input_cost_per_million,omitempty"`
+	OutputCostPerMillion float64 `json:"output_cost_per_million,omitempty"`
 }
 
 // ProvidersResponse is GET /apis/{id}/providers.
@@ -454,6 +458,10 @@ func providerInfoDTOFrom(info api.ProviderInfo) ProviderInfoDTO {
 		Name:        info.Name,
 		Description: info.Description,
 		Available:   info.Available,
+
+		ContextWindow:        info.ContextWindow,
+		InputCostPerMillion:  info.InputCostPerMillion,
+		OutputCostPerMillion: info.OutputCostPerMillion,
 	}
 }
 

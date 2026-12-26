@@ -65,6 +65,7 @@
 - Prefix mismatch or TTL expiry -> response id dropped; prompt cache key unchanged.
 - Identity change (base URL/secret/model/variant) -> new cache entry and response chain; same identity with different connection row/sampling/limits/scroll keeps the entry; unresolved identity disables hints.
 - Party member profile switch (piggyback/short) -> different entry; a connection change with the same provider identity keeps the entry and chain; no stale chain reused across identities.
+- A router moves the chat to another upstream provider -> the prompt cache stays behind and the next reply pays for the whole prompt; the app does not see it beforehand. What holds a chat on one is in [providers.md](providers.md) (upstream provider).
 - Provider ignores hints -> harmless (hints only); no chain is ever reconstructed from a mismatched id.
 - Missing scope ID or collision -> party calls would share an entry; forbidden by key construction and covered by tests.
 

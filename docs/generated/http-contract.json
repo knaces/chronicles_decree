@@ -720,7 +720,7 @@
       "method": "GET",
       "path": "/apis/{id}/providers",
       "access": "session",
-      "summary": "List upstream providers for an aggregate router",
+      "summary": "List the upstream providers a router has for a model (query: model); empty for other APIs",
       "stream": false,
       "request": {
         "kind": "none",
@@ -9839,7 +9839,7 @@
         {
           "json": "sticky",
           "go": "Sticky",
-          "type": "bool",
+          "type": "*bool",
           "required": false,
           "nested": []
         }
@@ -9853,6 +9853,13 @@
           "json": "available",
           "go": "Available",
           "type": "*bool",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "context_window",
+          "go": "ContextWindow",
+          "type": "int64",
           "required": false,
           "nested": []
         },
@@ -9871,9 +9878,23 @@
           "nested": []
         },
         {
+          "json": "input_cost_per_million",
+          "go": "InputCostPerMillion",
+          "type": "float64",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "name",
           "go": "Name",
           "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "output_cost_per_million",
+          "go": "OutputCostPerMillion",
+          "type": "float64",
           "required": false,
           "nested": []
         }

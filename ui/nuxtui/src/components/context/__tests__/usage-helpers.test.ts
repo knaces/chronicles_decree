@@ -133,6 +133,11 @@ describe('usage helpers', () => {
     expect(callSummary(call)).toContain('20.0 tok/s');
   });
 
+  it('names the upstream a router used, only when it was reported', () => {
+    expect(callSummary({ ...call, served_provider: 'DeepInfra' })).toMatch(/^via DeepInfra · /);
+    expect(callSummary(call)).not.toContain('via');
+  });
+
   it('reads sent messages in both content shapes', () => {
     expect(
       sentMessages({

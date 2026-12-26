@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -113,8 +114,8 @@ func TestBodyMergePrecedence(t *testing.T) {
 	if only, _ := provider["only"].([]any); len(only) != 1 || only[0] != "novita" {
 		t.Fatalf("routing allow not mapped to only: %v", provider)
 	}
-	if provider["allow_fallbacks"] != false {
-		t.Fatalf("sticky routing did not disable fallbacks: %v", provider)
+	if _, exists := provider["allow_fallbacks"]; exists {
+		t.Fatalf("sticky changed the fallbacks: %v", provider)
 	}
 
 	// Direct openai protocol ignores aggregate routing, and params override
@@ -522,21 +523,29 @@ func TestUpstreamProviders(t *testing.T) {
 		gotPath = r.URL.EscapedPath()
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/providers") && strings.Contains(r.URL.Path, "/api/models/"):
-			_, _ = io.WriteString(w, `{"supportsProviderSelection":true,"providers":[{"provider":"moonshot","available":true},{"provider":"deepinfra"}]}`)
-		case strings.HasSuffix(r.URL.Path, "/providers"):
-			_, _ = io.WriteString(w, `{"data":[{"slug":"openai","name":"OpenAI"},{"slug":"anthropic","name":"Anthropic"}]}`)
+			_, _ = io.WriteString(w, `{"supportsProviderSelection":true,"providers":[
+				{"provider":"moonshot","displayName":"Moonshot AI","available":true,"quantization":"unknown","pricing":{"inputPer1kTokens":0.0006,"outputPer1kTokens":0.0025}},
+				{"provider":"deepinfra","quantization":"fp4"}]}`)
+		case strings.HasSuffix(r.URL.Path, "/endpoints"):
+			_, _ = io.WriteString(w, `{"data":{"id":"a/b","endpoints":[
+				{"provider_name":"DeepInfra","tag":"deepinfra/fp4","context_length":131072,"pricing":{"prompt":"0.0000005","completion":"0.000002"}},
+				{"provider_name":"Anthropic","tag":"anthropic"}]}}`)
 		default:
 			http.NotFound(w, r)
 		}
 	})
 	client := api.NewClient(api.Options{})
 	openRouter := protocolByName(t, api.ProtocolOpenRouter)
-	providers, err := client.ListProviders(context.Background(), openRouter, apiEndpoint(srv.URL+"/api/v1"), api.Auth{}, nil, "")
+	providers, err := client.ListProviders(context.Background(), openRouter, apiEndpoint(srv.URL+"/api/v1"), api.Auth{}, nil, "moonshotai/kimi-k2.6")
 	if err != nil {
 		t.Fatalf("openrouter providers: %v", err)
 	}
-	if gotPath != "/api/v1/providers" || len(providers) != 2 || providers[0].ID != "openai" || providers[1].Name != "Anthropic" {
+	if gotPath != "/api/v1/models/moonshotai/kimi-k2.6/endpoints" || len(providers) != 2 || providers[1].ID != "anthropic" || providers[1].Name != "Anthropic" {
 		t.Fatalf("path=%q providers=%+v", gotPath, providers)
+	}
+	if got := providers[0]; got.ID != "deepinfra/fp4" || got.Name != "DeepInfra" || got.Description != "fp4" ||
+		got.ContextWindow != 131072 || got.InputCostPerMillion != 0.5 || got.OutputCostPerMillion != 2 {
+		t.Fatalf("openrouter provider = %+v", got)
 	}
 
 	nano := protocolByName(t, api.ProtocolNanoGPT)
@@ -549,6 +558,12 @@ func TestUpstreamProviders(t *testing.T) {
 	}
 	if len(providers) != 2 || providers[0].ID != "moonshot" || providers[0].Available == nil || !*providers[0].Available {
 		t.Fatalf("nanogpt providers = %+v", providers)
+	}
+	if got := providers[0]; got.Name != "Moonshot AI" || got.Description != "" || math.Abs(got.InputCostPerMillion-0.6) > 1e-9 || got.OutputCostPerMillion != 2.5 {
+		t.Fatalf("nanogpt provider = %+v", got)
+	}
+	if got := providers[1]; got.Name != "deepinfra" || got.Description != "fp4" {
+		t.Fatalf("nanogpt provider = %+v", got)
 	}
 	empty, err := client.ListProviders(context.Background(), nano, apiEndpoint(srv.URL+"/api/v1"), api.Auth{}, nil, "")
 	if err != nil || len(empty) != 0 {

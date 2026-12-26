@@ -173,6 +173,7 @@ export const RPC_METHOD_IDS = [
   'providers.apis.test',
   'providers.apis.update',
   'providers.apis.voices.list',
+  'providers.apis.providers.list',
   'providers.connections.create',
   'providers.connections.delete',
   'providers.connections.get',

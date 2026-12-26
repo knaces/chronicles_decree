@@ -50,9 +50,7 @@ func (p *koboldProtocol) MapTyped(typed map[string]any) map[string]any {
 	return out
 }
 
-func (p *koboldProtocol) MapRouting(map[string]any) (string, any, bool) {
-	return "", nil, false
-}
+func (p *koboldProtocol) MapRouting(map[string]any, string) map[string]any { return nil }
 
 func (p *koboldProtocol) ModelsPath() string { return "/api/v1/model" }
 

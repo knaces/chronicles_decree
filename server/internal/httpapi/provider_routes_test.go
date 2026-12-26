@@ -20,8 +20,8 @@ func TestProviderRouteCoverage(t *testing.T) {
 		upstreamCalls++
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case strings.HasSuffix(r.URL.Path, "/providers"):
-			_, _ = io.WriteString(w, `{"data":[{"slug":"openai","name":"OpenAI"},{"slug":"anthropic","name":"Anthropic"}]}`)
+		case strings.HasSuffix(r.URL.Path, "/models/acme/prov-model/endpoints"):
+			_, _ = io.WriteString(w, `{"data":{"endpoints":[{"tag":"openai","provider_name":"OpenAI"},{"tag":"anthropic","provider_name":"Anthropic"}]}}`)
 		case strings.HasSuffix(r.URL.Path, "/models"):
 			_, _ = io.WriteString(w, `{"data":[{"id":"prov-model","context_length":8192}]}`)
 		case strings.HasSuffix(r.URL.Path, "/chat/completions"):
@@ -275,7 +275,7 @@ func TestProviderRouteCoverage(t *testing.T) {
 	if !strings.Contains(string(resp.Body), `"id":"prov-model"`) {
 		t.Fatalf("models body = %s", resp.Body)
 	}
-	resp = h.jsonReq(t, client, http.MethodGet, "/apis/"+apiID+"/providers", nil)
+	resp = h.jsonReq(t, client, http.MethodGet, "/apis/"+apiID+"/providers?model=acme%2Fprov-model", nil)
 	resp.expect(t, http.StatusOK)
 	var providers struct {
 		Providers []struct {

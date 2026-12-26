@@ -948,7 +948,7 @@ Type: `ModelsResponse`
 ## GET /apis/{id}/providers
 
 - Access: `session`
-- Summary: List upstream providers for an aggregate router
+- Summary: List the upstream providers a router has for a model (query: model); empty for other APIs
 - Request type: `NoRequest`
 - Response type: `ProvidersResponse`
 
@@ -5856,16 +5856,19 @@ Nested struct shapes referenced by route request and response field tables.
 | `allow_fallbacks` | AllowFallbacks | `*bool` | no | - |
 | `fallback` | Fallback | `[]string` | no | - |
 | `order` | Order | `[]string` | no | - |
-| `sticky` | Sticky | `bool` | no | - |
+| `sticky` | Sticky | `*bool` | no | - |
 
 ### ProviderInfoDTO
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `available` | Available | `*bool` | no | - |
+| `context_window` | ContextWindow | `int64` | no | - |
 | `description` | Description | `string` | no | - |
 | `id` | ID | `string` | yes | - |
+| `input_cost_per_million` | InputCostPerMillion | `float64` | no | - |
 | `name` | Name | `string` | no | - |
+| `output_cost_per_million` | OutputCostPerMillion | `float64` | no | - |
 
 ### PublicLinkResponse
 

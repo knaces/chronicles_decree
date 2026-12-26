@@ -68,8 +68,11 @@ type Request struct {
 	Typed           map[string]any
 	Params          map[string]any
 	ProviderRouting map[string]any
-	RawRequest      json.RawMessage
-	Overrides       map[string]any
+	// Session is a stable id of the conversation, for a router that keeps one
+	// on the same upstream provider ("" = the call belongs to none).
+	Session    string
+	RawRequest json.RawMessage
+	Overrides  map[string]any
 	// ReplyRoom is how many tokens the prompt leaves for the answer (0 = not
 	// known). Only a protocol whose server cuts an answer at a default of its
 	// own, when no limit is named, sends it.
@@ -246,6 +249,10 @@ type ProviderInfo struct {
 	Name        string `json:"name,omitempty"`
 	Description string `json:"description,omitempty"`
 	Available   *bool  `json:"available,omitempty"`
+	// ContextWindow and the prices are what this provider lists; 0 = not told.
+	ContextWindow        int64   `json:"context_window,omitempty"`
+	InputCostPerMillion  float64 `json:"input_cost_per_million,omitempty"`
+	OutputCostPerMillion float64 `json:"output_cost_per_million,omitempty"`
 }
 
 // HealthResult classifies a provider probe.
@@ -272,8 +279,9 @@ type Protocol interface {
 	Frame(req *Request) (map[string]any, error)
 	// MapTyped translates canonical typed option keys to wire fields.
 	MapTyped(typed map[string]any) map[string]any
-	// MapRouting translates the canonical routing object into a wire field.
-	MapRouting(routing map[string]any) (key string, value any, ok bool)
+	// MapRouting translates the canonical routing object and the conversation
+	// into wire fields. A nil value takes a typed field out of the request.
+	MapRouting(routing map[string]any, session string) map[string]any
 	// ParseChat parses a chat response (SSE when stream, JSON otherwise) and
 	// emits normalized events.
 	ParseChat(stream bool, r io.Reader, emit func(StreamEvent) error) error
@@ -508,8 +516,15 @@ func buildBody(p Protocol, req *Request) (map[string]any, error) {
 	for k, v := range req.Params {
 		body[k] = v
 	}
-	if len(req.ProviderRouting) > 0 {
-		if key, value, ok := p.MapRouting(req.ProviderRouting); ok && key != "" {
+	for key, value := range p.MapRouting(req.ProviderRouting, req.Session) {
+		// The provider object belongs to the routing settings; the other fields
+		// give way to one the user set by hand.
+		if _, own := req.Params[key]; own && key != "provider" {
+			continue
+		}
+		if value == nil {
+			delete(body, key)
+		} else {
 			body[key] = value
 		}
 	}

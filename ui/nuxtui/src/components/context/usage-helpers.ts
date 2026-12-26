@@ -253,7 +253,8 @@ export function turnBuildLine(calls: readonly UsageCall[]): string | null {
 
 /** One-line token/timing summary of a call. */
 export function callSummary(call: UsageCall): string {
-  const parts: string[] = mediaParts(call);
+  // A router says which company answered; a change of it explains a lost cache.
+  const parts: string[] = [...(call.served_provider ? [`via ${call.served_provider}`] : []), ...mediaParts(call)];
   if (!hasTokens(call)) {
     // nothing to say about tokens
   } else if (call.reported) {

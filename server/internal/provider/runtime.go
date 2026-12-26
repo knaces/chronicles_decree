@@ -396,11 +396,12 @@ func (m *Manager) askForWord(ctx context.Context, connectionID string) error {
 	}
 }
 
-// ListAPIProviders returns the cached upstream provider catalog for an API.
-// Unsupported protocols and unavailable catalogs yield an empty list. The
-// catalog cache key includes API identity (id, protocol, endpoint, secret
+// ListAPIProviders returns the upstream providers a router lists for one model,
+// cached; empty without a model and for an API that is no router. A list that
+// could not be read, with no earlier one, is an error. The cache key includes API identity (id, protocol, endpoint, secret
 // account, model) so edits never reuse stale provider metadata.
-func (m *Manager) ListAPIProviders(ctx context.Context, apiID string) ([]api.ProviderInfo, error) {
+func (m *Manager) ListAPIProviders(ctx context.Context, apiID, model string) ([]api.ProviderInfo, error) {
+	model = strings.TrimSpace(model)
 	apiRow, err := m.GetAPI(ctx, apiID)
 	if err != nil {
 		return nil, err
@@ -415,38 +416,26 @@ func (m *Manager) ListAPIProviders(ctx context.Context, apiID string) ([]api.Pro
 	if err != nil {
 		return nil, err
 	}
-	model := ""
-	secretAccount := ""
-	if apiRow.SecretName != "" {
-		if m.sec == nil {
-			return []api.ProviderInfo{}, nil
-		}
-		info, err := m.sec.Get(ctx, apiRow.SecretName)
-		if err != nil {
-			return []api.ProviderInfo{}, nil
-		}
-		secretAccount = info.Account
+	if path, ok := protocol.UpstreamProvidersPath(apiRow.BaseURL, model); !ok || path == "" {
+		return []api.ProviderInfo{}, nil
 	}
-	if strings.EqualFold(apiRow.Protocol, api.ProtocolNanoGPT) {
-		connections, err := m.ListConnections(ctx, apiRow.ID)
+	secretAccount := ""
+	if apiRow.SecretName != "" && m.sec != nil {
+		info, err := m.sec.Get(ctx, apiRow.SecretName)
 		if err != nil {
 			return nil, err
 		}
-		for _, conn := range connections {
-			if strings.TrimSpace(conn.Model) != "" {
-				model = conn.Model
-				break
-			}
-		}
+		secretAccount = info.Account
 	}
 	fetch := func(ctx context.Context) ([]modelinfo.UpstreamProvider, error) {
 		secretValue, err := m.decryptSecret(ctx, apiRow)
 		if err != nil {
 			return nil, err
 		}
-		infos, err := m.client.ListProviders(ctx, protocol, m.endpointFor(apiRow), authFor(apiRow, secretValue), mergedHeaders(apiRow, nil), model)
+		auth, headers := authFor(apiRow, secretValue), mergedHeaders(apiRow, nil)
+		infos, err := m.client.ListProviders(ctx, protocol, m.endpointFor(apiRow), auth, headers, model)
 		if err != nil {
-			return nil, err
+			return nil, m.errorReporter(auth, headers).appError(ctx, err)
 		}
 		out := make([]modelinfo.UpstreamProvider, 0, len(infos))
 		for _, info := range infos {
@@ -456,6 +445,10 @@ func (m *Manager) ListAPIProviders(ctx context.Context, apiID string) ([]api.Pro
 					Name:        strings.TrimSpace(info.Name),
 					Description: strings.TrimSpace(info.Description),
 					Available:   info.Available,
+
+					ContextWindow:        info.ContextWindow,
+					InputCostPerMillion:  info.InputCostPerMillion,
+					OutputCostPerMillion: info.OutputCostPerMillion,
 				})
 			}
 		}
@@ -466,12 +459,12 @@ func (m *Manager) ListAPIProviders(ctx context.Context, apiID string) ([]api.Pro
 	if m.models != nil {
 		entries, err = m.models.UpstreamCatalog(ctx, key, fetch)
 		if err != nil && len(entries) == 0 {
-			return []api.ProviderInfo{}, nil
+			return nil, err
 		}
 	} else {
 		entries, err = fetch(ctx)
 		if err != nil {
-			return []api.ProviderInfo{}, nil
+			return nil, err
 		}
 	}
 	out := make([]api.ProviderInfo, 0, len(entries))
@@ -484,6 +477,10 @@ func (m *Manager) ListAPIProviders(ctx context.Context, apiID string) ([]api.Pro
 			Name:        entry.Name,
 			Description: entry.Description,
 			Available:   entry.Available,
+
+			ContextWindow:        entry.ContextWindow,
+			InputCostPerMillion:  entry.InputCostPerMillion,
+			OutputCostPerMillion: entry.OutputCostPerMillion,
 		})
 	}
 	return out, nil

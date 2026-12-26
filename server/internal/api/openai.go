@@ -107,33 +107,49 @@ func (p *openAIProtocol) MapTyped(typed map[string]any) map[string]any {
 	return out
 }
 
-func (p *openAIProtocol) MapRouting(routing map[string]any) (string, any, bool) {
-	if p.kind.providerCatalog == "" || len(routing) == 0 {
-		return "", nil, false
+// MapRouting implements Protocol for the routers. Which upstream providers may
+// answer goes into their provider object. Staying on the one that answered:
+//   - OpenRouter does it by itself once it sees a cache hit; session_id makes it
+//     do so from the first reply. Off sends neither that nor the
+//     prompt_cache_key it uses in its place.
+//   - NanoGPT only prefers the last one. caching keeps a conversation on it, and
+//     stickyprovider says whether it fails or moves on when that one is down.
+//     A provider named by the user goes first: there is nothing left to hold.
+func (p *openAIProtocol) MapRouting(routing map[string]any, session string) map[string]any {
+	if p.kind.providerCatalog == "" {
+		return nil
 	}
-	out := make(map[string]any, len(routing))
-	sticky := false
+	providers := make(map[string]any, len(routing))
 	for key, value := range routing {
 		switch key {
 		case "sticky":
-			if flag, ok := value.(bool); ok {
-				sticky = flag
-			}
 		case "allow":
-			out["only"] = value
+			providers["only"] = value
 		default:
-			out[key] = value
+			providers[key] = value
 		}
 	}
-	if sticky {
-		if _, exists := out["allow_fallbacks"]; !exists {
-			out["allow_fallbacks"] = false
+	sticky, told := routing["sticky"].(bool)
+	out := map[string]any{}
+	switch p.kind.providerCatalog {
+	case ProtocolOpenRouter:
+		if told && !sticky {
+			out["prompt_cache_key"] = nil
+		} else if session != "" {
+			out["session_id"] = session
+		}
+	case ProtocolNanoGPT:
+		if sticky && providers["only"] == nil && providers["order"] == nil {
+			fallbacks, _ := providers["allow_fallbacks"].(bool)
+			delete(providers, "allow_fallbacks")
+			out["caching"] = true
+			out["stickyprovider"] = !fallbacks
 		}
 	}
-	if len(out) == 0 {
-		return "", nil, false
+	if len(providers) > 0 {
+		out["provider"] = providers
 	}
-	return "provider", out, true
+	return out
 }
 
 func (p *openAIProtocol) ModelsPath() string { return p.kind.modelsPath }
@@ -473,7 +489,16 @@ func (p *openAIProtocol) ParseModels(body []byte) ([]Model, error) {
 func (p *openAIProtocol) UpstreamProvidersPath(baseURL, model string) (string, bool) {
 	switch p.kind.providerCatalog {
 	case ProtocolOpenRouter:
-		return openRouterProvidersPath(baseURL), true
+		// The providers that serve one model, with their prices.
+		author, slug, ok := strings.Cut(strings.TrimSpace(model), "/")
+		if !ok || author == "" || slug == "" {
+			return "", true
+		}
+		path := "/models/" + url.PathEscape(author) + "/" + url.PathEscape(slug) + "/endpoints"
+		if u, err := url.Parse(strings.TrimSpace(baseURL)); err != nil || strings.Trim(u.Path, "/") == "" {
+			path = "/api/v1" + path
+		}
+		return path, true
 	case ProtocolNanoGPT:
 		model = strings.TrimSpace(model)
 		if model == "" {
@@ -495,29 +520,48 @@ func (p *openAIProtocol) ParseProviders(body []byte) ([]ProviderInfo, error) {
 	switch p.kind.providerCatalog {
 	case ProtocolOpenRouter:
 		var envelope struct {
-			Data []struct {
-				Slug string `json:"slug"`
-				Name string `json:"name"`
+			Data struct {
+				Endpoints []struct {
+					Provider      string  `json:"provider_name"`
+					Tag           string  `json:"tag"` // e.g. deepinfra/fp4: what provider.only takes
+					ContextLength flexInt `json:"context_length"`
+					Pricing       struct {
+						Prompt     flexFloat `json:"prompt"`
+						Completion flexFloat `json:"completion"`
+					} `json:"pricing"`
+				} `json:"endpoints"`
 			} `json:"data"`
 		}
 		if err := json.Unmarshal(body, &envelope); err != nil {
 			return nil, fmt.Errorf("api: decode providers: %w", err)
 		}
-		out := make([]ProviderInfo, 0, len(envelope.Data))
-		for _, row := range envelope.Data {
-			id := strings.TrimSpace(row.Slug)
+		out := make([]ProviderInfo, 0, len(envelope.Data.Endpoints))
+		for _, row := range envelope.Data.Endpoints {
+			id := strings.TrimSpace(row.Tag)
 			if id == "" {
 				continue
 			}
-			out = append(out, ProviderInfo{ID: id, Name: strings.TrimSpace(row.Name)})
+			_, variant, _ := strings.Cut(id, "/")
+			out = append(out, ProviderInfo{
+				ID: id, Name: strings.TrimSpace(row.Provider), Description: variant,
+				ContextWindow:        int64(row.ContextLength),
+				InputCostPerMillion:  costPerMillion(row.Pricing.Prompt, 1_000_000),
+				OutputCostPerMillion: costPerMillion(row.Pricing.Completion, 1_000_000),
+			})
 		}
 		return out, nil
 	case ProtocolNanoGPT:
 		var envelope struct {
 			SupportsProviderSelection *bool `json:"supportsProviderSelection"`
 			Providers                 []struct {
-				Provider  string `json:"provider"`
-				Available *bool  `json:"available"`
+				Provider     string `json:"provider"`
+				DisplayName  string `json:"displayName"`
+				Quantization string `json:"quantization"`
+				Available    *bool  `json:"available"`
+				Pricing      struct {
+					Input  flexFloat `json:"inputPer1kTokens"`
+					Output flexFloat `json:"outputPer1kTokens"`
+				} `json:"pricing"`
 			} `json:"providers"`
 		}
 		if err := json.Unmarshal(body, &envelope); err != nil {
@@ -532,7 +576,18 @@ func (p *openAIProtocol) ParseProviders(body []byte) ([]ProviderInfo, error) {
 			if id == "" {
 				continue
 			}
-			out = append(out, ProviderInfo{ID: id, Name: id, Available: row.Available})
+			info := ProviderInfo{
+				ID: id, Name: strings.TrimSpace(row.DisplayName), Available: row.Available,
+				InputCostPerMillion:  costPerMillion(row.Pricing.Input, 1000),
+				OutputCostPerMillion: costPerMillion(row.Pricing.Output, 1000),
+			}
+			if info.Name == "" {
+				info.Name = id
+			}
+			if !strings.EqualFold(row.Quantization, "unknown") {
+				info.Description = strings.TrimSpace(row.Quantization)
+			}
+			out = append(out, info)
 		}
 		return out, nil
 	default:
@@ -749,14 +804,6 @@ func (p *openAIProtocol) ParseChatImages(body []byte) (*ImageResult, error) {
 		return nil, emptyImagesError()
 	}
 	return result, nil
-}
-
-func openRouterProvidersPath(base string) string {
-	u, err := url.Parse(strings.TrimSpace(base))
-	if err != nil || strings.TrimSpace(u.Path) == "" || u.Path == "/" {
-		return "/api/v1/providers"
-	}
-	return "/providers"
 }
 
 // providerModel is the superset of OpenAI-compatible model rows.

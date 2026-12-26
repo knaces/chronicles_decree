@@ -1,6 +1,9 @@
 package provider
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestSessionHeadersOnlyForOpenCode(t *testing.T) {
 	const base = "https://opencode.ai/inference/go/openai/v1"
@@ -23,5 +26,17 @@ func TestSessionHeadersOnlyForOpenCode(t *testing.T) {
 func TestStreamOptionsLeftOutForMistralOnly(t *testing.T) {
 	if !refusesStreamOptions("https://api.mistral.ai/v1") || refusesStreamOptions("https://api.deepseek.com") {
 		t.Fatal("wrong host treated as refusing stream_options")
+	}
+}
+
+// A chat on a router names its conversation; a call without a chat names none.
+func TestChatRequestNamesTheConversation(t *testing.T) {
+	conn := Connection{Model: "a/b"}
+	req, err := buildChatRequest(conn, OpenChatRequest{Tag: CallTag{ChatID: "chat-a"}})
+	if err != nil || req.Session == "" || strings.Contains(req.Session, "chat-a") {
+		t.Fatalf("session = %+v err=%v", req, err)
+	}
+	if req, err = buildChatRequest(conn, OpenChatRequest{}); err != nil || req.Session != "" {
+		t.Fatalf("session without a chat = %+v err=%v", req, err)
 	}
 }

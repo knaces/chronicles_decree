@@ -31,7 +31,7 @@ const DefaultTTL = 24 * time.Hour
 // caches are dropped instead of decoded with the old shape.
 const (
 	CacheVersion         = 2
-	upstreamCacheVersion = 2
+	upstreamCacheVersion = 3
 )
 
 // Entry is the normalized subset of one LiteLLM catalog row. Typed cache
@@ -76,12 +76,16 @@ type cacheFile struct {
 
 // UpstreamProvider is one cached upstream routing catalog entry. Metadata
 // fields from the provider catalog (display name, description, availability)
-// are preserved alongside the id.
+// are preserved alongside the id; 0 means the provider did not tell.
 type UpstreamProvider struct {
 	ID          string `json:"id"`
 	Name        string `json:"name,omitempty"`
 	Description string `json:"description,omitempty"`
 	Available   *bool  `json:"available,omitempty"`
+
+	ContextWindow        int64   `json:"context_window,omitempty"`
+	InputCostPerMillion  float64 `json:"input_cost_per_million,omitempty"`
+	OutputCostPerMillion float64 `json:"output_cost_per_million,omitempty"`
 }
 
 type upstreamEntry struct {
@@ -812,6 +816,10 @@ func normalizeUpstreamProviders(in []UpstreamProvider) []UpstreamProvider {
 			ID:          id,
 			Name:        strings.TrimSpace(raw.Name),
 			Description: strings.TrimSpace(raw.Description),
+
+			ContextWindow:        raw.ContextWindow,
+			InputCostPerMillion:  raw.InputCostPerMillion,
+			OutputCostPerMillion: raw.OutputCostPerMillion,
 		}
 		if raw.Available != nil {
 			v := *raw.Available

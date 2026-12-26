@@ -107,6 +107,7 @@ import type {
   LorebookEntryUpdateRequestStrict,
   LorebookUpdateRequestStrict,
   ModelsResponse,
+  ProvidersResponse,
   VoicesResponse,
   Party,
   PartyPutRequestStrict,
@@ -1047,6 +1048,8 @@ const providersApi = {
       rpc('providers.apis.models.list', { apiId, type }),
     voices: (apiId: string, model: string): Promise<VoicesResponse> =>
       rpc('providers.apis.voices.list', { apiId, model }),
+    providers: (apiId: string, model: string): Promise<ProvidersResponse> =>
+      rpc('providers.apis.providers.list', { apiId, model }),
   },
   secrets: {
     list: async (): Promise<SecretDTO[]> =>

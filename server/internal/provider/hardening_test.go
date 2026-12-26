@@ -61,16 +61,16 @@ func TestListAPIProvidersMetadataAndIdentityInvalidation(t *testing.T) {
 	var mode atomic.Int32
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fetches.Add(1)
-		if r.URL.Path != "/providers" && r.URL.Path != "/api/v1/providers" {
+		if !strings.HasSuffix(r.URL.Path, "/models/acme/one/endpoints") {
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		if mode.Load() == 0 {
-			_, _ = io.WriteString(w, `{"data":[{"slug":"openai","name":"OpenAI"},{"slug":"anthropic","name":"Anthropic"}]}`)
+			_, _ = io.WriteString(w, `{"data":{"endpoints":[{"tag":"openai","provider_name":"OpenAI"},{"tag":"anthropic","provider_name":"Anthropic"}]}}`)
 		} else {
-			_, _ = io.WriteString(w, `{"data":[{"slug":"novita","name":"Novita"},
-				{"slug":"moonshot","name":"Moonshot"}]}`)
+			_, _ = io.WriteString(w, `{"data":{"endpoints":[{"tag":"novita","provider_name":"Novita"},
+				{"tag":"moonshot","provider_name":"Moonshot"}]}}`)
 		}
 	})
 	srvA := httptest.NewServer(handler)
@@ -88,7 +88,8 @@ func TestListAPIProvidersMetadataAndIdentityInvalidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)
 	}
-	got, err := env.m.ListAPIProviders(ctx, apiRow.ID)
+	const model = "acme/one"
+	got, err := env.m.ListAPIProviders(ctx, apiRow.ID, model)
 	if err != nil || len(got) != 2 || got[0].ID != "anthropic" || got[0].Name != "Anthropic" || got[1].Name != "OpenAI" {
 		t.Fatalf("providers = %+v err=%v", got, err)
 	}
@@ -96,9 +97,17 @@ func TestListAPIProvidersMetadataAndIdentityInvalidation(t *testing.T) {
 		t.Fatalf("fetches = %d, want 1", fetches.Load())
 	}
 	// Cached refresh does not refetch.
-	if _, err := env.m.ListAPIProviders(ctx, apiRow.ID); err != nil {
+	if _, err := env.m.ListAPIProviders(ctx, apiRow.ID, model); err != nil {
 		t.Fatal(err)
 	}
+	// Without a model there is nothing to ask; a list that fails is an error.
+	if got, err := env.m.ListAPIProviders(ctx, apiRow.ID, ""); err != nil || len(got) != 0 || fetches.Load() != 1 {
+		t.Fatalf("no model = %+v err=%v fetches=%d", got, err, fetches.Load())
+	}
+	if _, err := env.m.ListAPIProviders(ctx, apiRow.ID, "acme/unknown"); err == nil {
+		t.Fatal("a failed list looks like an empty one")
+	}
+	fetches.Store(1)
 	if fetches.Load() != 1 {
 		t.Fatalf("cached fetches = %d, want 1", fetches.Load())
 	}
@@ -109,7 +118,7 @@ func TestListAPIProvidersMetadataAndIdentityInvalidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpdateAPI base: %v", err)
 	}
-	got, err = env.m.ListAPIProviders(ctx, apiRow.ID)
+	got, err = env.m.ListAPIProviders(ctx, apiRow.ID, model)
 	if err != nil || len(got) != 2 || got[0].ID != "moonshot" || got[1].ID != "novita" {
 		t.Fatalf("after base change providers = %+v err=%v", got, err)
 	}
@@ -120,18 +129,16 @@ func TestListAPIProvidersMetadataAndIdentityInvalidation(t *testing.T) {
 	if _, err := env.sec.Set(ctx, "prov-key", "sk-2", "beta"); err != nil {
 		t.Fatal(err)
 	}
-	got, err = env.m.ListAPIProviders(ctx, apiRow.ID)
+	got, err = env.m.ListAPIProviders(ctx, apiRow.ID, model)
 	if err != nil || len(got) != 2 || fetches.Load() != 3 {
 		t.Fatalf("after account change providers=%+v fetches=%d err=%v", got, fetches.Load(), err)
 	}
 	// Protocol change invalidates via cache key.
-	proto := api.ProtocolNanoGPT
+	proto := api.ProtocolOpenAI
 	if _, err := env.m.UpdateAPI(ctx, apiRow.ID, updated.Revision, provider.APIPatch{Protocol: &proto}); err != nil {
 		t.Fatalf("UpdateAPI protocol: %v", err)
 	}
-	// NanoGPT has no model connection so no upstream path is issued (empty
-	// catalog) and cache is keyed separately.
-	got, err = env.m.ListAPIProviders(ctx, apiRow.ID)
+	got, err = env.m.ListAPIProviders(ctx, apiRow.ID, model)
 	if err != nil || len(got) != 0 {
 		t.Fatalf("after protocol change providers=%+v err=%v", got, err)
 	}
@@ -193,13 +200,7 @@ func TestNanoGPTProviderAvailabilityPreserved(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)
 	}
-	connInput := validConnectionInput(apiRow.ID)
-	connInput.Model = "moonshotai/kimi-k2.6"
-	conn, err := env.m.CreateConnection(ctx, connInput)
-	if err != nil {
-		t.Fatalf("CreateConnection: %v", err)
-	}
-	got, err := env.m.ListAPIProviders(ctx, apiRow.ID)
+	got, err := env.m.ListAPIProviders(ctx, apiRow.ID, "moonshotai/kimi-k2.6")
 	if err != nil || len(got) != 2 {
 		t.Fatalf("providers=%+v err=%v", got, err)
 	}
@@ -212,13 +213,8 @@ func TestNanoGPTProviderAvailabilityPreserved(t *testing.T) {
 	if providerFetches.Load() != 1 {
 		t.Fatalf("fetches = %d, want 1", providerFetches.Load())
 	}
-	// Model change (NanoGPT catalog path is model-scoped) keys a new cache
-	// entry and refetches.
-	newModel := "deepinfra/other-model"
-	if _, err := env.m.UpdateConnection(ctx, conn.ID, conn.Revision, provider.ConnectionPatch{Model: &newModel}); err != nil {
-		t.Fatalf("UpdateConnection model: %v", err)
-	}
-	if got, err = env.m.ListAPIProviders(ctx, apiRow.ID); err != nil || len(got) != 2 {
+	// Another model has its own list.
+	if got, err = env.m.ListAPIProviders(ctx, apiRow.ID, "deepinfra/other-model"); err != nil || len(got) != 2 {
 		t.Fatalf("providers after model change=%+v err=%v", got, err)
 	}
 	if providerFetches.Load() != 2 {

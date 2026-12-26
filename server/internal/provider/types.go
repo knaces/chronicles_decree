@@ -11,13 +11,14 @@ import (
 )
 
 // ProviderConfig is the JSON shape stored in connection.provider_config_json:
-// aggregate-router routing fields and sticky provider selection.
+// aggregate-router routing fields and sticky provider selection. Sticky nil
+// leaves it to what the router does by itself (api.MapRouting).
 type ProviderConfig struct {
 	Allow          []string `json:"allow,omitempty"`
 	Order          []string `json:"order,omitempty"`
 	Fallback       []string `json:"fallback,omitempty"`
 	AllowFallbacks *bool    `json:"allow_fallbacks,omitempty"`
-	Sticky         bool     `json:"sticky,omitempty"`
+	Sticky         *bool    `json:"sticky,omitempty"`
 }
 
 // PartyConfig is the strict typed connection party behavior block.
@@ -41,8 +42,8 @@ func (c ProviderConfig) RoutingMap() map[string]any {
 	if c.AllowFallbacks != nil {
 		out["allow_fallbacks"] = *c.AllowFallbacks
 	}
-	if c.Sticky {
-		out["sticky"] = true
+	if c.Sticky != nil {
+		out["sticky"] = *c.Sticky
 	}
 	if len(out) == 0 {
 		return nil

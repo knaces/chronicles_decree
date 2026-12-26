@@ -4,6 +4,7 @@ import { enableAutoUnmount } from '@vue/test-utils';
 import { defineComponent, h } from 'vue';
 import type { VueWrapper } from '@vue/test-utils';
 import UInputMenu from '@nuxt/ui/components/InputMenu.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 
 vi.mock('@/sync', async () => (await import('./connection-test-utils')).createConnectionSyncModule());
 
@@ -60,6 +61,66 @@ function modelMenu(app: VueWrapper): VueWrapper {
 function draftValue(): ConnectionDraftValue {
   return useDraftsStore().get<ConnectionDraftValue>(draftKey('connection', 'conn1'))!.value;
 }
+
+describe('ConnectionEditor upstream provider', () => {
+  const serving = [{ id: 'deepinfra/fp4', name: 'DeepInfra', description: 'fp4', input_cost_per_million: 0.26 }];
+
+  async function open(protocol: string, providerConfig: Record<string, unknown> = {}) {
+    connHarness.apis.list.mockResolvedValue([
+      apiFixture('api1', { protocol }),
+      apiFixture('api2', { name: 'API Two' }),
+    ]);
+    connHarness.connections.list.mockResolvedValue([
+      connectionFixture('conn1', { model: 'a/b', provider_config: providerConfig }),
+    ]);
+    connHarness.apis.providers.mockResolvedValue({ providers: serving });
+    connHarness.apis.models.mockResolvedValue({ models: [], warnings: [] });
+    const { app } = mountInApp(ConnectionEditor, { context: context('connection', 'conn1') });
+    await settle();
+    const menu = () =>
+      app.findAllComponents(USelectMenu).find((item) => item.find('[data-upstream-provider]').exists()) as
+        unknown as VueWrapper;
+    return { app, menu };
+  }
+
+  it('is there for routers only', async () => {
+    await open('openai');
+    expect(queryAll('[data-upstream-provider]')).toHaveLength(0);
+  });
+
+  it('pins one of the providers that serve the model, or prefers it', async () => {
+    const { app, menu } = await open('openrouter');
+    expect(query('[data-upstream-sticky]').getAttribute('aria-checked')).toBe('true');
+    menu().vm.$emit('update:open', true);
+    await settle();
+    expect(connHarness.apis.providers).toHaveBeenCalledWith('api1', 'a/b');
+    expect((menu().props('items' as never) as Array<{ label: string }>).map((item) => item.label)).toEqual([
+      'Automatic', 'DeepInfra (fp4)',
+    ]);
+    menu().vm.$emit('update:modelValue', 'deepinfra/fp4');
+    await settle();
+    expect(draftValue().provider_config).toEqual({ allow: ['deepinfra/fp4'] });
+    expect(queryAll('[data-upstream-sticky]')).toHaveLength(0);
+    await chooseSelect(app, 'data-upstream-failure', 'other');
+    expect(draftValue().provider_config).toEqual({ order: ['deepinfra/fp4'] });
+    // The names of one router mean nothing to another service.
+    await chooseSelect(app, 'data-connection-api-id', 'api2');
+    expect(draftValue().provider_config).toEqual({});
+  });
+
+  it('says when the chosen provider does not serve the model', async () => {
+    vi.useFakeTimers();
+    try {
+      connHarness.apis.providers.mockResolvedValue({ providers: serving });
+      await open('nanogpt', { allow: ['novita'] });
+      await vi.advanceTimersByTimeAsync(500);
+    } finally {
+      vi.useRealTimers();
+    }
+    await settle();
+    expect(query('[data-upstream-missing]').textContent).toContain('novita is not listed for this model');
+  });
+});
 
 describe('ConnectionEditor model discovery', () => {
   it('lists fetched models, leaves a saved context size alone, and keeps free text', async () => {

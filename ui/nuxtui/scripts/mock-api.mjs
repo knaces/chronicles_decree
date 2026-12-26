@@ -1076,7 +1076,7 @@ function providerRoutingMap(raw) {
     if (Array.isArray(raw[key]) && raw[key].length > 0) out[key] = [...raw[key]];
   }
   if (typeof raw.allow_fallbacks === 'boolean') out.allow_fallbacks = raw.allow_fallbacks;
-  if (raw.sticky === true) out.sticky = true;
+  if (typeof raw.sticky === 'boolean') out.sticky = raw.sticky;
   return Object.keys(out).length > 0 ? out : null;
 }
 
@@ -1273,7 +1273,7 @@ function normalizeProviderConfig(raw) {
   }
   if (raw.sticky !== undefined && raw.sticky !== null) {
     if (typeof raw.sticky !== 'boolean') throw bad('invalid provider_config', 'sticky must be a boolean');
-    if (raw.sticky === true) out.sticky = true;
+    out.sticky = raw.sticky;
   }
   return out;
 }
@@ -2699,19 +2699,23 @@ handlers['apis.models.list'] = (ctx) => {
 handlers['apis.providers.list'] = (ctx) => {
   const api = state.apis.find((a) => a.id === ctx.params.id);
   if (!api) throw notFound('api not found');
-  const names = {
-    openai: 'OpenAI',
-    openrouter: 'OpenRouter',
-    nanogpt: 'NanoGPT',
-    koboldcpp: 'KoboldCpp',
-  };
+  // Only a router has upstream providers, each with its own list per model.
+  const model = ctx.query.get('model') || '';
+  if (!['openrouter', 'nanogpt'].includes(api.protocol) || !model.includes('/')) return ok({ providers: [] });
+  if (api.protocol === 'nanogpt' && model.startsWith('anthropic/')) return ok({ providers: [] });
+  if (model.startsWith('anthropic/')) {
+    return ok({
+      providers: [
+        { id: 'anthropic', name: 'Anthropic', context_window: 1000000, input_cost_per_million: 3, output_cost_per_million: 15 },
+        { id: 'google-vertex/global', name: 'Google', description: 'global', context_window: 1000000, input_cost_per_million: 3, output_cost_per_million: 15 },
+      ],
+    });
+  }
   return ok({
     providers: [
-      {
-        id: api.protocol,
-        name: names[api.protocol] ?? api.protocol,
-        description: `Mock ${api.protocol} provider`,
-      },
+      { id: 'deepinfra/fp4', name: 'DeepInfra', description: 'fp4', context_window: 163840, input_cost_per_million: 0.26, output_cost_per_million: 0.38 },
+      { id: 'novita', name: 'Novita', available: false, context_window: 131072, input_cost_per_million: 0.27, output_cost_per_million: 0.4 },
+      { id: 'siliconflow/fp8', name: 'SiliconFlow', description: 'fp8', context_window: 163840, input_cost_per_million: 0.27, output_cost_per_million: 0.42 },
     ],
   });
 };

@@ -31,6 +31,8 @@ import VoiceField from '@/components/speech/VoiceField.vue';
 import EntityEditorShell from '@/components/library/editors/EntityEditorShell.vue';
 import ModelListControls from './ModelListControls.vue';
 import TestAction from './TestAction.vue';
+import UpstreamFields from './UpstreamFields.vue';
+import { routerProtocol } from './upstream-helpers';
 import { modelCostText, pickModels } from './model-list-helpers';
 import type { ModelSort } from './model-list-helpers';
 import { icons } from '@/design/icons';
@@ -289,8 +291,20 @@ function setName(next: unknown): void {
 }
 function setApiId(next: unknown): void {
   modelsWanted = true;
-  updateDraft((prev) => ({ ...prev, api_id: asText(next) }));
+  const id = asText(next);
+  updateDraft((prev) => ({
+    ...prev,
+    api_id: id,
+    // Upstream names belong to their router.
+    ...(apiProtocol(id) === apiProtocol(prev.api_id) ? {} : { provider_config: {} }),
+  }));
 }
+function apiProtocol(id: string): string | undefined {
+  return settings.apis.find((api) => api.id === id.trim())?.protocol;
+}
+const router = computed(() =>
+  value.value?.type === 'chat' ? routerProtocol(apiProtocol(value.value.api_id)) : null,
+);
 function setType(next: unknown): void {
   const type = asText(next);
   updateDraft((prev) => ({
@@ -1097,6 +1111,14 @@ const deleteMessage = computed(() => {
                 </p>
               </template>
             </FormField>
+            <UpstreamFields
+              v-if="router"
+              :router="router"
+              :api-id="value.api_id"
+              :model="value.model"
+              :model-value="value.provider_config"
+              @update:model-value="(next) => setJsonField('provider_config', next)"
+            />
             <FormField
               v-if="value.type === 'chat'"
               label="Response size"
@@ -1466,7 +1488,7 @@ const deleteMessage = computed(() => {
               <FormField
                 label="Provider routing (JSON)"
                 name="provider_config"
-                help="Which upstream providers a routing service such as OpenRouter may use."
+                help="Which upstream providers a routing service such as OpenRouter may use, as stored: several in allow or order, for example. One provider is easier to pick under Model."
                 :error="fieldError('provider_config') || undefined">
                 <ObjectJsonField
                   field-key="provider_config"

@@ -1279,9 +1279,19 @@ async function main() {
   const apiModels = await request('GET', '/apis/api1/models');
   check('GET /apis/{id}/models', apiModels.status === 200 && apiModels.body.models.length >= 1 && Array.isArray(apiModels.body.warnings));
   assertSchema('ModelsResponseSchema', apiModels.body);
-  const apiProviders = await request('GET', '/apis/api1/providers');
-  check('GET /apis/{id}/providers', apiProviders.status === 200 && apiProviders.body.providers.length >= 1);
+  const noProviders = await request('GET', '/apis/api1/providers?model=openai%2Fgpt-4o');
+  check('GET /apis/{id}/providers is empty for an API that is no router', noProviders.status === 200 && noProviders.body.providers.length === 0);
+  const routerApi = await request('POST', '/apis', {
+    body: { name: 'Router', protocol: 'openrouter', endpoint_mode: 'api', base_url: 'https://router.example/api/v1', auth_mode: 'bearer', max_concurrency: 0 },
+  });
+  const routerId = routerApi.body.api.id;
+  const apiProviders = await request('GET', `/apis/${routerId}/providers?model=deepseek%2Fdeepseek-v3.2`);
+  check('GET /apis/{id}/providers lists who serves a model', apiProviders.status === 200 && apiProviders.body.providers.length >= 2);
   assertSchema('ProvidersResponseSchema', apiProviders.body);
+  const routerModels = await request('GET', `/apis/${routerId}/models?type=chat`);
+  check('GET /apis/{id}/models lists prices', routerModels.body.models.some((m) => m.cached_input_cost_per_million > 0));
+  assertSchema('ModelsResponseSchema', routerModels.body);
+  await request('DELETE', `/apis/${routerId}`, { body: { expected_revision: 1 } });
 
   const conns = await request('GET', '/connections');
   check('GET /connections lists seeded connections', conns.status === 200 && conns.body.connections.length === 3);
