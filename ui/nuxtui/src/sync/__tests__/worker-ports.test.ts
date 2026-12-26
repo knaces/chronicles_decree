@@ -110,10 +110,9 @@ beforeEach(async () => {
   await dbMod.clearAllTables();
 });
 
-afterEach(() => {
-  worker?.stopFeed();
-  worker?.stopAllJobTasks();
-  worker?.stopWorkerRuntime();
+afterEach(async () => {
+  // Ends it as the app does; a worker left running sends rows of the next test.
+  await worker?.retire();
   worker = null;
   vi.unstubAllGlobals();
 });

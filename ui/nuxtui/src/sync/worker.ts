@@ -2067,8 +2067,6 @@ export {
   startJobBackground,
   stopAllJobTasks,
   stopChatJobs,
-  stopFeed,
-  stopWorkerRuntime,
   syncBeat,
   WORKER_EPOCH as workerEpoch,
 };

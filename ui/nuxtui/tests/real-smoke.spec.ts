@@ -929,27 +929,36 @@ test('a message waiting during a restore becomes text again and is not sent', as
   }, { fixedPort: true });
 });
 
-test('a message waiting during an update is sent after it', async ({ page }) => {
-  const theme = replaceableTheme();
-  await withRealEnvironment(
-    async ({ stub, origin, stopServer }) => {
-      await setupAccountViaApi(page, origin, '');
-      const world = await seedStubWorld(page, stub);
-      await gotoChat(page, origin, world.chatId);
-      stub.enqueue({ steps: [{ kind: 'text', text: 'Got it.' }, { kind: 'done' }] });
-      const startServer = await stopServer();
-      await sendChatMessage(page, 'waiting');
-      await expect.poll(() => waitingMessages(page)).toContain('waiting');
-      theme.update();
-      await startServer();
-      await expect(page.locator('meta[name="updated"]')).toHaveCount(1, { timeout: 40_000 });
-      const rows = await waitForRows(page, world.chatId, 2);
-      expect(rows.map((row) => row.text)).toEqual(['waiting', 'Got it.']);
-      await expect(page.getByRole('textbox', { name: 'Message text' })).toHaveValue('');
-    },
-    { themes: theme.themes },
-  );
-});
+for (const password of ['', SMOKE_PASSWORD]) {
+  test(`a message waiting during an update is sent after it${password ? ' and a login' : ''}`, async ({ page }) => {
+    const theme = replaceableTheme();
+    await withRealEnvironment(
+      async ({ stub, origin, stopServer }) => {
+        await setupAccountViaApi(page, origin, password);
+        const world = await seedStubWorld(page, stub);
+        await gotoChat(page, origin, world.chatId);
+        stub.enqueue({ steps: [{ kind: 'text', text: 'Got it.' }, { kind: 'done' }] });
+        const startServer = await stopServer();
+        await sendChatMessage(page, 'waiting');
+        await expect.poll(() => waitingMessages(page)).toContain('waiting');
+        theme.update();
+        await startServer();
+        await expect(page.locator('meta[name="updated"]')).toHaveCount(1, { timeout: 40_000 });
+        if (password) {
+          await expect(page).toHaveURL(/\/login/);
+          await page.locator('input[name="username"]').fill(SMOKE_USERNAME);
+          await page.locator('input[name="password"]').fill(password);
+          await page.getByRole('button', { name: 'Log in', exact: true }).click();
+          await expect(page).toHaveURL(`${origin}/chat/${world.chatId}`);
+        }
+        const rows = await waitForRows(page, world.chatId, 2);
+        expect(rows.map((row) => row.text)).toEqual(['waiting', 'Got it.']);
+        await expect(page.getByRole('textbox', { name: 'Message text' })).toHaveValue('');
+      },
+      { themes: theme.themes },
+    );
+  });
+}
 
 test('shared folder: upload, export into it, import, and delete', async ({ page }) => {
   await withRealEnvironment(async ({ stub, origin }) => {

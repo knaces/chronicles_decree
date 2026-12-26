@@ -9529,15 +9529,13 @@ async function main() {
     ['cd_device', 'bad-device'],
   ]);
   const badResume = await request('GET', '/account', { jar: badJar });
-  const badResumeCookies = rawSetCookieList(badResume).join('\n');
   check(
-    'parity: failed session refresh clears cookies + 401 invalid or expired refresh token',
+    'parity: failed session refresh keeps cookies + 401 invalid or expired refresh token',
     badResume.status === 401 &&
       badResume.body.code === 'unauthorized' &&
       badResume.body.error === 'invalid or expired refresh token' &&
-      badJar.size === 0 &&
-      ['cd_access=;', 'cd_refresh=;', 'cd_device=;'].every((part) => badResumeCookies.includes(part)) &&
-      /Max-Age=0/i.test(badResumeCookies),
+      rawSetCookieList(badResume).length === 0 &&
+      badJar.size === 3,
     badResume.text,
   );
   const badStatusJar = new Map([
@@ -9601,7 +9599,7 @@ async function main() {
       postGrace.body.error === 'refresh token is no longer valid' &&
       rSessionRow &&
       rSessionRow.revoked_at > 0 &&
-      postGraceJar.size === 0,
+      rawSetCookieList(postGrace).length === 0,
     postGrace.text,
   );
   const revokedResume = await request('GET', '/account', { jar: rJar });
@@ -9629,17 +9627,15 @@ async function main() {
       rndRefresh.body.error === 'invalid or expired refresh token' &&
       rndSession &&
       rndSession.revoked_at === 0 &&
-      rndRefreshJar.size === 0,
+      rawSetCookieList(rndRefresh).length === 0,
   );
   const noRefreshJar = new Map();
   const noRefresh = await request('POST', '/auth/refresh', { jar: noRefreshJar });
   check(
-    'parity: explicit refresh with no cookie clears cookies + 401 refresh token is required',
+    'parity: explicit refresh with no cookie sets no cookies + 401 refresh token is required',
     noRefresh.status === 401 &&
       noRefresh.body.error === 'refresh token is required' &&
-      ['cd_access=;', 'cd_refresh=;', 'cd_device=;'].every((part) =>
-        rawSetCookieList(noRefresh).join('\n').includes(part),
-      ),
+      rawSetCookieList(noRefresh).length === 0,
   );
   const devJar = new Map();
   await request('POST', '/auth/login', {
@@ -9660,7 +9656,7 @@ async function main() {
       devMismatch.body.error === 'device mismatch' &&
       devSession &&
       devSession.revoked_at > 0 &&
-      devMismatchJar.size === 0,
+      rawSetCookieList(devMismatch).length === 0,
     devMismatch.text,
   );
   const orderAccRes = await request('POST', '/admin/accounts', {

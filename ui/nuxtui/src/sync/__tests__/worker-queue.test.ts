@@ -117,10 +117,9 @@ beforeEach(async () => {
   worker = await import('../worker');
 });
 
-afterEach(() => {
-  worker.stopWorkerRuntime();
-  worker.stopFeed();
-  worker.stopAllJobTasks();
+afterEach(async () => {
+  // Ends it as the app does; a worker left running sends rows of the next test.
+  await worker.retire();
   vi.unstubAllGlobals();
 });
 
@@ -673,8 +672,9 @@ describe('a save that waits for its answer', () => {
   });
 
   it('is withdrawn when no worker takes it in time', async () => {
-    worker.stopWorkerRuntime();
     client.disconnect();
+    await worker.retire();
+    await dbMod.db.open();
     shared.alive = false;
     const { SAVE_WAIT_MS } = await import('../actions');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });

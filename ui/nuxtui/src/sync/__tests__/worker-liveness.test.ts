@@ -105,11 +105,10 @@ beforeEach(async () => {
   worker = await import('../worker');
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
-  worker?.stopWorkerRuntime();
-  worker?.stopFeed();
-  worker?.stopAllJobTasks();
+  // Ends it as the app does; a worker left running sends rows of the next test.
+  await worker?.retire();
   worker = null;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();

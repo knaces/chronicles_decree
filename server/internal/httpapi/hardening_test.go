@@ -89,13 +89,13 @@ func TestTransparentAccessRefreshOnSessionRoutes(t *testing.T) {
 	})
 	resp.expect(t, http.StatusUnauthorized)
 
-	// Invalid refresh with expired access clears cookies and returns 401.
+	// Invalid refresh with expired access returns 401 and keeps the cookies.
 	resp = h.request(t, client, http.MethodGet, "/account", nil, "", map[string]string{
 		"Cookie": "cd_access=" + original["cd_access"] + "; cd_refresh=bad; cd_device=" + original["cd_device"],
 	})
 	resp.expect(t, http.StatusUnauthorized)
-	if cleared := rawSetCookies(resp); !strings.Contains(cleared, "cd_access=;") {
-		t.Fatalf("failed transparent refresh did not clear cookies: %s", cleared)
+	if set := rawSetCookies(resp); set != "" {
+		t.Fatalf("failed transparent refresh changed cookies: %s", set)
 	}
 
 	// Device mismatch on transparent refresh is 403 and revokes the family.

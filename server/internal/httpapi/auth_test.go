@@ -513,3 +513,28 @@ func TestInvitationAcceptFlow(t *testing.T) {
 	loginClient := newJarClient(t)
 	h.login(t, loginClient, "bob", "bobpassword")
 }
+
+// After an update ended the sessions, requests with the old cookies are refused
+// while GET /auth/status already signs a passwordless install in again. The
+// refusals can reach the browser last, so they must not touch its cookies.
+func TestRefusedRequestKeepsNewerSessionCookies(t *testing.T) {
+	h := newHarness(t, harnessOptions{})
+	client := newJarClient(t)
+	h.jsonReq(t, client, http.MethodPost, "/auth/setup", map[string]any{"username": "admin"}).
+		expect(t, http.StatusOK)
+	if ended, err := h.authMgr.EndSessionsOnUpdate(t.Context(), "next build"); err != nil || !ended {
+		t.Fatalf("sessions ended = %v, err = %v", ended, err)
+	}
+
+	refusals := []*apiResponse{
+		h.request(t, client, http.MethodGet, "/account", nil, "", nil),
+		h.request(t, client, http.MethodPost, "/auth/refresh", nil, "", nil),
+		h.request(t, newRawClient(), http.MethodPost, "/auth/refresh", nil, "", nil),
+	}
+	for _, refusal := range refusals {
+		refusal.expect(t, http.StatusUnauthorized)
+		if set := rawSetCookies(refusal); set != "" {
+			t.Errorf("a refused request changed the cookies: %s", set)
+		}
+	}
+}

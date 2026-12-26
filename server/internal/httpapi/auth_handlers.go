@@ -107,6 +107,7 @@ func (h *handlers) login(c *Call, req LoginRequest) (SessionResponse, error) {
 	return sessionResponse(sess), nil
 }
 
+// refresh never clears cookies when it refuses, like Server.authenticate.
 func (h *handlers) refresh(c *Call, _ Empty) (SessionResponse, error) {
 	if h.deps.Auth == nil {
 		return SessionResponse{}, apperr.Internal(errors.New("httpapi: auth manager is not configured"))
@@ -114,12 +115,10 @@ func (h *handlers) refresh(c *Call, _ Empty) (SessionResponse, error) {
 	refreshToken := cookieValue(c.Request, cookieRefresh)
 	deviceID := cookieValue(c.Request, cookieDevice)
 	if refreshToken == "" {
-		c.ClearSessionCookies()
 		return SessionResponse{}, apperr.Unauthorized("refresh token is required")
 	}
 	sess, err := h.deps.Auth.Refresh(c.Context, refreshToken, deviceID, c.Client)
 	if err != nil {
-		c.ClearSessionCookies()
 		return SessionResponse{}, err
 	}
 	c.SetSessionCookies(sess)

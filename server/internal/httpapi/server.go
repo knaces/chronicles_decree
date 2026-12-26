@@ -778,7 +778,9 @@ func (c *Call) Flush() {
 // rotation, grace replay, device binding, and revocation rules), writes the
 // replacement cookies, and resolves the new access token. When allowSignalDrift
 // is set (step-up route) signal drift yields an identity instead of 403
-// step_up_required; hard credential failures still reject.
+// step_up_required; hard credential failures still reject. A refusal leaves the
+// cookies alone: the browser may have signed in again while this request was
+// under way, and clearing would take the new session's cookies.
 func (s *Server) authenticate(c *Call, allowSignalDrift bool) error {
 	if s.deps.Auth == nil {
 		return apperr.Internal(errors.New("httpapi: auth manager is not configured"))
@@ -812,7 +814,6 @@ func (s *Server) authenticateViaRefresh(c *Call, allowSignalDrift, hadAccess boo
 	}
 	ac, stepUpRequired, err := s.viaRefresh(c)
 	if err != nil {
-		c.ClearSessionCookies()
 		return err
 	}
 	if stepUpRequired && !allowSignalDrift {

@@ -772,8 +772,8 @@ function viaRefresh(ctx) {
 }
 
 // Edge authenticate for session/admin routes: access cookie first (hard verdicts
-// propagate), Unauthorized falls back to the refresh cookie (which clears
-// cookies on refresh failure); absent refresh keeps the original error.
+// propagate), Unauthorized falls back to the refresh cookie; absent refresh keeps
+// the original error. A refusal never clears cookies: they may be a newer sign-in's.
 function authenticateRequest(ctx, allowSignalDrift) {
   const access = ctx.cookies.cd_access ?? '';
   const hadAccess = access !== '';
@@ -793,13 +793,7 @@ function authenticateRequest(ctx, allowSignalDrift) {
     if (hadAccess) throw unauthorized('invalid or expired access token');
     throw unauthorized('authentication required');
   }
-  let resolved;
-  try {
-    resolved = viaRefresh(ctx);
-  } catch (error) {
-    clearSessionCookies(ctx);
-    throw error;
-  }
+  const resolved = viaRefresh(ctx);
   if (resolved.stepUpRequired && !allowSignalDrift) throw stepUpRequired();
   return resolved;
 }
@@ -1721,16 +1715,9 @@ handlers['auth.login'] = (ctx) => {
 handlers['auth.refresh'] = (ctx) => {
   const refreshToken = ctx.cookies.cd_refresh ?? '';
   if (!refreshToken) {
-    clearSessionCookies(ctx);
     throw unauthorized('refresh token is required');
   }
-  let result;
-  try {
-    result = refreshSessionTokens(refreshToken, ctx.cookies.cd_device ?? '', ctx);
-  } catch (error) {
-    clearSessionCookies(ctx);
-    throw error;
-  }
+  const result = refreshSessionTokens(refreshToken, ctx.cookies.cd_device ?? '', ctx);
   setSessionCookies(ctx, result.session);
   return ok(sessionResponseDto(result.session, result.account));
 };
