@@ -464,7 +464,7 @@ function entryKeys(value: unknown): string[] {
  * and notes, a greeting only its own scenario in full with the openings it already
  * has (a rewrite gets the one it rewrites as `step.rewrite_greeting` instead).
  * Lore and characters serve every scenario and get all of them; character hosts carry persona/description
- * content/notes content/personality/example/entry keys. Empty string when no
+ * content/notes content/appearance/personality/example/entry keys. Empty string when no
  * host value is available (store blocks generation with `context`).
  */
 export function buildGuidedHostContext(
@@ -523,6 +523,7 @@ export function buildGuidedHostContext(
     host.persona = hostValue.persona === true;
     host.description = entryContent(data.description);
     host.notes = entryContent(data.notes);
+    host.appearance = stringValue(data.appearance);
     host.personality = stringValue(data.personality);
     host.example = stringValue(data.example);
     host.entries = entryKeys(data.entries);
@@ -1523,7 +1524,7 @@ export function mergeGreetingsIntoUniverse(
 /**
  * Character artifact merge: replaces shell fields (`name`, `created_by`,
  * `version`, `tags`, `persona`, description/notes text, `note`,
- * `personality`, `example`) while preserving existing `data.entries` and the insertion fields
+ * `appearance`, `personality`, `example`) while preserving existing `data.entries` and the insertion fields
  * of the description/notes entries. The artifact name is required (validated
  * by Finish); the host draft name is replaced with the artifact name (the
  * server canonicalizes the code prefix on Save).
@@ -1536,6 +1537,7 @@ export function mergeCharacterIntoSheet(
     ...cloneValue(host.data as unknown as Record<string, unknown>),
   };
   if (typeof artifact.note === 'string') data.note = artifact.note;
+  if (typeof artifact.appearance === 'string') data.appearance = artifact.appearance;
   if (typeof artifact.personality === 'string') data.personality = artifact.personality;
   if (typeof artifact.example === 'string') data.example = artifact.example;
   if (isRecord(artifact.description) && typeof artifact.description.content === 'string') {

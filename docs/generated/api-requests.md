@@ -6106,6 +6106,7 @@ Nested struct shapes referenced by route request and response field tables.
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `appearance` | Appearance | `string` | no | - |
 | `description` | Description | `character.Entry` | yes | nested shape: character.Entry |
 | `entries` | Entries | `[]character.LoreEntry` | no | nested shape: character.LoreEntry |
 | `example` | Example | `string` | no | - |

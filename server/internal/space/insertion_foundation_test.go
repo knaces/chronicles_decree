@@ -24,6 +24,7 @@ func TestInsertionFoundationCharacterVariants(t *testing.T) {
 		Data: character.SheetData{
 			Description: character.Entry{Spec: lore.Spec{Description: "{{self}} is a scout."}},
 			Notes:       character.Entry{Spec: lore.Spec{Description: "{{self}} carries a scar."}},
+			Appearance:  "MIRA APPEARANCE",
 			Personality: "MIRA PERSONALITY",
 			Example:     "MIRA EXAMPLE",
 			Entries: []character.LoreEntry{
@@ -111,7 +112,7 @@ func TestInsertionFoundationCharacterVariants(t *testing.T) {
 			t.Fatalf("main preview missing %q:\n%s", want, mainText)
 		}
 	}
-	for _, unwanted := range []string{"MIRA PERSONALITY", "MIRA EXAMPLE", "HIDDEN PARTY", "DISABLED EXTRA"} {
+	for _, unwanted := range []string{"MIRA APPEARANCE", "MIRA PERSONALITY", "MIRA EXAMPLE", "HIDDEN PARTY", "DISABLED EXTRA"} {
 		if strings.Contains(mainText, unwanted) {
 			t.Fatalf("main preview leaked %q:\n%s", unwanted, mainText)
 		}
@@ -132,7 +133,7 @@ func TestInsertionFoundationCharacterVariants(t *testing.T) {
 		t.Fatalf("missing party preview %s: %v", memberScope, mapKeys(preview.PartyPrompts))
 	}
 	partyText := joinPreviewBlocks(partyPayload.Blocks)
-	for _, want := range []string{"Mira is a scout.", "MIRA PERSONALITY", "Example of how Mira speaks and acts:\nMIRA EXAMPLE"} {
+	for _, want := range []string{"Mira is a scout.", "Appearance: MIRA APPEARANCE\nPersonality: MIRA PERSONALITY", "Example of how Mira speaks and acts:\nMIRA EXAMPLE"} {
 		if !strings.Contains(partyText, want) {
 			t.Fatalf("party preview missing %q:\n%s", want, partyText)
 		}

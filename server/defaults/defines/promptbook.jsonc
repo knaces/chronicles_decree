@@ -15,7 +15,7 @@
     {
       "id": "image_trigger",
       "name": "7L7_Image trigger",
-      "text": "When a visual scene adds value, include ONE <image> tag with 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: <image>young slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography</image>",
+      "text": "When a visual scene adds value, include ONE <image> tag with 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Call every character shown who has a name by that name, next to their looks. Example: <image>young slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography</image>",
       "placement": "post",
       "scope": ["user"],
       "created_by": "System",

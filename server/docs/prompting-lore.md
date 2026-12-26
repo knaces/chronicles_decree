@@ -21,7 +21,7 @@
 | Character `description` | enabled, every turn, chat + active party | G5 block synthesized into the same lore pipeline |
 | Character `notes` | transient, fuzzy `{{self}}`, chat-only | G5 block; advanced overrides available |
 | Character extra entries | same lore pipeline | G5 advanced defaults per entry |
-| Character `personality`/`example` | party-generation-only | Never insertion entries; profile `prompting.party.example` owns party example (`party_example` dropped) |
+| Character `appearance`/`personality`/`example` | scoped text: all three when the AI writes the character (party call, universe reaction to it), `appearance` also in picture prompts; never the main reply | Never insertion entries; `CharacterSheet.ScopedTexts` holds the scopes, without a user setting; profile `prompting.party.example` owns party example (`party_example` dropped) |
 | Author/starred notes | pins over chat G1 lorebook entries for easy access (no fixed cap; no second content store) | Quick-create makes a transient, ignore-budget, every-turn G1 entry placed in the tail (editable scratchpad; edits never affect prefix cache); promote to normal lore by clearing transient/always-on overrides; dangling pins resolve `missing` (remove-only) |
 
 ## Trigger evaluation

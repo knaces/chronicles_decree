@@ -133,7 +133,7 @@ export function cardSizeParts(data: CardData): ContentSizeParts {
 /** Texts of the summary for a character, in its editor and where it is only read. */
 export const CHARACTER_SIZE_WHEN = 'with every message while this character is in a chat';
 export const CHARACTER_SIZE_HELP =
-  'Personality and example are sent only when the AI plays this character. Notes and other entries are sent when something in the chat triggers them.';
+  'Appearance, personality and example are sent only when the AI plays this character, appearance also for pictures. Notes and other entries are sent when something in the chat triggers them.';
 
 export function sheetSizeParts(data: SheetData): ContentSizeParts {
   const entries = (data.entries ?? []).map((entry) => ({ key: entry.key, spec: entry.spec }));
@@ -144,7 +144,11 @@ export function sheetSizeParts(data: SheetData): ContentSizeParts {
     part('notes', 'Notes', 'sheet', [...notes.always, ...notes.other]),
     part('description-triggered', 'Description', 'sheet', description.other),
     part('entries', plural(split.other.length, 'entry', 'entries'), 'sheet', split.other),
-    part('voice', 'Personality and example', 'sheet', [data.personality ?? '', data.example ?? '']),
+    part('voice', 'Appearance, personality and example', 'sheet', [
+      data.appearance ?? '',
+      data.personality ?? '',
+      data.example ?? '',
+    ]),
   ];
   return {
     always: [

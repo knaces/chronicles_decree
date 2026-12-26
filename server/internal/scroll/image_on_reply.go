@@ -44,7 +44,7 @@ func (e *ScrollEngine) ImagePromptOnReply(ctx context.Context, source PromptSour
 	var tail []Block
 	for _, piece := range []struct{ name, text string }{
 		{"image-pre", prompts.Pre}, {"image-style", prompts.Style}, {"image-scenario", prompts.Scenario},
-		{"image-focus", prompts.Focus}, {"image-post", prompts.Post},
+		{"image-characters", prompts.Characters}, {"image-focus", prompts.Focus}, {"image-post", prompts.Post},
 	} {
 		tail = appendProfileImageTailBlock(tail, piece.name, expandImageModel(piece.text, res.snap.ImageModel))
 	}

@@ -7,6 +7,7 @@ describe('characterTexts', () => {
     const data = {
       description: { description: '{{self}} keeps the light.' },
       notes: { description: 'Afraid of fog.' },
+      appearance: 'Grey coat.',
       personality: 'Dry.',
       example: ' ',
       note: 'For people only',
@@ -18,6 +19,7 @@ describe('characterTexts', () => {
     expect(characterTexts(namedSheet(data, 'Mira'), 'Mira').map(({ name, text, labels, keywords, off }) => [name, text, labels, keywords, off])).toEqual([
       ['Description', 'Mira keeps the light.', ['Always active'], [], false],
       ['Notes', 'Afraid of fog.', ['Keyword', 'At the end'], ['Mira'], false],
+      ['Appearance', 'Grey coat.', ['When the AI plays them', 'In pictures'], [], false],
       ['Personality', 'Dry.', ['When the AI plays them'], [], false],
       ['lamp', 'Brass.', ['Keyword'], ['lamp'], false],
       ['old', 'Gone.', ['Off'], [], true],

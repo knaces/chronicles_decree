@@ -945,7 +945,9 @@ No test functions.
 - TestMoveDuringRegenerateKeepsRows
 - TestMoveDuringReplyKeepsReply
 - TestMoveImageRow
+- TestOwnPicturesOfACharacterUseTheAppearance
 - TestPositionSourceRegistrationAndAllocator
+- TestPromptWriterGetsTheLooksOfTheScene
 - TestQueuedRegenerateOfDeletedSourceExplainsItself
 - TestReadsPagingAndOpenBytes
 - TestRecoverMarksInterruptedImagesJobLost
@@ -959,6 +961,7 @@ No test functions.
 - TestUniverseEntityImageValidationAndTargetLock
 - TestUpdateImageRow
 - TestValidateActionTypedAndBackendSelection
+- TestWrittenPicturePromptsGetTheLooksTheyName
 
 ## internal/jsonschema
 
@@ -990,6 +993,7 @@ No test functions.
 - TestLoreScanReadsOnlyJoinedEntries
 - TestMalformedStoredEntrySkipped
 - TestMethodOrderAndAlwaysOn
+- TestNamesIn
 - TestNormalizeDefaultsAndValidation
 - TestOnlyThroughOthers
 - TestProbabilityGateFiltersOtherTriggers

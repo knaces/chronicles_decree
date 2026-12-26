@@ -20,6 +20,7 @@ import (
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/extensions"
+	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/media"
@@ -447,6 +448,7 @@ func mapCharacterSheet(sheet character.Sheet, fallbackID string) (scroll.Charact
 		ID:          id,
 		Name:        name,
 		Description: descriptionText,
+		Appearance:  sheet.Data.Appearance,
 		Personality: sheet.Data.Personality,
 		Example:     sheet.Data.Example,
 	}
@@ -523,6 +525,7 @@ func mapCard(card universe.Card, cardRegex regex.RuleSet) (*scroll.Card, error) 
 		return nil, err
 	}
 	return &scroll.Card{
+		Cast:             mapCast(card.Data.Characters),
 		ID:               card.ID,
 		Name:             name,
 		Instructions:     instructions,
@@ -530,6 +533,15 @@ func mapCard(card universe.Card, cardRegex regex.RuleSet) (*scroll.Card, error) 
 		Example:          card.Data.Example,
 		Regex:            cardRegex,
 	}, nil
+}
+
+// mapCast maps the characters that come with a universe for picture prompts.
+func mapCast(rows []universe.Character) []scroll.CharacterSheet {
+	out := make([]scroll.CharacterSheet, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, scroll.CharacterSheet{ID: row.Key, Name: identity.DisplayName(row.Name), Appearance: row.Data.Appearance})
+	}
+	return out
 }
 
 func mapInstructionSets(sets []universe.InstructionSet) ([]scroll.Instruction, error) {

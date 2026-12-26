@@ -928,11 +928,12 @@ func profileTailBlocks(snap Snapshot, profile ProfileKind, surface promptscope.S
 	case ProfileImageTextgen:
 		plan = ProfilePlan{
 			Kind: ProfileImageTextgen, Surface: promptscope.User,
-			Pre:       expandImageModel(snap.ImagePrompts.Pre, snap.ImageModel),
-			Style:     expandImageModel(snap.ImagePrompts.Style, snap.ImageModel),
-			Scenario:  expandImageModel(snap.ImagePrompts.Scenario, snap.ImageModel),
-			Focus:     expandImageModel(snap.ImagePrompts.Focus, snap.ImageModel),
-			ImagePost: expandImageModel(snap.ImagePrompts.Post, snap.ImageModel),
+			Pre:        expandImageModel(snap.ImagePrompts.Pre, snap.ImageModel),
+			Style:      expandImageModel(snap.ImagePrompts.Style, snap.ImageModel),
+			Scenario:   expandImageModel(snap.ImagePrompts.Scenario, snap.ImageModel),
+			Characters: snap.ImagePrompts.Characters,
+			Focus:      expandImageModel(snap.ImagePrompts.Focus, snap.ImageModel),
+			ImagePost:  expandImageModel(snap.ImagePrompts.Post, snap.ImageModel),
 		}
 	case ProfileDraft:
 		plan = ProfilePlan{Kind: ProfileDraft, Surface: surface}

@@ -142,6 +142,7 @@ describe('CharacterEditor', () => {
     // Fixed key: even if the stub emits another key it is ignored for the block.
     expect(draftOf()?.value.data.description).not.toHaveProperty('key');
 
+    setInput('[data-character-appearance]', 'Red cloak');
     setInput('[data-character-personality]', 'Brash');
     setInput('[data-character-example]', 'New example');
     await settle();
@@ -193,6 +194,7 @@ describe('CharacterEditor', () => {
     expect(sent.data.description.description).toBe('Mara desc!');
     expect(sent.data.notes.description).toBe('Mara notes!');
     expect(sent.data.note).toBe('Ferrywoman');
+    expect(sent.data.appearance).toBe('Red cloak');
     expect(sent.data.personality).toBe('Brash');
     expect(sent.data.example).toBe('New example');
     expect(sent.data.entries).toHaveLength(2);

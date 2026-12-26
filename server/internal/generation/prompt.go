@@ -206,7 +206,8 @@ func memberPersona(snap scroll.Snapshot, memberID string) string {
 }
 
 // buildMemberInfo layers profile member_info then each selected member's
-// roster persona / character sheet facts (Name, Description, Personality).
+// roster persona / character sheet facts (Name, Description, and the texts
+// scoped to playing the character).
 func buildMemberInfo(snap scroll.Snapshot, members []party.Member, base string) string {
 	parts := []string{base}
 	for _, member := range members {
@@ -219,8 +220,8 @@ func buildMemberInfo(snap scroll.Snapshot, members []party.Member, base string) 
 			if desc := strings.TrimSpace(macros.ExpandSelf(sheet.Description, name)); desc != "" {
 				lines = append(lines, "Description: "+desc)
 			}
-			if pers := strings.TrimSpace(macros.ExpandSelf(sheet.Personality, name)); pers != "" {
-				lines = append(lines, "Personality: "+pers)
+			for _, text := range sheet.ScopedTexts(scroll.SheetPlayed) {
+				lines = append(lines, text.Label+": "+strings.TrimSpace(macros.ExpandSelf(text.Text, name)))
 			}
 		}
 		if persona := memberPersona(snap, member.ID); persona != "" {

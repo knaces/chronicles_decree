@@ -393,6 +393,7 @@ func imageEntityInfo(characters *character.Manager, universes *universe.Manager)
 				Name:        name,
 				Description: sheet.Data.Description.Description,
 				Note:        sheet.Data.Notes.Description,
+				Appearance:  sheet.Data.Appearance,
 				Tags:        append([]string{}, sheet.Tags...),
 			}, nil
 		case "universe":
@@ -413,7 +414,12 @@ func imageEntityInfo(characters *character.Manager, universes *universe.Manager)
 			if name == "" {
 				name = strings.TrimSpace(card.ID)
 			}
+			var cast []images.CharacterLook
+			for _, sheet := range mapCast(card.Data.Characters) {
+				cast = append(cast, images.SheetLook(sheet.Name, sheet))
+			}
 			return images.EntityDetails{
+				Cast:        cast,
 				Name:        name,
 				Description: card.Data.Note,
 				Tags:        append([]string{}, card.Tags...),

@@ -286,6 +286,11 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 				return nil, errors.Join(cancelled, m.dropStaleImages(context.WithoutCancel(ctx), job, row.AnchorTurnID))
 			}
 		}
+	} else if !isRegenerate && row.Origin != OriginRaw {
+		// A regenerated picture sends the prompt exactly as the user saw it.
+		if prompt, err = m.addChatLooks(ctx, chatID, prompt); err != nil {
+			return fail(err)
+		}
 	}
 	if ctx.Err() != nil {
 		return nil, cancel()
@@ -738,6 +743,8 @@ func (m *Manager) resolveChatPrompt(ctx context.Context, job *generation.JobHand
 	if err != nil {
 		return "", err
 	}
+	snap.ImagePrompts.Characters = writerLooks(snap)
+	full.ImagePrompts.Characters = snap.ImagePrompts.Characters
 	win := scroll.Window{
 		ChatID:  chatID,
 		ConnID:  chatConnID,
@@ -874,11 +881,15 @@ func buildEntityPrompt(kind string, info EntityDetails, pieces ImagePromptPieces
 	} else {
 		parts = append(parts, "Character portrait")
 	}
-	if desc := strings.TrimSpace(info.Description); desc != "" {
-		parts = append(parts, desc)
-	}
-	if note := strings.TrimSpace(info.Note); note != "" {
-		parts = append(parts, note)
+	if look := info.look(); look.Text != "" {
+		parts = append(parts, look.Text)
+	} else {
+		if desc := strings.TrimSpace(info.Description); desc != "" {
+			parts = append(parts, desc)
+		}
+		if note := strings.TrimSpace(info.Note); note != "" {
+			parts = append(parts, note)
+		}
 	}
 	tags := make([]string, 0, len(info.Tags))
 	for _, tag := range info.Tags {
@@ -965,6 +976,13 @@ func (m *Manager) runEntityImage(ctx context.Context, job *generation.JobHandle)
 			TextgenPre:  admit.PromptPre,
 			TextgenPost: admit.PromptPost,
 		})
+		prompt = withLooks(prompt, looksFor(info.Cast, prompt, false))
+	} else if mode != "raw" && m.deps.EntityInfo != nil {
+		info, ierr := m.deps.EntityInfo(ctx, entityKind, entityID)
+		if ierr != nil {
+			return nil, ierr
+		}
+		prompt = withLooks(prompt, append([]CharacterLook{info.look()}, looksFor(info.Cast, prompt, false)...))
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()

@@ -235,6 +235,7 @@ function searchTextFor(kind: LibraryEntityKind, entity: LibraryEntity): string {
     parts.push(
       stringField(data?.description?.description),
       stringField(data?.notes?.description),
+      stringField(data?.appearance),
       stringField(data?.personality),
       stringField(data?.example),
     );

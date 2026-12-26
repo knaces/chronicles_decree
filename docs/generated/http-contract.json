@@ -12392,6 +12392,13 @@
       "empty": false,
       "fields": [
         {
+          "json": "appearance",
+          "go": "Appearance",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "description",
           "go": "Description",
           "type": "character.Entry",

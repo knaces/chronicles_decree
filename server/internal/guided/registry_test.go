@@ -41,6 +41,7 @@ func validCharacterArtifact() map[string]any {
 		"version":     "1",
 		"tags":        []any{"fantasy", "mentor", "innkeeper"},
 		"persona":     false,
+		"appearance":  "Broad woman, grey braid, flour-dusted apron",
 		"personality": "Plain spoken",
 		"example":     "Mara: You look tired.",
 		"description": map[string]any{

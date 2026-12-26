@@ -616,6 +616,7 @@ export const CharacterLoreEntryStrictSchema = z.strictObject({
 export type CharacterLoreEntryStrict = z.infer<typeof CharacterLoreEntryStrictSchema>;
 
 export const SheetDataSchema = z.looseObject({
+  appearance: z.string().optional(),
   description: CharacterEntrySchema,
   entries: z.array(CharacterLoreEntrySchema).optional(),
   example: z.string().optional(),
@@ -627,6 +628,7 @@ export const SheetDataSchema = z.looseObject({
 export type SheetData = z.infer<typeof SheetDataSchema>;
 
 export const SheetDataStrictSchema = z.strictObject({
+  appearance: z.string().optional(),
   description: CharacterEntryStrictSchema,
   entries: z.array(CharacterLoreEntryStrictSchema).optional(),
   example: z.string().optional(),

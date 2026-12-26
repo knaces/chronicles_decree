@@ -47,8 +47,11 @@ type SheetData struct {
 	Description Entry       `json:"description"`
 	Notes       Entry       `json:"notes"`
 	Entries     []LoreEntry `json:"entries,omitempty"`
-	Personality string      `json:"personality,omitempty"`
-	Example     string      `json:"example,omitempty"`
+	// Appearance is what a picture of the character shows. Like Personality and
+	// Example it is no lore entry: scroll.CharacterSheet says which calls get it.
+	Appearance  string `json:"appearance,omitempty"`
+	Personality string `json:"personality,omitempty"`
+	Example     string `json:"example,omitempty"`
 	// Voice names the speech provider's voice for this character.
 	Voice string `json:"voice,omitempty"`
 }

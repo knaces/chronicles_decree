@@ -1834,6 +1834,7 @@ func (e *ScrollEngine) buildPayload(
 		plan.Pre = expandImageModel(snap.ImagePrompts.Pre, snap.ImageModel)
 		plan.Style = expandImageModel(snap.ImagePrompts.Style, snap.ImageModel)
 		plan.Scenario = expandImageModel(snap.ImagePrompts.Scenario, snap.ImageModel)
+		plan.Characters = snap.ImagePrompts.Characters
 		plan.Focus = expandImageModel(snap.ImagePrompts.Focus, snap.ImageModel)
 		plan.ImagePost = expandImageModel(snap.ImagePrompts.Post, snap.ImageModel)
 		plan.ImageModel = snap.ImageModel

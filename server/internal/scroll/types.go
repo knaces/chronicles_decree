@@ -7,6 +7,7 @@ package scroll
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"chronicles-decree/server/internal/cachekeep"
@@ -178,6 +179,9 @@ type Card struct {
 	PostInstructions []Instruction `json:"post_instructions,omitempty"`
 	Example          string        `json:"example,omitempty"`
 	Regex            regex.RuleSet `json:"regex,omitempty"`
+	// Cast is the universe's own characters, for picture prompts only: name and
+	// appearance. They reach other prompts by joining the party.
+	Cast []CharacterSheet `json:"cast,omitempty"`
 }
 
 // Scenario is the active scenario overlay. It applies to every surface of the
@@ -204,17 +208,53 @@ type PromptbookEntry struct {
 // CharacterSheet is one reusable character sheet. Description is the raw
 // description text used by party member info and the active-party context;
 // DescriptionEntry/Notes/ExtraLore are normalized G5 insertion entries built
-// through the shared lore variant defaults. Personality/Example are
-// party-generation-only text, never insertion entries.
+// through the shared lore variant defaults. Appearance/Personality/Example are
+// never insertion entries: they go to the calls their scope names (ScopedTexts;
+// Example is party generation only and has its own block).
 type CharacterSheet struct {
 	ID               string       `json:"id"`
 	Name             string       `json:"name"`
 	Description      string       `json:"description,omitempty"`
+	Appearance       string       `json:"appearance,omitempty"`
 	Personality      string       `json:"personality,omitempty"`
 	Example          string       `json:"example,omitempty"`
 	DescriptionEntry *lore.Entry  `json:"description_entry,omitempty"`
 	Notes            []lore.Entry `json:"notes,omitempty"`
 	ExtraLore        []lore.Entry `json:"extra_lore,omitempty"`
+}
+
+// SheetScope names the calls a scoped sheet text goes to.
+type SheetScope string
+
+const (
+	// SheetPlayed is a call that writes the character as a party member, or
+	// the universe's reaction to it.
+	SheetPlayed SheetScope = "played"
+	// SheetInPicture is a prompt for a picture that shows the character.
+	SheetInPicture SheetScope = "picture"
+)
+
+// SheetText is one labeled sheet text.
+type SheetText struct {
+	Label string
+	Text  string
+}
+
+// ScopedTexts returns the filled texts that go to calls of the scope.
+func (c CharacterSheet) ScopedTexts(scope SheetScope) []SheetText {
+	var out []SheetText
+	for _, field := range []struct {
+		SheetText
+		scopes []SheetScope
+	}{
+		{SheetText{"Appearance", c.Appearance}, []SheetScope{SheetPlayed, SheetInPicture}},
+		{SheetText{"Personality", c.Personality}, []SheetScope{SheetPlayed}},
+	} {
+		if strings.TrimSpace(field.Text) != "" && slices.Contains(field.scopes, scope) {
+			out = append(out, field.SheetText)
+		}
+	}
+	return out
 }
 
 // PartyMember is one roster row. ID 0/user row is represented with IsUser.
@@ -342,7 +382,9 @@ type ImagePrompts struct {
 	Style    string `json:"style,omitempty"`
 	Scenario string `json:"scenario,omitempty"`
 	Focus    string `json:"focus,omitempty"`
-	Post     string `json:"post,omitempty"`
+	// Characters is how the characters of the story look.
+	Characters string `json:"characters,omitempty"`
+	Post       string `json:"post,omitempty"`
 }
 
 // Snapshot is the read-only chat/entity input for one prompt build. Space

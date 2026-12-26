@@ -108,6 +108,14 @@ type EntityDetails struct {
 	Description string
 	Note        string
 	Tags        []string
+	// Appearance is a character's own look; it replaces Description and Note.
+	Appearance string
+	// Cast is a universe's characters; a picture gets those its prompt names.
+	Cast []CharacterLook
+}
+
+func (d EntityDetails) look() CharacterLook {
+	return SheetLook(d.Name, scroll.CharacterSheet{Appearance: d.Appearance})
 }
 
 // Deps are the injected managers and closures for an images Manager.

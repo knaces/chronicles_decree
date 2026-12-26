@@ -454,6 +454,7 @@ function makeSeedState({ emptyAccounts = false } = {}) {
       data: {
         description: { description: 'Innkeeper of the Ember Tavern, steady-handed and sharper than she lets on.' },
         notes: { description: 'Keeps a ring of old keys beneath the bar. Knows the cellar secret.' },
+        appearance: 'Sturdy woman in her forties, auburn hair in a loose bun, green wool dress, a ring of old keys at her belt.',
         personality: 'Practical, warm, quietly watchful, fond of plain speech and old songs.',
         example: '"Storm\'s getting worse. You picked a good night to stay in."',
         entries: [

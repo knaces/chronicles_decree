@@ -81,6 +81,7 @@ const fields = computed(() => {
     { label: 'Played by', text: value.persona === true ? 'You (persona)' : 'The model' },
     { label: 'Description', text: text(record(value.description).content) },
     { label: 'Notes', text: text(record(value.notes).content) },
+    { label: 'Appearance', text: text(value.appearance) },
     { label: 'Personality', text: text(value.personality) },
     { label: 'Example', text: text(value.example) },
   ].filter((field) => field.text);

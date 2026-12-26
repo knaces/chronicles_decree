@@ -40,6 +40,7 @@ type ProfilePlan struct {
 	Style      string
 	Scenario   string
 	Focus      string
+	Characters string
 	ImagePost  string
 	ImageModel string
 
@@ -151,6 +152,7 @@ func (p ProfilePlan) Blocks() []Block {
 		blocks = appendProfileImageBlock(blocks, "image-scenario", p.Scenario)
 		blocks = append(blocks, p.Turns...)
 		blocks = append(blocks, p.Extension...)
+		blocks = appendProfileImageTailBlock(blocks, "image-characters", p.Characters)
 		blocks = appendProfileImageTailBlock(blocks, "image-focus", p.Focus)
 		blocks = appendProfileImageTailBlock(blocks, "image-post", p.ImagePost)
 		return blocks

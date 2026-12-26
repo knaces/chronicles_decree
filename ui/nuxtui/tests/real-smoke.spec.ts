@@ -1184,6 +1184,7 @@ test('guided lorebook and character join a universe and save to the library', as
       version: '1.0',
       tags,
       persona: false,
+      appearance: 'Tall, grey coat.',
       personality: 'Dry.',
       example: '"No."',
       description: { content: 'Keeps the ledger.' },

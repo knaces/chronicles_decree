@@ -85,6 +85,11 @@ She says "twice is once, and once is never.">>> // [model]
           }
         ],
 
+        // Visible details only: face, hair, build, usual clothes. Sent when the AI
+        // plays this character, and in the prompt of every picture they are in.
+        // The main reply does not get it.
+        "appearance": "Short woman in her thirties, cropped grey hair, a scar over the left brow, brown oilskin coat.", // [optional] [model]
+
         // Used only when the character speaks as a party member.
         "personality": "Dry, patient, and slow to trust.", // [optional] [model]
         "example": "\"Two exits,\" she says. \"One of them is ours.\"", // [optional] [model] how they talk

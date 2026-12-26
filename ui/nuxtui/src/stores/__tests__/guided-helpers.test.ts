@@ -193,6 +193,7 @@ const VALID_CHARACTER_ARTIFACT = {
   version: '2.0',
   tags: ['fantasy', 'mentor', 'keeper'],
   persona: true,
+  appearance: 'new appearance',
   personality: 'new personality',
   example: 'new example',
   description: { content: 'new description' },
@@ -1096,6 +1097,7 @@ describe('guided merges', () => {
     expect(merged.data.description.description).toBe('new description');
     expect(merged.data.notes.description).toBe('new notes');
     expect(merged.data.note).toBe('innkeeper');
+    expect(merged.data.appearance).toBe('new appearance');
     expect(merged.data.personality).toBe('new personality');
     expect(merged.data.example).toBe('new example');
     // Insertion triggers and extra entries preserved.

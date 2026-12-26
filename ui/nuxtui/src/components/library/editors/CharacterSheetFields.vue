@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// What a character is like: description, notes, personality, example dialogue
+// What a character is like: description, notes, appearance, personality, example dialogue
 // and extra entries. Used by the character editor and for the characters of a
 // universe; the owner applies each `update` to its draft.
 import TokenCount from '@/components/tokens/TokenCount.vue';
@@ -44,7 +44,7 @@ function handleBlockChange(section: 'description' | 'notes', output: EntryEditor
   }));
 }
 
-function setOptionalDataText(field: 'personality' | 'example', next: unknown): void {
+function setOptionalDataText(field: 'appearance' | 'personality' | 'example', next: unknown): void {
   const text = asText(next);
   updateData((data) => {
     if (text.length === 0 && data[field] === undefined) return data;
@@ -93,6 +93,21 @@ function setExtraEntries(entries: CharacterLoreEntry[]): void {
     </FormSection>
 
     <div class="long-text-grid">
+      <FormField
+        label="Appearance"
+        name="appearance"
+        help="What a picture of them shows: face, hair, build, clothes. Used for pictures they are in, and when the AI plays them as a party member. The main reply does not get it."
+      >
+        <UTextarea
+          data-character-appearance
+          :model-value="value.data.appearance ?? ''"
+          :rows="3"
+          v-bind="LONG_TEXT_PROPS"
+          class="w-full"
+          @update:model-value="setOptionalDataText('appearance', $event)"
+        />
+        <TokenCount :text="value.data.appearance ?? ''" />
+      </FormField>
       <FormField
         label="Personality"
         name="personality"

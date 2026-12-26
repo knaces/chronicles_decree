@@ -33,17 +33,18 @@ export function characterTexts(data: SheetData, character: string): CharacterTex
     keywords: entryKeywords({ key, spec }, variant).map((word) => named(word, character)),
     off: !entrySpecFlags({ key, spec }).enabled,
   });
-  const played = (key: string, name: string, text: string | undefined): CharacterText => ({
+  const played = (key: string, name: string, text: string | undefined, ...also: string[]): CharacterText => ({
     key,
     name,
     text: text ?? '',
-    labels: ['When the AI plays them'],
+    labels: ['When the AI plays them', ...also],
     keywords: [],
     off: false,
   });
   return [
     entry('description', 'Description', 'description', data.description, 'character-block'),
     entry('notes', 'Notes', 'notes', data.notes, 'character-block'),
+    played('appearance', 'Appearance', data.appearance, 'In pictures'),
     played('personality', 'Personality', data.personality),
     played('example', 'Example dialogue', data.example),
     ...(data.entries ?? []).map((row) => entry(`entry:${row.key}`, row.key, row.key, row.spec, 'lorebook')),
