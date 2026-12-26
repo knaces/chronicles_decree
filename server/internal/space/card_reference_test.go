@@ -105,14 +105,17 @@ func TestCardReferences(t *testing.T) {
 		{"character", reflect.TypeFor[character.SheetInput](), map[string]reflect.Type{
 			"data.description": nil, "data.notes": nil, "data.entries[].spec": spec,
 		}},
-		// Lore specs and the fields of characters are explained in the
-		// character file; post instructions have the shape of instructions;
+		// Lore specs are explained in the character file, and so is what a
+		// bundled character has besides its key: the character example counts
+		// as one here. Post instructions have the shape of instructions;
 		// enabled and raw are not card fields.
 		{"universe", reflect.TypeFor[universe.CardInput](), map[string]reflect.Type{
-			"data.lorebook[].spec": nil, "data.characters[]": nil, "data.post_instructions[]": nil,
-			"data.regex":                reflect.TypeFor[ruleSetFields](),
-			"data.extensions[]":         reflect.TypeFor[extensions.Definition](),
-			"data.extensions[].enabled": nil, "data.extensions[].raw": nil,
+			"data.lorebook[].spec": nil, "data.post_instructions[]": nil,
+			"data.characters[].data.description": nil, "data.characters[].data.notes": nil,
+			"data.characters[].data.entries[].spec": nil,
+			"data.regex":                            reflect.TypeFor[ruleSetFields](),
+			"data.extensions[]":                     reflect.TypeFor[extensions.Definition](),
+			"data.extensions[].enabled":             nil, "data.extensions[].raw": nil,
 		}},
 	} {
 		b := readCardExample(t, tc.kind)
@@ -123,7 +126,11 @@ func TestCardReferences(t *testing.T) {
 		if tc.kind == "universe" {
 			mergeRules(item)
 		}
-		checkFields(t, "", tc.typ, []any{item}, tc.raw)
+		checked := item
+		if tc.kind == "universe" {
+			checked = withCharacter(t, item, readCardExample(t, "character").Items[0])
+		}
+		checkFields(t, "", tc.typ, []any{checked}, tc.raw)
 		res, err := sp.Catalog.ImportBundle(ctx, b, library.ModeSkip)
 		if err != nil {
 			t.Fatalf("import %s: %v", tc.kind, err)
@@ -142,9 +149,12 @@ func TestCardReferences(t *testing.T) {
 			card = c
 		}
 	}
-	created, err := sp.Chat.Create(ctx, chat.CreateInput{Name: "Bag", UniverseID: card.ID, Scenario: "old mill"})
+	created, err := sp.CreateChat(ctx, chat.CreateInput{Name: "Bag", UniverseID: card.ID, Scenario: "old mill"}, []string{"guide"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got := memberNames(t, sp, created.ID); got != "Bram" {
+		t.Errorf("party = %q, want the bundled character", got)
 	}
 	var rules regex.RuleSet
 	if err := json.Unmarshal(card.Data.Regex, &rules); err != nil {
@@ -198,6 +208,18 @@ func TestCardReferences(t *testing.T) {
 		t.Fatal(err)
 	}
 	want("newest reply deleted", `{"torch":{"qty":2}}`)
+}
+
+// withCharacter returns the card with one more bundled character.
+func withCharacter(t *testing.T, card any, raw json.RawMessage) any {
+	t.Helper()
+	var sheet any
+	if err := json.Unmarshal(raw, &sheet); err != nil {
+		t.Fatal(err)
+	}
+	data := card.(map[string]any)["data"].(map[string]any)
+	data["characters"] = append(data["characters"].([]any), sheet)
+	return card
 }
 
 // ruleSetFields is one list of rules, so a field used by any section counts.

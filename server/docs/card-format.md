@@ -16,8 +16,12 @@
 |---|---|---|
 | Text and lore for the model | yes | yes |
 | Regex rules, storage, short commands | no | yes |
+| Whole characters that come with it | no | yes |
 
 - The universe card defines the storage and its starting values. Each chat keeps its own values, shared by the whole party.
+- A character in `data.characters` is a full character sheet plus a `key`, which stays the same when it is renamed. It does nothing until it joins a chat's party, which copies it into the library.
+- `characters_default_on` and `lorebook_default_off` set what a new chat starts with; the chat can choose otherwise.
+- Pictures of the card and its characters travel only in an archive (`.tar.zst`), not in a JSON file. More: [libraries-sharing](libraries-sharing.md#characters-and-lorebook-of-a-universe).
 - Rules and storage in detail: [extensions](extensions.md), [actions](actions.md), [command expressions](command-expressions.md).
 
 ## Storage commands
@@ -59,4 +63,4 @@ Use one entry per item, not one entry holding the whole bag. In a single shared 
 
 ## Invariants
 
-- Both examples import, and the inventory rules work as described; every field of the types above appears in them (`internal/space/card_reference_test.go`).
+- Both examples import, the character in the universe example joins a party, and the inventory rules work as described; every field of the types above appears in them (`internal/space/card_reference_test.go`).
