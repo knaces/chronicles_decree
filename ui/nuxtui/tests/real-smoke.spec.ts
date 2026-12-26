@@ -225,7 +225,7 @@ test('provider error text is shown; scenario switch previews and appends its gre
     await dialog.locator('[data-chat-scenario-select]').click();
     await page.getByRole('option', { name: 'Harbor' }).click();
     await expect(dialog.locator('[data-chat-scenario-effect]')).toContainText('added at the end');
-    await expect(dialog.locator('[data-chat-scenario-greeting]')).toHaveText('Gulls wake the pier.');
+    await expect(dialog.locator('[data-greeting-text]')).toHaveText('Gulls wake the pier.');
     await dialog.locator('[data-chat-scenario-apply]').click();
     await expect(dialog).toHaveCount(0);
 
