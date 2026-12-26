@@ -18,7 +18,7 @@ const kinds = computed(() => buildKinds(props.builds));
     </p>
     <template v-else>
       <p class="m-0 text-meta text-toned" data-prompt-builds-line>{{ buildsLine(props.builds) }}</p>
-      <dl class="m-0 grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-2">
+      <dl class="m-0 grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-2">
         <div
           v-for="kind in kinds"
           :key="kind.key"
@@ -32,6 +32,7 @@ const kinds = computed(() => buildKinds(props.builds));
           <dd class="m-0 text-meta text-muted">prompt built in {{ kind.build }}</dd>
         </div>
       </dl>
+      <p v-if="props.builds.reasons.length > 0" class="m-0 text-meta text-muted">Why it was rebuilt:</p>
       <p
         v-for="entry in props.builds.reasons"
         :key="entry.reason"

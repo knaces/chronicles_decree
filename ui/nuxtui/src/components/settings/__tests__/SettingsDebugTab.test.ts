@@ -136,9 +136,7 @@ describe('SettingsDebugTab toggles', () => {
     Object.assign(mocks.ui.prefs, { rebuildHint: false });
     const wrapper = mountTab();
     await settle();
-    const toggle = wrapper
-      .findAllComponents(USwitch)
-      .find((entry) => entry.attributes('data-debug-toggle') === 'rebuildHint')!;
+    const toggle = (wrapper.findAllComponents(USwitch) as any[])[1]!;
     expect(toggle.props('modelValue')).toBe(false);
     toggle.vm.$emit('update:modelValue', true);
     await settle();

@@ -226,8 +226,8 @@ export function buildKinds(builds: PromptBuilds): BuildKind[] {
     build: formatMs(time.build_ms),
   });
   return [
-    ...(builds.rebuilds > 0 ? [kind('rebuild', 'Rebuilt turns, average', builds.rebuild_time)] : []),
-    ...(builds.appends > 0 ? [kind('append', 'Appended turns, average', builds.append_time)] : []),
+    ...(builds.rebuilds > 0 ? [kind('rebuild', 'Rebuilt, average', builds.rebuild_time)] : []),
+    ...(builds.appends > 0 ? [kind('append', 'Appended, average', builds.append_time)] : []),
   ];
 }
 

@@ -240,7 +240,7 @@ onMounted(() => {
           </template>
           <template v-else>{{ contextLabel }}</template>
         </span>
-        <UIcon v-if="rebuildNote" :name="icons.refreshCw" data-context-rebuild-mark class="size-3.5 shrink-0 text-muted" />
+        <UIcon v-if="rebuildNote" :name="icons.info" data-context-rebuild-mark class="size-3.5 shrink-0 text-muted" />
       </UButton>
       <template v-if="usage" #content>
         <div class="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 p-3 text-sm">
