@@ -19,7 +19,7 @@ describe('stateSections', () => {
       [rec('hero', { hp: 3, awake: true, items: ['rope', 2], deep: { a: 1 } })],
       definition({}),
     );
-    expect(section).toMatchObject({ title: 'stats', view: 'cards', undeclared: false });
+    expect(section).toMatchObject({ title: 'Stats', view: 'cards', undeclared: false });
     expect(section!.entries[0]!.fields.map((field) => [field.label, field.cell.kind, field.cell.text])).toEqual([
       ['Hp', 'text', '3'], ['Awake', 'text', 'Yes'], ['Items', 'badges', 'rope, 2'], ['Deep', 'group', 'A: 1'],
     ]);

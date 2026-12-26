@@ -571,7 +571,7 @@ describe('extension definition parsing', () => {
     const c = definitionForExtUid(definitions, 'c');
     expect(c?.title).toBe('c');
     expect(c?.namespaces.map((entry) => entry.name)).toEqual(['ns1', 'ns2']);
-    expect(c?.namespaces[0]).toMatchObject({ name: 'ns1', label: 'ns1', fields: [] });
+    expect(c?.namespaces[0]).toMatchObject({ name: 'ns1', label: 'Ns1', fields: [] });
     expect(c?.namespaces[1]?.fields).toEqual([{ name: 'ok' }]);
   });
 
