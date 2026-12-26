@@ -597,6 +597,43 @@ describe('UniverseEditor', () => {
     app.unmount();
   });
 
+  it('edits the regex rules of the card and saves the rest of them as written', async () => {
+    const hand = { find: 'a', targets: ['to_user_response'], command: '/x', older_than: null, unknown: { kept: true } };
+    const off = { id: 'off', name: 'Off', find: '', enabled: false };
+    const regex = { response: [hand, off], display: [{ id: 'd', find: 'b', targets: ['shown_reply'], note: 'n' }] };
+    const card = cardFixture();
+    harness.library.universes.list.mockResolvedValueOnce([{ ...card, data: { ...card.data, regex } }]);
+    harness.library.universes.update.mockResolvedValueOnce(card);
+    const { app } = mountEditor(UniverseEditor, context());
+    await settle();
+    await clickTab('Regex');
+    expect(queryAll('[data-regex-row]')).toHaveLength(2);
+    expect(draftOf()?.value.data.regex).toEqual(regex);
+
+    // Closed, the section says how many rules there are.
+    clickButton('[data-form-section="Regex rules"] [data-section-toggle]');
+    await settle();
+    expect(query('[data-form-section="Regex rules"] [data-section-summary]').textContent).toBe('3 rules, 1 off');
+    clickButton('[data-form-section="Regex rules"] [data-section-toggle]');
+
+    clickButton('[data-regex-row] [data-regex-row-move="down"]');
+    await settle();
+    clickButton('[data-regex-add]');
+    await settle();
+    // The new rule opens and cannot be saved before it looks for something.
+    expect(query('[data-footer-error]').textContent).toContain('Fix the regex rules');
+    setInput('[data-regex-row-find]', 'c');
+    await settle();
+    clickOuterFooter('[data-footer-save]');
+    await settle();
+    const body = harness.library.universes.update.mock.calls[0]![1];
+    expect(body.data.regex).toEqual({
+      response: [off, hand, expect.objectContaining({ id: expect.stringMatching(/^rule-/), find: 'c' })],
+      display: regex.display,
+    });
+    app.unmount();
+  });
+
   it('starts a guided add from the list it adds to', async () => {
     harness.library.universes.list.mockResolvedValueOnce([cardFixture()]);
     const { app } = mountEditor(UniverseEditor, context());

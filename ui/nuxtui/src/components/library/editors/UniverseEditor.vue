@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Universe editor (`library.editor` entityKind='universe'): EditorShell tabs
-// Overview, Instructions, Scenarios, Characters, Lorebook, Gallery, Advanced. One
+// Overview, Instructions, Scenarios, Characters, Lorebook, Regex, Gallery, Advanced. One
 // draft value `{name, created_by, created_date, version, tags, data}` spans all
 // tabs (mounted via v-show so state survives switches); Save sends the full
 // UniverseUpdateRequestStrict with expected_revision. `name` is the editable
@@ -24,6 +24,8 @@ import EntityEditorShell from './EntityEditorShell.vue';
 import BundledCharacterEditor from './BundledCharacterEditor.vue';
 import EmbeddedLoreEntries from './EmbeddedLoreEntries.vue';
 import TagListInput from './TagListInput.vue';
+import UniverseRegexSection from './UniverseRegexSection.vue';
+import { cardRuleSet, regexValidationErrors, validateRegexDraft } from '@/components/settings/regex-core';
 import BrowserVoiceField from '@/components/speech/BrowserVoiceField.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
 import { icons } from '@/design/icons';
@@ -66,6 +68,7 @@ import {
   universeDraftValueFromCard,
   universeEchoFromCard,
 } from './editor-helpers';
+import { errorWithReasons } from '@/shared/errors';
 import { entityDisplayName, isForeignConflict } from '@/shared/entities';
 import { bundledCharacterKey } from '@/shared/universe-characters';
 import type { UniverseDraftValue } from './editor-helpers';
@@ -86,6 +89,7 @@ type UniverseTab =
   | 'scenarios'
   | 'characters'
   | 'lorebook'
+  | 'regex'
   | 'gallery'
   | 'advanced';
 
@@ -95,6 +99,7 @@ const TAB_IDS: readonly UniverseTab[] = [
   'scenarios',
   'characters',
   'lorebook',
+  'regex',
   'gallery',
   'advanced',
 ];
@@ -104,6 +109,7 @@ const tabs: SurfaceTab[] = [
   { id: 'scenarios', label: 'Scenarios' },
   { id: 'characters', label: 'Characters' },
   { id: 'lorebook', label: 'Lorebook' },
+  { id: 'regex', label: 'Regex' },
   { id: 'gallery', label: 'Gallery' },
   { id: 'advanced', label: 'Advanced' },
 ];
@@ -197,13 +203,14 @@ const nameFieldError = computed(
 );
 const genericError = computed(() =>
   draft.error.value && draft.error.value.code !== 'duplicate_name'
-    ? draft.error.value.message
+    ? errorWithReasons(draft.error.value)
     : '',
 );
 const footerError = computed(() => {
   if (genericError.value) return genericError.value;
   if (duplicateDraftError.value) return duplicateDraftError.value.message;
   if (characterNamesInvalid.value) return 'Give every character a name of its own before saving.';
+  if (regexInvalid.value) return 'Fix the regex rules marked in red before saving.';
   if (json.invalid.value) return 'Fix the errors in the Advanced JSON draft before saving.';
   return '';
 });
@@ -212,6 +219,7 @@ const saveDisabled = computed(
     Boolean(nameLocalError.value) ||
     duplicateDraftError.value !== null ||
     characterNamesInvalid.value ||
+    regexInvalid.value ||
     json.invalid.value ||
     draft.saving.value,
 );
@@ -539,6 +547,18 @@ const loreEntries = computed<UniverseLoreEntry[]>(() => value.value?.data.lorebo
 
 function setLorebookEntries(entries: UniverseLoreEntry[]): void {
   updateData((data) => ({ ...data, lorebook: entries }));
+}
+
+// --- Regex rules ------------------------------------------------------------
+
+const regexIssues = computed(() => validateRegexDraft(cardRuleSet(value.value?.data.regex)));
+const regexInvalid = computed(() => regexValidationErrors(regexIssues.value).length > 0);
+
+function setRegex(regex: unknown): void {
+  updateData((data) => {
+    const { regex: _regex, ...others } = data;
+    return regex === undefined ? others : { ...others, regex };
+  });
 }
 
 // --- Advanced ---------------------------------------------------------------
@@ -1168,6 +1188,16 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
             @update:model-value="setLorebookEntries"
           />
         </section>
+
+        <!-- Regex rules -->
+        <UniverseRegexSection
+          v-show="activeTab === 'regex'"
+          data-universe-tab="regex"
+          :regex="value.data.regex"
+          :issues="regexIssues"
+          :saving="draft.saving.value"
+          @update="setRegex"
+        />
 
         <!-- Gallery -->
         <section

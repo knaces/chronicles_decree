@@ -25,6 +25,13 @@ export function formatUiErrorText(
   return requestId.length > 0 ? `${base} (Request ID: ${requestId})` : base;
 }
 
+/** The message, and behind it the reason the server gave in words (`details.detail`). */
+export function errorWithReasons(error: { message: string; details?: unknown }): string {
+  const details = error.details as { detail?: unknown } | null | undefined;
+  const reasons = typeof details?.detail === 'string' ? details.detail.trim() : '';
+  return reasons ? `${error.message}: ${reasons}` : error.message;
+}
+
 /**
  * Extract a display message from a thrown value. Errors use their `message`
  * (falling back when blank and a fallback is supplied); non-Error values use

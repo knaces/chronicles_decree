@@ -17,9 +17,12 @@ import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import type { Rule } from '@/contracts/wire.generated';
+import { icons } from '@/design/icons';
 import {
   REQUEST_BLOCK_GROUPS,
   TARGET_OPTIONS,
+  hasOwnRuleId,
+  newRuleId,
   regexRulePreview,
 } from '../regex-core';
 import type { RegexSection, RegexValidationIssue } from '../regex-core';
@@ -31,11 +34,14 @@ const props = withDefaults(
     expanded?: boolean;
     issues?: RegexValidationIssue[];
     saving?: boolean;
+    /** Which ways the rule can move; none hides the buttons. */
+    moves?: { up: boolean; down: boolean } | undefined;
   }>(),
   {
     expanded: false,
     issues: () => [],
     saving: false,
+    moves: undefined,
   },
 );
 
@@ -44,6 +50,7 @@ const emit = defineEmits<{
   update: [patch: Partial<Rule>];
   duplicate: [];
   delete: [];
+  move: [direction: 'up' | 'down'];
 }>();
 
 const name = computed(() => {
@@ -216,6 +223,24 @@ function onOlderThan(value: unknown): void {
         class="min-h-8 shrink-0 items-center"
         @update:model-value="onEnabled"
       />
+      <div v-if="props.moves" class="flex shrink-0 items-center">
+        <UButton
+          v-for="direction in (['up', 'down'] as const)"
+          :key="direction"
+          :data-regex-row-move="direction"
+          type="button"
+          :icon="direction === 'up' ? icons.chevronUp : icons.chevronDown"
+          :aria-label="`Move ${name} ${direction}`"
+          :title="direction === 'up' ? 'Move up: runs earlier' : 'Move down: runs later'"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          square
+          class="hit-target"
+          :disabled="props.saving || !props.moves[direction]"
+          @click="emit('move', direction)"
+        />
+      </div>
       <UButton
         data-regex-row-toggle
         type="button"
@@ -240,7 +265,7 @@ function onOlderThan(value: unknown): void {
     >
       <!-- Short settings share lines, each label beside its control. -->
       <div class="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3">
-        <FormField label="Name" help="Shown in the list of rules." name="name" required orientation="horizontal" :ui="FIELD_UI">
+        <FormField label="Name" help="Shown in the list of rules." name="name" orientation="horizontal" :ui="FIELD_UI">
           <UInput
             data-regex-row-name-input
             :model-value="props.rule.name"
@@ -421,6 +446,21 @@ function onOlderThan(value: unknown): void {
             @update:model-value="onCommand"
           />
         </FormField>
+      </div>
+
+      <div v-if="!hasOwnRuleId(props.rule.id)" data-regex-row-no-id class="flex flex-wrap items-center gap-2 text-xs text-muted">
+        This rule has no id, so a single chat cannot switch it off.
+        <UButton
+          class="touch-target touch-square"
+          data-regex-row-add-id
+          type="button"
+          label="Add an id"
+          color="neutral"
+          variant="outline"
+          size="xs"
+          :disabled="props.saving"
+          @click="emitPatch({ id: newRuleId() })"
+        />
       </div>
 
       <div class="flex flex-wrap items-center gap-2">

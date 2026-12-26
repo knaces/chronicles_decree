@@ -237,87 +237,69 @@ export function createDefaultRule(
   return rule;
 }
 
-export function findRuleIndex(
-  set: RegexRuleSet,
-  section: RegexSection,
-  ruleId: string,
-): number {
-  return set[section].findIndex((rule) => rule.id === ruleId);
-}
-
-/** A copy of the set with one section replaced. */
-function withSection(set: RegexRuleSet, section: RegexSection, rules: Rule[]): RegexRuleSet {
-  const next = {
-    request: [...set.request],
-    response: [...set.response],
-    display: [...set.display],
-  };
-  next[section] = rules;
-  return next;
-}
-
-export function addRuleToSet(
-  set: RegexRuleSet,
-  section: RegexSection,
-  rule: Rule,
-): RegexRuleSet {
-  const nextRule = cloneValue(rule);
-  return withSection(set, section, [...set[section], nextRule]);
-}
-
-export function updateRuleInSet(
-  set: RegexRuleSet,
-  section: RegexSection,
-  ruleId: string,
-  patch: Partial<Rule>,
-): RegexRuleSet {
-  const list = set[section].map((rule) => {
-    if (rule.id !== ruleId) return rule;
-    const next = { ...cloneValue(rule) } as Record<string, unknown>;
+/** The rules with a patch laid over one of them; a patched `undefined` removes the field. */
+export function updateRuleAt(rules: readonly Rule[], index: number, patch: Partial<Rule>): Rule[] {
+  return rules.map((rule, current) => {
+    if (current !== index) return rule;
+    const next = { ...rule } as Record<string, unknown>;
     for (const [key, value] of Object.entries(patch as Record<string, unknown>)) {
       if (value === undefined) delete next[key];
       else next[key] = cloneValue(value);
     }
-    next.id = rule.id;
     return next as unknown as Rule;
   });
-  return withSection(set, section, list);
 }
 
-export function removeRuleFromSet(
-  set: RegexRuleSet,
-  section: RegexSection,
-  ruleId: string,
-): RegexRuleSet {
-  return withSection(
-    set,
-    section,
-    set[section].filter((rule) => rule.id !== ruleId),
-  );
-}
-
-/** Duplicate a rule directly after the original with a new id and "copy" name. */
-export function duplicateRuleInSet(
-  set: RegexRuleSet,
-  section: RegexSection,
-  ruleId: string,
+/** The rules with a "copy" directly behind the original, under an id of its own. */
+export function duplicateRuleAt(
+  rules: readonly Rule[],
+  index: number,
   newId: string = newRuleId(),
-): RegexRuleSet | null {
-  const list = set[section];
-  const index = findRuleIndex(set, section, ruleId);
-  if (index < 0) return null;
-  const original = list[index] as Rule;
-  const baseName =
-    typeof original.name === 'string' && original.name.length > 0
-      ? original.name
-      : 'Untitled rule';
+): Rule[] {
+  const original = rules[index];
+  if (!original) return [...rules];
   const copy: Rule = {
     ...cloneValue(original),
     id: newId,
-    name: `${baseName} copy`,
+    name: `${original.name || 'Untitled rule'} copy`,
   };
-  const next = [...list.slice(0, index + 1), copy, ...list.slice(index + 1)];
-  return withSection(set, section, next);
+  return [...rules.slice(0, index + 1), copy, ...rules.slice(index + 1)];
+}
+
+/** Whether a chat can switch the rule off: that goes by the id written in the rule. */
+export function hasOwnRuleId(id: unknown): id is string {
+  return typeof id === 'string' && id.trim().length > 0 && !id.trim().startsWith('legacy:');
+}
+
+/** "4 rules, 1 off". */
+export function ruleSetSummary(set: RegexRuleSet): string {
+  const rules = REGEX_SECTIONS.flatMap((section) => set[section]);
+  if (rules.length === 0) return 'No rules';
+  const off = rules.filter((rule) => rule.enabled === false).length;
+  return `${rules.length} ${rules.length === 1 ? 'rule' : 'rules'}${off > 0 ? `, ${off} off` : ''}`;
+}
+
+// --- Rules of a universe card (`data.regex`) --------------------------------
+
+/** The card's rules exactly as written; null when they are not lists of rules. */
+export function cardRuleSet(raw: unknown): RegexRuleSet | null {
+  if (raw === undefined || raw === null) return emptyRuleSet();
+  if (!isRecord(raw)) return null;
+  const set = emptyRuleSet();
+  for (const section of REGEX_SECTIONS) {
+    const rules = raw[section];
+    if (rules === undefined || rules === null) continue;
+    if (!Array.isArray(rules) || !rules.every(isRecord)) return null;
+    set[section] = rules as unknown as Rule[];
+  }
+  return set;
+}
+
+/** The card's `regex` with one list replaced; everything else stays as written. */
+export function withCardRules(raw: unknown, section: RegexSection, rules: Rule[]): unknown {
+  const next: Record<string, unknown> = { ...(isRecord(raw) ? raw : {}), [section]: rules };
+  if (rules.length === 0) delete next[section];
+  return Object.keys(next).length > 0 ? next : undefined;
 }
 
 function ruleSearchHaystack(rule: Rule): string {
@@ -378,8 +360,10 @@ export function regexRulePreview(rule: Rule): string {
 /** Compile a pattern with JS-supported flags; returns a message or null (warning only). */
 export function regexPatternError(pattern: string, flags = ''): string | null {
   try {
-    const jsPattern = pattern.replace(/\(\?P</g, '(?<');
-    const jsFlags = [...new Set(flags.replace(/U/g, '').split(''))].join('');
+    // Go takes flags at the start of a pattern, (?s), which JavaScript does not.
+    const inline = /^\(\?([imsU]+)\)/.exec(pattern);
+    const jsPattern = pattern.slice(inline?.[0].length ?? 0).replace(/\(\?P</g, '(?<');
+    const jsFlags = [...new Set((flags + (inline?.[1] ?? '')).replace(/U/g, '').split(''))].join('');
     new RegExp(jsPattern, jsFlags);
     return null;
   } catch (err) {
@@ -394,9 +378,10 @@ function blockGroupsOf(rule: Rule): string[] {
 
 /**
  * Validate the whole draft set, returning per-section/rule-index issues.
- * Errors have `severity: 'error'`/`blocking: true` and block Save; regex
- * compile failures and unknown flags stay warnings (server compiles
- * authoritatively). Mirrors server/mock shape rules where they are explicit.
+ * Errors have `severity: 'error'`/`blocking: true` and block Save; a missing
+ * name, regex compile failures and unknown flags stay warnings (server compiles
+ * authoritatively), and so does everything in a rule that is switched off, which
+ * the server does not check. Mirrors server/mock shape rules where they are explicit.
  */
 export function validateRegexDraft(
   rules: RegexRuleSet | RuleSet | null | undefined,
@@ -429,14 +414,15 @@ export function validateRegexDraft(
       const error = (
         field: RegexValidationField,
         message: string,
-      ): void => pushIssue(section, ruleIndex, ruleId, field, 'error', message);
+      ): void =>
+        pushIssue(section, ruleIndex, ruleId, field, rule.enabled === false ? 'warning' : 'error', message);
       const warning = (
         field: RegexValidationField,
         message: string,
       ): void => pushIssue(section, ruleIndex, ruleId, field, 'warning', message);
 
       if (typeof rule.name !== 'string' || rule.name.trim().length === 0) {
-        error('name', 'Rule name is required');
+        warning('name', 'This rule has no name');
       }
 
       const find = typeof rule.find === 'string' ? rule.find : '';
@@ -515,7 +501,7 @@ export function validateRegexDraft(
           if (olderThan !== -1 && rule.history !== true) {
             error('older_than', 'older_than requires the history group');
           }
-        } else {
+        } else if (olderThan !== -1) {
           error('older_than', 'older_than requires the history group');
         }
       }

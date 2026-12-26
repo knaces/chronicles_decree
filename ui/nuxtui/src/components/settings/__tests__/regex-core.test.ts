@@ -9,9 +9,9 @@ import {
   REQUEST_BLOCK_GROUPS,
   REQUEST_TARGET_OPTIONS,
   RESPONSE_TARGET_OPTIONS,
-  addRuleToSet,
   createDefaultRule,
-  duplicateRuleInSet,
+  cardRuleSet,
+  duplicateRuleAt,
   emptyRuleSet,
   filterRegexRules,
   newRuleId,
@@ -20,14 +20,15 @@ import {
   regexRuleMatches,
   regexRulePreview,
   regexValidationErrors,
-  removeRuleFromSet,
   rulesFromConflictCurrent,
   sortRegexRules,
   targetsSide,
   toRulePayload,
   toRuleSetPayload,
-  updateRuleInSet,
+  ruleSetSummary,
+  updateRuleAt,
   validateRegexDraft,
+  withCardRules,
 } from '../regex-core';
 
 function requestRule(overrides: Partial<Rule> = {}): Rule {
@@ -216,51 +217,46 @@ describe('regex-core rule set mutations', () => {
     expect(requestDefault.targets).toEqual(['user_message']);
   });
 
-  it('adds, updates (including clearing fields), removes, and duplicates rules', () => {
-    const base = { request: [requestRule()], response: [responseRule()], display: [] };
+  it('updates (including clearing fields) and duplicates one rule, leaving the others alone', () => {
+    const rules = [requestRule(), requestRule({ id: undefined, extra: 'kept' })];
+    const updated = updateRuleAt(rules, 1, { name: 'Renamed', note: 'hello', older_than: 4 });
+    expect(updated[0]).toBe(rules[0]);
+    expect(updated[1]).toMatchObject({ name: 'Renamed', note: 'hello', older_than: 4, extra: 'kept' });
+    const cleared = updateRuleAt(updated, 1, { note: undefined, older_than: undefined });
+    expect(cleared[1]).not.toHaveProperty('note');
+    expect(cleared[1]).not.toHaveProperty('older_than');
+    expect(updateRuleAt(rules, 9, { name: 'X' })).toEqual(rules);
 
-    const added = addRuleToSet(base, 'request', createDefaultRule('request', 'r-new'));
-    expect(added.request.map((rule) => rule.id)).toEqual(['req-1', 'r-new']);
-    expect(added.response.map((rule) => rule.id)).toEqual(['res-1']);
-    expect(base.request).toHaveLength(1);
+    const copied = duplicateRuleAt(rules, 0);
+    expect(copied.map((rule) => rule.name)).toEqual(['Alpha', 'Alpha copy', 'Alpha']);
+    expect(copied[1]?.id).toMatch(/^rule-/);
+    expect(duplicateRuleAt(rules, 9)).toEqual(rules);
+  });
+});
 
-    const updated = updateRuleInSet(added, 'request', 'r-new', {
-      name: 'Renamed',
-      note: 'hello',
-      targets: ['party_message'],
-      older_than: 4,
-    });
-    const target = updated.request[1];
-    expect(target).toMatchObject({
-      id: 'r-new',
-      name: 'Renamed',
-      note: 'hello',
-      targets: ['party_message'],
-      older_than: 4,
-    });
-    const cleared = updateRuleInSet(updated, 'request', 'r-new', {
-      note: undefined,
-      older_than: undefined,
-    });
-    expect('note' in (cleared.request[1] as Record<string, unknown>)).toBe(false);
-    expect('older_than' in (cleared.request[1] as Record<string, unknown>)).toBe(false);
-    expect(cleared.request[1]?.id).toBe('r-new');
-    const missing = updateRuleInSet(updated, 'request', 'nope', { name: 'X' });
-    expect(missing).toEqual(updated);
+describe('regex-core card rules', () => {
+  it('reads the lists of a card as written and refuses what is no list of rules', () => {
+    const rule = { find: 'a', targets: ['shown_reply'], unknown: 1 };
+    expect(cardRuleSet(undefined)).toEqual(emptyRuleSet());
+    expect(cardRuleSet({ display: [rule] })?.display[0]).toBe(rule);
+    expect(cardRuleSet([])).toBeNull();
+    expect(cardRuleSet({ request: {} })).toBeNull();
+    expect(cardRuleSet({ request: ['a'] })).toBeNull();
+  });
 
-    const removed = removeRuleFromSet(added, 'request', 'r-new');
-    expect(removed.request.map((rule) => rule.id)).toEqual(['req-1']);
-    expect(removed.response).toEqual(base.response);
+  it('replaces one list and leaves no empty rest', () => {
+    const response = [responseRule()];
+    const raw = { response, other: true };
+    expect(withCardRules(raw, 'request', [requestRule()])).toEqual({ ...raw, request: [requestRule()] });
+    expect(withCardRules({ response }, 'response', [])).toBeUndefined();
+  });
 
-    const dup = duplicateRuleInSet(base, 'request', 'req-1', 'r-copy');
-    expect(dup?.request.map((rule) => rule.id)).toEqual(['req-1', 'r-copy']);
-    expect(dup?.request[1]?.name).toBe('Alpha copy');
-    expect(dup?.response.map((rule) => rule.id)).toEqual(['res-1']);
-    expect(duplicateRuleInSet(base, 'request', 'nope', 'r-copy')).toBeNull();
-    const dupDefault = duplicateRuleInSet(base, 'response', 'res-1');
-    expect(dupDefault?.response).toHaveLength(2);
-    expect(dupDefault?.response[1]?.name).toBe('Beta copy');
-    expect(dupDefault?.response[1]?.id).toMatch(/^rule-/);
+  it('counts rules and those switched off', () => {
+    expect(ruleSetSummary(emptyRuleSet())).toBe('No rules');
+    expect(ruleSetSummary({ ...emptyRuleSet(), request: [requestRule()] })).toBe('1 rule');
+    expect(
+      ruleSetSummary({ ...emptyRuleSet(), request: [requestRule()], response: [responseRule({ enabled: false })] }),
+    ).toBe('2 rules, 1 off');
   });
 });
 
@@ -300,6 +296,7 @@ describe('regex-core search, sort, preview, and pattern checks', () => {
   it('reports pattern compile errors and target sides', () => {
     expect(regexPatternError('foo', 'i')).toBeNull();
     expect(regexPatternError('(?P<name>a)', 'i')).toBeNull();
+    expect(regexPatternError('(?sU)<a>.*</a>', 's')).toBeNull();
     expect(regexPatternError('(', '')).not.toBeNull();
     expect(regexPatternError('foo', 'z')).not.toBeNull();
     expect(regexPatternError('foo', 'U')).toBeNull();
@@ -349,7 +346,7 @@ describe('regex-core validation', () => {
           issue.ruleIndex === ruleIndex &&
           issue.field === field,
       );
-    expect(byField('request', 0, 'name')[0]?.message).toBe('Rule name is required');
+    expect(byField('request', 0, 'name')[0]?.message).toBe('This rule has no name');
     expect(byField('request', 0, 'find')[0]?.message).toBe('Find pattern is required');
     expect(byField('request', 0, 'targets')[0]?.message).toBe('At least one target is required');
     expect(byField('request', 1, 'targets')[0]?.message).toContain('one side only');
@@ -360,7 +357,7 @@ describe('regex-core validation', () => {
     expect(byField('response', 1, 'targets')[0]?.message).toBe(
       'At least one target is required',
     );
-    const first = issues.find((issue) => issue.section === 'request' && issue.ruleIndex === 0);
+    const first = byField('request', 0, 'find')[0];
     expect(first).toMatchObject({
       ruleId: 'req-1',
       severity: 'error',
@@ -402,7 +399,7 @@ describe('regex-core validation', () => {
     );
     const responseOlder = validateRegexDraft({
       request: [],
-      response: [responseRule({ older_than: -1 })],
+      response: [responseRule({ older_than: 0 })],
     });
     expect(responseOlder.find((issue) => issue.field === 'older_than')?.message).toBe(
       'older_than requires the history group',
@@ -414,6 +411,12 @@ describe('regex-core validation', () => {
     expect(requestBoundary.find((issue) => issue.field === 'boundary_begin')?.message).toBe(
       'Boundaries are response-only',
     );
+  });
+
+  it('only warns about a rule that is switched off, like the server', () => {
+    const issues = validateRegexDraft({ request: [requestRule({ find: '', targets: [], enabled: false })] });
+    expect(issues).toHaveLength(2);
+    expect(regexValidationErrors(issues)).toEqual([]);
   });
 
   it('keeps unknown flags and invalid regex patterns as non-blocking warnings', () => {

@@ -13,6 +13,7 @@ import type { ConnectionDTO, RuleSet } from '@/contracts/wire.generated';
 import { connectionTypeWord } from '@/stores/connections-core';
 import { SPEECH_READ_OPTIONS } from '@/stores/profile-config-core';
 import { cloneValue, isRecord, jsonEqual } from '@/stores/helpers';
+import { hasOwnRuleId } from './regex-core';
 
 export type ChatSettingsTab = 'general' | 'history' | 'images' | 'speech' | 'regex';
 
@@ -708,10 +709,8 @@ function collectRuleEntries(
   if (!Array.isArray(source)) return;
   for (const entry of source) {
     if (!isRecord(entry)) continue;
-    const rawId = entry.id;
-    if (typeof rawId !== 'string') continue;
-    const id = rawId.trim();
-    if (id.length === 0 || id.startsWith('legacy:')) continue;
+    if (!hasOwnRuleId(entry.id)) continue;
+    const id = entry.id.trim();
     if (seen.has(id)) continue;
     seen.add(id);
     const rawName = entry.name;

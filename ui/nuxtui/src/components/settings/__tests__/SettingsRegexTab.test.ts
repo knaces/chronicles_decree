@@ -483,10 +483,10 @@ describe('SettingsRegexTab', () => {
     await edit.find('[data-regex-row-find]').setValue('');
     await settleRegex();
     expect(app.find('[data-regex-status]').text().trim()).toBe('1 of 1 rules');
-    expect(reqRow.find('[data-regex-row-error]').text()).toContain('Rule name is required');
+    expect(reqRow.find('[data-regex-row-warning]').text()).toContain('This rule has no name');
     expect(reqRow.find('[data-regex-row-error]').text()).toContain('Find pattern is required');
     expect(app.find('[data-footer-error]').text()).toContain(
-      'Fix 2 validation issues before saving',
+      'Fix 1 validation issue before saving',
     );
     expect(app.find('[data-footer-save]').attributes('disabled')).toBeDefined();
     await clickSave(app);
@@ -502,6 +502,24 @@ describe('SettingsRegexTab', () => {
     expect(reqRow.find('[data-regex-row-error]').exists()).toBe(false);
     expect(app.find('[data-footer-error]').exists()).toBe(false);
     expect(app.find('[data-footer-save]').attributes('disabled')).toBeUndefined();
+  });
+
+  it('moves a rule with its open editor, and only in the list order', async () => {
+    resetRegexHarness(
+      makeResponse({ request: [makeRequestRule('req-1'), makeRequestRule('req-2')], response: [] }, 2),
+    );
+    const { app } = mountRegexComponent(SettingsRegexTab);
+    await settleRegex();
+    await row(app, 'req-2').find('[data-regex-row-toggle]').trigger('click');
+    expect(row(app, 'req-2').find('[data-regex-row-move="down"]').attributes('disabled')).toBeDefined();
+    await row(app, 'req-2').find('[data-regex-row-move="up"]').trigger('click');
+    await settleRegex();
+    expect(drafts().value.request.map((rule: { id: string }) => rule.id)).toEqual(['req-2', 'req-1']);
+    expect(row(app, 'req-2').attributes('data-regex-expanded')).toBe('true');
+    expect(row(app, 'req-1').attributes('data-regex-expanded')).toBe('false');
+    await app.find('[data-regex-search]').setValue('foo');
+    await settleRegex();
+    expect(app.find('[data-regex-row-move]').exists()).toBe(false);
   });
 
   it('deletes through ConfirmDialog and persists removal only on Save', async () => {
@@ -530,7 +548,7 @@ describe('SettingsRegexTab', () => {
     expect(dialog).not.toBeNull();
     expect(dialog?.textContent).toContain('Delete regex rule');
     expect(dialog?.textContent).toContain(
-      'Remove regex rule "Alpha" from the request set? Save the rule set to persist the removal.',
+      'Remove regex rule "Alpha" from the request rules? It is gone once you save.',
     );
     const confirmButton = bodyButton('[data-confirm-dialog-confirm]');
     expect(confirmButton?.textContent).toContain('Remove rule');
