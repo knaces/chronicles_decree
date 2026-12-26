@@ -147,7 +147,6 @@ export interface PartySettingsDraft {
 
 export interface PartySettingsPatchPlan {
   patch: JsonObject;
-  clear: string[];
   dirty: boolean;
 }
 
@@ -373,46 +372,50 @@ function settingConnectionString(raw: unknown): string {
   return typeof raw === 'string' ? raw.trim() : '';
 }
 
-/** Read party.* chat settings keys; absent `party.enabled` defaults enabled (true). */
-export function buildPartySettingsDraft(settings: ChatSettings | null | undefined): PartySettingsDraft {
+/**
+ * Read party.* chat settings keys; absent `party.enabled` defaults enabled
+ * (true), and a connection the chat does not hold yet is the default one.
+ */
+export function buildPartySettingsDraft(
+  settings: ChatSettings | null | undefined,
+  defaultConnection: (role: string) => string = () => '',
+): PartySettingsDraft {
   const values = settings && isRecord(settings.values) ? settings.values : {};
   const rawEnabled = values[PARTY_SETTING_KEYS.enabled];
   return {
     enabled: typeof rawEnabled === 'boolean' ? rawEnabled : true,
-    responseConnectionId: settingConnectionString(values[PARTY_SETTING_KEYS.responseConnectionId]),
+    responseConnectionId: settingConnectionString(
+      values[PARTY_SETTING_KEYS.responseConnectionId] ??
+        defaultConnection('party.role.response_connection_id'),
+    ),
     generationConnectionId: settingConnectionString(
-      values[PARTY_SETTING_KEYS.generationConnectionId],
+      values[PARTY_SETTING_KEYS.generationConnectionId] ??
+        defaultConnection('party.role.generation_connection_id'),
     ),
   };
 }
 
 /**
- * Diff settings draft vs baseline into a chat-settings patch/clear: changed
- * party.* values patch, changed connection keys that became blank/inherit
- * clear back to the profile role. Only dirty keys are emitted.
+ * Diff settings draft vs baseline into a chat-settings patch of the changed
+ * party.* values. An empty connection is stored too: it means the chat's own.
  */
 export function buildPartySettingsPatch(
   draft: PartySettingsDraft,
   baseline: PartySettingsDraft,
 ): PartySettingsPatchPlan {
   const patch: JsonObject = {};
-  const clear: string[] = [];
   if (draft.enabled !== baseline.enabled) {
     patch[PARTY_SETTING_KEYS.enabled] = draft.enabled;
   }
   const response = draft.responseConnectionId.trim();
-  const baseResponse = baseline.responseConnectionId.trim();
-  if (response !== baseResponse) {
-    if (response.length > 0) patch[PARTY_SETTING_KEYS.responseConnectionId] = response;
-    else clear.push(PARTY_SETTING_KEYS.responseConnectionId);
+  if (response !== baseline.responseConnectionId.trim()) {
+    patch[PARTY_SETTING_KEYS.responseConnectionId] = response;
   }
   const generation = draft.generationConnectionId.trim();
-  const baseGeneration = baseline.generationConnectionId.trim();
-  if (generation !== baseGeneration) {
-    if (generation.length > 0) patch[PARTY_SETTING_KEYS.generationConnectionId] = generation;
-    else clear.push(PARTY_SETTING_KEYS.generationConnectionId);
+  if (generation !== baseline.generationConnectionId.trim()) {
+    patch[PARTY_SETTING_KEYS.generationConnectionId] = generation;
   }
-  return { patch, clear, dirty: Object.keys(patch).length > 0 || clear.length > 0 };
+  return { patch, dirty: Object.keys(patch).length > 0 };
 }
 
 // --- Trigger grammar --------------------------------------------------------

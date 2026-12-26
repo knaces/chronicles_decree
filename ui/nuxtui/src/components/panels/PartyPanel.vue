@@ -120,22 +120,24 @@ const partyDraft = useDraftBinding<PartyDraft, Party>({
     return { value: saved, revision: partyRevision(echo) };
   },
 });
+const partySettings = (from: ChatSettings | null): PartySettingsDraft =>
+  buildPartySettingsDraft(from, settings.defaultConnectionForRole);
 const settingsDraft = useDraftBinding<PartySettingsDraft, ChatSettings>({
   kind: 'party-settings',
   target,
   entity: computed(() => forSelection(chat.settings)),
-  toValue: buildPartySettingsDraft,
+  toValue: partySettings,
   save: async (attempt) => {
-    const { patch, clear } = buildPartySettingsPatch(attempt, settingsDraft.baseline.value!);
+    const { patch } = buildPartySettingsPatch(attempt, settingsDraft.baseline.value!);
     // Other chat settings share this revision; only the party keys are sent.
     const expectedRevision = chat.settings?.revision ?? settingsDraft.revision.value;
-    const echo = await chat.updateSettings(patch, { clear, expectedRevision });
+    const echo = await chat.updateSettings(patch, { expectedRevision });
     if (!echo) {
       const error = chat.error ?? { message: 'Unable to save party settings.', code: 'error' };
       chat.clearError();
       throw error;
     }
-    return { value: buildPartySettingsDraft(echo), revision: echo.revision };
+    return { value: partySettings(echo), revision: echo.revision };
   },
 });
 /** Edited in place; the store tracks what changed. */
@@ -264,14 +266,14 @@ watch(
 const settingsResponseConnectionItems = computed(() =>
   connectionSelectItems(
     settings.chatConnections,
-    'Use the one from Settings',
+    'The connection of the chat',
     draftSettings.value.responseConnectionId,
   ),
 );
 const settingsGenerationConnectionItems = computed(() =>
   connectionSelectItems(
     settings.chatConnections,
-    'Use the one from Settings',
+    'The connection of the chat',
     draftSettings.value.generationConnectionId,
   ),
 );

@@ -11,7 +11,7 @@ export function useVoiceSource(connectionId?: () => string | undefined) {
   const browserVoices = useBrowserVoicesStore();
 
   const connected = computed(() => {
-    const id = connectionId?.() || settings.defaultConnectionForRole('speech.connection_id');
+    const id = connectionId?.() ?? settings.defaultConnectionForRole('speech.connection_id');
     return settings.connectionById(id)?.type === 'tts';
   });
 

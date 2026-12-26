@@ -9,7 +9,7 @@ import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import type { SurfaceContext } from '@/surfaces/types';
-import { CHAT_SETTING_DEFS, INHERIT_SELECT_VALUE } from '../chat-settings-helpers';
+import { CHAT_SETTING_DEFS, NO_CONNECTION_VALUE } from '../chat-settings-helpers';
 import { OVERLAY_DIALOG_FOOTER_KEY } from '@/composables/overlay-dialog-footer';
 
 const mocks = vi.hoisted(() => ({
@@ -983,7 +983,7 @@ describe('ChatSettingsDialog', () => {
     );
   });
 
-  it('edits Images connection selects, style/numbers, validates cfg, and clears via Inherit sentinel', async () => {
+  it('edits Images connection selects, style/numbers, validates cfg, and stores None as empty', async () => {
     const connections = [
       ...DEFAULT_CONNECTIONS,
       { id: 'img-1', name: 'Image model', model: 'img-a', type: 'image' },
@@ -1001,19 +1001,19 @@ describe('ChatSettingsDialog', () => {
     await selectTab(wrapper, 'Images');
 
     const selects = (wrapper.find('[data-chat-settings-tab="images"]').findAllComponents(USelectMenu) as any[]).filter(
-      (select) => select.props('items').some((item: any) => item.value === INHERIT_SELECT_VALUE),
+      (select) => select.props('items').some((item: any) => item.value === NO_CONNECTION_VALUE),
     );
     expect(selects).toHaveLength(2);
     const anySelect = selects[0]!;
     const chatSelect = selects[1]!;
     expect((anySelect.props('items') as any[]).map((item) => item.value)).toEqual([
-      INHERIT_SELECT_VALUE,
+      NO_CONNECTION_VALUE,
       'conn-1',
       'conn-2',
       'img-1',
     ]);
     expect((chatSelect.props('items') as any[]).map((item) => item.value)).toEqual([
-      INHERIT_SELECT_VALUE,
+      NO_CONNECTION_VALUE,
       'conn-1',
       'conn-2',
     ]);
@@ -1047,18 +1047,53 @@ describe('ChatSettingsDialog', () => {
       expectedRevision: 2,
     });
 
-    await chatSelect.vm.$emit('update:modelValue', INHERIT_SELECT_VALUE);
+    await chatSelect.vm.$emit('update:modelValue', NO_CONNECTION_VALUE);
     await nextTick();
-    expect(setting(wrapper, 'image.text_connection_id').attributes('data-setting-override')).toBe(
-      'false',
-    );
-    const cleared = { ...values };
-    delete (cleared as Record<string, unknown>)['image.text_connection_id'];
-    mocks.chat.updateSettings.mockResolvedValueOnce(makeSettings(4, cleared));
+    const none = { ...values, 'image.text_connection_id': '' };
+    mocks.chat.updateSettings.mockResolvedValueOnce(makeSettings(4, none));
     await clickSave(wrapper);
     expect(mocks.chat.updateSettings).toHaveBeenLastCalledWith(
+      { 'image.text_connection_id': '' },
+      { clear: [], expectedRevision: 3 },
+    );
+  });
+
+  it('compares what the chat holds with the current defaults and takes them one by one or all at once', async () => {
+    resetMocks({
+      settingsValues: {
+        'scroll.lore.percent': 15,
+        'scroll.recall.max_tokens': 2000,
+        'expressions.mode': 'off',
+        'image.style': 'ink',
+        'history.main_turns': 5,
+      },
+    });
+    mocks.settings.effectiveValues = {
+      expressions: { mode: 'keywords' },
+      scroll: { lore: { percent: 15 }, recall: { max_tokens: 0 } },
+    };
+    const wrapper = mountDialog();
+    await flushPromises();
+    const useDefault = (key: string) => wrapper.find(`[data-setting-default="${key}"]`);
+    expect(useDefault('scroll.lore.percent').exists()).toBe(false);
+    expect(useDefault('scroll.recall.max_tokens').text()).toBe('Default: 0');
+    expect(useDefault('expressions.mode').text()).toBe('Default: Keywords only');
+    expect(wrapper.find('[data-setting-clear="expressions.mode"]').exists()).toBe(false);
+    expect(wrapper.find('[data-setting-clear="history.main_turns"]').exists()).toBe(true);
+    const bar = wrapper.find('[data-chat-settings-defaults]');
+    expect(bar.text()).toContain('2 settings differ');
+
+    await settingInput(wrapper, 'scroll.lore.percent').setValue('90');
+    expect(setting(wrapper, 'scroll.lore.percent').text()).toContain('must be at most 80');
+    await settingInput(wrapper, 'scroll.lore.percent').setValue('15');
+
+    await bar.find('button').trigger('click');
+    expect(wrapper.find('[data-chat-settings-defaults]').exists()).toBe(false);
+    mocks.chat.updateSettings.mockResolvedValueOnce(makeSettings(3, {}));
+    await clickSave(wrapper);
+    expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
       {},
-      { clear: ['image.text_connection_id'], expectedRevision: 3 },
+      { clear: ['scroll.recall.max_tokens', 'expressions.mode'], expectedRevision: 2 },
     );
   });
 
@@ -1227,7 +1262,7 @@ describe('ChatSettingsDialog', () => {
     expect(wrapper.find('[data-connection-facts]').text()).toBe('model-a, 65,536 tokens of context');
     expect(placeholder('context.settings.max_tokens')).toBe('65,536 (from the connection)');
     expect(placeholder('context.settings.rebuild_turns')).toBe('9 (from Settings)');
-    expect(setting(wrapper, 'expressions.mode').text()).toContain('Keywords only (from Settings)');
+    expect(setting(wrapper, 'expressions.mode').text()).toContain('Keywords only (default)');
     expect(setting(wrapper, 'actions.toggles.db').text()).toContain('On (default)');
     await selectTab(wrapper, 'History');
     expect(placeholder('history.main_turns')).toBe('12 (from Settings)');

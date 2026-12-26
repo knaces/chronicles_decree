@@ -125,17 +125,7 @@ describe('chat connection quick switch helpers', () => {
     expect(chatConnectionLabel(conns[0]!)).toBe('Fast - m1 (ctx 8192)');
     expect(chatConnectionLabel({ id: 'x', name: '  ', model: '', context_size: 0 })).toBe('x - no model');
 
-    const options = quickSwitchOptions(conns, conns[1]);
-    expect(options[0]?.value).toBe('');
-    expect(options[0]?.label).toBe('Inherit profile Normal chat default: Long - m2 (ctx 32768)');
-    expect(options.map((option) => option.value)).toEqual(['', 'c1', 'c2']);
-    expect(options.some((option) => option.label.includes('Image'))).toBe(false);
-
-    const unconfigured = quickSwitchOptions(conns, null);
-    expect(unconfigured[0]).toEqual({
-      label: 'Inherit profile Normal chat default (not configured)',
-      value: '',
-    });
+    expect(quickSwitchOptions(conns).map((option) => option.value)).toEqual(['c1', 'c2']);
   });
 
   it('maps missing and invalid configuration to Nuxt UI Connections routes', () => {

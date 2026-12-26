@@ -71,8 +71,9 @@ export const useSpeechStore = defineStore('speech', () => {
   const connected = computed(() => {
     const own = chatSettingValue(chat.settings, 'speech.connection_id');
     const id =
-      (typeof own === 'string' && own.trim()) ||
-      settings.defaultConnectionForRole('speech.connection_id');
+      typeof own === 'string'
+        ? own.trim()
+        : settings.defaultConnectionForRole('speech.connection_id');
     return settings.connectionById(id)?.type === 'tts';
   });
 
@@ -83,10 +84,10 @@ export const useSpeechStore = defineStore('speech', () => {
 
   const available = computed(() => connected.value || byBrowser.value);
 
-  /** A speech setting: the chat's override, else the profile's. */
+  /** A speech setting of the chat, empty ones too; the default while it holds none. */
   function settingText(key: string): string {
     const own = chatSettingValue(chat.settings, key);
-    if (typeof own === 'string' && own.trim()) return own.trim();
+    if (typeof own === 'string') return own.trim();
     const inherited = getByPath(settings.effectiveValues, key);
     return typeof inherited === 'string' ? inherited.trim() : '';
   }

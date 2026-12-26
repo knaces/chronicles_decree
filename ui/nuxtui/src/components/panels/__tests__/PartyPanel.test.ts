@@ -660,7 +660,7 @@ describe('PartyPanel', () => {
     );
   });
 
-  it('saves only changed party settings with party.* patch/clear and expectedRevision', async () => {
+  it('saves only changed party settings with a party.* patch and expectedRevision', async () => {
     resetMocks();
     mocks.chat.updateSettings.mockImplementation(async (patch: any, opts: any) => ({
       revision: 12,
@@ -688,12 +688,12 @@ describe('PartyPanel', () => {
     expect(mocks.chat.updateSettings).toHaveBeenCalledTimes(1);
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
       { 'party.enabled': false },
-      { clear: [], expectedRevision: 11 },
+      { expectedRevision: 11 },
     );
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
   });
 
-  it('saves connection changes as party.* patches and inherit selections as clears', async () => {
+  it('saves connection changes as party.* patches, the connection of the chat as an empty one', async () => {
     resetMocks({
       settings: makeSettings(
         {
@@ -718,7 +718,7 @@ describe('PartyPanel', () => {
       'conn-2',
     );
     expect(selectItems(wrapper, 'data-party-response-connection')[0]).toEqual({
-      label: 'Use the one from Settings',
+      label: 'The connection of the chat',
       value: INHERIT_CONNECTION_VALUE,
     });
 
@@ -727,11 +727,8 @@ describe('PartyPanel', () => {
     await clickSave(wrapper);
 
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
-      {},
-      {
-        clear: ['party.response_connection_id', 'party.generation_connection_id'],
-        expectedRevision: 11,
-      },
+      { 'party.response_connection_id': '', 'party.generation_connection_id': '' },
+      { expectedRevision: 11 },
     );
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
   });
@@ -771,7 +768,7 @@ describe('PartyPanel', () => {
 
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
       { 'party.response_connection_id': 'conn-2' },
-      { clear: [], expectedRevision: 11 },
+      { expectedRevision: 11 },
     );
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
   });
@@ -834,7 +831,7 @@ describe('PartyPanel', () => {
     expect(mocks.chat.updateSettings).toHaveBeenCalledTimes(1);
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
       { 'party.enabled': false },
-      { clear: [], expectedRevision: 11 },
+      { expectedRevision: 11 },
     );
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
   });
@@ -1398,7 +1395,7 @@ describe('PartyPanel', () => {
     await clickSave(wrapper);
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
       { 'party.enabled': true },
-      { clear: [], expectedRevision: 2 },
+      { expectedRevision: 2 },
     );
 
     // Active chat change also triggers a party load for the selected chat.

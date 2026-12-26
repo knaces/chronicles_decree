@@ -1,17 +1,17 @@
 <script setup lang="ts">
-// Chat settings Images tab: chat image defaults (connection references, style,
-// generation caps). Connection options come from settings store connections
-// (any connection for image.connection_id, chat connections only for
-// image.text_connection_id); selecting "From Settings" clears the override.
+// Chat settings Images tab: connections, style, and what each picture asks for.
+// Connection options come from settings store connections (any connection for
+// image.connection_id, chat connections only for image.text_connection_id).
+import { inject } from 'vue';
 import TokenCount from '@/components/tokens/TokenCount.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import ChatSettingsField from './ChatSettingsField.vue';
 import ChatSettingsNumberField from './ChatSettingsNumberField.vue';
-import { FROM_SETTINGS } from './chat-settings-inherited';
+import { CHAT_DEFAULTS, FROM_SETTINGS, NO_CHAT_DEFAULTS } from './chat-settings-inherited';
 import type { InheritedText } from './chat-settings-inherited';
 import {
-  INHERIT_SELECT_VALUE,
+  NO_CONNECTION_VALUE,
   chatSettingDef,
   chatTabDefs,
   formatTextInput,
@@ -45,24 +45,18 @@ const numericDefs = chatTabDefs('images').filter(
   (def) => def.type === 'int' || def.type === 'float-positive',
 );
 
-function currentConnectionId(key: string): string {
-  const raw = props.draft[key];
-  return typeof raw === 'string' ? raw.trim() : '';
-}
+const defaults = inject(CHAT_DEFAULTS, NO_CHAT_DEFAULTS);
 
-function selectValue(key: string): string {
-  if (!hasOverride(key, props.draft)) return INHERIT_SELECT_VALUE;
-  const current = currentConnectionId(key);
-  return current.length > 0 ? current : INHERIT_SELECT_VALUE;
+/** The one this chat holds; a chat that holds none yet uses the default. */
+function currentConnectionId(key: string): string {
+  const raw = hasOverride(key, props.draft) ? props.draft[key] : defaults.value(key);
+  return typeof raw === 'string' ? raw.trim() : '';
 }
 
 function optionsFor(def: ChatSettingDef): SelectOption[] {
   const base = def.connectionKind === 'chat' ? props.chatConnectionOptions : props.connectionOptions;
   const items: SelectOption[] = [
-    {
-      label: props.inherited(def.key),
-      value: INHERIT_SELECT_VALUE,
-    },
+    { label: 'None', value: NO_CONNECTION_VALUE },
     ...base,
   ];
   const current = currentConnectionId(def.key);
@@ -74,12 +68,7 @@ function optionsFor(def: ChatSettingDef): SelectOption[] {
 
 function onConnectionSelect(key: string, value: unknown): void {
   if (typeof value !== 'string') return;
-  const selected = value.trim();
-  if (selected.length === 0 || selected === INHERIT_SELECT_VALUE) {
-    emit('clear-value', key);
-    return;
-  }
-  emit('set-value', key, selected);
+  emit('set-value', key, value === NO_CONNECTION_VALUE ? '' : value.trim());
 }
 
 function onStyleInput(value: unknown): void {
@@ -89,7 +78,7 @@ function onStyleInput(value: unknown): void {
 const connectionsPlaceholder = (): string =>
   props.connectionsLoading && !props.connectionsLoaded
     ? 'Loading connections...'
-    : 'From Settings';
+    : 'None';
 
 const connectionsDisabled = (): boolean => props.connectionsLoading && !props.connectionsLoaded;
 </script>
@@ -109,7 +98,7 @@ const connectionsDisabled = (): boolean => props.connectionsLoading && !props.co
         >
           <USelectMenu
             :data-setting-input="connectionDef.key"
-            :model-value="selectValue(connectionDef.key)"
+            :model-value="currentConnectionId(connectionDef.key) || NO_CONNECTION_VALUE"
             value-key="value"
             :items="optionsFor(connectionDef)"
             :placeholder="connectionsPlaceholder()"
@@ -127,7 +116,7 @@ const connectionsDisabled = (): boolean => props.connectionsLoading && !props.co
         >
           <USelectMenu
             :data-setting-input="textConnectionDef.key"
-            :model-value="selectValue(textConnectionDef.key)"
+            :model-value="currentConnectionId(textConnectionDef.key) || NO_CONNECTION_VALUE"
             value-key="value"
             :items="optionsFor(textConnectionDef)"
             :placeholder="connectionsPlaceholder()"
@@ -161,7 +150,7 @@ const connectionsDisabled = (): boolean => props.connectionsLoading && !props.co
 
     <section aria-labelledby="chat-settings-image-defaults-heading" class="flex flex-col gap-3">
       <h3 id="chat-settings-image-defaults-heading" class="text-sm font-semibold text-highlighted">
-        Generation defaults
+        Size and quality
       </h3>
       <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] items-start gap-x-4 gap-y-3">
         <ChatSettingsNumberField
