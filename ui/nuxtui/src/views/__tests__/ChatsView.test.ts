@@ -257,6 +257,10 @@ describe('ChatsView cards', () => {
     await settle();
     await app.find('[data-chat-pin][aria-label="Pin Alpha Story"]').trigger('click');
     expect(mocks.chats.setPinned).toHaveBeenCalledWith('c1', true);
+    const menuOf = (card: string) =>
+      app.find(card).findComponent({ name: 'DropdownMenu' }).props('items').map((entry: { label?: string }) => entry.label);
+    expect(menuOf('[data-chat-card]:not([data-chat-resume])')).toEqual(['Rename', 'Export', undefined, 'Delete']);
+    expect(menuOf('[data-chat-resume]')).toContain('Pin to the top');
   });
 
   it('renders responsive skeleton hooks for loading state', async () => {

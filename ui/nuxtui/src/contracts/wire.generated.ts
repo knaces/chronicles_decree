@@ -883,6 +883,7 @@ export const PreviewSchema = z.looseObject({
   last_author: z.string().optional(),
   last_text: z.string().optional(),
   scenario: z.string().optional(),
+  turns: z.number().int().optional(),
   universe_id: z.string().optional(),
 });
 export type Preview = z.infer<typeof PreviewSchema>;

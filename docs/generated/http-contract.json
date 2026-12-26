@@ -12609,6 +12609,13 @@
           "nested": []
         },
         {
+          "json": "turns",
+          "go": "Turns",
+          "type": "int",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "universe_id",
           "go": "UniverseID",
           "type": "string",

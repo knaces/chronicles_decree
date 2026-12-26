@@ -35,8 +35,39 @@ func TestListPreviewsFollowTheChat(t *testing.T) {
 	if err != nil || list[0].Preview.LastText != "three" {
 		t.Fatalf("preview after a reply = %+v, %v", list[0].Preview, err)
 	}
+	if got := list[0].Preview.Turns; got != 1 {
+		t.Fatalf("turns = %d, want 1: a reply belongs to the turn of its message", got)
+	}
 	again, err := env.mgr.List(ctx)
 	if err != nil || again[0].previewAt == 0 || again[0].Preview.LastText != "three" {
 		t.Fatalf("stored preview = %+v, %v", again[0], err)
+	}
+}
+
+func TestPreviewTurnsLeaveOutTheOpeningGreeting(t *testing.T) {
+	env := newChatEnv(t)
+	c := env.createChat(CreateInput{Name: "Harbor"})
+	turns := func() int {
+		t.Helper()
+		list, err := env.mgr.ListPreviews(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list[0].Preview.Turns
+	}
+	for i, step := range []struct {
+		row  RowInput
+		want int
+	}{
+		{RowInput{Role: "assistant", Origin: "greeting", Text: "Welcome."}, 0},
+		{RowInput{Role: "user", Text: "Hello."}, 1},
+		{RowInput{Role: "assistant", Text: "Hi."}, 1},
+		{RowInput{Role: "assistant", Origin: "greeting", Text: "A new scene."}, 2},
+	} {
+		step.row.Position = posPtr(int64(i) * 1000)
+		env.appendRow(c.ID, step.row)
+		if got := turns(); got != step.want {
+			t.Fatalf("turns after row %d = %d, want %d", i, got, step.want)
+		}
 	}
 }

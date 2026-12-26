@@ -6132,6 +6132,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `last_author` | LastAuthor | `string` | no | - |
 | `last_text` | LastText | `string` | no | - |
 | `scenario` | Scenario | `string` | no | - |
+| `turns` | Turns | `int` | no | - |
 | `universe_id` | UniverseID | `string` | no | - |
 
 ### companion.Status

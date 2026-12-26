@@ -296,6 +296,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestOverlayReserveCommitSettleAndDrop
 - TestPatchSettingsGreetingLiveAndSelectionGuards
 - TestPathValidation
+- TestPreviewTurnsLeaveOutTheOpeningGreeting
 - TestPromptSourceActionsDBDefaultAndNumericMapping
 - TestPromptSourceCarriesProfileLorePreservingOrderAndFields
 - TestPromptSourceDisplayNameDerivation

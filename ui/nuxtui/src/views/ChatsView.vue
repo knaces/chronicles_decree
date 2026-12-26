@@ -236,13 +236,8 @@ async function openChat(chat: Chat): Promise<void> {
   }
 }
 
-function rowMenuItems({ chat, pinned }: ChatListItem): DropdownMenuItem[] {
+function rowMenuItems({ chat }: ChatListItem): DropdownMenuItem[] {
   return [
-    {
-      label: pinned ? 'Unpin' : 'Pin to the top',
-      icon: pinned ? icons.pinOff : icons.pin,
-      onSelect: () => void chats.setPinned(chat.id, !pinned),
-    },
     { label: 'Rename', icon: icons.pencil, onSelect: () => openRename(chat.id) },
     { label: 'Export', icon: icons.download, onSelect: () => void exportChat(chat) },
     { type: 'separator' },
@@ -252,6 +247,18 @@ function rowMenuItems({ chat, pinned }: ChatListItem): DropdownMenuItem[] {
       icon: icons.trash,
       onSelect: () => openDelete(chat),
     },
+  ];
+}
+
+/** The Resume card has no pin button, so its menu pins. */
+function resumeMenuItems(item: ChatListItem): DropdownMenuItem[] {
+  return [
+    {
+      label: item.pinned ? 'Unpin' : 'Pin to the top',
+      icon: item.pinned ? icons.pinOff : icons.pin,
+      onSelect: () => void chats.setPinned(item.chat.id, !item.pinned),
+    },
+    ...rowMenuItems(item),
   ];
 }
 
@@ -471,7 +478,7 @@ onMounted(() => {
           v-if="resumeItem"
           resume
           :item="resumeItem"
-          :menu="rowMenuItems(resumeItem)"
+          :menu="resumeMenuItems(resumeItem)"
           @open="openChat(resumeItem.chat)"
         />
         <ListPane

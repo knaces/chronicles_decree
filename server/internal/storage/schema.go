@@ -837,6 +837,11 @@ var tierMigrations = map[Tier][]migration{
 			// is refused, see oldestReadable.
 			version: 17,
 		},
+		{
+			// v18: the preview of a chat counts its turns; read every one again.
+			version:    18,
+			statements: []string{`UPDATE chat SET preview_at = 0`},
+		},
 	},
 	Chat: {
 		{

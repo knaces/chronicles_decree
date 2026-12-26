@@ -86,11 +86,14 @@ export function eventRow(row) {
 function chatPreview(chat) {
   const values = chat.settings?.values ?? {};
   const last = (chat.rows ?? []).filter((row) => row.role !== 'system' && row.text).at(-1);
+  const boundaries = sortedRows({ rows: chat.rows ?? [] }).filter(isBoundaryRow);
   return {
     ...(values.universe_id ? { universe_id: values.universe_id } : {}),
     ...(values.scenario ? { scenario: values.scenario } : {}),
     cast: (chat.party?.members ?? []).filter((member) => member.enabled !== false).map((member) => member.name),
     ...(last ? { last_author: last.meta?.author ?? '', last_text: last.text } : {}),
+    // An opening greeting is turn 0.
+    turns: boundaries.length - (boundaries[0]?.origin === 'greeting' ? 1 : 0),
   };
 }
 

@@ -18,6 +18,8 @@ type Preview struct {
 	Cast       []string `json:"cast,omitempty"`
 	LastAuthor string   `json:"last_author,omitempty"`
 	LastText   string   `json:"last_text,omitempty"`
+	// Turns leaves out an opening greeting, which the chat shows as turn 0.
+	Turns int `json:"turns,omitempty"`
 }
 
 // previewTextRunes is enough of the last message for two lines in a list.
@@ -106,6 +108,12 @@ func (m *Manager) readPreviewTx(ctx context.Context, tx storage.Tx) (Preview, er
 		out.Cast = append(out.Cast, name)
 	}
 	if err := rows.Err(); err != nil {
+		return Preview{}, err
+	}
+	err = tx.QueryRow(ctx, `SELECT COUNT(*) - COALESCE((
+			SELECT origin = 'greeting' FROM chat_row WHERE role = 'user' OR origin = 'greeting' ORDER BY position, id LIMIT 1), 0)
+		FROM chat_row WHERE role = 'user' OR origin = 'greeting'`).Scan(&out.Turns)
+	if err != nil {
 		return Preview{}, err
 	}
 	var text, meta string

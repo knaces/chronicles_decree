@@ -25,6 +25,8 @@ export interface ChatListItem {
   scenario: string;
   cast: string[];
   lastLine: string;
+  /** Without an opening greeting, which is turn 0. */
+  turns: number;
   pinned: boolean;
 }
 
@@ -52,6 +54,7 @@ export function chatListItem(
     cast: cast ?? [],
     // The card already names its universe; markup marks are noise in one line.
     lastLine: text ? `${author && author !== universe ? `${author}: ` : ''}${plainText(text)}` : '',
+    turns: chat.preview?.turns ?? 0,
     pinned: pinned.has(chat.id),
   };
 }

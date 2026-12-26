@@ -57,9 +57,11 @@ const about = computed(() => {
           {{ item.lastLine }}
         </p>
       </div>
-      <time class="shrink-0 pt-0.5 text-meta text-muted" :title="formatTimestamp(item.chat.active_at)">
-        {{ formatTimeAgo(new Date(item.chat.active_at)) }}
-      </time>
+      <p class="m-0 flex shrink-0 flex-wrap justify-end gap-x-1 pt-0.5 text-meta text-muted max-sm:flex-col max-sm:items-end">
+        <span v-if="item.turns > 0" data-chat-turns>{{ item.turns }} {{ item.turns === 1 ? 'turn' : 'turns' }}</span>
+        <span v-if="item.turns > 0" aria-hidden="true" class="max-sm:hidden">&middot;</span>
+        <time :title="formatTimestamp(item.chat.active_at)">{{ formatTimeAgo(new Date(item.chat.active_at)) }}</time>
+      </p>
       <UButton
         v-if="!resume"
         :icon="icons.pin"
@@ -68,7 +70,6 @@ const about = computed(() => {
         square
         size="xs"
         class="touch-target touch-square relative z-10 -mt-1 justify-center"
-        :class="!item.pinned && 'max-sm:hidden'"
         :aria-pressed="item.pinned"
         :title="item.pinned ? 'Unpin' : 'Pin to the top'"
         :aria-label="`${item.pinned ? 'Unpin' : 'Pin'} ${item.name}`"
@@ -84,7 +85,7 @@ const about = computed(() => {
           size="xs"
           class="touch-target touch-square relative z-10 -me-1 -mt-1"
           :aria-label="`Actions for ${item.name}`"
-          title="Pin, rename, export or delete"
+          :title="resume ? 'Pin, rename, export or delete' : 'Rename, export or delete'"
         />
       </UDropdownMenu>
     </div>
