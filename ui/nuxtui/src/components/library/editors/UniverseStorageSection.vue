@@ -95,7 +95,7 @@ function setInPrompt(on: boolean): void {
         :summary-of="(table) => core.tableSummary(definition, table)"
         :disabled="saving"
         @add="change(core.addTable(definition))"
-        @move="(index, direction) => change(core.moveTable(definition, index, direction))"
+        @move="(from, to) => change(core.moveTable(definition, from, to))"
         @duplicate="(index) => change(core.duplicateTable(definition, index))"
         @remove="(index) => change(core.removeTable(definition, index))"
       >
@@ -118,7 +118,7 @@ function setInPrompt(on: boolean): void {
         :disabled="saving"
         :full="displays.length >= core.MAX_DISPLAYS"
         @add="change(core.addDisplay(definition))"
-        @move="(index, direction) => change(core.moveDisplay(definition, index, direction))"
+        @move="(from, to) => change(core.moveDisplay(definition, from, to))"
         @duplicate="(index) => change(core.duplicateDisplay(definition, index))"
         @remove="(index) => change(core.removeDisplay(definition, index))"
       >

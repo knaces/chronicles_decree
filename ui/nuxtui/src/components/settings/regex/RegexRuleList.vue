@@ -13,7 +13,8 @@ import UScrollArea from '@nuxt/ui/components/ScrollArea.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import UTabs from '@nuxt/ui/components/Tabs.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
-import { moveArrayItem } from '@/components/library/editors/editor-helpers';
+import DragGrip from '@/components/container/DragGrip.vue';
+import { placeBefore, useDragOrder } from '@/composables/use-drag-order';
 import { icons } from '@/design/icons';
 import type { Rule } from '@/contracts/wire.generated';
 import RegexRuleRow from './RegexRuleRow.vue';
@@ -90,10 +91,6 @@ const virtualized = computed(() => props.fill && shown.value.length > REGEX_VIRT
 /** Neighbours are only visible as such in the whole list in its own order. */
 const movable = computed(() => sort.value === 'order' && search.value.trim().length === 0);
 
-function movesOf(index: number): { up: boolean; down: boolean } | undefined {
-  return movable.value ? { up: index > 0, down: index < list.value.length - 1 } : undefined;
-}
-
 const issuesByIndex = computed(() => {
   const map = new Map<number, RegexValidationIssue[]>();
   for (const issue of props.issues) {
@@ -138,10 +135,14 @@ function onDuplicate(index: number): void {
   commit(duplicateRuleAt(list.value, index), origins);
 }
 
-function onMove(index: number, direction: 'up' | 'down'): void {
-  const next = moveArrayItem(list.value, index, direction);
-  if (next) commit(next, moveArrayItem(places(), index, direction)!);
-}
+/** Rules run from top to bottom. */
+const order = useDragOrder(
+  () => (movable.value ? keys.value : []),
+  (id, beforeId) => {
+    const origins = placeBefore(places(), id, beforeId, (place) => keys.value[place]!);
+    commit(origins.map((place) => list.value[place]!), origins);
+  },
+);
 
 function requestDelete(row: Row): void {
   pendingDelete.value = {
@@ -318,13 +319,16 @@ watch([section, search, sort], () => {
           :expanded="expanded[section].includes(row.key)"
           :issues="issuesByIndex.get(row.index) ?? []"
           :saving="props.saving"
-          :moves="movesOf(row.index)"
           @toggle-expand="toggleExpand(row.key)"
           @update="(patch) => onUpdate(row.index, patch)"
           @duplicate="onDuplicate(row.index)"
-          @move="(direction) => onMove(row.index, direction)"
+          v-bind="movable ? order.item(row.key) : {}"
           @delete="requestDelete(row)"
-        />
+        >
+          <template v-if="movable" #leading>
+            <DragGrip :id="row.key" :order="order" :label="row.rule.name || 'rule'" :disabled="props.saving" />
+          </template>
+        </RegexRuleRow>
       </UScrollArea>
       <div
         v-else
@@ -344,13 +348,16 @@ watch([section, search, sort], () => {
           :expanded="expanded[section].includes(row.key)"
           :issues="issuesByIndex.get(row.index) ?? []"
           :saving="props.saving"
-          :moves="movesOf(row.index)"
           @toggle-expand="toggleExpand(row.key)"
           @update="(patch) => onUpdate(row.index, patch)"
           @duplicate="onDuplicate(row.index)"
-          @move="(direction) => onMove(row.index, direction)"
+          v-bind="movable ? order.item(row.key) : {}"
           @delete="requestDelete(row)"
-        />
+        >
+          <template v-if="movable" #leading>
+            <DragGrip :id="row.key" :order="order" :label="row.rule.name || 'rule'" :disabled="props.saving" />
+          </template>
+        </RegexRuleRow>
       </div>
     </component>
 

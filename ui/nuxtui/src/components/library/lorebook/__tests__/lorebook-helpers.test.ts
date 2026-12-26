@@ -19,7 +19,6 @@ import {
   entryPreview,
   filterEntries,
   isEntryEnabled,
-  moveEntryIds,
   nextLorebookEntryPosition,
   uniqueEntryKey,
 } from '../lorebook-helpers';
@@ -82,21 +81,6 @@ describe('lorebook helpers', () => {
     expect(isEntryEnabled(entries[1]!)).toBe(false);
     expect(entryPreview(entries[0]!)).toBe('First clue');
     expect(entryLabel(entries[0]!)).toBe('Alpha');
-  });
-
-  it('builds complete permutation ids moving one entry up or down', () => {
-    const entries = [
-      entry('e3', 'C', 2),
-      entry('e1', 'A', 0),
-      entry('e2', 'B', 1),
-    ];
-    expect(moveEntryIds(entries, 'e1', 'up')).toBeNull();
-    expect(moveEntryIds(entries, 'e3', 'down')).toBeNull();
-    expect(moveEntryIds(entries, 'missing', 'up')).toBeNull();
-    expect(moveEntryIds(entries, 'e2', 'up')).toEqual(['e2', 'e1', 'e3']);
-    expect(moveEntryIds(entries, 'e2', 'down')).toEqual(['e1', 'e3', 'e2']);
-    // Permutation covers every entry regardless of any consumer filter.
-    expect(moveEntryIds(entries, 'e1', 'down')).toEqual(['e2', 'e1', 'e3']);
   });
 
   it('builds toggle/save bodies preserving unknown spec keys and revision CAS', () => {

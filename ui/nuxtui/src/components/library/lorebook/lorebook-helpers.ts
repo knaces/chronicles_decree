@@ -91,28 +91,6 @@ export function filterEntries(
   });
 }
 
-/**
- * Complete `entry_ids` permutation moving one entry up/down one slot across
- * ALL entries of the book (filters do not shrink the permutation). Null when
- * already at the boundary or the entry id is unknown.
- */
-export function moveEntryIds(
-  entries: readonly EntryRecord[],
-  entryId: string,
-  direction: 'up' | 'down',
-): string[] | null {
-  const ordered = sortEntryRecords(entries);
-  const index = ordered.findIndex((entry) => entry.id === entryId);
-  if (index < 0) return null;
-  const target = direction === 'up' ? index - 1 : index + 1;
-  if (target < 0 || target >= ordered.length) return null;
-  const ids = ordered.map((entry) => entry.id);
-  const moved = ids[index]!;
-  ids[index] = ids[target]!;
-  ids[target] = moved;
-  return ids;
-}
-
 /** Full PUT body toggling enabled while preserving unknown spec keys and position. */
 export function buildEntryToggleBody(
   entry: EntryRecord,

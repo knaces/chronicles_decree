@@ -7,11 +7,13 @@
 import { nextTick, onMounted, ref, watch } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import DragGrip from '@/components/container/DragGrip.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import SectionGroup from '@/components/container/SectionGroup.vue';
 import SectionToggles from '@/components/container/SectionToggles.vue';
 import GuidedAddButton from '@/components/guided/GuidedAddButton.vue';
 import TokenCount from '@/components/tokens/TokenCount.vue';
+import { placeBefore, useDragOrder } from '@/composables/use-drag-order';
 import { icons } from '@/design/icons';
 
 const props = withDefaults(
@@ -43,7 +45,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   add: [];
   guided: [];
-  move: [index: number, direction: 'up' | 'down'];
+  move: [from: number, to: number];
   duplicate: [index: number];
   remove: [index: number];
 }>();
@@ -97,11 +99,15 @@ function add(): void {
   ids.value.push(lastId);
   emit('add');
 }
-function move(index: number, direction: 'up' | 'down'): void {
-  const target = direction === 'up' ? index - 1 : index + 1;
-  [ids.value[index], ids.value[target]] = [ids.value[target]!, ids.value[index]!];
-  emit('move', index, direction);
-}
+const order = useDragOrder(
+  () => ids.value.map(String),
+  (id, beforeId) => {
+    const next = placeBefore(ids.value.map(String), id, beforeId);
+    const from = ids.value.indexOf(Number(id));
+    ids.value = next.map(Number);
+    emit('move', from, next.indexOf(id));
+  },
+);
 function duplicate(index: number): void {
   opened.value = ++lastId;
   ids.value.splice(index + 1, 0, lastId);
@@ -132,45 +138,26 @@ function remove(index: number): void {
         :ref="(row) => { rows[index] = row as never; }"
         row
         class="scroll-mt-3"
-        v-bind="hook('row', itemKey(index))"
+        v-bind="{ ...hook('row', itemKey(index)), ...order.item(String(ids[index])) }"
         :closed="props.items.length > 1 && ids[index] !== opened"
         :title="`${index + 1}. ${props.titleOf(item, index)}`"
         :summary="props.summaryOf?.(item, index)"
         body-class="flex min-w-0 flex-col gap-3"
       >
+        <template #leading>
+          <DragGrip
+            v-if="!props.unordered"
+            :order="order"
+            :id="String(ids[index])"
+            :label="`${props.noun} ${index + 1}`"
+            :disabled="props.disabled"
+          />
+        </template>
         <template #actions>
           <slot name="status" :item="item" :index="index" />
           <span v-if="props.textOf?.(item).trim()" class="flex whitespace-nowrap text-meta text-muted max-sm:hidden">
             <TokenCount compact :text="props.textOf(item)" />&nbsp;tokens
           </span>
-          <UButton
-            v-if="!props.unordered"
-            v-bind="hook('move-up', itemKey(index))"
-            :icon="icons.chevronUp"
-            :aria-label="`Move ${props.noun} ${index + 1} up`"
-            title="Move up"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            square
-            :disabled="props.disabled || index === 0"
-            class="hit-target"
-            @click="move(index, 'up')"
-          />
-          <UButton
-            v-if="!props.unordered"
-            v-bind="hook('move-down', itemKey(index))"
-            :icon="icons.chevronDown"
-            :aria-label="`Move ${props.noun} ${index + 1} down`"
-            title="Move down"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            square
-            :disabled="props.disabled || index >= props.items.length - 1"
-            class="hit-target"
-            @click="move(index, 'down')"
-          />
           <UButton
             v-bind="hook('duplicate', itemKey(index))"
             :icon="icons.copy"

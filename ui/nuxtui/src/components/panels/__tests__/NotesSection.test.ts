@@ -133,12 +133,11 @@ describe('NotesSection list', () => {
     expect(lore.deleteNote).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'n1' }));
   });
 
-  it('moves a note with its menu and switches it off', async () => {
+  it('moves a note with its grip and switches it off', async () => {
     lore.starred = [makeNote(), makeNote({ id: 'n2', position: 1 }), makeNote({ id: 'n3', position: 2 })];
     lore.notes = lore.starred;
     const section = mountInApp(NotesSection);
-    await openMenu(card(section).find('[data-starred-menu]'));
-    await chooseItem('Move down');
+    await card(section).find('[data-drag-grip]').trigger('keydown', { key: 'ArrowDown' });
     expect(lore.reorderStarred).toHaveBeenCalledWith(['n2', 'n1', 'n3']);
     await card(section).find('[data-starred-toggle]').trigger('click');
     await flushPromises();

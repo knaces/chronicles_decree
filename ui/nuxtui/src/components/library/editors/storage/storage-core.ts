@@ -76,8 +76,8 @@ function withList(def: JsonObject, key: ListKey, change: (list: JsonObject[]) =>
 const at = (index: number, change: (item: JsonObject) => JsonObject) => (list: JsonObject[]) =>
   list.map((item, i) => (i === index ? change(item) : item));
 const without = (index: number) => (list: JsonObject[]) => list.filter((_, i) => i !== index);
-const moved = (index: number, direction: 'up' | 'down') => (list: JsonObject[]) =>
-  moveArrayItem(list, index, direction) ?? list;
+const moved = (from: number, to: number) => (list: JsonObject[]) =>
+  moveArrayItem(list, from, to);
 
 /** Free name for a new part: `item`, `item_2`, `item_3`. */
 export function freeName(base: string, taken: readonly string[]): string {
@@ -125,8 +125,8 @@ export function addTable(def: JsonObject): JsonObject {
 export const setTable = (def: JsonObject, index: number, changes: Record<string, unknown>): JsonObject =>
   withList(def, 'namespaces', at(index, (table) => patched(table, changes)));
 
-export const moveTable = (def: JsonObject, index: number, direction: 'up' | 'down'): JsonObject =>
-  withList(def, 'namespaces', moved(index, direction));
+export const moveTable = (def: JsonObject, from: number, to: number): JsonObject =>
+  withList(def, 'namespaces', moved(from, to));
 
 export function duplicateTable(def: JsonObject, index: number): JsonObject {
   return withList(def, 'namespaces', (list) => {
@@ -180,8 +180,8 @@ export function addField(def: JsonObject, table: number): JsonObject {
     properties[name] ? schema : patched(schema, { properties: { ...properties, [name]: { type: 'string' } } }));
 }
 
-export const moveField = (def: JsonObject, table: number, index: number, direction: 'up' | 'down'): JsonObject =>
-  withFields(def, table, moved(index, direction));
+export const moveField = (def: JsonObject, table: number, from: number, to: number): JsonObject =>
+  withFields(def, table, moved(from, to));
 
 export function duplicateField(def: JsonObject, table: number, index: number): JsonObject {
   const list = fieldsOf(tablesOf(def)[table]);
@@ -403,8 +403,8 @@ export const setDisplay = (def: JsonObject, index: number, changes: Record<strin
 export const setDisplayTable = (def: JsonObject, index: number, table: string): JsonObject =>
   setDisplay(def, index, { data: table, fields: undefined });
 
-export const moveDisplay = (def: JsonObject, index: number, direction: 'up' | 'down'): JsonObject =>
-  withList(def, 'displays', moved(index, direction));
+export const moveDisplay = (def: JsonObject, from: number, to: number): JsonObject =>
+  withList(def, 'displays', moved(from, to));
 
 export const removeDisplay = (def: JsonObject, index: number): JsonObject =>
   withList(def, 'displays', without(index));

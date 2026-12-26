@@ -12,13 +12,14 @@ import USelect from '@nuxt/ui/components/Select.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import UToggleGroup from '@nuxt/ui/components/ToggleGroup.vue';
+import DragGrip from '@/components/container/DragGrip.vue';
+import { placeBefore, useDragOrder } from '@/composables/use-drag-order';
 import type { ConfigControlController, ConfigControlDef } from './types';
 import ConfigJsonTextarea from './ConfigJsonTextarea.vue';
 import ConfigKeywordsTextarea from './ConfigKeywordsTextarea.vue';
 import { formatKeywords, type ExpressionKeyword } from './config-form-helpers';
 import ConfigNumberField from './ConfigNumberField.vue';
 import NumberPicks from './NumberPicks.vue';
-import { icons } from '@/design/icons';
 
 const props = defineProps<{
   form: ConfigControlController;
@@ -171,14 +172,13 @@ function onAddLlm(): void {
   onEngines([...engineRows.value.map((row) => ({ ...row })), { id: 'llm', enabled: true }]);
 }
 
-function onEngineMove(index: number, direction: -1 | 1): void {
-  const target = index + direction;
-  if (target < 0 || target >= engineRows.value.length) return;
-  const rows = engineRows.value.map((row) => ({ ...row }));
-  const [moved] = rows.splice(index, 1);
-  rows.splice(target, 0, moved);
-  onEngines(rows);
-}
+const engineOrder = useDragOrder(
+  () => engineRows.value.map((row) => row.id),
+  (id, beforeId) =>
+    onEngines(
+      placeBefore(engineRows.value.map((row) => ({ ...row })), id, beforeId, (row) => row.id),
+    ),
+);
 
 function onEngines(rows: EngineRow[]): void {
   if (controlDisabled.value) return;
@@ -302,11 +302,18 @@ function onQuick(value: unknown): void {
       class="flex min-w-0 flex-col gap-2"
     >
       <div
-        v-for="(row, index) in engineRows"
+        v-for="row in engineRows"
         :key="row.id"
         :data-compression-engine="row.id"
+        v-bind="engineOrder.item(row.id)"
         class="flex touch-target min-w-0 flex-wrap items-center gap-2"
       >
+        <DragGrip
+          :order="engineOrder"
+          :id="row.id"
+          :label="ENGINE_NAMES[row.id] ?? row.id"
+          :disabled="controlDisabled"
+        />
         <USwitch
           :id="`${controlId}-${row.id}`"
           :model-value="row.enabled && !engineUnavailable(row.id)"
@@ -318,32 +325,6 @@ function onQuick(value: unknown): void {
           {{ ENGINE_NAMES[row.id] ?? row.id }}
         </span>
         <span class="text-xs text-muted">{{ engineStateLabel(row) }}</span>
-        <UButton
-          type="button"
-          :icon="icons.chevronUp"
-          square
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          class="touch-target touch-square justify-center"
-          :aria-label="`Move ${ENGINE_NAMES[row.id] ?? row.id} up`"
-          title="Move up"
-          :disabled="controlDisabled || index === 0"
-          @click="onEngineMove(index, -1)"
-        />
-        <UButton
-          type="button"
-          :icon="icons.chevronDown"
-          square
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          class="touch-target touch-square justify-center"
-          :aria-label="`Move ${ENGINE_NAMES[row.id] ?? row.id} down`"
-          title="Move down"
-          :disabled="controlDisabled || index === engineRows.length - 1"
-          @click="onEngineMove(index, 1)"
-        />
       </div>
       <div v-if="canAddLlm" class="flex min-w-0 flex-wrap items-center gap-2">
         <UButton

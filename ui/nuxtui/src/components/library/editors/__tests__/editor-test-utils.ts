@@ -65,6 +65,10 @@ export function setInput(selector: string, value: string): void {
   element.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+export function pressKey(selector: string, key: string): void {
+  query(selector).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+}
+
 export function clickButton(selector: string): void {
   query<HTMLButtonElement>(selector).click();
 }

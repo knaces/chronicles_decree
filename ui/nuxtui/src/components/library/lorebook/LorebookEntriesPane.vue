@@ -2,7 +2,7 @@
 // Lorebook entries pane (middle level of the 3-level lorebook editor):
 // ListPane with search/enabled filter, per-item enable/disable CAS toggle,
 // single + capped multi-select delete loop with progress/partial-retry summary,
-// up/down complete-permutation reorder with book revision CAS + inline
+// drag-grip complete-permutation reorder with book revision CAS + inline
 // conflict recovery, and create with unique key/default spec. Selection stays
 // guarded through the drafts leave prompt before switching away from an open
 // entry draft.
@@ -16,9 +16,11 @@ import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
+import DragGrip from '@/components/container/DragGrip.vue';
 import ListPane from '@/components/container/ListPane.vue';
 import LorebookSize from '@/components/panels/LorebookSize.vue';
 import LorebookCompressDialog from './LorebookCompressDialog.vue';
+import { placeBefore, useDragOrder } from '@/composables/use-drag-order';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { icons } from '@/design/icons';
 import GuidedAddButton from '@/components/guided/GuidedAddButton.vue';
@@ -28,6 +30,7 @@ import {
   useGuidedStore,
   useLibraryStore,
   useManualCompression,
+  sortEntryRecords,
   useSettingsStore,
 } from '@/stores';
 import type { BookSize, EntryRecord } from '@/contracts/wire.generated';
@@ -41,7 +44,6 @@ import {
   entryPreview,
   filterEntries,
   isEntryEnabled,
-  moveEntryIds,
   nextLorebookEntryPosition,
   uniqueEntryKey,
 } from './lorebook-helpers';
@@ -87,7 +89,7 @@ const manualCompression = useManualCompression();
 const deleteProgress = ref<{ current: number; total: number } | null>(null);
 const partialFailure = ref<{ ids: string[]; message: string } | null>(null);
 const localError = ref<string | null>(null);
-const lastReorder = ref<{ entryId: string; direction: 'up' | 'down' } | null>(null);
+const lastReorder = ref<{ entryId: string; beforeId: string | null } | null>(null);
 const lastToggle = ref<{ entryId: string; enabled: boolean } | null>(null);
 
 const enabledFilterItems = [
@@ -240,19 +242,6 @@ function setChecked(id: string, value: unknown): void {
   localError.value = null;
 }
 
-function entryIndex(id: string): number {
-  return props.entries.findIndex((entry) => entry.id === id);
-}
-
-function isFirstEntry(entry: EntryRecord): boolean {
-  return entryIndex(entry.id) <= 0;
-}
-
-function isLastEntry(entry: EntryRecord): boolean {
-  const index = entryIndex(entry.id);
-  return index < 0 || index >= props.entries.length - 1;
-}
-
 function setSearch(value: unknown): void {
   search.value = value === null || value === undefined ? '' : String(value);
 }
@@ -376,13 +365,12 @@ watch(
 // --- Reorder (complete permutation + book revision CAS) -------------------
 
 async function moveEntry(
-  entry: EntryRecord,
-  direction: 'up' | 'down',
+  entryId: string,
+  beforeId: string | null,
   revisionOverride?: number,
 ): Promise<void> {
   if (controlsLocked.value) return;
-  const entryIds = moveEntryIds(props.entries, entry.id, direction);
-  if (!entryIds) return;
+  const entryIds = placeBefore(sortEntryRecords(props.entries).map((entry) => entry.id), entryId, beforeId);
   const expectedRevision = revisionOverride ?? props.bookRevision;
   if (!Number.isFinite(expectedRevision)) {
     localError.value = 'Lorebook revision is unavailable.';
@@ -391,7 +379,7 @@ async function moveEntry(
   localError.value = null;
   library.clearError();
   reordering.value = true;
-  lastReorder.value = { entryId: entry.id, direction };
+  lastReorder.value = { entryId, beforeId };
   try {
     const updated = await library.reorderLorebookEntries(props.bookId, {
       expected_revision: expectedRevision,
@@ -417,10 +405,11 @@ async function retryReorder(): Promise<void> {
   const revision = await props.reloadBook();
   if (revision === null) return;
   await nextTick();
-  const entry = props.entries.find((candidate) => candidate.id === last.entryId);
-  if (!entry) return;
-  await moveEntry(entry, last.direction, revision);
+  if (!props.entries.some((entry) => entry.id === last.entryId)) return;
+  await moveEntry(last.entryId, last.beforeId, revision);
 }
+
+const order = useDragOrder(() => visibleEntries.value.map((entry) => entry.id), moveEntry);
 
 async function retryToggle(): Promise<void> {
   const last = lastToggle.value;
@@ -855,7 +844,15 @@ watch(
           :data-lorebook-entry-id="asEntry(item).id"
           :data-lorebook-entry-selected="isSelected(asEntry(item)) ? 'true' : 'false'"
           class="flex h-full min-w-0 items-center gap-1"
+          v-bind="order.item(asEntry(item).id)"
         >
+          <DragGrip
+            v-if="visibleEntries.length === entries.length"
+            :order="order"
+            :id="asEntry(item).id"
+            :label="`entry ${entryLabel(asEntry(item))}`"
+            :disabled="controlsLocked"
+          />
           <UCheckbox
             :data-lorebook-entry-checkbox="asEntry(item).id"
             :model-value="isChecked(asEntry(item).id)"
@@ -896,30 +893,6 @@ watch(
             class="touch-target shrink-0"
             @update:model-value="toggleEnabled(asEntry(item), $event)"
           />
-          <UButton
-            :data-lorebook-entry-move-up="asEntry(item).id"
-            :icon="icons.chevronUp"
-            :aria-label="`Move entry ${entryLabel(asEntry(item))} up`"
-            :title="`Move entry ${entryLabel(asEntry(item))} up`"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            square
-            :disabled="controlsLocked || isFirstEntry(asEntry(item))"
-            @click="moveEntry(asEntry(item), 'up')"
-           class="touch-target min-w-8"/>
-          <UButton
-            :data-lorebook-entry-move-down="asEntry(item).id"
-            :icon="icons.chevronDown"
-            :aria-label="`Move entry ${entryLabel(asEntry(item))} down`"
-            :title="`Move entry ${entryLabel(asEntry(item))} down`"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            square
-            :disabled="controlsLocked || isLastEntry(asEntry(item))"
-            @click="moveEntry(asEntry(item), 'down')"
-           class="touch-target min-w-8"/>
           <UButton
             :data-lorebook-entry-delete="asEntry(item).id"
             :icon="icons.trash"

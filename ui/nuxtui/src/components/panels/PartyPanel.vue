@@ -31,6 +31,7 @@ import FormFooter from '@/components/container/FormFooter.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import { usePanelSurfaceActive } from '@/composables/panel-surface-active';
+import { placeBefore, useDragOrder } from '@/composables/use-drag-order';
 import { useDraftBinding } from '@/composables/use-draft-binding';
 import type { ChatSettings, Party, Sheet } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
@@ -397,14 +398,12 @@ function removeMember(index: number): void {
   draftParty.value.members.splice(index, 1);
 }
 
-function moveMember(index: number, delta: -1 | 1): void {
-  const members = draftParty.value.members;
-  const target = index + delta;
-  if (index < 0 || index >= members.length || target < 0 || target >= members.length) return;
-  const moved = members.splice(index, 1)[0];
-  if (!moved) return;
-  members.splice(target, 0, moved);
-}
+const memberOrder = useDragOrder(
+  () => draftParty.value.members.map((member) => member.key),
+  (id, beforeId) => {
+    draftParty.value.members = placeBefore(draftParty.value.members, id, beforeId, (member) => member.key);
+  },
+);
 
 /**
  * Mute and scene switches are saved at once, on what the server holds, while
@@ -660,12 +659,10 @@ onMounted(() => {
             :activity="activityOf(member)"
             :can-ask="canAsk"
             :ask-blocked-reason="askBlockedReason"
-            :first="memberIndex === 0"
-            :last="memberIndex === draftParty.members.length - 1"
+            :order="memberOrder"
             @ask="askForReply([member.id])"
             @stop="chat.stop()"
             @now="changeNow(member, $event)"
-            @move="moveMember(memberIndex, $event)"
             @remove="removeMember(memberIndex)"
           />
 

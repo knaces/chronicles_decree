@@ -602,23 +602,3 @@ export function sortQuickRepliesForReorder(entities: readonly QuickReply[]): Qui
   });
 }
 
-/**
- * Complete `{ids}` permutation moving one quick reply up/down one slot in the
- * server position order across ALL quick replies; null at boundaries/unknown.
- */
-export function moveQuickReplyIds(
-  entities: readonly QuickReply[],
-  id: string,
-  direction: 'up' | 'down',
-): string[] | null {
-  const ordered = sortQuickRepliesForReorder(entities);
-  const index = ordered.findIndex((entry) => entry.id === id);
-  if (index < 0) return null;
-  const target = direction === 'up' ? index - 1 : index + 1;
-  if (target < 0 || target >= ordered.length) return null;
-  const ids = ordered.map((entry) => entry.id);
-  const moved = ids[index]!;
-  ids[index] = ids[target]!;
-  ids[target] = moved;
-  return ids;
-}

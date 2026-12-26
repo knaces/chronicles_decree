@@ -1058,7 +1058,9 @@ describe('EntityGallery bulk actions', () => {
     ]);
 
     harness.media.reorder.mockResolvedValueOnce([assetFixture('a2'), assetFixture('a1')]);
-    q<HTMLButtonElement>('[data-gallery-asset-later="a1"]').click();
+    q('[data-gallery-asset="a1"] [data-drag-grip]').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+    );
     await settle();
     expect(harness.media.reorder).toHaveBeenCalledWith('characters', 'ch1', {
       asset_ids: ['a2', 'a1'],

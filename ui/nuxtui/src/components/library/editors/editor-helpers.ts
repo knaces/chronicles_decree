@@ -103,19 +103,10 @@ export function runeLength(value: string): number {
 
 // --- Small immutable list helpers ------------------------------------------
 
-/** Move one item up/down; null at boundaries or out of range. */
-export function moveArrayItem<T>(
-  items: readonly T[],
-  index: number,
-  direction: 'up' | 'down',
-): T[] | null {
-  if (!Number.isInteger(index) || index < 0 || index >= items.length) return null;
-  const target = direction === 'up' ? index - 1 : index + 1;
-  if (target < 0 || target >= items.length) return null;
+/** The list with the item at `from` taken to `to`. */
+export function moveArrayItem<T>(items: readonly T[], from: number, to: number): T[] {
   const next = [...items];
-  const moved = next[index] as T;
-  next[index] = next[target] as T;
-  next[target] = moved;
+  next.splice(to, 0, ...next.splice(from, 1));
   return next;
 }
 

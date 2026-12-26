@@ -8,9 +8,9 @@ import type { DropdownMenuItem } from '@nuxt/ui';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
-import UIcon from '@nuxt/ui/components/Icon.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
+import DragGrip from '@/components/container/DragGrip.vue';
 import FieldHelp from '@/components/container/FieldHelp.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ChatEntryEditor from './ChatEntryEditor.vue';
@@ -129,7 +129,7 @@ async function saveComment(note: StarredNote): Promise<void> {
 
 // --- Order -------------------------------------------------------------------
 
-const { draggedId, startDrag, allowDrop, onDragOver, endDrag, drop, dropLine } = useDragOrder(
+const noteOrder = useDragOrder(
   () => notes.value.map((note) => note.id),
   place,
 );
@@ -146,7 +146,7 @@ const deletion = useConfirmDelete<ChatNote>({
   fallbackMessage: 'The note could not be deleted',
 });
 
-function menu(note: ChatNote, index: number): DropdownMenuItem[][] {
+function menu(note: ChatNote): DropdownMenuItem[][] {
   const quick = isQuick(note);
   const entry = noteEntry(note);
   const settled = note.edit === undefined;
@@ -154,7 +154,6 @@ function menu(note: ChatNote, index: number): DropdownMenuItem[][] {
     label: book.name,
     onSelect: () => void write(() => lore.updateStarred(note.id, buildStarredMovePatch(note, book.id))),
   }));
-  const order = notes.value;
   return [
     [
       ...(entry
@@ -179,20 +178,6 @@ function menu(note: ChatNote, index: number): DropdownMenuItem[][] {
             },
           ]
         : []),
-    ],
-    [
-      {
-        label: 'Move up',
-        icon: icons.chevronUp,
-        disabled: index === 0,
-        onSelect: () => void place(note.id, order[index - 1]!.id),
-      },
-      {
-        label: 'Move down',
-        icon: icons.chevronDown,
-        disabled: index === order.length - 1,
-        onSelect: () => void place(note.id, order[index + 2]?.id ?? null),
-      },
     ],
     [
       quick
@@ -244,23 +229,16 @@ function toggle(note: StarredNote, enabled: boolean): Promise<StarredNote | null
     <p v-if="notes.length === 0" data-starred-empty class="m-0 text-sm text-muted">
       Nothing noted yet. Add a note for what the AI must not forget, or star an entry of a lorebook.
     </p>
-    <ul v-if="notes.length > 0" class="m-0 flex min-w-0 list-none flex-col gap-2 p-0" @dragover="allowDrop" @drop.prevent="drop">
+    <ul v-if="notes.length > 0" class="m-0 flex min-w-0 list-none flex-col gap-2 p-0">
       <li
-        v-for="(note, index) in notes"
+        v-for="note in notes"
         :key="note.id"
         :data-starred-note="note.id"
         :data-starred-missing="note.missing ? 'true' : 'false'"
         class="relative min-w-0 rounded-lg border border-default bg-elevated/50 p-2"
-        :class="draggedId === note.id && 'opacity-50'"
-        @dragover="onDragOver($event, index)"
+        v-bind="noteOrder.item(note.id)"
         @focusout="leaveCard($event, note)"
       >
-        <div
-          v-if="dropLine(note.id)"
-          class="absolute inset-x-0 h-0.5 rounded-full bg-primary"
-          :class="dropLine(note.id) === 'after' ? '-bottom-1.5' : '-top-1.5'"
-          aria-hidden="true"
-        />
         <template v-if="editingId === note.id">
           <ChatEntryEditor
             :key="note.id"
@@ -293,20 +271,7 @@ function toggle(note: StarredNote, enabled: boolean): Promise<StarredNote | null
             :autofocus="note.id === addedId"
           >
             <template #before>
-              <button
-                v-if="notes.length > 1 && note.entry_id"
-                type="button"
-                draggable="true"
-                tabindex="-1"
-                aria-hidden="true"
-                data-starred-drag
-                class="-ms-1 flex shrink-0 cursor-grab items-center self-stretch text-dimmed hover:text-default pointer-coarse:hidden"
-                title="Drag to reorder"
-                @dragstart="startDrag($event, note.id)"
-                @dragend="endDrag"
-              >
-                <UIcon :name="icons.dragHandle" class="size-4" />
-              </button>
+              <DragGrip v-if="note.entry_id" :order="noteOrder" :id="note.id" :label="noteName(note)" />
             </template>
             <template v-if="note.entry_id" #after>
               <FieldHelp
@@ -315,7 +280,7 @@ function toggle(note: StarredNote, enabled: boolean): Promise<StarredNote | null
                 label="changing this note"
                 :text="NOT_TRANSIENT_HINT"
               />
-              <UDropdownMenu :items="menu(note, index)" :content="{ align: 'end' }">
+              <UDropdownMenu :items="menu(note)" :content="{ align: 'end' }">
                 <UButton
                   data-starred-menu
                   :icon="icons.ellipsis"

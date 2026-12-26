@@ -130,11 +130,8 @@ describe('editor display / tag / list helpers', () => {
   });
 
   it('moves list items and allocates unique names', () => {
-    expect(moveArrayItem(['a', 'b', 'c'], 1, 'up')).toEqual(['b', 'a', 'c']);
-    expect(moveArrayItem(['a', 'b', 'c'], 1, 'down')).toEqual(['a', 'c', 'b']);
-    expect(moveArrayItem(['a', 'b'], 0, 'up')).toBeNull();
-    expect(moveArrayItem(['a', 'b'], 1, 'down')).toBeNull();
-    expect(moveArrayItem(['a'], 9, 'up')).toBeNull();
+    expect(moveArrayItem(['a', 'b', 'c'], 2, 0)).toEqual(['c', 'a', 'b']);
+    expect(moveArrayItem(['a', 'b', 'c'], 0, 1)).toEqual(['b', 'a', 'c']);
 
     expect(uniqueName('Entry', [])).toBe('Entry');
     expect(uniqueName('Entry', ['entry'])).toBe('Entry 2');

@@ -184,6 +184,28 @@
   --long-text-width: none;
 }
 
+/* An item being dragged to another place, and the line where it would land
+   (composables/use-drag-order.ts). */
+[data-dragged] {
+  opacity: 0.5;
+}
+
+[data-drop='before'] {
+  box-shadow: 0 -3px 0 0 var(--ui-primary);
+}
+
+[data-drop='after'] {
+  box-shadow: 0 3px 0 0 var(--ui-primary);
+}
+
+[data-drop='before-side'] {
+  box-shadow: -3px 0 0 0 var(--ui-primary);
+}
+
+[data-drop='after-side'] {
+  box-shadow: 3px 0 0 0 var(--ui-primary);
+}
+
 /* The inset ring is painted under a scrollbar, so a scrolling text box would
    lose its edge there. The outline draws the same ring above it. */
 textarea.ring-inset {

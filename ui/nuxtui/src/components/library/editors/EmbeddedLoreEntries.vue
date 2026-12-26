@@ -6,7 +6,7 @@ import { computed } from 'vue';
 import EntryEditor from '@/components/panels/EntryEditor.vue';
 import { variantDefaults } from '@/composables/entry-form';
 import type { EntryEditorOutput, EntryVariant } from '@/composables/entry-form';
-import { duplicateArrayItem, firstLine, uniqueName } from './editor-helpers';
+import { duplicateArrayItem, firstLine, moveArrayItem, uniqueName } from './editor-helpers';
 import NestedList from './NestedList.vue';
 
 export interface EmbeddedLoreEntry {
@@ -51,13 +51,6 @@ function addEntry(): void {
   update([...entries.value, { key, position: 0, spec }]);
 }
 
-function moveEntry(index: number, direction: 'up' | 'down'): void {
-  const next = [...entries.value];
-  const target = direction === 'up' ? index - 1 : index + 1;
-  [next[index], next[target]] = [next[target]!, next[index]!];
-  update(next);
-}
-
 function changeEntry(index: number, { key, spec }: EntryEditorOutput): void {
   update(entries.value.map((entry, at) => (at === index ? { ...entry, key, spec } : entry)));
 }
@@ -79,7 +72,7 @@ function changeEntry(index: number, { key, spec }: EntryEditorOutput): void {
     :text-of="text"
     @add="addEntry"
     @guided="emit('guided')"
-    @move="moveEntry"
+    @move="(from, to) => update(moveArrayItem(entries, from, to))"
     @duplicate="(index) => update(duplicateArrayItem(entries, index, 'key'))"
     @remove="(index) => update(entries.filter((_, at) => at !== index))"
   >

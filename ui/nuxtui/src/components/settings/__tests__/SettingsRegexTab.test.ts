@@ -511,15 +511,14 @@ describe('SettingsRegexTab', () => {
     const { app } = mountRegexComponent(SettingsRegexTab);
     await settleRegex();
     await row(app, 'req-2').find('[data-regex-row-toggle]').trigger('click');
-    expect(row(app, 'req-2').find('[data-regex-row-move="down"]').attributes('disabled')).toBeDefined();
-    await row(app, 'req-2').find('[data-regex-row-move="up"]').trigger('click');
+    await row(app, 'req-2').find('[data-drag-grip]').trigger('keydown', { key: 'ArrowUp' });
     await settleRegex();
     expect(drafts().value.request.map((rule: { id: string }) => rule.id)).toEqual(['req-2', 'req-1']);
     expect(row(app, 'req-2').attributes('data-regex-expanded')).toBe('true');
     expect(row(app, 'req-1').attributes('data-regex-expanded')).toBe('false');
     await app.find('[data-regex-search]').setValue('foo');
     await settleRegex();
-    expect(app.find('[data-regex-row-move]').exists()).toBe(false);
+    expect(app.find('[data-drag-grip]').exists()).toBe(false);
   });
 
   it('deletes through ConfirmDialog and persists removal only on Save', async () => {

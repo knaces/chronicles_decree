@@ -139,7 +139,20 @@ const addTabItems = computed<DropdownMenuItem[][]>(() => [
 ]);
 
 function tabItems(tab: SurfaceTab): DropdownMenuItem[] {
+  const at = props.tabs.findIndex((other) => other.id === tab.id);
   return [
+    {
+      label: 'Move left',
+      icon: icons.chevronLeft,
+      disabled: at <= 0,
+      onSelect: () => emit('drop-tab', tab.id, props.tabs[at - 1]?.id ?? null),
+    },
+    {
+      label: 'Move right',
+      icon: icons.chevronRight,
+      disabled: at >= props.tabs.length - 1,
+      onSelect: () => emit('drop-tab', tab.id, props.tabs[at + 2]?.id ?? null),
+    },
     {
       label: 'Move to other side',
       icon: props.side === 'left' ? icons.panelRightOpen : icons.panelLeftOpen,
