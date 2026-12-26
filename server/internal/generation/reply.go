@@ -454,7 +454,7 @@ func (r *replyRun) runRegenerate(_ actionRecord) jobResult {
 			// R3: party-only stages target the newest primary reply.
 			idx := -1
 			for i := len(rows) - 1; i >= 0; i-- {
-				if IsPrimaryReplyRow(rows[i]) {
+				if chat.IsPrimaryReplyRow(rows[i]) {
 					idx = i
 					break
 				}
@@ -501,7 +501,7 @@ func (r *replyRun) runRegenerate(_ actionRecord) jobResult {
 		return r.finalizeRegenerate(opErr, rows)
 	}
 	// R3 response-row target: the kept row must be a primary reply row.
-	if !IsPrimaryReplyRow(row) {
+	if !chat.IsPrimaryReplyRow(row) {
 		return jobResult{Err: apperr.Validation("invalid regenerate target", "target row is not a primary reply row")}
 	}
 	if hasMain {
@@ -616,7 +616,7 @@ func (r *replyRun) runParty(_ actionRecord) jobResult {
 	}
 	var targetPrimary *chat.Row
 	for i := len(rows) - 1; i > lastBoundary; i-- {
-		if IsPrimaryReplyRow(rows[i]) {
+		if chat.IsPrimaryReplyRow(rows[i]) {
 			row := rows[i]
 			targetPrimary = &row
 			break

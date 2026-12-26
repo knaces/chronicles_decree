@@ -30,7 +30,7 @@ func (m *Manager) AutoImage(ctx context.Context, job *generation.JobHandle, repl
 		if chat.IsBoundary(row) {
 			turnID = row.ID
 		}
-		if generation.IsPrimaryReplyRow(row) {
+		if chat.IsPrimaryReplyRow(row) {
 			replies++
 		}
 		if row.ID == replyRowID {

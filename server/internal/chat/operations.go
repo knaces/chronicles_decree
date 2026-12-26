@@ -211,10 +211,10 @@ func normalizeStagePlans(plans []StagePlan) ([]StagePlan, error) {
 	return out, nil
 }
 
-// isPrimaryReplyRow reports whether a committed row is a primary scene reply
+// IsPrimaryReplyRow reports whether a committed row is a primary scene reply
 // (assistant, normal origin, no member, reply/continue/empty phase); greetings
 // and party/universe rows are excluded. It is the shared R3 target predicate.
-func isPrimaryReplyRow(row Row) bool {
+func IsPrimaryReplyRow(row Row) bool {
 	if row.Role != "assistant" || row.Origin != "" || row.MemberID != "" {
 		return false
 	}
@@ -385,7 +385,7 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 			if target.Origin == "greeting" || isBoundaryRow(target) {
 				return apperr.Validation("invalid regenerate target", "target row is not a response row")
 			}
-			if !isPrimaryReplyRow(target) {
+			if !IsPrimaryReplyRow(target) {
 				return apperr.Validation("invalid regenerate target", "target row is not a primary reply row")
 			}
 			boundaryID = target.Parent
@@ -729,7 +729,7 @@ func (m *Manager) Continue(ctx context.Context, chatID string) error {
 			return apperr.Validation("the last message is hidden from the prompt", "show it to the model again to continue it")
 		}
 		tailRowID = lastRow.ID
-		if isPrimaryReplyRow(lastRow) && strings.TrimSpace(lastRow.Text) != "" {
+		if IsPrimaryReplyRow(lastRow) && strings.TrimSpace(lastRow.Text) != "" {
 			extendRowID = lastRow.ID
 			primaryPos = lastRow.Position
 			return nil
@@ -819,7 +819,7 @@ func (m *Manager) AddPartyReplies(ctx context.Context, chatID string, stages []S
 			}
 		}
 		req.TailRowID = rows[len(rows)-1].ID
-		if i := slices.IndexFunc(turn, isPrimaryReplyRow); i > 0 {
+		if i := slices.IndexFunc(turn, IsPrimaryReplyRow); i > 0 {
 			turn = turn[i:]
 		}
 		for _, row := range turn {
@@ -897,7 +897,7 @@ func (m *Manager) RewritePartyReply(ctx context.Context, chatID, rowID string, s
 		}
 		// A hidden row is in no prompt, so it cannot be what the reply answers.
 		turn = slices.DeleteFunc(slices.Clone(turn), func(r Row) bool { return r.Meta.Hidden })
-		if i := slices.IndexFunc(turn, isPrimaryReplyRow); i > 0 {
+		if i := slices.IndexFunc(turn, IsPrimaryReplyRow); i > 0 {
 			turn = turn[i:]
 		}
 		if len(turn) == 0 {

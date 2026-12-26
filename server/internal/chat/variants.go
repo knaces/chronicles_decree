@@ -68,7 +68,7 @@ func keepAlternatives(variants []string, selected int) ([]string, int) {
 // are never replaced one for one have no key.
 func variantKey(r Row) string {
 	switch {
-	case isPrimaryReplyRow(r):
+	case IsPrimaryReplyRow(r):
 		if r.Meta.Phase == "continue" {
 			return ""
 		}
