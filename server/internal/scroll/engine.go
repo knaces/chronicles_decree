@@ -141,7 +141,7 @@ func connectionBudgetConfig(conn ConnectionSnapshot) ScrollBudgetConfig {
 	if conn.Scroll == nil {
 		return ScrollBudgetConfig{}
 	}
-	return conn.Scroll.Budget
+	return conn.Scroll.Budget.InForce()
 }
 
 func newestRowID(rows []Row) string {
@@ -1005,7 +1005,7 @@ func (e *ScrollEngine) rebuildEntry(
 	if floorGroups > initialRecent {
 		floorGroups = initialRecent
 	}
-	effectiveCT := currentTurnBudget(planMain, resolvedCfg, mcw)
+	effectiveCT := currentTurnBudget(planMain, mcw)
 
 	// Extension state is trimmable; drop it before the mandatory minimum can
 	// fail. Lower BudgetPriority values are higher priority; ties drop later.

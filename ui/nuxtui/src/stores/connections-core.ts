@@ -93,9 +93,9 @@ function cloneRecord(value: unknown): Record<string, unknown> {
 
 // Typed prompt-cache modes live inside the raw scroll override at
 // `scroll.cache.billing_mode` / `scroll.cache.keepalive` (server defaults
-// payg/auto when absent). The raw record stays the single source of truth so
-// the Scroll (JSON) editor and the typed selects always agree; an empty
-// string is the unset sentinel and serializes by omitting the key.
+// payg/auto when absent). The raw record is what is saved, so keys without a
+// field of their own (`cache.override`) survive a save; an empty string is the
+// unset sentinel and serializes by omitting the key.
 export function connectionScrollCacheValue(scroll: unknown, key: ScrollCacheModeKey): string {
   if (!isRecord(scroll) || !isRecord(scroll.cache)) return '';
   const value = scroll.cache[key];
@@ -277,8 +277,8 @@ export function apiDraftToPatch(
   return body;
 }
 
-/** Context size a new connection starts with until its model's own is known. */
-export const DEFAULT_CONTEXT_SIZE = 8192;
+/** Context size of a new connection while the maximum of its model is not known. */
+export const DEFAULT_CONTEXT_SIZE = 32768;
 
 export function emptyConnectionDraft(): ConnectionDraftValue {
   return {

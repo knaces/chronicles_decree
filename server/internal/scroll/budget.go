@@ -4,6 +4,7 @@ package scroll
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"strings"
 
@@ -14,9 +15,7 @@ import (
 // Shipped defaults (mirrored from the scroll catalog; W2/W4 resolve config
 // before constructing snapshots, these only fill absent/zero fields).
 const (
-	DefaultRampMin               = 8192
-	DefaultRampMax               = 65536
-	DefaultCurrentTurnPercent    = 5
+	currentTurnPercent           = 5
 	DefaultRecentRounds          = 4
 	DefaultLorePercent           = 25
 	DefaultLoreTransientPercent  = 40
@@ -33,6 +32,11 @@ const (
 	DefaultCompressionCustomKeep = 0.65
 	MinCurrentTurnBuffer         = 512
 	MaxCurrentTurnBuffer         = 4000
+
+	// The Auto split moves from its small to its large form between these
+	// context sizes. They shape one formula; they are not settings.
+	autoSmallContext = 8192
+	autoLargeContext = 65536
 )
 
 // BudgetInput is the pure plan input.
@@ -159,36 +163,51 @@ func LoreBudgetFor(mcw int, l LoreSettings) int {
 
 // ResolvedBudget is the effective budget config after defaults.
 type ResolvedBudget struct {
-	Mode               string
-	Preset             string
-	Compression        string
-	RebuildTurns       int
-	CurrentTurnTokens  int
-	CurrentTurnPercent int
-	RecentRounds       int
-	Shares             BudgetShares
-	RampMin            int
-	RampMax            int
+	Mode         string
+	Preset       string
+	Compression  string
+	RebuildTurns int
+	RecentRounds int
+	Shares       BudgetShares
+}
+
+// retiredBudgetKeys were settings once: thresholds beside the context size, and
+// room for a message that is measured anyway.
+var retiredBudgetKeys = []string{"ramp_min", "ramp_max", "current_turn_percent", "current_turn_tokens"}
+
+// WithoutRetiredBudgetKeys is a saved budget block without the settings that no
+// longer exist, so data saved with them still passes the strict decode.
+func WithoutRetiredBudgetKeys(budget map[string]any) map[string]any {
+	out := maps.Clone(budget)
+	for _, key := range retiredBudgetKeys {
+		delete(out, key)
+	}
+	return out
+}
+
+// InForce is the config as the prompt uses it: a Simple split has only its
+// preset, so saved Advanced values wait for Advanced without any effect.
+func (cfg ScrollBudgetConfig) InForce() ScrollBudgetConfig {
+	if NormalizedBudgetMode(cfg.Mode) == "advanced" {
+		return cfg
+	}
+	rounds := DefaultRecentRounds
+	return ScrollBudgetConfig{
+		Mode:         cfg.Mode,
+		Preset:       cfg.Preset,
+		Compression:  CompressionProfileBalanced,
+		RecentRounds: &rounds,
+	}
 }
 
 func resolveBudgetConfig(cfg ScrollBudgetConfig) ResolvedBudget {
 	out := ResolvedBudget{
-		Mode:               NormalizedBudgetMode(cfg.Mode),
-		Preset:             NormalizedBudgetPreset(cfg.Preset),
-		Compression:        NormalizeCompressionProfile(cfg.Compression),
-		RebuildTurns:       cfg.RebuildTurns,
-		CurrentTurnTokens:  0,
-		CurrentTurnPercent: DefaultCurrentTurnPercent,
-		RecentRounds:       DefaultRecentRounds,
-		Shares:             cfg.Shares,
-		RampMin:            cfg.RampMin,
-		RampMax:            cfg.RampMax,
-	}
-	if cfg.CurrentTurnTokens != nil {
-		out.CurrentTurnTokens = *cfg.CurrentTurnTokens
-	}
-	if cfg.CurrentTurnPercent != nil {
-		out.CurrentTurnPercent = *cfg.CurrentTurnPercent
+		Mode:         NormalizedBudgetMode(cfg.Mode),
+		Preset:       NormalizedBudgetPreset(cfg.Preset),
+		Compression:  NormalizeCompressionProfile(cfg.Compression),
+		RebuildTurns: cfg.RebuildTurns,
+		RecentRounds: DefaultRecentRounds,
+		Shares:       cfg.Shares,
 	}
 	if cfg.RecentRounds != nil {
 		out.RecentRounds = *cfg.RecentRounds
@@ -196,30 +215,19 @@ func resolveBudgetConfig(cfg ScrollBudgetConfig) ResolvedBudget {
 	if out.RecentRounds < 0 {
 		out.RecentRounds = 0
 	}
-	if out.CurrentTurnTokens < 0 {
-		out.CurrentTurnTokens = 0
-	}
-	if out.CurrentTurnPercent < 0 {
-		out.CurrentTurnPercent = 0
-	}
-	if out.RampMin <= 0 {
-		out.RampMin = DefaultRampMin
-	}
-	if out.RampMax <= 0 || out.RampMax <= out.RampMin {
-		out.RampMax = DefaultRampMax
-	}
 	return out
 }
 
-// budgetScale maps MCW onto 0..1 between the configured ramp bounds.
-func budgetScale(mcw, rampMin, rampMax int) float64 {
-	if mcw <= rampMin {
+// budgetScale maps the context size onto 0..1, from the small to the large
+// form of the Auto split.
+func budgetScale(mcw int) float64 {
+	if mcw <= autoSmallContext {
 		return 0
 	}
-	if mcw >= rampMax {
+	if mcw >= autoLargeContext {
 		return 1
 	}
-	return float64(mcw-rampMin) / float64(rampMax-rampMin)
+	return float64(mcw-autoSmallContext) / float64(autoLargeContext-autoSmallContext)
 }
 
 type resolvedShares struct {
@@ -270,7 +278,7 @@ func applySimplePreset(out *resolvedShares, preset string) {
 }
 
 func resolveShares(mcw int, cfg ResolvedBudget) resolvedShares {
-	s := budgetScale(mcw, cfg.RampMin, cfg.RampMax)
+	s := budgetScale(mcw)
 	out := resolvedShares{
 		reserved:  0.15 + 0.05*s,
 		verbatim:  0.55 - 0.10*s,
@@ -286,8 +294,11 @@ func resolveShares(mcw int, cfg ResolvedBudget) resolvedShares {
 			out.summaryOn = true
 		} else {
 			applySimplePreset(&out, cfg.Preset)
-			out.warnings = append(out.warnings,
-				"advanced shares incomplete or over 100%; using the Simple split")
+			// No shares at all is Advanced with every share left on Auto.
+			if cfg.Shares != (BudgetShares{}) {
+				out.warnings = append(out.warnings,
+					"advanced shares incomplete or over 100%; using the Simple split")
+			}
 		}
 	} else {
 		applySimplePreset(&out, cfg.Preset)
@@ -401,7 +412,7 @@ func PlanBudget(in BudgetInput) (BudgetReport, error) {
 		Mode:        cfg.Mode,
 		Preset:      cfg.Preset,
 		Compression: cfg.Compression,
-		Scale:       math.Round(budgetScale(in.MCW, cfg.RampMin, cfg.RampMax)*1000) / 1000,
+		Scale:       math.Round(budgetScale(in.MCW)*1000) / 1000,
 		Hard:        hard,
 		Available:   at,
 		AT:          at,
@@ -443,7 +454,7 @@ func DraftShares(req ShareDraftRequest) (ShareDraftResponse, error) {
 		Mode:        cfg.Mode,
 		Preset:      cfg.Preset,
 		Compression: cfg.Compression,
-		Scale:       math.Round(budgetScale(req.MCW, cfg.RampMin, cfg.RampMax)*1000) / 1000,
+		Scale:       math.Round(budgetScale(req.MCW)*1000) / 1000,
 		Available:   req.MCW,
 		AT:          req.MCW,
 		SummaryOn:   shares.summaryOn,
@@ -469,8 +480,6 @@ func SimpleShares(mcw int, cfg ScrollBudgetConfig) BudgetTargets {
 		Mode:        "simple",
 		Preset:      cfg.Preset,
 		Compression: cfg.Compression,
-		RampMin:     cfg.RampMin,
-		RampMax:     cfg.RampMax,
 	})
 	shares := resolveShares(mcw, simple)
 	return roundedTargets(mcw, shares)

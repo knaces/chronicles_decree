@@ -29,6 +29,7 @@ import {
   useDraftsStore,
   useSettingsStore,
 } from '@/stores';
+import type { ConnectionDraftValue } from '@/stores';
 
 enableAutoUnmount(afterEach);
 
@@ -388,11 +389,17 @@ describe('ConnectionEditor', () => {
     expect(query('[data-connection-billing-mode]')).toBeTruthy();
     expect(query('[data-connection-keepalive]')).toBeTruthy();
 
-    // A bad enum typed into the raw Scroll JSON blocks Save inline.
-    setInput(
-      '[data-object-json="scroll"]',
-      '{"budget":{"reserved":100},"cache":{"billing_mode":"nope","keepalive":"off","override":{"profile":"deepseek-disk"}}}',
-    );
+    // A bad saved value blocks Save inline.
+    const drafts = useDraftsStore();
+    const key = draftKey('connection', 'conn1');
+    const draft = drafts.get<ConnectionDraftValue>(key)!;
+    drafts.setValue(key, {
+      ...draft.value,
+      scroll: {
+        budget: { reserved: 100 },
+        cache: { billing_mode: 'nope', keepalive: 'off', override: { profile: 'deepseek-disk' } },
+      },
+    });
     await settle();
     expect(
       query('[data-connection-field-error="scroll.cache.billing_mode"]').textContent,
@@ -424,6 +431,57 @@ describe('ConnectionEditor', () => {
     };
     expect(body.scroll).toEqual(updated.scroll);
     expect(body.scroll).not.toEqual(expect.objectContaining({ cache: expect.objectContaining({ keepalive: expect.anything() }) }));
+  });
+
+  it('prefills the Advanced split, keeps only changed values, and hides it on Simple', async () => {
+    connHarness.connections.list.mockResolvedValue([
+      initialConnection({ context_size: 8192, scroll: { cache: { override: { profile: 'x' } } } }),
+    ]);
+    const { app } = mountInApp(ConnectionEditor, { context: connectionContext('conn1') });
+    await settle();
+    const scroll = () =>
+      useDraftsStore().get<ConnectionDraftValue>(draftKey('connection', 'conn1'))!.value.scroll;
+    const pick = async (tab: string) => {
+      const trigger = app
+        .findAll('[role="tab"]')
+        .find((el) => el.find(`[data-budget-tab="${tab}"]`).exists())!;
+      await trigger.trigger('mousedown', { button: 0 });
+      await trigger.trigger('click');
+      await settle();
+    };
+    const share = (name: string) =>
+      query<HTMLInputElement>(
+        `[data-profile-input="scroll.connection.budget.shares.${name}"] input, input[data-profile-input="scroll.connection.budget.shares.${name}"]`,
+      );
+    expect(queryAll('[data-field-group] [data-profile-input*="shares"]')).toHaveLength(0);
+    expect(queryAll('[data-object-json="scroll"]')).toHaveLength(0);
+
+    await pick('advanced');
+    expect([share('reserved').value, share('verbatim').value, share('compression').value]).toEqual([
+      '15', '55', '20',
+    ]);
+    expect(
+      query('[data-profile-field="scroll.connection.budget.compression"] [role="combobox"]').textContent,
+    ).toContain('On');
+    expect(scroll()).toEqual({ budget: { mode: 'advanced' }, cache: { override: { profile: 'x' } } });
+
+    const input = share('reserved');
+    input.value = '25';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    expect(scroll().budget).toEqual({
+      mode: 'advanced',
+      shares: { reserved: 25, verbatim: 55, compression: 20 },
+    });
+
+    await pick('simple');
+    expect(queryAll('[data-profile-input*="shares"]')).toHaveLength(0);
+    await pick('advanced');
+    expect(share('reserved').value).toBe('25');
+    clickButton('[data-profile-field="scroll.connection.budget.shares.reserved"] [data-profile-reset]');
+    await settle();
+    expect(share('reserved').value).toBe('15');
+    expect(scroll().budget).toEqual({ mode: 'advanced' });
   });
 
   it('creates a connection, selects the returned id with the create draft closed, and shows derived defaults', async () => {

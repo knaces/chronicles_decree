@@ -173,9 +173,9 @@ No foreign keys.
 
 ## Tier: profile
 
-Schema version: 12
+Schema version: 13
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13
 
 ### Tables
 

@@ -38,13 +38,13 @@ func TestInternalProfileScrollConnectionOverridesAndFallback(t *testing.T) {
 		t.Fatalf("Profile.Get: %v", err)
 	}
 	if _, err := sp.Profile.Patch(ctx, profileSnap.Revision, map[string]any{
-		"scroll.connection.budget.recent_rounds":        2,
-		"scroll.connection.budget.current_turn_percent": 0,
-		"scroll.connection.cache.ttl_secs":              123,
-		"scroll.connection.cache.previous_response_id":  "off",
-		"scroll.connection.cache.billing_mode":          "subscription",
-		"scroll.connection.cache.keepalive":             "off",
-		"scroll.connection.cache.override.profile":      "deepseek-disk",
+		"scroll.connection.budget.mode":                "advanced",
+		"scroll.connection.budget.recent_rounds":       2,
+		"scroll.connection.cache.ttl_secs":             123,
+		"scroll.connection.cache.previous_response_id": "off",
+		"scroll.connection.cache.billing_mode":         "subscription",
+		"scroll.connection.cache.keepalive":            "off",
+		"scroll.connection.cache.override.profile":     "deepseek-disk",
 	}, nil); err != nil {
 		t.Fatalf("Profile.Patch scroll overrides: %v", err)
 	}
@@ -54,8 +54,6 @@ func TestInternalProfileScrollConnectionOverridesAndFallback(t *testing.T) {
 	}
 	if overridden.Scroll == nil || overridden.Scroll.Budget.RecentRounds == nil ||
 		*overridden.Scroll.Budget.RecentRounds != 2 ||
-		overridden.Scroll.Budget.CurrentTurnPercent == nil ||
-		*overridden.Scroll.Budget.CurrentTurnPercent != 0 ||
 		overridden.Scroll.Cache.TTLSeconds != 123 ||
 		overridden.Scroll.Cache.PreviousResponseID != "off" ||
 		overridden.Scroll.Cache.BillingMode != "subscription" ||
@@ -100,7 +98,6 @@ func TestInternalProfileScrollConnectionOverridesAndFallback(t *testing.T) {
 	}
 	if laid.Scroll.Budget.Mode != "advanced" || laid.Scroll.Budget.RecentRounds == nil ||
 		*laid.Scroll.Budget.RecentRounds != 0 ||
-		laid.Scroll.Budget.CurrentTurnPercent == nil || *laid.Scroll.Budget.CurrentTurnPercent != 0 ||
 		laid.Scroll.Cache.TTLSeconds != 123 || laid.Scroll.Cache.PreviousResponseID != "auto" ||
 		laid.Scroll.Cache.PromptCacheKey != "off" ||
 		laid.Scroll.Cache.BillingMode != "payg" || laid.Scroll.Cache.Keepalive != "auto" ||
@@ -114,8 +111,8 @@ func TestInternalProfileScrollConnectionOverridesAndFallback(t *testing.T) {
 		t.Fatalf("Profile.Get second: %v", err)
 	}
 	if _, err := sp.Profile.Patch(ctx, profileSnap.Revision, nil, []string{
+		"scroll.connection.budget.mode",
 		"scroll.connection.budget.recent_rounds",
-		"scroll.connection.budget.current_turn_percent",
 		"scroll.connection.cache.ttl_secs",
 		"scroll.connection.cache.previous_response_id",
 		"scroll.connection.cache.billing_mode",
@@ -150,12 +147,12 @@ func TestInternalExplicitZeroScrollSettingsResolution(t *testing.T) {
 		t.Fatalf("Profile.Get: %v", err)
 	}
 	if _, err := sp.Profile.Patch(ctx, profileSnap.Revision, map[string]any{
-		"scroll.lore.transient_percent":                 0,
-		"scroll.lore.append_percent":                    0,
-		"scroll.lore.append_tokens":                     0,
-		"scroll.recall.max_tokens":                      1200,
-		"scroll.connection.budget.recent_rounds":        0,
-		"scroll.connection.budget.current_turn_percent": 0,
+		"scroll.lore.transient_percent":          0,
+		"scroll.lore.append_percent":             0,
+		"scroll.lore.append_tokens":              0,
+		"scroll.recall.max_tokens":               1200,
+		"scroll.connection.budget.mode":          "advanced",
+		"scroll.connection.budget.recent_rounds": 0,
 	}, nil); err != nil {
 		t.Fatalf("Profile.Patch zero scroll: %v", err)
 	}
@@ -178,8 +175,7 @@ func TestInternalExplicitZeroScrollSettingsResolution(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ScrollConnection: %v", err)
 	}
-	if sc.Scroll == nil || sc.Scroll.Budget.RecentRounds == nil || *sc.Scroll.Budget.RecentRounds != 0 ||
-		sc.Scroll.Budget.CurrentTurnPercent == nil || *sc.Scroll.Budget.CurrentTurnPercent != 0 {
+	if sc.Scroll == nil || sc.Scroll.Budget.RecentRounds == nil || *sc.Scroll.Budget.RecentRounds != 0 {
 		t.Fatalf("explicit zero connection budget = %+v", sc.Scroll)
 	}
 }

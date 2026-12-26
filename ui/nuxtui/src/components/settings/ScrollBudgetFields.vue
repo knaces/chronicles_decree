@@ -1,58 +1,114 @@
 <script setup lang="ts">
-// The context split settings (mode, preset, and what Advanced opens up), used
-// by Settings > Scroll and by a connection that sets its own split. Fields go
-// straight into the grid of the card around them.
+// The context split settings, used by Settings > Scroll and by a connection
+// that sets its own split: one bordered block with a Simple and an Advanced
+// tab. The tab is the mode, and only its fields show. Advanced fields show the
+// value in force, worked out from the context size until somebody sets one.
 import { computed } from 'vue';
+import UTabs from '@nuxt/ui/components/Tabs.vue';
 import ConfigField from '@/components/config-form/ConfigField.vue';
 import ConfigFieldControl from '@/components/config-form/ConfigFieldControl.vue';
+import ConfigNumberField from '@/components/config-form/ConfigNumberField.vue';
+import FieldGroup from '@/components/container/FieldGroup.vue';
 import type { ConfigControlController, ConfigFieldController } from '@/components/config-form/types';
-import { isSimpleConfigControl } from '@/components/config-form/config-form-helpers';
-import { BUDGET_SHARE_PATHS, budgetSplit } from '@/stores';
+import {
+  BUDGET_SHARE_PATHS,
+  DEFAULT_CONTEXT_SIZE,
+  budgetSplit,
+  calculatedBudgetValue,
+} from '@/stores';
 import type { ProfileFieldDef } from '@/stores';
 
 const PREFIX = 'scroll.connection.budget.';
-const MODE_PATH = `${PREFIX}mode`;
-const PRESET_PATH = `${PREFIX}preset`;
+const MODE = `${PREFIX}mode`;
+const PRESET = `${PREFIX}preset`;
+const COMPRESSION = `${PREFIX}compression`;
+const ROUNDS = `${PREFIX}recent_rounds`;
+const REBUILD = `${PREFIX}rebuild_turns`;
+// 0 in these means "work it out".
+const ZERO_IS_CALCULATED: readonly string[] = [REBUILD];
+const TABS = [
+  { label: 'Simple', value: 'simple' },
+  { label: 'Advanced', value: 'advanced' },
+];
 
 const props = withDefaults(
   defineProps<{
-    form: ConfigFieldController & ConfigControlController;
+    form: ConfigFieldController &
+      ConfigControlController & { inheritedValue?: (path: string) => unknown };
     defs: readonly ProfileFieldDef[];
-    /** Room for the prompt, to state shares in tokens; 0 when it is not one size. */
+    /** The context size the values are worked out for; 0 when there is none. */
     windowTokens?: number;
-    /** Show what only Advanced changes in that mode, or where it is set. */
-    drilldown?: boolean;
-    /** Name of where an empty field takes its value from. */
-    inheritsFrom?: string;
   }>(),
-  { windowTokens: 0, drilldown: false, inheritsFrom: '' },
+  { windowTokens: 0 },
 );
 const emit = defineEmits<{ reset: [path: string] }>();
 
-const advanced = computed(() => props.form.effectiveValue(MODE_PATH) === 'advanced');
-const split = computed(() =>
-  budgetSplit(props.windowTokens, (key) => props.form.effectiveValue(PREFIX + key)),
-);
+const contextSize = computed(() => props.windowTokens || DEFAULT_CONTEXT_SIZE);
+const budget = (key: string): unknown => props.form.effectiveValue(PREFIX + key);
+const mode = computed(() => (budget('mode') === 'advanced' ? 'advanced' : 'simple'));
+const split = computed(() => budgetSplit(contextSize.value, budget));
 
+const byPath = computed(() => new Map(props.defs.map((def) => [def.path, def])));
+const def = (path: string): ProfileFieldDef => byPath.value.get(path)!;
 const isShare = (path: string): boolean => (BUDGET_SHARE_PATHS as readonly string[]).includes(path);
+const key = (path: string): string => path.slice(PREFIX.length);
 
-const shown = computed(() =>
-  props.defs.filter(
-    ({ path }) =>
-      !props.drilldown ||
-      path === MODE_PATH ||
-      (path === PRESET_PATH ? !advanced.value : advanced.value || props.form.hasStoredLeaf(path)),
-  ),
-);
+function setMode(next: string | number): void {
+  if (!props.form.saving) props.form.setField(MODE, String(next));
+}
+
+// Shares saved as fractions of 1 read as percent like all others.
+const shareUnit = computed(() => {
+  const shares = BUDGET_SHARE_PATHS.map((path) => props.form.effectiveValue(path));
+  return shares.every((share) => typeof share === 'number' && share <= 1) ? 100 : 1;
+});
+
+/** The number in force: set here or inherited, else worked out. */
+function shown(path: string): number | undefined {
+  const value = props.form.effectiveValue(path);
+  if (typeof value === 'number' && !(value === 0 && ZERO_IS_CALCULATED.includes(path))) {
+    return isShare(path) ? Number((value * shareUnit.value).toFixed(4)) : value;
+  }
+  return calculatedBudgetValue(contextSize.value, key(path), budget);
+}
+
+/** What a field goes back to: the inherited value, else the calculated one. */
+function base(path: string): unknown {
+  const inherited = props.form.inheritedValue?.(path);
+  return inherited || calculatedBudgetValue(contextSize.value, key(path), budget);
+}
+
+/** Setting one share fixes all three: the server takes them only together. */
+function setNumber(path: string, value: number | null): void {
+  if (value === null || props.form.saving) return;
+  const next = (isShare(path) ? BUDGET_SHARE_PATHS : [path]).map(
+    (each) => [each, each === path ? value : shown(each)] as const,
+  );
+  // Typed back to what it follows anyway: nothing of its own to keep.
+  if (props.form.inheritedValue && next.every(([each, number]) => number === base(each))) {
+    reset(path);
+    return;
+  }
+  for (const [each, number] of next) props.form.setField(each, number);
+}
+
+function reset(path: string): void {
+  for (const each of isShare(path) ? BUDGET_SHARE_PATHS : [path]) emit('reset', each);
+}
 
 const tokens = (share: number): string =>
-  Math.round(share * props.windowTokens).toLocaleString('en-US');
+  Math.round(share * contextSize.value).toLocaleString('en-US');
 
-function help(def: ProfileFieldDef): string | undefined {
-  if (!props.windowTokens || !isShare(def.path)) return def.help;
-  const share = split.value[def.path.split('.').pop() as keyof typeof split.value];
-  return `Up to ${tokens(share)} tokens. ${def.help ?? ''}`;
+function shareNote(path: string): string {
+  const share = split.value[key(path).slice('shares.'.length) as keyof typeof split.value];
+  if (path === BUDGET_SHARE_PATHS[2] && budget('compression') === 'off') return 'Not used: shortening is off';
+  return props.windowTokens ? `Up to ${tokens(share)} tokens` : '';
 }
+
+const summaryHint = computed(() => {
+  const percent = Math.round(split.value.summary * 1000) / 10;
+  return `The rest, ${percent}%, holds the summary of still older turns. Changing one sets all three.`;
+});
 
 const splitText = computed(() => {
   const { reserved, verbatim, compression, summary } = split.value;
@@ -67,62 +123,116 @@ const splitText = computed(() => {
     .map(([share, label]) => `${tokens(share)} ${label}`)
     .join(', ');
 });
-
-function placeholder(path: string): string | undefined {
-  if (!props.inheritsFrom) return undefined;
-  const value = props.form.effectiveValue(path);
-  return value === undefined || value === null || value === ''
-    ? 'Not set'
-    : `From ${props.inheritsFrom}: ${value}`;
-}
-
-// Advanced without its three shares is not a split: start from the one in force.
-const control: ConfigControlController = {
-  get saving() {
-    return props.form.saving;
-  },
-  get syncToken() {
-    return props.form.syncToken;
-  },
-  leafValue: (path) => props.form.leafValue(path),
-  effectiveValue: (path) => props.form.effectiveValue(path),
-  setLocalErrors: (key, errors) => props.form.setLocalErrors(key, errors),
-  setField(path, value) {
-    const before = { ...split.value };
-    props.form.setField(path, value);
-    if (path !== MODE_PATH || value !== 'advanced') return;
-    if (BUDGET_SHARE_PATHS.every((share) => typeof props.form.effectiveValue(share) === 'number')) return;
-    for (const share of BUDGET_SHARE_PATHS) {
-      const key = share.split('.').pop() as keyof typeof before;
-      props.form.setField(share, Math.floor(before[key] * 100));
-    }
-  },
-};
 </script>
 
 <template>
-  <ConfigField
-    v-for="def in shown"
-    :key="def.path"
-    :form="props.form"
-    :path="def.path"
-    :label="def.label"
-    :help="help(def)"
-    :inline="isSimpleConfigControl(def.control)"
-    :disabled="isShare(def.path) && !advanced"
-    @reset="emit('reset', def.path)"
+  <div
+    data-budget-fields
+    class="col-span-full ms-2 flex min-w-0 flex-col gap-3 rounded-lg border border-default p-3 sm:ms-4"
   >
-    <ConfigFieldControl
-      :form="control"
-      :def="def"
-      :min="def.min"
-      :max="def.max"
-      :placeholder="placeholder(def.path)"
-      :disabled="isShare(def.path) && !advanced"
-    />
-  </ConfigField>
-  <p v-if="props.windowTokens" data-budget-split class="col-span-full m-0 text-xs text-muted">
-    Of {{ props.windowTokens.toLocaleString('en-US') }} prompt tokens: {{ splitText }}. Instructions,
-    lore and the newest message come off first.
-  </p>
+    <ConfigField
+      :form="props.form"
+      :path="MODE"
+      :label="def(MODE).label"
+      :help="def(MODE).help"
+      @reset="emit('reset', MODE)"
+    >
+      <UTabs
+        :items="TABS"
+        :model-value="mode"
+        activation-mode="manual"
+        variant="link"
+        color="primary"
+        size="sm"
+        class="min-w-0"
+        :ui="{ root: 'items-stretch gap-3', trigger: 'touch-target', content: 'min-w-0' }"
+        @update:model-value="setMode"
+      >
+        <template #default="{ item }">
+          <span :data-budget-tab="item.value">{{ item.label }}</span>
+        </template>
+        <template #content="{ item }">
+          <ConfigField
+            v-if="item.value === 'simple'"
+            :form="props.form"
+            :path="PRESET"
+            :label="def(PRESET).label"
+            :help="def(PRESET).help"
+            inline
+            @reset="emit('reset', PRESET)"
+          >
+            <ConfigFieldControl :form="props.form" :def="def(PRESET)" />
+          </ConfigField>
+          <div v-else class="flex min-w-0 flex-wrap items-stretch gap-3">
+            <FieldGroup title="How the context is split" :fields="3" :hint="summaryHint">
+              <ConfigField
+                v-for="path in BUDGET_SHARE_PATHS"
+                :key="path"
+                :form="props.form"
+                :path="path"
+                :label="def(path).label"
+                :help="def(path).help"
+                :note="shareNote(path)"
+                inline
+                @reset="reset(path)"
+              >
+                <ConfigNumberField
+                  :data-profile-input="path"
+                  :model-value="shown(path)"
+                  :label="def(path).label"
+                  :min="0"
+                  :max="100"
+                  prefilled
+                  :disabled="props.form.saving"
+                  :sync-token="props.form.syncToken"
+                  @update:model-value="(value) => setNumber(path, value)"
+                  @update:invalid="(message) => props.form.setLocalErrors(path, message ? [message] : [])"
+                />
+              </ConfigField>
+            </FieldGroup>
+            <FieldGroup title="Shortening and rebuilds" :fields="3">
+              <ConfigField
+                :form="props.form"
+                :path="COMPRESSION"
+                :label="def(COMPRESSION).label"
+                :help="def(COMPRESSION).help"
+                inline
+                @reset="emit('reset', COMPRESSION)"
+              >
+                <ConfigFieldControl :form="props.form" :def="def(COMPRESSION)" />
+              </ConfigField>
+              <ConfigField
+                v-for="path in [ROUNDS, REBUILD]"
+                :key="path"
+                :form="props.form"
+                :path="path"
+                :label="def(path).label"
+                :help="def(path).help"
+                inline
+                @reset="reset(path)"
+              >
+                <ConfigNumberField
+                  :data-profile-input="path"
+                  :model-value="shown(path)"
+                  :label="def(path).label"
+                  integer
+                  :min="def(path).min"
+                  prefilled
+                  :disabled="props.form.saving"
+                  :sync-token="props.form.syncToken"
+                  @update:model-value="(value) => setNumber(path, value)"
+                  @update:invalid="(message) => props.form.setLocalErrors(path, message ? [message] : [])"
+                />
+              </ConfigField>
+            </FieldGroup>
+          </div>
+        </template>
+      </UTabs>
+    </ConfigField>
+    <p v-if="props.windowTokens" data-budget-split class="m-0 text-xs text-muted">
+      Of {{ contextSize.toLocaleString('en-US') }} tokens: {{ splitText }}. Instructions, lore and the
+      newest turns come off first.
+    </p>
+    <slot />
+  </div>
 </template>

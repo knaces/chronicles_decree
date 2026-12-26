@@ -533,31 +533,48 @@ export type ConnectionBudgetForm = ConfigFieldController &
     /** Settings this connection sets itself. */
     readonly ownPaths: string[];
     readonly invalid: boolean;
+    /** What the connection follows where it sets nothing itself. */
+    inheritedValue(path: string): unknown;
     resetField(path: string): void;
     clearAll(): void;
   };
 
 /**
- * The context split fields of Settings > Scroll, bound to a connection's
- * `scroll.budget`. A key the connection leaves out follows Settings, so the
- * Scroll JSON stays the one place the values are kept.
+ * The context split and prompt cache fields of Settings > Scroll, bound to a
+ * connection's `scroll` block. A key the connection leaves out follows Settings;
+ * Advanced values there count only while Settings itself is on Advanced.
  */
 export function useConnectionBudgetForm(source: {
   scroll: () => Record<string, unknown> | undefined;
   update: (mutator: (scroll: Record<string, unknown>) => Record<string, unknown>) => void;
   saving: () => boolean;
-}): { form: ConnectionBudgetForm; defs: ProfileFieldDef[] } {
+}): { form: ConnectionBudgetForm; defs: ProfileFieldDef[]; cacheDefs: ProfileFieldDef[] } {
   const settings = useSettingsStore();
-  const defs = profileFieldDefs('scroll').filter(({ path }) =>
-    path.startsWith(`${BUDGET_PREFIX}budget.`),
-  );
+  const block = (name: string): ProfileFieldDef[] =>
+    profileFieldDefs('scroll').filter(({ path }) => path.startsWith(`${BUDGET_PREFIX}${name}.`));
+  const defs = block('budget');
+  const cacheDefs = block('cache');
+  const modePath = `${BUDGET_PREFIX}budget.mode`;
+  const isAdvancedOnly = (path: string): boolean =>
+    path.startsWith(`${BUDGET_PREFIX}budget.`) &&
+    path !== modePath &&
+    path !== `${BUDGET_PREFIX}budget.preset`;
   const localErrors = ref<Record<string, string>>({});
   const syncToken = ref(0);
 
   const leafValue = (path: string): unknown =>
     getByPath(source.scroll() ?? {}, path.slice(BUDGET_PREFIX.length)) ?? undefined;
-  const effectiveValue = (path: string): unknown =>
-    leafValue(path) ?? getByPath(settings.effectiveValues, path) ?? undefined;
+  const settingsValue = (path: string): unknown =>
+    getByPath(settings.effectiveValues, path) ?? undefined;
+  // While Settings is on Simple, Advanced starts from Auto: shortening on, and
+  // the numbers worked out from the context size.
+  const inheritedValue = (path: string): unknown => {
+    if (!isAdvancedOnly(path) || settingsValue(modePath) === 'advanced') return settingsValue(path);
+    return path === `${BUDGET_PREFIX}budget.compression` ? 'balanced' : undefined;
+  };
+  const effectiveValue = (path: string): unknown => leafValue(path) ?? inheritedValue(path);
+  const inForce = (path: string): boolean =>
+    !isAdvancedOnly(path) || effectiveValue(modePath) === 'advanced';
   const hasStoredLeaf = (path: string): boolean => leafValue(path) !== undefined;
 
   function setField(path: string, value: unknown): void {
@@ -574,12 +591,12 @@ export function useConnectionBudgetForm(source: {
   const ownPaths = computed(() => defs.map(({ path }) => path).filter(hasStoredLeaf));
   const errors = computed<Record<string, string>>(() => {
     const out: Record<string, string> = {};
-    for (const def of defs) {
-      const issue = hasStoredLeaf(def.path) ? validateLeafValue(def, leafValue(def.path)) : null;
+    for (const def of [...defs, ...cacheDefs]) {
+      const issue = hasStoredLeaf(def.path) && inForce(def.path) ? validateLeafValue(def, leafValue(def.path)) : null;
       if (issue) out[def.path] = issue;
     }
     const total = BUDGET_SHARE_PATHS.reduce((sum, path) => sum + (Number(effectiveValue(path)) || 0), 0);
-    if (total > 100) {
+    if (total > 100 && effectiveValue(modePath) === 'advanced') {
       for (const path of BUDGET_SHARE_PATHS) {
         if (hasStoredLeaf(path)) out[path] ??= BUDGET_SHARES_SUM_MESSAGE;
       }
@@ -594,6 +611,7 @@ export function useConnectionBudgetForm(source: {
     invalid: computed(() => Object.keys(errors.value).length > 0),
     leafValue,
     effectiveValue,
+    inheritedValue,
     hasStoredLeaf,
     canResetField: hasStoredLeaf,
     seedFor: () => null,
@@ -607,7 +625,7 @@ export function useConnectionBudgetForm(source: {
     resetField: (path: string) => reset([path]),
     clearAll: () => reset(ownPaths.value),
   }) as unknown as ConnectionBudgetForm;
-  return { form, defs };
+  return { form, defs, cacheDefs };
 }
 
 // --- Test action -------------------------------------------------------------

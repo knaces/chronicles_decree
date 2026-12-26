@@ -12,8 +12,7 @@ describe('scroll/compression form sections', () => {
       'Turn grouping',
       'Lore budget',
       'Recall',
-      'Connection budget',
-      'Budget shares',
+      'Context split',
       'Prompt cache',
     ]);
     const groups = profileSectionGroups('scroll', SCROLL_SETTING_SECTIONS);

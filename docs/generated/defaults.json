@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "4a427fc186930bf2b811e07892a0b5e1b3f89b69deec4c2ddbc70723c39293d2",
+  "catalog_hash": "0cd5668248d0f01cbda6e20edaa6cfad45c6518b85b9f801cc8799f159f7040a",
   "catalogs": [
     {
       "id": "app",
@@ -1556,7 +1556,7 @@
     },
     {
       "id": "scroll",
-      "version": "5",
+      "version": "6",
       "scope": "profile",
       "source": "configs/scroll.jsonc",
       "schema": {
@@ -1581,15 +1581,6 @@
                         ],
                         "type": "string"
                       },
-                      "current_turn_percent": {
-                        "maximum": 100,
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "current_turn_tokens": {
-                        "minimum": 0,
-                        "type": "integer"
-                      },
                       "mode": {
                         "enum": [
                           "simple",
@@ -1603,14 +1594,6 @@
                           "traditional"
                         ],
                         "type": "string"
-                      },
-                      "ramp_max": {
-                        "minimum": 1,
-                        "type": "integer"
-                      },
-                      "ramp_min": {
-                        "minimum": 0,
-                        "type": "integer"
                       },
                       "rebuild_turns": {
                         "minimum": 0,
@@ -1920,12 +1903,8 @@
           "connection": {
             "budget": {
               "compression": "balanced",
-              "current_turn_percent": 5,
-              "current_turn_tokens": 0,
               "mode": "simple",
               "preset": "balanced",
-              "ramp_max": 65536,
-              "ramp_min": 8192,
               "rebuild_turns": 0,
               "recent_rounds": 4,
               "shares": {}
@@ -3158,15 +3137,6 @@
                     ],
                     "type": "string"
                   },
-                  "current_turn_percent": {
-                    "maximum": 100,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "current_turn_tokens": {
-                    "minimum": 0,
-                    "type": "integer"
-                  },
                   "mode": {
                     "enum": [
                       "simple",
@@ -3180,14 +3150,6 @@
                       "traditional"
                     ],
                     "type": "string"
-                  },
-                  "ramp_max": {
-                    "minimum": 1,
-                    "type": "integer"
-                  },
-                  "ramp_min": {
-                    "minimum": 0,
-                    "type": "integer"
                   },
                   "rebuild_turns": {
                     "minimum": 0,
@@ -3864,12 +3826,8 @@
       "connection": {
         "budget": {
           "compression": "balanced",
-          "current_turn_percent": 5,
-          "current_turn_tokens": 0,
           "mode": "simple",
           "preset": "balanced",
-          "ramp_max": 65536,
-          "ramp_min": 8192,
           "rebuild_turns": 0,
           "recent_rounds": 4,
           "shares": {}
@@ -5081,17 +5039,13 @@
     },
     {
       "id": "scroll",
-      "version": "5",
+      "version": "6",
       "values": {
         "connection": {
           "budget": {
             "compression": "balanced",
-            "current_turn_percent": 5,
-            "current_turn_tokens": 0,
             "mode": "simple",
             "preset": "balanced",
-            "ramp_max": 65536,
-            "ramp_min": 8192,
             "rebuild_turns": 0,
             "recent_rounds": 4,
             "shares": {}
@@ -5140,15 +5094,6 @@
                     ],
                     "type": "string"
                   },
-                  "current_turn_percent": {
-                    "maximum": 100,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "current_turn_tokens": {
-                    "minimum": 0,
-                    "type": "integer"
-                  },
                   "mode": {
                     "enum": [
                       "simple",
@@ -5162,14 +5107,6 @@
                       "traditional"
                     ],
                     "type": "string"
-                  },
-                  "ramp_max": {
-                    "minimum": 1,
-                    "type": "integer"
-                  },
-                  "ramp_min": {
-                    "minimum": 0,
-                    "type": "integer"
                   },
                   "rebuild_turns": {
                     "minimum": 0,

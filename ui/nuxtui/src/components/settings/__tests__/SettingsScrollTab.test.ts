@@ -30,11 +30,8 @@ const SCROLL_CONFIG = {
         mode: 'simple',
         preset: 'balanced',
         compression: 'off',
-        current_turn_percent: 50,
         recent_rounds: 2,
         rebuild_turns: 1,
-        ramp_min: 1,
-        ramp_max: 4,
         shares: { reserved: 30, verbatim: 40, compression: 10 },
       },
       cache: {
@@ -69,11 +66,7 @@ const SCROLL_EFFECTIVE = {
         preset: 'balanced',
         compression: 'off',
         rebuild_turns: 1,
-        current_turn_percent: 50,
-        current_turn_tokens: 0,
         recent_rounds: 2,
-        ramp_min: 1,
-        ramp_max: 4,
         shares: { reserved: 30, verbatim: 40, compression: 10 },
       },
       cache: {
@@ -102,16 +95,6 @@ const SCROLL_FIELDS = [
   'scroll.recall.max_tokens',
   'scroll.connection.budget.mode',
   'scroll.connection.budget.preset',
-  'scroll.connection.budget.compression',
-  'scroll.connection.budget.current_turn_percent',
-  'scroll.connection.budget.current_turn_tokens',
-  'scroll.connection.budget.recent_rounds',
-  'scroll.connection.budget.rebuild_turns',
-  'scroll.connection.budget.ramp_min',
-  'scroll.connection.budget.ramp_max',
-  'scroll.connection.budget.shares.reserved',
-  'scroll.connection.budget.shares.verbatim',
-  'scroll.connection.budget.shares.compression',
   'scroll.connection.cache.ttl_secs',
   'scroll.connection.cache.death_secs',
   'scroll.connection.cache.previous_response_id',
@@ -120,6 +103,16 @@ const SCROLL_FIELDS = [
   'scroll.connection.cache.breakpoint_ttl',
   'scroll.connection.cache.billing_mode',
   'scroll.connection.cache.keepalive',
+];
+
+// Only on the Advanced tab of the context split.
+const ADVANCED_FIELDS = [
+  'scroll.connection.budget.compression',
+  'scroll.connection.budget.recent_rounds',
+  'scroll.connection.budget.rebuild_turns',
+  'scroll.connection.budget.shares.reserved',
+  'scroll.connection.budget.shares.verbatim',
+  'scroll.connection.budget.shares.compression',
 ];
 
 const SCROLL_PROVENANCE = [
@@ -197,8 +190,7 @@ describe('SettingsScrollTab', () => {
     for (const heading of [
       'Turn grouping',
       'Lore budget',
-      'Connection budget',
-      'Budget shares',
+      'Context split',
       'Prompt cache',
     ]) {
       expect(app.text()).toContain(heading);
@@ -216,70 +208,32 @@ describe('SettingsScrollTab', () => {
     expect(profileFieldComponent(app, 'scroll.lore.tokens')?.props('inline')).toBe(true);
   });
 
-  it('disables budget share fields and controls with a hint while budget mode is simple and enables them for advanced', async () => {
+  it('shows only the fields of the chosen tab and keeps the Advanced values', async () => {
     setup();
     const { app } = mountProfileComponent(SettingsScrollTab);
     await settleProfile();
+    const pick = async (tab: string) => {
+      const trigger = app.findAll('[role="tab"]').find((el) => el.find(`[data-budget-tab="${tab}"]`).exists())!;
+      await trigger.trigger('mousedown', { button: 0 });
+      await trigger.trigger('click');
+      await nextTick();
+    };
+    for (const path of ADVANCED_FIELDS) expect(field(app, path).exists(), path).toBe(false);
 
-    const hint = app.find('[data-scroll-shares-hint]');
-    expect(hint.exists()).toBe(true);
-    expect(hint.text()).toContain('Shares apply only when Context split');
+    await pick('advanced');
+    for (const path of ADVANCED_FIELDS) expect(field(app, path).exists(), path).toBe(true);
+    expect(field(app, 'scroll.connection.budget.preset').exists()).toBe(false);
+    expect(app.findAll('[data-field-group] legend').map((el) => el.text())).toEqual([
+      'How the context is split',
+      'Shortening and rebuilds',
+    ]);
+    const reserved = field(app, 'scroll.connection.budget.shares.reserved').find('input');
+    expect((reserved.element as HTMLInputElement).value).toBe('30');
 
-    const sharePaths = [
-      'scroll.connection.budget.shares.reserved',
-      'scroll.connection.budget.shares.verbatim',
-      'scroll.connection.budget.shares.compression',
-    ];
-    for (const path of sharePaths) {
-      expect(profileFieldComponent(app, path)?.props('disabled'), path).toBe(true);
-      const fieldEl = field(app, path);
-      expect(fieldEl.attributes('data-profile-disabled')).toBe('true');
-      const reset = fieldEl.find('[data-profile-reset]');
-      expect(reset.attributes('disabled')).toBeDefined();
-      expect(reset.classes()).toContain('touch-target');
-      expect(reset.classes()).toContain('touch-square');
-      const input = fieldEl.find('input');
-      expect(input.exists(), `${path} input`).toBe(true);
-      expect(input.attributes('disabled')).toBeDefined();
-      expect(fieldEl.find('[data-profile-control-disabled="true"]').exists()).toBe(true);
-    }
-    expect(profileFieldComponent(app, 'scroll.connection.budget.mode')?.props('disabled')).toBe(false);
-    expect(profileFieldComponent(app, 'scroll.lore.tokens')?.props('disabled')).toBe(false);
-    expect(field(app, 'scroll.lore.tokens').find('input').attributes('disabled')).toBeUndefined();
-
-    // Disabled share inputs cannot mutate the draft or dirty validation/save.
-    const reservedInput = field(app, 'scroll.connection.budget.shares.reserved').find('input');
-    (reservedInput.element as HTMLInputElement).value = '90';
-    await reservedInput.trigger('input');
-    await field(app, 'scroll.connection.budget.shares.reserved')
-      .find('[data-profile-reset]')
-      .trigger('click');
-    await nextTick();
-    expect((drafts().value as { scroll: { connection: { budget: { shares: { reserved: number } } } } })
-      .scroll.connection.budget.shares.reserved).toBe(30);
-    expect(field(app, 'scroll.connection.budget.shares.reserved').attributes('data-profile-stored')).toBe('true');
+    await pick('simple');
+    for (const path of ADVANCED_FIELDS) expect(field(app, path).exists(), path).toBe(false);
+    expect((drafts().value as typeof SCROLL_CONFIG).scroll.connection.budget.shares.reserved).toBe(30);
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
-
-    await field(app, 'scroll.connection.budget.mode')
-      .find('[data-profile-option="advanced"]')
-      .trigger('click');
-    await nextTick();
-
-    expect(app.find('[data-scroll-shares-hint]').exists()).toBe(false);
-    expect(
-      profileFieldComponent(app, 'scroll.connection.budget.shares.reserved')?.props('disabled'),
-    ).toBe(false);
-    for (const path of sharePaths) {
-      const fieldEl = field(app, path);
-      expect(fieldEl.attributes('data-profile-disabled')).toBe('false');
-      expect(fieldEl.find('input').attributes('disabled')).toBeUndefined();
-      expect(fieldEl.find('[data-profile-control-disabled="false"]').exists()).toBe(true);
-    }
-    expect(
-      field(app, 'scroll.connection.budget.shares.reserved')
-        .find('[data-profile-reset]')
-        .attributes('disabled'),
-    ).toBeUndefined();
   });
 
   it('validates that budget shares total at most 100 via the profile form core and blocks Save', async () => {
@@ -309,8 +263,6 @@ describe('SettingsScrollTab', () => {
     const { app } = mountProfileComponent(SettingsScrollTab);
     await settleProfile();
 
-    expect(app.find('[data-scroll-shares-hint]').exists()).toBe(false);
-
     const reserved = field(app, 'scroll.connection.budget.shares.reserved');
     await reserved.find('input').setValue('60');
     await nextTick();
@@ -320,9 +272,9 @@ describe('SettingsScrollTab', () => {
         .scroll.connection.budget.shares.reserved,
     ).toBe(60);
     expect(reserved.find('[data-profile-error]').text()).toContain(
-      'Budget shares must total at most 100.',
+      'The three percentages must total at most 100.',
     );
-    expect(app.find('[data-footer-error]').text()).toContain('Budget shares must total at most 100.');
+    expect(app.find('[data-footer-error]').text()).toContain('The three percentages must total at most 100.');
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
     expect(app.find('[data-footer-save]').attributes('disabled')).toBeDefined();
 

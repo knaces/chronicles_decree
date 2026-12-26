@@ -2,6 +2,7 @@ package provider
 
 import (
 	"encoding/json"
+	"maps"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
@@ -9,6 +10,18 @@ import (
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/tokenizer"
 )
+
+// withoutRetired is a stored scroll block without the retired budget keys.
+// Exported connections still carry them.
+func withoutRetired(raw map[string]any) map[string]any {
+	budget, ok := raw["budget"].(map[string]any)
+	if !ok {
+		return raw
+	}
+	out := maps.Clone(raw)
+	out["budget"] = scroll.WithoutRetiredBudgetKeys(budget)
+	return out
+}
 
 type scrollCounterAdapter struct {
 	counter tokenizer.Counter
@@ -27,7 +40,7 @@ func decodeConnectionScroll(raw map[string]any) (*scroll.ConnectionScroll, error
 	if len(raw) == 0 {
 		return nil, nil
 	}
-	data, err := json.Marshal(raw)
+	data, err := json.Marshal(withoutRetired(raw))
 	if err != nil {
 		return nil, apperr.Validation("invalid connection scroll", err.Error())
 	}
@@ -51,7 +64,12 @@ func (s ConnectionSnapshot) UsableContext() int {
 	if s.ModelWindow <= 0 {
 		return s.ContextSize
 	}
-	return min(s.ContextSize, s.ModelWindow-replyBuffer(s.ModelWindow))
+	return min(s.ContextSize, s.inputLimit())
+}
+
+// inputLimit is the most the model takes beside a reply; 0 when not known.
+func (s ConnectionSnapshot) inputLimit() int {
+	return s.ModelWindow - replyBuffer(s.ModelWindow)
 }
 
 // ScrollConnectionSnapshot maps a resolved provider connection snapshot to the
@@ -67,14 +85,14 @@ func ScrollConnectionSnapshot(snap ConnectionSnapshot, fallback *scroll.Connecti
 		ProviderIdentity: snap.ProviderIdentityKey,
 		IdentityResolved: strings.TrimSpace(snap.ProviderIdentityKey) != "",
 		ContextSize:      snap.ContextSize,
-		InputLimit:       snap.ModelWindow - replyBuffer(snap.ModelWindow),
+		InputLimit:       snap.inputLimit(),
 	}
 	if snap.Counter != nil {
 		out.Tokenizer = scrollCounterAdapter{counter: snap.Counter}
 	}
 	block := snap.Scroll
 	if fallback != nil {
-		base, err := scrollBlock(*fallback)
+		base, err := scrollBlock(scroll.ConnectionScroll{Budget: fallback.Budget.InForce(), Cache: fallback.Cache})
 		if err != nil {
 			return scroll.ConnectionSnapshot{}, err
 		}

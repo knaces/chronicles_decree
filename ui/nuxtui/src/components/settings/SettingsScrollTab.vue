@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Settings > Scroll: profile scroll defaults (turn grouping, lore budget,
-// connection budget, budget shares, prompt cache) over the shared profile form
+// context split, prompt cache) over the shared profile form
 // controller: one scrollable body + sticky Save, stored/inherited badges,
 // per-field reset, validation, and conflict Reload/Overwrite.
 import { computed } from 'vue';
@@ -14,25 +14,22 @@ import FormSection from '@/components/container/FormSection.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
 import { SCROLL_SETTING_SECTIONS, profileSectionGroups } from '@/composables/profile-form-helpers';
 import { useProfileConfigForm } from '@/composables/use-profile-config-form';
-
-const BUDGET_MODE_PATH = 'scroll.connection.budget.mode';
+import { CHAT_CONNECTION_ROLE, DEFAULT_CONTEXT_SIZE, useSettingsStore } from '@/stores';
 
 const form = useProfileConfigForm('scroll');
 const groups = profileSectionGroups('scroll', SCROLL_SETTING_SECTIONS);
 
-// Shares only apply in the advanced split; read the prospective mode so
-// switching to Advanced enables them in the same draft.
-const budgetMode = computed(() => {
-  const value = form.effectiveValue(BUDGET_MODE_PATH);
-  return typeof value === 'string' && value.length > 0 ? value : 'simple';
-});
-const sharesDisabled = computed(() => budgetMode.value === 'simple');
+// The split depends on the context size, which each connection has its own of:
+// show it for the one most chats use.
+const settings = useSettingsStore();
+const sample = computed(() =>
+  settings.connectionById(settings.defaultConnectionForRole(CHAT_CONNECTION_ROLE) ?? ''),
+);
 
 // Set once, if ever; the lore budget and the context split are what people change.
-const CLOSED = new Set(['Turn grouping', 'Budget shares', 'Prompt cache']);
+const CLOSED = new Set(['Turn grouping', 'Prompt cache']);
 const SUMMARY: Record<string, string> = {
   'Turn grouping': 'What counts as one turn',
-  'Budget shares': 'For the Advanced context split',
   'Prompt cache': 'How the provider cache is used and kept',
 };
 </script>
@@ -60,19 +57,23 @@ const SUMMARY: Record<string, string> = {
         :aria-labelledby="`scroll-section-${index}`"
         form
       >
-        <p
-          v-if="group.section === 'Budget shares' && sharesDisabled"
-          data-scroll-shares-hint
-          class="m-0 text-xs text-muted"
-        >
-          Shares apply only when Context split is Advanced. Their total stays at or under 100.
-        </p>
         <ScrollBudgetFields
-          v-if="group.section === 'Connection budget' || group.section === 'Budget shares'"
+          v-if="group.section === 'Context split'"
           :form="form"
           :defs="group.defs"
+          :window-tokens="sample?.context_size ?? 0"
           @reset="form.resetField"
-        />
+        >
+          <p data-budget-basis class="m-0 text-xs text-muted">
+            <template v-if="sample">
+              Shown for the context size of {{ sample.name }}, your default chat connection.
+            </template>
+            <template v-else>
+              Shown for {{ DEFAULT_CONTEXT_SIZE.toLocaleString('en-US') }} tokens.
+            </template>
+            Every connection works the values out from its own context size and can set its own.
+          </p>
+        </ScrollBudgetFields>
         <template v-else>
           <ConfigField
             v-for="def in group.defs"

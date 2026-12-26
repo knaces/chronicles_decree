@@ -783,6 +783,17 @@ var tierMigrations = map[Tier][]migration{
 				`UPDATE chat SET active_at = updated_at`,
 			},
 		},
+		{
+			// v13: the context split has no thresholds beside the context size
+			// and no size for a message that is measured anyway. Every seeded
+			// profile stored a copy of these settings.
+			version: 13,
+			statements: []string{
+				`UPDATE profile_config SET data_json = json_remove(data_json, '$.scroll.connection.budget.ramp_min', '$.scroll.connection.budget.ramp_max', '$.scroll.connection.budget.current_turn_percent', '$.scroll.connection.budget.current_turn_tokens')`,
+				`UPDATE connection SET scroll_json = json_remove(scroll_json, '$.budget.ramp_min', '$.budget.ramp_max', '$.budget.current_turn_percent', '$.budget.current_turn_tokens')`,
+				`DELETE FROM seed_provenance WHERE path IN ('scroll.connection.budget.ramp_min', 'scroll.connection.budget.ramp_max', 'scroll.connection.budget.current_turn_percent', 'scroll.connection.budget.current_turn_tokens')`,
+			},
+		},
 	},
 	Chat: {
 		{

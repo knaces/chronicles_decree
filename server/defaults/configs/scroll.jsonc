@@ -4,7 +4,7 @@
 // them with its own scroll block).
 {
   "id": "scroll",
-  "version": "5",
+  "version": "6",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -47,8 +47,6 @@
                   "preset": { "type": "string", "enum": ["balanced", "traditional"] },
                   "compression": { "type": "string", "enum": ["off", "light", "balanced", "strong", "custom"] },
                   "rebuild_turns": { "type": "integer", "minimum": 0 },
-                  "current_turn_tokens": { "type": "integer", "minimum": 0 },
-                  "current_turn_percent": { "type": "integer", "minimum": 0, "maximum": 100 },
                   "recent_rounds": { "type": "integer", "minimum": 0 },
                   "shares": {
                     "type": "object",
@@ -58,9 +56,7 @@
                       "verbatim": { "type": "number", "minimum": 0, "maximum": 100, "optional": true },
                       "compression": { "type": "number", "minimum": 0, "maximum": 100, "optional": true }
                     }
-                  },
-                  "ramp_min": { "type": "integer", "minimum": 0 },
-                  "ramp_max": { "type": "integer", "minimum": 1 }
+                  }
                 }
               },
               "cache": {
@@ -164,12 +160,8 @@
           "preset": "balanced",
           "compression": "balanced",
           "rebuild_turns": 0,
-          "current_turn_tokens": 0,
-          "current_turn_percent": 5,
           "recent_rounds": 4,
-          "shares": {},
-          "ramp_min": 8192,
-          "ramp_max": 65536
+          "shares": {}
         },
         "cache": {
           "ttl_secs": 86400,

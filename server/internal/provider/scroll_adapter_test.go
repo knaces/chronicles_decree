@@ -40,7 +40,7 @@ func TestScrollConnectionSnapshotFallbackAndMapping(t *testing.T) {
 	fallback := &scroll.ConnectionScroll{
 		Budget: scroll.ScrollBudgetConfig{
 			Mode: "simple", Preset: "balanced", Compression: "balanced",
-			RecentRounds: intRef(4), RampMin: 8192, RampMax: 65536,
+			RecentRounds: intRef(4),
 		},
 		Cache: scroll.ScrollCacheConfig{
 			TTLSeconds: 86400, DeathSeconds: 604800,
@@ -154,12 +154,10 @@ func TestScrollConnectionSnapshotOverrideDecode(t *testing.T) {
 		t.Fatal("override scroll = nil")
 	}
 	b := got.Scroll.Budget
-	ctTokens, ctTokensOK := intRefValue(b.CurrentTurnTokens)
-	ctPercent, ctPercentOK := intRefValue(b.CurrentTurnPercent)
 	recentRounds, recentRoundsOK := intRefValue(b.RecentRounds)
 	if b.Mode != "advanced" || b.Preset != "traditional" || b.Compression != "strong" ||
-		b.RebuildTurns != 6 || !ctTokensOK || ctTokens != 900 || !ctPercentOK || ctPercent != 10 ||
-		!recentRoundsOK || recentRounds != 3 || b.RampMin != 4096 || b.RampMax != 32768 {
+		b.RebuildTurns != 6 ||
+		!recentRoundsOK || recentRounds != 3 {
 		t.Fatalf("decoded budget = %+v", b)
 	}
 	if b.Shares.Reserved == nil || *b.Shares.Reserved != 0.1 ||
@@ -188,6 +186,26 @@ func TestScrollConnectionSnapshotOverrideDecode(t *testing.T) {
 	if b.Preset != "traditional" || b.Mode != "simple" || !ok || rounds != 0 ||
 		partial.Scroll.Cache.TTLSeconds != 86400 {
 		t.Fatalf("partial override = %+v", partial.Scroll)
+	}
+}
+
+func TestSettingsAdvancedValuesReachAConnectionOnlyWhileInForce(t *testing.T) {
+	rounds := func(settingsMode string) int {
+		t.Helper()
+		got, err := provider.ScrollConnectionSnapshot(provider.ConnectionSnapshot{
+			ID: "c", Scroll: map[string]any{"budget": map[string]any{"mode": "advanced"}},
+		}, &scroll.ConnectionScroll{Budget: scroll.ScrollBudgetConfig{Mode: settingsMode, RecentRounds: intRef(9)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, _ := intRefValue(got.Scroll.Budget.RecentRounds)
+		return n
+	}
+	if got := rounds("advanced"); got != 9 {
+		t.Fatalf("advanced Settings gave %d rounds, want 9", got)
+	}
+	if got := rounds("simple"); got != scroll.DefaultRecentRounds {
+		t.Fatalf("hidden Settings value reached the connection: %d rounds", got)
 	}
 }
 

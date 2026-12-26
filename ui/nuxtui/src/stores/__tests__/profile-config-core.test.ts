@@ -159,12 +159,8 @@ const SCROLL_PATHS = [
   'scroll.connection.budget.mode',
   'scroll.connection.budget.preset',
   'scroll.connection.budget.compression',
-  'scroll.connection.budget.current_turn_percent',
-  'scroll.connection.budget.current_turn_tokens',
   'scroll.connection.budget.recent_rounds',
   'scroll.connection.budget.rebuild_turns',
-  'scroll.connection.budget.ramp_min',
-  'scroll.connection.budget.ramp_max',
   'scroll.connection.budget.shares.reserved',
   'scroll.connection.budget.shares.verbatim',
   'scroll.connection.budget.shares.compression',
@@ -208,13 +204,13 @@ describe('profile field defs', () => {
     expect(defaults).toHaveLength(52);
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(17);
-    expect(scroll).toHaveLength(29);
+    expect(scroll).toHaveLength(25);
     expect(compression).toHaveLength(12);
     expect(compression.find((def) => def.path === 'compression.engines')).toMatchObject({
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(52 + 12 + 17 + 29 + 12);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(52 + 12 + 17 + 25 + 12);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([
@@ -325,11 +321,6 @@ describe('profile field defs', () => {
     expect(
       byPath.get('scroll.connection.budget.compression')?.options?.map((opt) => opt.value),
     ).toEqual(['off', 'balanced']);
-    expect(byPath.get('scroll.connection.budget.ramp_max')).toMatchObject({
-      control: 'integer',
-      integer: true,
-      min: 1,
-    });
     expect(byPath.get('scroll.connection.budget.shares.reserved')).toMatchObject({
       control: 'number',
       min: 0,
@@ -1100,12 +1091,8 @@ describe('scroll and compression config forms', () => {
             mode: 'advanced',
             preset: 'traditional',
             compression: 'custom',
-            current_turn_percent: 100,
-            current_turn_tokens: 0,
             recent_rounds: 0,
             rebuild_turns: 0,
-            ramp_min: 0,
-            ramp_max: 1,
             shares: { reserved: 100, verbatim: 0, compression: 0 },
           },
           cache: {
@@ -1142,12 +1129,8 @@ describe('scroll and compression config forms', () => {
             mode: 'auto',
             preset: 'classic',
             compression: 'max',
-            current_turn_percent: 101,
-            current_turn_tokens: -1,
             recent_rounds: -1,
             rebuild_turns: -1,
-            ramp_min: -1,
-            ramp_max: 0,
             shares: {
               reserved: -1,
               verbatim: 100.5,
@@ -1361,14 +1344,25 @@ describe('scroll and compression config forms', () => {
       baseline: Record<string, unknown>,
       draft: Record<string, unknown>,
       effectiveValues: Record<string, unknown> = {},
-    ) => validateProfileTab('scroll', { baseline, draft, effectiveValues });
+      mode = 'advanced',
+    ) =>
+      validateProfileTab('scroll', {
+        baseline,
+        draft,
+        effectiveValues: {
+          scroll: { connection: { budget: { mode, ...((effectiveValues as any).scroll?.connection.budget ?? {}) } } },
+        },
+      });
 
-    expect(BUDGET_SHARES_SUM_MESSAGE).toBe('Budget shares must total at most 100.');
+    expect(BUDGET_SHARES_SUM_MESSAGE).toBe('The three percentages must total at most 100.');
     expect(run({}, shares({ reserved: 50, verbatim: 40, compression: 20 }))).toEqual([
       { path: 'scroll.connection.budget.shares.reserved', message: BUDGET_SHARES_SUM_MESSAGE },
       { path: 'scroll.connection.budget.shares.verbatim', message: BUDGET_SHARES_SUM_MESSAGE },
       { path: 'scroll.connection.budget.shares.compression', message: BUDGET_SHARES_SUM_MESSAGE },
     ]);
+
+    // Simple does not use them, so they block nothing there.
+    expect(run({}, shares({ reserved: 50, verbatim: 40, compression: 20 }), {}, 'simple')).toEqual([]);
 
     // Exactly 100 is allowed.
     expect(run({}, shares({ reserved: 30, verbatim: 40, compression: 30 }))).toEqual([]);

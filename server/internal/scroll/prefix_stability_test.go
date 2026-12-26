@@ -19,6 +19,7 @@ type stabilityChat struct {
 func newStabilityChat(t *testing.T, mcw, turns int, entries ...lore.Entry) *stabilityChat {
 	conn := testConn(mcw)
 	rounds := 1
+	conn.Scroll.Budget.Mode = "advanced"
 	conn.Scroll.Budget.RecentRounds = &rounds
 	c := &stabilityChat{t: t, eng: newEngineForTest(newTestClock(), func() float64 { return 0.5 }), src: &memSource{}, conn: conn}
 	c.src.snap.ChatLore = entries

@@ -258,7 +258,7 @@ export const BUDGET_SHARE_PATHS = [
   'scroll.connection.budget.shares.compression',
 ] as const;
 
-export const BUDGET_SHARES_SUM_MESSAGE = 'Budget shares must total at most 100.';
+export const BUDGET_SHARES_SUM_MESSAGE = 'The three percentages must total at most 100.';
 
 const ROLE_FIELD_DEFS: ProfileFieldDef[] = ROLE_DEFAULT_DEFS.map((def) => ({
   path: def.key,
@@ -830,7 +830,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   {
     path: 'scroll.connection.budget.mode',
     tab: 'scroll',
-    section: 'Connection budget',
+    section: 'Context split',
     label: 'Context split',
     control: 'select',
     options: SCROLL_BUDGET_MODE_OPTIONS,
@@ -839,7 +839,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   {
     path: 'scroll.connection.budget.preset',
     tab: 'scroll',
-    section: 'Connection budget',
+    section: 'Context split',
     label: 'Preset',
     control: 'select',
     options: SCROLL_BUDGET_PRESET_OPTIONS,
@@ -848,33 +848,15 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   {
     path: 'scroll.connection.budget.compression',
     tab: 'scroll',
-    section: 'Connection budget',
+    section: 'Context split',
     label: 'Shortened turns in the prompt',
     control: 'select',
     options: SCROLL_COMPRESSION_OPTIONS,
   },
   {
-    path: 'scroll.connection.budget.current_turn_percent',
-    tab: 'scroll',
-    section: 'Connection budget',
-    label: 'Room for your message, percent',
-    control: 'integer',
-    min: 0,
-    max: 100,
-  },
-  {
-    path: 'scroll.connection.budget.current_turn_tokens',
-    tab: 'scroll',
-    section: 'Connection budget',
-    label: 'Room for your message, tokens',
-    control: 'integer',
-    picks: tokenPicks([1024, 2048, 4096, 8192]),
-    min: 0,
-  },
-  {
     path: 'scroll.connection.budget.recent_rounds',
     tab: 'scroll',
-    section: 'Connection budget',
+    section: 'Context split',
     label: 'Newest rounds sent whole',
     control: 'integer',
     min: 0,
@@ -882,32 +864,16 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   {
     path: 'scroll.connection.budget.rebuild_turns',
     tab: 'scroll',
-    section: 'Connection budget',
+    section: 'Context split',
     label: 'Rebuild after (turns)',
     control: 'integer',
     min: 0,
   },
   {
-    path: 'scroll.connection.budget.ramp_min',
-    tab: 'scroll',
-    section: 'Connection budget',
-    label: 'Small context up to (tokens)',
-    control: 'integer',
-    min: 0,
-  },
-  {
-    path: 'scroll.connection.budget.ramp_max',
-    tab: 'scroll',
-    section: 'Connection budget',
-    label: 'Large context from (tokens)',
-    control: 'integer',
-    min: 1,
-  },
-  {
     path: 'scroll.connection.budget.shares.reserved',
     tab: 'scroll',
-    section: 'Budget shares',
-    label: 'Free for new turns, percent',
+    section: 'Context split',
+    label: 'Kept free, percent',
     control: 'number',
     min: 0,
     max: 100,
@@ -915,7 +881,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   {
     path: 'scroll.connection.budget.shares.verbatim',
     tab: 'scroll',
-    section: 'Budget shares',
+    section: 'Context split',
     label: 'Recent turns, percent',
     control: 'number',
     min: 0,
@@ -924,7 +890,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   {
     path: 'scroll.connection.budget.shares.compression',
     tab: 'scroll',
-    section: 'Budget shares',
+    section: 'Context split',
     label: 'Shortened turns, percent',
     control: 'number',
     min: 0,
@@ -1396,7 +1362,8 @@ export function validateProfileTab(
           total += leaf.value;
         }
       }
-      if (total > 100) {
+      const mode = presentLeaf(prospective, 'scroll.connection.budget.mode').value;
+      if (mode === 'advanced' && total > 100) {
         for (const path of changedSharePaths) {
           issues.push({ path, message: BUDGET_SHARES_SUM_MESSAGE });
         }
