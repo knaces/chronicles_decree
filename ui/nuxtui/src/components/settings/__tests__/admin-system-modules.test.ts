@@ -278,7 +278,7 @@ describe('system draft validation', () => {
     issues = validateSystemDraft('system', draft);
     expect(issues).toContainEqual({
       path: 'auth.access_ttl_seconds',
-      message: 'Sign-in check (seconds) is required',
+      message: 'Access token lifetime (seconds) is required',
     });
 
     const compression = systemDraftFromValues({}, compressionPaths);
@@ -287,10 +287,10 @@ describe('system draft validation', () => {
     compression['compression.server.scope.custom_rate_min'] = -0.1;
     compression['compression.server.scope.custom_rate_max'] = 2;
     expect(systemFieldErrors('compression-server', compression)).toMatchObject({
-      'compression.server.max_per_scan': 'Messages per round must be at least 1',
-      'compression.server.timeout_secs': 'Give up after (seconds) must be an integer',
-      'compression.server.scope.custom_rate_min': 'Lowest custom share kept must be at least 0',
-      'compression.server.scope.custom_rate_max': 'Highest custom share kept must be at most 1',
+      'compression.server.max_per_scan': 'Batch size (messages) must be at least 1',
+      'compression.server.timeout_secs': 'Timeout (seconds) must be an integer',
+      'compression.server.scope.custom_rate_min': 'Lowest custom compression rate must be at least 0',
+      'compression.server.scope.custom_rate_max': 'Highest custom compression rate must be at most 1',
     });
   });
 
@@ -357,7 +357,7 @@ describe('system draft validation', () => {
     let issues = validateSystemDraft('compression-server', valid);
     expect(issues).toContainEqual({
       path: 'compression.server.scope.custom_rate_max',
-      message: 'Highest custom share kept must be at least the lowest custom share',
+      message: 'Highest custom compression rate must be at least the lowest',
     });
     expect(systemValidationSummary(issues)).toBe('Fix 1 issue before saving.');
 

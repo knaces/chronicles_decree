@@ -215,8 +215,8 @@ describe('lore activation helpers', () => {
 
     const groups = loreActivationGroups(baseActivation());
     expect(groups.map((group) => [group.key, group.label])).toEqual([
-      ['baked', 'In a fixed place'],
-      ['transient', 'At the end'],
+      ['baked', 'In the prompt prefix'],
+      ['transient', 'Transient, at the end'],
       ['appends', 'Added since the last rebuild'],
       ['deferred', 'Waiting for the next rebuild'],
       ['dropped', 'Left out, no room'],
