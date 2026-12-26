@@ -150,7 +150,7 @@ const connectionsDisabled = (): boolean => props.connectionsLoading && !props.co
 
     <section aria-labelledby="chat-settings-image-defaults-heading" class="flex flex-col gap-3">
       <h3 id="chat-settings-image-defaults-heading" class="text-sm font-semibold text-highlighted">
-        Size and quality
+        Making pictures
       </h3>
       <div class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] items-start gap-x-4 gap-y-3">
         <ChatSettingsNumberField

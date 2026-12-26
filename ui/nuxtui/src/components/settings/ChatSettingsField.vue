@@ -59,7 +59,7 @@ const fieldUi = {
           title="Use the current default"
           size="xs"
           color="neutral"
-          variant="ghost"
+          variant="outline"
           class="hit-target max-w-40"
           @click="emit('clear')"
         />
