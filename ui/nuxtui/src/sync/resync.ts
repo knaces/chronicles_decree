@@ -28,6 +28,7 @@ import {
   mirrorTables,
 } from './db';
 import type { ChatDoc, ImageDoc, JobDoc, RowDoc } from './db';
+import { chatChanges } from './chat-changes';
 import { withdrawQueueWithin } from './outbox';
 import type { OutboxRow } from './outbox';
 import { chatScopePrefix } from './records';
@@ -92,9 +93,14 @@ function toJobDoc(
  * actions record, running job views; drops rows/images inside the snapshot's
  * replacement window that are no longer present, preserving older paged
  * history/images outside the window (unless the snapshot is complete). Drops
- * stale live docs for inactive jobs.
+ * stale live docs for inactive jobs. Older history that the snapshot does not
+ * touch is dropped too: messages between the two would be missing with no way to
+ * load them. Returns false, with nothing written, once `isCurrent` says no.
  */
-export async function replaceChatFromSnapshot(state: ChatStateResponse): Promise<void> {
+export async function replaceChatFromSnapshot(
+  state: ChatStateResponse,
+  isCurrent: () => boolean = () => true,
+): Promise<boolean> {
   const now = Date.now();
   const chatId = state.chat.id;
   const existingChat = await db.chats.get(chatId);
@@ -109,13 +115,15 @@ export async function replaceChatFromSnapshot(state: ChatStateResponse): Promise
     state.images.length > 0 ? Math.min(...state.images.map((image) => image.position)) : null;
   const activeIds = new Set(state.jobs.map((job) => job.id));
 
-  await db.transaction(
+  return db.transaction(
     'rw',
     [db.chats, db.rows, db.images, db.jobs, db.live, db.meta, db.records],
     async () => {
+      if (!isCurrent()) return false;
       await db.chats.put(chatDoc);
 
       const existingRows = await db.rows.filter((row) => row.chatId === chatId).toArray();
+      const connected = existingRows.some((row) => rowIds.has(row.id));
       const staleRowKeys = existingRows
         .filter((row) => {
           if (rowIds.has(row.id)) return false;
@@ -123,7 +131,7 @@ export async function replaceChatFromSnapshot(state: ChatStateResponse): Promise
           if (!state.has_more_rows) return true;
           // Preserve paged older rows strictly older than the snapshot window.
           if (rowBoundary === null) return false;
-          return row.position >= rowBoundary;
+          return !connected || row.position >= rowBoundary;
         })
         .map((row) => [chatId, row.id] as [string, string]);
       if (staleRowKeys.length > 0) await db.rows.bulkDelete(staleRowKeys);
@@ -170,14 +178,21 @@ export async function replaceChatFromSnapshot(state: ChatStateResponse): Promise
         data: state.actions,
         updatedAt: now,
       });
+      return true;
     },
   );
 }
 
+/**
+ * Read the chat again. A message or reply that arrived while the snapshot was on
+ * its way may be missing from it, so then it is read once more.
+ */
 export async function resyncChat(chatId: string, limit?: number): Promise<ChatStateResponse> {
-  const state = await fetchChatState(chatId, limit);
-  await replaceChatFromSnapshot(state);
-  return state;
+  for (;;) {
+    const before = chatChanges(chatId);
+    const state = await fetchChatState(chatId, limit);
+    if (await replaceChatFromSnapshot(state, () => chatChanges(chatId) === before)) return state;
+  }
 }
 
 /** Page older rows; upserts into `rows` only (never deletes). */

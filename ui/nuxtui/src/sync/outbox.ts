@@ -1,6 +1,6 @@
 import type { HttpMethod, JsonObject } from '../contracts/common';
 import { prefixedId } from '../shared/ids';
-import { isSideJobKind } from '../shared/jobs';
+import { isSideJobKind, isTextAction } from '../shared/jobs';
 import { db } from './db';
 import {
   ApiError,
@@ -91,6 +91,8 @@ export interface OutboxRow {
    * settled), so a cancel cannot overtake the send it cancels.
    */
   afterMessageKey?: string;
+  /** A send whose text is the chat's draft: once accepted it leaves the draft. */
+  fromDraft?: boolean;
   /**
    * Client-side delta metadata for a patch-derived create put: on 409 the put
    * re-bases as a patch of this delta onto the server current row.
@@ -115,6 +117,8 @@ export interface EnqueueIntentInput {
   payload?: JsonObject;
   chatId?: string;
   jobId?: string;
+  /** The text of this send is the chat's draft. */
+  fromDraft?: boolean;
   /** Client-side source patch metadata for a patch-derived create put. */
   sourcePatch?: JsonObject;
 }
@@ -189,6 +193,7 @@ export async function enqueueIntentWithin(input: EnqueueIntentInput): Promise<Ou
     headers: input.headers,
     actionType: input.actionType,
     payload: input.payload,
+    fromDraft: input.fromDraft,
     sourcePatch: input.sourcePatch,
     afterMessageKey: input.afterMessageKey,
   };
@@ -242,8 +247,8 @@ export interface StopIntentInput {
 }
 
 /**
- * Stop, atomically. A send that was never dispatched is withdrawn (settled as
- * cancelled, so its text returns to the composer) instead of being raced by the
+ * Stop, atomically. A send, continue or regenerate that was never dispatched is
+ * withdrawn (settled as cancelled, so a send's text returns to the composer) instead of being raced by the
  * cancel; a dispatched send the server has not answered yet orders the cancel
  * after it. Returns null when withdrawing left nothing to cancel.
  */
@@ -265,7 +270,7 @@ export async function enqueueStopIntent(input: StopIntentInput): Promise<OutboxR
     let withdrawn = false;
     for (const row of open) {
       const neverSent =
-        row.actionType === 'send' &&
+        isTextAction(row.actionType) &&
         row.state === 'pending' &&
         !row.dispatched &&
         row.attempts === 0 &&
@@ -287,12 +292,12 @@ export async function enqueueStopIntent(input: StopIntentInput): Promise<OutboxR
       }
     }
     if (withdrawn && !liveJob && remaining.length === 0) return null;
-    // A live job must be cancelled at once; only an unanswered send is waited for.
+    // A live job must be cancelled at once; only an unanswered action is waited for.
     const unanswered = liveJob
       ? undefined
       : remaining.find(
           (row) =>
-            row.actionType === 'send' &&
+            isTextAction(row.actionType) &&
             !row.reached &&
             !row.jobId &&
             !row.actionId &&
@@ -624,7 +629,7 @@ function sendAccepted(row: OutboxRow): boolean {
  */
 async function dropSentTextWithin(row: OutboxRow): Promise<void> {
   const text = row.payload?.text;
-  if (!row.chatId || typeof text !== 'string' || text === '') return;
+  if (!row.fromDraft || !row.chatId || typeof text !== 'string' || text === '') return;
   const key = `chat:${row.chatId}`;
   const draft = await db.drafts.get(key);
   if (!draft || !draftHolds(draft.text, text)) return;

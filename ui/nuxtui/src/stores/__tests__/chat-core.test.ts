@@ -24,7 +24,7 @@ import {
   evaluateDraftAfterSend,
   greetingVariants,
   isGreetingBoundary,
-  isPendingSendRow,
+  isPendingTextAction,
   isTextJobKind,
   isTextOperation,
   normalizeChatActionError,
@@ -437,13 +437,13 @@ describe('composer state derivation', () => {
   });
 
   it('deriveComposerBusy prioritizes running then queued/pending', () => {
-    expect(deriveComposerBusy({ activeJobState: null, hasPendingSend: false })).toBe('idle');
-    expect(deriveComposerBusy({ activeJobState: null, hasPendingSend: true })).toBe('queued');
-    expect(deriveComposerBusy({ activeJobState: 'queued', hasPendingSend: false })).toBe('queued');
-    expect(deriveComposerBusy({ activeJobState: 'running', hasPendingSend: true })).toBe('running');
+    expect(deriveComposerBusy({ activeJobState: null, hasPendingAction: false })).toBe('idle');
+    expect(deriveComposerBusy({ activeJobState: null, hasPendingAction: true })).toBe('queued');
+    expect(deriveComposerBusy({ activeJobState: 'queued', hasPendingAction: false })).toBe('queued');
+    expect(deriveComposerBusy({ activeJobState: 'running', hasPendingAction: true })).toBe('running');
   });
 
-  it('isPendingSendRow drops stale send rows bound to a terminal job', () => {
+  it('isPendingTextAction drops stale send rows bound to a terminal job', () => {
     const terminal = new Set(['j-done']);
     const row = (
       overrides: Partial<Pick<OutboxRow, 'actionType' | 'state' | 'jobId'>>,
@@ -453,12 +453,12 @@ describe('composer state derivation', () => {
       jobId: 'j-live',
       ...overrides,
     });
-    expect(isPendingSendRow(row({ jobId: 'j-done' }), terminal)).toBe(false);
-    expect(isPendingSendRow(row({ state: 'pending', jobId: 'j-done' }), terminal)).toBe(false);
-    expect(isPendingSendRow(row({}), terminal)).toBe(true);
-    expect(isPendingSendRow(row({ jobId: undefined }), terminal)).toBe(true);
-    expect(isPendingSendRow(row({ actionType: 'cancel' }), terminal)).toBe(false);
-    expect(isPendingSendRow(row({ state: 'done' }), terminal)).toBe(false);
+    expect(isPendingTextAction(row({ jobId: 'j-done' }), terminal)).toBe(false);
+    expect(isPendingTextAction(row({ state: 'pending', jobId: 'j-done' }), terminal)).toBe(false);
+    expect(isPendingTextAction(row({}), terminal)).toBe(true);
+    expect(isPendingTextAction(row({ jobId: undefined }), terminal)).toBe(true);
+    expect(isPendingTextAction(row({ actionType: 'cancel' }), terminal)).toBe(false);
+    expect(isPendingTextAction(row({ state: 'done' }), terminal)).toBe(false);
   });
 });
 

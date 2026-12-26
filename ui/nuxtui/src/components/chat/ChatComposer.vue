@@ -388,25 +388,17 @@ async function sendTextDirect(text: string): Promise<void> {
   if (submitting.value) return;
   const trimmed = text.trim();
   if (!trimmed) return;
-  const previous = chat.draftText;
-  chat.setDraft(text);
   submitting.value = true;
   clearComposerError();
   composerInfo.value = '';
-  const res = await chat.send();
+  const res = await chat.send(text);
   submitting.value = false;
   if (!res.ok) {
-    if (previous !== text || previous.trim().length === 0) chat.setDraft(previous);
     showComposerError(humanSendError(res.reason, res.error?.message), res.error?.requestId);
     const err = res.error;
     if (err && (err.code === 'busy' || err.status === 409)) void chat.resyncChat();
     void nextTick(focusTextarea);
     return;
-  }
-  // Preserve the user's prior draft; when it was empty, the store clears the
-  // attempt text on acceptance (draft stays equal to the attempt until then).
-  if (previous.trim().length > 0 && chat.draftText !== previous) {
-    chat.setDraft(previous);
   }
 }
 

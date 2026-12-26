@@ -81,6 +81,7 @@ import {
 } from './transport';
 import type { RequestOptions } from './transport';
 import { META_ACCOUNT, db, deleteMeta } from './db';
+import { noteChatChange } from './chat-changes';
 import type { ExtensionDoc, ImageDoc } from './db';
 import {
   applyChatList,
@@ -289,6 +290,7 @@ async function rereadMirror(
 // --- Job / chat mirror helpers ---------------------------------------------
 
 async function mirrorSingleRow(row: ChatRow, chatId: string): Promise<ChatRow> {
+  noteChatChange(chatId);
   await db.rows.put({ ...row, chatId });
   return row;
 }

@@ -356,6 +356,12 @@ function applyCompressed(text: string): void {
   if (!props.embedded) requestSave();
 }
 
+/** A number left empty shows the value that is kept. */
+function refill(event: FocusEvent, value: number | undefined): void {
+  const input = event.target as HTMLInputElement;
+  if (input.value === '') input.value = numberText(value);
+}
+
 function setPriority(value: unknown): void {
   const parsed = parseNumericInput(value);
   if (parsed.kind !== 'number') return;
@@ -753,6 +759,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
                 :disabled="isReadonly"
                 class="w-28"
                 @update:model-value="setMatchTurns"
+                @blur="refill($event, effectiveSpec.match.match_turns)"
               />
             </FormField>
             <FormField label="Tokens searched at most" name="match_token_window" :error="err('match.match_token_window')" :help="HELP.matchTokens">
@@ -765,6 +772,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
                 :disabled="isReadonly"
                 class="w-28"
                 @update:model-value="setMatchTokenWindow"
+                @blur="refill($event, effectiveSpec.match.match_token_window)"
               />
             </FormField>
             <FormField label="Close spellings count" :error="err('match.keyword.fuzzy')" :help="HELP.fuzzy">
@@ -895,6 +903,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
             :disabled="isReadonly"
             class="w-28"
             @update:model-value="setPriority"
+            @blur="refill($event, effectiveSpec.priority)"
           />
         </FormField>
         <FormField data-form-cell :label="IGNORE_BUDGET_LABEL" :error="err('ignore_budget')" :help="HELP.ignoreBudget">

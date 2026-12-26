@@ -1,4 +1,5 @@
 import { deriveTurns } from '@/shared/turns';
+import { isTextAction } from '@/shared/jobs';
 import type { LiveDoc, LiveStageDoc, OutboxRow, StageState } from '@/sync';
 import type { JsonObject, JsonValue } from '../contracts/common';
 import type {
@@ -77,18 +78,11 @@ export interface RowVariants {
   total: number;
 }
 
-const TEXT_OPERATIONS = new Set(['send', 'regenerate', 'continue', 'party']);
 const NON_STAGE_KINDS = new Set<string>(['image', 'guided', 'tts', 'draft']);
 const TERMINAL_STAGE_STATES = new Set<StageState>(['done', 'remove']);
 
 export function isTextOperation(operation: ActionType | null | undefined): boolean {
-  if (!operation) return true;
-  if (operation === 'cancel') return false;
-  if (operation === 'image' || operation === 'image.regenerate' || operation === 'image.generate') {
-    return false;
-  }
-  if (operation === 'card' || operation === 'guided') return false;
-  return TEXT_OPERATIONS.has(operation);
+  return !operation || isTextAction(operation);
 }
 
 export { isTextJobKind } from '@/shared/jobs';
@@ -529,11 +523,11 @@ export const COMPOSER_REASONS = {
  * job already reached a terminal state is a stale orphan (dead worker lease
  * awaiting the outbox lease sweep), not an in-flight generation.
  */
-export function isPendingSendRow(
+export function isPendingTextAction(
   row: Pick<OutboxRow, 'actionType' | 'state' | 'jobId'>,
   terminalJobIds: ReadonlySet<string>,
 ): boolean {
-  if (row.actionType !== 'send') return false;
+  if (!isTextAction(row.actionType)) return false;
   if (row.state !== 'pending' && row.state !== 'inflight') return false;
   return !(row.jobId != null && terminalJobIds.has(row.jobId));
 }
@@ -545,13 +539,13 @@ export function isUnacceptedFailedSend(
   return row.state === 'failed' && row.actionType === 'send' && !row.jobId;
 }
 
-/** Summarize active text job state + pending outbox send into one busy value. */
+/** Summarize active text job state + waiting outbox action into one busy value. */
 export function deriveComposerBusy(input: {
   activeJobState: 'queued' | 'running' | null;
-  hasPendingSend: boolean;
+  hasPendingAction: boolean;
 }): ComposerBusy {
   if (input.activeJobState === 'running') return 'running';
-  if (input.activeJobState === 'queued' || input.hasPendingSend) return 'queued';
+  if (input.activeJobState === 'queued' || input.hasPendingAction) return 'queued';
   return 'idle';
 }
 

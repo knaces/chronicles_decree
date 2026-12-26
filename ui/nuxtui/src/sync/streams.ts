@@ -15,6 +15,7 @@ import {
   jobCursorKey,
   jobKindForOperation,
 } from './db';
+import { noteChatChange } from './chat-changes';
 import type {
   AudioPartRow,
   GuidedArtifactRow,
@@ -1028,6 +1029,8 @@ export class StreamSession {
   private readonly now: () => number;
   private timer: unknown = null;
   private dirty = false;
+  /** The job is stored as waiting for the provider. */
+  private throttled = false;
   private disposed = false;
   private flushError: unknown = null;
 
@@ -1063,10 +1066,6 @@ export class StreamSession {
   }
 
   get currentState(): LiveState {
-    return this.state;
-  }
-
-  get liveState(): LiveState {
     return this.state;
   }
 
@@ -1138,8 +1137,11 @@ export class StreamSession {
     const doc = liveStateToDoc(this.state, now);
     const chatId = this.state.chatId;
     const seq = this.state.cursors.job;
-    await db.transaction('rw', [db.live, db.meta], async () => {
+    const waited = this.throttled;
+    this.throttled = false;
+    await db.transaction('rw', [db.live, db.meta, db.jobs], async () => {
       await db.live.put(doc);
+      if (waited) await db.jobs.update(this.jobId, { throttled: false, retry_after: undefined });
       await db.meta.put({ key: jobCursorKey(this.jobId), value: seq, updatedAt: now });
       if (chatId) {
         await db.meta.put({ key: chatLastSeqKey(chatId), value: seq, updatedAt: now });
@@ -1177,6 +1179,8 @@ export class StreamSession {
       async () => {
         let jobDoc = await db.jobs.get(jobId);
       const chatId = state.chatId ?? jobDoc?.chatId ?? null;
+      if (chatId && event.event !== 'progress' && event.event !== 'throttled') noteChatChange(chatId);
+      this.throttled = event.event === 'throttled' || (this.throttled && event.event === 'progress');
       const ensureJobDoc = (): JobDoc => {
         if (jobDoc) return jobDoc;
         const owner: ActionOwner = state.owner ?? {

@@ -93,9 +93,24 @@ describe('accepted send and the saved draft', () => {
       actionType: 'send',
       chatId: 'c1',
       payload: { text: 'hello' },
+      fromDraft: true,
     });
     await drainOutbox(successExecutor((_row, ctx) => execute(ctx)));
     expect((await db.drafts.get('chat:c1'))?.text).toBe(expected);
+  });
+
+  it('leaves a draft alone that a pressed choice did not come from', async () => {
+    await db.drafts.put({ key: 'chat:c1', chatId: 'c1', text: 'hello there', updatedAt: 1 });
+    await enqueueIntent({
+      messageKey: 's1',
+      group: 'chat:c1:turn',
+      intentKind: 'action-stream',
+      actionType: 'send',
+      chatId: 'c1',
+      payload: { text: 'hello' },
+    });
+    await drainOutbox(successExecutor((_row, ctx) => job(ctx)));
+    expect((await db.drafts.get('chat:c1'))?.text).toBe('hello there');
   });
 
   it('leaves the same text alone when it is typed again during the reply', async () => {
@@ -1066,6 +1081,12 @@ describe('stop ordering', () => {
     expect(rows.map((row) => [row.messageKey, row.state, row.result])).toEqual([
       ['send-1', 'done', { kind: 'cancelled' }],
     ]);
+  });
+
+  it('withdraws a never-dispatched continue the same way', async () => {
+    await enqueueIntent({ ...send, messageKey: 'continue-1', actionType: 'continue', payload: {} });
+    expect(await enqueueStopIntent({ chatId: 'c1', cancel })).toBeNull();
+    expect((await db.outbox.toArray()).map((row) => row.state)).toEqual(['done']);
   });
 
   it('holds the cancel until a dispatched send reaches the server', async () => {

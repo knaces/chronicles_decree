@@ -25,6 +25,13 @@ const ACTION_JOB_KIND_TABLE: Readonly<Record<string, string>> = {
   card: 'guided',
 };
 
+const TEXT_ACTIONS: ReadonlySet<string> = new Set(['send', 'regenerate', 'continue', 'party']);
+
+/** An action that writes a reply. */
+export function isTextAction(type: string | null | undefined): boolean {
+  return type != null && TEXT_ACTIONS.has(type);
+}
+
 /** Work with a queue lane of its own: it never counts as the chat being busy. */
 const SIDE_JOB_KINDS: ReadonlySet<string> = new Set(['tts', 'draft']);
 

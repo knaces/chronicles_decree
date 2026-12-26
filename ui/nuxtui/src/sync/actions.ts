@@ -30,6 +30,8 @@ export interface QueuedActionInput {
   messageKey: string;
   group?: string;
   chatId?: string;
+  /** The text of this send is the chat's draft. */
+  fromDraft?: boolean;
 }
 
 /**
@@ -68,6 +70,7 @@ function actionIntent(input: QueuedActionInput): EnqueueIntentInput {
     // Stores pass reactive objects; IndexedDB takes plain ones only.
     payload: toCloneSafe(input.payload, 'payload') as JsonObject,
     chatId,
+    fromDraft: input.fromDraft,
   };
 }
 
@@ -275,7 +278,7 @@ export async function queueStop(input: StopActionInput): Promise<ActionSubmitRes
 /** Both or neither: the cancel preempts the running turn, the send waits behind it. */
 export async function queueStopAndSend(
   stop: StopActionInput,
-  message: { payload: JsonObject; messageKey: string; group?: string },
+  message: { payload: JsonObject; messageKey: string; group?: string; fromDraft?: boolean },
 ): Promise<{ cancel: ActionSubmitResult; send: ActionSubmitResult }> {
   const cancel = cancelIntent(stop);
   const send = actionIntent({

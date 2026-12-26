@@ -611,6 +611,8 @@ export interface ChatActionOptions {
   idempotencyKey?: string;
   clientIntentId?: string;
   group?: string;
+  /** The text of this send is the chat's draft. */
+  fromDraft?: boolean;
 }
 
 function submitChatAction(
@@ -740,7 +742,7 @@ function stopAndSendChat(
   return nudged(
     queueStopAndSend(
       { chatId, actionId: options.actionId, messageKey: `chat:${chatId}:cancel:${intentId}` },
-      { payload, messageKey: sendKey, group: options.group },
+      { payload, messageKey: sendKey, group: options.group, fromDraft: options.fromDraft },
     ),
   );
 }
@@ -759,6 +761,7 @@ function submitAction(
       messageKey: options.idempotencyKey ?? `action:${envelope.type}:${randomToken()}`,
       group: options.group,
       chatId: options.chatId,
+      fromDraft: options.fromDraft,
     }),
   );
 }

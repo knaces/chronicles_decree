@@ -61,6 +61,8 @@ const selectedCharacterIds = ref<string[]>([]);
 const universeCharacters = ref<string[]>([]);
 const universeLorebook = ref(true);
 const creating = ref(false);
+/** The chat this dialog made, when it could not be opened. */
+const createdId = ref('');
 const createError = ref<string | null>(null);
 const createErrorRequestId = ref<string | undefined>(undefined);
 
@@ -326,9 +328,14 @@ function retryLorebooks(): void {
 }
 
 async function submit(): Promise<void> {
-  if (!canCreate.value || creating.value) return;
+  if (creating.value || (!canCreate.value && !createdId.value)) return;
   createError.value = null;
   createErrorRequestId.value = undefined;
+  if (createdId.value) {
+    creating.value = true;
+    await openCreated(createdId.value).finally(() => (creating.value = false));
+    return;
+  }
   const universe = selectedUniverse.value;
   const connection = selectedConnection.value;
   if (!universe || !connection) {
@@ -349,29 +356,31 @@ async function submit(): Promise<void> {
     universeCharacters: universeCharacters.value,
     universeLorebook: universeLorebook.value,
   });
-  let created = null;
+  // Held until the chat is open: a second press would create a second chat.
   try {
-    created = await chats.create(payload);
+    const created = await chats.create(payload);
+    if (created) await openCreated(created.id);
+    else showCreateFailure();
   } finally {
     creating.value = false;
   }
-  if (!created) {
-    const failure = chats.error;
-    createError.value =
-      failure?.message ?? 'Unable to create the chat. Check the fields and try again.';
-    createErrorRequestId.value = failure?.requestId;
-    // Snapshot the shared error into local state so it never surfaces as a
-    // list-refresh error in the view behind the dialog.
-    chats.clearError();
-    return;
-  }
-  try {
-    await router.push(`/chat/${encodeURIComponent(created.id)}`);
-  } catch {
-    createError.value = 'Chat created, but opening it failed.';
-    return;
-  }
-  closeOverlay();
+}
+
+function showCreateFailure(): void {
+  const failure = chats.error;
+  createError.value = failure?.message ?? 'Unable to create the chat. Check the fields and try again.';
+  createErrorRequestId.value = failure?.requestId;
+  // Snapshot the shared error into local state so it never surfaces as a
+  // list-refresh error in the view behind the dialog.
+  chats.clearError();
+}
+
+/** Open the new chat. If that fails, the next press opens it instead of making another. */
+async function openCreated(id: string): Promise<void> {
+  createdId.value = id;
+  const failure = await router.push(`/chat/${encodeURIComponent(id)}`).catch((err: unknown) => err);
+  if (failure) createError.value = 'Chat created, but opening it failed.';
+  else closeOverlay();
 }
 
 onMounted(() => {

@@ -841,7 +841,7 @@ describe('ChatComposer slash + quick reply palette', () => {
 
     chip!.click();
     await settle();
-    expect(mocks.chat.setDraft).toHaveBeenCalledWith('You nod slowly.');
+    expect(mocks.chat.send).toHaveBeenCalledWith('You nod slowly.');
     expect(mocks.chat.send).toHaveBeenCalledTimes(1);
 
     mocks.chat.draftText = 'Hello';
@@ -868,7 +868,7 @@ describe('ChatComposer slash + quick reply palette', () => {
     pressKey('Enter');
     await settle();
     expect(mocks.chat.send).toHaveBeenCalledTimes(1);
-    expect(mocks.chat.setDraft).toHaveBeenCalledWith('You nod slowly.');
+    expect(mocks.chat.send).toHaveBeenCalledWith('You nod slowly.');
 
     mocks.chat.send.mockClear();
     mocks.chat.setDraft.mockClear();
@@ -1180,7 +1180,7 @@ describe('ChatComposer layout', () => {
     expect(quickItem).toBeTruthy();
     quickItem!.onSelect?.(new Event('click'));
     await settle();
-    expect(mocks.chat.setDraft).toHaveBeenCalledWith('You nod slowly.');
+    expect(mocks.chat.send).toHaveBeenCalledWith('You nod slowly.');
     expect(mocks.chat.send).toHaveBeenCalledTimes(1);
   });
 });

@@ -64,7 +64,7 @@ import {
   evaluateDraftAfterSend,
   greetingVariants,
   isGreetingBoundary,
-  isPendingSendRow,
+  isPendingTextAction,
   isUnacceptedFailedSend,
   isTextJobKind,
   normalizeChatActionError,
@@ -99,7 +99,7 @@ import {
   isActivePresenceInteraction,
   presenceClearPayload,
 } from '@/shared/presence-gate';
-import { pageVisible } from '@/shared/page-visibility';
+import { INACTIVE_AFTER_MS, pageVisible } from '@/shared/page-visibility';
 import type { PresenceInteractionKind } from '@/shared/presence-gate';
 import { useChatsStore } from './chats';
 import { useHealthStore } from './health';
@@ -573,7 +573,7 @@ export const useChatStore = defineStore('chat', () => {
     return outboxRows.value.filter((row) => row.group === group);
   }
 
-  // Outbox send rows bound to an already-terminal job are stale orphans (a
+  // Outbox action rows bound to an already-terminal job are stale orphans (a
   // dead worker's un-reclaimed lease; the lease sweep re-drives them later),
   // never an in-flight generation.
   const terminalJobIds = computed(
@@ -583,7 +583,7 @@ export const useChatStore = defineStore('chat', () => {
   const composerBusy = computed<ComposerBusy>(() => {
     const pending =
       pendingSends.value.length > 0 ||
-      outboxRowsForActiveChat().some((row) => isPendingSendRow(row, terminalJobIds.value));
+      outboxRowsForActiveChat().some((row) => isPendingTextAction(row, terminalJobIds.value));
     const active = activeTextJob.value;
     // A send backing off from the provider has not been accepted yet.
     const held = Boolean(active?.throttled) && pending;
@@ -592,7 +592,7 @@ export const useChatStore = defineStore('chat', () => {
         !held && active && (active.state === 'running' || active.state === 'queued')
           ? active.state
           : null,
-      hasPendingSend: pending,
+      hasPendingAction: pending,
     });
   });
 
@@ -655,9 +655,12 @@ export const useChatStore = defineStore('chat', () => {
     const stopOrdered = outboxRows.value.some(
       (row) => row.actionType === 'cancel' && row.chatId === id && row.afterMessageKey != null,
     );
-    const sendActive = rowsGroup.some((row) => isPendingSendRow(row, terminalJobIds.value));
+    const sendActive = rowsGroup.some((row) => isPendingTextAction(row, terminalJobIds.value));
     const sendWaiting = rowsGroup.some(
-      (row) => isPendingSendRow(row, terminalJobIds.value) && row.state === 'pending',
+      (row) =>
+        row.actionType === 'send' &&
+        row.state === 'pending' &&
+        isPendingTextAction(row, terminalJobIds.value),
     );
     const active = activeTextJob.value;
     if (cancelPending && sendWaiting && !stopOrdered) return 'stop_and_send_pending';
@@ -905,11 +908,16 @@ export const useChatStore = defineStore('chat', () => {
    * intent (and the interaction timestamp, so reappearing/focusing alone
    * cannot re-activate); becoming visible only re-arms the gate.
    */
+  let hiddenSince: number | null = null;
   function setChatPresenceVisible(visible: boolean): void {
     if (!visible) {
+      hiddenSince ??= Date.now();
       clearChatPresence({ visible: false });
       return;
     }
+    // Syncing pauses while nobody looks, so the chat may have moved on.
+    if (hiddenSince !== null && Date.now() - hiddenSince >= INACTIVE_AFTER_MS) void refreshActive();
+    hiddenSince = null;
     if (presenceSession) presenceSession.visible = true;
   }
 
@@ -1449,7 +1457,7 @@ export const useChatStore = defineStore('chat', () => {
 
     const payload = buildSendPayload(trimmed);
     const intentId = prefixedId('intent');
-    const options = buildActionOptions(intentId, id, 'send');
+    const options = { ...buildActionOptions(intentId, id, 'send'), fromDraft };
     error.value = null;
     try {
       await discardUnacceptedSends();
@@ -1516,7 +1524,7 @@ export const useChatStore = defineStore('chat', () => {
     }
     const payload = buildSendPayload(trimmed);
     const intentId = prefixedId('intent');
-    const options = buildActionOptions(intentId, id, 'send');
+    const options = { ...buildActionOptions(intentId, id, 'send'), fromDraft };
     error.value = null;
     try {
       await discardUnacceptedSends();

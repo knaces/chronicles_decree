@@ -267,6 +267,20 @@ describe('chat presence reporting', () => {
     expect(payloads()).toHaveLength(2);
   });
 
+  it('reads the chat again when it is shown after the sync may have paused', async () => {
+    const chat = useChatStore();
+    await chat.openChat('c1');
+    mocks.open.mockClear();
+    chat.setChatPresenceVisible(false);
+    vi.setSystemTime(Date.now() + 60_000);
+    chat.setChatPresenceVisible(true);
+    expect(mocks.open).not.toHaveBeenCalled();
+    chat.setChatPresenceVisible(false);
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    chat.setChatPresenceVisible(true);
+    expect(mocks.open).toHaveBeenCalledTimes(1);
+  });
+
   it('expires to a single clear at the idle window with no heartbeat after', async () => {
     const chat = useChatStore();
     await chat.openChat('c1');
