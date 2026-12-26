@@ -107,6 +107,10 @@ type Hooks struct {
 	// ReplyValues keeps what a reply stored beside the chat in step with the
 	// text its row shows. Nil stores nothing.
 	ReplyValues ReplyValues
+	// TurnsDeleted removes what hangs on deleted turns, named by their boundary
+	// rows, inside the transaction that deletes them. An error keeps the rows.
+	// Nil does nothing.
+	TurnsDeleted func(ctx context.Context, tx storage.Tx, boundaryIDs []string) error
 	// BranchChat hooks run inside the branch destination transaction after the
 	// prefix copy and CloneChat hooks, in registration order, with both the
 	// source read transaction and destination write transaction valid.

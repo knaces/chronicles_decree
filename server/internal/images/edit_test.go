@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -642,4 +643,45 @@ func TestDeleteImageRowWithBadPath(t *testing.T) {
 	if got := env.rawImages(ch.ID); len(got) != 0 {
 		t.Fatalf("rows after delete = %+v", got)
 	}
+}
+
+// Pictures go with the turns they belong to. A group root stays for a variant
+// that belongs to a turn that stays, and a picture being made refuses it all.
+func TestDeleteTurnsRemovesTheirPictures(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+	ch := env.createChat("turns")
+	kept := env.appendRow(ch.ID, "user", "one", nil).ID
+	gone := env.appendRow(ch.ID, "user", "two", nil).ID
+	own := env.seedImage(ch.ID, Image{ID: "own", Position: 10000, AnchorTurnID: &gone}, testPNG)
+	env.seedImage(ch.ID, Image{ID: "stays", Position: 10001, AnchorTurnID: &kept}, testPNG)
+	env.seedImage(ch.ID, Image{ID: "root", Position: 10002, AnchorTurnID: &gone}, testPNG)
+	env.seedImage(ch.ID, Image{ID: "moved", Position: 10003, AnchorTurnID: &kept, VariantOf: "root"}, testPNG)
+	env.seedImage(ch.ID, Image{ID: "detached", Position: 10004}, testPNG)
+	remove := func() error {
+		return env.chat.WriteTx(ctx, ch.ID, func(tx storage.Tx) error {
+			return env.mgr.DeleteTurnsTx(ctx, tx, []string{gone})
+		})
+	}
+
+	env.rawUpdateStatus(ch.ID, own.ID, StatusGenerating)
+	if err := remove(); !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("delete while a picture is made = %v", err)
+	}
+	if n := len(env.rawImages(ch.ID)); n != 5 {
+		t.Fatalf("refused delete left %d pictures", n)
+	}
+
+	env.rawUpdateStatus(ch.ID, own.ID, StatusReady)
+	if err := remove(); err != nil {
+		t.Fatal(err)
+	}
+	var left []string
+	for _, img := range env.rawImages(ch.ID) {
+		left = append(left, img.ID)
+	}
+	if want := []string{"stays", "root", "moved", "detached"}; !slices.Equal(left, want) {
+		t.Fatalf("pictures left = %v, want %v", left, want)
+	}
+	requireBytesMissing(t, env, own.StoragePath)
 }

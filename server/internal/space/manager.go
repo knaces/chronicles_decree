@@ -377,6 +377,12 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	chatOpts.CloneChat = append(chatOpts.CloneChat, extClone)
 	imgBranchHook, imgRollbackHook, imgDeleteHook := imageChatHooks(func() *images.Manager { return imagesMgr })
 	chatOpts.BranchChat = append(chatOpts.BranchChat, imgBranchHook)
+	chatOpts.TurnsDeleted = func(ctx context.Context, tx storage.Tx, boundaryIDs []string) error {
+		if imagesMgr == nil {
+			return nil
+		}
+		return imagesMgr.DeleteTurnsTx(ctx, tx, boundaryIDs)
+	}
 	chatOpts.RollbackBranch = append(chatOpts.RollbackBranch, imgRollbackHook)
 	chatOpts.DeleteChat = append(chatOpts.DeleteChat, imgDeleteHook)
 	// Chat-scoped UI-state rows use scope "chat:<chatID>". DeleteChatTx runs

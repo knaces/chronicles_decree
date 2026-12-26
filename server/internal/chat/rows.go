@@ -646,82 +646,69 @@ func (m *Manager) SetRowHidden(ctx context.Context, chatID, rowID string, expect
 }
 
 // DeleteRow deletes one row with revision CAS. Deleting a boundary row deletes
-// its whole turn (the boundary and following rows until the next boundary) in
-// the same transaction. All deleted rows lose their FTS entries and leases.
-// Live actions refuse the mutation. Publishes
-// ChangeDeleted with OldestTouched set to the earliest deleted row id after
-// session release.
+// its whole turn (the boundary and following rows until the next boundary).
 func (m *Manager) DeleteRow(ctx context.Context, chatID, rowID string, expectedRevision int64) error {
-	sess, err := m.acquireExisting(ctx, chatID)
-	if err != nil {
-		return err
-	}
-	defer sess.Release()
-	if err := m.checkLiveAction(ctx, chatID); err != nil {
-		return err
-	}
-	var deletedIDs []string
-	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
-		current, err := m.getRowTx(ctx, tx, rowID)
-		if err != nil {
-			return err
-		}
-		if current.Revision != expectedRevision {
-			derived, derr := m.deriveRowTx(ctx, tx, current.ID)
-			if derr != nil {
-				return derr
-			}
-			return apperr.Conflict("chat row revision conflict", derived)
-		}
-		rows, err := m.listAllRowsTx(ctx, tx)
-		if err != nil {
-			return err
-		}
-		idx := -1
-		for i := range rows {
-			if rows[i].ID == current.ID {
-				idx = i
-				break
-			}
-		}
+	return m.deleteRows(ctx, chatID, func(rows []Row) (int, int, error) {
+		idx := slices.IndexFunc(rows, func(r Row) bool { return r.ID == rowID })
 		if idx < 0 {
-			return apperr.NotFound("chat row not found")
+			return 0, 0, apperr.NotFound("chat row not found")
 		}
-		end := idx + 1
+		if rows[idx].Revision != expectedRevision {
+			return 0, 0, apperr.Conflict("chat row revision conflict", rows[idx])
+		}
 		if isBoundaryRow(rows[idx]) {
-			end = idx + 1
-			for end < len(rows) && !isBoundaryRow(rows[end]) {
-				end++
-			}
+			return idx, turnEnd(rows, idx), nil
 		}
-		for _, r := range rows[idx:end] {
-			if err := m.deleteRowRawTx(ctx, tx, r.ID); err != nil {
-				return err
-			}
-			deletedIDs = append(deletedIDs, r.ID)
-		}
-		return m.rowsGoneTx(ctx, tx, deletedIDs)
+		return idx, idx + 1, nil
 	})
-	if err != nil {
-		return err
-	}
-	sess.Release()
-	if len(deletedIDs) > 0 {
-		m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeDeleted, OldestTouched: deletedIDs[0], RefID: deletedIDs[0]})
-	}
-	return nil
 }
 
-// DeleteRange deletes an inclusive row range bounded to one turn. Both ids
-// must resolve and start must not follow end in (position, id) order. If start
-// is a boundary row the entire turn (start through the row before the next
-// boundary) is deleted; otherwise rows start..end are deleted inclusive and
-// must stay within the same turn. Publishes ChangeDeleted with OldestTouched set
-// to the earliest deleted row id after session release.
+// DeleteRange deletes an inclusive row range. Both ids must resolve and start
+// must not follow end in (position, id) order. A range that ends at the last
+// row of the chat may start anywhere: it takes the chat back to the row before
+// start. Any other range stays within one turn, and a boundary start then
+// deletes the entire turn. Naming the last row also refuses the request when
+// the chat has grown since the caller read it.
 func (m *Manager) DeleteRange(ctx context.Context, chatID, startRowID, endRowID string) error {
 	if strings.TrimSpace(startRowID) == "" || strings.TrimSpace(endRowID) == "" {
 		return apperr.Validation("invalid delete range", "start_row_id and end_row_id are required")
 	}
+	return m.deleteRows(ctx, chatID, func(rows []Row) (int, int, error) {
+		start := slices.IndexFunc(rows, func(r Row) bool { return r.ID == startRowID })
+		end := slices.IndexFunc(rows, func(r Row) bool { return r.ID == endRowID })
+		switch {
+		case start < 0 || end < 0:
+			return 0, 0, apperr.NotFound("chat row not found")
+		case start > end:
+			return 0, 0, apperr.Validation("invalid delete range", "start row follows end row")
+		case end == len(rows)-1:
+			return start, end + 1, nil
+		case end >= turnEnd(rows, start):
+			return 0, 0, apperr.Validation("a range over several turns must end at the last message of the chat", "end_row_id")
+		case isBoundaryRow(rows[start]):
+			return start, turnEnd(rows, start), nil
+		}
+		return start, end + 1, nil
+	})
+}
+
+// turnEnd returns the index after the last row of the turn that holds rows[i].
+func turnEnd(rows []Row, i int) int {
+	for i++; i < len(rows) && !isBoundaryRow(rows[i]); i++ {
+	}
+	return i
+}
+
+// deleteRows deletes rows[from:to] of the chat's ordered rows as pick chooses
+// them, in one transaction: rows with their search entries and leases, values
+// their replies stored, and what hangs on a deleted turn. Live actions refuse
+// it. Publishes ChangeDeleted with OldestTouched set to the earliest deleted row
+// id after session release.
+func (m *Manager) deleteRows(ctx context.Context, chatID string, pick func(rows []Row) (from, to int, err error)) error {
+	// Rows a failed regenerate still has to put back must not return later.
+	if err := m.finishSettlement(ctx, chatID); err != nil {
+		return err
+	}
 	sess, err := m.acquireExisting(ctx, chatID)
 	if err != nil {
 		return err
@@ -730,51 +717,40 @@ func (m *Manager) DeleteRange(ctx context.Context, chatID, startRowID, endRowID 
 	if err := m.checkLiveAction(ctx, chatID); err != nil {
 		return err
 	}
-	var deletedIDs []string
+	var (
+		deletedIDs []string
+		cut        *scroll.TailCut
+	)
 	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
 		rows, err := m.listAllRowsTx(ctx, tx)
 		if err != nil {
 			return err
 		}
-		startIdx, endIdx := -1, -1
-		for i := range rows {
-			if rows[i].ID == startRowID {
-				startIdx = i
-			}
-			if rows[i].ID == endRowID {
-				endIdx = i
-			}
-		}
-		if startIdx < 0 || endIdx < 0 {
-			return apperr.NotFound("chat row not found")
-		}
-		if startIdx > endIdx {
-			return apperr.Validation("invalid delete range", "start row follows end row")
-		}
 		deriveRows(rows)
-		startRow, endRow := rows[startIdx], rows[endIdx]
-		delStart, delEnd := startIdx, endIdx+1
-		if isBoundaryRow(startRow) {
-			if endRow.TurnOrdinal != startRow.TurnOrdinal {
-				return apperr.Validation("invalid delete range", "range spans multiple turns")
-			}
-			delEnd = startIdx + 1
-			for delEnd < len(rows) && !isBoundaryRow(rows[delEnd]) {
-				delEnd++
-			}
-		} else {
-			if isBoundaryRow(endRow) {
-				return apperr.Validation("invalid delete range", "range must not end on a boundary row")
-			}
-			if endRow.TurnOrdinal != startRow.TurnOrdinal {
-				return apperr.Validation("invalid delete range", "range spans multiple turns")
-			}
+		from, to, err := pick(rows)
+		if err != nil {
+			return err
 		}
-		for _, r := range rows[delStart:delEnd] {
+		var boundaryIDs []string
+		for _, r := range rows[from:to] {
 			if err := m.deleteRowRawTx(ctx, tx, r.ID); err != nil {
 				return err
 			}
 			deletedIDs = append(deletedIDs, r.ID)
+			if isBoundaryRow(r) {
+				boundaryIDs = append(boundaryIDs, r.ID)
+			}
+		}
+		if to == len(rows) {
+			cut = &scroll.TailCut{Removed: deletedIDs}
+			if from > 0 {
+				cut.LastKept = rows[from-1].ID
+			}
+		}
+		if m.hooks.TurnsDeleted != nil && len(boundaryIDs) > 0 {
+			if err := m.hooks.TurnsDeleted(ctx, tx, boundaryIDs); err != nil {
+				return err
+			}
 		}
 		return m.rowsGoneTx(ctx, tx, deletedIDs)
 	})
@@ -782,9 +758,7 @@ func (m *Manager) DeleteRange(ctx context.Context, chatID, startRowID, endRowID 
 		return err
 	}
 	sess.Release()
-	if len(deletedIDs) > 0 {
-		m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeDeleted, OldestTouched: deletedIDs[0], RefID: deletedIDs[0]})
-	}
+	m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeDeleted, OldestTouched: deletedIDs[0], RefID: deletedIDs[0], Tail: cut})
 	return nil
 }
 

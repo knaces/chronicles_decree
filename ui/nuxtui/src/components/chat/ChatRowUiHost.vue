@@ -13,7 +13,14 @@ import USelect from '@nuxt/ui/components/Select.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
 import { useChatRowUiStore, useChatStore } from '@/stores';
-import { moveDestinationOptions, moveNeighbors } from './helpers';
+import type { Row } from '@/stores';
+import {
+  countRowImages,
+  moveDestinationOptions,
+  moveNeighbors,
+  rowsAfter,
+  rowsDeletedWith,
+} from './helpers';
 
 const chat = useChatStore();
 const rowUi = useChatRowUiStore();
@@ -24,8 +31,33 @@ const moveTarget = computed(() =>
   active.value && active.value.state.kind === 'move' ? active.value : null,
 );
 const deleteTarget = computed(() =>
-  active.value && active.value.state.kind === 'delete' ? active.value : null,
+  active.value && active.value.state.kind !== 'move' ? active.value : null,
 );
+// Both keep their value while the delete runs and the dialog closes.
+const goesBack = computed<boolean>((last) =>
+  deleteTarget.value ? deleteTarget.value.state.kind === 'deleteAfter' : last === true,
+);
+
+/** What the open delete removes, always as the chat is now. */
+const deletedRows = computed<Row[]>((last) => {
+  const target = deleteTarget.value;
+  if (!target || target.state.busy) return last ?? [];
+  return goesBack.value
+    ? rowsAfter(chat.rows ?? [], target.rowId)
+    : rowsDeletedWith(chat.rows ?? [], chat.turns ?? [], target.rowId);
+});
+
+const deleteMessage = computed(() => {
+  const count = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
+  const rows = deletedRows.value;
+  const images = countRowImages(chat.images ?? [], rows.map((row) => row.id));
+  const what = [count(rows.length, 'message'), ...(images > 0 ? [count(images, 'image')] : [])].join(' and ');
+  if (goesBack.value) {
+    return `Deletes the ${what} after this one. This message becomes the last one, and tracked values the deleted replies changed go back. Lorebooks, party and settings stay as they are now. This cannot be undone; to keep the messages, branch the chat first.`;
+  }
+  if (rows.length > 1) return `Deletes this message and the replies to it: ${what}. This cannot be undone.`;
+  return `Delete this message${images > 0 ? ` and ${count(images, 'image')}` : ''}? This cannot be undone.`;
+});
 
 const moveDestinationOptionsList = computed(() =>
   moveTarget.value ? moveDestinationOptions(chat.rows ?? [], moveTarget.value.rowId) : [],
@@ -102,11 +134,19 @@ async function confirmDelete(): Promise<void> {
   const id = chatId.value;
   rowUi.setRowConfirmBusy(id, target.rowId, true);
   rowUi.setRowConfirmError(id, target.rowId, null);
-  const ok = await chat.deleteRow(target.rowId);
+  const back = goesBack.value;
+  const ok = back
+    ? await chat.deleteRowsRange(deletedRows.value.map((row) => row.id))
+    : await chat.deleteRow(target.rowId);
   if (chatId.value !== id) return;
   rowUi.setRowConfirmBusy(id, target.rowId, false);
-  if (ok) {
+  if (ok && back) {
+    rowUi.clearRowConfirm(id, target.rowId);
+  } else if (ok) {
     rowUi.removeRow(id, target.rowId);
+  } else if (back) {
+    rowUi.setRowConfirmError(id, target.rowId, chat.error?.message ?? 'Could not delete the messages');
+    chat.clearError();
   } else {
     rowUi.setRowConfirmError(
       id,
@@ -168,8 +208,8 @@ async function confirmDelete(): Promise<void> {
 
   <ConfirmDialog
     :open="deleteTarget !== null"
-    title="Delete message"
-    message="Delete this message? This removes 1 row and cannot be undone."
+    :title="goesBack ? 'Delete everything after this message' : 'Delete message'"
+    :message="deleteMessage"
     confirm-label="Delete"
     destructive
     :busy="deleteTarget?.state.busy === true"

@@ -23,7 +23,7 @@ export interface RowEditState {
   error: string | null;
 }
 
-export type RowConfirmKind = 'move' | 'delete';
+export type RowConfirmKind = 'move' | 'delete' | 'deleteAfter';
 
 export interface RowConfirmState {
   kind: RowConfirmKind;
@@ -455,7 +455,7 @@ export const useChatRowUiStore = defineStore('chatRowUi', () => {
     setStageCopyFeedback(chatId, stageId, null, '');
   }
 
-  // --- Row confirm (move/delete) --------------------------------------------
+  // --- Row confirm (move/delete/delete after) --------------------------------------------
 
   function openRowConfirm(chatId: string, rowId: string, kind: RowConfirmKind): boolean {
     const bucket = ensureChat(chatId);

@@ -234,3 +234,40 @@ func TestRowChangeRebuildsOnlyWhenPlacedInPrefix(t *testing.T) {
 		t.Fatal("missing prefix row kept the stale prefix")
 	}
 }
+
+// Taking a chat back drops the lore its removed messages brought in. Lore from
+// before stays sent, and a cut that touched no lore costs no rebuild.
+func TestTailCutDropsLoreOfRemovedTurns(t *testing.T) {
+	c := newStabilityChat(t, 8192, 3, keywordLore("1", "gate", "Gate lore."), keywordLore("2", "tower", "Tower lore."))
+	c.send("hello")
+	turn := func(text string) {
+		c.send(text)
+		c.commit("hello", "reply")
+	}
+	cut := func(rows int) {
+		all := c.src.snap.Rows
+		keep := len(all) - rows
+		tail := &TailCut{LastKept: all[keep-1].ID}
+		for _, r := range all[keep:] {
+			tail.Removed = append(tail.Removed, r.ID)
+		}
+		c.src.snap.Rows = all[:keep:keep]
+		c.eng.ApplyChange(context.Background(), Change{ChatID: "chat1", Kind: ChangeDeleted,
+			OldestTouched: tail.Removed[0], RefID: tail.Removed[0], Tail: tail})
+	}
+	turn("open the gate")
+	turn("walk on")
+	turn("climb the tower")
+	turn("rest")
+
+	cut(2) // "rest"
+	if p := c.send("wait"); p.Rebuilt || len(blocksBySource(p.Blocks, SourceLorebookAppend)) != 2 {
+		t.Fatalf("cut without lore: rebuilt=%v, appends=%d", p.Rebuilt, len(blocksBySource(p.Blocks, SourceLorebookAppend)))
+	}
+	cut(2) // "climb the tower": its lore stands after the last kept message
+	p := c.send("wait")
+	text := reusable(p)
+	if !p.Rebuilt || strings.Contains(text, "Tower lore.") {
+		t.Fatalf("rebuilt=%v, prompt:\n%s", p.Rebuilt, text)
+	}
+}

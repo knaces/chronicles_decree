@@ -31,7 +31,7 @@ func RegisterChatRoutes(reg *Registry, deps Deps) {
 	Register[ChatRowDeleteRequest, Empty](reg, http.MethodDelete, "/chats/{id}/rows/{rowID}",
 		"Delete a row with revision CAS (boundary deletes its turn)", AccessSession, h.deleteChatRow)
 	Register[ChatRowDeleteRangeRequest, Empty](reg, http.MethodPost, "/chats/{id}/rows/delete-range",
-		"Delete an inclusive row range bounded to one turn", AccessSession, h.deleteChatRowRange)
+		"Delete an inclusive row range within one turn, or over any turns up to the last row", AccessSession, h.deleteChatRowRange)
 	Register[ChatRowMoveRequest, ChatRowResponse](reg, http.MethodPost, "/chats/{id}/rows/{rowID}/move",
 		"Move a row relative to a neighbor row", AccessSession, h.moveChatRow)
 	Register[ChatRowVariantRequest, ChatRowResponse](reg, http.MethodPost, "/chats/{id}/rows/{rowID}/variants/select",

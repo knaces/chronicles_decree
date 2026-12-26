@@ -5,7 +5,7 @@ import { parseGroupedPartyText } from '@/stores/chat-core';
 import {
   avatarFor,
   compareConfirmCounts,
-  countImagesInRange,
+  countRowImages,
   extendContiguousSelection,
   groupImagesByTurn,
   rangeBetween,
@@ -276,10 +276,10 @@ describe('selection ranges and image counts', () => {
     expect(extendContiguousSelection(rows, ['a', 'b'], 'b')).toEqual(['a']);
   });
 
-  it('counts images by anchor or position within the range', () => {
-    expect(countImagesInRange(images, 2, 3, ['b', 'c'])).toBe(2); // img1 anchored, img3 anchored to a (outside) but position 3
-    expect(countImagesInRange(images, 1, 1, ['a'])).toBe(1); // img3 anchored to a
-    expect(countImagesInRange(images, 4, 8, ['d'])).toBe(0);
+  it('counts the images that belong to the deleted rows', () => {
+    expect(countRowImages(images, ['b', 'c'])).toBe(1);
+    expect(countRowImages(images, ['a', 'b'])).toBe(2);
+    expect(countRowImages(images, ['d'])).toBe(0);
   });
 
   it('resolves selection info for delete-range confirmation', () => {
@@ -288,7 +288,7 @@ describe('selection ranges and image counts', () => {
     expect(info.startPosition).toBe(2);
     expect(info.endPosition).toBe(3);
     expect(info.rangeRowIds).toEqual(['b', 'c']);
-    expect(info.imageCount).toBe(2);
+    expect(info.imageCount).toBe(1);
     expect(selectionInfo(rows, [], images).selectedCount).toBe(0);
   });
 });
@@ -313,7 +313,7 @@ describe('confirm count snapshots', () => {
       rows: 2,
       primary: 1,
       party: 1,
-      images: 1,
+      images: 0, // the picture belongs to the turn, which stays
     });
     expect(turnDeleteCounts(turn, turnImages)).toEqual({ rows: 3, images: 1 });
   });

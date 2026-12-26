@@ -6879,6 +6879,13 @@ function chatParamsRow(ctx) {
   return chatParam(ctx, 'rowID', 'row id');
 }
 
+function dropRows(chat, ids) {
+  chat.rows = chat.rows.filter((r) => !ids.has(r.id));
+  chat.images = (chat.images ?? []).filter((img) => !ids.has(img.anchor_turn_id));
+  deriveChatRows(chat);
+  touchChat(chat);
+}
+
 handlers['chats.rows.delete'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   const rowId = chatParamsRow(ctx);
@@ -6895,9 +6902,7 @@ handlers['chats.rows.delete'] = (ctx) => {
     while (end < sorted.length && !isBoundaryRow(sorted[end])) end += 1;
   }
   const deletedIds = new Set(sorted.slice(idx, end).map((r) => r.id));
-  chat.rows = chat.rows.filter((r) => !deletedIds.has(r.id));
-  deriveChatRows(chat);
-  touchChat(chat);
+  dropRows(chat, deletedIds);
   return empty();
 };
 
@@ -6914,28 +6919,17 @@ handlers['chats.rows.deleteRange'] = (ctx) => {
   const endIdx = sorted.findIndex((r) => r.id === endId);
   if (startIdx === -1 || endIdx === -1) throw notFound('chat row not found');
   if (startIdx > endIdx) throw bad('invalid delete range', 'start row follows end row');
-  const startRow = sorted[startIdx];
-  const endRow = sorted[endIdx];
-  let delStart = startIdx;
+  let turnEnd = startIdx + 1;
+  while (turnEnd < sorted.length && !isBoundaryRow(sorted[turnEnd])) turnEnd += 1;
   let delEnd = endIdx + 1;
-  if (isBoundaryRow(startRow)) {
-    if (endRow.turn_ordinal !== startRow.turn_ordinal) {
-      throw bad('invalid delete range', 'range spans multiple turns');
+  if (endIdx !== sorted.length - 1) {
+    if (endIdx >= turnEnd) {
+      throw bad('a range over several turns must end at the last message of the chat', 'end_row_id');
     }
-    delEnd = startIdx + 1;
-    while (delEnd < sorted.length && !isBoundaryRow(sorted[delEnd])) delEnd += 1;
-  } else {
-    if (isBoundaryRow(endRow)) {
-      throw bad('invalid delete range', 'range must not end on a boundary row');
-    }
-    if (endRow.turn_ordinal !== startRow.turn_ordinal) {
-      throw bad('invalid delete range', 'range spans multiple turns');
-    }
+    if (isBoundaryRow(sorted[startIdx])) delEnd = turnEnd;
   }
-  const deletedIds = new Set(sorted.slice(delStart, delEnd).map((r) => r.id));
-  chat.rows = chat.rows.filter((r) => !deletedIds.has(r.id));
-  deriveChatRows(chat);
-  touchChat(chat);
+  const deletedIds = new Set(sorted.slice(startIdx, delEnd).map((r) => r.id));
+  dropRows(chat, deletedIds);
   return empty();
 };
 

@@ -282,21 +282,13 @@ export function extendContiguousSelection(
     .map((row) => row.id);
 }
 
-/** Count images a server range delete would remove (anchor in range or position within). */
-export function countImagesInRange(
-  images: readonly Pick<ImageRow, 'id' | 'anchor_turn_id' | 'position'>[],
-  start: number,
-  end: number,
-  rowIdsInRange: readonly string[],
+/** Count the images a delete of these rows takes along: those of a deleted turn. */
+export function countRowImages(
+  images: readonly Pick<ImageRow, 'anchor_turn_id'>[],
+  rowIds: readonly string[],
 ): number {
-  const ids = new Set(rowIdsInRange);
-  let count = 0;
-  for (const image of images) {
-    const anchored = Boolean(image.anchor_turn_id && ids.has(image.anchor_turn_id));
-    const positioned = image.position >= start && image.position <= end;
-    if (anchored || positioned) count++;
-  }
-  return count;
+  const ids = new Set(rowIds);
+  return images.filter((image) => image.anchor_turn_id && ids.has(image.anchor_turn_id)).length;
 }
 
 export interface SelectionInfo {
@@ -335,8 +327,21 @@ export function selectionInfo(
     rangeRowIds,
     startPosition,
     endPosition,
-    imageCount: countImagesInRange(images, startPosition, endPosition, rangeRowIds),
+    imageCount: countRowImages(images, rangeRowIds),
   };
+}
+
+// --- Deleting messages -------------------------------------------------------
+
+/** Messages after a row, in order. */
+export function rowsAfter(rows: readonly Row[], rowId: string): Row[] {
+  return rows.slice(rows.findIndex((row) => row.id === rowId) + 1 || rows.length);
+}
+
+/** Messages a delete of one row removes: a message that opens a turn takes the turn along. */
+export function rowsDeletedWith(rows: readonly Row[], turns: readonly TurnVM[], rowId: string): Row[] {
+  const turn = turns.find((candidate) => candidate.boundary?.id === rowId);
+  return turn ? turn.rows : rows.filter((row) => row.id === rowId);
 }
 
 // --- Row move destination helpers ------------------------------------------
@@ -407,18 +412,7 @@ export function turnTailCounts(
   const tail = turn.tailRows;
   const primary = tail.filter((row) => row.origin !== 'party' && row.origin !== 'universe').length;
   const party = tail.filter((row) => row.origin === 'party').length;
-  const positions = tail.map((row) => row.position);
-  let images = 0;
-  if (positions.length > 0) {
-    const start = Math.min(...positions);
-    const end = Math.max(...positions);
-    images = countImagesInRange(
-      turnImages,
-      start,
-      end,
-      tail.map((row) => row.id),
-    );
-  }
+  const images = countRowImages(turnImages, tail.map((row) => row.id));
   return { rows: tail.length, primary, party, images };
 }
 
@@ -427,19 +421,7 @@ export function turnDeleteCounts(
   turn: Pick<TurnVM, 'rows'>,
   turnImages: readonly Pick<ImageRow, 'id' | 'anchor_turn_id' | 'position'>[] = [],
 ): ConfirmCounts {
-  const rows = turn.rows;
-  let images = turnImages.length;
-  if (rows.length > 0 && turnImages.length > 0) {
-    const start = Math.min(...rows.map((row) => row.position));
-    const end = Math.max(...rows.map((row) => row.position));
-    images = countImagesInRange(
-      turnImages,
-      start,
-      end,
-      rows.map((row) => row.id),
-    );
-  }
-  return { rows: rows.length, images };
+  return { rows: turn.rows.length, images: countRowImages(turnImages, turn.rows.map((row) => row.id)) };
 }
 
 export const CONFIRM_LABELS: Record<string, string> = {

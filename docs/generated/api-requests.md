@@ -2354,7 +2354,7 @@ Type: `ChatRowsResponse`
 ## POST /chats/{id}/rows/delete-range
 
 - Access: `session`
-- Summary: Delete an inclusive row range bounded to one turn
+- Summary: Delete an inclusive row range within one turn, or over any turns up to the last row
 - Request type: `ChatRowDeleteRangeRequest`
 - Response type: `Empty`
 

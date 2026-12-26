@@ -108,7 +108,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | PUT | `/chats/{id}/party` | session | Replace the chat party roster and settings with revision CAS |
 | POST | `/chats/{id}/payload` | session | Preview one payload pull for a chat without storing state |
 | GET | `/chats/{id}/rows` | session | List one ascending page of chat rows (?before_position, ?limit) |
-| POST | `/chats/{id}/rows/delete-range` | session | Delete an inclusive row range bounded to one turn |
+| POST | `/chats/{id}/rows/delete-range` | session | Delete an inclusive row range within one turn, or over any turns up to the last row |
 | DELETE | `/chats/{id}/rows/{rowID}` | session | Delete a row with revision CAS (boundary deletes its turn) |
 | PUT | `/chats/{id}/rows/{rowID}` | session | Edit a row's text with revision CAS, clearing compression state |
 | PUT | `/chats/{id}/rows/{rowID}/hidden` | session | Hide a row from every prompt, or show it again, with revision CAS |

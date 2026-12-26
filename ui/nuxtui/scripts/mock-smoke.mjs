@@ -6035,6 +6035,10 @@ async function main() {
     body: { before_row_id: '', after_row_id: '' },
   });
   expectError('POST chat row move missing neighbors -> 400', rowMoveBad, 400, 'validation');
+  const rowRangeOpen = await request('POST', `/chats/${rowChatId}/rows/delete-range`, {
+    body: { start_row_id: greetingRow.id, end_row_id: userRow.id },
+  });
+  expectError('POST chat row delete-range over turns before the end -> 400', rowRangeOpen, 400, 'validation');
   const rowRange = await request('POST', `/chats/${rowChatId}/rows/delete-range`, {
     body: { start_row_id: userRow.id, end_row_id: assistantRow.id },
   });

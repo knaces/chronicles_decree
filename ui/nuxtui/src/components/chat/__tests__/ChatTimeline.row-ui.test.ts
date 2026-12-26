@@ -86,6 +86,7 @@ vi.mock('@/stores', async () => {
     generateReply: vi.fn(async () => ({ ok: true })),
     continueTail: vi.fn(async () => ({ ok: true })),
     deleteRowsRange: vi.fn(async () => true),
+    clearError: vi.fn(() => (chat.error = null)),
   });
   mocks.chat = chat;
   const rowUiModule = await import('@/stores/chatRowUi');
@@ -581,6 +582,32 @@ describe('ChatTimeline real row UI survival', () => {
     await settle();
     expect(dialogQuery()).toBeNull();
     expect(rowUi.rowEntry('c1', 'row-70')).toBeNull();
+  });
+
+  it('deletes everything after a message, and keeps the dialog open when the server refuses', async () => {
+    const { child, rowUi } = await mountRealTimeline({ count: 70 });
+    await chooseRowAction(child, 'row-68', 'Delete everything after this');
+    expect(dialogQuery()?.textContent).toContain('Deletes the 2 messages after this one.');
+    const confirm = () =>
+      dialogQuery()!.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')!.click();
+
+    mocks.chat.deleteRowsRange = vi.fn(async () => {
+      mocks.chat.error = { message: 'The chat has grown' };
+      return false;
+    });
+    confirm();
+    await settle();
+    expect(dialogQuery()!.querySelector('[role="alert"]')?.textContent).toContain('The chat has grown');
+
+    mocks.chat.deleteRowsRange = vi.fn(async () => true);
+    confirm();
+    await settle();
+    expect(mocks.chat.deleteRowsRange).toHaveBeenCalledWith(['row-69', 'row-70']);
+    expect(dialogQuery()).toBeNull();
+    expect(rowUi.activeRowConfirm('c1')).toBeNull();
+
+    await openRowActionMenu(child, 'row-70');
+    expect(menuItems().some((item) => item.textContent?.includes('Delete everything after'))).toBe(false);
   });
 
   it('pins a row with an active row-UI marker or open dropdown so it survives far-away scroll', async () => {

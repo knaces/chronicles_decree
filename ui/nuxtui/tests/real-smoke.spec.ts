@@ -1368,6 +1368,38 @@ test('a draft fills the box without sending, and a hidden message reaches no mod
   });
 });
 
+test('deleting everything after a message takes the chat back to it', async ({ page }) => {
+  await withRealEnvironment(async ({ stub, origin }) => {
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    const say = async (text: string, reply: string, rows: number) => {
+      stub.enqueue({ steps: [{ kind: 'text', text: reply }, { kind: 'done' }] });
+      await sendChatMessage(page, text);
+      await waitForRows(page, world.chatId, rows);
+    };
+    await gotoChat(page, origin, world.chatId);
+    await say('I reach the vault.', 'The vault door stands open.', 2);
+    await say('I ring the bell.', 'The bell wakes the drowned.', 4);
+    await say('I run.', 'The drowned follow.', 6);
+
+    const replies = page.locator('[data-row-id][data-role="assistant"]');
+    await expect(replies.last().getByRole('button', { name: 'Edit message' })).toBeEnabled();
+    await replies.first().getByRole('button', { name: 'More message actions' }).click();
+    await page.getByRole('menuitem', { name: 'Delete everything after this' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Deletes the 4 messages after this one.');
+    await dialog.locator('[data-confirm-dialog-confirm]').click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('[data-row-id][data-role]')).toHaveCount(2);
+    expect(await getChatRows(page, world.chatId)).toHaveLength(2);
+
+    await say('I look inside.', 'Dust falls.', 4);
+    const sent = JSON.stringify(stub.requests.at(-1)?.body?.messages ?? []);
+    expect(sent).toContain('The vault door stands open.');
+    expect(sent).not.toContain('drowned');
+  });
+});
+
 test('reading aloud: voices, parts in order, stop, and new replies only where they were sent', async ({
   page,
 }) => {

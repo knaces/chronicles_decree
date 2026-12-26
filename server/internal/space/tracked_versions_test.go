@@ -99,6 +99,23 @@ func TestReplyStoredValuesFollowRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	want("hand value stays", created.ID, `{"hp":33}`, "")
+
+	// Taking the chat back over several turns undoes all their writes.
+	kept := add("user", "three")
+	store("", `hero set {"hp":60}`)
+	from := add("assistant", "third reply")
+	store(from.ID, `hero set {"hp":50}`)
+	add("user", "four")
+	last := add("assistant", "fourth reply")
+	store(last.ID, `hero set {"hp":40}`)
+	store(last.ID, `pet set {"hp":1}`)
+	if err := sp.Chat.DeleteRange(ctx, created.ID, from.ID, last.ID); err != nil {
+		t.Fatal(err)
+	}
+	want("taken back", created.ID, `{"hp":60}`, "")
+	if rows, err = sp.Chat.AllRows(ctx, created.ID); err != nil || rows[len(rows)-1].ID != kept.ID {
+		t.Fatalf("rows after going back = %+v, %v", rows, err)
+	}
 }
 
 // Two replies write one shared entry. Taking the older reply's write away, or

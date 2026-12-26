@@ -132,8 +132,9 @@ const cutOffText = computed(() =>
     ? 'The model used up its length limit on thinking and wrote no reply. A larger response size gives it room.'
     : 'This reply was cut off by a length limit.',
 );
+const isLastRow = computed(() => chat.rows.at(-1)?.id === props.row.id);
 const canContinueHere = computed(
-  () => chat.canContinue && chat.rows.at(-1)?.id === props.row.id && props.row.text.trim() !== '',
+  () => chat.canContinue && isLastRow.value && props.row.text.trim() !== '',
 );
 
 async function continueReply(): Promise<void> {
@@ -321,6 +322,20 @@ const overflowItems = computed<DropdownMenuItem[]>(() => [
     description: moveDisabled.value ? moveDisabledReason.value : undefined,
     onSelect: () => openMove(),
   },
+  ...(isLastRow.value
+    ? []
+    : [
+        {
+          label: 'Delete everything after this',
+          icon: icons.history,
+          color: 'error' as const,
+          disabled: deleteDisabled.value,
+          description: deleteDisabled.value
+            ? deleteDisabledReason.value
+            : 'Takes this chat back to this message',
+          onSelect: () => openDelete('deleteAfter'),
+        },
+      ]),
   {
     label: 'Delete message',
     icon: icons.trash,
@@ -436,9 +451,9 @@ function onEditKeydown(event: KeyboardEvent): void {
 
 // --- Row confirm triggers (dialogs hosted by ChatRowUiHost) ------------------
 
-function openDelete(): void {
+function openDelete(kind: 'delete' | 'deleteAfter' = 'delete'): void {
   if (deleteDisabled.value) return;
-  rowUi.openRowConfirm(chatId.value, props.row.id, 'delete');
+  rowUi.openRowConfirm(chatId.value, props.row.id, kind);
 }
 
 function openMove(): void {

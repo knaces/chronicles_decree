@@ -1740,7 +1740,7 @@
       "method": "POST",
       "path": "/chats/{id}/rows/delete-range",
       "access": "session",
-      "summary": "Delete an inclusive row range bounded to one turn",
+      "summary": "Delete an inclusive row range within one turn, or over any turns up to the last row",
       "stream": false,
       "request": {
         "kind": "json",

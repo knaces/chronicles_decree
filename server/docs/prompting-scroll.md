@@ -96,6 +96,7 @@ Recall quotes old turns that left the prompt when the new message touches on the
 General rules are in [prompting-cache.md](prompting-cache.md#reuse-rebuild-invalidation). For history:
 
 - A row edit or delete (regenerate, swipe) rebuilds only entries whose built older history covers that row. Otherwise it only drops the response id, since newer rows are read fresh on every pull.
+- A delete that takes the end of the chat away also rebuilds when lore or a recall quote joined for one of the removed messages: that text stood for a story that no longer happened. Without such an append it costs no rebuild.
 - A new summary dirties only entries that placed that row as summary or compressed text (`derivedRowIDs`); new compressed text only those that placed its compressed text (`compressedRowIDs`). Text that arrives late waits for the next rebuild instead of costing a sent prefix.
 - Connection scroll settings lie over the profile's `scroll.connection.*` key by key; a key left out follows the profile. They are not part of the provider identity.
 

@@ -3,6 +3,7 @@ package images
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
@@ -370,8 +371,43 @@ func (m *Manager) Delete(ctx context.Context, chatID, imageID string, expectedRe
 	})
 }
 
+// DeleteTurnsTx deletes the pictures anchored to deleted turns inside the
+// transaction that deletes the turns. A picture still being made refuses it. A
+// group root stays while a variant of it belongs to a turn that stays.
+func (m *Manager) DeleteTurnsTx(ctx context.Context, tx storage.Tx, boundaryIDs []string) error {
+	all, err := queryImagesTx(ctx, tx, ` ORDER BY position ASC, id ASC`)
+	if err != nil {
+		return err
+	}
+	gone := func(img Image) bool {
+		return img.AnchorTurnID != nil && slices.Contains(boundaryIDs, *img.AnchorTurnID)
+	}
+	keptRoots := map[string]bool{}
+	for _, img := range all {
+		if !gone(img) {
+			keptRoots[img.VariantOf] = true
+		}
+	}
+	for _, img := range all {
+		if !gone(img) || keptRoots[img.ID] {
+			continue
+		}
+		if isActiveImageStatus(img.Status) {
+			return apperr.Conflict("a picture of these messages is still being made; stop it or wait for it", img)
+		}
+		if err := m.deleteImageRowTx(ctx, tx, img); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func listImageGroupTx(ctx context.Context, tx storage.Tx, root string) ([]Image, error) {
-	rows, err := tx.Query(ctx, imageColumns+` WHERE id = ? OR variant_of = ? ORDER BY position ASC, id ASC`, root, root)
+	return queryImagesTx(ctx, tx, ` WHERE id = ? OR variant_of = ? ORDER BY position ASC, id ASC`, root, root)
+}
+
+func queryImagesTx(ctx context.Context, tx storage.Tx, where string, args ...any) ([]Image, error) {
+	rows, err := tx.Query(ctx, imageColumns+where, args...)
 	if err != nil {
 		return nil, err
 	}

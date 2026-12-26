@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -515,6 +516,38 @@ func TestDeleteRangeBoundsAndTurnRules(t *testing.T) {
 		}
 		if len(env.rows(chatID)) != 8 {
 			t.Fatal("invalid range mutated rows")
+		}
+	})
+	t.Run("ending at the last message spans turns", func(t *testing.T) {
+		env := newChatEnv(t)
+		chatID, ids := setupRangeChat(t, env)
+		ch, unsub := env.subscribeChanges()
+		defer unsub()
+		// Everything after a1, which leaves the middle of its turn.
+		if err := env.mgr.DeleteRange(ctx, chatID, ids["p1"], ids["a3"]); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := rowIDs(env.rows(chatID)), []string{ids["u1"], ids["a1"]}; !slices.Equal(got, want) {
+			t.Fatalf("rows = %v, want %v", got, want)
+		}
+		if hits, _ := env.mgr.SearchChat(ctx, chatID, "u3", 0); len(hits) != 0 {
+			t.Fatalf("search still finds a deleted message: %+v", hits)
+		}
+		changes := drainChanges(ch)
+		if len(changes) != 1 || changes[0].OldestTouched != ids["p1"] || changes[0].Tail == nil ||
+			changes[0].Tail.LastKept != ids["a1"] || len(changes[0].Tail.Removed) != 6 {
+			t.Fatalf("changes = %+v", changes)
+		}
+	})
+	t.Run("refused when the chat has grown", func(t *testing.T) {
+		env := newChatEnv(t)
+		chatID, ids := setupRangeChat(t, env)
+		env.appendRow(chatID, RowInput{Role: "user", Text: "newer"})
+		if err := env.mgr.DeleteRange(ctx, chatID, ids["p1"], ids["a3"]); !apperr.Is(err, apperr.CodeValidation) {
+			t.Fatalf("err = %v", err)
+		}
+		if len(env.rows(chatID)) != 9 {
+			t.Fatal("refused delete removed rows")
 		}
 	})
 	t.Run("greeting boundary turn delete", func(t *testing.T) {

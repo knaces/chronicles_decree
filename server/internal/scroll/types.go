@@ -661,6 +661,14 @@ type Change struct {
 	Kind          ChangeKind   `json:"kind"`
 	RefID         string       `json:"ref_id,omitempty"`
 	Action        ChangeAction `json:"action,omitempty"`
+	// Tail is set on a ChangeDeleted that removed the end of the chat.
+	Tail *TailCut `json:"-"`
+}
+
+// TailCut names what a chat lost at its end.
+type TailCut struct {
+	LastKept string // "" when no row is left
+	Removed  []string
 }
 
 // PullRequest is one pull against the scroll engine.

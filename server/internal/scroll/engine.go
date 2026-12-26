@@ -683,7 +683,8 @@ func (e *ScrollEngine) ApplyChange(_ context.Context, change Change) {
 			if !targets(entry) {
 				continue
 			}
-			if unknown || entry.prefixRowIDs[change.RefID] || entry.prefixRowIDs[change.OldestTouched] {
+			if unknown || entry.prefixRowIDs[change.RefID] || entry.prefixRowIDs[change.OldestTouched] ||
+				entry.appendedAfter(change.Tail) {
 				markDirty(entry, BuildHistory)
 			} else {
 				entry.response = ResponseChain{}
@@ -716,6 +717,16 @@ func (e *ScrollEngine) ApplyChange(_ context.Context, change Change) {
 			}
 		}
 	}
+}
+
+// appendedAfter reports whether lore or a quote joined for a message the cut
+// removed. An append stands before the message that brought it, so one after the
+// last kept row goes too.
+func (e *entryState) appendedAfter(cut *TailCut) bool {
+	return cut != nil && slices.ContainsFunc(e.loreAppends, func(b Block) bool {
+		after := cmp.Or(b.after, e.prefixEndRowID)
+		return after == cut.LastKept || slices.Contains(cut.Removed, after)
+	})
 }
 
 func markDirty(entry *entryState, reason BuildReason) {

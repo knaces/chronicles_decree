@@ -900,6 +900,7 @@ No test functions.
 - TestDeleteImageRollbackKeepsBytes
 - TestDeleteImageRow
 - TestDeleteImageRowWithBadPath
+- TestDeleteTurnsRemovesTheirPictures
 - TestExecutorChatFailureCancelAndLateTransitions
 - TestExecutorChatRawExplicitPersistsBeforeProvider
 - TestExecutorChatSceneTextgenAndExplicitSkip
@@ -1309,6 +1310,7 @@ No test functions.
 - TestSimpleSplitIgnoresSavedAdvancedValues
 - TestSplitFixtureMatchesTheBrowser
 - TestStarDoesNotSendPassedOver
+- TestTailCutDropsLoreOfRemovedTurns
 - TestTightCauseRespectsTheModelLimit
 - TestTouchCacheWarmOnlyOnMatchingHash
 - TestTransientLoreDropsRollingCacheBreak
