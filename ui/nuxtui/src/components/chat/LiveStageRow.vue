@@ -16,6 +16,7 @@ import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
 import UPopover from '@nuxt/ui/components/Popover.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import { useDisposed } from '@/composables/use-disposed';
+import { copyToClipboard } from '@/components/context/context-helpers';
 import { icons } from '@/design/icons';
 import { useChatRowUiStore, useChatStore } from '@/stores';
 import type { LiveStageVM } from '@/stores';
@@ -101,20 +102,7 @@ function sectionCaret(index: number, complete: boolean): boolean {
 const copyFeedback = computed(() => rowUi.stageCopyFeedback(chatId.value, props.stage.id));
 
 async function copyValue(value: string, label: string): Promise<void> {
-  let feedback: string;
-  try {
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.clipboard ||
-      typeof navigator.clipboard.writeText !== 'function'
-    ) {
-      throw new Error('Clipboard unavailable');
-    }
-    await navigator.clipboard.writeText(value);
-    feedback = `${label} copied`;
-  } catch {
-    feedback = 'Copy failed';
-  }
+  const feedback = (await copyToClipboard(value)) ? `${label} copied` : 'Copy failed';
   if (guard.disposed) return;
   rowUi.setStageCopyFeedback(chatId.value, props.stage.id, props.turnKey, feedback);
 }

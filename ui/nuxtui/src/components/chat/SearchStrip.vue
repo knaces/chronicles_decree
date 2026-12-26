@@ -13,6 +13,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import { shortcutBlocked } from '@/app/hotkeys';
+import { copyToClipboard } from '@/components/context/context-helpers';
 import { icons } from '@/design/icons';
 import { unrefTimer } from '@/shared/timers';
 import type { ChatSearchHit } from '@/contracts/wire.generated';
@@ -169,25 +170,14 @@ const copiedRequestId = ref(false);
 async function copyRequestId(): Promise<void> {
   const id = searchError.value?.requestId;
   if (!id) return;
-  try {
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.clipboard ||
-      typeof navigator.clipboard.writeText !== 'function'
-    ) {
-      throw new Error('Clipboard unavailable');
-    }
-    await navigator.clipboard.writeText(id);
-    copiedRequestId.value = true;
-    if (copiedTimer !== null) clearTimeout(copiedTimer);
-    copiedTimer = setTimeout(() => {
-      copiedRequestId.value = false;
-      copiedTimer = null;
-    }, 1500);
-    unrefTimer(copiedTimer);
-  } catch {
+  copiedRequestId.value = await copyToClipboard(id);
+  if (!copiedRequestId.value) return;
+  if (copiedTimer !== null) clearTimeout(copiedTimer);
+  copiedTimer = setTimeout(() => {
     copiedRequestId.value = false;
-  }
+    copiedTimer = null;
+  }, 1500);
+  unrefTimer(copiedTimer);
 }
 
 // --- Reset on initialQuery / chat switch -----------------------------------

@@ -30,6 +30,7 @@ import {
   shortcutKeys,
 } from '@/app/hotkeys';
 import { useDisposed } from '@/composables/use-disposed';
+import { copyToClipboard } from '@/components/context/context-helpers';
 import { icons } from '@/design/icons';
 import { openChatTurnInfo } from '@/surfaces/openers';
 import { useChatRowUiStore, useChatStore, useSpeechStore } from '@/stores';
@@ -234,25 +235,16 @@ function openRowInfo(): void {
 async function writeClipboard(text: string, successMessage: string): Promise<boolean> {
   const id = chatId.value;
   const rowId = props.row.id;
-  try {
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.clipboard ||
-      typeof navigator.clipboard.writeText !== 'function'
-    ) {
-      throw new Error('Clipboard unavailable');
-    }
-    await navigator.clipboard.writeText(text);
-    if (guard.disposed) return false;
+  const copied = await copyToClipboard(text);
+  if (guard.disposed) return false;
+  if (copied) {
     rowUi.clearInlineError(id, rowId);
     rowUi.setRowCopyFeedback(id, rowId, successMessage);
-    return true;
-  } catch {
-    if (guard.disposed) return false;
+  } else {
     rowUi.clearRowCopyFeedback(id, rowId);
     rowUi.setInlineError(id, rowId, 'Copy failed');
-    return false;
   }
+  return copied;
 }
 
 async function copyText(): Promise<void> {

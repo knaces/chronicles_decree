@@ -1498,8 +1498,8 @@ export const useChatStore = defineStore('chat', () => {
 
   /**
    * Stop & Send: cancel then send in the same turn group via the facade
-   * stopAndSend intent (cancel stays queued behind the active stream; the
-   * server starts the send on settle). Draft stays until accepted.
+   * stopAndSend intent (the cancel stops the running reply at once; the
+   * server starts the send when that reply has settled). Draft stays until accepted.
    */
   async function stopAndSend(text?: string): Promise<SendResult> {
     const id = activeChatId.value;

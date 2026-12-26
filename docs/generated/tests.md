@@ -946,11 +946,11 @@ No test functions.
 
 ## internal/lore
 
+- TestAppendCapFor
 - TestCadenceAndUniverseTurnIndex
 - TestCharacterDescriptionVariantDefaults
 - TestCharacterNotesVariantDefaults
 - TestCooldownWindow
-- TestDedupeTags
 - TestEnabledFalseAbsolute
 - TestGateAndCooldownValidation
 - TestKeywordFuzzyAndScoreFallback
@@ -966,7 +966,6 @@ No test functions.
 - TestScopeScanningAndTurnFiltering
 - TestSelectMatchesCountingTheWholeBlock
 - TestSelectPicksByPriorityAcrossBooks
-- TestSelectSharedPoolAndAppendPriority
 - TestSelectSharesBorrowBothWays
 - TestSelectSoftSplitAndLeftover
 - TestSelectTokenAccountingAndUnderuse

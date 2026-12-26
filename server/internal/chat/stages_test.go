@@ -58,7 +58,7 @@ func TestOverlayReserveCommitSettleAndDrop(t *testing.T) {
 		Text: "draft two", Role: "assistant", Author: "A", MemberID: "1", Origin: "party", Meta: RowMeta{Phase: "party"},
 	})
 	if err != nil || !committed {
-		t.Fatalf("CommitStage = %+v committed=%v err=%v", row, committed, err)
+		t.Fatalf("SettleStage = %+v committed=%v err=%v", row, committed, err)
 	}
 	if row.Position != 1000 || row.Role != "assistant" || row.Author != "A" || row.MemberID != "1" ||
 		row.Origin != "party" || row.Meta.Phase != "party" || row.Text != "draft two" ||

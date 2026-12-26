@@ -1197,6 +1197,31 @@ describe('ChatComposer skeleton', () => {
 });
 
 describe('ChatComposer copy request id timer safety', () => {
+  it('does not claim a copy where the browser has no clipboard', async () => {
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+    try {
+      mocks.chat.draftText = 'Hello';
+      mocks.chat.sendState = 'text';
+      mocks.chat.canSend = true;
+      mocks.chat.send.mockResolvedValueOnce({
+        ok: false,
+        reason: 'Send failed',
+        error: { message: 'Send failed', code: 'internal', requestId: 'req-copy' },
+      });
+      mountComposer();
+      await settle();
+      primaryButton().click();
+      await settle();
+      query<HTMLButtonElement>('[data-composer-error] button[aria-label="Copy request ID"]')!.click();
+      await settle();
+      expect(query('[data-composer-error] button[aria-label="Request ID copied"]')).toBeNull();
+    } finally {
+      if (originalClipboard) Object.defineProperty(navigator, 'clipboard', originalClipboard);
+      else delete (navigator as unknown as { clipboard?: unknown }).clipboard;
+    }
+  });
+
   it('toggles copied state with a tracked timer that clears on unmount', async () => {
     mocks.chat.draftText = 'Hello';
     mocks.chat.sendState = 'text';

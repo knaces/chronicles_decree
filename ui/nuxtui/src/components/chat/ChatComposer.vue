@@ -25,6 +25,7 @@ import {
 } from '@/app/hotkeys';
 import { useDictation } from '@/composables/use-dictation';
 import { useDisposed } from '@/composables/use-disposed';
+import { copyToClipboard } from '@/components/context/context-helpers';
 import { icons } from '@/design/icons';
 import { entityDisplayName } from '@/shared/entities';
 import {
@@ -657,23 +658,9 @@ function dismissError(): void {
 async function copyRequestId(): Promise<void> {
   const id = displayedRequestId.value;
   if (!id) return;
-  try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(id);
-    }
-    if (guard.disposed) return;
-    requestIdCopied.value = true;
-    guard.setTimeout(
-      'copied',
-      () => {
-        requestIdCopied.value = false;
-      },
-      1500,
-    );
-  } catch {
-    if (guard.disposed) return;
-    requestIdCopied.value = false;
-  }
+  requestIdCopied.value = await copyToClipboard(id);
+  if (guard.disposed || !requestIdCopied.value) return;
+  guard.setTimeout('copied', () => (requestIdCopied.value = false), 1500);
 }
 
 async function doSend(): Promise<void> {

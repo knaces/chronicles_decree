@@ -105,7 +105,7 @@ func (e *chatEnv) commitVariants(chatID string, position int64, texts ...string)
 		PriorVariants: map[string][]string{"main": texts[:last]},
 	})
 	if err != nil || !ok {
-		e.t.Fatalf("CommitStage = %v, %v", ok, err)
+		e.t.Fatalf("SettleStage = %v, %v", ok, err)
 	}
 	return row
 }

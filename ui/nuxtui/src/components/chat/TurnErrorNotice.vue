@@ -6,6 +6,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import { copyToClipboard } from '@/components/context/context-helpers';
 import { icons } from '@/design/icons';
 import { useChatStore } from '@/stores';
 import { isBusyActionError } from '@/stores/chat-core';
@@ -85,19 +86,7 @@ const copyFeedback = ref('');
 let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
 
 async function copyRequestId(requestId: string): Promise<void> {
-  try {
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.clipboard ||
-      typeof navigator.clipboard.writeText !== 'function'
-    ) {
-      throw new Error('Clipboard unavailable');
-    }
-    await navigator.clipboard.writeText(requestId);
-    copyFeedback.value = 'Request id copied';
-  } catch {
-    copyFeedback.value = 'Copy failed';
-  }
+  copyFeedback.value = (await copyToClipboard(requestId)) ? 'Request id copied' : 'Copy failed';
   if (feedbackTimer !== null) clearTimeout(feedbackTimer);
   feedbackTimer = setTimeout(() => {
     copyFeedback.value = '';

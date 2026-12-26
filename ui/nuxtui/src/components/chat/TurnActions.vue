@@ -18,6 +18,7 @@ import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import BranchVersionDialog from './BranchVersionDialog.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { useDisposed } from '@/composables/use-disposed';
+import { copyToClipboard } from '@/components/context/context-helpers';
 import { icons } from '@/design/icons';
 import { openChatTurnInfo } from '@/surfaces/openers';
 import { useChatRowUiStore, useChatStore } from '@/stores';
@@ -175,21 +176,10 @@ async function writeClipboard(text: string, successMessage: string): Promise<voi
   const id = chatId.value;
   const key = turnKey.value;
   rowUi.clearTurnFeedback(id, key);
-  try {
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.clipboard ||
-      typeof navigator.clipboard.writeText !== 'function'
-    ) {
-      throw new Error('Clipboard unavailable');
-    }
-    await navigator.clipboard.writeText(text);
-    if (guard.disposed) return;
-    rowUi.setTurnActionFeedback(id, key, successMessage);
-  } catch {
-    if (guard.disposed) return;
-    rowUi.setTurnActionError(id, key, 'Copy failed');
-  }
+  const copied = await copyToClipboard(text);
+  if (guard.disposed) return;
+  if (copied) rowUi.setTurnActionFeedback(id, key, successMessage);
+  else rowUi.setTurnActionError(id, key, 'Copy failed');
 }
 
 function sortedRows(): TurnVM['rows'] {
