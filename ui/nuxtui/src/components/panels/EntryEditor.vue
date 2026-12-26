@@ -264,7 +264,7 @@ const summaries = computed(() => {
       : keywords.value.length > 0
         ? 'Off'
         : 'Off, needs keywords',
-    sticky: on.value.sticky ? `${turnCount(sticky)} more` : 'Off',
+    sticky: on.value.sticky ? turnCount(sticky).replace(' ', ' more ') : 'Off',
     cooldown: on.value.cooldown ? turnCount(cooldown) : 'Off',
   };
 });
