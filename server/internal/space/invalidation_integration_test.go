@@ -143,7 +143,7 @@ func TestInternalSpaceNotifySubscriberInvalidationMapping(t *testing.T) {
 		Members: []party.MemberInput{{
 			Name: "Mira", Enabled: internalBoolPtr(true), TriggerMode: "normal",
 		}},
-		Order: party.OrderRoster, ResponseMode: party.ResponseIndividual,
+		Order: party.OrderRoster, ResponseMode: party.ResponseParallel,
 		UniverseReaction: party.UniverseReactionOff,
 	}); err != nil {
 		t.Fatalf("Party.Put: %v", err)

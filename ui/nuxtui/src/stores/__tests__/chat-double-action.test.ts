@@ -69,7 +69,7 @@ vi.mock('@/sync', async () => {
     created_at: 1,
     members: [],
     order: 'roster',
-    response_mode: 'individual',
+    response_mode: 'parallel',
     revision: 1,
     universe_reaction: 'off',
     updated_at: 1,

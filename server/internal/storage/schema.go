@@ -951,6 +951,29 @@ var tierMigrations = map[Tier][]migration{
 				`DROP TABLE extension_change`,
 			},
 		},
+		{
+			// v12: parallel and sequential replies are told apart, and one member
+			// per turn is an order, not a way to reply.
+			version: 12,
+			statements: []string{
+				`ALTER TABLE party_state RENAME TO party_state_v11`,
+				`CREATE TABLE party_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    next_member_seq INTEGER NOT NULL DEFAULT 1 CHECK (next_member_seq >= 1),
+    order_mode TEXT NOT NULL DEFAULT 'roster' CHECK (order_mode IN ('roster', 'random', 'rotate')),
+    response_mode TEXT NOT NULL DEFAULT 'parallel' CHECK (response_mode IN ('parallel', 'sequential', 'grouped')),
+    universe_reaction TEXT NOT NULL DEFAULT 'off' CHECK (universe_reaction IN ('off', 'user', 'grouped', 'individual')),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`,
+				`INSERT INTO party_state (id, next_member_seq, order_mode, response_mode, universe_reaction, created_at, updated_at, revision)
+SELECT id, next_member_seq, CASE response_mode WHEN 'individual-turn' THEN 'rotate' ELSE order_mode END,
+       CASE response_mode WHEN 'grouped' THEN 'grouped' ELSE 'parallel' END, universe_reaction, created_at, updated_at, revision
+FROM party_state_v11`,
+				`DROP TABLE party_state_v11`,
+			},
+		},
 	},
 }
 

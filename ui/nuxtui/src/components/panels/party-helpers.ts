@@ -16,8 +16,8 @@ import { chatConnectionLabel } from '@/components/chat/connection-helpers';
 import { isRecord, jsonEqual } from '@/stores/helpers';
 
 export type PartyTriggerMode = 'normal' | 'sticky';
-export type PartyOrderMode = 'roster' | 'random';
-export type PartyResponseMode = 'individual' | 'individual-turn' | 'grouped';
+export type PartyOrderMode = 'roster' | 'random' | 'rotate';
+export type PartyResponseMode = 'parallel' | 'sequential' | 'grouped';
 export type PartyUniverseReaction = 'off' | 'user' | 'grouped' | 'individual';
 export type PartyTriggerTurnBasis = 'universe' | 'round' | 'any';
 
@@ -34,14 +34,15 @@ export const NO_CHARACTER_VALUE = '__no_character__';
 export const MAX_PARTY_TRIGGERS = 64;
 
 export const PARTY_ORDER_OPTIONS: PartySelectOption<PartyOrderMode>[] = [
-  { label: 'As listed', value: 'roster' },
-  { label: 'Shuffled', value: 'random' },
+  { label: 'All, as listed', value: 'roster' },
+  { label: 'All, shuffled', value: 'random' },
+  { label: 'One per turn', value: 'rotate' },
 ];
 
 export const PARTY_RESPONSE_MODE_OPTIONS: PartySelectOption<PartyResponseMode>[] = [
-  { label: 'One call each', value: 'individual' },
-  { label: 'One member a turn', value: 'individual-turn' },
-  { label: 'One call for all', value: 'grouped' },
+  { label: 'Individual (parallel)', value: 'parallel' },
+  { label: 'Individual (sequential)', value: 'sequential' },
+  { label: 'Single consolidated', value: 'grouped' },
 ];
 
 export const PARTY_UNIVERSE_REACTION_OPTIONS: PartySelectOption<PartyUniverseReaction>[] = [
@@ -67,7 +68,7 @@ export function emptyPartyDraft(): PartyDraft {
     user: { name: '', characterId: '' },
     members: [],
     order: 'roster',
-    responseMode: 'individual',
+    responseMode: 'parallel',
     universeReaction: 'off',
   };
 }
@@ -148,12 +149,12 @@ function stringValue(value: unknown): string {
 }
 
 function normalizeOrder(value: unknown): PartyOrderMode {
-  return value === 'random' ? 'random' : 'roster';
+  return value === 'random' || value === 'rotate' ? value : 'roster';
 }
 
 function normalizeResponseMode(value: unknown): PartyResponseMode {
-  if (value === 'individual-turn' || value === 'grouped') return value;
-  return 'individual';
+  if (value === 'sequential' || value === 'grouped') return value;
+  return 'parallel';
 }
 
 function normalizeUniverseReaction(value: unknown): PartyUniverseReaction {
@@ -318,6 +319,22 @@ export function buildPartyPutBody(
     },
     members: party.members.map(toMemberInput),
   };
+}
+
+/** What the closed settings section says, such as "All, as listed; World reacts: Off". */
+export function partySettingsSummary(
+  party: Pick<PartyDraft, 'order' | 'responseMode' | 'universeReaction'>,
+  settings: PartySettingsDraft,
+): string {
+  const label = (options: readonly PartySelectOption[], value: string): string =>
+    options.find((option) => option.value === value)?.label ?? value;
+  const parts = [
+    label(PARTY_ORDER_OPTIONS, party.order),
+    label(PARTY_RESPONSE_MODE_OPTIONS, party.responseMode),
+    `World reacts: ${label(PARTY_UNIVERSE_REACTION_OPTIONS, party.universeReaction)}`,
+  ];
+  if (settings.responseConnectionId || settings.generationConnectionId) parts.push('Own connections');
+  return parts.join('; ');
 }
 
 /** True when the party draft differs from its baseline (canonical strict body diff). */

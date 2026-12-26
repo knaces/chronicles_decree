@@ -141,7 +141,7 @@ func TestCloneCopiesStateAndBranchesIndependently(t *testing.T) {
 		ExpectedRevision: got.Revision,
 		User:             UserInput{Name: "User"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{
 			{ID: "1", Name: "Alice", CharacterID: "c1", TriggerMode: TriggerModeSticky},
@@ -176,7 +176,7 @@ func TestCloneMissingSourceStateInitializesDefaults(t *testing.T) {
 		t.Fatalf("dst user = %+v", got.User)
 	}
 	if got.Members == nil || len(got.Members) != 0 || got.Revision != 1 ||
-		got.Order != OrderRoster || got.ResponseMode != ResponseIndividual ||
+		got.Order != OrderRoster || got.ResponseMode != ResponseParallel ||
 		got.UniverseReaction != UniverseReactionOff {
 		t.Fatalf("dst defaults = %+v", got)
 	}

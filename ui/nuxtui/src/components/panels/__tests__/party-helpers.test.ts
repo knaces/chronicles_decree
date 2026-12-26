@@ -71,7 +71,7 @@ function makeParty(overrides: Partial<Party> = {}): Party {
     created_at: 1,
     members: [],
     order: 'roster',
-    response_mode: 'individual',
+    response_mode: 'parallel',
     revision: 7,
     universe_reaction: 'off',
     updated_at: 1,
@@ -122,7 +122,7 @@ describe('party draft model', () => {
       user: { name: '', characterId: '' },
       members: [],
       order: 'roster',
-      responseMode: 'individual',
+      responseMode: 'parallel',
       universeReaction: 'off',
     });
     expect(buildPartyDraft(null)).toEqual(emptyPartyDraft());
@@ -213,7 +213,7 @@ describe('party draft model', () => {
       }),
     );
     expect(normalized.order).toBe('roster');
-    expect(normalized.responseMode).toBe('individual');
+    expect(normalized.responseMode).toBe('parallel');
     expect(normalized.universeReaction).toBe('off');
     expect(normalized.members[0]?.triggerMode).toBe('normal');
     expect(partyRevision(party)).toBe(7);
@@ -691,10 +691,10 @@ describe('party settings draft and patch/clear plan', () => {
 
 describe('display and option helpers', () => {
   it('exposes enum option sets for the selects', () => {
-    expect(PARTY_ORDER_OPTIONS.map((option) => option.value)).toEqual(['roster', 'random']);
+    expect(PARTY_ORDER_OPTIONS.map((option) => option.value)).toEqual(['roster', 'random', 'rotate']);
     expect(PARTY_RESPONSE_MODE_OPTIONS.map((option) => option.value)).toEqual([
-      'individual',
-      'individual-turn',
+      'parallel',
+      'sequential',
       'grouped',
     ]);
     expect(PARTY_UNIVERSE_REACTION_OPTIONS.map((option) => option.value)).toEqual([

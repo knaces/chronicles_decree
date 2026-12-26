@@ -767,6 +767,7 @@ No test functions.
 - TestGenerationE2ELongChatRegenerateAndPartyCounts
 - TestGenerationE2EPartyAndUniverse
 - TestGenerationE2EPartyParallel
+- TestGenerationE2EPartySequential
 - TestGenerationE2EPreDeltaFailureBoundary
 - TestGenerationE2EReasoningStream
 - TestGenerationE2ERegenerateKeepsAskedReplies
@@ -1579,6 +1580,7 @@ No test functions.
 - TestOldNamespaceLookIsDropped
 - TestOpenBaselineAndReopen
 - TestOpenUnknownTier
+- TestPartyModesMigration
 - TestPragmas
 - TestProfileAPINameMigrationBackfill
 - TestProfileSchemaEntities

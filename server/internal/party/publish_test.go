@@ -57,7 +57,7 @@ func TestPublishReleasesChatSessionBeforeNotify(t *testing.T) {
 		ExpectedRevision: 1,
 		User:             UserInput{Name: "User"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{{
 			Name: "Alice", TriggerMode: TriggerModeSticky,
@@ -69,7 +69,7 @@ func TestPublishReleasesChatSessionBeforeNotify(t *testing.T) {
 			ExpectedRevision: p.Revision,
 			User:             UserInput{Name: "User2"},
 			Order:            OrderRoster,
-			ResponseMode:     ResponseIndividual,
+			ResponseMode:     ResponseParallel,
 			UniverseReaction: UniverseReactionOff,
 			Members:          []MemberInput{{ID: "1", Name: "Alice", TriggerMode: TriggerModeSticky}},
 		})
@@ -88,7 +88,7 @@ func TestPublishReleasesChatSessionBeforeNotify(t *testing.T) {
 		ExpectedRevision: env.get("chat1").Revision,
 		User:             UserInput{Name: "User2"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{{
 			ID: "1", Name: "Alice", Present: boolPtr(false),
@@ -114,7 +114,7 @@ func TestPutNotifySuccessValidationConflict(t *testing.T) {
 		ExpectedRevision: 1,
 		User:             UserInput{Name: "User"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members:          []MemberInput{{Name: "Alice"}},
 	}

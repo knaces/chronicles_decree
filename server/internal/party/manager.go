@@ -274,7 +274,7 @@ func (m *Manager) initDefaultsTx(ctx context.Context, tx storage.Tx, now int64) 
 		`INSERT INTO party_state (id, next_member_seq, order_mode, response_mode, universe_reaction,
 		                          created_at, updated_at, revision)
 		 VALUES (1, 1, ?, ?, ?, ?, ?, 1)`,
-		OrderRoster, ResponseIndividual, UniverseReactionOff, now, now); err != nil {
+		OrderRoster, ResponseParallel, UniverseReactionOff, now, now); err != nil {
 		return err
 	}
 	_, err = tx.Exec(ctx,
@@ -433,20 +433,20 @@ func encodeMemberJSON(m Member) (triggers, toggles, toggleState, overrides strin
 func normalizeOrderModeInput(raw string) (string, error) {
 	v := strings.TrimSpace(raw)
 	switch v {
-	case OrderRoster, OrderRandom:
+	case OrderRoster, OrderRandom, OrderRotate:
 		return v, nil
 	default:
-		return "", apperr.Validation("invalid party", "order: must be roster or random")
+		return "", apperr.Validation("invalid party", "order: must be roster, random, or rotate")
 	}
 }
 
 func normalizeResponseModeInput(raw string) (string, error) {
 	v := strings.TrimSpace(raw)
 	switch v {
-	case ResponseIndividual, ResponseIndividualTurn, ResponseGrouped:
+	case ResponseParallel, ResponseSequential, ResponseGrouped:
 		return v, nil
 	default:
-		return "", apperr.Validation("invalid party", "response_mode: must be individual, individual-turn, or grouped")
+		return "", apperr.Validation("invalid party", "response_mode: must be parallel, sequential, or grouped")
 	}
 }
 

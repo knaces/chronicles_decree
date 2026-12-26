@@ -27,7 +27,7 @@ func TestConnectionRefsTxCollectsMemberAndOverrideConnectionIDs(t *testing.T) {
 		ExpectedRevision: p.Revision,
 		User:             UserInput{Name: "Alice"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{
 			{

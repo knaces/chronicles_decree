@@ -245,7 +245,7 @@ function retryCharacters(): void {
         >
           <span class="text-sm font-medium text-highlighted">{{ reactionRole.label }}</span>
           <span data-role-effective class="text-sm text-toned">{{ reaction.effectiveLabel }}</span>
-          <p class="m-0 text-xs text-muted">Always the same connection as Party replies.</p>
+          <p class="m-0 text-xs text-muted">Always the same connection as Party consolidated calls.</p>
           <UAlert
             v-if="reaction.warning"
             data-role-warning

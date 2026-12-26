@@ -22,7 +22,7 @@ func TestPromptRosterOrderNamesAndUserRow(t *testing.T) {
 		ExpectedRevision: 1,
 		User:             UserInput{Name: "Mira", CharacterID: "pc"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{
 			{

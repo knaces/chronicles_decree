@@ -49,7 +49,7 @@ func (f *e2eFixture) newMarkedParty(t *testing.T, name, universeReaction string,
 		m["overrides"] = map[string]any{"instruction_append": "MARK-" + n}
 		members = append(members, m)
 	}
-	for _, m := range f.putParty(t, chatID, "individual", universeReaction, members).Members {
+	for _, m := range f.putParty(t, chatID, "parallel", universeReaction, members).Members {
 		stages = append(stages, promptscope.StageParty(m.ID))
 	}
 	return chatID, stages
@@ -226,4 +226,42 @@ func TestGenerationE2EPartyParallel(t *testing.T) {
 			t.Fatalf("rows after total failure = %+v, want restored %+v", after, before)
 		}
 	})
+}
+
+// Sequential replies run in turn even where the limits allow all of them at
+// once, also when the user asks for them.
+func TestGenerationE2EPartySequential(t *testing.T) {
+	f := newE2EFixture(t)
+	names := []string{"Alice", "Bob", "Cara"}
+	f.allowConcurrentCalls(t, len(names))
+	chatID, _ := f.newMarkedParty(t, "Sequential", "off", names...)
+	p, err := f.sp.Party.Get(f.ctx, chatID)
+	if err != nil {
+		t.Fatalf("Party.Get: %v", err)
+	}
+	members, ids := []map[string]any{}, []string{}
+	for _, m := range p.Members {
+		ids = append(ids, m.ID)
+		members = append(members, map[string]any{"id": m.ID, "name": m.Name, "trigger_mode": m.TriggerMode})
+	}
+	f.putParty(t, chatID, "sequential", "off", members)
+	for key, body := range map[string]map[string]any{"automatic": {}, "asked": {"member_ids": ids}} {
+		base := f.fake.RequestCount()
+		for _, n := range names {
+			f.fake.Queue(e2eReply{Match: "MARK-" + n, Events: []e2eEvent{{Kind: "text", Text: key + " words of " + n}}})
+		}
+		resp, _ := f.openActionSSE(t, chatID, "party", body, "sequential-"+key)
+		readE2EFrames(t, resp, nil)
+		if n := f.fake.RequestCount() - base; n != len(names) {
+			t.Fatalf("%s: requests = %d, want %d", key, n, len(names))
+		}
+		for i := range names {
+			text := f.fake.RequestAt(base + i).AllMessageText()
+			for j, other := range names {
+				if sees := strings.Contains(text, key+" words of "+other); sees != (j < i) {
+					t.Errorf("%s: %s sees %s = %v", key, names[i], other, sees)
+				}
+			}
+		}
+	}
 }

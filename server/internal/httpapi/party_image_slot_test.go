@@ -41,7 +41,7 @@ func TestPartySpeaksBeforeImageInItsPlace(t *testing.T) {
 	zero := int64(0)
 	user := f.appendRow(t, chatID, chat.RowInput{Role: "user", Text: "Scene", Position: &zero})
 	f.appendRow(t, chatID, chat.RowInput{Role: "assistant", Text: "Main", Meta: chat.RowMeta{Phase: "reply"}})
-	f.putParty(t, chatID, "individual", "off", members)
+	f.putParty(t, chatID, "parallel", "off", members)
 	f.imageAt(t, chatID, 2000)
 	check := func(want ...string) {
 		t.Helper()

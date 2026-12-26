@@ -119,7 +119,7 @@ func TestInternalSpaceConnectionReferenceGuardAndPartySettings(t *testing.T) {
 		Members: []party.MemberInput{{
 			Name: "Mira", ConnectionID: connMember.ID, TriggerMode: "normal",
 		}},
-		Order: party.OrderRoster, ResponseMode: party.ResponseIndividual,
+		Order: party.OrderRoster, ResponseMode: party.ResponseParallel,
 		UniverseReaction: party.UniverseReactionOff,
 	})
 	if err != nil {
@@ -132,7 +132,7 @@ func TestInternalSpaceConnectionReferenceGuardAndPartySettings(t *testing.T) {
 		Members: []party.MemberInput{{
 			ID: partyCUpdated.Members[0].ID, Name: "Mira", TriggerMode: "normal",
 		}},
-		Order: party.OrderRoster, ResponseMode: party.ResponseIndividual,
+		Order: party.OrderRoster, ResponseMode: party.ResponseParallel,
 		UniverseReaction: party.UniverseReactionOff,
 	}); err != nil {
 		t.Fatalf("Party.Put C clear connection: %v", err)
@@ -157,7 +157,7 @@ func TestInternalSpaceConnectionReferenceGuardAndPartySettings(t *testing.T) {
 			Name: "Mira", TriggerMode: "normal",
 			Overrides: map[string]any{"response_connection_id": connOverride.ID},
 		}},
-		Order: party.OrderRoster, ResponseMode: party.ResponseIndividual,
+		Order: party.OrderRoster, ResponseMode: party.ResponseParallel,
 		UniverseReaction: party.UniverseReactionOff,
 	})
 	if err != nil {
@@ -171,7 +171,7 @@ func TestInternalSpaceConnectionReferenceGuardAndPartySettings(t *testing.T) {
 			ID: partyDUpdated.Members[0].ID, Name: "Mira", TriggerMode: "normal",
 			Overrides: map[string]any{},
 		}},
-		Order: party.OrderRoster, ResponseMode: party.ResponseIndividual,
+		Order: party.OrderRoster, ResponseMode: party.ResponseParallel,
 		UniverseReaction: party.UniverseReactionOff,
 	}); err != nil {
 		t.Fatalf("Party.Put D clear override: %v", err)

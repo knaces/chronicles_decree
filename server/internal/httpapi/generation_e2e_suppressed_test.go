@@ -65,11 +65,11 @@ func TestGenerationE2ESuppressedPhaseOutputRunsCommands(t *testing.T) {
 		wantRows             int
 		wantRun              bool
 	}{
-		{"individual", "individual", "off", 1, func(c string) []string { return []string{turn("Alice", c)} }, 2, true},
+		{"individual", "parallel", "off", 1, func(c string) []string { return []string{turn("Alice", c)} }, 2, true},
 		{"grouped", "grouped", "off", 2, func(c string) []string { return []string{turn("Alice", c) + turn("Bob", "hi")} }, 3, true},
 		{"grouped untagged", "grouped", "off", 2, func(c string) []string { return []string{c} }, 2, true},
-		{"universe", "individual", "grouped", 1, func(c string) []string { return []string{turn("Alice", "hi"), c} }, 3, true},
-		{"offstage", "individual", "off", 1, func(string) []string { return []string{turn("Alice", "OFFSTAGE")} }, 2, false},
+		{"universe", "parallel", "grouped", 1, func(c string) []string { return []string{turn("Alice", "hi"), c} }, 3, true},
+		{"offstage", "parallel", "off", 1, func(string) []string { return []string{turn("Alice", "OFFSTAGE")} }, 2, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			chatID := f.newChat(t, "Suppressed "+tc.name)

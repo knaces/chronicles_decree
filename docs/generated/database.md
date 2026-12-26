@@ -648,9 +648,9 @@ No foreign keys.
 
 ## Tier: chat
 
-Schema version: 11
+Schema version: 12
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
 
 ### Tables
 
@@ -993,7 +993,7 @@ No foreign keys.
 | id | INTEGER | no | - | 1 |
 | next_member_seq | INTEGER | yes | 1 | - |
 | order_mode | TEXT | yes | 'roster' | - |
-| response_mode | TEXT | yes | 'individual' | - |
+| response_mode | TEXT | yes | 'parallel' | - |
 | universe_reaction | TEXT | yes | 'off' | - |
 | created_at | INTEGER | yes | - | - |
 | updated_at | INTEGER | yes | - | - |

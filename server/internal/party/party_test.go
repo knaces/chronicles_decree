@@ -25,7 +25,7 @@ func TestInitDefaultsAndPersona(t *testing.T) {
 	if p.Members == nil || len(p.Members) != 0 {
 		t.Fatalf("members = %#v, want non-nil empty", p.Members)
 	}
-	if p.Order != OrderRoster || p.ResponseMode != ResponseIndividual ||
+	if p.Order != OrderRoster || p.ResponseMode != ResponseParallel ||
 		p.UniverseReaction != UniverseReactionOff {
 		t.Fatalf("party modes = %+v", p)
 	}
@@ -43,7 +43,7 @@ func TestInitDefaultsAndPersona(t *testing.T) {
 			Scan(&nextSeq, &order, &response, &universe, &createdAt, &updatedAt, &revision); err != nil {
 			t.Fatalf("read party_state: %v", err)
 		}
-		if nextSeq != 1 || order != OrderRoster || response != ResponseIndividual ||
+		if nextSeq != 1 || order != OrderRoster || response != ResponseParallel ||
 			universe != UniverseReactionOff || createdAt != env.nowMs() ||
 			updatedAt != env.nowMs() || revision != 1 {
 			t.Fatalf("party_state row = %d %q %q %q %d %d %d",
@@ -142,7 +142,7 @@ func TestGetPutMissingChatAndState(t *testing.T) {
 	if _, err := env2.mgr.Put(ctx, "emptydata", PutInput{
 		ExpectedRevision: 1,
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 	}); !apperr.Is(err, apperr.CodeNotFound) {
 		t.Fatalf("Put missing party state = %v, want not found", err)
@@ -251,7 +251,7 @@ func TestPutRoundtripAndRosterLifecycle(t *testing.T) {
 		ExpectedRevision: p1.Revision,
 		User:             UserInput{Name: "Traveller"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionUser,
 		Members: []MemberInput{
 			{ID: "1", Name: "Alice", TriggerMode: TriggerModeSticky},
@@ -260,7 +260,7 @@ func TestPutRoundtripAndRosterLifecycle(t *testing.T) {
 	})
 	if p2.Revision != 3 || p2.UpdatedAt != secondNow || p2.User.Name != "Traveller" ||
 		p2.User.CharacterID != "" || p2.Order != OrderRoster ||
-		p2.ResponseMode != ResponseIndividual || p2.UniverseReaction != UniverseReactionUser {
+		p2.ResponseMode != ResponseParallel || p2.UniverseReaction != UniverseReactionUser {
 		t.Fatalf("p2 = %+v", p2)
 	}
 	if len(p2.Members) != 2 {
@@ -314,7 +314,7 @@ func TestPutRoundtripAndRosterLifecycle(t *testing.T) {
 		ExpectedRevision: p2.Revision,
 		User:             UserInput{Name: "Traveller"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{
 			{ID: "1", Name: "Alice", TriggerMode: TriggerModeSticky},
@@ -329,7 +329,7 @@ func TestPutRoundtripAndRosterLifecycle(t *testing.T) {
 		ExpectedRevision: p3.Revision,
 		User:             UserInput{Name: "Traveller"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members:          nil,
 	})
@@ -363,7 +363,7 @@ func TestPutValidation(t *testing.T) {
 		ExpectedRevision: 1,
 		User:             UserInput{Name: "User"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{
 			{Name: "Alice", CharacterID: "c1", Triggers: []string{"always"}},
@@ -465,7 +465,7 @@ func TestPutConflictReturnsCurrentParty(t *testing.T) {
 		ExpectedRevision: 1,
 		User:             UserInput{Name: "User"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{
 			{Name: "Alice", Triggers: []string{"always"}},

@@ -170,7 +170,7 @@ export function partyDto(chat) {
     user: { name: p.user?.name ?? '', character_id: p.user?.character_id ?? '' },
     members: (p.members ?? []).map(partyMemberDto),
     order: p.order ?? 'roster',
-    response_mode: p.response_mode ?? 'individual',
+    response_mode: p.response_mode ?? 'parallel',
     universe_reaction: p.universe_reaction ?? 'off',
     created_at: p.created_at,
     updated_at: p.updated_at,

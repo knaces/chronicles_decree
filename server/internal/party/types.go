@@ -17,10 +17,14 @@ const (
 
 	OrderRoster = "roster"
 	OrderRandom = "random"
+	// OrderRotate lets one member reply per turn: who spoke longest ago.
+	OrderRotate = "rotate"
 
-	ResponseIndividual     = "individual"
-	ResponseIndividualTurn = "individual-turn"
-	ResponseGrouped        = "grouped"
+	// ResponseParallel and ResponseSequential give each member a call of its
+	// own; sequential calls always run in turn and see the replies before them.
+	ResponseParallel   = "parallel"
+	ResponseSequential = "sequential"
+	ResponseGrouped    = "grouped"
 
 	UniverseReactionOff        = "off"
 	UniverseReactionUser       = "user"

@@ -73,7 +73,7 @@ func TestLoreFromEverySourceIsSentOnce(t *testing.T) {
 		ExpectedRevision: roster.Revision, User: party.UserInput{Name: "Reader"},
 		Members: []party.MemberInput{{Name: "Mira", CharacterID: sheet.ID, Enabled: internalBoolPtr(true), TriggerMode: "normal"},
 			{ID: roster.Members[0].ID, Name: "Dorn", CharacterID: dorn, TriggerMode: "normal"}},
-		Order: party.OrderRoster, ResponseMode: party.ResponseIndividual, UniverseReaction: party.UniverseReactionUser,
+		Order: party.OrderRoster, ResponseMode: party.ResponseParallel, UniverseReaction: party.UniverseReactionUser,
 	})
 	must(err)
 	snap, err := sp.ScrollConnection(ctx, conn.ID)

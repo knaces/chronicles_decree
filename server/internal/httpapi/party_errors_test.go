@@ -90,7 +90,7 @@ func TestMemberRemovedWhileReplying(t *testing.T) {
 	frames := readE2EFrames(t, resp, func(fr actionSSEFrame) {
 		if fr.Event == "reasoning" && !removed {
 			removed = true
-			f.putParty(t, chatID, "individual", "user", []map[string]any{e2ePartyMember("Alice", "", false, []string{"always"})})
+			f.putParty(t, chatID, "parallel", "user", []map[string]any{e2ePartyMember("Alice", "", false, []string{"always"})})
 			gate.Close()
 		}
 	})

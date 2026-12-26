@@ -36,7 +36,7 @@ func (f *e2eFixture) partyTurn(t *testing.T, name string, on ...string) (chatID 
 		m["enabled"] = strings.Contains(strings.Join(on, ","), n)
 		members = append(members, m)
 	}
-	for _, m := range f.putParty(t, chatID, "individual", "user", members).Members {
+	for _, m := range f.putParty(t, chatID, "parallel", "user", members).Members {
 		ids = append(ids, m.ID)
 	}
 	f.appendRow(t, chatID, chatRow("user", "Scene"))

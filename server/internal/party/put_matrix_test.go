@@ -21,7 +21,7 @@ func TestPutOmissionMatrixTable(t *testing.T) {
 			ExpectedRevision: p.Revision,
 			User:             UserInput{Name: p.User.Name, CharacterID: p.User.CharacterID},
 			Order:            OrderRoster,
-			ResponseMode:     ResponseIndividual,
+			ResponseMode:     ResponseParallel,
 			UniverseReaction: UniverseReactionOff,
 			Members:          members,
 		}
@@ -30,7 +30,7 @@ func TestPutOmissionMatrixTable(t *testing.T) {
 		ExpectedRevision: 1,
 		User:             UserInput{Name: "User"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{{
 			Name: "Alice", CharacterID: "c1", Enabled: boolPtr(false), Present: boolPtr(true),
@@ -217,7 +217,7 @@ func TestPutRequiredFieldValidationTable(t *testing.T) {
 		ExpectedRevision: 1,
 		User:             UserInput{Name: "User"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members:          []MemberInput{{Name: "Alice"}},
 	})
@@ -255,7 +255,7 @@ func TestMemberOverridesInstructionAppend(t *testing.T) {
 		ExpectedRevision: 1,
 		User:             UserInput{Name: "User"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{{
 			Name: "Alice",
@@ -301,7 +301,7 @@ func TestPutToggleStateTrimsKeysAndSanitizesPreservedCorruption(t *testing.T) {
 		ExpectedRevision: 1,
 		User:             UserInput{Name: "User"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{{
 			Name: "Alice", Toggles: map[string]bool{"alert": false},
@@ -370,7 +370,7 @@ func TestPutTriggerValidationTable(t *testing.T) {
 		ExpectedRevision: 1,
 		User:             UserInput{Name: "User"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{{
 			Name: "Alice", Toggles: map[string]bool{"alert": false},

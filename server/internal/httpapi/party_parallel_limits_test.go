@@ -57,7 +57,7 @@ func partyOrder(t *testing.T, order []string) {
 	}
 	chatID := f.newChat(t, "order")
 	f.appendRowPair(t, chatID)
-	f.putParty(t, chatID, "individual", "off", members)
+	f.putParty(t, chatID, "parallel", "off", members)
 	f.submitAction(t, chatID, "party", map[string]any{}, "o").expect(t, http.StatusAccepted)
 	f.fake.WaitRequests(t, 1)
 	time.Sleep(700 * time.Millisecond)

@@ -59,15 +59,15 @@ export const ROLE_DEFAULT_DEFS: readonly RoleDefaultDef[] = [
     kind: 'party.response',
     key: 'party.role.response_connection_id',
     label: 'Party replies',
-    description: 'The model that plays party members. Set together with the one for shared calls.',
+    description: 'The model that writes party members one by one. Set together with the one for consolidated calls.',
     connectionType: 'chat',
     pairGroup: 'party',
   },
   {
     kind: 'party.generation',
     key: 'party.role.generation_connection_id',
-    label: 'Party shared calls',
-    description: 'The model for one reply of the whole party, and for the world reacting to them.',
+    label: 'Party consolidated calls',
+    description: 'The model that writes the whole party at once, and the world reacting to them.',
     connectionType: 'chat',
     pairGroup: 'party',
   },
@@ -113,7 +113,7 @@ export const UNIVERSE_REACTION_ROLE: UniverseReactionRoleDef = {
   kind: UNIVERSE_REACTION_KIND,
   resolvesFromKey: 'party.role.generation_connection_id',
   label: 'World reactions',
-  description: 'Uses the connection for party shared calls. Set another one per chat.',
+  description: 'Uses the connection for party consolidated calls. Set another one per chat.',
   connectionType: 'chat',
 };
 

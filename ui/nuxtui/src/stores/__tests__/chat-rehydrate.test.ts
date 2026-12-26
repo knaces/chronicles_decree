@@ -105,7 +105,7 @@ vi.mock('@/sync', async () => {
     created_at: 1,
     members: [],
     order: 'roster',
-    response_mode: 'individual',
+    response_mode: 'parallel',
     revision: 1,
     universe_reaction: 'off',
     updated_at: 1,
@@ -520,7 +520,7 @@ describe('pending send rehydration from outbox', () => {
       data: {
         members: [{ id: 'm1', name: 'Mira', enabled: true }],
         order: 'roster',
-        response_mode: 'individual',
+        response_mode: 'parallel',
         universe_reaction: 'off',
         user: { character_id: '', name: 'User' },
         created_at: 1,

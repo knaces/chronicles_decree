@@ -18,7 +18,7 @@ func TestApplyPresencePersistsEnteringSticky(t *testing.T) {
 		ExpectedRevision: 1,
 		User:             UserInput{Name: "User"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{
 			{Name: "Sticky", TriggerMode: TriggerModeSticky, Triggers: []string{"keyword:enter"}},
@@ -91,7 +91,7 @@ func TestApplyPresenceValidationAndRollback(t *testing.T) {
 		ExpectedRevision: 1,
 		User:             UserInput{Name: "User"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{
 			{Name: "Alice", TriggerMode: TriggerModeSticky},
@@ -131,7 +131,7 @@ func TestOffstageClearPersistsAndClearsNextSelection(t *testing.T) {
 		ExpectedRevision: 1,
 		User:             UserInput{Name: "User"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{{
 			Name: "Sticky", Present: boolPtr(true), TriggerMode: TriggerModeSticky,
@@ -175,7 +175,7 @@ func TestOffstageClearPersistsAndClearsNextSelection(t *testing.T) {
 
 func TestApplyPresenceExcludesDisabledAndUnresolvable(t *testing.T) {
 	p := Party{
-		Order: OrderRoster, ResponseMode: ResponseIndividual, UniverseReaction: UniverseReactionOff,
+		Order: OrderRoster, ResponseMode: ResponseParallel, UniverseReaction: UniverseReactionOff,
 		Members: []Member{
 			{ID: "1", Enabled: false, TriggerMode: TriggerModeSticky, Triggers: []string{"always"}},
 			{ID: "2", Enabled: true, TriggerMode: TriggerModeSticky, Triggers: []string{"always"}},

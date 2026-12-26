@@ -114,7 +114,7 @@ func TestInternalPromptSourceResolverPreviewAndPayload(t *testing.T) {
 			Name: "Mira", CharacterID: sheet.ID, Enabled: internalBoolPtr(true), TriggerMode: "normal",
 		}},
 		Order:            party.OrderRoster,
-		ResponseMode:     party.ResponseIndividual,
+		ResponseMode:     party.ResponseParallel,
 		UniverseReaction: party.UniverseReactionUser,
 	})
 	if err != nil {

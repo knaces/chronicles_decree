@@ -88,7 +88,7 @@ func TestPartyRoutesRoundtripAndEnvelopes(t *testing.T) {
 	var got httpapi.PartyResponse
 	resp.decode(t, &got)
 	if got.Party.User.Name != "" || got.Party.User.CharacterID != "" ||
-		got.Party.Order != "roster" || got.Party.ResponseMode != "individual" ||
+		got.Party.Order != "roster" || got.Party.ResponseMode != "parallel" ||
 		got.Party.UniverseReaction != "off" || got.Party.Revision != 1 ||
 		got.Party.CreatedAt <= 0 || got.Party.UpdatedAt != got.Party.CreatedAt {
 		t.Fatalf("default party = %+v", got.Party)
@@ -106,7 +106,7 @@ func TestPartyRoutesRoundtripAndEnvelopes(t *testing.T) {
 		"user":              map[string]any{"name": "Knace", "character_id": ""},
 		"members":           []any{},
 		"order":             "roster",
-		"response_mode":     "individual",
+		"response_mode":     "parallel",
 		"universe_reaction": "off",
 		"unknown_field":     true,
 	})
@@ -118,13 +118,13 @@ func TestPartyRoutesRoundtripAndEnvelopes(t *testing.T) {
 	// Invalid enum values and member trigger/toggle/override shapes reject with
 	// validation and do not mutate.
 	for _, body := range []map[string]any{
-		{"expected_revision": 1, "user": map[string]any{}, "members": []any{}, "order": "bogus", "response_mode": "individual", "universe_reaction": "off"},
+		{"expected_revision": 1, "user": map[string]any{}, "members": []any{}, "order": "bogus", "response_mode": "parallel", "universe_reaction": "off"},
 		{"expected_revision": 1, "user": map[string]any{}, "members": []any{}, "order": "roster", "response_mode": "bogus", "universe_reaction": "off"},
-		{"expected_revision": 1, "user": map[string]any{}, "members": []any{}, "order": "roster", "response_mode": "individual", "universe_reaction": "bogus"},
-		{"expected_revision": 1, "user": map[string]any{}, "members": []any{map[string]any{"id": "", "name": "Bad", "trigger_mode": "normal", "triggers": []string{"turn:universe:0"}}}, "order": "roster", "response_mode": "individual", "universe_reaction": "off"},
-		{"expected_revision": 1, "user": map[string]any{}, "members": []any{map[string]any{"id": "", "name": "Bad", "trigger_mode": "normal", "toggles": map[string]bool{"a": false}, "triggers": []string{"toggle:ghost"}}}, "order": "roster", "response_mode": "individual", "universe_reaction": "off"},
-		{"expected_revision": 1, "user": map[string]any{}, "members": []any{map[string]any{"id": "", "name": "Bad", "trigger_mode": "normal", "overrides": map[string]any{"instruction_append": 4}}}, "order": "roster", "response_mode": "individual", "universe_reaction": "off"},
-		{"expected_revision": 1, "user": map[string]any{}, "members": []any{map[string]any{"id": "", "name": "Bad", "trigger_mode": "normal", "toggles": map[string]bool{"a": false}, "toggle_state": map[string]any{" a ": true, "a": false}}}, "order": "roster", "response_mode": "individual", "universe_reaction": "off"},
+		{"expected_revision": 1, "user": map[string]any{}, "members": []any{}, "order": "roster", "response_mode": "parallel", "universe_reaction": "bogus"},
+		{"expected_revision": 1, "user": map[string]any{}, "members": []any{map[string]any{"id": "", "name": "Bad", "trigger_mode": "normal", "triggers": []string{"turn:universe:0"}}}, "order": "roster", "response_mode": "parallel", "universe_reaction": "off"},
+		{"expected_revision": 1, "user": map[string]any{}, "members": []any{map[string]any{"id": "", "name": "Bad", "trigger_mode": "normal", "toggles": map[string]bool{"a": false}, "triggers": []string{"toggle:ghost"}}}, "order": "roster", "response_mode": "parallel", "universe_reaction": "off"},
+		{"expected_revision": 1, "user": map[string]any{}, "members": []any{map[string]any{"id": "", "name": "Bad", "trigger_mode": "normal", "overrides": map[string]any{"instruction_append": 4}}}, "order": "roster", "response_mode": "parallel", "universe_reaction": "off"},
+		{"expected_revision": 1, "user": map[string]any{}, "members": []any{map[string]any{"id": "", "name": "Bad", "trigger_mode": "normal", "toggles": map[string]bool{"a": false}, "toggle_state": map[string]any{" a ": true, "a": false}}}, "order": "roster", "response_mode": "parallel", "universe_reaction": "off"},
 	} {
 		resp = h.jsonReq(t, client, http.MethodPut, basePath, body)
 		resp.expect(t, http.StatusBadRequest)
@@ -176,7 +176,7 @@ func TestPartyRoutesRoundtripAndEnvelopes(t *testing.T) {
 		"user":              map[string]any{"name": "Knace"},
 		"members":           []any{},
 		"order":             "roster",
-		"response_mode":     "individual",
+		"response_mode":     "parallel",
 		"universe_reaction": "off",
 	})
 	resp.expect(t, http.StatusConflict)
@@ -205,8 +205,8 @@ func TestPartyRoutesRoundtripAndEnvelopes(t *testing.T) {
 				"id": "", "name": "Newcomer", "trigger_mode": "normal",
 			},
 		},
-		"order":             "random",
-		"response_mode":     "individual-turn",
+		"order":             "rotate",
+		"response_mode":     "sequential",
 		"universe_reaction": "individual",
 	})
 	resp.expect(t, http.StatusOK)
@@ -233,7 +233,7 @@ func TestPartyRoutesRoundtripAndEnvelopes(t *testing.T) {
 			map[string]any{"id": "2", "name": "Ghost", "trigger_mode": "normal"},
 		},
 		"order":             "roster",
-		"response_mode":     "individual",
+		"response_mode":     "parallel",
 		"universe_reaction": "off",
 	})
 	resp.expect(t, http.StatusBadRequest)
@@ -245,8 +245,8 @@ func TestPartyRoutesRoundtripAndEnvelopes(t *testing.T) {
 	resp = h.jsonReq(t, client, http.MethodGet, basePath, nil)
 	resp.expect(t, http.StatusOK)
 	resp.decode(t, &got)
-	if got.Party.Revision != 3 || got.Party.Order != "random" ||
-		got.Party.ResponseMode != "individual-turn" || got.Party.UniverseReaction != "individual" ||
+	if got.Party.Revision != 3 || got.Party.Order != "rotate" ||
+		got.Party.ResponseMode != "sequential" || got.Party.UniverseReaction != "individual" ||
 		len(got.Party.Members) != 2 || got.Party.Members[1].ID != "3" {
 		t.Fatalf("get roundtrip = %+v", got.Party)
 	}

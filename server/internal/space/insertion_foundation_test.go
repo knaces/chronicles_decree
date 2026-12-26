@@ -54,7 +54,7 @@ func TestInsertionFoundationCharacterVariants(t *testing.T) {
 			Name: "Mira", CharacterID: sheet.ID, Enabled: internalBoolPtr(true), TriggerMode: party.TriggerModeNormal,
 		}},
 		Order:            party.OrderRoster,
-		ResponseMode:     party.ResponseIndividual,
+		ResponseMode:     party.ResponseParallel,
 		UniverseReaction: party.UniverseReactionUser,
 	})
 	if err != nil {

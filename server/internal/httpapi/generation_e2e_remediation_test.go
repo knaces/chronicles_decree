@@ -62,7 +62,7 @@ func TestGenerationE2EExplicitRegenerateStages(t *testing.T) {
 		chatID := f.newChat(t, "Stages Main Only")
 		user := f.appendRow(t, chatID, chat.RowInput{Role: "user", Text: "Scene"})
 		f.appendRow(t, chatID, chat.RowInput{Role: "assistant", Text: "Old main", Meta: chat.RowMeta{Phase: "reply"}})
-		f.putParty(t, chatID, "individual", "grouped",
+		f.putParty(t, chatID, "parallel", "grouped",
 			[]map[string]any{e2ePartyMember("Alice", alice.ID, true, []string{"always"})})
 		gate := f.fake.NewGate()
 		f.fake.Queue(e2eReply{
@@ -98,7 +98,7 @@ func TestGenerationE2EExplicitRegenerateStages(t *testing.T) {
 		chatID := f.newChat(t, "Stages Main Party")
 		user := f.appendRow(t, chatID, chat.RowInput{Role: "user", Text: "Scene"})
 		f.appendRow(t, chatID, chat.RowInput{Role: "assistant", Text: "Old main", Meta: chat.RowMeta{Phase: "reply"}})
-		party := f.putParty(t, chatID, "individual", "grouped",
+		party := f.putParty(t, chatID, "parallel", "grouped",
 			[]map[string]any{e2ePartyMember("Alice", alice.ID, true, []string{"always"})})
 		aliceID := party.Members[0].ID
 		mainGate := f.fake.NewGate()
@@ -149,7 +149,7 @@ func TestGenerationE2EExplicitRegenerateStages(t *testing.T) {
 		main := f.appendRow(t, chatID, chat.RowInput{
 			Role: "assistant", Text: "Kept main", Meta: chat.RowMeta{Phase: "reply"},
 		})
-		party := f.putParty(t, chatID, "individual", "user",
+		party := f.putParty(t, chatID, "parallel", "user",
 			[]map[string]any{e2ePartyMember("Alice", alice.ID, true, []string{"always"})})
 		aliceID := party.Members[0].ID
 		gate := f.fake.NewGate()
@@ -190,7 +190,7 @@ func TestGenerationE2EExplicitRegenerateStages(t *testing.T) {
 		main := f.appendRow(t, chatID, chat.RowInput{
 			Role: "assistant", Text: "Kept main", Meta: chat.RowMeta{Phase: "reply"},
 		})
-		party := f.putParty(t, chatID, "individual", "grouped",
+		party := f.putParty(t, chatID, "parallel", "grouped",
 			[]map[string]any{e2ePartyMember("Alice", alice.ID, true, []string{"always"})})
 		aliceID := party.Members[0].ID
 		gate := f.fake.NewGate()
@@ -232,7 +232,7 @@ func TestGenerationE2EExplicitRegenerateStages(t *testing.T) {
 		main := f.appendRow(t, chatID, chat.RowInput{
 			Role: "assistant", Text: "Kept main", Meta: chat.RowMeta{Phase: "reply"},
 		})
-		f.putParty(t, chatID, "individual", "off",
+		f.putParty(t, chatID, "parallel", "off",
 			[]map[string]any{e2ePartyMember("Alice", alice.ID, true, []string{"always"})})
 		before := f.fake.RequestCount()
 		resp := f.submitAction(t, chatID, "regenerate", map[string]any{
@@ -422,7 +422,7 @@ func TestGenerationE2ELongChatRegenerateAndPartyCounts(t *testing.T) {
 			}
 			f.appendRow(t, chatID, chat.RowInput{Role: "assistant", Text: text, Meta: chat.RowMeta{Phase: "reply"}})
 		}
-		party := f.putParty(t, chatID, "individual", "off",
+		party := f.putParty(t, chatID, "parallel", "off",
 			[]map[string]any{e2ePartyMember("Alice", alice.ID, true, []string{"turn:any:111"})})
 		aliceID := party.Members[0].ID
 		gate := f.fake.NewGate()
@@ -458,7 +458,7 @@ func TestGenerationE2ELongChatRegenerateAndPartyCounts(t *testing.T) {
 				Origin: "party", Meta: chat.RowMeta{Phase: "party"},
 			})
 		}
-		party := f.putParty(t, chatID, "individual", "off",
+		party := f.putParty(t, chatID, "parallel", "off",
 			[]map[string]any{e2ePartyMember("Alice", alice.ID, true, []string{"always"})})
 		aliceID := party.Members[0].ID
 		gate := f.fake.NewGate()
@@ -590,7 +590,7 @@ func TestGenerationE2ECancelAndFailureInvariants(t *testing.T) {
 		f.appendRow(t, chatID, chat.RowInput{Role: "assistant", Text: "a1", Meta: chat.RowMeta{Phase: "reply"}})
 		f.appendRow(t, chatID, chat.RowInput{Role: "user", Text: "u2"})
 		main := f.appendRow(t, chatID, chat.RowInput{Role: "assistant", Text: "a2", Meta: chat.RowMeta{Phase: "reply"}})
-		party := f.putParty(t, chatID, "individual", "off",
+		party := f.putParty(t, chatID, "parallel", "off",
 			[]map[string]any{e2ePartyMember("Alice", alice.ID, true, []string{"always"})})
 		aliceID := party.Members[0].ID
 		gate := f.fake.NewGate()
@@ -654,7 +654,7 @@ func TestGenerationE2ECancelAndFailureInvariants(t *testing.T) {
 			"trigger_mode": "sticky", "triggers": []string{"always"},
 			"toggles": map[string]bool{}, "toggle_state": map[string]any{}, "overrides": map[string]any{},
 		}
-		party := f.putParty(t, chatID, "individual", "off", []map[string]any{
+		party := f.putParty(t, chatID, "parallel", "off", []map[string]any{
 			e2ePartyMember("Alice", chAlice.ID, true, []string{"always"}),
 			bob,
 		})

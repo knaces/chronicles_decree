@@ -25,7 +25,7 @@ func (f *e2eFixture) askedParty(t *testing.T, name string, rows ...chat.RowInput
 		members = append(members, m)
 	}
 	var ids []string
-	for _, m := range f.putParty(t, chatID, "individual", "user", members).Members {
+	for _, m := range f.putParty(t, chatID, "parallel", "user", members).Members {
 		ids = append(ids, m.ID)
 	}
 	for _, r := range rows {
@@ -256,7 +256,7 @@ func TestRegenerateOrderAfterGroupedReply(t *testing.T) {
 	for i := range ms {
 		ms[i]["id"] = ids[i].ID
 	}
-	f.putParty(t, chatID, "individual", "user", ms)
+	f.putParty(t, chatID, "parallel", "user", ms)
 	f.queueTexts("Main 2", "Alice 2", "Bob 2", "Cara 2")
 	rows := f.dbRows(t, chatID)
 	f.partyFlowJob(t, chatID, "regenerate", map[string]any{"keepThrough": rows[len(rows)-5].ID, "stages": mainAndParty}, "g3")
@@ -338,7 +338,7 @@ func TestRewriteKeepsAndRestoresValues(t *testing.T) {
 		t.Error("selecting back", hp())
 	}
 	empty := f.newChat(t, "empty")
-	es := f.putParty(t, empty, "individual", "user", []map[string]any{e2ePartyMember("Zed", "", false, nil)}).Members
+	es := f.putParty(t, empty, "parallel", "user", []map[string]any{e2ePartyMember("Zed", "", false, nil)}).Members
 	job := f.partyFlowJob(t, empty, "party", askPayload(es[0].ID), "5")
 	if job.State != "error" || len(f.sp.Chat.Stages(empty)) != 0 {
 		t.Error("empty chat", job.State, rowTexts(f.dbRows(t, empty)))

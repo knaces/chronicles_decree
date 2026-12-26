@@ -99,6 +99,7 @@ type phaseCall struct {
 	members         []party.Member
 	sticky          bool
 	asked           bool // the user asked for this reply; presence stays as it is
+	inTurn          bool // waits for the replies before it and sees them
 	scopeID         string
 	position        int64
 	slotMemberID    string
@@ -139,6 +140,7 @@ func (r *replyRun) buildPhaseCalls(sel party.Selection, mainPosition int64) []ph
 		calls = append(calls, phaseCall{
 			stage: slot.Stage, kind: "party", callKind: CallPartyMember,
 			members: []party.Member{member}, asked: sel.Asked,
+			inTurn: sel.ResponseMode == party.ResponseSequential,
 			// Only the sticky instruction offers to leave the scene.
 			sticky:  !sel.Asked && member.TriggerMode == party.TriggerModeSticky,
 			scopeID: promptscope.PartyScope(member.ID), position: slot.Position,
@@ -557,12 +559,13 @@ type phaseRun struct {
 	done           chan struct{}
 }
 
-// runPhaseBatch runs calls of one kind. When the connection limits allow more
-// than one of them at a time they stream concurrently, and none sees another's
-// reply; otherwise they run in turn and each sees the replies before it.
+// runPhaseBatch runs calls of one kind. Unless the party replies sequentially,
+// calls stream concurrently when the connection limits allow more than one of
+// them at a time, and none sees another's reply; otherwise they run in turn and
+// each sees the replies before it.
 // Settlement (commit, side effects, commands) always follows call order.
 func (r *replyRun) runPhaseBatch(calls []phaseCall, primaryRef string) error {
-	if !r.callsFitTogether(calls) {
+	if calls[0].inTurn || !r.callsFitTogether(calls) {
 		for _, call := range calls {
 			run := r.preparePhaseCall(call, primaryRef)
 			if release, ok := r.startPhaseCall(run); ok {

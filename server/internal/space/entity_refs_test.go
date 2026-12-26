@@ -94,7 +94,7 @@ func TestInternalSpaceEntityDeleteReferenceGuards(t *testing.T) {
 		Members: []party.MemberInput{{
 			Name: "Hero", CharacterID: hero.ID, TriggerMode: party.TriggerModeNormal,
 		}},
-		Order: party.OrderRoster, ResponseMode: party.ResponseIndividual,
+		Order: party.OrderRoster, ResponseMode: party.ResponseParallel,
 		UniverseReaction: party.UniverseReactionOff,
 	}); err != nil {
 		t.Fatalf("Party.Put: %v", err)
@@ -132,7 +132,7 @@ func TestInternalSpaceEntityDeleteReferenceGuards(t *testing.T) {
 		Members: []party.MemberInput{{
 			Name: "Hero", CharacterID: "", TriggerMode: party.TriggerModeNormal,
 		}},
-		Order: party.OrderRoster, ResponseMode: party.ResponseIndividual,
+		Order: party.OrderRoster, ResponseMode: party.ResponseParallel,
 		UniverseReaction: party.UniverseReactionOff,
 	}); err != nil {
 		t.Fatalf("Party.Put clear character: %v", err)

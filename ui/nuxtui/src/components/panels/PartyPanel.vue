@@ -25,6 +25,7 @@ import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
+import FormSection from '@/components/container/FormSection.vue';
 import FormFooter from '@/components/container/FormFooter.vue';
 import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
@@ -62,6 +63,7 @@ import {
   emptyPartySettingsDraft,
   partyDraftDirty,
   partyRevision,
+  partySettingsSummary,
   validatePartyDraft,
   validatePartySettingsDraft,
 } from './party-helpers';
@@ -187,6 +189,22 @@ const viewState = computed<PartyViewState>(() => {
 
 const dirty = computed(() => partyDraft.dirty.value || settingsDraft.dirty.value);
 
+const settingsSummary = computed(() => partySettingsSummary(draftParty.value, draftSettings.value));
+/** Unsaved changes inside the settings section, which may be closed. */
+const settingsUnsaved = computed(() => {
+  const party = partyDraft.baseline.value;
+  const own = settingsDraft.baseline.value;
+  return (
+    (party !== null &&
+      (party.order !== draftParty.value.order ||
+        party.responseMode !== draftParty.value.responseMode ||
+        party.universeReaction !== draftParty.value.universeReaction)) ||
+    (own !== null &&
+      (own.responseConnectionId !== draftSettings.value.responseConnectionId ||
+        own.generationConnectionId !== draftSettings.value.generationConnectionId))
+  );
+});
+
 const connectionIds = computed<string[] | null>(() =>
   settings.loaded ? settings.chatConnections.map((connection) => connection.id) : null,
 );
@@ -279,14 +297,14 @@ function generationOverrideItems(member: PartyDraftMember) {
 const settingsResponseConnectionItems = computed(() =>
   connectionSelectItems(
     settings.chatConnections,
-    'Inherit profile party response role',
+    'Use the one from Settings',
     draftSettings.value.responseConnectionId,
   ),
 );
 const settingsGenerationConnectionItems = computed(() =>
   connectionSelectItems(
     settings.chatConnections,
-    'Inherit profile party generation role',
+    'Use the one from Settings',
     draftSettings.value.generationConnectionId,
   ),
 );
@@ -428,14 +446,14 @@ function setUserCharacter(value: unknown): void {
 }
 
 function setOrder(value: unknown): void {
-  if (value !== 'roster' && value !== 'random') return;
+  if (value !== 'roster' && value !== 'random' && value !== 'rotate') return;
   const next: PartyOrderMode = value;
   if (draftParty.value.order === next) return;
   draftParty.value.order = next;
 }
 
 function setResponseMode(value: unknown): void {
-  if (value !== 'individual' && value !== 'individual-turn' && value !== 'grouped') return;
+  if (value !== 'parallel' && value !== 'sequential' && value !== 'grouped') return;
   const next: PartyResponseMode = value;
   if (draftParty.value.responseMode === next) return;
   draftParty.value.responseMode = next;
@@ -1471,16 +1489,8 @@ onMounted(() => {
           />
         </section>
 
-        <section
-          :aria-labelledby="`${uid}-settings`"
-          data-party-settings
-          class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] items-start gap-3"
-        >
-          <h3 :id="`${uid}-settings`" class="col-span-full text-sm font-semibold text-highlighted">
-            Party settings
-          </h3>
-
-          <div class="col-span-full flex flex-col gap-1">
+        <section aria-label="Party settings" data-party-settings class="flex min-w-0 flex-col gap-3">
+          <div class="flex flex-col gap-1">
             <USwitch
               data-party-settings-enabled
               label="Party takes part"
@@ -1492,97 +1502,107 @@ onMounted(() => {
             </p>
           </div>
 
-          <FormField
-            label="Order"
-            name="party-order"
-            help="Who answers first: as listed, or shuffled every turn."
+          <FormSection
+            title="Party settings"
+            name="party-settings"
+            closed
+            :summary="settingsSummary"
+            :changed="settingsUnsaved"
+            changed-label="Unsaved"
+            body-class="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] items-start gap-3"
           >
-            <USelect
-              data-party-order
-              :items="PARTY_ORDER_OPTIONS"
-              :model-value="draftParty.order"
-              class="w-full"
-              @update:model-value="setOrder($event)"
-            />
-          </FormField>
-
-          <FormField label="How they answer" help="One call each gives the best voices and costs most. One call for all is cheapest. One member a turn lets them take turns." name="party-response-mode">
-            <USelect
-              data-party-response-mode
-              :items="PARTY_RESPONSE_MODE_OPTIONS"
-              :model-value="draftParty.responseMode"
-              class="w-full"
-              @update:model-value="setResponseMode($event)"
-            />
-          </FormField>
-
-          <FormField label="World reacts" help="What happens after the party spoke. Off: nothing. With your next message: the next reply takes it into account. Once for all, or to each: an extra reply right away." name="party-universe-reaction">
-            <USelect
-              data-party-universe-reaction
-              :items="PARTY_UNIVERSE_REACTION_OPTIONS"
-              :model-value="draftParty.universeReaction"
-              class="w-full"
-              @update:model-value="setUniverseReaction($event)"
-            />
-          </FormField>
-
-          <UCard
-            data-party-settings-connections
-            :ui="{ body: 'grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] items-start gap-3 p-3 sm:p-3' }"
-            class="col-span-full min-w-0"
-          >
-            <h4 class="col-span-full text-sm font-medium text-highlighted">Party connections</h4>
-            <UAlert
-              v-if="settings.error"
-              data-party-connections-error
-              color="warning"
-              variant="subtle"
-              title="Connections unavailable"
-              :description="settings.error.message"
-              role="alert"
+            <FormField
+              label="Who replies"
+              name="party-order"
+              help="All: every member who is due this turn, in the order of the list or shuffled each turn. One per turn: only the one who has waited longest."
             >
-              <template #actions>
-                <UButton
-                  label="Retry"
-                  size="xs"
-                  color="neutral"
-                  variant="outline"
-                  :loading="settings.loading"
-                  @click="settings.refresh()"
+              <USelect
+                data-party-order
+                :items="PARTY_ORDER_OPTIONS"
+                :model-value="draftParty.order"
+                class="w-full"
+                @update:model-value="setOrder($event)"
+              />
+            </FormField>
+
+            <FormField
+              label="Generation"
+              name="party-response-mode"
+              help="Individual writes each member on their own, which costs more. Parallel: all at the same time, without seeing each other's reply of this turn; a connection limited to one call still goes in order. Sequential: one after another, each seeing the replies before; you wait longer. Single consolidated: one generation, after the main reply, writes all members."
+            >
+              <USelect
+                data-party-response-mode
+                :items="PARTY_RESPONSE_MODE_OPTIONS"
+                :model-value="draftParty.responseMode"
+                class="w-full"
+                @update:model-value="setResponseMode($event)"
+              />
+            </FormField>
+
+            <FormField label="World reacts" help="What happens after the party spoke. Off: nothing. With your next message: the next reply takes it into account. Once for all, or to each: an extra reply right away." name="party-universe-reaction">
+              <USelect
+                data-party-universe-reaction
+                :items="PARTY_UNIVERSE_REACTION_OPTIONS"
+                :model-value="draftParty.universeReaction"
+                class="w-full"
+                @update:model-value="setUniverseReaction($event)"
+              />
+            </FormField>
+
+            <div data-party-settings-connections class="col-span-full flex min-w-0 flex-col gap-3">
+              <h4 class="text-sm font-medium text-highlighted">Party connections</h4>
+              <UAlert
+                v-if="settings.error"
+                data-party-connections-error
+                color="warning"
+                variant="subtle"
+                title="Connections unavailable"
+                :description="settings.error.message"
+                role="alert"
+              >
+                <template #actions>
+                  <UButton
+                    label="Retry"
+                    size="xs"
+                    color="neutral"
+                    variant="outline"
+                    :loading="settings.loading"
+                    @click="settings.refresh()"
+                  />
+                </template>
+              </UAlert>
+              <FormField
+                label="For individual replies"
+                name="party-response-connection"
+                :error="allErrors['settings.responseConnectionId']"
+                help="The model that writes one member at a time, parallel or sequential, and Reply now."
+              >
+                <USelect
+                  data-party-response-connection
+                  :items="settingsResponseConnectionItems"
+                  :model-value="connectionSelectValue(draftSettings.responseConnectionId)"
+                  :loading="settings.loading && !settings.loaded"
+                  class="w-full"
+                  @update:model-value="setSettingsResponseConnection($event)"
                 />
-              </template>
-            </UAlert>
-            <FormField
-              label="For their replies"
-              name="party-response-connection"
-              :error="allErrors['settings.responseConnectionId']"
-              help="The model that plays the members. Inherit uses the one from Settings."
-            >
-              <USelect
-                data-party-response-connection
-                :items="settingsResponseConnectionItems"
-                :model-value="connectionSelectValue(draftSettings.responseConnectionId)"
-                :loading="settings.loading && !settings.loaded"
-                class="w-full"
-                @update:model-value="setSettingsResponseConnection($event)"
-              />
-            </FormField>
-            <FormField
-              label="For shared calls and reactions"
-              name="party-generation-connection"
-              :error="allErrors['settings.generationConnectionId']"
-              help="The model for one call for all, and for the world reacting. Inherit uses the one from Settings."
-            >
-              <USelect
-                data-party-generation-connection
-                :items="settingsGenerationConnectionItems"
-                :model-value="connectionSelectValue(draftSettings.generationConnectionId)"
-                :loading="settings.loading && !settings.loaded"
-                class="w-full"
-                @update:model-value="setSettingsGenerationConnection($event)"
-              />
-            </FormField>
-          </UCard>
+              </FormField>
+              <FormField
+                label="For consolidated replies and reactions"
+                name="party-generation-connection"
+                :error="allErrors['settings.generationConnectionId']"
+                help="The model that writes the whole party at once, and the world reacting to them."
+              >
+                <USelect
+                  data-party-generation-connection
+                  :items="settingsGenerationConnectionItems"
+                  :model-value="connectionSelectValue(draftSettings.generationConnectionId)"
+                  :loading="settings.loading && !settings.loaded"
+                  class="w-full"
+                  @update:model-value="setSettingsGenerationConnection($event)"
+                />
+              </FormField>
+            </div>
+          </FormSection>
         </section>
       </div>
 

@@ -18,7 +18,7 @@ func TestSetPresent(t *testing.T) {
 		ExpectedRevision: 1,
 		User:             UserInput{Name: "User"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members:          []MemberInput{{Name: "Alice"}},
 	})
@@ -69,7 +69,7 @@ func TestRecordLastSpoke(t *testing.T) {
 		ExpectedRevision: 1,
 		User:             UserInput{Name: "User"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members:          []MemberInput{{Name: "Alice"}},
 	})
@@ -122,7 +122,7 @@ func TestSetToggleState(t *testing.T) {
 		ExpectedRevision: 1,
 		User:             UserInput{Name: "User"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{{
 			Name:        "Alice",
@@ -207,7 +207,7 @@ func TestApplyOffstageAndIsOffstageOutput(t *testing.T) {
 		ExpectedRevision: 1,
 		User:             UserInput{Name: "User"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{{
 			Name:        "Alice",

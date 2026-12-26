@@ -384,13 +384,13 @@ describe('assignedRoleLabels', () => {
       party: { role: { response_connection_id: 'c1', generation_connection_id: 'c2' } },
     };
     expect(assignedRoleLabels('c1', effective)).toEqual(['Party replies']);
-    expect(assignedRoleLabels('c2', effective)).toEqual(['Party shared calls']);
+    expect(assignedRoleLabels('c2', effective)).toEqual(['Party consolidated calls']);
   });
 
   it('does not add a separate star for universe reaction', () => {
     const effective = {
       party: { role: { response_connection_id: 'other', generation_connection_id: 'c9' } },
     };
-    expect(assignedRoleLabels('c9', effective)).toEqual(['Party shared calls']);
+    expect(assignedRoleLabels('c9', effective)).toEqual(['Party consolidated calls']);
   });
 });

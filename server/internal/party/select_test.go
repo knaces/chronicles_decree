@@ -28,7 +28,7 @@ func sortedStrings(in []string) []string {
 func TestSelectPartyNormalAndSticky(t *testing.T) {
 	p := Party{
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []Member{
 			{ID: "1", Name: "A", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"keyword:hello"}},
@@ -57,7 +57,7 @@ func TestSelectPartyNormalAndSticky(t *testing.T) {
 func TestSelectPartyStickyPresenceSemantics(t *testing.T) {
 	p := Party{
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []Member{
 			{ID: "1", Enabled: true, TriggerMode: TriggerModeSticky, Present: true, Triggers: []string{"keyword:never"}},
@@ -95,7 +95,7 @@ func TestSelectPartyStickyPresenceSemantics(t *testing.T) {
 func TestTriggerTokens(t *testing.T) {
 	one := func(t *testing.T, m Member, tc TriggerContext) Selection {
 		t.Helper()
-		p := Party{Order: OrderRoster, ResponseMode: ResponseIndividual, UniverseReaction: UniverseReactionOff, Members: []Member{m}}
+		p := Party{Order: OrderRoster, ResponseMode: ResponseParallel, UniverseReaction: UniverseReactionOff, Members: []Member{m}}
 		return SelectParty(p, tc)
 	}
 	selected := func(sel Selection) bool { return len(sel.Members) == 1 }
@@ -244,40 +244,24 @@ func TestSelectPartyResponseModesAndOrdering(t *testing.T) {
 		{ID: "3", Name: "C", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"always"}, LastSpokeTurn: 2},
 		{ID: "4", Name: "D", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"always"}, LastSpokeTurn: 7},
 	}
-	p := Party{Order: OrderRoster, ResponseMode: ResponseIndividual, UniverseReaction: UniverseReactionOff, Members: members}
+	p := Party{Order: OrderRoster, ResponseMode: ResponseParallel, UniverseReaction: UniverseReactionOff, Members: members}
 	sel := SelectParty(p, TriggerContext{})
 	if got := selectionIDs(sel.Members); !reflect.DeepEqual(got, []string{"1", "2", "3", "4"}) {
 		t.Fatalf("individual members = %v", got)
 	}
-	if sel.OrderMode != OrderRoster || sel.ResponseMode != ResponseIndividual || sel.Grouped {
+	if sel.OrderMode != OrderRoster || sel.ResponseMode != ResponseParallel || sel.Grouped {
 		t.Fatalf("individual mode flags = %+v", sel)
 	}
 
-	p.ResponseMode = ResponseIndividualTurn
-	sel = SelectParty(p, TriggerContext{})
-	if got := selectionIDs(sel.Members); !reflect.DeepEqual(got, []string{"2"}) {
-		t.Fatalf("individual-turn members = %v, want [2] (roster tie-break)", got)
-	}
-	p.Order = OrderRandom
-	// LastSpokeTurn fairness is kept (only tied members 2 and 3 can win), and
-	// equal LastSpokeTurn ties break by randomized order rank, not roster id.
-	seenTied := map[string]bool{}
-	for seed := int64(1); seed <= 128; seed++ {
-		tc := TriggerContext{Seed: seed}
-		got := selectionIDs(SelectParty(p, tc).Members)
-		if len(got) != 1 {
-			t.Fatalf("random individual-turn seed %d members = %v, want one", seed, got)
+	// Rotation picks who spoke longest ago, in every response mode; the roster
+	// breaks the tie of members 2 and 3.
+	p.Order = OrderRotate
+	for _, mode := range []string{ResponseParallel, ResponseSequential, ResponseGrouped} {
+		p.ResponseMode = mode
+		sel = SelectParty(p, TriggerContext{})
+		if got := selectionIDs(sel.Members); !reflect.DeepEqual(got, []string{"2"}) || sel.Grouped != (mode == ResponseGrouped) {
+			t.Fatalf("%s rotation = %v grouped=%v, want [2]", mode, got, sel.Grouped)
 		}
-		if got[0] != "2" && got[0] != "3" {
-			t.Fatalf("random individual-turn seed %d picked %q, want tied min LastSpokeTurn 2 or 3", seed, got[0])
-		}
-		if again := selectionIDs(SelectParty(p, tc).Members); !reflect.DeepEqual(again, got) {
-			t.Fatalf("random individual-turn seed %d not deterministic: %v vs %v", seed, got, again)
-		}
-		seenTied[got[0]] = true
-	}
-	if !seenTied["2"] || !seenTied["3"] {
-		t.Fatalf("different seeds never picked both tied members: %v", seenTied)
 	}
 
 	p.Order = OrderRoster
@@ -290,7 +274,7 @@ func TestSelectPartyResponseModesAndOrdering(t *testing.T) {
 	// Normalize empty modes to defaults.
 	pDefaults := Party{Members: members}
 	selDefaults := SelectParty(pDefaults, TriggerContext{})
-	if selDefaults.OrderMode != OrderRoster || selDefaults.ResponseMode != ResponseIndividual ||
+	if selDefaults.OrderMode != OrderRoster || selDefaults.ResponseMode != ResponseParallel ||
 		selDefaults.Grouped || selDefaults.UniverseMode != UniverseReactionOff {
 		t.Fatalf("default modes = %+v", selDefaults)
 	}
@@ -300,7 +284,7 @@ func TestSelectPartyResponseModesAndOrdering(t *testing.T) {
 	for i := range many {
 		many[i] = Member{ID: string(rune('a' + i)), Name: string(rune('A' + i)), Enabled: true, Triggers: []string{"always"}}
 	}
-	pRand := Party{Order: OrderRandom, ResponseMode: ResponseIndividual, Members: many}
+	pRand := Party{Order: OrderRandom, ResponseMode: ResponseParallel, Members: many}
 	tc := TriggerContext{Seed: 42}
 	first := SelectParty(pRand, tc)
 	second := SelectParty(pRand, tc)
@@ -322,7 +306,7 @@ func TestSelectPartyResponseModesAndOrdering(t *testing.T) {
 	// Injected Rand drives Fisher-Yates ordering.
 	values := []float64{0, 0}
 	idx := 0
-	pThree := Party{Order: OrderRandom, ResponseMode: ResponseIndividual, Members: many[:3]}
+	pThree := Party{Order: OrderRandom, ResponseMode: ResponseParallel, Members: many[:3]}
 	selRng := SelectParty(pThree, TriggerContext{Rand: func() float64 {
 		v := values[idx]
 		idx++
@@ -338,7 +322,7 @@ func TestSelectPartyUniverseAndSkipped(t *testing.T) {
 		{ID: "1", Name: "A", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"always"}},
 		{ID: "2", Name: "B", Enabled: true, TriggerMode: TriggerModeNormal, Triggers: []string{"always"}},
 	}
-	base := Party{Order: OrderRoster, ResponseMode: ResponseIndividual, Members: append([]Member{}, members...)}
+	base := Party{Order: OrderRoster, ResponseMode: ResponseParallel, Members: append([]Member{}, members...)}
 
 	base.UniverseReaction = UniverseReactionOff
 	sel := SelectParty(base, TriggerContext{})
@@ -376,7 +360,7 @@ func TestSelectPartyUniverseAndSkipped(t *testing.T) {
 
 	// Skipped lists unresolvable roster members, not disabled members.
 	pSkip := Party{
-		Order: OrderRoster, ResponseMode: ResponseIndividual, UniverseReaction: UniverseReactionOff,
+		Order: OrderRoster, ResponseMode: ResponseParallel, UniverseReaction: UniverseReactionOff,
 		Members: []Member{
 			{ID: "1", Enabled: true, Triggers: []string{"always"}},
 			{ID: "2", Enabled: false, Triggers: []string{"always"}},
@@ -404,7 +388,7 @@ func TestManagerSelectSkipsMissingCharacterAndIsReadOnly(t *testing.T) {
 		ExpectedRevision: 1,
 		User:             UserInput{Name: "User"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members: []MemberInput{
 			{Name: "Alice", CharacterID: "c1"},
@@ -452,7 +436,7 @@ func TestSelectToleratesStoredLegacyMalformedTriggers(t *testing.T) {
 		ExpectedRevision: 1,
 		User:             UserInput{Name: "User"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionOff,
 		Members:          []MemberInput{{Name: "Legacy", Triggers: []string{"always"}}},
 	})
@@ -480,7 +464,7 @@ func TestSelectDoesNotMutateChatRowsOrNotify(t *testing.T) {
 		ExpectedRevision: 1,
 		User:             UserInput{Name: "User"},
 		Order:            OrderRoster,
-		ResponseMode:     ResponseIndividual,
+		ResponseMode:     ResponseParallel,
 		UniverseReaction: UniverseReactionUser,
 		Members: []MemberInput{
 			{Name: "Alice", Triggers: []string{"always"}},

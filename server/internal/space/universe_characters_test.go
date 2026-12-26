@@ -92,7 +92,7 @@ func TestCreateChatWithUniverseCharacters(t *testing.T) {
 		ExpectedRevision: state.Revision,
 		User:             party.UserInput{Name: "Knace"},
 		Members:          []party.MemberInput{{ID: "3", Name: "Mira", CharacterID: state.Members[2].CharacterID}, {Name: "Juno"}},
-		Order:            party.OrderRoster, ResponseMode: party.ResponseIndividual, UniverseReaction: party.UniverseReactionOff,
+		Order:            party.OrderRoster, ResponseMode: party.ResponseParallel, UniverseReaction: party.UniverseReactionOff,
 	})
 	if err != nil || updated.Members[1].ID != "4" {
 		t.Fatalf("member ids do not continue: %+v, %v", updated.Members, err)
@@ -311,7 +311,7 @@ func TestPartySwitchesKeepThePrompt(t *testing.T) {
 			t.Fatal(err)
 		}
 		in := party.PutInput{ExpectedRevision: state.Revision, User: party.UserInput{Name: state.User.Name},
-			Order: party.OrderRoster, ResponseMode: party.ResponseIndividual, UniverseReaction: party.UniverseReactionOff}
+			Order: party.OrderRoster, ResponseMode: party.ResponseParallel, UniverseReaction: party.UniverseReactionOff}
 		for _, member := range state.Members {
 			in.Members = append(in.Members, party.MemberInput{ID: member.ID, Name: member.Name, CharacterID: member.CharacterID, TriggerMode: member.TriggerMode})
 		}

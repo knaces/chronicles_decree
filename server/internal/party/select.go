@@ -1,6 +1,7 @@
 package party
 
 import (
+	"cmp"
 	"context"
 	"math/rand"
 	"slices"
@@ -14,6 +15,8 @@ func normalizeOrderMode(mode string) string {
 	switch strings.TrimSpace(mode) {
 	case OrderRandom:
 		return OrderRandom
+	case OrderRotate:
+		return OrderRotate
 	default:
 		return OrderRoster
 	}
@@ -21,12 +24,12 @@ func normalizeOrderMode(mode string) string {
 
 func normalizeResponseMode(mode string) string {
 	switch strings.TrimSpace(mode) {
-	case ResponseIndividualTurn:
-		return ResponseIndividualTurn
+	case ResponseSequential:
+		return ResponseSequential
 	case ResponseGrouped:
 		return ResponseGrouped
 	default:
-		return ResponseIndividual
+		return ResponseParallel
 	}
 }
 
@@ -125,12 +128,7 @@ func memberFires(m Member, tc TriggerContext, rng func() float64) bool {
 	return false
 }
 
-type turnCandidate struct {
-	member Member
-	rank   int
-}
-
-func shuffleCandidates(list []turnCandidate, rng func() float64) {
+func shuffleMembers(list []Member, rng func() float64) {
 	for i := len(list) - 1; i > 0; i-- {
 		f := rng()
 		j := int(f * float64(i+1))
@@ -142,13 +140,6 @@ func shuffleCandidates(list []turnCandidate, rng func() float64) {
 		}
 		list[i], list[j] = list[j], list[i]
 	}
-}
-
-func lessTurnCandidate(a, b turnCandidate) bool {
-	if a.member.LastSpokeTurn != b.member.LastSpokeTurn {
-		return a.member.LastSpokeTurn < b.member.LastSpokeTurn
-	}
-	return a.rank < b.rank
 }
 
 // SelectParty computes one turn's selection over the roster state without
@@ -185,7 +176,7 @@ func SelectParty(p Party, tc TriggerContext) Selection {
 		}
 	}
 
-	triggered := make([]turnCandidate, 0, len(p.Members))
+	triggered := make([]Member, 0, len(p.Members))
 	for _, m := range p.Members {
 		if !m.Enabled {
 			continue
@@ -210,38 +201,20 @@ func SelectParty(p Party, tc TriggerContext) Selection {
 		if entering {
 			sel.PresenceChanges[m.ID] = true
 		}
-		triggered = append(triggered, turnCandidate{member: m})
+		triggered = append(triggered, m)
 	}
 
-	if orderMode == OrderRandom {
-		shuffleCandidates(triggered, rng)
+	switch {
+	case orderMode == OrderRandom:
+		shuffleMembers(triggered, rng)
+	case orderMode == OrderRotate && len(triggered) > 1:
+		// The first of equals wins, so the roster breaks ties.
+		triggered = []Member{slices.MinFunc(triggered, func(a, b Member) int {
+			return cmp.Compare(a.LastSpokeTurn, b.LastSpokeTurn)
+		})}
 	}
-	for i := range triggered {
-		triggered[i].rank = i
-	}
-
-	ordered := make([]Member, len(triggered))
-	for i := range triggered {
-		ordered[i] = triggered[i].member
-	}
-
-	switch responseMode {
-	case ResponseGrouped:
-		sel.Grouped = true
-		sel.Members = ordered
-	case ResponseIndividualTurn:
-		if len(triggered) > 0 {
-			best := 0
-			for i := 1; i < len(triggered); i++ {
-				if lessTurnCandidate(triggered[i], triggered[best]) {
-					best = i
-				}
-			}
-			sel.Members = []Member{triggered[best].member}
-		}
-	default:
-		sel.Members = ordered
-	}
+	sel.Members = triggered
+	sel.Grouped = responseMode == ResponseGrouped
 
 	switch universeMode {
 	case UniverseReactionUser:
@@ -294,16 +267,21 @@ func (m *Manager) resolvable(ctx context.Context, mem Member) (bool, error) {
 }
 
 // SelectAsked selects the members the user asked to reply, in the given order.
-// Triggers, enabled, presence, and the roster's order and response modes have no
-// say; each member gets a call of its own and the universe does not react.
+// Triggers, enabled, presence, and the roster's order have no say; each member
+// gets a call of its own, in turn when the party replies sequentially, and the
+// universe does not react.
 func (m *Manager) SelectAsked(ctx context.Context, chatID string, memberIDs []string) (Selection, error) {
 	p, err := m.loadRoster(ctx, chatID)
 	if err != nil {
 		return Selection{}, err
 	}
+	mode := ResponseParallel
+	if normalizeResponseMode(p.ResponseMode) == ResponseSequential {
+		mode = ResponseSequential
+	}
 	sel := Selection{
 		OrderMode:       OrderRoster,
-		ResponseMode:    ResponseIndividual,
+		ResponseMode:    mode,
 		UniverseMode:    UniverseReactionOff,
 		Asked:           true,
 		Members:         make([]Member, 0, len(memberIDs)),

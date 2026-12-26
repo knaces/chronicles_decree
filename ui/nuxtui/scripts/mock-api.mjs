@@ -6798,7 +6798,7 @@ handlers['chats.create'] = (ctx) => {
       user: { name: userName, character_id: personaId },
       members,
       order: 'roster',
-      response_mode: 'individual',
+      response_mode: 'parallel',
       universe_reaction: 'off',
       created_at: now,
       updated_at: now,
@@ -7650,8 +7650,8 @@ handlers['chats.party.get'] = (ctx) => {
   return ok({ party: partyDto(chat) });
 };
 
-const PARTY_ORDERS = new Set(['roster', 'random']);
-const PARTY_RESPONSE_MODES = new Set(['individual', 'individual-turn', 'grouped']);
+const PARTY_ORDERS = new Set(['roster', 'random', 'rotate']);
+const PARTY_RESPONSE_MODES = new Set(['parallel', 'sequential', 'grouped']);
 const PARTY_UNIVERSE_REACTIONS = new Set(['off', 'user', 'grouped', 'individual']);
 const PARTY_TRIGGER_MODES = new Set(['normal', 'sticky']);
 const PARTY_OVERRIDE_KEYS = new Set(['response_connection_id', 'generation_connection_id', 'instruction_append']);
@@ -7715,9 +7715,9 @@ handlers['chats.party.put'] = (ctx) => {
   const order = String(b.order ?? '').trim();
   const responseMode = String(b.response_mode ?? '').trim();
   const universeReaction = String(b.universe_reaction ?? '').trim();
-  if (!PARTY_ORDERS.has(order)) throw bad('invalid party', 'order must be roster or random');
+  if (!PARTY_ORDERS.has(order)) throw bad('invalid party', 'order must be roster, random, or rotate');
   if (!PARTY_RESPONSE_MODES.has(responseMode)) {
-    throw bad('invalid party', 'response_mode must be individual, individual-turn, or grouped');
+    throw bad('invalid party', 'response_mode must be parallel, sequential, or grouped');
   }
   if (!PARTY_UNIVERSE_REACTIONS.has(universeReaction)) {
     throw bad('invalid party', 'universe_reaction must be off, user, grouped, or individual');

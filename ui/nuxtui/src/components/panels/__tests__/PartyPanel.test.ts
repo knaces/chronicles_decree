@@ -112,7 +112,7 @@ function makeParty(overrides: Record<string, unknown> = {}) {
     updated_at: 1,
     revision: 7,
     order: 'roster',
-    response_mode: 'individual',
+    response_mode: 'parallel',
     universe_reaction: 'off',
     user: { name: 'Alex', character_id: '' },
     members: [
@@ -346,10 +346,10 @@ describe('PartyPanel', () => {
     expect(mocks.settings.ensureLoaded).toHaveBeenCalledTimes(1);
     expect(mocks.collections.ensureLoaded).toHaveBeenCalledWith('characters');
 
-    expect(wrapper.findAll('h3').map((heading) => heading.text())).toEqual([
-      'Roster',
-      'Party settings',
-    ]);
+    const headings = wrapper.findAll('h3').map((heading) => heading.text());
+    expect(headings).toHaveLength(2);
+    expect(headings[0]).toBe('Roster');
+    expect(headings[1]).toContain('Party settings');
     expect(wrapper.find('[data-party-user]').exists()).toBe(true);
     expect(wrapper.find('[data-party-user] [data-slot="root"]').exists()).toBe(true);
     expect((wrapper.find('[data-party-user-name]').element as HTMLInputElement).value).toBe('Alex');
@@ -383,7 +383,7 @@ describe('PartyPanel', () => {
     );
     expect(componentProp(wrapper, USelect, 'data-party-order', 'modelValue')).toBe('roster');
     expect(componentProp(wrapper, USelect, 'data-party-response-mode', 'modelValue')).toBe(
-      'individual',
+      'parallel',
     );
     expect(componentProp(wrapper, USelect, 'data-party-universe-reaction', 'modelValue')).toBe(
       'off',
@@ -575,7 +575,7 @@ describe('PartyPanel', () => {
     expect(mocks.chat.updateParty).toHaveBeenCalledWith({
       expected_revision: 7,
       order: 'roster',
-      response_mode: 'individual',
+      response_mode: 'parallel',
       universe_reaction: 'off',
       user: { name: 'Alexis', character_id: 'char-3' },
       members: [
@@ -685,7 +685,7 @@ describe('PartyPanel', () => {
       'conn-2',
     );
     expect(selectItems(wrapper, 'data-party-response-connection')[0]).toEqual({
-      label: 'Inherit profile party response role',
+      label: 'Use the one from Settings',
       value: INHERIT_CONNECTION_VALUE,
     });
 
@@ -701,6 +701,24 @@ describe('PartyPanel', () => {
       },
     );
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
+  });
+
+  it('keeps the settings closed with a summary and marks unsaved changes in them', async () => {
+    resetMocks();
+    const wrapper = mountPanel();
+    await flush();
+    const section = wrapper.find('[data-form-section="party-settings"]');
+    expect(section.attributes('data-open')).toBe('false');
+    expect(section.find('[data-section-summary]').text()).toBe(
+      'All, as listed; Individual (parallel); World reacts: Off; Own connections',
+    );
+    expect(section.find('[data-party-settings-enabled]').exists()).toBe(false);
+
+    await click(wrapper, '[data-party-settings-enabled]');
+    expect(section.find('[data-section-changed]').exists()).toBe(false);
+    await chooseSelect(wrapper, 'data-party-response-mode', 'sequential');
+    expect(section.find('[data-section-changed]').text()).toBe('Unsaved');
+    expect(section.find('[data-section-summary]').text()).toContain('Individual (sequential)');
   });
 
   it('patches a chosen party connection while keeping other settings untouched', async () => {

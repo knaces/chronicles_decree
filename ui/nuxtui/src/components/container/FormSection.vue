@@ -24,12 +24,14 @@ const props = withDefaults(
     summary?: string;
     closed?: boolean;
     changed?: boolean;
+    /** What the mark of a closed changed section says. */
+    changedLabel?: string;
     row?: boolean;
     form?: boolean;
     fields?: number;
     bodyClass?: string;
   }>(),
-  { name: '', headingId: undefined, summary: '', fields: undefined, bodyClass: '' },
+  { name: '', headingId: undefined, summary: '', changedLabel: 'Changed', fields: undefined, bodyClass: '' },
 );
 defineSlots<{ default?: () => unknown; actions?: () => unknown }>();
 
@@ -93,7 +95,7 @@ const body = computed(() => {
             <UBadge v-if="error" label="Check this" color="error" variant="subtle" size="sm" class="shrink-0" />
             <UBadge
               v-else-if="changed && !open"
-              label="Changed"
+              :label="props.changedLabel"
               color="primary"
               variant="subtle"
               size="sm"

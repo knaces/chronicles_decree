@@ -229,7 +229,7 @@ func TestInternalPromptPreviewPartyParity(t *testing.T) {
 			Overrides: map[string]any{party.OverrideInstructionAppend: "MEMBER APPEND"},
 		}},
 		Order:            party.OrderRoster,
-		ResponseMode:     party.ResponseIndividual,
+		ResponseMode:     party.ResponseParallel,
 		UniverseReaction: party.UniverseReactionGrouped,
 	})
 	if err != nil {

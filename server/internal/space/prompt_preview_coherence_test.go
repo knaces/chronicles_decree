@@ -30,7 +30,7 @@ func TestPreviewPartyConnectionErrorsPropagate(t *testing.T) {
 			Name: "Mira", Enabled: internalBoolPtr(true), TriggerMode: "normal",
 		}},
 		Order:            party.OrderRoster,
-		ResponseMode:     party.ResponseIndividual,
+		ResponseMode:     party.ResponseParallel,
 		UniverseReaction: party.UniverseReactionOff,
 	})
 	if err != nil {
@@ -63,7 +63,7 @@ func TestPreviewPartyConnectionErrorsPropagate(t *testing.T) {
 			Enabled: internalBoolPtr(true), TriggerMode: "normal",
 		}},
 		Order:            party.OrderRoster,
-		ResponseMode:     party.ResponseIndividual,
+		ResponseMode:     party.ResponseParallel,
 		UniverseReaction: party.UniverseReactionOff,
 	})
 	if err != nil {

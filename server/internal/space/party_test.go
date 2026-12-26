@@ -36,7 +36,7 @@ func TestSpacePartyWiringAndChatHooks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Party.Get after chat create: %v", err)
 	}
-	if initial.Revision != 1 || initial.Order != "roster" || initial.ResponseMode != "individual" ||
+	if initial.Revision != 1 || initial.Order != "roster" || initial.ResponseMode != "parallel" ||
 		initial.UniverseReaction != "off" || len(initial.Members) != 0 {
 		t.Fatalf("initial party = %+v", initial)
 	}
@@ -70,7 +70,7 @@ func TestSpacePartyWiringAndChatHooks(t *testing.T) {
 		User:             party.UserInput{Name: "Knace"},
 		Members:          []party.MemberInput{{Name: "Mira", TriggerMode: "normal"}},
 		Order:            "roster",
-		ResponseMode:     "individual",
+		ResponseMode:     "parallel",
 		UniverseReaction: "off",
 	})
 	if err != nil {
@@ -105,7 +105,7 @@ func TestSpacePartyWiringAndChatHooks(t *testing.T) {
 			{Name: "Jax", TriggerMode: "normal"},
 		},
 		Order:            "roster",
-		ResponseMode:     "individual",
+		ResponseMode:     "parallel",
 		UniverseReaction: "off",
 	})
 	if err != nil {
@@ -209,7 +209,7 @@ func TestSpacePartyHookErrors(t *testing.T) {
 		User:             party.UserInput{Name: "Player"},
 		Members:          []party.MemberInput{{Name: "Ghost", CharacterID: "missing-character", TriggerMode: "normal"}},
 		Order:            "roster",
-		ResponseMode:     "individual",
+		ResponseMode:     "parallel",
 		UniverseReaction: "off",
 	})
 	if apperr.Is(err, apperr.CodeValidation) {
@@ -235,7 +235,7 @@ func TestSpacePartyHookErrors(t *testing.T) {
 		User:             party.UserInput{Name: "Player"},
 		Members:          []party.MemberInput{{Name: "Mira", ConnectionID: "missing-connection", TriggerMode: "normal"}},
 		Order:            "roster",
-		ResponseMode:     "individual",
+		ResponseMode:     "parallel",
 		UniverseReaction: "off",
 	})
 	if apperr.Is(err, apperr.CodeValidation) {
