@@ -34,7 +34,7 @@ const props = defineProps<{
   hasLiveRequest: boolean;
   hostBound: boolean;
   hostMatches: boolean;
-  /** The bound host is a universe: lore and cast results can join it. */
+  /** The bound host is a universe: lore and character results can join it. */
   universeHost?: boolean;
 }>();
 

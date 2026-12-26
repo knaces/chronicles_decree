@@ -16,8 +16,9 @@ import (
 	"chronicles-decree/server/internal/universe"
 )
 
-// Lore from the card, a book listed twice, and a character sheet is in every
-// built prompt once, through triggers, an edit, a rebuild, and a party call.
+// Lore from the card (also when an attached book repeats it), a book listed
+// twice, a character sheet, and a character that comes with the universe (also
+// when the library and the party already have it) is in every built prompt once, through triggers, an edit, a rebuild, and a party call.
 func TestLoreFromEverySourceIsSentOnce(t *testing.T) {
 	ctx := context.Background()
 	sp, _, _, _ := newInternalSpace(t)
@@ -37,24 +38,42 @@ func TestLoreFromEverySourceIsSentOnce(t *testing.T) {
 		Entries:     []character.LoreEntry{{Key: "scar", Spec: keyed("SHEET-ENTRY", "river")}},
 	}})
 	must(err)
+	bundled := character.SheetInput{Name: "Dorn", Data: character.SheetData{
+		Description: character.Entry{Spec: lore.Spec{Description: "BUNDLED-DESC"}},
+		Entries:     []character.LoreEntry{{Key: "map", Spec: keyed("BUNDLED-ENTRY", "river")}},
+	}}
 	card, err := sp.Universes.Create(ctx, universe.CardInput{Name: "World", Data: universe.CardData{
-		Lorebook: []universe.LoreEntry{{Key: "river", Spec: keyed("CARD-LORE", "river")}},
+		Lorebook:   []universe.LoreEntry{{Key: "river", Spec: keyed("CARD-LORE", "river")}},
+		Characters: []universe.Character{{Key: "dorn", SheetInput: bundled}},
 	}})
+	must(err)
+	// The library has the bundled character already; adding it reuses that one.
+	added, err := sp.Catalog.AddUniverseCharacters(ctx, card.ID, []string{"dorn"})
+	must(err)
+	dorn := added.Results[0].ID
+	copied, err := sp.Lorebooks.CreateBook(ctx, lorebook.BookInput{Name: "Copy of the card's lorebook"})
+	must(err)
+	_, err = sp.Lorebooks.CreateEntry(ctx, copied.ID, lorebook.EntryInput{Key: "river", Spec: keyed("CARD-LORE", "river")})
 	must(err)
 	book, err := sp.Lorebooks.CreateBook(ctx, lorebook.BookInput{Name: "Shared"})
 	must(err)
 	entry, err := sp.Lorebooks.CreateEntry(ctx, book.ID, lorebook.EntryInput{Key: "ford", Spec: keyed("BOOK-LORE", "river")})
 	must(err)
-	created, err := sp.Chat.Create(ctx, chat.CreateInput{
-		Name: "Once", ConnectionID: conn.ID, UniverseID: card.ID, LorebookRefs: []string{book.ID, book.ID},
-	})
+	created, err := sp.CreateChat(ctx, chat.CreateInput{
+		Name: "Once", ConnectionID: conn.ID, UniverseID: card.ID, LorebookRefs: []string{book.ID, copied.ID, book.ID},
+		PartyCharacterIDs: []string{dorn},
+	}, []string{"dorn"})
 	must(err)
 	roster, err := sp.Party.Get(ctx, created.ID)
 	must(err)
+	if len(roster.Members) != 1 || roster.Members[0].CharacterID != dorn {
+		t.Fatalf("party has %+v, want the bundled character once", roster.Members)
+	}
 	_, err = sp.Party.Put(ctx, created.ID, party.PutInput{
 		ExpectedRevision: roster.Revision, User: party.UserInput{Name: "Reader"},
-		Members: []party.MemberInput{{Name: "Mira", CharacterID: sheet.ID, Enabled: internalBoolPtr(true), TriggerMode: "normal"}},
-		Order:   party.OrderRoster, ResponseMode: party.ResponseIndividual, UniverseReaction: party.UniverseReactionUser,
+		Members: []party.MemberInput{{Name: "Mira", CharacterID: sheet.ID, Enabled: internalBoolPtr(true), TriggerMode: "normal"},
+			{ID: roster.Members[0].ID, Name: "Dorn", CharacterID: dorn, TriggerMode: "normal"}},
+		Order: party.OrderRoster, ResponseMode: party.ResponseIndividual, UniverseReaction: party.UniverseReactionUser,
 	})
 	must(err)
 	snap, err := sp.ScrollConnection(ctx, conn.ID)
@@ -72,7 +91,7 @@ func TestLoreFromEverySourceIsSentOnce(t *testing.T) {
 		})
 		must(err)
 		var got []string
-		for _, mark := range []string{"SHEET-DESC", "SHEET-ENTRY", "CARD-LORE", "BOOK-LORE", "BOOK-EDIT"} {
+		for _, mark := range []string{"SHEET-DESC", "SHEET-ENTRY", "BUNDLED-DESC", "BUNDLED-ENTRY", "CARD-LORE", "BOOK-LORE", "BOOK-EDIT"} {
 			for _, b := range p.Blocks {
 				for i := 0; i < strings.Count(b.Text, mark); i++ {
 					got = append(got, mark)
@@ -83,9 +102,9 @@ func TestLoreFromEverySourceIsSentOnce(t *testing.T) {
 			t.Errorf("%s: prompt has %q, want %q", step, s, want)
 		}
 	}
-	const all = "SHEET-DESC SHEET-ENTRY CARD-LORE BOOK-LORE"
+	const all = "SHEET-DESC SHEET-ENTRY BUNDLED-DESC BUNDLED-ENTRY CARD-LORE BOOK-LORE"
 	say("user", "hello")
-	pull("start", scroll.ProfileScene, "main", "SHEET-DESC")
+	pull("start", scroll.ProfileScene, "main", "SHEET-DESC BUNDLED-DESC")
 	say("user", "the river")
 	pull("trigger", scroll.ProfileScene, "main", all)
 	say("assistant", "ok")
@@ -98,5 +117,5 @@ func TestLoreFromEverySourceIsSentOnce(t *testing.T) {
 	pull("edit", scroll.ProfileScene, "main", all+" BOOK-EDIT")
 	pull("after edit", scroll.ProfileScene, "main", all+" BOOK-EDIT")
 	sp.Scroll.ApplyChange(ctx, scroll.Change{ChatID: created.ID, Kind: scroll.ChangeSettings})
-	pull("rebuild", scroll.ProfileScene, "main", "SHEET-DESC SHEET-ENTRY CARD-LORE BOOK-EDIT")
+	pull("rebuild", scroll.ProfileScene, "main", "SHEET-DESC SHEET-ENTRY BUNDLED-DESC BUNDLED-ENTRY CARD-LORE BOOK-EDIT")
 }

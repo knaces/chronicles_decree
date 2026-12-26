@@ -222,10 +222,12 @@ func partyMemberName(snap Snapshot, member PartyMember) string {
 	return name
 }
 
+// renderPartyCast lists every attached member. Whether one may reply or is in
+// the scene is left out, so switching it keeps the sent prefix.
 func renderPartyCast(snap Snapshot) string {
 	var names []string
 	for _, member := range snap.Party.Members {
-		if member.IsUser || !member.Enabled {
+		if member.IsUser {
 			continue
 		}
 		name := partyMemberName(snap, member)
@@ -417,10 +419,12 @@ func collectLoreEntries(snap Snapshot) []lore.Entry {
 	return out
 }
 
+// renderActiveParty is the party text lore triggers scan: every attached
+// member, like renderPartyCast.
 func renderActiveParty(snap Snapshot) string {
 	var parts []string
 	for _, member := range snap.Party.Members {
-		if member.IsUser || !member.Enabled {
+		if member.IsUser {
 			continue
 		}
 		name := partyMemberName(snap, member)

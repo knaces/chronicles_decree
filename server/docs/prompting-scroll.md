@@ -75,7 +75,7 @@ Order of giving way: older history shrinks, then normal lore is trimmed (added l
 | `history` | older turns were edited, deleted, or moved |
 | `summary` | a summary or shortened text in use was replaced |
 | `lore` | lore already sent was switched off or deleted |
-| `settings` | settings, instructions, cast, or connection changed |
+| `settings` | settings, instructions, party members, or connection changed |
 | `interval` | `RBT` turns have passed |
 | `room` | the next turn did not fit; the normal end of a run of appends |
 

@@ -214,12 +214,11 @@ function universeDraft(): UniverseDraftValue {
         { name: 'Harbor', instruction: 'harbor instruction', greetings: ['Greeting A'] },
       ],
       lorebook: [{ key: 'lore-key', position: 1, spec: { description: 'keep me' } }],
-      cast: [
+      characters: [
         {
           key: 'mara',
           name: 'Mara',
-          description: { description: 'desc' },
-          notes: { description: 'notes' },
+          data: { description: { description: 'desc' }, notes: { description: 'notes' } },
         },
       ],
       regex: { request: [{ name: 'rule' }] },
@@ -1402,7 +1401,7 @@ describe('guided lifecycle: Next, Finish, stale host, and merges', () => {
     expect(merged.data.post_instructions).toEqual(UNIVERSE_ARTIFACT.post_instructions);
     // Existing content preserved, accepted scenario appended, greeting appended.
     expect(merged.data.lorebook).toEqual(before.data.lorebook);
-    expect(merged.data.cast).toEqual(before.data.cast);
+    expect(merged.data.characters).toEqual(before.data.characters);
     expect(merged.data.regex).toEqual(before.data.regex);
     expect(merged.data.extensions).toEqual(before.data.extensions);
     expect(merged.data.scenarios).toHaveLength(2);
@@ -1811,11 +1810,14 @@ describe('guided lorebook and character results', () => {
     expect(await store.finishGuided()).toEqual({ ok: true });
     const merged = useDraftsStore().get(draftKey('universe', 'u1'))!.value as UniverseDraftValue;
     expect(merged.data.lorebook?.at(-1)).toMatchObject({ key: 'Guild', spec: LORE.entries[0]!.spec });
-    expect(merged.data.cast?.at(-1)).toMatchObject({
+    expect(merged.data.characters?.at(-1)).toMatchObject({
+      key: 'mara-2',
       name: 'Mara 2',
-      note: 'harbormaster',
-      description: { description: 'Keeps the ledger.' },
-      notes: { description: '' },
+      data: {
+        note: 'harbormaster',
+        description: { description: 'Keeps the ledger.' },
+        notes: { description: '' },
+      },
     });
     expect(mocks.importBundle).not.toHaveBeenCalled();
     expect(mocks.charactersCreate).not.toHaveBeenCalled();

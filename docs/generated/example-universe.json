@@ -5,12 +5,21 @@
       "created_by": "Example",
       "created_date": "2026-01-15",
       "data": {
-        "cast": [
+        "characters": [
           {
+            "data": {
+              "description": {
+                "description": "{{self}} is the miller's son and knows every stair."
+              },
+              "notes": {
+                "description": ""
+              }
+            },
             "key": "guide",
             "name": "Bram"
           }
         ],
+        "characters_default_on": false,
         "example": "The door gives way with a long groan.",
         "extensions": [
           {
@@ -131,6 +140,7 @@
             }
           }
         ],
+        "lorebook_default_off": false,
         "note": "Shows every field of a universe card.",
         "post_instructions": [
           {

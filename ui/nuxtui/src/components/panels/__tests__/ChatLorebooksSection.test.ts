@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { mountInApp } from '@/components/container/__tests__/mount';
-import { lore, makeBook, makeEntry, makeNote, makeSize, QUICK_BOOK, quickEntry, resetLore } from './lore-mock';
+import { chat, collections, lore, makeBook, makeEntry, makeNote, makeSize, QUICK_BOOK, quickEntry, resetLore } from './lore-mock';
 
 vi.mock('@/stores', async () => (await import('./lore-mock')).storesMock());
 
@@ -29,6 +29,18 @@ describe('ChatLorebooksSection', () => {
     ]);
     await section.find('[data-lorebooks-select="b2"]').trigger('click');
     expect(section.emitted('open')).toEqual([['b2']]);
+  });
+
+  it('switches a book and the lorebook of the universe on and off for the chat', async () => {
+    resetLore({ books: [makeBook()] });
+    chat.settings = { values: { universe_id: 'u1', 'toggles.lorebook': { universe: false } } };
+    collections.universes = [{ id: 'u1', data: { lorebook: [{}, {}] } }];
+    const section = mountInApp(ChatLorebooksSection);
+    expect(section.find('[data-universe-lorebook]').text()).toContain('2 entries');
+    const state = (id: string) => section.find(`[data-lorebook-switch="${id}"]`).attributes('aria-checked');
+    expect([state('universe'), state('b1')]).toEqual(['false', 'true']);
+    await section.find('[data-lorebook-switch="b1"]').trigger('click');
+    expect(chat.updateSettings).toHaveBeenCalledWith({ 'toggles.lorebook': { universe: false, b1: false } });
   });
 
   it('opens nothing while a note is being edited', () => {

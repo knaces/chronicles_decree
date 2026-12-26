@@ -41,11 +41,18 @@ func mediaHooks(characters *character.Manager, universes *universe.Manager) medi
 			if universes == nil {
 				return apperr.NotConfigured("universe manager is not configured")
 			}
-			if _, err := universes.Get(ctx, id); err != nil {
+			cardID, key := universe.SplitMediaID(id)
+			card, err := universes.Get(ctx, cardID)
+			if err != nil {
 				if apperr.Is(err, apperr.CodeNotFound) {
 					return apperr.NotFound("universe not found")
 				}
 				return err
+			}
+			if key != "" {
+				if _, ok := card.Data.Character(key); !ok {
+					return apperr.NotFound("bundled character not found")
+				}
 			}
 			return nil
 		default:

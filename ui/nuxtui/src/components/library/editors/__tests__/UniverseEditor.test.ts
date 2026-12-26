@@ -17,8 +17,6 @@ vi.mock('@/components/panels/EntryEditor.vue', async () => ({
   default: (await import('./entry-editor-stub')).EntryEditorStub,
 }));
 
-import type { VueWrapper } from '@vue/test-utils';
-import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import UniverseEditor from '../UniverseEditor.vue';
 import {
   clickButton,
@@ -55,12 +53,11 @@ function cardFixture(overrides: Partial<Card> = {}): Card {
       ],
       post_instructions: [{ name: 'Wrap', instructions: 'Wrap up' }],
       scenarios: [{ name: 'Tavern', instruction: 'At the tavern', greetings: ['Hello there'] }],
-      cast: [
+      characters: [
         {
           key: 'mara',
           name: 'Mara',
-          description: { description: 'Mara desc' },
-          notes: { description: 'Mara notes' },
+          data: { description: { description: 'Mara desc' }, notes: { description: 'Mara notes' } },
         },
       ],
       lorebook: [{ key: 'entry', position: 0, spec: { description: 'Lore text' } }],
@@ -178,7 +175,7 @@ describe('UniverseEditor', () => {
     app.unmount();
   });
 
-  it('edits instruction sets, scenarios/greetings, cast rows, and embedded lorebook EntryEditor values in the draft', async () => {
+  it('edits instruction sets, scenarios/greetings, characters, and embedded lorebook EntryEditor values in the draft', async () => {
     harness.library.universes.list.mockResolvedValueOnce([cardFixture()]);
     const { app } = mountEditor(UniverseEditor, context());
     await settle();
@@ -228,45 +225,46 @@ describe('UniverseEditor', () => {
     await settle();
     expect(draftOf()!.value.data.scenarios![1]!.image_style).toBe('painterly');
 
-    // Cast: add row, edit fields/tags/config, add embedded entry and save via EntryEditor stub.
-    await clickTab('Cast');
-    clickButton('[data-universe-cast-add]');
+    // Characters: a new one has the form and the data of a library character.
+    await clickTab('Characters');
+    clickButton('[data-universe-character-add]');
     await settle();
-    const castRows = queryAll('[data-universe-cast-row]');
-    expect(castRows.length).toBe(2);
-    setInput('[data-universe-cast-key="1"]', 'newbie');
-    (app.findAllComponents(USelectMenu as never).at(-1) as unknown as VueWrapper)
-      .vm.$emit('update:modelValue', 'char-9');
-    setInput('[data-universe-cast-name="1"]', 'Newbie');
-    setInput('[data-universe-cast-description="1"]', 'New desc');
-    setInput('[data-universe-cast-note="1"]', 'Deckhand');
+    expect(queryAll('[data-universe-character-row]').length).toBe(2);
+    const row = '[data-universe-character-row="1"]';
+    expect(document.body.querySelector(`${row} [data-bundled-character-unsaved]`)).not.toBeNull();
+    setInput(`${row} [data-character-name]`, 'Mara');
     await settle();
-    expect(draftOf()!.value.data.cast![1]!.note).toBe('Deckhand');
-    setInput('[data-universe-cast-note="1"]', '');
+    expect(query('[data-footer-error]').textContent).toContain('a name of its own');
+    setInput(`${row} [data-character-name]`, 'Newbie');
+    setInput(`${row} [data-character-note]`, 'Deckhand');
+    setInput(`${row} [data-character-personality]`, 'Eager');
+    setInput(`${row} [data-character-tags]`, 'a\nb');
     await settle();
-    expect(draftOf()!.value.data.cast![1]!).not.toHaveProperty('note');
-    setInput('[data-universe-cast-tags="1"]', 'a\nb');
-    setInput('[data-object-json="universe-cast-1"]', '{"mode":"x"}');
+    clickButton(`${row} [data-embedded-lore-add="character-new-character"]`);
     await settle();
-    clickButton('[data-embedded-lore-add="cast-1"]');
+    const entryStub = query(`${row} [data-embedded-lore-row] [data-entry-editor-stub]`);
+    entryStub.querySelector<HTMLButtonElement>('[data-stub-edit]')!.click();
+    entryStub.querySelector<HTMLButtonElement>('[data-stub-save]')!.click();
     await settle();
-    const castStub = query('[data-universe-cast-row="1"] [data-entry-editor-stub]');
-    expect(castStub.getAttribute('data-stub-variant')).toBe('lorebook');
-    castStub.querySelector<HTMLButtonElement>('[data-stub-edit]')!.click();
-    castStub.querySelector<HTMLButtonElement>('[data-stub-save]')!.click();
-    await settle();
-    const castRow = draftOf()!.value.data.cast![1]!;
-    expect(castRow).toMatchObject({
-      key: 'newbie',
-      character_id: 'char-9',
+    const added = draftOf()!.value.data.characters![1]!;
+    expect(added).toMatchObject({
+      key: 'new-character',
       name: 'Newbie',
-      description: { description: 'New desc' },
       tags: ['a', 'b'],
-      config: { mode: 'x' },
+      data: { note: 'Deckhand', personality: 'Eager', entries: [{ key: 'Entry', position: 0 }] },
     });
-    expect(castRow.entries![0]!.key).toBe('Entry');
-    expect(castRow.entries![0]!.position).toBe(0);
-    expect((castRow.entries![0]!.spec as { description?: string }).description).toBe('New entry!');
+    expect(added).not.toHaveProperty('created_by');
+    clickButton('[data-universe-character-duplicate="0"]');
+    await settle();
+    expect(draftOf()!.value.data.characters!.map((item) => [item.key, item.name])).toEqual([
+      ['mara', 'Mara'],
+      ['mara-copy', 'Mara copy'],
+      ['new-character', 'Newbie'],
+    ]);
+    expect(queryAll('[data-bundled-character="mara"] [data-bundled-character-pictures]')).toHaveLength(1);
+    query('[data-universe-characters-default]').click();
+    await settle();
+    expect(draftOf()!.value.data.characters_default_on).toBe(true);
 
     // Lorebook tab: add entry, save through EntryEditor stub; position preserved.
     await clickTab('Lorebook');
@@ -388,30 +386,6 @@ describe('UniverseEditor', () => {
     clickButton('[data-confirm-dialog-cancel]');
     await settle();
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-    app.unmount();
-  });
-
-  it('blocks Save with a footer reason while a cast config JSON draft is invalid', async () => {
-    harness.library.universes.list.mockResolvedValueOnce([cardFixture()]);
-    const { app } = mountEditor(UniverseEditor, context());
-    await settle();
-    setInput('[data-universe-name]', 'Changed');
-    await settle();
-    expect(queryOuterFooter<HTMLButtonElement>('[data-footer-save]').disabled).toBe(false);
-
-    setInput('[data-object-json="universe-cast-0"]', '{ bad');
-    await settle();
-    expect(query('[data-object-json-errors="universe-cast-0"]').textContent).toContain(
-      'Invalid JSON',
-    );
-    expect(queryOuterFooter<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
-    expect(query('[data-footer-error]').textContent).toContain('Cast config JSON');
-
-    setInput('[data-object-json="universe-cast-0"]', '{"mode":"ok"}');
-    await settle();
-    expect(document.body.querySelector('[data-object-json-errors="universe-cast-0"]')).toBeNull();
-    expect(queryOuterFooter<HTMLButtonElement>('[data-footer-save]').disabled).toBe(false);
-    expect(draftOf()?.value.data.cast?.[0]?.config).toEqual({ mode: 'ok' });
     app.unmount();
   });
 
@@ -633,8 +607,8 @@ describe('UniverseEditor', () => {
     expect(added(1)).toEqual([host, { kind: 'greeting', scenario: 'Tavern' }]);
     clickButton('[data-universe-greeting-rewrite="0:0"]');
     expect(added(2)).toEqual([host, { kind: 'greeting', scenario: 'Tavern', greeting: 0 }]);
-    await clickTab('Cast');
-    clickButton('[data-universe-cast-guided]');
+    await clickTab('Characters');
+    clickButton('[data-universe-character-guided]');
     expect(added(3)).toEqual([host, { kind: 'character', scenario: undefined }]);
     app.unmount();
   });

@@ -210,6 +210,7 @@
   { "id": "universes.delete", "method": "DELETE", "path": "/universes/{id}", "request": "LibraryDeleteRequestStrictSchema", "response": "EmptyResponseSchema" },
   { "id": "universes.get", "method": "GET", "path": "/universes/{id}", "response": "UniverseResponseSchema" },
   { "id": "universes.update", "method": "PUT", "path": "/universes/{id}", "request": "UniverseUpdateRequestStrictSchema", "response": "UniverseResponseSchema" },
+  { "id": "universes.characters.add", "method": "POST", "path": "/universes/{id}/characters/add", "request": "UniverseCharactersAddRequestStrictSchema", "response": "BundleImportResponseSchema" },
   { "id": "universes.duplicate", "method": "POST", "path": "/universes/{id}/duplicate", "request": "EmptyRequestSchema", "response": "UniverseResponseSchema" },
   { "id": "universes.actions.submit", "method": "POST", "path": "/universes/{id}/actions", "request": "ActionRequestStrictSchema", "response": "ActionResponseSchema", "stream": true },
   { "id": "universes.media.list", "method": "GET", "path": "/universes/{id}/media", "response": "EntityMediaListResponseSchema" },

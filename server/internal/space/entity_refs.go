@@ -13,7 +13,6 @@ import (
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/storage"
-	"chronicles-decree/server/internal/universe"
 )
 
 // Entity reference kinds guarded by the centralized inbound reference scan.
@@ -26,21 +25,20 @@ const (
 
 // entityReferenceScanner is the single inbound reference owner for library
 // entity deletes. It scans profile defaults (promptbook/lorebook attachment
-// lists, party user persona), universe cast character links, and every
+// lists, party user persona) and every
 // registered chat's creation snapshots (universe_id, promptbook.refs,
 // lorebook.refs) plus party roster character ids. Chat sessions are acquired
 // in sorted order before the owning entity delete transaction starts to keep
 // the chat-session -> profile-write lock order; profile transactions and held
 // chat sessions are then read inside the delete transaction.
 type entityReferenceScanner struct {
-	chats     *chat.Manager
-	party     *party.Manager
-	profile   *config.ProfileConfig
-	universes *universe.Manager
+	chats   *chat.Manager
+	party   *party.Manager
+	profile *config.ProfileConfig
 }
 
-func newEntityReferenceScanner(chats *chat.Manager, partyMgr *party.Manager, profile *config.ProfileConfig, universes *universe.Manager) *entityReferenceScanner {
-	return &entityReferenceScanner{chats: chats, party: partyMgr, profile: profile, universes: universes}
+func newEntityReferenceScanner(chats *chat.Manager, partyMgr *party.Manager, profile *config.ProfileConfig) *entityReferenceScanner {
+	return &entityReferenceScanner{chats: chats, party: partyMgr, profile: profile}
 }
 
 func (s *entityReferenceScanner) deletePreparer(kind string) library.DeleteReferencePreparer {
@@ -101,19 +99,6 @@ func (s *entityReferenceScanner) checkTx(ctx context.Context, tx storage.Tx, kin
 		case refKindLorebook:
 			if profileListContains(snap.Values, "prompting.lorebook", target) {
 				refs = append(refs, "profile:prompting.lorebook")
-			}
-		}
-	}
-	if kind == refKindCharacter && s.universes != nil {
-		cards, err := s.universes.ListTx(ctx, tx)
-		if err != nil {
-			return err
-		}
-		for _, card := range cards {
-			for _, row := range card.Data.Cast {
-				if strings.TrimSpace(row.CharacterID) == target {
-					refs = append(refs, fmt.Sprintf("universe:%s(cast:%s)", card.ID, row.Key))
-				}
 			}
 		}
 	}

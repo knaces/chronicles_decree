@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   chat: null as any,
   settings: null as any,
   collections: null as any,
+  library: { error: null as any, addUniverseCharacters: vi.fn() },
 }));
 
 vi.mock('@/stores', async () => {
@@ -46,6 +47,7 @@ vi.mock('@/stores', async () => {
   });
   mocks.collections = makeReactive({
     characters: [] as any[],
+    universes: [] as any[],
     loaded: { characters: true },
     loading: { characters: false },
     errors: { characters: null as any },
@@ -59,6 +61,7 @@ vi.mock('@/stores', async () => {
     useChatStore: () => mocks.chat,
     useSettingsStore: () => mocks.settings,
     useCollectionsStore: () => mocks.collections,
+    useLibraryStore: () => mocks.library,
   };
 });
 
@@ -370,7 +373,6 @@ describe('PartyPanel', () => {
     // User/persona card shares the identity block + badge/role line structure.
     expect(wrapper.find('[data-party-user] [data-party-user-identity]').exists()).toBe(true);
     expect(switchState(wrapper, 'data-party-member-enabled', 0)).toBe(true);
-    expect(switchState(wrapper, 'data-party-member-present', 0)).toBe(false);
     expect(componentProp(wrapper, USelect, 'data-party-member-trigger-mode', 'modelValue', 0)).toBe(
       'normal',
     );
@@ -397,6 +399,33 @@ describe('PartyPanel', () => {
     expect(wrapper.findAll('[role="tab"]')).toHaveLength(0);
   });
 
+  it('adds a character of the universe through the library, like any other member', async () => {
+    resetMocks({ settings: makeSettings({ universe_id: 'u1' }) });
+    const person = (key: string, name: string) => ({ key, name, data: {} });
+    mocks.collections.universes = [
+      { id: 'u1', data: { characters: [person('mira', 'Mira'), person('mara', 'Mara')] } },
+    ];
+    mocks.library.addUniverseCharacters.mockResolvedValue(['char-9']);
+    const wrapper = mountPanel();
+    await flush();
+    expect(wrapper.find('[data-party-universe-character="mira"]').text()).toContain('In the party');
+    await click(wrapper, '[data-party-universe-add="mara"]');
+    expect(mocks.library.addUniverseCharacters).toHaveBeenCalledWith('u1', ['mara']);
+    expect(memberCards(wrapper)).toHaveLength(3);
+    // The library list learns of the new character after the panel does.
+    mocks.collections.characters = [...mocks.collections.characters, makeCharacter('char-9', 'Mara')];
+    await flush();
+    expect(wrapper.find('[data-party-universe-character="mara"]').text()).toContain('In the party');
+
+    mocks.chat.updateParty.mockImplementation(async (body: any) => echoPartyFromBody(body, 8));
+    await clickSave(wrapper);
+    expect(mocks.chat.updateParty.mock.calls[0]![0].members[2]).toMatchObject({
+      name: 'Mara',
+      character_id: 'char-9',
+    });
+    mocks.collections.universes = [];
+  });
+
   it('adds a character from the picker with dedupe and new-member defaults', async () => {
     resetMocks();
     const wrapper = mountPanel();
@@ -414,7 +443,6 @@ describe('PartyPanel', () => {
     expect(added.attributes('data-member-id')).toBe('');
     expect((added.find('[data-party-member-name]').element as HTMLInputElement).value).toBe('Zel');
     expect(switchState(wrapper, 'data-party-member-enabled', 2)).toBe(true);
-    expect(switchState(wrapper, 'data-party-member-present', 2)).toBe(false);
     expect(componentProp(wrapper, USelect, 'data-party-member-trigger-mode', 'modelValue', 2)).toBe(
       'normal',
     );
@@ -478,8 +506,10 @@ describe('PartyPanel', () => {
     await chooseSelect(wrapper, 'data-party-user-character', 'char-3');
     await setInput(wrapper, '[data-party-member-name]', 'Mira Prime', 0);
     await click(wrapper, '[data-party-member-enabled]', 0);
-    await click(wrapper, '[data-party-member-present]', 0);
+    // Only a member who stays has a place in the scene to leave.
+    expect(wrapper.find('[data-party-member-present]').exists()).toBe(false);
     await chooseSelect(wrapper, 'data-party-member-trigger-mode', 'sticky', 0);
+    await click(wrapper, '[data-party-member-present]', 0);
     await chooseSelect(wrapper, 'data-party-member-connection', 'conn-2', 0);
     await chooseSelect(wrapper, 'data-party-override-response', 'conn-1', 0);
     await chooseSelect(wrapper, 'data-party-override-generation', 'conn-2', 0);

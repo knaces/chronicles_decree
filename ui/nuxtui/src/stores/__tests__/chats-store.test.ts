@@ -71,6 +71,8 @@ vi.mock('@/sync', async () => {
 });
 
 import { useChatsStore } from '../chats';
+import { sync } from '@/sync';
+import { useCollectionsStore } from '../collections';
 
 function hit(chatId: string, rowId: string, text: string, turnOrdinal = 3): ChatSearchHit {
   return {
@@ -228,6 +230,18 @@ describe('chats store delete conflict and deletion signal', () => {
     await Promise.resolve();
     expect(mocks.listChats).not.toHaveBeenCalled();
     expect(store.error).toMatchObject({ status: 403, code: 'forbidden', message: 'not allowed' });
+  });
+
+  it('reloads the characters after a creation that copied some into the library', async () => {
+    const collections = useCollectionsStore();
+    const refresh = vi.spyOn(collections, 'refresh').mockResolvedValue(undefined);
+    vi.mocked(sync.chats.create).mockResolvedValue({ id: 'c1' } as never);
+    const store = useChatsStore();
+    const body = { name: 'A', universe_id: 'u1', connection_id: 'k1', promptbook_refs: [], scenario: '' };
+    await store.create({ ...body, universe_characters: [] } as never);
+    expect(refresh).not.toHaveBeenCalled();
+    await store.create({ ...body, universe_characters: ['mara'] } as never);
+    expect(refresh).toHaveBeenCalledWith('characters');
   });
 
   it('records worker chat-deleted signals with a monotonic sequence per chat', () => {

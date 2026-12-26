@@ -24,20 +24,13 @@ type UniverseScenario struct {
 	Greetings []string
 }
 
-// UniverseCastRow is the cast projection needed to seed a new-chat party
-// roster. CharacterID optionally links a library character sheet; an empty id
-// seeds a name-only member.
-type UniverseCastRow struct {
-	Name        string
-	CharacterID string
-}
-
 // UniverseInfo is the universe card projection needed for chat creation,
 // greeting snapshots, and settings validation.
 type UniverseInfo struct {
 	DisplayName string
 	Scenarios   []UniverseScenario
-	Cast        []UniverseCastRow
+	// LorebookDefaultOff starts new chats without the card's own lorebook.
+	LorebookDefaultOff bool
 }
 
 // BranchHookTx describes one branch prefix copy while both chat transactions
@@ -102,10 +95,9 @@ type Hooks struct {
 	// InitChat hooks run inside the chat creation transaction after settings
 	// and before the initial greeting row, which needs the seeded roster.
 	InitChat []func(ctx context.Context, tx storage.Tx) error
-	// InitChatWithInfo hooks run inside the chat creation transaction after
-	// InitChat hooks and receive the resolved universe projection (empty when
-	// no universe is selected).
-	InitChatWithInfo []func(ctx context.Context, tx storage.Tx, info UniverseInfo) error
+	// InitParty adds the library characters picked for a new chat to its party,
+	// inside the chat creation transaction after the InitChat hooks.
+	InitParty func(ctx context.Context, tx storage.Tx, characterIDs []string) error
 	// CloneChat hooks run inside the branch destination transaction with the
 	// source read transaction and destination write transaction.
 	CloneChat []func(ctx context.Context, srcTx, dstTx storage.Tx) error

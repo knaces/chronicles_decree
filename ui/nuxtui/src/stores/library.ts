@@ -867,6 +867,19 @@ export const useLibraryStore = defineStore('library', () => {
     return result.value;
   }
 
+  /** Library ids of characters bundled with a universe, copied when they are not there yet. */
+  async function addUniverseCharacters(
+    universeId: string,
+    keys: readonly string[],
+  ): Promise<string[] | null> {
+    const result = await runLibraryMutation({ kind: 'character', action: 'create' }, async () => {
+      const res = await sync.library.addUniverseCharacters(universeId, [...keys]);
+      await useCollectionsStore().refresh('characters');
+      return res.results.flatMap((item) => (item.id ? [item.id] : []));
+    });
+    return result ?? null;
+  }
+
   async function importArchive(
     data: Blob | ArrayBuffer | Uint8Array,
     mode: ImportMode = 'skip',
@@ -1095,6 +1108,7 @@ export const useLibraryStore = defineStore('library', () => {
     refreshCollectionsAfterImport,
     loadTemplates,
     importBundle,
+    addUniverseCharacters,
     importArchive,
     importTemplates,
     previewSillyTavern,

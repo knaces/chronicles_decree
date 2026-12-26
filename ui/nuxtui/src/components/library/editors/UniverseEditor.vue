@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Universe editor (`library.editor` entityKind='universe'): EditorShell tabs
-// Overview, Instructions, Scenarios, Cast, Lorebook, Gallery, Advanced. One
+// Overview, Instructions, Scenarios, Characters, Lorebook, Gallery, Advanced. One
 // draft value `{name, created_by, created_date, version, tags, data}` spans all
 // tabs (mounted via v-show so state survives switches); Save sends the full
 // UniverseUpdateRequestStrict with expected_revision. `name` is the editable
@@ -16,15 +16,14 @@ import UCard from '@nuxt/ui/components/Card.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import FormField from '@/components/container/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
-import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import EntityGallery from '@/components/library/EntityGallery.vue';
 import EntityEditorShell from './EntityEditorShell.vue';
+import BundledCharacterEditor from './BundledCharacterEditor.vue';
 import EmbeddedLoreEntries from './EmbeddedLoreEntries.vue';
 import TagListInput from './TagListInput.vue';
-import ObjectJsonField from './ObjectJsonField.vue';
 import BrowserVoiceField from '@/components/speech/BrowserVoiceField.vue';
 import VoiceField from '@/components/speech/VoiceField.vue';
 import { icons } from '@/design/icons';
@@ -36,11 +35,10 @@ import {
   useLibraryStore,
   scenarioLabel,
 } from '@/stores';
-import { isRecord } from '@/stores/helpers';
 import type {
   Card,
   CardData,
-  CastRow,
+  Character,
   InstructionSet,
   Scenario,
   UniverseLoreEntry,
@@ -65,6 +63,7 @@ import {
   universeEchoFromCard,
 } from './editor-helpers';
 import { entityDisplayName, isForeignConflict } from '@/shared/entities';
+import { bundledCharacterKey } from '@/shared/universe-characters';
 import type { UniverseDraftValue } from './editor-helpers';
 import { useEditorDraft } from './use-editor-draft';
 import { useEditorTab } from './use-editor-tab';
@@ -81,7 +80,7 @@ type UniverseTab =
   | 'overview'
   | 'instructions'
   | 'scenarios'
-  | 'cast'
+  | 'characters'
   | 'lorebook'
   | 'gallery'
   | 'advanced';
@@ -90,7 +89,7 @@ const TAB_IDS: readonly UniverseTab[] = [
   'overview',
   'instructions',
   'scenarios',
-  'cast',
+  'characters',
   'lorebook',
   'gallery',
   'advanced',
@@ -99,7 +98,7 @@ const tabs: SurfaceTab[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'instructions', label: 'Instructions' },
   { id: 'scenarios', label: 'Scenarios' },
-  { id: 'cast', label: 'Cast' },
+  { id: 'characters', label: 'Characters' },
   { id: 'lorebook', label: 'Lorebook' },
   { id: 'gallery', label: 'Gallery' },
   { id: 'advanced', label: 'Advanced' },
@@ -200,7 +199,7 @@ const genericError = computed(() =>
 const footerError = computed(() => {
   if (genericError.value) return genericError.value;
   if (duplicateDraftError.value) return duplicateDraftError.value.message;
-  if (castConfigInvalid.value) return 'Fix the invalid Cast config JSON before saving.';
+  if (characterNamesInvalid.value) return 'Give every character a name of its own before saving.';
   if (json.invalid.value) return 'Fix the errors in the Advanced JSON draft before saving.';
   return '';
 });
@@ -208,7 +207,7 @@ const saveDisabled = computed(
   () =>
     Boolean(nameLocalError.value) ||
     duplicateDraftError.value !== null ||
-    castConfigInvalid.value ||
+    characterNamesInvalid.value ||
     json.invalid.value ||
     draft.saving.value,
 );
@@ -469,158 +468,64 @@ function setGreeting(index: number, greetingIndex: number, next: unknown): void 
   );
 }
 
-// --- Cast -------------------------------------------------------------------
+// --- Characters -------------------------------------------------------------
 
+/** The forms are big, so they are built when the tab is first opened. */
+const charactersSeen = ref(false);
 watch(
   activeTab,
   (tab) => {
-    if (tab === 'cast') void collections.ensureLoaded('characters');
+    if (tab === 'characters') charactersSeen.value = true;
   },
   { immediate: true },
 );
 
-const characterOptions = computed(() => {
-  const options = (collections.characters ?? []).map((sheet) => ({
-    label: entityDisplayName(sheet) || sheet.id,
-    value: sheet.id,
-  }));
-  const known = new Set(options.map((option) => option.value));
-  // Keep a stored reference visible even when its sheet is gone or not loaded.
-  for (const row of castRows.value) {
-    const id = row.character_id;
-    if (!id || known.has(id)) continue;
-    known.add(id);
-    options.push({ label: `Unknown character (${id})`, value: id });
-  }
-  return options;
-});
-
-const castRows = computed<CastRow[]>(() => value.value?.data.cast ?? []);
-function updateCastList(mutator: (list: CastRow[]) => CastRow[]): void {
-  updateData((data) => ({
-    ...data,
-    cast: mutator([...(data.cast ?? [])]),
-  }));
-}
-
-function addCast(): void {
-  const list = value.value?.data.cast ?? [];
-  const row: CastRow = {
-    key: uniqueName('cast', list.map((item) => item.key)),
-    name: uniqueName('New cast member', list.map((item) => item.name)),
-    description: { description: '' },
-    notes: { description: '' },
-  };
-  updateCastList((current) => [...current, row]);
-}
-
-const castConfigErrors = ref<Record<number, string[]>>({});
-const castConfigInvalid = computed(() =>
-  Object.values(castConfigErrors.value).some((messages) => messages.length > 0),
+const characters = computed<Character[]>(() => value.value?.data.characters ?? []);
+const savedCharacterKeys = computed(
+  () => new Set((entity.value?.data.characters ?? []).map((row) => row.key)),
 );
 
-function setCastConfigErrors(index: number, messages: string[]): void {
-  const next = { ...castConfigErrors.value };
-  if (messages.length === 0) delete next[index];
-  else next[index] = messages;
-  castConfigErrors.value = next;
+function updateCharacters(mutator: (list: Character[]) => Character[]): void {
+  updateData((data) => ({ ...data, characters: mutator([...(data.characters ?? [])]) }));
 }
 
-function removeCast(index: number): void {
-  updateCastList((list) => list.filter((_, current) => current !== index));
-  const shifted: Record<number, string[]> = {};
-  for (const [key, messages] of Object.entries(castConfigErrors.value)) {
-    const numeric = Number(key);
-    if (numeric < index) shifted[numeric] = messages;
-    else if (numeric > index) shifted[numeric - 1] = messages;
-  }
-  castConfigErrors.value = shifted;
-}
-
-function moveCast(index: number, direction: 'up' | 'down'): void {
-  const target = direction === 'up' ? index - 1 : index + 1;
-  const list = castRows.value;
-  if (target < 0 || target >= list.length) return;
-  updateCastList((current) => moveArrayItem(current, index, direction) ?? current);
-  const errors = { ...castConfigErrors.value };
-  const currentError = errors[index];
-  const targetError = errors[target];
-  if (currentError === undefined) delete errors[target];
-  else errors[target] = currentError;
-  if (targetError === undefined) delete errors[index];
-  else errors[index] = targetError;
-  castConfigErrors.value = errors;
-}
-
-function duplicateCast(index: number): void {
-  updateCastList((list) => duplicateArrayItem(list, index, 'name', 'key'));
-  castConfigErrors.value = Object.fromEntries(
-    Object.entries(castConfigErrors.value).map(([key, messages]) => [
-      Number(key) > index ? Number(key) + 1 : Number(key),
-      messages,
-    ]),
-  );
-}
-
-function mutateCastRow(index: number, mutator: (row: CastRow) => CastRow): void {
-  updateCastList((list) => list.map((row, current) => (current === index ? mutator(row) : row)));
-}
-
-const CAST_OPTIONAL_TEXT_FIELDS = [
-  'character_id',
-  'personality',
-  'example',
-  'note',
-  'version',
-  'created_by',
-] as const;
-type CastOptionalTextField = (typeof CAST_OPTIONAL_TEXT_FIELDS)[number];
-
-function setCastTextField(
-  index: number,
-  field: 'key' | 'name' | CastOptionalTextField,
-  next: unknown,
-): void {
-  const text = asText(next);
-  mutateCastRow(index, (row) => {
-    if (field === 'key' || field === 'name') return { ...row, [field]: text };
-    if (field === 'note' && !text) {
-      const { note: _note, ...others } = row;
-      return others as CastRow;
-    }
-    if (text.length === 0 && row[field] === undefined) return row;
-    return { ...row, [field]: text };
+function addCharacter(): void {
+  updateCharacters((list) => {
+    const name = uniqueName('New character', list.map((row) => row.name));
+    return [
+      ...list,
+      {
+        key: bundledCharacterKey(name, list.map((row) => row.key)),
+        name,
+        data: { description: { description: '' }, notes: { description: '' } },
+      },
+    ];
   });
 }
 
-function setCastBlockContent(
-  index: number,
-  section: 'description' | 'notes',
-  next: unknown,
-): void {
-  const text = asText(next);
-  mutateCastRow(index, (row) => {
-    const block = isRecord(row[section]) ? row[section] : { description: '' };
-    return { ...row, [section]: { ...block, description: text } } as CastRow;
+function duplicateCharacter(index: number): void {
+  updateCharacters((list) => {
+    const next = duplicateArrayItem(list, index, 'name');
+    const copy = next[index + 1];
+    if (copy) copy.key = bundledCharacterKey(copy.name, list.map((row) => row.key));
+    return next;
   });
 }
 
-function setCastTags(index: number, tags: string[]): void {
-  mutateCastRow(index, (row) => ({ ...row, tags: [...tags] }));
+function characterNameError(index: number): string {
+  const name = characters.value[index]?.name.trim().toLowerCase() ?? '';
+  if (!name) return 'Name is required';
+  const same = characters.value.filter((row) => row.name.trim().toLowerCase() === name);
+  return same.length > 1 ? 'Another character of this universe has this name' : '';
 }
+const characterNamesInvalid = computed(() =>
+  characters.value.some((_, index) => characterNameError(index) !== ''),
+);
 
-function setCastEntries(index: number, entries: UniverseLoreEntry[]): void {
-  mutateCastRow(index, (row) => ({ ...row, entries }));
-}
-
-function setCastConfig(index: number, config: Record<string, unknown> | undefined): void {
-  mutateCastRow(index, (row) => {
-    if (config === undefined) {
-      const rest = { ...row } as Partial<CastRow>;
-      delete rest.config;
-      return rest as CastRow;
-    }
-    return { ...row, config };
+function setDefault(field: 'lorebook_default_off' | 'characters_default_on', on: boolean): void {
+  updateData((data) => {
+    const { [field]: _field, ...others } = data;
+    return on ? { ...others, [field]: true } : others;
   });
 }
 
@@ -670,7 +575,7 @@ async function handleCancel(): Promise<void> {
 
 const deleteMessage = computed(
   () =>
-    `Delete universe "${entityLabel.value || entityId.value}"? This deletes its scenarios, cast, embedded lorebook entries, and gallery media. This cannot be undone.`,
+    `Delete universe "${entityLabel.value || entityId.value}"? This deletes its scenarios, characters, embedded lorebook entries, and gallery media. This cannot be undone.`,
 );
 
 const deletion = useConfirmDelete<void>({
@@ -1148,179 +1053,49 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
           </NestedList>
         </section>
 
-        <!-- Cast -->
+        <!-- Characters -->
         <section
-          v-show="activeTab === 'cast'"
-          data-universe-tab="cast"
+          v-show="activeTab === 'characters'"
+          data-universe-tab="characters"
           class="flex min-w-0 flex-col gap-3"
         >
+          <WithHelp
+            label="Add them to new chats"
+            text="What the character switches start from when you create a chat with this universe. You can still choose per chat."
+          >
+            <USwitch
+              data-universe-characters-default
+              label="Add them to new chats"
+              :model-value="value.data.characters_default_on === true"
+              @update:model-value="setDefault('characters_default_on', $event === true)"
+            />
+          </WithHelp>
           <NestedList
-            name="universe-cast"
-            title="Cast"
-            noun="cast member"
-            hint="Characters this card brings along. They join the party of a new chat."
-            :items="castRows"
+            v-if="charactersSeen"
+            name="universe-character"
+            title="Characters"
+            noun="character"
+            hint="Full characters that come with this universe. In a chat they do nothing until they join the party: you choose when you create it, or later in the party panel."
+            :items="characters"
             :title-of="(row) => row.name || 'Unnamed'"
-            :summary-of="(row) => firstLine(row.description?.description ?? '') || row.note || ''"
-            :text-of="(row) => [row.description?.description, row.notes?.description].filter(Boolean).join('\n')"
+            :summary-of="(row) => firstLine(row.data?.description?.description ?? '') || row.data?.note || ''"
+            :text-of="(row) => [row.data?.description?.description, row.data?.notes?.description].filter(Boolean).join('\n')"
             :disabled="draft.saving.value"
             guided
             @guided="guidedAdd('character')"
-            @add="addCast"
-            @move="moveCast"
-            @duplicate="duplicateCast"
-            @remove="removeCast"
+            @add="addCharacter"
+            @move="(index, direction) => updateCharacters((list) => moveArrayItem(list, index, direction) ?? list)"
+            @duplicate="duplicateCharacter"
+            @remove="(index) => updateCharacters((list) => list.filter((_, current) => current !== index))"
           >
             <template #default="{ item: row, index }">
-              <div class="flex flex-wrap gap-3">
-                <FormField label="Short name" help="Identifies this character inside the card. Must be unique." name="cast_key" required>
-                  <UInput
-                    :data-universe-cast-key="index"
-                    :model-value="row.key"
-                    
-                    class="w-full max-w-48"
-                    @update:model-value="setCastTextField(index, 'key', $event)"
-                  />
-                </FormField>
-                <FormField label="Name" help="What the chat calls them." name="cast_name" required>
-                  <UInput
-                    :data-universe-cast-name="index"
-                    :model-value="row.name"
-                    
-                    class="w-full max-w-64"
-                    @update:model-value="setCastTextField(index, 'name', $event)"
-                  />
-                </FormField>
-                <FormField label="Character" help="The AI gets the description of this library character. Without one, only the name reaches the chat: the texts below stay in the card." name="cast_character_id">
-                  <USelectMenu
-                    :data-universe-cast-character-id="index"
-                    :model-value="row.character_id || undefined"
-                    :items="characterOptions"
-                    value-key="value"
-                    label-key="label"
-                    search-input
-                    clear
-                    placeholder="No linked character"
-                    class="w-full max-w-56"
-                    @update:model-value="setCastTextField(index, 'character_id', $event)"
-                  />
-                </FormField>
-              </div>
-
-              <FormField label="Description" help="What everyone can know about them." name="cast_description">
-                <UTextarea
-                  :data-universe-cast-description="index"
-                  :model-value="row.description?.description ?? ''"
-                  :rows="3"
-                  v-bind="LONG_TEXT_PROPS"
-                  class="w-full"
-                  @update:model-value="setCastBlockContent(index, 'description', $event)"
-                />
-                <TokenCount :text="row.description?.description ?? ''" />
-              </FormField>
-
-              <FormField label="Notes" help="Reminders the AI gets only when they are involved." name="cast_notes">
-                <UTextarea
-                  :data-universe-cast-notes="index"
-                  :model-value="row.notes?.description ?? ''"
-                  :rows="3"
-                  v-bind="LONG_TEXT_PROPS"
-                  class="w-full"
-                  @update:model-value="setCastBlockContent(index, 'notes', $event)"
-                />
-                <TokenCount :text="row.notes?.description ?? ''" />
-              </FormField>
-
-              <div class="flex flex-wrap gap-3">
-                <FormField label="Personality" help="How they think and act. Used when the AI plays them." name="cast_personality">
-                  <UTextarea
-                    :data-universe-cast-personality="index"
-                    :model-value="row.personality ?? ''"
-                    :rows="2"
-                    v-bind="LONG_TEXT_PROPS"
-                    class="w-full max-w-72"
-                    @update:model-value="setCastTextField(index, 'personality', $event)"
-                  />
-                  <TokenCount :text="row.personality ?? ''" />
-                </FormField>
-                <FormField label="Example dialogue" help="A few lines in their voice. Used when the AI plays them." name="cast_example">
-                  <UTextarea
-                    :data-universe-cast-example="index"
-                    :model-value="row.example ?? ''"
-                    :rows="2"
-                    v-bind="LONG_TEXT_PROPS"
-                    class="w-full max-w-72"
-                    @update:model-value="setCastTextField(index, 'example', $event)"
-                  />
-                  <TokenCount :text="row.example ?? ''" />
-                </FormField>
-              </div>
-
-              <div class="flex flex-wrap gap-3">
-                <FormField label="Note" help="For yourself. Never sent to the AI." name="cast_note">
-                  <UInput
-                    :data-universe-cast-note="index"
-                    :model-value="row.note ?? ''"
-                    
-                    class="w-full max-w-64"
-                    @update:model-value="setCastTextField(index, 'note', $event)"
-                  />
-                </FormField>
-                <FormField label="Created by" help="Shown with the card and in exports. Never sent to the AI." name="cast_created_by">
-                  <UInput
-                    :data-universe-cast-created-by="index"
-                    :model-value="row.created_by ?? ''"
-                    
-                    class="w-full max-w-44"
-                    @update:model-value="setCastTextField(index, 'created_by', $event)"
-                  />
-                </FormField>
-                <FormField label="Version" help="Your own version note, such as 1.2. Never sent to the AI." name="cast_version">
-                  <UInput
-                    :data-universe-cast-version="index"
-                    :model-value="row.version ?? ''"
-                    
-                    class="w-full max-w-32"
-                    @update:model-value="setCastTextField(index, 'version', $event)"
-                  />
-                </FormField>
-              </div>
-
-              <FormField label="Tags" help="Words to find it by in the library. Never sent to the AI." name="cast_tags">
-                <TagListInput
-                  :data-universe-cast-tags="index"
-                  :model-value="row.tags ?? []"
-                  
-                  :aria-label="`Tags for cast member ${row.name || index + 1}`"
-                  @update:model-value="setCastTags(index, $event)"
-                />
-              </FormField>
-
-              <div class="flex min-w-0 flex-col gap-2">
-                <EmbeddedLoreEntries
-                  :model-value="row.entries ?? []"
-                  variant="lorebook"
-                  :list-key="`cast-${index}`"
-                  title="Entries of this character"
-                  empty-text="No entries of its own."
-                  @update:model-value="setCastEntries(index, $event)"
-                />
-              </div>
-
-              <FormField
-                label="Extra data (JSON)"
-                name="cast_config"
-                help="Kept with the card for other programs. The app does not use it."
-              >
-                <ObjectJsonField
-                  :model-value="row.config"
-                  
-                  :field-key="`universe-cast-${index}`"
-                  :aria-label="`Config JSON for cast member ${row.name || index + 1}`"
-                  @update:model-value="setCastConfig(index, $event)"
-                  @update:invalid="setCastConfigErrors(index, $event)"
-                />
-              </FormField>
+              <BundledCharacterEditor
+                :character="row"
+                :universe-id="entityId"
+                :saved="savedCharacterKeys.has(row.key)"
+                :name-error="characterNameError(index)"
+                @update="(mutator) => updateCharacters((list) => list.map((item, current) => (current === index ? mutator(item) : item)))"
+              />
             </template>
           </NestedList>
         </section>
@@ -1331,6 +1106,17 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
           data-universe-tab="lorebook"
           class="flex min-w-0 flex-col gap-3"
         >
+          <WithHelp
+            label="On in new chats"
+            text="What the lorebook switch starts from when you create a chat with this universe. You can still choose per chat, and change it later in the Lore panel."
+          >
+            <USwitch
+              data-universe-lorebook-default
+              label="On in new chats"
+              :model-value="value.data.lorebook_default_off !== true"
+              @update:model-value="setDefault('lorebook_default_off', $event !== true)"
+            />
+          </WithHelp>
           <EmbeddedLoreEntries
             :model-value="loreEntries"
             variant="lorebook"

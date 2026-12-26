@@ -94,6 +94,11 @@ export interface NewChatPayloadInput {
   lorebookRefs?: readonly string[];
   greetingIndex?: number | null;
   greetings?: readonly string[];
+  /** Library characters that join the party. */
+  characterIds?: readonly string[];
+  /** Keys of bundled universe characters that join the party. */
+  universeCharacters?: readonly string[];
+  universeLorebook?: boolean;
 }
 
 /**
@@ -101,6 +106,8 @@ export interface NewChatPayloadInput {
  * client default `Untitled chat` (the server rejects blank names).
  * `lorebook_refs` is sent only when selected; `greeting_index` only when a
  * scenario is selected and it has greetings, clamped into the greeting range.
+ * The universe choices are always sent, so the default of the card never
+ * overrides what the dialog showed.
  */
 export function buildNewChatPayload(input: NewChatPayloadInput): ChatCreateRequestStrict {
   const scenario = typeof input.scenario === 'string' ? input.scenario : '';
@@ -110,7 +117,12 @@ export function buildNewChatPayload(input: NewChatPayloadInput): ChatCreateReque
     scenario,
     connection_id: input.connectionId,
     promptbook_refs: [...input.promptbookRefs],
+    universe_characters: [...(input.universeCharacters ?? [])],
+    universe_lorebook: input.universeLorebook ?? true,
   };
+  if (input.characterIds && input.characterIds.length > 0) {
+    payload.party_character_ids = [...input.characterIds];
+  }
   if (input.lorebookRefs && input.lorebookRefs.length > 0) {
     payload.lorebook_refs = [...input.lorebookRefs];
   }

@@ -38,6 +38,11 @@ type CreateInput struct {
 	PromptbookRefs []string
 	LorebookRefs   []string
 	GreetingIndex  *int
+	// UniverseLorebook switches the card's own lorebook; nil takes the default
+	// of the card.
+	UniverseLorebook *bool
+	// PartyCharacterIDs are the library characters that join the party.
+	PartyCharacterIDs []string
 }
 
 const chatColumns = `SELECT id, name, created_at, updated_at, revision, active_at, preview_at, preview_json FROM chat`
@@ -144,7 +149,8 @@ type preparedCreate struct {
 	greetings    []string
 	greetingIdx  int
 	displayName  string
-	universeInfo UniverseInfo
+	universeLore bool
+	party        []string
 }
 
 // prepareCreate validates all creation references before any chat storage is
@@ -244,6 +250,10 @@ func (m *Manager) prepareCreate(ctx context.Context, in CreateInput) (preparedCr
 	} else if idx >= len(greetings) {
 		return preparedCreate{}, apperr.Validation("invalid chat creation", "greeting_index out of range")
 	}
+	universeLore := !info.LorebookDefaultOff
+	if in.UniverseLorebook != nil {
+		universeLore = *in.UniverseLorebook
+	}
 	return preparedCreate{
 		name:         name,
 		universeID:   universeID,
@@ -254,8 +264,15 @@ func (m *Manager) prepareCreate(ctx context.Context, in CreateInput) (preparedCr
 		greetings:    greetings,
 		greetingIdx:  idx,
 		displayName:  info.DisplayName,
-		universeInfo: info,
+		universeLore: universeLore,
+		party:        vals.NormalizeRefs(in.PartyCharacterIDs),
 	}, nil
+}
+
+// CheckCreate reports whether Create would refuse the input, without writing.
+func (m *Manager) CheckCreate(ctx context.Context, in CreateInput) error {
+	_, err := m.prepareCreate(ctx, in)
+	return err
 }
 
 // Create validates all references, creates the chat database with its
@@ -279,12 +296,13 @@ func (m *Manager) Create(ctx context.Context, in CreateInput) (Chat, error) {
 	}
 	writeErr := sess.DB.Write(ctx, func(tx storage.Tx) error {
 		values := map[string]any{
-			SettingUniverseID:     prepared.universeID,
-			SettingScenario:       prepared.scenario,
-			SettingPromptbookRefs: prepared.refs,
-			SettingLorebookRefs:   prepared.loreRefs,
-			SettingGreetings:      prepared.greetings,
-			SettingGreetingIndex:  prepared.greetingIdx,
+			SettingUniverseID:      prepared.universeID,
+			SettingScenario:        prepared.scenario,
+			SettingPromptbookRefs:  prepared.refs,
+			SettingLorebookRefs:    prepared.loreRefs,
+			SettingGreetings:       prepared.greetings,
+			SettingGreetingIndex:   prepared.greetingIdx,
+			SettingTogglesLorebook: map[string]bool{LorebookToggleUniverse: prepared.universeLore},
 		}
 		// connection_id is a live override (clear restores profile
 		// chat.connection_id); only an explicit creation choice is stored.
@@ -302,11 +320,8 @@ func (m *Manager) Create(ctx context.Context, in CreateInput) (Chat, error) {
 				return err
 			}
 		}
-		for _, hook := range m.hooks.InitChatWithInfo {
-			if hook == nil {
-				continue
-			}
-			if err := hook(ctx, tx, prepared.universeInfo); err != nil {
+		if m.hooks.InitParty != nil {
+			if err := m.hooks.InitParty(ctx, tx, prepared.party); err != nil {
 				return err
 			}
 		}

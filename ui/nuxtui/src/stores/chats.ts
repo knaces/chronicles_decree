@@ -128,6 +128,10 @@ export const useChatsStore = defineStore('chats', () => {
         error.value = ui;
       },
     });
+    // Creating the chat copied these into the library.
+    if (result.ok && (payload.universe_characters?.length ?? 0) > 0) {
+      void collections.refresh('characters');
+    }
     return result.ok ? result.value : null;
   }
 

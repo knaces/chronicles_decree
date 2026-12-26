@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Optional plain-object JSON field (used by Universe cast row `config`):
+// Optional plain-object JSON field:
 // keeps local text, validates inline, and emits a parsed plain object or
 // undefined when cleared. Never used for the entity-wide Advanced JSON.
 import { ref, watch } from 'vue';

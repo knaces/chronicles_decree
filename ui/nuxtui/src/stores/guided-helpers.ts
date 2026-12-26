@@ -8,7 +8,7 @@
 import type {
   Card,
   CardData,
-  CastRow,
+  Character,
   GuidedCatalogResponse,
   GuidedPreviewResponse,
   GuidedScopeResponse,
@@ -21,6 +21,7 @@ import type {
 } from '../contracts/wire.generated';
 import { cloneValue, isRecord, jsonEqual } from './helpers';
 import { errorMessage } from '@/shared/errors';
+import { bundledCharacterKey } from '@/shared/universe-characters';
 import type { EntityOwnerKind } from '@/shared/entity-kinds';
 import type { UiError } from './types';
 
@@ -360,7 +361,8 @@ export function guidedGreetingText(
   return greetingsOf(value as UniverseDraftValue, scenario)[index] ?? null;
 }
 
-function instructionNames(value: unknown): string[] {
+/** The names in a list of named card sections. */
+function sectionNames(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const names: string[] = [];
   for (const entry of value) {
@@ -391,18 +393,6 @@ function scenarioSummaries(value: unknown): Array<{ name: string; greetings: str
   return summaries;
 }
 
-function castNames(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  const names: string[] = [];
-  for (const entry of value) {
-    if (!isRecord(entry)) continue;
-    if (typeof entry.name === 'string' && entry.name.trim().length > 0) {
-      names.push(entry.name.trim());
-    }
-  }
-  return names;
-}
-
 function entryContent(value: unknown): string {
   if (!isRecord(value)) return '';
   return typeof value.description === 'string' ? value.description : '';
@@ -426,8 +416,8 @@ function entryKeys(value: unknown): string[] {
  * `{host_kind, host:{id,kind,name,created_by,version,tags, ...kind fields},
  * step:{kind,path,target_scenario}}`.
  * Universe hosts carry note/example/scenario names+greetings/instruction names/
- * post-instruction names/cast names; every step below the universe itself also
- * needs what the world says, so it carries instruction, scenario, and cast text
+ * post-instruction names/character names; every step below the universe itself also
+ * needs what the world says, so it carries instruction, scenario, and character text
  * plus the lore entry names already there, and the greeting step the openings
  * its scenario already has (a rewrite gets the one it rewrites as
  * `step.rewrite_greeting` instead); character hosts carry persona/description
@@ -455,9 +445,9 @@ export function buildGuidedHostContext(
     host.note = stringValue(data.note);
     host.example = stringValue(data.example);
     host.scenarios = scenarioSummaries(data.scenarios);
-    host.instructions = instructionNames(data.instructions);
-    host.post_instructions = instructionNames(data.post_instructions);
-    host.cast = castNames(data.cast);
+    host.instructions = sectionNames(data.instructions);
+    host.post_instructions = sectionNames(data.post_instructions);
+    host.characters = sectionNames(data.characters);
     if (step.kind !== 'universe') {
       host.instructions = textSummaries(data.instructions, 'instructions');
       host.post_instructions = textSummaries(data.post_instructions, 'instructions');
@@ -475,9 +465,9 @@ export function buildGuidedHostContext(
             }
           : {}),
       }));
-      host.cast = scenarioList(data.cast).map((entry) => ({
+      host.characters = scenarioList(data.characters).map((entry) => ({
         name: stringValue(entry.name),
-        description: entryContent(entry.description),
+        description: isRecord(entry.data) ? entryContent(entry.data.description) : '',
       }));
       host.lorebook = entryKeys(data.lorebook);
     }
@@ -1356,7 +1346,7 @@ export function computeGuidedMergeIssues(
 /**
  * Universe artifact merge: replaces the shell identity/tags/note/example/
  * instructions/post_instructions from the artifact and preserves scenarios,
- * lorebook, cast, regex, and extensions. Fields absent from the artifact are
+ * lorebook, characters, regex, and extensions. Fields absent from the artifact are
  * left as-is.
  */
 export function mergeUniverseShell(
@@ -1511,32 +1501,18 @@ export function mergeLorebookIntoUniverse(
   return { ...host, data: { ...data, lorebook: entries } };
 }
 
-/** Character result -> one new cast row of the universe. */
-export function mergeCastIntoUniverse(
+/** Character result -> one new character bundled with the universe. */
+export function mergeCharacterIntoUniverse(
   host: UniverseDraftValue,
   artifact: Record<string, unknown>,
 ): UniverseDraftValue {
   const data = cloneValue(host.data ?? {});
-  const cast = [...(data.cast ?? [])];
-  const content = (value: unknown): string =>
-    isRecord(value) ? stringValue(value.content) : '';
-  const name = freeName(
-    stringValue(artifact.name).trim(),
-    new Set(cast.map((row) => row.name.toLowerCase())),
-  );
-  const row: CastRow = {
-    key: freeName(name, new Set(cast.map((item) => item.key.toLowerCase()))),
-    name,
-    description: { description: content(artifact.description) },
-    notes: { description: content(artifact.notes) },
-  };
-  for (const field of ['note', 'personality', 'example', 'created_by', 'version'] as const) {
-    const value = stringValue(artifact[field]);
-    if (value) row[field] = value;
-  }
-  const tags = stringArrayValue(artifact.tags);
-  if (tags.length > 0) row.tags = tags;
-  return { ...host, data: { ...data, cast: [...cast, row] } };
+  const characters = [...(data.characters ?? [])];
+  const sheet = guidedSheetInput(artifact);
+  const name = freeName(sheet.name, new Set(characters.map((row) => row.name.toLowerCase())));
+  const key = bundledCharacterKey(name, characters.map((row) => row.key));
+  characters.push({ ...(sheet as unknown as Character), key, name });
+  return { ...host, data: { ...data, characters } };
 }
 
 /** Character result -> the create body of a new library sheet. */
@@ -1598,7 +1574,7 @@ export function applyGuidedMerges(
       else if (item.kind === GUIDED_LOREBOOK_KIND) {
         current = mergeLorebookIntoUniverse(current, item.artifact);
       } else if (item.kind === GUIDED_CHARACTER_KIND) {
-        current = mergeCastIntoUniverse(current, item.artifact);
+        current = mergeCharacterIntoUniverse(current, item.artifact);
       }
       else if (item.kind === GUIDED_GREETING_KIND) {
         current = mergeGreetingsIntoUniverse(

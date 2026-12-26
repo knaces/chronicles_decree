@@ -364,13 +364,9 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	chatOpts.InitChat = append(chatOpts.InitChat, func(ctx context.Context, tx storage.Tx) error {
 		return partyMgr.InitTx(ctx, tx)
 	})
-	chatOpts.InitChatWithInfo = append(chatOpts.InitChatWithInfo, func(ctx context.Context, tx storage.Tx, info chat.UniverseInfo) error {
-		seeds := make([]party.CastSeed, 0, len(info.Cast))
-		for _, row := range info.Cast {
-			seeds = append(seeds, party.CastSeed{Name: row.Name, CharacterID: row.CharacterID})
-		}
-		return partyMgr.SeedCastTx(ctx, tx, seeds)
-	})
+	chatOpts.InitParty = func(ctx context.Context, tx storage.Tx, characterIDs []string) error {
+		return partyMgr.SeedMembersTx(ctx, tx, characterIDs)
+	}
 	chatOpts.CloneChat = append(chatOpts.CloneChat, func(ctx context.Context, srcTx, dstTx storage.Tx) error {
 		return partyMgr.Clone(ctx, srcTx, dstTx)
 	})
@@ -420,7 +416,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		return fail(fmt.Errorf("space: register speech chat settings for %q: %w", accountID, err))
 	}
 	partyMgr = party.NewManager(chats, bus, m.clock, partyHooks(chatManager, prov, characters, profile, m.defs))
-	refScanner := newEntityReferenceScanner(chatManager, partyMgr, profile, universes)
+	refScanner := newEntityReferenceScanner(chatManager, partyMgr, profile)
 	universes.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindUniverse))
 	characters.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindCharacter))
 	lorebooks.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindLorebook))

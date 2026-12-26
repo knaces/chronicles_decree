@@ -34,11 +34,22 @@ func (m *Manager) Import(ctx context.Context, in Transcript, extra func(tx stora
 		return Chat{}, nil, err
 	}
 	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
-		if err := insertSettingsRowTx(ctx, tx, settings, now); err != nil {
+		missing, books, err := m.importLoreTx(ctx, tx, in, now)
+		if err != nil {
 			return err
 		}
-		missing, err := m.importLoreTx(ctx, tx, in, now)
-		if err != nil {
+		if toggles, ok := settingBoolMap(settings[SettingTogglesLorebook]); ok {
+			renamed := make(map[string]bool, len(toggles))
+			for key, on := range toggles {
+				if id, ok := books[key]; ok {
+					renamed[id] = on
+				} else if key == LorebookToggleUniverse {
+					renamed[key] = on
+				}
+			}
+			settings[SettingTogglesLorebook] = renamed
+		}
+		if err := insertSettingsRowTx(ctx, tx, settings, now); err != nil {
 			return err
 		}
 		unresolved = append(unresolved, missing...)
@@ -135,38 +146,41 @@ func (m *Manager) importSettings(ctx context.Context, in map[string]any) (map[st
 }
 
 // importLoreTx writes the chat lorebooks and the starred notes that point into
-// them or into a lorebook this profile has.
-func (m *Manager) importLoreTx(ctx context.Context, tx storage.Tx, in Transcript, now int64) ([]string, error) {
+// them or into a lorebook this profile has. It also returns the new book ids by
+// their old ids.
+func (m *Manager) importLoreTx(ctx context.Context, tx storage.Tx, in Transcript, now int64) ([]string, map[string]string, error) {
 	var unresolved []string
 	type entryRef struct{ book, entry string }
 	entries := map[entryRef]entryRef{}
+	books := map[string]string{}
 	for _, book := range in.Lorebooks {
 		name := strings.TrimSpace(book.Name)
 		if name == "" {
-			return nil, apperr.Validation("chat lorebook name is required", "name")
+			return nil, nil, apperr.Validation("chat lorebook name is required", "name")
 		}
 		if _, err := m.getBookByNameTx(ctx, tx, name); err == nil {
-			return nil, apperr.Validation("duplicate chat lorebook name", name)
+			return nil, nil, apperr.Validation("duplicate chat lorebook name", name)
 		} else if !apperr.Is(err, apperr.CodeNotFound) {
-			return nil, err
+			return nil, nil, err
 		}
 		created, err := m.insertBookTx(ctx, tx, name, now)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
+		books[book.ID] = created.ID
 		for _, e := range book.Entries {
 			key := strings.TrimSpace(e.Key)
 			if key == "" {
-				return nil, apperr.Validation("chat lorebook entry key is required", "key")
+				return nil, nil, apperr.Validation("chat lorebook entry key is required", "key")
 			}
 			spec, err := m.normalizeLoreSpec(key, e.Spec)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			entry := ChatLorebookEntry{ID: library.NewID(), BookID: created.ID, Key: key, Position: e.Position,
 				Spec: spec, CreatedAt: now, UpdatedAt: now, Revision: 1}
 			if err := m.insertEntryTx(ctx, tx, entry); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			entries[entryRef{book.ID, e.ID}] = entryRef{created.ID, entry.ID}
 		}
@@ -179,10 +193,10 @@ func (m *Manager) importLoreTx(ctx context.Context, tx storage.Tx, in Transcript
 		case "profile":
 			var err error
 			if _, _, found, err = m.resolveProfileLoreEntry(ctx, ref.book, ref.entry); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		default:
-			return nil, apperr.Validation("invalid starred note", "book_scope must be chat or profile")
+			return nil, nil, apperr.Validation("invalid starred note", "book_scope must be chat or profile")
 		}
 		if !found {
 			unresolved = append(unresolved, fmt.Sprintf("starred note %q", n.Title))
@@ -191,10 +205,10 @@ func (m *Manager) importLoreTx(ctx context.Context, tx storage.Tx, in Transcript
 		if err := m.insertNoteTx(ctx, tx, StarredNote{ID: library.NewID(), EntryID: ref.entry, LorebookID: ref.book,
 			BookScope: n.BookScope, Position: max(n.Position, 0), Enabled: n.Enabled, Comment: n.Comment,
 			CreatedAt: now, UpdatedAt: now, Revision: 1}); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	return unresolved, nil
+	return unresolved, books, nil
 }
 
 func (m *Manager) importRowTx(ctx context.Context, tx storage.Tx, in TranscriptRow) error {

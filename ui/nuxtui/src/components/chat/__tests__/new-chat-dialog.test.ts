@@ -54,7 +54,8 @@ vi.mock('@/stores', async () => {
     ],
     promptbookEntries: [{ id: 'pb1', name: 'Core director', display_name: 'Core director' }],
     lorebooks: [{ id: 'lb1', name: 'ember-lore', display_name: 'Ember Lore' }],
-    loaded: { universes: true, promptbook: true, lorebooks: true, quickReplies: false },
+    characters: [{ id: 'ch1', name: 'zel', display_name: 'Zel' }],
+    loaded: { universes: true, promptbook: true, lorebooks: true, quickReplies: false, characters: true },
     loading: { universes: false, promptbook: false, lorebooks: false, quickReplies: false },
     errors: { universes: null, promptbook: null, lorebooks: null, quickReplies: null },
     ensureLoaded: vi.fn(async () => undefined),
@@ -141,6 +142,7 @@ describe('NewChatDialog', () => {
       'Connection',
       'Promptbook entries',
       'Lorebooks',
+      'Your characters',
     ]);
 
     expect(app.find('[data-new-chat-no-default]').text()).toContain('No default is set.');
@@ -282,6 +284,54 @@ describe('NewChatDialog', () => {
       card.data = original;
       await flushPromises();
       expect(state.scenarioValue).toBe('night');
+    } finally {
+      card.data = original;
+    }
+  });
+
+  it('offers the lorebook and characters of the universe, off or on as the card says', async () => {
+    const card = mocks.collections.universes[0];
+    const original = card.data;
+    const person = (key: string, name: string) => ({
+      key,
+      name,
+      data: { description: { description: `About ${name}` }, notes: { description: '' } },
+    });
+    card.data = {
+      lorebook: [{ key: 'inn', position: 0, spec: {} }],
+      characters: [person('mara', 'Mara'), person('dorn', 'Dorn')],
+    };
+    try {
+      const { app } = mountDialog();
+      await flushPromises();
+      expect(app.find('[data-new-chat-universe-parts]').exists()).toBe(false);
+      const state = dialogState(app);
+      state.selectedUniverseId = 'u1';
+      state.selectedConnectionId = 'chat-1';
+      state.selectedCharacterIds = ['ch1'];
+      await flushPromises();
+      const count = () => app.find('[data-new-chat-universe-characters-toggle]').text();
+      expect(count()).toBe('Choose characters: 0 of 2 picked');
+      expect(state.universeLorebook).toBe(true);
+
+      await app.find('[data-new-chat-universe-characters-all]').trigger('click');
+      expect(count()).toBe('Choose characters: 2 of 2 picked');
+      await app.find('[data-new-chat-universe-character="mara"]').trigger('click');
+      expect(count()).toBe('Choose characters: 1 of 2 picked');
+      await app.find('[data-new-chat-universe-lorebook]').trigger('click');
+      await state.submit();
+      expect(mocks.chats.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          party_character_ids: ['ch1'],
+          universe_characters: ['dorn'],
+          universe_lorebook: false,
+        }),
+      );
+
+      card.data = { ...card.data, lorebook_default_off: true, characters_default_on: true };
+      await flushPromises();
+      expect(state.universeLorebook).toBe(false);
+      expect(count()).toBe('Choose characters: 2 of 2 picked');
     } finally {
       card.data = original;
     }

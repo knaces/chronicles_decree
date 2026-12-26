@@ -125,6 +125,15 @@ type ChatCreateRequest struct {
 	PromptbookRefs []string `json:"promptbook_refs"`
 	LorebookRefs   []string `json:"lorebook_refs,omitempty"`
 	GreetingIndex  *int     `json:"greeting_index,omitempty"`
+	// PartyCharacterIDs are library characters that join the party.
+	PartyCharacterIDs []string `json:"party_character_ids,omitempty"`
+	// UniverseCharacters are keys of characters bundled with the universe. They
+	// are copied into the library and join the party after the others. Absent
+	// takes the default of the card.
+	UniverseCharacters []string `json:"universe_characters,omitempty"`
+	// UniverseLorebook switches the universe's own lorebook for this chat.
+	// Absent takes the default of the card.
+	UniverseLorebook *bool `json:"universe_lorebook,omitempty"`
 }
 
 // ChatUpdateRequest is PUT /chats/{id}.

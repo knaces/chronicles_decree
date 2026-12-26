@@ -48,6 +48,12 @@ type UniverseResponse struct {
 	Universe universe.Card `json:"universe"`
 }
 
+// UniverseCharactersAddRequest is POST /universes/{id}/characters/add. Results
+// follow the order of the keys.
+type UniverseCharactersAddRequest struct {
+	Keys []string `json:"keys"`
+}
+
 // UniverseUpdateRequest is PUT /universes/{id}.
 type UniverseUpdateRequest struct {
 	ExpectedRevision int64 `json:"expected_revision"`

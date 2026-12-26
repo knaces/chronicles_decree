@@ -105,11 +105,11 @@ func TestCardReferences(t *testing.T) {
 		{"character", reflect.TypeFor[character.SheetInput](), map[string]reflect.Type{
 			"data.description": nil, "data.notes": nil, "data.entries[].spec": spec,
 		}},
-		// Lore specs are explained in the character file; cast is a short sample
-		// while its design changes; post instructions have the shape of
-		// instructions; enabled and raw are not card fields.
+		// Lore specs and the fields of characters are explained in the
+		// character file; post instructions have the shape of instructions;
+		// enabled and raw are not card fields.
 		{"universe", reflect.TypeFor[universe.CardInput](), map[string]reflect.Type{
-			"data.lorebook[].spec": nil, "data.cast[]": nil, "data.post_instructions[]": nil,
+			"data.lorebook[].spec": nil, "data.characters[]": nil, "data.post_instructions[]": nil,
 			"data.regex":                reflect.TypeFor[ruleSetFields](),
 			"data.extensions[]":         reflect.TypeFor[extensions.Definition](),
 			"data.extensions[].enabled": nil, "data.extensions[].raw": nil,

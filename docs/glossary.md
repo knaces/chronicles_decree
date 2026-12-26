@@ -2,13 +2,13 @@
 
 | Term | Meaning |
 |---|---|
-| Universe | Scope-agnostic instruction anchor (micro to macro: single NPC/event up to world simulation): instruction sets, post-instructions, scenarios (with greetings), optional lorebook/regex/tags, cast, gallery. Core composable primitive. |
+| Universe | Scope-agnostic instruction anchor (micro to macro: single NPC/event up to world simulation): instruction sets, post-instructions, scenarios (with greetings), optional lorebook/regex/tags, bundled characters, gallery. Core composable primitive. |
 | Scenario | Selectable overlay on a universe; carries its own instructions, post text, greetings, and image style (layered image-style bias); applies to the chat it is selected in (no scenario scope); switching appends the opener as a boundary or replaces the tail, never stacks. |
 | Greeting | Prefilled boundary message of a scenario; initial choice picked at chat creation (`greeting_index`); variants live in chat settings (`greetings` + `greeting_index`); only the current scenario's newest greeting is variant-selectable; never a regenerate target. |
 | Character | Reusable cast entity: specialized sheet (description, notes, extra lore entries, party-only personality/example text, gallery); also usable as a user persona. |
 | Insertion foundation | One entry spec shared by lorebook entries, character sheet blocks, and starred notes: text, keywords/triggers, priority/order, surfaces/scope, transient/budget, recursion; per-variant defaults + hidden advanced overrides; instruction sets are structural instructions, not entries. |
 | Persona | Character marked as the user's self in a chat; controls `{{user}}` identity and the chat define. |
-| Cast | Universe-local character folder (`characters/<key>.json`) embedded in a universe card; seeds a new-chat party roster. |
+| Bundled character | Full character sheet stored in a universe card with a `key`; joins a chat only through the party, as a copy in the library. |
 | Party | Roster of user and LLM characters in a chat; LLM members generate stages beside the primary and trigger universe reactions; never open or advance a turn; chat may append party/universe instruction text. |
 | Lorebook / lore entry | Book of triggerable entries; homes `G1` chat, `G2` universe, `G4` user, `G5` character (`G3` reserved); natively supported in all scopes. |
 | Starred note / quick note | Pinning system over chat `G1` lorebook entries (no fixed cap): quick-create makes a transient, ignore-budget, always-on tail entry that never affects the prefix cache and is edited in place and saved as you type; it can move to a lorebook and keep its star; starring an existing entry leaves its settings alone; dangling pins resolve missing and are remove-only; no second content store. |

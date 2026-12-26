@@ -41,6 +41,9 @@ func RegisterLibraryRoutes(reg *Registry, deps Deps) {
 	Register[LibraryDeleteRequest, Empty](reg, http.MethodDelete, "/universes/{id}",
 		"Delete a universe card with revision CAS", AccessSession, h.deleteUniverse)
 
+	Register[UniverseCharactersAddRequest, BundleImportResponse](reg, http.MethodPost, "/universes/{id}/characters/add",
+		"Copy characters bundled with a universe into the library, reusing identical ones", AccessSession, h.addUniverseCharacters)
+
 	// Characters.
 	Register[NoRequest, CharactersResponse](reg, http.MethodGet, "/characters",
 		"List character sheets", AccessSession, h.listCharacters)
@@ -269,6 +272,14 @@ func (h *handlers) deleteUniverse(c *Call, req LibraryDeleteRequest) (Empty, err
 		return Empty{}, err
 	}
 	return Empty{}, nil
+}
+
+func (h *handlers) addUniverseCharacters(c *Call, req UniverseCharactersAddRequest) (BundleImportResponse, error) {
+	res, err := c.Space.Catalog.AddUniverseCharacters(c.Context, c.Params["id"], req.Keys)
+	if err != nil {
+		return BundleImportResponse{}, err
+	}
+	return BundleImportResponse{Tally: res.Tally, Results: res.Results, Unresolved: res.Unresolved}, nil
 }
 
 func (h *handlers) listCharacters(c *Call, _ NoRequest) (CharactersResponse, error) {

@@ -3,7 +3,6 @@ package catalog
 import (
 	"context"
 
-	"chronicles-decree/server/internal/bundle"
 	"chronicles-decree/server/internal/storage"
 )
 
@@ -25,9 +24,8 @@ func (s *Service) Duplicate(ctx context.Context, kind, id string) (string, error
 	if err != nil {
 		return "", err
 	}
-	var assets []bundle.File
 	if s.assets != nil && archiveKind(kind) == nil {
-		if assets, err = s.assets.ExportAssets(ctx, kind, id); err != nil {
+		if item.assets, err = s.exportAssets(ctx, kind, id); err != nil {
 			return "", err
 		}
 	}
@@ -41,10 +39,10 @@ func (s *Service) Duplicate(ctx context.Context, kind, id string) (string, error
 		if copyID, _, err = target.create(ctx, tx, name); err != nil {
 			return err
 		}
-		if len(assets) == 0 {
+		if len(item.assets) == 0 {
 			return nil
 		}
-		return s.assets.ImportAssetsTx(ctx, tx, kind, copyID, assets)
+		return s.importAssetsTx(ctx, tx, item, copyID)
 	})
 	if err != nil {
 		return "", err

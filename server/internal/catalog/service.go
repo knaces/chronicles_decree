@@ -184,6 +184,9 @@ type preparedItem struct {
 	plain bool
 	// assetsOnCreate keeps an existing entity's gallery on update/overwrite.
 	assetsOnCreate bool
+	// reuseIdentical matches a character by content under any date code, so a
+	// copy whose namesake was edited since is not copied again.
+	reuseIdentical bool
 }
 
 type preparedQuick struct {

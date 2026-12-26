@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/storage"
@@ -195,6 +196,42 @@ func TestUniverseCreatedDate(t *testing.T) {
 	}
 }
 
+func bundled(key, name string) universe.Character {
+	return universe.Character{Key: key, SheetInput: character.SheetInput{Name: name}}
+}
+
+// A bundled character is a full character card, and its content does not depend
+// on the day the universe was saved.
+func TestUniverseBundledCharacters(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	m := newManager(t, universe.Hooks{})
+	mira := bundled("mira", " Mira ")
+	mira.Data.Personality = "calm"
+	dated := bundled("jax", "Jax")
+	dated.CreatedDate = "2026-11-15"
+	card, err := m.Create(ctx, universe.CardInput{Name: "World", Data: universe.CardData{
+		Characters: []universe.Character{mira, dated}, LorebookDefaultOff: true, CharactersDefaultOn: true,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := card.Data.Character("mira")
+	if !ok || got.Name != "Mira" || got.CreatedDate != "" || got.Data.Personality != "calm" {
+		t.Fatalf("mira = %+v", got)
+	}
+	if got, _ = card.Data.Character("jax"); got.Name != "Jax" || got.CreatedDate != "2026-11-15" {
+		t.Fatalf("jax = %+v", got)
+	}
+	if !card.Data.LorebookDefaultOff || !card.Data.CharactersDefaultOn {
+		t.Fatalf("defaults = %+v", card.Data)
+	}
+	var in universe.CardInput
+	if err := library.DecodeStrictJSON([]byte(`{"name":"W","data":{"cast":[]}}`), &in); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("cast field err = %v", err)
+	}
+}
+
 func TestUniverseValidationAndHooks(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -214,10 +251,10 @@ func TestUniverseValidationAndHooks(t *testing.T) {
 			{Key: "a", Spec: json.RawMessage(`{}`)}, {Key: "a", Spec: json.RawMessage(`{}`)},
 		}}},
 		{Name: "Mira", Data: universe.CardData{Regex: json.RawMessage(`[]`)}},
-		{Name: "Mira", Data: universe.CardData{Cast: []universe.CastRow{{Key: "a", Name: ""}}}},
-		{Name: "Mira", Data: universe.CardData{Cast: []universe.CastRow{
-			{Key: "a", Name: "A"}, {Key: "a", Name: "B"},
-		}}},
+		{Name: "Mira", Data: universe.CardData{Characters: []universe.Character{bundled("a", "")}}},
+		{Name: "Mira", Data: universe.CardData{Characters: []universe.Character{bundled("A b", "A")}}},
+		{Name: "Mira", Data: universe.CardData{Characters: []universe.Character{bundled("a", "A"), bundled("a", "B")}}},
+		{Name: "Mira", Data: universe.CardData{Characters: []universe.Character{bundled("a", "A"), bundled("b", "A")}}},
 		{Name: "Mira", Data: universe.CardData{Extensions: []universe.ExtensionDefinition{{UID: ""}}}},
 	}
 	for i, in := range bad {

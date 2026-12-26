@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Lore entries kept inside a card, a cast member or a character sheet: a
+// Lore entries kept inside a card or a character sheet: a
 // NestedList of EntryEditors. Typing goes straight into the owner's draft; the
 // owner's Save and Cancel keep or drop it.
 import { computed } from 'vue';

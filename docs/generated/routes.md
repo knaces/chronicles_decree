@@ -215,6 +215,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/universes/{id}` | session | Get a universe card by id |
 | PUT | `/universes/{id}` | session | Update a universe card with revision CAS |
 | POST | `/universes/{id}/actions` | session | Submit a universe owner action (202 JSON or SSE with Accept: text/event-stream) |
+| POST | `/universes/{id}/characters/add` | session | Copy characters bundled with a universe into the library, reusing identical ones |
 | POST | `/universes/{id}/duplicate` | session | Duplicate a universe card and its gallery |
 | PUT | `/universes/{id}/favorite` | session | Mark or unmark a universe as a favorite |
 | GET | `/universes/{id}/media` | session | List a universe's gallery media assets |

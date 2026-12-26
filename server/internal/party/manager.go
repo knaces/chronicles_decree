@@ -292,63 +292,27 @@ func (m *Manager) InitTx(ctx context.Context, tx storage.Tx) error {
 	return m.initDefaultsTx(ctx, tx, m.nowMs())
 }
 
-// CastSeed is one card cast row used to seed a new chat's party roster.
-// Empty CharacterID seeds a name-only member; a non-empty id must resolve to
-// an existing library character sheet.
-type CastSeed struct {
-	Name        string
-	CharacterID string
-}
-
-// SeedCastTx seeds NPC party members from the active universe card cast rows
-// in card order during chat creation. Member ids are allocated sequentially
-// from the non-recycling roster counter; the seeded members start enabled,
-// not present, normal trigger mode, with empty triggers/toggles/overrides and
-// turn 0. A cast row without a character id seeds a name-only member (no
-// library character sheet is created); a character id that does not resolve
-// fails creation validation. The creation-time roster keeps revision 1.
-func (m *Manager) SeedCastTx(ctx context.Context, tx storage.Tx, cast []CastSeed) error {
-	if len(cast) == 0 {
+// SeedMembersTx fills the roster of a chat being created with library
+// characters, in the given order. The members get the defaults of a member
+// added later, and the creation-time roster keeps revision 1.
+func (m *Manager) SeedMembersTx(ctx context.Context, tx storage.Tx, characterIDs []string) error {
+	if len(characterIDs) == 0 {
 		return nil
 	}
-	var nextSeq int64
-	if err := tx.QueryRow(ctx, `SELECT next_member_seq FROM party_state WHERE id = 1`).Scan(&nextSeq); err != nil {
-		if errors.Is(err, storage.ErrNoRows) {
-			return apperr.Internal(errors.New("party: party state missing before cast seeding"))
-		}
-		return err
-	}
-	if nextSeq < 1 {
-		nextSeq = 1
-	}
 	now := m.nowMs()
-	for i, seed := range cast {
-		name := strings.TrimSpace(seed.Name)
-		if name == "" {
-			return apperr.Validation("invalid chat creation", "universe cast name is required")
+	for i, charID := range characterIDs {
+		name, err := m.resolveCharacterForWrite(ctx, charID)
+		if err != nil {
+			return err
 		}
-		charID := strings.TrimSpace(seed.CharacterID)
-		if charID != "" {
-			if _, err := m.resolveCharacterForWrite(ctx, charID); err != nil {
-				return apperr.Validation("invalid chat creation", "universe cast character not found: "+charID)
-			}
-		}
-		id := strconv.FormatInt(nextSeq, 10)
-		nextSeq++
-		if id == UserMemberID {
-			id = strconv.FormatInt(nextSeq, 10)
-			nextSeq++
-		}
-		if _, err := tx.Exec(ctx,
-			`INSERT INTO party_member (member_id, position, is_user, name, character_id, enabled, present,
-			                           trigger_mode, triggers_json, toggles_json, toggle_state_json,
-			                           last_spoke_turn, connection_id, overrides_json, created_at, updated_at, revision)
-			 VALUES (?, ?, 0, ?, ?, 1, 0, ?, '[]', '{}', '{}', 0, '', '{}', ?, ?, 1)`,
-			id, i+1, name, charID, TriggerModeNormal, now, now); err != nil {
+		if err := insertMemberTx(ctx, tx, i+1, Member{
+			ID: strconv.Itoa(i + 1), Name: name, CharacterID: charID, Enabled: true,
+			TriggerMode: TriggerModeNormal, CreatedAt: now, UpdatedAt: now, Revision: 1,
+		}); err != nil {
 			return err
 		}
 	}
-	_, err := tx.Exec(ctx, `UPDATE party_state SET next_member_seq = ? WHERE id = 1`, nextSeq)
+	_, err := tx.Exec(ctx, `UPDATE party_state SET next_member_seq = ? WHERE id = 1`, len(characterIDs)+1)
 	return err
 }
 

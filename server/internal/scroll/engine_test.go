@@ -1118,7 +1118,7 @@ func TestApplyChangeInvalidationMapping(t *testing.T) {
 
 	kinds := []ChangeKind{
 		ChangeEdited, ChangeDeleted, ChangeReordered, ChangeSettings,
-		ChangeParty, ChangePromptbook, ChangeCharacter, ChangeProfile,
+		ChangePromptbook, ChangeCharacter, ChangeProfile,
 		ChangeScenario, ChangeConnection, ChangeCompression, ChangeSummary,
 	}
 	for _, kind := range kinds {

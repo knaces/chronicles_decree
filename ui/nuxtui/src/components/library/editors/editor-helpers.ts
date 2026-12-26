@@ -7,6 +7,7 @@ import type {
   Card,
   CardData,
   CardDataStrict,
+  Character,
   CharacterUpdateRequestStrict,
   PromptbookEntry,
   PromptbookUpdateRequestStrict,
@@ -202,6 +203,34 @@ export function characterDraftValueFromSheet(sheet: Sheet): CharacterDraftValue 
     tags: [...(sheet.tags ?? [])],
     data: normalizedSheetData(sheet.data),
   };
+}
+
+/** A character bundled with a universe, as the value the character form edits. */
+export function bundledCharacterDraft(row: Character): CharacterDraftValue {
+  return {
+    name: row.name ?? '',
+    persona: row.persona === true,
+    created_by: row.created_by ?? '',
+    created_date: row.created_date ?? '',
+    version: row.version ?? '',
+    tags: row.tags ?? [],
+    data: {
+      ...row.data,
+      description: row.data?.description ?? { description: '' },
+      notes: row.data?.notes ?? { description: '' },
+    },
+  };
+}
+
+/** The bundled character for an edited form value; blank fields stay out. */
+export function bundledCharacterFromDraft(key: string, value: CharacterDraftValue): Character {
+  const row: Character = { key, name: value.name, data: value.data };
+  if (value.persona) row.persona = true;
+  if (value.created_by) row.created_by = value.created_by;
+  if (value.created_date) row.created_date = value.created_date;
+  if (value.version) row.version = value.version;
+  if (value.tags.length > 0) row.tags = value.tags;
+  return row;
 }
 
 export function characterEchoFromSheet(sheet: Sheet): DraftEcho<CharacterDraftValue> {

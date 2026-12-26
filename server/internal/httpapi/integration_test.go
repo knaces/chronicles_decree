@@ -292,9 +292,7 @@ func TestLibraryDeleteReferenceGuardsHTTP(t *testing.T) {
 	heroID, heroRev := postID("/characters", map[string]any{"name": "Guard Hero", "data": map[string]any{}}, "character", "character")
 	universeID, universeRev := postID("/universes", map[string]any{
 		"name": "Guard Realm",
-		"data": map[string]any{
-			"cast": []any{map[string]any{"key": "hero", "name": "Guard Hero", "character_id": heroID}},
-		},
+		"data": map[string]any{},
 	}, "universe", "universe")
 	pbID, pbRev := postID("/promptbook", map[string]any{
 		"name": "Guard PB", "placement": "instruction", "text": "guard prompt",
@@ -353,7 +351,7 @@ func TestLibraryDeleteReferenceGuardsHTTP(t *testing.T) {
 		}
 	}
 	expectDeleteConflict("/universes/"+universeID, universeRev, "chat:"+chatResp.Chat.ID+"(universe_id)")
-	expectDeleteConflict("/characters/"+heroID, heroRev, "universe:"+universeID+"(cast:hero)", "profile:party.user_character_id")
+	expectDeleteConflict("/characters/"+heroID, heroRev, "profile:party.user_character_id")
 	expectDeleteConflict("/promptbook/"+pbID, pbRev, "profile:prompting.promptbook", "chat:"+chatResp.Chat.ID+"(promptbook.refs)")
 	expectDeleteConflict("/lorebooks/"+lbID, lbRev, "profile:prompting.lorebook", "chat:"+chatResp.Chat.ID+"(lorebook.refs)")
 

@@ -10,6 +10,8 @@
 - Entry fields: description, keywords, trigger methods/scope, turn type (user|universe|any), probability, probability gate, cooldown, cadence, match depth/token window, recursion settings, transient flag, ignore-budget flag, priority, enabled, surfaces.
 - Field defaults: `description` required; `priority=1000`, `match_turns=4`, `match_token_window=2000`, `turn_type=user`, `transient=false`, `ignore_budget=false`, `probability_gate=false`, `cooldown=0`; probability `0..100`; invalid values rejected at write.
 - Trigger `scope` selects where to scan/look (chat rows, active instructions, rendered party, lore corpus), bounded by `match_turns`/`match_token_window`; `surfaces` (D-161, a first-class field from day one) selects which prompt surfaces the entry may be placed in. They are independent; per-surface evaluation and budgets never share pending state.
+- An entry of an attached book that repeats an entry of the card's lorebook (same key and content) is left out, so a copy of that lorebook is not sent twice. A character that came with the universe has lore only through its library sheet, once per sheet.
+- `toggles.lorebook` leaves out chat books and the G2 lorebook that the chat switched off ([chat.md](chat.md)). G5 covers every attached party member, muted or not ([party.md](party.md)).
 - Malformed stored entries are skipped, never break prompt assembly. Universe/character-authored text expands `{{self}}`; chat/user books leave it literal.
 
 ### Variant defaults

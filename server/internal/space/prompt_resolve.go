@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -203,7 +204,11 @@ func (r *promptProfileResolver) resolve(
 	}
 
 	chatLoreRefs := vals.NormalizeRefs(stringSliceValue(settings[chat.SettingLorebookRefs]))
-	out.ProfileLore, err = r.profileLore(ctx, card, cardName, chatLoreRefs)
+	loreCard := card
+	if chat.LorebookOff(settings, chat.LorebookToggleUniverse) {
+		loreCard = nil
+	}
+	out.ProfileLore, err = r.profileLore(ctx, loreCard, cardName, chatLoreRefs)
 	if err != nil {
 		return chat.PromptProfileData{}, err
 	}
@@ -335,9 +340,12 @@ func promptStringMapPath(values map[string]any, path string) map[string]string {
 // card lore (home universe, self = card display name, sequential ids matching
 // card lore views) followed by the user lorebooks attached to the chat
 // (creation snapshot lorebook.refs, in attachment order, literal {{self}}).
+// An attached entry that repeats a card entry (same key and content) is left
+// out: the card's lorebook has no book id, so a copy of it has refs of its own.
 // Malformed stored entries are skipped, never break prompts.
 func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.Card, cardName string, attachedBooks []string) ([]lore.Entry, error) {
 	out := []lore.Entry{}
+	fromCard := map[string]lore.Entry{}
 	if card != nil && len(card.Data.Lorebook) > 0 {
 		rows := append([]universe.LoreEntry(nil), card.Data.Lorebook...)
 		sort.SliceStable(rows, func(i, j int) bool {
@@ -359,6 +367,7 @@ func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.
 			if err != nil {
 				continue
 			}
+			fromCard[key] = entry
 			entry.Home = lore.HomeUniverse
 			entry.ID = strconv.FormatInt(int64(i+1), 10)
 			entry.Ref = "card:" + key
@@ -381,6 +390,9 @@ func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.
 		}
 		entry, err := lore.Normalize(key, spec)
 		if err != nil {
+			continue
+		}
+		if same, ok := fromCard[key]; ok && reflect.DeepEqual(same, entry) {
 			continue
 		}
 		entry.Home = lore.HomeUser

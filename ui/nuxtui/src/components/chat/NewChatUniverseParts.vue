@@ -1,0 +1,92 @@
+<script setup lang="ts">
+// What a universe brings into a new chat, for the user to take or leave: its
+// lorebook, and its characters all at once or one by one. Shows nothing for a
+// universe without either.
+import { computed, ref } from 'vue';
+import UButton from '@nuxt/ui/components/Button.vue';
+import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
+import USwitch from '@nuxt/ui/components/Switch.vue';
+import WithHelp from '@/components/container/WithHelp.vue';
+import { universeCharacterItems } from '@/components/library/universe-character-items';
+import type { Card } from '@/contracts/wire.generated';
+import { icons } from '@/design/icons';
+
+const props = withDefaults(defineProps<{ universe: Card; disabled?: boolean }>(), { disabled: false });
+const lorebook = defineModel<boolean>('lorebook', { required: true });
+const picked = defineModel<string[]>('characters', { required: true });
+
+const items = computed(() => universeCharacterItems(props.universe));
+const entryCount = computed(() => props.universe.data?.lorebook?.length ?? 0);
+const open = ref(false);
+const allPicked = computed(() => picked.value.length === items.value.length);
+
+function pickAll(on: boolean): void {
+  picked.value = on ? items.value.map((item) => item.key) : [];
+}
+function pick(key: string, on: boolean): void {
+  picked.value = items.value
+    .map((item) => item.key)
+    .filter((other) => (other === key ? on : picked.value.includes(other)));
+}
+</script>
+
+<template>
+  <fieldset
+    v-if="entryCount > 0 || items.length > 0"
+    data-new-chat-universe-parts
+    class="col-span-full m-0 flex min-w-0 flex-col gap-3 rounded-md border border-default px-3 pt-1 pb-3"
+  >
+    <legend class="px-1 text-sm font-semibold text-toned">From this universe</legend>
+    <WithHelp
+      v-if="entryCount > 0"
+      label="Lorebook of the universe"
+      text="Facts that join the prompt when they come up. You can change this later in the Lore panel of the chat. The description and instructions of the universe always apply."
+    >
+      <USwitch
+        v-model="lorebook"
+        data-new-chat-universe-lorebook
+        :label="`Use its lorebook (${entryCount === 1 ? '1 entry' : `${entryCount} entries`})`"
+        :disabled="props.disabled"
+      />
+    </WithHelp>
+    <template v-if="items.length > 0">
+      <WithHelp
+        label="Characters of the universe"
+        text="Each one you pick is copied into your library and joins the party. You can add the others later in the party panel."
+      >
+        <USwitch
+          data-new-chat-universe-characters-all
+          label="Add all universe characters to the party"
+          :model-value="allPicked"
+          :disabled="props.disabled"
+          @update:model-value="pickAll($event === true)"
+        />
+      </WithHelp>
+      <UCollapsible v-model:open="open" :unmount-on-hide="false" class="flex min-w-0 flex-col gap-2">
+        <UButton
+          data-new-chat-universe-characters-toggle
+          :icon="open ? icons.chevronDown : icons.chevronRight"
+          :label="`Choose characters: ${picked.length} of ${items.length} picked`"
+          size="sm"
+          color="neutral"
+          variant="ghost"
+          class="touch-target self-start"
+        />
+        <template #content>
+          <ul class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-3 p-0">
+            <li v-for="item in items" :key="item.key" class="min-w-0">
+              <USwitch
+                :data-new-chat-universe-character="item.key"
+                :label="item.name"
+                :description="item.summary"
+                :model-value="picked.includes(item.key)"
+                :disabled="props.disabled"
+                @update:model-value="pick(item.key, $event === true)"
+              />
+            </li>
+          </ul>
+        </template>
+      </UCollapsible>
+    </template>
+  </fieldset>
+</template>

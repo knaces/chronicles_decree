@@ -43,7 +43,7 @@ func (s *Service) ExportArchive(ctx context.Context, kind, id, appVersion string
 	entityPath := root + "/" + kind + ".json"
 	files := []bundle.File{{Path: entityPath, Data: itemJSON, Mode: 0o644}}
 	if s.assets != nil && kind != bundle.KindChat {
-		assets, err := s.assets.ExportAssets(ctx, kind, id)
+		assets, err := s.exportAssets(ctx, kind, id)
 		if err != nil {
 			return nil, "", err
 		}

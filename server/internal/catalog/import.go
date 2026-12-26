@@ -85,7 +85,7 @@ func applyOne(ctx context.Context, s *Service, tx storage.Tx, target importTarge
 		}
 		// Asset import runs inside the shared transaction so a failure rolls
 		// the entity writes back before commit; the asset port uses only tx.
-		if err := s.assets.ImportAssetsTx(ctx, tx, item.kind, result.ID, item.assets); err != nil {
+		if err := s.importAssetsTx(ctx, tx, item, result.ID); err != nil {
 			return Result{}, err
 		}
 	}
@@ -333,6 +333,24 @@ type characterTarget struct {
 func (t *characterTarget) kind() string { return kindCharacter }
 
 func (t *characterTarget) findExisting(ctx context.Context, tx storage.Tx) (string, int64, string, bool, bool, bool, error) {
+	if t.item.reuseIdentical {
+		sheets, err := t.s.characters.ListTx(ctx, tx)
+		if err != nil {
+			return "", 0, "", false, false, false, err
+		}
+		for _, sheet := range sheets {
+			if sheet.DisplayName != t.item.character.Display {
+				continue
+			}
+			fp, err := t.s.characters.FingerprintAs(*t.item.character, sheet.Name)
+			if err != nil {
+				return "", 0, "", false, false, false, err
+			}
+			if fp == sheet.Fingerprint {
+				return sheet.ID, sheet.Revision, sheet.Name, true, true, false, nil
+			}
+		}
+	}
 	if t.item.plain {
 		sheets, err := t.s.characters.ListTx(ctx, tx)
 		if err != nil {

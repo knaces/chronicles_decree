@@ -83,6 +83,8 @@ describe('new chat payload builder', () => {
       scenario: 'night',
       connection_id: 'c1',
       promptbook_refs: ['pb'],
+      universe_characters: [],
+      universe_lorebook: true,
       greeting_index: 0,
     });
     expect(
@@ -115,6 +117,23 @@ describe('new chat payload builder', () => {
       scenario: '',
       connection_id: 'c1',
       promptbook_refs: ['pb'],
+      universe_characters: [],
+      universe_lorebook: true,
+    });
+  });
+
+  it('sends the party and universe choices', () => {
+    expect(
+      buildNewChatPayload({
+        ...base,
+        characterIds: ['ch1'],
+        universeCharacters: ['mara'],
+        universeLorebook: false,
+      }),
+    ).toMatchObject({
+      party_character_ids: ['ch1'],
+      universe_characters: ['mara'],
+      universe_lorebook: false,
     });
   });
 
@@ -134,6 +153,8 @@ describe('new chat payload builder', () => {
       connection_id: 'c1',
       promptbook_refs: ['pb'],
       lorebook_refs: ['lb1', 'lb2'],
+      universe_characters: [],
+      universe_lorebook: true,
     });
     expect(payload.promptbook_refs).not.toBe(promptbook);
     expect(payload.lorebook_refs).not.toBe(lorebooks);

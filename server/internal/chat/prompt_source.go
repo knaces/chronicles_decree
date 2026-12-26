@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -109,6 +110,9 @@ func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snap
 		if err != nil {
 			return err
 		}
+		loreViews = slices.DeleteFunc(loreViews, func(view LoreEntryView) bool {
+			return LorebookOff(settingsValues, view.BookID)
+		})
 		notes, err := s.manager.listNotesTx(ctx, tx)
 		if err != nil {
 			return err

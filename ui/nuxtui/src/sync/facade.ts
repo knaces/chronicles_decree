@@ -1249,6 +1249,9 @@ const libraryApi = {
         )
       ).items,
   },
+  /** Copy characters bundled with a universe into the library; results follow `keys`. */
+  addUniverseCharacters: (id: string, keys: string[]): Promise<BundleImportResponse> =>
+    rpc('library.universes.addCharacters', { id, body: { keys } }),
   /** Server-side copy of a library entity or connection. */
   duplicate: async (kind: string, id: string): Promise<{ id: string }> =>
     (await rpc<{ entity: { id: string } }>('library.duplicate', { kind, id })).entity,

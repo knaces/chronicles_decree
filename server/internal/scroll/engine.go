@@ -46,7 +46,7 @@ type entryState struct {
 	loreBudget           int
 	loreDropped          []string
 	loreWarnings         []string
-	recheckStatic        bool // the card changed: rebuild only if the static section did
+	recheckStatic        bool // the card or party changed: rebuild only if the static section did
 	ruleRevision         string
 	loreDeferred         []string
 	loreAppendWarning    string
@@ -708,7 +708,7 @@ func (e *ScrollEngine) ApplyChange(_ context.Context, change Change) {
 			}
 		}
 		return
-	case ChangeCard:
+	case ChangeCard, ChangeParty:
 		for _, entry := range e.entries {
 			if targets(entry) {
 				entry.recheckStatic = true

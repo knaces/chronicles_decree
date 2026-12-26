@@ -334,26 +334,28 @@ function makeSeedState({ emptyAccounts = false } = {}) {
             image_style: 'dim candlelit cellar stair',
           },
         ],
-        cast: [
+        characters: [
           {
             key: 'mara',
             name: 'Mara Vell',
-            character_id: 'ch1',
-            personality: 'Practical, warm, and quietly watchful.',
-            example: '"Storm\'s getting worse. You picked a good night to stay in."',
-            description: { description: 'Innkeeper of the Ember Tavern, steady-handed and sharper than she lets on.' },
-            notes: { description: 'Keeps a ring of old keys beneath the bar.' },
             tags: ['npc', 'innkeeper'],
+            data: {
+              description: { description: 'Innkeeper of the Ember Tavern, steady-handed and sharper than she lets on.' },
+              notes: { description: 'Keeps a ring of old keys beneath the bar.' },
+              personality: 'Practical, warm, and quietly watchful.',
+              example: '"Storm\'s getting worse. You picked a good night to stay in."',
+            },
           },
           {
             key: 'dorn',
             name: 'Dorn the Wanderer',
-            character_id: 'ch2',
-            personality: 'Cautious, dry-humored, patient.',
-            example: '"I have seen a key like that before, and I would not follow it underground alone."',
-            description: { description: 'A weathered mapmaker who has walked the river road for twenty years.' },
-            notes: { description: 'Carries a map of the river bend with one spot marked in red ink.' },
             tags: ['npc', 'traveler'],
+            data: {
+              description: { description: 'A weathered mapmaker who has walked the river road for twenty years.' },
+              notes: { description: 'Carries a map of the river bend with one spot marked in red ink.' },
+              personality: 'Cautious, dry-humored, patient.',
+              example: '"I have seen a key like that before, and I would not follow it underground alone."',
+            },
           },
         ],
         lorebook: [
@@ -414,14 +416,16 @@ function makeSeedState({ emptyAccounts = false } = {}) {
             image_style: 'cold neon science fiction',
           },
         ],
-        cast: [
+        characters: [
           {
             key: 'keeper',
             name: 'Station Keeper',
-            personality: 'Polite, patient, softly insistent.',
-            description: { description: 'A patient synthetic voice that speaks through the station speakers.' },
-            notes: { description: 'Speaks through the station speakers.' },
             tags: ['ai'],
+            data: {
+              description: { description: 'A patient synthetic voice that speaks through the station speakers.' },
+              notes: { description: 'Speaks through the station speakers.' },
+              personality: 'Polite, patient, softly insistent.',
+            },
           },
         ],
         lorebook: [],

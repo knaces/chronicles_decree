@@ -1182,9 +1182,10 @@ test('guided lorebook and character join a universe and save to the library', as
     const dialog = page.locator('[data-guided-dialog]');
     for (const [step, tab, label, artifact] of [
       ['Lorebook', 'Lorebook', 'Save as library lorebook', lorebook],
-      ['Character', 'Cast', 'Save as library character', character],
+      ['Character', 'Characters', 'Save as library character', character],
     ] as const) {
-      await page.getByRole('tab', { name: tab, exact: true }).click();
+      // The library has a tab with the name "Characters" too; the editor comes after it.
+      await page.getByRole('tab', { name: tab, exact: true }).last().click();
       await page.locator(`section[data-universe-tab="${tab.toLowerCase()}"] [data-guided-add]`).click();
       stub.enqueue({ steps: [{ kind: 'text', text: JSON.stringify(artifact) }, { kind: 'done' }] });
       await page.locator('[data-guided-brief]').fill(`make the ${step}`);
@@ -1212,12 +1213,12 @@ test('guided lorebook and character join a universe and save to the library', as
 
     await expect
       .poll(async () => {
-        const saved = await apiOk<{ universe: { data: { lorebook?: { key: string }[]; cast?: { name: string }[] } } }>(
+        const saved = await apiOk<{ universe: { data: { lorebook?: { key: string }[]; characters?: { name: string }[] } } }>(
           page,
           'GET',
           `/universes/${id}`,
         );
-        return [saved.universe.data.lorebook?.map((entry) => entry.key), saved.universe.data.cast?.map((row) => row.name)];
+        return [saved.universe.data.lorebook?.map((entry) => entry.key), saved.universe.data.characters?.map((row) => row.name)];
       })
       .toEqual([['Guild'], ['Mara']]);
     const books = await apiOk<{ lorebooks: { id: string }[] }>(page, 'GET', '/lorebooks');

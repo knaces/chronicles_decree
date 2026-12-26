@@ -55,7 +55,6 @@ func TestInternalSpaceEntityDeleteReferenceGuards(t *testing.T) {
 	}
 	card, err := sp.Universes.Create(ctx, universe.CardInput{
 		Name: "Ref World",
-		Data: universe.CardData{Cast: []universe.CastRow{{Key: "hero", Name: "Hero", CharacterID: hero.ID}}},
 	})
 	if err != nil {
 		t.Fatalf("Universes.Create: %v", err)
@@ -105,7 +104,7 @@ func TestInternalSpaceEntityDeleteReferenceGuards(t *testing.T) {
 	assertEntityReferenced(t, sp.Universes.Delete(ctx, card.ID, card.Revision),
 		"chat:"+created.ID+"(universe_id)")
 	assertEntityReferenced(t, sp.Characters.Delete(ctx, hero.ID, hero.Revision),
-		"universe:"+card.ID+"(cast:hero)", "chat:"+created.ID+"(party.character_id)")
+		"chat:"+created.ID+"(party.character_id)")
 	assertEntityReferenced(t, sp.Characters.Delete(ctx, persona.ID, persona.Revision),
 		"profile:party.user_character_id")
 	assertEntityReferenced(t, sp.Promptbook.Delete(ctx, pb.ID, pb.Revision),
@@ -142,11 +141,6 @@ func TestInternalSpaceEntityDeleteReferenceGuards(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Universes.Get: %v", err)
 	}
-	if _, err := sp.Universes.Update(ctx, card.ID, currentCard.Revision, universe.CardInput{
-		Name: "Ref World", Data: universe.CardData{},
-	}); err != nil {
-		t.Fatalf("Universes.Update clear cast: %v", err)
-	}
 	profileSnap, err = sp.Profile.Get(ctx)
 	if err != nil {
 		t.Fatalf("Profile.Get: %v", err)
@@ -171,7 +165,7 @@ func TestInternalSpaceEntityDeleteReferenceGuards(t *testing.T) {
 	if err := sp.Lorebooks.DeleteBook(ctx, lb.ID, lb.Revision); err != nil {
 		t.Fatalf("lorebook delete after clear: %v", err)
 	}
-	if err := sp.Universes.Delete(ctx, card.ID, currentCard.Revision+1); err != nil {
+	if err := sp.Universes.Delete(ctx, card.ID, currentCard.Revision); err != nil {
 		t.Fatalf("universe delete after clear: %v", err)
 	}
 }

@@ -1501,9 +1501,12 @@ Type: `ChatCreateRequest`
 | `greeting_index` | GreetingIndex | `*int` | no | - |
 | `lorebook_refs` | LorebookRefs | `[]string` | no | - |
 | `name` | Name | `string` | yes | - |
+| `party_character_ids` | PartyCharacterIDs | `[]string` | no | - |
 | `promptbook_refs` | PromptbookRefs | `[]string` | yes | - |
 | `scenario` | Scenario | `string` | yes | - |
+| `universe_characters` | UniverseCharacters | `[]string` | no | - |
 | `universe_id` | UniverseID | `string` | yes | - |
+| `universe_lorebook` | UniverseLorebook | `*bool` | no | - |
 
 ### Response
 
@@ -4855,6 +4858,31 @@ Type: `ActionResponse`
 | `type` | Type | `string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 
+## POST /universes/{id}/characters/add
+
+- Access: `session`
+- Summary: Copy characters bundled with a universe into the library, reusing identical ones
+- Request type: `UniverseCharactersAddRequest`
+- Response type: `BundleImportResponse`
+
+### Request
+
+Type: `UniverseCharactersAddRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `keys` | Keys | `[]string` | yes | - |
+
+### Response
+
+Type: `BundleImportResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `results` | Results | `[]catalog.Result` | yes | nested shape: catalog.Result |
+| `tally` | Tally | `library.Tally` | yes | nested shape: library.Tally |
+| `unresolved` | Unresolved | `[]string` | yes | - |
+
 ## POST /universes/{id}/duplicate
 
 - Access: `session`
@@ -6332,11 +6360,13 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
-| `cast` | Cast | `[]universe.CastRow` | no | nested shape: universe.CastRow |
+| `characters` | Characters | `[]universe.Character` | no | nested shape: universe.Character |
+| `characters_default_on` | CharactersDefaultOn | `bool` | no | - |
 | `example` | Example | `string` | no | - |
 | `extensions` | Extensions | `[]universe.ExtensionDefinition` | no | nested shape: universe.ExtensionDefinition |
 | `instructions` | Instructions | `[]universe.InstructionSet` | no | nested shape: universe.InstructionSet |
 | `lorebook` | Lorebook | `[]universe.LoreEntry` | no | nested shape: universe.LoreEntry |
+| `lorebook_default_off` | LorebookDefaultOff | `bool` | no | - |
 | `note` | Note | `string` | no | - |
 | `post_instructions` | PostInstructions | `[]universe.InstructionSet` | no | nested shape: universe.InstructionSet |
 | `regex` | Regex | `json.RawMessage` | no | - |
@@ -6354,21 +6384,16 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `tags` | Tags | `[]string` | no | - |
 | `version` | Version | `string` | no | - |
 
-### universe.CastRow
+### universe.Character
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
-| `character_id` | CharacterID | `string` | no | - |
-| `config` | Config | `map[string]any` | no | - |
 | `created_by` | CreatedBy | `string` | no | - |
-| `description` | Description | `character.Entry` | yes | nested shape: character.Entry |
-| `entries` | Entries | `[]universe.LoreEntry` | no | nested shape: universe.LoreEntry |
-| `example` | Example | `string` | no | - |
+| `created_date` | CreatedDate | `string` | no | - |
+| `data` | Data | `character.SheetData` | yes | nested shape: character.SheetData |
 | `key` | Key | `string` | yes | - |
 | `name` | Name | `string` | yes | - |
-| `note` | Note | `string` | no | - |
-| `notes` | Notes | `character.Entry` | yes | nested shape: character.Entry |
-| `personality` | Personality | `string` | no | - |
+| `persona` | Persona | `bool` | no | - |
 | `tags` | Tags | `[]string` | no | - |
 | `version` | Version | `string` | no | - |
 

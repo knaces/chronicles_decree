@@ -100,12 +100,11 @@ function universeDraft(): UniverseDraftValue {
         { name: 'Harbor', instruction: 'harbor instruction', greetings: ['Greeting A'] },
       ],
       lorebook: [{ key: 'lore-key', position: 1, spec: { description: 'keep me' } }],
-      cast: [
+      characters: [
         {
           key: 'mara',
           name: 'Mara',
-          description: { description: 'desc' },
-          notes: { description: 'notes' },
+          data: { description: { description: 'desc' }, notes: { description: 'notes' } },
         },
       ],
       regex: { request: [{ name: 'rule' }] },
@@ -418,7 +417,7 @@ describe('guided host context projection', () => {
       scenarios: [{ name: 'Harbor', greetings: ['Greeting A'] }],
       instructions: ['core'],
       post_instructions: ['guard'],
-      cast: ['Mara'],
+      characters: ['Mara'],
     });
     expect(parsed.step).toEqual({ kind: 'universe', path: ['universe'], target_scenario: '' });
 
@@ -931,7 +930,7 @@ describe('guided merge validation', () => {
       ])[0]?.message,
     ).toContain('at least one non-empty greeting');
 
-    // A character result joins a universe cast; a lorebook needs entries.
+    // A character result joins the characters of a universe; a lorebook needs entries.
     expect(
       computeGuidedMergeIssues('universe', host, [
         accepted({ kind: 'character', artifact: { name: 'Mara', description: { content: 'Keeper.' } } }),
@@ -980,7 +979,7 @@ describe('guided merges', () => {
     expect(merged.data.post_instructions).toEqual(VALID_UNIVERSE_ARTIFACT.post_instructions);
     expect(merged.data.scenarios).toEqual(host.data.scenarios);
     expect(merged.data.lorebook).toEqual(host.data.lorebook);
-    expect(merged.data.cast).toEqual(host.data.cast);
+    expect(merged.data.characters).toEqual(host.data.characters);
     expect(merged.data.regex).toEqual(host.data.regex);
     expect(merged.data.extensions).toEqual(host.data.extensions);
     expect(host.name).toBe('Old Ember');

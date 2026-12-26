@@ -3156,38 +3156,24 @@ function validateCardData(data) {
       entry.spec = validateLoreSpec(key, entry.spec);
     });
   }
-  if (out.cast !== undefined) {
-    if (!Array.isArray(out.cast)) throw bad('invalid universe data', 'cast must be an array');
-    const seen = new Set();
-    out.cast.forEach((row, i) => {
-      if (!isPlainObject(row)) throw bad('invalid universe data', `cast[${i}] must be an object`);
-      const key = typeof row.key === 'string' ? row.key.trim() : '';
-      if (!key) throw bad('cast key is required', `data.cast[${i}].key`);
-      if (seen.has(key)) throw bad('duplicate cast key', key);
-      seen.add(key);
-      row.key = key;
-      if (typeof row.name !== 'string' || row.name.trim() === '') {
-        throw bad('cast name is required', `data.cast[${i}].name`);
+  if (out.cast !== undefined) throw bad('invalid universe data', 'json: unknown field "cast"');
+  if (out.characters !== undefined) {
+    if (!Array.isArray(out.characters)) throw bad('invalid universe data', 'characters must be an array');
+    const keys = new Set();
+    const names = new Set();
+    out.characters = out.characters.map((row, i) => {
+      if (!isPlainObject(row)) throw bad('invalid universe data', `characters[${i}] must be an object`);
+      const key = String(row.key ?? '');
+      if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(key)) {
+        throw bad('invalid bundled character key', `data.characters[${i}].key`);
       }
-      row.name = row.name.trim();
-      row.description = validateCharacterEntryBlock('description', row.description ?? { description: '' });
-      row.notes = validateCharacterEntryBlock('notes', row.notes ?? { description: '' });
-      if (row.character_id !== undefined && row.character_id !== null) {
-        row.character_id = String(row.character_id).trim();
-      }
-      if (Array.isArray(row.entries)) {
-        const seenEntries = new Set();
-        row.entries.forEach((entry, j) => {
-          if (!isPlainObject(entry)) throw bad('invalid universe data', `data.cast[${i}].entries[${j}] must be an object`);
-          const entryKey = typeof entry.key === 'string' ? entry.key.trim() : '';
-          if (!entryKey) throw bad('lore entry key is required', `data.cast[${i}].entries[${j}].key`);
-          if (seenEntries.has(entryKey)) throw bad('duplicate lore entry key', entryKey);
-          seenEntries.add(entryKey);
-          entry.key = entryKey;
-          if (!Number.isInteger(entry.position)) entry.position = j;
-          entry.spec = validateLoreSpec(entryKey, entry.spec);
-        });
-      }
+      if (keys.has(key)) throw bad('duplicate bundled character key', key);
+      keys.add(key);
+      const name = String(row.name ?? '').trim();
+      if (!name) throw bad('invalid bundled character', `data.characters[${i}]: character name is required`);
+      if (names.has(name)) throw bad('duplicate bundled character name', name);
+      names.add(name);
+      return { ...row, key, name, tags: cleanTags(row.tags), data: validateSheetData(row.data) };
     });
   }
   if (out.regex !== undefined && out.regex !== null) {
@@ -3563,8 +3549,17 @@ handlers['universes.update'] = (ctx) => {
     updated_at: tick(),
     revision: current.revision + 1,
   });
+  dropCharacterMedia(current.id, (current.data?.characters ?? []).map((row) => row.key));
   return ok({ universe: cardDto(current) });
 };
+
+/** Pictures of a bundled character go when the character does. */
+function dropCharacterMedia(cardId, kept) {
+  for (const id of Object.keys(state.media.universe)) {
+    const [owner, key] = id.split('.');
+    if (owner === cardId && key !== undefined && !kept.includes(key)) delete state.media.universe[id];
+  }
+}
 
 handlers['universes.delete'] = (ctx) => {
   const current = findUniverse(ctx.params.id);
@@ -3574,6 +3569,7 @@ handlers['universes.delete'] = (ctx) => {
   }
   state.universes = state.universes.filter((u) => u.id !== current.id);
   if (state.media.universe[current.id]) delete state.media.universe[current.id];
+  dropCharacterMedia(current.id, []);
   return empty();
 };
 
@@ -4032,8 +4028,12 @@ handlers['quickReplies.reorder'] = (ctx) => {
 
 // --- Entity media -------------------------------------------------------------
 
+/** A universe gallery id is the card id, or `<card id>.<key>` for a bundled character. */
 function entityExists(kind, id) {
-  return kind === 'character' ? Boolean(findCharacter(id)) : Boolean(findUniverse(id));
+  if (kind === 'character') return Boolean(findCharacter(id));
+  const [cardId, key] = id.split('.');
+  const card = findUniverse(cardId);
+  return Boolean(card) && (key === undefined || (card.data?.characters ?? []).some((row) => row.key === key));
 }
 
 function entityNotFound(kind) {
@@ -5052,6 +5052,39 @@ function duplicateEntity(kind, list, prefix, id) {
 
 handlers['universes.duplicate'] = (ctx) =>
   ok({ universe: cardDto(duplicateEntity('universe', state.universes, 'u', ctx.params.id)) });
+
+/** Library ids of bundled characters: identical content is reused, else copied. */
+function addUniverseCharacters(card, keys) {
+  const items = [...new Set(keys)].map((key) => {
+    const row = (card.data?.characters ?? []).find((entry) => entry.key === key);
+    if (!row) throw bad('unknown universe character', key);
+    const { key: _key, ...sheet } = row;
+    return { key, item: normalizeSheetImport(sheet) };
+  });
+  if (items.length === 0) throw bad('keys is required', 'keys');
+  const same = (sheet, item) =>
+    sheet.display_name === item.display_name &&
+    ['data', 'persona', 'created_by', 'version', 'tags'].every(
+      (field) => JSON.stringify(sheet[field]) === JSON.stringify(item[field]),
+    );
+  return items.map(({ key, item }, index) => {
+    const existing = state.characters.find((sheet) => same(sheet, item));
+    if (existing) return { index, action: 'duplicate', name: existing.name, id: existing.id };
+    const result = applyImportItem('character', item, 'copy', index);
+    const pictures = state.media.universe[`${card.id}.${key}`];
+    if (pictures) state.media.character[result.id] = pictures.map((asset) => ({ ...asset, id: allocId('m') }));
+    return result;
+  });
+}
+
+handlers['universes.characters.add'] = (ctx) => {
+  const card = findUniverse(ctx.params.id);
+  if (!card) throw notFound('universe not found');
+  const results = addUniverseCharacters(card, ctx.body.keys ?? []);
+  const tally = emptyTally();
+  for (const result of results) addTally(tally, result.action);
+  return ok({ tally, results, unresolved: [] });
+};
 
 handlers['characters.duplicate'] = (ctx) =>
   ok({ character: sheetDto(duplicateEntity('character', state.characters, 'ch', ctx.params.id)) });
@@ -6635,22 +6668,22 @@ handlers['chats.create'] = (ctx) => {
   }
   const now = tick();
   const chatId = allocId('c');
-  // Seed the party roster from the active card cast rows (card order).
-  const members = [];
-  let nextMemberSeq = 1;
-  for (const row of universe?.data?.cast ?? []) {
-    const castName = String(row.name ?? '').trim();
-    if (!castName) throw bad('invalid chat creation', 'universe cast name is required');
-    const charId = String(row.character_id ?? '').trim();
-    if (charId && !findCharacter(charId)) {
-      throw bad('invalid chat creation', `universe cast character not found: ${charId}`);
-    }
-    const id = String(nextMemberSeq);
-    nextMemberSeq += 1;
-    members.push({
-      id,
-      name: castName,
-      character_id: charId,
+  // The picked library characters join the party, then those of the universe.
+  const cardCharacters = universe?.data?.characters ?? [];
+  const pickedKeys =
+    b.universe_characters ??
+    (universe?.data?.characters_default_on === true ? cardCharacters.map((row) => row.key) : []);
+  const memberIds = mergeRefs(
+    b.party_character_ids,
+    pickedKeys.length > 0 ? addUniverseCharacters(universe ?? {}, pickedKeys).map((result) => result.id) : [],
+  );
+  const members = memberIds.map((characterId, index) => {
+    const sheet = findCharacter(characterId);
+    if (!sheet) throw bad('unknown character reference', characterId);
+    return {
+      id: String(index + 1),
+      name: sheet.display_name,
+      character_id: characterId,
       enabled: true,
       present: false,
       trigger_mode: 'normal',
@@ -6663,8 +6696,8 @@ handlers['chats.create'] = (ctx) => {
       created_at: now,
       updated_at: now,
       revision: 1,
-    });
-  }
+    };
+  });
   const chat = {
     id: chatId,
     name,
@@ -6679,6 +6712,7 @@ handlers['chats.create'] = (ctx) => {
         'lorebook.refs': lorebookRefs,
         greetings,
         greeting_index: greetingIndex,
+        'toggles.lorebook': { universe: b.universe_lorebook ?? universe?.data?.lorebook_default_off !== true },
         ...(connectionId ? { connection_id: connectionId } : {}),
       },
       revision: 1,
@@ -8161,7 +8195,14 @@ function buildContextBlocks(chat, mainText) {
       ),
     );
   }
-  for (const [, entries] of Object.entries(chat.entries ?? {})) {
+  const loreOn = values['toggles.lorebook'] ?? {};
+  if (loreOn.universe !== false) {
+    for (const entry of universe?.data?.lorebook ?? []) {
+      blocks.push(promptBlock('scroll', 'lorebook-baked', entry.key, 'system', String(entry.spec?.description ?? '')));
+    }
+  }
+  for (const [bookId, entries] of Object.entries(chat.entries ?? {})) {
+    if (loreOn[bookId] === false) continue;
     for (const entry of entries) {
       const text = typeof entry.spec?.description === 'string' ? entry.spec.description : '';
       if (!text) continue;

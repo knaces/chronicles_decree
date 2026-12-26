@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="T">
 // A list of big items inside a card: scenarios, the greetings of a scenario,
-// instruction sets, cast members, lore entries. Framed and counted; every item
+// instruction sets, characters, lore entries. Framed and counted; every item
 // is a collapsed row with its number, name, first line and size, and carries
 // its own move, duplicate and delete. The owner holds the items and answers the
 // events. `name` prefixes the data hooks, `listKey` tells lists of one name apart.

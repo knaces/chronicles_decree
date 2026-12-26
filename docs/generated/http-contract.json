@@ -3557,6 +3557,23 @@
     },
     {
       "method": "POST",
+      "path": "/universes/{id}/characters/add",
+      "access": "session",
+      "summary": "Copy characters bundled with a universe into the library, reusing identical ones",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "UniverseCharactersAddRequest",
+        "shape": "UniverseCharactersAddRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "BundleImportResponse",
+        "shape": "BundleImportResponse"
+      }
+    },
+    {
+      "method": "POST",
       "path": "/universes/{id}/duplicate",
       "access": "session",
       "summary": "Duplicate a universe card and its gallery",
@@ -4993,6 +5010,13 @@
           "nested": []
         },
         {
+          "json": "party_character_ids",
+          "go": "PartyCharacterIDs",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "promptbook_refs",
           "go": "PromptbookRefs",
           "type": "[]string",
@@ -5007,10 +5031,24 @@
           "nested": []
         },
         {
+          "json": "universe_characters",
+          "go": "UniverseCharacters",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "universe_id",
           "go": "UniverseID",
           "type": "string",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "universe_lorebook",
+          "go": "UniverseLorebook",
+          "type": "*bool",
+          "required": false,
           "nested": []
         }
       ]
@@ -11131,6 +11169,19 @@
         }
       ]
     },
+    "UniverseCharactersAddRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "keys",
+          "go": "Keys",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "UniverseResponse": {
       "custom": false,
       "empty": false,
@@ -14600,13 +14651,20 @@
       "empty": false,
       "fields": [
         {
-          "json": "cast",
-          "go": "Cast",
-          "type": "[]universe.CastRow",
+          "json": "characters",
+          "go": "Characters",
+          "type": "[]universe.Character",
           "required": false,
           "nested": [
-            "universe.CastRow"
+            "universe.Character"
           ]
+        },
+        {
+          "json": "characters_default_on",
+          "go": "CharactersDefaultOn",
+          "type": "bool",
+          "required": false,
+          "nested": []
         },
         {
           "json": "example",
@@ -14641,6 +14699,13 @@
           "nested": [
             "universe.LoreEntry"
           ]
+        },
+        {
+          "json": "lorebook_default_off",
+          "go": "LorebookDefaultOff",
+          "type": "bool",
+          "required": false,
+          "nested": []
         },
         {
           "json": "note",
@@ -14733,24 +14798,10 @@
         }
       ]
     },
-    "universe.CastRow": {
+    "universe.Character": {
       "custom": false,
       "empty": false,
       "fields": [
-        {
-          "json": "character_id",
-          "go": "CharacterID",
-          "type": "string",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "config",
-          "go": "Config",
-          "type": "map[string]any",
-          "required": false,
-          "nested": []
-        },
         {
           "json": "created_by",
           "go": "CreatedBy",
@@ -14759,29 +14810,20 @@
           "nested": []
         },
         {
-          "json": "description",
-          "go": "Description",
-          "type": "character.Entry",
-          "required": true,
-          "nested": [
-            "character.Entry"
-          ]
-        },
-        {
-          "json": "entries",
-          "go": "Entries",
-          "type": "[]universe.LoreEntry",
-          "required": false,
-          "nested": [
-            "universe.LoreEntry"
-          ]
-        },
-        {
-          "json": "example",
-          "go": "Example",
+          "json": "created_date",
+          "go": "CreatedDate",
           "type": "string",
           "required": false,
           "nested": []
+        },
+        {
+          "json": "data",
+          "go": "Data",
+          "type": "character.SheetData",
+          "required": true,
+          "nested": [
+            "character.SheetData"
+          ]
         },
         {
           "json": "key",
@@ -14798,25 +14840,9 @@
           "nested": []
         },
         {
-          "json": "note",
-          "go": "Note",
-          "type": "string",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "notes",
-          "go": "Notes",
-          "type": "character.Entry",
-          "required": true,
-          "nested": [
-            "character.Entry"
-          ]
-        },
-        {
-          "json": "personality",
-          "go": "Personality",
-          "type": "string",
+          "json": "persona",
+          "go": "Persona",
+          "type": "bool",
           "required": false,
           "nested": []
         },

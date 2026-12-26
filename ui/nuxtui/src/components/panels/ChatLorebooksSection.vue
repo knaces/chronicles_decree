@@ -11,6 +11,8 @@ import { icons } from '@/design/icons';
 import { useChatLoreStore } from '@/stores';
 import type { ChatLorebook } from '@/contracts/wire.generated';
 import { bookSizeText, browsableBooks } from './lore-helpers';
+import LorebookSwitch from './LorebookSwitch.vue';
+import UniverseLorebookRow from './UniverseLorebookRow.vue';
 
 withDefaults(defineProps<{ locked?: boolean }>(), { locked: false });
 const emit = defineEmits<{ open: [bookId: string] }>();
@@ -62,7 +64,7 @@ async function createBook(): Promise<void> {
       <h2 id="lore-books-heading" class="m-0 text-sm font-semibold text-highlighted">Lorebooks</h2>
       <FieldHelp
         label="Lorebooks"
-        text="Facts that only matter in this story. Lorebooks of the universe and of your library also apply; they are edited in the library."
+        text="Facts that only matter in this story. The switch turns a lorebook and its starred notes off for this chat, from the next message on. Lorebooks of the universe and of your library also apply; they are edited in the library."
       />
       <UButton
         v-if="!naming"
@@ -98,6 +100,7 @@ async function createBook(): Promise<void> {
         {{ nameError }}
       </p>
     </form>
+    <UniverseLorebookRow />
     <p v-if="books.length === 0 && !naming" data-lorebooks-empty class="m-0 text-sm text-muted">
       This chat has no lorebook of its own.
     </p>
@@ -106,7 +109,7 @@ async function createBook(): Promise<void> {
       data-lorebooks-books
       class="m-0 list-none divide-y divide-default rounded-lg border border-default p-0"
     >
-      <li v-for="book in books" :key="book.id" :data-lorebook-book="book.id">
+      <li v-for="book in books" :key="book.id" :data-lorebook-book="book.id" class="flex min-w-0 items-center pe-2">
         <button
           type="button"
           class="touch-target flex w-full min-w-0 cursor-pointer items-center gap-2 px-2 py-1.5 text-left first:rounded-t-lg hover:bg-elevated/50 focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
@@ -120,6 +123,7 @@ async function createBook(): Promise<void> {
           <span class="shrink-0 text-xs text-muted">{{ sizeText(book) }}</span>
           <UIcon :name="icons.chevronRight" class="size-4 shrink-0 text-dimmed" aria-hidden="true" />
         </button>
+        <LorebookSwitch :id="book.id" :name="book.name" />
       </li>
     </ul>
   </section>

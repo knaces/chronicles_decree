@@ -157,6 +157,25 @@ func (m *Manager) PrepareImport(in SheetInput) (PreparedSheet, error) {
 	return PreparedSheet{Input: prepared, Display: display, Fingerprint: fp}, nil
 }
 
+// PrepareBundled validates a sheet stored inside another card. It keeps the
+// display name, and a creation date only when one was given, so the content
+// does not depend on the day it was saved.
+func (m *Manager) PrepareBundled(in SheetInput) (SheetInput, error) {
+	plain := !identity.HasPrefix(strings.TrimSpace(in.Name)) && strings.TrimSpace(in.CreatedDate) == ""
+	prepared, err := m.PrepareImport(in)
+	if err != nil {
+		return SheetInput{}, err
+	}
+	out := prepared.Input
+	if !plain {
+		out.CreatedDate = identity.CreatedDate(out.Name)
+	}
+	if !identity.HasPrefix(prepared.Display) {
+		out.Name = prepared.Display
+	}
+	return out, nil
+}
+
 // FingerprintAs is the fingerprint of prepared content under another canonical
 // name, used to compare a re-import with a stored sheet.
 func (m *Manager) FingerprintAs(prepared PreparedSheet, name string) (string, error) {

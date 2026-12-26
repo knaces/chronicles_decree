@@ -6,11 +6,9 @@ import (
 	"testing"
 
 	"chronicles-decree/server/internal/apperr"
-	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/guided"
-	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/universe"
 )
 
@@ -142,88 +140,6 @@ func TestProfilePartyRolePairAndImageTextRoleValidation(t *testing.T) {
 	}
 	if err := sp.Providers.DeleteConnectionWithRevision(ctx, textConn.ID, textConn.Revision); err != nil {
 		t.Fatalf("delete image-text connection after clear: %v", err)
-	}
-}
-
-func TestChatCastSeedingFromUniverseCard(t *testing.T) {
-	ctx := context.Background()
-	sp, _, _, _ := newInternalSpace(t)
-	sheet, err := sp.Characters.Create(ctx, character.SheetInput{Name: "Mira"})
-	if err != nil {
-		t.Fatalf("Characters.Create: %v", err)
-	}
-	card, err := sp.Universes.Create(ctx, universe.CardInput{
-		Name: "Cast World",
-		Data: universe.CardData{Cast: []universe.CastRow{
-			{Key: "mira", Name: "Mira", CharacterID: sheet.ID},
-			{Key: "jax", Name: "Jax"},
-		}},
-	})
-	if err != nil {
-		t.Fatalf("Universes.Create: %v", err)
-	}
-	created, err := sp.Chat.Create(ctx, chat.CreateInput{Name: "Cast Chat", UniverseID: card.ID})
-	if err != nil {
-		t.Fatalf("Chat.Create: %v", err)
-	}
-	initial, err := sp.Party.Get(ctx, created.ID)
-	if err != nil {
-		t.Fatalf("Party.Get: %v", err)
-	}
-	if initial.Revision != 1 || len(initial.Members) != 2 {
-		t.Fatalf("seeded party = %+v", initial)
-	}
-	mira, jax := initial.Members[0], initial.Members[1]
-	if mira.ID != "1" || mira.Name != "Mira" || mira.CharacterID != sheet.ID ||
-		!mira.Enabled || mira.Present || mira.TriggerMode != party.TriggerModeNormal ||
-		mira.LastSpokeTurn != 0 || len(mira.Triggers) != 0 || len(mira.Toggles) != 0 ||
-		len(mira.Overrides) != 0 || mira.ConnectionID != "" {
-		t.Fatalf("seeded cast member 1 = %+v", mira)
-	}
-	if jax.ID != "2" || jax.Name != "Jax" || jax.CharacterID != "" || !jax.Enabled || jax.Present {
-		t.Fatalf("seeded name-only cast member 2 = %+v", jax)
-	}
-	// Roster ids continue from the seeded sequence.
-	updated, err := sp.Party.Put(ctx, created.ID, party.PutInput{
-		ExpectedRevision: initial.Revision,
-		User:             party.UserInput{Name: "Knace"},
-		Members: []party.MemberInput{
-			{ID: "1", Name: "Mira", CharacterID: sheet.ID, TriggerMode: "normal"},
-			{ID: "2", Name: "Jax", TriggerMode: "normal"},
-			{Name: "Juno", TriggerMode: "normal"},
-		},
-		Order: party.OrderRoster, ResponseMode: party.ResponseIndividual,
-		UniverseReaction: party.UniverseReactionOff,
-	})
-	if err != nil {
-		t.Fatalf("Party.Put after seed: %v", err)
-	}
-	if len(updated.Members) != 3 || updated.Members[2].ID != "3" || updated.Members[2].Name != "Juno" {
-		t.Fatalf("new member after cast seed = %+v", updated.Members)
-	}
-
-	// A cast row with an unknown character ref fails chat creation loudly and
-	// leaves no registry row or files behind.
-	badCard, err := sp.Universes.Create(ctx, universe.CardInput{
-		Name: "Bad Cast World",
-		Data: universe.CardData{Cast: []universe.CastRow{
-			{Key: "ghost", Name: "Ghost", CharacterID: "missing-character"},
-		}},
-	})
-	if err != nil {
-		t.Fatalf("Universes.Create bad cast: %v", err)
-	}
-	if _, err := sp.Chat.Create(ctx, chat.CreateInput{Name: "Bad Cast Chat", UniverseID: badCard.ID}); !apperr.Is(err, apperr.CodeValidation) {
-		t.Fatalf("unknown cast character err = %v, want validation", err)
-	}
-	chats, err := sp.Chat.List(ctx)
-	if err != nil {
-		t.Fatalf("Chat.List: %v", err)
-	}
-	for _, item := range chats {
-		if item.Name == "Bad Cast Chat" {
-			t.Fatalf("failed cast seeding left chat registry row: %+v", item)
-		}
 	}
 }
 

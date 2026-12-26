@@ -62,19 +62,20 @@ func (h *handlers) listChats(c *Call, _ NoRequest) (ChatListResponse, error) {
 }
 
 func (h *handlers) createChat(c *Call, req ChatCreateRequest) (ChatResponse, error) {
-	m, err := chatManagerOf(c)
-	if err != nil {
+	if _, err := chatManagerOf(c); err != nil {
 		return ChatResponse{}, err
 	}
-	created, err := m.Create(c.Context, chat.CreateInput{
-		Name:           req.Name,
-		UniverseID:     req.UniverseID,
-		Scenario:       req.Scenario,
-		ConnectionID:   req.ConnectionID,
-		PromptbookRefs: req.PromptbookRefs,
-		LorebookRefs:   req.LorebookRefs,
-		GreetingIndex:  req.GreetingIndex,
-	})
+	created, err := c.Space.CreateChat(c.Context, chat.CreateInput{
+		Name:              req.Name,
+		UniverseID:        req.UniverseID,
+		Scenario:          req.Scenario,
+		ConnectionID:      req.ConnectionID,
+		PromptbookRefs:    req.PromptbookRefs,
+		LorebookRefs:      req.LorebookRefs,
+		GreetingIndex:     req.GreetingIndex,
+		UniverseLorebook:  req.UniverseLorebook,
+		PartyCharacterIDs: req.PartyCharacterIDs,
+	}, req.UniverseCharacters)
 	if err != nil {
 		return ChatResponse{}, err
 	}

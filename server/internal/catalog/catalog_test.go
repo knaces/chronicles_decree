@@ -683,7 +683,8 @@ func newMediaFixture(t *testing.T) (*fixture, *media.Manager, *media.Store) {
 				_, err := f.characters.Get(ctx, id)
 				return err
 			case "universe":
-				_, err := f.universes.Get(ctx, id)
+				cardID, _ := universe.SplitMediaID(id)
+				_, err := f.universes.Get(ctx, cardID)
 				return err
 			default:
 				return apperr.Validation("invalid entity kind", kind)

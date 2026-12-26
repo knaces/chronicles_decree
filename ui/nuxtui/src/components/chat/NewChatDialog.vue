@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // `chats.new` surface body (OverlaySurfaceDialog owns the DialogContainer):
 // Universe -> Scenario -> Greeting -> Name -> Connection -> Promptbook extras
-// -> Lorebook attachments. Blank names resolve to the client default before
+// -> Lorebook attachments -> own characters -> what the universe brings. Blank names resolve to the client default before
 // submit; connection preselection uses only a resolvable Normal chat profile
 // role (never a fallback); profile promptbook/lorebook defaults are merged by
 // the server on create, so only extras are selected here.
@@ -16,6 +16,7 @@ import ULink from '@nuxt/ui/components/Link.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import GreetingPreview from './GreetingPreview.vue';
+import NewChatUniverseParts from './NewChatUniverseParts.vue';
 import VariantPager from './VariantPager.vue';
 import { icons } from '@/design/icons';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
@@ -28,6 +29,7 @@ import {
   useSettingsStore,
 } from '@/stores';
 import type { Card } from '@/contracts/wire.generated';
+import { entityDisplayName } from '@/shared/entities';
 import {
   NO_SCENARIO_VALUE,
   buildNewChatPayload,
@@ -53,6 +55,11 @@ const chatName = ref('');
 const selectedConnectionId = ref('');
 const selectedPromptbookRefs = ref<string[]>([]);
 const selectedLorebookRefs = ref<string[]>([]);
+/** Characters of the user's own library that join the party. */
+const selectedCharacterIds = ref<string[]>([]);
+/** Keys of characters bundled with the universe that join the party. */
+const universeCharacters = ref<string[]>([]);
+const universeLorebook = ref(true);
 const creating = ref(false);
 const createError = ref<string | null>(null);
 const createErrorRequestId = ref<string | undefined>(undefined);
@@ -62,6 +69,7 @@ const entered = computed(
     chatName.value.trim() !== '' ||
     selectedPromptbookRefs.value.length > 0 ||
     selectedLorebookRefs.value.length > 0 ||
+    selectedCharacterIds.value.length > 0 ||
     selectedUniverseId.value !==
       (props.context?.entityKind === 'universe' ? (props.context.entityId ?? '') : ''),
 );
@@ -78,6 +86,13 @@ const promptbookError = computed(() => collections.errors.promptbook?.message ??
 const lorebooksLoading = computed(() => collections.loading.lorebooks);
 const lorebooksLoaded = computed(() => collections.loaded.lorebooks);
 const lorebookError = computed(() => collections.errors.lorebooks?.message ?? null);
+
+const charactersLoading = computed(() => collections.loading.characters);
+const charactersLoaded = computed(() => collections.loaded.characters);
+const charactersError = computed(() => collections.errors.characters?.message ?? null);
+const characterOptions = computed(() =>
+  collections.characters.map((sheet) => ({ label: entityDisplayName(sheet) || sheet.id, value: sheet.id })),
+);
 
 const settingsLoading = computed(() => settings.loading);
 const settingsError = computed(() => settings.error?.message ?? null);
@@ -228,6 +243,22 @@ watch(selectedUniverseId, (id) => {
   }
 });
 
+// The switches start from what the card says; its data may load after the pick.
+watch(
+  () => {
+    const data = selectedUniverse.value?.data;
+    const keys = (data?.characters ?? []).map((row) => row.key);
+    return JSON.stringify([selectedUniverseId.value, data?.lorebook_default_off === true, data?.characters_default_on === true, keys]);
+  },
+  () => {
+    const data = selectedUniverse.value?.data;
+    universeLorebook.value = data?.lorebook_default_off !== true;
+    universeCharacters.value =
+      data?.characters_default_on === true ? (data.characters ?? []).map((row) => row.key) : [];
+  },
+  { immediate: true },
+);
+
 watch(scenarioOptions, (options) => {
   if (!options.some((option) => option.value === scenarioValue.value)) {
     scenarioValue.value = NO_SCENARIO_VALUE;
@@ -255,6 +286,9 @@ watch(
     selectedConnectionId,
     selectedPromptbookRefs,
     selectedLorebookRefs,
+    selectedCharacterIds,
+    universeCharacters,
+    universeLorebook,
   ],
   () => {
     if (createError.value) createError.value = null;
@@ -283,6 +317,10 @@ function retryPromptbook(): void {
   void collections.refresh('promptbook');
 }
 
+function retryCharacters(): void {
+  void collections.refresh('characters');
+}
+
 function retryLorebooks(): void {
   void collections.refresh('lorebooks');
 }
@@ -307,6 +345,9 @@ async function submit(): Promise<void> {
     lorebookRefs: selectedLorebookRefs.value,
     greetingIndex: greetingIndex.value,
     greetings: greetingChoices.value,
+    characterIds: selectedCharacterIds.value,
+    universeCharacters: universeCharacters.value,
+    universeLorebook: universeLorebook.value,
   });
   let created = null;
   try {
@@ -338,7 +379,7 @@ onMounted(() => {
   void collections.ensureLoaded('universes');
   void collections.ensureLoaded('promptbook');
   void collections.ensureLoaded('lorebooks');
-  void collections.ensureLoaded('characters'); // the name {{user}} stands for
+  void collections.ensureLoaded('characters'); // to pick from, and the name {{user}} stands for
 });
 </script>
 
@@ -535,6 +576,46 @@ onMounted(() => {
         </UAlert>
       </div>
     </FormField>
+
+    <FormField label="Your characters" name="characters" help="Characters of your library that join the party and speak for themselves.">
+      <USelectMenu
+        v-model="selectedCharacterIds"
+        data-new-chat-characters
+        :items="characterOptions"
+        multiple
+        value-key="value"
+        label-key="label"
+        search-input
+        clear
+        :placeholder="charactersLoading && !charactersLoaded ? 'Loading characters...' : 'Add characters'"
+        :loading="charactersLoading"
+        :disabled="creating || charactersLoading || !charactersLoaded"
+        class="w-full"
+      />
+      <div v-if="charactersError" class="mt-2">
+        <UAlert color="error" variant="subtle" title="Characters unavailable" :description="charactersError" role="alert">
+          <template #actions>
+            <UButton
+              label="Retry"
+              size="xs"
+              color="neutral"
+              variant="outline"
+              class="touch-target"
+              :loading="charactersLoading"
+              @click="retryCharacters"
+            />
+          </template>
+        </UAlert>
+      </div>
+    </FormField>
+
+    <NewChatUniverseParts
+      v-if="selectedUniverse"
+      v-model:lorebook="universeLorebook"
+      v-model:characters="universeCharacters"
+      :universe="selectedUniverse"
+      :disabled="creating"
+    />
 
     <UAlert
       v-if="createError"

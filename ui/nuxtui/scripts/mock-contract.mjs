@@ -1693,6 +1693,7 @@ export const CHAT_SETTING_SPECS = new Map([
   ['context.settings.rebuild_turns', { type: 'int', min: 0 }],
   ['toggles.instructions', { type: 'bool-map' }],
   ['toggles.promptbook', { type: 'bool-map' }],
+  ['toggles.lorebook', { type: 'bool-map' }],
   ['regex.disabled', { type: 'string-array' }],
   ['actions.toggles.db', { type: 'bool' }],
   ['party.enabled', { type: 'bool' }],

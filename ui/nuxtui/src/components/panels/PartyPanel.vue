@@ -12,6 +12,7 @@
 import { computed, onMounted, reactive, ref, useId, watch } from 'vue';
 import WithHelp from '@/components/container/WithHelp.vue';
 import PanelEmpty from '@/components/panels/PanelEmpty.vue';
+import PartyUniverseCharacters from '@/components/panels/PartyUniverseCharacters.vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -288,6 +289,17 @@ const settingsGenerationConnectionItems = computed(() =>
   ),
 );
 
+const universeId = computed(() => {
+  const id = forSelection(chat.settings)?.values.universe_id;
+  return typeof id === 'string' ? id : '';
+});
+const memberCharacterNames = computed(() =>
+  draftParty.value.members.flatMap((member) => {
+    const character = characterFor(member.characterId);
+    return character ? [characterLabel(character)] : [];
+  }),
+);
+
 // --- Display helpers -------------------------------------------------------
 
 function toText(value: unknown): string {
@@ -496,6 +508,15 @@ function addMemberFromSelection(): void {
   if (!character) return;
   draftParty.value.members.push(createMemberFromCharacter(character, prefixedId('new-member')));
   addCharacterId.value = '';
+}
+
+/** Characters just copied from the universe; one already in the party stays as it is. */
+function addUniverseMembers(characters: { id: string; display_name: string }[]): void {
+  const members = draftParty.value.members;
+  for (const character of characters) {
+    if (members.some((member) => member.characterId === character.id)) continue;
+    members.push(createMemberFromCharacter(character, prefixedId('new-member')));
+  }
 }
 
 function removeMember(index: number): void {
@@ -878,24 +899,33 @@ onMounted(() => {
             </FormField>
 
             <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <WithHelp label="Enabled" text="Off keeps the member in the list, but they never speak.">
+              <WithHelp
+                label="Replies automatically"
+                :text="member.enabled ? 'Replies automatically' : 'Muted: stays in the story, replies only when you ask'"
+              >
                 <USwitch
                   data-party-member-enabled
-                  label="Enabled"
+                  :label="member.enabled ? 'Replies automatically' : 'Muted'"
+                  aria-label="Replies automatically"
+                  :checked-icon="icons.readAloud"
+                  :unchecked-icon="icons.stopReading"
                   :model-value="member.enabled"
                   @update:model-value="setMemberEnabled(member, $event)"
                 />
               </WithHelp>
-              <USwitch
-                data-party-member-present
+              <WithHelp
+                v-if="member.triggerMode === 'sticky'"
                 label="In the scene"
-                :model-value="member.present"
-                @update:model-value="setMemberPresent(member, $event)"
-              />
+                text="They reply every turn until they leave the scene."
+              >
+                <USwitch
+                  data-party-member-present
+                  label="In the scene"
+                  :model-value="member.present"
+                  @update:model-value="setMemberPresent(member, $event)"
+                />
+              </WithHelp>
             </div>
-            <p class="text-meta text-muted">
-              In the scene matters for members who stay: they speak every turn until they leave.
-            </p>
 
             <div class="flex min-w-0 flex-col gap-3">
               <FormField
@@ -1350,6 +1380,13 @@ onMounted(() => {
               @click="addMemberFromSelection"
             />
           </UCard>
+
+          <PartyUniverseCharacters
+            :universe-id="universeId"
+            :member-names="memberCharacterNames"
+            :disabled="saving"
+            @add="addUniverseMembers"
+          />
         </section>
 
         <section

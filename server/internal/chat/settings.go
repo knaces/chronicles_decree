@@ -38,9 +38,21 @@ const (
 	SettingRebuildTurns        = "context.settings.rebuild_turns"
 	SettingTogglesInstructions = "toggles.instructions"
 	SettingTogglesPromptbook   = "toggles.promptbook"
+	SettingTogglesLorebook     = "toggles.lorebook"
 	SettingRegexDisabled       = "regex.disabled"
 	SettingActionsDB           = "actions.toggles.db"
 )
+
+// LorebookToggleUniverse is the key of the card's own lorebook in
+// toggles.lorebook; the other keys are chat lorebook ids. A missing key is on.
+const LorebookToggleUniverse = "universe"
+
+// LorebookOff reports whether the chat switched one of its lorebooks off.
+func LorebookOff(values map[string]any, key string) bool {
+	toggles, _ := settingBoolMap(values[SettingTogglesLorebook])
+	on, set := toggles[key]
+	return set && !on
+}
 
 func invalidSetting(key, reason string) error {
 	return apperr.Validation("invalid chat settings", key+": "+reason)
@@ -171,6 +183,7 @@ func builtinSettingParsers() map[string]SettingParser {
 		SettingRebuildTurns:        ParseIntSetting(0, "must be >= 0"),
 		SettingTogglesInstructions: ParseBoolMapSetting,
 		SettingTogglesPromptbook:   ParseBoolMapSetting,
+		SettingTogglesLorebook:     ParseBoolMapSetting,
 		SettingRegexDisabled:       ParseStringArraySetting,
 		SettingActionsDB:           ParseBoolSetting,
 	}

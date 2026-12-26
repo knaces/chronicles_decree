@@ -2300,13 +2300,14 @@ async function main() {
         instructions: [{ name: 'Setting', instructions: 'A quiet harbor at dawn.', scope: ['user', 'party', 'universe'] }],
         post_instructions: [],
         scenarios: [{ name: 'Morning', instruction: 'Gulls cry above the pier.', greetings: ['The harbor wakes slowly.'] }],
-        cast: [
+        characters: [
           {
             key: 'harbor-master',
             name: 'The Harbor Master',
-            character_id: 'ch1',
-            description: { description: 'A weathered man with a ledger.' },
-            notes: { description: 'Knows every ship that docks.' },
+            data: {
+              description: { description: 'A weathered man with a ledger.' },
+              notes: { description: 'Knows every ship that docks.' },
+            },
           },
         ],
         lorebook: [{ key: 'The Pier', position: 0, spec: { description: 'Old timber pier stretching into the fog.' } }],
@@ -2357,15 +2358,17 @@ async function main() {
     },
   });
   expectError('POST /universes scenario scope field rejected -> 400', uBadScenarioScope, 400, 'validation');
-  const uBadCastShape = await request('POST', '/universes', {
+  const uOldCast = await request('POST', '/universes', {
+    body: { name: 'old-cast-card', data: { cast: [{ key: 'k', name: 'N' }] } },
+  });
+  expectError('POST /universes with the removed cast field -> 400', uOldCast, 400, 'validation');
+  const uBadKey = await request('POST', '/universes', {
     body: {
-      name: 'bad-cast-card',
-      data: {
-        cast: [{ key: 'k', name: 'N', description: { content: 'legacy shape' }, notes: { description: '' } }],
-      },
+      name: 'bad-key-card',
+      data: { characters: [{ key: 'Not A Key', name: 'N', data: { description: { description: '' }, notes: { description: '' } } }] },
     },
   });
-  expectError('POST /universes legacy cast description.content rejected -> 400', uBadCastShape, 400, 'validation');
+  expectError('POST /universes invalid character key -> 400', uBadKey, 400, 'validation');
   const uBadDate = await request('POST', '/universes', {
     body: { name: 'bad-date-card', created_date: '2024-02-30', data: { instructions: [] } },
   });
@@ -3596,16 +3599,41 @@ async function main() {
   check('profile default attachment lists clear', clearDefaults.status === 200);
   const smokeChatParty = await request('GET', `/chats/${smokeChatId}/party`);
   check(
-    'new chat party roster seeds from card cast rows',
+    'a new chat adds no universe characters and uses the universe lorebook by default',
     smokeChatParty.status === 200 &&
-      smokeChatParty.body.party.members.length === 2 &&
-      smokeChatParty.body.party.members[0].name === 'Mara Vell' &&
-      smokeChatParty.body.party.members[0].character_id === 'ch1' &&
-      smokeChatParty.body.party.members[0].enabled === true &&
-      smokeChatParty.body.party.members[0].present === false &&
-      smokeChatParty.body.party.members[1].name === 'Dorn the Wanderer' &&
-      smokeChatParty.body.party.user.name === '',
+      smokeChatParty.body.party.members.length === 0 &&
+      smokeChatParty.body.party.user.name === '' &&
+      smokeChatState.body.settings.values['toggles.lorebook'].universe === true,
   );
+  const addOnce = await request('POST', '/universes/u1/characters/add', { body: { keys: ['mara'] } });
+  assertSchema('BundleImportResponseSchema', addOnce.body);
+  const addTwice = await request('POST', '/universes/u1/characters/add', { body: { keys: ['mara'] } });
+  check(
+    'POST /universes/{id}/characters/add reuses the character it added',
+    addOnce.status === 200 && addTwice.status === 200 && addOnce.body.results[0].id === addTwice.body.results[0].id,
+  );
+  const addUnknown = await request('POST', '/universes/u1/characters/add', { body: { keys: ['ghost'] } });
+  expectError('POST /universes/{id}/characters/add unknown key -> 400', addUnknown, 400, 'validation');
+  const pickedChat = await request('POST', '/chats', {
+    body: {
+      name: 'Picked Chat',
+      universe_id: 'u1',
+      party_character_ids: ['ch1'],
+      universe_characters: ['dorn', 'mara'],
+      universe_lorebook: false,
+    },
+  });
+  const pickedState = await request('GET', `/chats/${pickedChat.body.chat.id}/state`);
+  const pickedParty = await request('GET', `/chats/${pickedChat.body.chat.id}/party`);
+  check(
+    'POST /chats adds the picked characters and keeps the lorebook choice',
+    pickedParty.body.party.members.length === 3 &&
+      pickedParty.body.party.members[0].character_id === 'ch1' &&
+      pickedParty.body.party.members[1].name === 'Dorn the Wanderer' &&
+      pickedParty.body.party.members[2].character_id === addOnce.body.results[0].id &&
+      pickedState.body.settings.values['toggles.lorebook'].universe === false,
+  );
+  await request('DELETE', `/chats/${pickedChat.body.chat.id}`, { body: { expected_revision: 1 } });
   const chatRename = await request('PUT', `/chats/${smokeChatId}`, { body: { expected_revision: 1, name: 'Smoke Chat Renamed' } });
   check('PUT /chats/{id} renames chat', chatRename.status === 200 && chatRename.body.chat.revision === 2 && chatRename.body.chat.name === 'Smoke Chat Renamed');
   const chatRenameStale = await request('PUT', `/chats/${smokeChatId}`, { body: { expected_revision: 1, name: 'Stale' } });

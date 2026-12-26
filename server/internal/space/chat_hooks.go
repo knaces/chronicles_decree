@@ -58,18 +58,12 @@ func chatHooks(
 			if err != nil {
 				return chat.UniverseInfo{}, err
 			}
-			info := chat.UniverseInfo{DisplayName: card.DisplayName}
+			info := chat.UniverseInfo{DisplayName: card.DisplayName, LorebookDefaultOff: card.Data.LorebookDefaultOff}
 			for _, sc := range card.Data.Scenarios {
 				greetings := append([]string{}, sc.Greetings...)
 				info.Scenarios = append(info.Scenarios, chat.UniverseScenario{
 					Name:      sc.Name,
 					Greetings: greetings,
-				})
-			}
-			for _, row := range card.Data.Cast {
-				info.Cast = append(info.Cast, chat.UniverseCastRow{
-					Name:        row.Name,
-					CharacterID: row.CharacterID,
 				})
 			}
 			return info, nil

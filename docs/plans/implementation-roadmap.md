@@ -4,7 +4,7 @@
 
 ## Core aspects (never lose these)
 
-- **Universe cards, micro to macro:** one card spans a single NPC/event to a world simulation; instruction sets/post instructions, scenarios/greetings, cast, lorebook, regex, promptbook, gallery compose from it.
+- **Universe cards, micro to macro:** one card spans a single NPC/event to a world simulation; instruction sets/post instructions, scenarios/greetings, bundled characters, lorebook, regex, promptbook, gallery compose from it.
 - **Card extensions (extension store):** card-declared tracked-data definitions; chat-scoped records keyed `(ext_uid, namespace, entry)` with timestamps/revisions/CAS in one generic table (same compound-key pattern as UI state); low-criticality sandbox; command/regex extraction; current-state volatile tail contributor (excluded from prefix); declarative basic table + trusted UI renderers.
 - **Scoped prompting:** surfaces `user/party/universe`; promptbook placement/scope; regex targets/blocks; macros; planned lore `surfaces` (D-161) and view transform (D-112).
 - **Scroll cache engine:** profiles, scope IDs, prefix hash, prompt cache key, per-entry response chains; budgets, rebuild/append, compression.

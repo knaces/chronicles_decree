@@ -1548,6 +1548,12 @@ const rpcMethodHandlers = {
         );
         return { items: res.entries };
       },
+      'library.universes.addCharacters': async (p) => {
+        return requestRoute<BundleImportResponse>('universes.characters.add', {
+          params: { id: reqString(p, 'id') },
+          body: reqBody(p),
+        });
+      },
       'library.duplicate': async (p) => {
         return { entity: await duplicateRecord(reqString(p, 'kind'), reqString(p, 'id')) };
       },

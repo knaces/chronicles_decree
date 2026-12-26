@@ -194,6 +194,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 
 ## internal/catalog
 
+- TestAddUniverseCharacters
 - TestArchiveCopyImportNextToSource
 - TestArchiveExportImportAndAssets
 - TestConnectionBundleKeepsSecretsLocal
@@ -215,6 +216,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestSillyTavernWorldInfoStandalone
 - TestTemplateCatalogLoadListImport
 - TestTemplateCatalogMalformed
+- TestUniverseCharactersArchiveAndDuplicate
 
 ## internal/character
 
@@ -1339,7 +1341,6 @@ No test functions.
 - TestCacheMessagesKeepPrefixRole
 - TestCacheMessagesRendersBlocks
 - TestCardReferences
-- TestChatCastSeedingFromUniverseCard
 - TestChatDeleteClearsChatScopedUIStateAndPublishesScopeRemoved
 - TestChatDeleteConflictEmitsNoScopeRemovedAndRetrySucceeds
 - TestCheckDatabase
@@ -1364,6 +1365,7 @@ No test functions.
 - TestCompressionWorkerDisabledWithoutAppValues
 - TestConcurrentBeginUseAndNotify
 - TestConnectionResolverPrecedenceAndProfiles
+- TestCreateChatWithUniverseCharacters
 - TestDecodeScrollFallbackAbsentBlocks
 - TestDecodeScrollFallbackRoundTripsCacheKeepaliveFields
 - TestDecodeScrollFallbackStrictErrors
@@ -1409,6 +1411,7 @@ No test functions.
 - TestLLMCompressionWritesOnlyRowsAPromptCanUse
 - TestLazyOpenMigratesAndSeeds
 - TestLoreFromEverySourceIsSentOnce
+- TestLorebookSwitch
 - TestNormalChatRoleDefaultOverrideClearAndMissing
 - TestNoteOrderPastNine
 - TestNotesInPrompt
@@ -1417,6 +1420,7 @@ No test functions.
 - TestNotifyBusOverflowNonBlocking
 - TestNotifyBusPubSub
 - TestOpenSpaceBuildsChatStoreAndCloseClosesHandles
+- TestPartySwitchesKeepThePrompt
 - TestPathHelpers
 - TestPreviewCompressionReturnsTextAndStoresNothing
 - TestPreviewCompressionUsesTheMethodThatIsSetUp
@@ -1447,6 +1451,7 @@ No test functions.
 - TestSpacePartyWiringAndChatHooks
 - TestSpaceSeedsShippedTemplatesOnceAndRestoresOnReset
 - TestSpaceWiresW3EntityHooks
+- TestUniverseCharacterPictureLifetime
 - TestUniverseEntityImageSpaceHooksAndHints
 - TestValidateShippedTemplatesAtStartup
 
@@ -1535,6 +1540,7 @@ No test functions.
 
 - TestMalformedStoredExtensionDefinitionsPreservedRaw
 - TestStoredScenarioScopeAndPartyExampleIgnored
+- TestUniverseBundledCharacters
 - TestUniverseCRUDAndIdentity
 - TestUniverseCreatedDate
 - TestUniverseLoreEntriesHomes

@@ -10,7 +10,10 @@ type StoredNote = StarredNote & { edit?: Record<string, unknown> };
 export const chat = reactive({
   activeChatId: 'c1' as string | null,
   contextPreview: null as { budget: { mcw: number; lore_ceiling?: number } } | null,
+  settings: null as { values: Record<string, unknown> } | null,
+  updateSettings: vi.fn(async (_values: Record<string, unknown>) => null),
 });
+export const collections = reactive({ universes: [] as unknown[], ensureLoaded: vi.fn(async () => {}) });
 export const lore = reactive({
   activeChatId: 'c1' as string | null,
   starred: [] as StarredNote[],
@@ -44,6 +47,7 @@ export async function storesMock(): Promise<Record<string, unknown>> {
     useManualCompression: () => ({ method: 'preview', hint: '' }),
     useChatLoreStore: () => lore,
     useChatStore: () => chat,
+    useCollectionsStore: () => collections,
     useGuidedStore: () => guided,
   };
 }
@@ -55,6 +59,9 @@ export function resetLore(
   setActivePinia(createPinia());
   chat.activeChatId = 'c1';
   chat.contextPreview = null;
+  chat.settings = null;
+  chat.updateSettings.mockClear();
+  collections.universes = [];
   for (const value of Object.values(lore)) if (vi.isMockFunction(value)) value.mockReset().mockResolvedValue(null);
   lore.writeNote.mockResolvedValue(true);
   lore.deleteNote.mockResolvedValue(true);

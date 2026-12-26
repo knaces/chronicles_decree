@@ -139,12 +139,23 @@
           ]
         },
 
-        // Party members added to a new chat. THIS PART IS ABOUT TO CHANGE.
-        // Only the name and an optional "character_id" (a character in this
-        // library) are used when a chat starts.
-        "cast": [
-          { "key": "guide", "name": "Bram" }
+        "lorebook_default_off": false, // [optional] [app] true: new chats start with this lorebook off
+
+        // Characters that come with the card. Each is a whole character: the
+        // fields of an item in character.jsonc, plus "key". They do nothing
+        // until they join a chat's party, which copies them into the library.
+        // Their pictures travel only in an archive (.tar.zst).
+        "characters": [
+          {
+            "key": "guide", // [required] [app] fixed id, unique in the card: a-z, 0-9, _ and -
+            "name": "Bram", // [required] [model] unique in the card
+            "data": {
+              "description": { "description": "{{self}} is the miller's son and knows every stair." }, // [model]
+              "notes": { "description": "" }
+            }
+          }
         ],
+        "characters_default_on": false, // [optional] [app] true: new chats start with all of them picked
 
         // Storage. The card defines it, every chat keeps its own values, and
         // everyone in the chat's party shares them.

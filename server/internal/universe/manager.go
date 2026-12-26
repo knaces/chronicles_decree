@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -24,6 +25,7 @@ type Manager struct {
 	db         *storage.DB
 	clock      func() time.Time
 	hooks      Hooks
+	sheets     *character.Manager // validates bundled characters, stores nothing
 	notify     func(kind, id string)
 	assets     func(ctx context.Context, tx storage.Tx, kind, id string) error
 	deleteRefs library.DeleteReferencePreparer
@@ -34,7 +36,8 @@ func New(db *storage.DB, clock func() time.Time, hooks Hooks) *Manager {
 	if clock == nil {
 		clock = time.Now
 	}
-	return &Manager{db: db, clock: clock, hooks: hooks}
+	return &Manager{db: db, clock: clock, hooks: hooks,
+		sheets: character.New(nil, clock, character.Hooks{NormalizeLoreSpec: hooks.NormalizeLoreSpec})}
 }
 
 // SetNotifier installs a post-commit change callback (kind, id).
@@ -147,42 +150,8 @@ func (m *Manager) validateData(data *CardData) error {
 	if err := m.hooks.validateRegex(data.Regex); err != nil {
 		return err
 	}
-	castKeys := map[string]bool{}
-	for i := range data.Cast {
-		row := &data.Cast[i]
-		row.Key = strings.TrimSpace(row.Key)
-		row.Name = strings.TrimSpace(row.Name)
-		row.CharacterID = strings.TrimSpace(row.CharacterID)
-		if row.Key == "" {
-			return apperr.Validation("cast key is required", fmt.Sprintf("data.cast[%d].key", i))
-		}
-		if castKeys[row.Key] {
-			return apperr.Validation("duplicate cast key", row.Key)
-		}
-		castKeys[row.Key] = true
-		if row.Name == "" {
-			return apperr.Validation("cast name is required", fmt.Sprintf("data.cast[%d].name", i))
-		}
-		row.CreatedBy = strings.TrimSpace(row.CreatedBy)
-		version, err := identity.NormalizeVersion(row.Version)
-		if err != nil {
-			return err
-		}
-		row.Version = version
-		row.Tags = library.CleanTags(row.Tags)
-		description, err := character.NormalizeEntry("description", row.Description)
-		if err != nil {
-			return err
-		}
-		row.Description = description
-		notes, err := character.NormalizeEntry("notes", row.Notes)
-		if err != nil {
-			return err
-		}
-		row.Notes = notes
-		if err := m.validateLoreEntries(row.Entries, fmt.Sprintf("data.cast[%d].entries", i)); err != nil {
-			return err
-		}
+	if err := m.validateCharacters(data.Characters); err != nil {
+		return err
 	}
 	if len(data.Extensions) > 0 {
 		if m.hooks.ValidateExtensions != nil {
@@ -197,6 +166,37 @@ func (m *Manager) validateData(data *CardData) error {
 			// must be non-empty and unique.
 			return err
 		}
+	}
+	return nil
+}
+
+// characterKeyRe keeps keys usable as one folder name on every system.
+var characterKeyRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+
+// validateCharacters checks bundled characters with the rules of the library
+// character manager.
+func (m *Manager) validateCharacters(rows []Character) error {
+	keys, names := map[string]bool{}, map[string]bool{}
+	for i := range rows {
+		row := &rows[i]
+		field := fmt.Sprintf("data.characters[%d]", i)
+		if !characterKeyRe.MatchString(row.Key) {
+			return apperr.Validation("invalid bundled character key",
+				field+".key: use 1 to 64 lower-case letters, digits, - or _")
+		}
+		if keys[row.Key] {
+			return apperr.Validation("duplicate bundled character key", row.Key)
+		}
+		keys[row.Key] = true
+		sheet, err := m.sheets.PrepareBundled(row.SheetInput)
+		if err != nil {
+			return apperr.Validation("invalid bundled character", field+": "+library.ErrorText(err))
+		}
+		if names[sheet.Name] {
+			return apperr.Validation("duplicate bundled character name", sheet.Name)
+		}
+		names[sheet.Name] = true
+		row.SheetInput = sheet
 	}
 	return nil
 }
@@ -565,7 +565,28 @@ func (m *Manager) updateRowTx(ctx context.Context, tx storage.Tx, current Card, 
 		}
 		return Card{}, apperr.Conflict("universe revision conflict", fresh)
 	}
+	var dropped []Character
+	for _, row := range current.Data.Characters {
+		if _, kept := updated.Data.Character(row.Key); !kept {
+			dropped = append(dropped, row)
+		}
+	}
+	if err := m.cleanCharacterAssets(ctx, tx, current.ID, dropped); err != nil {
+		return Card{}, err
+	}
 	return updated, nil
+}
+
+func (m *Manager) cleanCharacterAssets(ctx context.Context, tx storage.Tx, cardID string, rows []Character) error {
+	if m.assets == nil {
+		return nil
+	}
+	for _, row := range rows {
+		if err := m.assets(ctx, tx, kindName, CharacterMediaID(cardID, row.Key)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Delete removes a card by id with CAS on expectedRevision after the inbound
@@ -611,6 +632,9 @@ func (m *Manager) deleteTx(ctx context.Context, tx storage.Tx, id string, expect
 		if err := m.assets(ctx, tx, kindName, current.ID); err != nil {
 			return err
 		}
+	}
+	if err := m.cleanCharacterAssets(ctx, tx, current.ID, current.Data.Characters); err != nil {
+		return err
 	}
 	matched, err := storage.ExecCAS(ctx, tx, `DELETE FROM universe WHERE id = ? AND revision = ?`, current.ID, expectedRevision)
 	if err != nil {

@@ -1,5 +1,5 @@
 // Package universe owns universe cards (instructions, post instructions,
-// scenarios/greetings, embedded lorebook, card regex, cast rows, extension
+// scenarios/greetings, embedded lorebook, card regex, bundled characters, extension
 // definitions, tags) in the universe table. It is the sole writer of that
 // table and never stores promptbook references.
 package universe
@@ -42,22 +42,23 @@ type Scenario struct {
 	Greetings       []string `json:"greetings,omitempty"`
 }
 
-// CastRow is a universe-local character row. CharacterID optionally links a
-// library character sheet; rows without it seed name-only party members.
-type CastRow struct {
-	Key         string          `json:"key"`
-	Name        string          `json:"name"`
-	CharacterID string          `json:"character_id,omitempty"`
-	Note        string          `json:"note,omitempty"`
-	CreatedBy   string          `json:"created_by,omitempty"`
-	Version     string          `json:"version,omitempty"`
-	Tags        []string        `json:"tags,omitempty"`
-	Personality string          `json:"personality,omitempty"`
-	Example     string          `json:"example,omitempty"`
-	Description character.Entry `json:"description"`
-	Notes       character.Entry `json:"notes"`
-	Entries     []LoreEntry     `json:"entries,omitempty"`
-	Config      map[string]any  `json:"config,omitempty"`
+// Character is one character bundled with the card: a library character card
+// plus the key that names it inside the universe. A chat only uses it after it
+// is copied into the library and joins the party there.
+type Character struct {
+	Key string `json:"key"`
+	character.SheetInput
+}
+
+// CharacterMediaID is the gallery owner id of one bundled character. Its
+// pictures belong to the universe, so they are deleted with it.
+func CharacterMediaID(cardID, key string) string { return cardID + "." + key }
+
+// SplitMediaID separates a universe gallery owner id into the card id and the
+// bundled character key, which is empty for the gallery of the card itself.
+func SplitMediaID(id string) (cardID, key string) {
+	cardID, key, _ = strings.Cut(id, ".")
+	return cardID, key
 }
 
 // ExtensionDefinition is a declarative card extension definition. Its fields
@@ -107,10 +108,24 @@ type CardData struct {
 	Scenarios        []Scenario            `json:"scenarios,omitempty"`
 	Lorebook         []LoreEntry           `json:"lorebook,omitempty"`
 	Regex            json.RawMessage       `json:"regex,omitempty"`
-	Cast             []CastRow             `json:"cast,omitempty"`
+	Characters       []Character           `json:"characters,omitempty"`
 	Extensions       []ExtensionDefinition `json:"extensions,omitempty"`
 	// Voice names the speech provider's voice for the card's own replies.
 	Voice string `json:"voice,omitempty"`
+	// What a new chat starts with. The chat keeps its own choice, so a change
+	// here only reaches later chats.
+	LorebookDefaultOff  bool `json:"lorebook_default_off,omitempty"`
+	CharactersDefaultOn bool `json:"characters_default_on,omitempty"`
+}
+
+// Character returns the bundled character with the given key.
+func (d CardData) Character(key string) (Character, bool) {
+	for _, row := range d.Characters {
+		if row.Key == key {
+			return row, true
+		}
+	}
+	return Character{}, false
 }
 
 // ExtensionRaws returns the declared extension definition envelopes in card
