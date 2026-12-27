@@ -238,6 +238,15 @@ func normalizeChatOptions(opts ChatOptions) (map[string]any, error) {
 	if opts.IncludeReasoning != nil {
 		out["include_reasoning"] = *opts.IncludeReasoning
 	}
+	if opts.PDFInput != nil {
+		switch value := strings.TrimSpace(*opts.PDFInput); value {
+		case "":
+		case "on", "off":
+			out[optionPDFInput] = value
+		default:
+			return nil, apperr.Validation("invalid options", `pdf_input must be "on" or "off"`)
+		}
+	}
 	if len(opts.ExtraParams) > 0 {
 		out["extra_params"] = vals.CloneMap(opts.ExtraParams)
 	}

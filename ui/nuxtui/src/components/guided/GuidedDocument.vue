@@ -50,6 +50,27 @@ const costText = computed(() => {
   return `Cost ${cost} at the listed price.`;
 });
 
+const pageNote = computed(() => {
+  const pages = reader.scannedPages;
+  if (!emptyPages.value) return null;
+  if (!reader.takesPdf || !pages) {
+    return {
+      color: 'warning' as const,
+      title: `${emptyPages.value} ${emptyPages.value === 1 ? 'page has' : 'pages have'} no text and will not be read`,
+      description:
+        'They may be scanned pictures. Pick a connection whose model takes PDF files, or set "PDF files" to On in the connection.',
+    };
+  }
+  const fee = reader.chargesForReading
+    ? ' On OpenRouter, a model that cannot read PDFs itself costs $2 more per 1,000 pages for text recognition.'
+    : '';
+  return {
+    color: 'info' as const,
+    title: `${pages} scanned ${pages === 1 ? 'page is' : 'pages are'} sent as PDF`,
+    description: `The model reads the pictures itself, which is less exact than text and billed by the page, so the estimate is rough.${fee}`,
+  };
+});
+
 const startLabel = computed(() => {
   if (!reader.started) return 'Generate';
   return failed.value.length > 0 && done.value + failed.value.length === total.value
@@ -59,6 +80,7 @@ const startLabel = computed(() => {
 
 const startBlock = computed(() => {
   if (!guided.activeConnectionId) return 'Select a chat connection.';
+  if (total.value === 0) return 'There is nothing this connection can read.';
   if (guided.hasLiveRequest) return 'Wait for the draft being written, or stop it.';
   return null;
 });
@@ -72,17 +94,18 @@ async function start(): Promise<void> {
 
 <template>
   <section v-if="run" data-guided-document aria-label="Reading the material" class="flex min-w-0 flex-col gap-2">
-    <p class="m-0 text-meta text-muted" data-guided-document-size>
+    <p v-if="total" class="m-0 text-meta text-muted" data-guided-document-size>
       With a document attached, the material is read in {{ total }}
       {{ total === 1 ? 'part' : 'parts' }} and joined into one lorebook. Describe it is optional: it
       says what to take.
     </p>
     <UAlert
-      v-if="emptyPages"
-      color="warning"
+      v-if="pageNote"
+      data-guided-document-pages
+      :color="pageNote.color"
       variant="subtle"
-      :title="`${emptyPages} ${emptyPages === 1 ? 'page has' : 'pages have'} no text`"
-      description="They may be pictures. What is on them is not read."
+      :title="pageNote.title"
+      :description="pageNote.description"
     />
 
     <template v-if="!reader.started">

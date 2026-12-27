@@ -36,6 +36,14 @@ type Message struct {
 	// prompt prefix ends. They reach the wire only when the request carries a
 	// CacheControl; otherwise the message stays a plain string.
 	CacheBreaks []int `json:"-"`
+	// Files are PDFs sent along with Content, to a provider that reads them.
+	Files []File `json:"-"`
+}
+
+// File is one PDF, its bytes in base64.
+type File struct {
+	Name string
+	Data string
 }
 
 // Endpoint is the resolved dial target of an API row.

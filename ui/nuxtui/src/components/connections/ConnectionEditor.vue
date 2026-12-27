@@ -347,7 +347,7 @@ function speechOption(key: 'voice' | 'response_format' | 'instructions'): string
 }
 
 function setOption(
-  key: 'voice' | 'response_format' | 'speed' | 'instructions' | 'max_tokens' | 'min_similarity',
+  key: 'voice' | 'response_format' | 'speed' | 'instructions' | 'max_tokens' | 'min_similarity' | 'pdf_input',
   next: string | number | null,
 ): void {
   if (!value.value) return;
@@ -356,6 +356,12 @@ function setOption(
     return { ...prev, options: next === null || next === '' ? options : { ...options, [key]: next } };
   });
 }
+const PDF_INPUT_ITEMS = [
+  { label: 'Automatic', value: 'auto' },
+  { label: 'On', value: 'on' },
+  { label: 'Off', value: 'off' },
+];
+const pdfInput = computed(() => asText(value.value?.options.pdf_input) || 'auto');
 const replyLimit = computed(() => {
   const limit = value.value?.options.max_tokens;
   return typeof limit === 'number' ? limit : null;
@@ -719,7 +725,7 @@ const optionsLabel = computed(() => `${typeLabel.value} options (JSON)`);
 
 // Mirrors the server's strict option structs (server/internal/provider/types.go).
 const CHAT_OPTION_KEYS =
-  'temperature, top_p, top_k, min_p, top_a, max_tokens, max_completion_tokens, frequency_penalty, presence_penalty, repetition_penalty, seed, stop, reasoning, reasoning_effort, thinking, include_reasoning, extra_params';
+  'temperature, top_p, top_k, min_p, top_a, max_tokens, max_completion_tokens, frequency_penalty, presence_penalty, repetition_penalty, seed, stop, reasoning, reasoning_effort, thinking, include_reasoning, pdf_input, extra_params';
 const IMAGE_OPTION_KEYS =
   'size, width, height, steps, cfg, negative_prompt, seed, n, quality, style, response_format, extra_params';
 const SPEECH_OPTION_KEYS = 'voice, response_format, speed, instructions, extra_params';
@@ -1201,6 +1207,21 @@ const deleteMessage = computed(() => {
                 :picks="replyPicks"
                 class="mt-1.5"
                 @update:model-value="(next) => setOption('max_tokens', next)"
+              />
+            </FormField>
+            <FormField
+              v-if="value.type === 'chat'"
+              label="PDF files"
+              name="pdf_input"
+              help="Whether scanned PDF pages can be sent to this model as they are, in guided lorebooks. Automatic goes by the provider and the model list: OpenRouter takes them, NanoGPT and local models do not."
+            >
+              <USelect
+                data-connection-pdf-input
+                :items="PDF_INPUT_ITEMS"
+                :model-value="pdfInput"
+                aria-label="PDF files"
+                class="w-full max-w-56"
+                @update:model-value="(next) => setOption('pdf_input', next === 'auto' ? null : String(next))"
               />
             </FormField>
           </FormSection>

@@ -53,23 +53,25 @@ func (c ProviderConfig) RoutingMap() map[string]any {
 
 // ChatOptions is the strict typed option schema for chat connections.
 type ChatOptions struct {
-	Temperature         *float64       `json:"temperature,omitempty"`
-	TopP                *float64       `json:"top_p,omitempty"`
-	TopK                *int           `json:"top_k,omitempty"`
-	MaxTokens           *int           `json:"max_tokens,omitempty"`
-	MaxCompletionTokens *int           `json:"max_completion_tokens,omitempty"`
-	FrequencyPenalty    *float64       `json:"frequency_penalty,omitempty"`
-	PresencePenalty     *float64       `json:"presence_penalty,omitempty"`
-	Seed                *int64         `json:"seed,omitempty"`
-	Stop                []string       `json:"stop,omitempty"`
-	MinP                *float64       `json:"min_p,omitempty"`
-	TopA                *float64       `json:"top_a,omitempty"`
-	RepetitionPenalty   *float64       `json:"repetition_penalty,omitempty"`
-	Reasoning           *string        `json:"reasoning,omitempty"`
-	ReasoningEffort     *string        `json:"reasoning_effort,omitempty"`
-	Thinking            *bool          `json:"thinking,omitempty"`
-	IncludeReasoning    *bool          `json:"include_reasoning,omitempty"`
-	ExtraParams         map[string]any `json:"extra_params,omitempty"`
+	Temperature         *float64 `json:"temperature,omitempty"`
+	TopP                *float64 `json:"top_p,omitempty"`
+	TopK                *int     `json:"top_k,omitempty"`
+	MaxTokens           *int     `json:"max_tokens,omitempty"`
+	MaxCompletionTokens *int     `json:"max_completion_tokens,omitempty"`
+	FrequencyPenalty    *float64 `json:"frequency_penalty,omitempty"`
+	PresencePenalty     *float64 `json:"presence_penalty,omitempty"`
+	Seed                *int64   `json:"seed,omitempty"`
+	Stop                []string `json:"stop,omitempty"`
+	MinP                *float64 `json:"min_p,omitempty"`
+	TopA                *float64 `json:"top_a,omitempty"`
+	RepetitionPenalty   *float64 `json:"repetition_penalty,omitempty"`
+	Reasoning           *string  `json:"reasoning,omitempty"`
+	ReasoningEffort     *string  `json:"reasoning_effort,omitempty"`
+	Thinking            *bool    `json:"thinking,omitempty"`
+	IncludeReasoning    *bool    `json:"include_reasoning,omitempty"`
+	// PDFInput overrides whether the model takes a PDF file: "on" or "off".
+	PDFInput    *string        `json:"pdf_input,omitempty"`
+	ExtraParams map[string]any `json:"extra_params,omitempty"`
 }
 
 // ImageOptions is the strict typed option schema for image connections.

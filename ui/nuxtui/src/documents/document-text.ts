@@ -1,13 +1,27 @@
-// The text of a document the user picked, read in the browser: PDF with a text
-// layer, Word (docx), Markdown and plain text. The file itself is not sent
-// anywhere; only its text goes to the model, as quoted source material.
+// The text of a document the user picked, read in the browser: PDF, Word
+// (docx), Markdown and plain text. Only its text goes to the model, as quoted
+// source material. A PDF page without text, a scan, is also cut out into small
+// PDFs for a model that can read the file itself.
 
 export interface DocumentText {
   text: string;
   /** PDF only: how many pages there are, and how many hold no text. */
   pages?: number;
   emptyPages?: number;
+  /** PDF only: the pages without text, as PDFs of a few pages each. */
+  scans?: ScannedPages[];
 }
+
+export interface ScannedPages {
+  /** Page numbers, from 1. */
+  pages: number[];
+  /** The PDF of these pages, in base64. */
+  data: string;
+}
+
+/** Pages sent together, and the most base64 characters of one such PDF. */
+const SCAN_PAGES = 10;
+const SCAN_CHARS = 20_000_000;
 
 /** A document that cannot be read; the message is for the user. */
 export class DocumentError extends Error {}
@@ -29,7 +43,7 @@ export async function readDocument(file: File): Promise<DocumentText> {
     throw new DocumentError('This kind of file cannot be read. Use PDF, docx, txt or md.');
   }
   result.text = tidy(result.text);
-  if (!result.text) throw new DocumentError('This document has no text.');
+  if (!result.text && !result.scans?.length) throw new DocumentError('This document has no text.');
   return result;
 }
 
@@ -93,7 +107,7 @@ async function readPdf(file: File): Promise<DocumentText> {
   try {
     const doc = await task.promise;
     const pages: string[] = [];
-    let empty = 0;
+    const empty: number[] = [];
     let characters = 0;
     for (let number = 1; number <= doc.numPages; number += 1) {
       const page = await doc.getPage(number);
@@ -105,17 +119,37 @@ async function readPdf(file: File): Promise<DocumentText> {
         if (item.hasEOL) text += '\n';
       }
       const length = text.replace(/\s/g, '').length;
-      if (length === 0) empty += 1;
+      if (length === 0) empty.push(number);
       characters += length;
       pages.push(text.trim());
       page.cleanup();
     }
-    if (characters < doc.numPages * SCANNED_PAGE_CHARS) {
-      throw new DocumentError(
-        'This PDF is only scanned pictures: it has no text to read. Run it through text recognition (OCR) first.',
-      );
+    // Almost no text on any page: a scan, perhaps with page numbers on it.
+    const scanned = characters < doc.numPages * SCANNED_PAGE_CHARS;
+    const numbers = scanned ? pages.map((_, index) => index + 1) : empty;
+    const scans: ScannedPages[] = [];
+    const cut = async (group: number[]): Promise<void> => {
+      const bytes = await doc.extractPages([
+        { document: null, includePages: group.map((number) => number - 1) },
+      ]);
+      const data = base64(bytes);
+      if (data.length > SCAN_CHARS && group.length > 1) {
+        const half = Math.ceil(group.length / 2);
+        await cut(group.slice(0, half));
+        await cut(group.slice(half));
+      } else if (data.length <= SCAN_CHARS) {
+        scans.push({ pages: group, data });
+      }
+    };
+    for (let from = 0; from < numbers.length; from += SCAN_PAGES) {
+      await cut(numbers.slice(from, from + SCAN_PAGES));
     }
-    return { text: pages.filter(Boolean).join('\n\n'), pages: doc.numPages, emptyPages: empty };
+    return {
+      text: scanned ? '' : pages.filter(Boolean).join('\n\n'),
+      pages: doc.numPages,
+      emptyPages: numbers.length,
+      scans,
+    };
   } catch (err) {
     if (err instanceof DocumentError) throw err;
     if (err instanceof Error && err.name === 'PasswordException') {
@@ -125,4 +159,12 @@ async function readPdf(file: File): Promise<DocumentText> {
   } finally {
     await task.destroy();
   }
+}
+
+function base64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let from = 0; from < bytes.length; from += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(from, from + 0x8000));
+  }
+  return btoa(binary);
 }

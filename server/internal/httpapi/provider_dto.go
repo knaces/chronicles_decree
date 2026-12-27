@@ -166,11 +166,13 @@ type ConnectionDTO struct {
 	// ModelContextWindow and ModelMaxOutput are what the model can take and
 	// answer with; absent when not known. The listed window goes before the
 	// model catalog's.
-	ModelContextWindow int   `json:"model_context_window,omitempty"`
-	ModelMaxOutput     int   `json:"model_max_output,omitempty"`
-	CreatedAt          int64 `json:"created_at"`
-	UpdatedAt          int64 `json:"updated_at"`
-	Revision           int64 `json:"revision"`
+	ModelContextWindow int `json:"model_context_window,omitempty"`
+	ModelMaxOutput     int `json:"model_max_output,omitempty"`
+	// TakesPDF says a PDF file can be sent to this chat connection.
+	TakesPDF  bool  `json:"takes_pdf,omitempty"`
+	CreatedAt int64 `json:"created_at"`
+	UpdatedAt int64 `json:"updated_at"`
+	Revision  int64 `json:"revision"`
 }
 
 // ConnectionInput is POST /connections. Raw JSON fields are validated by the
@@ -409,6 +411,7 @@ func (h *handlers) connectionDTOWithCacheIdentity(c *Call, row provider.Connecti
 		if api, err := c.Space.Providers.GetAPI(c.Context, row.APIID); err == nil {
 			dto.ModelContextWindow, dto.ModelMaxOutput = c.Space.Providers.ModelLimits(api.Protocol, row)
 			dto.ContextSize = c.Space.Providers.HeldContextSize(api.Protocol, row)
+			dto.TakesPDF = row.Type == "chat" && c.Space.Providers.TakesPDF(api.Protocol, row.Model, dto.Options)
 		}
 	}
 	return dto, nil

@@ -325,6 +325,9 @@ func buildChatRequest(conn Connection, req OpenChatRequest) (*api.Request, error
 	typed := map[string]any{}
 	params := map[string]any{}
 	for key, value := range options {
+		if key == optionPDFInput {
+			continue // the app's own; no provider field
+		}
 		if key == "extra_params" {
 			if value == nil {
 				continue

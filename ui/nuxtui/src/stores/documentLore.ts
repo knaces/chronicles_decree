@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref, shallowReactive, watch } from 'vue';
 import { sync } from '@/sync';
-import { readDocument, DocumentError } from '@/documents/document-text';
+import { readDocument, DocumentError, type ScannedPages } from '@/documents/document-text';
 import {
   documentArtifact,
   documentEntries,
@@ -29,6 +29,9 @@ import { useTokenCountsStore } from './tokenCounts';
 export const DOCUMENT_KIND = 'document';
 export const DEFAULT_PART_TOKENS = 6000;
 export const PART_TOKEN_PICKS = [3000, 6000, 12000];
+/** Rough tokens a scanned page is billed as, and gives as entries, for the estimate. */
+const SCAN_PAGE_TOKENS = 1500;
+const SCAN_PAGE_OUTPUT = 200;
 /** A rough share of a document that comes back as entries, for the estimate. */
 const OUTPUT_SHARE = 0.3;
 
@@ -38,6 +41,7 @@ export interface DocumentFile {
   tokens: number;
   pages?: number;
   emptyPages?: number;
+  scans?: ScannedPages[];
 }
 
 export interface DocumentPart {
@@ -46,6 +50,8 @@ export interface DocumentPart {
   text: string;
   /** Looks the subject up on the web; it has no text of its own. */
   search?: boolean;
+  /** Scanned pages of a file, sent as PDF; it has no text. */
+  scan?: { file: number; index: number };
   state: 'todo' | 'done' | 'failed';
   entries?: DocumentEntry[];
   error?: string;
@@ -163,6 +169,29 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
     return tokens > 0 ? (length / tokens) * partTokens : partTokens * 4;
   }
 
+  const connection = computed(() =>
+    settings.chatConnections.find((entry) => entry.id === guided.activeConnectionId),
+  );
+  /** Whether scanned pages can go to the model as they are. */
+  const takesPdf = computed(() => connection.value?.takes_pdf === true);
+  /** OpenRouter charges for reading a PDF a model cannot read itself. */
+  const chargesForReading = computed(
+    () => settings.apis.find((api) => api.id === connection.value?.api_id)?.protocol === 'openrouter',
+  );
+  const scannedPages = computed(() =>
+    (run.value?.files ?? []).reduce(
+      (sum, file) => sum + (file.scans ?? []).reduce((pages, scan) => pages + scan.pages.length, 0),
+      0,
+    ),
+  );
+
+  function pageLabel(pages: readonly number[]): string {
+    const first = pages[0];
+    const last = pages[pages.length - 1];
+    if (first === last) return `page ${first}`;
+    return last - first === pages.length - 1 ? `pages ${first} to ${last}` : `pages ${first} and others`;
+  }
+
   /** The parts the run would be read in, with what the step holds now. */
   function plan(current: DocumentRun): DocumentPart[] {
     const size = partLength(current.files, current.partTokens);
@@ -180,6 +209,20 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
         state: 'todo' as const,
       }));
     });
+    // Scans come after the text: a model that refuses them stops the run there,
+    // with everything else read.
+    if (takesPdf.value) {
+      current.files.forEach((file, at) => {
+        (file.scans ?? []).forEach((scan, index) => {
+          parts.push({
+            title: `${file.name}, ${pageLabel(scan.pages)}`,
+            text: '',
+            scan: { file: at, index },
+            state: 'todo',
+          });
+        });
+      });
+    }
     if (guided.webSearchActive) {
       parts.push({ title: 'Web search', text: '', search: true, state: 'todo' });
     }
@@ -205,6 +248,7 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
       if (read.pages !== undefined) {
         added.pages = read.pages;
         added.emptyPages = read.emptyPages ?? 0;
+        if (read.scans?.length) added.scans = read.scans;
       }
       loaded.add(at);
       set(at, {
@@ -292,8 +336,13 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
     const template = guided.catalogTemplate(DOCUMENT_KIND);
     const overhead = Math.ceil((template.length + 1200) / 4);
     const textTokens = left.reduce((sum, part) => sum + Math.ceil(part.text.length * share), 0);
-    const inputTokens = textTokens + left.length * overhead;
-    const outputTokens = Math.ceil(textTokens * OUTPUT_SHARE);
+    const scanPages = left.reduce(
+      (sum, part) =>
+        sum + (part.scan ? (current.files[part.scan.file]?.scans?.[part.scan.index]?.pages.length ?? 0) : 0),
+      0,
+    );
+    const inputTokens = textTokens + scanPages * SCAN_PAGE_TOKENS + left.length * overhead;
+    const outputTokens = Math.ceil(textTokens * OUTPUT_SHARE) + scanPages * SCAN_PAGE_OUTPUT;
     const known = price.value;
     return {
       inputTokens,
@@ -376,17 +425,19 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
       }
       state.label = `Part ${index + 1} of ${current.parts.length}`;
       const names = knownNames(mergeEntries(entriesOf(current)));
+      const scan = part.scan && current.files[part.scan.file]?.scans?.[part.scan.index];
       const sources = [
-        ...(part.search ? [] : [{ title: part.title, text: part.text }]),
+        ...(part.search || part.scan ? [] : [{ title: part.title, text: part.text }]),
         ...(names ? [{ title: 'Entries made from earlier parts', text: names }] : []),
       ];
       const brief = part.search
         ? `Search the web about "${current.name}" and the entries listed in the sources. Give entries for what they do not cover yet, and add to one by using exactly its title.`
-        : `Make the entries for part ${index + 1} of ${current.parts.length} of the material for the lorebook "${current.name}".`;
-      const outcome = await guided.runHidden(
-        current.host,
-        payload(current, brief, sources, part.search === true),
-      );
+        : scan
+          ? `Make the entries for the attached PDF, scanned pages of "${part.title}", part ${index + 1} of ${current.parts.length} of the material for the lorebook "${current.name}".`
+          : `Make the entries for part ${index + 1} of ${current.parts.length} of the material for the lorebook "${current.name}".`;
+      const request = payload(current, brief, sources, part.search === true);
+      if (scan) request.files = [{ name: `${part.title}.pdf`, data: scan.data }];
+      const outcome = await guided.runHidden(current.host, request);
       if (outcome.state === 'done') {
         part.state = 'done';
         part.entries = documentEntries(outcome.artifact);
@@ -399,6 +450,9 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
         part.error = outcome.truncated
           ? 'The answer hit the output limit. Retrying cuts this part in two.'
           : outcome.message || 'This part could not be read.';
+        if (part.scan && !outcome.badResult) {
+          part.error = `The scanned pages were not taken: ${part.error} "Use what is read" goes on without them.`;
+        }
         if (outcome.truncated) part.truncated = true;
         // A provider that refuses or cannot be reached would refuse the rest too.
         if (!outcome.badResult) {
@@ -476,6 +530,9 @@ export const useDocumentLoreStore = defineStore('documentLore', () => {
     running,
     started,
     parts,
+    takesPdf,
+    chargesForReading,
+    scannedPages,
     removeFile,
     reading,
     readError,

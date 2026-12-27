@@ -1,6 +1,9 @@
 package api
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Explicit cache breakpoint TTLs. The short one is the wire default and is
 // sent without a ttl field.
@@ -30,9 +33,15 @@ type cacheControlField struct {
 	TTL  string `json:"ttl,omitempty"`
 }
 
+type filePartData struct {
+	Filename string `json:"filename"`
+	FileData string `json:"file_data"`
+}
+
 type contentPart struct {
 	Type         string             `json:"type"`
-	Text         string             `json:"text"`
+	Text         string             `json:"text,omitempty"`
+	File         *filePartData      `json:"file,omitempty"`
 	CacheControl *cacheControlField `json:"cache_control,omitempty"`
 }
 
@@ -79,6 +88,10 @@ func (p *openAIProtocol) cacheBreakRole(role string) bool {
 // frameMessages renders messages for the wire. Without a cache control, or
 // without any break, it returns the plain string messages unchanged.
 func (p *openAIProtocol) frameMessages(messages []Message, control *CacheControl) any {
+	if slices.ContainsFunc(messages, func(m Message) bool { return len(m.Files) > 0 }) {
+		// A request with files is a single guided call; it sets no cache breaks.
+		return frameFiles(messages)
+	}
 	if control == nil {
 		return messages
 	}
@@ -101,6 +114,27 @@ func (p *openAIProtocol) frameMessages(messages []Message, control *CacheControl
 		}
 		if start < len(msg.Content) {
 			parts = append(parts, contentPart{Type: "text", Text: msg.Content[start:]})
+		}
+		out = append(out, partsMessage{Role: msg.Role, Content: parts})
+	}
+	return out
+}
+
+// frameFiles renders a message with files as a text part and one file part
+// each, in the shape OpenAI and OpenRouter take.
+func frameFiles(messages []Message) []any {
+	out := make([]any, 0, len(messages))
+	for _, msg := range messages {
+		if len(msg.Files) == 0 {
+			out = append(out, msg)
+			continue
+		}
+		parts := []contentPart{{Type: "text", Text: msg.Content}}
+		for _, file := range msg.Files {
+			parts = append(parts, contentPart{Type: "file", File: &filePartData{
+				Filename: file.Name,
+				FileData: "data:application/pdf;base64," + file.Data,
+			}})
 		}
 		out = append(out, partsMessage{Role: msg.Role, Content: parts})
 	}

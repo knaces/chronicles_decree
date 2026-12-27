@@ -95,6 +95,7 @@ type Request struct {
 	Inputs       map[string]string
 	Sources      []Source // texts the user picked as material
 	WebSearch    bool     // let the provider search the web
+	Files        []File   // PDF pages sent as they are
 }
 
 type cardPayload struct {
@@ -106,6 +107,7 @@ type cardPayload struct {
 	Context      string   `json:"context,omitempty"`
 	Sources      []Source `json:"sources,omitempty"`
 	WebSearch    bool     `json:"web_search,omitempty"`
+	Files        []File   `json:"files,omitempty"`
 }
 
 func (p cardPayload) request() Request {
@@ -118,6 +120,7 @@ func (p cardPayload) request() Request {
 		Context:      p.Context,
 		Sources:      p.Sources,
 		WebSearch:    p.WebSearch,
+		Files:        p.Files,
 	}
 }
 
@@ -417,6 +420,9 @@ func (m *Manager) Prepare(ctx context.Context, req Request) (*Prepared, error) {
 	}
 	research := researchText(req.Sources)
 	messages := withResearch(rendered.Messages(), research, req.WebSearch)
+	if err := m.attachFiles(entry.spec, req.Files, snapshot, messages); err != nil {
+		return nil, err
+	}
 	prompt := rendered.Prompt
 	if research != "" || req.WebSearch {
 		parts := make([]string, len(messages))

@@ -695,6 +695,8 @@ export interface GuidedRequestPayload {
   context?: string;
   sources?: GuidedSource[];
   web_search?: boolean;
+  /** PDF pages sent as they are. */
+  files?: { name: string; data: string }[];
 }
 
 export interface GuidedPayloadInput {

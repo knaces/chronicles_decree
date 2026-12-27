@@ -19,6 +19,7 @@ type KindSpec struct {
 	ShippedTemplate string
 	ShippedSchema   map[string]any
 	Research        bool // takes source texts and the provider's web search
+	Files           bool // takes PDF pages sent as they are
 	Validate        func(artifact map[string]any) []FieldError
 }
 
@@ -200,6 +201,7 @@ func builtinKindSpecs() []KindSpec {
 			Label:       "Document",
 			Description: "Take lorebook entries from one part of a document",
 			Research:    true,
+			Files:       true,
 			Validate:    validateDocumentArtifact,
 		},
 	}
