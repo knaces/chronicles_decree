@@ -81,6 +81,11 @@ func TestPicturePromptOfAnUnsavedCard(t *testing.T) {
 		t.Fatalf("character prompt = %+v", got)
 	}
 
+	got = ask(httpapi.CardPicturePromptRequest{Character: &character.SheetInput{Name: "Ada", Data: character.SheetData{Description: character.Entry{Description: "{{self}} counts twice."}}}})
+	if got.Prompt != "Portrait of Ada\nAda counts twice." {
+		t.Fatalf("prompt with a name in it = %q", got.Prompt)
+	}
+
 	world := universe.CardInput{Name: "Harbor", Data: universe.CardData{
 		Instructions: []universe.InstructionSet{{Name: "narrator", Instructions: "You narrate."}},
 		Scenarios: []universe.Scenario{{

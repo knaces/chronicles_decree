@@ -11,6 +11,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/macros"
 	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/promptscope"
 	"chronicles-decree/server/internal/provider"
@@ -933,7 +934,7 @@ func buildEntityPrompt(info EntityDetails, style string) string {
 			parts = append(parts, part)
 		}
 	}
-	prompt := strings.Join(parts, "\n")
+	prompt := macros.ExpandSelf(strings.Join(parts, "\n"), name)
 	return withLooks(prompt, looksFor(info.Cast, prompt, false))
 }
 
