@@ -367,6 +367,7 @@
               "single_sticky": { "type": "string" },
               "single_asked": { "type": "string" },
               "single_chat": { "type": "string" },
+              "narrator": { "type": "string" },
               "group": { "type": "string" },
               "group_sticky": { "type": "string" },
               "cot": { "type": "string" },
@@ -673,6 +674,9 @@ If {{party}} is onstage and silent, output an empty <turn> block: <turn characte
 </turn>
 
 {{party}} acts or speaks in this response, even if only briefly. Keep your response concise and consistent with existing personalities.>>>,
+        // Goes to the narrator of a narrative chat, with {{party}} for the
+        // members who reply by themselves. Not sent when there are none.
+        "narrator": <<<{{party}} speak for themselves in replies of their own, which come after yours. Whatever the instructions above say about playing everyone, do not write their words, thoughts or decisions: mention them only as far as the scene needs it, and leave them something to answer. Only if the instructions above make you one of them, play that one as told.>>>,
         // Used in party chats, where members and the user talk as equals.
         "single_chat": <<<This is a group conversation between equals: nobody narrates and nobody leads. The setting may come with instructions written for a narrator. Take the world, its rules, its facts and its tone from them, and leave out every task of narrating, of playing the other people, or of moving the story. It is {{party}}'s turn. Write only what {{party}} says and does right now, in answer to the latest messages: react, answer, disagree, ask, or change the subject, as {{party}} would. Speak to the others by name when it matters who is meant. Never write for {{user}} or for anyone else, and do not move time or place along. Wrap the response in a <turn> block using their exact name:
 

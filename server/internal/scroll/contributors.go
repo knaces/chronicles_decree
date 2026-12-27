@@ -1003,7 +1003,7 @@ func profileTailBlocks(snap Snapshot, entry *entryState, profile ProfileKind, su
 		plan = ProfilePlan{
 			Kind: ProfileScene, Surface: surface,
 			PostInstructions: postInstructions, PromptbookPost: pbPost,
-			ActionWriter: action, COT: snap.COTInstruction, Final: snap.FinalInstruction,
+			ActionWriter: action, Narrator: snap.PartyPrompts.Narrator, COT: snap.COTInstruction, Final: snap.FinalInstruction,
 		}
 	case ProfilePartyPiggyback:
 		plan = ProfilePlan{

@@ -100,6 +100,7 @@ const BASE_EFFECTIVE = {
       single_sticky: 'single sticky',
       single_asked: 'single asked',
       single_chat: 'single chat',
+      narrator: 'narrator',
     },
   },
 };
@@ -272,6 +273,7 @@ describe('DefaultsTab', () => {
       'prompting.party.single_sticky',
       'prompting.party.single_asked',
       'prompting.party.single_chat',
+      'prompting.party.narrator',
     ]) {
       expect(field(app, path).exists(), path).toBe(true);
     }

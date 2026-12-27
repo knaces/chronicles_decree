@@ -24,6 +24,7 @@ import (
 	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/lorebook"
+	"chronicles-decree/server/internal/macros"
 	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/promptbook"
@@ -257,7 +258,32 @@ func (r *promptProfileResolver) resolve(
 		return chat.PromptProfileData{}, err
 	}
 	applyPromptProfilePieces(effective, settings, &out)
+	out.PartyPrompts.Narrator = narratorInstruction(effective, settings, roster, out.Characters)
 	return out, nil
+}
+
+// narratorInstruction tells the narrator whose lines are not theirs: the members
+// who reply by themselves. A muted member, one whose character is gone, and
+// everyone while the party is off stay with the narrator. A free-form party has
+// no narrator.
+func narratorInstruction(
+	effective, settings map[string]any, roster scroll.PartyRoster, characters map[string]scroll.CharacterSheet,
+) string {
+	if chat.IsPartyChat(settings) || !party.PartyEnabled(settings) {
+		return ""
+	}
+	var names []string
+	for _, member := range roster.Members {
+		id := strings.TrimSpace(member.CharacterID)
+		_, known := characters[id]
+		if name := strings.TrimSpace(roster.Names[member.ID]); name != "" && member.Enabled && !member.IsUser && (id == "" || known) {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return macros.ExpandParty(promptStringPath(effective, "prompting.party.narrator"), strings.Join(names, ", "))
 }
 
 // applyPromptProfilePieces maps the effective prompting.* profile config keys

@@ -33,7 +33,9 @@ type ProfilePlan struct {
 	Example          *Block
 	Instructions     []Block // tailInstructions
 	PostInstructions []Block
-	PromptbookPost   []Block
+	// Narrator tells the scene call whose lines are not its own.
+	Narrator       string
+	PromptbookPost []Block
 
 	Notice     string
 	PartyPost  string
@@ -80,6 +82,9 @@ func (p ProfilePlan) Blocks() []Block {
 		blocks = append(blocks, p.Instructions...)
 		blocks = append(blocks, p.PostInstructions...)
 		blocks = append(blocks, p.PromptbookPost...)
+		if strings.TrimSpace(p.Narrator) != "" {
+			blocks = append(blocks, profileSystemBlock(SourcePartyPrompt, "party-narrator", p.Narrator))
+		}
 		blocks = appendProfileCOT(blocks, p.COT)
 		blocks = appendProfileFinal(blocks, p.Final, p.FinalName)
 		blocks = appendMainBlocks(blocks, p.Main)

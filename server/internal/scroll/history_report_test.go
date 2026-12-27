@@ -3,6 +3,7 @@ package scroll
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -108,6 +109,26 @@ func TestCOTInstructionFollowsTheSplit(t *testing.T) {
 			if got := len(blocksBySource(p.Blocks, SourceCOTInstruction)); (got == 1) != c.want {
 				t.Errorf("case %d, %s: %d COT instructions, want %v", i, profile, got, c.want)
 			}
+		}
+	}
+}
+
+// Only the narrator is told whose lines are not theirs, and after the history.
+func TestNarratorLeavesMembersLines(t *testing.T) {
+	snap := Snapshot{COTInstruction: "ASK", PartyPrompts: PartyPrompts{Narrator: "LEAVE Mira"}}
+	for _, profile := range []ProfileKind{ProfileScene, ProfilePartyPiggyback, ProfilePartyShort, ProfileUniverseParty, ProfileUniverseShort} {
+		p, err := newEngineForTest(nil, nil).Pull(context.Background(), &memSource{snap: snap}, PullRequest{
+			Window: Window{ChatID: "c", Profile: profile, Surface: SurfaceForProfile(profile), Main: Main{Kind: MainText, Text: "Hi"}}, Connection: testConn(8000),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := slices.IndexFunc(p.Blocks, func(b Block) bool { return b.Text == "LEAVE Mira" })
+		if (at >= 0) != (profile == ProfileScene) {
+			t.Errorf("%s: block at %d", profile, at)
+		}
+		if at >= 0 && (p.Blocks[at].Section != SectionVolatile || p.Blocks[at+1].Source != SourceCOTInstruction) {
+			t.Errorf("%s: block %+v, then %s", profile, p.Blocks[at], p.Blocks[at+1].Source)
 		}
 	}
 }

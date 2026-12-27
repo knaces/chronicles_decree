@@ -415,17 +415,19 @@ type PartyPrompts struct {
 	Profile    []Block  `json:"profile,omitempty"`
 	MemberInfo string   `json:"member_info,omitempty"`
 	// Members follow MemberInfo in the same block.
-	Members           []MemberFacts `json:"members,omitempty"`
-	COT               string        `json:"cot,omitempty"`
-	Post              string        `json:"post,omitempty"`
-	Single            string        `json:"single,omitempty"`
-	SingleSticky      string        `json:"single_sticky,omitempty"`
-	SingleAsked       string        `json:"single_asked,omitempty"`
-	SingleChat        string        `json:"single_chat,omitempty"`
-	Group             string        `json:"group,omitempty"`
-	GroupSticky       string        `json:"group_sticky,omitempty"`
-	PostPiggyback     string        `json:"post_piggyback,omitempty"`
-	InstructionAppend string        `json:"instruction_append,omitempty"`
+	Members      []MemberFacts `json:"members,omitempty"`
+	COT          string        `json:"cot,omitempty"`
+	Post         string        `json:"post,omitempty"`
+	Single       string        `json:"single,omitempty"`
+	SingleSticky string        `json:"single_sticky,omitempty"`
+	SingleAsked  string        `json:"single_asked,omitempty"`
+	SingleChat   string        `json:"single_chat,omitempty"`
+	// Narrator goes to the scene call only, with the names already filled in.
+	Narrator          string `json:"narrator,omitempty"`
+	Group             string `json:"group,omitempty"`
+	GroupSticky       string `json:"group_sticky,omitempty"`
+	PostPiggyback     string `json:"post_piggyback,omitempty"`
+	InstructionAppend string `json:"instruction_append,omitempty"`
 }
 
 // MemberFacts is what one party call says about a member it writes, or a

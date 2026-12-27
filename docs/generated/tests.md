@@ -1445,6 +1445,7 @@ No test functions.
 - TestMainReferenceMovesWithoutRebuild
 - TestMarkCacheColdClearsChainAndForcesRebuild
 - TestMemberDescriptionIsSentOnce
+- TestNarratorLeavesMembersLines
 - TestNilExtensionsContributorOmitted
 - TestOwnInstructionsLeaveTheStorysPrefixAlone
 - TestPartyCallsKeepTheirOwnPrefixWhenContentDiffers
@@ -1655,6 +1656,7 @@ No test functions.
 - TestLocalModelsHaveNoCachePolicy
 - TestLoreFromEverySourceIsSentOnce
 - TestLorebookSwitch
+- TestNarratorIsToldWhoRepliesThemselves
 - TestNormalChatRoleDefaultOverrideClearAndMissing
 - TestNoteOrderPastNine
 - TestNoteProbe

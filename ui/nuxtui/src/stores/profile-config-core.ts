@@ -652,6 +652,14 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     control: 'textarea',
   },
   {
+    path: 'prompting.party.narrator',
+    tab: 'defaults',
+    section: 'Party prompt',
+    subgroup: 'Whose turn it is',
+    label: 'For the narrator: whose lines to leave out',
+    control: 'textarea',
+  },
+  {
     path: 'prompting.party.single_chat',
     tab: 'defaults',
     section: 'Party prompt',

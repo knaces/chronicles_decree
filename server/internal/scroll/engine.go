@@ -1811,6 +1811,7 @@ func (e *ScrollEngine) buildPayload(
 		plan.Extension = keptExt.Blocks
 		plan.PostInstructions = postInstructions
 		plan.PromptbookPost = promptbookPost
+		plan.Narrator = snap.PartyPrompts.Narrator
 		plan.COT = snap.COTInstruction
 		plan.Final = strings.TrimSpace(snap.FinalInstruction)
 		plan.BasePrefixHash = entry.prefixHash

@@ -77,6 +77,8 @@ export const PROFILE_HELP: Record<string, string> = {
     'The same for a member who stays in the scene. It also tells them to write OFFSTAGE to leave.',
   'prompting.party.single_asked':
     'Asks a member you told to reply now. It should not offer to stay silent. Keep the <turn> tags.',
+  'prompting.party.narrator':
+    'Keeps the narrator from speaking for party members who then answer themselves. {{party}} is their names; muted members are not among them. Empty sends nothing.',
   'prompting.party.single_chat':
     'Asks a member of a free-form party for their turn, where no narrator writes. Keep the <turn> tags.',
   'prompting.party.group':
