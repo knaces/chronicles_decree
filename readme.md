@@ -185,7 +185,7 @@ Each project keeps its own design docs in its own folder. Every page says what i
 
 ## License
 
-[AGPL-3.0](LICENSE): anyone may use, change and share the app. Whoever shares a changed version, or lets others use one over a network, must offer them its source under the same license. Code and data by others: [third-party notices](server/THIRD_PARTY_NOTICES.txt).
+[AGPL-3.0](LICENSE): anyone may use, change and share the app. Whoever shares a changed version, or lets others use one over a network, must offer them its source under the same license. Each build comes with the licenses of the code and data by others in it (`THIRD_PARTY_NOTICES.txt`).
 
 ---
 

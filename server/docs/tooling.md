@@ -18,7 +18,7 @@
 - Layout: per-project intermediates (`server/build/<target>/`, `ui/<project>/dist/`), root `dist/` completed bundles/archives, `packaging/` installer/container assets consuming `dist/`.
 - Linux install creates a service user, a private data directory, documented env/flags precedence, and a systemd restart policy; `VERSION` and `-version` must match the build tag.
 - The app is AGPL-3.0 (root `LICENSE`), commercial use included: who shares or hosts a changed version offers its source. Every bundle, install and image carries the text, and Settings > About links the source.
-- `server/THIRD_PARTY_NOTICES.txt` holds the notices of the token tables, their library, and the document-reading libraries of the web interface; every bundle, install and image carries it.
+- Every bundle, install and image carries a `THIRD_PARTY_NOTICES.txt` that `scripts/notices.mjs` writes in the build: the Go modules linked for that target, the npm packages Vite put into the UI (`bundled-packages.json`), and the texts kept by hand (`server/THIRD_PARTY_NOTICES.txt`, `packaging/notices/`). A part without a license text fails the build.
 - Pre-1.0: version bumps make stale data fail loudly; schema tiers version independently; bundle formats carry their own version.
 - Deployment overrides are validated defaults (see configuration).
 

@@ -1,4 +1,4 @@
-import { createReadStream, existsSync, readFileSync, readdirSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig } from 'vite';
@@ -58,7 +58,29 @@ function ortWasmPlugin(): Plugin {
   };
 }
 
+// Names the npm packages whose code is in the build, workers included, for the
+// third-party notices of a release (scripts/notices.mjs in the root). The list
+// is written beside dist/, because it is not part of the interface.
+function bundledPackagesPlugin(packages: Set<string>): Plugin {
+  return {
+    name: 'chronicles-bundled-packages',
+    apply: 'build',
+    generateBundle() {
+      // Greedy, so a nested package names itself; \0 marks a virtual module.
+      const packageDir = /^\0?(.*\/node_modules\/(?:@[^/]+\/)?[^/?]+)\//;
+      for (const id of this.getModuleIds()) {
+        const dir = packageDir.exec(id.replace(/\\/g, '/'))?.[1];
+        if (dir) packages.add(dir);
+      }
+      const dir = fileURLToPath(new URL('./build', import.meta.url));
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'bundled-packages.json'), JSON.stringify([...packages].sort(), null, 2));
+    },
+  };
+}
+
 export default defineConfig(({ command }) => {
+  const packages = new Set<string>();
   return {
     base: command === 'serve' ? '/' : normalizeBase(process.env.UI_BASE),
     plugins: [
@@ -66,6 +88,7 @@ export default defineConfig(({ command }) => {
       ui(nuxtUiOptions),
       mockApiPlugin(),
       ortWasmPlugin(),
+      bundledPackagesPlugin(packages),
     ],
     resolve: {
       alias: {
@@ -74,6 +97,7 @@ export default defineConfig(({ command }) => {
     },
     worker: {
       format: 'es',
+      plugins: () => [bundledPackagesPlugin(packages)],
       rolldownOptions: {
         output: {
           // Vite's worker sub-build defaults to assets/[name]-[hash].js for both

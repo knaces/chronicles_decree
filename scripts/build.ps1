@@ -241,7 +241,8 @@ foreach ($currentTarget in $targets) {
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText((Join-Path $targetDist 'VERSION'), "$Version`n", $utf8NoBom)
     Copy-Item -LiteralPath (Join-Path $Root 'LICENSE') -Destination $targetDist -Force
-    Copy-Item -LiteralPath (Join-Path $ServerDir 'THIRD_PARTY_NOTICES.txt') -Destination $targetDist -Force
+    & node (Join-Path $Root 'scripts/notices.mjs') --target $currentTarget --out (Join-Path $targetDist 'THIRD_PARTY_NOTICES.txt')
+    if ($LASTEXITCODE -ne 0) { Write-Host 'third-party notices failed' -ForegroundColor Red; exit 1 }
     Copy-Tree -SourceDir (Join-Path $ServerDir 'defaults') -DestDir (Join-Path $targetDist 'defaults') -Exclude @('AGENTS.md')
     if (Test-Path -LiteralPath (Join-Path $targetDist 'defaults/AGENTS.md')) {
         Write-Host "bundle defaults must not ship AGENTS.md: $targetDist/defaults" -ForegroundColor Red
