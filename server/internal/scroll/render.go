@@ -1,6 +1,7 @@
 package scroll
 
 import (
+	"slices"
 	"strings"
 
 	"chronicles-decree/server/internal/macros"
@@ -145,7 +146,19 @@ func CompileRules(snap Snapshot, user, universe string) *regex.Engine {
 		return nil
 	}
 	engine, _ := regex.CompileScoped(snap.CardRules, snap.ProfileRules, user, universe)
-	return engine
+	return engine.For(speakingCharacters(snap)...)
+}
+
+// speakingCharacters are the characters a party call writes for, or whose
+// replies a call of the universe answers.
+func speakingCharacters(snap Snapshot) []string {
+	var out []string
+	for _, member := range snap.Party.Members {
+		if member.CharacterID != "" && slices.Contains(snap.PartyPrompts.Speakers, member.ID) {
+			out = append(out, member.CharacterID)
+		}
+	}
+	return out
 }
 
 // RuntimeRenderRules resolves the snapshot's macro/regex context for payload

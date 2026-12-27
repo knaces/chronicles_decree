@@ -129,7 +129,17 @@ func (m *Manager) validateData(data *SheetData) error {
 		}
 		entry.Spec = spec
 	}
-	return nil
+	names := map[string]bool{}
+	if err := m.hooks.Instructions(data.Instructions, "instructions", names); err != nil {
+		return err
+	}
+	if err := m.hooks.Instructions(data.PostInstructions, "post_instructions", names); err != nil {
+		return err
+	}
+	if err := m.hooks.Regex(data.Regex); err != nil {
+		return err
+	}
+	return m.hooks.Extensions(data.Extensions)
 }
 
 // PrepareImport validates and canonicalizes a sheet input for import/export.

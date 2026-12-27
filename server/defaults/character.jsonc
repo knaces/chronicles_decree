@@ -10,7 +10,9 @@
 // [model]     reaches the model     [app]       only for people and the app
 //
 // An unknown field is refused, so a typing mistake never goes unnoticed.
-// A character has no regex rules and no storage: those belong to universe cards.
+// Instructions, regex rules, and storage work as on a universe card, and
+// universe.jsonc explains their fields; here stands what differs for a character.
+// character-condition.jsonc has two characters that use them together.
 //
 // Macros in text: {{self}} this character, {{user}}, {{universe}}.
 {
@@ -98,6 +100,59 @@ She says "twice is once, and once is never.">>> // [model]
         "personality": "Dry, patient, and slow to trust.", // [optional] [model]
         // Used only when the character speaks as a party member.
         "example": "\"Two exits,\" she says. \"One of them is ours.\"", // [optional] [model] how they talk
+
+        // Instructions of this character. The main story reads those of everyone
+        // in the party; when a member speaks, the call has only those of that
+        // member. "scope" narrows it: user (main story), party (own replies),
+        // universe (the universe's answer to them).
+        "instructions": [
+          { "name": "speech", "instructions": "{{self}} never uses contractions.", "default_toggle": true, "scope": ["party"] }
+        ],
+        // The same, near the end of the prompt. {{= }} reads the values below.
+        "post_instructions": [
+          {
+            "name": "supplies",
+            "instructions": "{{self}} has {{= default(pack.now.rations, 3) }} rations left. When one is eaten, write [{{self}}: -1 ration].",
+            "default_toggle": true
+          }
+        ],
+
+        // Regex rules, with one field more than on a universe card: "scope".
+        //   own      (default) only what this character says (to_party_response),
+        //            and the universe's direct answer to it (to_party_generation)
+        //   general  every message the targets name, after all other rules
+        // In a story the general rules run in party order; in a free-form party,
+        // in the order in which the characters last took their turn. A message
+        // is always read first by the rules of whoever wrote it.
+        "regex": {
+          "response": [
+            {
+              "id": "ration",
+              "name": "ration eaten",
+              "scope": "general",
+              "targets": ["to_user_response", "to_party_response", "to_party_generation"],
+              "find": "\\[{{self}}: -(\\d+) rations?\\]", // the name keeps two characters apart
+              "replace": "",
+              "command": "/pack now add {\"rations\": -$1}"
+            }
+          ]
+        },
+
+        // Storage. Every chat keeps these values for this character alone, also
+        // when another card has the same ext_uid. Rules and instructions of this
+        // character mean its own values first. Elsewhere the name tells them
+        // apart: /store "example.pack@Mira Vale" pack now get
+        "extensions": [
+          {
+            "ext_uid": "example.pack",
+            "name": "Pack",
+            "namespaces": [
+              { "name": "pack", "fields": [{ "name": "rations", "type": "integer", "default": 3, "min": 0 }] }
+            ],
+            "commands": [{ "name": "pack", "target": "pack" }],
+            "init": { "pack": { "now": { "rations": 3 } } }
+          }
+        ],
 
         "voice": "" // [optional] [app] voice name of the speech service
       }

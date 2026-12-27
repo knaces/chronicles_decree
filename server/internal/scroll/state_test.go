@@ -17,7 +17,7 @@ func stateSnapshot(hp int) Snapshot {
 	note := alwaysOnLore("note", "Note", "Mood {{= stats.hero.mood }}")
 	note.Transient = true
 	snap.ChatLore = append(snap.ChatLore, note)
-	snap.Extensions.Values = func() (map[string]any, error) {
+	snap.Extensions.Values = func(string) (map[string]any, error) {
 		return map[string]any{"stats": map[string]any{"hero": map[string]any{"hp": float64(hp), "mood": "{{= 1 }}"}}}, nil
 	}
 	return snap
@@ -62,7 +62,7 @@ func TestPlaceholderLimits(t *testing.T) {
 	snap := richSnapshot()
 	snap.Card.Instructions[0].Text = "Always {{= stats }}"
 	snap.Card.PostInstructions[0].Text = `Luck {{= random(1, 6) }}. {{= stats.x }}`
-	snap.Extensions.Values = func() (map[string]any, error) { return nil, errors.New("unreadable") }
+	snap.Extensions.Values = func(string) (map[string]any, error) { return nil, errors.New("unreadable") }
 	p, err := newEngineForTest(newTestClock(), nil).Pull(context.Background(), &memSource{snap: snap}, PullRequest{
 		Window: Window{ChatID: "chat1", Profile: ProfileScene, ScopeID: "main", Main: Main{Kind: MainText, Text: "new"}}, Connection: testConn(8192),
 	})

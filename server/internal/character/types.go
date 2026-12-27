@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/cardparts"
 	"chronicles-decree/server/internal/lore"
 )
 
@@ -54,6 +55,11 @@ type SheetData struct {
 	Example     string `json:"example,omitempty"`
 	// Voice names the speech provider's voice for this character.
 	Voice string `json:"voice,omitempty"`
+	// The parts a universe card has too (server/docs/character-parts.md).
+	Instructions     []cardparts.InstructionSet      `json:"instructions,omitempty"`
+	PostInstructions []cardparts.InstructionSet      `json:"post_instructions,omitempty"`
+	Regex            json.RawMessage                 `json:"regex,omitempty"`
+	Extensions       []cardparts.ExtensionDefinition `json:"extensions,omitempty"`
 }
 
 // Sheet is a stored character sheet.
@@ -108,6 +114,7 @@ const Home = "character"
 // Hooks are optional semantic validators wired at integration. Nil hooks
 // default to structural validation only (JSON object shape, non-blank keys).
 type Hooks struct {
+	cardparts.Hooks
 	// NormalizeLoreSpec validates/normalizes an extra lore entry spec.
 	NormalizeLoreSpec func(key string, spec json.RawMessage) (json.RawMessage, error)
 }

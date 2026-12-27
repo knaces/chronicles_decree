@@ -12,8 +12,8 @@ import (
 // post instructions and transient lore. Cached text never reads it, because a
 // value that changes every turn would drop the prefix.
 type promptState struct {
-	records  func() (map[string]any, error)
-	values   map[string]any
+	records  func(character string) (map[string]any, error)
+	values   map[string]map[string]any // by character
 	reply    map[string]any
 	warnings []string
 }
@@ -47,18 +47,21 @@ func offeredChoices(history []Row) []any {
 	return nil
 }
 
-func (s *promptState) lookup(name string) (any, bool, error) {
-	if s.values == nil {
-		s.values = map[string]any{}
+func (s *promptState) lookup(character, name string) (any, bool, error) {
+	values, ok := s.values[character]
+	if !ok {
 		if s.records != nil {
-			values, err := s.records()
-			if err != nil {
+			var err error
+			if values, err = s.records(character); err != nil {
 				return nil, false, err
 			}
-			s.values = values
 		}
+		if s.values == nil {
+			s.values = map[string]map[string]any{}
+		}
+		s.values[character] = values
 	}
-	if value, ok := s.values[name]; ok {
+	if value, ok := values[name]; ok {
 		return value, true, nil
 	}
 	if name == "reply" {
@@ -70,11 +73,14 @@ func (s *promptState) lookup(name string) (any, bool, error) {
 // fill replaces the expressions in text. One that fails is left out with a
 // warning: a mistake in a card must not stop the reply. Results are not read
 // again, and there is no chance here, so equal state gives equal text.
-func (s *promptState) fill(text string) string {
+func (s *promptState) fill(text string) string { return s.fillFor("", text) }
+
+// fillFor is fill for a text of one character.
+func (s *promptState) fillFor(character, text string) string {
 	if s == nil || !strings.Contains(text, script.Open) {
 		return text
 	}
-	env := script.Env{Lookup: s.lookup}
+	env := script.Env{Lookup: func(name string) (any, bool, error) { return s.lookup(character, name) }}
 	var b strings.Builder
 	for {
 		before, rest, found := strings.Cut(text, script.Open)

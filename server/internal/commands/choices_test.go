@@ -72,7 +72,11 @@ func TestTailTag(t *testing.T) {
 		"Story.<choices></choices>":                          nil,
 	} {
 		out := TransformResponse(ResponseTransform{Actions: r}, ResponseInput{Text: in, Final: true})
-		if out.Text != "Story." || !slices.Equal(out.Commands, want) {
+		var got []string
+		for _, cmd := range out.Commands {
+			got = append(got, cmd.Text)
+		}
+		if out.Text != "Story." || !slices.Equal(got, want) {
 			t.Errorf("%q = %q %q, want %q", in, out.Text, out.Commands, want)
 		}
 	}

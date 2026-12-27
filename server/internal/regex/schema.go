@@ -157,6 +157,92 @@ type Rule struct {
 	OlderThan *int `json:"older_than,omitempty"`
 
 	Enabled *bool `json:"enabled,omitempty"` // nil = true
+
+	// Scope belongs to the rules of a character: ScopeOwn (empty) or
+	// ScopeGeneral.
+	Scope string `json:"scope,omitempty"`
+	// Owner is the character whose rule this is, set when a chat puts its rules
+	// together; empty for universe and profile rules.
+	Owner string `json:"-"`
+}
+
+const (
+	// ScopeOwn keeps a character's rule to what the character says and to the
+	// universe's direct answer to it.
+	ScopeOwn = "own"
+	// ScopeGeneral lets it see every message its targets name. Such rules run
+	// after all others, in party order.
+	ScopeGeneral = "general"
+)
+
+// ownTargets are the messages that can belong to one character.
+var ownTargets = []string{
+	TargetPartyGenerationRequest, TargetToPartyResponse, TargetToPartyGeneration, TargetShownParty, TargetShownReply, TargetShownUser,
+}
+
+// OwnedBy returns the set as rules of one character: {{self}} is its name, and
+// ids differ from those of the same rule on another card. The general rules are
+// returned apart, because they run last.
+func (s RuleSet) OwnedBy(id, name string) (own, general RuleSet) {
+	split := func(rules []Rule) (own, general []Rule) {
+		for _, rule := range ExpandMacros(rules, "", name) {
+			rule.Owner = id
+			if rule.ID != "" {
+				rule.ID = OwnedID(id, rule.ID)
+			}
+			if rule.Scope == ScopeGeneral {
+				general = append(general, rule)
+			} else {
+				own = append(own, rule)
+			}
+		}
+		return own, general
+	}
+	own.Request, general.Request = split(s.Request)
+	own.Response, general.Response = split(s.Response)
+	own.Display, general.Display = split(s.Display)
+	return own, general
+}
+
+// InTurnOrder puts the response rules of characters in the order in which these
+// last took a turn, earliest first; one that had none comes before them. The
+// other rules, and the other sections, keep their place: request rules shape
+// the cached prompt, which must not change with every turn.
+func (s RuleSet) InTurnOrder(lastTurn map[string]int) RuleSet {
+	s.Response = slices.Clone(s.Response)
+	slices.SortStableFunc(s.Response, func(a, b Rule) int {
+		if a.Owner == "" || b.Owner == "" {
+			return strings.Compare(min(a.Owner, "\x01"), min(b.Owner, "\x01"))
+		}
+		return lastTurn[a.Owner] - lastTurn[b.Owner]
+	})
+	return s
+}
+
+// OwnedID is the name a chat uses for a rule or instruction of a character, so
+// that two cards may use the same one.
+func OwnedID(character, id string) string { return character + "/" + id }
+
+// ValidateScopes checks Rule.Scope, which only the rules of a character have. A
+// rule of the character alone needs a target that can be its own.
+func ValidateScopes(set RuleSet, character bool) []error {
+	var errs []error
+	for i, rule := range set.All() {
+		switch {
+		case !character && rule.Scope != "":
+			errs = append(errs, fmt.Errorf("rule %s: scope is only for the rules of a character", RuleLabel(rule, i)))
+		case !character || rule.Scope == ScopeGeneral:
+		case rule.Scope != "" && rule.Scope != ScopeOwn:
+			errs = append(errs, fmt.Errorf("rule %s: scope must be %s or %s", RuleLabel(rule, i), ScopeOwn, ScopeGeneral))
+		default:
+			for _, target := range rule.Targets {
+				if target = strings.TrimSpace(target); TargetSection(target) != "" && !slices.Contains(ownTargets, target) {
+					errs = append(errs, fmt.Errorf("rule %s: target %s is never the character's own message; use scope %q", RuleLabel(rule, i), target, ScopeGeneral))
+				}
+			}
+		}
+	}
+	return errs
 }
 
 // IsEnabled resolves the enabled default.

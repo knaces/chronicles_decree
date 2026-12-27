@@ -77,7 +77,7 @@ func (r valueChat) pick(row string, i int) {
 }
 func (r valueChat) want(step, value string) {
 	r.t.Helper()
-	v, err := r.sp.Extensions.StoreValues(context.Background(), r.id)
+	v, err := r.sp.Extensions.StoreValues(context.Background(), r.id, "")
 	if err != nil {
 		r.t.Fatal(err)
 	}

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/cardparts"
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/commands"
 	"chronicles-decree/server/internal/extensions"
@@ -38,16 +39,19 @@ func universeHooks(extMgr *extensions.Manager) universe.Hooks {
 			return err
 		}
 	}
-	return universe.Hooks{
-		NormalizeScope:     normalizeScope,
-		ValidateRegex:      validateCardRegex,
-		NormalizeLoreSpec:  normalizeLoreSpec,
-		ValidateExtensions: validateExtensions,
+	parts := func(character bool) cardparts.Hooks {
+		return cardparts.Hooks{
+			NormalizeScope:     normalizeScope,
+			ValidateRegex:      func(raw json.RawMessage) error { return validateCardRegex(raw, character) },
+			ValidateExtensions: validateExtensions,
+		}
 	}
+	return universe.Hooks{Hooks: parts(false), Sheets: parts(true), NormalizeLoreSpec: normalizeLoreSpec}
 }
 
-func characterHooks() character.Hooks {
-	return character.Hooks{NormalizeLoreSpec: normalizeLoreSpec}
+// characterHooks are the validators a universe card uses for its characters.
+func characterHooks(extMgr *extensions.Manager) character.Hooks {
+	return character.Hooks{Hooks: universeHooks(extMgr).Sheets, NormalizeLoreSpec: normalizeLoreSpec}
 }
 
 func lorebookHooks() lorebook.Hooks {
@@ -77,12 +81,12 @@ func normalizeScope(raw []string) ([]string, error) {
 	return out, nil
 }
 
-func validateCardRegex(raw json.RawMessage) error {
+func validateCardRegex(raw json.RawMessage, character bool) error {
 	var set regex.RuleSet
 	if err := library.DecodeStrictJSON(raw, &set); err != nil {
 		return apperr.Validation("invalid card regex", library.ErrorText(err))
 	}
-	errs := regex.ValidateRuleSet(set)
+	errs := append(regex.ValidateRuleSet(set), regex.ValidateScopes(set, character)...)
 	if len(errs) == 0 {
 		return nil
 	}

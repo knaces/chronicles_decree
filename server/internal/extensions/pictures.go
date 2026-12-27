@@ -76,7 +76,7 @@ func Pictures(defs []Definition, records []Record, galleries []pictures.Gallery)
 					continue
 				}
 				seen[name] = true
-				if picture, ok := pictures.Find(galleries, rec.Entry, name); ok {
+				if picture, ok := pictures.Find(galleries, def.pictureEntry(rec.Entry), name); ok {
 					out = append(out, RecordPicture{ExtUID: rec.ExtUID, Namespace: rec.Namespace, Entry: rec.Entry, Name: name, Picture: picture})
 				}
 			}

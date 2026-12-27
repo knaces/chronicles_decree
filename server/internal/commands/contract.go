@@ -62,6 +62,16 @@ type RequestMeta struct {
 	ChatID  string
 	Context Context
 	Reply   ReplyContext
+	// Character is the id of the character whose rule gave the command; names of
+	// stored values and declared commands mean its own first.
+	Character string
+}
+
+// GeneratedCommand is one command a reply carried. Character is set when it
+// came from a character's rule.
+type GeneratedCommand struct {
+	Text      string
+	Character string
 }
 
 // Invocation is one parsed command ready for execution.
@@ -226,7 +236,7 @@ type ResponseOutput struct {
 	Text string
 	// Commands are command texts collected from response regex rules and
 	// command action tags, in deterministic order; they execute after commit.
-	Commands []string
+	Commands []GeneratedCommand
 	// Blocks are registered action tag bodies for post-commit dispatch.
 	Blocks []ActionBlock
 	// Errors collects regex/action errors; they never fail the reply.

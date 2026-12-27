@@ -10,6 +10,7 @@ import (
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/provider"
+	"chronicles-decree/server/internal/storage"
 )
 
 // partyHooks wires the party manager's cross-domain read hooks to the profile
@@ -20,6 +21,7 @@ func partyHooks(
 	characters *character.Manager,
 	profile *config.ProfileConfig,
 	defs *defaults.Manager,
+	rosterChanged func(context.Context, storage.Tx) error,
 ) party.Hooks {
 	return party.Hooks{
 		ChatExists: func(ctx context.Context, chatID string) error {
@@ -54,5 +56,6 @@ func partyHooks(
 		},
 		ConnectionExists: connectionExistsHook(providers),
 		RefreshGreeting:  chatManager.RefreshGreetingTx,
+		RosterChanged:    rosterChanged,
 	}
 }

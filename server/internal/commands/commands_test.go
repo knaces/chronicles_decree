@@ -1082,7 +1082,7 @@ func TestTransformResponse(t *testing.T) {
 	if regexOut.Text != "Hello" {
 		t.Fatalf("regex command Text = %q; want Hello", regexOut.Text)
 	}
-	if len(regexOut.Commands) != 1 || regexOut.Commands[0] != "/summary 1 secret plan" {
+	if len(regexOut.Commands) != 1 || regexOut.Commands[0].Text != "/summary 1 secret plan" {
 		t.Fatalf("regex commands = %v", regexOut.Commands)
 	}
 
@@ -1116,7 +1116,7 @@ func TestTransformResponse(t *testing.T) {
 	if combined.Text != "Clean" {
 		t.Fatalf("combined Text = %q; want Clean", combined.Text)
 	}
-	if len(combined.Commands) != 2 || combined.Commands[0] != "/cmd yx" || combined.Commands[1] != "db yx" {
+	if len(combined.Commands) != 2 || combined.Commands[0].Text != "/cmd yx" || combined.Commands[1].Text != "db yx" {
 		t.Fatalf("combined commands = %v; want [/cmd yx, db yx] one-pass expanded", combined.Commands)
 	}
 	if expandCalls != 2 {
@@ -1190,7 +1190,7 @@ func TestTransformResponseAllowBlockCommands(t *testing.T) {
 	if blocked.Text != "Hello  " && blocked.Text != "Hello" {
 		t.Fatalf("blocked Text = %q, want Hello with tag stripped", blocked.Text)
 	}
-	if len(blocked.Commands) != 1 || blocked.Commands[0] != "/summary 1 keep" {
+	if len(blocked.Commands) != 1 || blocked.Commands[0].Text != "/summary 1 keep" {
 		t.Fatalf("blocked commands = %v, want only regex command", blocked.Commands)
 	}
 	if len(blocked.Blocks) != 1 || blocked.Blocks[0].Tag != "db" {
@@ -1201,8 +1201,8 @@ func TestTransformResponseAllowBlockCommands(t *testing.T) {
 		Text: text, Target: regex.TargetToUserResponse, Final: true,
 	})
 	if len(included.Commands) != 2 ||
-		included.Commands[0] != "/summary 1 keep" ||
-		included.Commands[1] != "/db chat turn x summary hidden" {
+		included.Commands[0].Text != "/summary 1 keep" ||
+		included.Commands[1].Text != "/db chat turn x summary hidden" {
 		t.Fatalf("included commands = %v", included.Commands)
 	}
 }

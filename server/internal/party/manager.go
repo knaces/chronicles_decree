@@ -1098,6 +1098,9 @@ func (m *Manager) Put(ctx context.Context, chatID string, in PutInput) (Party, e
 		for _, mp := range plan.Members {
 			out.Members = append(out.Members, mp.Member)
 		}
+		if m.hooks.RosterChanged != nil {
+			return m.hooks.RosterChanged(ctx, tx)
+		}
 		return nil
 	}
 	werr := sess.DB.Write(ctx, func(tx storage.Tx) error {

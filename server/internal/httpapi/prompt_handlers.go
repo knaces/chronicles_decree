@@ -210,7 +210,7 @@ func (h *handlers) putProfileRegex(c *Call, req ProfileRegexPutRequest) (Profile
 	if err != nil {
 		return ProfileRegexResponse{}, err
 	}
-	if errs := regex.ValidateRuleSet(req.Rules); len(errs) > 0 {
+	if errs := append(regex.ValidateRuleSet(req.Rules), regex.ValidateScopes(req.Rules, false)...); len(errs) > 0 {
 		details := make([]string, 0, len(errs))
 		for _, e := range errs {
 			details = append(details, e.Error())

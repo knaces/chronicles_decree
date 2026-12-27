@@ -26,7 +26,7 @@ func (h *handlers) chatExtensions(c *Call, _ NoRequest) (ChatExtensionsResponse,
 	var galleries []pictures.Gallery
 	err = sp.Chat.ReadTx(c.Context, chatID, func(tx storage.Tx) error {
 		var derr error
-		defs, derr = space.ActiveExtensionDefinitionsTx(c.Context, tx, sp.Universes, sp.Extensions)
+		defs, derr = sp.ActiveExtensionDefinitionsTx(c.Context, tx)
 		if derr != nil {
 			return derr
 		}
@@ -59,12 +59,23 @@ func (h *handlers) extensionPreview(c *Call, req ExtensionPreviewRequest) (ChatE
 			return ChatExtensionsResponse{}, err
 		}
 	}
+	if id := strings.TrimSpace(req.CharacterID); id != "" && extensions.UsesPictures(defs) {
+		gallery, err := space.CharacterGallery(c.Context, id, "", c.Space.Media)
+		if err != nil {
+			return ChatExtensionsResponse{}, err
+		}
+		galleries = append([]pictures.Gallery{gallery}, galleries...)
+	}
 	return extensionsResponse(defs, def.InitRecords(), galleries)
 }
 
 func extensionsResponse(defs []extensions.Definition, records []extensions.Record, galleries []pictures.Gallery) (ChatExtensionsResponse, error) {
 	rawDefs := make([]json.RawMessage, 0, len(defs))
+	owners := []ExtensionOwnerView{}
 	for _, def := range defs {
+		if def.Owner.CharacterID != "" {
+			owners = append(owners, ExtensionOwnerView{ExtUID: def.ExtUID, CharacterID: def.Owner.CharacterID, Name: def.Owner.Name})
+		}
 		if len(def.Raw) > 0 {
 			rawDefs = append(rawDefs, append(json.RawMessage(nil), def.Raw...))
 		}
@@ -92,5 +103,5 @@ func extensionsResponse(defs []extensions.Definition, records []extensions.Recor
 			EntityKind: p.EntityKind, EntityID: p.EntityID, MediaID: p.MediaID,
 		})
 	}
-	return ChatExtensionsResponse{Definitions: rawDefs, Records: views, Layouts: layouts, Pictures: shown}, nil
+	return ChatExtensionsResponse{Definitions: rawDefs, Records: views, Layouts: layouts, Pictures: shown, Owners: owners}, nil
 }

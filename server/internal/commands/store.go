@@ -52,15 +52,16 @@ type StoreBinding struct {
 // records. Unset executors make /store return not_configured.
 type StoreExecutor interface {
 	ExecuteStore(ctx context.Context, cmd StoreCommand, inv Invocation) (Result, error)
-	// ResolveDeclared finds the command the chat's active card declares under
-	// name (case-insensitive). ok is false when no card command matches.
-	ResolveDeclared(ctx context.Context, chatID, name string) (binding StoreBinding, ok bool, err error)
+	// ResolveDeclared finds the command that the chat's cards declare under
+	// name (case-insensitive). ok is false when no card command matches. Here
+	// and below, what belongs to character comes first; "" is none.
+	ResolveDeclared(ctx context.Context, chatID, character, name string) (binding StoreBinding, ok bool, err error)
 	// StoreValues returns the chat's record values for expressions:
-	// namespace -> entry -> value for the active card's namespaces, and
+	// namespace -> entry -> value for the namespaces of the cards, and
 	// "store" -> ext_uid -> namespace -> entry -> value for every record.
-	StoreValues(ctx context.Context, chatID string) (map[string]any, error)
+	StoreValues(ctx context.Context, chatID, character string) (map[string]any, error)
 	// FindPictures lists the ids of the gallery pictures that fit a search.
-	FindPictures(ctx context.Context, chatID, search string) ([]string, error)
+	FindPictures(ctx context.Context, chatID, character, search string) ([]string, error)
 }
 
 func (r *Registry) executeStore(ctx context.Context, argText string, inv Invocation) (Result, error) {
@@ -83,11 +84,11 @@ func (r *Registry) executeDeclared(ctx context.Context, inv Invocation) (res Res
 	if executor == nil || strings.TrimSpace(inv.Meta.ChatID) == "" {
 		return Result{}, false, nil
 	}
-	binding, ok, err := executor.ResolveDeclared(ctx, inv.Meta.ChatID, inv.Raw)
+	binding, ok, err := executor.ResolveDeclared(ctx, inv.Meta.ChatID, inv.Meta.Character, inv.Raw)
 	if err != nil || !ok {
 		return Result{}, false, err
 	}
-	cmd, err := ParseStoreCommand(binding.ExtUID + " " + binding.Namespace + " " + inv.ArgText)
+	cmd, err := ParseStoreCommand(strconv.Quote(binding.ExtUID) + " " + binding.Namespace + " " + inv.ArgText)
 	if err != nil {
 		return Result{}, true, err
 	}
@@ -98,7 +99,7 @@ func (r *Registry) executeDeclared(ctx context.Context, inv Invocation) (res Res
 	return res, true, err
 }
 
-const storeUsage = "usage: /store <ext_uid> <namespace> <entry> get|delete | set|update|add [--rev <n>] <json>; quote an entry name with spaces"
+const storeUsage = "usage: /store <ext_uid> <namespace> <entry> get|delete | set|update|add [--rev <n>] <json>; quote a name with spaces"
 
 // checkStoreTokenCap bounds one metadata token by the command text cap. The
 // set value is not bounded here: extension store caps and the HTTP request body
@@ -111,7 +112,7 @@ func checkStoreTokenCap(label, token string) error {
 	return nil
 }
 
-// quotedEntry takes a leading entry name written as a JSON string, so a name
+// quotedEntry takes a leading name written as a JSON string, so a name
 // can hold spaces. Anything else, such as a word that only starts with a quote,
 // is left for the plain token reader.
 func quotedEntry(rest *string) (string, bool) {
@@ -132,8 +133,8 @@ func quotedEntry(rest *string) (string, bool) {
 	return name, true
 }
 
-// ParseStoreCommand parses the single /store argument grammar. An entry name
-// with spaces is written in quotes, as a JSON string. Outer text is trimmed; metadata tokens (ext_uid, namespace, entry, verb, --rev) are each
+// ParseStoreCommand parses the single /store argument grammar. An ext_uid or entry
+// name with spaces is written in quotes, as a JSON string. Outer text is trimmed; metadata tokens (ext_uid, namespace, entry, verb, --rev) are each
 // capped by the command text cap while the set value text is preserved raw and
 // bounded by the extension store caps. Set values must be one strict JSON value
 // with no trailing data. --rev omitted maps to expectedRevision -1
@@ -165,7 +166,13 @@ func ParseStoreCommand(argText string) (StoreCommand, error) {
 		}
 		return token, nil
 	}
-	extUID, err := readToken("ext_uid")
+	extUID, quoted := quotedEntry(&rest)
+	var err error
+	if quoted {
+		err = checkStoreTokenCap("ext_uid", extUID)
+	} else {
+		extUID, err = readToken("ext_uid")
+	}
 	if err != nil {
 		return StoreCommand{}, err
 	}

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/cardparts"
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/lore"
 )
@@ -21,15 +22,11 @@ type LoreEntry struct {
 	Spec     json.RawMessage `json:"spec"`
 }
 
-// InstructionSet is one toggleable instruction set.
-type InstructionSet struct {
-	Name          string   `json:"name"`
-	Note          string   `json:"note,omitempty"`
-	Instructions  string   `json:"instructions"`
-	DefaultToggle bool     `json:"default_toggle,omitempty"`
-	Required      bool     `json:"required,omitempty"`
-	Scope         []string `json:"scope,omitempty"`
-}
+// The parts a universe shares with a character.
+type (
+	InstructionSet      = cardparts.InstructionSet
+	ExtensionDefinition = cardparts.ExtensionDefinition
+)
 
 // Scenario is a selectable adjustment with its own greetings. Scenarios are
 // overlays selected in a chat and expose no surface scope; stored legacy scope
@@ -60,44 +57,6 @@ func CharacterMediaID(cardID, key string) string { return cardID + "." + key }
 func SplitMediaID(id string) (cardID, key string) {
 	cardID, key, _ = strings.Cut(id, ".")
 	return cardID, key
-}
-
-// ExtensionDefinition is a declarative card extension definition. Its fields
-// beyond ext_uid are owned by the extension store and preserved as raw JSON.
-type ExtensionDefinition struct {
-	UID string
-	Raw json.RawMessage
-}
-
-// UnmarshalJSON preserves the definition envelope. Malformed non-object values
-// are kept raw with an empty UID so stored cards still decode and readers skip
-// them; card writes reject them during validation.
-func (e *ExtensionDefinition) UnmarshalJSON(data []byte) error {
-	trimmed := bytes.TrimSpace(data)
-	e.UID = ""
-	e.Raw = append(json.RawMessage(nil), trimmed...)
-	if len(trimmed) == 0 || trimmed[0] != '{' {
-		return nil
-	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(trimmed, &fields); err != nil {
-		return apperr.Validation("invalid extension definition", err.Error())
-	}
-	if raw, ok := fields["ext_uid"]; ok {
-		var uid string
-		if err := json.Unmarshal(raw, &uid); err == nil {
-			e.UID = strings.TrimSpace(uid)
-		}
-	}
-	return nil
-}
-
-// MarshalJSON emits the preserved definition object.
-func (e ExtensionDefinition) MarshalJSON() ([]byte, error) {
-	if len(bytes.TrimSpace(e.Raw)) > 0 {
-		return bytes.TrimSpace(e.Raw), nil
-	}
-	return json.Marshal(map[string]any{"ext_uid": e.UID})
 }
 
 // CardData is the validated card content stored in data_json.
@@ -132,21 +91,8 @@ func (d CardData) Character(key string) (Character, bool) {
 	return Character{}, false
 }
 
-// ExtensionRaws returns the declared extension definition envelopes in card
-// order, using raw bytes when present and otherwise marshaling the envelope.
-func (d CardData) ExtensionRaws() []json.RawMessage {
-	out := make([]json.RawMessage, 0, len(d.Extensions))
-	for i := range d.Extensions {
-		raw := d.Extensions[i].Raw
-		if len(bytes.TrimSpace(raw)) == 0 {
-			if encoded, err := json.Marshal(d.Extensions[i]); err == nil {
-				raw = encoded
-			}
-		}
-		out = append(out, append(json.RawMessage(nil), bytes.TrimSpace(raw)...))
-	}
-	return out
-}
+// ExtensionRaws returns the declared extension definitions in card order.
+func (d CardData) ExtensionRaws() []json.RawMessage { return cardparts.Raws(d.Extensions) }
 
 // Card is a stored universe card.
 type Card struct {
@@ -200,36 +146,10 @@ const Home = "universe"
 // Hooks are optional semantic validators wired at integration. Nil hooks
 // default to structural validation only (JSON object shape, non-blank names).
 type Hooks struct {
-	NormalizeScope     func([]string) ([]string, error)
-	ValidateRegex      func(json.RawMessage) error
-	NormalizeLoreSpec  func(key string, spec json.RawMessage) (json.RawMessage, error)
-	ValidateExtensions func([]json.RawMessage) error
-}
-
-func (h Hooks) validateExtensions(raws []json.RawMessage) error {
-	if h.ValidateExtensions != nil {
-		return h.ValidateExtensions(raws)
-	}
-	return nil
-}
-
-func (h Hooks) normalizeScope(raw []string) ([]string, error) {
-	if h.NormalizeScope != nil {
-		return h.NormalizeScope(raw)
-	}
-	out := make([]string, len(raw))
-	copy(out, raw)
-	return out, nil
-}
-
-func (h Hooks) validateRegex(raw json.RawMessage) error {
-	if len(bytes.TrimSpace(raw)) == 0 || string(bytes.TrimSpace(raw)) == "null" {
-		return nil
-	}
-	if h.ValidateRegex != nil {
-		return h.ValidateRegex(raw)
-	}
-	return requireJSONObject(raw, "regex")
+	cardparts.Hooks
+	NormalizeLoreSpec func(key string, spec json.RawMessage) (json.RawMessage, error)
+	// Sheets validates the parts of a bundled character.
+	Sheets cardparts.Hooks
 }
 
 func (h Hooks) normalizeLoreSpec(key string, spec json.RawMessage) (json.RawMessage, error) {

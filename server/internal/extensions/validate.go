@@ -161,7 +161,7 @@ func validateDefinition(raw json.RawMessage, caps Caps) (Definition, error) {
 		return Definition{}, apperr.Validation("invalid extension definition",
 			fmt.Sprintf("extension.ext_uid %q is invalid", uid))
 	}
-	def.ExtUID = uid
+	def.ExtUID, def.CardUID = uid, uid
 	for _, pair := range []struct {
 		key string
 		dst *string

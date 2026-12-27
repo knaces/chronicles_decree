@@ -22,16 +22,16 @@ type fakeStoreExecutor struct {
 	values   map[string]any
 }
 
-func (f *fakeStoreExecutor) ResolveDeclared(_ context.Context, _, name string) (StoreBinding, bool, error) {
+func (f *fakeStoreExecutor) ResolveDeclared(_ context.Context, _, _, name string) (StoreBinding, bool, error) {
 	binding, ok := f.declared[strings.ToLower(name)]
 	return binding, ok, nil
 }
 
-func (f *fakeStoreExecutor) FindPictures(context.Context, string, string) ([]string, error) {
+func (f *fakeStoreExecutor) FindPictures(context.Context, string, string, string) ([]string, error) {
 	return nil, nil
 }
 
-func (f *fakeStoreExecutor) StoreValues(context.Context, string) (map[string]any, error) {
+func (f *fakeStoreExecutor) StoreValues(context.Context, string, string) (map[string]any, error) {
 	return f.values, f.err
 }
 

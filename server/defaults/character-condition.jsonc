@@ -1,0 +1,153 @@
+// Two characters that each keep their own condition: a mood and their stamina.
+// Import the file in the library as it is and add both to a party. The app does
+// not load it by itself.
+//
+// Both cards have the same instruction, the same rules, and the same storage.
+// Nothing gets mixed up, also when one request writes for both at once:
+// 1. {{self}} stands for the name of the card, so each asks for a tag with its
+//    own name in it, and each rule reads only that tag.
+// 2. A rule with the scope "own", the default, runs only on what its character
+//    says and on the universe's direct answer to it. One with "general" runs on
+//    every message its targets name, after all other rules.
+// 3. The chat keeps a set of values for each character.
+//
+// character.jsonc explains every field, and universe.jsonc has more on rules
+// and storage, which work the same way there.
+{
+  "format": "chronicles-decree",
+  "version": 1,
+  "kind": "character",
+  "items": [
+    {
+      "name": "Mira Vale",
+      "created_date": "2026-12-27",
+      "created_by": "Example",
+      "version": "1.0.0",
+      "tags": ["example", "condition"],
+      "data": {
+        "note": "Keeps a mood and stamina of her own.",
+        "description": { "description": "{{self}} is a careful scout who counts everything twice." },
+        "notes": { "description": "" },
+
+        // {{= }} reads the values of this character.
+        "post_instructions": [
+          {
+            "name": "condition",
+            "default_toggle": true,
+            "instructions": <<<{{self}} feels {{= default(condition.now.mood, "calm") }} and has {{= default(condition.now.stamina, 10) }} of 10 stamina. Let it show.
+When either changes, write a tag on its own line right after the words about {{self}}, such as [{{self}}: mood angry] or [{{self}}: stamina -2]. The tags are hidden from {{user}}.>>>
+          }
+        ],
+
+        "regex": {
+          "response": [
+            {
+              "id": "mood",
+              "name": "mood",
+              "targets": ["to_party_response", "to_party_generation"], // own words, and the answer to them
+              "find": <<<(?i)\[{{self}}: mood ([^\]]+)\]>>>,
+              "replace": "",
+              "command": <<</condition now update {"mood": {{= json("$1") }}}>>>
+            },
+            {
+              // The narrator may tire anyone, also in a reply to {{user}}.
+              "id": "stamina",
+              "name": "stamina",
+              "scope": "general",
+              "targets": ["to_user_response", "to_party_response", "to_party_generation"],
+              "find": <<<(?i)\[{{self}}: stamina ([+-]\d+)\]>>>,
+              "replace": "",
+              "command": <<</condition now add {"stamina": "$1"}>>>
+            }
+          ]
+        },
+
+        "extensions": [
+          {
+            "ext_uid": "example.condition",
+            "name": "Condition",
+            "namespaces": [
+              {
+                "name": "condition",
+                "label": "Condition",
+                "fields": [
+                  { "name": "mood", "type": "string", "label": "Mood", "default": "calm" },
+                  { "name": "stamina", "type": "integer", "label": "Stamina", "default": 10, "min": 0, "max": 10 }
+                ]
+              }
+            ],
+            "commands": [{ "name": "condition", "target": "condition" }],
+            "init": { "condition": { "now": { "mood": "calm", "stamina": 10 } } },
+            // The post instruction already tells the model.
+            "prompt": { "enabled": false }
+          }
+        ]
+      }
+    },
+
+    // The same again with another name and description.
+    {
+      "name": "Tomas Reed",
+      "created_date": "2026-12-27",
+      "created_by": "Example",
+      "version": "1.0.0",
+      "tags": ["example", "condition"],
+      "data": {
+        "note": "Keeps a mood and stamina of his own.",
+        "description": { "description": "{{self}} is a loud ferryman who trusts nobody on dry land." },
+        "notes": { "description": "" },
+
+        "post_instructions": [
+          {
+            "name": "condition",
+            "default_toggle": true,
+            "instructions": <<<{{self}} feels {{= default(condition.now.mood, "calm") }} and has {{= default(condition.now.stamina, 10) }} of 10 stamina. Let it show.
+When either changes, write a tag on its own line right after the words about {{self}}, such as [{{self}}: mood angry] or [{{self}}: stamina -2]. The tags are hidden from {{user}}.>>>
+          }
+        ],
+
+        "regex": {
+          "response": [
+            {
+              "id": "mood",
+              "name": "mood",
+              "targets": ["to_party_response", "to_party_generation"],
+              "find": <<<(?i)\[{{self}}: mood ([^\]]+)\]>>>,
+              "replace": "",
+              "command": <<</condition now update {"mood": {{= json("$1") }}}>>>
+            },
+            {
+              "id": "stamina",
+              "name": "stamina",
+              "scope": "general",
+              "targets": ["to_user_response", "to_party_response", "to_party_generation"],
+              "find": <<<(?i)\[{{self}}: stamina ([+-]\d+)\]>>>,
+              "replace": "",
+              "command": <<</condition now add {"stamina": "$1"}>>>
+            }
+          ]
+        },
+
+        "extensions": [
+          {
+            "ext_uid": "example.condition",
+            "name": "Condition",
+            "namespaces": [
+              {
+                "name": "condition",
+                "label": "Condition",
+                "fields": [
+                  { "name": "mood", "type": "string", "label": "Mood", "default": "calm" },
+                  { "name": "stamina", "type": "integer", "label": "Stamina", "default": 10, "min": 0, "max": 10 }
+                ]
+              }
+            ],
+            "commands": [{ "name": "condition", "target": "condition" }],
+            "init": { "condition": { "now": { "mood": "calm", "stamina": 10 } } },
+            "prompt": { "enabled": false }
+          }
+        ]
+      }
+    }
+  ]
+}

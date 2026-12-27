@@ -29,6 +29,16 @@ type ChatExtensionsResponse struct {
 	// Pictures are what the names in image fields stand for; a name without a
 	// picture is not listed.
 	Pictures []ExtensionPictureView `json:"pictures"`
+	// Owners names the character of each definition that a character brought;
+	// the others are the universe card's.
+	Owners []ExtensionOwnerView `json:"owners"`
+}
+
+// ExtensionOwnerView is the character whose card has a definition.
+type ExtensionOwnerView struct {
+	ExtUID      string `json:"ext_uid"`
+	CharacterID string `json:"character_id"`
+	Name        string `json:"name"`
 }
 
 // ExtensionPreviewRequest is POST /extensions/preview: one definition as an
@@ -38,6 +48,8 @@ type ExtensionPreviewRequest struct {
 	Definition json.RawMessage `json:"definition"`
 	// UniverseID is the card being edited; its galleries fill image fields.
 	UniverseID string `json:"universe_id,omitempty"`
+	// CharacterID is the same for a character.
+	CharacterID string `json:"character_id,omitempty"`
 }
 
 // ExtensionPictureView is the gallery picture that one name in an entry's image

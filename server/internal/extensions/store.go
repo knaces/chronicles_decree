@@ -98,26 +98,26 @@ func (m *Manager) storeHooks() StoreHooks {
 	return m.hooks
 }
 
-func validateStoreTarget(defs []Definition, extUID, namespace, entry string) error {
-	extUID = strings.TrimSpace(extUID)
-	namespace = strings.TrimSpace(namespace)
-	entry = strings.TrimSpace(entry)
-	if extUID == "" || namespace == "" || entry == "" {
+// resolveStoreTarget checks the target of cmd and gives it the ext_uid that the
+// chat uses for what character means.
+func resolveStoreTarget(defs []Definition, character string, cmd *commands.StoreCommand) error {
+	if strings.TrimSpace(cmd.ExtUID) == "" || strings.TrimSpace(cmd.Namespace) == "" || strings.TrimSpace(cmd.Entry) == "" {
 		return apperr.Validation("invalid /store target", "ext_uid, namespace, and entry are required")
 	}
-	def, ok := definitionByUID(defs, extUID)
-	if !ok {
-		return apperr.NotFound("extension definition not found")
+	def, err := resolveUID(defs, character, cmd.ExtUID)
+	if err != nil {
+		return err
 	}
-	if _, ok := def.namespace(namespace); !ok {
+	cmd.ExtUID = def.ExtUID
+	if _, ok := def.namespace(strings.TrimSpace(cmd.Namespace)); !ok {
 		return apperr.NotFound("extension namespace not found")
 	}
 	return nil
 }
 
 // ResolveDeclared implements commands.StoreExecutor: it looks name up among the
-// commands the chat's active card declares.
-func (m *Manager) ResolveDeclared(ctx context.Context, chatID, name string) (commands.StoreBinding, bool, error) {
+// commands the chat's cards declare.
+func (m *Manager) ResolveDeclared(ctx context.Context, chatID, character, name string) (commands.StoreBinding, bool, error) {
 	hooks := m.storeHooks()
 	if hooks.ReadChat == nil || hooks.Definitions == nil {
 		return commands.StoreBinding{}, false, nil
@@ -131,15 +131,22 @@ func (m *Manager) ResolveDeclared(ctx context.Context, chatID, name string) (com
 		if err != nil {
 			return err
 		}
-		extUID, cmd, found := declaredCommand(defs, name)
-		binding, ok = commands.StoreBinding{ExtUID: extUID, Namespace: cmd.Target}, found
+		def, found, err := pick(defs, character, "/"+name, func(d Definition) bool {
+			_, has := d.command(name)
+			return has
+		})
+		if err != nil || !found {
+			return err
+		}
+		cmd, _ := def.command(name)
+		binding, ok = commands.StoreBinding{ExtUID: def.ExtUID, Namespace: cmd.Target}, true
 		return nil
 	})
 	return binding, ok, err
 }
 
 // StoreValues implements commands.StoreExecutor.
-func (m *Manager) StoreValues(ctx context.Context, chatID string) (map[string]any, error) {
+func (m *Manager) StoreValues(ctx context.Context, chatID, character string) (map[string]any, error) {
 	hooks := m.storeHooks()
 	out := map[string]any{}
 	if hooks.ReadChat == nil || hooks.Definitions == nil {
@@ -154,14 +161,14 @@ func (m *Manager) StoreValues(ctx context.Context, chatID string) (map[string]an
 		if err != nil {
 			return err
 		}
-		out, err = recordValues(defs, records)
+		out, err = recordValues(defs, records, character)
 		return err
 	})
 	return out, err
 }
 
 // FindPictures implements commands.StoreExecutor.
-func (m *Manager) FindPictures(ctx context.Context, chatID, search string) ([]string, error) {
+func (m *Manager) FindPictures(ctx context.Context, chatID, character, search string) ([]string, error) {
 	hooks := m.storeHooks()
 	if hooks.ReadChat == nil || hooks.Galleries == nil {
 		return nil, nil
@@ -169,17 +176,18 @@ func (m *Manager) FindPictures(ctx context.Context, chatID, search string) ([]st
 	var out []string
 	err := hooks.ReadChat(ctx, chatID, func(tx storage.Tx) error {
 		galleries, err := hooks.Galleries(ctx, tx)
-		out = pictures.Search(galleries, search)
+		out = pictures.Search(ownGalleryFirst(galleries, character), search)
 		return err
 	})
 	return out, err
 }
 
 // recordValues arranges records under the names expressions use:
-// namespace.entry for the card's own and store[ext_uid].namespace.entry for
-// all. When two extensions of the card share a namespace name, the first one
-// owns the short form.
-func recordValues(defs []Definition, records []Record) (map[string]any, error) {
+// namespace.entry and store[ext_uid].namespace.entry, where the ext_uid of a
+// character may be written with its name, as "stats@Mira Vale". When two
+// definitions share a short name, it means character's own, then the universe's,
+// then the first in party order.
+func recordValues(defs []Definition, records []Record, character string) (map[string]any, error) {
 	child := func(parent map[string]any, name string) map[string]any {
 		next, ok := parent[name].(map[string]any)
 		if !ok {
@@ -196,7 +204,14 @@ func recordValues(defs []Definition, records []Record) (map[string]any, error) {
 		}
 		child(child(all, rec.ExtUID), rec.Namespace)[rec.Entry] = value
 	}
-	for _, def := range defs {
+	for _, def := range ownFirst(defs, character) {
+		if def.owned() {
+			own := child(all, def.ExtUID)
+			all[def.named()] = own
+			if _, taken := all[def.CardUID]; !taken || def.Owner.CharacterID == character {
+				all[def.CardUID] = own
+			}
+		}
 		for _, ns := range def.Namespaces {
 			if _, taken := out[ns.Name]; !taken {
 				out[ns.Name] = child(child(all, def.ExtUID), ns.Name)
@@ -212,8 +227,12 @@ func validateDeclaredValue(defs []Definition, cmd commands.StoreCommand) error {
 	if cmd.Declared == "" {
 		return nil
 	}
-	extUID, declared, ok := declaredCommand(defs, cmd.Declared)
-	if !ok || extUID != cmd.ExtUID || declared.Target != cmd.Namespace {
+	var declared Command
+	def, ok := definitionByUID(defs, cmd.ExtUID)
+	if ok {
+		declared, ok = def.command(cmd.Declared)
+	}
+	if !ok || declared.Target != cmd.Namespace {
 		return apperr.NotFound("extension command not found")
 	}
 	value, err := library.DecodeStrictJSONValue(cmd.Value)
@@ -265,7 +284,7 @@ func (m *Manager) ExecuteStore(ctx context.Context, cmd commands.StoreCommand, i
 			if err != nil {
 				return err
 			}
-			if err := validateStoreTarget(defs, cmd.ExtUID, cmd.Namespace, cmd.Entry); err != nil {
+			if err := resolveStoreTarget(defs, inv.Meta.Character, &cmd); err != nil {
 				return err
 			}
 			rec, err = m.Get(ctx, tx, cmd.ExtUID, cmd.Namespace, cmd.Entry)
@@ -285,7 +304,7 @@ func (m *Manager) ExecuteStore(ctx context.Context, cmd commands.StoreCommand, i
 			if err != nil {
 				return err
 			}
-			if err := validateStoreTarget(defs, cmd.ExtUID, cmd.Namespace, cmd.Entry); err != nil {
+			if err := resolveStoreTarget(defs, inv.Meta.Character, &cmd); err != nil {
 				return err
 			}
 			rec, err = m.writeTx(ctx, tx, inv, cmd, defs)

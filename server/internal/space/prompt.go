@@ -137,13 +137,17 @@ func (s *Space) DisplayTexts(ctx context.Context, chatID string, items []regex.D
 	if s == nil || s.promptSource == nil {
 		return nil, apperr.NotConfigured("prompt source is not configured")
 	}
-	engine, err := s.promptSource.DisplayRules(ctx, chatID)
+	engine, characters, err := s.promptSource.DisplayRules(ctx, chatID)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]string, len(items))
 	for i, item := range items {
-		out[i] = engine.ApplyDisplay(item.Text, item.Target)
+		speaker := ""
+		if item.MemberID != "" || item.Target == regex.TargetShownUser {
+			speaker = characters[item.MemberID]
+		}
+		out[i] = engine.For(speaker).ApplyDisplay(item.Text, item.Target)
 	}
 	return out, nil
 }

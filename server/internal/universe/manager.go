@@ -1,7 +1,6 @@
 package universe
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -37,7 +36,7 @@ func New(db *storage.DB, clock func() time.Time, hooks Hooks) *Manager {
 		clock = time.Now
 	}
 	return &Manager{db: db, clock: clock, hooks: hooks,
-		sheets: character.New(nil, clock, character.Hooks{NormalizeLoreSpec: hooks.NormalizeLoreSpec})}
+		sheets: character.New(nil, clock, character.Hooks{Hooks: hooks.Sheets, NormalizeLoreSpec: hooks.NormalizeLoreSpec})}
 }
 
 // SetNotifier installs a post-commit change callback (kind, id).
@@ -105,32 +104,10 @@ func (m *Manager) prepareFields(in CardInput) (CardInput, error) {
 
 func (m *Manager) validateData(data *CardData) error {
 	seen := map[string]bool{}
-	validateInstructionSets := func(sets []InstructionSet, field string) error {
-		for i := range sets {
-			set := &sets[i]
-			set.Name = strings.TrimSpace(set.Name)
-			if set.Name == "" {
-				return apperr.Validation("instruction set name is required", fmt.Sprintf("data.%s[%d].name", field, i))
-			}
-			if seen[set.Name] {
-				return apperr.Validation("duplicate card section name", set.Name)
-			}
-			seen[set.Name] = true
-			if strings.TrimSpace(set.Instructions) == "" {
-				return apperr.Validation("instruction text is required", fmt.Sprintf("data.%s[%d].instructions", field, i))
-			}
-			scope, err := m.hooks.normalizeScope(set.Scope)
-			if err != nil {
-				return err
-			}
-			set.Scope = scope
-		}
-		return nil
-	}
-	if err := validateInstructionSets(data.Instructions, "instructions"); err != nil {
+	if err := m.hooks.Instructions(data.Instructions, "instructions", seen); err != nil {
 		return err
 	}
-	if err := validateInstructionSets(data.PostInstructions, "post_instructions"); err != nil {
+	if err := m.hooks.Instructions(data.PostInstructions, "post_instructions", seen); err != nil {
 		return err
 	}
 	for i := range data.Scenarios {
@@ -147,27 +124,13 @@ func (m *Manager) validateData(data *CardData) error {
 	if err := m.validateLoreEntries(data.Lorebook, "data.lorebook"); err != nil {
 		return err
 	}
-	if err := m.hooks.validateRegex(data.Regex); err != nil {
+	if err := m.hooks.Regex(data.Regex); err != nil {
 		return err
 	}
 	if err := m.validateCharacters(data.Characters); err != nil {
 		return err
 	}
-	if len(data.Extensions) > 0 {
-		if m.hooks.ValidateExtensions != nil {
-			// The wired extensions validator owns envelope validity, ext_uid
-			// presence/uniqueness, and caps; only normalize stored UIDs here.
-			if err := m.hooks.validateExtensions(data.ExtensionRaws()); err != nil {
-				return err
-			}
-			normalizeExtensionUIDs(data.Extensions)
-		} else if err := validateExtensionEnvelopes(data.Extensions); err != nil {
-			// Nil-hook structural fallback for bare managers/tests: ext_uid
-			// must be non-empty and unique.
-			return err
-		}
-	}
-	return nil
+	return m.hooks.Extensions(data.Extensions)
 }
 
 // characterKeyRe keeps keys usable as one folder name on every system.
@@ -197,35 +160,6 @@ func (m *Manager) validateCharacters(rows []Character) error {
 		}
 		names[sheet.Name] = true
 		row.SheetInput = sheet
-	}
-	return nil
-}
-
-func normalizeExtensionUIDs(extensions []ExtensionDefinition) {
-	for i := range extensions {
-		ext := &extensions[i]
-		if ext.UID == "" && len(bytes.TrimSpace(ext.Raw)) > 0 {
-			var parsed ExtensionDefinition
-			if err := json.Unmarshal(ext.Raw, &parsed); err == nil {
-				ext.UID = strings.TrimSpace(parsed.UID)
-			}
-		}
-		ext.UID = strings.TrimSpace(ext.UID)
-	}
-}
-
-func validateExtensionEnvelopes(extensions []ExtensionDefinition) error {
-	extUIDs := map[string]bool{}
-	normalizeExtensionUIDs(extensions)
-	for i := range extensions {
-		ext := &extensions[i]
-		if ext.UID == "" {
-			return apperr.Validation("extension definition ext_uid is required", fmt.Sprintf("data.extensions[%d].ext_uid", i))
-		}
-		if extUIDs[ext.UID] {
-			return apperr.Validation("duplicate extension definition ext_uid", ext.UID)
-		}
-		extUIDs[ext.UID] = true
 	}
 	return nil
 }

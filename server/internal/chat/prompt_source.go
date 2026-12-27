@@ -146,6 +146,12 @@ func (s *PromptSource) SnapshotWithout(ctx context.Context, chatID string, rowID
 			}
 		}
 
+		if IsPartyChat(settingsValues) {
+			// Everyone takes turns here, so the turns decide; in a narrative the
+			// party order does.
+			profileData.ProfileRules = profileData.ProfileRules.InTurnOrder(lastTurns(rows, roster, rowIDs))
+		}
+
 		// Numbered before any row is left out, as the chat shows them.
 		deriveRows(rows)
 		scrollRows := make([]scroll.Row, 0, len(rows))
@@ -249,12 +255,40 @@ func (s *PromptSource) SnapshotWithout(ctx context.Context, chatID string, rowID
 	return out, nil
 }
 
-// DisplayRules compiles the chat's effective regex rules for showing text. It
+// lastTurns counts, per character, up to the last message it wrote.
+func lastTurns(rows []Row, roster scroll.PartyRoster, without []string) map[string]int {
+	characters := map[string]string{}
+	user := ""
+	for _, member := range roster.Members {
+		characters[member.ID] = member.CharacterID
+		if member.IsUser {
+			user = member.CharacterID
+		}
+	}
+	out := map[string]int{}
+	for i, row := range rows {
+		if row.Origin == "universe" || slices.Contains(without, row.ID) {
+			continue
+		}
+		character := characters[row.MemberID]
+		if row.Role == "user" {
+			character = user
+		}
+		if character != "" {
+			out[character] = i + 1
+		}
+	}
+	return out
+}
+
+// DisplayRules compiles the chat's effective regex rules for showing text, and
+// names the character of each party member; the user's stands under "" too. It
 // reads the settings row and roster, never the chat rows, so a client may call
 // it while a reply streams.
-func (s *PromptSource) DisplayRules(ctx context.Context, chatID string) (*regex.Engine, error) {
+func (s *PromptSource) DisplayRules(ctx context.Context, chatID string) (*regex.Engine, map[string]string, error) {
+	characters := map[string]string{}
 	if s == nil || s.manager == nil || s.deps.ResolveRules == nil {
-		return nil, apperr.Internal(errors.New("chat prompt source: rule resolver is required"))
+		return nil, nil, apperr.Internal(errors.New("chat prompt source: rule resolver is required"))
 	}
 	var engine *regex.Engine
 	err := s.manager.ReadTx(ctx, chatID, func(tx storage.Tx) error {
@@ -272,6 +306,12 @@ func (s *PromptSource) DisplayRules(ctx context.Context, chatID string) (*regex.
 				return err
 			}
 		}
+		for _, member := range roster.Members {
+			characters[member.ID] = member.CharacterID
+			if member.IsUser {
+				characters[""] = member.CharacterID
+			}
+		}
 		data, err := s.deps.ResolveRules(ctx, settings, roster)
 		if err != nil {
 			return err
@@ -284,7 +324,7 @@ func (s *PromptSource) DisplayRules(ctx context.Context, chatID string) (*regex.
 			promptUserDisplayName(roster, data.Characters), self)
 		return nil
 	})
-	return engine, err
+	return engine, characters, err
 }
 
 // promptUserDisplayName derives the user display name from the party roster's

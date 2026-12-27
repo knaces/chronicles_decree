@@ -53,7 +53,7 @@ func TestReplyStoredValuesFollowRows(t *testing.T) {
 	}
 	want := func(step, chatID, hero, pet string) {
 		t.Helper()
-		values, err := sp.Extensions.StoreValues(ctx, chatID)
+		values, err := sp.Extensions.StoreValues(ctx, chatID, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -225,7 +225,7 @@ func TestSharedEntryUndoUnderLaterReply(t *testing.T) {
 	}
 	want := func(t *testing.T, step, id, value string) {
 		t.Helper()
-		values, err := sp.Extensions.StoreValues(ctx, id)
+		values, err := sp.Extensions.StoreValues(ctx, id, "")
 		if err != nil {
 			t.Fatal(err)
 		}

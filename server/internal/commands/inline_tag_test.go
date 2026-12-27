@@ -28,7 +28,7 @@ func TestInlineTagLeftOpen(t *testing.T) {
 		}
 	}
 	out := TransformResponse(ResponseTransform{Actions: r}, ResponseInput{Text: "x <expression>joy</expression>", Final: true})
-	if out.Text != "x" || len(out.Commands) != 1 || out.Commands[0] != "/expression joy" {
+	if out.Text != "x" || len(out.Commands) != 1 || out.Commands[0].Text != "/expression joy" {
 		t.Errorf("transform = %+v", out)
 	}
 }

@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/cardparts"
+	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/extensions"
 	"chronicles-decree/server/internal/media"
@@ -14,74 +16,85 @@ import (
 	"chronicles-decree/server/internal/universe"
 )
 
-// ActiveExtensionDefinitionsTx resolves the chat's active universe card inside
-// the chat transaction's settings snapshot and returns its valid extension
-// definitions in card order. A missing card or universe id yields no
-// definitions; malformed stored definitions are skipped. It is the single
-// shared active-definition resolver for store hooks, chat hooks, PromptSource,
-// and the GET extensions route. The extension manager makes validation
-// use its caps; with nil, package DefaultCaps apply.
-func ActiveExtensionDefinitionsTx(ctx context.Context, tx storage.Tx, universes *universe.Manager, extMgr *extensions.Manager) ([]extensions.Definition, error) {
+// chatCards finds the cards of a chat: its universe and the characters of its
+// party.
+type chatCards struct {
+	universes  *universe.Manager
+	characters *character.Manager
+	party      *party.Manager
+	extensions *extensions.Manager
+}
+
+// ActiveExtensionDefinitionsTx is definitionsTx for callers outside the space's
+// own wiring.
+func (s *Space) ActiveExtensionDefinitionsTx(ctx context.Context, tx storage.Tx) ([]extensions.Definition, error) {
+	return chatCards{s.Universes, s.Characters, s.Party, s.Extensions}.definitionsTx(ctx, tx)
+}
+
+// definitionsTx returns the extension definitions a chat has: those of its
+// universe card, then those of its characters in party order. It is the single
+// resolver for store hooks, chat hooks, PromptSource and the extensions route.
+// A card that is gone has none, and malformed stored definitions are skipped.
+func (c chatCards) definitionsTx(ctx context.Context, tx storage.Tx) ([]extensions.Definition, error) {
 	values, err := chat.SettingsValuesTx(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
-	universeID, _ := values[chat.SettingUniverseID].(string)
-	universeID = strings.TrimSpace(universeID)
-	if universeID == "" {
-		return []extensions.Definition{}, nil
-	}
-	card, err := universes.Get(ctx, universeID)
-	if err != nil {
-		if apperr.Is(err, apperr.CodeNotFound) {
-			return []extensions.Definition{}, nil
+	out := []extensions.Definition{}
+	if id, _ := values[chat.SettingUniverseID].(string); strings.TrimSpace(id) != "" {
+		card, err := c.universes.Get(ctx, strings.TrimSpace(id))
+		if err != nil && !apperr.Is(err, apperr.CodeNotFound) {
+			return nil, err
 		}
+		if err == nil {
+			out = append(out, c.extensions.ValidDefinitions(card.Data.ExtensionRaws())...)
+		}
+	}
+	roster, err := c.party.PromptRoster(ctx, tx)
+	if err != nil {
 		return nil, err
 	}
-	raws := card.Data.ExtensionRaws()
-	if extMgr != nil {
-		return extMgr.ValidDefinitions(raws), nil
+	for _, id := range roster.CharacterIDs() {
+		sheet, err := c.characters.Get(ctx, id)
+		if apperr.Is(err, apperr.CodeNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		owned, err := extensions.OwnedBy(c.extensions.ValidDefinitions(cardparts.Raws(sheet.Data.Extensions)),
+			extensions.Owner{CharacterID: id, Name: sheet.DisplayName})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, owned...)
 	}
-	return extensions.ValidDefinitions(raws), nil
+	return out, nil
 }
 
-// extensionChatHooks returns the chat creation init hook (seed extension init
-// records) and branch clone hook (copy extension records) wired into
-// chat.Hooks for this space.
-func extensionChatHooks(extMgr *extensions.Manager, universes *universe.Manager) (
-	func(context.Context, storage.Tx) error,
-	func(context.Context, storage.Tx, storage.Tx) error,
-) {
-	initHook := func(ctx context.Context, tx storage.Tx) error {
-		defs, err := ActiveExtensionDefinitionsTx(ctx, tx, universes, extMgr)
-		if err != nil {
-			return err
-		}
-		if len(defs) == 0 {
-			return nil
-		}
-		return extMgr.InitTx(ctx, tx, defs)
+// initTx gives a chat the starting values of its cards that it does not have.
+// It runs when the chat is made, changes its universe, or changes its party.
+func (c chatCards) initTx(ctx context.Context, tx storage.Tx) error {
+	defs, err := c.definitionsTx(ctx, tx)
+	if err != nil || len(defs) == 0 {
+		return err
 	}
-	cloneHook := func(ctx context.Context, srcTx, dstTx storage.Tx) error {
-		return extMgr.Clone(ctx, srcTx, dstTx)
-	}
-	return initHook, cloneHook
+	return c.extensions.InitTx(ctx, tx, defs)
 }
 
 // extensionStoreHooks wires the /store executor's chat transaction access and
-// active definition resolution. The extension manager's caps
-// govern active-definition validation; with nil, package DefaultCaps apply.
-func extensionStoreHooks(universes *universe.Manager, chatMgr *chat.Manager, extMgr *extensions.Manager, partyMgr *party.Manager, mediaMgr *media.Manager) extensions.StoreHooks {
+// active definition resolution.
+func extensionStoreHooks(cards chatCards, chatMgr *chat.Manager, mediaMgr *media.Manager) extensions.StoreHooks {
 	return extensions.StoreHooks{
 		ReadChat:   chatMgr.ReadTx,
 		RowVersion: chatMgr.RowVersionTx,
 		NewestRow:  chatMgr.NewestValueRowTx,
 		WriteChat:  chatMgr.WriteTx,
 		Definitions: func(ctx context.Context, tx storage.Tx) ([]extensions.Definition, error) {
-			return ActiveExtensionDefinitionsTx(ctx, tx, universes, extMgr)
+			return cards.definitionsTx(ctx, tx)
 		},
 		Galleries: func(ctx context.Context, tx storage.Tx) ([]pictures.Gallery, error) {
-			return PictureGalleriesTx(ctx, tx, universes, partyMgr, mediaMgr)
+			return PictureGalleriesTx(ctx, tx, cards.universes, cards.party, mediaMgr)
 		},
 	}
 }

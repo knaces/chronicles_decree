@@ -37,24 +37,24 @@ func TransformResponse(rt ResponseTransform, in ResponseInput) ResponseOutput {
 		}
 	}
 
-	var rawCommands []string
+	var rawCommands []regex.Command
 	if rt.Regex != nil {
 		visible, rawCommands = applyRegexResponse(rt.Regex, visible, in.Target, in.Final)
 	}
 
 	expand := in.ExpandCommandMacros
-	var commands []string
-	appendCommand := func(text string) {
+	var commands []GeneratedCommand
+	appendCommand := func(text, character string) {
 		if expand != nil {
 			text = expand(text)
 		}
 		text = strings.TrimSpace(text)
 		if text != "" {
-			commands = append(commands, text)
+			commands = append(commands, GeneratedCommand{Text: text, Character: character})
 		}
 	}
-	for _, text := range rawCommands {
-		appendCommand(text)
+	for _, cmd := range rawCommands {
+		appendCommand(cmd.Text, cmd.Owner)
 	}
 	if rt.Actions != nil {
 		tags := rt.Actions.tagMap()
@@ -70,7 +70,7 @@ func TransformResponse(rt ResponseTransform, in ResponseInput) ResponseOutput {
 				if tag.Command != "" {
 					body = "/" + tag.Command + " " + body
 				}
-				appendCommand(body)
+				appendCommand(body, "")
 			}
 		}
 	}
@@ -81,22 +81,9 @@ func TransformResponse(rt ResponseTransform, in ResponseInput) ResponseOutput {
 	return out
 }
 
-func applyRegexResponse(engine *regex.Engine, text, target string, final bool) (string, []string) {
-	var (
-		out  string
-		cmds []regex.Command
-	)
+func applyRegexResponse(engine *regex.Engine, text, target string, final bool) (string, []regex.Command) {
 	if final {
-		out, cmds = engine.ApplyResponse(text, target)
-	} else {
-		out, cmds = engine.ApplyResponsePartial(text, target)
+		return engine.ApplyResponse(text, target)
 	}
-	if len(cmds) == 0 {
-		return out, nil
-	}
-	texts := make([]string, 0, len(cmds))
-	for _, cmd := range cmds {
-		texts = append(texts, cmd.Text)
-	}
-	return out, texts
+	return engine.ApplyResponsePartial(text, target)
 }

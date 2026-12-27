@@ -5,6 +5,7 @@
 package extensions
 
 import (
+	"cmp"
 	"encoding/json"
 	"maps"
 	"slices"
@@ -94,7 +95,11 @@ type PromptConfig struct {
 
 // Definition is one validated card extension definition envelope.
 type Definition struct {
+	// ExtUID names the definition and its records in the chat; CardUID is the
+	// ext_uid on the card. They differ for a character (OwnedBy).
 	ExtUID      string                                `json:"ext_uid"`
+	CardUID     string                                `json:"-"`
+	Owner       Owner                                 `json:"-"`
 	Name        string                                `json:"name,omitempty"`
 	Title       string                                `json:"title,omitempty"`
 	Description string                                `json:"description,omitempty"`
@@ -117,26 +122,22 @@ func (d Definition) namespace(name string) (*Namespace, bool) {
 	return nil, false
 }
 
-// declaredCommand finds a runnable command by name in card order.
-func declaredCommand(defs []Definition, name string) (extUID string, cmd Command, ok bool) {
-	for _, def := range defs {
-		for _, cmd := range def.Commands {
-			if cmd.Target != "" && strings.EqualFold(cmd.Name, name) {
-				return def.ExtUID, cmd, true
-			}
+// command finds a runnable command by name.
+func (d Definition) command(name string) (Command, bool) {
+	for _, cmd := range d.Commands {
+		if cmd.Target != "" && strings.EqualFold(cmd.Name, name) {
+			return cmd, true
 		}
 	}
-	return "", Command{}, false
+	return Command{}, false
 }
 
 func (d Definition) displayName() string {
-	if name := d.Name; name != "" {
-		return name
+	name := cmp.Or(d.Name, d.Title, d.CardUID, d.ExtUID)
+	if d.owned() {
+		return d.Owner.Name + ": " + name
 	}
-	if title := d.Title; title != "" {
-		return title
-	}
-	return d.ExtUID
+	return name
 }
 
 // toScrollDefinition maps one validated definition to the scroll contributor

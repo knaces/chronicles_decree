@@ -175,7 +175,8 @@
         "characters_default_on": false, // [optional] [app] true: new chats start with all of them picked
 
         // Storage. The card defines it, every chat keeps its own values, and
-        // everyone in the chat's party shares them.
+        // everyone in the chat's party shares them. Values that belong to one
+        // character can stand on the character's own card (character.jsonc).
         "extensions": [
           {
             "ext_uid": "example.inventory", // [required] fixed id; changing it orphans stored values

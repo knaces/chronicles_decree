@@ -231,6 +231,12 @@ type CharacterSheet struct {
 	DescriptionEntry *lore.Entry  `json:"description_entry,omitempty"`
 	Notes            []lore.Entry `json:"notes,omitempty"`
 	ExtraLore        []lore.Entry `json:"extra_lore,omitempty"`
+	// Instructions and PostInstructions reach the main story from every
+	// attached character, and party and universe calls from those they concern.
+	Instructions     []Instruction `json:"instructions,omitempty"`
+	PostInstructions []Instruction `json:"post_instructions,omitempty"`
+	// Regex is the sheet's own rule set; Snapshot.CardRules has it merged.
+	Regex regex.RuleSet `json:"-"`
 }
 
 // SheetScope names the calls a scoped sheet text goes to.
@@ -301,6 +307,18 @@ type PartyRoster struct {
 	Names   map[string]string `json:"names,omitempty"`
 }
 
+// CharacterIDs lists the characters of the roster in its order, the user's
+// first, each once.
+func (r PartyRoster) CharacterIDs() []string {
+	var out []string
+	for _, member := range r.Members {
+		if id := strings.TrimSpace(member.CharacterID); id != "" && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 // ExtensionNamespace describes one card extension namespace for display.
 type ExtensionNamespace struct {
 	Namespace string   `json:"namespace"`
@@ -335,8 +353,9 @@ type ExtensionRecord struct {
 type ExtensionSnapshot struct {
 	Definitions []ExtensionDefinition `json:"definitions,omitempty"`
 	Records     []ExtensionRecord     `json:"records,omitempty"`
-	// Values returns the records by the names expressions use.
-	Values func() (map[string]any, error) `json:"-"`
+	// Values returns the records by the names expressions use. In the text of a
+	// character (its id, "" for none) that character's own come first.
+	Values func(character string) (map[string]any, error) `json:"-"`
 }
 
 // LoreSettings is the profile-level lore budget configuration. Configured is
@@ -373,7 +392,8 @@ type SpeakerExpressions struct {
 // PartyPrompts carries profile-supplied party prompt pieces for the party
 // profiles. Text is already resolved by the caller/profile.
 type PartyPrompts struct {
-	// Speakers are the member ids that a party call writes for.
+	// Speakers are the member ids that a party call writes for, or that a call
+	// of the universe answers.
 	Speakers   []string `json:"-"`
 	Pre        string   `json:"pre,omitempty"`
 	Example    string   `json:"example,omitempty"`

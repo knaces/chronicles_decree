@@ -41,8 +41,8 @@ func PictureGalleriesTx(ctx context.Context, tx storage.Tx, universes *universe.
 		if member.CharacterID == "" {
 			continue
 		}
-		gallery := pictures.Gallery{Kind: "character", ID: member.CharacterID, Name: member.Name, Character: true}
-		if gallery.Assets, err = galleryAssets(ctx, mediaMgr, gallery.Kind, gallery.ID); err != nil {
+		gallery, err := CharacterGallery(ctx, member.CharacterID, member.Name, mediaMgr)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, gallery)
@@ -91,6 +91,15 @@ func CardGalleries(ctx context.Context, id string, universes *universe.Manager, 
 		}
 	}
 	return out, nil
+}
+
+// CharacterGallery is the gallery of a library character under the name it has
+// in the party.
+func CharacterGallery(ctx context.Context, id, name string, mediaMgr *media.Manager) (pictures.Gallery, error) {
+	out := pictures.Gallery{Kind: "character", ID: id, Name: name, Character: true}
+	var err error
+	out.Assets, err = galleryAssets(ctx, mediaMgr, out.Kind, out.ID)
+	return out, err
 }
 
 func galleryAssets(ctx context.Context, mediaMgr *media.Manager, kind, id string) ([]media.Asset, error) {

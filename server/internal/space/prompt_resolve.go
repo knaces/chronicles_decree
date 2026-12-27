@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/cardparts"
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/config"
@@ -64,11 +65,19 @@ func newPromptProfileResolver(
 }
 
 // effectiveRules is the card and profile rule sets a chat actually runs, with
-// the chat's disabled ids removed.
-func effectiveRules(effective, settings map[string]any, cardRegex regex.RuleSet) (card, profile regex.RuleSet, err error) {
+// the chat's disabled ids removed. A character's rules join the card's; its
+// general ones run last, behind the profile's, in party order.
+func effectiveRules(effective, settings map[string]any, cardRegex regex.RuleSet, roster scroll.PartyRoster, sheets map[string]scroll.CharacterSheet) (card, profile regex.RuleSet, err error) {
 	profileRegex, err := decodeProfileRegex(effective)
 	if err != nil {
 		return regex.RuleSet{}, regex.RuleSet{}, err
+	}
+	for _, id := range roster.CharacterIDs() {
+		if sheet, ok := sheets[id]; ok && sheet.Regex.Len() > 0 {
+			own, general := sheet.Regex.OwnedBy(id, sheet.Name)
+			cardRegex = regex.Merge(cardRegex, own)
+			profileRegex = regex.Merge(profileRegex, general)
+		}
 	}
 	disabled := vals.NormalizeRefs(stringSliceValue(settings[chat.SettingRegexDisabled]))
 	return cardRegex.WithoutDisabled(disabled), profileRegex.WithoutDisabled(disabled), nil
@@ -103,7 +112,7 @@ func (r *promptProfileResolver) resolveRules(
 	if out.Characters, err = r.characterSheets(ctx, roster); err != nil {
 		return chat.PromptProfileData{}, err
 	}
-	out.CardRules, out.ProfileRules, err = effectiveRules(effective, settings, cardRegex)
+	out.CardRules, out.ProfileRules, err = effectiveRules(effective, settings, cardRegex, roster, out.Characters)
 	if err != nil {
 		return chat.PromptProfileData{}, err
 	}
@@ -118,7 +127,7 @@ func promptSourceDeps(
 	resolver *promptProfileResolver,
 	partyMgr *party.Manager,
 	extMgr *extensions.Manager,
-	universes *universe.Manager,
+	cards chatCards,
 ) chat.PromptSourceDeps {
 	deps := chat.PromptSourceDeps{ResolveProfile: resolver.resolve, ResolveRules: resolver.resolveRules}
 	if partyMgr != nil {
@@ -128,7 +137,7 @@ func promptSourceDeps(
 		if extMgr == nil {
 			return nil, nil
 		}
-		defs, err := ActiveExtensionDefinitionsTx(ctx, tx, universes, extMgr)
+		defs, err := cards.definitionsTx(ctx, tx)
 		if err != nil {
 			return nil, err
 		}
@@ -232,7 +241,7 @@ func (r *promptProfileResolver) resolve(
 	}
 	out.Promptbook = entries
 
-	out.CardRules, out.ProfileRules, err = effectiveRules(effective, settings, cardRegex)
+	out.CardRules, out.ProfileRules, err = effectiveRules(effective, settings, cardRegex, roster, out.Characters)
 	if err != nil {
 		return chat.PromptProfileData{}, err
 	}
@@ -458,6 +467,16 @@ func mapCharacterSheet(sheet character.Sheet, fallbackID string) (scroll.Charact
 		entry.Character = name
 		out.DescriptionEntry = &entry
 	}
+	var err error
+	if out.Instructions, err = mapSheetInstructions(sheet.Data.Instructions, id, name); err != nil {
+		return out, err
+	}
+	if out.PostInstructions, err = mapSheetInstructions(sheet.Data.PostInstructions, id, name); err != nil {
+		return out, err
+	}
+	if out.Regex, err = decodeCardRegex(sheet.Data.Regex); err != nil {
+		return out, err
+	}
 	if entry, ok := normalizeCharacterBlock(lore.VariantCharacterNotes, name, "notes", sheet.Data.Notes.Spec); ok {
 		entry.Home = lore.HomeCharacter
 		entry.ID = id + ":note:0"
@@ -563,6 +582,17 @@ func mapInstructionSets(sets []universe.InstructionSet) ([]scroll.Instruction, e
 		})
 	}
 	return out, nil
+}
+
+// mapSheetInstructions is mapInstructionSets with names that no other card of
+// the chat has, for the chat's switches.
+func mapSheetInstructions(sets []cardparts.InstructionSet, id, name string) ([]scroll.Instruction, error) {
+	out, err := mapInstructionSets(sets)
+	for i := range out {
+		out[i].ID = regex.OwnedID(id, out[i].ID)
+		out[i].Name = name + ": " + out[i].Name
+	}
+	return out, err
 }
 
 func mapScenario(scenarios []universe.Scenario, name string) (*scroll.Scenario, error) {
@@ -732,7 +762,7 @@ func decodeCardRegex(raw json.RawMessage) (regex.RuleSet, error) {
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return emptyRuleSet(), nil
 	}
-	return decodeRuleSetJSON(trimmed, "universe card")
+	return decodeRuleSetJSON(trimmed, "card")
 }
 
 func decodeProfileRegex(values map[string]any) (regex.RuleSet, error) {

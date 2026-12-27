@@ -166,7 +166,7 @@ func TestProbabilityRollsOncePerPull(t *testing.T) {
 func TestFilledLoreIsMeasured(t *testing.T) {
 	e := alwaysOnLore("1", "Bag", "The bag holds {{= bag }}")
 	e.Transient = true
-	snap := Snapshot{ChatLore: []lore.Entry{e}, Extensions: &ExtensionSnapshot{Values: func() (map[string]any, error) {
+	snap := Snapshot{ChatLore: []lore.Entry{e}, Extensions: &ExtensionSnapshot{Values: func(string) (map[string]any, error) {
 		return map[string]any{"bag": strings.Repeat("rope and candles, ", 60)}, nil
 	}}}
 	for i := 0; i < 80; i++ {

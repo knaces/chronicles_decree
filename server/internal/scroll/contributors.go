@@ -162,6 +162,10 @@ func buildStaticBeforeLore(snap Snapshot, surface promptscope.Surface, count fun
 		}
 	}
 
+	if surface == promptscope.User {
+		out = append(out, characterInstructions(snap, surface, SectionStatic, false, count)...)
+	}
+
 	for _, entry := range resolvePromptbookEntries(snap) {
 		if strings.EqualFold(strings.TrimSpace(entry.Placement), "post") {
 			continue
@@ -278,6 +282,12 @@ func buildPostBlocks(snap Snapshot, surface promptscope.Surface, count func(stri
 			cardPost = addStaticBlock(cardPost, SectionVolatile, SourceCardPostInstruction, ins.Name, "system", text, ins.Scope, count)
 		}
 	}
+	// The main story has the instructions in its prefix. Other calls share a
+	// prefix between members, so what concerns one of them stands here.
+	if surface != promptscope.User {
+		cardPost = append(cardPost, characterInstructions(snap, surface, SectionVolatile, false, count)...)
+	}
+	cardPost = append(cardPost, characterInstructions(snap, surface, SectionVolatile, true, count)...)
 	if snap.Scenario != nil && strings.TrimSpace(snap.Scenario.PostInstruction) != "" {
 		text := snap.state.fill(macros.ExpandSelf(snap.Scenario.PostInstruction, self))
 		scenarioPost = addStaticBlock(scenarioPost, SectionVolatile, SourceScenarioPostInstruction,
@@ -285,6 +295,44 @@ func buildPostBlocks(snap Snapshot, surface promptscope.Surface, count func(stri
 	}
 	promptbookPost = promptbookPostBlocks(snap, surface, count)
 	return cardPost, scenarioPost, promptbookPost
+}
+
+// characterInstructions lists the instructions of characters in party order: of
+// every attached one for the main story, else of those the call writes for or
+// answers.
+func characterInstructions(snap Snapshot, surface promptscope.Surface, section Section, post bool, count func(string) int) []Block {
+	speaking := speakingCharacters(snap)
+	source := SourceCardInstruction
+	if post {
+		source = SourceCardPostInstruction
+	}
+	var out []Block
+	seen := map[string]bool{}
+	for _, member := range snap.Party.Members {
+		sheet, ok := snap.Characters[member.CharacterID]
+		if !ok || seen[member.CharacterID] || (surface != promptscope.User && !slices.Contains(speaking, member.CharacterID)) {
+			continue
+		}
+		seen[member.CharacterID] = true
+		sets := sheet.Instructions
+		if post {
+			sets = sheet.PostInstructions
+		}
+		for _, ins := range sets {
+			if !instructionEnabled(ins, snap.Settings.InstructionToggles) || !ins.Scope.Includes(surface) {
+				continue
+			}
+			text := macros.ExpandSelf(ins.Text, sheet.Name)
+			if section == SectionVolatile {
+				text = snap.state.fillFor(member.CharacterID, text)
+			}
+			if strings.TrimSpace(text) != "" {
+				text = "# " + sheet.Name + "\n\n" + text
+			}
+			out = addStaticBlock(out, section, source, ins.Name, "system", text, ins.Scope, count)
+		}
+	}
+	return out
 }
 
 func buildActionWriter(snap Snapshot, surface promptscope.Surface, count func(string) int) []Block {
@@ -495,6 +543,10 @@ func buildLoreContext(snap Snapshot, surface promptscope.Surface, rows []Row, co
 			inst.WriteString(macros.ExpandSelf(ins.Text, self))
 			inst.WriteString("\n")
 		}
+	}
+	for _, block := range characterInstructions(snap, surface, SectionStatic, false, count) {
+		inst.WriteString(block.Text)
+		inst.WriteString("\n")
 	}
 	if snap.Scenario != nil {
 		if strings.TrimSpace(snap.Scenario.Instruction) != "" {

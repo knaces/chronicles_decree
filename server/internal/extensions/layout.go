@@ -90,8 +90,8 @@ type Layout struct {
 // Layouts fills in the layouts the definitions bring.
 func Layouts(defs []Definition, records []Record, galleries []pictures.Gallery) ([]Layout, error) {
 	out := []Layout{}
-	var values map[string]any
 	for _, def := range defs {
+		var values map[string]any
 		var displays []struct {
 			Name   string `json:"name"`
 			Data   string `json:"data"`
@@ -109,12 +109,12 @@ func Layouts(defs []Definition, records []Record, galleries []pictures.Gallery) 
 			}
 			if values == nil {
 				var err error
-				if values, err = recordValues(defs, records); err != nil {
+				if values, err = recordValues(defs, records, def.Owner.CharacterID); err != nil {
 					return nil, err
 				}
 			}
 			layout := Layout{ExtUID: def.ExtUID, Display: display.Name}
-			entries, err := fillLayout(display.Layout, def.ExtUID, display.Data, records, values, galleries)
+			entries, err := fillLayout(display.Layout, def, display.Data, records, values, galleries)
 			if err != nil {
 				layout.Error = layoutErrorText(err)
 			} else {
@@ -136,7 +136,7 @@ func layoutErrorText(err error) string {
 	return err.Error()
 }
 
-func fillLayout(source, extUID, namespace string, records []Record, values map[string]any, galleries []pictures.Gallery) ([]LayoutEntry, error) {
+func fillLayout(source string, def Definition, namespace string, records []Record, values map[string]any, galleries []pictures.Gallery) ([]LayoutEntry, error) {
 	nodes, err := parseLayout(source)
 	if err != nil {
 		return nil, err
@@ -144,7 +144,7 @@ func fillLayout(source, extUID, namespace string, records []Record, values map[s
 	out := []LayoutEntry{}
 	fill := layoutFill{galleries: galleries}
 	for _, rec := range records {
-		if rec.ExtUID != extUID || rec.Namespace != namespace {
+		if rec.ExtUID != def.ExtUID || rec.Namespace != namespace {
 			continue
 		}
 		var value any
@@ -161,7 +161,7 @@ func fillLayout(source, extUID, namespace string, records []Record, values map[s
 			found, ok := values[name]
 			return found, ok, nil
 		}}
-		fill.entry = rec.Entry
+		fill.entry = def.pictureEntry(rec.Entry)
 		filled, err := fill.nodes(nodes)
 		if err != nil {
 			return nil, err

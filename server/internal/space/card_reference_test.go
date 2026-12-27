@@ -106,6 +106,9 @@ func TestCardReferences(t *testing.T) {
 		// entry's spec.
 		{"character", reflect.TypeFor[character.SheetInput](), map[string]reflect.Type{
 			"data.description": nil, "data.notes": nil, "data.entries[].spec": spec,
+			// The universe file explains these; the character file only adds scope.
+			"data.instructions[]": nil, "data.post_instructions[]": nil, "data.extensions[]": nil,
+			"data.regex": reflect.TypeFor[characterRules](),
 		}},
 		// Lore specs are explained in the character file, and so is what a
 		// bundled character has besides its key: the character example counts
@@ -115,9 +118,12 @@ func TestCardReferences(t *testing.T) {
 			"data.lorebook[].spec": nil, "data.post_instructions[]": nil,
 			"data.characters[].data.description": nil, "data.characters[].data.notes": nil,
 			"data.characters[].data.entries[].spec": nil,
-			"data.regex":                            reflect.TypeFor[ruleSetFields](),
-			"data.extensions[]":                     reflect.TypeFor[extensions.Definition](),
-			"data.extensions[].enabled":             nil, "data.extensions[].raw": nil,
+			"data.characters[].data.instructions[]": nil, "data.characters[].data.post_instructions[]": nil,
+			"data.characters[].data.extensions[]": nil, "data.characters[].data.regex": nil,
+			"data.regex.request[].scope": nil,
+			"data.regex":                 reflect.TypeFor[ruleSetFields](),
+			"data.extensions[]":          reflect.TypeFor[extensions.Definition](),
+			"data.extensions[].enabled":  nil, "data.extensions[].raw": nil,
 		}},
 	} {
 		b := readCardExample(t, tc.kind)
@@ -189,7 +195,7 @@ func TestCardReferences(t *testing.T) {
 	}
 	want := func(step, items string) {
 		t.Helper()
-		values, err := sp.Extensions.StoreValues(ctx, created.ID)
+		values, err := sp.Extensions.StoreValues(ctx, created.ID, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -260,7 +266,7 @@ func TestRPStatsExample(t *testing.T) {
 				t.Errorf("%s: %s: %v", step.name, cmd.Text, err)
 			}
 		}
-		values, err := sp.Extensions.StoreValues(ctx, created.ID)
+		values, err := sp.Extensions.StoreValues(ctx, created.ID, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -306,7 +312,7 @@ func TestCustomLayoutExample(t *testing.T) {
 			t.Errorf("%s: %v", cmd.Text, err)
 		}
 	}
-	values, err := sp.Extensions.StoreValues(ctx, created.ID)
+	values, err := sp.Extensions.StoreValues(ctx, created.ID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -393,7 +399,7 @@ func TestPicturesExample(t *testing.T) {
 	}
 	want := func(step, scene, people, things string) {
 		t.Helper()
-		values, err := sp.Extensions.StoreValues(ctx, created.ID)
+		values, err := sp.Extensions.StoreValues(ctx, created.ID, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -439,6 +445,14 @@ type ruleSetFields struct {
 	Request  []regex.Rule `json:"request"`
 	Response []any        `json:"response"`
 	Display  []any        `json:"display"`
+}
+
+// characterRules are what the rules of a character have besides those of a
+// universe card.
+type characterRules struct {
+	Response []struct {
+		Scope string `json:"scope"`
+	} `json:"response"`
 }
 
 // mergeRules adds the response and display rules to the request list, because
@@ -504,7 +518,7 @@ func TestTTRPGUniverse(t *testing.T) {
 				t.Errorf("%s: %s: %v", step.name, cmd.Text, err)
 			}
 		}
-		values, err := sp.Extensions.StoreValues(ctx, created.ID)
+		values, err := sp.Extensions.StoreValues(ctx, created.ID, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -525,7 +539,7 @@ func drawLayouts(t *testing.T, sp *Space, chatID string) []extensions.Layout {
 	ctx := context.Background()
 	var layouts []extensions.Layout
 	err := sp.Chat.ReadTx(ctx, chatID, func(tx storage.Tx) error {
-		defs, err := ActiveExtensionDefinitionsTx(ctx, tx, sp.Universes, sp.Extensions)
+		defs, err := sp.ActiveExtensionDefinitionsTx(ctx, tx)
 		if err != nil {
 			return err
 		}

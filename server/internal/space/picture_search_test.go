@@ -60,7 +60,7 @@ func TestCommandsFindPictures(t *testing.T) {
 	}
 	look := func(want string) {
 		t.Helper()
-		values, err := sp.Extensions.StoreValues(ctx, created.ID)
+		values, err := sp.Extensions.StoreValues(ctx, created.ID, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -113,7 +113,7 @@ func TestCommandsFindPictures(t *testing.T) {
 	}
 
 	if err := sp.Chat.ReadTx(ctx, created.ID, func(tx storage.Tx) error {
-		defs, err := ActiveExtensionDefinitionsTx(ctx, tx, sp.Universes, sp.Extensions)
+		defs, err := sp.ActiveExtensionDefinitionsTx(ctx, tx)
 		if err != nil {
 			return err
 		}

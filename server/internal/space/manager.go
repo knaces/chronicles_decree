@@ -266,7 +266,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 
 	extMgr := extensions.NewManager(m.clock)
 	universes := universe.New(db, m.clock, universeHooks(extMgr))
-	characters := character.New(db, m.clock, characterHooks())
+	characters := character.New(db, m.clock, characterHooks(extMgr))
 	lorebooks := lorebook.New(db, m.clock, lorebookHooks())
 	commandRegistry := commands.NewRegistry()
 	actionTags := commands.NewActionRegistry()
@@ -373,16 +373,19 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		if err != nil {
 			return err
 		}
-		return partyMgr.SeedMembersTx(ctx, tx, characterIDs)
+		if err := partyMgr.SeedMembersTx(ctx, tx, characterIDs); err != nil {
+			return err
+		}
+		return chatCards{universes, characters, partyMgr, extMgr}.initTx(ctx, tx)
 	}
 	chatOpts.CloneChat = append(chatOpts.CloneChat, func(ctx context.Context, srcTx, dstTx storage.Tx) error {
 		return partyMgr.Clone(ctx, srcTx, dstTx)
 	})
-	extInit, extClone := extensionChatHooks(extMgr, universes)
+	cards := func() chatCards { return chatCards{universes, characters, partyMgr, extMgr} }
+	startValues := func(ctx context.Context, tx storage.Tx) error { return cards().initTx(ctx, tx) }
 	chatOpts.ReplyValues = extMgr
-	chatOpts.InitChat = append(chatOpts.InitChat, extInit)
-	chatOpts.UniverseChanged = extInit
-	chatOpts.CloneChat = append(chatOpts.CloneChat, extClone)
+	chatOpts.UniverseChanged = startValues
+	chatOpts.CloneChat = append(chatOpts.CloneChat, extMgr.Clone)
 	imgBranchHook, imgRollbackHook, imgDeleteHook := imageChatHooks(func() *images.Manager { return imagesMgr })
 	chatOpts.BranchChat = append(chatOpts.BranchChat, imgBranchHook)
 	chatOpts.TurnsDeleted = func(ctx context.Context, tx storage.Tx, boundaryIDs []string) error {
@@ -436,18 +439,18 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	if err := chatManager.RegisterSettingKeys(speechSettingKeys()...); err != nil {
 		return fail(fmt.Errorf("space: register speech chat settings for %q: %w", accountID, err))
 	}
-	partyMgr = party.NewManager(chats, bus, m.clock, partyHooks(chatManager, prov, characters, profile, m.defs))
+	partyMgr = party.NewManager(chats, bus, m.clock, partyHooks(chatManager, prov, characters, profile, m.defs, startValues))
 	refScanner := newEntityReferenceScanner(chatManager, partyMgr, profile)
 	universes.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindUniverse))
 	characters.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindCharacter))
 	lorebooks.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindLorebook))
 	promptbookMgr.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindPromptbook))
-	extMgr.SetStoreHooks(extensionStoreHooks(universes, chatManager, extMgr, partyMgr, mediaMgr))
+	extMgr.SetStoreHooks(extensionStoreHooks(cards(), chatManager, mediaMgr))
 	catalogSvc.SetChatPort(chatExportPort{chat: chatManager, party: partyMgr, extensions: extMgr})
 
 	scrollEngine := scroll.NewEngine(scroll.EngineOptions{Clock: m.clock, Meaning: m.meaningFunc(profile, prov)})
 	resolver := newPromptProfileResolver(profile, m.defs, universes, characters, lorebooks, promptbookMgr, mediaMgr)
-	promptSource := chat.NewPromptSource(chatManager, promptSourceDeps(resolver, partyMgr, extMgr, universes))
+	promptSource := chat.NewPromptSource(chatManager, promptSourceDeps(resolver, partyMgr, extMgr, cards()))
 	connResolver := newConnectionResolver(prov, chatManager, partyMgr, profile, m.defs)
 	imageSettings := imageSettingsProvider{profile: profile, defs: m.defs, chat: chatManager, universes: universes}
 	imagesMgr, err = images.NewManager(images.Deps{

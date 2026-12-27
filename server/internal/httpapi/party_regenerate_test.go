@@ -298,7 +298,7 @@ func TestRewriteKeepsAndRestoresValues(t *testing.T) {
 	f.card = card
 	chatID, ids := f.askedParty(t, "held", chatRow("user", "Scene"), chatRow("assistant", "Main"))
 	hp := func() string {
-		v, err := f.sp.Extensions.StoreValues(f.ctx, chatID)
+		v, err := f.sp.Extensions.StoreValues(f.ctx, chatID, "")
 		if err != nil {
 			t.Fatal(err)
 		}

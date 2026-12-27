@@ -20,14 +20,14 @@ func (r *Registry) scriptEnv(ctx context.Context, meta RequestMeta) script.Env {
 			if executor == nil || strings.TrimSpace(meta.ChatID) == "" {
 				return nil, nil
 			}
-			return executor.FindPictures(ctx, meta.ChatID, search)
+			return executor.FindPictures(ctx, meta.ChatID, meta.Character, search)
 		},
 		Lookup: func(name string) (any, bool, error) {
 			if values == nil {
 				values = map[string]any{}
 				if executor := r.storeExecutor(); executor != nil && strings.TrimSpace(meta.ChatID) != "" {
 					var err error
-					if values, err = executor.StoreValues(ctx, meta.ChatID); err != nil {
+					if values, err = executor.StoreValues(ctx, meta.ChatID, meta.Character); err != nil {
 						return nil, false, err
 					}
 				}

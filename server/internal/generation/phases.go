@@ -981,7 +981,7 @@ func (r *replyRun) planGroupedPartyOutput(call phaseCall, snap scroll.Snapshot, 
 		if body == "" {
 			continue
 		}
-		transformed := r.finalTransform(body, engine, target, expand, false)
+		transformed := r.finalTransform(body, engine.For(member.CharacterID), target, expand, false)
 		visible := strings.TrimSpace(transformed.Text)
 		if party.IsOffstageOutput(visible) {
 			out.offstage = append(out.offstage, member.ID)
@@ -1020,7 +1020,7 @@ func (r *replyRun) planGroupedPartyOutput(call phaseCall, snap scroll.Snapshot, 
 	}
 	if len(parts) > 0 {
 		body := strings.Join(parts, "\n\n")
-		transformed := r.finalTransform(body, engine, target, expand, false)
+		transformed := r.finalTransform(body, engine.For(), target, expand, false)
 		visible := strings.TrimSpace(transformed.Text)
 		row := phaseRowPlan{
 			input: chat.StageCommitInput{
@@ -1067,7 +1067,7 @@ func (r *replyRun) groupedUntaggedOutput(call phaseCall, snap scroll.Snapshot, b
 	}
 	// Multiple selected members with untagged output: never fabricate a
 	// speaker or drop silently; one generic party row plus attempt error.
-	out := r.finalTransform(body, engine, target, expand, false)
+	out := r.finalTransform(body, engine.For(), target, expand, false)
 	planOut := singleRowOutput(phaseRowPlan{
 		input: chat.StageCommitInput{
 			Text: strings.TrimSpace(out.Text), Role: "assistant", Author: "", MemberID: "",

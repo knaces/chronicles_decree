@@ -23,7 +23,45 @@ type compiledRule struct {
 // Engine is an ordered, compiled rule set.
 type Engine struct {
 	rules []compiledRule
+	// speakers are the characters the message is by or answers.
+	speakers []string
 }
+
+// For returns the engine for a message by these characters, or one of the
+// universe that answers them. Their own rules apply only there.
+func (e *Engine) For(characters ...string) *Engine {
+	if e == nil {
+		return nil
+	}
+	return &Engine{rules: e.rules, speakers: characters}
+}
+
+// applying lists the rules that run on a message for target, in their order.
+// Who wrote the message goes first: for one of a character that is the
+// character, whatever the scope of its rules, else the universe, whose rules
+// lead the list anyway.
+func (e *Engine) applying(section, target string) []compiledRule {
+	if e == nil {
+		return nil
+	}
+	var first, rest []compiledRule
+	for _, cr := range e.rules {
+		if cr.section != section || !cr.rule.MatchesTarget(target) {
+			continue
+		}
+		speaks := cr.rule.Owner != "" && slices.Contains(e.speakers, cr.rule.Owner)
+		switch {
+		case speaks && slices.Contains(characterMessages, target):
+			first = append(first, cr)
+		case speaks || cr.rule.Owner == "" || cr.rule.Scope == ScopeGeneral:
+			rest = append(rest, cr)
+		}
+	}
+	return append(first, rest...)
+}
+
+// characterMessages are the targets whose message a character wrote.
+var characterMessages = []string{TargetToPartyResponse, TargetShownParty, TargetShownUser}
 
 // Compile builds an engine with an empty macro context; macro tokens in
 // find/replace/command stay literal.
@@ -276,6 +314,8 @@ type Command struct {
 	Rule  string
 	Text  string
 	Match string
+	// Owner is the character whose rule gave the command, see Rule.Owner.
+	Owner string
 }
 
 // ApplyRequest applies matching request-side rules to one prompt block in rule
@@ -286,11 +326,8 @@ func (e *Engine) ApplyRequest(text, target, group string, age int) string {
 	if e == nil || len(e.rules) == 0 || text == "" {
 		return text
 	}
-	for _, cr := range e.rules {
-		if cr.section != SectionRequest {
-			continue
-		}
-		if !cr.rule.MatchesTarget(target) || !cr.rule.MatchesGroup(group, age) {
+	for _, cr := range e.applying(SectionRequest, target) {
+		if !cr.rule.MatchesGroup(group, age) {
 			continue
 		}
 		text = cr.replace(text)
@@ -305,11 +342,8 @@ func (e *Engine) CommandsRequest(text, target, group string, age int) []Command 
 		return nil
 	}
 	var commands []Command
-	for _, cr := range e.rules {
-		if cr.section != SectionRequest || cr.rule.Command == "" {
-			continue
-		}
-		if !cr.rule.MatchesTarget(target) || !cr.rule.MatchesGroup(group, age) {
+	for _, cr := range e.applying(SectionRequest, target) {
+		if cr.rule.Command == "" || !cr.rule.MatchesGroup(group, age) {
 			continue
 		}
 		commands = append(commands, cr.commands(text)...)
@@ -328,6 +362,9 @@ func (e *Engine) ApplyResponse(text, target string) (string, []Command) {
 type DisplayText struct {
 	Target string `json:"target"`
 	Text   string `json:"text"`
+	// MemberID is the party member that wrote the message or, for a message of
+	// the universe, the one it answers. A message of the user needs none.
+	MemberID string `json:"member_id,omitempty"`
 }
 
 // MaxDisplayBytes bounds one displayed text. A rule whose result would be
@@ -341,10 +378,7 @@ func (e *Engine) ApplyDisplay(text, target string) string {
 	if e == nil || text == "" || len(text) > MaxDisplayBytes {
 		return text
 	}
-	for _, cr := range e.rules {
-		if cr.section != SectionDisplay || !cr.rule.MatchesTarget(target) {
-			continue
-		}
+	for _, cr := range e.applying(SectionDisplay, target) {
 		if next, ok := cr.replaceBounded(text, MaxDisplayBytes); ok {
 			text = next
 		}
@@ -394,10 +428,7 @@ func (e *Engine) ResponseStream(text, target string) (visible string, hidden boo
 	if e == nil || len(e.rules) == 0 || text == "" {
 		return text, false
 	}
-	for _, cr := range e.rules {
-		if cr.section != SectionResponse || !cr.rule.MatchesTarget(target) {
-			continue
-		}
+	for _, cr := range e.applying(SectionResponse, target) {
 		if !cr.hasBoundary() {
 			text = cr.replace(text)
 			continue
@@ -439,8 +470,8 @@ func (e *Engine) CutUnclosed(text, target string) string {
 		return text
 	}
 	var closed [][2]int
-	for _, cr := range e.rules {
-		if cr.section != SectionResponse || !cr.hasBoundary() || !cr.rule.MatchesTarget(target) {
+	for _, cr := range e.applying(SectionResponse, target) {
+		if !cr.hasBoundary() {
 			continue
 		}
 		for offset := 0; offset < len(text); {
@@ -471,10 +502,7 @@ func (e *Engine) applyResponse(text, target string, partial bool) (string, []Com
 		return text, nil
 	}
 	var commands []Command
-	for _, cr := range e.rules {
-		if cr.section != SectionResponse || !cr.rule.MatchesTarget(target) {
-			continue
-		}
+	for _, cr := range e.applying(SectionResponse, target) {
 		if partial && cr.hasBoundary() {
 			continue
 		}
@@ -550,6 +578,7 @@ func (cr compiledRule) commands(text string) []Command {
 	for _, match := range matches {
 		out = append(out, Command{
 			Rule:  cr.label,
+			Owner: cr.rule.Owner,
 			Text:  cr.commandText(text, match),
 			Match: text[match[0]:match[1]],
 		})
@@ -599,11 +628,8 @@ func (e *Engine) ResponseGates(target string) []ResponseGate {
 		return nil
 	}
 	var out []ResponseGate
-	for _, cr := range e.rules {
-		if cr.section != SectionResponse || !cr.hasBoundary() {
-			continue
-		}
-		if !cr.rule.MatchesTarget(target) {
+	for _, cr := range e.applying(SectionResponse, target) {
+		if !cr.hasBoundary() {
 			continue
 		}
 		out = append(out, ResponseGate{
