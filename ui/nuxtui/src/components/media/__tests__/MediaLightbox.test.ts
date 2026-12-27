@@ -218,7 +218,7 @@ describe('MediaLightbox viewer', () => {
     mountLightbox();
     await flush();
 
-    expect(q('[data-lightbox-count]')?.textContent).toContain('1 / 2');
+    expect(q('[data-lightbox-count]')?.textContent).toContain('1 of 2');
     expect(q<HTMLImageElement>('[data-lightbox-img]')?.getAttribute('src')).toBe(
       '/chats/c1/images/i-root/bytes',
     );
@@ -226,7 +226,7 @@ describe('MediaLightbox viewer', () => {
     q<HTMLButtonElement>('[data-lightbox-stage] button[aria-label^="Next"]')!.click();
     await flush();
     expect(mocks.media.openLightbox).toHaveBeenCalledWith('c1', 'i-var');
-    expect(q('[data-lightbox-count]')?.textContent).toContain('2 / 2');
+    expect(q('[data-lightbox-count]')?.textContent).toContain('2 of 2');
     expect(q<HTMLImageElement>('[data-lightbox-img]')?.getAttribute('src')).toBe(
       '/chats/c1/images/i-var/bytes',
     );
@@ -235,12 +235,12 @@ describe('MediaLightbox viewer', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
     await flush();
     expect(mocks.media.openLightbox).toHaveBeenLastCalledWith('c1', 'i-root');
-    expect(q('[data-lightbox-count]')?.textContent).toContain('1 / 2');
+    expect(q('[data-lightbox-count]')?.textContent).toContain('1 of 2');
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
     await flush();
     expect(mocks.media.openLightbox).toHaveBeenLastCalledWith('c1', 'i-var');
-    expect(q('[data-lightbox-count]')?.textContent).toContain('2 / 2');
+    expect(q('[data-lightbox-count]')?.textContent).toContain('2 of 2');
   });
 
   it('keeps local variant navigation in a popout window without touching the store dialog', async () => {
@@ -252,11 +252,11 @@ describe('MediaLightbox viewer', () => {
     mountLightbox({ surfaceId: 'media.lightbox', chatId: 'c1', extra: { image: 'i-root' } });
     await flush();
 
-    expect(q('[data-lightbox-count]')?.textContent).toContain('1 / 2');
+    expect(q('[data-lightbox-count]')?.textContent).toContain('1 of 2');
     q<HTMLButtonElement>('[data-lightbox-stage] button[aria-label^="Next"]')!.click();
     await flush();
     expect(mocks.media.openLightbox).not.toHaveBeenCalled();
-    expect(q('[data-lightbox-count]')?.textContent).toContain('2 / 2');
+    expect(q('[data-lightbox-count]')?.textContent).toContain('2 of 2');
     expect(q<HTMLImageElement>('[data-lightbox-img]')?.getAttribute('src')).toBe(
       '/chats/c1/images/i-var/bytes',
     );

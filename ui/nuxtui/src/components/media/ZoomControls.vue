@@ -35,6 +35,7 @@ const emit = defineEmits<{ in: []; out: []; reset: [] }>();
       color="neutral"
       variant="ghost"
       class="touch-target touch-square"
+      :disabled="scale === 1"
       @click="emit('reset')"
     />
   </div>

@@ -11,6 +11,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import SwipePages from '@/components/container/SwipePages.vue';
@@ -20,6 +21,7 @@ import {
   groupRootId,
   groupVariantImages,
   imageAriaLabel,
+  imageErrorLabel,
   isImageActive,
   statusLabel,
   variantGroupSize,
@@ -308,10 +310,10 @@ function onStripError(imageId: string): void {
   stripBroken.value = { ...stripBroken.value, [imageId]: true };
 }
 
-function stripGlyph(status: string): string {
-  if (status === 'error') return '!';
-  if (status === 'cancelled') return '-';
-  return '?';
+function stripIcon(status: string): string {
+  if (status === 'error') return icons.warning;
+  if (status === 'cancelled') return icons.close;
+  return icons.image;
 }
 </script>
 
@@ -420,6 +422,7 @@ function stripGlyph(status: string): string {
         class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-default bg-muted"
         role="listitem"
         :aria-label="`Image ${statusLabel(card.active.status)} preview`"
+        :title="card.active.status === 'error' ? imageErrorLabel(card.active) : undefined"
       >
         <button
           v-if="card.active.status === 'ready' && !stripBroken[card.active.id] && stripSrc(card.active)"
@@ -436,9 +439,13 @@ function stripGlyph(status: string): string {
           />
         </button>
         <USkeleton v-else-if="isImageActive(card.active)" class="h-full w-full" />
-        <span v-else class="text-meta text-muted" aria-hidden="true">
-          {{ stripGlyph(card.active.status) }}
-        </span>
+        <UIcon
+          v-else
+          :name="stripIcon(card.active.status)"
+          class="size-5"
+          :class="card.active.status === 'error' ? 'text-error' : 'text-muted'"
+          aria-hidden="true"
+        />
       </div>
     </div>
 

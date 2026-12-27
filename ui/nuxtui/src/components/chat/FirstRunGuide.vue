@@ -40,9 +40,9 @@ onMounted(() => {
 </script>
 
 <template>
-  <section data-first-run class="flex max-w-xl flex-col gap-3" aria-label="Get started">
+  <section data-first-run class="flex flex-col gap-3" aria-label="Get started">
     <p class="text-sm text-muted">No chats yet. Three steps to the first one:</p>
-    <ol class="flex flex-col gap-3">
+    <ol class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),32rem))] items-start gap-3">
       <li
         data-first-run-step="connection"
         :data-done="hasConnection ? 'true' : 'false'"

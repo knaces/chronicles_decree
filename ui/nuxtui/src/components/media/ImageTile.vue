@@ -7,6 +7,7 @@
 import { computed, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import { useImageLoadState } from '@/composables/use-image-load-state';
 import { icons } from '@/design/icons';
@@ -75,7 +76,7 @@ function open(): void {
 
 <template>
   <div
-    class="relative w-full overflow-hidden rounded-md border border-default bg-muted"
+    class="@container relative w-full overflow-hidden rounded-md border border-default bg-muted"
     :style="frameStyle"
     :data-image-tile="image.id"
     :data-image-status="image.status"
@@ -158,9 +159,11 @@ function open(): void {
       v-else-if="image.status === 'error'"
       class="absolute inset-0 flex items-center justify-center p-2"
       role="alert"
+      :title="errorLabel"
       data-image-error
     >
-      <UAlert color="error" variant="subtle" :title="errorLabel" />
+      <UAlert color="error" variant="subtle" :title="errorLabel" class="@max-[9rem]:hidden" />
+      <UIcon :name="icons.warning" class="size-5 shrink-0 text-error @min-[9rem]:hidden" aria-hidden="true" />
     </div>
 
     <div

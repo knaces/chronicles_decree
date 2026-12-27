@@ -35,7 +35,15 @@ export function whoKey(kind: 'scenario' | 'cast', name: string): string {
 }
 
 function plainText(text: string): string {
-  return text.replace(/<\/?[a-z_]+>/gi, '').replace(/\*{1,3}|__/g, '').trim();
+  return text
+    .replace(/<\/?[a-z_]+>/gi, '')
+    .replace(/\*{1,3}|__/g, '')
+    // A table: its rule goes, its cells stay as words. The end may be cut mid-rule.
+    .replace(/\|(?:\s*:?-+:?\s*\|)*\s*:?-+:?\s*(?:\||$)/g, '|')
+    // Line breaks are gone by now, so a quote or heading mark can stand anywhere.
+    .replace(/(^|\s)(?:#{1,6}|>)\s+/g, '$1')
+    .replace(/\s*\|[\s|]*/g, ' ')
+    .trim();
 }
 
 export function chatListItem(

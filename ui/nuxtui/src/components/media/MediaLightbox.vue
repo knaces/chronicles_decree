@@ -235,7 +235,7 @@ onBeforeUnmount(() => {
             data-lightbox-count
             class="text-meta text-muted tabular-nums"
           >
-            {{ pages.index + 1 }} / {{ pages.count }}
+            {{ pages.noun === 'variant' ? 'Version' : 'Picture' }} {{ pages.index + 1 }} of {{ pages.count }}
           </span>
 
           <span class="grow" />

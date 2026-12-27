@@ -201,7 +201,7 @@ onMounted(() => {
     data-chat-context-bar
     role="group"
     aria-label="Chat context"
-    class="flex min-w-0 items-center gap-1"
+    class="flex min-w-0 items-center gap-1 max-md:shrink-0"
   >
     <span
       v-if="branchLabel"
@@ -234,8 +234,8 @@ onMounted(() => {
         @pointerleave="pointed = null"
         @click="openContext"
       >
-        <span v-if="stateLabel" data-context-state-label class="shrink-0 font-medium">{{ stateLabel }}</span>
-        <ContextMeter v-if="usage" :usage="usage" class="w-20 min-w-8 shrink sm:w-40 lg:w-64" @point="pointed = $event" />
+        <span v-if="stateLabel" data-context-state-label class="shrink-0 font-medium max-md:sr-only">{{ stateLabel }}</span>
+        <ContextMeter v-if="usage" :usage="usage" class="w-10 min-w-8 shrink sm:w-40 lg:w-64" @point="pointed = $event" />
         <span class="shrink-0 tabular-nums">
           <template v-if="usage">
             <span class="md:hidden">{{ COMPACT.format(usage.used) }}</span>
@@ -280,6 +280,7 @@ onMounted(() => {
       :aria-label="`Chat status: ${status.label}`"
       :title="status.description"
       data-chat-status
+      :ui="{ label: 'max-md:hidden' }"
       :data-status="status.key"
     />
   </div>

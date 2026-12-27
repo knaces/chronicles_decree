@@ -122,7 +122,8 @@ const continueReason = computed(() => {
 });
 
 // Continue and Generate reply are mutually exclusive next steps for the tail.
-const showGenerateReply = structuralGenerateReply;
+// While a reply is written, asking for one makes no sense.
+const showGenerateReply = computed(() => structuralGenerateReply.value && !busy.value);
 const showContinue = computed(
   () =>
     props.turn.isTail &&

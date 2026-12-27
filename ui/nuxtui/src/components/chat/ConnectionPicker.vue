@@ -93,7 +93,9 @@ onMounted(() => {
       :title="resolution.lockReason ?? 'The connection that writes in this chat'"
       :size="props.compact ? 'sm' : 'md'"
       :variant="props.compact ? 'ghost' : 'outline'"
-      :class="props.compact ? 'touch-target min-w-0 max-w-64' : 'w-full'"
+      :class="props.compact ? 'touch-target min-w-0 max-w-64 max-[400px]:shrink-0' : 'w-full'"
+      :icon="props.compact ? icons.plug : undefined"
+      :ui="props.compact ? { leading: 'min-[400px]:hidden', value: 'max-[400px]:sr-only' } : undefined"
       @update:model-value="onSelect"
     />
 
