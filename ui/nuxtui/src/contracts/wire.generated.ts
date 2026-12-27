@@ -551,6 +551,7 @@ export const MatchSpecSchema = z.looseObject({
   keyword: KeywordSchema.nullable().optional(),
   match_token_window: z.number().int().nullable().optional(),
   match_turns: z.number().int().nullable().optional(),
+  relevance: z.boolean().nullable().optional(),
 });
 export type MatchSpec = z.infer<typeof MatchSpecSchema>;
 
@@ -558,6 +559,7 @@ export const MatchSpecStrictSchema = z.strictObject({
   keyword: KeywordStrictSchema.nullable().optional(),
   match_token_window: z.number().int().nullable().optional(),
   match_turns: z.number().int().nullable().optional(),
+  relevance: z.boolean().nullable().optional(),
 });
 export type MatchSpecStrict = z.infer<typeof MatchSpecStrictSchema>;
 
