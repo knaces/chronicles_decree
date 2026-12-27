@@ -63,6 +63,8 @@ func statusForCode(code apperr.Code) int {
 
 const oldDataMessage = "This data was saved by an older version of the app, and this version cannot open it. Nothing in it was changed. To start fresh, close the app and move the data folder away."
 
+const newDataMessage = "This data was saved by a newer version of the app, and this version cannot open it. Nothing in it was changed. To use it, start the newer version again."
+
 // classify resolves an error to its HTTP status and typed app error. Unknown
 // errors become internal without exposing their text.
 func classify(err error) (int, *apperr.Error) {
@@ -80,6 +82,9 @@ func classify(err error) (int, *apperr.Error) {
 	}
 	if errors.Is(err, storage.ErrSchemaTooOld) {
 		return http.StatusServiceUnavailable, &apperr.Error{Code: apperr.CodeNotConfigured, Message: oldDataMessage, Cause: err}
+	}
+	if errors.Is(err, storage.ErrSchemaTooNew) {
+		return http.StatusServiceUnavailable, &apperr.Error{Code: apperr.CodeNotConfigured, Message: newDataMessage, Cause: err}
 	}
 	if ae, ok := apperr.From(err); ok {
 		if ae.Code == apperr.CodeInternal {

@@ -61,7 +61,7 @@
 - Lock contention -> busy timeout then typed conflict/timeout error; never an unbounded retry loop.
 - Crash mid-migration -> all missing migrations share one transaction, so the database stays at the prior version, or empty when it was new.
 - Disk or handle failure -> typed error; manager state stays consistent; callers see failure, not partial success.
-- Stale system schema -> startup fails loudly. Stale profile or chat data -> the app says it comes from an older version; nothing in it changes.
+- Stale system schema -> startup fails loudly. Profile or chat data from an older version that is no longer read, or from a newer version -> the app says which of the two it is; nothing in it changes.
 - Interrupted restore -> journaled swap rolls back or blocks startup with a failed marker; no half-restored state is served.
 - `POST /admin/backups/pending/apply` applies a staged restore by reloading the server in the same process: the swap replaces every database, so it runs with all of them closed, as at start. When the staged files are refused or the swap is rolled back, a reload continues on the previous data and reports `restore_error` in `GET /admin/status`; a start stops with the error instead.
 

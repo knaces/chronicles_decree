@@ -9,10 +9,15 @@ import (
 	"chronicles-decree/server/internal/storage"
 )
 
-// Data from an older version says so in words instead of "internal error".
-func TestOldDataHasAPlainMessage(t *testing.T) {
-	status, err := classify(fmt.Errorf("chat: open chat: %w", storage.ErrSchemaTooOld))
-	if status != http.StatusServiceUnavailable || err.Code != apperr.CodeNotConfigured || err.Message != oldDataMessage {
-		t.Fatalf("classify = %d, %+v", status, err)
+// Data from an older or a newer version says so in words instead of "internal error".
+func TestDataFromAnotherVersionHasAPlainMessage(t *testing.T) {
+	for cause, message := range map[error]string{
+		storage.ErrSchemaTooOld: oldDataMessage,
+		storage.ErrSchemaTooNew: newDataMessage,
+	} {
+		status, err := classify(fmt.Errorf("chat: open chat: %w", cause))
+		if status != http.StatusServiceUnavailable || err.Code != apperr.CodeNotConfigured || err.Message != message {
+			t.Fatalf("classify(%v) = %d, %+v", cause, status, err)
+		}
 	}
 }

@@ -948,7 +948,7 @@ func (s *Server) pinAccountSpace(ctx context.Context, accountID string) (*space.
 		if apperr.Is(err, apperr.CodeBusy) {
 			continue
 		}
-		if errors.Is(err, storage.ErrSchemaTooOld) {
+		if errors.Is(err, storage.ErrSchemaTooOld) || errors.Is(err, storage.ErrSchemaTooNew) {
 			return nil, nil, err
 		}
 		if errors.Is(err, space.ErrOpenFailed) {
