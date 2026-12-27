@@ -49,10 +49,18 @@ export const PROFILE_HELP: Record<string, string> = {
     'The last thing the AI reads before it writes a reaction.',
   'prompting.universe.party_final_name':
     'The name the AI sees above it.',
-  'prompting.universe.party_pacing':
-    'How far one reaction may move the scene, one step per line, slowest first.',
-  'prompting.universe.party_pacing_index':
-    'Which step of that list is used, counted from 0. Higher moves the scene further.',
+  'party.world_advance':
+    'New chats start with this limit. The Party panel of a chat changes it for that chat.',
+  'prompting.advance.none':
+    'Sent with a reaction when the limit is None. AIs tend to push the story on without it.',
+  'prompting.advance.micro_beat':
+    'Sent when the limit is Micro-beat: one small action, look or line.',
+  'prompting.advance.half_beat':
+    'Sent when the limit is Half-beat: an action and its direct effect, with the outcome open.',
+  'prompting.advance.beat':
+    'Sent when the limit is Beat: one complete exchange or event.',
+  'prompting.advance.full_turn':
+    'Sent when the limit is Full turn: as far as a normal reply.',
   'prompting.party.single':
     'Asks one party member for a reply. Keep the <turn> tags: the app reads who speaks from them.',
   'prompting.party.single_sticky':

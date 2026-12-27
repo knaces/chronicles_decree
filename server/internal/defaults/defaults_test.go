@@ -503,7 +503,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 	assertPathValue(t, profile.Values, "prompting.universe.party_footer", "</party_turn>")
 	assertPathValue(t, profile.Values, "prompting.universe.party_post_name", "party")
 	assertPathValue(t, profile.Values, "prompting.universe.party_final_name", "final")
-	assertPathValue(t, profile.Values, "prompting.universe.party_pacing_index", float64(0))
+	assertPathValue(t, profile.Values, "party.world_advance", "none")
 	assertPathValue(t, profile.Values, "image.text_connection_id", "")
 	assertPathValue(t, profile.Values, "prompting.image.style", "")
 	assertPathValue(t, profile.Values, "prompting.image.focus", "free")

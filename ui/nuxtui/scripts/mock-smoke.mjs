@@ -2080,8 +2080,8 @@ async function main() {
   await p5ExpectInvalid('p5 profile image int min -> 400', { patch: { image: { max_tokens: 0 } } });
   await p5ExpectInvalid('p5 profile image cfg exclusive min -> 400', { patch: { image: { cfg: 0 } } });
   await p5ExpectInvalid('p5 profile focus enum -> 400', { patch: { prompting: { image: { focus: 'nope' } } } });
-  await p5ExpectInvalid('p5 profile pacing index min -> 400', { patch: { prompting: { universe: { party_pacing_index: -1 } } } });
-  await p5ExpectInvalid('p5 profile pacing array item type -> 400', { patch: { prompting: { universe: { party_pacing: ['a', 1] } } } });
+  await p5ExpectInvalid('p5 profile scene limit enum -> 400', { patch: { party: { world_advance: 'far' } } });
+  await p5ExpectInvalid('p5 profile scene limit text type -> 400', { patch: { prompting: { advance: { beat: 1 } } } });
   await p5ExpectInvalid('p5 profile promptbook array type -> 400', { patch: { prompting: { promptbook: 'pb' } } });
   await p5ExpectInvalid('p5 profile lorebook array item type -> 400', { patch: { prompting: { lorebook: ['ok', 2] } } });
   await p5ExpectInvalid('p5 profile user_character_id type -> 400', { patch: { party: { user_character_id: 42 } } });
@@ -2207,12 +2207,12 @@ async function main() {
             textgen_pre: 'pre',
             textgen_post: 'post',
           },
-          universe: { party_pacing: ['fast', 'slow'], party_pacing_index: 0 },
+          advance: { beat: 'one beat' },
           scene: { final_role: 'assistant' },
           promptbook: ['pb-keep'],
           lorebook: ['lb-keep'],
         },
-        party: { user_character_id: 'ch1' },
+        party: { user_character_id: 'ch1', world_advance: 'beat' },
         guided: {
           universe: {
             template: '{{CONTEXT}}{{BRIEF}}',
@@ -2236,8 +2236,8 @@ async function main() {
       p5ValidPatch.body.values.prompting.image.style === 'ink' &&
       p5ValidPatch.body.values.prompting.image.textgen_pre === 'pre' &&
       p5ValidPatch.body.values.prompting.image.textgen_post === 'post' &&
-      p5ValidPatch.body.values.prompting.universe.party_pacing.join(',') === 'fast,slow' &&
-      p5ValidPatch.body.values.prompting.universe.party_pacing_index === 0 &&
+      p5ValidPatch.body.values.prompting.advance.beat === 'one beat' &&
+      p5ValidPatch.body.values.party.world_advance === 'beat' &&
       p5ValidPatch.body.values.prompting.scene.final_role === 'assistant' &&
       p5ValidPatch.body.values.prompting.promptbook.join(',') === 'pb-keep' &&
       p5ValidPatch.body.values.prompting.lorebook.join(',') === 'lb-keep' &&

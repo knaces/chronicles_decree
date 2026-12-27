@@ -49,6 +49,7 @@ var chatSettingDefaults = map[string]string{
 	chat.SettingConnectionID:            profileChatConnectionKey,
 	party.SettingResponseConnectionID:   "party.role.response_connection_id",
 	party.SettingGenerationConnectionID: "party.role.generation_connection_id",
+	party.SettingWorldAdvance:           party.SettingWorldAdvance,
 	imageSettingConnectionID:            imageSettingConnectionID,
 	imageSettingTextConnectionID:        imageSettingTextConnectionID,
 	imageSettingAutoEvery:               imageSettingAutoEvery,

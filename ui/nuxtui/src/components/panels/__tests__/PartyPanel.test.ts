@@ -773,6 +773,25 @@ describe('PartyPanel', () => {
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
   });
 
+  it('sets how far a reaction may move the scene, once the world replies to the party', async () => {
+    resetMocks({ settings: makeSettings({}, 11) });
+    const wrapper = mountPanel();
+    await flush();
+    const limit = (prop: string) => componentProp(wrapper, USelect, 'data-party-world-advance', prop);
+    expect(limit('modelValue')).toBe('none');
+    expect(limit('disabled')).toBe(true);
+
+    await chooseSelect(wrapper, 'data-party-universe-reaction', 'grouped');
+    expect(limit('disabled')).toBe(false);
+    await chooseSelect(wrapper, 'data-party-world-advance', 'half_beat');
+    expect(wrapper.text()).toContain('Scene moves: Half-beat');
+    await clickSave(wrapper);
+    expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
+      { 'party.world_advance': 'half_beat' },
+      { expectedRevision: 11 },
+    );
+  });
+
   it('submits both party and settings when both are dirty', async () => {
     resetMocks();
     mocks.chat.updateParty.mockImplementation(async (body: any) => echoPartyFromBody(body, 8));

@@ -41,7 +41,6 @@ export type ProfileFieldControl =
   | 'character'
   | 'promptbook-refs'
   | 'lorebook-refs'
-  | 'string-list'
   | 'keyword-list'
   | 'voice'
   | 'engines';
@@ -329,6 +328,15 @@ export const EXPRESSION_MODE_OPTIONS = [
   { label: 'Off (by hand only)', value: 'off' },
 ];
 
+/** Limits on how far one reply may move the scene, from least to most. */
+export const SCENE_ADVANCE_OPTIONS = [
+  { label: 'None', value: 'none' },
+  { label: 'Micro-beat', value: 'micro_beat' },
+  { label: 'Half-beat', value: 'half_beat' },
+  { label: 'Beat', value: 'beat' },
+  { label: 'Full turn', value: 'full_turn' },
+];
+
 export const SPEECH_READ_OPTIONS = [
   { label: 'Everything', value: 'all' },
   { label: 'Dialogue only', value: 'dialogue' },
@@ -538,24 +546,24 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     control: 'string',
   },
   {
-    path: 'prompting.universe.party_pacing',
+    path: 'party.world_advance',
     tab: 'defaults',
     section: 'Universe prompt',
-    subgroup: 'Pacing',
-    label: 'Pacing steps',
-    groupLabel: 'Steps',
-    control: 'string-list',
+    subgroup: 'How far a reaction may move the scene',
+    label: 'How far a reaction may move the scene',
+    groupLabel: 'At most',
+    control: 'select',
+    options: SCENE_ADVANCE_OPTIONS,
   },
-  {
-    path: 'prompting.universe.party_pacing_index',
+  ...SCENE_ADVANCE_OPTIONS.map(({ label, value }): ProfileFieldDef => ({
+    path: `prompting.advance.${value}`,
     tab: 'defaults',
     section: 'Universe prompt',
-    subgroup: 'Pacing',
-    label: 'Pacing step in use',
-    groupLabel: 'Step in use',
-    control: 'integer',
-    min: 0,
-  },
+    subgroup: 'How far a reaction may move the scene',
+    label: `Instruction for ${label}`,
+    groupLabel: label,
+    control: 'textarea',
+  })),
   {
     path: 'prompting.party.single',
     tab: 'defaults',
@@ -1387,7 +1395,6 @@ export function validateLeafValue(def: ProfileFieldDef, value: unknown): string 
       return null;
     case 'promptbook-refs':
     case 'lorebook-refs':
-    case 'string-list':
       if (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string')) {
         return `${def.label} must be a list of strings.`;
       }

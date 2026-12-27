@@ -101,8 +101,12 @@ const DEFAULT_PATHS = [
   'prompting.universe.party_cot',
   'prompting.universe.party_final',
   'prompting.universe.party_final_name',
-  'prompting.universe.party_pacing',
-  'prompting.universe.party_pacing_index',
+  'party.world_advance',
+  'prompting.advance.none',
+  'prompting.advance.micro_beat',
+  'prompting.advance.half_beat',
+  'prompting.advance.beat',
+  'prompting.advance.full_turn',
   'prompting.party.single',
   'prompting.party.single_sticky',
   'prompting.party.single_asked',
@@ -207,7 +211,7 @@ describe('profile field defs', () => {
     expect(images.map((def) => def.path).sort()).toEqual([...IMAGE_PATHS].sort());
     expect(scroll.map((def) => def.path).sort()).toEqual([...SCROLL_PATHS].sort());
     expect(compression.map((def) => def.path).sort()).toEqual([...COMPRESSION_PATHS].sort());
-    expect(defaults).toHaveLength(57);
+    expect(defaults).toHaveLength(61);
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(17);
     expect(scroll).toHaveLength(26);
@@ -216,7 +220,7 @@ describe('profile field defs', () => {
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(57 + 12 + 17 + 26 + 12);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(61 + 12 + 17 + 26 + 12);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([
@@ -273,14 +277,9 @@ describe('profile field defs', () => {
       'npc',
       'active',
     ]);
-    expect(byPath.get('prompting.universe.party_pacing')).toMatchObject({
-      control: 'string-list',
-    });
-    expect(byPath.get('prompting.universe.party_pacing_index')).toMatchObject({
-      control: 'integer',
-      integer: true,
-      min: 0,
-    });
+    expect(byPath.get('party.world_advance')?.options?.map((opt) => opt.value)).toEqual([
+      'none', 'micro_beat', 'half_beat', 'beat', 'full_turn',
+    ]);
     expect(byPath.get('generation.api_slots')).toMatchObject({
       control: 'integer',
       integer: true,
@@ -655,7 +654,7 @@ describe('validateProfileTab', () => {
       prompting: {
         scene: { final_role: 'assistant', final_instruction: 42 as never },
         promptbook: ['pb1', 3] as unknown as string[],
-        universe: { party_pacing: 'not-array' as never },
+        lorebook: 'not-array' as never,
         party: { single: ['bad'] as never },
       },
       party: { user_character_id: 7 as never },
@@ -671,7 +670,7 @@ describe('validateProfileTab', () => {
       expect.arrayContaining([
         'prompting.scene.final_instruction',
         'prompting.promptbook',
-        'prompting.universe.party_pacing',
+        'prompting.lorebook',
         'prompting.party.single',
         'party.user_character_id',
       ]),

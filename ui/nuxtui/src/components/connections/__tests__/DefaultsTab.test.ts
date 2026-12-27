@@ -52,8 +52,6 @@ const BASE_CONFIG = {
       final_role: 'system',
     },
     universe: {
-      party_pacing: ['calm', 'tense'],
-      party_pacing_index: 1,
       reactions: 'react now',
       party_header: 'Header',
     },
@@ -87,9 +85,8 @@ const BASE_EFFECTIVE = {
       party_post: 'post',
       party_post_name: 'POST',
       reactions: 'shipped reactions',
-      party_pacing: ['calm', 'tense'],
-      party_pacing_index: 0,
     },
+    advance: { none: 'stay', micro_beat: 'm', half_beat: 'h', beat: 'b', full_turn: 'f' },
     party: {
       example: 'example',
       group: 'group',
@@ -255,8 +252,12 @@ describe('DefaultsTab', () => {
       'prompting.universe.party_post',
       'prompting.universe.party_post_name',
       'prompting.universe.reactions',
-      'prompting.universe.party_pacing',
-      'prompting.universe.party_pacing_index',
+      'party.world_advance',
+      'prompting.advance.none',
+      'prompting.advance.micro_beat',
+      'prompting.advance.half_beat',
+      'prompting.advance.beat',
+      'prompting.advance.full_turn',
       'prompting.party.example',
       'prompting.party.group',
       'prompting.party.group_sticky',
@@ -296,7 +297,7 @@ describe('DefaultsTab', () => {
     expect(panel.classes()).toContain('gap-4');
     expect(panel.classes()).not.toContain('gap-6');
     expect(
-      profileFieldComponent(app, 'prompting.universe.party_pacing_index')?.props('inline'),
+      profileFieldComponent(app, 'party.world_advance')?.props('inline'),
     ).toBe(true);
     expect(profileFieldComponent(app, 'prompting.scene.final_role')?.props('inline')).toBe(true);
     expect(
@@ -547,7 +548,7 @@ describe('DefaultsTab', () => {
         promptbook?: string[];
         lorebook?: string[];
         scene?: { final_instruction?: string; final_role?: string };
-        universe?: { party_pacing?: string[]; party_pacing_index?: number };
+        advance?: Record<string, string>;
         party?: { single?: string };
       };
     };
@@ -607,19 +608,17 @@ describe('DefaultsTab', () => {
     await finalRoleSelect.vm.$emit('update:modelValue', 'user');
     await nextTick();
 
-    const pacingField = field(app, 'prompting.universe.party_pacing');
-    expect((pacingField.find('textarea').element as HTMLTextAreaElement).value).toContain('calm');
-    await pacingField.find('textarea').setValue('["alpha", "beta"]');
-    await nextTick();
-    expect((drafts().value as DefaultsDraft).prompting.universe?.party_pacing).toEqual([
-      'alpha',
-      'beta',
+    // The limit is picked by name; its instruction can be edited.
+    const advanceSelect = (app.findAllComponents(USelect) as any[]).find((select) =>
+      (select.props('items') as Array<{ value: string }>).some((item) => item.value === 'half_beat'),
+    )!;
+    expect(advanceSelect.props('items').map((item: { label: string }) => item.label)).toEqual([
+      'None', 'Micro-beat', 'Half-beat', 'Beat', 'Full turn',
     ]);
-
-    const indexField = field(app, 'prompting.universe.party_pacing_index');
-    await indexField.find('input').setValue('2');
+    await advanceSelect.vm.$emit('update:modelValue', 'beat');
+    await field(app, 'prompting.advance.beat').find('textarea').setValue('one beat at most');
     await nextTick();
-    expect((drafts().value as DefaultsDraft).prompting.universe?.party_pacing_index).toBe(2);
+    expect((drafts().value as DefaultsDraft).prompting.advance).toEqual({ beat: 'one beat at most' });
 
     const singleField = field(app, 'prompting.party.single');
     await singleField.find('textarea').setValue('party single updated');
@@ -633,7 +632,7 @@ describe('DefaultsTab', () => {
       makeConfig(
         {
           ...BASE_CONFIG,
-          party: { role: BASE_CONFIG.party.role },
+          party: { role: BASE_CONFIG.party.role, world_advance: 'beat' },
           guided: { connection_id: 'chat-1', universe: { template: '{{BRIEF}} {{SCHEMA}}' } },
           prompting: {
             ...BASE_CONFIG.prompting,
@@ -643,11 +642,7 @@ describe('DefaultsTab', () => {
               final_instruction: 'New final instruction',
               final_role: 'user',
             },
-            universe: {
-              ...BASE_CONFIG.prompting.universe,
-              party_pacing: ['alpha', 'beta'],
-              party_pacing_index: 2,
-            },
+            advance: { beat: 'one beat at most' },
             party: { ...BASE_CONFIG.prompting.party, single: 'party single updated' },
           },
         },
@@ -661,65 +656,41 @@ describe('DefaultsTab', () => {
         prompting: {
           promptbook: ['pb1', 'pb2'],
           scene: { final_instruction: 'New final instruction', final_role: 'user' },
-          universe: { party_pacing: ['alpha', 'beta'], party_pacing_index: 2 },
+          advance: { beat: 'one beat at most' },
           party: { single: 'party single updated' },
         },
+        party: { world_advance: 'beat' },
         guided: { universe: { template: '{{BRIEF}} {{SCHEMA}}' } },
       },
       clear: ['prompting.lorebook', 'party.user_character_id'],
     });
   });
 
-  it('shows inline local JSON/number errors and blocks Save while invalid', async () => {
+  it('shows inline local errors and blocks Save while invalid', async () => {
     setup();
     const { app } = mountProfileComponent(DefaultsTab);
     await settleProfile();
 
-    const instruction = field(app, 'prompting.scene.final_instruction').find('textarea');
-    await instruction.setValue('changed');
+    await field(app, 'prompting.scene.final_instruction').find('textarea').setValue('changed');
 
-    const pacing = field(app, 'prompting.universe.party_pacing');
-    await pacing.find('textarea').setValue('["not-closed"');
+    const keywords = field(app, 'expressions.keywords');
+    await keywords.find('textarea').setValue('joy without words');
     await nextTick();
-    expect(pacing.find('[data-profile-error]').text()).toContain('Invalid JSON');
-    expect(app.find('[data-footer-error]').text()).toContain('Invalid JSON');
+    expect(keywords.find('[data-profile-error]').text()).toContain('Line 1');
+    expect(app.find('[data-footer-error]').text()).toContain('Line 1');
     expect(app.find('[data-footer-save]').attributes('disabled')).toBeDefined();
 
-    await pacing.find('textarea').setValue('{"not":"array"}');
+    await keywords.find('textarea').setValue('joy: laugh');
     await nextTick();
-    expect(pacing.find('[data-profile-error]').text()).toContain('list of strings');
-    expect(app.find('[data-footer-save]').attributes('disabled')).toBeDefined();
-
-    await pacing.find('textarea').setValue('["ok", "list"]');
-    await nextTick();
-    expect(pacing.find('[data-profile-error]').exists()).toBe(false);
+    expect(keywords.find('[data-profile-error]').exists()).toBe(false);
     expect(app.find('[data-footer-save]').attributes('disabled')).toBeUndefined();
 
-    const index = field(app, 'prompting.universe.party_pacing_index');
-    await index.find('input').setValue('not-a-number');
+    await keywords.find('textarea').setValue('bad');
     await nextTick();
-    expect(index.find('[data-profile-error]').text()).toContain('must be an integer');
-    expect(app.find('[data-footer-save]').attributes('disabled')).toBeDefined();
-
-    await index.find('input').setValue('-1');
-    await nextTick();
-    expect(index.find('[data-profile-error]').text()).toContain('at least 0');
-    expect(app.find('[data-footer-save]').attributes('disabled')).toBeDefined();
-
-    await index.find('input').setValue('0');
-    await nextTick();
-    expect(index.find('[data-profile-error]').exists()).toBe(false);
-    expect(app.find('[data-footer-save]').attributes('disabled')).toBeUndefined();
-
-    await index.find('input').setValue('bad');
-    await nextTick();
-    expect(index.find('[data-profile-error]').text()).toContain('must be an integer');
     await app.find('[data-footer-cancel]').trigger('click');
     await nextTick();
-    expect((index.find('input').element as HTMLInputElement).value).toBe('1');
-    expect(index.find('[data-profile-error]').exists()).toBe(false);
-    expect(pacing.find('textarea').element as HTMLTextAreaElement).toBeDefined();
-    expect((pacing.find('textarea').element as HTMLTextAreaElement).value).toContain('calm');
+    expect(keywords.find('[data-profile-error]').exists()).toBe(false);
+    expect((keywords.find('textarea').element as HTMLTextAreaElement).value).toBe('');
     expect(app.find('[data-footer-error]').exists()).toBe(false);
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
   });

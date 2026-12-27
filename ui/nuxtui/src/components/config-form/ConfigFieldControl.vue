@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // Reusable typed control for string/textarea/integer/number/boolean/select/
-// string-list config leaves. Binds the current stored draft leaf (or inherited
+// keyword-list config leaves. Binds the current stored draft leaf (or inherited
 // effective value) and writes leaf updates/removals through the form
 // controller. Empty text/number and cleared lists remove the stored leaf so
-// the field inherits; invalid numbers/JSON are reported as local errors that
+// the field inherits; invalid numbers/keywords are reported as local errors that
 // block Save until corrected.
 import { computed, useId } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -15,7 +15,6 @@ import UToggleGroup from '@nuxt/ui/components/ToggleGroup.vue';
 import DragGrip from '@/components/container/DragGrip.vue';
 import { placeBefore, useDragOrder } from '@/composables/use-drag-order';
 import type { ConfigControlController, ConfigControlDef } from './types';
-import ConfigJsonTextarea from './ConfigJsonTextarea.vue';
 import ConfigKeywordsTextarea from './ConfigKeywordsTextarea.vue';
 import { formatKeywords, type ExpressionKeyword } from './config-form-helpers';
 import ConfigNumberField from './ConfigNumberField.vue';
@@ -46,7 +45,6 @@ const effective = computed(() => props.form.effectiveValue(props.def.path));
 
 const placeholder = computed(() => {
   if (typeof props.placeholder === 'string') return props.placeholder;
-  if (props.def.control === 'string-list') return 'JSON array of strings';
   const fallback = effective.value;
   if (typeof fallback === 'number' || (typeof fallback === 'string' && fallback.length > 0)) {
     return `Default: ${fallback}`;
@@ -102,13 +100,6 @@ const quickValue = computed(() => listed(storedValue.value ?? effective.value) a
 const quickItems = computed(() =>
   selectOptions.value.map((option) => ({ ...option, 'data-profile-option': option.value })),
 );
-
-const listValue = computed(() => {
-  if (!Array.isArray(storedValue.value)) return undefined;
-  return storedValue.value.every((entry): entry is string => typeof entry === 'string')
-    ? storedValue.value
-    : undefined;
-});
 
 const keywordsValue = computed(() =>
   Array.isArray(storedValue.value) ? (storedValue.value as ExpressionKeyword[]) : undefined,
@@ -216,12 +207,7 @@ function onKeywords(value: ExpressionKeyword[] | undefined): void {
   props.form.setField(props.def.path, value);
 }
 
-function onList(value: string[] | undefined): void {
-  if (controlDisabled.value) return;
-  props.form.setField(props.def.path, value === undefined ? undefined : value);
-}
-
-function onListInvalid(errors: string[]): void {
+function onKeywordsInvalid(errors: string[]): void {
   if (controlDisabled.value) return;
   props.form.setLocalErrors(props.def.path, errors);
 }
@@ -386,17 +372,6 @@ function onQuick(value: unknown): void {
       class="touch-target w-full"
       @update:model-value="onSelect"
     />
-    <ConfigJsonTextarea
-      v-else-if="props.def.control === 'string-list'"
-      :data-profile-input="props.def.path"
-      :model-value="listValue"
-      :label="props.def.label"
-      :placeholder="placeholder"
-      :disabled="controlDisabled"
-      :sync-token="props.form.syncToken"
-      @update:model-value="onList"
-      @update:invalid="onListInvalid"
-    />
     <ConfigKeywordsTextarea
       v-else-if="props.def.control === 'keyword-list'"
       :data-profile-input="props.def.path"
@@ -406,7 +381,7 @@ function onQuick(value: unknown): void {
       :disabled="controlDisabled"
       :sync-token="props.form.syncToken"
       @update:model-value="onKeywords"
-      @update:invalid="onListInvalid"
+      @update:invalid="onKeywordsInvalid"
     />
   </div>
 </template>

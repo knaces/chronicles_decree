@@ -3,7 +3,8 @@
 // one form with one sticky footer Save. The roster is read from the chat
 // store's `party` record mirror and persisted as a whole-roster PUT with
 // aggregate expected_revision CAS; chat-level party keys (`party.enabled`,
-// `party.response_connection_id`, `party.generation_connection_id`) are edited
+// `party.response_connection_id`, `party.generation_connection_id`,
+// `party.world_advance`) are edited
 // here as a matching chat-settings PATCH/clear. Both edits are drafts in the
 // shared draft store, so they outlive the panel and the leave guard sees them.
 // The server owns selection and
@@ -40,6 +41,8 @@ import { initials } from '@/shared/initials';
 import type { SurfaceContext } from '@/surfaces/types';
 import { useChatStore, useCollectionsStore, useSettingsStore } from '@/stores';
 import type { UiError } from '@/stores';
+import { getByPath } from '@/stores/helpers';
+import { SCENE_ADVANCE_OPTIONS } from '@/stores/profile-config-core';
 import {
   PARTY_FALLBACK_OPTIONS,
   PARTY_ORDER_OPTIONS,
@@ -65,6 +68,7 @@ import {
   partySettingsSummary,
   validatePartyDraft,
   validatePartySettingsDraft,
+  worldRepliesToParty,
 } from './party-helpers';
 import type {
   PartyDraft,
@@ -121,7 +125,10 @@ const partyDraft = useDraftBinding<PartyDraft, Party>({
   },
 });
 const partySettings = (from: ChatSettings | null): PartySettingsDraft =>
-  buildPartySettingsDraft(from, settings.defaultConnectionForRole);
+  buildPartySettingsDraft(from, (path) => {
+    const value = getByPath(settings.profileEffective?.values, path);
+    return typeof value === 'string' ? value : '';
+  });
 const settingsDraft = useDraftBinding<PartySettingsDraft, ChatSettings>({
   kind: 'party-settings',
   target,
@@ -198,7 +205,8 @@ const settingsUnsaved = computed(() => {
         party.universeReaction !== draftParty.value.universeReaction)) ||
     (own !== null &&
       (own.responseConnectionId !== draftSettings.value.responseConnectionId ||
-        own.generationConnectionId !== draftSettings.value.generationConnectionId))
+        own.generationConnectionId !== draftSettings.value.generationConnectionId ||
+        own.worldAdvance !== draftSettings.value.worldAdvance))
   );
 });
 
@@ -816,6 +824,21 @@ onMounted(() => {
                 :model-value="draftParty.universeReaction"
                 class="w-full"
                 @update:model-value="setUniverseReaction($event)"
+              />
+            </FormField>
+
+            <FormField
+              label="How far it may move the scene"
+              name="party-world-advance"
+              help="The most the story may move on in a reaction of the world. None: it only reacts. Micro-beat: one small action or line. Half-beat: an action and its direct effect. Beat: one complete exchange. Full turn: like a normal reply. Works with Once for all and To each."
+            >
+              <USelect
+                data-party-world-advance
+                :items="SCENE_ADVANCE_OPTIONS"
+                :model-value="draftSettings.worldAdvance"
+                :disabled="!worldRepliesToParty(draftParty.universeReaction)"
+                class="w-full"
+                @update:model-value="draftSettings.worldAdvance = $event"
               />
             </FormField>
 

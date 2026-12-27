@@ -48,6 +48,8 @@
         "properties": {
           // Profile persona character sheet used for the user row on chat create.
           "user_character_id": { "type": "string" },
+          // How far a reaction to the party may move the scene, at most.
+          "world_advance": { "type": "string", "enum": ["none", "micro_beat", "half_beat", "beat", "full_turn"] },
           // Profile role connection defaults (party.md).
           "role": {
             "type": "object",
@@ -356,12 +358,19 @@
               "party_post_name": { "type": "string" },
               "party_cot": { "type": "string" },
               "party_final": { "type": "string" },
-              "party_final_name": { "type": "string" },
-              "party_pacing": {
-                "type": "array",
-                "items": { "type": "string" }
-              },
-              "party_pacing_index": { "type": "integer", "minimum": 0 }
+              "party_final_name": { "type": "string" }
+            }
+          },
+          // The instruction for each limit on how far a reply moves the scene.
+          "advance": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "none": { "type": "string" },
+              "micro_beat": { "type": "string" },
+              "half_beat": { "type": "string" },
+              "beat": { "type": "string" },
+              "full_turn": { "type": "string" }
             }
           },
           "image": {
@@ -412,6 +421,7 @@
     },
     "party": {
       "user_character_id": "",
+      "world_advance": "none",
       "role": {
         "response_connection_id": "",
         "generation_connection_id": ""
@@ -652,14 +662,14 @@ Cover only that character: no summary of the scene and nothing about what others
         "party_post_name": "party",
         "party_cot": "Before writing the response, open a <preplan> block: a brief plan that is also kept as the story record once the turn is old. Use this format, leaving out any field with nothing to report:\n<preplan>\nACTORS: names | BEAT: what {{party}} does and says, and its result | CHANGES: items, injuries, relationships, facts learned | OPEN: unresolved threads\n</preplan>\nIf the party did not advance the scene, write NO CHANGE inside the block. Keep it under 60 words in compact factual fragments, close the tag, then write the response in normal, full prose.",
         "party_final": "",
-        "party_final_name": "final",
-        "party_pacing": [
-          "Never advance the scene while responding.",
-          "Allowed to advance the scene in a microbeat.",
-          "Allowed to advance the scene in a beat.",
-          "Allowed to advance the scene as a full turn."
-        ],
-        "party_pacing_index": 0
+        "party_final_name": "final"
+      },
+      "advance": {
+        "none": "Do not advance the scene in this response. Only show the immediate reaction to what was just said and done, then stop.",
+        "micro_beat": "Advance the scene by up to one micro-beat in this response: a single small action, look or line, with nothing new started. This is a limit, not a goal. Then stop.",
+        "half_beat": "Advance the scene by up to half a beat in this response: one action or line and its direct effect, leaving the outcome open. This is a limit, not a goal. Then stop.",
+        "beat": "Advance the scene by up to one beat in this response: one complete exchange or event with its outcome, in the same place and moment. This is a limit, not a goal. Then stop.",
+        "full_turn": "Advance the scene by up to one full turn in this response, as far as a normal reply would. This is a limit, not a goal. Then stop."
       },
       "image": {
         "textgen_pre": "Reply with a description for image generation: 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: young slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography",

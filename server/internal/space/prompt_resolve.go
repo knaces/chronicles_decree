@@ -240,7 +240,7 @@ func (r *promptProfileResolver) resolve(
 	if err != nil {
 		return chat.PromptProfileData{}, err
 	}
-	applyPromptProfilePieces(effective, &out)
+	applyPromptProfilePieces(effective, settings, &out)
 	return out, nil
 }
 
@@ -248,7 +248,7 @@ func (r *promptProfileResolver) resolve(
 // into the scroll snapshot prompt pieces. Stored config is schema-validated;
 // the typed lookups still fail safe to empty/default values on missing or
 // unexpected shapes.
-func applyPromptProfilePieces(effective map[string]any, out *chat.PromptProfileData) {
+func applyPromptProfilePieces(effective, own map[string]any, out *chat.PromptProfileData) {
 	if raw, _ := config.GetPath(effective, "prompting.scene.action_writer_enabled"); raw == true {
 		out.ActionWriter = promptStringPath(effective, "prompting.scene.action_writer")
 	}
@@ -275,20 +275,11 @@ func applyPromptProfilePieces(effective map[string]any, out *chat.PromptProfileD
 		InstructionAppend: promptStringPath(effective, "prompting.party.instruction_append"),
 	}
 
-	pacing := stringSlicePath(effective, "prompting.universe.party_pacing")
-	pacingLine := ""
-	if len(pacing) > 0 {
-		index, ok := pathInt(effective, "prompting.universe.party_pacing_index")
-		if !ok || index < 0 || index >= len(pacing) {
-			index = 0
-		}
-		pacingLine = pacing[index]
-	}
 	out.UniversePrompts = scroll.UniversePrompts{
 		Reactions:      promptStringPath(effective, "prompting.universe.reactions"),
 		ReactionHeader: promptStringPath(effective, "prompting.universe.party_header"),
 		ReactionFooter: promptStringPath(effective, "prompting.universe.party_footer"),
-		Pacing:         pacingLine,
+		Pacing:         advanceInstruction(effective, own, party.SettingWorldAdvance),
 		Post:           promptStringPath(effective, "prompting.universe.party_post"),
 		PostName:       promptStringPath(effective, "prompting.universe.party_post_name"),
 		COT:            promptStringPath(effective, "prompting.universe.party_cot"),

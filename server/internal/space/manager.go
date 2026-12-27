@@ -426,6 +426,9 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	if err := chatManager.RegisterSettingKeys(scrollSettingKeys()...); err != nil {
 		return fail(fmt.Errorf("space: register lore and recall chat settings for %q: %w", accountID, err))
 	}
+	if err := chatManager.RegisterSettingKeys(advanceSettingKeys()...); err != nil {
+		return fail(fmt.Errorf("space: register scene limit chat settings for %q: %w", accountID, err))
+	}
 	if err := chatManager.RegisterSettingKeys(expressionSettingKeys()...); err != nil {
 		return fail(fmt.Errorf("space: register expression settings for %q: %w", accountID, err))
 	}

@@ -779,6 +779,16 @@
               },
               "user_character_id": {
                 "type": "string"
+              },
+              "world_advance": {
+                "enum": [
+                  "none",
+                  "micro_beat",
+                  "half_beat",
+                  "beat",
+                  "full_turn"
+                ],
+                "type": "string"
               }
             },
             "type": "object"
@@ -786,6 +796,27 @@
           "prompting": {
             "additionalProperties": false,
             "properties": {
+              "advance": {
+                "additionalProperties": false,
+                "properties": {
+                  "beat": {
+                    "type": "string"
+                  },
+                  "full_turn": {
+                    "type": "string"
+                  },
+                  "half_beat": {
+                    "type": "string"
+                  },
+                  "micro_beat": {
+                    "type": "string"
+                  },
+                  "none": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
               "image": {
                 "additionalProperties": false,
                 "properties": {
@@ -1183,16 +1214,6 @@
                   "party_header": {
                     "type": "string"
                   },
-                  "party_pacing": {
-                    "items": {
-                      "type": "string"
-                    },
-                    "type": "array"
-                  },
-                  "party_pacing_index": {
-                    "minimum": 0,
-                    "type": "integer"
-                  },
                   "party_post": {
                     "type": "string"
                   },
@@ -1491,9 +1512,17 @@
             "generation_connection_id": "",
             "response_connection_id": ""
           },
-          "user_character_id": ""
+          "user_character_id": "",
+          "world_advance": "none"
         },
         "prompting": {
+          "advance": {
+            "beat": "Advance the scene by up to one beat in this response: one complete exchange or event with its outcome, in the same place and moment. This is a limit, not a goal. Then stop.",
+            "full_turn": "Advance the scene by up to one full turn in this response, as far as a normal reply would. This is a limit, not a goal. Then stop.",
+            "half_beat": "Advance the scene by up to half a beat in this response: one action or line and its direct effect, leaving the outcome open. This is a limit, not a goal. Then stop.",
+            "micro_beat": "Advance the scene by up to one micro-beat in this response: a single small action, look or line, with nothing new started. This is a limit, not a goal. Then stop.",
+            "none": "Do not advance the scene in this response. Only show the immediate reaction to what was just said and done, then stop."
+          },
           "image": {
             "focus": "free",
             "focus_instructions": {
@@ -1580,13 +1609,6 @@
             "party_final_name": "final",
             "party_footer": "\u003c/party_turn\u003e",
             "party_header": "\u003cparty_turn\u003e",
-            "party_pacing": [
-              "Never advance the scene while responding.",
-              "Allowed to advance the scene in a microbeat.",
-              "Allowed to advance the scene in a beat.",
-              "Allowed to advance the scene as a full turn."
-            ],
-            "party_pacing_index": 0,
             "party_post": "Respond to all actions/dialog of {{party}} as {{universe}}.",
             "party_post_name": "party",
             "reactions": ""
@@ -2753,6 +2775,16 @@
           },
           "user_character_id": {
             "type": "string"
+          },
+          "world_advance": {
+            "enum": [
+              "none",
+              "micro_beat",
+              "half_beat",
+              "beat",
+              "full_turn"
+            ],
+            "type": "string"
           }
         },
         "type": "object"
@@ -2760,6 +2792,27 @@
       "prompting": {
         "additionalProperties": false,
         "properties": {
+          "advance": {
+            "additionalProperties": false,
+            "properties": {
+              "beat": {
+                "type": "string"
+              },
+              "full_turn": {
+                "type": "string"
+              },
+              "half_beat": {
+                "type": "string"
+              },
+              "micro_beat": {
+                "type": "string"
+              },
+              "none": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "image": {
             "additionalProperties": false,
             "properties": {
@@ -3156,16 +3209,6 @@
               },
               "party_header": {
                 "type": "string"
-              },
-              "party_pacing": {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              "party_pacing_index": {
-                "minimum": 0,
-                "type": "integer"
               },
               "party_post": {
                 "type": "string"
@@ -3802,9 +3845,17 @@
         "generation_connection_id": "",
         "response_connection_id": ""
       },
-      "user_character_id": ""
+      "user_character_id": "",
+      "world_advance": "none"
     },
     "prompting": {
+      "advance": {
+        "beat": "Advance the scene by up to one beat in this response: one complete exchange or event with its outcome, in the same place and moment. This is a limit, not a goal. Then stop.",
+        "full_turn": "Advance the scene by up to one full turn in this response, as far as a normal reply would. This is a limit, not a goal. Then stop.",
+        "half_beat": "Advance the scene by up to half a beat in this response: one action or line and its direct effect, leaving the outcome open. This is a limit, not a goal. Then stop.",
+        "micro_beat": "Advance the scene by up to one micro-beat in this response: a single small action, look or line, with nothing new started. This is a limit, not a goal. Then stop.",
+        "none": "Do not advance the scene in this response. Only show the immediate reaction to what was just said and done, then stop."
+      },
       "image": {
         "focus": "free",
         "focus_instructions": {
@@ -3891,13 +3942,6 @@
         "party_final_name": "final",
         "party_footer": "\u003c/party_turn\u003e",
         "party_header": "\u003cparty_turn\u003e",
-        "party_pacing": [
-          "Never advance the scene while responding.",
-          "Allowed to advance the scene in a microbeat.",
-          "Allowed to advance the scene in a beat.",
-          "Allowed to advance the scene as a full turn."
-        ],
-        "party_pacing_index": 0,
         "party_post": "Respond to all actions/dialog of {{party}} as {{universe}}.",
         "party_post_name": "party",
         "reactions": ""
@@ -4557,7 +4601,8 @@
           "generation_connection_id": "",
           "response_connection_id": ""
         },
-        "user_character_id": ""
+        "user_character_id": "",
+        "world_advance": "none"
       },
       "schema": {
         "additionalProperties": false,
@@ -4576,6 +4621,16 @@
           },
           "user_character_id": {
             "type": "string"
+          },
+          "world_advance": {
+            "enum": [
+              "none",
+              "micro_beat",
+              "half_beat",
+              "beat",
+              "full_turn"
+            ],
+            "type": "string"
           }
         },
         "type": "object"
@@ -4585,6 +4640,13 @@
       "id": "prompting",
       "version": "21",
       "values": {
+        "advance": {
+          "beat": "Advance the scene by up to one beat in this response: one complete exchange or event with its outcome, in the same place and moment. This is a limit, not a goal. Then stop.",
+          "full_turn": "Advance the scene by up to one full turn in this response, as far as a normal reply would. This is a limit, not a goal. Then stop.",
+          "half_beat": "Advance the scene by up to half a beat in this response: one action or line and its direct effect, leaving the outcome open. This is a limit, not a goal. Then stop.",
+          "micro_beat": "Advance the scene by up to one micro-beat in this response: a single small action, look or line, with nothing new started. This is a limit, not a goal. Then stop.",
+          "none": "Do not advance the scene in this response. Only show the immediate reaction to what was just said and done, then stop."
+        },
         "image": {
           "focus": "free",
           "focus_instructions": {
@@ -4671,13 +4733,6 @@
           "party_final_name": "final",
           "party_footer": "\u003c/party_turn\u003e",
           "party_header": "\u003cparty_turn\u003e",
-          "party_pacing": [
-            "Never advance the scene while responding.",
-            "Allowed to advance the scene in a microbeat.",
-            "Allowed to advance the scene in a beat.",
-            "Allowed to advance the scene as a full turn."
-          ],
-          "party_pacing_index": 0,
           "party_post": "Respond to all actions/dialog of {{party}} as {{universe}}.",
           "party_post_name": "party",
           "reactions": ""
@@ -4686,6 +4741,27 @@
       "schema": {
         "additionalProperties": false,
         "properties": {
+          "advance": {
+            "additionalProperties": false,
+            "properties": {
+              "beat": {
+                "type": "string"
+              },
+              "full_turn": {
+                "type": "string"
+              },
+              "half_beat": {
+                "type": "string"
+              },
+              "micro_beat": {
+                "type": "string"
+              },
+              "none": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "image": {
             "additionalProperties": false,
             "properties": {
@@ -5082,16 +5158,6 @@
               },
               "party_header": {
                 "type": "string"
-              },
-              "party_pacing": {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              "party_pacing_index": {
-                "minimum": 0,
-                "type": "integer"
               },
               "party_post": {
                 "type": "string"

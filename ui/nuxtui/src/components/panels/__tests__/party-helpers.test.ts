@@ -573,7 +573,7 @@ describe('draft validation', () => {
 
     expect(
       validatePartySettingsDraft(
-        { enabled: true, responseConnectionId: 'ghost', generationConnectionId: 'missing' },
+        { enabled: true, responseConnectionId: 'ghost', generationConnectionId: 'missing', worldAdvance: 'none' },
         { connectionIds: ['conn-1'] },
       ),
     ).toEqual({
@@ -582,13 +582,13 @@ describe('draft validation', () => {
     });
     expect(
       validatePartySettingsDraft(
-        { enabled: true, responseConnectionId: 'ghost', generationConnectionId: '' },
+        { enabled: true, responseConnectionId: 'ghost', generationConnectionId: '', worldAdvance: 'none' },
         { connectionIds: null },
       ),
     ).toEqual({});
     expect(
       validatePartySettingsDraft(
-        { enabled: true, responseConnectionId: 'conn-1', generationConnectionId: '' },
+        { enabled: true, responseConnectionId: 'conn-1', generationConnectionId: '', worldAdvance: 'none' },
         { connectionIds: ['conn-1'] },
       ),
     ).toEqual({});
@@ -601,11 +601,13 @@ describe('party settings draft and patch plan', () => {
       enabled: true,
       responseConnectionId: '',
       generationConnectionId: '',
+      worldAdvance: 'none',
     });
     expect(buildPartySettingsDraft(makeSettings({ greeting_index: 2 }))).toEqual({
       enabled: true,
       responseConnectionId: '',
       generationConnectionId: '',
+      worldAdvance: 'none',
     });
     expect(
       buildPartySettingsDraft(
@@ -615,7 +617,7 @@ describe('party settings draft and patch plan', () => {
           'party.generation_connection_id': 'conn-2',
         }),
       ),
-    ).toEqual({ enabled: false, responseConnectionId: 'conn-1', generationConnectionId: 'conn-2' });
+    ).toEqual({ enabled: false, responseConnectionId: 'conn-1', generationConnectionId: 'conn-2', worldAdvance: 'none' });
     expect(buildPartySettingsDraft(makeSettings({ 'party.enabled': 'nope' })).enabled).toBe(true);
     expect(
       buildPartySettingsDraft(makeSettings({ 'party.response_connection_id': 3 }))
@@ -631,11 +633,25 @@ describe('party settings draft and patch plan', () => {
     expect(draftOf({ 'party.response_connection_id': '' }).responseConnectionId).toBe('');
   });
 
+  it('takes the scene limit of the chat, else the profile, else none, and saves a change', () => {
+    const profile = (path: string) => (path === 'party.world_advance' ? 'half_beat' : '');
+    const draftOf = (values: Record<string, unknown>) =>
+      buildPartySettingsDraft(makeSettings(values), profile);
+    expect(draftOf({}).worldAdvance).toBe('half_beat');
+    expect(draftOf({ 'party.world_advance': 'beat' }).worldAdvance).toBe('beat');
+    expect(draftOf({ 'party.world_advance': 'far' }).worldAdvance).toBe('none');
+    const baseline = draftOf({});
+    expect(buildPartySettingsPatch({ ...baseline, worldAdvance: 'none' }, baseline).patch).toEqual({
+      'party.world_advance': 'none',
+    });
+  });
+
   it('diffs settings into a patch keyed to party.* only; an empty connection is stored', () => {
     const baseline: PartySettingsDraft = {
       enabled: true,
       responseConnectionId: '',
       generationConnectionId: '',
+      worldAdvance: 'none',
     };
     const clean = buildPartySettingsPatch({ ...baseline }, baseline);
     expect(clean).toEqual({ patch: {}, dirty: false });
@@ -652,7 +668,7 @@ describe('party settings draft and patch plan', () => {
 
     // Empty is a value too: the connection of the chat.
     const chosen = buildPartySettingsPatch(
-      { ...baseline, responseConnectionId: ' conn-1 ', generationConnectionId: 'conn-2' },
+      { ...baseline, responseConnectionId: ' conn-1 ', generationConnectionId: 'conn-2', worldAdvance: 'none' },
       baseline,
     );
     expect(chosen).toEqual({
@@ -664,8 +680,8 @@ describe('party settings draft and patch plan', () => {
     });
 
     const cleared = buildPartySettingsPatch(
-      { enabled: true, responseConnectionId: '', generationConnectionId: '' },
-      { enabled: true, responseConnectionId: 'conn-1', generationConnectionId: 'conn-2' },
+      { enabled: true, responseConnectionId: '', generationConnectionId: '', worldAdvance: 'none' },
+      { enabled: true, responseConnectionId: 'conn-1', generationConnectionId: 'conn-2', worldAdvance: 'none' },
     );
     expect(cleared).toEqual({
       patch: { 'party.response_connection_id': '', 'party.generation_connection_id': '' },
@@ -673,8 +689,8 @@ describe('party settings draft and patch plan', () => {
     });
 
     const mixed = buildPartySettingsPatch(
-      { enabled: false, responseConnectionId: '', generationConnectionId: 'conn-2' },
-      { enabled: true, responseConnectionId: 'conn-1', generationConnectionId: 'conn-3' },
+      { enabled: false, responseConnectionId: '', generationConnectionId: 'conn-2', worldAdvance: 'none' },
+      { enabled: true, responseConnectionId: 'conn-1', generationConnectionId: 'conn-3', worldAdvance: 'none' },
     );
     expect(mixed).toEqual({
       patch: {
@@ -686,16 +702,16 @@ describe('party settings draft and patch plan', () => {
     // Whitespace-only draft differences canonicalize away.
     expect(
       buildPartySettingsPatch(
-        { enabled: true, responseConnectionId: ' conn-1 ', generationConnectionId: '' },
-        { enabled: true, responseConnectionId: 'conn-1', generationConnectionId: '' },
+        { enabled: true, responseConnectionId: ' conn-1 ', generationConnectionId: '', worldAdvance: 'none' },
+        { enabled: true, responseConnectionId: 'conn-1', generationConnectionId: '', worldAdvance: 'none' },
       ).dirty,
     ).toBe(false);
 
     // Explicit party.enabled true over baseline false patches true.
     expect(
       buildPartySettingsPatch(
-        { enabled: true, responseConnectionId: '', generationConnectionId: '' },
-        { enabled: false, responseConnectionId: '', generationConnectionId: '' },
+        { enabled: true, responseConnectionId: '', generationConnectionId: '', worldAdvance: 'none' },
+        { enabled: false, responseConnectionId: '', generationConnectionId: '', worldAdvance: 'none' },
       ),
     ).toEqual({ patch: { 'party.enabled': true }, dirty: true });
   });

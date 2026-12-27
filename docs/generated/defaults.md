@@ -214,7 +214,14 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | party.role.generation_connection_id | string | yes | - |
 | party.role.response_connection_id | string | yes | - |
 | party.user_character_id | string | yes | - |
+| party.world_advance | string | yes | enum: ["none", "micro_beat", "half_beat", "beat", "full_turn"] |
 | prompting | object | yes | additionalProperties: false |
+| prompting.advance | object | yes | additionalProperties: false |
+| prompting.advance.beat | string | yes | - |
+| prompting.advance.full_turn | string | yes | - |
+| prompting.advance.half_beat | string | yes | - |
+| prompting.advance.micro_beat | string | yes | - |
+| prompting.advance.none | string | yes | - |
 | prompting.image | object | yes | additionalProperties: false |
 | prompting.image.focus | string | yes | enum: ["free", "blank", "env", "user", "npc", "active"] |
 | prompting.image.focus_instructions | object | yes | additionalProperties: false |
@@ -312,8 +319,6 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | prompting.universe.party_final_name | string | yes | - |
 | prompting.universe.party_footer | string | yes | - |
 | prompting.universe.party_header | string | yes | - |
-| prompting.universe.party_pacing | array(string) | yes | - |
-| prompting.universe.party_pacing_index | integer | yes | minimum: 0 |
 | prompting.universe.party_post | string | yes | - |
 | prompting.universe.party_post_name | string | yes | - |
 | prompting.universe.reactions | string | yes | - |
@@ -384,6 +389,12 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | party.role.generation_connection_id | "" |
 | party.role.response_connection_id | "" |
 | party.user_character_id | "" |
+| party.world_advance | "none" |
+| prompting.advance.beat | "Advance the scene by up to one beat in this response: one complete exchange or event with its outcome, in the same place and moment. This is a limit, not a goal. Then stop." |
+| prompting.advance.full_turn | "Advance the scene by up to one full turn in this response, as far as a normal reply would. This is a limit, not a goal. Then stop." |
+| prompting.advance.half_beat | "Advance the scene by up to half a beat in this response: one action or line and its direct effect, leaving the outcome open. This is a limit, not a goal. Then stop." |
+| prompting.advance.micro_beat | "Advance the scene by up to one micro-beat in this response: a single small action, look or line, with nothing new started. This is a limit, not a goal. Then stop." |
+| prompting.advance.none | "Do not advance the scene in this response. Only show the immediate reaction to what was just said and done, then stop." |
 | prompting.image.focus | "free" |
 | prompting.image.focus_instructions.active | "the most recent person or object interacting with {{user}}" |
 | prompting.image.focus_instructions.blank | "" |
@@ -424,8 +435,6 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | prompting.universe.party_final_name | "final" |
 | prompting.universe.party_footer | "\u003c/party_turn\u003e" |
 | prompting.universe.party_header | "\u003cparty_turn\u003e" |
-| prompting.universe.party_pacing | ["Never advance the scene while responding.","Allowed to advance the scene in a microbeat.","Allowed to advance the scene in a beat.","Allowed to advance the scene as a full turn."] |
-| prompting.universe.party_pacing_index | 0 |
 | prompting.universe.party_post | "Respond to all actions/dialog of {{party}} as {{universe}}." |
 | prompting.universe.party_post_name | "party" |
 | prompting.universe.reactions | "" |
@@ -592,8 +601,8 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | guided | 21 | guided.character.schema, guided.character.template, guided.connection_id, guided.greeting.schema, guided.greeting.template, guided.lore_entry.schema, guided.lore_entry.template, guided.lorebook.schema, guided.lorebook.template, guided.scenario.schema, guided.scenario.template, guided.universe.schema, guided.universe.template |
 | history | 21 | history.main_images, history.main_turns, history.older_images, history.older_turns |
 | image | 21 | image.auto_every, image.cfg, image.connection_id, image.height, image.max_tokens, image.max_turns, image.steps, image.text_connection_id, image.width |
-| party | 21 | party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id |
-| prompting | 21 | prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.party.cot, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_asked, prompting.party.single_sticky, prompting.promptbook, prompting.regex.display, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.action_writer_enabled, prompting.scene.continue_instruction, prompting.scene.cot_instruction, prompting.scene.draft_instruction, prompting.scene.expression_writer, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.party_cot, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_pacing, prompting.universe.party_pacing_index, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
+| party | 21 | party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id, party.world_advance |
+| prompting | 21 | prompting.advance.beat, prompting.advance.full_turn, prompting.advance.half_beat, prompting.advance.micro_beat, prompting.advance.none, prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.party.cot, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_asked, prompting.party.single_sticky, prompting.promptbook, prompting.regex.display, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.action_writer_enabled, prompting.scene.continue_instruction, prompting.scene.cot_instruction, prompting.scene.draft_instruction, prompting.scene.expression_writer, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.party_cot, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
 | speech | 21 | speech.connection_id, speech.narrator_voice, speech.read |
 | vectors | 21 | vectors.connection_id |
 | scroll | 8 | scroll.connection.budget.compression, scroll.connection.budget.mode, scroll.connection.budget.preset, scroll.connection.budget.rebuild_turns, scroll.connection.budget.recent_rounds, scroll.connection.cache.billing_mode, scroll.connection.cache.breakpoint_ttl, scroll.connection.cache.breakpoints, scroll.connection.cache.death_secs, scroll.connection.cache.keepalive, scroll.connection.cache.previous_response_id, scroll.connection.cache.prompt_cache_key, scroll.connection.cache.ttl_secs, scroll.lore.allow_overage, scroll.lore.append_percent, scroll.lore.append_tokens, scroll.lore.percent, scroll.lore.tokens, scroll.lore.transient_percent, scroll.party_turn_grouping, scroll.recall.max_tokens, scroll.turn_grouping |

@@ -6,9 +6,11 @@ import (
 	"strings"
 	"testing"
 
+	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/lorebook"
+	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/promptscope"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/universe"
@@ -112,7 +114,7 @@ func TestInternalPromptProfilePiecesAndLoreSources(t *testing.T) {
 	}
 	if snap.UniversePrompts.ReactionHeader != "<party_turn>" ||
 		snap.UniversePrompts.ReactionFooter != "</party_turn>" ||
-		snap.UniversePrompts.Pacing != "Never advance the scene while responding." ||
+		!strings.HasPrefix(snap.UniversePrompts.Pacing, "Do not advance the scene") ||
 		snap.UniversePrompts.Post != "Respond to all actions/dialog of {{party}} as {{universe}}." ||
 		snap.UniversePrompts.PostName != "party" ||
 		!strings.Contains(snap.UniversePrompts.COT, "<preplan>") || snap.UniversePrompts.Final != "" ||
@@ -175,20 +177,20 @@ func TestInternalPromptProfilePiecesAndLoreSources(t *testing.T) {
 		t.Fatalf("G2 self macro stayed literal:\n%s", text)
 	}
 
-	// Profile overrides flow into the resolver; an out-of-range pacing index
-	// falls back to index 0.
+	// Profile overrides flow into the resolver. The chat holds the scene limit it
+	// was made with, so a new profile limit does not reach it.
 	profileSnap, err := sp.Profile.Get(ctx)
 	if err != nil {
 		t.Fatalf("Profile.Get: %v", err)
 	}
 	if _, err := sp.Profile.Patch(ctx, profileSnap.Revision, map[string]any{
-		"prompting.scene.image_model":           "img-model",
-		"prompting.scene.final_role":            "user",
-		"prompting.party.example":               "Party example",
-		"prompting.party.member_info":           "Member info",
-		"prompting.party.instruction_append":    "Append note",
-		"prompting.universe.party_pacing_index": 99,
-		"prompting.image.focus":                 "user",
+		"prompting.scene.image_model":        "img-model",
+		"prompting.scene.final_role":         "user",
+		"prompting.party.example":            "Party example",
+		"prompting.party.member_info":        "Member info",
+		"prompting.party.instruction_append": "Append note",
+		"party.world_advance":                "beat",
+		"prompting.image.focus":              "user",
 	}, nil); err != nil {
 		t.Fatalf("Profile.Patch prompt pieces: %v", err)
 	}
@@ -200,12 +202,51 @@ func TestInternalPromptProfilePiecesAndLoreSources(t *testing.T) {
 		patched.PartyPrompts.Example != "Party example" ||
 		patched.PartyPrompts.MemberInfo != "Member info" ||
 		patched.PartyPrompts.InstructionAppend != "Append note" ||
-		patched.UniversePrompts.Pacing != "Never advance the scene while responding." ||
+		!strings.HasPrefix(patched.UniversePrompts.Pacing, "Do not advance the scene") ||
 		!strings.Contains(patched.ImagePrompts.Focus, "{{user}}") {
 		t.Fatalf("patched pieces = image=%q role=%q party=%+v universe=%+v imagePrompts=%+v",
 			patched.ImageModel, patched.FinalRole, patched.PartyPrompts,
 			patched.UniversePrompts, patched.ImagePrompts)
 	}
+
+	// A chat made now starts from the new limit and can change it for itself;
+	// clearing goes back to the profile's.
+	later, err := sp.Chat.Create(ctx, chat.CreateInput{Name: "Later", UniverseID: card.ID, ConnectionID: conn.ID})
+	if err != nil {
+		t.Fatalf("Chat.Create later: %v", err)
+	}
+	pacing := func(want string) {
+		t.Helper()
+		snap, err := sp.promptSource.Snapshot(ctx, later.ID)
+		if err != nil || !strings.Contains(snap.UniversePrompts.Pacing, want) {
+			t.Fatalf("Pacing = %q, %v, want %q", snap.UniversePrompts.Pacing, err, want)
+		}
+	}
+	change := func(patch map[string]any, clear []string) error {
+		t.Helper()
+		own, err := sp.Chat.GetSettings(ctx, later.ID)
+		if err != nil {
+			t.Fatalf("GetSettings: %v", err)
+		}
+		_, err = sp.Chat.PatchSettings(ctx, later.ID, own.Revision, patch, clear)
+		return err
+	}
+	pacing("up to one beat")
+	for level, want := range map[string]string{
+		"none": "Do not advance", "micro_beat": "up to one micro-beat", "half_beat": "up to half a beat", "full_turn": "up to one full turn",
+	} {
+		if err := change(map[string]any{party.SettingWorldAdvance: level}, nil); err != nil {
+			t.Fatalf("set %s: %v", level, err)
+		}
+		pacing(want)
+	}
+	if err := change(map[string]any{party.SettingWorldAdvance: "far"}, nil); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("unknown limit = %v, want a validation error", err)
+	}
+	if err := change(nil, []string{party.SettingWorldAdvance}); err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+	pacing("up to one beat")
 }
 
 func TestInternalPromptResolverProfileLoreSkipsMalformed(t *testing.T) {

@@ -16,6 +16,7 @@ import type {
 } from '@/contracts/wire.generated';
 import { chatConnectionLabel } from '@/components/chat/connection-helpers';
 import { isRecord, jsonEqual } from '@/stores/helpers';
+import { SCENE_ADVANCE_OPTIONS } from '@/stores/profile-config-core';
 
 export type PartyTriggerMode = 'normal' | 'sticky';
 export type PartyOrderMode = 'roster' | 'random';
@@ -81,7 +82,7 @@ export function emptyPartyDraft(): PartyDraft {
 }
 
 export function emptyPartySettingsDraft(): PartySettingsDraft {
-  return { enabled: true, responseConnectionId: '', generationConnectionId: '' };
+  return { enabled: true, responseConnectionId: '', generationConnectionId: '', worldAdvance: 'none' };
 }
 
 export interface PartyDraftUser {
@@ -143,6 +144,8 @@ export interface PartySettingsDraft {
   enabled: boolean;
   responseConnectionId: string;
   generationConnectionId: string;
+  /** How far a reaction of the world may move the scene (`SCENE_ADVANCE_OPTIONS`). */
+  worldAdvance: string;
 }
 
 export interface PartySettingsPatchPlan {
@@ -154,6 +157,7 @@ export const PARTY_SETTING_KEYS = {
   enabled: 'party.enabled',
   responseConnectionId: 'party.response_connection_id',
   generationConnectionId: 'party.generation_connection_id',
+  worldAdvance: 'party.world_advance',
 } as const;
 
 // --- Draft conversion -------------------------------------------------------
@@ -356,6 +360,9 @@ export function partySettingsSummary(
     label(PARTY_ORDER_OPTIONS, party.order),
     `World reacts: ${label(PARTY_UNIVERSE_REACTION_OPTIONS, party.universeReaction)}`,
   ];
+  if (worldRepliesToParty(party.universeReaction)) {
+    parts.push(`Scene moves: ${label(SCENE_ADVANCE_OPTIONS, settings.worldAdvance)}`);
+  }
   if (party.fallback !== 'none') parts.push('Longest waiting as backup');
   if (settings.responseConnectionId || settings.generationConnectionId) parts.push('Own connections');
   return parts.join('; ');
@@ -368,17 +375,26 @@ export function partyDraftDirty(draft: PartyDraft, baseline: PartyDraft): boolea
 
 // --- Settings draft / patch / clear ----------------------------------------
 
+function normalizeAdvance(raw: unknown): string {
+  return SCENE_ADVANCE_OPTIONS.find((option) => option.value === raw)?.value ?? 'none';
+}
+
+/** Whether the world answers the party with a reply of its own, which the limit is for. */
+export function worldRepliesToParty(reaction: PartyUniverseReaction): boolean {
+  return reaction === 'grouped' || reaction === 'individual';
+}
+
 function settingConnectionString(raw: unknown): string {
   return typeof raw === 'string' ? raw.trim() : '';
 }
 
 /**
  * Read party.* chat settings keys; absent `party.enabled` defaults enabled
- * (true), and a connection the chat does not hold yet is the default one.
+ * (true), and a value the chat does not hold yet is the profile's.
  */
 export function buildPartySettingsDraft(
   settings: ChatSettings | null | undefined,
-  defaultConnection: (role: string) => string = () => '',
+  profileDefault: (path: string) => string = () => '',
 ): PartySettingsDraft {
   const values = settings && isRecord(settings.values) ? settings.values : {};
   const rawEnabled = values[PARTY_SETTING_KEYS.enabled];
@@ -386,11 +402,14 @@ export function buildPartySettingsDraft(
     enabled: typeof rawEnabled === 'boolean' ? rawEnabled : true,
     responseConnectionId: settingConnectionString(
       values[PARTY_SETTING_KEYS.responseConnectionId] ??
-        defaultConnection('party.role.response_connection_id'),
+        profileDefault('party.role.response_connection_id'),
     ),
     generationConnectionId: settingConnectionString(
       values[PARTY_SETTING_KEYS.generationConnectionId] ??
-        defaultConnection('party.role.generation_connection_id'),
+        profileDefault('party.role.generation_connection_id'),
+    ),
+    worldAdvance: normalizeAdvance(
+      values[PARTY_SETTING_KEYS.worldAdvance] ?? profileDefault(PARTY_SETTING_KEYS.worldAdvance),
     ),
   };
 }
@@ -414,6 +433,9 @@ export function buildPartySettingsPatch(
   const generation = draft.generationConnectionId.trim();
   if (generation !== baseline.generationConnectionId.trim()) {
     patch[PARTY_SETTING_KEYS.generationConnectionId] = generation;
+  }
+  if (draft.worldAdvance !== baseline.worldAdvance) {
+    patch[PARTY_SETTING_KEYS.worldAdvance] = draft.worldAdvance;
   }
   return { patch, dirty: Object.keys(patch).length > 0 };
 }

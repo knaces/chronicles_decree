@@ -9,7 +9,7 @@ describe('isSimpleConfigControl', () => {
   });
 
   it('keeps grouped and multi-line controls on the stacked layout', () => {
-    for (const control of ['textarea', 'string-list', 'engines', 'promptbook-refs', '']) {
+    for (const control of ['textarea', 'engines', 'promptbook-refs', '']) {
       expect(isSimpleConfigControl(control), control).toBe(false);
     }
   });

@@ -47,6 +47,8 @@ const (
 	SettingEnabled                = "party.enabled"
 	SettingResponseConnectionID   = "party.response_connection_id"
 	SettingGenerationConnectionID = "party.generation_connection_id"
+	// SettingWorldAdvance limits how far a reaction to the party moves the scene.
+	SettingWorldAdvance = "party.world_advance"
 
 	OverrideResponseConnectionID   = "response_connection_id"
 	OverrideGenerationConnectionID = "generation_connection_id"
