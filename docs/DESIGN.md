@@ -86,6 +86,8 @@ Rule, then reason. The linked page owns how it works.
 **Settings**
 - Settings in the profile are the start of a new chat, and the chat holds its own from there on, because a change made for new chats should not alter a running story. What nobody would set for one chat (prompt texts, regex rules, the queue, looks) is read from the profile directly, so a corrected text reaches every chat. The test for each setting: would someone want to change it for one chat? A connection holds its context split the same way ([creation defaults](../server/docs/configuration.md#creation-defaults)).
 - Automatic pictures are bounded by a rate and a rest in turns, not by a total: that keeps a long chat affordable without ever running out (2026-12-27). A picture without room waits and a newer request replaces it, since a picture shows where the story is; there is no setting for skipping instead. What the user asks for by hand is never held back.
+- Size, steps and CFG set on an image connection go before those of the chat: they belong to the model, and a fast model given the steps of a slow one makes a bad picture ([images-media](../server/docs/images-media.md)).
+- ComfyUI takes a workflow of the user's own and finds itself where the prompt goes; the app has no workflow editor, since ComfyUI is one ([providers](../server/docs/providers.md#picture-programs)).
 - Picture style stays with the profile although a chat can set its own: the card's style comes before the profile's, and a copy in the chat would come before the card's.
 
 **Chat window**

@@ -130,6 +130,7 @@ const workflowNodes = computed(() => {
   const inner = (workflow as Record<string, unknown>).prompt;
   return Object.keys(inner && typeof inner === 'object' ? inner : workflow).length;
 });
+const nodesText = computed(() => (workflowNodes.value === 1 ? '1 node' : `${workflowNodes.value} nodes`));
 const pasted = ref('');
 const workflowError = ref('');
 const steps = computed(() => (workflowNodes.value > 0 ? "Empty keeps the workflow's own." : "Empty uses the chat's."));
@@ -174,6 +175,7 @@ function removeWorkflow(): void {
             :max="8192"
             :step="64"
             :step-snapping="false"
+            :format-options="{ useGrouping: false }"
             :placeholder="side === 'width' ? 'Width' : 'Height'"
             :aria-label="side === 'width' ? 'Width' : 'Height'"
             class="w-32"
@@ -207,7 +209,7 @@ function removeWorkflow(): void {
           :model-value="number('steps')"
           :min="1"
           :max="150"
-          placeholder="Automatic"
+          placeholder="Auto"
           aria-label="Steps"
           class="w-32"
           @update:model-value="(next) => emit('set', { steps: next ?? null })"
@@ -225,7 +227,7 @@ function removeWorkflow(): void {
           :max="30"
           :step="0.5"
           :step-snapping="false"
-          placeholder="Automatic"
+          placeholder="Auto"
           aria-label="CFG"
           class="w-32"
           @update:model-value="(next) => emit('set', { cfg: next ?? null })"
@@ -295,7 +297,7 @@ function removeWorkflow(): void {
     title="Workflow"
     data-connection-workflow
     closed
-    :summary="workflowNodes > 0 ? `Your own, ${workflowNodes} nodes` : 'Built in: one checkpoint, no extras'"
+    :summary="workflowNodes > 0 ? `Your own, ${nodesText}` : 'Built in: one checkpoint, no extras'"
     body-class="flex min-w-0 flex-col items-start gap-3"
   >
     <p class="m-0 max-w-prose text-sm text-muted">
@@ -304,7 +306,7 @@ function removeWorkflow(): void {
       The prompt, size and the other settings are put where they belong; Test says where.
     </p>
     <div v-if="workflowNodes > 0" class="flex min-w-0 flex-wrap items-center gap-2">
-      <span data-connection-workflow-state class="text-sm text-default">Your workflow is used ({{ workflowNodes }} nodes).</span>
+      <span data-connection-workflow-state class="text-sm text-default">Your workflow is used ({{ nodesText }}).</span>
       <UButton
         type="button"
         data-connection-workflow-remove

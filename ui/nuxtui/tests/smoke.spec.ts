@@ -2153,6 +2153,36 @@ test('a message is read aloud with a speech connection chosen for the chat', asy
   await expect(page.locator('[data-reading]')).toHaveCount(0);
 });
 
+test('a ComfyUI connection: settings from the lists, and a workflow of its own', async ({ page }) => {
+  await login(page);
+  const id = await page.evaluate(async () => {
+    const post = async (path: string, body: object) =>
+      (await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+    const { api } = await post('/apis', {
+      name: 'ComfyUI', protocol: 'comfyui', base_url: 'http://my-computer:8188', endpoint_mode: 'api', auth_mode: 'bearer', max_concurrency: 1,
+    });
+    const { connection } = await post('/connections', {
+      name: 'Pictures', type: 'image', api_id: api.id, model: 'mock-image', context_size: 4096,
+    });
+    return connection.id as string;
+  });
+  await page.goto(`/popout/connection.editor?entity_kind=connection&entity_id=${id}`);
+  const pictures = page.locator('[data-connection-pictures]');
+  await pictures.locator('[data-connection-picture-list="sampler"]').click();
+  await page.getByRole('option', { name: /DPM/ }).click();
+  await pictures.getByRole('button', { name: '832 x 1216' }).click();
+  const workflow = page.locator('[data-connection-workflow]');
+  await workflow.getByRole('button', { name: /Workflow/ }).first().click();
+  await workflow.locator('[data-connection-workflow-text]').fill('{"1": {"class_type": "Any", "inputs": {"text": "%prompt%"}}}');
+  await workflow.getByRole('button', { name: 'Use this workflow' }).click();
+  await expect(workflow.locator('[data-connection-workflow-state]')).toContainText('1 node');
+  expect((await horizontalOverflow(page)).docOverflow).toBeLessThanOrEqual(1);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(async (key) => (await (await fetch(`/connections/${key}`)).json()).connection.options, id))
+    .toMatchObject({ sampler: 'dpmpp_2m', width: 832, height: 1216, workflow: { 1: { class_type: 'Any' } } });
+});
+
 test('without a speech connection the voices of the browser read, picked per card', async ({ page }) => {
   await stubBrowserVoices(page);
   await login(page);

@@ -6566,6 +6566,8 @@ async function main() {
   expectError('GET api models of an unknown type -> 400', await request('GET', `/apis/${mockState.apis[0].id}/models?type=video`), 400, 'validation');
   const voiceList = await request('GET', `/apis/${mockState.apis[0].id}/voices?model=kokoro`);
   check('GET api voices lists ids', voiceList.status === 200 && voiceList.body.voices.length > 0 && typeof voiceList.body.voices[0].id === 'string');
+  const imageChoices = await request('GET', `/apis/${mockState.apis[0].id}/image-choices?model=m`);
+  check('GET api image-choices lists arrays', imageChoices.status === 200 && Array.isArray(imageChoices.body.samplers) && Array.isArray(imageChoices.body.schedulers));
   const speakPreview = async (key, payload) => {
     const res = await fetchSse('/guided/actions', { method: 'POST', headers: { 'Idempotency-Key': key }, body: { type: 'speech.preview', payload } });
     return (await res.reader.all(10000)).find((f) => f.event === 'artifact')?.data;

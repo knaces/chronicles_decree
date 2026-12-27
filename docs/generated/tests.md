@@ -611,6 +611,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestGroupedSectionMatchesResolvedDisplayName
 - TestIdempotencyExpiryPrunes
 - TestIdempotencyReplayAndConflict
+- TestImageProgressEvents
 - TestJobHoldCoversAsyncJobLifetime
 - TestLastRefusalStillThrottlesThePool
 - TestLiveActionRegisteredBeforeStartAndReleasedAfterTerminal
@@ -966,6 +967,7 @@ No test functions.
 - TestBranchWithMissingImageFile
 - TestCapTextgenSnapshot
 - TestCleanupCanceledEntityAssetSurfacesFailure
+- TestConnectionImageSettings
 - TestDeleteImageGroup
 - TestDeleteImageRollbackKeepsBytes
 - TestDeleteImageRow
@@ -1242,6 +1244,7 @@ No test functions.
 - TestOpenChatProviderPreDeltaOpenBeforeDeltaAndNoRetry
 - TestOpenChatProviderStreamingAndBody
 - TestOpenChatWithoutOverrideKeepsStoredOptions
+- TestPictureProgramConnection
 - TestProviderIdentityKey
 - TestReplyFit
 - TestScrollConnectionSnapshotCacheKeepaliveFields

@@ -1505,6 +1505,9 @@ const IMAGE_OPTION_KEYS = new Set([
   'steps',
   'cfg',
   'negative_prompt',
+  'sampler',
+  'scheduler',
+  'workflow',
   'seed',
   'n',
   'daily_max',
@@ -1650,7 +1653,8 @@ export function normalizeConnectionOptions(type, raw) {
   if (type === 'tts' && optionPresent(raw.response_format) && !SPEECH_FORMATS.includes(String(raw.response_format).trim())) {
     return { error: `response_format must be one of ${SPEECH_FORMATS.join(', ')}` };
   }
-  for (const key of ['size', 'negative_prompt', 'quality', 'style', 'voice', 'instructions', 'response_format']) {
+  if (isPlainObject(raw.workflow) && Object.keys(raw.workflow).length > 0) out.workflow = raw.workflow;
+  for (const key of ['size', 'negative_prompt', 'sampler', 'scheduler', 'quality', 'style', 'voice', 'instructions', 'response_format']) {
     if (optionPresent(raw[key])) {
       if (typeof raw[key] !== 'string') return { error: `${key} must be a string` };
       if (raw[key].trim() !== '') out[key] = raw[key].trim();
