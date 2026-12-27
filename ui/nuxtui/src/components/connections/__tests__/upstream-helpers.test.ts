@@ -14,6 +14,8 @@ describe('upstream choices', () => {
       ['openrouter', { sticky: false }],
       ['openrouter', { allow: ['a/fp4'] }],
       ['openrouter', { order: ['a/fp4'] }],
+      ['openrouter', { order: ['b', 'a/fp4'] }],
+      ['openrouter', { order: ['b', 'a/fp4'], allow_fallbacks: false }],
       ['nanogpt', {}],
       ['nanogpt', { sticky: true }],
       ['nanogpt', { sticky: true, allow_fallbacks: true }],
@@ -25,7 +27,7 @@ describe('upstream choices', () => {
   });
 
   it('leaves what the form cannot show to the JSON field', () => {
-    for (const config of [{ allow: ['a', 'b'] }, { order: ['a', 'b'] }, { fallback: ['a'] }, { allow_fallbacks: false }]) {
+    for (const config of [{ allow: ['a', 'b'] }, { allow: ['a'], order: ['b'] }, { fallback: ['a'] }, { allow_fallbacks: false }]) {
       expect(readUpstream('openrouter', config)).toEqual({ kind: 'custom' });
     }
     expect(readUpstream('openrouter', { order: ['a'], allow_fallbacks: false })).toMatchObject({ onFailure: 'error' });
@@ -36,5 +38,8 @@ describe('upstream choices', () => {
     expect(upstreamFacts({ id: 'a', available: false, context_window: 131072, input_cost_per_million: 0.5 })).toBe(
       'Listed as unavailable · Context 131,072 · $0.50 in per million tokens',
     );
+    expect(upstreamFacts({ id: 'a', prompt_cache: false })).toBe('No prompt cache');
+    expect(upstreamFacts({ id: 'a', prompt_cache: true })).toBe('Prompt cache');
+    expect(upstreamFacts({ id: 'a', prompt_cache: true, cached_input_cost_per_million: 0.05 })).toBe('$0.05 cached per million tokens');
   });
 });

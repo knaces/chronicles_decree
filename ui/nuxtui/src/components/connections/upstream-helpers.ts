@@ -10,12 +10,13 @@ export function routerProtocol(protocol: string | undefined): RouterProtocol | n
   return protocol === 'openrouter' || protocol === 'nanogpt' ? protocol : null;
 }
 
-/** What happens when the upstream is down: the reply fails, or another answers. */
+/** What happens when the upstream, or every picked one, is down: the reply fails, or another answers. */
 export type UpstreamFailure = 'error' | 'other';
 
 export type UpstreamChoice =
   | { kind: 'auto'; sticky: boolean; onFailure: UpstreamFailure }
-  | { kind: 'one'; id: string; onFailure: UpstreamFailure }
+  /** Tried from the first on. */
+  | { kind: 'picked'; ids: string[]; onFailure: UpstreamFailure }
   | { kind: 'custom' };
 
 /** What each router does while nothing is set (server: api.MapRouting). */
@@ -33,17 +34,19 @@ export function readUpstream(router: RouterProtocol, config: Record<string, unkn
     return { kind: 'auto', sticky, onFailure: fallbacks === true ? 'other' : 'error' };
   }
   if (allow.length === 1 && order.length === 0 && fallbacks === undefined) {
-    return { kind: 'one', id: String(allow[0]), onFailure: 'error' };
+    return { kind: 'picked', ids: [String(allow[0])], onFailure: 'error' };
   }
-  if (order.length === 1 && allow.length === 0) {
-    return { kind: 'one', id: String(order[0]), onFailure: fallbacks === false ? 'error' : 'other' };
+  if (allow.length === 0) {
+    return { kind: 'picked', ids: order.map(String), onFailure: fallbacks === false ? 'error' : 'other' };
   }
   return { kind: 'custom' };
 }
 
 export function writeUpstream(router: RouterProtocol, choice: UpstreamChoice): Record<string, unknown> {
-  if (choice.kind === 'one') {
-    return choice.onFailure === 'error' ? { allow: [choice.id] } : { order: [choice.id] };
+  if (choice.kind === 'picked') {
+    if (choice.onFailure === 'other') return { order: choice.ids };
+    // Several in `allow` have no order of their own.
+    return choice.ids.length === 1 ? { allow: choice.ids } : { order: choice.ids, allow_fallbacks: false };
   }
   if (choice.kind === 'custom' || choice.sticky === STICKY_BY_DEFAULT[router]) return {};
   return {
@@ -58,6 +61,8 @@ export function upstreamFacts(info: ProviderInfoDTO): string {
     info.available === false ? 'Listed as unavailable' : '',
     info.context_window ? `Context ${info.context_window.toLocaleString('en-US')}` : '',
     priceText(info),
+    info.prompt_cache === false ? 'No prompt cache' : '',
+    info.prompt_cache && !info.cached_input_cost_per_million ? 'Prompt cache' : '',
   ]
     .filter(Boolean)
     .join(' · ');

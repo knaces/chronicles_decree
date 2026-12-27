@@ -6539,12 +6539,14 @@ Nested struct shapes referenced by route request and response field tables.
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `available` | Available | `*bool` | no | - |
+| `cached_input_cost_per_million` | CachedInputCostPerMillion | `float64` | no | - |
 | `context_window` | ContextWindow | `int64` | no | - |
 | `description` | Description | `string` | no | - |
 | `id` | ID | `string` | yes | - |
 | `input_cost_per_million` | InputCostPerMillion | `float64` | no | - |
 | `name` | Name | `string` | no | - |
 | `output_cost_per_million` | OutputCostPerMillion | `float64` | no | - |
+| `prompt_cache` | PromptCache | `*bool` | no | - |
 
 ### PublicLinkResponse
 

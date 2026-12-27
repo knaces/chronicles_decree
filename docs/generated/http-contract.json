@@ -11155,6 +11155,13 @@
           "nested": []
         },
         {
+          "json": "cached_input_cost_per_million",
+          "go": "CachedInputCostPerMillion",
+          "type": "float64",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "context_window",
           "go": "ContextWindow",
           "type": "int64",
@@ -11193,6 +11200,13 @@
           "json": "output_cost_per_million",
           "go": "OutputCostPerMillion",
           "type": "float64",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "prompt_cache",
+          "go": "PromptCache",
+          "type": "*bool",
           "required": false,
           "nested": []
         }

@@ -5,6 +5,7 @@ import { defineComponent, h } from 'vue';
 import type { VueWrapper } from '@vue/test-utils';
 import USelect from '@nuxt/ui/components/Select.vue';
 import UInputMenu from '@nuxt/ui/components/InputMenu.vue';
+import PickedList from '@/components/container/PickedList.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 
 vi.mock('@/sync', async () => (await import('./connection-test-utils')).createConnectionSyncModule());
@@ -98,7 +99,7 @@ describe('ConnectionEditor upstream provider', () => {
     expect((menu().props('items' as never) as Array<{ label: string }>).map((item) => item.label)).toEqual([
       'Automatic', 'DeepInfra (fp4)',
     ]);
-    menu().vm.$emit('update:modelValue', 'deepinfra/fp4');
+    menu().vm.$emit('update:modelValue', ['__automatic__', 'deepinfra/fp4']);
     await settle();
     expect(draftValue().provider_config).toEqual({ allow: ['deepinfra/fp4'] });
     expect(queryAll('[data-upstream-sticky]')).toHaveLength(0);
@@ -106,6 +107,21 @@ describe('ConnectionEditor upstream provider', () => {
     expect(draftValue().provider_config).toEqual({ order: ['deepinfra/fp4'] });
     // The names of one router mean nothing to another service.
     await chooseSelect(app, 'data-connection-api-id', 'api2');
+    expect(draftValue().provider_config).toEqual({});
+  });
+
+  it('takes several in order and a name that is not listed, also when the list cannot be read', async () => {
+    const { app, menu } = await open('openrouter', { allow: ['deepinfra/fp4'] });
+    connHarness.apis.providers.mockRejectedValue({ message: 'Unreachable', code: 'upstream' });
+    menu().vm.$emit('create', ' novita ');
+    await settle();
+    expect(draftValue().provider_config).toEqual({ order: ['deepinfra/fp4', 'novita'], allow_fallbacks: false });
+    app.findComponent(PickedList).vm.$emit('update:modelValue', ['novita', 'deepinfra/fp4']);
+    await settle();
+    await chooseSelect(app, 'data-upstream-failure', 'other');
+    expect(draftValue().provider_config).toEqual({ order: ['novita', 'deepinfra/fp4'] });
+    menu().vm.$emit('update:modelValue', ['novita', 'deepinfra/fp4', '__automatic__']);
+    await settle();
     expect(draftValue().provider_config).toEqual({});
   });
 

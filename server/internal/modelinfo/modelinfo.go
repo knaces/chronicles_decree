@@ -31,7 +31,7 @@ const DefaultTTL = 24 * time.Hour
 // caches are dropped instead of decoded with the old shape.
 const (
 	CacheVersion         = 2
-	upstreamCacheVersion = 3
+	upstreamCacheVersion = 4
 )
 
 // Entry is the normalized subset of one LiteLLM catalog row. Typed cache
@@ -86,6 +86,9 @@ type UpstreamProvider struct {
 	ContextWindow        int64   `json:"context_window,omitempty"`
 	InputCostPerMillion  float64 `json:"input_cost_per_million,omitempty"`
 	OutputCostPerMillion float64 `json:"output_cost_per_million,omitempty"`
+	// PromptCache tells whether this provider keeps prompts; nil = not told.
+	PromptCache               *bool   `json:"prompt_cache,omitempty"`
+	CachedInputCostPerMillion float64 `json:"cached_input_cost_per_million,omitempty"`
 }
 
 type upstreamEntry struct {

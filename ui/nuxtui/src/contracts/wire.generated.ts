@@ -3194,12 +3194,14 @@ export type PromptbookUpdateRequestStrict = z.infer<typeof PromptbookUpdateReque
 
 export const ProviderInfoDTOSchema = z.looseObject({
   available: z.boolean().nullable().optional(),
+  cached_input_cost_per_million: z.number().optional(),
   context_window: z.number().int().optional(),
   description: z.string().optional(),
   id: z.string(),
   input_cost_per_million: z.number().optional(),
   name: z.string().optional(),
   output_cost_per_million: z.number().optional(),
+  prompt_cache: z.boolean().nullable().optional(),
 });
 export type ProviderInfoDTO = z.infer<typeof ProviderInfoDTOSchema>;
 

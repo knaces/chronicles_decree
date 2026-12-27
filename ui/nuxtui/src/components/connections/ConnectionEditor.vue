@@ -1792,7 +1792,7 @@ const deleteMessage = computed(() => {
               <FormField
                 label="Provider routing (JSON)"
                 name="provider_config"
-                help="Which upstream providers a routing service such as OpenRouter may use, as stored: several in allow or order, for example. One provider is easier to pick under Model."
+                help="Which upstream providers a routing service such as OpenRouter may use, as stored, for what the form does not offer: several in allow leave the order to the service. Providers are easier to pick under Model."
                 :error="fieldError('provider_config') || undefined">
                 <ObjectJsonField
                   field-key="provider_config"

@@ -524,11 +524,11 @@ func TestUpstreamProviders(t *testing.T) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/providers") && strings.Contains(r.URL.Path, "/api/models/"):
 			_, _ = io.WriteString(w, `{"supportsProviderSelection":true,"providers":[
-				{"provider":"moonshot","displayName":"Moonshot AI","available":true,"quantization":"unknown","pricing":{"inputPer1kTokens":0.0006,"outputPer1kTokens":0.0025}},
-				{"provider":"deepinfra","quantization":"fp4"}]}`)
+				{"provider":"moonshot","displayName":"Moonshot AI","available":true,"quantization":"unknown","maxInputTokens":262144,"supportsPromptCaching":true,"pricing":{"inputPer1kTokens":0.0006,"outputPer1kTokens":0.0025,"cacheReadInputPer1kTokens":0.00015}},
+				{"provider":"deepinfra","quantization":"fp4","features":{"promptCaching":false},"pricing":{"cacheReadInputPer1kTokens":0.0001}}]}`)
 		case strings.HasSuffix(r.URL.Path, "/endpoints"):
 			_, _ = io.WriteString(w, `{"data":{"id":"a/b","endpoints":[
-				{"provider_name":"DeepInfra","tag":"deepinfra/fp4","context_length":131072,"pricing":{"prompt":"0.0000005","completion":"0.000002"}},
+				{"provider_name":"DeepInfra","tag":"deepinfra/fp4","context_length":131072,"supports_implicit_caching":false,"pricing":{"prompt":"0.0000005","completion":"0.000002","input_cache_read":"0.00000025"}},
 				{"provider_name":"Anthropic","tag":"anthropic"}]}}`)
 		default:
 			http.NotFound(w, r)
@@ -547,6 +547,9 @@ func TestUpstreamProviders(t *testing.T) {
 		got.ContextWindow != 131072 || got.InputCostPerMillion != 0.5 || got.OutputCostPerMillion != 2 {
 		t.Fatalf("openrouter provider = %+v", got)
 	}
+	if got := providers[0]; got.PromptCache == nil || !*got.PromptCache || got.CachedInputCostPerMillion != 0.25 {
+		t.Fatalf("openrouter provider cache = %+v", got)
+	}
 
 	nano := protocolByName(t, api.ProtocolNanoGPT)
 	providers, err = client.ListProviders(context.Background(), nano, apiEndpoint(srv.URL+"/api/v1"), api.Auth{}, nil, "moonshotai/kimi-k2.6")
@@ -562,7 +565,10 @@ func TestUpstreamProviders(t *testing.T) {
 	if got := providers[0]; got.Name != "Moonshot AI" || got.Description != "" || math.Abs(got.InputCostPerMillion-0.6) > 1e-9 || got.OutputCostPerMillion != 2.5 {
 		t.Fatalf("nanogpt provider = %+v", got)
 	}
-	if got := providers[1]; got.Name != "deepinfra" || got.Description != "fp4" {
+	if got := providers[0]; got.ContextWindow != 262144 || got.PromptCache == nil || !*got.PromptCache || math.Abs(got.CachedInputCostPerMillion-0.15) > 1e-9 {
+		t.Fatalf("nanogpt provider cache = %+v", got)
+	}
+	if got := providers[1]; got.Name != "deepinfra" || got.Description != "fp4" || got.PromptCache == nil || *got.PromptCache || got.CachedInputCostPerMillion != 0 {
 		t.Fatalf("nanogpt provider = %+v", got)
 	}
 	empty, err := client.ListProviders(context.Background(), nano, apiEndpoint(srv.URL+"/api/v1"), api.Auth{}, nil, "")

@@ -520,7 +520,9 @@ func (p *openAIProtocol) ParseProviders(body []byte) ([]ProviderInfo, error) {
 					Pricing       struct {
 						Prompt     flexFloat `json:"prompt"`
 						Completion flexFloat `json:"completion"`
+						CacheRead  flexFloat `json:"input_cache_read"`
 					} `json:"pricing"`
+					ImplicitCaching *bool `json:"supports_implicit_caching"`
 				} `json:"endpoints"`
 			} `json:"data"`
 		}
@@ -534,11 +536,20 @@ func (p *openAIProtocol) ParseProviders(body []byte) ([]ProviderInfo, error) {
 				continue
 			}
 			_, variant, _ := strings.Cut(id, "/")
+			// A provider that caches only marked prompts tells it by its price.
+			promptCache := row.ImplicitCaching
+			if row.Pricing.CacheRead > 0 {
+				yes := true
+				promptCache = &yes
+			}
 			out = append(out, ProviderInfo{
 				ID: id, Name: strings.TrimSpace(row.Provider), Description: variant,
 				ContextWindow:        int64(row.ContextLength),
 				InputCostPerMillion:  costPerMillion(row.Pricing.Prompt, 1_000_000),
 				OutputCostPerMillion: costPerMillion(row.Pricing.Completion, 1_000_000),
+
+				PromptCache:               promptCache,
+				CachedInputCostPerMillion: costPerMillion(row.Pricing.CacheRead, 1_000_000),
 			})
 		}
 		return out, nil
@@ -551,9 +562,15 @@ func (p *openAIProtocol) ParseProviders(body []byte) ([]ProviderInfo, error) {
 				Quantization string `json:"quantization"`
 				Available    *bool  `json:"available"`
 				Pricing      struct {
-					Input  flexFloat `json:"inputPer1kTokens"`
-					Output flexFloat `json:"outputPer1kTokens"`
+					Input     flexFloat `json:"inputPer1kTokens"`
+					Output    flexFloat `json:"outputPer1kTokens"`
+					CacheRead flexFloat `json:"cacheReadInputPer1kTokens"`
 				} `json:"pricing"`
+				MaxInputTokens flexInt `json:"maxInputTokens"`
+				PromptCaching  *bool   `json:"supportsPromptCaching"`
+				Features       struct {
+					PromptCaching *bool `json:"promptCaching"`
+				} `json:"features"`
 			} `json:"providers"`
 		}
 		if err := json.Unmarshal(body, &envelope); err != nil {
@@ -572,6 +589,15 @@ func (p *openAIProtocol) ParseProviders(body []byte) ([]ProviderInfo, error) {
 				ID: id, Name: strings.TrimSpace(row.DisplayName), Available: row.Available,
 				InputCostPerMillion:  costPerMillion(row.Pricing.Input, 1000),
 				OutputCostPerMillion: costPerMillion(row.Pricing.Output, 1000),
+				ContextWindow:        int64(row.MaxInputTokens),
+				PromptCache:          row.PromptCaching,
+			}
+			if info.PromptCache == nil {
+				info.PromptCache = row.Features.PromptCaching
+			}
+			// NanoGPT may list a cached price for a provider without a cache.
+			if info.PromptCache == nil || *info.PromptCache {
+				info.CachedInputCostPerMillion = costPerMillion(row.Pricing.CacheRead, 1000)
 			}
 			if info.Name == "" {
 				info.Name = id

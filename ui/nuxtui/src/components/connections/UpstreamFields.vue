@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // Which upstream provider a router (OpenRouter, NanoGPT) uses for this
-// connection: chosen by the router or one of those that serve the model, held
-// or not, and what happens when it is down.
+// connection: chosen by the router, or one or more of those that serve the
+// model in the order they are tried; held or not, and what happens when it is
+// down. A name the list lacks can be typed.
 import { computed, ref, watch } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import FormField from '@/components/container/FormField.vue';
+import PickedList from '@/components/container/PickedList.vue';
 import type { ProviderInfoDTO } from '@/contracts/wire.generated';
 import { useSettingsStore } from '@/stores';
 import { readUpstream, upstreamFacts, upstreamLabel, writeUpstream } from './upstream-helpers';
@@ -52,7 +54,7 @@ async function load(): Promise<void> {
   else listError.value = `The list of providers could not be read: ${result.error.message}`;
 }
 
-// A chosen provider is checked against each new model; else opening reads it.
+// Picked providers are checked against each new model; else opening reads it.
 watch(
   () => [props.apiId, props.model],
   (_next, _previous, onCleanup) => {
@@ -60,7 +62,7 @@ watch(
     upstreams.value = null;
     loading.value = false;
     listError.value = '';
-    if (choice.value.kind !== 'one') return;
+    if (choice.value.kind !== 'picked') return;
     // Typing changes the model with every key.
     const timer = setTimeout(() => void load(), 400);
     onCleanup(() => clearTimeout(timer));
@@ -68,48 +70,66 @@ watch(
   { immediate: true },
 );
 
+const picked = computed(() => (choice.value.kind === 'picked' ? choice.value.ids : []));
 const items = computed(() => {
   const rows = (upstreams.value ?? [])
     .map((info) => ({ label: upstreamLabel(info), value: info.id, description: upstreamFacts(info) || undefined }))
     .sort((a, b) => a.label.localeCompare(b.label));
-  const current = choice.value;
-  if (current.kind === 'one' && !rows.some(({ value }) => value === current.id)) {
-    rows.unshift({ label: current.id, value: current.id, description: undefined });
-  }
+  const unlisted = picked.value.filter((id) => !rows.some(({ value }) => value === id));
   return [
     { label: 'Automatic', value: AUTOMATIC, description: `${routerName.value} chooses` },
-    ...(current.kind === 'custom'
+    ...(choice.value.kind === 'custom'
       ? [{ label: 'As in Provider routing (JSON)', value: CUSTOM, description: undefined }]
       : []),
+    ...unlisted.map((id) => ({ label: id, value: id, description: undefined })),
     ...rows,
   ];
 });
 const selected = computed(() => {
-  if (choice.value.kind === 'one') return choice.value.id;
-  return choice.value.kind === 'auto' ? AUTOMATIC : CUSTOM;
+  if (choice.value.kind === 'picked') return choice.value.ids;
+  return [choice.value.kind === 'auto' ? AUTOMATIC : CUSTOM];
 });
+const pickedItems = computed(() =>
+  items.value.map(({ label, value, description }) => ({ label, value, text: description })),
+);
 
-function setUpstream(value: unknown): void {
-  if (typeof value !== 'string' || value === selected.value || value === CUSTOM) return;
-  if (value === AUTOMATIC) choose(readUpstream(props.router, {}));
-  else choose({ kind: 'one', id: value, onFailure: choice.value.kind === 'one' ? choice.value.onFailure : 'error' });
+function setPicked(ids: string[]): void {
+  if (ids.length === 0) choose(readUpstream(props.router, {}));
+  else choose({ kind: 'picked', ids, onFailure: choice.value.kind === 'picked' ? choice.value.onFailure : 'error' });
+}
+/** Automatic takes the place of every pick, and the first pick that of Automatic. */
+function setSelected(values: unknown): void {
+  if (!Array.isArray(values)) return;
+  if (values.includes(AUTOMATIC) && !selected.value.includes(AUTOMATIC)) setPicked([]);
+  else setPicked(values.map(String).filter((value) => value !== AUTOMATIC && value !== CUSTOM));
+}
+function addTyped(name: string): void {
+  const id = name.trim();
+  if (id && !picked.value.includes(id)) setPicked([...picked.value, id]);
 }
 
 const missing = computed(() => {
   const current = choice.value;
-  if (current.kind !== 'one' || !upstreams.value) return '';
-  if (upstreams.value.some(({ id }) => id === current.id)) return '';
-  const effect = current.onFailure === 'error' ? 'replies will fail' : 'another one will answer';
-  return `${current.id} is not listed for this model: ${effect}.`;
+  const listed = upstreams.value;
+  if (current.kind !== 'picked' || !listed) return '';
+  // A name without its variant stands for every variant: deepinfra for deepinfra/fp4.
+  const absent = current.ids.filter((id) => !listed.some((info) => info.id === id || info.id.startsWith(`${id}/`)));
+  if (absent.length === 0) return '';
+  const names = `${absent.join(', ')} ${absent.length === 1 ? 'is' : 'are'} not listed for this model`;
+  if (absent.length < current.ids.length) return `${names}, so the others will answer.`;
+  return `${names}: ${current.onFailure === 'error' ? 'replies will fail' : 'another one will answer'}.`;
 });
 const note = computed(() => {
   if (!props.model.trim()) return 'Choose a model to see who serves it.';
   if (loading.value) return 'Reading who serves this model...';
   if (upstreams.value?.length === 0) return `${routerName.value} offers no choice for this model.`;
-  if (choice.value.kind === 'one' && props.router === 'nanogpt') {
-    return 'NanoGPT bills a provider you pick per token, not from the subscription.';
-  }
-  return '';
+  if (picked.value.length === 0) return '';
+  return [
+    picked.value.length > 1 ? 'Tried from the top. The next one answers when those above it are down.' : '',
+    props.router === 'nanogpt' ? 'NanoGPT bills a provider you pick per token, not from the subscription.' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 });
 
 // --- Holding it, and when it is down ------------------------------------------
@@ -137,9 +157,10 @@ function setSticky(sticky: boolean): void {
 
 const asksFailure = computed(
   () =>
-    choice.value.kind === 'one' ||
+    choice.value.kind === 'picked' ||
     (choice.value.kind === 'auto' && choice.value.sticky && props.router === 'nanogpt'),
 );
+const failureLabel = computed(() => (picked.value.length > 1 ? 'If all of them are down' : 'If the provider is down'));
 const failure = computed(() => (choice.value.kind === 'custom' ? 'error' : choice.value.onFailure));
 const failureItems = [
   { label: 'Show an error', value: 'error' },
@@ -165,6 +186,8 @@ function setFailure(value: unknown): void {
   >
     <USelectMenu
       data-upstream-provider
+      multiple
+      create-item
       :items="items"
       :model-value="selected"
       value-key="value"
@@ -173,7 +196,16 @@ function setFailure(value: unknown): void {
       aria-label="Upstream provider"
       class="w-full"
       @update:open="(open: boolean) => open && load()"
-      @update:model-value="setUpstream"
+      @update:model-value="setSelected"
+      @create="addTyped"
+    >
+      <template #create-item-label="{ item }">Use "{{ item }}"</template>
+    </USelectMenu>
+    <PickedList
+      :model-value="picked"
+      :items="pickedItems"
+      label="Providers in the order they are tried"
+      @update:model-value="setPicked"
     />
     <p v-if="missing" data-upstream-missing role="status" class="m-0 mt-1 text-xs text-warning">{{ missing }}</p>
     <p v-if="listError" data-upstream-error role="alert" class="m-0 mt-1 text-xs text-error">
@@ -189,12 +221,12 @@ function setFailure(value: unknown): void {
       @update:model-value="setSticky"
     />
   </FormField>
-  <FormField v-if="asksFailure" label="If the provider is down" name="upstream_failure" :note="failureNote">
+  <FormField v-if="asksFailure" :label="failureLabel" name="upstream_failure" :note="failureNote">
     <USelect
       data-upstream-failure
       :items="failureItems"
       :model-value="failure"
-      aria-label="If the provider is down"
+      :aria-label="failureLabel"
       class="w-full max-w-64"
       @update:model-value="setFailure"
     />

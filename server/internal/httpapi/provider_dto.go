@@ -271,6 +271,9 @@ type ProviderInfoDTO struct {
 	ContextWindow        int64   `json:"context_window,omitempty"`
 	InputCostPerMillion  float64 `json:"input_cost_per_million,omitempty"`
 	OutputCostPerMillion float64 `json:"output_cost_per_million,omitempty"`
+	// PromptCache tells whether this provider keeps prompts; nil = not told.
+	PromptCache               *bool   `json:"prompt_cache,omitempty"`
+	CachedInputCostPerMillion float64 `json:"cached_input_cost_per_million,omitempty"`
 }
 
 // ProvidersResponse is GET /apis/{id}/providers.
@@ -519,6 +522,9 @@ func providerInfoDTOFrom(info api.ProviderInfo) ProviderInfoDTO {
 		ContextWindow:        info.ContextWindow,
 		InputCostPerMillion:  info.InputCostPerMillion,
 		OutputCostPerMillion: info.OutputCostPerMillion,
+
+		PromptCache:               info.PromptCache,
+		CachedInputCostPerMillion: info.CachedInputCostPerMillion,
 	}
 }
 

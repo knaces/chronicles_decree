@@ -2851,9 +2851,9 @@ handlers['apis.providers.list'] = (ctx) => {
   }
   return ok({
     providers: [
-      { id: 'deepinfra/fp4', name: 'DeepInfra', description: 'fp4', context_window: 163840, input_cost_per_million: 0.26, output_cost_per_million: 0.38 },
-      { id: 'novita', name: 'Novita', available: false, context_window: 131072, input_cost_per_million: 0.27, output_cost_per_million: 0.4 },
-      { id: 'siliconflow/fp8', name: 'SiliconFlow', description: 'fp8', context_window: 163840, input_cost_per_million: 0.27, output_cost_per_million: 0.42 },
+      { id: 'deepinfra/fp4', name: 'DeepInfra', description: 'fp4', context_window: 163840, input_cost_per_million: 0.26, output_cost_per_million: 0.38, prompt_cache: true, cached_input_cost_per_million: 0.13 },
+      { id: 'novita', name: 'Novita', available: false, context_window: 131072, input_cost_per_million: 0.27, output_cost_per_million: 0.4, prompt_cache: false },
+      { id: 'siliconflow/fp8', name: 'SiliconFlow', description: 'fp8', context_window: 163840, input_cost_per_million: 0.27, output_cost_per_million: 0.42, prompt_cache: true },
     ],
   });
 };

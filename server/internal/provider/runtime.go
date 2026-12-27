@@ -560,6 +560,9 @@ func (m *Manager) ListAPIProviders(ctx context.Context, apiID, model string) ([]
 					ContextWindow:        info.ContextWindow,
 					InputCostPerMillion:  info.InputCostPerMillion,
 					OutputCostPerMillion: info.OutputCostPerMillion,
+
+					PromptCache:               info.PromptCache,
+					CachedInputCostPerMillion: info.CachedInputCostPerMillion,
 				})
 			}
 		}
@@ -592,6 +595,9 @@ func (m *Manager) ListAPIProviders(ctx context.Context, apiID, model string) ([]
 			ContextWindow:        entry.ContextWindow,
 			InputCostPerMillion:  entry.InputCostPerMillion,
 			OutputCostPerMillion: entry.OutputCostPerMillion,
+
+			PromptCache:               entry.PromptCache,
+			CachedInputCostPerMillion: entry.CachedInputCostPerMillion,
 		})
 	}
 	return out, nil
