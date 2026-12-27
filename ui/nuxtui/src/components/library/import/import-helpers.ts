@@ -7,6 +7,7 @@ import type {
   JSONBundle,
   SillyTavernPreviewResponse,
   Tally,
+  TemplateItem,
   TemplatesImportRequestStrict,
 } from '@/contracts/wire.generated';
 import type {
@@ -29,6 +30,17 @@ export function normalizeImportMode(raw: unknown): ImportMode {
   return typeof value === 'string' && (IMPORT_MODES as readonly string[]).includes(value)
     ? (value as ImportMode)
     : 'skip';
+}
+
+/** How the library's copy of a shipped card compares with it. */
+export function templateMarks(item: TemplateItem): Array<{ label: string; color: 'info' | 'warning' | 'neutral' }> {
+  if (!item.imported) return [];
+  return [
+    item.newer
+      ? { label: 'Newer version available', color: 'warning' }
+      : { label: 'Imported', color: 'info' },
+    ...(item.edited ? [{ label: 'Edited by you', color: 'neutral' as const }] : []),
+  ];
 }
 
 // --- Bundle / archive files -------------------------------------------------

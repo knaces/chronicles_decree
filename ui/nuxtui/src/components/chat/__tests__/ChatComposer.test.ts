@@ -1047,9 +1047,19 @@ describe('ChatComposer restore chip + slash submission', () => {
 
     primaryButton().click();
     await settle();
-    expect(query('[data-composer-error]')?.textContent).toContain(
-      '/lastreply is a server/rule-only command',
-    );
+    expect(toastText()).toContain('/lastreply is a server/rule-only command');
+    expect(query('[data-composer-error]')).toBeNull();
+
+    // A command the server refuses: one toast, and the text stays to correct.
+    mocks.chat.runCommand.mockResolvedValueOnce({ kind: 'error', message: 'no picture named harbour' });
+    mocks.chat.draftText = '/background harbour';
+    await settle();
+    primaryButton().click();
+    await settle();
+    expect(toastText()).toContain('no picture named harbour');
+    expect(toastText()).not.toContain('/lastreply');
+    expect(query('[data-composer-error]')).toBeNull();
+    expect(mocks.chat.draftText).toBe('/background harbour');
     expect(mocks.chat.send).not.toHaveBeenCalled();
 
     await typeDraft('/roll 2d6+3', 11);

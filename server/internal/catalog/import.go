@@ -130,6 +130,9 @@ func (s *Service) runImport(ctx context.Context, items []preparedItem, mode libr
 			if item.quick != nil && item.quick.dropped != "" {
 				unresolved = append(unresolved, item.quick.dropped)
 			}
+			if err := s.markImportedTx(ctx, tx, item.template, result.Action); err != nil {
+				return err
+			}
 			results = append(results, result)
 			tally.Add(result.Action)
 		}

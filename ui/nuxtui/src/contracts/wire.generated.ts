@@ -3554,8 +3554,10 @@ export type SystemConfigResponse = z.infer<typeof SystemConfigResponseSchema>;
 
 export const TemplateItemSchema = z.looseObject({
   display_name: z.string(),
+  edited: z.boolean().optional(),
   imported: z.boolean(),
   name: z.string(),
+  newer: z.boolean().optional(),
 });
 export type TemplateItem = z.infer<typeof TemplateItemSchema>;
 

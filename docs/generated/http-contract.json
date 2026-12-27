@@ -13081,6 +13081,13 @@
           "nested": []
         },
         {
+          "json": "edited",
+          "go": "Edited",
+          "type": "bool",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "imported",
           "go": "Imported",
           "type": "bool",
@@ -13092,6 +13099,13 @@
           "go": "Name",
           "type": "string",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "newer",
+          "go": "Newer",
+          "type": "bool",
+          "required": false,
           "nested": []
         }
       ]

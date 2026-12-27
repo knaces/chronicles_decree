@@ -6428,8 +6428,10 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `display_name` | DisplayName | `string` | yes | - |
+| `edited` | Edited | `bool` | no | - |
 | `imported` | Imported | `bool` | yes | - |
 | `name` | Name | `string` | yes | - |
+| `newer` | Newer | `bool` | no | - |
 
 ### character.Entry
 

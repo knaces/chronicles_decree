@@ -33,9 +33,10 @@ type AssetPort interface {
 }
 
 // TemplateSeedStore records which shipped templates were materialized into the
-// profile so deleted shipped cards are never re-added by later opens.
+// profile, and in which version, so deleted shipped cards are never re-added by
+// later opens and a newer version can be told from the user's edits.
 type TemplateSeedStore interface {
-	TemplateSeeded(ctx context.Context, kind, name string) (bool, error)
+	TemplateSeeded(ctx context.Context, kind, name string) (fingerprint string, seeded bool, err error)
 	MarkTemplateSeededTx(ctx context.Context, tx storage.Tx, kind, name, fingerprint string) error
 }
 
@@ -128,6 +129,10 @@ type TemplateItem struct {
 	Name        string `json:"name"`
 	DisplayName string `json:"display_name"`
 	Imported    bool   `json:"imported"`
+	// Newer: the app ships another version than the one that came into the
+	// library. Edited: the library entry differs from what came in.
+	Newer  bool `json:"newer,omitempty"`
+	Edited bool `json:"edited,omitempty"`
 }
 
 // TemplateList is the template catalog list response.
@@ -179,6 +184,8 @@ type preparedItem struct {
 	quick     *preparedQuick
 	conn      *provider.PreparedConnection
 	assets    []bundle.File
+	// template is the shipped template this comes from, if any.
+	template *templateItem
 	// plain marks an incoming name with no date code and no created_date: its
 	// canonical code is only today's stamp, so matching goes by display name.
 	plain bool

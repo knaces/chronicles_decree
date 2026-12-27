@@ -107,16 +107,15 @@ func templateSeedPath(kind, name string) string {
 	return templatesUnitID + "." + kind + "." + name
 }
 
-// TemplateSeeded reports whether a shipped template was materialized into the
-// profile by the one-time template seeding pass.
-func (m *Manager) TemplateSeeded(ctx context.Context, kind, name string) (bool, error) {
-	found := false
+// TemplateSeeded returns the fingerprint of the shipped template as it last
+// came into the profile, and whether it ever did.
+func (m *Manager) TemplateSeeded(ctx context.Context, kind, name string) (string, bool, error) {
+	fingerprint, found := "", false
 	path := templateSeedPath(kind, name)
 	err := m.db.Read(ctx, func(tx storage.Tx) error {
-		var one int
 		err := tx.QueryRow(ctx,
-			`SELECT 1 FROM seed_provenance WHERE unit = ? AND path = ?`, templatesUnitID, path,
-		).Scan(&one)
+			`SELECT leaf_hash FROM seed_provenance WHERE unit = ? AND path = ?`, templatesUnitID, path,
+		).Scan(&fingerprint)
 		if errors.Is(err, storage.ErrNoRows) {
 			return nil
 		}
@@ -126,7 +125,7 @@ func (m *Manager) TemplateSeeded(ctx context.Context, kind, name string) (bool, 
 		found = true
 		return nil
 	})
-	return found, err
+	return fingerprint, found, err
 }
 
 // MarkTemplateSeededTx records a shipped template as materialized inside tx so

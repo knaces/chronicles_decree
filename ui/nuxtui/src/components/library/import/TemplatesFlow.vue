@@ -20,6 +20,7 @@ import {
   IMPORT_MODE_OPTIONS,
   buildTemplatesImportBody,
   normalizeImportMode,
+  templateMarks,
   toggleSelectedName,
 } from './import-helpers';
 import type { ImportMode } from '@/stores/library';
@@ -197,10 +198,11 @@ async function submit(): Promise<void> {
                 {{ item.name }}
               </span>
               <UBadge
-                v-if="item.imported"
+                v-for="mark in templateMarks(item)"
+                :key="mark.label"
                 data-templates-imported-badge
-                label="Imported"
-                color="info"
+                :label="mark.label"
+                :color="mark.color"
                 variant="subtle"
                 size="sm"
               />
@@ -241,10 +243,11 @@ async function submit(): Promise<void> {
                 {{ item.name }}
               </span>
               <UBadge
-                v-if="item.imported"
+                v-for="mark in templateMarks(item)"
+                :key="mark.label"
                 data-templates-imported-badge
-                label="Imported"
-                color="info"
+                :label="mark.label"
+                :color="mark.color"
                 variant="subtle"
                 size="sm"
               />
@@ -253,7 +256,7 @@ async function submit(): Promise<void> {
         </section>
       </template>
 
-      <FormField label="If it already exists" help="Skip leaves yours alone, overwrite replaces it, and copy adds the new one under another name." name="mode">
+      <FormField label="If it already exists" help="Skip leaves yours alone, overwrite replaces it together with your changes, and copy adds the new one under another name." name="mode">
         <USelect
           data-templates-mode
           :items="IMPORT_MODE_OPTIONS"

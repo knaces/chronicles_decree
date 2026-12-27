@@ -249,6 +249,7 @@ No test functions.
 - TestSillyTavernWorldInfoStandalone
 - TestTemplateCatalogLoadListImport
 - TestTemplateCatalogMalformed
+- TestTemplateCatalogTellsNewerFromEdited
 - TestUniverseCharactersArchiveAndDuplicate
 
 ## internal/character

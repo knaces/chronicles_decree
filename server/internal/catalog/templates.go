@@ -137,8 +137,8 @@ func loadTemplates(root string, universes *universe.Manager, characters *charact
 	return out, nil
 }
 
-// ListTemplates reports shipped templates with imported state against the
-// profile managers.
+// ListTemplates reports the shipped templates and how the library's copies
+// compare with them.
 func (s *Service) ListTemplates(ctx context.Context) (TemplateList, error) {
 	list := TemplateList{
 		Universes:  []TemplateItem{},
@@ -146,30 +146,59 @@ func (s *Service) ListTemplates(ctx context.Context) (TemplateList, error) {
 		Warnings:   []string{},
 	}
 	for _, tpl := range s.templates {
-		switch tpl.kind {
-		case kindUniverse:
-			imported := false
-			if _, err := s.universes.GetByName(ctx, tpl.name); err == nil {
-				imported = true
-			} else if !apperr.Is(err, apperr.CodeNotFound) {
+		item := TemplateItem{Name: tpl.name, DisplayName: tpl.display}
+		stored, err := s.libraryFingerprint(ctx, tpl)
+		switch {
+		case apperr.Is(err, apperr.CodeNotFound):
+		case err != nil:
+			return TemplateList{}, err
+		default:
+			item.Imported = true
+			if item.Newer, item.Edited, err = s.compareTemplate(ctx, tpl, stored); err != nil {
 				return TemplateList{}, err
 			}
-			list.Universes = append(list.Universes, TemplateItem{
-				Name: tpl.name, DisplayName: tpl.display, Imported: imported,
-			})
-		case kindCharacter:
-			imported := false
-			if _, err := s.characters.GetByName(ctx, tpl.name); err == nil {
-				imported = true
-			} else if !apperr.Is(err, apperr.CodeNotFound) {
-				return TemplateList{}, err
-			}
-			list.Characters = append(list.Characters, TemplateItem{
-				Name: tpl.name, DisplayName: tpl.display, Imported: imported,
-			})
+		}
+		if tpl.kind == kindUniverse {
+			list.Universes = append(list.Universes, item)
+		} else {
+			list.Characters = append(list.Characters, item)
 		}
 	}
 	return list, nil
+}
+
+func (s *Service) libraryFingerprint(ctx context.Context, tpl templateItem) (string, error) {
+	if tpl.kind == kindUniverse {
+		card, err := s.universes.GetByName(ctx, tpl.name)
+		return card.Fingerprint, err
+	}
+	sheet, err := s.characters.GetByName(ctx, tpl.name)
+	return sheet.Fingerprint, err
+}
+
+// compareTemplate tells a newer shipped version from edits of the user, by the
+// version that came into the library.
+func (s *Service) compareTemplate(ctx context.Context, tpl templateItem, stored string) (newer, edited bool, err error) {
+	if stored == tpl.fingerprint() {
+		return false, false, nil
+	}
+	if s.templateSeeds == nil {
+		return false, true, nil
+	}
+	from, seeded, err := s.templateSeeds.TemplateSeeded(ctx, tpl.kind, tpl.name)
+	if err != nil {
+		return false, false, err
+	}
+	return seeded && from != tpl.fingerprint(), !seeded || stored != from, nil
+}
+
+// markImportedTx records the version of a template that an import brought into
+// the library. A skipped one stays as it was, and a copy is a card of its own.
+func (s *Service) markImportedTx(ctx context.Context, tx storage.Tx, tpl *templateItem, action library.Action) error {
+	if tpl == nil || s.templateSeeds == nil || action == library.ActionSkipped || action == library.ActionRenamed {
+		return nil
+	}
+	return s.templateSeeds.MarkTemplateSeededTx(ctx, tx, tpl.kind, tpl.name, tpl.fingerprint())
 }
 
 // ImportTemplates imports selected template catalog entries using the shared
@@ -191,7 +220,7 @@ func (s *Service) ImportTemplates(ctx context.Context, req TemplateImportRequest
 			return TemplateImportResult{}, apperr.Validation("unknown universe template", name)
 		}
 		prepared := tpl.universe
-		items = append(items, preparedItem{kind: kindUniverse, index: len(items), universe: &prepared})
+		items = append(items, preparedItem{kind: kindUniverse, index: len(items), universe: &prepared, template: &tpl})
 	}
 	for _, name := range req.Characters {
 		name = strings.TrimSpace(name)
@@ -200,7 +229,7 @@ func (s *Service) ImportTemplates(ctx context.Context, req TemplateImportRequest
 			return TemplateImportResult{}, apperr.Validation("unknown character template", name)
 		}
 		prepared := tpl.character
-		items = append(items, preparedItem{kind: kindCharacter, index: len(items), character: &prepared})
+		items = append(items, preparedItem{kind: kindCharacter, index: len(items), character: &prepared, template: &tpl})
 	}
 	result, err := s.runImport(ctx, items, mode)
 	if err != nil {
@@ -223,7 +252,7 @@ func (s *Service) EnsureTemplatesSeeded(ctx context.Context) ([]Result, error) {
 	}
 	pending := make([]templateItem, 0, len(s.templates))
 	for _, tpl := range s.templates {
-		seeded, err := s.templateSeeds.TemplateSeeded(ctx, tpl.kind, tpl.name)
+		_, seeded, err := s.templateSeeds.TemplateSeeded(ctx, tpl.kind, tpl.name)
 		if err != nil {
 			return nil, err
 		}

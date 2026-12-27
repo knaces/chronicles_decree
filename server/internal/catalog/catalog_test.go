@@ -960,3 +960,85 @@ func TestArchiveCopyImportNextToSource(t *testing.T) {
 		t.Fatalf("source gallery = %+v, %v", orig, err)
 	}
 }
+
+// seedMarks keeps the markers the seed manager stores in the profile.
+type seedMarks map[string]string
+
+func (m seedMarks) TemplateSeeded(_ context.Context, kind, name string) (string, bool, error) {
+	fp, ok := m[kind+name]
+	return fp, ok, nil
+}
+
+func (m seedMarks) MarkTemplateSeededTx(_ context.Context, _ storage.Tx, kind, name, fingerprint string) error {
+	m[kind+name] = fingerprint
+	return nil
+}
+
+func TestTemplateCatalogTellsNewerFromEdited(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "universes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f := newFixture(t, "", nil)
+	marks := seedMarks{}
+	ship := func(note string) *catalog.Service {
+		t.Helper()
+		writeFile(t, filepath.Join(root, "universes", "mira.json"), `{"name":"7L7_Mira","created_by":"Alice","version":"1.0","data":{"note":"`+note+`"}}`)
+		svc, err := catalog.New(catalog.Deps{
+			DB: f.db, Universes: f.universes, Characters: f.characters, Lorebooks: f.lorebooks,
+			Promptbook: f.promptbook, Clock: fixedClock, DefaultsRoot: root, TemplateSeeds: marks,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.EnsureTemplatesSeeded(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return svc
+	}
+	check := func(svc *catalog.Service, when string, newer, edited bool) {
+		t.Helper()
+		list, err := svc.ListTemplates(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := list.Universes[0]; !got.Imported || got.Newer != newer || got.Edited != edited {
+			t.Errorf("%s = %+v, want newer %v, edited %v", when, got, newer, edited)
+		}
+	}
+	take := func(svc *catalog.Service, mode library.Mode) {
+		t.Helper()
+		if _, err := svc.ImportTemplates(ctx, catalog.TemplateImportRequest{Universes: []string{"7L7_Mira"}, Mode: mode}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	edit := func(note string) {
+		t.Helper()
+		card, err := f.universes.GetByName(ctx, "7L7_Mira")
+		if err != nil {
+			t.Fatal(err)
+		}
+		in := universe.CardInput{Name: card.Name, CreatedBy: card.CreatedBy, Version: card.Version, Tags: card.Tags, Data: card.Data}
+		in.Data.Note = note
+		if _, err := f.universes.Update(ctx, card.ID, card.Revision, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	check(ship("one"), "as shipped", false, false)
+	second := ship("two")
+	check(second, "newer shipped", true, false)
+	take(second, library.ModeCopy)
+	check(second, "after a copy", true, false)
+	take(second, library.ModeOverwrite)
+	check(second, "after overwriting", false, false)
+	edit("mine")
+	check(second, "edited", false, true)
+	third := ship("three")
+	check(third, "edited, newer shipped", true, true)
+	take(third, library.ModeSkip)
+	check(third, "after skipping", true, true)
+	edit("three")
+	check(third, "edited into the shipped text", false, false)
+}

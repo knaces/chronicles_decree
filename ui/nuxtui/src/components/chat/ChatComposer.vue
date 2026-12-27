@@ -220,6 +220,20 @@ const toast = useToast();
 function announce(title: string): void {
   toast.add({ title, color: 'info' });
 }
+
+const COMMAND_FAILED_TOAST = 'command-failed';
+
+/** Why a command did not work: one toast, long enough to read. The text stays in the box. */
+function commandFailed(message: string, requestId?: string | null): void {
+  toast.add({
+    id: COMMAND_FAILED_TOAST,
+    title: message,
+    description: requestId ? `Request ID: ${requestId}` : undefined,
+    color: 'error',
+    icon: icons.alertCircle,
+    duration: 12_000,
+  });
+}
 const hasText = computed(() => chat.draftText.trim().length > 0);
 
 function showComposerError(message: string, requestId?: string | null): void {
@@ -830,7 +844,7 @@ async function runImageJob(
   const prompt = args.prompt.trim();
   if (!prompt) {
     if (surface === 'dialog') imageDialogError.value = IMAGE_DIALOG_PROMPT_ERROR;
-    else showComposerError(IMAGE_DIALOG_PROMPT_ERROR);
+    else commandFailed(IMAGE_DIALOG_PROMPT_ERROR);
     return false;
   }
   submitting.value = true;
@@ -845,7 +859,7 @@ async function runImageJob(
   if (!res.ok) {
     const message = res.reason ?? res.error?.message ?? 'Image generation failed';
     if (surface === 'dialog') imageDialogError.value = message;
-    else showComposerError(message, res.error?.requestId);
+    else commandFailed(message, res.error?.requestId);
     if (surface === 'composer') void nextTick(focusTextarea);
     return false;
   }
@@ -870,7 +884,7 @@ async function handleSlashSubmission(
   originalDraft: string | null = chat.draftText,
 ): Promise<void> {
   if (parsed.name === 'lastreply') {
-    showComposerError(
+    commandFailed(
       '/lastreply is a server/rule-only command and cannot be run from the composer.',
     );
     void nextTick(focusTextarea);
@@ -904,7 +918,7 @@ async function handleSlashSubmission(
         clearIfUnchanged(originalDraft);
         announce('Party generation queued');
       } else {
-        showComposerError(
+        commandFailed(
           res.reason ?? res.error?.message ?? 'Party generation failed',
           res.error?.requestId,
         );
@@ -920,7 +934,7 @@ async function handleSlashSubmission(
     case 'roll': {
       const outcome = rollDice(parsed.args);
       if (!outcome.ok) {
-        showComposerError(outcome.error);
+        commandFailed(outcome.error);
         void nextTick(focusTextarea);
         return;
       }
@@ -938,7 +952,7 @@ async function handleSlashSubmission(
       const res = await chat.runCommand(commandText);
       submitting.value = false;
       if (!res) {
-        showComposerError(
+        commandFailed(
           chat.commandError?.message ?? 'Command failed',
           chat.commandError?.requestId,
         );
@@ -946,7 +960,7 @@ async function handleSlashSubmission(
         return;
       }
       if (res.kind === 'error') {
-        showComposerError(
+        commandFailed(
           res.message ?? chat.commandError?.message ?? 'Command failed',
           chat.commandError?.requestId,
         );
@@ -955,7 +969,7 @@ async function handleSlashSubmission(
       }
       const described = describeCommandResult(res);
       if (!described.ok) {
-        showComposerError(described.text);
+        commandFailed(described.text);
         void nextTick(focusTextarea);
         return;
       }
@@ -976,6 +990,7 @@ async function submitDraft(): Promise<void> {
   // What is not recognized yet would land in the next message.
   dictation.cancel();
   clearComposerError();
+  toast.remove(COMMAND_FAILED_TOAST);
   composerInfo.value = '';
   const parsed = parseSlashInput(chat.draftText);
   if (parsed) {
