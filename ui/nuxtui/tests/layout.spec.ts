@@ -278,6 +278,7 @@ const NOT_OPENED: Record<string, string> = {
   CommandPaletteDialog: 'surface app.command-palette',
   BranchVersionDialog: 'needs a replaced reply; ConfirmDialog with other words',
   ImageJobDialog: 'needs a running picture service; one text box',
+  CardPictureDialog: 'ImageJobDialog with a prompt from a card',
   LorebookCompressDialog: 'needs a compression method; covered by the smoke',
 };
 
