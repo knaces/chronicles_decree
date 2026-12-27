@@ -1060,3 +1060,22 @@ func TestWholeMatchReferences(t *testing.T) {
 		t.Errorf("letters after a number, names, and $$ = %q", got)
 	}
 }
+
+// A name is plain text in a rule: its signs are no pattern and no capture.
+func TestNamesAreNoPattern(t *testing.T) {
+	engine, errs := regex.CompileMacros([]regex.Rule{{
+		Name: "mood", Find: `\[{{self}}: (\w+)\]`, Replace: "{{user}} saw it ",
+		Targets: []string{regex.TargetToUserResponse}, Command: `/set {{self}} $1`,
+	}, {
+		Name: "span", Find: `<{{self}}>.*?</{{self}}>`, Replace: "",
+		BoundaryBegin: "<{{self}}>", BoundaryEnd: "</{{self}}>",
+		Targets: []string{regex.TargetToUserResponse},
+	}}, "A$1P", "Dr. Who (old)")
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	got, commands := engine.ApplyResponse("[Dr. Who (old): sad]go<Dr. Who (old)>x</Dr. Who (old)>", regex.TargetToUserResponse)
+	if got != "A$1P saw it go" || len(commands) != 1 || commands[0].Text != "/set Dr. Who (old) sad" {
+		t.Errorf("got %q, %+v", got, commands)
+	}
+}

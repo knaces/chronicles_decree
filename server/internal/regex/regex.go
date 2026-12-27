@@ -135,18 +135,26 @@ func ExpandUser(rules []Rule, user string) []Rule {
 }
 
 // ExpandMacros returns copies of the rules with {{user}} and {{self}}
-// expanded in Find, Replace, and Command. Expansion is one pass: values that
-// contain another token stay literal. Empty context leaves the token literal.
+// expanded in Find, the boundaries, Replace, and Command. A name counts as
+// plain text there: "Dr. Who (old)" is no pattern and "$1" in a name no
+// capture. Expansion is one pass: values that contain another token stay
+// literal. Empty context leaves the token literal.
 func ExpandMacros(rules []Rule, user, self string) []Rule {
-	replacer := strings.NewReplacer(
-		"{{user}}", macros.ExpandUser("{{user}}", user),
-		"{{self}}", macros.ExpandSelf("{{self}}", self),
-	)
+	names := func(plain func(string) string) *strings.Replacer {
+		return strings.NewReplacer(
+			"{{user}}", macros.ExpandUser("{{user}}", plain(user)),
+			"{{self}}", macros.ExpandSelf("{{self}}", plain(self)),
+		)
+	}
+	pattern := names(regexp.QuoteMeta)
+	template := names(func(name string) string { return strings.ReplaceAll(name, "$", "$$") })
 	out := make([]Rule, len(rules))
 	for i, r := range rules {
-		r.Find = replacer.Replace(r.Find)
-		r.Replace = replacer.Replace(r.Replace)
-		r.Command = replacer.Replace(r.Command)
+		r.Find = pattern.Replace(r.Find)
+		r.BoundaryBegin = pattern.Replace(r.BoundaryBegin)
+		r.BoundaryEnd = pattern.Replace(r.BoundaryEnd)
+		r.Replace = template.Replace(r.Replace)
+		r.Command = template.Replace(r.Command)
 		out[i] = r
 	}
 	return out
