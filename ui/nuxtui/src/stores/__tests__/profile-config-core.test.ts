@@ -215,7 +215,7 @@ describe('profile field defs', () => {
     expect(images.map((def) => def.path).sort()).toEqual([...IMAGE_PATHS].sort());
     expect(scroll.map((def) => def.path).sort()).toEqual([...SCROLL_PATHS].sort());
     expect(compression.map((def) => def.path).sort()).toEqual([...COMPRESSION_PATHS].sort());
-    expect(defaults).toHaveLength(63);
+    expect(defaults).toHaveLength(65);
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(17);
     expect(scroll).toHaveLength(26);
@@ -224,7 +224,7 @@ describe('profile field defs', () => {
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(63 + 12 + 17 + 26 + 12);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(65 + 12 + 17 + 26 + 12);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([
