@@ -132,6 +132,7 @@ func promptSourceDeps(
 	deps := chat.PromptSourceDeps{ResolveProfile: resolver.resolve, ResolveRules: resolver.resolveRules}
 	if partyMgr != nil {
 		deps.PartyRoster = partyMgr.PromptRoster
+		deps.TurnOrder = party.TurnOrder
 	}
 	deps.ExtensionSnapshot = func(ctx context.Context, tx storage.Tx, _ map[string]any) (*scroll.ExtensionSnapshot, error) {
 		if extMgr == nil {

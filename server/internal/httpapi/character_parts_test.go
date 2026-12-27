@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/httpapi"
 	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/party"
 )
 
 // conditionPair imports the example with two characters of the same storage.
@@ -152,7 +154,7 @@ func TestCharacterRuleOrder(t *testing.T) {
 	ask := func(chatID, name, want string) {
 		t.Helper()
 		f.queueTexts("x")
-		f.partyFlowJob(t, chatID, "party", askPayload(ids[name]), name+want)
+		f.partyFlowJob(t, chatID, "party", askPayload(ids[name]), fmt.Sprint(name, want, len(f.dbRows(t, chatID))))
 		if got := last(chatID); got != want {
 			t.Errorf("%s speaks: %q, want %q", name, got, want)
 		}
@@ -169,10 +171,37 @@ func TestCharacterRuleOrder(t *testing.T) {
 
 	turns, _ := f.newPartyChat(t, "Turns", "")
 	put(turns)
+	f.patchSettings(t, turns, map[string]any{party.SettingChatVariety: 0})
 	f.partyFlowJob(t, turns, "send", map[string]any{"text": "Go"}, "turns")
 	ask(turns, "Cid", "x Cid Ann Ben")
 	ask(turns, "Ann", "x Ann Ben Cid")
 	ask(turns, "Ben", "x Ben Cid Ann")
+
+	// Ann waited less than Cid, but the user names her.
+	f.partyFlowJob(t, turns, "send", map[string]any{"text": "Ann? Ann!"}, "named")
+	ask(turns, "Ben", "x Ben Ann Cid")
+
+	// With chance in it, the order is that of the next speaker, and a new version
+	// of the reply has it again.
+	f.patchSettings(t, turns, map[string]any{party.SettingChatVariety: 5, party.SettingChatMentions: 0})
+	for i := range 6 {
+		want := "x Ben"
+		for _, one := range f.nextSpeaker(t, turns, nil).Line {
+			for name, id := range ids {
+				if id == one.MemberID && name != "Ben" {
+					want += " " + name
+				}
+			}
+		}
+		ask(turns, "Ben", want)
+		stored := f.dbRows(t, turns)
+		f.queueTexts("y")
+		f.partyFlowJob(t, turns, "regenerate", map[string]any{"row_id": stored[len(stored)-1].ID}, fmt.Sprintf("again-%d", i))
+		if got := last(turns); got != "y"+want[1:] {
+			t.Errorf("new version = %q, want the order of %q", got, want)
+		}
+	}
+	f.patchSettings(t, turns, map[string]any{party.SettingChatVariety: 0})
 
 	f.patchSettings(t, turns, map[string]any{chat.SettingRegexDisabled: []string{sheets["Cid"] + "/mark"}})
 	ask(turns, "Ann", "x Ann Ben")

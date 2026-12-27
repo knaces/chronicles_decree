@@ -13,6 +13,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/lore"
+	"chronicles-decree/server/internal/scroll"
 )
 
 // Settings of a party chat (chat.TypeParty). The windows that show the chat
@@ -332,6 +333,30 @@ func (m *Manager) Next(ctx context.Context, chatID string, values map[string]any
 		}
 	}
 	return out, nil
+}
+
+// TurnOrder lists the characters of a party chat by the weight Next gives them,
+// the heaviest first. Those who take no turns are not in it: the user's, muted
+// members and members whose character is not in characters. Who passed is only
+// known to the client and has no part.
+func TurnOrder(values map[string]any, rows []chat.Row, roster scroll.PartyRoster, characters map[string]scroll.CharacterSheet) []string {
+	var speakers []speaker
+	owner := map[string]string{}
+	for _, mem := range roster.Members {
+		_, known := characters[mem.CharacterID]
+		if mem.IsUser || !mem.Enabled || (!known && (mem.CharacterID != "" || mem.Name == "")) {
+			continue
+		}
+		speakers = append(speakers, speaker{id: mem.ID, name: mem.Name})
+		owner[mem.ID] = mem.CharacterID
+	}
+	var out []string
+	for _, one := range lineUp(rows, speakers, nil, orderWeightsOf(values), nil) {
+		if id := owner[one.MemberID]; id != "" && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // SelectWorld is the selection of one turn of the universe in a party chat. It

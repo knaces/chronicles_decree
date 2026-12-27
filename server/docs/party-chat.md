@@ -25,6 +25,7 @@ The server names the next speaker (`party.Manager.Next`, `POST /chats/{id}/party
 - Speaking sets waiting and mentions back to zero, and that alone keeps a member from speaking twice in a row: with the default weights chance does not outweigh it. The user naming the last speaker does, and so may a variety of 1 or more.
 - Only waiting has no limit, so members who keep naming each other cannot shut out the rest. `TestLineUpLongRuns` holds this for a thousand turns in several situations.
 - Chance is rolled from the id of the newest message and the member, so a reload or a second window sees the same order and nothing is stored.
+- The same weights order the members' rules for everyone's messages ([character-parts.md](character-parts.md#order)).
 - A member may have nothing to add. It then writes no row, the message counts as its turn (`passed`, sent by the client), and the next in line is asked. When everyone passed, the chat pauses. A failed reply pauses with its error. A reply cut off by a server stop pauses too: the chat shows a note, and Go on clears it and asks anew.
 - Muted members and members without a character are left out. A member's own triggers have no part in this chat type.
 

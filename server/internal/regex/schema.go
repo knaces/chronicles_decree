@@ -171,7 +171,7 @@ const (
 	// universe's direct answer to it.
 	ScopeOwn = "own"
 	// ScopeGeneral lets it see every message its targets name. Such rules run
-	// after all others, in party order.
+	// after all others, in party order or, in a party chat, in turn order.
 	ScopeGeneral = "general"
 )
 
@@ -204,18 +204,22 @@ func (s RuleSet) OwnedBy(id, name string) (own, general RuleSet) {
 	return own, general
 }
 
-// InTurnOrder puts the response rules of characters in the order in which these
-// last took a turn, earliest first; one that had none comes before them. The
-// other rules, and the other sections, keep their place: request rules shape
-// the cached prompt, which must not change with every turn.
-func (s RuleSet) InTurnOrder(lastTurn map[string]int) RuleSet {
-	s.Response = slices.Clone(s.Response)
-	slices.SortStableFunc(s.Response, func(a, b Rule) int {
-		if a.Owner == "" || b.Owner == "" {
-			return strings.Compare(min(a.Owner, "\x01"), min(b.Owner, "\x01"))
+// InTurnOrder puts the response rules of characters in the order of these
+// characters; one that is not among them comes after them. The other rules, and
+// the other sections, keep their place: request rules shape the cached prompt,
+// which must not change with every turn.
+func (s RuleSet) InTurnOrder(characters []string) RuleSet {
+	place := func(owner string) int {
+		if owner == "" {
+			return -1
 		}
-		return lastTurn[a.Owner] - lastTurn[b.Owner]
-	})
+		if at := slices.Index(characters, owner); at >= 0 {
+			return at
+		}
+		return len(characters)
+	}
+	s.Response = slices.Clone(s.Response)
+	slices.SortStableFunc(s.Response, func(a, b Rule) int { return place(a.Owner) - place(b.Owner) })
 	return s
 }
 

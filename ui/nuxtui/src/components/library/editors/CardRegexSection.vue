@@ -28,8 +28,8 @@ const rules = computed(() => cardRuleSet(props.regex));
         <p v-if="props.character" class="m-0 px-3 text-xs text-muted">
           Rules this character brings to every chat it is in. A rule runs on what the character says
           and on the universe's direct answer, or on everyone's messages. The rules of whoever wrote
-          a message go first. Rules for all then run in party order, or in a free-form party in the
-          order of the last turns. Each chat can switch a rule off in Chat settings.
+          a message go first. Rules for all then run in party order, or in a free-form party by who
+          should speak next. Each chat can switch a rule off in Chat settings.
         </p>
         <p v-else class="m-0 px-3 text-xs text-muted">
           Rules that come with this card and run in every chat with it, before your own rules in

@@ -57,6 +57,9 @@ type PromptSourceDeps struct {
 	// need: the card and profile sets, the card name and the roster sheets.
 	ResolveRules      func(ctx context.Context, settings map[string]any, roster scroll.PartyRoster) (PromptProfileData, error)
 	ExtensionSnapshot func(ctx context.Context, tx storage.Tx, settings map[string]any) (*scroll.ExtensionSnapshot, error)
+	// TurnOrder lists the characters of a party chat by who should speak next.
+	// Without it their rules keep the party order.
+	TurnOrder func(settings map[string]any, rows []Row, roster scroll.PartyRoster, characters map[string]scroll.CharacterSheet) []string
 }
 
 // PromptSource implements scroll.PromptSource over one chat's committed state.
@@ -146,10 +149,12 @@ func (s *PromptSource) SnapshotWithout(ctx context.Context, chatID string, rowID
 			}
 		}
 
-		if IsPartyChat(settingsValues) {
-			// Everyone takes turns here, so the turns decide; in a narrative the
-			// party order does.
-			profileData.ProfileRules = profileData.ProfileRules.InTurnOrder(lastTurns(rows, roster, rowIDs))
+		if IsPartyChat(settingsValues) && s.deps.TurnOrder != nil {
+			// Everyone takes turns here, so the turn order decides; in a
+			// narrative the party order does.
+			before := slices.DeleteFunc(slices.Clone(rows), func(r Row) bool { return slices.Contains(rowIDs, r.ID) })
+			profileData.ProfileRules = profileData.ProfileRules.InTurnOrder(
+				s.deps.TurnOrder(settingsValues, before, roster, profileData.Characters))
 		}
 
 		// Numbered before any row is left out, as the chat shows them.
@@ -253,32 +258,6 @@ func (s *PromptSource) SnapshotWithout(ctx context.Context, chatID string, rowID
 		return scroll.Snapshot{}, err
 	}
 	return out, nil
-}
-
-// lastTurns counts, per character, up to the last message it wrote.
-func lastTurns(rows []Row, roster scroll.PartyRoster, without []string) map[string]int {
-	characters := map[string]string{}
-	user := ""
-	for _, member := range roster.Members {
-		characters[member.ID] = member.CharacterID
-		if member.IsUser {
-			user = member.CharacterID
-		}
-	}
-	out := map[string]int{}
-	for i, row := range rows {
-		if row.Origin == "universe" || slices.Contains(without, row.ID) {
-			continue
-		}
-		character := characters[row.MemberID]
-		if row.Role == "user" {
-			character = user
-		}
-		if character != "" {
-			out[character] = i + 1
-		}
-	}
-	return out
 }
 
 // DisplayRules compiles the chat's effective regex rules for showing text, and

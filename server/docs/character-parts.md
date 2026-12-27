@@ -43,8 +43,10 @@ The last group follows the chat type, without a setting:
 | Chat | Order of the others |
 |---|---|
 | Narrative | party order |
-| Free-form party | their last turn, longest ago first; one who had none yet comes before them |
+| Free-form party | who should speak next, by the weight of the [turn order](party-chat.md#turn-order) at that moment: waiting, being named, chance |
 
+- In a free-form party the characters who take no turns come after those who do, in party order: muted members and the user's character.
+- The order counts the messages before the reply, and chance comes from the newest one's id. So a new version of a reply gets the same order, and nothing is stored. A pass is known only to the window that runs the chat and has no part.
 - A rule sees what the rules before it left, so a member's own rule reads its reply before anyone's can change it.
 - Request and display rules keep party order in both: request rules shape the prompt the provider has cached, which would change with every turn.
 
@@ -68,7 +70,8 @@ One call can write for several members. Nothing mixes when each asks for a tag w
 | Shapes shared by both cards | `internal/cardparts` |
 | Scope, rule order | `internal/regex` (`OwnedBy`, `applying`, `InTurnOrder`) |
 | Whose values a text means | `internal/extensions/owned.go` |
-| Which characters a chat has, last turns | `internal/space/extension_hooks.go`, `internal/chat/prompt_source.go` |
+| Which characters a chat has | `internal/space/extension_hooks.go` |
+| Turn order | `internal/party/next.go` (`TurnOrder`, the same `lineUp` as the next speaker) |
 | Instructions in the prompt | `internal/scroll/contributors.go` |
 
 ## Invariants
