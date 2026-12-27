@@ -744,9 +744,12 @@ func (e *ScrollEngine) ApplyChange(_ context.Context, change Change) {
 			}
 		}
 		return
-	case ChangeEdited, ChangeDeleted:
+	case ChangeEdited, ChangeDeleted, ChangeReordered:
 		// Rows after the built scroll section are read live on every pull, so
-		// a regenerate, swipe, or late edit keeps the prefix. A deletion names
+		// a regenerate, swipe, or late edit keeps the prefix. So does a late
+		// move, or a failed regenerate that puts the replaced rows back; a row
+		// that lands inside the section shifts it, which the next pull sees
+		// (leadsRows). A deletion names
 		// its oldest row; the scroll section covers a leading run of rows, so
 		// nothing newer can be inside it when that row is not.
 		unknown := change.RefID == "" && change.OldestTouched == ""
@@ -778,13 +781,9 @@ func (e *ScrollEngine) ApplyChange(_ context.Context, change Change) {
 		// Every pull compares the static section with what was sent.
 		return
 	default:
-		reason := BuildSettings
-		if change.Kind == ChangeReordered {
-			reason = BuildHistory
-		}
 		for _, entry := range e.entries {
 			if targets(entry) {
-				markDirty(entry, reason)
+				markDirty(entry, BuildSettings)
 			}
 		}
 	}

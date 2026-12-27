@@ -223,6 +223,12 @@ func TestRowChangeRebuildsOnlyWhenPlacedInPrefix(t *testing.T) {
 		t.Fatalf("append moved after its anchor was deleted:\n%s\n---\n%s", reusable(regen), reusable(next))
 	}
 
+	// A failed regenerate that puts the row back, or a move behind the prefix.
+	c.eng.ApplyChange(ctx, Change{ChatID: "chat1", Kind: ChangeReordered, OldestTouched: reply.ID, RefID: reply.ID})
+	if c.send("hello").Rebuilt {
+		t.Fatal("a restored late row rebuilt the prompt")
+	}
+
 	// The oldest row is in the built prefix.
 	c.eng.ApplyChange(ctx, Change{ChatID: "chat1", Kind: ChangeEdited, OldestTouched: rows[0].ID, RefID: rows[0].ID})
 	if !c.send("hello").Rebuilt {

@@ -571,8 +571,8 @@ func (m *Manager) settleRegenerate(ctx context.Context, chatID string) (restored
 		return false, nil
 	}
 	sess.Release()
-	// Reordered (not appended): entries rebuilt while the rows were absent must
-	// rebuild again.
+	// Reordered (not appended): the rows stand before any later ones, and an
+	// entry built while they were absent must notice.
 	m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeReordered, OldestTouched: first, RefID: first})
 	return true, nil
 }

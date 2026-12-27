@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -212,7 +213,7 @@ func (s *chatSim) pull(main Main, profile ProfileKind, scope string) {
 	}
 }
 
-// Random chats: sends, regenerates, edits, deletes, lore changes and party calls.
+// Random chats: sends, regenerates, edits, deletes, moves, lore changes and party calls.
 // Every prompt fits the context, shows no stale row or lore, has no hole in the
 // history, carries the forced lore, and equals its preview.
 func TestRandomChatsKeepPromptRules(t *testing.T) {
@@ -239,7 +240,7 @@ func TestRandomChatsKeepPromptRules(t *testing.T) {
 		}
 		s.add("assistant")
 		for step := 0; step < steps; step++ {
-			switch op := r.Intn(16); {
+			switch op := r.Intn(18); {
 			case op < 6:
 				s.nextID++
 				id := fmt.Sprintf("r%d", s.nextID)
@@ -260,10 +261,17 @@ func TestRandomChatsKeepPromptRules(t *testing.T) {
 					break
 				}
 				gone := s.snap.Rows[n-1].ID
+				old := s.snap.Rows
 				s.snap.Rows = append([]Row(nil), s.snap.Rows[:n-1]...)
 				s.change(Change{Kind: ChangeDeleted, OldestTouched: gone, RefID: gone})
 				s.log = append(s.log, "regenerate, deleted "+gone)
 				s.pull(Main{Kind: MainTurnRefs, TurnIDs: []string{s.snap.Rows[n-2].ID}}, ProfileScene, "main")
+				if r.Intn(4) == 0 {
+					s.snap.Rows = old
+					s.change(Change{Kind: ChangeReordered, OldestTouched: gone, RefID: gone})
+					s.log = append(s.log, "failed, restored "+gone)
+					break
+				}
 				s.add("assistant")
 			case op == 8 && len(s.snap.Rows) > 0: // edit row
 				i := r.Intn(len(s.snap.Rows))
@@ -291,6 +299,17 @@ func TestRandomChatsKeepPromptRules(t *testing.T) {
 				es = append(es[:at:at], append([]lore.Entry{ne}, es[at:]...)...)
 				s.snap.ChatLore = es
 				s.log = append(s.log, "add lore "+ne.Name)
+			case op >= 16: // move row
+				rows := append([]Row(nil), s.snap.Rows...)
+				from := r.Intn(len(rows))
+				row := rows[from]
+				rows = slices.Insert(slices.Delete(rows, from, from+1), r.Intn(len(rows)), row)
+				for i := range rows {
+					rows[i].Position = i + 1
+				}
+				s.snap.Rows = rows
+				s.log = append(s.log, "move "+row.ID)
+				s.change(Change{Kind: ChangeReordered, OldestTouched: row.ID, RefID: row.ID})
 			case op >= 12 && len(s.snap.ChatLore) > 0:
 				es := append([]lore.Entry(nil), s.snap.ChatLore...)
 				i := r.Intn(len(es))
