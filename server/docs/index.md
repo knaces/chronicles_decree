@@ -10,6 +10,7 @@ Cross-cutting: [../../docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) | [gloss
 | [home-access.md](home-access.md) | HTTPS for other devices: own name, certificate, Tailscale |
 | [providers.md](providers.md) | Protocol registry, transport, connections, tokenizer, models |
 | [provider-presets.md](provider-presets.md) | Providers offered in the API editor, their addresses and sources |
+| [picture-programs.md](picture-programs.md) | Pictures from programs the user runs: Automatic1111 family, ComfyUI and its workflows, SwarmUI, KoboldCpp |
 | [usage.md](usage.md) | Per-call usage ledger, timing, cost, sent requests |
 | [prompting.md](prompting.md) | Prompt building in plain words: layout top to bottom, first build, normal turn, rebuild; start here |
 | [prompting-blocks.md](prompting-blocks.md) | Prompt pipeline, contributors, scopes, profiles, macros/regex, main slot |
