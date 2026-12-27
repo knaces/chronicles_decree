@@ -61,7 +61,7 @@ for target in "${targets[@]}"; do
   esac
   bundle="$dist_dir/$target"
   [ -d "$bundle" ] || fail "missing bundle directory: $bundle"
-  for rel in "$exe" VERSION defaults themes/nuxtui companion; do
+  for rel in "$exe" VERSION THIRD_PARTY_NOTICES.txt defaults themes/nuxtui companion; do
     [ -e "$bundle/$rel" ] || fail "missing bundle input: $bundle/$rel"
   done
 

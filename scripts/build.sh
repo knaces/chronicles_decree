@@ -194,6 +194,7 @@ for CURRENT_TARGET in "${TARGETS[@]}"; do
   echo "==> assemble dist/$CURRENT_TARGET"
   cp "$BIN" "$TARGET_DIST/$EXE"
   printf '%s\n' "$VERSION" > "$TARGET_DIST/VERSION"
+  cp "$SERVER_DIR/THIRD_PARTY_NOTICES.txt" "$TARGET_DIST/"
   copy_contents "$SERVER_DIR/defaults" "$TARGET_DIST/defaults"
   find "$TARGET_DIST/defaults" -name AGENTS.md -type f -delete
   if [ -n "$(find "$TARGET_DIST/defaults" -name AGENTS.md -type f -print -quit)" ]; then

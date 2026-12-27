@@ -1630,9 +1630,11 @@ No test functions.
 ## internal/tokenizer
 
 - TestBPECacheAndLoadFailureFallback
+- TestCountsOfflineWithEmptyTempFolder
 - TestExplicitModelAndDefaultResolution
 - TestFactoryConcurrentRepeatedLoad
 - TestReadyDefaultNeverWaitsForTheTable
+- TestTableThatIsNotShippedIsAnError
 
 ## internal/uistate
 

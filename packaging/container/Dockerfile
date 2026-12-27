@@ -15,13 +15,14 @@ WORKDIR /opt/chronicles
 
 COPY dist/linux-amd64/chronicles /opt/chronicles/chronicles
 COPY dist/linux-amd64/VERSION /opt/chronicles/VERSION
+COPY dist/linux-amd64/THIRD_PARTY_NOTICES.txt /opt/chronicles/THIRD_PARTY_NOTICES.txt
 COPY dist/linux-amd64/defaults/ /opt/chronicles/defaults/
 COPY dist/linux-amd64/themes/ /opt/chronicles/themes/
 COPY dist/linux-amd64/companion/ /opt/chronicles/companion/
 COPY packaging/container/entrypoint.sh /usr/local/bin/chronicles-entrypoint.sh
 
 RUN chmod 0755 /opt/chronicles/chronicles /usr/local/bin/chronicles-entrypoint.sh \
-    && chmod 0644 /opt/chronicles/VERSION \
+    && chmod 0644 /opt/chronicles/VERSION /opt/chronicles/THIRD_PARTY_NOTICES.txt \
     && chmod -R a+rX /opt/chronicles/defaults /opt/chronicles/themes /opt/chronicles/companion
 
 ENV CHRONICLES_DATA=/var/lib/chronicles \
