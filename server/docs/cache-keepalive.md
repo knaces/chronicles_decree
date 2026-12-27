@@ -104,12 +104,14 @@ A story prompt ends in state, transient lore and instructions that change every 
 | `deepseek-v4-pro` | from the third turn on |
 | `deepseek-v4-flash` | **nothing**, at 8,000 and at 25,000 tokens, pinned or not |
 
-Without the changing ending V4 Flash found everything up to the previous turn. Sending the unchanging part once on its own made the next three turns find it (6,912 of 7,545 to 8,556 tokens). The order of the prompt stays as it is: the story comes before the cache.
+Without the changing ending V4 Flash found everything up to the previous turn. Sending the unchanging part once on its own made the next three turns find it (6,912 of 7,545 to 8,556 tokens).
+
+**Left as it is:** V4 Flash caches little with this order. The order serves the story, roleplay prompts are small enough that reuse saves little, and V4.1 Flash costs less per input token and caches normally, so it is the better choice of the two.
 
 All calls, the scripts and the results of a second project are in `C:\_projects\chronicle\cache` on the owner's computer.
 
 ## Future hooks
 
-- **Storing the unchanging part** for models that find only whole requests (DeepSeek V4 Flash): one extra call every few turns, sent when the user is active. By the figures above it cuts the input price of a reply to about 40 % (three turns, the extra call included). Not built; it needs the owner's yes, since it adds paid calls.
+- **Storing the unchanging part** for V4 Flash with one extra call every few turns would cut the input price of a reply to about 40 % (three turns, the extra call included). Decided against on 2026-12-27; the user can reopen it.
 - Paid refreshes for party members and reactions on separate connections. Their prompts already use the reference to decide when to build anew ([prompting-cache.md](prompting-cache.md#the-storys-prefix-in-other-calls)).
 - Per-turn usage/cost accounting and observed hit-rate calibration of the seeded caps.
