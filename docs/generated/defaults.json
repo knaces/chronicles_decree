@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd",
+  "catalog_hash": "d84cf7a53c5fe6916e57c601adf438ee604a68867594ec7fe0ac33f42808d35a",
   "catalogs": [
     {
       "id": "app",
@@ -429,7 +429,7 @@
     },
     {
       "id": "profile",
-      "version": "21",
+      "version": "22",
       "scope": "profile",
       "source": "configs/profile.jsonc",
       "schema": {
@@ -439,6 +439,14 @@
             "additionalProperties": false,
             "properties": {
               "connection_id": {
+                "type": "string"
+              },
+              "new_type": {
+                "enum": [
+                  "auto",
+                  "story",
+                  "party"
+                ],
                 "type": "string"
               }
             },
@@ -1308,7 +1316,8 @@
       },
       "values": {
         "chat": {
-          "connection_id": ""
+          "connection_id": "",
+          "new_type": "auto"
         },
         "compression": {
           "engines": [
@@ -2495,6 +2504,14 @@
         "additionalProperties": false,
         "properties": {
           "connection_id": {
+            "type": "string"
+          },
+          "new_type": {
+            "enum": [
+              "auto",
+              "story",
+              "party"
+            ],
             "type": "string"
           }
         },
@@ -3701,7 +3718,8 @@
   },
   "profile_values": {
     "chat": {
-      "connection_id": ""
+      "connection_id": "",
+      "new_type": "auto"
     },
     "compression": {
       "engines": [
@@ -4113,14 +4131,23 @@
   "profile_units": [
     {
       "id": "chat",
-      "version": "21",
+      "version": "22",
       "values": {
-        "connection_id": ""
+        "connection_id": "",
+        "new_type": "auto"
       },
       "schema": {
         "additionalProperties": false,
         "properties": {
           "connection_id": {
+            "type": "string"
+          },
+          "new_type": {
+            "enum": [
+              "auto",
+              "story",
+              "party"
+            ],
             "type": "string"
           }
         },
@@ -4129,7 +4156,7 @@
     },
     {
       "id": "compression",
-      "version": "21",
+      "version": "22",
       "values": {
         "engines": [
           {
@@ -4241,7 +4268,7 @@
     },
     {
       "id": "expressions",
-      "version": "21",
+      "version": "22",
       "values": {
         "keywords": [
           {
@@ -4444,7 +4471,7 @@
     },
     {
       "id": "generation",
-      "version": "21",
+      "version": "22",
       "values": {
         "adaptive": {
           "enabled": true,
@@ -4523,7 +4550,7 @@
     },
     {
       "id": "guided",
-      "version": "21",
+      "version": "22",
       "values": {
         "character": {
           "schema": "",
@@ -4651,7 +4678,7 @@
     },
     {
       "id": "history",
-      "version": "21",
+      "version": "22",
       "values": {
         "main_images": 50,
         "main_turns": 200,
@@ -4683,7 +4710,7 @@
     },
     {
       "id": "image",
-      "version": "21",
+      "version": "22",
       "values": {
         "auto_every": 0,
         "auto_max": 0,
@@ -4761,7 +4788,7 @@
     },
     {
       "id": "party",
-      "version": "21",
+      "version": "22",
       "values": {
         "role": {
           "generation_connection_id": "",
@@ -4804,7 +4831,7 @@
     },
     {
       "id": "prompting",
-      "version": "21",
+      "version": "22",
       "values": {
         "advance": {
           "beat": "Advance the scene by up to one beat in this response: one complete exchange or event with its outcome, in the same place and moment. This is a limit, not a goal. Then stop.",
@@ -5355,7 +5382,7 @@
     },
     {
       "id": "speech",
-      "version": "21",
+      "version": "22",
       "values": {
         "connection_id": "",
         "narrator_voice": "",
@@ -5383,7 +5410,7 @@
     },
     {
       "id": "vectors",
-      "version": "21",
+      "version": "22",
       "values": {
         "connection_id": ""
       },

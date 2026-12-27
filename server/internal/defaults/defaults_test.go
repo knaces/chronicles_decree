@@ -310,7 +310,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if cat.Source != wantSources[i] {
 			t.Errorf("catalog[%d].Source = %q, want %q", i, cat.Source, wantSources[i])
 		}
-		wantVersion := map[string]string{"app": "10", "profile": "21", "scroll": "8", "cache": "2"}[cat.ID]
+		wantVersion := map[string]string{"app": "10", "profile": "22", "scroll": "8", "cache": "2"}[cat.ID]
 		if cat.Version != wantVersion {
 			t.Errorf("catalog[%d].Version = %q, want %s", i, cat.Version, wantVersion)
 		}
@@ -503,6 +503,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 	assertPathValue(t, profile.Values, "prompting.universe.party_footer", "</party_turn>")
 	assertPathValue(t, profile.Values, "prompting.universe.party_post_name", "party")
 	assertPathValue(t, profile.Values, "prompting.universe.party_final_name", "final")
+	assertPathValue(t, profile.Values, "chat.new_type", "auto")
 	assertPathValue(t, profile.Values, "party.world_advance", "none")
 	assertPathValue(t, profile.Values, "image.text_connection_id", "")
 	assertPathValue(t, profile.Values, "prompting.image.style", "")
@@ -520,7 +521,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if u.ID != wantUnitIDs[i] {
 			t.Errorf("unit[%d] = %q, want %q", i, u.ID, wantUnitIDs[i])
 		}
-		wantVersion := "21"
+		wantVersion := "22"
 		if u.ID == "scroll" {
 			wantVersion = "8"
 		}

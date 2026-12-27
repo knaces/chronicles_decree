@@ -10,6 +10,7 @@ import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import FormField from '@/components/container/FormField.vue';
 import FormSection from '@/components/container/FormSection.vue';
 import { icons } from '@/design/icons';
+import { withStyleTags } from '@/shared/chat-style';
 import { useCollectionsStore } from '@/stores';
 import { tagsInUse } from '../library-helpers';
 import { NOTE_PROPS } from './editor-helpers';
@@ -38,15 +39,16 @@ const props = withDefaults(
 const emit = defineEmits<{ update: [patch: MetadataPatch] }>();
 
 const collections = useCollectionsStore();
-const knownTags = computed(() =>
-  tagsInUse([
+const knownTags = computed(() => {
+  const used = tagsInUse([
     ...collections.universes,
     ...collections.characters,
     ...collections.lorebooks,
     ...collections.promptbookEntries,
     ...collections.quickReplies,
-  ]),
-);
+  ]);
+  return props.owner === 'universe' ? withStyleTags(used) : used;
+});
 
 const summary = computed(() =>
   [

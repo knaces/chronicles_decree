@@ -153,16 +153,15 @@ describe('NewChatDialog', () => {
     const { app } = mountDialog();
     await flushPromises();
 
-    // Nothing but the style and the browser until a universe is picked.
-    expect(app.findAll('label').map((label) => label.text().replace(/(The universe|No narrator).*/s, ''))).toEqual([
-      'Narrative',
-      'Free-form party',
-    ]);
+    // Nothing but the browser until a universe is picked.
+    expect(app.findAll('label')).toEqual([]);
     await app.find('[data-universe-card="u1"] button').trigger('click');
     await flushPromises();
     expect(app.find('[data-universe-browser]').exists()).toBe(false);
-    const labels = app.findAll('label').map((label) => label.text()).slice(2);
+    const labels = app.findAll('label').map((label) => label.text().replace(/(The universe|No narrator).*/s, ''));
     expect(labels).toEqual([
+      'Narrative',
+      'Free-form party',
       'Scenario',
       'Your persona',
       'Name',
@@ -456,6 +455,51 @@ describe('NewChatDialog', () => {
       expect([state.selectedUniverseId, state.chatName, state.selectedConnectionId, state.canCreate]).toEqual(['u3', 'Mine', 'chat-1', true]);
     } finally {
       mocks.collections.universes = original;
+    }
+  });
+
+  it('takes the style from the tags of the universe until one is picked by hand', async () => {
+    const original = mocks.collections.universes;
+    const card = (id: string, tags: string[]) => ({ id, name: id, display_name: id, tags, data: { scenarios: [] } });
+    mocks.collections.universes = [
+      card('party', ['free-form party']),
+      card('story', ['narrative']),
+      card('both', ['Narrative', 'Free-form party']),
+      card('none', ['calm']),
+    ];
+    try {
+      const { app } = mountDialog();
+      await flushPromises();
+      expect(app.find('[data-new-chat-type]').exists()).toBe(false);
+      const state = dialogState(app);
+      const pick = async (id: string): Promise<[string, string]> => {
+        const change = app.find('[data-new-chat-universe-change]');
+        if (change.exists()) await change.trigger('click');
+        await app.find(`[data-universe-card="${id}"] button`).trigger('click');
+        await flushPromises();
+        const note = app.find('[data-new-chat-style-note]');
+        return [state.chatType, note.exists() ? note.text() : ''];
+      };
+      const tagged = 'Selected because this universe is tagged for it.';
+      const both = 'This universe suits both styles.';
+      expect(await pick('party')).toEqual(['party', tagged]);
+      expect(await pick('none')).toEqual(['story', '']);
+      expect(await pick('story')).toEqual(['story', tagged]);
+      expect(await pick('both')).toEqual(['story', both]);
+
+      mocks.settings.effectiveValues = { chat: { new_type: 'party' } };
+      expect(await pick('story')).toEqual(['party', '']);
+      mocks.settings.effectiveValues = { chat: { new_type: 'story' } };
+      expect(await pick('party')).toEqual(['story', '']);
+
+      // Pressing the style that is already on counts as picking it.
+      mocks.settings.effectiveValues = { chat: { new_type: 'auto' } };
+      await pick('none');
+      await app.find('[data-new-chat-type] button[role="radio"]').trigger('click');
+      expect(await pick('party')).toEqual(['story', '']);
+    } finally {
+      mocks.collections.universes = original;
+      mocks.settings.effectiveValues = {};
     }
   });
 

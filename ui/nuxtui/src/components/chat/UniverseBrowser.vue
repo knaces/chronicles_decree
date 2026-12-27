@@ -22,12 +22,13 @@ import type { Card } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
 import { useCollectionsStore } from '@/stores';
 import type { LibrarySort } from '@/stores';
-import { countLabel, recommendedFirst } from './new-chat-helpers';
-import type { NewChatType } from './new-chat-helpers';
+import { recommendedFirst, styleTagsFirst } from '@/shared/chat-style';
+import type { ChatStyle } from '@/shared/chat-style';
+import { countLabel } from './new-chat-helpers';
 
 const CARD_WIDTH = 250;
 
-const props = defineProps<{ selected: Card | null; chatType?: NewChatType }>();
+const props = defineProps<{ selected: Card | null; chatType?: ChatStyle | undefined }>();
 const emit = defineEmits<{ pick: [id: string]; keep: [] }>();
 
 const adapter = LIBRARY_ADAPTERS.universes;
@@ -56,7 +57,7 @@ const listKey = computed(() =>
   JSON.stringify([search.value, tags.value, favoritesOnly.value, sort.value, props.chatType]),
 );
 
-const allTags = computed(() => tagsInUse(collections.universes));
+const allTags = computed(() => styleTagsFirst(tagsInUse(collections.universes)));
 
 const loading = computed(() => collections.loading.universes);
 const error = computed(() => collections.errors.universes?.message ?? null);

@@ -25,6 +25,8 @@ export const PROFILE_HELP: Record<string, string> = {
     'Asks the model for "Draft my next message" in the composer.',
   'prompting.scene.expression_writer':
     'Added when a speaker has expression pictures. {{expressions}} lists what each one can show.',
+  'chat.new_type':
+    'Auto select follows the tags of the universe: "narrative" or "free-form party". With both or neither it starts as Narrative. You can always change it in the New chat window.',
   'speech.read':
     'Everything, or only the text in quotes.',
   'speech.narrator_voice':

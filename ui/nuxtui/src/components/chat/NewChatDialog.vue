@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // `chats.new` surface body (OverlaySurfaceDialog owns the DialogContainer).
 // First the universe, picked in a browser that then folds to one line; its
-// options follow: Scenario -> Persona -> Greeting -> Name -> Connection -> what
+// options follow: Style -> Scenario -> Persona -> Greeting -> Name -> Connection -> what
 // the universe brings -> the optional extras. Another universe keeps what still
 // fits. Blank names resolve to the client default before submit; connection
 // preselection uses only a resolvable Normal chat profile role (never a
@@ -40,6 +40,8 @@ import {
 } from '@/stores';
 import { getByPath } from '@/stores/helpers';
 import type { Card } from '@/contracts/wire.generated';
+import { fixedChatStyle, taggedStyles } from '@/shared/chat-style';
+import type { ChatStyle } from '@/shared/chat-style';
 import { entityDisplayName } from '@/shared/entities';
 import {
   NO_SCENARIO_VALUE,
@@ -49,7 +51,6 @@ import {
   defaultPersonaId,
   scenarioGreetings,
 } from './new-chat-helpers';
-import type { NewChatType } from './new-chat-helpers';
 
 const props = defineProps<{ context?: SurfaceContext }>();
 
@@ -59,7 +60,8 @@ const settings = useSettingsStore();
 const uiState = useUiStateStore();
 const router = useRouter();
 
-const chatType = ref<NewChatType>('story');
+/** Style the user picked here; null follows the profile and the universe. */
+const pickedType = ref<ChatStyle | null>(null);
 const CHAT_TYPES = [
   {
     value: 'story',
@@ -99,7 +101,7 @@ const createErrorRequestId = ref<string | undefined>(undefined);
 
 const entered = computed(
   () =>
-    chatType.value !== 'story' ||
+    pickedType.value !== null ||
     chatName.value.trim() !== '' ||
     pickedPersona.value !== null ||
     selectedPromptbookRefs.value.length > 0 ||
@@ -156,6 +158,22 @@ const settingsError = computed(() => settings.error?.message ?? null);
 const selectedUniverse = computed<Card | null>(
   () => collections.universes.find((universe) => universe.id === selectedUniverseId.value) ?? null,
 );
+
+const fixedType = computed(() => fixedChatStyle(getByPath(settings.effectiveValues, 'chat.new_type')));
+const universeTypes = computed(() => taggedStyles(selectedUniverse.value));
+const chatType = computed<ChatStyle>({
+  get: () =>
+    pickedType.value ??
+    fixedType.value ??
+    (universeTypes.value.length === 1 ? universeTypes.value[0]! : 'story'),
+  set: (type) => (pickedType.value = type),
+});
+/** What the tags of the universe say about the style, next to the choice. */
+const styleNote = computed(() => {
+  if (universeTypes.value.length === 2) return { text: 'This universe suits both styles.', tone: 'text-success' };
+  if (universeTypes.value.length === 0 || pickedType.value || fixedType.value) return null;
+  return { text: 'Selected because this universe is tagged for it.', tone: 'text-muted' };
+});
 
 const browsing = computed(() => changingUniverse.value || selectedUniverse.value === null);
 
@@ -464,21 +482,10 @@ onMounted(() => {
       class="grid min-w-0 grid-cols-1 items-start gap-4 p-1 pe-3 sm:grid-cols-2"
       @submit="submit"
     >
-      <URadioGroup
-        v-model="chatType"
-        data-new-chat-type
-        :items="CHAT_TYPES"
-        legend="Style of the chat"
-        orientation="horizontal"
-        variant="card"
-        :disabled="creating"
-        class="col-span-full"
-        :ui="{ fieldset: 'gap-3 max-sm:flex-col', item: 'min-w-0 flex-1', label: 'font-semibold' }"
-      />
       <UniverseBrowser
         v-if="browsing"
         class="col-span-full"
-        :chat-type="chatType"
+        :chat-type="pickedType ?? fixedType"
         :selected="selectedUniverse"
         @pick="pickUniverse"
         @keep="closeBrowser"
@@ -505,6 +512,20 @@ onMounted(() => {
             :disabled="creating"
             @click="changingUniverse = true"
           />
+        </div>
+
+        <div class="col-span-full flex min-w-0 flex-col gap-2">
+          <URadioGroup
+            v-model="chatType"
+            data-new-chat-type
+            :items="CHAT_TYPES"
+            legend="Style of the chat"
+            orientation="horizontal"
+            variant="card"
+            :disabled="creating"
+            :ui="{ fieldset: 'gap-3 max-sm:flex-col', item: 'min-w-0 flex-1', label: 'font-semibold' }"
+          />
+          <p v-if="styleNote" data-new-chat-style-note class="m-0 text-xs" :class="styleNote.tone">{{ styleNote.text }}</p>
         </div>
 
         <FormField label="Scenario" help="One way to start this card, with its own rules and greetings." name="scenario">

@@ -67,6 +67,7 @@ const reaction = computed(() => form.resolveRole(UNIVERSE_REACTION_KIND));
 
 const promptbookDef = profileFieldDef('prompting.promptbook') as ProfileFieldDef;
 const lorebookDef = profileFieldDef('prompting.lorebook') as ProfileFieldDef;
+const newTypeDef = profileFieldDef('chat.new_type') as ProfileFieldDef;
 const partyUserDef = profileFieldDef('party.user_character_id') as ProfileFieldDef;
 
 const guidedDefs = GUIDED_OVERRIDE_KINDS.flatMap((kind) =>
@@ -173,7 +174,7 @@ function retryLorebooks(): void {
   void collections.refresh('lorebooks');
 }
 
-// --- Party defaults ---------------------------------------------------------
+// --- New chats --------------------------------------------------------------
 
 const characterSelected = computed(() => {
   const leaf = form.leafValue(partyUserDef.path);
@@ -422,14 +423,24 @@ function retryCharacters(): void {
         </GroupedFields>
       </FormSection>
 
-      <!-- Party defaults -->
+      <!-- New chats -->
       <FormSection
-        title="Party defaults"
-        :fields="1"
-        heading-id="defaults-party-heading"
-        aria-labelledby="defaults-party-heading"
+        title="New chats"
+        :fields="2"
+        heading-id="defaults-new-chats-heading"
+        aria-labelledby="defaults-new-chats-heading"
         form
       >
+        <ConfigField
+          :form="form"
+          :path="newTypeDef.path"
+          :label="newTypeDef.label"
+          :help="newTypeDef.help"
+          :inline="isSimpleConfigControl(newTypeDef.control)"
+          @reset="resetField(newTypeDef.path)"
+        >
+          <ConfigFieldControl :form="form" :def="newTypeDef" />
+        </ConfigField>
         <ConfigField
           :form="form"
           :path="partyUserDef.path"

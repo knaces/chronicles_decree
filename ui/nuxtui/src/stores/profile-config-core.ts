@@ -363,9 +363,21 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
   ...GUIDED_OVERRIDE_FIELDS,
   {
+    path: 'chat.new_type',
+    tab: 'defaults',
+    section: 'New chats',
+    label: 'Style of a new chat',
+    control: 'select',
+    options: [
+      { label: 'Auto select', value: 'auto' },
+      { label: 'Always narrative', value: 'story' },
+      { label: 'Always free-form', value: 'party' },
+    ],
+  },
+  {
     path: 'party.user_character_id',
     tab: 'defaults',
-    section: 'Party defaults',
+    section: 'New chats',
     label: 'Your persona',
     control: 'character',
   },

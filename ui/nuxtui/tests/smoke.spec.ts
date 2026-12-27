@@ -1578,9 +1578,9 @@ test('a free-form party talks on its own until it is paused', async ({ page }) =
   await page.setViewportSize({ width: 1280, height: 900 });
   await login(page);
   await page.getByRole('button', { name: 'New chat', exact: true }).click();
+  await page.locator('[data-universe-card] button').first().click();
   await expect(page.getByRole('radio', { name: /^Narrative/ })).toBeChecked();
   await page.locator('[data-new-chat-type]').getByText('Free-form party', { exact: true }).click();
-  await page.locator('[data-universe-card] button').first().click();
   await page.locator('[data-new-chat-characters]').click();
   for (const name of ['Mara Vell', 'Dorn the Wanderer']) await page.getByRole('option', { name }).click();
   await page.keyboard.press('Escape');

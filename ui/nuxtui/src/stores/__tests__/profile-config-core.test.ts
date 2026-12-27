@@ -57,6 +57,7 @@ function provenance(path: string, status: string): Provenance {
 }
 
 const DEFAULT_PATHS = [
+  'chat.new_type',
   'chat.connection_id',
   'party.role.response_connection_id',
   'party.role.generation_connection_id',
@@ -222,7 +223,7 @@ describe('profile field defs', () => {
     expect(images.map((def) => def.path).sort()).toEqual([...IMAGE_PATHS].sort());
     expect(scroll.map((def) => def.path).sort()).toEqual([...SCROLL_PATHS].sort());
     expect(compression.map((def) => def.path).sort()).toEqual([...COMPRESSION_PATHS].sort());
-    expect(defaults).toHaveLength(66);
+    expect(defaults).toHaveLength(67);
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(23);
     expect(scroll).toHaveLength(26);
@@ -231,7 +232,7 @@ describe('profile field defs', () => {
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(66 + 12 + 23 + 26 + 12);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(67 + 12 + 23 + 26 + 12);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([
@@ -271,7 +272,7 @@ describe('profile field defs', () => {
     });
     expect(byPath.get('party.user_character_id')).toMatchObject({
       control: 'character',
-      section: 'Party defaults',
+      section: 'New chats',
     });
     expect(byPath.get('prompting.promptbook')).toMatchObject({ control: 'promptbook-refs' });
     expect(byPath.get('prompting.lorebook')).toMatchObject({ control: 'lorebook-refs' });
