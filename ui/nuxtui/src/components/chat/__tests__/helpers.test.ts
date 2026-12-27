@@ -3,7 +3,6 @@ import type { ImageRow, Row } from '@/stores/types';
 import type { TurnVM } from '@/stores/chat-core';
 import { parseGroupedPartyText } from '@/stores/chat-core';
 import {
-  avatarFor,
   compareConfirmCounts,
   countRowImages,
   extendContiguousSelection,
@@ -95,15 +94,6 @@ describe('badges and display helpers', () => {
     const split = splitBadges(badges, 2);
     expect(split.visible).toHaveLength(2);
     expect(split.hidden.map((b) => b.label)).toEqual(['Follow-up']);
-  });
-
-  it('resolves a row portrait only when an image is supplied', () => {
-    expect(avatarFor('Ada Lovelace')).toBeUndefined();
-    expect(avatarFor('Ada Lovelace', '   ')).toBeUndefined();
-    expect(avatarFor('Ada Lovelace', 'https://example.test/ada.png')).toEqual({
-      src: 'https://example.test/ada.png',
-      alt: 'Ada Lovelace',
-    });
   });
 
   it('names rows without an author after the persona and the card', () => {

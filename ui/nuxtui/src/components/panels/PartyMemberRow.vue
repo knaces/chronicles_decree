@@ -19,7 +19,6 @@ import FormSection from '@/components/container/FormSection.vue';
 import WithHelp from '@/components/container/WithHelp.vue';
 import type { Sheet } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
-import { initials } from '@/shared/initials';
 import { useCollectionsStore, useSettingsStore } from '@/stores';
 import type { PartyMemberActivity } from '@/stores/chat-core';
 import PartyRow from './PartyRow.vue';
@@ -121,7 +120,6 @@ const menu = computed<DropdownMenuItem[][]>(() => [
     :data-member-id="props.member.id"
     :data-member-key="props.member.key"
     :name="props.name"
-    :initials="initials(props.name)"
     :character="props.character"
   >
     <template #leading>

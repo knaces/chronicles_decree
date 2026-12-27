@@ -18,6 +18,8 @@ import type {
   BundleImportResponse,
   Card,
   CardInputStrict,
+  CardPicturePromptRequestStrict,
+  CardPrompt,
   CharacterUpdateRequestStrict,
   EntityMediaAssetResponse,
   EntityMediaUpdateRequestStrict,
@@ -150,7 +152,7 @@ export interface EntityMediaRawUploadInput {
 
 /** Valid `image.generate` action payload keys (entity image jobs). */
 export interface EntityImagePayload {
-  mode?: 'scene' | 'focus' | 'raw' | 'edit';
+  mode?: 'scene' | 'focus' | 'raw';
   prompt?: string;
   negative?: string;
   focus?: string;
@@ -162,6 +164,8 @@ export interface EntityImagePayload {
   connection_id?: string;
   anchor_turn_id?: string;
   variant_of?: string;
+  /** Go on the finished picture, such as the mood it shows. */
+  tags?: string[];
 }
 
 export type BundleExportKind =
@@ -228,6 +232,7 @@ const ENTITY_IMAGE_PAYLOAD_KEYS: readonly (keyof EntityImagePayload)[] = [
   'connection_id',
   'anchor_turn_id',
   'variant_of',
+  'tags',
 ];
 
 function emptyGalleryState(): EntityGalleryState {
@@ -299,6 +304,16 @@ export const useLibraryStore = defineStore('library', () => {
         return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
       });
   }
+
+  /** Changes with every gallery change made here and every finished picture. */
+  const galleryMutations = ref(0);
+  const galleryChanges = computed(
+    () =>
+      `${galleryMutations.value}:${entityImageJobDocs.value
+        .filter((job) => job.state === 'done')
+        .map((job) => job.id)
+        .join()}`,
+  );
 
   // Lorebook entries come from the shared record mirror; sync owns writes.
   const entryDocsObs = useObservable(sync.observeRecords<EntryRecord>('lorebook_entry'), {
@@ -606,6 +621,7 @@ export const useLibraryStore = defineStore('library', () => {
     patchGallery(kind, id, { error: null, conflict: null });
     const result = await runStoreMutation(run, {
       onSuccess: () => {
+        galleryMutations.value += 1;
         patchGallery(kind, id, { error: null, conflict: null });
       },
       onError: (ui) => {
@@ -803,6 +819,17 @@ export const useLibraryStore = defineStore('library', () => {
       },
     );
     return result.ok ? result.value : null;
+  }
+
+  /** The picture prompt and size for a card as it stands in an editor. */
+  async function picturePrompt(
+    card: CardPicturePromptRequestStrict,
+  ): Promise<{ made: CardPrompt } | { error: UiError }> {
+    try {
+      return { made: await sync.media.picturePrompt(card) };
+    } catch (cause) {
+      return { error: toUiError(cause) };
+    }
   }
 
   // --- Export helpers (Advance tab actions; component builds the download) ---
@@ -1111,6 +1138,8 @@ export const useLibraryStore = defineStore('library', () => {
     deleteEntityMedia,
     entityMediaBytesUrl,
     submitEntityImage,
+    picturePrompt,
+    galleryChanges,
     entityImageJobDocs,
     entityImageJobsFor,
     entityImageJobsError,

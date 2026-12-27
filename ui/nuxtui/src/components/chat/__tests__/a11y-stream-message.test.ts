@@ -553,15 +553,6 @@ describe('TurnMessage accessibility', () => {
       expect(article.find('button[aria-label="More message actions"]').exists()).toBe(true);
       expect(article.find('button[aria-label="Edit message"]').exists()).toBe(true);
     }
-
-    const withImage = mountInAppReactive(TurnMessage, {
-      row: userRow,
-      avatarSrc: 'https://example.test/avatar.png',
-    });
-    await flushPromises();
-    expect(withImage.child.find('article img').attributes('src')).toBe(
-      'https://example.test/avatar.png',
-    );
   });
 
   it('gives live stage rows the same badges, Info, and overflow header affordances', async () => {

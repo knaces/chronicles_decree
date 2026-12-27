@@ -90,6 +90,8 @@ export const harness = {
     bulkUpload: vi.fn(),
     tags: vi.fn(),
     reorder: vi.fn(),
+    avatars: vi.fn(),
+    picturePrompt: vi.fn(),
   },
   writeUiStateValue: vi.fn(),
   uiState$: new BehaviorSubject<unknown[]>([]),

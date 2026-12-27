@@ -4394,6 +4394,28 @@ function entityMediaBytes(ctx, kind) {
   return undefined;
 }
 
+handlers['media.avatars'] = () =>
+  ok({
+    avatars: Object.entries(state.media).flatMap(([entity_kind, galleries]) =>
+      Object.entries(galleries)
+        .filter(([, assets]) => assets.length > 0)
+        .map(([entity_id, assets]) => ({ entity_kind, entity_id, asset_id: assets[0].id })),
+    ),
+  });
+
+handlers['media.picturePrompt'] = (ctx) => {
+  const { character, universe } = ctx.body;
+  if (Boolean(character) === Boolean(universe)) {
+    throw bad('invalid picture prompt request', 'send either a character or a universe');
+  }
+  const card = character ?? universe;
+  const about = character
+    ? card.data?.appearance || card.data?.description?.description || ''
+    : card.data?.note || card.data?.scenarios?.[0]?.instruction || '';
+  const first = `${character ? 'Portrait' : 'Illustration'} of ${card.name}`;
+  return ok({ prompt: [first, about].filter(Boolean).join('\n'), width: 1024, height: 1024 });
+};
+
 for (const [kind, prefix] of [
   ['character', 'characters'],
   ['universe', 'universes'],
@@ -9108,7 +9130,7 @@ handlers['chats.commands.run'] = (ctx) => {
     case 'img': {
       let mode = 'scene';
       let rest = [...cmd.args];
-      if (rest.length > 0 && ['scene', 'focus', 'raw', 'edit'].includes(rest[0].toLowerCase())) {
+      if (rest.length > 0 && ['scene', 'focus', 'raw'].includes(rest[0].toLowerCase())) {
         mode = rest[0].toLowerCase();
         rest = rest.slice(1);
       }

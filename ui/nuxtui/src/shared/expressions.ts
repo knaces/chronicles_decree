@@ -78,3 +78,11 @@ export function withExpressionTag(tags: readonly string[], name: string): string
   const clean = name.trim().toLowerCase().replace(/\s+/g, '_');
   return clean ? [...rest, `${TAG_PREFIX}${clean}`] : rest;
 }
+
+const MOOD_LINE = 'Facial expression: ';
+
+/** A picture prompt that asks for `mood` in place of the one asked for before. */
+export function withMoodLine(prompt: string, before: string, mood: string): string {
+  const lines = prompt.split('\n').filter((line) => !before || line.trim() !== `${MOOD_LINE}${before}`);
+  return (mood ? [...lines, `${MOOD_LINE}${mood}`] : lines).join('\n').trim();
+}

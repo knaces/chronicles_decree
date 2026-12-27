@@ -73,6 +73,7 @@ vi.mock('@/stores', async () => {
     useSettingsStore: () => mocks.settings,
     useCollectionsStore: () => mocks.collections,
     useLibraryStore: () => mocks.library,
+    useAvatarsStore: () => ({ urlFor: () => '' }),
   };
 });
 

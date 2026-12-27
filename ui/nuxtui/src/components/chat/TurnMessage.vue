@@ -39,7 +39,6 @@ import { replacedRows } from '@/stores/chat-core';
 import { joinContinuation } from '@/shared/turns';
 import {
   EMPTY_MESSAGE_PARTS,
-  avatarFor,
   formatTimestamp,
   rowBadges,
   speakerName,
@@ -47,8 +46,10 @@ import {
 } from './helpers';
 import type { MessagePages } from './helpers';
 import ChatProse from './ChatProse.vue';
+import { injectViewAvatars } from '@/composables/view-avatars';
 import { injectViewExpressions } from '@/composables/view-expressions';
 import { injectViewMacros } from '@/composables/view-macros';
+import EntityAvatar from '@/components/media/EntityAvatar.vue';
 import ExpressionPortrait from './ExpressionPortrait.vue';
 import ScrollPane from '@/components/container/ScrollPane.vue';
 import SwipePages from '@/components/container/SwipePages.vue';
@@ -61,8 +62,6 @@ const props = withDefaults(
     variantInfo?: RowVariants | null;
     /** Versions the host switches itself: the greetings of a scenario. */
     pages?: MessagePages | null;
-    /** Optional portrait source supplied by the host; no avatar when absent. */
-    avatarSrc?: string | null;
     /** Live stage that extends this reply or writes a new version of it. */
     continuation?: LiveStageVM | null;
   }>(),
@@ -71,7 +70,6 @@ const props = withDefaults(
     selected: false,
     variantInfo: null,
     pages: null,
-    avatarSrc: null,
     continuation: null,
   },
 );
@@ -121,7 +119,9 @@ const isUserRow = computed(() => props.row.role === 'user');
 // the user anchor, every other role maps to assistant; layout stays identical
 // across roles (avatar, header, left-aligned plain body, action row).
 const presentationRole = computed(() => (isUserRow.value ? 'user' : 'assistant'));
-const avatar = computed(() => avatarFor(speaker.value, props.avatarSrc));
+const avatars = injectViewAvatars();
+// The picture of a feeling already shows who speaks.
+const avatar = computed(() => (feeling.value?.src ? null : (avatars.value?.row(props.row) ?? null)));
 const timestamp = computed(() => formatTimestamp(props.row.created_at));
 
 const rewriting = computed(() => Boolean(props.continuation?.rewriteRowId));
@@ -584,7 +584,6 @@ onBeforeUnmount(() => {
     :id="props.row.id"
     :role="presentationRole"
     :parts="EMPTY_MESSAGE_PARTS"
-    :avatar="avatar"
     variant="naked"
     color="neutral"
     side="left"
@@ -594,10 +593,11 @@ onBeforeUnmount(() => {
     :data-row-id="props.row.id"
     :data-selected="props.selected ? 'true' : undefined"
     :aria-label="`Message from ${speaker}`"
-    :ui="{ header: 'mb-0.5 items-start gap-2', container: 'gap-2 pb-0', body: 'min-w-0 flex-1', content: 'space-y-1', leadingAvatarSize: 'md' }"
+    :ui="{ header: 'mb-0.5 items-start gap-2', container: 'gap-2 pb-0', body: 'min-w-0 flex-1', content: 'space-y-1' }"
   >
     <template #header>
-      <div class="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-x-2">
+      <EntityAvatar v-if="avatar !== null" :src="avatar" :name="speaker" openable class="size-10" />
+      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2" :class="avatar === null ? 'min-h-7' : 'min-h-10'">
         <UCheckbox
           v-if="props.selectionMode"
           :model-value="props.selected === true"
@@ -639,7 +639,7 @@ onBeforeUnmount(() => {
         </UPopover>
         <span v-if="timestamp" class="text-meta text-muted">{{ timestamp }}</span>
       </div>
-      <div class="ml-auto flex shrink-0 items-center gap-1 text-muted max-md:gap-3">
+      <div class="ml-auto flex shrink-0 items-center gap-1 text-muted max-md:gap-3" :class="avatar === null ? '' : 'min-h-10'">
         <UTooltip v-if="speech.available || reading" :text="readLabel">
           <UButton
             :icon="reading && reading !== 'blocked' ? icons.stop : icons.readAloud"

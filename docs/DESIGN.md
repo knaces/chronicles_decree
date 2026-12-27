@@ -78,6 +78,8 @@ Rule, then reason. The linked page owns how it works.
 - A star on lore is only a link. Starring changes no setting of the entry, and the prompt build does not read it ([chat](../server/docs/chat.md)).
 - Versions of a reply can be switched only on the last turn, because later turns were written after the chosen text ([chat](../server/docs/chat.md)).
 
+- An avatar is the first gallery picture, not a field of its own, and shows at a size where a face can be recognised (40px): in a chat with several speakers a face is found faster than a name ([images-media](../server/docs/images-media.md)).
+
 **Settings**
 - Settings in the profile are the start of a new chat, and the chat holds its own from there on, because a change made for new chats should not alter a running story. What nobody would set for one chat (prompt texts, regex rules, the queue, looks) is read from the profile directly, so a corrected text reaches every chat. The test for each setting: would someone want to change it for one chat? A connection holds its context split the same way ([creation defaults](../server/docs/configuration.md#creation-defaults)).
 - Picture style stays with the profile although a chat can set its own: the card's style comes before the profile's, and a copy in the chat would come before the card's.

@@ -8,6 +8,8 @@ import UInputNumber from '@nuxt/ui/components/InputNumber.vue';
 import UPopover from '@nuxt/ui/components/Popover.vue';
 import UProgress from '@nuxt/ui/components/Progress.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
+import EntityAvatar from '@/components/media/EntityAvatar.vue';
+import { injectViewAvatars } from '@/composables/view-avatars';
 import FormField from '@/components/container/FormField.vue';
 import { icons } from '@/design/icons';
 import { onPageVisibility, pageVisible } from '@/shared/page-visibility';
@@ -20,6 +22,14 @@ const party = usePartyRunStore();
 const view = computed(() => party.view);
 const running = computed(() => party.run !== null && party.run.paused === null);
 const failed = computed(() => view.value.state === 'paused' && view.value.reason === 'error');
+
+const avatars = injectViewAvatars();
+/** Whoever writes, waits or would be next. */
+const who = computed(() => {
+  const at = view.value;
+  if (!('memberId' in at) || !at.memberId || !at.name || !avatars.value) return null;
+  return { name: at.name, src: avatars.value.member(at.memberId) };
+});
 
 const status = computed(() => {
   const at = view.value;
@@ -90,6 +100,7 @@ onBeforeUnmount(() => {
 <template>
   <section data-party-run :data-state="view.state" aria-label="Free-form party" class="flex min-w-0 flex-col gap-1 rounded-md border border-default bg-elevated/40 px-2 py-1">
     <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      <EntityAvatar v-if="who" :src="who.src" :name="who.name" openable class="size-10" />
       <p data-party-run-status class="m-0 min-w-0 flex-1 basis-40 text-sm wrap-anywhere" :class="failed ? 'text-error' : 'text-toned'" aria-hidden="true">
         {{ status }}
       </p>

@@ -483,7 +483,7 @@ const ACTION_TYPES_BY_OWNER = {
   universe: new Set(['image.generate', 'cancel']),
   guided: new Set(['card', 'speech.preview', 'cancel']),
 };
-const IMAGE_MODES = new Set(['scene', 'focus', 'raw', 'edit']);
+const IMAGE_MODES = new Set(['scene', 'focus', 'raw']);
 const STAGE_ROLES = new Set(['user', 'assistant', 'system']);
 const STAGE_ORIGINS = new Set(['', 'greeting', 'party', 'universe']);
 const STAGE_PHASES = new Set(['', 'reply', 'party', 'universe', 'continue', 'greeting']);
@@ -914,13 +914,15 @@ function validateImagePayload(payload) {
       'connection_id',
       'anchor_turn_id',
       'variant_of',
+      'tags',
     ],
     'invalid action payload',
   );
   const fields = {};
+  if (Array.isArray(payload.tags)) fields.tags = payload.tags.map(String);
   if (payload.mode !== undefined && payload.mode !== null) {
     if (typeof payload.mode !== 'string' || !IMAGE_MODES.has(payload.mode)) {
-      throw badPayload('invalid action payload', 'mode must be scene, focus, raw, or edit');
+      throw badPayload('invalid action payload', 'mode must be scene, focus, or raw');
     }
     fields.mode = payload.mode;
   }
@@ -1192,7 +1194,9 @@ function validateImageAdmission(owner, type, spec) {
       }
     }
     if (owner.kind === 'universe') {
-      if (!state.universes.some((u) => u.id === owner.id)) {
+      const [cardId, key] = owner.id.split('.');
+      const card = state.universes.find((u) => u.id === cardId);
+      if (!card || (key !== undefined && !(card.data?.characters ?? []).some((row) => row.key === key))) {
         throw new HttpError(404, 'not_found', 'universe not found');
       }
     }
@@ -2357,7 +2361,7 @@ function resolveUniverseDisplayName(chat) {
 function runEntityImageJob(job, action, spec) {
   const isUniverse = job.owner.kind === 'universe';
   const entity = isUniverse
-    ? state.universes.find((u) => u.id === job.owner.id)
+    ? state.universes.find((u) => u.id === job.owner.id.split('.')[0])
     : state.characters.find((c) => c.id === job.owner.id);
   if (!entity) {
     scheduleStep(job, 10, () => {
@@ -2389,7 +2393,7 @@ function runEntityImageJob(job, action, spec) {
         id: allocId('ga'),
         mime: 'image/png',
         size_bytes: bytes.length,
-        tags: ['generated'],
+        tags: ['generated', ...(fields.tags ?? [])],
         note: prompt.slice(0, 500),
         created_at: now,
         updated_at: now,
@@ -2405,7 +2409,7 @@ function runEntityImageJob(job, action, spec) {
         jobDone(job, {
           asset_id: asset.id,
           entity_kind: job.owner.kind,
-          entity_id: entity.id,
+          entity_id: job.owner.id,
           prompt,
           status: 'ready',
           provider: conn ? state.apis.find((a) => a.id === conn.api_id)?.protocol || 'mock' : 'mock',

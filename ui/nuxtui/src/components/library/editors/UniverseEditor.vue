@@ -69,6 +69,7 @@ import {
   moveArrayItem,
   uniqueName,
   universeDraftValueFromCard,
+  universePictureCard,
   universeEchoFromCard,
 } from './editor-helpers';
 import { errorWithReasons } from '@/shared/errors';
@@ -1211,6 +1212,7 @@ const INSTRUCTION_SECTIONS = ['instructions', 'post_instructions'] as const;
             :entity-id="entityId"
             :entity-label="entityLabel"
             :entity="entity"
+            :card="() => universePictureCard(value!)"
           />
         </section>
 

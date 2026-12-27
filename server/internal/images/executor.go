@@ -868,36 +868,49 @@ func imageRenderRules(snap scroll.Snapshot) scroll.RenderRules {
 
 // --- entity image flow ---
 
-func buildEntityPrompt(kind string, info EntityDetails, pieces ImagePromptPieces) string {
-	parts := make([]string, 0, 8)
-	if name := strings.TrimSpace(info.Name); name != "" {
-		if kind == string(generation.OwnerUniverse) {
-			parts = append(parts, "Illustration of "+name)
-		} else {
-			parts = append(parts, "Portrait of "+name)
-		}
-	} else if kind == string(generation.OwnerUniverse) {
-		parts = append(parts, "Universe illustration")
-	} else {
-		parts = append(parts, "Character portrait")
+// buildEntityPrompt describes one card for a picture. The user can read and
+// change it before it is sent, so it only has to be a good start. The profile's
+// image prompt texts are for the model that writes prompts and stay out.
+func buildEntityPrompt(info EntityDetails, style string) string {
+	first := "Portrait of"
+	if info.World {
+		first = "Illustration of"
 	}
+	name := strings.TrimSpace(info.Name)
+	if name == "" {
+		name = "a character"
+		if info.World {
+			name = "a story world"
+		}
+	}
+	about := []string{info.Description, info.Note, info.Setting}
 	if look := info.look(); look.Text != "" {
-		parts = append(parts, look.Text)
-	} else {
-		if desc := strings.TrimSpace(info.Description); desc != "" {
-			parts = append(parts, desc)
+		about = []string{look.Text}
+	}
+	parts := []string{first + " " + name}
+	for _, part := range append(about, style) {
+		if part = strings.TrimSpace(part); part != "" {
+			parts = append(parts, part)
 		}
-		if note := strings.TrimSpace(info.Note); note != "" {
-			parts = append(parts, note)
-		}
 	}
-	if style := strings.TrimSpace(pieces.Style); style != "" {
-		parts = append(parts, style)
+	prompt := strings.Join(parts, "\n")
+	return withLooks(prompt, looksFor(info.Cast, prompt, false))
+}
+
+// CardPrompt is what the picture dialog of a card starts with.
+type CardPrompt struct {
+	Prompt string `json:"prompt"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+}
+
+// CardPrompt builds the picture prompt of a card as it stands, saved or not.
+func (m *Manager) CardPrompt(ctx context.Context, info EntityDetails) (CardPrompt, error) {
+	admit, err := m.entityAdmissionSnapshot(ctx, info, "")
+	if err != nil {
+		return CardPrompt{}, err
 	}
-	if post := strings.TrimSpace(pieces.TextgenPost); post != "" {
-		parts = append(parts, post)
-	}
-	return strings.Join(parts, "\n")
+	return CardPrompt{Prompt: buildEntityPrompt(info, admit.Style), Width: admit.Width, Height: admit.Height}, nil
 }
 
 // cleanupCanceledEntityAsset removes a just-added entity gallery asset after a
@@ -962,12 +975,7 @@ func (m *Manager) runEntityImage(ctx context.Context, job *generation.JobHandle)
 		if ierr != nil {
 			return nil, ierr
 		}
-		prompt = buildEntityPrompt(entityKind, info, ImagePromptPieces{
-			Style:       admit.Style,
-			TextgenPre:  admit.PromptPre,
-			TextgenPost: admit.PromptPost,
-		})
-		prompt = withLooks(prompt, looksFor(info.Cast, prompt, false))
+		prompt = buildEntityPrompt(info, admit.Style)
 	} else if mode != "raw" && m.deps.EntityInfo != nil {
 		info, ierr := m.deps.EntityInfo(ctx, entityKind, entityID)
 		if ierr != nil {
@@ -1032,7 +1040,7 @@ func (m *Manager) runEntityImage(ctx context.Context, job *generation.JobHandle)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	asset, addErr := m.deps.Media.Add(ctx, entityKind, entityID, generated.Data, []string{"generated"}, prompt)
+	asset, addErr := m.deps.Media.Add(ctx, entityKind, entityID, generated.Data, append([]string{"generated"}, payload.Tags...), prompt)
 	if addErr != nil {
 		if ctx.Err() != nil || errors.Is(addErr, context.Canceled) {
 			return nil, cancelErr(ctx)

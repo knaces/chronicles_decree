@@ -1,4 +1,5 @@
 import { isGuidedWork, isSideJobKind, isTextJobKind, jobKindFor } from '@/shared/jobs';
+import { mediaUniverseId } from '@/shared/universe-characters';
 import type { EntityOwnerKind } from '@/shared/entity-kinds';
 import type { JobDoc } from '@/sync';
 import type { ActionOwner, ActionResponse } from '../contracts/wire.generated';
@@ -555,7 +556,7 @@ export function jobActivityOpenTarget(
   }
   if (facts.kind === 'entity_image') {
     if (ownerKind === 'universe' && ownerId) {
-      return { type: 'entity', entityKind: 'universe', entityId: ownerId };
+      return { type: 'entity', entityKind: 'universe', entityId: mediaUniverseId(ownerId) };
     }
     if (ownerKind === 'character' && ownerId) {
       return { type: 'entity', entityKind: 'character', entityId: ownerId };

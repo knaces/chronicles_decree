@@ -40,7 +40,6 @@ import type { ChatSettings, Party, Sheet } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
 import { prefixedId } from '@/shared/ids';
 import { WORLD_ID, lineText } from '@/shared/party-run';
-import { initials } from '@/shared/initials';
 import type { SurfaceContext } from '@/surfaces/types';
 import { useChatStore, useCollectionsStore, usePartyRunStore, useSettingsStore } from '@/stores';
 import type { UiError } from '@/stores';
@@ -330,12 +329,6 @@ const userCharacterText = computed(() => {
   return character ? characterLabel(character) : `${id} (unavailable)`;
 });
 
-const userInitials = computed(() => {
-  const name = draftParty.value.user.name.trim();
-  if (name) return initials(name);
-  const character = characterFor(draftParty.value.user.characterId);
-  return initials(character ? characterLabel(character) : '');
-});
 
 function memberDisplayLabel(member: PartyDraftMember): string {
   const name = member.name.trim();
@@ -645,7 +638,6 @@ onMounted(() => {
             data-party-user
             class="col-span-full"
             :name="draftParty.user.name.trim() || userCharacterText || 'You'"
-            :initials="userInitials"
             :character="characterFor(draftParty.user.characterId)"
           >
             <template #line>

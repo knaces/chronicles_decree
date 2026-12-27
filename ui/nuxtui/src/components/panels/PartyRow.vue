@@ -2,7 +2,7 @@
 // One person of the party as a small row: who they are, one line about them,
 // and what must be at hand. The rest opens below it, and opens by itself when
 // something in it is wrong. The picture opens a look at the character.
-import { useId } from 'vue';
+import { computed, useId } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
@@ -11,18 +11,21 @@ import UIcon from '@nuxt/ui/components/Icon.vue';
 import ULink from '@nuxt/ui/components/Link.vue';
 import UPopover from '@nuxt/ui/components/Popover.vue';
 import { useSection } from '@/components/container/sections';
+import EntityAvatar from '@/components/media/EntityAvatar.vue';
 import type { Sheet } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
+import { useAvatarsStore } from '@/stores';
 import { characterLabel } from './party-helpers';
 
-const props = defineProps<{ name: string; initials: string; character?: Sheet | undefined }>();
+const props = defineProps<{ name: string; character?: Sheet | undefined }>();
 defineSlots<{ leading?: () => unknown; line?: () => unknown; actions?: () => unknown; default?: () => unknown }>();
 
 const contentId = useId();
 const { open, setOpen, error } = useSection({ key: 'party-row', defaultOpen: false, forget: true });
 defineExpose({ show: () => setOpen(true) });
 
-const portrait = 'flex size-8 shrink-0 items-center justify-center rounded-full bg-elevated p-0 text-xs font-semibold text-highlighted';
+const avatars = useAvatarsStore();
+const picture = computed(() => (props.character ? avatars.urlFor('character', props.character.id) : ''));
 </script>
 
 <template>
@@ -33,14 +36,16 @@ const portrait = 'flex size-8 shrink-0 items-center justify-center rounded-full 
         <UButton
           data-party-avatar
           color="neutral"
-          variant="soft"
-          :label="props.initials"
+          variant="link"
           :aria-label="`About ${props.name}`"
           :title="`About ${props.name}`"
-          :class="[portrait, 'hit-target']"
-        />
+          class="hit-target shrink-0 rounded-full p-0"
+        >
+          <EntityAvatar :src="picture" :name="props.name" class="size-10" />
+        </UButton>
         <template #content>
           <div data-party-peek class="flex max-w-[min(20rem,calc(100vw-2rem))] flex-col gap-2 p-3">
+            <EntityAvatar v-if="picture" :src="picture" :name="props.name" openable class="size-28" />
             <span class="text-sm font-medium text-highlighted">{{ characterLabel(props.character) }}</span>
             <p class="m-0 line-clamp-6 whitespace-pre-line break-words text-sm text-toned">
               {{ props.character.data?.description?.description || 'No description yet.' }}
@@ -51,7 +56,7 @@ const portrait = 'flex size-8 shrink-0 items-center justify-center rounded-full 
           </div>
         </template>
       </UPopover>
-      <span v-else data-party-avatar :class="portrait" aria-hidden="true">{{ props.initials }}</span>
+      <EntityAvatar v-else data-party-avatar src="" :name="props.name" class="size-10" />
 
       <div class="flex min-w-0 flex-1 flex-col">
         <button

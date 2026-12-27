@@ -100,6 +100,9 @@ func (m *Manager) validateChatImageAction(ctx context.Context, chatID string, p 
 	if err := requireChat(m); err != nil {
 		return err
 	}
+	if len(p.Tags) > 0 {
+		return apperr.Validation("invalid action payload", "tags are for gallery pictures")
+	}
 	anchor := strings.TrimSpace(p.AnchorTurnID)
 	variant := strings.TrimSpace(p.VariantOf)
 	if anchor == "" && variant == "" {
@@ -230,7 +233,13 @@ func (m *Manager) PrepareAction(ctx context.Context, owner generation.Owner, typ
 		if err != nil {
 			return nil, err
 		}
-		snap, err := m.entityAdmissionSnapshot(ctx, p.ConnectionID)
+		var info EntityDetails
+		if m.deps.EntityInfo != nil {
+			if info, err = m.deps.EntityInfo(ctx, string(owner.Kind), owner.ID); err != nil {
+				return nil, err
+			}
+		}
+		snap, err := m.entityAdmissionSnapshot(ctx, info, p.ConnectionID)
 		if err != nil {
 			return nil, err
 		}
@@ -282,7 +291,7 @@ func (m *Manager) chatAdmissionSnapshot(ctx context.Context, chatID, actionConn 
 	}, nil
 }
 
-func (m *Manager) entityAdmissionSnapshot(ctx context.Context, actionConn string) (generation.ImageAdmissionSnapshot, error) {
+func (m *Manager) entityAdmissionSnapshot(ctx context.Context, info EntityDetails, actionConn string) (generation.ImageAdmissionSnapshot, error) {
 	settings, err := m.effectiveSettings(ctx, "")
 	if err != nil {
 		return generation.ImageAdmissionSnapshot{}, err
@@ -311,7 +320,7 @@ func (m *Manager) entityAdmissionSnapshot(ctx context.Context, actionConn string
 		Height:       settings.Height,
 		Steps:        settings.Steps,
 		Cfg:          settings.Cfg,
-		Style:        resolveLayeredImageStyle(layers.Profile, "", connectionImageStyle(snap), ""),
+		Style:        resolveLayeredImageStyle(layers.Profile, info.Style, connectionImageStyle(snap), ""),
 		PromptPre:    pieces.TextgenPre,
 		PromptPost:   pieces.TextgenPost,
 	}, nil

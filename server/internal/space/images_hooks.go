@@ -15,7 +15,9 @@ import (
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/defaults"
+	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/images"
+	"chronicles-decree/server/internal/macros"
 	"chronicles-decree/server/internal/modelinfo"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/scroll"
@@ -361,69 +363,91 @@ func imageShareReplyFunc(defs *defaults.Manager, modelInfo *modelinfo.Service, c
 	}
 }
 
-// imageEntityInfo maps a character sheet or universe card to deterministic
-// image prompt inputs. Missing entities map to not_found.
+// imageEntityInfo reads what a picture of a gallery's owner is made from: a
+// character sheet, a universe card, or a character bundled with one.
 func imageEntityInfo(characters *character.Manager, universes *universe.Manager) func(ctx context.Context, kind, id string) (images.EntityDetails, error) {
 	return func(ctx context.Context, kind, id string) (images.EntityDetails, error) {
-		if ctx == nil {
-			ctx = context.Background()
+		if err := galleryOwnerExists(ctx, characters, universes, kind, id); err != nil {
+			return images.EntityDetails{}, err
 		}
-		switch kind {
-		case "character":
-			if characters == nil {
-				return images.EntityDetails{}, apperr.NotConfigured("character manager is not configured")
-			}
+		if kind == "character" {
 			sheet, err := characters.Get(ctx, id)
 			if err != nil {
-				if apperr.Is(err, apperr.CodeNotFound) {
-					return images.EntityDetails{}, apperr.NotFound("character not found")
-				}
 				return images.EntityDetails{}, err
 			}
-			name := strings.TrimSpace(sheet.DisplayName)
-			if name == "" {
-				name = strings.TrimSpace(sheet.Name)
-			}
-			if name == "" {
-				name = strings.TrimSpace(sheet.ID)
-			}
-			return images.EntityDetails{
-				Name:        name,
-				Description: sheet.Data.Description.Description,
-				Note:        sheet.Data.Notes.Description,
-				Appearance:  sheet.Data.Appearance,
-			}, nil
-		case "universe":
-			if universes == nil {
-				return images.EntityDetails{}, apperr.NotConfigured("universe manager is not configured")
-			}
-			card, err := universes.Get(ctx, id)
-			if err != nil {
-				if apperr.Is(err, apperr.CodeNotFound) {
-					return images.EntityDetails{}, apperr.NotFound("universe not found")
-				}
-				return images.EntityDetails{}, err
-			}
-			name := strings.TrimSpace(card.DisplayName)
-			if name == "" {
-				name = strings.TrimSpace(card.Name)
-			}
-			if name == "" {
-				name = strings.TrimSpace(card.ID)
-			}
-			var cast []images.CharacterLook
-			for _, sheet := range mapCast(card.Data.Characters) {
-				cast = append(cast, images.SheetLook(sheet.Name, sheet))
-			}
-			return images.EntityDetails{
-				Cast:        cast,
-				Name:        name,
-				Description: card.Data.Note,
-			}, nil
-		default:
-			return images.EntityDetails{}, apperr.Validation("invalid entity kind", "kind must be character|universe")
+			return CharacterPicture(sheet.Name, sheet.Data), nil
+		}
+		cardID, key := universe.SplitMediaID(id)
+		card, err := universes.Get(ctx, cardID)
+		if err != nil {
+			return images.EntityDetails{}, err
+		}
+		if own, ok := card.Data.Character(key); ok {
+			return CharacterPicture(own.Name, own.Data), nil
+		}
+		return UniversePicture(card.Name, card.Data), nil
+	}
+}
+
+// CharacterPicture is what a picture of a character is made from.
+func CharacterPicture(name string, data character.SheetData) images.EntityDetails {
+	return images.EntityDetails{
+		Name:        identity.DisplayName(strings.TrimSpace(name)),
+		Description: data.Description.Description,
+		Note:        data.Notes.Description,
+		Appearance:  data.Appearance,
+	}
+}
+
+// maxPictureSetting keeps the setting in a picture prompt to what fits in one
+// picture.
+const maxPictureSetting = 500
+
+// UniversePicture is what a picture of a universe is made from: its note, where
+// its first scenario takes place, and that scenario's picture style.
+func UniversePicture(name string, data universe.CardData) images.EntityDetails {
+	out := images.EntityDetails{
+		World:       true,
+		Name:        identity.DisplayName(strings.TrimSpace(name)),
+		Description: data.Note,
+	}
+	for _, sheet := range mapCast(data.Characters) {
+		out.Cast = append(out.Cast, images.SheetLook(sheet.Name, sheet))
+	}
+	var texts []string
+	if len(data.Scenarios) > 0 {
+		first := data.Scenarios[0]
+		out.Style = first.ImageStyle
+		texts = append(append(texts, first.Instruction), first.Greetings...)
+	}
+	for _, set := range data.Instructions {
+		texts = append(texts, set.Instructions)
+	}
+	for _, text := range texts {
+		if text = strings.TrimSpace(text); text != "" {
+			text = macros.Expand(text, macros.Context{User: "the main character", Universe: out.Name, Self: out.Name})
+			out.Setting = cutAtSentence(text, maxPictureSetting)
+			break
 		}
 	}
+	return out
+}
+
+// cutAtSentence shortens text to at most limit characters, after a whole
+// sentence where there is one and else after a whole word.
+func cutAtSentence(text string, limit int) string {
+	runes := []rune(text)
+	if len(runes) <= limit {
+		return text
+	}
+	cut := string(runes[:limit])
+	if at := strings.LastIndexAny(cut, ".!?\n"); at > 0 {
+		return strings.TrimSpace(cut[:at+1])
+	}
+	if at := strings.LastIndexByte(cut, ' '); at > 0 {
+		return cut[:at]
+	}
+	return cut
 }
 
 // imageChatHooks returns the chat branch/rollback/delete hooks delegating to

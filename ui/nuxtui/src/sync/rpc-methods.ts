@@ -28,6 +28,8 @@ import type {
   ConnectionDTO,
   DefaultsResponse,
   EntityMediaAssetResponse,
+  CardPrompt,
+  EntityAvatarsResponse,
   EntityMediaListResponse,
   EntryRecord,
   ExtensionRecordView,
@@ -1742,6 +1744,13 @@ const rpcMethodHandlers = {
         });
         return res.assets;
       },
+      'media.avatars': async () => {
+        const res = await requestRoute<EntityAvatarsResponse>('media.avatars');
+        await mirrorSingleton('avatars', res);
+        return res;
+      },
+      'media.picturePrompt': async (p) =>
+        requestRoute<CardPrompt>('media.picturePrompt', { body: reqBody(p) }),
       'media.tags': async (p) => {
         const res = await requestRoute<EntityMediaListResponse>(`${reqString(p, 'kind')}.media.tags`, {
           params: { id: reqString(p, 'id') },

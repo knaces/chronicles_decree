@@ -245,6 +245,13 @@ describe('activity target labels', () => {
       chatId: null,
     });
     expect(activityTargetLabel(universe)).toBe('Universe');
+    const bundled = makeJob({
+      kind: 'entity_image',
+      owner: { kind: 'universe', id: 'u1.keeper' },
+      chat_id: undefined,
+      chatId: null,
+    });
+    expect(activityTargetLabel(bundled, { universe: (id) => (id === 'u1' ? 'Harbor' : '') })).toBe('Harbor');
     const character = makeJob({
       kind: 'entity_image',
       owner: { kind: 'character', id: 'ch1' },

@@ -1,6 +1,10 @@
 package httpapi
 
-import "chronicles-decree/server/internal/media"
+import (
+	"chronicles-decree/server/internal/character"
+	"chronicles-decree/server/internal/media"
+	"chronicles-decree/server/internal/universe"
+)
 
 // EntityMediaAssetResponse is one entity gallery asset served by the HTTP
 // edge. Storage paths stay server-internal.
@@ -26,6 +30,20 @@ type EntityMediaUpdateRequest struct {
 	ExpectedRevision int64    `json:"expected_revision"`
 	Tags             []string `json:"tags"`
 	Note             string   `json:"note"`
+}
+
+// EntityAvatarsResponse is GET /media/avatars: the first picture of every
+// gallery that has one. A character bundled with a universe is listed as
+// universe `<universe id>.<key>`.
+type EntityAvatarsResponse struct {
+	Avatars []media.Avatar `json:"avatars"`
+}
+
+// CardPicturePromptRequest is POST /media/picture-prompt: one card as it stands
+// in an editor, saved or not. A character bundled with a universe is a character.
+type CardPicturePromptRequest struct {
+	Character *character.SheetInput `json:"character,omitempty"`
+	Universe  *universe.CardInput   `json:"universe,omitempty"`
 }
 
 // entityMediaAssetFrom maps a media manager asset to its wire DTO, keeping

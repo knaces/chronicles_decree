@@ -253,7 +253,7 @@ const DIALOGS: Record<string, [path: string, open: Opener]> = {
     async (page) => {
       await call(page, '/src/surfaces/openers.ts', 'openNewChat', 'u1');
       await page.locator('[data-new-chat-universe-characters-toggle]').click();
-      await page.getByRole('button', { name: /^View / }).first().click();
+      await page.getByRole('dialog').getByRole('button', { name: /^View / }).first().click();
     },
   ],
   StepUpDialog: [

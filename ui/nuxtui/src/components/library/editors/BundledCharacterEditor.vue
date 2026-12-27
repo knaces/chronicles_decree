@@ -9,7 +9,7 @@ import { icons } from '@/design/icons';
 import { bundledCharacterMediaId } from '@/shared/universe-characters';
 import CharacterIdentityFields from './CharacterIdentityFields.vue';
 import CharacterSheetFields from './CharacterSheetFields.vue';
-import { bundledCharacterDraft, bundledCharacterFromDraft } from './editor-helpers';
+import { bundledCharacterDraft, bundledCharacterFromDraft, characterPictureCard } from './editor-helpers';
 import type { CharacterDraftValue } from './editor-helpers';
 
 const props = withDefaults(
@@ -56,6 +56,7 @@ function update(mutator: (prev: CharacterDraftValue) => CharacterDraftValue): vo
         entity-kind="universe"
         :entity-id="bundledCharacterMediaId(props.universeId, props.character.key)"
         :entity-label="value.name"
+        :card="() => characterPictureCard(value)"
       />
     </template>
   </div>

@@ -124,7 +124,7 @@ func TestOwnPicturesOfACharacterUseTheAppearance(t *testing.T) {
 		payload map[string]any
 		want    string
 	}{
-		{map[string]any{}, "Portrait of Mira\nMIRA LOOK\nwatercolor\npost"},
+		{map[string]any{}, "Portrait of Mira\nMIRA LOOK\nwatercolor"},
 		{map[string]any{"prompt": "reading a map"}, "reading a map\nMira: MIRA LOOK"},
 		{map[string]any{"prompt": "a map", "mode": "raw"}, "a map"},
 	} {

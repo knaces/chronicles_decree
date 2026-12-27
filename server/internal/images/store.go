@@ -364,7 +364,7 @@ func effectiveModeForRegenerate(source Image, o generation.ImageOverrides) (stri
 	case OriginRaw:
 		return "raw", nil
 	case OriginManual:
-		return "edit", nil
+		return "focus", nil
 	default:
 		return "scene", nil
 	}

@@ -95,8 +95,8 @@ function onOpen(open: boolean): void {
           Quick replies appear in the slash menu alongside matching slash entries.
           <code class="font-mono text-highlighted">/roll</code> resolves on the client and replaces
           the command with the result text before sending.
-          <code class="font-mono text-highlighted">/image</code> supports scene, focus, raw, and
-          edit modes; with no prompt it opens a prompt dialog.
+          <code class="font-mono text-highlighted">/image</code> supports scene, focus and raw
+          modes; with no prompt it opens a prompt dialog.
         </p>
       </div>
     </template>

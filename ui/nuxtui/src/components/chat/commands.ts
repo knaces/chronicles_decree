@@ -3,9 +3,9 @@
 
 import type { CommandsResult, QuickReply } from '@/contracts/wire.generated';
 
-export type ImageMode = 'scene' | 'focus' | 'raw' | 'edit';
+export type ImageMode = 'scene' | 'focus' | 'raw';
 
-export const IMAGE_MODES: readonly ImageMode[] = ['scene', 'focus', 'raw', 'edit'];
+export const IMAGE_MODES: readonly ImageMode[] = ['scene', 'focus', 'raw'];
 
 export interface SlashCommandDef {
   name: string;
@@ -19,8 +19,8 @@ export const SLASH_COMMANDS: readonly SlashCommandDef[] = [
   {
     name: 'image',
     aliases: ['img'],
-    summary: 'Generate an image (scene, focus, raw, or edit mode)',
-    usage: '/image [scene|focus|raw|edit] <prompt>',
+    summary: 'Generate an image (scene, focus or raw mode)',
+    usage: '/image [scene|focus|raw] <prompt>',
   },
   {
     name: 'party',

@@ -7,6 +7,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
+import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import UToggleGroup from '@nuxt/ui/components/ToggleGroup.vue';
 import MarkdownProse from '@/components/chat/MarkdownProse.vue';
@@ -92,7 +93,7 @@ function removeCss(): void {
         </div>
 
         <div class="flex flex-wrap items-start gap-3">
-          <FieldGroup title="Chat" :fields="6" cell="line">
+          <FieldGroup title="Chat" :fields="7" cell="line">
             <FormField label="Text size" name="chat-size" help="Messages and the message box.">
               <SizeField
                 label="Chat text size"
@@ -167,6 +168,14 @@ function removeCss(): void {
                 class="w-full"
                 data-chat-action
                 @update:model-value="(value) => chooseColor('action', value)"
+              />
+            </FormField>
+            <FormField label="Pictures beside names" name="chat-avatars" help="The first picture of a character's or universe's gallery, or initials without one.">
+              <USwitch
+                :model-value="appearance.chatAvatars"
+                aria-label="Pictures beside names"
+                data-chat-avatars
+                @update:model-value="(value) => set('chatAvatars', value === true)"
               />
             </FormField>
           </FieldGroup>

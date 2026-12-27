@@ -5,7 +5,8 @@
 // authoritative), per-asset tag/note edit + delete with revision CAS, inline
 // conflict Reload/Overwrite, asset bytes via the library store URL accessor
 // (never fetch here), a full-size viewer, and entity_image job indicator
-// with terminal-success refresh + failed/completed Regenerate action.
+// with terminal-success refresh; the picture dialog starts from the card as it
+// stands in the editor. The first picture is the avatar.
 // Asset edits and the upload form are channel-scoped draft records managed by
 // useGalleryDrafts over the shared draft binding (baseline revision CAS, never
 // the possibly newer mirror; clean drafts close on target switch or unmount).
@@ -14,7 +15,6 @@
 // with an inline error); tags edit through the shared TagListInput parser.
 import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
-import UAvatar from '@nuxt/ui/components/Avatar.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
@@ -28,6 +28,9 @@ import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import DragGrip from '@/components/container/DragGrip.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import GalleryTagBar from '@/components/library/GalleryTagBar.vue';
+import EntityAvatar from '@/components/media/EntityAvatar.vue';
+import ImageJobDialog from '@/components/chat/ImageJobDialog.vue';
+import type { CardPicture } from '@/components/chat/ImageJobDialog.vue';
 import GalleryViewer from '@/components/library/GalleryViewer.vue';
 import TagSetPicker from '@/components/library/TagSetPicker.vue';
 import PublicLinkButton from '@/components/media/PublicLinkButton.vue';
@@ -36,9 +39,8 @@ import { placeBefore, useDragOrder } from '@/composables/use-drag-order';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { icons } from '@/design/icons';
 import { useLibraryStore } from '@/stores';
-import type { EntityMediaAssetResponse } from '@/contracts/wire.generated';
+import type { CardPicturePromptRequestStrict, EntityMediaAssetResponse } from '@/contracts/wire.generated';
 import { expressionTag, withExpressionTag } from '@/shared/expressions';
-import { initials } from '@/shared/initials';
 import {
   GALLERY_ACCEPT_ATTR,
   GALLERY_ACCEPTED_LABEL,
@@ -52,7 +54,6 @@ import {
   galleryTagsError,
   galleryUploadFileKey,
   isGalleryJobActive,
-  isGalleryJobTerminal,
 } from '@/components/library/gallery-helpers';
 import type {
   GalleryAssetDraftValue,
@@ -67,6 +68,8 @@ const props = withDefaults(
     entityId: string;
     entityLabel?: string;
     entity?: { name?: unknown; display_name?: unknown } | null;
+    /** The card as it stands in the editor, saved or not. */
+    card: () => CardPicturePromptRequestStrict;
   }>(),
   { entityLabel: '', entity: null },
 );
@@ -96,7 +99,6 @@ const avatarUrl = computed(() =>
     ? library.entityMediaBytesUrl(mediaKind.value, props.entityId, avatarAsset.value.id)
     : '',
 );
-const avatarInitials = computed(() => initials(displayLabel.value || 'Entity'));
 
 // --- Full-size viewer -------------------------------------------------------
 
@@ -502,9 +504,6 @@ async function moveAsset(id: string, beforeId: string | null): Promise<void> {
 const jobs = computed(() => library.entityImageJobsFor(props.entityKind, props.entityId));
 const latestJob = computed(() => jobs.value[0] ?? null);
 const jobActive = computed(() => isGalleryJobActive(latestJob.value));
-const showRegenerate = computed(
-  () => latestJob.value !== null && isGalleryJobTerminal(latestJob.value),
-);
 const submittingImage = computed(() => state.value.submittingImage);
 const canGenerate = computed(() => !jobActive.value && !submittingImage.value);
 const jobAlertColor = computed(() => {
@@ -546,9 +545,63 @@ watch(
   { immediate: true },
 );
 
-async function generateImage(): Promise<void> {
+// --- Picture dialog ----------------------------------------------------------
+
+type PictureRequest = CardPicture & { prompt: string };
+
+const pictureOpen = ref(false);
+const pictureLoading = ref(false);
+const pictureError = ref('');
+const picture = ref<PictureRequest>({ prompt: '', width: 0, height: 0, mood: null });
+/** What was asked for last, to start from when the user tries again. */
+const lastPicture = ref<PictureRequest | null>(null);
+const fromLast = ref(false);
+watch(
+  () => props.entityId,
+  () => {
+    lastPicture.value = null;
+    pictureOpen.value = false;
+  },
+);
+
+async function readCard(): Promise<void> {
+  const id = props.entityId;
+  const card = props.card();
+  fromLast.value = false;
+  pictureError.value = '';
+  pictureLoading.value = true;
+  const result = await library.picturePrompt(card);
+  if (id !== props.entityId) return;
+  pictureLoading.value = false;
+  if ('error' in result) pictureError.value = result.error.message;
+  else picture.value = { ...result.made, mood: card.character ? '' : null };
+}
+
+function openPicture(): void {
   if (!canGenerate.value) return;
-  await library.submitEntityImage(props.entityKind, props.entityId, {});
+  library.clearEntityMediaError(mediaKind.value, props.entityId);
+  pictureOpen.value = true;
+  if (!lastPicture.value) {
+    void readCard();
+    return;
+  }
+  picture.value = { ...lastPicture.value };
+  fromLast.value = true;
+}
+
+async function generateImage(request: PictureRequest): Promise<void> {
+  const { prompt, width, height, mood } = request;
+  const tags = withExpressionTag([], mood ?? '');
+  const sent = await library.submitEntityImage(props.entityKind, props.entityId, {
+    mode: 'raw',
+    prompt,
+    width,
+    height,
+    ...(tags.length > 0 ? { tags } : {}),
+  });
+  if (!sent) return;
+  lastPicture.value = request;
+  pictureOpen.value = false;
 }
 
 // --- Conflict / error retry -------------------------------------------------
@@ -573,14 +626,7 @@ function dismissError(): void {
     class="flex min-w-0 flex-col gap-4"
   >
     <header class="flex flex-wrap items-center gap-3">
-      <UAvatar
-        data-gallery-avatar
-        :src="avatarUrl || undefined"
-        :alt="`${displayLabel} avatar`"
-        :text="avatarInitials"
-        size="3xl"
-        class="shrink-0"
-      />
+      <EntityAvatar data-gallery-avatar :src="avatarUrl" :name="displayLabel || 'Entity'" class="size-14" />
       <div class="min-w-0 flex-1">
         <p data-gallery-entity-label class="min-w-0 truncate text-sm font-medium text-highlighted">
           {{ displayLabel }}
@@ -590,16 +636,14 @@ function dismissError(): void {
         </p>
       </div>
       <UButton
-        v-if="!latestJob"
         data-gallery-generate
         label="Generate image"
         size="sm"
         color="neutral"
         variant="outline"
         :icon="icons.plus"
-        :loading="submittingImage"
         :disabled="!canGenerate"
-        @click="generateImage"
+        @click="openPicture"
        class="touch-target touch-square"/>
     </header>
 
@@ -613,42 +657,7 @@ function dismissError(): void {
       :title="`Entity image: ${galleryJobStateLabel(latestJob.state)}`"
       :description="jobErrorText"
       role="status"
-    >
-      <template #actions>
-        <UButton
-          v-if="showRegenerate"
-          data-gallery-regenerate
-          label="Regenerate"
-          size="xs"
-          color="neutral"
-          variant="outline"
-          :loading="submittingImage"
-          :disabled="!canGenerate"
-          @click="generateImage"
-         class="touch-target touch-square"/>
-      </template>
-    </UAlert>
-
-    <UAlert
-      v-if="imageError"
-      data-gallery-image-error
-      color="error"
-      variant="subtle"
-      :title="imageError.message"
-      role="alert"
-    >
-      <template #actions>
-        <UButton
-          data-gallery-image-error-retry
-          label="Retry"
-          size="xs"
-          color="error"
-          variant="outline"
-          :disabled="!canGenerate"
-          @click="generateImage"
-         class="touch-target touch-square"/>
-      </template>
-    </UAlert>
+    />
 
     <!-- Conflict / operation error (inline Reload, never toast-only) -->
     <UAlert
@@ -881,7 +890,7 @@ function dismissError(): void {
             :src="library.entityMediaBytesUrl(mediaKind, entityId, asset.id)"
             :alt="galleryAssetLabel(asset)"
             loading="lazy"
-            class="size-full object-cover"
+            class="size-full object-cover object-top"
             @error="onThumbError(asset.id)"
           />
         </button>
@@ -1037,6 +1046,19 @@ function dismissError(): void {
               :disabled="!assetCanSave(asset)"
               @click="saveAsset(asset)"
              class="touch-target touch-square"/>
+            <UButton
+              v-if="index > 0"
+              :data-gallery-asset-avatar="asset.id"
+              label="Use as avatar"
+              title="Moves it to the first place: the first picture stands for them in chats and lists"
+              size="sm"
+              color="neutral"
+              variant="outline"
+              :disabled="bulkBusy"
+              class="touch-target"
+              @click="moveAsset(asset.id, assets[0]?.id ?? null)"
+            />
+            <UBadge v-else data-gallery-asset-is-avatar label="Avatar" color="primary" variant="subtle" />
             <PublicLinkButton
               :kind="entityKind"
               :owner-id="entityId"
@@ -1055,6 +1077,34 @@ function dismissError(): void {
         </div>
       </UCard>
     </div>
+
+    <ImageJobDialog
+      v-model:open="pictureOpen"
+      :prompt="picture.prompt"
+      :card="picture"
+      :loading="pictureLoading"
+      :busy="submittingImage"
+      :error="pictureError || imageError?.message || null"
+      @submit-card="generateImage"
+    >
+      <template #note>
+        <p class="m-0 flex flex-wrap items-center gap-x-2 text-meta text-muted">
+          <template v-if="fromLast">
+            Your last prompt.
+            <UButton
+              data-gallery-prompt-from-card
+              label="Start again from the card"
+              size="xs"
+              color="neutral"
+              variant="link"
+              class="touch-target p-0"
+              @click="readCard"
+            />
+          </template>
+          <template v-else>Made from the card as you see it now, saved or not. Sent exactly as written here.</template>
+        </p>
+      </template>
+    </ImageJobDialog>
 
     <GalleryViewer v-model:shown-id="viewedId" :pictures="pictures" />
 

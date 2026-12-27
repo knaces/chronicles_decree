@@ -247,6 +247,7 @@ export type {
   DraftState,
   PendingGuardState,
 } from './drafts';
+export { useAvatarsStore } from './avatars';
 export { LIBRARY_VIEW_KINDS, sortEntryRecords, useLibraryStore } from './library';
 export type {
   LibraryConflict,

@@ -21,6 +21,10 @@ import { setTags, tagsOf } from '@/components/library/editors/__tests__/tag-fiel
 
 enableAutoUnmount(afterEach);
 
+const CARD = {
+  character: { name: 'Mara Vell', data: { description: { description: '' }, notes: { description: '' } } },
+};
+
 function assetFixture(
   id: string,
   overrides: Partial<EntityMediaAssetResponse> = {},
@@ -78,7 +82,7 @@ function mountGallery(
     props: { toaster: null },
     global: { plugins: [pinia] },
     slots: {
-      default: () => h(EntityGallery, { entityKind, entityId, entityLabel, entity }),
+      default: () => h(EntityGallery, { entityKind, entityId, entityLabel, entity, card: () => CARD }),
     },
     attachTo: document.body,
   });
@@ -103,6 +107,7 @@ function mountReactiveGallery(
           entityKind: props.entityKind,
           entityId: props.entityId,
           entityLabel: props.entityLabel,
+          card: () => CARD,
         });
     },
   });
@@ -143,7 +148,7 @@ describe('EntityGallery', () => {
     const app = mountGallery();
     await settle();
     expect(harness.media.list).toHaveBeenCalledWith('characters', 'ch1');
-    expect(q('span[data-gallery-avatar]').textContent?.trim()).toBe('MV');
+    expect(q('[data-gallery-avatar]').textContent?.trim()).toBe('MV');
     expect(q('[data-gallery-empty]').textContent).toContain('No gallery images yet');
     expect(q('[data-gallery-count]').textContent?.trim()).toBe('0 assets');
 
@@ -199,7 +204,7 @@ describe('EntityGallery', () => {
     expect(q('[data-gallery-asset="a1"]')).not.toBeNull();
     expect(q('[data-gallery-asset="a1"]').tagName).toBe('ARTICLE');
     expect(app.findAllComponents(UCard)).toHaveLength(1);
-    expect(q('img[data-gallery-avatar]').getAttribute('src')).toBe(
+    expect(q('[data-gallery-avatar] img').getAttribute('src')).toBe(
       '/characters/ch1/media/a1/bytes',
     );
     expect((q<HTMLInputElement>('[data-gallery-upload-tags]') as HTMLInputElement).value).toBe('');
@@ -248,10 +253,10 @@ describe('EntityGallery', () => {
     const app = mountGallery();
     await settle();
 
-    expect(document.body.querySelector('img[data-gallery-avatar]')).not.toBeNull();
-    q('img[data-gallery-avatar]').dispatchEvent(new Event('error'));
+    expect(document.body.querySelector('[data-gallery-avatar] img')).not.toBeNull();
+    q('[data-gallery-avatar] img').dispatchEvent(new Event('error'));
     await settle();
-    expect(q('span[data-gallery-avatar]').textContent?.trim()).toBe('MV');
+    expect(q('[data-gallery-avatar]').textContent?.trim()).toBe('MV');
 
     setInput('[data-gallery-asset-tags="a1"]', 'new, tags');
     setInput('[data-gallery-asset-note="a1"]', 'new note');
@@ -460,7 +465,7 @@ describe('EntityGallery', () => {
     app.unmount();
   });
 
-  it('shows entity_image job queued/running/error states, regenerates, and refreshes assets on terminal success', async () => {
+  it('shows entity_image job queued/running/error states and refreshes assets on terminal success', async () => {
     const app = mountGallery();
     await settle();
     expect(q('[data-gallery-generate]')).not.toBeNull();
@@ -470,8 +475,7 @@ describe('EntityGallery', () => {
     await settle();
     expect(q('[data-gallery-job]').getAttribute('data-gallery-job-state')).toBe('queued');
     expect(q('[data-gallery-job]').textContent).toContain('Queued');
-    expect(document.body.querySelector('[data-gallery-regenerate]')).toBeNull();
-    expect(document.body.querySelector('[data-gallery-generate]')).toBeNull();
+    expect(q<HTMLButtonElement>('[data-gallery-generate]').disabled).toBe(true);
 
     jobs.next([jobFixture({ state: 'running', localUpdatedAt: 2 })]);
     await settle();
@@ -483,29 +487,7 @@ describe('EntityGallery', () => {
     await settle();
     expect(q('[data-gallery-job]').getAttribute('data-gallery-job-state')).toBe('error');
     expect(q('[data-gallery-job]').textContent).toContain('provider down');
-    expect(q('[data-gallery-regenerate]')).not.toBeNull();
-
-    harness.characterImage.mockResolvedValueOnce({
-      messageKey: 'mk',
-      group: 'character:ch1:actions',
-      idempotencyKey: 'ik',
-    });
-    q<HTMLButtonElement>('[data-gallery-regenerate]').click();
-    await settle();
-    expect(harness.characterImage).toHaveBeenCalledWith('ch1', {});
-    expect(harness.universeImage).not.toHaveBeenCalled();
-
-    harness.characterImage.mockRejectedValueOnce({
-      status: 400,
-      code: 'not_configured',
-      message: 'image connection is not configured',
-    });
-    q<HTMLButtonElement>('[data-gallery-regenerate]').click();
-    await settle();
-    expect(q('[data-gallery-image-error]').textContent).toContain(
-      'image connection is not configured',
-    );
-    expect(q('[data-gallery-image-error-retry]')).not.toBeNull();
+    expect(q<HTMLButtonElement>('[data-gallery-generate]').disabled).toBe(false);
 
     // Terminal success refreshes the asset list.
     harness.media.list.mockClear();
@@ -522,7 +504,71 @@ describe('EntityGallery', () => {
     expect(harness.media.list).toHaveBeenCalledWith('characters', 'ch1');
     expect(q('[data-gallery-asset="a9"]')).not.toBeNull();
     expect(q('[data-gallery-job]').getAttribute('data-gallery-job-state')).toBe('done');
-    expect(q('[data-gallery-regenerate]')).not.toBeNull();
+    app.unmount();
+  });
+
+  it('makes a picture from the card in the editor, with a mood, and keeps the last prompt', async () => {
+    harness.media.picturePrompt.mockResolvedValue({ prompt: 'Portrait of Mara Vell', width: 768, height: 1024 });
+    const app = mountGallery();
+    await settle();
+    q<HTMLButtonElement>('[data-gallery-generate]').click();
+    await settle();
+    expect(harness.media.picturePrompt).toHaveBeenCalledWith(CARD);
+    const prompt = () => q<HTMLTextAreaElement>('[data-image-job-dialog] textarea').value;
+    expect(prompt()).toBe('Portrait of Mara Vell');
+
+    const mood = q('[data-image-job-mood]');
+    const field = (mood.matches('input') ? mood : mood.querySelector('input')) as HTMLInputElement;
+    for (const [value, shown] of [
+      ['anger', 'Portrait of Mara Vell\nFacial expression: anger'],
+      ['joy', 'Portrait of Mara Vell\nFacial expression: joy'],
+    ] as const) {
+      field.value = value;
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle();
+      expect(prompt()).toBe(shown);
+    }
+
+    harness.characterImage.mockRejectedValueOnce({
+      status: 400,
+      code: 'not_configured',
+      message: 'image connection is not configured',
+    });
+    q<HTMLButtonElement>('[data-image-job-generate]').click();
+    await settle();
+    expect(q('[data-image-job-dialog]').textContent).toContain('image connection is not configured');
+    harness.characterImage.mockResolvedValueOnce({ messageKey: 'mk', group: 'g', idempotencyKey: 'ik' });
+    q<HTMLButtonElement>('[data-image-job-generate]').click();
+    await settle();
+    expect(harness.characterImage).toHaveBeenLastCalledWith('ch1', {
+      mode: 'raw',
+      prompt: 'Portrait of Mara Vell\nFacial expression: joy',
+      width: 768,
+      height: 1024,
+      tags: ['expression:joy'],
+    });
+    expect(document.body.querySelector('[data-image-job-dialog]')).toBeNull();
+
+    q<HTMLButtonElement>('[data-gallery-generate]').click();
+    await settle();
+    expect(prompt()).toContain('Facial expression: joy');
+    expect(harness.media.picturePrompt).toHaveBeenCalledOnce();
+    q<HTMLButtonElement>('[data-gallery-prompt-from-card]').click();
+    await settle();
+    expect(prompt()).toBe('Portrait of Mara Vell');
+    app.unmount();
+  });
+
+  it('makes a picture the avatar by moving it to the first place', async () => {
+    harness.media.list.mockResolvedValue([assetFixture('a1'), assetFixture('a2')]);
+    harness.media.reorder.mockResolvedValue([assetFixture('a2'), assetFixture('a1')]);
+    const app = mountGallery();
+    await settle();
+    expect(document.body.querySelector('[data-gallery-asset-avatar="a1"]')).toBeNull();
+    q<HTMLButtonElement>('[data-gallery-asset-avatar="a2"]').click();
+    await settle();
+    expect(harness.media.reorder).toHaveBeenCalledWith('characters', 'ch1', { asset_ids: ['a2', 'a1'] });
+    expect(q('[data-gallery-avatar] img').getAttribute('src')).toContain('/a2/');
     app.unmount();
   });
 
@@ -537,11 +583,11 @@ describe('EntityGallery', () => {
     const app = mountGallery({ entityKind: 'universe', entityId: 'u1', entityLabel: 'World' });
     await settle();
     expect(harness.media.list).toHaveBeenCalledWith('universes', 'u1');
-    expect(q('img[data-gallery-avatar]').getAttribute('src')).toBe(
+    expect(q('[data-gallery-avatar] img').getAttribute('src')).toBe(
       '/universes/u1/media/u-asset/bytes',
     );
     expect(q('[data-gallery-job]')).not.toBeNull();
-    expect(document.body.querySelector('img[data-gallery-avatar]')).not.toBeNull();
+    expect(document.body.querySelector('[data-gallery-avatar] img')).not.toBeNull();
     app.unmount();
   });
 
@@ -971,7 +1017,7 @@ describe('EntityGallery', () => {
       const app = mountGallery(props);
       await settle();
       expect(q('[data-gallery-entity-label]').textContent?.trim()).toBe(expected);
-      expect(q('span[data-gallery-avatar]').textContent?.trim()).toBe(expectedInitials);
+      expect(q('[data-gallery-avatar]').textContent?.trim()).toBe(expectedInitials);
       app.unmount();
     }
 

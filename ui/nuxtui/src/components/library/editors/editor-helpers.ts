@@ -7,6 +7,7 @@ import type {
   Card,
   CardData,
   CardDataStrict,
+  CardPicturePromptRequestStrict,
   Character,
   CharacterUpdateRequestStrict,
   PromptbookEntry,
@@ -356,6 +357,18 @@ export function buildCharacterUpdateBody(
     tags: [...value.tags],
     data: cloneValue(normalizedSheetData(value.data)) as unknown as SheetDataStrict,
   };
+}
+
+/** An edited character, as the picture dialog sends it to be described. */
+export function characterPictureCard(value: CharacterDraftValue): CardPicturePromptRequestStrict {
+  const { expected_revision: _, ...character } = buildCharacterUpdateBody(value, 0);
+  return { character };
+}
+
+/** An edited universe, as the picture dialog sends it to be described. */
+export function universePictureCard(value: UniverseDraftValue): CardPicturePromptRequestStrict {
+  const { expected_revision: _, ...universe } = buildUniverseUpdateBody(value, 0);
+  return { universe };
 }
 
 export const PROMPT_SCOPES: readonly string[] = ['user', 'party', 'universe'] as const;

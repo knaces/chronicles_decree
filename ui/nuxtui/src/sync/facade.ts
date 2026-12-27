@@ -85,6 +85,9 @@ import type {
   DefaultsResponse,
   DeleteAccountRequestStrict,
   DeleteRequestStrict,
+  CardPicturePromptRequestStrict,
+  CardPrompt,
+  EntityAvatarsResponse,
   EntityMediaAssetResponse,
   EntityMediaUpdateRequestStrict,
   ExtensionPreviewRequestStrict,
@@ -1555,6 +1558,11 @@ export interface MediaRawUploadRequest {
 const mediaApi = {
   /** Origin-root byte URL for one entity gallery asset (never fetch in components). */
   assetBytesUrl: entityMediaBytesUrl,
+  /** Read the first picture of every gallery again into the `avatars` mirror. */
+  avatars: (): Promise<EntityAvatarsResponse> => rpc('media.avatars'),
+  /** The picture prompt of a card as it stands in an editor; stores nothing. */
+  picturePrompt: (body: CardPicturePromptRequestStrict): Promise<CardPrompt> =>
+    rpc('media.picturePrompt', { body }),
   list: (
     kind: EntityMediaKind,
     id: string,

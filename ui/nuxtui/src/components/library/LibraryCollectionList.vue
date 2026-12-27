@@ -23,7 +23,9 @@ import { libraryImportFlowTitle } from '@/surfaces/library-import';
 import type { LibraryImportFlow } from '@/surfaces/library-import';
 import { icons } from '@/design/icons';
 import { openLibraryImport } from '@/surfaces/openers';
-import { useCollectionsStore, useGuidedStore, useLibraryStore } from '@/stores';
+import EntityAvatar from '@/components/media/EntityAvatar.vue';
+import { imageKindForEntityKind } from '@/shared/entity-kinds';
+import { useAvatarsStore, useCollectionsStore, useGuidedStore, useLibraryStore } from '@/stores';
 import type { LibrarySort } from '@/stores';
 import LibraryCreateDialog from './LibraryCreateDialog.vue';
 import TagFilter from './TagFilter.vue';
@@ -102,6 +104,9 @@ const reorderError = ref<string | null>(null);
 useOutcomeToasts({ failed: () => reorderError.value });
 
 const adapter = computed(() => LIBRARY_ADAPTERS[props.kind]);
+const avatars = useAvatarsStore();
+/** Universes and characters have pictures. */
+const imageKind = computed(() => imageKindForEntityKind(adapter.value.entityKind));
 const collectionKind = computed(() => adapter.value.collectionKind);
 const view = computed(() => library.viewFor(props.kind));
 const entities = computed(() => libraryEntitiesForKind(props.kind, collections));
@@ -519,6 +524,12 @@ async function moveQuickReply(id: string, beforeId: string | null): Promise<void
           class="h-full touch-target min-w-0 flex-1 justify-start text-left"
           @click="emit('select', rowEntityId(item))"
         >
+          <EntityAvatar
+            v-if="imageKind"
+            :src="avatars.urlFor(imageKind, rowEntityId(item))"
+            :name="adapter.label(asEntity(item))"
+            class="size-11"
+          />
           <span class="flex min-w-0 flex-col items-start gap-0.5">
             <span data-library-row-label class="max-w-full line-clamp-2 wrap-anywhere text-sm font-medium">
               {{ adapter.label(asEntity(item)) }}

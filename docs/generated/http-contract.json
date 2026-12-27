@@ -2808,6 +2808,40 @@
       }
     },
     {
+      "method": "GET",
+      "path": "/media/avatars",
+      "access": "session",
+      "summary": "List the first picture of every character and universe gallery",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "EntityAvatarsResponse",
+        "shape": "EntityAvatarsResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/media/picture-prompt",
+      "access": "session",
+      "summary": "Build the picture prompt and size for a character or universe that may be unsaved",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "CardPicturePromptRequest",
+        "shape": "CardPicturePromptRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "images.CardPrompt",
+        "shape": "images.CardPrompt"
+      }
+    },
+    {
       "method": "POST",
       "path": "/models/fallback/refresh",
       "access": "session",
@@ -4953,6 +4987,30 @@
           "type": "map[string]bool",
           "required": true,
           "nested": []
+        }
+      ]
+    },
+    "CardPicturePromptRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "character",
+          "go": "Character",
+          "type": "*character.SheetInput",
+          "required": false,
+          "nested": [
+            "character.SheetInput"
+          ]
+        },
+        {
+          "json": "universe",
+          "go": "Universe",
+          "type": "*universe.CardInput",
+          "required": false,
+          "nested": [
+            "universe.CardInput"
+          ]
         }
       ]
     },
@@ -7236,6 +7294,21 @@
           "type": "int64",
           "required": true,
           "nested": []
+        }
+      ]
+    },
+    "EntityAvatarsResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "avatars",
+          "go": "Avatars",
+          "type": "[]media.Avatar",
+          "required": true,
+          "nested": [
+            "media.Avatar"
+          ]
         }
       ]
     },
@@ -13318,6 +13391,33 @@
         }
       ]
     },
+    "images.CardPrompt": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "height",
+          "go": "Height",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "prompt",
+          "go": "Prompt",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "width",
+          "go": "Width",
+          "type": "int",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "library.Tally": {
       "custom": false,
       "empty": false,
@@ -13785,6 +13885,33 @@
           "json": "updated_at",
           "go": "UpdatedAt",
           "type": "int64",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "media.Avatar": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "asset_id",
+          "go": "AssetID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "entity_id",
+          "go": "EntityID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "entity_kind",
+          "go": "EntityKind",
+          "type": "string",
           "required": true,
           "nested": []
         }

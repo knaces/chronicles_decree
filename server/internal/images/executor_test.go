@@ -761,11 +761,11 @@ func TestExecutorEntityImageFlow(t *testing.T) {
 			t.Fatalf("requests = %d", len(requests))
 		}
 		req := requests[0]
-		wantPrompt := buildEntityPrompt("character", details, env.settings.pieces)
+		wantPrompt := buildEntityPrompt(details, env.settings.pieces.Style)
 		if req.Prompt != wantPrompt {
 			t.Fatalf("entity prompt = %q, want %q", req.Prompt, wantPrompt)
 		}
-		for _, want := range []string{"Portrait of Mira", "A tall ranger", "Likes rain", "watercolor", "post"} {
+		for _, want := range []string{"Portrait of Mira", "A tall ranger", "Likes rain", "watercolor"} {
 			if !strings.Contains(req.Prompt, want) {
 				t.Fatalf("entity prompt missing %q: %s", want, req.Prompt)
 			}

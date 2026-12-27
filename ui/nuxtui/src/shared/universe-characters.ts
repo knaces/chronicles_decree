@@ -17,6 +17,11 @@ export function bundledCharacterKey(name: string, taken: readonly string[]): str
   return key;
 }
 
+/** The universe of a gallery id, whoever's gallery it is. */
+export function mediaUniverseId(mediaId: string): string {
+  return mediaId.split('.', 1)[0] ?? mediaId;
+}
+
 /** The gallery of a bundled character belongs to its universe. */
 export function bundledCharacterMediaId(universeId: string, key: string): string {
   return `${universeId}.${key}`;

@@ -30,6 +30,7 @@ import { panelTabFor, useChatWorkspacePanels } from '@/composables/chatWorkspace
 import { useHotkeys } from '@/composables/hotkeys';
 import { provideViewDisplay } from '@/composables/view-display';
 import { provideViewExpressions } from '@/composables/view-expressions';
+import { provideViewAvatars } from '@/composables/view-avatars';
 import { provideViewMacros } from '@/composables/view-macros';
 import { useLiveAnnouncement } from '@/composables/use-live-announcement';
 import { DEDUPE_CAP, markBounded, pruneAbsent } from '@/shared/dedupe';
@@ -40,6 +41,7 @@ const props = defineProps<{ chatId: string }>();
 
 const chat = useChatStore();
 provideViewMacros();
+provideViewAvatars();
 provideViewExpressions();
 provideViewDisplay();
 const workspace = useChatWorkspaceStore();

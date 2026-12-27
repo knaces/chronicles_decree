@@ -95,7 +95,7 @@ func NewRegistry() *Registry {
 	})
 	must(Command{
 		Name: "image", Aliases: []string{"img"}, Summary: "Start an image action",
-		Usage: "/image [scene|focus|raw|edit] ...", Contexts: allContexts,
+		Usage: "/image [scene|focus|raw] ...", Contexts: allContexts,
 		Handler: submit("image"),
 	})
 	must(Command{

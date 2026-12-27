@@ -14,6 +14,7 @@ import type {
 import { guidedAboutOf, guidedOpeningWords, isGuidedNewHost } from '@/stores/guided-helpers';
 import type { GuidedAbout } from '@/stores/guided-helpers';
 import { isGuidedWork, partyWork } from '@/shared/jobs';
+import { mediaUniverseId } from '@/shared/universe-characters';
 
 /** JobDoc mirror shape exposed through the jobs-core activity item wrapper. */
 export type ActivityJobDoc = ActivityJobItem['job'];
@@ -363,7 +364,7 @@ export function activityTargetLabel(item: ActivityHelperItem, names: ActivityNam
   if (!chatId && !isGuided && facts.owner) {
     const ownerKind = cleanText(facts.owner.kind);
     const ownerId = nonEmptyString(facts.owner.id);
-    if (ownerKind === 'universe' && ownerId) parts.push(named('universe', ownerId, 'Universe'));
+    if (ownerKind === 'universe' && ownerId) parts.push(named('universe', mediaUniverseId(ownerId), 'Universe'));
     else if (ownerKind === 'character' && ownerId) {
       parts.push(named('character', ownerId, 'Character'));
     }

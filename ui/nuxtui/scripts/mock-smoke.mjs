@@ -5967,6 +5967,23 @@ async function main() {
     charMediaAfter.status === 200 && charMediaAfter.body.assets.some((a) => a.id === charImageFrames[charImageFrames.length - 1].data.outcome.asset_id),
   );
 
+  const avatars = await request('GET', '/media/avatars');
+  check(
+    'GET /media/avatars lists the first picture of a gallery',
+    avatars.status === 200 &&
+      avatars.body.avatars.some(
+        (a) => a.entity_kind === 'character' && a.entity_id === 'ch1' && a.asset_id === charMediaAfter.body.assets[0].id,
+      ),
+  );
+  const picturePrompt = await request('POST', '/media/picture-prompt', {
+    body: { character: { name: 'Ada', data: { description: { description: 'A baker.' }, notes: { description: '' } } } },
+  });
+  check(
+    'POST /media/picture-prompt describes an unsaved card',
+    picturePrompt.status === 200 && picturePrompt.body.prompt === 'Portrait of Ada\nA baker.' && picturePrompt.body.width > 0,
+  );
+  expectError('POST /media/picture-prompt without a card -> 400', await request('POST', '/media/picture-prompt', { body: {} }), 400, 'validation');
+
   // Universe owner actions SSE + gallery asset (Part A)
   const universeMissingAction = await request('POST', '/universes/missing/actions', {
     headers: { 'Idempotency-Key': 'smoke-universe-missing' },

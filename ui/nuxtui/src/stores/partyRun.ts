@@ -11,11 +11,11 @@ import { useChatStore } from './chat';
 /** What a party chat does right now, for its bar. */
 export type PartyRunView =
   | { state: 'idle' }
-  | { state: 'writing'; name: string; pausing: boolean }
+  | { state: 'writing'; memberId: string; name: string; pausing: boolean }
   | { state: 'choosing' }
-  | { state: 'held'; name: string }
-  | { state: 'gap'; name: string; seconds: number; done: number }
-  | { state: 'paused'; reason: NonNullable<PartyRun['paused']>; name: string; error: string | null };
+  | { state: 'held'; memberId: string; name: string }
+  | { state: 'gap'; memberId: string; name: string; seconds: number; done: number }
+  | { state: 'paused'; reason: NonNullable<PartyRun['paused']>; memberId: string; name: string; error: string | null };
 
 export const usePartyRunStore = defineStore('partyRun', () => {
   const chat = useChatStore();
@@ -48,18 +48,21 @@ export const usePartyRunStore = defineStore('partyRun', () => {
     });
     if (at?.asked || writing || worldAsked.value) {
       const name = at?.asked ? speakerName(at.next) : worldAsked.value ? 'The world' : (writing?.name ?? '');
-      return { state: 'writing', name, pausing: at?.paused != null };
+      const memberId = (at?.asked ? at.next?.memberId : worldAsked.value ? WORLD_ID : writing?.id) ?? '';
+      return { state: 'writing', memberId, name, pausing: at?.paused != null };
     }
     if (!at) return { state: 'idle' };
     const name = speakerName(at.next);
-    if (at.paused !== null) return { state: 'paused', reason: at.paused, name, error: at.error };
+    const memberId = at.next?.memberId ?? '';
+    if (at.paused !== null) return { state: 'paused', reason: at.paused, memberId, name, error: at.error };
     if (!at.next) return { state: 'choosing' };
-    if (chat.draftText.trim() !== '') return { state: 'held', name };
+    if (chat.draftText.trim() !== '') return { state: 'held', memberId, name };
     const end = gapEnd(at, brakes.value.pace, at.next.afterRowId);
     if (end === null || !at.gap || end <= now.value) return { state: 'choosing' };
     const length = Math.max(1, end - at.gap.from);
     return {
       state: 'gap',
+      memberId,
       name,
       seconds: Math.ceil((end - now.value) / 1000),
       done: Math.min(100, Math.max(0, ((now.value - at.gap.from) / length) * 100)),

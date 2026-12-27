@@ -14,6 +14,7 @@ import (
 
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/httpapi"
+	"chronicles-decree/server/internal/images"
 	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/universe"
 )
@@ -100,6 +101,9 @@ func TestEntityMediaRouteRegistrationMetadata(t *testing.T) {
 		}
 	}
 	wants := append(kindWants("/characters"), kindWants("/universes")...)
+	wants = append(wants,
+		wantRoute{http.MethodGet, "/media/avatars", noReq, reflect.TypeOf(httpapi.EntityAvatarsResponse{}), false},
+		wantRoute{http.MethodPost, "/media/picture-prompt", reflect.TypeOf(httpapi.CardPicturePromptRequest{}), reflect.TypeOf(images.CardPrompt{}), false})
 	expected := make(map[string]wantRoute, len(wants))
 	for _, w := range wants {
 		expected[w.method+" "+w.path] = w

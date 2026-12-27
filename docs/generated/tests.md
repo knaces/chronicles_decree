@@ -836,6 +836,8 @@ No test functions.
 - TestPartySpeaksBeforeImageInItsPlace
 - TestPartyStaysParallelAfterOneRefusal
 - TestPartyWaitsPerConnection
+- TestPictureOfABundledCharacter
+- TestPicturePromptOfAnUnsavedCard
 - TestPicturePromptStaysSeparateWhenSharingCostsMoreOrIsUnknown
 - TestProfileCompressionOwnershipBoundary
 - TestProfileConfigDefaultsAndSeedsFlow

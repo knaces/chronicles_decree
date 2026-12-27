@@ -29,6 +29,7 @@ import {
   adoptCharacterSheet,
   buildCharacterUpdateBody,
   characterDraftValueFromSheet,
+  characterPictureCard,
   characterEchoFromSheet,
   editorEntityId,
 } from './editor-helpers';
@@ -337,6 +338,7 @@ function requestDelete(): void {
             :entity-id="entityId"
             :entity-label="entityLabel"
             :entity="entity"
+            :card="() => characterPictureCard(value!)"
           />
         </section>
 

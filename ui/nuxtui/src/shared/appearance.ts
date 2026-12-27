@@ -76,6 +76,8 @@ export interface Appearance {
   speech: TextColor;
   /** Color of *emphasized text* in messages. */
   action: TextColor;
+  /** Who wrote a message shows as a picture beside the name. */
+  chatAvatars: boolean;
   density: number;
   corners: number;
 }
@@ -91,6 +93,7 @@ export const DEFAULT_APPEARANCE: Readonly<Appearance> = {
   appFontName: '',
   speech: 'gold',
   action: 'muted',
+  chatAvatars: true,
   density: 1,
   corners: 0.375,
 };
@@ -126,6 +129,7 @@ export function parseAppearance(value: unknown): Appearance {
     appFontName: fontName(raw.appFontName),
     speech: oneOf<TextColor>(TEXT_COLORS, raw.speech, base.speech),
     action: oneOf<TextColor>(TEXT_COLORS, raw.action, base.action),
+    chatAvatars: typeof raw.chatAvatars === 'boolean' ? raw.chatAvatars : base.chatAvatars,
     density: oneOf<number>(DENSITIES, raw.density, base.density),
     corners: oneOf<number>(CORNERS, raw.corners, base.corners),
   };

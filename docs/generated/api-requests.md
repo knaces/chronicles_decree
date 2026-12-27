@@ -3939,6 +3939,51 @@ Type: `FavoriteRequest`
 |---|---|---|---|---|
 | `favorite` | Favorite | `bool` | yes | - |
 
+## GET /media/avatars
+
+- Access: `session`
+- Summary: List the first picture of every character and universe gallery
+- Request type: `NoRequest`
+- Response type: `EntityAvatarsResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `EntityAvatarsResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `avatars` | Avatars | `[]media.Avatar` | yes | nested shape: media.Avatar |
+
+## POST /media/picture-prompt
+
+- Access: `session`
+- Summary: Build the picture prompt and size for a character or universe that may be unsaved
+- Request type: `CardPicturePromptRequest`
+- Response type: `images.CardPrompt`
+
+### Request
+
+Type: `CardPicturePromptRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `character` | Character | `*character.SheetInput` | no | nested shape: character.SheetInput |
+| `universe` | Universe | `*universe.CardInput` | no | nested shape: universe.CardInput |
+
+### Response
+
+Type: `images.CardPrompt`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `height` | Height | `int` | yes | - |
+| `prompt` | Prompt | `string` | yes | - |
+| `width` | Width | `int` | yes | - |
+
 ## POST /models/fallback/refresh
 
 - Access: `session`
@@ -6240,6 +6285,18 @@ Nested struct shapes referenced by route request and response field tables.
 | `personality` | Personality | `string` | no | - |
 | `voice` | Voice | `string` | no | - |
 
+### character.SheetInput
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `created_by` | CreatedBy | `string` | no | - |
+| `created_date` | CreatedDate | `string` | no | - |
+| `data` | Data | `character.SheetData` | yes | nested shape: character.SheetData |
+| `name` | Name | `string` | yes | - |
+| `persona` | Persona | `bool` | no | - |
+| `tags` | Tags | `[]string` | no | - |
+| `version` | Version | `string` | no | - |
+
 ### chat.Preview
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -6422,6 +6479,14 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `revision` | Revision | `int64` | yes | - |
 | `spec` | Spec | `json.RawMessage` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
+
+### media.Avatar
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `asset_id` | AssetID | `string` | yes | - |
+| `entity_id` | EntityID | `string` | yes | - |
+| `entity_kind` | EntityKind | `string` | yes | - |
 
 ### modelinfo.Status
 

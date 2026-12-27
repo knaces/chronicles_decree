@@ -22,14 +22,15 @@ import { useChatRowUiStore, useChatStore } from '@/stores';
 import type { LiveStageVM } from '@/stores';
 import {
   EMPTY_MESSAGE_PARTS,
-  avatarFor,
   splitBadges,
   stageBadges,
   stageDisplayName,
 } from './helpers';
 import ChatProse from './ChatProse.vue';
+import { injectViewAvatars } from '@/composables/view-avatars';
 import { injectViewExpressions } from '@/composables/view-expressions';
 import { injectViewMacros } from '@/composables/view-macros';
+import EntityAvatar from '@/components/media/EntityAvatar.vue';
 import ExpressionPortrait from './ExpressionPortrait.vue';
 import { speakerIdOf } from '@/shared/expressions';
 
@@ -37,10 +38,8 @@ const props = withDefaults(
   defineProps<{
     stage: LiveStageVM;
     turnKey?: string | null;
-    /** Optional avatar image source supplied by the host; no avatar when absent. */
-    avatarSrc?: string | null;
   }>(),
-  { turnKey: null, avatarSrc: null },
+  { turnKey: null },
 );
 
 const chat = useChatStore();
@@ -59,17 +58,23 @@ const names = injectViewMacros();
 const displayName = computed(() => stageDisplayName(props.stage, memberNames.value, names.value));
 
 const expressions = injectViewExpressions();
+/** Who writes this, as a committed row would say it; null for several at once. */
+const speaking = computed(() =>
+  props.stage.kind === 'party_group'
+    ? null
+    : {
+        role: props.stage.role === 'user' ? 'user' : 'assistant',
+        origin: props.stage.memberId ? 'party' : props.stage.origin,
+        member_id: props.stage.memberId ?? '',
+      },
+);
 // The speaker's last picture holds the place while the new reply streams.
 const feeling = computed(() => {
-  if (props.stage.kind === 'party_group') return null;
-  const member = speakerIdOf({
-    role: 'assistant',
-    origin: props.stage.memberId ? 'party' : props.stage.origin,
-    member_id: props.stage.memberId ?? '',
-  });
+  const member = speaking.value && speakerIdOf(speaking.value);
   return member === null ? null : (expressions.value?.speaker(member) ?? null);
 });
-const avatar = computed(() => avatarFor(displayName.value, props.avatarSrc));
+const avatars = injectViewAvatars();
+const avatar = computed(() => (feeling.value?.src || !speaking.value ? null : (avatars.value?.row(speaking.value) ?? null)));
 const active = computed(
   () => props.stage.state === 'start' || props.stage.state === 'streaming',
 );
@@ -159,7 +164,6 @@ onBeforeUnmount(() => {
     :id="props.stage.id"
     :role="stageRole"
     :parts="EMPTY_MESSAGE_PARTS"
-    :avatar="avatar"
     variant="naked"
     color="neutral"
     side="left"
@@ -168,10 +172,11 @@ onBeforeUnmount(() => {
     :data-stage-id="props.stage.id"
     :aria-busy="active ? 'true' : 'false'"
     :aria-label="`Live stage from ${displayName}`"
-    :ui="{ header: 'mb-0.5 items-start gap-2', container: 'gap-2 pb-0', body: 'min-w-0 flex-1', content: 'space-y-1', leadingAvatarSize: 'md' }"
+    :ui="{ header: 'mb-0.5 items-start gap-2', container: 'gap-2 pb-0', body: 'min-w-0 flex-1', content: 'space-y-1' }"
   >
     <template #header>
-      <div class="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-x-2">
+      <EntityAvatar v-if="avatar !== null" :src="avatar" :name="displayName" openable class="size-10" />
+      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2" :class="avatar === null ? 'min-h-7' : 'min-h-10'">
         <span class="text-control font-semibold text-highlighted">{{ displayName }}</span>
         <UBadge
           v-for="badge in badgeParts.visible"
@@ -210,7 +215,7 @@ onBeforeUnmount(() => {
           <template v-else>not saved yet</template>
         </span>
       </div>
-      <div class="ml-auto flex shrink-0 items-center gap-1 text-muted max-md:gap-3">
+      <div class="ml-auto flex shrink-0 items-center gap-1 text-muted max-md:gap-3" :class="avatar === null ? '' : 'min-h-10'">
         <UPopover @update:open="onDetailsOpen">
           <UButton
             :icon="icons.info"

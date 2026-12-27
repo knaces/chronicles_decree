@@ -33,6 +33,39 @@ func listAssetsTx(ctx context.Context, tx storage.Tx, kind, id string) ([]Asset,
 	return out, rows.Err()
 }
 
+// Avatar is the first picture of one gallery, which stands for its owner in
+// lists and chats.
+type Avatar struct {
+	EntityKind string `json:"entity_kind"`
+	EntityID   string `json:"entity_id"`
+	AssetID    string `json:"asset_id"`
+}
+
+// Avatars lists the first picture of every gallery that has one.
+func (m *Manager) Avatars(ctx context.Context) ([]Avatar, error) {
+	out := []Avatar{}
+	err := m.db.Read(ctx, func(tx storage.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT entity_kind, entity_id, id FROM entity_media`+galleryOrder)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		seen := map[[2]string]bool{}
+		for rows.Next() {
+			var a Avatar
+			if err := rows.Scan(&a.EntityKind, &a.EntityID, &a.AssetID); err != nil {
+				return err
+			}
+			if owner := [2]string{a.EntityKind, a.EntityID}; !seen[owner] {
+				seen[owner] = true
+				out = append(out, a)
+			}
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
 // AddMany validates every image, then stores them at the end of the gallery in
 // the given order with shared tags and note.
 func (m *Manager) AddMany(ctx context.Context, kind, id string, images [][]byte, tags []string, note string) ([]Asset, error) {

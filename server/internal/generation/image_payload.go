@@ -24,8 +24,10 @@ type ImagePayload struct {
 	AnchorTurnID string  `json:"anchor_turn_id"`
 	VariantOf    string  `json:"variant_of"`
 	// ReplyRowID marks an automatic picture and names the reply it shows.
-	ReplyRowID string                  `json:"reply_row_id,omitempty"`
-	Snapshot   *ImageAdmissionSnapshot `json:"snapshot,omitempty"`
+	ReplyRowID string `json:"reply_row_id,omitempty"`
+	// Tags go on a gallery picture beside "generated"; a chat picture has none.
+	Tags     []string                `json:"tags,omitempty"`
+	Snapshot *ImageAdmissionSnapshot `json:"snapshot,omitempty"`
 }
 
 // ImageRegeneratePayload is the chat image.regenerate action payload.
@@ -71,7 +73,7 @@ type ImageOverrides struct {
 
 func isImageMode(mode string) bool {
 	switch mode {
-	case "scene", "focus", "raw", "edit":
+	case "scene", "focus", "raw":
 		return true
 	}
 	return false
@@ -84,7 +86,7 @@ func NormalizeImageMode(mode *string) (string, error) {
 	}
 	m := strings.TrimSpace(*mode)
 	if !isImageMode(m) {
-		return "", apperr.Validation("invalid action payload", "mode must be scene, focus, raw, or edit")
+		return "", apperr.Validation("invalid action payload", "mode must be scene, focus, or raw")
 	}
 	return m, nil
 }

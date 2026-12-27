@@ -9,7 +9,9 @@ import (
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/images"
 	"chronicles-decree/server/internal/media"
+	"chronicles-decree/server/internal/space"
 )
 
 const (
@@ -24,6 +26,11 @@ const (
 // by characters and universes.
 func RegisterEntityMediaRoutes(reg *Registry, deps Deps) {
 	h := &handlers{deps: deps}
+
+	Register[NoRequest, EntityAvatarsResponse](reg, http.MethodGet, "/media/avatars",
+		"List the first picture of every character and universe gallery", AccessSession, h.entityAvatars)
+	Register[CardPicturePromptRequest, images.CardPrompt](reg, http.MethodPost, "/media/picture-prompt",
+		"Build the picture prompt and size for a character or universe that may be unsaved", AccessSession, h.cardPicturePrompt)
 
 	// Bulk gallery operations.
 	for _, g := range []struct{ path, kind string }{
@@ -114,6 +121,28 @@ func entityMediaManager(c *Call) (*media.Manager, error) {
 		return nil, apperr.NotConfigured("httpapi: media manager is not configured")
 	}
 	return c.Space.Media, nil
+}
+
+func (h *handlers) entityAvatars(c *Call, _ NoRequest) (EntityAvatarsResponse, error) {
+	mgr, err := entityMediaManager(c)
+	if err != nil {
+		return EntityAvatarsResponse{}, err
+	}
+	avatars, err := mgr.Avatars(c.Context)
+	return EntityAvatarsResponse{Avatars: avatars}, err
+}
+
+func (h *handlers) cardPicturePrompt(c *Call, req CardPicturePromptRequest) (images.CardPrompt, error) {
+	if c.Space == nil || c.Space.Images == nil {
+		return images.CardPrompt{}, apperr.NotConfigured("httpapi: images manager is not configured")
+	}
+	switch {
+	case req.Character != nil && req.Universe == nil:
+		return c.Space.Images.CardPrompt(c.Context, space.CharacterPicture(req.Character.Name, req.Character.Data))
+	case req.Universe != nil && req.Character == nil:
+		return c.Space.Images.CardPrompt(c.Context, space.UniversePicture(req.Universe.Name, req.Universe.Data))
+	}
+	return images.CardPrompt{}, apperr.Validation("invalid picture prompt request", "send either a character or a universe")
 }
 
 func (h *handlers) listEntityMedia(c *Call, kind string) (EntityMediaListResponse, error) {

@@ -40,17 +40,6 @@ export function speakerName(
   return names?.universe || 'Assistant';
 }
 
-export interface AvatarVM {
-  src: string;
-  alt: string;
-}
-
-/** Row portrait; undefined without an image (the header already names the speaker). */
-export function avatarFor(name: string, src?: string | null): AvatarVM | undefined {
-  const url = typeof src === 'string' ? src.trim() : '';
-  return url.length > 0 ? { src: url, alt: name.trim() } : undefined;
-}
-
 export function formatTimestamp(ms: number | null | undefined): string {
   if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) return '';
   const date = new Date(ms);

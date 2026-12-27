@@ -240,6 +240,13 @@ export const AuthStatusResponseSchema = z.looseObject({
 });
 export type AuthStatusResponse = z.infer<typeof AuthStatusResponseSchema>;
 
+export const AvatarSchema = z.looseObject({
+  asset_id: z.string(),
+  entity_id: z.string(),
+  entity_kind: z.string(),
+});
+export type Avatar = z.infer<typeof AvatarSchema>;
+
 export const BackupSchema = z.looseObject({
   bytes: z.number().int(),
   created_at: z.number().int(),
@@ -811,6 +818,47 @@ export const CardInputStrictSchema = z.strictObject({
   version: z.string().optional(),
 });
 export type CardInputStrict = z.infer<typeof CardInputStrictSchema>;
+
+export const SheetInputSchema = z.looseObject({
+  created_by: z.string().optional(),
+  created_date: z.string().optional(),
+  data: SheetDataSchema,
+  name: z.string(),
+  persona: z.boolean().optional(),
+  tags: z.array(z.string()).optional(),
+  version: z.string().optional(),
+});
+export type SheetInput = z.infer<typeof SheetInputSchema>;
+
+export const SheetInputStrictSchema = z.strictObject({
+  created_by: z.string().optional(),
+  created_date: z.string().optional(),
+  data: SheetDataStrictSchema,
+  name: z.string(),
+  persona: z.boolean().optional(),
+  tags: z.array(z.string()).optional(),
+  version: z.string().optional(),
+});
+export type SheetInputStrict = z.infer<typeof SheetInputStrictSchema>;
+
+export const CardPicturePromptRequestSchema = z.looseObject({
+  character: SheetInputSchema.nullable().optional(),
+  universe: CardInputSchema.nullable().optional(),
+});
+export type CardPicturePromptRequest = z.infer<typeof CardPicturePromptRequestSchema>;
+
+export const CardPicturePromptRequestStrictSchema = z.strictObject({
+  character: SheetInputStrictSchema.nullable().optional(),
+  universe: CardInputStrictSchema.nullable().optional(),
+});
+export type CardPicturePromptRequestStrict = z.infer<typeof CardPicturePromptRequestStrictSchema>;
+
+export const CardPromptSchema = z.looseObject({
+  height: z.number().int(),
+  prompt: z.string(),
+  width: z.number().int(),
+});
+export type CardPrompt = z.infer<typeof CardPromptSchema>;
 
 export const SchemaSchema = z.looseObject({
   type: z.string(),
@@ -1843,6 +1891,11 @@ export const DisplayTextStrictSchema = z.strictObject({
   text: z.string(),
 });
 export type DisplayTextStrict = z.infer<typeof DisplayTextStrictSchema>;
+
+export const EntityAvatarsResponseSchema = z.looseObject({
+  avatars: z.array(AvatarSchema),
+});
+export type EntityAvatarsResponse = z.infer<typeof EntityAvatarsResponseSchema>;
 
 export const EntityMediaAssetResponseSchema = z.looseObject({
   created_at: z.number().int(),
@@ -3149,28 +3202,6 @@ export const SharedFilesResponseSchema = z.looseObject({
   files: z.array(FileInfoSchema),
 });
 export type SharedFilesResponse = z.infer<typeof SharedFilesResponseSchema>;
-
-export const SheetInputSchema = z.looseObject({
-  created_by: z.string().optional(),
-  created_date: z.string().optional(),
-  data: SheetDataSchema,
-  name: z.string(),
-  persona: z.boolean().optional(),
-  tags: z.array(z.string()).optional(),
-  version: z.string().optional(),
-});
-export type SheetInput = z.infer<typeof SheetInputSchema>;
-
-export const SheetInputStrictSchema = z.strictObject({
-  created_by: z.string().optional(),
-  created_date: z.string().optional(),
-  data: SheetDataStrictSchema,
-  name: z.string(),
-  persona: z.boolean().optional(),
-  tags: z.array(z.string()).optional(),
-  version: z.string().optional(),
-});
-export type SheetInputStrict = z.infer<typeof SheetInputStrictSchema>;
 
 export const SillyTavernExistingSchema = z.looseObject({
   action: z.string(),
