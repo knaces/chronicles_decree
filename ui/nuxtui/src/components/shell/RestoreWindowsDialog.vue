@@ -8,7 +8,7 @@
 // leave the record listed for retry.
 import { computed, Teleport } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import { useToast } from '@nuxt/ui/composables/useToast';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import UCard from '@nuxt/ui/components/Card.vue';
 import UEmpty from '@nuxt/ui/components/Empty.vue';
 import UPageList from '@nuxt/ui/components/PageList.vue';
@@ -31,7 +31,7 @@ import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 defineProps<{ context?: SurfaceContext }>();
 
 const ui = useUiStateStore();
-const toast = useToast();
+const toasts = useOutcomeToasts();
 const offerOtherScreens = useOtherScreensOffer();
 const { target: footerTarget } = useOverlayDialogFooter();
 
@@ -56,7 +56,7 @@ function openRecord(record: WindowRecord): void {
     record.instanceKey,
   );
   if (!outcome.ok) {
-    toast.add(windowOpenFailureNotice(outcome, recordTitle(record)));
+    toasts.notice(windowOpenFailureNotice(outcome, recordTitle(record)));
     return;
   }
   void offerOtherScreens();
@@ -65,7 +65,7 @@ function openRecord(record: WindowRecord): void {
 function restoreAll(): void {
   if (empty.value) return;
   const result = restoreWindows();
-  if (result.blocked > 0) toast.add(restoreBlockedNotice(result.blocked));
+  if (result.blocked > 0) toasts.notice(restoreBlockedNotice(result.blocked));
   void offerOtherScreens();
 }
 </script>

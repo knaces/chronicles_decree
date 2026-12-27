@@ -15,7 +15,7 @@ import type {
   CommandPaletteGroup,
   CommandPaletteItem,
 } from '@nuxt/ui/components/CommandPalette.vue';
-import { useToast } from '@nuxt/ui/composables/useToast';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import type { ChatSearchHit, ChatSearchSnippetPart } from '@/contracts/wire.generated';
 import SearchSnippet from '@/components/chat/SearchSnippet.vue';
 import { searchHitParts } from '@/shared/search';
@@ -61,7 +61,7 @@ const GLOBAL_SEARCH_LIMIT = 10;
 const router = useRouter();
 const chats = useChatsStore();
 const session = useSessionStore();
-const toast = useToast();
+const toasts = useOutcomeToasts();
 
 const searchTerm = ref('');
 const signingOut = ref(false);
@@ -220,11 +220,7 @@ async function signOut(): Promise<void> {
   try {
     const ok = await session.logout();
     if (!ok) {
-      toast.add({
-        title: 'Log out failed',
-        description: session.error?.message ?? 'Unable to log out',
-        color: 'error',
-      });
+      toasts.failed('Log out failed', session.error?.message ?? 'Unable to log out');
     }
   } finally {
     signingOut.value = false;

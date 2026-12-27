@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { nextTick, reactive } from 'vue';
 import { useToast } from '@nuxt/ui/composables/useToast';
+import { resetErrorNotice } from '../error-notice';
 import { useSaveToast } from '../use-save-toast';
 
 function setup() {
@@ -39,6 +40,7 @@ describe('useSaveToast', () => {
     Object.assign(state, { saving: false, error: 'Name is taken' });
     expect(await shown()).toEqual([['error', 'Name is taken']]);
 
+    resetErrorNotice();
     Object.assign(state, { saving: true, error: '' });
     await nextTick();
     Object.assign(state, { saving: false, conflict: 'Changed elsewhere' });

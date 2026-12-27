@@ -9,7 +9,7 @@ import { useRouter } from 'vue-router';
 import type { RouteLocationRaw } from 'vue-router';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
-import { useToast } from '@nuxt/ui/composables/useToast';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import type { TopBarMenuItem } from '@/components/container/types';
 import { icons } from '@/design/icons';
 import { getMenuAction } from '@/app/menus';
@@ -18,7 +18,7 @@ import { derivedAuthSummary, logoutAvailable } from '@/stores/auth-modes';
 
 const router = useRouter();
 const session = useSessionStore();
-const toast = useToast();
+const toasts = useOutcomeToasts();
 
 function pushRoute(target: RouteLocationRaw): void {
   void router.push(target).catch(() => {
@@ -35,11 +35,7 @@ async function signOut(): Promise<void> {
   session.clearError();
   const ok = await session.logout();
   if (!ok) {
-    toast.add({
-      title: 'Log out failed',
-      description: session.error?.message ?? 'Unable to log out',
-      color: 'error',
-    });
+    toasts.failed('Log out failed', session.error?.message ?? 'Unable to log out');
   }
 }
 

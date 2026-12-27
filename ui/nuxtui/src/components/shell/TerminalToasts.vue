@@ -19,6 +19,7 @@ import {
   toastTitle,
   visibleChatIdsForRoute,
 } from '@/components/activity/activity-helpers';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { useTargetNames } from '@/composables/use-target-names';
 import { useChatPanelDrawer } from '@/components/chat/chat-panel-drawer';
 import { isTerminalJob, jobChatId } from '@/stores/jobs-core';
@@ -38,6 +39,7 @@ const media = useMediaStore();
 const route = useRoute();
 const { shownRouteName } = useChatRoute();
 const toast = useToast();
+const outcome = useOutcomeToasts();
 const { isNarrow, drawerSide } = useChatPanelDrawer();
 
 function activeChatId(): string | null {
@@ -122,6 +124,10 @@ watch(
       const visibleToast = jobs.shouldToastTerminal(job, visibilityContext(job));
       if (!jobs.consumeTerminal(job.id)) continue;
       if (!visibleToast) continue;
+      if (job.state === 'error') {
+        outcome.failed(toastTitle(job), toastDescription(job, targetNames));
+        continue;
+      }
       const duration = jobs.toastDurationMs(job);
       toast.add({
         title: toastTitle(job),

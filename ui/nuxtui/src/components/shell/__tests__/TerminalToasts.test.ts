@@ -182,8 +182,8 @@ describe('TerminalToasts', () => {
       color: 'neutral',
       duration: 5000,
     });
-    // Store returns null for persistent error toasts; Nuxt UI uses duration 0.
-    expect(mocks.add).toHaveBeenNthCalledWith(3, {
+    // The window's one error notice, which stays until it is closed.
+    expect(mocks.add.mock.calls[2]![0]).toMatchObject({
       title: 'Guided failed',
       description: 'Model failed (upstream) - Guided add',
       color: 'error',

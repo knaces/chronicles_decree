@@ -3,7 +3,6 @@
 // so popout/focus/dock and the panel tab view-model live here; components and
 // the workspace compose them over `useChatWorkspaceStore`.
 import type { PanelTabChoice, SurfaceTab } from '@/components/container/types';
-import { useToast } from '@nuxt/ui/composables/useToast';
 import { useRoute, useRouter } from 'vue-router';
 import { icons } from '@/design/icons';
 import {
@@ -21,6 +20,7 @@ import {
   panelSurfaces,
   windowOpenFailureNotice,
 } from '@/surfaces';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { usePopOut } from '@/surfaces/pop-out';
 import type { OpenSurfaceWindowResult, SurfaceContext } from '@/surfaces';
 import {
@@ -56,7 +56,7 @@ export function useChatWorkspacePanels() {
   const connections = useConnectionsStore();
   const route = useRoute();
   const router = useRouter();
-  const toast = useToast();
+  const toasts = useOutcomeToasts();
   const popOut = usePopOut();
   const dockRuntime = createWindowDockRuntime(route, router, workspace, connections);
 
@@ -113,7 +113,7 @@ export function useChatWorkspacePanels() {
     if (!result.ok) {
       const definition = getSurface(surfaceId);
       const label = definition ? definition.title({ surfaceId, chatId }) : surfaceId;
-      toast.add(windowOpenFailureNotice(result, label));
+      toasts.notice(windowOpenFailureNotice(result, label));
     }
   }
 

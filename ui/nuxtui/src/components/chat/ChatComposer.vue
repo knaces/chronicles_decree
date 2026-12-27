@@ -26,10 +26,10 @@ import {
 } from '@/app/hotkeys';
 import { useDictation } from '@/composables/use-dictation';
 import { useDisposed } from '@/composables/use-disposed';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { copyToClipboard } from '@/components/context/context-helpers';
 import { icons } from '@/design/icons';
 import { errorReason } from '@/shared/errors';
-import { toastDurationMs } from '@/stores/jobs-core';
 import type { UiError } from '@/stores/types';
 import { entityDisplayName } from '@/shared/entities';
 import {
@@ -224,28 +224,23 @@ function announce(title: string): void {
   toast.add({ title, color: 'info' });
 }
 
-let failedToast: string | number | null = null;
+const outcome = useOutcomeToasts();
+let dropFailure: (() => void) | null = null;
 
-/** Why a command did not work: one toast, until it is closed or the next send. The text stays in the box. */
+/** Why a command did not work, until it is closed or the next send: the text it is about stays in the box. */
 function commandFailed(message: string, error?: UiError | null): void {
   dropFailedToast();
-  failedToast = toast.add({
-    title: message,
+  dropFailure = outcome.failed(
+    message,
     // The id only helps where the server itself went wrong.
-    description:
-      errorReason(error) ||
+    errorReason(error) ||
       (error?.requestId && (error.status ?? 0) >= 500 ? `Request ID: ${error.requestId}` : undefined),
-    color: 'error',
-    icon: icons.alertCircle,
-    // Nuxt UI keeps a toast of 0 until it is closed.
-    duration: toastDurationMs({ state: 'error' }) ?? 0,
-  }).id;
+  );
 }
 
-/** Each failure has an id of its own: removing one also drops a new one with the same id. */
 function dropFailedToast(): void {
-  if (failedToast !== null) toast.remove(failedToast);
-  failedToast = null;
+  dropFailure?.();
+  dropFailure = null;
 }
 const hasText = computed(() => chat.draftText.trim().length > 0);
 

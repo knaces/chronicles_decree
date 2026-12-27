@@ -1,6 +1,7 @@
 // Pop a surface out of the page it is on: opens (or focuses) its browser window
 // and says so when that fails.
 import { useToast } from '@nuxt/ui/composables/useToast';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { getSurface } from './registry';
 import type { SurfaceContext } from './types';
 import { allowOtherScreens, otherScreensNeedPermission } from './window-spots';
@@ -23,12 +24,12 @@ export function useOtherScreensOffer(): () => Promise<void> {
 }
 
 export function usePopOut(): (id: string, context: SurfaceContext) => OpenSurfaceWindowResult {
-  const toast = useToast();
+  const toasts = useOutcomeToasts();
   const offerOtherScreens = useOtherScreensOffer();
   return (id, context) => {
     const result = openSurfaceWindow(id, context);
     if (result.ok) void offerOtherScreens();
-    else toast.add(windowOpenFailureNotice(result, getSurface(id)?.title(context) ?? id));
+    else toasts.notice(windowOpenFailureNotice(result, getSurface(id)?.title(context) ?? id));
     return result;
   };
 }

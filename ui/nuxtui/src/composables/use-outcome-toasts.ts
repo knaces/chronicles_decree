@@ -1,10 +1,11 @@
 // The one way an action says how it ended: a toast. A failure is also kept as
-// text beside its control by the caller, so the reason can be read after the
-// toast is gone. Standing notices (offline, stale, conflicts) are not outcomes.
+// text beside its control by the caller. Every failure goes into the window's one
+// error notice, which stays until it is closed (`error-notice.ts`). Standing notices (offline, stale, conflicts) are not outcomes.
 
 import { watch } from 'vue';
 import { useToast } from '@nuxt/ui/composables/useToast';
 import { icons } from '@/design/icons';
+import { reportError } from './error-notice';
 
 export interface OutcomeToastSources {
   /** Text of the last success; each change from empty to a text is one toast. */
@@ -15,7 +16,16 @@ export interface OutcomeToastSources {
 
 export interface OutcomeToasts {
   done(title: string): void;
-  failed(title: string): void;
+  /** The result takes the error out of the notice again. */
+  failed(title: string, detail?: string): () => void;
+  /** A worded result that is an error or something milder. */
+  notice(notice: OutcomeNotice): void;
+}
+
+export interface OutcomeNotice {
+  title: string;
+  description?: string;
+  color: 'warning' | 'error';
 }
 
 export function useOutcomeToasts(sources: OutcomeToastSources = {}): OutcomeToasts {
@@ -24,8 +34,12 @@ export function useOutcomeToasts(sources: OutcomeToastSources = {}): OutcomeToas
   function done(title: string): void {
     toast.add({ title, color: 'success', icon: icons.check });
   }
-  function failed(title: string): void {
-    toast.add({ title, color: 'error', icon: icons.alertCircle });
+  function failed(title: string, detail?: string): () => void {
+    return reportError(toast, title, detail);
+  }
+  function notice(result: OutcomeNotice): void {
+    if (result.color === 'error') failed(result.title, result.description);
+    else toast.add(result);
   }
 
   for (const [source, show] of [[sources.done, done], [sources.failed, failed]] as const) {
@@ -35,5 +49,5 @@ export function useOutcomeToasts(sources: OutcomeToastSources = {}): OutcomeToas
       if (text) show(text);
     });
   }
-  return { done, failed };
+  return { done, failed, notice };
 }

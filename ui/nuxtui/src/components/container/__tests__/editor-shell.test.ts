@@ -142,7 +142,8 @@ describe('EditorShell', () => {
 
     expect(await save({ dirty: false })).toEqual(['Saved']);
     expect(await save({ error: 'Could not save' })).toEqual(['Could not save']);
-    expect(await save({ conflict: 'Server copy changed' })).toEqual(['Server copy changed']);
+    // The errors of a row share one notice.
+    expect(await save({ conflict: 'Server copy changed' })).toEqual(['2 errors']);
     expect(await save({ dirty: false })).toEqual(['Saved']);
 
     toasts.value = [];

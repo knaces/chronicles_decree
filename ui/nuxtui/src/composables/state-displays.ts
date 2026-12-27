@@ -1,7 +1,6 @@
 // The displays of the State panel as the person arranged them: their order,
 // kept per universe card, and which ones are open in their own browser window.
 import { computed } from 'vue';
-import { useToast } from '@nuxt/ui/composables/useToast';
 import { stateSections } from '@/components/context/state-view';
 import type { StateSection } from '@/components/context/state-view';
 import { chatSettingValue, makeUiKey, UI_NAMESPACE_NAMES, useChatStore, useUiStateStore } from '@/stores';
@@ -12,6 +11,7 @@ import {
   stateDisplayInstanceKey,
   windowOpenFailureNotice,
 } from '@/surfaces';
+import { useOutcomeToasts } from '@/composables/use-outcome-toasts';
 import { usePopOut } from '@/surfaces/pop-out';
 
 const SURFACE = 'chat.state';
@@ -20,7 +20,7 @@ export function useStateDisplays(chatId: () => string | null) {
   const chat = useChatStore();
   const ui = useUiStateStore();
   const popOutSurface = usePopOut();
-  const toast = useToast();
+  const toasts = useOutcomeToasts();
 
   const cardSections = computed(() =>
     stateSections(chat.extensionRecords, chat.extensionDefinitions, chat.extensionLayouts, chat.extensionPictures, chat.extensionOwners),
@@ -87,7 +87,7 @@ export function useStateDisplays(chatId: () => string | null) {
   }
   function focus(section: StateSection): void {
     const result = focusOrReopenSurfaceWindow(SURFACE, instanceKey(section));
-    if (!result.ok) toast.add(windowOpenFailureNotice(result, section.title));
+    if (!result.ok) toasts.notice(windowOpenFailureNotice(result, section.title));
   }
   /** Close the display's window, which shows it in the panel again. */
   function dock(section: StateSection): void {
