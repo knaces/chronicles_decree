@@ -118,6 +118,9 @@ func (m *Manager) reply(ctx context.Context, chatID, rowID string) (chat.Row, er
 			return row, nil
 		}
 	}
+	if rowID == "" {
+		return chat.Row{}, apperr.NotFound("there is no reply yet that this could belong to")
+	}
 	return chat.Row{}, apperr.NotFound("reply not found")
 }
 

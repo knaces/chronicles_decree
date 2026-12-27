@@ -28,6 +28,8 @@ import { useDictation } from '@/composables/use-dictation';
 import { useDisposed } from '@/composables/use-disposed';
 import { copyToClipboard } from '@/components/context/context-helpers';
 import { icons } from '@/design/icons';
+import { errorReason } from '@/shared/errors';
+import type { UiError } from '@/stores/types';
 import { entityDisplayName } from '@/shared/entities';
 import {
   useChatStore,
@@ -221,18 +223,27 @@ function announce(title: string): void {
   toast.add({ title, color: 'info' });
 }
 
-const COMMAND_FAILED_TOAST = 'command-failed';
+let failedToast: string | number | null = null;
 
 /** Why a command did not work: one toast, long enough to read. The text stays in the box. */
-function commandFailed(message: string, requestId?: string | null): void {
-  toast.add({
-    id: COMMAND_FAILED_TOAST,
+function commandFailed(message: string, error?: UiError | null): void {
+  dropFailedToast();
+  failedToast = toast.add({
     title: message,
-    description: requestId ? `Request ID: ${requestId}` : undefined,
+    // The id only helps where the server itself went wrong.
+    description:
+      errorReason(error) ||
+      (error?.requestId && (error.status ?? 0) >= 500 ? `Request ID: ${error.requestId}` : undefined),
     color: 'error',
     icon: icons.alertCircle,
     duration: 12_000,
-  });
+  }).id;
+}
+
+/** Each failure has an id of its own: removing one also drops a new one with the same id. */
+function dropFailedToast(): void {
+  if (failedToast !== null) toast.remove(failedToast);
+  failedToast = null;
 }
 const hasText = computed(() => chat.draftText.trim().length > 0);
 
@@ -859,7 +870,7 @@ async function runImageJob(
   if (!res.ok) {
     const message = res.reason ?? res.error?.message ?? 'Image generation failed';
     if (surface === 'dialog') imageDialogError.value = message;
-    else commandFailed(message, res.error?.requestId);
+    else commandFailed(message, res.error);
     if (surface === 'composer') void nextTick(focusTextarea);
     return false;
   }
@@ -920,7 +931,7 @@ async function handleSlashSubmission(
       } else {
         commandFailed(
           res.reason ?? res.error?.message ?? 'Party generation failed',
-          res.error?.requestId,
+          res.error,
         );
         void nextTick(focusTextarea);
       }
@@ -954,7 +965,7 @@ async function handleSlashSubmission(
       if (!res) {
         commandFailed(
           chat.commandError?.message ?? 'Command failed',
-          chat.commandError?.requestId,
+          chat.commandError,
         );
         void nextTick(focusTextarea);
         return;
@@ -962,7 +973,7 @@ async function handleSlashSubmission(
       if (res.kind === 'error') {
         commandFailed(
           res.message ?? chat.commandError?.message ?? 'Command failed',
-          chat.commandError?.requestId,
+          chat.commandError,
         );
         void nextTick(focusTextarea);
         return;
@@ -990,7 +1001,7 @@ async function submitDraft(): Promise<void> {
   // What is not recognized yet would land in the next message.
   dictation.cancel();
   clearComposerError();
-  toast.remove(COMMAND_FAILED_TOAST);
+  dropFailedToast();
   composerInfo.value = '';
   const parsed = parseSlashInput(chat.draftText);
   if (parsed) {

@@ -182,8 +182,8 @@ watch(showShell, (visible) => {
 </script>
 
 <template>
-  <!-- Above the footer of an editor, so a message never covers its buttons. -->
-  <UApp :toaster="{ position: 'bottom-right', ui: { viewport: 'bottom-16' } }">
+  <!-- Above the footer of an editor and the message box, so a message never covers their buttons. -->
+  <UApp :toaster="{ position: 'bottom-right', ui: { viewport: 'bottom-32' } }">
     <UMain
       v-if="!session.supported"
       class="flex min-h-dvh items-center justify-center overflow-y-auto p-6"

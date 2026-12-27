@@ -187,6 +187,9 @@ func (m *Manager) SetReplyChoices(ctx context.Context, chatID, rowID string, cho
 			return row.ID, choices, m.setRowMarks(ctx, chatID, row.ID, func(marks *TextMarks) { marks.Choices = choices })
 		}
 	}
+	if rowID == "" {
+		return "", nil, apperr.NotFound("there is no reply yet that this could belong to")
+	}
 	return "", nil, apperr.NotFound("reply not found")
 }
 

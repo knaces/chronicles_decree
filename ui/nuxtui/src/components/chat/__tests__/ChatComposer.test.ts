@@ -1057,7 +1057,9 @@ describe('ChatComposer restore chip + slash submission', () => {
     primaryButton().click();
     await settle();
     expect(toastText()).toContain('no picture named harbour');
-    expect(toastText()).not.toContain('/lastreply');
+    // The first toast leaves after its animation, and the second stays.
+    await vi.waitFor(() => expect(toastText()).not.toContain('/lastreply'));
+    expect(toastText()).toContain('no picture named harbour');
     expect(query('[data-composer-error]')).toBeNull();
     expect(mocks.chat.draftText).toBe('/background harbour');
     expect(mocks.chat.send).not.toHaveBeenCalled();
