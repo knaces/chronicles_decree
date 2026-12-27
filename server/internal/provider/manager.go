@@ -77,8 +77,8 @@ type Manager struct {
 	showProviderText func(ctx context.Context) bool
 	onCall           func(context.Context, CallReport)
 	clientAddress    atomic.Pointer[string]
-	// imageListAsked keeps when a model was last looked up, see askImageList.
-	imageListAsked sync.Map
+	// imageLists holds an imageListReading per model, see listedImage.
+	imageLists sync.Map
 }
 
 // SetCallRecorder installs the receiver of one report per tagged

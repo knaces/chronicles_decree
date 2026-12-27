@@ -339,10 +339,12 @@ func (m *Manager) entityAdmissionSnapshot(ctx context.Context, info EntityDetail
 }
 
 // connectionImageSettings puts the size, steps and CFG a connection sets before
-// those of the chat or profile: they belong to its model. A ComfyUI workflow
-// brings its own steps and CFG, so the general ones do not replace them (0).
+// those of the chat or profile: they belong to its model. The general steps and
+// CFG are for picture programs: a cloud model picks its own or refuses them, and
+// a ComfyUI workflow brings its own, so neither gets the general ones (0).
 func connectionImageSettings(snap provider.ConnectionSnapshot, settings ImageSettings) ImageSettings {
-	if snap.Options["workflow"] != nil {
+	backend, err := provider.ImageBackendFor(snap)
+	if snap.Options["workflow"] != nil || err == nil && backend != provider.ImageBackendLocal {
 		settings.Steps, settings.Cfg = 0, 0
 	}
 	width, _ := vals.IntValue(snap.Options["width"])

@@ -276,6 +276,11 @@ type Model struct {
 	// ReferenceImages is how many reference pictures the provider says an image
 	// model takes; nil is nothing.
 	ReferenceImages *int `json:"reference_images,omitempty"`
+	// ImageSizes are the only picture sizes the provider says an image model
+	// takes; none is any size in pixels, nil is nothing said. ImageAspects are
+	// the shapes it takes beside a size without one.
+	ImageSizes   []string `json:"-"`
+	ImageAspects []string `json:"-"`
 	// RetiresOn is the day the provider says it takes the model away.
 	RetiresOn string `json:"retires_on,omitempty"`
 	// ReasoningEfforts are the levels the provider says the model has, none

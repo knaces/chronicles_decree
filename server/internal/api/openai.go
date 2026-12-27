@@ -158,6 +158,14 @@ func (p *openAIProtocol) MapTyped(typed map[string]any) map[string]any {
 	for k, v := range typed {
 		out[k] = v
 	}
+	if p.kind.name == ProtocolNanoGPT {
+		for ours, theirs := range map[string]string{"steps": "num_inference_steps", "cfg_scale": "guidance_scale"} {
+			if value, ok := out[ours]; ok {
+				delete(out, ours)
+				out[theirs] = value
+			}
+		}
+	}
 	return out
 }
 
@@ -666,6 +674,8 @@ func (p *openAIProtocol) ParseImages(body []byte) (*ImageResult, error) {
 		Error json.RawMessage `json:"error"`
 		Data  []imageDataWire `json:"data"`
 		Usage *usageWire      `json:"usage"`
+		// NanoGPT: the dollars it billed, beside the usage.
+		Cost usageCost `json:"cost"`
 	}
 	if err := json.Unmarshal(body, &envelope); err != nil {
 		return nil, &UpstreamError{
@@ -684,6 +694,12 @@ func (p *openAIProtocol) ParseImages(body []byte) (*ImageResult, error) {
 		Images:     make([]ImageData, 0, len(envelope.Data)),
 		Usage:      envelope.Usage.usage(),
 		ResponseID: responseIDFrom(envelope.ID, envelope.ResponseID, envelope.Response),
+	}
+	if p.kind.name == ProtocolNanoGPT && envelope.Cost.usd != nil {
+		if result.Usage == nil {
+			result.Usage = &Usage{}
+		}
+		result.Usage.CostUSD = envelope.Cost.usd
 	}
 	for _, wire := range envelope.Data {
 		if wire.empty() {
@@ -955,6 +971,8 @@ type modelParameters struct {
 	// pictures it states (0 = states none).
 	limits     bool
 	references int
+	// sizes and aspects are the picture sizes and shapes it takes by name.
+	sizes, aspects []string
 }
 
 func (p *modelParameters) UnmarshalJSON(raw []byte) error {
@@ -964,6 +982,11 @@ func (p *modelParameters) UnmarshalJSON(raw []byte) error {
 			Max flexInt `json:"max"`
 		} `json:"input_references"`
 		MaxInputImages flexInt `json:"max_input_images"`
+		// OpenRouter names a size in pixels only where the model takes one.
+		Resolution  listedValues    `json:"resolution"`
+		Size        json.RawMessage `json:"size"`
+		Resolutions listedValues    `json:"resolutions"`
+		AspectRatio listedValues    `json:"aspect_ratio"`
 	}
 	if json.Unmarshal(raw, &p.names) == nil {
 		return nil
@@ -972,6 +995,27 @@ func (p *modelParameters) UnmarshalJSON(raw []byte) error {
 	if json.Unmarshal(raw, &stated) == nil {
 		p.limits = true
 		p.references = int(max(stated.InputReferences.Max, stated.MaxInputImages))
+		p.sizes, p.aspects = stated.Resolutions, stated.AspectRatio
+		if len(p.sizes) == 0 && len(stated.Size) == 0 {
+			p.sizes = stated.Resolution
+		}
+	}
+	return nil
+}
+
+// listedValues are the values a setting takes: a list, or an object with one
+// under values. Any other shape is none.
+type listedValues []string
+
+func (v *listedValues) UnmarshalJSON(raw []byte) error {
+	var list []string
+	var object struct {
+		Values []string `json:"values"`
+	}
+	if json.Unmarshal(raw, &list) == nil {
+		*v = list
+	} else if json.Unmarshal(raw, &object) == nil {
+		*v = object.Values
 	}
 	return nil
 }
@@ -1105,6 +1149,10 @@ func modelsFromProvider(rows []providerModel) []Model {
 			model.TakesPDF = &takes
 		}
 		model.ReferenceImages = row.referenceImages()
+		if row.SupportedParameters.limits {
+			model.ImageSizes = append([]string{}, row.SupportedParameters.sizes...)
+			model.ImageAspects = row.SupportedParameters.aspects
+		}
 		model.ReasoningEfforts = row.efforts()
 		model.RetiresOn = plainDate(row.ExpirationDate)
 		if model.RetiresOn == "" {

@@ -13,9 +13,13 @@ type Listed struct {
 	// PDF is whether the model takes PDF files; nil is not said.
 	PDF *bool `json:"pdf,omitempty"`
 	// References is how many reference pictures the model takes; nil is not said.
-	References *int     `json:"references,omitempty"`
-	MaxOutput  int64    `json:"max_output,omitempty"`
-	Efforts    []string `json:"efforts,omitempty"`
+	References *int `json:"references,omitempty"`
+	// Sizes are the only picture sizes the model takes; none is any size in
+	// pixels, nil is not said. Aspects are the shapes beside a size without one.
+	Sizes     []string `json:"sizes,omitzero"`
+	Aspects   []string `json:"aspects,omitempty"`
+	MaxOutput int64    `json:"max_output,omitempty"`
+	Efforts   []string `json:"efforts,omitempty"`
 	// Prices in dollars per million tokens; 0 is not said.
 	Input        float64 `json:"input,omitempty"`
 	Output       float64 `json:"output,omitempty"`

@@ -149,6 +149,9 @@ func (m *Manager) GenerateImage(ctx context.Context, req GenerateImageRequest) (
 	if err != nil {
 		return GenerateImageResult{}, err
 	}
+	if backend == ImageBackendOpenAI {
+		m.fitImageSize(ctx, conn, base.apiRow.Protocol, apiReq)
+	}
 	apiReq.OnProgress = req.OnProgress
 	allowLocal := upstreamBaseAllowsLocalResult(target.apiRow)
 	errs := m.errorReporter(target.auth, target.headers)

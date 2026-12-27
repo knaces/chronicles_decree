@@ -142,9 +142,9 @@ export const PROFILE_HELP: Record<string, string> = {
   'image.height':
     'In pixels. The model may round it to a size it supports.',
   'image.steps':
-    'More steps take longer and add detail, up to a point. Not every service reads it.',
+    'More steps take longer and add detail, up to a point. For picture programs on your computer; a cloud model picks its own.',
   'image.cfg':
-    'How closely the picture follows the description. Higher is stricter and can look harsh; must be more than 0.',
+    'How closely the picture follows the description. Higher is stricter and can look harsh; must be more than 0. For picture programs on your computer; a cloud model picks its own.',
   'prompting.image.focus':
     'The default choice when you ask for a picture.',
   'prompting.image.style':

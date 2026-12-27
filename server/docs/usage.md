@@ -29,6 +29,8 @@ against the provider's own records.
   from the prices the API's own model list states, else the model catalog's, at call time and is empty when the price is unknown (see [providers.md](providers.md)).
   On a subscription that charges nothing to the balance, the provider's list
   price (OpenCode `list_cost`) is recorded as its cost.
+- NanoGPT states what a picture cost beside the reply (`cost`), so its pictures have a
+  billed cost, with reference pictures included.
 - Picture and speech calls count what providers bill them by: `images`,
   `input_chars`, and `audio_seconds` (read from MP3, WAV and Ogg Opus; 0 when
   the format does not say). They carry no token estimates. A speech reply has no

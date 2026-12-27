@@ -1289,6 +1289,7 @@ No test functions.
 - TestImageBackendForClassification
 - TestImageOptionsNAndExplicitZeroOverrides
 - TestImageOptionsValidationAndMalformedN
+- TestImageSizeFitsTheListedOnes
 - TestKoboldGetsTheRoomThePromptLeaves
 - TestListAPIModelsEnrichmentWarningsAndErrors
 - TestListAPIProvidersMetadataAndIdentityInvalidation

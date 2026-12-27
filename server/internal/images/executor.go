@@ -339,7 +339,6 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 	if m.deps.GenerateImage == nil {
 		return fail(apperr.NotConfigured("image generation provider is not configured"))
 	}
-	cfg := row.Cfg
 	var seed *int64
 	if isRegenerate && overrides.Seed != nil {
 		v := row.Seed
@@ -355,7 +354,7 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		Width:        row.Width,
 		Height:       row.Height,
 		Steps:        row.Steps,
-		CFG:          &cfg,
+		CFG:          setCFG(row.Cfg),
 		Seed:         seed,
 		Style:        admit.Style,
 	}
@@ -920,7 +919,7 @@ func (m *Manager) runEntityImage(ctx context.Context, job *generation.JobHandle)
 		Width:        width,
 		Height:       height,
 		Steps:        steps,
-		CFG:          &cfg,
+		CFG:          setCFG(cfg),
 		Seed:         seed,
 		Style:        admit.Style,
 	}
@@ -990,4 +989,12 @@ func (m *Manager) runEntityImage(ctx context.Context, job *generation.JobHandle)
 		"provider":    strings.TrimSpace(snap.Protocol),
 		"model":       strings.TrimSpace(snap.Model),
 	}, nil
+}
+
+// setCFG is a CFG for the request; 0 is none set, which leaves it to the model.
+func setCFG(cfg float64) *float64 {
+	if cfg <= 0 {
+		return nil
+	}
+	return &cfg
 }

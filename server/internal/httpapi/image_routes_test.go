@@ -335,7 +335,7 @@ func TestChatImageRoutesProductionIntegration(t *testing.T) {
 	first := list.Images[0]
 	if first.ID != firstJob.ImageID || first.Status != "ready" || first.Origin != "raw" ||
 		first.Prompt != "cat" || first.Width != 1024 || first.Height != 1024 ||
-		first.Steps != 28 || first.Cfg != 6.5 || first.Provider != "openai" ||
+		first.Steps != 0 || first.Cfg != 0 || first.Provider != "openai" ||
 		first.Model != "img-model" || first.Mime != "image/png" ||
 		first.Error != "" || first.AnchorTurnID != nil ||
 		first.VariantOf != "" || first.Revision < 1 || first.CreatedAt <= 0 {

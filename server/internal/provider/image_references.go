@@ -4,9 +4,11 @@ import (
 	"context"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"chronicles-decree/server/internal/api"
+	"chronicles-decree/server/internal/modelinfo"
 )
 
 // sentPicture is a picture inside a request body, which the call record leaves
@@ -44,37 +46,46 @@ func (m *Manager) ReferenceLimit(ctx context.Context, connectionID string) (int,
 	if apiRow.Protocol == api.ProtocolComfyUI && len(opts.Workflow) > 0 {
 		return api.WorkflowReferences(opts.Workflow), nil
 	}
-	if m.models == nil {
-		return takes.MaxReferences(), nil
-	}
-	listed := m.models.Listed(conn.APIID, conn.Model).References
-	if listed == nil && m.askImageList(conn.APIID, conn.Model, apiRow.Protocol) {
-		listCtx, cancel := context.WithTimeout(ctx, testPatience)
-		defer cancel()
-		// A list that cannot be read leaves the protocol's own figure.
-		if _, err := m.ListAPIModels(listCtx, conn.APIID, "image"); err == nil {
-			listed = m.models.Listed(conn.APIID, conn.Model).References
-		}
-	}
-	if listed != nil {
-		return *listed, nil
+	listed := m.listedImage(ctx, conn, apiRow.Protocol, func(l modelinfo.Listed) bool { return l.References != nil })
+	if listed.References != nil {
+		return *listed.References, nil
 	}
 	return takes.MaxReferences(), nil
 }
 
-// askImageList says whether to read the image list of a service that states it for a model nothing
-// is known about, once per referenceListRetry.
-func (m *Manager) askImageList(apiID, model, protocol string) bool {
+// listedImage is what the provider's image list said about the connection's
+// model. The list is read again when it does not have what known looks for, and
+// whoever asks meanwhile waits for the same reading. One that cannot be read
+// leaves things as they are.
+func (m *Manager) listedImage(ctx context.Context, conn Connection, protocol string, known func(modelinfo.Listed) bool) modelinfo.Listed {
+	if m.models == nil {
+		return modelinfo.Listed{}
+	}
+	if listed := m.models.Listed(conn.APIID, conn.Model); known(listed) {
+		return listed
+	}
 	switch protocol {
 	case api.ProtocolOpenRouter, api.ProtocolNanoGPT, api.ProtocolSwarmUI, api.ProtocolComfyUI:
 	default:
-		return false
+		return m.models.Listed(conn.APIID, conn.Model)
 	}
-	key := apiID + "\x00" + strings.TrimSpace(model)
-	now := m.clock()
-	if last, ok := m.imageListAsked.Load(key); ok && now.Sub(last.(time.Time)) < referenceListRetry {
-		return false
+	kept, _ := m.imageLists.LoadOrStore(conn.APIID+"\x00"+strings.TrimSpace(conn.Model), &imageListReading{})
+	reading := kept.(*imageListReading)
+	reading.Lock()
+	defer reading.Unlock()
+	if now := m.clock(); now.Sub(reading.asked) >= referenceListRetry {
+		reading.asked = now
+		// The dialog that asked may close while a picture waits for the answer.
+		listCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), testPatience)
+		defer cancel()
+		_, _ = m.ListAPIModels(listCtx, conn.APIID, "image")
 	}
-	m.imageListAsked.Store(key, now)
-	return true
+	return m.models.Listed(conn.APIID, conn.Model)
+}
+
+// imageListReading is when the image list was last read for a model, locked
+// while it is being read.
+type imageListReading struct {
+	sync.Mutex
+	asked time.Time
 }

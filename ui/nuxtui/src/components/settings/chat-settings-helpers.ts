@@ -335,7 +335,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'images',
     type: 'int',
     label: 'Steps',
-    hint: 'More steps take longer and add detail, up to a point.',
+    hint: 'More steps take longer and add detail, up to a point. For picture programs on your computer; a cloud model picks its own.',
     min: 1,
   },
   {
@@ -344,7 +344,7 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     section: 'images',
     type: 'float-positive',
     label: 'CFG scale',
-    hint: 'How closely the picture follows the description. Higher is stricter and can look harsh; must be more than 0.',
+    hint: 'How closely the picture follows the description. Higher is stricter and can look harsh; must be more than 0. For picture programs on your computer; a cloud model picks its own.',
   },
 
   // Speech.

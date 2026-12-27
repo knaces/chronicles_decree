@@ -167,7 +167,7 @@ func newTestEnv(t *testing.T) *testEnv {
 		providerStarted: make(chan struct{}),
 		providerRelease: make(chan struct{}),
 		conns: map[string]provider.ConnectionSnapshot{
-			"conn-image": {ID: "conn-image", Type: "image", Protocol: "openai", Model: "img-model"},
+			"conn-image": {ID: "conn-image", Type: "image", Protocol: "koboldcpp", Model: "img-model"},
 			"conn-chat":  {ID: "conn-chat", Type: "chat", Protocol: "openai", Model: "chat-model"},
 			"conn-bad":   {ID: "conn-bad", Type: "koboldcpp", Protocol: "koboldcpp", Model: "bad"},
 			"conn-proto": {ID: "conn-proto", Type: "chat", Protocol: "koboldcpp", Model: "proto"},
