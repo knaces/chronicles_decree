@@ -21,7 +21,7 @@ describe('UI-state defaults', () => {
   it('prefs defaults match the blueprint', () => {
     expect(DEFAULT_PREFS).toEqual({
       theme: 'system',
-      look: 'dusk',
+      look: 'paper',
       appearance: DEFAULT_APPEARANCE,
       customCss: '',
       confirmStop: true,

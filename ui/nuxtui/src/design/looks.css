@@ -2,10 +2,241 @@
    `data-look` on <html> by src/app/color-mode.ts). The look without a block here is
    the plain one in theme.css. A look changes surfaces, neutral text, primary
    and secondary; success, info, warning and error stay those of theme.css, so
-   states read the same in every look. Each look has light, dark, and the top
-   bar, which is deep-colored in both modes and so carries the dark state
-   colors. Every block meets the contrast contract
+   states read the same in every look, unless its surfaces need another shade.
+   Each look has light, dark, and the top bar, which is deep-colored in both
+   modes and so carries the dark state colors. Every block meets the contrast contract
    (src/design/__tests__/contrast.test.ts). */
+
+/* paper: charcoal on warm paper, soft off-white on charcoal. The default, for long reading; its gold is soft at night, since speech is written in it. */
+:root[data-look='paper'] {
+  --ui-bg: oklch(96.3% 0.016 88);
+  --ui-bg-muted: oklch(94% 0.021 88);
+  --ui-bg-elevated: oklch(98.4% 0.01 88);
+  --ui-bg-accented: oklch(90.5% 0.028 88);
+  --ui-bg-inverted: oklch(31% 0.02 88);
+  --ui-border: oklch(87.5% 0.03 88);
+  --ui-border-muted: oklch(89.5% 0.03 88);
+  --ui-border-accented: oklch(54% 0.045 88);
+  --ui-border-inverted: oklch(31% 0.02 88);
+  --ui-text-dimmed: oklch(42% 0.012 88);
+  --ui-text-muted: oklch(38% 0.012 88);
+  --ui-text-toned: oklch(33% 0.012 88);
+  --ui-text: oklch(29% 0.012 88);
+  --ui-text-highlighted: oklch(24% 0.012 88);
+  --ui-text-inverted: oklch(98.4% 0.01 88);
+  --ui-primary: oklch(45% 0.14 335);
+  --ui-secondary: oklch(44% 0.08 200);
+}
+.dark[data-look='paper'] {
+  --ui-bg: oklch(24.5% 0.005 65);
+  --ui-bg-muted: oklch(27.5% 0.005 65);
+  --ui-bg-elevated: oklch(29.0% 0.0055 65);
+  --ui-bg-accented: oklch(35.0% 0.007 65);
+  --ui-bg-inverted: oklch(88% 0.01 80);
+  --ui-border: oklch(36.5% 0.007 65);
+  --ui-border-muted: oklch(33.5% 0.0065 65);
+  --ui-border-accented: oklch(66% 0.008 65);
+  --ui-border-inverted: oklch(88% 0.01 80);
+  --ui-text-dimmed: oklch(75% 0.01 80);
+  --ui-text-muted: oklch(79% 0.01 80);
+  --ui-text-toned: oklch(83% 0.01 80);
+  --ui-text: oklch(86% 0.01 80);
+  --ui-text-highlighted: oklch(91% 0.01 80);
+  --ui-text-inverted: oklch(21.5% 0.005 65);
+  --ui-primary: oklch(80% 0.085 335);
+  --ui-secondary: oklch(80% 0.07 195);
+  --ui-warning: oklch(84% 0.105 85);
+}
+[data-look='paper'] [data-app-top-bar] {
+  --ui-bg: oklch(31.5% 0.036 350);
+  --ui-bg-muted: oklch(34.5% 0.036 350);
+  --ui-bg-elevated: oklch(35.5% 0.036 350);
+  --ui-bg-accented: oklch(39.5% 0.036 350);
+  --ui-bg-inverted: oklch(88% 0.014 60);
+  --ui-border: oklch(40.5% 0.036 350);
+  --ui-border-muted: oklch(36.5% 0.036 350);
+  --ui-border-accented: oklch(70% 0.0324 350);
+  --ui-border-inverted: oklch(88% 0.014 60);
+  --ui-text-dimmed: oklch(80% 0.014 60);
+  --ui-text-muted: oklch(84% 0.014 60);
+  --ui-text-toned: oklch(87% 0.014 60);
+  --ui-text: oklch(90% 0.014 60);
+  --ui-text-highlighted: oklch(93% 0.014 60);
+  --ui-text-inverted: oklch(21% 0.018 350);
+  --ui-primary: oklch(80% 0.085 335);
+  --ui-secondary: oklch(80% 0.07 195);
+  --ui-success: var(--ui-color-success-400);
+  --ui-info: var(--ui-color-info-300);
+  --ui-warning: var(--ui-color-warning-400);
+  --ui-error: var(--ui-color-error-300);
+  --part-instructions: oklch(94% 0.01 60);
+  --part-lore: oklch(74% 0.19 150);
+  --part-older: oklch(70% 0.21 338);
+  --part-turns: oklch(66% 0.18 256);
+  --part-summary: oklch(82% 0.12 200);
+  color: var(--ui-text);
+}
+
+/* candlelight: brown on pale yellow, amber on dark slate for a dim room. The warning is orange at night, apart from the amber text. */
+:root[data-look='candlelight'] {
+  --ui-bg: oklch(95.8% 0.05 98);
+  --ui-bg-muted: oklch(93.3% 0.06 98);
+  --ui-bg-elevated: oklch(97.8% 0.032 98);
+  --ui-bg-accented: oklch(89.5% 0.075 98);
+  --ui-bg-inverted: oklch(31% 0.02 98);
+  --ui-border: oklch(86% 0.075 98);
+  --ui-border-muted: oklch(88% 0.075 98);
+  --ui-border-accented: oklch(54% 0.045 98);
+  --ui-border-inverted: oklch(31% 0.02 98);
+  --ui-text-dimmed: oklch(42% 0.03 98);
+  --ui-text-muted: oklch(38% 0.03 98);
+  --ui-text-toned: oklch(33% 0.03 98);
+  --ui-text: oklch(29% 0.03 98);
+  --ui-text-highlighted: oklch(24% 0.03 98);
+  --ui-text-inverted: oklch(97.8% 0.032 98);
+  --ui-primary: oklch(44% 0.13 300);
+  --ui-secondary: oklch(43% 0.08 200);
+  --ui-success: var(--ui-color-success-800);
+  --ui-info: var(--ui-color-info-700);
+  --ui-warning: var(--ui-color-warning-800);
+  --ui-error: var(--ui-color-error-800);
+}
+.dark[data-look='candlelight'] {
+  --ui-bg: oklch(23% 0.026 264);
+  --ui-bg-muted: oklch(26% 0.026 264);
+  --ui-bg-elevated: oklch(27.5% 0.0286 264);
+  --ui-bg-accented: oklch(33.5% 0.0364 264);
+  --ui-bg-inverted: oklch(88% 0.075 82);
+  --ui-border: oklch(35% 0.0364 264);
+  --ui-border-muted: oklch(32% 0.0338 264);
+  --ui-border-accented: oklch(66% 0.0416 264);
+  --ui-border-inverted: oklch(88% 0.075 82);
+  --ui-text-dimmed: oklch(75% 0.075 82);
+  --ui-text-muted: oklch(79% 0.075 82);
+  --ui-text-toned: oklch(83% 0.075 82);
+  --ui-text: oklch(86% 0.075 82);
+  --ui-text-highlighted: oklch(91% 0.075 82);
+  --ui-text-inverted: oklch(20% 0.026 264);
+  --ui-primary: oklch(80% 0.085 300);
+  --ui-secondary: oklch(81% 0.075 195);
+  --ui-success: var(--ui-color-success-400);
+  --ui-info: var(--ui-color-info-300);
+  --ui-warning: oklch(79% 0.125 52);
+  --ui-error: var(--ui-color-error-300);
+}
+[data-look='candlelight'] [data-app-top-bar] {
+  --ui-bg: oklch(29% 0.045 264);
+  --ui-bg-muted: oklch(32% 0.045 264);
+  --ui-bg-elevated: oklch(33% 0.045 264);
+  --ui-bg-accented: oklch(37% 0.045 264);
+  --ui-bg-inverted: oklch(88% 0.065 84);
+  --ui-border: oklch(38% 0.045 264);
+  --ui-border-muted: oklch(34% 0.045 264);
+  --ui-border-accented: oklch(70% 0.0405 264);
+  --ui-border-inverted: oklch(88% 0.065 84);
+  --ui-text-dimmed: oklch(80% 0.065 84);
+  --ui-text-muted: oklch(84% 0.065 84);
+  --ui-text-toned: oklch(87% 0.065 84);
+  --ui-text: oklch(90% 0.065 84);
+  --ui-text-highlighted: oklch(93% 0.065 84);
+  --ui-text-inverted: oklch(21% 0.0225 264);
+  --ui-primary: oklch(80% 0.085 300);
+  --ui-secondary: oklch(81% 0.075 195);
+  --ui-success: var(--ui-color-success-400);
+  --ui-info: var(--ui-color-info-300);
+  --ui-warning: oklch(79% 0.125 52);
+  --ui-error: var(--ui-color-error-300);
+  --part-instructions: oklch(94% 0.01 60);
+  --part-lore: oklch(74% 0.19 150);
+  --part-older: oklch(70% 0.21 338);
+  --part-turns: oklch(66% 0.18 256);
+  --part-summary: oklch(82% 0.12 200);
+  color: var(--ui-text);
+}
+
+/* peach: near-black on soft peach, cream on dark cocoa. Its page is deeper than the others, so the states are a shade deeper by day. */
+:root[data-look='peach'] {
+  --ui-bg: oklch(90.5% 0.046 68);
+  --ui-bg-muted: oklch(88% 0.05 68);
+  --ui-bg-elevated: oklch(93.5% 0.034 68);
+  --ui-bg-accented: oklch(84.5% 0.06 68);
+  --ui-bg-inverted: oklch(31% 0.02 68);
+  --ui-border: oklch(80.5% 0.06 68);
+  --ui-border-muted: oklch(82.5% 0.06 68);
+  --ui-border-accented: oklch(54% 0.045 68);
+  --ui-border-inverted: oklch(31% 0.02 68);
+  --ui-text-dimmed: oklch(42% 0.022 68);
+  --ui-text-muted: oklch(38% 0.022 68);
+  --ui-text-toned: oklch(33% 0.022 68);
+  --ui-text: oklch(29% 0.022 68);
+  --ui-text-highlighted: oklch(24% 0.022 68);
+  --ui-text-inverted: oklch(93.5% 0.034 68);
+  --ui-primary: oklch(38% 0.075 212);
+  --ui-secondary: oklch(41% 0.14 345);
+  --ui-success: var(--ui-color-success-900);
+  --ui-info: var(--ui-color-info-800);
+  --ui-warning: var(--ui-color-warning-900);
+  --ui-error: var(--ui-color-error-800);
+  --part-lore: oklch(55% 0.16 150);
+  --part-summary: oklch(56% 0.1 205);
+}
+.dark[data-look='peach'] {
+  --ui-bg: oklch(24% 0.018 48);
+  --ui-bg-muted: oklch(27% 0.018 48);
+  --ui-bg-elevated: oklch(28.5% 0.0198 48);
+  --ui-bg-accented: oklch(34.5% 0.0252 48);
+  --ui-bg-inverted: oklch(88% 0.028 72);
+  --ui-border: oklch(36% 0.0252 48);
+  --ui-border-muted: oklch(33% 0.0234 48);
+  --ui-border-accented: oklch(66% 0.0288 48);
+  --ui-border-inverted: oklch(88% 0.028 72);
+  --ui-text-dimmed: oklch(75% 0.028 72);
+  --ui-text-muted: oklch(79% 0.028 72);
+  --ui-text-toned: oklch(83% 0.028 72);
+  --ui-text: oklch(86% 0.028 72);
+  --ui-text-highlighted: oklch(91% 0.028 72);
+  --ui-text-inverted: oklch(21% 0.018 48);
+  --ui-primary: oklch(81% 0.08 190);
+  --ui-secondary: oklch(82% 0.08 345);
+  --ui-success: var(--ui-color-success-400);
+  --ui-info: var(--ui-color-info-300);
+  --ui-warning: oklch(84% 0.105 85);
+  --ui-error: var(--ui-color-error-300);
+  --part-instructions: oklch(94% 0.01 60);
+  --part-lore: oklch(74% 0.19 150);
+  --part-older: oklch(70% 0.21 338);
+  --part-turns: oklch(66% 0.18 256);
+  --part-summary: oklch(82% 0.12 200);
+}
+[data-look='peach'] [data-app-top-bar] {
+  --ui-bg: oklch(33% 0.055 38);
+  --ui-bg-muted: oklch(36% 0.055 38);
+  --ui-bg-elevated: oklch(37% 0.055 38);
+  --ui-bg-accented: oklch(41% 0.055 38);
+  --ui-bg-inverted: oklch(88% 0.028 72);
+  --ui-border: oklch(42% 0.055 38);
+  --ui-border-muted: oklch(38% 0.055 38);
+  --ui-border-accented: oklch(70% 0.0495 38);
+  --ui-border-inverted: oklch(88% 0.028 72);
+  --ui-text-dimmed: oklch(80% 0.028 72);
+  --ui-text-muted: oklch(84% 0.028 72);
+  --ui-text-toned: oklch(87% 0.028 72);
+  --ui-text: oklch(90% 0.028 72);
+  --ui-text-highlighted: oklch(93% 0.028 72);
+  --ui-text-inverted: oklch(21% 0.0275 38);
+  --ui-primary: oklch(81% 0.08 190);
+  --ui-secondary: oklch(82% 0.08 345);
+  --ui-success: var(--ui-color-success-400);
+  --ui-info: var(--ui-color-info-300);
+  --ui-warning: var(--ui-color-warning-400);
+  --ui-error: var(--ui-color-error-300);
+  --part-instructions: oklch(94% 0.01 60);
+  --part-lore: oklch(74% 0.19 150);
+  --part-older: oklch(70% 0.21 338);
+  --part-turns: oklch(66% 0.18 256);
+  --part-summary: oklch(82% 0.12 200);
+  color: var(--ui-text);
+}
 
 /* dusk: violet on lavender, night-blue dark. */
 :root[data-look='dusk'] {

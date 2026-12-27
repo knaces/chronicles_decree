@@ -98,15 +98,19 @@ function surfaceColor(mode: TokenMap, name: string): Rgba {
   return flattenBackground([tokenColor(mode, name)], WHITE_CANVAS);
 }
 
-/** A look's block over the tokens it leaves to theme.css. */
+/**
+ * A look's block over the tokens it leaves to theme.css. The `:root` block of a
+ * look also reaches dark, where it wins over `.dark` of theme.css.
+ */
 function lookModes(look: string): (readonly [string, TokenMap])[] {
   const block = (selector: string): TokenMap => {
     const at = stripCssComments(looksCss).split(`${selector} {`)[1]?.split('}')[0];
     return parseDeclarations(at, selector);
   };
+  const day = block(`:root[data-look='${look}']`);
   return [
-    [`${look} light`, new Map([...tokens.light, ...block(`:root[data-look='${look}']`)])],
-    [`${look} dark`, new Map([...tokens.dark, ...block(`.dark[data-look='${look}']`)])],
+    [`${look} light`, new Map([...tokens.light, ...day])],
+    [`${look} dark`, new Map([...tokens.dark, ...day, ...block(`.dark[data-look='${look}']`)])],
     [`${look} bar`, new Map([...tokens.dark, ...block(`[data-look='${look}'] [data-app-top-bar]`)])],
   ];
 }
@@ -321,24 +325,36 @@ const distance = (a: Rgba, b: Rgba): number => {
 };
 
 describe('prompt part colors', () => {
-  const parts = (block: RegExp): [string, Rgba][] =>
-    [...(block.exec(stripCssComments(themeCss))?.[1] ?? '').matchAll(/--part-([a-z]+):\s*([^;]+);/g)].map(
-      (match) => [match[1]!, parseCssColor(match[2]!)],
-    );
+  const parts = (block = ''): [string, Rgba][] =>
+    [...block.matchAll(/--part-([a-z]+):\s*([^;]+);/g)].map((match) => [match[1]!, parseCssColor(match[2]!)]);
+  const theme = stripCssComments(themeCss);
+  const shipped = {
+    light: parts(/:root,\s*:host,\s*\.light\s*\{([^}]*)\}/.exec(theme)?.[1]),
+    dark: parts(/(?:^|\n)\.dark\s*\{([^}]*)\}/.exec(theme)?.[1]),
+  };
+  const own = (selector: string): [string, Rgba][] =>
+    parts(stripCssComments(looksCss).split(`${selector} {`)[1]?.split('}')[0]);
+  /** The colors of a mode; a look may change some. */
+  const partsOf = (name: string): Map<string, Rgba> => {
+    const [look, kind] = name.split(' ');
+    if (!kind) return new Map(name === 'light' ? shipped.light : shipped.dark);
+    if (kind === 'bar') return new Map(own(`[data-look='${look}'] [data-app-top-bar]`));
+    const day = own(`:root[data-look='${look}']`);
+    return kind === 'light'
+      ? new Map([...shipped.light, ...day])
+      : new Map([...shipped.dark, ...day, ...own(`.dark[data-look='${look}']`)]);
+  };
 
-  it.each([
-    ['light', tokens.light, /:root,\s*:host,\s*\.light\s*\{([^}]*)\}/],
-    ['dark', tokens.dark, /(?:^|\n)\.dark\s*\{([^}]*)\}/],
-  ] as const)('are far apart from each other and the warning, and visible (%s)', (_name, mode, block) => {
-    const colors = [...parts(block), ['warning', tokenColor(mode, '--ui-warning')] as [string, Rgba]];
+  it.each(MODES)('are far apart from each other and the warning, and visible (%s)', (name, mode) => {
+    const colors = [...partsOf(name), ['warning', tokenColor(mode, '--ui-warning')] as [string, Rgba]];
     expect(colors).toHaveLength(6);
     const problems: string[] = [];
-    colors.forEach(([name, color], index) => {
+    colors.forEach(([part, color], index) => {
       const ratio = contrastRatio(color, surfaceColor(mode, '--ui-bg'));
-      if (ratio < CONTROL_MIN) problems.push(`${name}: ${ratio.toFixed(2)}:1`);
+      if (ratio < CONTROL_MIN) problems.push(`${part}: ${ratio.toFixed(2)}:1`);
       for (const [other, against] of colors.slice(index + 1)) {
         const gap = distance(color, against);
-        if (gap < 0.12) problems.push(`${name} ~ ${other}: ${gap.toFixed(3)}`);
+        if (gap < 0.12) problems.push(`${part} ~ ${other}: ${gap.toFixed(3)}`);
       }
     });
     expect(problems).toEqual([]);
