@@ -23,7 +23,22 @@ jobs:
       - name: Verify (gofmt, vet, build, test, docsgen check)
         run: bash scripts/verify.sh
       - name: Race detector
-        run: go test -race ./...
+        # On a failure the reason also becomes an annotation, which can be read without signing in; the log cannot.
+        run: |
+          set -uo pipefail
+          log="$RUNNER_TEMP/race.log"
+          go test -race ./... 2>&1 | tee "$log" && exit 0
+          annotate() {
+            local text="${2:0:3500}"
+            text="${text//'%'/%25}"
+            text="${text//$'\r'/}"
+            text="${text//$'\n'/%0A}"
+            echo "::error title=$1::$text"
+          }
+          annotate "Failed" "$(grep -E '^ *--- FAIL|^FAIL|^panic:' "$log")"
+          annotate "Data race" "$(grep -A40 -m1 'WARNING: DATA RACE' "$log")"
+          annotate "First failed test" "$(grep -B30 -A10 -m1 -E '^ *--- FAIL' "$log")"
+          exit 1
 
   ui-nuxtui:
     runs-on: ubuntu-latest
