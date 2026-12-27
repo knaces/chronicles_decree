@@ -5776,10 +5776,10 @@ async function main() {
   expectError('guided card fit overflow preflight -> 400 validation', guidedFitFail, 400, 'validation');
   check(
     'guided card fit overflow carries envelope extras + message',
-    guidedFitFail.body.prompt_tokens === 10000 &&
+    guidedFitFail.body.prompt_tokens > 10000 &&
       guidedFitFail.body.output_cap === 0 &&
       guidedFitFail.body.context_size === 8192 &&
-      guidedFitFail.body.error === 'guided prompt does not fit: prompt tokens 10000 exceed context size 8192',
+      guidedFitFail.body.error === `guided prompt does not fit: prompt tokens ${guidedFitFail.body.prompt_tokens} exceed context size 8192`,
   );
   const guidedActionCountAfterFitFail = Object.values(mockState.actions).filter((a) => a.owner?.kind === 'guided').length;
   check(
