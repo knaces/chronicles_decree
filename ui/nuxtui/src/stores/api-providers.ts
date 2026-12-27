@@ -19,8 +19,6 @@ export interface ApiProvider {
   noKey?: boolean;
   /** Its model list is public, so a test says nothing about the key. */
   publicModels?: boolean;
-  /** Draws on one graphics card: a new API starts with one request at once. */
-  onePicture?: boolean;
   /** Something to know before choosing it. */
   note?: string;
   /** Other words to find it by. */
@@ -64,7 +62,6 @@ export const API_PROVIDERS: readonly ApiProvider[] = [
     group: 'local',
     protocol: 'a1111',
     port: 7860,
-    onePicture: true,
     search: 'stable diffusion webui Forge Neo SDNext pictures images',
     note: 'Makes pictures. Automatic1111 and Forge must be started with --api. A login is saved as a secret written name:password.',
   },
@@ -74,7 +71,6 @@ export const API_PROVIDERS: readonly ApiProvider[] = [
     group: 'local',
     protocol: 'comfyui',
     port: 8188,
-    onePicture: true,
     search: 'comfy workflow pictures images',
     note: 'Makes pictures, with a built-in workflow or your own. The ComfyUI desktop app listens on port 8000.',
   },
@@ -84,7 +80,6 @@ export const API_PROVIDERS: readonly ApiProvider[] = [
     group: 'local',
     protocol: 'swarmui',
     port: 7801,
-    onePicture: true,
     search: 'swarm stableswarm comfyui pictures images',
     note: 'Makes pictures. With a login turned on there, save a SwarmUI token as the secret.',
   },
@@ -216,13 +211,6 @@ function withProtocolPath(url: string, from: string, to: string): string {
   return bare ? `${text.replace(/\/$/, '')}/v1` : url;
 }
 
-/** Starts a picture program at one, and takes that back with the next provider. */
-function requestsAtOnce(draft: ApiDraftValue, provider: ApiProvider): number | null {
-  const own = draft.max_concurrency || null;
-  if (provider.onePicture) return own ?? 1;
-  return own === 1 && providerFor(draft).onePicture ? null : own;
-}
-
 /**
  * The draft after choosing a provider. Name, address and port follow only while
  * they are empty or another provider's own; the key stays. A hosted provider
@@ -237,7 +225,6 @@ export function applyApiProvider(draft: ApiDraftValue, provider: ApiProvider): A
       provider === OTHER || (name.length > 0 && !API_PROVIDERS.some((each) => each.label === name))
         ? draft.name
         : provider.label,
-    max_concurrency: requestsAtOnce(draft, provider),
   };
   if (provider.baseUrl) return { ...next, endpoint_mode: 'api', base_url: provider.baseUrl };
   if (provider.port && API_PROVIDERS.some((each) => each.port === draft.fixed_port)) {

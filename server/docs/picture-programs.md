@@ -11,7 +11,7 @@
 - Progress goes to the job (`image_percent`, `images_ahead`; [streaming](streaming.md)). Without it the picture is made all the same.
 - Cancel stops only the app's own picture: SwarmUI by session, KoboldCpp by key, ComfyUI by id after looking whether that one runs. `a1111` stops whatever runs, so it is asked only when no other picture of the app is with the program; a picture someone else makes in the program at that moment is stopped too.
 - Test makes no picture. It looks for the model, the sampler and, for ComfyUI, every node and file the workflow names, and names what is missing.
-- A new API of these programs starts with one request at once, since one graphics card makes one picture at a time. It is the ordinary field and can be changed or emptied.
+- How many requests run at once is empty for a new API, as everywhere: the program keeps its own queue, and one that refuses a request as busy lowers the limit by itself ([generation](generation.md)). With `a1111` and several pictures waiting, a cancelled one is still finished by the program (see Cancel); one request at once avoids that.
 
 ## ComfyUI workflow
 

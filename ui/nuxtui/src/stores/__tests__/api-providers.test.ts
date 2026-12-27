@@ -56,11 +56,8 @@ describe('API providers', () => {
     expect(applyApiProvider(next, apiProvider('other'))).toMatchObject({ name: 'Mistral', base_url: '' });
   });
 
-  it('starts a picture program with one request at once, and takes that back', () => {
-    const comfy = choose('comfyui');
-    expect(comfy).toMatchObject({ base_url: 'http://my-computer:8188', max_concurrency: 1 });
-    expect(applyApiProvider(comfy, apiProvider('swarmui')).max_concurrency).toBe(1);
-    expect(applyApiProvider(comfy, apiProvider('ollama')).max_concurrency).toBeNull();
+  it('leaves how many requests run at once to the user, also for a picture program', () => {
+    expect(choose('comfyui')).toMatchObject({ base_url: 'http://my-computer:8188', max_concurrency: null });
     expect(choose('comfyui', { max_concurrency: 3 }).max_concurrency).toBe(3);
   });
 
