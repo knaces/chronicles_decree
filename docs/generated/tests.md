@@ -823,6 +823,8 @@ No test functions.
 - TestNoStaticHostReturnsJSON404
 - TestOldDataHasAPlainMessage
 - TestOriginCheck
+- TestPartyChatLongRun
+- TestPartyChatRules
 - TestPartyRouteRegistrationMetadata
 - TestPartyRoutesRoundtripAndEnvelopes
 - TestPartySpeaksBeforeImageInItsPlace
@@ -1109,6 +1111,7 @@ No test functions.
 - TestOffstageClearPersistsAndClearsNextSelection
 - TestPartyAndUniverseStageSlots
 - TestPartyEnabledDefault
+- TestPickNext
 - TestPromptRosterEmptyNonNil
 - TestPromptRosterOrderNamesAndUserRow
 - TestPublishReleasesChatSessionBeforeNotify

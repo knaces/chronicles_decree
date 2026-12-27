@@ -19,6 +19,7 @@ func TestPartyRouteRegistrationMetadata(t *testing.T) {
 	wants := []want{
 		{http.MethodGet, "/chats/{id}/party", noReq, reflect.TypeOf(httpapi.PartyResponse{})},
 		{http.MethodPut, "/chats/{id}/party", reflect.TypeOf(httpapi.PartyPutRequest{}), reflect.TypeOf(httpapi.PartyResponse{})},
+		{http.MethodPost, "/chats/{id}/party/next", reflect.TypeOf(httpapi.PartyNextRequest{}), reflect.TypeOf(httpapi.PartyNextResponse{})},
 	}
 
 	baseReg := httpapi.NewRegistry()

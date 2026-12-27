@@ -67,6 +67,7 @@ func (h *handlers) createChat(c *Call, req ChatCreateRequest) (ChatResponse, err
 	}
 	created, err := c.Space.CreateChat(c.Context, chat.CreateInput{
 		Name:              req.Name,
+		Type:              req.Type,
 		UniverseID:        req.UniverseID,
 		Scenario:          req.Scenario,
 		ConnectionID:      req.ConnectionID,

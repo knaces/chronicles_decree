@@ -56,15 +56,20 @@ type Grouping string
 const (
 	GroupingFullRound Grouping = "full_round"
 	GroupingPartyRows Grouping = "party_rows"
+	// GroupingMessages makes every message a turn. It comes from the chat type
+	// only, never from a profile or a window.
+	GroupingMessages Grouping = "messages"
 )
 
 // NormalizedGrouping maps empty or unknown stored values to the default
 // full_round. Explicit API/window values are validated with ValidateGrouping.
 func NormalizedGrouping(g Grouping) Grouping {
-	if Grouping(strings.TrimSpace(string(g))) == GroupingPartyRows {
-		return GroupingPartyRows
+	switch g = Grouping(strings.TrimSpace(string(g))); g {
+	case GroupingPartyRows, GroupingMessages:
+		return g
+	default:
+		return GroupingFullRound
 	}
-	return GroupingFullRound
 }
 
 // Section names a payload block group. Static -> scroll -> transient ->
@@ -379,6 +384,7 @@ type PartyPrompts struct {
 	Single            string        `json:"single,omitempty"`
 	SingleSticky      string        `json:"single_sticky,omitempty"`
 	SingleAsked       string        `json:"single_asked,omitempty"`
+	SingleChat        string        `json:"single_chat,omitempty"`
 	Group             string        `json:"group,omitempty"`
 	GroupSticky       string        `json:"group_sticky,omitempty"`
 	PostPiggyback     string        `json:"post_piggyback,omitempty"`

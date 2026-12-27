@@ -168,3 +168,17 @@ func partyPutInput(req PartyPutRequest) party.PutInput {
 		UniverseReaction: req.UniverseReaction,
 	}
 }
+
+// PartyNextRequest is POST /chats/{id}/party/next. Passed maps a member id to
+// the row it was asked to answer last and had nothing to say to.
+type PartyNextRequest struct {
+	Passed map[string]string `json:"passed,omitempty"`
+}
+
+// PartyNextResponse names who writes next, after which row. An empty member id
+// means nobody has anything to add.
+type PartyNextResponse struct {
+	AfterRowID string `json:"after_row_id"`
+	MemberID   string `json:"member_id"`
+	Name       string `json:"name"`
+}

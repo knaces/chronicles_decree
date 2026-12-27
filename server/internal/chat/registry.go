@@ -31,7 +31,9 @@ type Chat struct {
 // CreateInput is the chat creation surface. Creation-snapshot settings values
 // are materialized from this input.
 type CreateInput struct {
-	Name           string
+	Name string
+	// Type is TypeStory or TypeParty; empty is a story.
+	Type           string
 	UniverseID     string
 	Scenario       string
 	ConnectionID   string
@@ -162,6 +164,7 @@ func (m *Manager) settingDefaults(ctx context.Context) (map[string]any, error) {
 }
 
 type preparedCreate struct {
+	chatType     string
 	defaults     map[string]any
 	name         string
 	universeID   string
@@ -183,6 +186,10 @@ func (m *Manager) prepareCreate(ctx context.Context, in CreateInput) (preparedCr
 	name := strings.TrimSpace(in.Name)
 	if name == "" {
 		return preparedCreate{}, apperr.Validation("chat name is required", "name")
+	}
+	chatType := strings.TrimSpace(in.Type)
+	if chatType != "" && chatType != TypeStory && chatType != TypeParty {
+		return preparedCreate{}, apperr.Validation("invalid chat creation", "type: must be story or party")
 	}
 	universeID := strings.TrimSpace(in.UniverseID)
 	scenario := strings.TrimSpace(in.Scenario)
@@ -284,6 +291,7 @@ func (m *Manager) prepareCreate(ctx context.Context, in CreateInput) (preparedCr
 		universeLore = *in.UniverseLorebook
 	}
 	return preparedCreate{
+		chatType:     chatType,
 		defaults:     defaults,
 		name:         name,
 		universeID:   universeID,
@@ -340,6 +348,9 @@ func (m *Manager) Create(ctx context.Context, in CreateInput) (Chat, error) {
 		}
 		if prepared.connectionID != "" {
 			values[SettingConnectionID] = prepared.connectionID
+		}
+		if prepared.chatType == TypeParty {
+			values[SettingChatType] = TypeParty
 		}
 		if err := insertSettingsRowTx(ctx, tx, values, now); err != nil {
 			return err

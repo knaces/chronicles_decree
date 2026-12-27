@@ -1670,6 +1670,7 @@ Type: `ChatCreateRequest`
 | `party_character_ids` | PartyCharacterIDs | `[]string` | no | - |
 | `promptbook_refs` | PromptbookRefs | `[]string` | yes | - |
 | `scenario` | Scenario | `string` | yes | - |
+| `type` | Type | `string` | no | - |
 | `universe_characters` | UniverseCharacters | `[]string` | no | - |
 | `universe_id` | UniverseID | `string` | yes | - |
 | `universe_lorebook` | UniverseLorebook | `*bool` | no | - |
@@ -2451,6 +2452,31 @@ Type: `PartyResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `party` | Party | `Party` | yes | nested shape: Party |
+
+## POST /chats/{id}/party/next
+
+- Access: `session`
+- Summary: Pick who writes next in a party chat, without asking them
+- Request type: `PartyNextRequest`
+- Response type: `PartyNextResponse`
+
+### Request
+
+Type: `PartyNextRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `passed` | Passed | `map[string]string` | no | - |
+
+### Response
+
+Type: `PartyNextResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `after_row_id` | AfterRowID | `string` | yes | - |
+| `member_id` | MemberID | `string` | yes | - |
+| `name` | Name | `string` | yes | - |
 
 ## POST /chats/{id}/payload
 

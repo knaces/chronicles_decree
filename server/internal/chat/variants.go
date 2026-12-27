@@ -183,7 +183,22 @@ const sentenceEnds = ".!?\"'*_~`)]}>\u2026\u201d\u2019\u3002\uff01\uff1f\u300d\u
 // requireLastTurnTx refuses a version change behind the last turn: what follows
 // was written after the selected text. Another version of an older turn starts
 // from a branch, and deleting the turns after it makes it the last one again.
+// In a party chat every message is a turn, so only the newest one can change.
 func (m *Manager) requireLastTurnTx(ctx context.Context, tx storage.Tx, row Row) error {
+	partyChat, err := isPartyChatTx(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if partyChat {
+		var newest string
+		if err := tx.QueryRow(ctx, `SELECT id FROM chat_row ORDER BY position DESC, id DESC LIMIT 1`).Scan(&newest); err != nil {
+			return err
+		}
+		if newest != row.ID {
+			return apperr.Validation("only the newest message can switch versions; take the chat back to it first", "variant")
+		}
+		return nil
+	}
 	boundary, err := m.LatestBoundaryRowIDTx(ctx, tx)
 	if err != nil || boundary == nil || *boundary == row.ID {
 		return err

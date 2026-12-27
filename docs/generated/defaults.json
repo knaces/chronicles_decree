@@ -906,6 +906,9 @@
                   "single_asked": {
                     "type": "string"
                   },
+                  "single_chat": {
+                    "type": "string"
+                  },
                   "single_sticky": {
                     "type": "string"
                   }
@@ -1549,6 +1552,7 @@
             "post_piggyback": "Generate a turn for ( {{party}} ) without blurring characters into one voice. Wrap each character's response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e",
             "single": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} is silent or offstage, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. Keep your response concise and consistent with existing personalities.",
             "single_asked": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\n{{party}} acts or speaks in this response, even if only briefly. Keep your response concise and consistent with existing personalities.",
+            "single_chat": "This is a group conversation between equals: nobody narrates and nobody leads. It is {{party}}'s turn. Write only what {{party}} says and does right now, in answer to the latest messages: react, answer, disagree, ask, or change the subject, as {{party}} would. Speak to the others by name when it matters who is meant. Never write for {{user}} or for anyone else, and do not move time or place along. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} has nothing to add, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. Keep it as short as one turn in a lively conversation, so that others get their say.",
             "single_sticky": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} is onstage and silent, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. If {{party}} is offstage, output `OFFSTAGE` inside their \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003eOFFSTAGE\u003c/turn\u003e. Keep your response concise and consistent with existing personalities."
           },
           "promptbook": [],
@@ -2903,6 +2907,9 @@
               "single_asked": {
                 "type": "string"
               },
+              "single_chat": {
+                "type": "string"
+              },
               "single_sticky": {
                 "type": "string"
               }
@@ -3883,6 +3890,7 @@
         "post_piggyback": "Generate a turn for ( {{party}} ) without blurring characters into one voice. Wrap each character's response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e",
         "single": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} is silent or offstage, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. Keep your response concise and consistent with existing personalities.",
         "single_asked": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\n{{party}} acts or speaks in this response, even if only briefly. Keep your response concise and consistent with existing personalities.",
+        "single_chat": "This is a group conversation between equals: nobody narrates and nobody leads. It is {{party}}'s turn. Write only what {{party}} says and does right now, in answer to the latest messages: react, answer, disagree, ask, or change the subject, as {{party}} would. Speak to the others by name when it matters who is meant. Never write for {{user}} or for anyone else, and do not move time or place along. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} has nothing to add, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. Keep it as short as one turn in a lively conversation, so that others get their say.",
         "single_sticky": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} is onstage and silent, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. If {{party}} is offstage, output `OFFSTAGE` inside their \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003eOFFSTAGE\u003c/turn\u003e. Keep your response concise and consistent with existing personalities."
       },
       "promptbook": [],
@@ -4674,6 +4682,7 @@
           "post_piggyback": "Generate a turn for ( {{party}} ) without blurring characters into one voice. Wrap each character's response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e",
           "single": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} is silent or offstage, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. Keep your response concise and consistent with existing personalities.",
           "single_asked": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\n{{party}} acts or speaks in this response, even if only briefly. Keep your response concise and consistent with existing personalities.",
+          "single_chat": "This is a group conversation between equals: nobody narrates and nobody leads. It is {{party}}'s turn. Write only what {{party}} says and does right now, in answer to the latest messages: react, answer, disagree, ask, or change the subject, as {{party}} would. Speak to the others by name when it matters who is meant. Never write for {{user}} or for anyone else, and do not move time or place along. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} has nothing to add, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. Keep it as short as one turn in a lively conversation, so that others get their say.",
           "single_sticky": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} is onstage and silent, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. If {{party}} is offstage, output `OFFSTAGE` inside their \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003eOFFSTAGE\u003c/turn\u003e. Keep your response concise and consistent with existing personalities."
         },
         "promptbook": [],
@@ -4850,6 +4859,9 @@
                 "type": "string"
               },
               "single_asked": {
+                "type": "string"
+              },
+              "single_chat": {
                 "type": "string"
               },
               "single_sticky": {

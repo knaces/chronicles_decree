@@ -269,6 +269,7 @@ func applyPromptProfilePieces(effective, own map[string]any, out *chat.PromptPro
 		Single:            single,
 		SingleSticky:      promptStringPath(effective, "prompting.party.single_sticky"),
 		SingleAsked:       promptStringPath(effective, "prompting.party.single_asked"),
+		SingleChat:        promptStringPath(effective, "prompting.party.single_chat"),
 		Group:             promptStringPath(effective, "prompting.party.group"),
 		GroupSticky:       promptStringPath(effective, "prompting.party.group_sticky"),
 		PostPiggyback:     promptStringPath(effective, "prompting.party.post_piggyback"),

@@ -121,7 +121,9 @@ type StarredNote struct {
 
 // ChatCreateRequest is POST /chats.
 type ChatCreateRequest struct {
-	Name           string   `json:"name"`
+	Name string `json:"name"`
+	// Type is story or party and never changes. Absent is a story.
+	Type           string   `json:"type,omitempty"`
 	UniverseID     string   `json:"universe_id"`
 	Scenario       string   `json:"scenario"`
 	ConnectionID   string   `json:"connection_id"`

@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/party"
 )
 
@@ -44,4 +45,35 @@ func (h *handlers) putParty(c *Call, req PartyPutRequest) (PartyResponse, error)
 		return PartyResponse{}, err
 	}
 	return PartyResponse{Party: partyDTO(p)}, nil
+}
+
+func (h *handlers) nextSpeaker(c *Call, req PartyNextRequest) (PartyNextResponse, error) {
+	chatID, err := chatIDParam(c)
+	if err != nil {
+		return PartyNextResponse{}, err
+	}
+	m, err := partyManagerOf(c)
+	if err != nil {
+		return PartyNextResponse{}, err
+	}
+	chats, err := chatManagerOf(c)
+	if err != nil {
+		return PartyNextResponse{}, err
+	}
+	settings, err := chats.GetSettings(c.Context, chatID)
+	if err != nil {
+		return PartyNextResponse{}, err
+	}
+	if !chat.IsPartyChat(settings.Values) {
+		return PartyNextResponse{}, apperr.Validation("only a party chat picks its next speaker", "chat")
+	}
+	rows, err := chats.AllRows(c.Context, chatID)
+	if err != nil {
+		return PartyNextResponse{}, err
+	}
+	next, err := m.Next(c.Context, chatID, rows, req.Passed)
+	if err != nil {
+		return PartyNextResponse{}, err
+	}
+	return PartyNextResponse{AfterRowID: next.AfterRowID, MemberID: next.MemberID, Name: next.Name}, nil
 }

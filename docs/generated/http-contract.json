@@ -1789,6 +1789,23 @@
     },
     {
       "method": "POST",
+      "path": "/chats/{id}/party/next",
+      "access": "session",
+      "summary": "Pick who writes next in a party chat, without asking them",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "PartyNextRequest",
+        "shape": "PartyNextRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "PartyNextResponse",
+        "shape": "PartyNextResponse"
+      }
+    },
+    {
+      "method": "POST",
       "path": "/chats/{id}/payload",
       "access": "session",
       "summary": "Preview one payload pull for a chat without storing state",
@@ -5188,6 +5205,13 @@
           "go": "Scenario",
           "type": "string",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "type",
+          "go": "Type",
+          "type": "string",
+          "required": false,
           "nested": []
         },
         {
@@ -9079,6 +9103,46 @@
           "go": "WordOrder",
           "type": "*string",
           "required": false,
+          "nested": []
+        }
+      ]
+    },
+    "PartyNextRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "passed",
+          "go": "Passed",
+          "type": "map[string]string",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
+    "PartyNextResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "after_row_id",
+          "go": "AfterRowID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "member_id",
+          "go": "MemberID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
           "nested": []
         }
       ]

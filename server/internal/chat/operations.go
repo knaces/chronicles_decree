@@ -778,7 +778,7 @@ func (m *Manager) Continue(ctx context.Context, chatID string) error {
 // deletes nothing and opens no turn: the new rows take the next free positions.
 // They answer the turn from its primary reply on, or from its boundary while it
 // has none. An empty chat is refused with apperr.CodeGenerateRequired.
-func (m *Manager) AddPartyReplies(ctx context.Context, chatID string, stages []StagePlan) error {
+func (m *Manager) AddPartyReplies(ctx context.Context, chatID string, stages []StagePlan, afterRowID string) error {
 	plans, err := normalizeStagePlans(stages)
 	if err != nil {
 		return err
@@ -810,6 +810,13 @@ func (m *Manager) AddPartyReplies(ctx context.Context, chatID string, stages []S
 		if len(rows) == 0 {
 			return generateRequired("there is nothing to reply to yet")
 		}
+		if newest := rows[len(rows)-1].ID; afterRowID != "" && afterRowID != newest {
+			return apperr.Conflict("another message was added first", map[string]any{"newest_row_id": newest})
+		}
+		partyChat, err := isPartyChatTx(ctx, tx)
+		if err != nil {
+			return err
+		}
 		deriveRows(rows)
 		turn := rows
 		for i := range rows {
@@ -821,6 +828,9 @@ func (m *Manager) AddPartyReplies(ctx context.Context, chatID string, stages []S
 		req.TailRowID = rows[len(rows)-1].ID
 		if i := slices.IndexFunc(turn, IsPrimaryReplyRow); i > 0 {
 			turn = turn[i:]
+		}
+		if partyChat {
+			turn = newestTurn(rows)
 		}
 		for _, row := range turn {
 			req.AnswersRowIDs = append(req.AnswersRowIDs, row.ID)
@@ -899,6 +909,13 @@ func (m *Manager) RewritePartyReply(ctx context.Context, chatID, rowID string, s
 		turn = slices.DeleteFunc(slices.Clone(turn), func(r Row) bool { return r.Meta.Hidden })
 		if i := slices.IndexFunc(turn, IsPrimaryReplyRow); i > 0 {
 			turn = turn[i:]
+		}
+		partyChat, err := isPartyChatTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if partyChat {
+			turn = newestTurn(rows[:at])
 		}
 		if len(turn) == 0 {
 			return generateRequired("there is nothing before this reply to answer")

@@ -322,6 +322,9 @@ func (r *replyRun) runSend(rec actionRecord) jobResult {
 		return jobResult{Err: err}
 	}
 	text := p.Text
+	if chat.IsPartyChat(r.st.settings.Values) {
+		return r.runPostMessage(text)
+	}
 	resolved, err := r.m.resolveConnection(r.ctx, ConnectionQuery{ChatID: r.chatID, CallKind: CallScene})
 	if err != nil {
 		return jobResult{Err: err}
@@ -395,6 +398,19 @@ func (r *replyRun) runSend(rec actionRecord) jobResult {
 		}
 	}
 	return r.finalizeResult(nil)
+}
+
+// runPostMessage writes the user's message in a party chat. No model is asked;
+// the windows that show the chat ask the members for replies.
+func (r *replyRun) runPostMessage(text string) jobResult {
+	row, err := r.m.chat.PostMessage(r.ctx, r.chatID, text)
+	if err != nil {
+		return jobResult{Err: err}
+	}
+	r.j.setTurnID(row.ID)
+	r.emitStart(chat.StageRunRequest{ChatID: r.chatID, Operation: "send", BoundaryID: row.ID, BoundaryPosition: row.Position}, nil, nil)
+	r.j.emitCommit("", []EventRow{RowToEventRow(row)})
+	return jobResult{Outcome: map[string]any{"row_id": row.ID, "turn_id": row.ID}}
 }
 
 // --- continue ---
@@ -587,7 +603,7 @@ func (r *replyRun) runParty(_ actionRecord) jobResult {
 		return jobResult{Err: err}
 	}
 	if len(p.MemberIDs) > 0 {
-		return r.runAskedMembers(p.MemberIDs)
+		return r.runAskedMembers(p.MemberIDs, p.AfterRowID)
 	}
 	if !party.PartyEnabled(r.st.settings.Values) {
 		return jobResult{Err: apperr.Validation("party is disabled for this chat", "party")}
@@ -648,7 +664,7 @@ func (r *replyRun) runParty(_ actionRecord) jobResult {
 
 // runAskedMembers lets the members the user picked reply to the latest turn as
 // it stands. Nothing is replaced, and no switch of the party has a say.
-func (r *replyRun) runAskedMembers(memberIDs []string) jobResult {
+func (r *replyRun) runAskedMembers(memberIDs []string, afterRowID string) jobResult {
 	if r.m.party == nil {
 		return jobResult{Err: apperr.NotConfigured("party manager is not configured")}
 	}
@@ -658,7 +674,7 @@ func (r *replyRun) runAskedMembers(memberIDs []string) jobResult {
 	}
 	plans := r.stagePlansForSelection(sel, "")
 	ctx := withPartyPlan(r.ctx, &partyPlan{selection: sel, plans: plans})
-	return r.finalizeResult(r.m.chat.AddPartyReplies(ctx, r.chatID, plans))
+	return r.finalizeResult(r.m.chat.AddPartyReplies(ctx, r.chatID, plans, afterRowID))
 }
 
 // runRewrite writes a new version of one party reply. Pressing for it is asking

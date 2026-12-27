@@ -186,6 +186,7 @@ func builtinSettingParsers() map[string]SettingParser {
 		SettingTogglesLorebook:     ParseBoolMapSetting,
 		SettingRegexDisabled:       ParseStringArraySetting,
 		SettingActionsDB:           ParseBoolSetting,
+		SettingChatType:            parseChatType,
 	}
 }
 
@@ -639,6 +640,9 @@ func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevi
 		if isGreetingAffectingKey(key) {
 			touchesGreetings = true
 		}
+	}
+	if _, ok := normalizedPatch[SettingChatType]; ok || clearSet[SettingChatType] {
+		return Settings{}, invalidSetting(SettingChatType, "is chosen when the chat is created")
 	}
 	explicitGreetings := clearSet[SettingGreetings]
 	if _, ok := normalizedPatch[SettingGreetings]; ok && !clearSet[SettingGreetings] {

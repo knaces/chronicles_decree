@@ -337,6 +337,7 @@
               "single": { "type": "string" },
               "single_sticky": { "type": "string" },
               "single_asked": { "type": "string" },
+              "single_chat": { "type": "string" },
               "group": { "type": "string" },
               "group_sticky": { "type": "string" },
               "cot": { "type": "string" },
@@ -617,6 +618,14 @@ If {{party}} is onstage and silent, output an empty <turn> block: <turn characte
 </turn>
 
 {{party}} acts or speaks in this response, even if only briefly. Keep your response concise and consistent with existing personalities.>>>,
+        // Used in party chats, where members and the user talk as equals.
+        "single_chat": <<<This is a group conversation between equals: nobody narrates and nobody leads. It is {{party}}'s turn. Write only what {{party}} says and does right now, in answer to the latest messages: react, answer, disagree, ask, or change the subject, as {{party}} would. Speak to the others by name when it matters who is meant. Never write for {{user}} or for anyone else, and do not move time or place along. Wrap the response in a <turn> block using their exact name:
+
+<turn character="{{party}}">
+*Physical actions or expressions* "Spoken dialogue."
+</turn>
+
+If {{party}} has nothing to add, output an empty <turn> block: <turn character="{{party}}"></turn>. Keep it as short as one turn in a lively conversation, so that others get their say.>>>,
         "group": <<<It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own <turn> block using their exact name:
 
 <turn character="Name">

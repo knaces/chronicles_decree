@@ -10,8 +10,8 @@ import (
 
 func TestSettingKeys(t *testing.T) {
 	keys := SettingKeys()
-	if len(keys) != 3 {
-		t.Fatalf("SettingKeys len = %d, want 3", len(keys))
+	if len(keys) != 7 {
+		t.Fatalf("SettingKeys len = %d, want 7", len(keys))
 	}
 	byKey := map[string]chat.SettingKey{}
 	for _, k := range keys {

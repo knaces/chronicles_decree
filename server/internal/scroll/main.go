@@ -100,15 +100,13 @@ func ResolveMain(main Main, rows []Row, grouping Grouping, count func(string) in
 				plan.CT = tokensOfBlocks(plan.Blocks)
 				return plan
 			}
-			currentIdx := lastUserGroup(plan.Groups)
-			plan.MRTEnd = mrtEndFor(currentIdx, plan.Groups)
+			plan.MRTEnd = currentTurnStart(plan.Groups, grouping)
 			plan.CT = tailGroupTokens(plan.Groups, plan.MRTEnd, count) + tokensOfBlocks(plan.Blocks)
 			return plan
 		}
 		// No valid refs: strip nothing, behave like continue without directive.
 		plan.Groups = GroupRows(plan.History, grouping)
-		currentIdx := lastUserGroup(plan.Groups)
-		plan.MRTEnd = mrtEndFor(currentIdx, plan.Groups)
+		plan.MRTEnd = currentTurnStart(plan.Groups, grouping)
 		plan.CT = tailGroupTokens(plan.Groups, plan.MRTEnd, count)
 		return plan
 	}
@@ -124,8 +122,7 @@ func ResolveMain(main Main, rows []Row, grouping Grouping, count func(string) in
 		return plan
 	}
 
-	currentIdx := lastUserGroup(plan.Groups)
-	plan.MRTEnd = mrtEndFor(currentIdx, plan.Groups)
+	plan.MRTEnd = currentTurnStart(plan.Groups, grouping)
 	if kind == MainContinue || kind == "" {
 		if block := MainBlock("user", main.Text); block != nil {
 			block.Tokens = countText(count, block.Text)
@@ -189,9 +186,15 @@ func tailGroupTokens(groups [][]Row, from int, count func(string) int) int {
 	return groupListTokensRows(groups[from:], count, false)
 }
 
-func mrtEndFor(currentIdx int, groups [][]Row) int {
-	if currentIdx < 0 {
+// currentTurnStart is the index of the first group of the current turn, which
+// no budget shortens. Where every message is a turn, all before the main are
+// ordinary history, or a long run without the user would fill the context.
+func currentTurnStart(groups [][]Row, grouping Grouping) int {
+	if NormalizedGrouping(grouping) == GroupingMessages {
 		return len(groups)
 	}
-	return currentIdx
+	if i := lastUserGroup(groups); i >= 0 {
+		return i
+	}
+	return len(groups)
 }

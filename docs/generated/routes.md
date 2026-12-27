@@ -111,6 +111,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/chats/{id}/lorebooks/{bookID}/export` | session | Export a chat lorebook as a lorebook JSON bundle |
 | GET | `/chats/{id}/party` | session | Get the chat party roster and settings |
 | PUT | `/chats/{id}/party` | session | Replace the chat party roster and settings with revision CAS |
+| POST | `/chats/{id}/party/next` | session | Pick who writes next in a party chat, without asking them |
 | POST | `/chats/{id}/payload` | session | Preview one payload pull for a chat without storing state |
 | GET | `/chats/{id}/rows` | session | List one ascending page of chat rows (?before_position, ?limit) |
 | POST | `/chats/{id}/rows/delete-range` | session | Delete an inclusive row range within one turn, or over any turns up to the last row |

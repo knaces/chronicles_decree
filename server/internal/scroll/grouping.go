@@ -13,7 +13,7 @@ import (
 // full_round: a user row opens a group and following replies join it until the
 // next user row or greeting. party_rows: user and party-member rows group
 // together; main/universe/system rows are singletons. A greeting is always a
-// singleton boundary in both modes.
+// singleton boundary in both modes. messages: every row is a group.
 func GroupRows(rows []Row, grouping Grouping) [][]Row {
 	if len(rows) == 0 {
 		return nil
@@ -27,6 +27,12 @@ func GroupRows(rows []Row, grouping Grouping) [][]Row {
 			groups = append(groups, current)
 			current = nil
 		}
+	}
+	if mode == GroupingMessages {
+		for i := range rows {
+			groups = append(groups, rows[i:i+1:i+1])
+		}
+		return groups
 	}
 	if mode == GroupingPartyRows {
 		for _, row := range rows {
@@ -125,10 +131,14 @@ func normalizedExplicitGrouping(g Grouping) (Grouping, error) {
 	}
 }
 
-// ResolveGrouping resolves the effective grouping for one pull:
+// ResolveGrouping resolves the effective grouping for one pull. A chat whose
+// turns are its messages keeps them in every call; otherwise:
 // explicit Window.Grouping -> chat setting override -> profile default
 // (party-short/universe-short use party_turn_grouping, others turn_grouping).
 func ResolveGrouping(win Window, settings ChatSettings, scroll ScrollSettings, profile ProfileKind) (Grouping, error) {
+	if settings.Grouping == GroupingMessages {
+		return GroupingMessages, nil
+	}
 	if strings.TrimSpace(string(win.Grouping)) != "" {
 		g, err := normalizedExplicitGrouping(win.Grouping)
 		if err != nil {

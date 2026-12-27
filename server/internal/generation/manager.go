@@ -317,9 +317,14 @@ func (m *Manager) Submit(ctx context.Context, req SubmitRequest) (SubmitResult, 
 			return SubmitResult{}, err
 		}
 	}
-	if owner.Kind == OwnerChat && typ == "party" && m.chat != nil {
-		if err := m.checkPartyAction(ctx, owner.ID, canonical); err != nil {
+	if owner.Kind == OwnerChat && m.chat != nil {
+		if err := m.checkChatType(ctx, owner.ID, typ, canonical); err != nil {
 			return SubmitResult{}, err
+		}
+		if typ == "party" {
+			if err := m.checkPartyAction(ctx, owner.ID, canonical); err != nil {
+				return SubmitResult{}, err
+			}
 		}
 	}
 	if m.opts.ValidateAction != nil {
@@ -524,6 +529,40 @@ func (m *Manager) checkPartyAction(ctx context.Context, chatID string, canonical
 	}
 	if !party.PartyEnabled(settings.Values) {
 		return apperr.Validation("party is disabled for this chat", "party")
+	}
+	return nil
+}
+
+// checkChatType refuses in a party chat the actions that write the universe's
+// reply: it has none.
+func (m *Manager) checkChatType(ctx context.Context, chatID, typ string, canonical []byte) error {
+	var asksMember bool
+	switch typ {
+	case "continue":
+	case "party":
+		p, err := decodePartyPayload(canonical)
+		if err != nil {
+			return err
+		}
+		asksMember = len(p.MemberIDs) > 0
+	case "regenerate":
+		var p regeneratePayload
+		if err := decodeStrict(canonical, &p); err != nil {
+			return err
+		}
+		asksMember = p.RowID != ""
+	default:
+		return nil
+	}
+	if asksMember {
+		return nil
+	}
+	settings, err := m.chat.GetSettings(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	if chat.IsPartyChat(settings.Values) {
+		return apperr.Validation("a party chat has only its members' replies; name a member or a reply", typ)
 	}
 	return nil
 }

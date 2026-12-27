@@ -695,8 +695,14 @@ func (r *replyRun) preparePhaseCall(call phaseCall, primaryRef string) *phaseRun
 	snap.PartyText = partyText
 	if call.kind == "party" {
 		piggyback := profile == scroll.ProfilePartyPiggyback
-		if call.asked && strings.TrimSpace(snap.PartyPrompts.SingleAsked) != "" {
-			snap.PartyPrompts.Single = snap.PartyPrompts.SingleAsked
+		single := ""
+		if chat.IsPartyChat(r.st.settings.Values) {
+			single = snap.PartyPrompts.SingleChat
+		} else if call.asked {
+			single = snap.PartyPrompts.SingleAsked
+		}
+		if strings.TrimSpace(single) != "" {
+			snap.PartyPrompts.Single = single
 		}
 		snap.PartyPrompts = DecoratePartyPrompts(snap, call.members, call.grouped, call.sticky, piggyback)
 	} else {
