@@ -97,6 +97,7 @@ func TestImageRouteRegistrationMetadata(t *testing.T) {
 		{http.MethodPost, "/chats/{id}/images/{imageID}/move", moveReq, imageRes, false},
 		{http.MethodPut, "/chats/{id}/images/{imageID}/anchor", anchorReq, imageRes, false},
 		{http.MethodPost, "/chats/{id}/images/{imageID}/group-delete", deleteReq, groupRes, false},
+		{http.MethodPost, "/chats/{id}/images/{imageID}/gallery", reflect.TypeOf(httpapi.ChatImageGalleryRequest{}), reflect.TypeOf(httpapi.EntityMediaAssetResponse{}), false},
 		{http.MethodGet, "/chats/{id}/images/{imageID}/bytes", noReq, bytesRes, true},
 	}
 	expected := make(map[string]wantRoute, len(wants))

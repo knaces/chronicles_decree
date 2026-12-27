@@ -69,6 +69,10 @@ func (m *Manager) Avatars(ctx context.Context) ([]Avatar, error) {
 // AddMany validates every image, then stores them at the end of the gallery in
 // the given order with shared tags and note.
 func (m *Manager) AddMany(ctx context.Context, kind, id string, images [][]byte, tags []string, note string) ([]Asset, error) {
+	return m.add(ctx, kind, id, images, tags, note, nil)
+}
+
+func (m *Manager) add(ctx context.Context, kind, id string, images [][]byte, tags []string, note string, made *Made) ([]Asset, error) {
 	m.retryPendingBestEffort(ctx)
 	store, err := m.requireStore()
 	if err != nil {
@@ -97,7 +101,7 @@ func (m *Manager) AddMany(ctx context.Context, kind, id string, images [][]byte,
 		}
 		assets[i] = Asset{
 			ID: assetID, EntityKind: kind, EntityID: id, StoragePath: rel, MIME: mime,
-			SizeBytes: int64(len(data)), Tags: normalizeGalleryTags(tags), Note: normalizeGalleryNote(note),
+			SizeBytes: int64(len(data)), Tags: NormalizeTags(tags), Note: normalizeGalleryNote(note), Made: made,
 			CreatedAt: now, UpdatedAt: now, Revision: 1,
 		}
 	}
@@ -125,18 +129,22 @@ func (m *Manager) AddMany(ctx context.Context, kind, id string, images [][]byte,
 			return err
 		}
 		for i := range assets {
-			assets[i].ShortID = newShortID(taken, assets[i].Tags)
+			assets[i].ShortID = NewShortID(taken, assets[i].Tags)
 			asset := assets[i]
 			tagsJSON, err := json.Marshal(asset.Tags)
 			if err != nil {
 				return apperr.Internal(err)
 			}
+			madeJSON, err := encodeMade(asset.Made)
+			if err != nil {
+				return err
+			}
 			position++
 			_, err = tx.Exec(ctx, `INSERT INTO entity_media
-				(id, short_id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, position, created_at, updated_at, revision)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				(id, short_id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, made_json, position, created_at, updated_at, revision)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				asset.ID, asset.ShortID, kind, id, asset.StoragePath, asset.MIME, asset.SizeBytes,
-				string(tagsJSON), asset.Note, position, asset.CreatedAt, asset.UpdatedAt, asset.Revision)
+				string(tagsJSON), asset.Note, madeJSON, position, asset.CreatedAt, asset.UpdatedAt, asset.Revision)
 			if errors.Is(err, storage.ErrConstraint) {
 				return apperr.Conflict("media asset already exists", nil)
 			}
@@ -160,7 +168,7 @@ func (m *Manager) TagMany(ctx context.Context, kind, id string, assetIDs, add, r
 	if err := m.requireEntity(ctx, kind, id); err != nil {
 		return nil, err
 	}
-	add, remove = normalizeGalleryTags(add), normalizeGalleryTags(remove)
+	add, remove = NormalizeTags(add), NormalizeTags(remove)
 	if len(assetIDs) == 0 || len(add)+len(remove) == 0 {
 		return nil, apperr.Validation("asset_ids and add or remove are required", "")
 	}
@@ -173,7 +181,7 @@ func (m *Manager) TagMany(ctx context.Context, kind, id string, assetIDs, add, r
 				return err
 			}
 			kept := slices.DeleteFunc(slices.Clone(asset.Tags), func(tag string) bool { return slices.Contains(remove, tag) })
-			tags := normalizeGalleryTags(append(kept, add...))
+			tags := NormalizeTags(append(kept, add...))
 			if !slices.Equal(tags, asset.Tags) {
 				tagsJSON, err := json.Marshal(tags)
 				if err != nil {

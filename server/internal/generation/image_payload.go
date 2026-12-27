@@ -2,6 +2,7 @@ package generation
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
@@ -24,11 +25,13 @@ type ImagePayload struct {
 	AnchorTurnID string  `json:"anchor_turn_id"`
 	VariantOf    string  `json:"variant_of"`
 	// ReplyRowID marks an automatic picture and names the reply it shows.
+	// ID is the picture's id, by which that reply already refers to it.
 	ReplyRowID string `json:"reply_row_id,omitempty"`
 	// WithoutAvatars are the avatars ("kind:id") left out of this picture where
 	// the connection sends them along.
 	WithoutAvatars []string `json:"without_avatars,omitempty"`
-	// Tags go on a gallery picture beside "generated"; a chat picture has none.
+	ID             string   `json:"id,omitempty"`
+	// Tags are kept with the picture; one in a gallery also gets "generated".
 	Tags     []string                `json:"tags,omitempty"`
 	Snapshot *ImageAdmissionSnapshot `json:"snapshot,omitempty"`
 }
@@ -123,8 +126,13 @@ func (p ImagePayload) Validate() error {
 			return apperr.Validation("invalid action payload", `without_avatars entries must be "kind:id"`)
 		}
 	}
+	if (p.ID == "") != (p.ReplyRowID == "") || p.ID != "" && !imageIDPattern.MatchString(p.ID) {
+		return apperr.Validation("invalid action payload", "id and reply_row_id belong together")
+	}
 	return nil
 }
+
+var imageIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // DecodeImagePayload decodes and validates an image payload map.
 func DecodeImagePayload(payload map[string]any) (ImagePayload, error) {

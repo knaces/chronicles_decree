@@ -28,6 +28,9 @@ type ChatRowMeta struct {
 	Choices    []string `json:"choices,omitempty"`
 	// CutOff is set when a length limit ended the text.
 	CutOff bool `json:"cut_off,omitempty"`
+	// Pictures are the ids of the automatic pictures made for this version of the
+	// reply; another version has its own.
+	Pictures []string `json:"pictures,omitempty"`
 	// Hidden messages stay in the chat but are never sent to a model.
 	Hidden bool `json:"hidden,omitempty"`
 	// Asked marks a party reply the user asked for by name; regenerating its turn
@@ -294,7 +297,11 @@ type ChatImageResponse struct {
 	VariantOf    string  `json:"variant_of"`
 	Status       string  `json:"status"`
 	Origin       string  `json:"origin"`
-	// ReplyRowID names the reply an automatic picture was made for.
+	// ShortID and Tags are what commands and people call the picture.
+	ShortID string   `json:"short_id"`
+	Tags    []string `json:"tags"`
+	// ReplyRowID marks an automatic picture and names the reply it was made for.
+	// Each version of a reply lists its own in meta.pictures.
 	ReplyRowID string  `json:"reply_row_id,omitempty"`
 	Prompt     string  `json:"prompt"`
 	Negative   string  `json:"negative"`

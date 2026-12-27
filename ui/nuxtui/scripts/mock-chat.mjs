@@ -188,6 +188,8 @@ export function partyDto(chat) {
 export function chatImageDto(img) {
   return {
     id: img.id,
+    short_id: img.short_id ?? `picture-${img.id}`,
+    tags: [...(img.tags ?? [])],
     position: img.position,
     anchor_turn_id: img.anchor_turn_id === undefined ? null : img.anchor_turn_id,
     variant_of: img.variant_of ?? '',
@@ -263,6 +265,7 @@ export function entityMediaAssetDto(asset) {
     size_bytes: asset.size_bytes,
     tags: Array.isArray(asset.tags) ? [...asset.tags] : [],
     note: asset.note ?? '',
+    ...(asset.made ? { made: { ...asset.made } } : {}),
     created_at: asset.created_at,
     updated_at: asset.updated_at,
     revision: asset.revision ?? 1,
@@ -2185,6 +2188,8 @@ function runImageJob(job, action, spec) {
     const mode = fields.mode ?? source.origin ?? 'scene';
     const row = {
       id: allocId('img'),
+      short_id: newShortId(chat.images, source.tags ?? []),
+      tags: [...(source.tags ?? [])],
       position,
       anchor_turn_id:
         ov.anchor_turn_id !== undefined
@@ -2313,6 +2318,8 @@ function runImageJob(job, action, spec) {
   const now = tick();
   const row = {
     id: allocId('img'),
+    short_id: newShortId(chat.images, fields.tags ?? []),
+    tags: [...(fields.tags ?? [])],
     position: nextFreePosition(chat),
     anchor_turn_id: anchor,
     variant_of: variantOf,
@@ -2406,6 +2413,7 @@ function runEntityImageJob(job, action, spec) {
         size_bytes: bytes.length,
         tags: ['generated', ...(fields.tags ?? [])],
         note: prompt.slice(0, 500),
+        made: { prompt, model: conn?.model || 'mock-image' },
         created_at: now,
         updated_at: now,
         revision: 1,

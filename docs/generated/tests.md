@@ -899,6 +899,7 @@ No test functions.
 - TestSSEWriterNotStartedAndFailedWriter
 - TestSSEWriterStartHeadersAndFrames
 - TestSSEWriterWriteCommentAndValidation
+- TestSaveChatPictureToGallery
 - TestServerCompressionAvailabilityVisibleToNonAdmin
 - TestSessionCookieFlowRefreshRotationLogout
 - TestSharedFileCacheHeadersAndNameValidation
@@ -970,6 +971,7 @@ No test functions.
 - TestBranchHookErrorCompensatesDestinationDir
 - TestBranchWithMissingImageFile
 - TestCapTextgenSnapshot
+- TestChatPictureIDsAndTags
 - TestCleanupCanceledEntityAssetSurfacesFailure
 - TestConnectionImageSettings
 - TestDeleteImageGroup

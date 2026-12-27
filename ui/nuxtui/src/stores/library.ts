@@ -698,6 +698,20 @@ export const useLibraryStore = defineStore('library', () => {
     return asset;
   }
 
+  /** Copies a chat picture into a gallery. */
+  async function saveChatPicture(
+    kind: EntityMediaKind,
+    id: string,
+    chatId: string,
+    imageId: string,
+  ): Promise<EntityMediaAssetResponse | null> {
+    const asset = await runGalleryMutation(kind, id, 'upload', undefined, () =>
+      sync.media.fromChat(kind, id, chatId, imageId),
+    );
+    if (asset) replaceAsset(kind, id, asset);
+    return asset;
+  }
+
   async function uploadEntityMediaRaw(
     kind: EntityMediaKind,
     id: string,
@@ -1144,6 +1158,7 @@ export const useLibraryStore = defineStore('library', () => {
     clearEntityMediaError,
     loadEntityMedia,
     uploadEntityMedia,
+    saveChatPicture,
     uploadEntityMediaRaw,
     bulkUploadEntityMedia,
     tagEntityMedia,

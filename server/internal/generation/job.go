@@ -54,6 +54,7 @@ import (
 	"unicode/utf8"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/storage"
 )
 
@@ -287,6 +288,13 @@ func (h *JobHandle) EmitThrottled(attempt int, retryAfter int64, network bool) {
 func (h *JobHandle) EmitArtifact(kind string, row any) {
 	if j := h.ref(); j != nil {
 		j.emitArtifact(kind, row)
+	}
+}
+
+// EmitRow sends a committed row again, after something beside its text changed.
+func (h *JobHandle) EmitRow(row chat.Row) {
+	if j := h.ref(); j != nil {
+		j.emitCommit("", []EventRow{RowToEventRow(row)})
 	}
 }
 

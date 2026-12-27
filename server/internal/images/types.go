@@ -40,24 +40,28 @@ const (
 // serialized into artifact events or API DTOs) and is retained for Go-side
 // bytes routes and media hooks.
 type Image struct {
-	ID           string  `json:"id"`
-	Position     int64   `json:"position"`
-	AnchorTurnID *string `json:"anchor_turn_id"`
-	VariantOf    string  `json:"variant_of"`
-	Status       string  `json:"status"`
-	Origin       string  `json:"origin"`
-	ReplyRowID   string  `json:"reply_row_id,omitempty"` // the reply an automatic picture was made for
-	Prompt       string  `json:"prompt"`
-	Negative     string  `json:"negative"`
-	Focus        string  `json:"focus"`
-	Width        int     `json:"width"`
-	Height       int     `json:"height"`
-	Seed         int64   `json:"seed"`
-	Steps        int     `json:"steps"`
-	Cfg          float64 `json:"cfg"`
-	Provider     string  `json:"provider"`
-	Model        string  `json:"model"`
-	StoragePath  string  `json:"-"`
+	ID string `json:"id"`
+	// ShortID and Tags are what commands and people call the picture, as in a
+	// gallery (media.Asset).
+	ShortID      string   `json:"short_id"`
+	Tags         []string `json:"tags"`
+	Position     int64    `json:"position"`
+	AnchorTurnID *string  `json:"anchor_turn_id"`
+	VariantOf    string   `json:"variant_of"`
+	Status       string   `json:"status"`
+	Origin       string   `json:"origin"`
+	ReplyRowID   string   `json:"reply_row_id,omitempty"` // set on an automatic picture: the reply it was made for
+	Prompt       string   `json:"prompt"`
+	Negative     string   `json:"negative"`
+	Focus        string   `json:"focus"`
+	Width        int      `json:"width"`
+	Height       int      `json:"height"`
+	Seed         int64    `json:"seed"`
+	Steps        int      `json:"steps"`
+	Cfg          float64  `json:"cfg"`
+	Provider     string   `json:"provider"`
+	Model        string   `json:"model"`
+	StoragePath  string   `json:"-"`
 	// WithoutAvatars are the avatars the user took out of this picture; making
 	// it again leaves them out too.
 	WithoutAvatars []string `json:"-"`

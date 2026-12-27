@@ -45,9 +45,9 @@ A text result goes into the command as it is; use `json()` where the command exp
 
 `picture("mara, angry, winter")` is the picture that has every word, or `null`. Words stand between commas, or come as a list. A word is a tag, the picture's id, or a character's name (or one word of it) for a picture from that character's gallery. Case, `_` and the mark `expression:` make no difference, and an id comes before a tag that reads the same.
 
-- Where: the galleries of the universe card, the characters in the party, and the card's other characters, in that order.
+- Where: the galleries of the universe card, the characters in the party, the card's other characters, and the pictures made in this chat, in that order. The word `chat` looks only at the last.
 - Which: the first in gallery order, `"random"`, or a position counted from 0. `pictures(...)` is the list of all.
-- The result is the text to store: the picture's id, with the name before it for a character's picture (`Mara, angry-2`). A random pick is made once, when the command runs, so it goes back with the reply like any value.
+- The result is the text to store: the picture's id, with the name before it for a character's picture (`Mara, angry-2`) and `chat` before one made in the chat (`chat, tavern-1`). A random pick is made once, when the command runs, so it goes back with the reply like any value.
 - `/if picture("tavern") :: ...` asks whether there is one, and `default(picture("tavern, night"), picture("tavern"))` tries a second search.
 
 ## Example

@@ -91,7 +91,7 @@ export function cleanGalleryId(typed: string): string {
 export function galleryIdError(id: string, others: readonly string[]): string | null {
   const clean = cleanGalleryId(id);
   if (!/^[\p{L}\p{N}][\p{L}\p{N}_-]{0,63}$/u.test(clean)) return 'Up to 64 letters, digits, - and _, starting with a letter or digit.';
-  return others.includes(clean) ? 'Another picture of this gallery has this id.' : null;
+  return others.includes(clean) ? 'Another picture here has this id.' : null;
 }
 
 export function galleryNoteError(note: string): string | null {

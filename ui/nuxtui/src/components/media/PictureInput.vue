@@ -7,10 +7,9 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import UPopover from '@nuxt/ui/components/Popover.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import { icons } from '@/design/icons';
-import { pictureRef } from '@/shared/pictures';
-import { bundledCharacterMediaId } from '@/shared/universe-characters';
-import type { MediaKind } from '@/shared/entity-kinds';
-import { chatSettingValue, useChatStore, useCollectionsStore, useLibraryStore } from '@/stores';
+import { usePictureGalleries } from '@/composables/use-picture-galleries';
+import { CHAT_PICTURES, pictureRef } from '@/shared/pictures';
+import { useChatStore, useLibraryStore } from '@/stores';
 
 const props = defineProps<{
   modelValue: string | readonly string[];
@@ -21,7 +20,6 @@ const props = defineProps<{
 const emit = defineEmits<{ 'update:modelValue': [value: string | string[]] }>();
 
 const chat = useChatStore();
-const collections = useCollectionsStore();
 const library = useLibraryStore();
 
 const many = computed(() => Array.isArray(props.modelValue));
@@ -32,31 +30,34 @@ function type(text: unknown): void {
   emit('update:modelValue', many.value ? typed.split('\n').filter((line) => line.trim()) : typed);
 }
 
-interface Gallery {
-  kind: MediaKind;
+const { cardId, galleries, load } = usePictureGalleries(() => props.universeId);
+interface Offered {
   id: string;
-  /** Empty for the card's own gallery. */
-  name: string;
+  title: string;
+  pictures: { id: string; ref: string; shortId: string; src: string }[];
 }
-
-const cardId = computed(() => props.universeId ?? String(chatSettingValue(chat.settings, 'universe_id') ?? ''));
-const galleries = computed<Gallery[]>(() => {
-  if (!cardId.value) return [];
-  const card = collections.universes.find((entry) => entry.id === cardId.value);
-  const members = props.universeId ? [] : (chat.party?.members ?? []).filter((member) => member.character_id);
-  return [
-    { kind: 'universes', id: cardId.value, name: '' },
-    ...members.map((member): Gallery => ({ kind: 'characters', id: member.character_id, name: member.name })),
-    ...(card?.data.characters ?? []).map((character): Gallery => ({
-      kind: 'universes', id: bundledCharacterMediaId(cardId.value, character.key), name: character.name,
+const shown = computed<Offered[]>(() => {
+  const out = galleries.value.map((gallery): Offered => ({
+    id: gallery.id,
+    title: gallery.name || 'The card',
+    pictures: library.galleryFor(gallery.kind, gallery.id).assets.map((asset) => ({
+      id: asset.id,
+      ref: pictureRef(gallery.name, asset.short_id),
+      shortId: asset.short_id,
+      src: library.entityMediaBytesUrl(gallery.kind, gallery.id, asset.id),
     })),
-  ];
+  }));
+  if (!props.universeId) {
+    out.push({
+      id: 'chat',
+      title: 'This chat',
+      pictures: chat.images.filter((image) => image.status === 'ready').map((image) => ({
+        id: image.id, ref: pictureRef(CHAT_PICTURES, image.short_id), shortId: image.short_id, src: chat.imageUrl(image) ?? '',
+      })),
+    });
+  }
+  return out.filter((gallery) => gallery.pictures.length > 0);
 });
-const shown = computed(() =>
-  galleries.value
-    .map((gallery) => ({ ...gallery, assets: library.galleryFor(gallery.kind, gallery.id).assets }))
-    .filter((gallery) => gallery.assets.length > 0),
-);
 
 const open = ref(false);
 const loading = ref(false);
@@ -64,8 +65,7 @@ async function onOpen(next: boolean): Promise<void> {
   open.value = next;
   if (!next) return;
   loading.value = true;
-  await collections.ensureLoaded('universes');
-  await Promise.all(galleries.value.map((gallery) => library.loadEntityMedia(gallery.kind, gallery.id)));
+  await load();
   loading.value = false;
 }
 
@@ -100,7 +100,7 @@ function choose(name: string): void {
       class="min-w-32 flex-1"
       @update:model-value="type"
     />
-    <UPopover v-if="cardId" :open="open" :content="{ align: 'end' }" @update:open="onOpen">
+    <UPopover v-if="cardId || !universeId" :open="open" :content="{ align: 'end' }" @update:open="onOpen">
       <UButton
         label="Choose"
         :icon="icons.image"
@@ -116,26 +116,25 @@ function choose(name: string): void {
               {{ loading ? 'Loading pictures' : 'The card and its characters have no pictures yet. Add some on the Gallery tab of the card.' }}
             </p>
             <section v-for="gallery in shown" :key="gallery.id" class="min-w-0">
-              <h4 class="m-0 mb-1 break-words text-meta font-medium text-muted">{{ gallery.name || 'The card' }}</h4>
+              <h4 class="m-0 mb-1 break-words text-meta font-medium text-muted">{{ gallery.title }}</h4>
               <div class="grid grid-cols-3 gap-2">
                 <button
-                  v-for="asset in gallery.assets"
-                  :key="asset.id"
+                  v-for="picture in gallery.pictures"
+                  :key="picture.id"
                   type="button"
                   class="min-w-0 cursor-pointer rounded-md border-2 p-0 text-left focus-visible:outline-2 focus-visible:outline-primary"
-                  :class="names.includes(pictureRef(gallery.name, asset.short_id)) ? 'border-primary' : 'border-transparent'"
-                  :aria-pressed="names.includes(pictureRef(gallery.name, asset.short_id))"
-                  :title="asset.tags.join(', ')"
-                  :data-picture-choice="asset.short_id"
-                  @click="choose(pictureRef(gallery.name, asset.short_id))"
+                  :class="names.includes(picture.ref) ? 'border-primary' : 'border-transparent'"
+                  :aria-pressed="names.includes(picture.ref)"
+                  :data-picture-choice="picture.shortId"
+                  @click="choose(picture.ref)"
                 >
                   <img
-                    :src="library.entityMediaBytesUrl(gallery.kind, gallery.id, asset.id)"
+                    :src="picture.src"
                     alt=""
                     loading="lazy"
                     class="aspect-square w-full rounded-sm bg-elevated object-cover"
                   />
-                  <span class="block truncate text-meta text-muted">{{ asset.short_id }}</span>
+                  <span class="block truncate text-meta text-muted">{{ picture.shortId }}</span>
                 </button>
               </div>
             </section>

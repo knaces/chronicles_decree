@@ -101,9 +101,6 @@ func (m *Manager) validateChatImageAction(ctx context.Context, chatID string, p 
 	if err := requireChat(m); err != nil {
 		return err
 	}
-	if len(p.Tags) > 0 {
-		return apperr.Validation("invalid action payload", "tags are for gallery pictures")
-	}
 	anchor := strings.TrimSpace(p.AnchorTurnID)
 	variant := strings.TrimSpace(p.VariantOf)
 	if anchor == "" && variant == "" {

@@ -75,6 +75,8 @@ function makeImage(overrides: Record<string, unknown> = {}) {
     steps: 0,
     updated_at: TIMESTAMP,
     variant_of: '',
+    short_id: 'picture-1',
+    tags: [],
     width: 800,
     ...overrides,
   };

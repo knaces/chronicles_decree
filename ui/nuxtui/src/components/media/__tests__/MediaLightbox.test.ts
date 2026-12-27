@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({ chat: null as any, media: null as any }));
 vi.mock('@/stores/publicLinks', () => ({
   usePublicLinksStore: () => ({ allowed: false, links: [], error: null, load: async () => {} }),
 }));
+vi.mock('../SaveToGalleryButton.vue', () => ({ default: { render: () => null } }));
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');
   const chat = reactive({
@@ -70,6 +71,8 @@ function makeImage(overrides: Partial<ImageRow> & { id: string }): ImageRow {
     steps: 0,
     updated_at: TIMESTAMP,
     variant_of: '',
+    short_id: 'picture-1',
+    tags: [],
     width: 512,
     ...overrides,
   } as ImageRow;
@@ -129,6 +132,7 @@ describe('MediaLightbox viewer', () => {
     expect(q('[data-media-lightbox]')?.textContent).toContain('Ready');
     expect(q('[data-lightbox-prompt]')?.textContent).toContain('Sunset over water');
     expect(q('[data-lightbox-caption]')?.textContent).toContain('800 x 600');
+    expect(q('[data-lightbox-id]')?.textContent).toBe('picture-1');
 
     const img = q<HTMLImageElement>('[data-lightbox-img]');
     expect(img?.getAttribute('src')).toBe('/chats/c1/images/i1/bytes');

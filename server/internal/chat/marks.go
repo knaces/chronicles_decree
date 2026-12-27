@@ -27,6 +27,8 @@ type TextMarks struct {
 	// Picture waits until the limit of automatic pictures has room
 	// (internal/images/auto.go). It goes with the text it was asked for.
 	Picture *HeldPicture `json:"picture,omitempty"`
+	// Pictures are the ids of the automatic chat pictures made for it.
+	Pictures []string `json:"pictures,omitempty"`
 }
 
 // HeldPicture is an automatic picture that was asked for and not made yet.
@@ -41,7 +43,7 @@ type HeldPicture struct {
 func (r Row) HeldPicture() *HeldPicture { return r.Marks[textKey(r.Text)].Picture }
 
 func (t TextMarks) empty() bool {
-	return t.Expression == "" && len(t.Choices) == 0 && !t.CutOff && t.Picture == nil
+	return t.Expression == "" && len(t.Choices) == 0 && !t.CutOff && t.Picture == nil && len(t.Pictures) == 0
 }
 
 const (
@@ -111,6 +113,26 @@ func (m *Manager) SetRowExpression(ctx context.Context, chatID, rowID, name stri
 	return m.setRowMarks(ctx, chatID, rowID, func(marks *TextMarks) { marks.Expression = name })
 }
 
+// AddReplyPicture ties an automatic picture to the row's selected text, so it
+// comes and goes with that version of the reply.
+func (m *Manager) AddReplyPicture(ctx context.Context, chatID, rowID, imageID string) error {
+	return m.setRowMarks(ctx, chatID, rowID, func(marks *TextMarks) {
+		if !slices.Contains(marks.Pictures, imageID) {
+			marks.Pictures = append(slices.Clone(marks.Pictures), imageID)
+		}
+	})
+}
+
+// ShowsPictureTx reports whether the row exists and its selected text is the
+// one the automatic picture was made for.
+func (m *Manager) ShowsPictureTx(ctx context.Context, tx storage.Tx, rowID, imageID string) (bool, error) {
+	row, err := m.getRowTx(ctx, tx, rowID)
+	if apperr.Is(err, apperr.CodeNotFound) {
+		return false, nil
+	}
+	return slices.Contains(row.Meta.Pictures, imageID), err
+}
+
 // SetReplyChoices stores the answers a reply's selected text offers; none
 // clears them. An empty rowID is the newest reply. It returns the row id and
 // the choices kept.
@@ -155,7 +177,8 @@ func (m *Manager) setRowMarks(ctx context.Context, chatID, rowID string, change 
 		before := row.Marks[key]
 		after := before
 		change(&after)
-		changed = after.Expression != before.Expression || !slices.Equal(after.Choices, before.Choices)
+		changed = after.Expression != before.Expression || !slices.Equal(after.Choices, before.Choices) ||
+			!slices.Equal(after.Pictures, before.Pictures)
 		if !changed && after.Picture == before.Picture {
 			return nil
 		}

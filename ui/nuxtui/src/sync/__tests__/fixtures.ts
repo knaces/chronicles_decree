@@ -76,6 +76,8 @@ export function makeImage(overrides: Record<string, unknown> = {}): ChatImageRes
     position: 5,
     anchor_turn_id: null,
     variant_of: '',
+    short_id: 'picture-1',
+    tags: [],
     status: 'ready',
     origin: 'scene',
     prompt: 'prompt',

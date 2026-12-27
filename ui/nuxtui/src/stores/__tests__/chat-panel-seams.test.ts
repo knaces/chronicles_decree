@@ -298,6 +298,8 @@ function chatStateFor(chatId: string): ChatStateResponse {
 function makeImage(overrides: Partial<ChatImageResponse> = {}): ImageRow {
   return {
     id: 'img1',
+    short_id: 'picture-1',
+    tags: [],
     position: 5,
     anchor_turn_id: null,
     variant_of: '',
@@ -519,7 +521,7 @@ describe('chat store image row mutations', () => {
     await chat.openChat('c1');
 
     const updated = makeImage({ revision: 2, prompt: 'new' });
-    const updateBody = { expected_revision: 1, prompt: 'new', negative: '', focus: '' };
+    const updateBody = { expected_revision: 1, prompt: 'new', negative: '', focus: '', tags: [] };
     mocks.updateImage.mockResolvedValueOnce(updated);
     await expect(chat.updateImage('img1', updateBody)).resolves.toEqual(updated);
     expect(mocks.updateImage).toHaveBeenCalledWith('c1', 'img1', updateBody);

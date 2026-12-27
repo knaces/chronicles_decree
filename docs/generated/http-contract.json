@@ -1568,6 +1568,23 @@
     },
     {
       "method": "POST",
+      "path": "/chats/{id}/images/{imageID}/gallery",
+      "access": "session",
+      "summary": "Copy a chat image into the gallery of a character or universe",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "ChatImageGalleryRequest",
+        "shape": "ChatImageGalleryRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "EntityMediaAssetResponse",
+        "shape": "EntityMediaAssetResponse"
+      }
+    },
+    {
+      "method": "POST",
       "path": "/chats/{id}/images/{imageID}/group-delete",
       "access": "session",
       "summary": "Delete a chat image variant group with target revision CAS",
@@ -5450,6 +5467,26 @@
         }
       ]
     },
+    "ChatImageGalleryRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "entity_id",
+          "go": "EntityID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "entity_kind",
+          "go": "EntityKind",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "ChatImageGroupDeleteResponse": {
       "custom": false,
       "empty": false,
@@ -5638,6 +5675,13 @@
           "nested": []
         },
         {
+          "json": "short_id",
+          "go": "ShortID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "status",
           "go": "Status",
           "type": "string",
@@ -5648,6 +5692,13 @@
           "json": "steps",
           "go": "Steps",
           "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "tags",
+          "go": "Tags",
+          "type": "[]string",
           "required": true,
           "nested": []
         },
@@ -5703,6 +5754,20 @@
           "json": "prompt",
           "go": "Prompt",
           "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "short_id",
+          "go": "ShortID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "tags",
+          "go": "Tags",
+          "type": "[]string",
           "required": true,
           "nested": []
         }
@@ -6298,6 +6363,13 @@
           "json": "phase",
           "go": "Phase",
           "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "pictures",
+          "go": "Pictures",
+          "type": "[]string",
           "required": false,
           "nested": []
         }
@@ -7413,6 +7485,15 @@
           "nested": []
         },
         {
+          "json": "made",
+          "go": "Made",
+          "type": "*EntityMediaMade",
+          "required": false,
+          "nested": [
+            "EntityMediaMade"
+          ]
+        },
+        {
           "json": "mime",
           "go": "Mime",
           "type": "string",
@@ -7475,6 +7556,75 @@
           "nested": [
             "EntityMediaAssetResponse"
           ]
+        }
+      ]
+    },
+    "EntityMediaMade": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "cfg",
+          "go": "Cfg",
+          "type": "float64",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "height",
+          "go": "Height",
+          "type": "int",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "model",
+          "go": "Model",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "negative",
+          "go": "Negative",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "prompt",
+          "go": "Prompt",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "provider",
+          "go": "Provider",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "seed",
+          "go": "Seed",
+          "type": "int64",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "steps",
+          "go": "Steps",
+          "type": "int",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "width",
+          "go": "Width",
+          "type": "int",
+          "required": false,
+          "nested": []
         }
       ]
     },

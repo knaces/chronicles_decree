@@ -116,6 +116,8 @@ function makeImage(overrides: Partial<ImageRow> & { id: string; position: number
     steps: 0,
     updated_at: TIMESTAMP,
     variant_of: '',
+    short_id: 'picture-1',
+    tags: [],
     width: 512,
     ...overrides,
   } as ImageRow;

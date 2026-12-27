@@ -6126,7 +6126,7 @@ async function main() {
   const imgPath = (id) => `/chats/${imgChatId}/images/${id}`;
 
   const imgUpdate = await request('PUT', imgPath('img-root'), {
-    body: { expected_revision: 1, prompt: '  new prompt  ', negative: ' new neg ', focus: ' new focus ' },
+    body: { expected_revision: 1, prompt: '  new prompt  ', negative: ' new neg ', focus: ' new focus ', short_id: 'Old Tavern', tags: ['tavern', 'night'] },
   });
   check(
     'PUT chat image replaces trimmed metadata + bumps revision',
@@ -6135,11 +6135,17 @@ async function main() {
       imgUpdate.body.prompt === 'new prompt' &&
       imgUpdate.body.negative === 'new neg' &&
       imgUpdate.body.focus === 'new focus' &&
+      imgUpdate.body.short_id === 'old-tavern' &&
+      imgUpdate.body.tags.join() === 'tavern,night' &&
       imgUpdate.body.revision === 2 &&
       imgUpdate.body.position === 3500 &&
       imgUpdate.body.anchor_turn_id === imgRootAnchor,
   );
   assertSchema('ChatImageResponseSchema', imgUpdate.body, 'image update');
+  const imgSaved = await request('POST', `${imgPath('img-root')}/gallery`, { body: { entity_kind: 'universe', entity_id: 'u1' } });
+  assertSchema('EntityMediaAssetResponseSchema', imgSaved.body, 'image save to gallery');
+  check('POST chat image gallery copies tags and how it was made',
+    imgSaved.status === 200 && imgSaved.body.tags.join() === 'tavern,night' && imgSaved.body.made?.prompt === 'new prompt');
   const imgUpdateStale = await request('PUT', imgPath('img-root'), {
     body: { expected_revision: 1, prompt: 'stale', negative: '', focus: '' },
   });

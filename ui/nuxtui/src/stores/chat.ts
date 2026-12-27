@@ -16,6 +16,7 @@ import type {
   RowDoc,
 } from '@/sync';
 import type { JsonObject } from '../contracts/common';
+import { CHAT_PICTURES } from '@/shared/pictures';
 import { routePath } from '../contracts/endpoints';
 import type {
   AttemptErrorResponse,
@@ -1957,6 +1958,7 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   function expressionUrl(kind: string, entityId: string, mediaId: string): string {
+    if (kind === CHAT_PICTURES) return imageUrl({ id: mediaId }) ?? '';
     return sync.media.assetBytesUrl(kind === 'universe' ? 'universes' : 'characters', entityId, mediaId);
   }
 

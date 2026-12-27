@@ -27,6 +27,8 @@ func RegisterImageRoutes(reg *Registry, deps Deps) {
 		"Set or detach a chat image row's anchor boundary turn with revision CAS", AccessSession, h.anchorChatImage)
 	Register[LibraryDeleteRequest, ChatImageGroupDeleteResponse](reg, http.MethodPost, "/chats/{id}/images/{imageID}/group-delete",
 		"Delete a chat image variant group with target revision CAS", AccessSession, h.deleteChatImageGroup)
+	Register[ChatImageGalleryRequest, EntityMediaAssetResponse](reg, http.MethodPost, "/chats/{id}/images/{imageID}/gallery",
+		"Copy a chat image into the gallery of a character or universe", AccessSession, h.saveChatImage)
 	RegisterStream[NoRequest, []byte](reg, http.MethodGet, "/chats/{id}/images/{imageID}/bytes",
 		"Stream a chat image's bytes; cached copies revalidate by ETag", AccessSession, h.chatImageBytes)
 }
@@ -101,6 +103,8 @@ func (h *handlers) updateChatImage(c *Call, req ChatImageUpdateRequest) (ChatIma
 		return ChatImageResponse{}, err
 	}
 	updated, err := mgr.Update(c.Context, chatID, imageID, req.ExpectedRevision, images.ImageUpdate{
+		ShortID:  req.ShortID,
+		Tags:     req.Tags,
 		Prompt:   req.Prompt,
 		Negative: req.Negative,
 		Focus:    req.Focus,
@@ -120,6 +124,18 @@ func (h *handlers) deleteChatImage(c *Call, req LibraryDeleteRequest) (Empty, er
 		return Empty{}, err
 	}
 	return Empty{}, nil
+}
+
+func (h *handlers) saveChatImage(c *Call, req ChatImageGalleryRequest) (EntityMediaAssetResponse, error) {
+	chatID, imageID, mgr, err := chatImageTarget(c)
+	if err != nil {
+		return EntityMediaAssetResponse{}, err
+	}
+	asset, err := mgr.SaveToGallery(c.Context, chatID, imageID, req.EntityKind, req.EntityID)
+	if err != nil {
+		return EntityMediaAssetResponse{}, err
+	}
+	return entityMediaAssetFrom(asset), nil
 }
 
 func chatImageMoveNeighborDTO(n *ChatImageMoveNeighbor) *images.Neighbor {

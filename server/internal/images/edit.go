@@ -2,17 +2,21 @@ package images
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/storage"
 )
 
 // ImageUpdate is the full replacement of a chat image row's editable metadata.
 type ImageUpdate struct {
+	ShortID  string // empty keeps the one the picture has
+	Tags     []string
 	Prompt   string
 	Negative string
 	Focus    string
@@ -71,8 +75,8 @@ func (m *Manager) casMutateImageTx(ctx context.Context, tx storage.Tx, imageID s
 	return getImageTx(ctx, tx, imageID)
 }
 
-// Update replaces one chat image row's editable metadata (prompt, negative,
-// focus) with revision CAS. Generation provenance and bytes are untouched.
+// Update replaces one chat image row's editable metadata (short id, tags,
+// prompt, negative, focus) with revision CAS. Generation provenance and bytes are untouched.
 func (m *Manager) Update(ctx context.Context, chatID, imageID string, expectedRevision int64, in ImageUpdate) (Image, error) {
 	if err := requireChat(m); err != nil {
 		return Image{}, err
@@ -80,20 +84,39 @@ func (m *Manager) Update(ctx context.Context, chatID, imageID string, expectedRe
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	shortID, err := media.ParseShortID(in.ShortID)
+	if err != nil {
+		return Image{}, err
+	}
+	tags, err := json.Marshal(media.NormalizeTags(in.Tags))
+	if err != nil {
+		return Image{}, err
+	}
 	prompt := strings.TrimSpace(in.Prompt)
 	negative := strings.TrimSpace(in.Negative)
 	focus := strings.TrimSpace(in.Focus)
 	var out Image
-	err := m.deps.Chat.WriteTx(ctx, chatID, func(tx storage.Tx) error {
+	err = m.deps.Chat.WriteTx(ctx, chatID, func(tx storage.Tx) error {
 		current, err := m.getMutableImageTx(ctx, tx, imageID, expectedRevision)
 		if err != nil {
 			return err
 		}
+		if shortID == "" {
+			shortID = current.ShortID
+		} else if shortID != current.ShortID {
+			taken, err := shortIDsTx(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if taken[shortID] {
+				return media.TakenShortID(shortID)
+			}
+		}
 		now := m.nowMs()
 		updated, err := m.casMutateImageTx(ctx, tx, current.ID, expectedRevision,
-			`UPDATE chat_image SET prompt = ?, negative = ?, focus = ?, updated_at = ?, revision = revision + 1
+			`UPDATE chat_image SET short_id = ?, tags_json = ?, prompt = ?, negative = ?, focus = ?, updated_at = ?, revision = revision + 1
 			 WHERE id = ? AND revision = ?`,
-			prompt, negative, focus, now, current.ID, expectedRevision)
+			shortID, string(tags), prompt, negative, focus, now, current.ID, expectedRevision)
 		if err != nil {
 			return err
 		}

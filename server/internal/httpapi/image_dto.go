@@ -21,6 +21,8 @@ func chatImageFrom(img images.Image) ChatImageResponse {
 	}
 	return ChatImageResponse{
 		ID:           img.ID,
+		ShortID:      img.ShortID,
+		Tags:         append([]string{}, img.Tags...),
 		Position:     img.Position,
 		AnchorTurnID: anchor,
 		VariantOf:    img.VariantOf,
@@ -58,10 +60,20 @@ func chatImagesFrom(list []images.Image) []ChatImageResponse {
 // (dimensions, seed, steps, cfg, provider, model, status, anchor, variant,
 // origin) is immutable here.
 type ChatImageUpdateRequest struct {
-	ExpectedRevision int64  `json:"expected_revision"`
-	Prompt           string `json:"prompt"`
-	Negative         string `json:"negative"`
-	Focus            string `json:"focus"`
+	ExpectedRevision int64    `json:"expected_revision"`
+	ShortID          string   `json:"short_id,omitempty"` // empty keeps it
+	Tags             []string `json:"tags"`
+	Prompt           string   `json:"prompt"`
+	Negative         string   `json:"negative"`
+	Focus            string   `json:"focus"`
+}
+
+// ChatImageGalleryRequest is POST /chats/{id}/images/{imageID}/gallery: copies
+// the picture with its tags and how it was made into a gallery. EntityKind is
+// "character" or "universe".
+type ChatImageGalleryRequest struct {
+	EntityKind string `json:"entity_kind"`
+	EntityID   string `json:"entity_id"`
 }
 
 // ChatImageAnchorRequest is PUT /chats/{id}/images/{imageID}/anchor: sets the

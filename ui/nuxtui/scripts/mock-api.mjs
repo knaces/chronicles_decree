@@ -8257,6 +8257,12 @@ handlers['chats.images.update'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   const imageId = chatImageParam(ctx);
   const image = requireMutableImage(chat, imageId, ctx.body.expected_revision);
+  const shortId = (ctx.body.short_id ?? '').trim().toLowerCase().replace(/\s+/g, '-');
+  if (chat.images.some((other) => other !== image && other.short_id === shortId)) {
+    throw bad('invalid picture id', `another picture here is called "${shortId}"`);
+  }
+  if (shortId) image.short_id = shortId;
+  image.tags = [...(ctx.body.tags ?? [])];
   image.prompt = String(ctx.body.prompt ?? '').trim();
   image.negative = String(ctx.body.negative ?? '').trim();
   image.focus = String(ctx.body.focus ?? '').trim();
@@ -8264,6 +8270,29 @@ handlers['chats.images.update'] = (ctx) => {
   image.revision += 1;
   touchChat(chat);
   return ok(chatImageDto(image));
+};
+
+handlers['chats.images.gallery'] = (ctx) => {
+  const image = chatImageById(requireChat(ctx.params.id), chatImageParam(ctx));
+  if (!image) throw notFound('image not found');
+  const { entity_kind: kind, entity_id: id } = ctx.body;
+  const gallery = (state.media[kind][id] ??= []);
+  const now = tick();
+  const asset = {
+    id: allocId('ga'),
+    short_id: newShortId(gallery, image.tags ?? []),
+    mime: image.mime,
+    size_bytes: image._bytes?.length ?? 0,
+    tags: [...(image.tags ?? [])],
+    note: '',
+    made: { prompt: image.prompt, negative: image.negative, width: image.width, height: image.height, seed: image.seed, steps: image.steps, cfg: image.cfg, provider: image.provider, model: image.model },
+    created_at: now,
+    updated_at: now,
+    revision: 1,
+    _bytes: image._bytes,
+  };
+  gallery.push(asset);
+  return ok(entityMediaAssetDto(asset));
 };
 
 handlers['chats.images.anchor'] = (ctx) => {

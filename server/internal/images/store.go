@@ -2,25 +2,29 @@ package images
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/storage"
 )
 
-const imageColumns = `SELECT id, position, anchor_turn_id, variant_of, status, origin, reply_row_id, without_avatars, prompt, negative,
+const imageColumns = `SELECT id, short_id, tags_json, position, anchor_turn_id, variant_of, status, origin, reply_row_id, without_avatars, prompt, negative,
 	focus, width, height, seed, steps, cfg, provider, model, storage_path, mime, error,
 	created_at, updated_at, revision FROM chat_image`
 
 func scanImage(row storage.Row) (Image, error) {
 	var img Image
-	var without string
+	var tags, without string
 	if err := row.Scan(
-		&img.ID, &img.Position, &img.AnchorTurnID, &img.VariantOf, &img.Status, &img.Origin, &img.ReplyRowID, &without,
+		&img.ID, &img.ShortID, &tags, &img.Position, &img.AnchorTurnID, &img.VariantOf, &img.Status, &img.Origin, &img.ReplyRowID, &without,
 		&img.Prompt, &img.Negative, &img.Focus, &img.Width, &img.Height, &img.Seed,
 		&img.Steps, &img.Cfg, &img.Provider, &img.Model, &img.StoragePath, &img.MIME,
 		&img.Error, &img.CreatedAt, &img.UpdatedAt, &img.Revision,
@@ -30,6 +34,9 @@ func scanImage(row storage.Row) (Image, error) {
 	img.WithoutAvatars = strings.Fields(without)
 	if img.AnchorTurnID != nil && strings.TrimSpace(*img.AnchorTurnID) == "" {
 		img.AnchorTurnID = nil
+	}
+	if err := json.Unmarshal([]byte(tags), &img.Tags); err != nil {
+		return Image{}, apperr.Internal(fmt.Errorf("image tags: %w", err))
 	}
 	return img, nil
 }
@@ -45,14 +52,36 @@ func getImageTx(ctx context.Context, tx storage.Tx, id string) (Image, error) {
 	return img, nil
 }
 
-func insertImageTx(ctx context.Context, tx storage.Tx, img Image) error {
-	_, err := tx.Exec(ctx,
+func shortIDsTx(ctx context.Context, tx storage.Tx) (map[string]bool, error) {
+	all, err := queryImagesTx(ctx, tx, "")
+	taken := make(map[string]bool, len(all))
+	for _, img := range all {
+		taken[img.ShortID] = true
+	}
+	return taken, err
+}
+
+// insertImageTx stores img, whose empty ShortID gets the next free one.
+func insertImageTx(ctx context.Context, tx storage.Tx, img *Image) error {
+	if img.ShortID == "" {
+		taken, err := shortIDsTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		img.ShortID = media.NewShortID(taken, img.Tags)
+	}
+	img.Tags = media.NormalizeTags(img.Tags)
+	tags, err := json.Marshal(img.Tags)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx,
 		`INSERT INTO chat_image
-		 (id, position, anchor_turn_id, variant_of, status, origin, reply_row_id, without_avatars, prompt, negative, focus,
+		 (id, short_id, tags_json, position, anchor_turn_id, variant_of, status, origin, reply_row_id, without_avatars, prompt, negative, focus,
 		  width, height, seed, steps, cfg, provider, model, storage_path, mime, error,
 		  created_at, updated_at, revision)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		img.ID, img.Position, anchorValue(img.AnchorTurnID), img.VariantOf, img.Status,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		img.ID, img.ShortID, string(tags), img.Position, anchorValue(img.AnchorTurnID), img.VariantOf, img.Status,
 		img.Origin, img.ReplyRowID, strings.Join(img.WithoutAvatars, " "), img.Prompt, img.Negative, img.Focus, img.Width, img.Height, img.Seed,
 		img.Steps, img.Cfg, img.Provider, img.Model, img.StoragePath, img.MIME, img.Error,
 		img.CreatedAt, img.UpdatedAt, img.Revision)
@@ -370,4 +399,34 @@ func effectiveModeForRegenerate(source Image, o generation.ImageOverrides) (stri
 	default:
 		return "scene", nil
 	}
+}
+
+// AssetsTx lists the chat's finished pictures in the form of a gallery.
+func AssetsTx(ctx context.Context, tx storage.Tx) ([]media.Asset, error) {
+	all, err := queryImagesTx(ctx, tx, ` WHERE status = 'ready' ORDER BY position ASC, id ASC`)
+	out := make([]media.Asset, 0, len(all))
+	for _, img := range all {
+		out = append(out, media.Asset{ID: img.ID, ShortID: img.ShortID, Tags: img.Tags, MIME: img.MIME, Revision: img.Revision})
+	}
+	return out, err
+}
+
+// SaveToGallery copies a chat picture, with its tags and how it was made, into
+// the gallery of a character or universe card.
+func (m *Manager) SaveToGallery(ctx context.Context, chatID, imageID, kind, entityID string) (media.Asset, error) {
+	if m.deps.Media == nil {
+		return media.Asset{}, apperr.NotConfigured("media manager is not configured")
+	}
+	f, img, err := m.OpenBytes(ctx, chatID, imageID)
+	if err != nil {
+		return media.Asset{}, err
+	}
+	data, err := io.ReadAll(f)
+	if err = errors.Join(err, f.Close()); err != nil {
+		return media.Asset{}, err
+	}
+	return m.deps.Media.AddGenerated(ctx, kind, entityID, data, img.Tags, "", media.Made{
+		Prompt: img.Prompt, Negative: img.Negative, Width: img.Width, Height: img.Height, Seed: img.Seed,
+		Steps: img.Steps, Cfg: img.Cfg, Provider: img.Provider, Model: img.Model,
+	})
 }

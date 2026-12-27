@@ -855,6 +855,8 @@ function makeSeedState({ emptyAccounts = false } = {}) {
     images: [
       {
         id: 'img1',
+        short_id: 'tavern-1',
+        tags: ['tavern', 'night'],
         position: 8000,
         anchor_turn_id: 'r3',
         variant_of: '',

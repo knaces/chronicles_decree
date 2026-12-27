@@ -95,6 +95,7 @@
   { "id": "chats.images.move", "method": "POST", "path": "/chats/{id}/images/{imageID}/move", "request": "ChatImageMoveRequestStrictSchema", "response": "ChatImageResponseSchema" },
   { "id": "chats.images.anchor", "method": "PUT", "path": "/chats/{id}/images/{imageID}/anchor", "request": "ChatImageAnchorRequestStrictSchema", "response": "ChatImageResponseSchema" },
   { "id": "chats.images.groupDelete", "method": "POST", "path": "/chats/{id}/images/{imageID}/group-delete", "request": "LibraryDeleteRequestStrictSchema", "response": "ChatImageGroupDeleteResponseSchema" },
+  { "id": "chats.images.gallery", "method": "POST", "path": "/chats/{id}/images/{imageID}/gallery", "request": "ChatImageGalleryRequestStrictSchema", "response": "EntityMediaAssetResponseSchema" },
   { "id": "chats.images.bytes", "method": "GET", "path": "/chats/{id}/images/{imageID}/bytes", "stream": true },
   { "id": "publicLinks.list", "method": "GET", "path": "/public-links", "response": "PublicLinksResponseSchema" },
   { "id": "publicLinks.create", "method": "POST", "path": "/public-links", "request": "PublicLinkCreateRequestStrictSchema", "response": "PublicLinkCreatedResponseSchema" },

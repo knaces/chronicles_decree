@@ -106,20 +106,24 @@ func (m *Manager) autoState(ctx context.Context, chatID string) (*autoState, err
 	}
 	party := chat.IsPartyChat(chatSettings.Values)
 	s := &autoState{settings: settings, rows: rows, index: map[string]int{}, turns: autoTurns(rows, party), made: map[string][]int{}, latest: map[string]int{}}
+	shown := map[string]string{} // the pictures of the versions that are shown -> their reply
 	for i, row := range rows {
 		s.index[row.ID] = i
+		for _, id := range row.Meta.Pictures {
+			shown[id] = row.ID
+		}
 	}
 	err = m.deps.Chat.ReadTx(ctx, chatID, func(tx storage.Tx) error {
-		found, err := tx.Query(ctx, `SELECT reply_row_id, created_at FROM chat_image
+		found, err := tx.Query(ctx, `SELECT id, created_at FROM chat_image
 			WHERE reply_row_id <> '' AND variant_of = '' AND status IN ('queued', 'generating', 'ready')`)
 		if err != nil {
 			return err
 		}
 		defer found.Close()
 		for found.Next() {
-			var rowID string
+			var id string
 			var at int64
-			if err := found.Scan(&rowID, &at); err != nil {
+			if err := found.Scan(&id, &at); err != nil {
 				return err
 			}
 			// A picture that waited counts from the turn it was made in.
@@ -129,7 +133,7 @@ func (m *Manager) autoState(ctx context.Context, chatID string) (*autoState, err
 					turn = s.turns[i]
 				}
 			}
-			s.add(rowID, turn)
+			s.add(shown[id], turn)
 		}
 		return found.Err()
 	})
@@ -138,23 +142,30 @@ func (m *Manager) autoState(ctx context.Context, chatID string) (*autoState, err
 	}
 	queued, err := m.deps.QueuedImages(ctx, chatID)
 	for _, p := range queued {
-		s.add(p.ReplyRowID, s.turns[max(len(s.turns)-1, 0)])
+		s.add(shown[p.ID], s.turns[max(len(s.turns)-1, 0)])
 	}
 	return s, err
 }
 
-// payload is the image action for one picture of a reply.
-func (s *autoState) payload(i int, ask chat.HeldPicture) (json.RawMessage, error) {
-	turnID := ""
-	for _, row := range s.rows[:i+1] {
-		if chat.IsBoundary(row) {
-			turnID = row.ID
+// payload is the image action for one picture of a reply. The reply's version
+// refers to the picture from then on.
+func (m *Manager) payload(ctx context.Context, chatID string, s *autoState, i int, ask chat.HeldPicture) (json.RawMessage, error) {
+	row, turnID := s.rows[i], ""
+	for _, r := range s.rows[:i+1] {
+		if chat.IsBoundary(r) {
+			turnID = r.ID
 		}
 	}
 	if turnID == "" {
 		return nil, nil
 	}
-	out := map[string]any{"mode": ask.Mode, "anchor_turn_id": turnID, "reply_row_id": s.rows[i].ID}
+	// The same request for the same text has the same id, so it is made once.
+	sum := sha256.Sum256([]byte(strings.Join([]string{row.ID, row.Text, ask.Mode, ask.Prompt}, "\x00")))
+	id := hex.EncodeToString(sum[:16])
+	if err := m.deps.Chat.AddReplyPicture(ctx, chatID, row.ID, id); err != nil {
+		return nil, err
+	}
+	out := map[string]any{"mode": ask.Mode, "anchor_turn_id": turnID, "reply_row_id": row.ID, "id": id}
 	if ask.Prompt != "" {
 		out["prompt"] = ask.Prompt
 	}
@@ -188,14 +199,13 @@ func (m *Manager) askPicture(ctx context.Context, chatID string, s *autoState, r
 	if !limit.allows(s.made[limit.lane(s.rows[i])], s.now()) {
 		return nil, m.deps.Chat.SetHeldPicture(ctx, chatID, replyRowID, &ask)
 	}
-	return s.payload(i, ask)
+	return m.payload(ctx, chatID, s, i, ask)
 }
 
-// releaseHeld returns the waiting pictures there is room for now. Only the
+// releaseHeld returns the waiting pictures there is room for now and their replies. Only the
 // newest request of a lane counts, and none once a later reply has a picture:
 // pictures show where the story is, never where it was before the last one.
-func (m *Manager) releaseHeld(ctx context.Context, chatID string, s *autoState) ([]json.RawMessage, error) {
-	var out []json.RawMessage
+func (m *Manager) releaseHeld(ctx context.Context, chatID string, s *autoState) (out []json.RawMessage, rowIDs []string, err error) {
 	limit := s.settings.AutoLimit
 	seen := map[string]bool{}
 	for i := len(s.rows) - 1; i >= 0; i-- {
@@ -206,7 +216,7 @@ func (m *Manager) releaseHeld(ctx context.Context, chatID string, s *autoState) 
 		}
 		if last, ok := s.latest[lane]; seen[lane] || ok && last >= i {
 			if err := m.deps.Chat.SetHeldPicture(ctx, chatID, row.ID, nil); err != nil {
-				return out, err
+				return out, rowIDs, err
 			}
 			continue
 		}
@@ -214,16 +224,16 @@ func (m *Manager) releaseHeld(ctx context.Context, chatID string, s *autoState) 
 		if held.EveryN && s.settings.AutoEvery <= 0 || !limit.allows(s.made[lane], s.now()) {
 			continue
 		}
-		payload, err := s.payload(i, *held)
+		payload, err := m.payload(ctx, chatID, s, i, *held)
 		if err != nil {
-			return out, err
+			return out, rowIDs, err
 		}
 		if err := m.deps.Chat.SetHeldPicture(ctx, chatID, row.ID, nil); err != nil {
-			return out, err
+			return out, rowIDs, err
 		}
 		if payload != nil {
-			out = append(out, payload)
+			out, rowIDs = append(out, payload), append(rowIDs, row.ID)
 		}
 	}
-	return out, nil
+	return out, rowIDs, nil
 }

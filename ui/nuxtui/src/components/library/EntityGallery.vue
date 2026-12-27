@@ -25,6 +25,8 @@ import UIcon from '@nuxt/ui/components/Icon.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
+import PictureIdInput from '@/components/media/PictureIdInput.vue';
+import PictureMade from '@/components/media/PictureMade.vue';
 import { copyToClipboard } from '@/components/context/context-helpers';
 import DragGrip from '@/components/container/DragGrip.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
@@ -961,37 +963,15 @@ function dismissError(): void {
           </div>
           <div class="flex min-w-0 flex-wrap items-start gap-2">
             <FormField label="Id" help="Names this one picture in commands and stored values. It stays the same when the card is exported." class="min-w-0 max-w-48 flex-1 basis-40">
-              <UInput
+              <PictureIdInput
                 :data-gallery-asset-short-id="asset.id"
                 :model-value="assetValue(asset).shortId"
+                :saved="asset.short_id"
+                :error="draftIdError(asset)"
                 :aria-label="`Id of picture ${index + 1}`"
                 :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
-                class="w-full"
                 @update:model-value="setAssetShortId(asset, $event)"
-              >
-                <template #trailing>
-                  <UButton
-                    :data-gallery-asset-copy-id="asset.id"
-                    :icon="copied === `id:${asset.id}` ? icons.check : icons.copy"
-                    :aria-label="copied === `id:${asset.id}` ? 'Id copied' : 'Copy the id'"
-                    :title="copied === `id:${asset.id}` ? 'Id copied' : 'Copy the id'"
-                    size="xs"
-                    color="neutral"
-                    variant="ghost"
-                    square
-                    class="hit-target"
-                    @click="copyText(`id:${asset.id}`, asset.short_id)"
-                  />
-                </template>
-              </UInput>
-              <p
-                v-if="draftIdError(asset)"
-                :data-gallery-asset-field-error="`id:${asset.id}`"
-                class="text-xs text-error"
-                role="alert"
-              >
-                {{ draftIdError(asset) }}
-              </p>
+              />
             </FormField>
             <FormField label="Tags" help="Words to find the picture by. A card's rules can look for several at once." class="min-w-0 max-w-sm flex-1 basis-56">
               <TagListInput
@@ -1041,6 +1021,7 @@ function dismissError(): void {
               </p>
             </FormField>
           </div>
+          <PictureMade v-if="asset.made" :made="asset.made" />
           <p
             v-if="assetStale(asset)"
             :data-gallery-asset-stale="asset.id"

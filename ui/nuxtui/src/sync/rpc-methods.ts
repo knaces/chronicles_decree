@@ -1762,6 +1762,11 @@ const rpcMethodHandlers = {
       },
       'media.pictureAvatars': async (p) =>
         requestRoute<PictureAvatarsResponse>('media.pictureAvatars', { body: reqBody(p) }),
+      'media.fromChat': async (p) =>
+        requestRoute<EntityMediaAssetResponse>('chats.images.gallery', {
+          params: { id: reqString(p, 'chatId'), imageID: reqString(p, 'imageId') },
+          body: reqBody(p),
+        }),
       'media.picturePrompt': async (p) =>
         requestRoute<CardPrompt>('media.picturePrompt', { body: reqBody(p) }),
       'media.tags': async (p) => {

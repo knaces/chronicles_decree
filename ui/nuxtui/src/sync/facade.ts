@@ -1572,6 +1572,8 @@ const mediaApi = {
   /** The avatars that would go along with a picture as references. */
   pictureAvatars: (body: AvatarQueryStrict): Promise<PictureAvatarsResponse> =>
     rpc('media.pictureAvatars', { body }),
+  fromChat: (kind: EntityMediaKind, id: string, chatId: string, imageId: string): Promise<EntityMediaAssetResponse> =>
+    rpc('media.fromChat', { chatId, imageId, body: { entity_kind: kind === 'universes' ? 'universe' : 'character', entity_id: id } }),
   /** The picture prompt of a card as it stands in an editor; stores nothing. */
   picturePrompt: (body: CardPicturePromptRequestStrict): Promise<CardPrompt> =>
     rpc('media.picturePrompt', { body }),

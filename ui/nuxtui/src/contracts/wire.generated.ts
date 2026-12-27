@@ -1132,6 +1132,18 @@ export const ChatImageAnchorRequestStrictSchema = z.strictObject({
 });
 export type ChatImageAnchorRequestStrict = z.infer<typeof ChatImageAnchorRequestStrictSchema>;
 
+export const ChatImageGalleryRequestSchema = z.looseObject({
+  entity_id: z.string(),
+  entity_kind: z.string(),
+});
+export type ChatImageGalleryRequest = z.infer<typeof ChatImageGalleryRequestSchema>;
+
+export const ChatImageGalleryRequestStrictSchema = z.strictObject({
+  entity_id: z.string(),
+  entity_kind: z.string(),
+});
+export type ChatImageGalleryRequestStrict = z.infer<typeof ChatImageGalleryRequestStrictSchema>;
+
 export const ChatImageGroupDeleteResponseSchema = z.looseObject({
   deleted_ids: z.array(z.string()),
 });
@@ -1181,8 +1193,10 @@ export const ChatImageResponseSchema = z.looseObject({
   reply_row_id: z.string().optional(),
   revision: z.number().int(),
   seed: z.number().int(),
+  short_id: z.string(),
   status: z.string(),
   steps: z.number().int(),
+  tags: z.array(z.string()),
   updated_at: z.number().int(),
   variant_of: z.string(),
   width: z.number().int(),
@@ -1194,6 +1208,8 @@ export const ChatImageUpdateRequestSchema = z.looseObject({
   focus: z.string(),
   negative: z.string(),
   prompt: z.string(),
+  short_id: z.string().optional(),
+  tags: z.array(z.string()),
 });
 export type ChatImageUpdateRequest = z.infer<typeof ChatImageUpdateRequestSchema>;
 
@@ -1202,6 +1218,8 @@ export const ChatImageUpdateRequestStrictSchema = z.strictObject({
   focus: z.string(),
   negative: z.string(),
   prompt: z.string(),
+  short_id: z.string().optional(),
+  tags: z.array(z.string()),
 });
 export type ChatImageUpdateRequestStrict = z.infer<typeof ChatImageUpdateRequestStrictSchema>;
 
@@ -1341,6 +1359,7 @@ export const ChatRowMetaSchema = z.looseObject({
   hidden: z.boolean().optional(),
   job_id: z.string().optional(),
   phase: z.string().optional(),
+  pictures: z.array(z.string()).optional(),
 });
 export type ChatRowMeta = z.infer<typeof ChatRowMetaSchema>;
 
@@ -1951,9 +1970,23 @@ export const EntityAvatarsResponseSchema = z.looseObject({
 });
 export type EntityAvatarsResponse = z.infer<typeof EntityAvatarsResponseSchema>;
 
+export const EntityMediaMadeSchema = z.looseObject({
+  cfg: z.number().optional(),
+  height: z.number().int().optional(),
+  model: z.string().optional(),
+  negative: z.string().optional(),
+  prompt: z.string(),
+  provider: z.string().optional(),
+  seed: z.number().int().optional(),
+  steps: z.number().int().optional(),
+  width: z.number().int().optional(),
+});
+export type EntityMediaMade = z.infer<typeof EntityMediaMadeSchema>;
+
 export const EntityMediaAssetResponseSchema = z.looseObject({
   created_at: z.number().int(),
   id: z.string(),
+  made: EntityMediaMadeSchema.nullable().optional(),
   mime: z.string(),
   note: z.string(),
   revision: z.number().int(),

@@ -73,6 +73,8 @@ function makeImage(overrides: Partial<ImageRow> & { id: string }): ImageRow {
     steps: 0,
     updated_at: TIMESTAMP,
     variant_of: '',
+    short_id: `picture-${overrides.id ?? 1}`,
+    tags: [],
     width: 512,
     ...overrides,
   } as ImageRow;
@@ -225,6 +227,8 @@ describe('MediaInspector metadata editor', () => {
     await flush();
     expect(mocks.chat.updateImage).toHaveBeenCalledWith('i1', {
       expected_revision: 1,
+      short_id: 'picture-i1',
+      tags: [],
       prompt: 'New prompt',
       negative: 'blurry',
       focus: 'face',

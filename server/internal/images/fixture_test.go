@@ -425,7 +425,7 @@ func (e *testEnv) seedImage(chatID string, img Image, data []byte) Image {
 		}
 	}
 	if err := e.chat.WriteTx(e.ctx, chatID, func(tx storage.Tx) error {
-		return insertImageTx(e.ctx, tx, img)
+		return insertImageTx(e.ctx, tx, &img)
 	}); err != nil {
 		e.t.Fatalf("seed image: %v", err)
 	}

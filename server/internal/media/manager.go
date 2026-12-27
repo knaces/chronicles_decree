@@ -50,9 +50,31 @@ type Asset struct {
 	SizeBytes   int64    `json:"size_bytes"`
 	Tags        []string `json:"tags"`
 	Note        string   `json:"note"`
+	Made        *Made    `json:"made,omitempty"`
 	CreatedAt   int64    `json:"created_at"`
 	UpdatedAt   int64    `json:"updated_at"`
 	Revision    int64    `json:"revision"`
+}
+
+// Made is how a picture was generated. A Seed of 0 was left to the provider.
+type Made struct {
+	Prompt   string  `json:"prompt"`
+	Negative string  `json:"negative,omitempty"`
+	Width    int     `json:"width,omitempty"`
+	Height   int     `json:"height,omitempty"`
+	Seed     int64   `json:"seed,omitempty"`
+	Steps    int     `json:"steps,omitempty"`
+	Cfg      float64 `json:"cfg,omitempty"`
+	Provider string  `json:"provider,omitempty"`
+	Model    string  `json:"model,omitempty"`
+}
+
+func encodeMade(made *Made) (string, error) {
+	if made == nil {
+		return "", nil
+	}
+	raw, err := json.Marshal(made)
+	return string(raw), err
 }
 
 // Hooks wires entity-existence verification for public gallery operations.
@@ -281,7 +303,8 @@ func truncateRunes(s string, max int) string {
 	return string(runes[:max])
 }
 
-func normalizeGalleryTags(tags []string) []string {
+// NormalizeTags trims the tags and drops empty, repeated and surplus ones.
+func NormalizeTags(tags []string) []string {
 	out := make([]string, 0, len(tags))
 	seen := make(map[string]bool, len(tags))
 	for _, raw := range tags {
@@ -328,15 +351,15 @@ func prepareGalleryImage(data []byte) (string, string, error) {
 	return mime, ext, nil
 }
 
-const assetColumns = `SELECT id, short_id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, created_at, updated_at, revision`
+const assetColumns = `SELECT id, short_id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, made_json, created_at, updated_at, revision`
 
 func scanAsset(row storage.Row) (Asset, error) {
 	var (
-		asset    Asset
-		tagsJSON string
+		asset              Asset
+		tagsJSON, madeJSON string
 	)
 	if err := row.Scan(&asset.ID, &asset.ShortID, &asset.EntityKind, &asset.EntityID, &asset.StoragePath,
-		&asset.MIME, &asset.SizeBytes, &tagsJSON, &asset.Note,
+		&asset.MIME, &asset.SizeBytes, &tagsJSON, &asset.Note, &madeJSON,
 		&asset.CreatedAt, &asset.UpdatedAt, &asset.Revision); err != nil {
 		return Asset{}, err
 	}
@@ -347,6 +370,11 @@ func scanAsset(row storage.Row) (Asset, error) {
 	}
 	if asset.Tags == nil {
 		asset.Tags = []string{}
+	}
+	if madeJSON != "" {
+		if err := json.Unmarshal([]byte(madeJSON), &asset.Made); err != nil {
+			return Asset{}, apperr.Internal(fmt.Errorf("media details: %w", err))
+		}
 	}
 	return asset, nil
 }
@@ -411,6 +439,15 @@ func (m *Manager) Add(ctx context.Context, kind, id string, data []byte, tags []
 	return assets[0], nil
 }
 
+// AddGenerated is Add for a generated picture and keeps how it was made.
+func (m *Manager) AddGenerated(ctx context.Context, kind, id string, data []byte, tags []string, note string, made Made) (Asset, error) {
+	assets, err := m.add(ctx, kind, id, [][]byte{data}, tags, note, &made)
+	if err != nil {
+		return Asset{}, err
+	}
+	return assets[0], nil
+}
+
 // Update replaces asset tags/note metadata with CAS on expectedRevision. An
 // empty shortID keeps the one the picture has.
 func (m *Manager) Update(ctx context.Context, kind, id, assetID string, expectedRevision int64, shortID string, tags []string, note string) (Asset, error) {
@@ -421,14 +458,11 @@ func (m *Manager) Update(ctx context.Context, kind, id, assetID string, expected
 	if err := validateSegment("asset id", assetID); err != nil {
 		return Asset{}, err
 	}
-	if strings.TrimSpace(shortID) != "" {
-		clean := cleanShortID(shortID)
-		if clean == "" {
-			return Asset{}, apperr.Validation("invalid picture id", "use up to 64 letters, digits, - and _, starting with a letter or digit")
-		}
-		shortID = clean
+	shortID, err := ParseShortID(shortID)
+	if err != nil {
+		return Asset{}, err
 	}
-	normalizedTags := normalizeGalleryTags(tags)
+	normalizedTags := NormalizeTags(tags)
 	normalizedNote := normalizeGalleryNote(note)
 	tagsJSON, err := json.Marshal(normalizedTags)
 	if err != nil {
@@ -451,7 +485,7 @@ func (m *Manager) Update(ctx context.Context, kind, id, assetID string, expected
 				return err
 			}
 			if taken[shortID] {
-				return apperr.Validation("invalid picture id", fmt.Sprintf("another picture of this gallery is called %q", shortID))
+				return TakenShortID(shortID)
 			}
 			updated.ShortID = shortID
 		}
@@ -590,6 +624,7 @@ type exportManifestAsset struct {
 	MIME    string   `json:"mime"`
 	Tags    []string `json:"tags"`
 	Note    string   `json:"note"`
+	Made    *Made    `json:"made,omitempty"`
 }
 
 // ExportAssets returns deterministic archive files for one entity's gallery:
@@ -635,7 +670,7 @@ func (m *Manager) ExportAssets(ctx context.Context, kind, id string) ([]bundle.F
 			tags = []string{}
 		}
 		manifest.Assets = append(manifest.Assets, exportManifestAsset{
-			ID: asset.ID, ShortID: asset.ShortID, File: filePath, MIME: asset.MIME, Tags: tags, Note: asset.Note,
+			ID: asset.ID, ShortID: asset.ShortID, File: filePath, MIME: asset.MIME, Tags: tags, Note: asset.Note, Made: asset.Made,
 		})
 		files = append(files, bundle.File{Path: filePath, Data: data, Mode: 0o644})
 	}
@@ -655,6 +690,7 @@ type plannedImportAsset struct {
 	data    []byte
 	tags    []string
 	note    string
+	made    *Made
 }
 
 // entityAssetPathsTx lists every stored path currently owned by one entity
@@ -742,7 +778,7 @@ func (m *Manager) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id st
 	}
 	for i := range planned {
 		if planned[i].shortID == "" {
-			planned[i].shortID = newShortID(taken, planned[i].tags)
+			planned[i].shortID = NewShortID(taken, planned[i].tags)
 		}
 	}
 	written := make([]writtenImportFile, 0, len(planned))
@@ -795,11 +831,16 @@ func (m *Manager) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id st
 			rollbackLocal()
 			return apperr.Internal(err)
 		}
+		madeJSON, err := encodeMade(asset.made)
+		if err != nil {
+			rollbackLocal()
+			return err
+		}
 		_, err = tx.Exec(ctx, `INSERT INTO entity_media
-			(id, short_id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, position, created_at, updated_at, revision)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			(id, short_id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, made_json, position, created_at, updated_at, revision)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			asset.id, asset.shortID, kind, id, rel, asset.mime, int64(len(asset.data)),
-			string(tagsJSON), asset.note, i+1, now, now, 1)
+			string(tagsJSON), asset.note, madeJSON, i+1, now, now, 1)
 		if err != nil {
 			rollbackLocal()
 			if errors.Is(err, storage.ErrConstraint) {
@@ -914,8 +955,8 @@ func planImportAssets(files []bundle.File) ([]plannedImportAsset, error) {
 			usedIDs[entry.ID] = true
 			usedFiles[filePath] = true
 			planned = append(planned, plannedImportAsset{
-				id: entry.ID, shortID: cleanShortID(entry.ShortID), mime: img.mime, ext: img.ext, data: img.data,
-				tags: normalizeGalleryTags(entry.Tags), note: normalizeGalleryNote(entry.Note),
+				id: entry.ID, shortID: CleanShortID(entry.ShortID), mime: img.mime, ext: img.ext, data: img.data,
+				tags: NormalizeTags(entry.Tags), note: normalizeGalleryNote(entry.Note), made: entry.Made,
 			})
 		}
 	}

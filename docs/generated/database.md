@@ -667,9 +667,9 @@ No foreign keys.
 
 ## Tier: chat
 
-Schema version: 15
+Schema version: 16
 
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16
 
 ### Tables
 
@@ -745,10 +745,13 @@ No foreign keys.
 | revision | INTEGER | yes | 1 | - |
 | reply_row_id | TEXT | yes | '' | - |
 | without_avatars | TEXT | yes | '' | - |
+| short_id | TEXT | yes | '' | - |
+| tags_json | TEXT | yes | '[]' | - |
 
 | Index | Unique | Origin | Columns |
 |---|---|---|---|
 | idx_chat_image_position | no | c | position, id |
+| idx_chat_image_short | yes | c | short_id |
 | idx_chat_image_variant | no | c | variant_of |
 | sqlite_autoindex_chat_image_1 | yes | pk | id |
 

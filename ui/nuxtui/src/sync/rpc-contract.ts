@@ -151,6 +151,7 @@ export const RPC_METHOD_IDS = [
   'media.avatars',
   'media.bulk',
   'media.delete',
+  'media.fromChat',
   'media.pictureAvatars',
   'media.picturePrompt',
   'media.reorder',

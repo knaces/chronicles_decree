@@ -8,6 +8,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/identity"
+	"chronicles-decree/server/internal/images"
 	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/pictures"
@@ -16,7 +17,8 @@ import (
 )
 
 // PictureGalleriesTx lists the galleries whose pictures the chat's stored values
-// can name: those of the card, the party, and the card's own characters.
+// can name: those of the card, the party, and the card's own characters, then the
+// pictures made in the chat.
 func PictureGalleriesTx(ctx context.Context, tx storage.Tx, universes *universe.Manager, partyMgr *party.Manager, mediaMgr *media.Manager) ([]pictures.Gallery, error) {
 	values, err := chat.SettingsValuesTx(ctx, tx)
 	if err != nil {
@@ -56,7 +58,11 @@ func PictureGalleriesTx(ctx context.Context, tx storage.Tx, universes *universe.
 			}
 		}
 	}
-	return out, nil
+	made, err := images.AssetsTx(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, pictures.ChatGallery(made)), nil
 }
 
 // CardGalleries lists the gallery of a universe card, first, and those of its

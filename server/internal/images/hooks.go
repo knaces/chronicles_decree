@@ -86,7 +86,7 @@ func (m *Manager) BranchHookTx(ctx context.Context, in chat.BranchHookTx) error 
 			}
 			copyRow.StoragePath = dstRel
 		}
-		if ierr := insertImageTx(ctx, in.DestTx, copyRow); ierr != nil {
+		if ierr := insertImageTx(ctx, in.DestTx, &copyRow); ierr != nil {
 			cleanup()
 			return ierr
 		}

@@ -98,6 +98,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | PUT | `/chats/{id}/images/{imageID}` | session | Update a chat image row's editable metadata with revision CAS |
 | PUT | `/chats/{id}/images/{imageID}/anchor` | session | Set or detach a chat image row's anchor boundary turn with revision CAS |
 | GET | `/chats/{id}/images/{imageID}/bytes` | session | Stream a chat image's bytes; cached copies revalidate by ETag |
+| POST | `/chats/{id}/images/{imageID}/gallery` | session | Copy a chat image into the gallery of a character or universe |
 | POST | `/chats/{id}/images/{imageID}/group-delete` | session | Delete a chat image variant group with target revision CAS |
 | POST | `/chats/{id}/images/{imageID}/move` | session | Move a chat image row before or after a row/image neighbor with revision CAS |
 | GET | `/chats/{id}/lorebooks` | session | List chat lorebooks |

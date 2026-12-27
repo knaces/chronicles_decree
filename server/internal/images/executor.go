@@ -1,6 +1,7 @@
 package images
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -145,14 +146,16 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 			}
 			replyRow := strings.TrimSpace(payload.ReplyRowID)
 			if replyRow != "" {
-				if ok, err := rowExistsTx(ctx, tx, replyRow); err != nil {
+				if shown, err := m.deps.Chat.ShowsPictureTx(ctx, tx, replyRow, payload.ID); err != nil {
 					return err
-				} else if !ok {
-					return context.Canceled // the reply was replaced meanwhile
+				} else if !shown {
+					return context.Canceled // the reply shows another version meanwhile
 				}
 			}
 			row := newImageRow(now)
+			row.ID = cmp.Or(payload.ID, row.ID)
 			row.ReplyRowID = replyRow
+			row.Tags = payload.Tags
 			row.Position = pos
 			row.AnchorTurnID = anchor
 			row.VariantOf = variantOf
@@ -166,7 +169,7 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 			row.Seed = payload.Seed
 			row.Steps = firstPositive(payload.Steps, admit.Steps)
 			row.Cfg = firstPositiveFloat(payload.Cfg, admit.Cfg)
-			if err := insertImageTx(ctx, tx, row); err != nil {
+			if err := insertImageTx(ctx, tx, &row); err != nil {
 				return err
 			}
 			created = row
@@ -213,6 +216,7 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		}
 		root := imageGroupRoot(source)
 		row.ID = newImageRow(now).ID
+		row.ShortID = ""
 		row.Position = pos
 		row.AnchorTurnID = anchor
 		row.VariantOf = root
@@ -225,7 +229,7 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		row.CreatedAt = now
 		row.UpdatedAt = now
 		row.Revision = 1
-		if err := insertImageTx(ctx, tx, row); err != nil {
+		if err := insertImageTx(ctx, tx, &row); err != nil {
 			return err
 		}
 		created = row
@@ -292,10 +296,15 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		}
 		prompt = resolved
 		if row.ReplyRowID != "" {
-			// Do not pay for a picture of a reply that was replaced meanwhile.
-			if stale, err := m.replyGone(ctx, chatID, row.ReplyRowID); err == nil && stale {
+			// Do not pay for a picture of a version that is no longer shown.
+			if hidden, err := m.pictureHidden(ctx, chatID, row.ReplyRowID, row.ID); err == nil && hidden {
 				cancelled := cancel()
-				return nil, errors.Join(cancelled, m.dropStaleImages(context.WithoutCancel(ctx), job, row.AnchorTurnID))
+				ctx := context.WithoutCancel(ctx)
+				if now, err := m.Get(ctx, chatID, row.ID); err == nil {
+					err = m.dropImage(ctx, job, now)
+					return nil, errors.Join(cancelled, err)
+				}
+				return nil, cancelled
 			}
 		}
 	} else if !isRegenerate && row.Origin != OriginRaw {
@@ -1071,7 +1080,10 @@ func (m *Manager) runEntityImage(ctx context.Context, job *generation.JobHandle)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	asset, addErr := m.deps.Media.Add(ctx, entityKind, entityID, generated.Data, append([]string{"generated"}, payload.Tags...), prompt)
+	asset, addErr := m.deps.Media.AddGenerated(ctx, entityKind, entityID, generated.Data, append([]string{"generated"}, payload.Tags...), prompt, media.Made{
+		Prompt: prompt, Negative: negative, Width: width, Height: height, Seed: payload.Seed, Steps: steps, Cfg: cfg,
+		Provider: strings.TrimSpace(snap.Protocol), Model: strings.TrimSpace(snap.Model),
+	})
 	if addErr != nil {
 		if ctx.Err() != nil || errors.Is(addErr, context.Canceled) {
 			return nil, cancelErr(ctx)

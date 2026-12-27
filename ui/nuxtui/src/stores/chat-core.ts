@@ -413,17 +413,16 @@ export function withoutOrphanedImages(
   rows: readonly Row[],
 ): ImageRow[] {
   const known = new Set<string>();
+  const shown = new Set<string>();
   for (const row of rows) {
     known.add(row.id);
-    for (const id of row.variants) known.add(id);
+    for (const id of row.meta.pictures ?? []) shown.add(id);
   }
   const varied = new Set(images.map((image) => image.variant_of));
   return images.filter(
     (image) =>
       !image.reply_row_id ||
-      image.status === 'queued' ||
-      image.status === 'generating' ||
-      known.has(image.reply_row_id) ||
+      shown.has(image.id) ||
       !known.has(image.anchor_turn_id ?? '') ||
       varied.has(image.id),
   );

@@ -1513,6 +1513,7 @@ Type: `EntityMediaAssetResponse`
 |---|---|---|---|---|
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `id` | ID | `string` | yes | - |
+| `made` | Made | `*EntityMediaMade` | no | nested shape: EntityMediaMade |
 | `mime` | Mime | `string` | yes | - |
 | `note` | Note | `string` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
@@ -1633,6 +1634,7 @@ Type: `EntityMediaAssetResponse`
 |---|---|---|---|---|
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `id` | ID | `string` | yes | - |
+| `made` | Made | `*EntityMediaMade` | no | nested shape: EntityMediaMade |
 | `mime` | Mime | `string` | yes | - |
 | `note` | Note | `string` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
@@ -2047,6 +2049,8 @@ Type: `ChatImageUpdateRequest`
 | `focus` | Focus | `string` | yes | - |
 | `negative` | Negative | `string` | yes | - |
 | `prompt` | Prompt | `string` | yes | - |
+| `short_id` | ShortID | `string` | no | - |
+| `tags` | Tags | `[]string` | yes | - |
 
 ### Response
 
@@ -2071,8 +2075,10 @@ Type: `ChatImageResponse`
 | `reply_row_id` | ReplyRowID | `string` | no | - |
 | `revision` | Revision | `int64` | yes | - |
 | `seed` | Seed | `int64` | yes | - |
+| `short_id` | ShortID | `string` | yes | - |
 | `status` | Status | `string` | yes | - |
 | `steps` | Steps | `int` | yes | - |
+| `tags` | Tags | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 | `variant_of` | VariantOf | `string` | yes | - |
 | `width` | Width | `int` | yes | - |
@@ -2116,8 +2122,10 @@ Type: `ChatImageResponse`
 | `reply_row_id` | ReplyRowID | `string` | no | - |
 | `revision` | Revision | `int64` | yes | - |
 | `seed` | Seed | `int64` | yes | - |
+| `short_id` | ShortID | `string` | yes | - |
 | `status` | Status | `string` | yes | - |
 | `steps` | Steps | `int` | yes | - |
+| `tags` | Tags | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 | `variant_of` | VariantOf | `string` | yes | - |
 | `width` | Width | `int` | yes | - |
@@ -2137,6 +2145,39 @@ No request body (`NoRequest`).
 
 Type: `[]uint8`
 
+
+## POST /chats/{id}/images/{imageID}/gallery
+
+- Access: `session`
+- Summary: Copy a chat image into the gallery of a character or universe
+- Request type: `ChatImageGalleryRequest`
+- Response type: `EntityMediaAssetResponse`
+
+### Request
+
+Type: `ChatImageGalleryRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `entity_id` | EntityID | `string` | yes | - |
+| `entity_kind` | EntityKind | `string` | yes | - |
+
+### Response
+
+Type: `EntityMediaAssetResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `created_at` | CreatedAt | `int64` | yes | - |
+| `id` | ID | `string` | yes | - |
+| `made` | Made | `*EntityMediaMade` | no | nested shape: EntityMediaMade |
+| `mime` | Mime | `string` | yes | - |
+| `note` | Note | `string` | yes | - |
+| `revision` | Revision | `int64` | yes | - |
+| `short_id` | ShortID | `string` | yes | - |
+| `size_bytes` | SizeBytes | `int64` | yes | - |
+| `tags` | Tags | `[]string` | yes | - |
+| `updated_at` | UpdatedAt | `int64` | yes | - |
 
 ## POST /chats/{id}/images/{imageID}/group-delete
 
@@ -2201,8 +2242,10 @@ Type: `ChatImageResponse`
 | `reply_row_id` | ReplyRowID | `string` | no | - |
 | `revision` | Revision | `int64` | yes | - |
 | `seed` | Seed | `int64` | yes | - |
+| `short_id` | ShortID | `string` | yes | - |
 | `status` | Status | `string` | yes | - |
 | `steps` | Steps | `int` | yes | - |
+| `tags` | Tags | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 | `variant_of` | VariantOf | `string` | yes | - |
 | `width` | Width | `int` | yes | - |
@@ -5382,6 +5425,7 @@ Type: `EntityMediaAssetResponse`
 |---|---|---|---|---|
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `id` | ID | `string` | yes | - |
+| `made` | Made | `*EntityMediaMade` | no | nested shape: EntityMediaMade |
 | `mime` | Mime | `string` | yes | - |
 | `note` | Note | `string` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
@@ -5502,6 +5546,7 @@ Type: `EntityMediaAssetResponse`
 |---|---|---|---|---|
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `id` | ID | `string` | yes | - |
+| `made` | Made | `*EntityMediaMade` | no | nested shape: EntityMediaMade |
 | `mime` | Mime | `string` | yes | - |
 | `note` | Note | `string` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
@@ -5721,8 +5766,10 @@ Nested struct shapes referenced by route request and response field tables.
 | `reply_row_id` | ReplyRowID | `string` | no | - |
 | `revision` | Revision | `int64` | yes | - |
 | `seed` | Seed | `int64` | yes | - |
+| `short_id` | ShortID | `string` | yes | - |
 | `status` | Status | `string` | yes | - |
 | `steps` | Steps | `int` | yes | - |
+| `tags` | Tags | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 | `variant_of` | VariantOf | `string` | yes | - |
 | `width` | Width | `int` | yes | - |
@@ -5782,6 +5829,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `hidden` | Hidden | `bool` | no | - |
 | `job_id` | JobID | `string` | no | - |
 | `phase` | Phase | `string` | no | - |
+| `pictures` | Pictures | `[]string` | no | - |
 
 ### ChatSearchHit
 
@@ -5853,6 +5901,7 @@ Nested struct shapes referenced by route request and response field tables.
 |---|---|---|---|---|
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `id` | ID | `string` | yes | - |
+| `made` | Made | `*EntityMediaMade` | no | nested shape: EntityMediaMade |
 | `mime` | Mime | `string` | yes | - |
 | `note` | Note | `string` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
@@ -5860,6 +5909,20 @@ Nested struct shapes referenced by route request and response field tables.
 | `size_bytes` | SizeBytes | `int64` | yes | - |
 | `tags` | Tags | `[]string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
+
+### EntityMediaMade
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `cfg` | Cfg | `float64` | no | - |
+| `height` | Height | `int` | no | - |
+| `model` | Model | `string` | no | - |
+| `negative` | Negative | `string` | no | - |
+| `prompt` | Prompt | `string` | yes | - |
+| `provider` | Provider | `string` | no | - |
+| `seed` | Seed | `int64` | no | - |
+| `steps` | Steps | `int` | no | - |
+| `width` | Width | `int` | no | - |
 
 ### ExtensionLayoutEntryView
 

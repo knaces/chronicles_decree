@@ -16,9 +16,25 @@ type EntityMediaAssetResponse struct {
 	SizeBytes int64    `json:"size_bytes"`
 	Tags      []string `json:"tags"`
 	Note      string   `json:"note"`
-	CreatedAt int64    `json:"created_at"`
-	UpdatedAt int64    `json:"updated_at"`
-	Revision  int64    `json:"revision"`
+	// Made is how a generated picture was made.
+	Made      *EntityMediaMade `json:"made,omitempty"`
+	CreatedAt int64            `json:"created_at"`
+	UpdatedAt int64            `json:"updated_at"`
+	Revision  int64            `json:"revision"`
+}
+
+// EntityMediaMade is how a picture was generated. Seed 0 was left to the
+// provider.
+type EntityMediaMade struct {
+	Prompt   string  `json:"prompt"`
+	Negative string  `json:"negative,omitempty"`
+	Width    int     `json:"width,omitempty"`
+	Height   int     `json:"height,omitempty"`
+	Seed     int64   `json:"seed,omitempty"`
+	Steps    int     `json:"steps,omitempty"`
+	Cfg      float64 `json:"cfg,omitempty"`
+	Provider string  `json:"provider,omitempty"`
+	Model    string  `json:"model,omitempty"`
 }
 
 // EntityMediaListResponse is GET /characters/{id}/media and
@@ -66,6 +82,7 @@ func entityMediaAssetFrom(asset media.Asset) EntityMediaAssetResponse {
 		SizeBytes: asset.SizeBytes,
 		Tags:      tags,
 		Note:      asset.Note,
+		Made:      (*EntityMediaMade)(asset.Made),
 		CreatedAt: asset.CreatedAt,
 		UpdatedAt: asset.UpdatedAt,
 		Revision:  asset.Revision,

@@ -21,6 +21,9 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import MediaSurfaceFrame from './MediaSurfaceFrame.vue';
+import PictureIdInput from './PictureIdInput.vue';
+import TagListInput from '@/components/library/editors/TagListInput.vue';
+import { cleanGalleryId, galleryIdError } from '@/components/library/gallery-helpers';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { useMediaDialogFrame } from '@/composables/use-media-dialog-frame';
@@ -62,6 +65,8 @@ interface ImageSnapshot {
   prompt: string;
   negative: string;
   focus: string;
+  short_id: string;
+  tags: string[];
   anchor_turn_id: string;
 }
 
@@ -228,47 +233,35 @@ async function reloadImage(): Promise<void> {
 
 // --- Metadata draft (baseline adopts server echo; dirty drafts hold) ----------------------
 
-const metaBaseline = ref({ prompt: '', negative: '', focus: '' });
-const draftPrompt = ref('');
-const draftNegative = ref('');
-const draftFocus = ref('');
+type ImageMetadata = Pick<ImageRow, 'short_id' | 'tags' | 'prompt' | 'negative' | 'focus'>;
+const metadataOf = (img: ImageMetadata): ImageMetadata => ({
+  short_id: img.short_id, tags: [...img.tags], prompt: img.prompt, negative: img.negative, focus: img.focus,
+});
+const sameMetadata = (a: ImageMetadata, b: ImageMetadata): boolean => JSON.stringify(metadataOf(a)) === JSON.stringify(metadataOf(b));
+
+const metaBaseline = ref<ImageMetadata>({ short_id: '', tags: [], prompt: '', negative: '', focus: '' });
+const draft = ref<ImageMetadata>(metadataOf(metaBaseline.value));
 const metaStale = ref(false);
-const metaDirty = computed(
-  () =>
-    draftPrompt.value !== metaBaseline.value.prompt ||
-    draftNegative.value !== metaBaseline.value.negative ||
-    draftFocus.value !== metaBaseline.value.focus,
+const metaDirty = computed(() => !sameMetadata(draft.value, metaBaseline.value));
+const idError = computed(() =>
+  galleryIdError(draft.value.short_id, images.value.filter((other) => other.id !== imageId.value).map((other) => other.short_id)),
 );
 
-function adoptMetadata(img: Pick<ImageRow, 'prompt' | 'negative' | 'focus'>): void {
-  const next = { prompt: img.prompt, negative: img.negative, focus: img.focus };
-  metaBaseline.value = next;
-  draftPrompt.value = next.prompt;
-  draftNegative.value = next.negative;
-  draftFocus.value = next.focus;
+function adoptMetadata(img: ImageMetadata): void {
+  metaBaseline.value = metadataOf(img);
+  draft.value = metadataOf(img);
   metaStale.value = false;
 }
 
-function setDraftPrompt(value: unknown): void {
-  draftPrompt.value = value === null || value === undefined ? '' : String(value);
-}
-function setDraftNegative(value: unknown): void {
-  draftNegative.value = value === null || value === undefined ? '' : String(value);
-}
-function setDraftFocus(value: unknown): void {
-  draftFocus.value = value === null || value === undefined ? '' : String(value);
-}
-
-const canSaveMetadata = computed(() => metaDirty.value && !mutationsDisabled.value);
+const canSaveMetadata = computed(() => metaDirty.value && !idError.value && !mutationsDisabled.value);
 
 async function saveMetadata(): Promise<void> {
   const img = image.value;
   if (!img || !canSaveMetadata.value) return;
   const body: ChatImageUpdateRequestStrict = {
     expected_revision: img.revision,
-    prompt: draftPrompt.value,
-    negative: draftNegative.value,
-    focus: draftFocus.value,
+    ...metadataOf(draft.value),
+    short_id: cleanGalleryId(draft.value.short_id),
   };
   writing.value = 'metadata';
   try {
@@ -498,6 +491,8 @@ watch(
       prompt: img.prompt,
       negative: img.negative,
       focus: img.focus,
+      short_id: img.short_id,
+      tags: img.tags,
       anchor_turn_id: img.anchor_turn_id ?? '',
     } as ImageSnapshot;
   },
@@ -516,23 +511,10 @@ watch(
     // Clean drafts adopt the server snapshot; dirty drafts keep local edits
     // and mark stale until an explicit Reload discards them or Save wins CAS.
     const metaWasDirty = metaDirty.value;
-    const serverMetaChanged =
-      next.prompt !== metaBaseline.value.prompt ||
-      next.negative !== metaBaseline.value.negative ||
-      next.focus !== metaBaseline.value.focus;
-    metaBaseline.value = {
-      prompt: next.prompt,
-      negative: next.negative,
-      focus: next.focus,
-    };
-    if (!metaWasDirty) {
-      draftPrompt.value = next.prompt;
-      draftNegative.value = next.negative;
-      draftFocus.value = next.focus;
-      metaStale.value = false;
-    } else if (serverMetaChanged) {
-      metaStale.value = true;
-    }
+    const serverMetaChanged = !sameMetadata(next, metaBaseline.value);
+    metaBaseline.value = metadataOf(next);
+    if (!metaWasDirty) adoptMetadata(next);
+    else if (serverMetaChanged) metaStale.value = true;
     if (metaWasDirty && !metaDirty.value) metaStale.value = false;
 
     if (prev.anchor_turn_id !== next.anchor_turn_id) adoptAnchor(next.anchor_turn_id);
@@ -710,40 +692,52 @@ onBeforeUnmount(() => {
             >
               Server changed. Reload discards local draft.
             </p>
+            <div class="flex min-w-0 flex-wrap items-start gap-2">
+              <FormField label="Id" help="Names this one picture in commands and stored values, after the word chat: chat, tavern-1." name="meta-id" class="min-w-0 max-w-48 flex-1 basis-40">
+                <PictureIdInput
+                  v-model="draft.short_id"
+                  data-inspector-short-id
+                  :saved="image.short_id"
+                  :error="idError"
+                  :disabled="mutationsDisabled"
+                  aria-label="Id"
+                />
+              </FormField>
+              <FormField label="Tags" help="Words to find the picture by. They go along when it is saved to a gallery." name="meta-tags" class="min-w-0 flex-1 basis-56">
+                <TagListInput v-model="draft.tags" data-inspector-tags aria-label="Tags" :disabled="mutationsDisabled" />
+              </FormField>
+            </div>
             <FormField label="Prompt" name="meta-prompt">
               <UTextarea
                 data-inspector-prompt
-                :model-value="draftPrompt"
+                v-model="draft.prompt"
                 :rows="3"
                 :disabled="mutationsDisabled"
                 :title="mutationsDisabled ? disabledReason : undefined"
                 aria-label="Prompt"
                 class="w-full"
-                @update:model-value="setDraftPrompt"
               />
             </FormField>
             <FormField label="Negative prompt" help="What the picture should not show. Not every model reads it." name="meta-negative">
               <UTextarea
                 data-inspector-negative
-                :model-value="draftNegative"
+                v-model="draft.negative"
                 :rows="2"
                 :disabled="mutationsDisabled"
                 :title="mutationsDisabled ? disabledReason : undefined"
                 aria-label="Negative prompt"
                 class="w-full"
-                @update:model-value="setDraftNegative"
               />
             </FormField>
             <FormField label="Focus" help="What the picture centres on." name="meta-focus">
               <UTextarea
                 data-inspector-focus
-                :model-value="draftFocus"
+                v-model="draft.focus"
                 :rows="2"
                 :disabled="mutationsDisabled"
                 :title="mutationsDisabled ? disabledReason : undefined"
                 aria-label="Focus"
                 class="w-full"
-                @update:model-value="setDraftFocus"
               />
             </FormField>
             <div class="flex justify-end">

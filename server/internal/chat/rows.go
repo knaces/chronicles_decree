@@ -25,6 +25,8 @@ type RowMeta struct {
 	Choices []string `json:"choices,omitempty"`
 	// CutOff is set when a length limit ended the selected text.
 	CutOff bool `json:"cut_off,omitempty"`
+	// Pictures are the automatic pictures made for the selected text.
+	Pictures []string `json:"pictures,omitempty"`
 	// Hidden keeps the row in the chat and out of everything sent to a model.
 	Hidden bool `json:"hidden,omitempty"`
 	// Asked marks a party reply the user asked for by name. A regenerate of its
@@ -143,7 +145,7 @@ func scanRow(sc storage.Row) (Row, error) {
 		r.Meta = RowMeta{Phase: meta.Phase, JobID: meta.JobID, Hidden: meta.Hidden, Asked: meta.Asked}
 		if r.Marks = meta.Marks; len(r.Marks) > 0 {
 			marks := r.Marks[textKey(r.Text)]
-			r.Meta.Expression, r.Meta.Choices, r.Meta.CutOff = marks.Expression, marks.Choices, marks.CutOff
+			r.Meta.Expression, r.Meta.Choices, r.Meta.CutOff, r.Meta.Pictures = marks.Expression, marks.Choices, marks.CutOff, marks.Pictures
 		}
 		r.Author = meta.Author
 		r.Stage = meta.Stage

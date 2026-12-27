@@ -1054,6 +1054,20 @@ FROM party_state_v11`,
 				`ALTER TABLE chat_image ADD COLUMN without_avatars TEXT NOT NULL DEFAULT ''`,
 			},
 		},
+		{
+			// v16: chat pictures have a short id and tags as gallery pictures do.
+			// The versions of a reply name their automatic pictures; the ones from
+			// before stay with the turn.
+			version: 16,
+			statements: []string{
+				`ALTER TABLE chat_image ADD COLUMN short_id TEXT NOT NULL DEFAULT ''`,
+				`ALTER TABLE chat_image ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]'`,
+				`UPDATE chat_image SET reply_row_id = '', short_id = 'picture-' || n.at FROM (
+					SELECT id, ROW_NUMBER() OVER (ORDER BY position, created_at, id) AS at
+					FROM chat_image) AS n WHERE n.id = chat_image.id`,
+				`CREATE UNIQUE INDEX idx_chat_image_short ON chat_image(short_id) WHERE short_id <> ''`,
+			},
+		},
 	},
 }
 

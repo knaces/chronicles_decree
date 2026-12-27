@@ -14,12 +14,24 @@ import (
 // (server/docs/expressions.md).
 const FeelingPrefix = "expression:"
 
-// Gallery holds the pictures of the universe card or of one character.
+// KindChat is the kind of the pictures made in the chat itself. They answer to
+// the word "chat" as a character's do to their name.
+const KindChat = "chat"
+
+// ChatGallery holds the pictures of a chat.
+func ChatGallery(assets []media.Asset) Gallery {
+	return Gallery{Kind: KindChat, Name: KindChat, Assets: assets}
+}
+
+func (g Gallery) named() bool { return g.Character || g.Kind == KindChat }
+
+// Gallery holds the pictures of the universe card, one character, or the chat.
 type Gallery struct {
 	Kind string
 	ID   string
 	Name string
-	// Character is false for the gallery of the card itself.
+	// Character is false for the gallery of the card itself and for the chat's own
+	// pictures.
 	Character bool
 	Assets    []media.Asset
 }
@@ -58,7 +70,7 @@ type fit struct {
 	Picture
 	ref   string
 	id    bool // a word is the picture's id
-	owner bool // a word is the character's name
+	owner bool // a word is the character's name, or "chat"
 }
 
 func (s search) in(galleries []Gallery) []fit {
@@ -70,7 +82,7 @@ func (s search) in(galleries []Gallery) []fit {
 				switch {
 				case word == asset.ID || asset.ShortID != "" && strings.EqualFold(word, asset.ShortID):
 					found.id = true
-				case gallery.Character && isName(gallery.Name, word):
+				case gallery.named() && isName(gallery.Name, word):
 					found.owner = true
 				default:
 					return !slices.ContainsFunc(asset.Tags, func(tag string) bool { return Tag(tag) == Tag(word) })
@@ -96,7 +108,7 @@ func ref(gallery Gallery, asset media.Asset) string {
 	switch {
 	case asset.ShortID == "":
 		return asset.ID
-	case gallery.Character:
+	case gallery.named():
 		return strings.Join(strings.Fields(strings.ReplaceAll(gallery.Name, ",", " ")), " ") + ", " + asset.ShortID
 	}
 	return asset.ShortID

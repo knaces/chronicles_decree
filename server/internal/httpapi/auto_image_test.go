@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"chronicles-decree/server/internal/character"
+	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/httpapi"
 	"chronicles-decree/server/internal/provider"
@@ -97,6 +100,12 @@ func cachePrices(read float64) map[string]any {
 	}}}
 }
 
+func (f *e2eFixture) newestReply(t *testing.T, chatID string) chat.Row {
+	t.Helper()
+	rows := f.dbRows(t, chatID)
+	return rows[len(rows)-1]
+}
+
 func TestAutomaticPictureFollowsEveryNthReply(t *testing.T) {
 	f := newAutoImageFixture(t, cachePrices(0.01))
 	chatID := f.newChat(t, "auto")
@@ -129,8 +138,33 @@ func TestAutomaticPictureFollowsEveryNthReply(t *testing.T) {
 		t.Fatalf("prompt request does not extend the reply's\nreply: %s\npicture: %s", sent, asked)
 	}
 
-	// A new reply takes the old one's picture away and gets its own.
-	resp, _ := f.openActionSSE(t, chatID, "regenerate", map[string]any{}, "r1")
+	// A new version of the reply gets its own picture and the old one keeps its.
+	f.partyFlowJob(t, chatID, "regenerate", map[string]any{}, "r1")
+	pair := f.readyImages(t, chatID, 2)
+	second := pair[0]
+	if second.ID == first.ID {
+		second = pair[1]
+	}
+	reply = f.newestReply(t, chatID)
+	if len(reply.Variants) != 2 || !slices.Equal(reply.Meta.Pictures, []string{second.ID}) {
+		t.Fatalf("new version = %+v, want picture %s", reply, second.ID)
+	}
+	old, err := f.sp.Chat.SelectVariant(f.ctx, chatID, reply.ID, reply.Revision, 0)
+	if err != nil || !slices.Equal(old.Meta.Pictures, []string{first.ID}) {
+		t.Fatalf("old version = %+v (%v), want picture %s", old, err, first.ID)
+	}
+
+	// A continued or edited text keeps the picture.
+	edited, err := f.sp.Chat.EditRow(f.ctx, chatID, old.ID, old.Revision, "Answer 2, edited.")
+	if err != nil || !slices.Equal(edited.Meta.Pictures, []string{first.ID}) {
+		t.Fatalf("edited = %+v (%v)", edited, err)
+	}
+
+	// The picture of a deleted version goes with the next reply.
+	if _, err := f.sp.Chat.RemoveVariant(f.ctx, chatID, edited.ID, edited.Revision, 0); err != nil {
+		t.Fatal(err)
+	}
+	resp, _ := f.openActionSSE(t, chatID, "regenerate", map[string]any{}, "r2")
 	var deleted []string
 	for _, fr := range readE2EFrames(t, resp, nil) {
 		if fr.Event == "artifact" {
@@ -139,13 +173,10 @@ func TestAutomaticPictureFollowsEveryNthReply(t *testing.T) {
 			}
 		}
 	}
-	if len(deleted) != 1 || deleted[0] != first.ID {
+	if !slices.Equal(deleted, []string{first.ID}) {
 		t.Fatalf("pictures named as deleted = %v, want %s", deleted, first.ID)
 	}
-	e2eWaitFor(t, 5*time.Second, "the new picture", func() bool {
-		images := f.httpState(t, chatID).Images
-		return len(images) == 1 && images[0].ID != first.ID && images[0].Status == "ready"
-	})
+	f.readyImages(t, chatID, 2)
 
 	// A chat can switch the profile's rule off.
 	f.patchSettings(t, chatID, map[string]any{"image.auto_every": 0})
@@ -174,5 +205,38 @@ func TestPicturePromptStaysSeparateWhenSharingCostsMoreOrIsUnknown(t *testing.T)
 				t.Fatalf("picture prompt = %s", asked)
 			}
 		})
+	}
+}
+
+// A chat picture goes into a gallery with its tags and how it was made.
+func TestSaveChatPictureToGallery(t *testing.T) {
+	f := newAutoImageFixture(t, cachePrices(1))
+	chatID := f.newChat(t, "save")
+	f.partyFlowJob(t, chatID, "send", map[string]any{"text": "One."}, "s1")
+	prompt := strings.Repeat("a long view of the harbor ", 40)
+	f.partyFlowJob(t, chatID, "image", map[string]any{"mode": "raw", "prompt": prompt, "tags": []string{"harbor"}, "seed": 7}, "i1")
+	made := f.readyImages(t, chatID, 1)[0]
+	if made.ShortID != "harbor-1" {
+		t.Fatalf("picture = %+v", made)
+	}
+	sheet, err := f.sp.Characters.Create(f.ctx, character.SheetInput{Name: "Mara"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	asset, err := f.sp.Images.SaveToGallery(f.ctx, chatID, made.ID, "character", sheet.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asset.ShortID != "harbor-1" || !slices.Equal(asset.Tags, []string{"harbor"}) || asset.Made == nil ||
+		asset.Made.Prompt != strings.TrimSpace(prompt) || asset.Made.Seed != 7 || asset.Made.Model != "img" {
+		t.Fatalf("asset = %+v, made %+v", asset, asset.Made)
+	}
+	// An archive keeps it.
+	files, err := f.sp.Media.ExportAssets(f.ctx, "character", sheet.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if manifest := string(files[len(files)-1].Data); !strings.Contains(manifest, `"seed":7`) {
+		t.Fatalf("manifest = %s", manifest)
 	}
 }

@@ -334,6 +334,7 @@ type RowMeta struct {
 	Expression string   `json:"expression,omitempty"`
 	Choices    []string `json:"choices,omitempty"`
 	CutOff     bool     `json:"cut_off,omitempty"`
+	Pictures   []string `json:"pictures,omitempty"`
 	Hidden     bool     `json:"hidden,omitempty"`
 	Asked      bool     `json:"asked,omitempty"`
 }

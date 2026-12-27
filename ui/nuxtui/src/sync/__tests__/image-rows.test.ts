@@ -88,7 +88,7 @@ describe('image row rpc mirroring', () => {
       {
         chatId: 'c1',
         imageId: 'img1',
-        body: { expected_revision: 1, prompt: 'new prompt', negative: '', focus: '' },
+        body: { expected_revision: 1, prompt: 'new prompt', negative: '', focus: '', tags: [] },
       },
       ctx,
     );
@@ -137,7 +137,7 @@ describe('image row rpc mirroring', () => {
       {
         url: '/chats/c1/images/img1',
         method: 'PUT',
-        body: { expected_revision: 1, prompt: 'new prompt', negative: '', focus: '' },
+        body: { expected_revision: 1, prompt: 'new prompt', negative: '', focus: '', tags: [] },
       },
       {
         url: '/chats/c1/images/img1/move',

@@ -192,6 +192,36 @@ func TestUpdateImageRow(t *testing.T) {
 	}
 }
 
+// Chat pictures are called by a short id and tags, as gallery pictures are.
+func TestChatPictureIDsAndTags(t *testing.T) {
+	env := newTestEnv(t)
+	ch := env.createChat("names")
+	first := env.seedImage(ch.ID, Image{ID: "a", Position: 1, Tags: []string{"harbor", " night ", "night"}}, testPNG)
+	second := env.seedImage(ch.ID, Image{ID: "b", Position: 2, Tags: []string{"harbor"}}, testPNG)
+	third := env.seedImage(ch.ID, Image{ID: "c", Position: 3}, testPNG)
+	if first.ShortID != "harbor-1" || !slices.Equal(first.Tags, []string{"harbor", "night"}) || second.ShortID != "harbor-2" || third.ShortID != "picture-1" {
+		t.Fatalf("ids = %q %v, %q, %q", first.ShortID, first.Tags, second.ShortID, third.ShortID)
+	}
+	update := func(id string, tags ...string) (Image, error) {
+		cur, err := env.mgr.Get(env.ctx, ch.ID, first.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return env.mgr.Update(env.ctx, ch.ID, first.ID, cur.Revision, ImageUpdate{ShortID: id, Tags: tags, Prompt: "p"})
+	}
+	if got, err := update("Old Pier", "pier"); err != nil || got.ShortID != "old-pier" || !slices.Equal(got.Tags, []string{"pier"}) {
+		t.Fatalf("update = %+v, %v", got, err)
+	}
+	if got, err := update("", "pier", "fog"); err != nil || got.ShortID != "old-pier" {
+		t.Fatalf("an empty id = %+v, %v", got, err)
+	}
+	for _, bad := range []string{"harbor-2", "a,b"} {
+		if _, err := update(bad); !apperr.Is(err, apperr.CodeValidation) {
+			t.Fatalf("id %q = %v, want refused", bad, err)
+		}
+	}
+}
+
 func TestSetAnchorImageRow(t *testing.T) {
 	env := newTestEnv(t)
 	ctx := context.Background()

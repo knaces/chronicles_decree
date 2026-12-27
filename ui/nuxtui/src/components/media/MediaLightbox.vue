@@ -15,6 +15,7 @@ import ScrollPane from '@/components/container/ScrollPane.vue';
 import { useOpenInApp } from '@/app/open-in-app';
 import ImageTile from './ImageTile.vue';
 import PublicLinkButton from './PublicLinkButton.vue';
+import SaveToGalleryButton from './SaveToGalleryButton.vue';
 import MediaSurfaceFrame from './MediaSurfaceFrame.vue';
 import ZoomControls from './ZoomControls.vue';
 import LightboxPicture from './LightboxPicture.vue';
@@ -369,6 +370,8 @@ onBeforeUnmount(() => {
           class="flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted"
         >
           <span data-lightbox-status>{{ statusLabel(image.status) }}{{ pictureOfTurn }}</span>
+          <span v-if="image.status === 'ready'" data-lightbox-id title="Its id, and its tags">{{ [image.short_id, ...image.tags].join(', ') }}</span>
+          <SaveToGalleryButton v-if="image.status === 'ready' && resolvedChatId === chat.activeChatId" :chat-id="resolvedChatId" :image-id="image.id" />
           <PublicLinkButton
             v-if="image.status === 'ready'"
             kind="chat"
