@@ -238,6 +238,7 @@ describe('chat workspace panel defaults', () => {
         collapsed: false,
         width: PANEL_DEFAULT_WIDTH,
       },
+      floating: [],
     });
     expect(mocks.ui.patchValue).not.toHaveBeenCalled();
   });
@@ -394,26 +395,57 @@ describe('chat workspace panel mutations + persistence', () => {
     expect(workspace.panelsFor('c1').right.active).toBe('chat.activity');
   });
 
-  it('expanding an emptied side repopulates the side default surface and activates it', () => {
+  it('a side can be emptied, stay open, and open empty again', () => {
     const workspace = useChatWorkspaceStore();
     workspace.bindChat('c1');
-    storeSmall();
 
-    workspace.closePanelTab('c1', 'left', 'chat.lore');
-    expect(workspace.panelsFor('c1').left).toEqual({
-      tabs: [],
-      active: null,
-      collapsed: true,
-      width: PANEL_DEFAULT_WIDTH,
-    });
+    workspace.closePanelTabs('c1', 'left');
+    expect(workspace.panelsFor('c1').left).toMatchObject({ tabs: [], active: null, collapsed: false });
+    expect(workspace.panelsFor('c1').right.tabs).toHaveLength(5);
 
     workspace.togglePanel('c1', 'left');
-    expect(workspace.panelsFor('c1').left).toEqual({
-      tabs: ['chat.party'],
+    workspace.togglePanel('c1', 'left');
+    expect(workspace.panelsFor('c1').left).toMatchObject({ tabs: [], active: null, collapsed: false });
+
+    workspace.placePanelTab('c1', 'left', 'chat.lore');
+    expect(workspace.panelsFor('c1').left).toMatchObject({ tabs: ['chat.lore'], active: 'chat.lore' });
+  });
+
+  it('floats a tab over the chat, keeps the front one last, and puts it back on its side', () => {
+    const workspace = useChatWorkspaceStore();
+    workspace.bindChat('c1');
+    const box = { x: 10, y: 20, width: 300, height: 200 };
+    const floating = () => workspace.panelsFor('c1').floating.map(({ id }) => id);
+
+    workspace.floatPanel('c1', { id: 'chat.party', ...box });
+    expect(workspace.panelsFor('c1').left.active).toBe('chat.card');
+    workspace.floatPanel('c1', { id: 'chat.lore', ...box });
+    expect(floating()).toEqual(['chat.party', 'chat.lore']);
+    // Asking for it anywhere brings it to the front and leaves the side as it is.
+    workspace.openPanelSurface('c1', 'chat.party');
+    expect(floating()).toEqual(['chat.lore', 'chat.party']);
+    expect(workspace.panelsFor('c1').left.active).toBe('chat.card');
+
+    workspace.dockFloating('c1', 'chat.party');
+    expect(floating()).toEqual(['chat.lore']);
+    expect(workspace.panelsFor('c1').left).toMatchObject({
+      tabs: ['chat.party', 'chat.card', 'chat.lore'],
       active: 'chat.party',
-      collapsed: false,
-      width: PANEL_DEFAULT_WIDTH,
     });
+    // Emptying a side leaves its windows; moving or closing one ends it.
+    workspace.closePanelTabs('c1', 'left');
+    expect(workspace.panelsFor('c1').left.tabs).toEqual(['chat.lore']);
+    workspace.closePanelTab('c1', 'left', 'chat.lore');
+    workspace.placePanelTab('c1', 'right', 'chat.lore');
+    expect(floating()).toEqual([]);
+  });
+
+  it('drops malformed windows and those of no open tab', () => {
+    const base = startingPanels();
+    const good = { id: 'chat.lore', x: 1, y: 2, width: 300, height: 200 };
+    const floating = [good, { ...good, id: 'chat.party', x: 'left' }, { ...good, id: 'nope' }, { ...good, id: 'chat.context' }, 7];
+    expect(mergeChatPanels({ floating }, base).floating).toEqual([good]);
+    expect(mergeChatPanels({ floating: 'x' }, base).floating).toEqual([]);
   });
 
   it('adds/activates/moves one surface per workspace and closes with active fallback', () => {

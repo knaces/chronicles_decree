@@ -14,7 +14,7 @@ export function useChatSearch(): (chatId: string, query?: string) => void {
     if (!chatId) return;
     showPanel(chatId, SEARCH_SURFACE);
     if (workspace.panelSurfacePopped(chatId, SEARCH_SURFACE)) {
-      panels.focusPanel(chatId, workspace.panelsFor(chatId).left.active === SEARCH_SURFACE ? 'left' : 'right');
+      panels.focusPanel(chatId, 'left', SEARCH_SURFACE);
       return;
     }
     workspace.askSearch(chatId, query);

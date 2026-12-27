@@ -4,21 +4,19 @@
 // controlled by the parent and closed via `update:open`. A dialog is for working
 // in unless marked `informational`: a click beside it does not close it, and
 // with `unsaved` input its close button, Escape and the slots' `close` ask
-// before anything typed is lost. `draggable` delegates
-// to DraggableDialog (modal only; slideovers are edge-anchored); `fullscreen`
-// passes through to UModal (modal only). Below md, modal content fills the
+// before anything typed is lost. From md up a modal is moved by its title bar
+// (use-dialog-drag), unless it is `fullscreen` or a `page`, which leave no room
+// to move; once moved, what is behind it dims less. Below md, modal content fills the
 // viewport (full width/height, no floating margin) through responsive classes
 // while UModal/USlideover keep overlay/focus-trap/Esc/scroll-lock ownership.
-// Native vendor slots own ordinary title, actions, body, footer, and close
-// button. The draggable exception retains DialogSurface for coordinate
-// placement. Slots: title | actions | body | footer (body/footer scopes
-// carry `close`).
+// Native vendor slots own title, actions, body, footer, and close button.
+// Slots: title | actions | body | footer (body/footer scopes carry `close`).
 import { computed, ref } from 'vue';
 import type { ButtonProps } from '@nuxt/ui/components/Button.vue';
 import UModal from '@nuxt/ui/components/Modal.vue';
 import USlideover from '@nuxt/ui/components/Slideover.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
-import DraggableDialog from './DraggableDialog.vue';
+import { useDialogDrag } from '@/composables/use-dialog-drag';
 import { useScrollFade } from '@/composables/use-scroll-fade';
 import { MODAL_PAGE_CLASS, MODAL_RESPONSIVE_CLASS } from './dialog-responsive';
 
@@ -39,7 +37,6 @@ const props = withDefaults(
     mode?: 'modal' | 'slideover';
     open?: boolean;
     title?: string;
-    draggable?: boolean;
     fullscreen?: boolean;
     /** Room for things side by side (modal only). */
     wide?: boolean;
@@ -58,7 +55,6 @@ const props = withDefaults(
     mode: 'modal',
     open: false,
     title: '',
-    draggable: false,
     fullscreen: false,
     wide: false,
     page: false,
@@ -80,17 +76,11 @@ defineSlots<{
 
 const emit = defineEmits<{ 'update:open': [open: boolean] }>();
 
-if (props.draggable && props.mode === 'slideover') {
-  throw new Error('DialogContainer: draggable is only supported in modal mode');
-}
-if (props.draggable && props.fullscreen) {
-  throw new Error('DialogContainer: fullscreen cannot be combined with draggable');
-}
 if (props.fullscreen && props.mode === 'slideover') {
   throw new Error('DialogContainer: fullscreen is only supported in modal mode');
 }
 
-const useDraggableModal = computed(() => props.mode === 'modal' && props.draggable);
+const movable = computed(() => props.mode === 'modal' && !props.fullscreen && !props.page);
 const frameComponent = computed(() => (props.mode === 'slideover' ? USlideover : UModal));
 
 const asking = ref(false);
@@ -98,6 +88,13 @@ const asking = ref(false);
 // The scrolling body belongs to the vendor; this finds it from inside.
 const inBody = ref<HTMLElement | null>(null);
 useScrollFade(computed(() => inBody.value?.parentElement ?? null));
+const { moved } = useDialogDrag(inBody, () => movable.value);
+
+const ui = computed(() => ({
+  ...dialogUi,
+  header: [dialogUi.header, movable.value && 'md:cursor-move md:touch-none md:select-none'],
+  overlay: moved.value ? 'md:bg-elevated/30' : undefined,
+}));
 
 function updateOpen(open: boolean) {
   if (!open && props.unsaved) asking.value = true;
@@ -124,34 +121,13 @@ const content = computed(() =>
 </script>
 
 <template>
-  <DraggableDialog
-    v-if="useDraggableModal"
-    v-bind="$attrs"
-    :open="open"
-    :title="title"
-    :closable="closable"
-    :dismissible="dismissible"
-    :content="content"
-    @update:open="updateOpen"
-  >
-    <template v-if="$slots.title" #title><slot name="title" /></template>
-    <template v-if="$slots.actions" #actions><slot name="actions" /></template>
-    <template v-if="$slots.body" #body>
-      <slot name="body" :close="requestClose" />
-    </template>
-    <template v-if="$slots.footer" #footer>
-      <slot name="footer" :close="requestClose" />
-    </template>
-  </DraggableDialog>
-
   <component
     :is="frameComponent"
-    v-else
     v-bind="$attrs"
     :open="open"
     :title="title"
     :close="closable && CLOSE_BUTTON"
-    :ui="dialogUi"
+    :ui="ui"
     :dismissible="dismissible"
     :content="content"
     :fullscreen="mode === 'modal' ? fullscreen : undefined"

@@ -15,7 +15,6 @@ import AppTopBar from '@/components/container/AppTopBar.vue';
 import ContainerFooter from '@/components/container/ContainerFooter.vue';
 import DetailEmpty from '@/components/container/DetailEmpty.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
-import DraggableDialog from '@/components/container/DraggableDialog.vue';
 import EditorShell from '@/components/container/EditorShell.vue';
 import ListPane from '@/components/container/ListPane.vue';
 import PanelRegion from '@/components/container/PanelRegion.vue';
@@ -135,10 +134,8 @@ const panelPoppedNote = ref('Focus or dock the popped panel.');
 // --- Dialogs -----------------------------------------------------------------
 
 const modalOpen = ref(false);
-const draggableModalOpen = ref(false);
 const slideoverLeftOpen = ref(false);
 const slideoverRightOpen = ref(false);
-const standaloneDragOpen = ref(false);
 
 // --- SplitPaneLayout ---------------------------------------------------------
 
@@ -606,8 +603,8 @@ const dirtyEditorNote = ref('');
 
       <GallerySection
         id="gallery-dialogs"
-        title="DialogContainer and DraggableDialog"
-        hint="Modal and slideover open samples, draggable and not, plus the standalone draggable dialog."
+        title="DialogContainer"
+        hint="Modal and slideover open samples; a modal is moved by its title bar."
       >
         <div class="flex flex-wrap gap-2">
           <UButton
@@ -619,16 +616,6 @@ const dirtyEditorNote = ref('');
             class="min-h-11"
             data-open-modal
             @click="modalOpen = true"
-          />
-          <UButton
-            label="Open draggable modal"
-            :icon="icons.dragHandle"
-            color="neutral"
-            variant="soft"
-            size="sm"
-            class="min-h-11"
-            data-open-draggable-modal
-            @click="draggableModalOpen = true"
           />
           <UButton
             label="Open left slideover"
@@ -650,16 +637,6 @@ const dirtyEditorNote = ref('');
             data-open-slideover-right
             @click="slideoverRightOpen = true"
           />
-          <UButton
-            label="Open DraggableDialog"
-            :icon="icons.dragHandle"
-            color="neutral"
-            variant="soft"
-            size="sm"
-            class="min-h-11"
-            data-open-draggable-dialog
-            @click="standaloneDragOpen = true"
-          />
         </div>
         <p class="text-meta text-muted">
           Open samples are overlays with local state; close them from the title bar, footer buttons,
@@ -672,7 +649,6 @@ const dirtyEditorNote = ref('');
           title="Edit scene"
           :closable="true"
           :dismissible="true"
-          :draggable="false"
         >
           <template #actions>
             <UBadge label="Modal" color="neutral" variant="subtle" size="sm" />
@@ -708,40 +684,6 @@ const dirtyEditorNote = ref('');
         </DialogContainer>
 
         <DialogContainer
-          v-model:open="draggableModalOpen"
-          mode="modal"
-          draggable
-          title="Edit scene (draggable)"
-          :closable="true"
-          :dismissible="true"
-        >
-          <template #actions>
-            <UBadge label="Draggable modal" color="neutral" variant="subtle" size="sm" />
-          </template>
-          <template #body>
-            <div class="flex flex-col gap-2 p-3">
-              <p class="text-control text-highlighted">Drag the title bar to reposition.</p>
-              <p class="text-compact text-muted">
-                Position resets to centered on open and clamps to the viewport; dragging is disabled
-                on touch or narrow viewports.
-              </p>
-            </div>
-          </template>
-          <template #footer>
-            <ContainerFooter>
-              <UButton
-                label="Close"
-                color="neutral"
-                variant="soft"
-                size="sm"
-                class="min-h-11"
-                @click="draggableModalOpen = false"
-              />
-            </ContainerFooter>
-          </template>
-        </DialogContainer>
-
-        <DialogContainer
           v-model:open="slideoverLeftOpen"
           mode="slideover"
           side="left"
@@ -756,7 +698,7 @@ const dirtyEditorNote = ref('');
             <div class="flex flex-col gap-2 p-3">
               <p class="text-control text-highlighted">Narrow filter panel.</p>
               <p class="text-compact text-muted">
-                Slideover chrome is edge-anchored; draggable is modal-only.
+                Slideover chrome is edge-anchored; only a modal can be moved.
               </p>
             </div>
           </template>
@@ -804,37 +746,6 @@ const dirtyEditorNote = ref('');
             </ContainerFooter>
           </template>
         </DialogContainer>
-
-        <DraggableDialog
-          v-model:open="standaloneDragOpen"
-          title="Move this dialog"
-          :closable="true"
-          :dismissible="true"
-        >
-          <template #actions>
-            <UBadge label="DraggableDialog" color="neutral" variant="subtle" size="sm" />
-          </template>
-          <template #body>
-            <div class="flex flex-col gap-2 p-3">
-              <p class="text-control text-highlighted">Standalone draggable modal surface.</p>
-              <p class="text-compact text-muted">
-                The title bar is the drag handle; interactive title-bar controls remain clickable.
-              </p>
-            </div>
-          </template>
-          <template #footer>
-            <ContainerFooter>
-              <UButton
-                label="Close"
-                color="neutral"
-                variant="soft"
-                size="sm"
-                class="min-h-11"
-                @click="standaloneDragOpen = false"
-              />
-            </ContainerFooter>
-          </template>
-        </DraggableDialog>
       </GallerySection>
 
       <GallerySection

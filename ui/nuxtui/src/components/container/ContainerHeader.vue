@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Shared container title bar (page/panel/dialog/window chrome). Emits close /
 // back / popout; the drag-handle affordance only renders when a parent enables
-// it (DraggableDialog). Per-variant chrome defaults: dialog+panel show Close,
+// it (FloatingPanel). Per-variant chrome defaults: dialog+panel show Close,
 // panel shows Pop Out, Back is opt-in via prop.
 // Heading contract: page-root and window-hosted top-level surfaces render h1;
 // panel and nested detail contexts render h2. Dialog/slideover/drawer titles
@@ -18,9 +18,9 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { PropType } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UIcon from '@nuxt/ui/components/Icon.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import { icons } from '@/design/icons';
+import type { Position } from './dialog-drag';
 import type { ContainerVariant } from './types';
 
 const props = defineProps({
@@ -50,7 +50,28 @@ defineSlots<{
   actions?: () => unknown;
 }>();
 
-const emit = defineEmits<{ close: []; back: []; popout: [] }>();
+const emit = defineEmits<{
+  close: [];
+  back: [];
+  popout: [];
+  /** An arrow key on the grip: move by this much. */
+  nudge: [step: Position];
+}>();
+
+const NUDGE = 24;
+const NUDGES: Record<string, Position> = {
+  ArrowLeft: { x: -NUDGE, y: 0 },
+  ArrowRight: { x: NUDGE, y: 0 },
+  ArrowUp: { x: 0, y: -NUDGE },
+  ArrowDown: { x: 0, y: NUDGE },
+};
+function onGripKey(event: KeyboardEvent): void {
+  const step = NUDGES[event.key];
+  if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  event.stopPropagation();
+  emit('nudge', step);
+}
 
 // Container tooltips arm only after explicit pointer or keyboard interaction.
 // The vendor dialog focus trap lands on Close on open with programmatic focus;
@@ -117,13 +138,19 @@ const actionsWrapperClass = computed(() =>
       />
     </UTooltip>
 
-    <UIcon
-      v-if="draggable"
-      :name="icons.dragHandle"
-      data-drag-handle
-      aria-hidden="true"
-      class="size-4 shrink-0 text-dimmed"
-    />
+    <UTooltip v-if="draggable" text="Drag to move, or press the arrow keys" ignore-non-keyboard-focus>
+      <UButton
+        :icon="icons.dragHandle"
+        color="neutral"
+        variant="ghost"
+        square
+        size="xs"
+        class="hit-target shrink-0 cursor-move text-dimmed"
+        :aria-label="`Move ${title}`"
+        data-drag-handle
+        @keydown="onGripKey"
+      />
+    </UTooltip>
 
     <div
       :class="titleHidden ? 'sr-only' : 'flex min-w-0 flex-1 flex-col'"

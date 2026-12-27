@@ -179,8 +179,10 @@ export function useChatPanelToggle() {
     if (!chatId) return;
     workspace.openPanelSurface(chatId, surfaceId);
     if (!isNarrow.value) return;
-    const onLeft = workspace.panelsFor(chatId).left.tabs.includes(surfaceId);
-    openDrawer(onLeft ? 'left' : 'right', triggerEl);
+    const side = workspace.panelsFor(chatId).left.tabs.includes(surfaceId) ? 'left' : 'right';
+    // Windows over the chat are tabs here.
+    workspace.setPanelActive(chatId, side, surfaceId);
+    openDrawer(side, triggerEl);
   }
 
   return { isNarrow, drawerSide, closeDrawer, togglePanel, showPanel };

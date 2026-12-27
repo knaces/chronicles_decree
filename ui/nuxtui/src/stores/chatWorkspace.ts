@@ -10,7 +10,9 @@ import { jsonEqual } from './helpers';
 
 // Per-active-chat transient workspace state (asked search + contiguous
 // selection) and per-chat persisted panel layout (`ui.layout` key `panels`,
-// scope `chat:<id>`): `{ left, right: { tabs, active, collapsed, width } }`.
+// scope `chat:<id>`): `{ left, right: { tabs, active, collapsed, width }, floating }`.
+// A floating tab still belongs to its side: it goes back there, and shows there
+// where there is no room for windows.
 // Only what the user changed is stored; the rest follows the user's own default
 // for new chats (same key, scope `ui`), then the built-in one.
 //
@@ -29,9 +31,20 @@ export interface PanelLayout {
   width: number;
 }
 
+/** A tab shown as a window over the chat, placed in the workspace. */
+export interface FloatingPanel {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface ChatPanelsState {
   left: PanelLayout;
   right: PanelLayout;
+  /** The front one is last. */
+  floating: FloatingPanel[];
 }
 
 export const CHAT_PANELS_ROW_KEY = 'panels';
@@ -112,7 +125,7 @@ function builtInPanels(): ChatPanelsState {
     collapsed: false,
     width: PANEL_DEFAULT_WIDTH,
   });
-  return { left: side('left'), right: side('right') };
+  return { left: side('left'), right: side('right'), floating: [] };
 }
 
 /**
@@ -147,7 +160,31 @@ function withSide(current: ChatPanelsState, side: ChatPanelSide, layout: PanelLa
   return {
     left: side === 'left' ? cloneLayout(layout) : cloneLayout(current.left),
     right: side === 'right' ? cloneLayout(layout) : cloneLayout(current.right),
+    floating: current.floating,
   };
+}
+
+/** The layout with a surface no longer floating. */
+function docked(current: ChatPanelsState, surfaceId: string): ChatPanelsState {
+  return { ...current, floating: current.floating.filter(({ id }) => id !== surfaceId) };
+}
+
+function sideOf(current: ChatPanelsState, surfaceId: string): ChatPanelSide | null {
+  if (current.left.tabs.includes(surfaceId)) return 'left';
+  return current.right.tabs.includes(surfaceId) ? 'right' : null;
+}
+
+function floatingFrom(raw: unknown): FloatingPanel[] {
+  if (!Array.isArray(raw)) return [];
+  const floating = new Map<string, FloatingPanel>();
+  for (const item of raw) {
+    if (!isPlainJsonObject(item)) continue;
+    const id = validSurfaceId(item.id);
+    const { x, y, width, height } = item;
+    if (!id || ![x, y, width, height].every((value) => Number.isFinite(value))) continue;
+    floating.set(id, { id, x, y, width, height } as FloatingPanel);
+  }
+  return [...floating.values()];
 }
 
 /** Remove a tab; fix the active tab to the next/adjacent remaining tab (or null). */
@@ -223,10 +260,13 @@ export function mergeChatPanels(raw: unknown, base: ChatPanelsState = startingPa
   if (right.active !== null && !right.tabs.includes(right.active)) {
     right.active = right.tabs[0] ?? null;
   }
-  return { left, right };
+  const floating = (raw.floating === undefined ? base.floating : floatingFrom(raw.floating)).filter(
+    ({ id }) => left.tabs.includes(id) || right.tabs.includes(id),
+  );
+  return { left, right, floating };
 }
 
-type PanelsPatch = Partial<Record<ChatPanelSide, Partial<PanelLayout>>>;
+type PanelsPatch = Partial<Record<ChatPanelSide, Partial<PanelLayout>>> & { floating?: FloatingPanel[] };
 
 function applyPanelsPatch(raw: unknown, patch: PanelsPatch): JsonObject {
   const sides = isPlainJsonObject(raw) ? raw : {};
@@ -236,6 +276,8 @@ function applyPanelsPatch(raw: unknown, patch: PanelsPatch): JsonObject {
     if (stored === undefined && !patch[side]) continue;
     next[side] = { ...(isPlainJsonObject(stored) ? stored : {}), ...patch[side] };
   }
+  const floating = patch.floating ?? sides.floating;
+  if (floating !== undefined) next.floating = floating as JsonObject[string];
   return next;
 }
 
@@ -442,27 +484,13 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
   ): void {
     if (!chatId) return;
     const next = mutate(panelsFor(chatId));
-    if (next) changePanels(chatId, { ...next });
+    // A closed tab opens in its panel next time.
+    if (next) changePanels(chatId, { ...next, floating: next.floating.filter(({ id }) => sideOf(next, id)) });
   }
 
   function togglePanel(chatId: string, side: ChatPanelSide): void {
     if (!chatId) return;
-    const layout = panelsFor(chatId)[side];
-    if (layout.collapsed && layout.tabs.length === 0) {
-      // Its usual tab, unless that is open on the other side: then the side
-      // opens empty and offers its + menu.
-      const usual = startFor(chatId)[side].active ?? DEFAULT_TABS[side][0]!;
-      const taken = panelsFor(chatId)[side === 'left' ? 'right' : 'left'].tabs.includes(usual);
-      mutatePanels(chatId, (current) =>
-        withSide(
-          current,
-          side,
-          taken ? { ...layout, collapsed: false } : addTabToSide(layout, usual, true),
-        ),
-      );
-      return;
-    }
-    changePanels(chatId, { [side]: { collapsed: !layout.collapsed } });
+    changePanels(chatId, { [side]: { collapsed: !panelsFor(chatId)[side].collapsed } });
   }
 
   function setPanelActive(chatId: string, side: ChatPanelSide, surfaceId: string): void {
@@ -483,13 +511,46 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
     });
   }
 
+  /** Close every tab of a side and leave it open; its windows stay. */
+  function closePanelTabs(chatId: string, side: ChatPanelSide): void {
+    mutatePanels(chatId, (current) => {
+      const tabs = current[side].tabs.filter((tab) => current.floating.some(({ id }) => id === tab));
+      return withSide(current, side, { ...current[side], tabs, active: null, collapsed: false });
+    });
+  }
+
+  /** Show an open tab as a window, or change its place and size; it comes to the front. */
+  function floatPanel(chatId: string, panel: FloatingPanel): void {
+    mutatePanels(chatId, (current) => {
+      const side = sideOf(current, panel.id);
+      if (!side) return null;
+      const floating = [...docked(current, panel.id).floating, { ...panel }];
+      const layout = current[side];
+      if (layout.active !== panel.id) return { ...current, floating };
+      // The side shows its nearest tab that is still there.
+      const at = layout.tabs.indexOf(panel.id);
+      const left = layout.tabs.filter((tab) => !floating.some(({ id }) => id === tab));
+      const next = left.find((tab) => layout.tabs.indexOf(tab) > at) ?? left.at(-1) ?? panel.id;
+      return { ...withSide(current, side, { ...layout, active: next }), floating };
+    });
+  }
+
+  /** Put a window back as the active tab of its side. */
+  function dockFloating(chatId: string, surfaceId: string): void {
+    mutatePanels(chatId, (current) => {
+      const side = sideOf(current, surfaceId);
+      if (!side) return null;
+      return withSide(docked(current, surfaceId), side, { ...current[side], active: surfaceId, collapsed: false });
+    });
+  }
+
   function movePanelTab(chatId: string, side: ChatPanelSide, surfaceId: string): void {
     const valid = validSurfaceId(surfaceId);
     if (!chatId || !valid) return;
     mutatePanels(chatId, (current) => {
       if (!current[side].tabs.includes(valid)) return null;
       const other: ChatPanelSide = side === 'left' ? 'right' : 'left';
-      const base = withSide(current, side, removeTabFromSide(current[side], valid));
+      const base = withSide(docked(current, valid), side, removeTabFromSide(current[side], valid));
       return withSide(base, other, addTabToSide(base[other], valid, true));
     });
   }
@@ -505,7 +566,7 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
     if (!chatId || !valid || before === valid) return;
     mutatePanels(chatId, (current) => {
       const other: ChatPanelSide = side === 'left' ? 'right' : 'left';
-      const base = withSide(current, other, removeTabFromSide(current[other], valid));
+      const base = withSide(docked(current, valid), other, removeTabFromSide(current[other], valid));
       const tabs = base[side].tabs.filter((id) => id !== valid);
       const at = before === null ? -1 : tabs.indexOf(before);
       tabs.splice(at < 0 ? tabs.length : at, 0, valid);
@@ -538,7 +599,7 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
   }
 
   /**
-   * Open a panel surface: if already placed, activate + expand that side
+   * Open a panel surface: a window comes to the front; if already placed, activate + expand that side
    * (explicit `opts.side` moves it); otherwise add it to the requested or
    * mapped side, activate, and expand.
    */
@@ -551,15 +612,13 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
     if (!chatId || !valid) return;
     mutatePanels(chatId, (current) => {
       const requested = opts.side;
-      const existingSide: ChatPanelSide | null = current.left.tabs.includes(valid)
-        ? 'left'
-        : current.right.tabs.includes(valid)
-          ? 'right'
-          : null;
+      const window = current.floating.find(({ id }) => id === valid);
+      if (window && !requested) return { ...current, floating: [...docked(current, valid).floating, window] };
+      const existingSide = sideOf(current, valid);
       if (existingSide) {
         if (requested && requested !== existingSide) {
           const base = withSide(
-            current,
+            docked(current, valid),
             existingSide,
             removeTabFromSide(current[existingSide], valid),
           );
@@ -650,6 +709,9 @@ export const useChatWorkspaceStore = defineStore('chatWorkspace', () => {
     togglePanel,
     setPanelActive,
     closePanelTab,
+    closePanelTabs,
+    floatPanel,
+    dockFloating,
     movePanelTab,
     placePanelTab,
     resetPanels,

@@ -15,7 +15,6 @@ defineProps({
   back: { type: Boolean, default: undefined },
   closable: { type: Boolean, default: undefined },
   allowPopout: { type: Boolean, default: undefined },
-  draggable: { type: Boolean, default: false },
   tabs: { type: Array as PropType<SurfaceTab[]>, default: () => [] },
   activeTab: { type: String, default: undefined },
   split: { type: Boolean, default: false },
@@ -46,7 +45,6 @@ const emit = defineEmits<{ close: []; back: []; popout: []; 'update:activeTab': 
       :back="back"
       :closable="closable"
       :allow-popout="allowPopout"
-      :draggable="draggable"
       @close="emit('close')"
       @back="emit('back')"
       @popout="emit('popout')"

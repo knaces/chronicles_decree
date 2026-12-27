@@ -21,9 +21,9 @@ export interface SurfaceTab {
   icon?: IconRef;
 }
 
-/** A tab a panel can show; `elsewhere` marks one that is open on the other side. */
+/** A tab a panel can show, and where it is open now if not here. */
 export interface PanelTabChoice extends SurfaceTab {
-  elsewhere?: boolean;
+  elsewhere?: 'other-side' | 'window';
 }
 
 /** One pane descriptor for USplitter composition; fixed widths are parent-owned. */

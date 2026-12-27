@@ -389,6 +389,7 @@ vi.mock('@/stores', async () => {
       collapsed: true,
       width: 320,
     },
+    floating: [] as unknown[],
   });
   h_state.panels = panels;
 

@@ -845,7 +845,7 @@ test('settings tabs, top bar theme switch, admin sections, command palette', asy
 // route): every semantic surface swatch, text token, 10% alpha subtle badge,
 // and solid/soft button rendered in both light and dark, measured through
 // computed styles + ancestor background compositing.
-test('rendered contrast: dev token gallery light + dark and draggable dialog fit', async ({
+test('rendered contrast: dev token gallery light + dark, splitter and dialog fit', async ({
   page, browser,
 }) => {
   await page.goto('/dev/skeletons');
@@ -908,38 +908,37 @@ test('rendered contrast: dev token gallery light + dark and draggable dialog fit
     await expect.poll(() => widthDelta(200)).toBeLessThanOrEqual(2);
   });
 
-  // The gallery exercises the draggable modal through its real vendor portal.
+  // A dialog is moved by its title bar, stays inside the window, and fills a narrow one.
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.locator('[data-open-draggable-modal]').click();
-  const dialog = page.getByRole('dialog', { name: 'Edit scene (draggable)' });
-  const surface = dialog.locator('[data-dialog-surface]');
-  await expect(surface).toBeVisible();
-  const title = surface.locator('[data-container-title]');
+  await page.locator('[data-open-modal]').click();
+  const dialog = page.getByRole('dialog', { name: 'Edit scene' });
+  const title = dialog.locator('[data-slot="title"]');
   await expect(title).toBeVisible();
-  await expect(surface.locator('[data-drag-handle]')).toBeVisible();
-  const before = (await surface.boundingBox())!;
+  const before = (await dialog.boundingBox())!;
   const handle = (await title.boundingBox())!;
   await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
   await page.mouse.down();
   await page.mouse.move(1279, 719, { steps: 8 });
   await page.mouse.up();
-  await expect.poll(async () => (await surface.boundingBox())!.x, { message: 'desktop title-bar drag changes position' }).toBeGreaterThan(before.x);
-  const moved = (await surface.boundingBox())!;
-  expect(moved.x + moved.width).toBeLessThanOrEqual(1281);
-  expect(moved.y + moved.height).toBeLessThanOrEqual(721);
+  await expect.poll(async () => (await dialog.boundingBox())!.x, { message: 'title-bar drag changes position' }).toBeGreaterThan(before.x);
+  const insideWindow = async (width: number, height: number) => {
+    const box = (await dialog.boundingBox())!;
+    return box.x >= -1 && box.y >= -1 && box.x + box.width <= width + 1 && box.y + box.height <= height + 1;
+  };
+  expect(await insideWindow(1280, 720)).toBe(true);
+  await page.setViewportSize({ width: 900, height: 500 });
+  await expect.poll(() => insideWindow(900, 500), { message: 'a smaller window keeps the dialog in reach' }).toBe(true);
 
-  // A resize while open fits the surface to 320px, disables drag, and keeps Close.
   await page.setViewportSize({ width: 320, height: 480 });
-  await expect.poll(async () => Math.round((await surface.boundingBox())!.width), { message: 'open draggable surface fits 320px viewport' }).toBe(320);
-  const narrow = (await surface.boundingBox())!;
+  await expect.poll(async () => Math.round((await dialog.boundingBox())!.width), { message: 'open dialog fills a 320px window' }).toBe(320);
+  const narrow = (await dialog.boundingBox())!;
   expect(Math.abs(narrow.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(narrow.y)).toBeLessThanOrEqual(1);
   expect(Math.round(narrow.height)).toBe(480);
-  await expect(surface.locator('[data-drag-handle]')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Close', exact: true }).first().click();
   await expect(dialog).toBeHidden();
 
-  // A wide touch context still fits the dialog but has no drag affordance.
+  // The splitter takes a finger beside its line.
   const touch = await browser.newContext({ viewport: { width: 1024, height: 600 }, hasTouch: true });
   try {
     const touchPage = await touch.newPage();
@@ -964,22 +963,74 @@ test('rendered contrast: dev token gallery light + dark and draggable dialog fit
       await cdp.detach();
       await expect.poll(async () => (await pane.boundingBox())!.width).toBeGreaterThan(initial + 30);
     });
-    await touchPage.locator('[data-open-draggable-modal]').click();
-    const touchDialog = touchPage.getByRole('dialog', { name: 'Edit scene (draggable)' });
-    const touchSurface = touchDialog.locator('[data-dialog-surface]');
-    await expect(touchSurface).toBeVisible();
-    expect(await touchPage.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
-    await expect(touchSurface.locator('[data-drag-handle]')).toHaveCount(0);
-    const touchBox = (await touchSurface.boundingBox())!;
-    expect(touchBox.x).toBeGreaterThanOrEqual(0);
-    expect(touchBox.y).toBeGreaterThanOrEqual(0);
-    expect(touchBox.x + touchBox.width).toBeLessThanOrEqual(1025);
-    expect(touchBox.y + touchBox.height).toBeLessThanOrEqual(601);
-    await touchDialog.getByRole('button', { name: 'Close', exact: true }).first().click();
-    await expect(touchDialog).toBeHidden();
   } finally {
     await touch.close();
   }
+});
+
+// Tabs float over the chat as windows: by menu and by dropping them on the chat.
+// They keep what is typed, stay in reach, come back after a reload, and are tabs on a phone.
+test('side panel tabs float over the chat; a side can be emptied and filled', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page);
+  await openChat(page, 'c1');
+  const left = page.locator('[data-panel-side="left"]');
+  const right = page.locator('[data-panel-side="right"]');
+  const windowOf = (id: string) => page.locator(`[data-floating-id="${id}"]`);
+
+  await openPanelTab(page, 'right', 'chat.search', 'Search');
+  await right.locator('input:visible').first().fill('lantern');
+  await right.locator('[data-tab-menu]').click();
+  await page.getByRole('menuitem', { name: 'Float over the chat' }).click();
+  const search = windowOf('chat.search');
+  await expect(search.locator('input:visible').first()).toHaveValue('lantern');
+  await expect(right.locator('[data-panel-tab-id="chat.search"]')).toHaveCount(0);
+
+  // Dropped on the chat; the front window is the one pressed last.
+  await left.locator('[data-panel-tab-id="chat.lore"]').hover();
+  await page.mouse.down();
+  await page.mouse.move(600, 300, { steps: 5 });
+  await expect(page.locator('[data-chat-drop]')).toBeVisible();
+  await page.mouse.move(620, 320, { steps: 3 });
+  await page.mouse.up();
+  const lore = windowOf('chat.lore');
+  await expect(lore).toBeVisible();
+
+  // Moved far past the corner it stops at the edge, and a smaller window keeps it in reach.
+  const grip = (await search.locator('[data-container-title]').boundingBox())!;
+  await page.mouse.move(grip.x + 5, grip.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(5, 895, { steps: 8 });
+  await page.mouse.up();
+  const inside = async (width: number, height: number) => {
+    const box = (await search.boundingBox())!;
+    return box.x >= -1 && box.y >= 0 && box.x + box.width <= width + 1 && box.y + box.height <= height + 1;
+  };
+  expect((await search.boundingBox())!.x).toBeLessThan(5);
+  expect(await inside(1440, 900)).toBe(true);
+  await page.setViewportSize({ width: 900, height: 420 });
+  await expect.poll(() => inside(900, 420)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  await page.reload();
+  await expect(search).toBeVisible();
+  expect((await search.boundingBox())!.x).toBeLessThan(5);
+
+  // Emptied, the side stays open and offers what is not open anywhere.
+  await left.locator('[data-panel-add-tab]').click();
+  await page.getByRole('menuitem', { name: 'Close all tabs here' }).click();
+  await expect(left.locator('[data-panel-empty]')).toBeVisible();
+  await expect(left.locator('[data-panel-empty-add="chat.lore"]')).toHaveCount(0);
+  await left.locator('[data-panel-empty-add="chat.party"]').click();
+  await expect(left.locator('[data-panel-tab-id="chat.party"]')).toBeVisible();
+
+  await search.locator('[data-floating-dock]').click();
+  await expect(search).toHaveCount(0);
+  await expect(right.locator('[data-panel-tab-id="chat.search"]')).toBeVisible();
+
+  // No windows on a phone: the tab is in its side's drawer.
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect(lore).toHaveCount(0);
 });
 
 // Narrow viewport (375px): panels become overlay drawers with focus trap and

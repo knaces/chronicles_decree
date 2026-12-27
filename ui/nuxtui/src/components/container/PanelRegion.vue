@@ -51,6 +51,10 @@ const emit = defineEmits<{
   dock: [];
   'add-tab': [id: string];
   'close-tab': [id: string];
+  /** Show the tab as a window over the chat. */
+  'float-tab': [id: string];
+  /** Close every tab here and leave the side open. */
+  'close-all': [];
   'move-tab': [id: string];
   /** A dragged tab was dropped here, in front of `before` (null: at the end). */
   'drop-tab': [id: string, before: string | null];
@@ -58,7 +62,7 @@ const emit = defineEmits<{
 
 
 const activeTab = computed(() => props.tabs.find((tab) => tab.id === props.activeId) ?? null);
-const title = computed(() => activeTab.value?.label ?? 'Panel');
+const title = computed(() => activeTab.value?.label ?? (props.side === 'left' ? 'Left panel' : 'Right panel'));
 const collapseIcon = computed(() =>
   props.side === 'left' ? icons.panelLeftClose : icons.panelRightClose,
 );
@@ -135,12 +139,13 @@ const addTabItems = computed<DropdownMenuItem[][]>(() => [
       ...(here
         ? { description: 'Open here' }
         : tab.elsewhere
-          ? { description: `Moves here from the ${otherSide.value}` }
+          ? { description: `Moves here from ${tab.elsewhere === 'window' ? 'its window' : `the ${otherSide.value}`}` }
           : {}),
       onSelect: () => emit('add-tab', tab.id),
     };
   }),
   [
+    { label: 'Close all tabs here', icon: icons.close, disabled: props.tabs.length === 0, onSelect: () => emit('close-all') },
     { label: 'Use this layout for new chats', icon: icons.check, onSelect: () => emit('keep-layout') },
     { label: 'Reset to default', icon: icons.rotateCcw, onSelect: () => emit('reset-layout') },
     ...(props.ownDefault
@@ -169,10 +174,16 @@ function tabItems(tab: SurfaceTab): DropdownMenuItem[] {
       icon: props.side === 'left' ? icons.panelRightOpen : icons.panelLeftOpen,
       onSelect: () => emit('move-tab', tab.id),
     },
+    ...(props.drawer || (props.popped && tab.id === props.activeId)
+      ? []
+      : [{ label: 'Float over the chat', icon: icons.float, onSelect: () => emit('float-tab', tab.id) }]),
     { label: 'Pop out', icon: icons.popout, onSelect: () => emit('popout', tab.id) },
     { label: 'Close', icon: icons.close, onSelect: () => emit('close-tab', tab.id) },
   ];
 }
+
+/** What an empty side offers: the tabs that are not open anywhere. */
+const unopened = computed(() => props.choices.filter((tab) => !tab.elsewhere));
 
 // --- Drag and drop ----------------------------------------------------------
 
@@ -224,7 +235,7 @@ defineExpose({ footerTarget: panelFooterTarget });
       variant="panel"
       :title="title"
       :title-decorative="drawer"
-      :title-hidden="tabs.length > 0"
+      title-hidden
       :closable="false"
       :allow-popout="false"
     >
@@ -400,9 +411,22 @@ defineExpose({ footerTarget: panelFooterTarget });
       >
         Drop the tab here
       </div>
-      <p v-if="tabs.length === 0" data-panel-empty class="m-0 p-4 text-sm text-muted">
-        Nothing is open on this side. Add a tab with +.
-      </p>
+      <div v-if="tabs.length === 0" data-panel-empty class="flex flex-col gap-3 overflow-y-auto p-4">
+        <p class="m-0 text-sm text-muted">Nothing is open on this side. Pick what to show here, or drag a tab over.</p>
+        <div class="flex flex-wrap gap-2">
+          <UButton
+            v-for="tab in unopened"
+            :key="tab.id"
+            :label="tab.label"
+            :icon="tab.icon"
+            color="neutral"
+            variant="soft"
+            size="sm"
+            :data-panel-empty-add="tab.id"
+            @click="emit('add-tab', tab.id)"
+          />
+        </div>
+      </div>
       <slot />
       <div ref="panelFooterTarget" data-panel-footer-target class="shrink-0" />
     </div>

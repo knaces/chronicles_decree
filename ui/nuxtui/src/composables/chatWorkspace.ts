@@ -28,7 +28,7 @@ import {
   useConnectionsStore,
   useUiStateStore,
 } from '@/stores';
-import type { ChatPanelSide } from '@/stores';
+import type { ChatPanelSide, FloatingPanel } from '@/stores';
 
 /** Tab view-model for one panel-hosted surface (null when unknown/unhosted). */
 export function panelTabFor(surfaceId: string, chatId: string): SurfaceTab | null {
@@ -70,10 +70,18 @@ export function useChatWorkspacePanels() {
     return tabs;
   }
 
+  /** Windows over the chat, the front one last. One that is popped out shows as a tab until it is back. */
+  function floatingShown(chatId: string): FloatingPanel[] {
+    return workspace.panelsFor(chatId).floating.filter(({ id }) => !workspace.panelSurfacePopped(chatId, id));
+  }
+
   /** Every panel-hosted surface for one side's + menu, with where it is open now. */
   function tabChoices(chatId: string, side: ChatPanelSide): PanelTabChoice[] {
     const other = workspace.panelsFor(chatId)[side === 'left' ? 'right' : 'left'].tabs;
-    return panelTabsFor(chatId).map((tab) => ({ ...tab, elsewhere: other.includes(tab.id) }));
+    return panelTabsFor(chatId).map((tab) => {
+      if (floatingShown(chatId).some(({ id }) => id === tab.id)) return { ...tab, elsewhere: 'window' };
+      return other.includes(tab.id) ? { ...tab, elsewhere: 'other-side' } : tab;
+    });
   }
 
   function activeSurfaceFor(chatId: string, side: ChatPanelSide): string | null {
@@ -98,8 +106,7 @@ export function useChatWorkspacePanels() {
    * persisted record context (never silently tombstone it). Failures surface a
    * notice while the record stays open/retryable.
    */
-  function focusPanel(chatId: string, side: ChatPanelSide): void {
-    const surfaceId = activeSurfaceFor(chatId, side);
+  function focusPanel(chatId: string, side: ChatPanelSide, surfaceId = activeSurfaceFor(chatId, side)): void {
     if (!chatId || !surfaceId) return;
     const instanceKey = instanceKeyFor(chatId, surfaceId);
     const result = focusOrReopenSurfaceWindow(surfaceId, instanceKey);
@@ -116,8 +123,7 @@ export function useChatWorkspacePanels() {
    * (no redundant chat navigation), and write one dock-intent tombstone whose
    * transition the main-window watcher suppresses (no duplicate handling).
    */
-  function dockPanel(chatId: string, side: ChatPanelSide): void {
-    const surfaceId = activeSurfaceFor(chatId, side);
+  function dockPanel(chatId: string, side: ChatPanelSide, surfaceId = activeSurfaceFor(chatId, side)): void {
     if (!chatId || !surfaceId) return;
     const instanceKey = instanceKeyFor(chatId, surfaceId);
     const context: SurfaceContext = { surfaceId, chatId };
@@ -137,5 +143,5 @@ export function useChatWorkspacePanels() {
     void write.then(finish).catch(() => finish(false));
   }
 
-  return { sideTabs, tabChoices, activeSurfaceFor, popoutPanel, focusPanel, dockPanel };
+  return { sideTabs, floatingShown, tabChoices, activeSurfaceFor, popoutPanel, focusPanel, dockPanel };
 }

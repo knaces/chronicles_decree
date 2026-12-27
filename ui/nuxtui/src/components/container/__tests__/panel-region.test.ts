@@ -141,13 +141,23 @@ describe('PanelRegion', () => {
     expect(wrapper.emitted('popout')).toEqual([['lore']]);
   });
 
+  it('an empty side offers the tabs that are not open anywhere', async () => {
+    const wrapper = mountInApp(PanelRegion, {
+      props: { side: 'left', choices: [{ ...TABS[0]!, elsewhere: 'window' }, { ...TABS[1]!, elsewhere: 'other-side' }, TABS[2]!] },
+    });
+    const offered = wrapper.findAll('[data-panel-empty-add]');
+    expect(offered.map((button) => button.text())).toEqual(['Notes']);
+    await offered[0]!.trigger('click');
+    expect(wrapper.emitted('add-tab')).toEqual([['notes']]);
+  });
+
   it('lists every surface under +, says where it is now, and offers a reset', async () => {
     const wrapper = mountInApp(PanelRegion, {
       props: {
         side: 'left',
         tabs: TABS.slice(0, 1),
         activeId: 'party',
-        choices: [TABS[0]!, { ...TABS[1]!, elsewhere: true }, TABS[2]!],
+        choices: [TABS[0]!, { ...TABS[1]!, elsewhere: 'other-side' }, TABS[2]!],
       },
     });
     await wrapper.vm.$nextTick();
@@ -161,6 +171,7 @@ describe('PanelRegion', () => {
       ['Notes', undefined],
     ]);
     expect(layout!.map((item) => item.label)).toEqual([
+      'Close all tabs here',
       'Use this layout for new chats',
       'Reset to default',
     ]);

@@ -268,7 +268,6 @@ const DIALOGS: Record<string, [path: string, open: Opener]> = {
 
 /** Dialog files that need no entry above, and why. */
 const NOT_OPENED: Record<string, string> = {
-  DraggableDialog: 'the frame of others',
   OverlaySurfaceDialog: 'the frame of surfaces',
   NewChatDialog: 'surface chats.new',
   ChatSettingsDialog: 'a page over the chat, and window chat.settings',

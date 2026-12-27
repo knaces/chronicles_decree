@@ -41,7 +41,7 @@ export {
   mergeChatPanels,
   useChatWorkspaceStore,
 } from './chatWorkspace';
-export type { ChatPanelSide, ChatPanelsState, PanelLayout } from './chatWorkspace';
+export type { ChatPanelSide, ChatPanelsState, FloatingPanel, PanelLayout } from './chatWorkspace';
 export { CHAT_CONNECTION_ROLE, useSettingsStore } from './settings';
 export { useAccountStore } from './account';
 export { useAdminStore } from './admin';

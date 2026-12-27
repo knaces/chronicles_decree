@@ -7,7 +7,7 @@
 - **No fixed widths on structural shells/panels:** use flex/grid tracks (`minmax()`, `1fr`), collapsible sections, or internal horizontal overflow; panel/pane size is user-resizable and persisted, never a hardcoded pixel width.
 - **Use width with compact groups:** panels, editor bodies, and dialogs lay short fields, stats, and cards side by side in auto-fill tracks that wrap as width allows, with label and control together; short content is never stretched edge to edge. Story text is the exception: timeline, toolbar, search strip, and composer share one `max-w-3xl` reading column. Cap width only for controls, menus, dialogs, and forms that do not scale horizontally (prefer percentage caps; form content ~52rem max); details in [design-system.md](design-system.md).
 - **Fluid reflow:** toolbars/headers use wrapping (`flex-wrap`) and clamped gaps so controls wrap or move into the overflow menu instead of truncating; tables drop or stack at breakpoints.
-- **Vendor layout first:** compose Nuxt UI/Tailwind primitives and existing in-page layout/form components before any custom wrapper; `DialogSurface` is a draggable-only exception; never hand-roll generic layout mechanics.
+- **Vendor layout first:** compose Nuxt UI/Tailwind primitives and existing in-page layout/form components before any custom wrapper; never hand-roll generic layout mechanics.
 - **Single scroll owners:** locked `100dvh` shell; only internal panes/lists/editors scroll; never scroll inside turns, media, or reasoning cards ([design-system.md](design-system.md)).
 
 ## Information hierarchy and grouping

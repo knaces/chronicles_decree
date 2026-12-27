@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h, nextTick, reactive } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
@@ -64,7 +64,6 @@ async function settleDialog(): Promise<void> {
 type FocusProps = {
   mode?: 'modal' | 'slideover';
   title?: string;
-  draggable?: boolean;
   closable?: boolean;
   side?: 'left' | 'right';
 };
@@ -189,31 +188,67 @@ describe('DialogContainer', () => {
     expect(wrapper.emitted('update:open')?.[0]).toEqual([false]);
   });
 
-  it('delegates draggable modals to DraggableDialog (floating surface) and renders nothing when closed', async () => {
+  it('renders nothing when closed', async () => {
     const closed = mountInApp(DialogContainer, {
       props: { mode: 'modal', open: false, title: 'Hidden' },
     });
     await closed.vm.$nextTick();
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+  });
 
-    const wrapper = mountInApp(DialogContainer, {
-      props: { mode: 'modal', open: true, title: 'Drag me', draggable: true },
-      slots: { body: bodySlot('Floating body') },
+  describe('moving by the title bar', () => {
+    const pointer = (type: string, x: number, y: number) =>
+      new PointerEvent(type, { bubbles: true, pointerType: 'mouse', button: 0, clientX: x, clientY: y });
+
+    /** A 400 x 300 dialog in the middle of the 1024 x 768 test window. */
+    async function openAt(props: Record<string, unknown> = {}) {
+      mountInApp(DialogContainer, {
+        props: { open: true, title: 'Move me', ...props },
+        slots: { body: bodySlot('Body') },
+      });
+      await settleDialog();
+      const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!;
+      Object.defineProperty(dialog, 'offsetWidth', { configurable: true, value: 400 });
+      Object.defineProperty(dialog, 'offsetHeight', { configurable: true, value: 300 });
+      vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(new DOMRect(312, 234, 400, 300));
+      return dialog;
+    }
+    async function drag(from: Element, dx: number, dy: number) {
+      from.dispatchEvent(pointer('pointerdown', 400, 250));
+      window.dispatchEvent(pointer('pointermove', 400 + dx, 250 + dy));
+      window.dispatchEvent(pointer('pointerup', 400 + dx, 250 + dy));
+      await settleDialog();
+    }
+
+    beforeEach(() => {
+      vi.stubGlobal('innerWidth', 1024);
+      vi.stubGlobal('innerHeight', 768);
     });
-    await wrapper.vm.$nextTick();
-    await wrapper.vm.$nextTick();
-    expect(document.body.querySelector('[data-dialog-surface][data-floating="true"]')).not.toBeNull();
-    expect(document.body.querySelector('[data-container-body]')?.textContent).toContain('Floating body');
-    const dialog = document.body.querySelector('[role="dialog"]');
-    const visibleTitles = dialog?.querySelectorAll('[data-container-header] [data-container-title]');
-    expect(visibleTitles).toHaveLength(1);
-    expect(visibleTitles?.[0]?.tagName).toBe('SPAN');
-    expect(visibleTitles?.[0]?.getAttribute('aria-hidden')).toBe('true');
-    expect(
-      dialog?.querySelectorAll('[data-container-header] h1, [data-container-header] h2'),
-    ).toHaveLength(0);
-    expect(dialog).not.toBeNull();
-    expectVendorDialogTitle(dialog!, 'Drag me');
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('follows the pointer and stops at the edges, also when the window shrinks', async () => {
+      const dialog = await openAt();
+      const title = dialog.querySelector('[data-slot="title"]')!;
+      await drag(title, 100, -50);
+      expect([dialog.style.left, dialog.style.top]).toEqual(['calc(50% + 100px)', 'calc(50% + -50px)']);
+      await drag(title, 5000, 5000);
+      expect([dialog.style.left, dialog.style.top]).toEqual(['calc(50% + 312px)', 'calc(50% + 234px)']);
+
+      vi.stubGlobal('innerWidth', 800);
+      vi.stubGlobal('innerHeight', 500);
+      window.dispatchEvent(new Event('resize'));
+      await settleDialog();
+      expect([dialog.style.left, dialog.style.top]).toEqual(['calc(50% + 200px)', 'calc(50% + 100px)']);
+    });
+
+    it.each([
+      ['by its buttons', {}, 'button[aria-label="Close"]'],
+      ['when it fills the window', { page: true }, '[data-slot="title"]'],
+    ])('does not move %s', async (_case, props, handle) => {
+      const dialog = await openAt(props);
+      await drag(dialog.querySelector(handle)!, 100, 100);
+      expect(dialog.style.left).toBe('');
+    });
   });
 
   it('does not open a tooltip when dialog open auto-focus lands on Close', async () => {
@@ -294,20 +329,6 @@ describe('DialogContainer', () => {
     wrapper.unmount();
   });
 
-  it('traps focus in a draggable modal and returns it to the trigger on Close', async () => {
-    const { wrapper } = mountFocusHarness({ draggable: true, title: 'Draggable focus' });
-    const trigger = document.body.querySelector<HTMLButtonElement>('[data-focus-trigger]')!;
-    const dialog = await openFocusDialog(trigger);
-    expect(document.body.querySelector('[data-dialog-surface][data-floating="true"]')).not.toBeNull();
-    expectVendorDialogTitle(dialog, 'Draggable focus');
-
-    dialog.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
-    await settleDialog();
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-    expect(document.activeElement).toBe(trigger);
-    wrapper.unmount();
-  });
-
   it('traps focus in a slideover and returns it to the trigger on Close', async () => {
     const { wrapper } = mountFocusHarness({
       mode: 'slideover',
@@ -365,11 +386,6 @@ describe('DialogContainer', () => {
         props: { mode: 'slideover', open: true, title: 'Nope', fullscreen: true },
       }),
     ).toThrow(/fullscreen is only supported in modal mode/);
-    expect(() =>
-      mountInApp(DialogContainer, {
-        props: { mode: 'modal', open: true, title: 'Nope', fullscreen: true, draggable: true },
-      }),
-    ).toThrow(/fullscreen cannot be combined with draggable/);
     warn.mockRestore();
     error.mockRestore();
   });

@@ -22,6 +22,8 @@ export const icons = {
   panelRightOpen: 'i-lucide-panel-right-open',
   panelRightClose: 'i-lucide-panel-right-close',
   popout: 'i-lucide-square-arrow-out-up-right',
+  float: 'i-lucide-picture-in-picture-2',
+  dock: 'i-lucide-panel-left-dashed',
 
   // Shell controls
   settings: 'i-lucide-settings',

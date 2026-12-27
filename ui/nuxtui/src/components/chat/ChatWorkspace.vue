@@ -8,11 +8,12 @@
 // chat timeline hotkeys dispatched from the shared shortcut registry.
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
-import { useResizeObserver } from '@vueuse/core';
+import { useElementSize, useResizeObserver } from '@vueuse/core';
 import { useToast } from '@nuxt/ui/composables/useToast';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USlideover from '@nuxt/ui/components/Slideover.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
+import FloatingPanelWindow from '@/components/container/FloatingPanel.vue';
 import PanelRegion from '@/components/container/PanelRegion.vue';
 import SplitPaneLayout from '@/components/container/SplitPaneLayout.vue';
 import { draggedTab, endTabDrag, startTabDrag } from '@/components/container/panel-tabs';
@@ -25,7 +26,7 @@ import StaleBanner from '@/components/chat/StaleBanner.vue';
 import { modalDialogOpen } from '@/app/hotkeys';
 import { useChatPanelDrawer, restoreClosedDrawerFocus } from '@/components/chat/chat-panel-drawer';
 import { useChatSearch } from '@/composables/chat-search';
-import { useChatWorkspacePanels } from '@/composables/chatWorkspace';
+import { panelTabFor, useChatWorkspacePanels } from '@/composables/chatWorkspace';
 import { useHotkeys } from '@/composables/hotkeys';
 import { provideViewDisplay } from '@/composables/view-display';
 import { provideViewExpressions } from '@/composables/view-expressions';
@@ -33,7 +34,7 @@ import { provideViewMacros } from '@/composables/view-macros';
 import { useLiveAnnouncement } from '@/composables/use-live-announcement';
 import { DEDUPE_CAP, markBounded, pruneAbsent } from '@/shared/dedupe';
 import { PANEL_MIN_WIDTH, PANEL_MAX_WIDTH, useChatStore, useChatWorkspaceStore } from '@/stores';
-import type { ChatPanelSide, PanelLayout } from '@/stores';
+import type { ChatPanelSide, FloatingPanel, PanelLayout } from '@/stores';
 
 const props = defineProps<{ chatId: string }>();
 
@@ -67,21 +68,37 @@ const timelineRef = ref<TimelineHandle | null>(null);
 // --- Panels ---------------------------------------------------------------
 
 const panels = computed(() => workspace.panelsFor(props.chatId));
-const left = computed(() => panels.value.left);
-const right = computed(() => panels.value.right);
-const leftTabs = computed(() => panelsApi.sideTabs(props.chatId, 'left'));
-const rightTabs = computed(() => panelsApi.sideTabs(props.chatId, 'right'));
-const leftPopped = computed(() => workspace.panelPopped(props.chatId, 'left'));
-const rightPopped = computed(() => workspace.panelPopped(props.chatId, 'right'));
+/** Tabs shown as windows over the chat. A phone has no room for them: there they are tabs. */
+const floating = computed(() => (isNarrow.value ? [] : panelsApi.floatingShown(props.chatId)));
+const isFloating = (id: string): boolean => floating.value.some((panel) => panel.id === id);
+/** A side without the tabs that float. */
+function dockedLayout(side: ChatPanelSide): PanelLayout {
+  const layout = panels.value[side];
+  const tabs = layout.tabs.filter((id) => !isFloating(id));
+  const active = layout.active !== null && tabs.includes(layout.active) ? layout.active : (tabs[0] ?? null);
+  return { ...layout, tabs, active };
+}
+const left = computed(() => dockedLayout('left'));
+const right = computed(() => dockedLayout('right'));
+const dockedTabs = (side: ChatPanelSide): SurfaceTab[] =>
+  panelsApi.sideTabs(props.chatId, side).filter((tab) => !isFloating(tab.id));
+const leftTabs = computed(() => dockedTabs('left'));
+const rightTabs = computed(() => dockedTabs('right'));
+const popped = (layout: PanelLayout): boolean =>
+  layout.active !== null && workspace.panelSurfacePopped(props.chatId, layout.active);
+const leftPopped = computed(() => popped(left.value));
+const rightPopped = computed(() => popped(right.value));
 
 // One visited list per chat: retain a surface when assignment moves between sides.
 const visited = ref<string[]>([]);
 function syncVisited(): void {
-  const allowed = new Set([...left.value.tabs, ...right.value.tabs]);
+  const windows = floating.value.map(({ id }) => id);
+  const allowed = new Set([...left.value.tabs, ...right.value.tabs, ...windows]);
   const next = visited.value.filter((id) => allowed.has(id));
   for (const layout of [left.value, right.value]) {
     if (layout.active && allowed.has(layout.active) && !next.includes(layout.active)) next.push(layout.active);
   }
+  next.push(...windows.filter((id) => !next.includes(id)));
   visited.value = next;
 }
 
@@ -92,7 +109,8 @@ watch(() => props.chatId, (_id, previousId) => {
 }, { immediate: true });
 
 watch([() => left.value.tabs.join('|'), () => left.value.active,
-  () => right.value.tabs.join('|'), () => right.value.active], syncVisited);
+  () => right.value.tabs.join('|'), () => right.value.active,
+  () => floating.value.map(({ id }) => id).join('|')], syncVisited);
 
 watch(isNarrow, (narrow, wasNarrow) => {
   if (!narrow) closeDrawer({ restoreFocus: wasNarrow === true });
@@ -130,6 +148,7 @@ function onSplitCollapse({ index, collapsed }: { index: number; collapsed: boole
 const desktopTargets = reactive<Record<ChatPanelSide, HTMLElement | null>>({ left: null, right: null });
 const drawerTargets = reactive<Record<ChatPanelSide, HTMLElement | null>>({ left: null, right: null });
 const bodyTargets = reactive<Record<ChatPanelSide, HTMLElement | null>>({ left: null, right: null });
+const floatingWindows = reactive<Record<string, FloatingTargets | null>>({});
 const panelRegions = reactive<Record<ChatPanelSide, { footerTarget: HTMLElement | null } | null>>({ left: null, right: null });
 
 const movedScroll: Partial<Record<ChatPanelSide, number>> = {};
@@ -156,16 +175,63 @@ function regionTarget(side: ChatPanelSide): HTMLElement | null {
   return isNarrow.value ? drawerTargets[side] : desktopTargets[side];
 }
 const mountedSides = computed(() => panelSides.filter((side) => regionTarget(side)));
-const mountedVisited = computed(() => visited.value.filter((id) => bodyTargets[surfaceSide(id)]));
+/** Where a surface shows: its window once that is there, else its side. */
+function surfaceTargets(id: string): { body: HTMLElement | null; footer: HTMLElement | null } {
+  const window = isFloating(id) ? floatingWindows[id] : null;
+  if (window?.bodyTarget) return { body: window.bodyTarget, footer: window.footerTarget };
+  const side = surfaceSide(id);
+  return { body: bodyTargets[side], footer: panelRegions[side]?.footerTarget ?? null };
+}
+const mountedVisited = computed(() => visited.value.filter((id) => surfaceTargets(id).body));
 function surfaceSide(id: string): ChatPanelSide {
-  return left.value.tabs.includes(id) ? 'left' : 'right';
+  return panels.value.left.tabs.includes(id) ? 'left' : 'right';
 }
 function panelVisible(side: ChatPanelSide): boolean {
   return isNarrow.value ? drawerSide.value === side : !panelLayoutFor(side).collapsed;
 }
 function surfaceActive(id: string): boolean {
+  if (isFloating(id)) return true;
   const side = surfaceSide(id);
   return panelVisible(side) && panelLayoutFor(side).active === id && !drawerPoppedFor(side);
+}
+
+// --- Windows over the chat --------------------------------------------------
+
+type FloatingTargets = { bodyTarget: HTMLElement | null; footerTarget: HTMLElement | null };
+const root = ref<HTMLElement | null>(null);
+const { width: rootWidth, height: rootHeight } = useElementSize(root);
+const bounds = computed(() => ({ width: rootWidth.value, height: rootHeight.value }));
+/** In a fixed order: the front one is on top by z-index, as moving its element would lose its scroll. */
+const floatingInOrder = computed(() =>
+  floating.value.map((box, index) => ({ box, z: index + 1 })).sort((a, b) => (a.box.id < b.box.id ? -1 : 1)),
+);
+const floatingLabel = (id: string): string => panelTabFor(id, props.chatId)?.label ?? 'Panel';
+
+const FLOAT_SIZE = { width: 380, height: 440 };
+const FLOAT_GAP = 16;
+/** Beside the panel it came from, each a little lower than the one before. */
+function onFloat(side: ChatPanelSide, id: string): void {
+  const layout = panelLayoutFor(side);
+  const panelWidth = layout.collapsed ? 44 : layout.width;
+  const x = side === 'left' ? panelWidth + FLOAT_GAP : rootWidth.value - panelWidth - FLOAT_GAP - FLOAT_SIZE.width;
+  const y = FLOAT_GAP + floating.value.length * 48;
+  workspace.floatPanel(props.chatId, { id, x: Math.max(0, x), y, ...FLOAT_SIZE });
+}
+function onFloatChange(id: string, box: Omit<FloatingPanel, 'id'>): void {
+  workspace.floatPanel(props.chatId, { id, ...box });
+}
+function onFloatRaise(box: FloatingPanel): void {
+  if (floating.value.at(-1)?.id !== box.id) workspace.floatPanel(props.chatId, box);
+}
+/** A tab dragged onto the chat becomes a window there. */
+const chatDropActive = ref(false);
+function onChatDrop(event: DragEvent): void {
+  chatDropActive.value = false;
+  const area = root.value?.getBoundingClientRect();
+  if (!draggedTab.value || !area) return;
+  const x = Math.max(0, event.clientX - area.left - FLOAT_GAP);
+  const y = Math.max(0, event.clientY - area.top - FLOAT_GAP);
+  workspace.floatPanel(props.chatId, { id: draggedTab.value, x, y, ...FLOAT_SIZE });
 }
 
 function onPanelActive(side: ChatPanelSide, surfaceId: string): void {
@@ -248,10 +314,10 @@ async function onKeepLayout(): Promise<void> {
   }
 }
 function onFocus(side: ChatPanelSide): void {
-  panelsApi.focusPanel(props.chatId, side);
+  panelsApi.focusPanel(props.chatId, side, panelLayoutFor(side).active);
 }
 function onDock(side: ChatPanelSide): void {
-  panelsApi.dockPanel(props.chatId, side);
+  panelsApi.dockPanel(props.chatId, side, panelLayoutFor(side).active);
 }
 
 // --- Search / selection ---------------------------------------------------
@@ -735,15 +801,15 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div data-chat-workspace class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+  <div ref="root" data-chat-workspace class="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden">
     <div hidden>
       <ChatPanelBody
         v-for="surfaceId in mountedVisited"
         :key="`${chatId}:${surfaceId}`"
         :surface-id="surfaceId"
         :chat-id="chatId"
-        :target="bodyTargets[surfaceSide(surfaceId)]"
-        :footer-target="panelRegions[surfaceSide(surfaceId)]?.footerTarget ?? null"
+        :target="surfaceTargets(surfaceId).body"
+        :footer-target="surfaceTargets(surfaceId).footer"
         :active="surfaceActive(surfaceId)"
       />
 
@@ -771,6 +837,8 @@ onBeforeUnmount(() => {
           @add-tab="onDropTab(side, $event)"
           @close-tab="onCloseTab(side, $event)"
           @move-tab="onMoveTab(side, $event)"
+          @float-tab="onFloat(side, $event)"
+          @close-all="workspace.closePanelTabs(props.chatId, side)"
         >
           <div
             :ref="(el) => bodyTargets[side] = elementTarget(el)"
@@ -824,7 +892,7 @@ onBeforeUnmount(() => {
       <template #pane-1>
         <div
           data-chat-center
-          class="flex min-h-0 min-w-0 flex-1 flex-col"
+          class="relative flex min-h-0 min-w-0 flex-1 flex-col"
         >
           <div
             class="sr-only"
@@ -834,6 +902,18 @@ onBeforeUnmount(() => {
             data-chat-announcements
           >
             {{ announcement }}
+          </div>
+
+          <div
+            v-if="draggedTab && !isNarrow"
+            data-chat-drop
+            class="absolute inset-2 z-20 flex items-center justify-center rounded-lg border-2 border-dashed border-primary text-sm font-medium text-highlighted"
+            :class="chatDropActive ? 'bg-primary/20' : 'bg-default/60'"
+            @dragover.prevent="chatDropActive = true"
+            @dragleave="chatDropActive = false"
+            @drop.prevent="onChatDrop"
+          >
+            Drop the tab here to float it over the chat
           </div>
 
           <ChatSelectionBar v-if="selectionMode" />
@@ -860,6 +940,24 @@ onBeforeUnmount(() => {
         <div :ref="(el) => desktopTargets.right = elementTarget(el)" class="flex min-h-0 min-w-0 flex-1 flex-col" />
       </template>
     </SplitPaneLayout>
+
+    <div v-if="floating.length > 0" data-floating-layer class="pointer-events-none absolute inset-0 isolate z-30 overflow-hidden">
+      <FloatingPanelWindow
+        v-for="{ box, z } in floatingInOrder"
+        :key="box.id"
+        :ref="(el) => floatingWindows[box.id] = el as FloatingTargets | null"
+        :title="floatingLabel(box.id)"
+        :box="box"
+        :bounds="bounds"
+        :style="{ zIndex: z }"
+        :data-floating-id="box.id"
+        @change="onFloatChange(box.id, $event)"
+        @raise="onFloatRaise(box)"
+        @popout="onPopout(box.id)"
+        @dock="workspace.dockFloating(props.chatId, box.id)"
+        @close="onCloseTab(surfaceSide(box.id), box.id)"
+      />
+    </div>
 
     <USlideover
       v-for="side in panelSides"
