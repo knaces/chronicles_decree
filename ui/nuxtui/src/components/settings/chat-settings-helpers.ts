@@ -11,7 +11,7 @@ import { CONTEXT_SIZE_PICKS, tokenPicks, type NumberPick } from '@/shared/number
 import type { JsonObject, JsonValue } from '@/contracts/common';
 import type { ConnectionDTO, RuleSet } from '@/contracts/wire.generated';
 import { connectionTypeWord } from '@/stores/connections-core';
-import { SPEECH_READ_OPTIONS } from '@/stores/profile-config-core';
+import { INTERNET_PICTURE_OPTIONS, SPEECH_READ_OPTIONS } from '@/stores/profile-config-core';
 import { cloneValue, isRecord, jsonEqual } from '@/stores/helpers';
 import { hasOwnRuleId } from './regex-core';
 import { ownedId } from '@/composables/chat-characters';
@@ -203,6 +203,15 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
       { label: 'Keywords only', value: 'keywords' },
       { label: 'Off (by hand only)', value: 'off' },
     ],
+  },
+  {
+    key: 'chat.internet_pictures',
+    copied: true,
+    section: 'general',
+    type: 'string',
+    label: 'Pictures from the internet',
+    hint: 'Pictures in messages that are not part of the app. Loading one tells its address that you read it.',
+    choices: INTERNET_PICTURE_OPTIONS,
   },
   {
     key: 'image.connection_id',

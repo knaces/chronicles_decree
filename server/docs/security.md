@@ -52,6 +52,13 @@
 - Only http/https without credentials. The address is checked on the socket about to connect, after name resolution and again for every redirect (at most 5): loopback, private, link-local, carrier NAT, multicast, unspecified, reserved, documentation, and IPv6 forms that wrap an IPv4 address are refused. Proxies are bypassed. Picture results may be local only when the provider API itself is.
 - Pages: 20 s, 4 MB, HTML or plain text, 40,000 characters kept. Scripts, navigation, footnotes, and text hidden from visitors are dropped; the result is plain text and never rendered as HTML. Errors name the reason and never quote the site.
 
+## Pictures in message text
+
+- A card, an imported chat or a reply can name a picture at any address. Loading it tells that address when the message is read and from where, so the browser requests nothing outside the app's own origin before `chat.internet_pictures` or the user allows it: `ask` (default), `always`, `never`. Addresses in the home network count as outside.
+- The address stands in place of the picture. Show allows that one address in this window until it is reloaded; Always in this chat sets the chat's own setting. An allowed picture is requested without a referrer.
+- A chat file cannot bring this permission: an import leaves the key out and the chat starts with the profile's choice.
+- Message text is the only such place. Card layouts know a fixed list of tags and classes and no other attribute ([extensions](extensions.md)), and avatars, expressions, backgrounds and state pictures are the app's own files.
+
 ## Admin and controls
 
 - Admin endpoints own user management (account PATCH promotes/demotes under the last-active-admin and self-change guards), backups (list/create/delete/stage-restore/apply-restore/cancel-restore, live database sizes and integrity), and system config changes. System config effects are classified: server listen, auth policy values (captured when the auth manager opens), trusted-proxy policy, and companion config record restart-required reasons on the status owner; `http.max_body_bytes` and compression policy apply live. Trusted-proxy entries validate inside the config patch transaction. Account delete validates preflight then runs space delete ordered around the auth transaction; deleting other accounts and clearing the sole password derives single-user auto-login state again.

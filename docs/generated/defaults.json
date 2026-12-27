@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "d84cf7a53c5fe6916e57c601adf438ee604a68867594ec7fe0ac33f42808d35a",
+  "catalog_hash": "22851b3fd3905001e425ac37f7c140725b0d7dbc5ce7ef41df72941f44d7d2b0",
   "catalogs": [
     {
       "id": "app",
@@ -429,7 +429,7 @@
     },
     {
       "id": "profile",
-      "version": "22",
+      "version": "23",
       "scope": "profile",
       "source": "configs/profile.jsonc",
       "schema": {
@@ -439,6 +439,14 @@
             "additionalProperties": false,
             "properties": {
               "connection_id": {
+                "type": "string"
+              },
+              "internet_pictures": {
+                "enum": [
+                  "ask",
+                  "always",
+                  "never"
+                ],
                 "type": "string"
               },
               "new_type": {
@@ -1317,6 +1325,7 @@
       "values": {
         "chat": {
           "connection_id": "",
+          "internet_pictures": "ask",
           "new_type": "auto"
         },
         "compression": {
@@ -2569,6 +2578,14 @@
           "connection_id": {
             "type": "string"
           },
+          "internet_pictures": {
+            "enum": [
+              "ask",
+              "always",
+              "never"
+            ],
+            "type": "string"
+          },
           "new_type": {
             "enum": [
               "auto",
@@ -3782,6 +3799,7 @@
   "profile_values": {
     "chat": {
       "connection_id": "",
+      "internet_pictures": "ask",
       "new_type": "auto"
     },
     "compression": {
@@ -4194,15 +4212,24 @@
   "profile_units": [
     {
       "id": "chat",
-      "version": "22",
+      "version": "23",
       "values": {
         "connection_id": "",
+        "internet_pictures": "ask",
         "new_type": "auto"
       },
       "schema": {
         "additionalProperties": false,
         "properties": {
           "connection_id": {
+            "type": "string"
+          },
+          "internet_pictures": {
+            "enum": [
+              "ask",
+              "always",
+              "never"
+            ],
             "type": "string"
           },
           "new_type": {
@@ -4219,7 +4246,7 @@
     },
     {
       "id": "compression",
-      "version": "22",
+      "version": "23",
       "values": {
         "engines": [
           {
@@ -4331,7 +4358,7 @@
     },
     {
       "id": "expressions",
-      "version": "22",
+      "version": "23",
       "values": {
         "keywords": [
           {
@@ -4534,7 +4561,7 @@
     },
     {
       "id": "generation",
-      "version": "22",
+      "version": "23",
       "values": {
         "adaptive": {
           "enabled": true,
@@ -4613,7 +4640,7 @@
     },
     {
       "id": "guided",
-      "version": "22",
+      "version": "23",
       "values": {
         "character": {
           "schema": "",
@@ -4741,7 +4768,7 @@
     },
     {
       "id": "history",
-      "version": "22",
+      "version": "23",
       "values": {
         "main_images": 50,
         "main_turns": 200,
@@ -4773,7 +4800,7 @@
     },
     {
       "id": "image",
-      "version": "22",
+      "version": "23",
       "values": {
         "auto_every": 0,
         "auto_max": 0,
@@ -4851,7 +4878,7 @@
     },
     {
       "id": "party",
-      "version": "22",
+      "version": "23",
       "values": {
         "role": {
           "generation_connection_id": "",
@@ -4894,7 +4921,7 @@
     },
     {
       "id": "prompting",
-      "version": "22",
+      "version": "23",
       "values": {
         "advance": {
           "beat": "Advance the scene by up to one beat in this response: one complete exchange or event with its outcome, in the same place and moment. This is a limit, not a goal. Then stop.",
@@ -5445,7 +5472,7 @@
     },
     {
       "id": "speech",
-      "version": "22",
+      "version": "23",
       "values": {
         "connection_id": "",
         "narrator_voice": "",
@@ -5473,7 +5500,7 @@
     },
     {
       "id": "vectors",
-      "version": "22",
+      "version": "23",
       "values": {
         "connection_id": ""
       },

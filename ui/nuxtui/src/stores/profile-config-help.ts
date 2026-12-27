@@ -27,6 +27,8 @@ export const PROFILE_HELP: Record<string, string> = {
     'Added when a speaker has expression pictures. {{expressions}} lists what each one can show.',
   'chat.new_type':
     'Auto select follows the tags of the universe: "narrative" or "free-form party". With both or neither it starts as Narrative. You can always change it in the New chat window.',
+  'chat.internet_pictures':
+    'For pictures in messages and greetings that are not part of the app. Loading one tells its address that you read it. Ask shows the address first; a chat you already have keeps its own choice.',
   'speech.read':
     'Everything, or only the text in quotes.',
   'speech.narrator_voice':

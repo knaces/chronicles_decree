@@ -143,8 +143,8 @@ func TestProfileConfigDefaultsAndSeedsFlow(t *testing.T) {
 			t.Fatalf("config[%d] schema missing", i)
 		}
 	}
-	if defaults.Configs[1].Version != "22" {
-		t.Fatalf("profile catalog version = %q, want 22", defaults.Configs[1].Version)
+	if defaults.Configs[1].Version != "23" {
+		t.Fatalf("profile catalog version = %q, want 23", defaults.Configs[1].Version)
 	}
 	if len(defaults.Defines) != 8 {
 		t.Fatalf("defines = %d, want 8", len(defaults.Defines))

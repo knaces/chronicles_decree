@@ -2,7 +2,7 @@
 // (provenance paths are dotted under the section id in user.config).
 {
   "id": "profile",
-  "version": "22",
+  "version": "23",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -16,7 +16,9 @@
           "connection_id": { "type": "string" },
           // Style the New chat window starts with; auto follows the tags of the
           // universe (party-chat.md).
-          "new_type": { "type": "string", "enum": ["auto", "story", "party"] }
+          "new_type": { "type": "string", "enum": ["auto", "story", "party"] },
+          // Pictures in messages that lie outside this app (chat.md).
+          "internet_pictures": { "type": "string", "enum": ["ask", "always", "never"] }
         }
       },
       "generation": {
@@ -422,7 +424,11 @@
   "values": {
     "chat": {
       "connection_id": "",
-      "new_type": "auto"
+      "new_type": "auto",
+      // ask = the address stands in place of the picture until it is allowed;
+      // always; never. A card can name any address, and loading a picture tells
+      // that address about the reader.
+      "internet_pictures": "ask"
     },
     "generation": {
       "api_slots": 0,

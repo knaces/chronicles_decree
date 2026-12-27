@@ -32,6 +32,7 @@ import { useHotkeys } from '@/composables/hotkeys';
 import { provideViewDisplay } from '@/composables/view-display';
 import { provideViewExpressions } from '@/composables/view-expressions';
 import { provideViewAvatars } from '@/composables/view-avatars';
+import { provideInternetPictures } from '@/composables/view-internet-pictures';
 import { provideViewMacros } from '@/composables/view-macros';
 import { useLiveAnnouncement } from '@/composables/use-live-announcement';
 import { DEDUPE_CAP, markBounded, pruneAbsent } from '@/shared/dedupe';
@@ -44,6 +45,7 @@ const chat = useChatStore();
 provideViewMacros();
 provideViewAvatars();
 provideViewExpressions();
+provideInternetPictures();
 provideViewDisplay();
 const workspace = useChatWorkspaceStore();
 /** How much page color lies between a background picture and the text. */

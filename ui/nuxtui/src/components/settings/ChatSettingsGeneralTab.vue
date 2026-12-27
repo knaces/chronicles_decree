@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Chat settings General tab, in groups that sit side by side where they fit:
 // name and connection, context size, instruction sets and promptbook entries,
-// records and expressions. The connection applies at once; the rest is the
+// records and pictures. The connection applies at once; the rest is the
 // draft of ChatSettingsDialog.
 import { computed } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
@@ -276,7 +276,7 @@ function overrideFor(key: string): boolean {
         </p>
       </ChatSettingsField>
     </FormSection>
-    <FormSection title="Records and expressions" name="chat-settings-records" form :fields="1">
+    <FormSection title="Records and pictures" name="chat-settings-records" form :fields="1">
       <ChatSettingsField
         v-for="def in boolDefs"
         :key="def.key"

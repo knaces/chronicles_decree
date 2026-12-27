@@ -13,6 +13,7 @@ import {
   markdownParserPlugins,
 } from './markdown-policy';
 import ProseCodeBlock from './ProseCodeBlock.vue';
+import ProseImage from './ProseImage.vue';
 import { macroEffect, speechEffect, type ViewMacros } from './view-transforms';
 
 const props = withDefaults(
@@ -37,7 +38,7 @@ const MarkdownTable = defineComponent({
   },
 });
 
-const markdownComponents = { table: MarkdownTable, pre: ProseCodeBlock };
+const markdownComponents = { table: MarkdownTable, pre: ProseCodeBlock, img: ProseImage };
 const effects = computed(() => [
   ...(props.macros && props.text.includes('{{') ? [macroEffect(props.macros)] : []),
   speechEffect,

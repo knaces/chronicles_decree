@@ -116,6 +116,9 @@ Rule, then reason. The linked page owns how it works.
 - The first is BM25, which needs no model. The second is vectors, joined to BM25 by Reciprocal Rank Fusion; its model is the companion's small one or an embedding connection ([lore](../server/docs/prompting-lore.md#matching-by-meaning)). Any matching that needs a model also has an admin setting for whether the server allows it at all; without it, or when the model fails, matching goes on with keywords and BM25.
 - Keywords match whole words with their plurals, close spellings one or two letters off, and messages of the AI as well as the user's (2026-12-26). Before, "ring" was found in "during" and a name only the AI wrote did not count.
 - A document is not attached to a chat and searched there. It is one more source of a guided lorebook and becomes entries the user reviews ([guided](../server/docs/guided.md#documents-lorebook)), so it uses the same matching as any lore (2026-12-26). Pages without text go to the model as PDF where the connection takes files, since it can read what the app cannot; text stays the default, as it is cheaper and every model takes it (2026-12-26).
+- Pictures from the internet in messages ask first by default, set on the profile and held by each chat ([security](../server/docs/security.md#pictures-in-message-text)).
+- Errors stay until they are closed and share one notice, so that a row of them does not pile up ([spec](../ui/nuxtui/docs/functional-spec.md)).
+- An API on the user's own computer starts with one request at once; hosted ones start without a limit ([reason](../server/docs/picture-programs.md)).
 
 ## Documentation
 

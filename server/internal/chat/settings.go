@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -41,6 +42,9 @@ const (
 	SettingTogglesLorebook     = "toggles.lorebook"
 	SettingRegexDisabled       = "regex.disabled"
 	SettingActionsDB           = "actions.toggles.db"
+	// SettingInternetPictures says whether pictures in messages that lie
+	// outside this app are loaded: ask, always, or never.
+	SettingInternetPictures = "chat.internet_pictures"
 )
 
 // LorebookToggleUniverse is the key of the card's own lorebook in
@@ -170,6 +174,14 @@ func ParseBoolSetting(raw json.RawMessage) (any, error) {
 	return b, nil
 }
 
+func parseInternetPictures(raw json.RawMessage) (any, error) {
+	value, err := ParseStringSetting(raw)
+	if choice, _ := value.(string); err == nil && !slices.Contains([]string{"ask", "always", "never"}, choice) {
+		return nil, errors.New("must be ask, always, or never")
+	}
+	return value, err
+}
+
 func builtinSettingParsers() map[string]SettingParser {
 	return map[string]SettingParser{
 		SettingUniverseID:          ParseStringSetting,
@@ -187,6 +199,7 @@ func builtinSettingParsers() map[string]SettingParser {
 		SettingRegexDisabled:       ParseStringArraySetting,
 		SettingActionsDB:           ParseBoolSetting,
 		SettingChatType:            parseChatType,
+		SettingInternetPictures:    parseInternetPictures,
 	}
 }
 

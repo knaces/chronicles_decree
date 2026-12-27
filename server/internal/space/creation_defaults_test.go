@@ -28,7 +28,8 @@ func TestChatHoldsTheDefaultsItWasMadeWith(t *testing.T) {
 	conn := createConnectionInternal(t, sp, apiID, "main", 8192)
 	patchProfileInternal(t, sp, map[string]any{
 		"image.width": 640, "speech.read": "dialogue", "expressions.mode": "off",
-		"scroll.lore.percent": 30, "scroll.lore.tokens": 900, "scroll.recall.max_tokens": 500,
+		"chat.internet_pictures": "never",
+		"scroll.lore.percent":    30, "scroll.lore.tokens": 900, "scroll.recall.max_tokens": 500,
 	})
 	made, err := sp.Chat.Create(ctx, chat.CreateInput{Name: "Made", ConnectionID: conn.ID})
 	if err != nil {
@@ -36,7 +37,8 @@ func TestChatHoldsTheDefaultsItWasMadeWith(t *testing.T) {
 	}
 	patchProfileInternal(t, sp, map[string]any{
 		"image.width": 512, "speech.read": "all", "expressions.mode": "model",
-		"scroll.lore.percent": 0, "scroll.lore.tokens": 0, "scroll.recall.max_tokens": 0,
+		"chat.internet_pictures": "always",
+		"scroll.lore.percent":    0, "scroll.lore.tokens": 0, "scroll.recall.max_tokens": 0,
 		"scroll.lore.append_percent": 3,
 	})
 	check := func(stage string, width, percent, tokens, recall int) {
@@ -58,6 +60,9 @@ func TestChatHoldsTheDefaultsItWasMadeWith(t *testing.T) {
 		}
 		if got := own.Values["image.width"]; got != float64(width) {
 			t.Fatalf("%s: width %v", stage, got)
+		}
+		if got := own.Values["chat.internet_pictures"]; got != "never" {
+			t.Fatalf("%s: internet pictures %v", stage, got)
 		}
 	}
 	check("after new defaults", 640, 30, 900, 500)

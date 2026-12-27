@@ -68,6 +68,7 @@ var chatSettingDefaults = map[string]string{
 	speechSettingRead:                   speechSettingRead,
 	speechSettingNarratorVoice:          speechSettingNarratorVoice,
 	settingExpressionMode:               settingExpressionMode,
+	chat.SettingInternetPictures:        chat.SettingInternetPictures,
 	scrollSettingLorePercent:            scrollSettingLorePercent,
 	scrollSettingLoreTokens:             scrollSettingLoreTokens,
 	scrollSettingRecallTokens:           scrollSettingRecallTokens,

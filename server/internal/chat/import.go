@@ -77,14 +77,15 @@ func (m *Manager) Import(ctx context.Context, in Transcript, extra func(tx stora
 }
 
 // importSettings keeps the settings that hold here. Connections are never
-// carried between profiles; what the file lacks comes from the defaults, as in
-// a new chat.
+// carried between profiles, nor is a permission: whoever made the file does not
+// decide what loads here. What the file lacks comes from the defaults, as in a
+// new chat.
 func (m *Manager) importSettings(ctx context.Context, in map[string]any) (map[string]any, []string, error) {
 	values := make(map[string]any, len(in))
 	unresolved := []string{}
 	connections := m.ConnectionRefKeys()
 	for _, key := range slices.Sorted(maps.Keys(in)) {
-		if slices.Contains(connections, key) || in[key] == nil {
+		if slices.Contains(connections, key) || key == SettingInternetPictures || in[key] == nil {
 			continue
 		}
 		if _, ok := m.settingParser(key); !ok {

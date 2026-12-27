@@ -339,6 +339,13 @@ export const SCENE_ADVANCE_OPTIONS = [
   { label: 'Full turn', value: 'full_turn' },
 ];
 
+/** Pictures in messages that lie outside the app. */
+export const INTERNET_PICTURE_OPTIONS = [
+  { label: 'Ask first', value: 'ask' },
+  { label: 'Always show', value: 'always' },
+  { label: 'Never show', value: 'never' },
+];
+
 export const SPEECH_READ_OPTIONS = [
   { label: 'Everything', value: 'all' },
   { label: 'Dialogue only', value: 'dialogue' },
@@ -373,6 +380,14 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
       { label: 'Always narrative', value: 'story' },
       { label: 'Always free-form', value: 'party' },
     ],
+  },
+  {
+    path: 'chat.internet_pictures',
+    tab: 'defaults',
+    section: 'New chats',
+    label: 'Pictures from the internet',
+    control: 'select',
+    options: INTERNET_PICTURE_OPTIONS,
   },
   {
     path: 'party.user_character_id',

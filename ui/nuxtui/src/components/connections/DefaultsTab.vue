@@ -68,6 +68,7 @@ const reaction = computed(() => form.resolveRole(UNIVERSE_REACTION_KIND));
 const promptbookDef = profileFieldDef('prompting.promptbook') as ProfileFieldDef;
 const lorebookDef = profileFieldDef('prompting.lorebook') as ProfileFieldDef;
 const newTypeDef = profileFieldDef('chat.new_type') as ProfileFieldDef;
+const picturesDef = profileFieldDef('chat.internet_pictures') as ProfileFieldDef;
 const partyUserDef = profileFieldDef('party.user_character_id') as ProfileFieldDef;
 
 const guidedDefs = GUIDED_OVERRIDE_KINDS.flatMap((kind) =>
@@ -426,7 +427,7 @@ function retryCharacters(): void {
       <!-- New chats -->
       <FormSection
         title="New chats"
-        :fields="2"
+        :fields="3"
         heading-id="defaults-new-chats-heading"
         aria-labelledby="defaults-new-chats-heading"
         form
@@ -440,6 +441,16 @@ function retryCharacters(): void {
           @reset="resetField(newTypeDef.path)"
         >
           <ConfigFieldControl :form="form" :def="newTypeDef" />
+        </ConfigField>
+        <ConfigField
+          :form="form"
+          :path="picturesDef.path"
+          :label="picturesDef.label"
+          :help="picturesDef.help"
+          :inline="isSimpleConfigControl(picturesDef.control)"
+          @reset="resetField(picturesDef.path)"
+        >
+          <ConfigFieldControl :form="form" :def="picturesDef" />
         </ConfigField>
         <ConfigField
           :form="form"

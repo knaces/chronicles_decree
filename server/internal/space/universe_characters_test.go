@@ -269,7 +269,15 @@ func TestLorebookSwitch(t *testing.T) {
 	set(p.chat, map[string]any{"universe": true, book.ID: false})
 	p.want("chat book off", true, "WORLD-LORE", "!CHAT-LORE")
 
-	// An imported chat gets new book ids and keeps its choices.
+	// An imported chat gets new book ids and keeps its choices, but the file
+	// cannot bring the permission to load pictures from outside.
+	own, err := sp.Chat.GetSettings(ctx, p.chat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sp.Chat.PatchSettings(ctx, p.chat, own.Revision, map[string]any{chat.SettingInternetPictures: "always"}, nil); err != nil {
+		t.Fatal(err)
+	}
 	transcript, err := sp.Chat.Export(ctx, p.chat, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -285,6 +293,9 @@ func TestLorebookSwitch(t *testing.T) {
 	settings, err := sp.Chat.GetSettings(ctx, imported.ID)
 	if err != nil || books[0].ID == book.ID || !chat.LorebookOff(settings.Values, books[0].ID) {
 		t.Fatalf("imported toggles = %+v, %v", settings.Values[chat.SettingTogglesLorebook], err)
+	}
+	if got := settings.Values[chat.SettingInternetPictures]; got != "ask" {
+		t.Fatalf("imported internet pictures = %v", got)
 	}
 }
 
