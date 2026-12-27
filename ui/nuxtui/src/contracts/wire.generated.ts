@@ -1629,6 +1629,7 @@ export const ConnectionDTOSchema = z.looseObject({
   provider_config: ProviderConfigDTOSchema,
   revision: z.number().int(),
   scroll: z.record(z.string(), z.unknown()),
+  takes_pdf: z.boolean().optional(),
   tokenizer: z.string(),
   type: z.string(),
   updated_at: z.number().int(),

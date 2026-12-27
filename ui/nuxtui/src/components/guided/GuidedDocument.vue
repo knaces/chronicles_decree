@@ -108,7 +108,7 @@ async function start(): Promise<void> {
       :description="pageNote.description"
     />
 
-    <template v-if="!reader.started">
+    <template v-if="!reader.started && run.files.some((file) => file.text)">
       <FormField
         label="Part size (tokens)"
         help="A long document is read in parts of about this size, one after another. Smaller parts give more detailed entries and cost a little more. A part and the instructions must fit the connection's context."

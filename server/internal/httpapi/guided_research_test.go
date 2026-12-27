@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -92,5 +93,49 @@ func TestGuidedLorebookWithSearchAndSources(t *testing.T) {
 	}
 	if text := fmt.Sprint(sent["messages"]); !strings.Contains(text, "Takes a tenth.") || !strings.Contains(text, "# WEB SEARCH") {
 		t.Errorf("messages = %s", text)
+	}
+}
+
+func TestGuidedDocumentSendsPDFPages(t *testing.T) {
+	artifact := `{"entries":[{"key":"Guild","spec":{"description":"Runs the docks.","match":{"keyword":{"list":["guild"]}}}}]}`
+	var sent map[string]any
+	f := newGuidedProviderFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(body, &sent)
+		w.Header().Set("Content-Type", "text/event-stream")
+		text, _ := json.Marshal(artifact)
+		_, _ = fmt.Fprintf(w, "data: {\"id\":\"r1\",\"choices\":[{\"delta\":{\"content\":%s},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n", text)
+	}))
+	send := func(kind, key, data string) *apiResponse {
+		body := map[string]any{"type": "card", "payload": map[string]any{
+			"kind": kind, "brief": "read the pages",
+			"files": []any{map[string]any{"name": "scan.pdf", "data": data}},
+		}}
+		return f.h.jsonReq(t, f.client, http.MethodPost, "/guided/actions", body,
+			map[string]string{"Accept": "text/event-stream", "Idempotency-Key": key})
+	}
+	pdf := base64.StdEncoding.EncodeToString([]byte("%PDF-1.7 pages"))
+	// Nothing says the model of a plain OpenAI-shaped address takes files.
+	send("document", "pdf-1", pdf).expect(t, http.StatusBadRequest)
+
+	ctx := context.Background()
+	apiRow, err := f.sp.Providers.GetAPI(ctx, f.conn.APIID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	protocol := "openrouter"
+	if _, err := f.sp.Providers.UpdateAPI(ctx, apiRow.ID, apiRow.Revision, provider.APIPatch{Protocol: &protocol}); err != nil {
+		t.Fatal(err)
+	}
+	send("document", "pdf-2", base64.StdEncoding.EncodeToString([]byte("plain text"))).expect(t, http.StatusBadRequest)
+	send("lorebook", "pdf-3", pdf).expect(t, http.StatusBadRequest)
+	send("document", "pdf-4", pdf).expect(t, http.StatusOK)
+	messages, _ := sent["messages"].([]any)
+	if len(messages) == 0 {
+		t.Fatalf("sent = %v", sent)
+	}
+	last := fmt.Sprint(messages[len(messages)-1])
+	if !strings.Contains(last, "filename:scan.pdf") || !strings.Contains(last, "data:application/pdf;base64,"+pdf) || !strings.Contains(last, "read the pages") {
+		t.Errorf("last message = %s", last)
 	}
 }

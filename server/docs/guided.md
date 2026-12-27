@@ -20,9 +20,10 @@
 
 ## Documents (lorebook)
 
-A document is one more source of the guided lorebook step, beside read pages, pasted text and web search. Reading and joining are the client's; the server only sees ordinary guided requests.
+A document is one more source of the guided lorebook step, beside read pages, pasted text and web search. Reading and joining are the client's; the server sees ordinary guided requests, a few with PDF pages attached.
 
-- **Reading:** PDF with a text layer, Word (`.docx`), Markdown and plain text are read in the browser; the file is never uploaded. A PDF of scanned pictures is refused by name, and one that is partly scanned says how many pages had no text. There is no OCR.
+- **Reading:** PDF with a text layer, Word (`.docx`), Markdown and plain text are read in the browser, and only their text is sent. The app does no OCR.
+- **Scanned pages:** PDF pages without text (every page, when a document has almost none) are cut out into PDFs of at most 10 pages. Where the connection takes PDF files ([providers](providers.md#pdf-files)), each is a part of its own, sent as `files` `[{name, data}]` (base64) of a `document` request and read by the model; otherwise the dialog says the pages are not read. These parts run after the text parts, so a provider that refuses them stops a run with all text read, and "Use what is read" goes on without them. Their token count is not known: the fit check leaves it out and the estimate takes a fixed figure a page. On OpenRouter a model without PDF support costs a text recognition fee of its own, which the dialog names.
 - **Parts:** with a document attached, all the step's text is cut into parts (6,000 tokens by default). Each part is one request of the `document` kind, run one after another in the app's queue. Web search adds a last part, a `lorebook` request with `web_search`. The brief is optional and says what to take. A part gets the names found before it, so later parts use the same names.
 - **Joining:** one entry per subject: the same name, or two entries that each list the other's name as a keyword. A text is appended when it says something new.
 - **Draft:** the result is an ordinary lorebook draft, reviewed and saved like any other; nothing is saved before that.

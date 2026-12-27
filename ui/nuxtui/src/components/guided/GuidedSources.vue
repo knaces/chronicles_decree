@@ -75,7 +75,7 @@ async function onReadPage(): Promise<void> {
       >
         <span class="min-w-0 flex-1 text-meta wrap-anywhere text-highlighted">{{ file.name }}</span>
         <span class="text-meta text-muted">
-          {{ file.tokens.toLocaleString('en-US') }} tokens<template v-if="file.pages">, {{ file.pages }} pages</template>
+          {{ file.text ? `${file.tokens.toLocaleString('en-US')} tokens` : 'scanned' }}<template v-if="file.pages">, {{ file.pages }} pages</template>
         </span>
         <UButton
           data-guided-document-item-remove

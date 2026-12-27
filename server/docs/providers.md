@@ -20,6 +20,17 @@
 - Image generation: `provider.Manager.GenerateImage(ctx, GenerateImageRequest{ConnectionID, Prompt, Negative, Width, Height, Steps, CFG, Seed, Size, Quality, Style, ResponseFormat})` returns decoded image bytes + MIME (`GenerateImageResult`, whose `Provider` is the protocol name, not an aggregate provider slug), resolving connection/API/secret/headers through the same private helpers as `OpenChat`. `CFG`/`Seed` are explicit pointer overrides so zero overrides stored options and stored explicit zero options emit `cfg_scale:0`/`seed:0`; connection `ImageOptions.N` is honored (default 1); options are validated/stored strictly and scroll JSON is schema-validated at write as well as resolution. `provider.ImageBackendFor(snapshot[, registry])` classifies the closed backend set from connection `Type` using the manager registry in the provider path (package callers default to `api.DefaultRegistry()`): `image` -> OpenAI-style `POST /images/generations` (`model, prompt, n, response_format, size/steps/cfg_scale/seed/negative_prompt/quality/style`, `extra_params` merged last); `chat` -> native chat-completions image modality (`modalities:["image","text"]`, images parsed from message images/content parts/data); unsupported protocol (e.g. `koboldcpp`) fails typed; no silent fallback. `api.Client.GenerateImage` owns the wire request/response in the `api` package; provider decodes b64/data URLs and guarded HTTP(S) URL results, sniffs bytes with `http.DetectContentType`, and returns MIME without owning a format allowlist; the media store owns the closed image MIME set (png/jpeg/webp/gif) and image execution rejects unsupported formats typed; provider never retries.
 - Regex transforms are not transport concerns: request transforms run in the prompt message renderer and response transforms in the reply/action pipeline. The provider layer is pure wire transport; future raw-body passthrough is an explicit protocol seam.
 
+## PDF files
+
+`api.Message.Files` are PDFs sent beside the text, as `file` parts with a base64 data URL. Only guided `document` requests carry them. `provider.Manager.TakesPDF` decides, and the connection DTO reports it as `takes_pdf`:
+
+- The chat option `pdf_input` (`on`, `off`; unset is automatic) goes first and is not sent to the provider.
+- `openrouter` takes them for every model: it passes the file to models that read PDFs and reads it for the others.
+- `openai` takes them when the model catalog marks the model `supports_pdf_input`; a model it does not list does not.
+- `nanogpt` and `koboldcpp` document no file input. KoboldCpp never takes them.
+
+The catalog is the daily cached LiteLLM file; there is no per-model lookup behind it (LiteLLM's hosted one is discontinued).
+
 ## Connections and secrets
 
 - **API row:** name (required, trimmed non-empty; PATCH omission preserves the stored name), protocol, base URL, endpoint mode (`api` stored URL or `fixed` host/port; `client` is rejected and absent from the schema until a request-scoped client endpoint contract exists), auth header mode, extra headers, max concurrency.

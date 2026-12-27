@@ -795,6 +795,7 @@ No test functions.
 - TestGuidedCardActionStreamSuccessAndDiagnostics
 - TestGuidedCardRetryBeforeDeltaAndCancel
 - TestGuidedCatalogPreviewAndPreflightHTTP
+- TestGuidedDocumentSendsPDFPages
 - TestGuidedFutureRegisteredKindSubmitValidationExecution
 - TestGuidedInvalidStatusMapping
 - TestGuidedLorebookWithSearchAndSources
@@ -1221,6 +1222,7 @@ No test functions.
 - TestStoredClientEndpointModeFailsLoud
 - TestStoredEndpointModeValidation
 - TestStreamOptionsLeftOutForMistralOnly
+- TestTakesPDFWithoutCatalog
 - TestTestAPIAndListProviders
 - TestTestAPIHealthAndConfigErrors
 - TestUpstreamBaseAllowsLocalResult

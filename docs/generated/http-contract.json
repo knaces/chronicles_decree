@@ -6770,6 +6770,13 @@
           "nested": []
         },
         {
+          "json": "takes_pdf",
+          "go": "TakesPDF",
+          "type": "bool",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "tokenizer",
           "go": "Tokenizer",
           "type": "string",

@@ -5699,6 +5699,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `provider_config` | ProviderConfig | `ProviderConfigDTO` | yes | nested shape: ProviderConfigDTO |
 | `revision` | Revision | `int64` | yes | - |
 | `scroll` | Scroll | `map[string]any` | yes | - |
+| `takes_pdf` | TakesPDF | `bool` | no | - |
 | `tokenizer` | Tokenizer | `string` | yes | - |
 | `type` | Type | `string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
