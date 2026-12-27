@@ -5388,6 +5388,15 @@
       "empty": false,
       "fields": [
         {
+          "json": "background",
+          "go": "Background",
+          "type": "*expression.ShownBackground",
+          "required": false,
+          "nested": [
+            "expression.ShownBackground"
+          ]
+        },
+        {
           "json": "chosen",
           "go": "Chosen",
           "type": "[]expression.ChosenPicture",
@@ -5395,6 +5404,13 @@
           "nested": [
             "expression.ChosenPicture"
           ]
+        },
+        {
+          "json": "random",
+          "go": "Random",
+          "type": "bool",
+          "required": true,
+          "nested": []
         },
         {
           "json": "speakers",
@@ -5560,6 +5576,13 @@
           "go": "AnchorTurnID",
           "type": "*string",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "background",
+          "go": "Background",
+          "type": "bool",
+          "required": false,
           "nested": []
         },
         {
@@ -6323,6 +6346,15 @@
           "type": "bool",
           "required": false,
           "nested": []
+        },
+        {
+          "json": "background",
+          "go": "Background",
+          "type": "*chat.Background",
+          "required": false,
+          "nested": [
+            "chat.Background"
+          ]
         },
         {
           "json": "choices",
@@ -13299,6 +13331,33 @@
         }
       ]
     },
+    "chat.Background": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "fit",
+          "go": "Fit",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "opacity",
+          "go": "Opacity",
+          "type": "int",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "picture",
+          "go": "Picture",
+          "type": "string",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
     "chat.Preview": {
       "custom": false,
       "empty": false,
@@ -13609,6 +13668,61 @@
         {
           "json": "name",
           "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "expression.ShownBackground": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "entity_id",
+          "go": "EntityID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "entity_kind",
+          "go": "EntityKind",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "fit",
+          "go": "Fit",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "media_id",
+          "go": "MediaID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "opacity",
+          "go": "Opacity",
+          "type": "int",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "row_id",
+          "go": "RowID",
           "type": "string",
           "required": true,
           "nested": []

@@ -316,7 +316,7 @@ func (r *replyRun) postCommit(stage, bodyText string, out commands.ResponseOutpu
 	}
 	if reply.RowID != "" {
 		// The commit event went out before the expression, choices and pictures were known.
-		if row, err := r.m.chat.GetRow(execCtx, r.chatID, reply.RowID); err == nil && (row.Meta.Expression != "" || len(row.Meta.Choices) > 0 || len(row.Meta.Pictures) > 0) {
+		if row, err := r.m.chat.GetRow(execCtx, r.chatID, reply.RowID); err == nil && (row.Meta.Expression != "" || len(row.Meta.Choices) > 0 || len(row.Meta.Pictures) > 0 || row.Meta.Background != nil) {
 			r.j.emitCommit("", []EventRow{RowToEventRow(row)})
 		}
 	}

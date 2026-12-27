@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expressionTag, feelingsOf, withExpressionTag } from '../expressions';
+import { expressionTag, feelingsOf, pictureOf, withExpressionTag } from '../expressions';
 
 const pictures = [{ name: 'joy', media_id: 'm1' }, { name: 'anger', media_id: 'm2' }];
 const speaker = (member_id: string) => ({ member_id, entity_kind: 'character', entity_id: 'x', pictures });
@@ -35,7 +35,25 @@ describe('feelingsOf', () => {
       ['r7', 'joy'],
     ]);
     expect(out.unknown).toEqual([':gone']);
-    expect(out.latest.get('p1')).toBe('anger');
+    expect(out.latest.get('p1')?.name).toBe('anger');
+  });
+
+  it('goes back to neutral where the speaker has a picture for it', () => {
+    const calm = { ...speaker(''), pictures: [...pictures, { name: 'neutral', media_id: 'm3' }] };
+    const out = feelingsOf([row(1), row(2, 'joy'), row(3)], [calm]);
+    expect([...out.byRow.values()].map((feeling) => feeling.name)).toEqual(['neutral', 'joy', 'neutral']);
+  });
+});
+
+describe('pictureOf', () => {
+  const three = ['a', 'b', 'c'].map((media_id) => ({ name: 'joy', media_id }));
+
+  it('shows the first, or one at random that stays for a reply', () => {
+    expect(pictureOf(three, 'joy', false, 'r1:0')?.media_id).toBe('a');
+    expect(pictureOf(three, 'anger', true, 'r1:0')).toBeUndefined();
+    const picks = Array.from({ length: 30 }, (_, i) => pictureOf(three, 'joy', true, `r${i}:0`)?.media_id);
+    expect(new Set(picks).size).toBe(3);
+    expect(pictureOf(three, 'joy', true, 'r7:0')?.media_id).toBe(picks[7]);
   });
 });
 

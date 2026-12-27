@@ -201,6 +201,18 @@ func (m *Manager) PrepareAction(ctx context.Context, owner generation.Owner, typ
 			if err != nil {
 				return nil, err
 			}
+			if p.Background {
+				pieces, err := m.deps.Settings.PromptPieces(ctx)
+				if err != nil {
+					return nil, err
+				}
+				if snap.Focus = pieces.Background; len(p.Tags) > 0 {
+					snap.Focus = strings.TrimSpace(snap.Focus + "\nThe place: " + strings.Join(p.Tags, ", "))
+				}
+				if snap.Height > snap.Width { // a view, not a portrait
+					snap.Width, snap.Height = snap.Height, snap.Width
+				}
+			}
 			out := clonePayloadMap(payload)
 			out["snapshot"] = snapshotPayloadMap(snap)
 			return out, nil

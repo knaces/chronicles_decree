@@ -1,7 +1,7 @@
 // The pictures that go with replies in the open chat. The workspace provides
 // them once; message rows inject them.
 import { computed, inject, provide, watch, type ComputedRef, type InjectionKey } from 'vue';
-import { feelingsOf, type ExpressionSpeaker } from '@/shared/expressions';
+import { feelingsOf, pictureOf, type ExpressionSpeaker, type RowFeeling } from '@/shared/expressions';
 import { useChatStore } from '@/stores';
 
 export interface FeelingChoice {
@@ -44,12 +44,15 @@ export function provideViewExpressions(): void {
         chat.party?.revision,
         chat.settings?.values?.['universe_id'],
         feelings.value.unknown,
+        // What stands behind the chat, and the pictures it may be waiting for.
+        (chat.rows ?? []).filter((row) => row.meta.background).map((row) => [row.id, row.meta.background]),
+        (chat.images ?? []).filter((image) => image.background && image.status === 'ready').map((image) => image.id),
       ]),
     () => void chat.loadExpressions?.(),
     { immediate: true },
   );
 
-  function view(speaker: ExpressionSpeaker, name: string): FeelingView {
+  function view({ speaker, name, seed }: RowFeeling): FeelingView {
     const choices: FeelingChoice[] = [];
     for (const picture of speaker.pictures) {
       if (choices.some((choice) => choice.name === picture.name)) continue;
@@ -59,9 +62,12 @@ export function provideViewExpressions(): void {
       });
     }
     const chosen = (chat.chosenPictures ?? []).find((picture) => picture.name === name);
-    const src =
-      choices.find((choice) => choice.name === name)?.src ??
-      (chosen ? chat.expressionUrl(chosen.entity_kind, chosen.entity_id, chosen.media_id) : '');
+    const own = pictureOf(speaker.pictures, name, chat.randomExpressions === true, seed);
+    const src = own
+      ? chat.expressionUrl(speaker.entity_kind, speaker.entity_id, own.media_id)
+      : chosen
+        ? chat.expressionUrl(chosen.entity_kind, chosen.entity_id, chosen.media_id)
+        : '';
     return { name, src, choices };
   }
 
@@ -70,12 +76,11 @@ export function provideViewExpressions(): void {
     computed<ViewExpressions>(() => ({
       row(rowId) {
         const feeling = feelings.value.byRow.get(rowId);
-        return feeling ? view(feeling.speaker, feeling.name) : null;
+        return feeling ? view(feeling) : null;
       },
       speaker(memberId) {
-        const speaker = speakers.value.find((entry) => entry.member_id === memberId);
-        const name = feelings.value.latest.get(memberId);
-        return speaker && name ? view(speaker, name) : null;
+        const feeling = feelings.value.latest.get(memberId);
+        return feeling ? view(feeling) : null;
       },
     })),
   );

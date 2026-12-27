@@ -19,6 +19,7 @@ import SplitPaneLayout from '@/components/container/SplitPaneLayout.vue';
 import { draggedTab, endTabDrag, startTabDrag } from '@/components/container/panel-tabs';
 import type { PaneDescriptor, SurfaceTab } from '@/components/container/types';
 import ChatPanelBody from '@/components/chat/ChatPanelBody.vue';
+import ChatBackground from '@/components/chat/ChatBackground.vue';
 import ChatComposer from '@/components/chat/ChatComposer.vue';
 import ChatSelectionBar from '@/components/chat/ChatSelectionBar.vue';
 import ChatTimeline from '@/components/chat/ChatTimeline.vue';
@@ -45,6 +46,8 @@ provideViewAvatars();
 provideViewExpressions();
 provideViewDisplay();
 const workspace = useChatWorkspaceStore();
+/** How much page color lies between a background picture and the text. */
+const veil = ref(0);
 const panelsApi = useChatWorkspacePanels();
 const toast = useToast();
 
@@ -894,8 +897,12 @@ onBeforeUnmount(() => {
       <template #pane-1>
         <div
           data-chat-center
-          class="relative flex min-h-0 min-w-0 flex-1 flex-col"
+          class="relative isolate flex min-h-0 min-w-0 flex-1 flex-col"
+          :data-veil="veil > 0 ? '' : undefined"
+          :style="veil > 0 ? { '--chat-veil': `${veil}%` } : undefined"
         >
+          <ChatBackground @veil="veil = $event" />
+
           <div
             class="sr-only"
             role="status"

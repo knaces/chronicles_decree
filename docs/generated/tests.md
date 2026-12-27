@@ -392,9 +392,11 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestInlineTagLeftOpen
 - TestLastReplyAlias
 - TestOwnerActionCommands
+- TestParseBackground
 - TestParseChoices
 - TestParseDataCommand
 - TestParseRowSelector
+- TestParseScene
 - TestParseStoreCommand
 - TestRegistryParseAndAliases
 - TestStoreGrammarThroughDBExtAndDeclaredCommands
@@ -900,6 +902,7 @@ No test functions.
 - TestSSEWriterStartHeadersAndFrames
 - TestSSEWriterWriteCommentAndValidation
 - TestSaveChatPictureToGallery
+- TestSceneBackgrounds
 - TestServerCompressionAvailabilityVisibleToNonAdmin
 - TestSessionCookieFlowRefreshRotationLogout
 - TestSharedFileCacheHeadersAndNameValidation
@@ -1187,6 +1190,8 @@ No test functions.
 ## internal/pictures
 
 - TestFind
+- TestFindPlace
+- TestSamePlace
 - TestStoredIDs
 
 ## internal/promptbook

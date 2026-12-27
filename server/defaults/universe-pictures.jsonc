@@ -80,13 +80,19 @@ The scene is one of: harbor, day; harbor, night; lighthouse. A person is one of:
               // scene | harbor, night
               // picture("harbor, night") is the id of the first picture with both
               // tags. Storing null with "add" changes nothing.
+              // /scene puts the picture of the place behind the messages. It is
+              // less strict: "the old harbor at night" fits "harbor, night", and
+              // without a night picture any of the harbor will do. Without one
+              // it can have one made (chat settings > Images). It shows once
+              // Settings > Appearance allows pictures behind the messages. To
+              // name a picture yourself, use /background with its id or tags.
               "id": "look_scene",
               "name": "look: place",
               "targets": ["to_user_response", "to_party_response", "to_party_generation"],
               "flags": "im",
               "find": <<<^[ \t]*scene[ \t]*\|[ \t]*([^|\n]+?)[ \t]*\r?$>>>,
               "replace": "",
-              "command": <<</place now add {"look": {{= json(picture("$1")) }}, "seen": {{= json(picture("$1")) }}} ;; /place now update {"place": {{= json("$1") }}}>>>
+              "command": <<</place now add {"look": {{= json(picture("$1")) }}, "seen": {{= json(picture("$1")) }}} ;; /place now update {"place": {{= json("$1") }}} ;; /scene $1>>>
             },
             {
               // Mara | angry

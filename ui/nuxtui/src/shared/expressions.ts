@@ -1,5 +1,6 @@
 // Which feeling each reply shows. The server stores a name on the reply that
-// chose one; a reply without keeps its speaker's last (server/docs/expressions.md).
+// chose one; a reply without shows `neutral`, else keeps its speaker's last
+// (server/docs/expressions.md).
 
 export interface ExpressionSpeaker {
   member_id: string;
@@ -14,6 +15,7 @@ export interface ExpressionRow {
   origin: string;
   member_id: string;
   position: number;
+  variant_index?: number;
   meta?: object;
 }
 
@@ -29,12 +31,31 @@ export interface RowFeeling {
   speaker: ExpressionSpeaker;
   /** Empty until the speaker has shown a feeling. */
   name: string;
+  /** Names the reply and version that chose it, for a random pick that stays. */
+  seed: string;
+}
+
+/** The feeling of a reply that names none, where the speaker has a picture. */
+export const NEUTRAL = 'neutral';
+
+/** The picture of a feeling: the first, or any of them, the same for one seed. */
+export function pictureOf<T extends { name: string }>(
+  pictures: readonly T[],
+  name: string,
+  random: boolean,
+  seed: string,
+): T | undefined {
+  const fits = pictures.filter((picture) => picture.name === name);
+  if (!random || fits.length < 2) return fits[0];
+  let hash = 2166136261;
+  for (const char of seed) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0;
+  return fits[((hash ^ (hash >>> 15)) >>> 0) % fits.length];
 }
 
 export interface Feelings {
   byRow: Map<string, RowFeeling>;
-  /** Latest name per speaker (`member_id`, empty for the card). */
-  latest: Map<string, string>;
+  /** Latest feeling per speaker (`member_id`, empty for the card). */
+  latest: Map<string, RowFeeling>;
   /** A reply names a picture the list does not have: the list is out of date. */
   unknown: string[];
 }
@@ -58,15 +79,18 @@ export function feelingsOf(
     const speaker = memberId === null ? undefined : byMember.get(memberId);
     if (!speaker) continue;
     const stored = (row.meta as { expression?: unknown } | undefined)?.expression;
+    const seed = `${row.id}:${row.variant_index ?? 0}`;
     if (typeof stored === 'string' && stored) {
       if ([...speaker.pictures, ...chosen].some((picture) => picture.name === stored)) {
-        out.latest.set(speaker.member_id, stored);
+        out.latest.set(speaker.member_id, { speaker, name: stored, seed });
       } else {
         out.unknown.push(`${speaker.member_id}:${stored}`);
       }
+    } else if (speaker.pictures.some((picture) => picture.name === NEUTRAL)) {
+      out.latest.set(speaker.member_id, { speaker, name: NEUTRAL, seed });
     }
-    const name = out.latest.get(speaker.member_id) ?? '';
-    if (name || speaker.pictures.length > 0) out.byRow.set(row.id, { speaker, name });
+    const feeling = out.latest.get(speaker.member_id);
+    if (feeling || speaker.pictures.length > 0) out.byRow.set(row.id, feeling ?? { speaker, name: '', seed });
   }
   return out;
 }

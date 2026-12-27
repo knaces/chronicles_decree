@@ -106,7 +106,7 @@ async function confirmDelete(): Promise<void> {
     aria-label="Selected messages"
     class="shrink-0 border-b border-default bg-default px-3 md:px-6"
   >
-    <div class="chat-column flex min-h-9 items-center gap-2">
+    <div class="chat-column chat-veil flex min-h-9 items-center gap-2">
       <div
         role="toolbar"
         aria-label="Selection actions"

@@ -556,6 +556,13 @@
                   "off"
                 ],
                 "type": "string"
+              },
+              "several": {
+                "enum": [
+                  "first",
+                  "random"
+                ],
+                "type": "string"
               }
             },
             "type": "object"
@@ -775,6 +782,9 @@
                 "minimum": 1,
                 "type": "integer"
               },
+              "scene_backgrounds": {
+                "type": "boolean"
+              },
               "steps": {
                 "minimum": 1,
                 "type": "integer"
@@ -847,6 +857,9 @@
               "image": {
                 "additionalProperties": false,
                 "properties": {
+                  "background": {
+                    "type": "string"
+                  },
                   "focus": {
                     "enum": [
                       "free",
@@ -1478,7 +1491,8 @@
               ]
             }
           ],
-          "mode": "auto"
+          "mode": "auto",
+          "several": "first"
         },
         "generation": {
           "adaptive": {
@@ -1544,6 +1558,7 @@
           "height": 1024,
           "max_tokens": 4000,
           "max_turns": 8,
+          "scene_backgrounds": false,
           "steps": 28,
           "text_connection_id": "",
           "width": 1024
@@ -1565,6 +1580,7 @@
             "none": "Do not advance the scene in this response. Only show the immediate reaction to what was just said and done, then stop."
           },
           "image": {
+            "background": "only the place where the story is now, as a wide view to stand behind text: its surroundings, light, time of day and weather; no people, no faces, no text",
             "focus": "free",
             "focus_instructions": {
               "active": "the most recent person or object interacting with {{user}}",
@@ -2596,6 +2612,13 @@
               "off"
             ],
             "type": "string"
+          },
+          "several": {
+            "enum": [
+              "first",
+              "random"
+            ],
+            "type": "string"
           }
         },
         "type": "object"
@@ -2815,6 +2838,9 @@
             "minimum": 1,
             "type": "integer"
           },
+          "scene_backgrounds": {
+            "type": "boolean"
+          },
           "steps": {
             "minimum": 1,
             "type": "integer"
@@ -2887,6 +2913,9 @@
           "image": {
             "additionalProperties": false,
             "properties": {
+              "background": {
+                "type": "string"
+              },
               "focus": {
                 "enum": [
                   "free",
@@ -3855,7 +3884,8 @@
           ]
         }
       ],
-      "mode": "auto"
+      "mode": "auto",
+      "several": "first"
     },
     "generation": {
       "adaptive": {
@@ -3921,6 +3951,7 @@
       "height": 1024,
       "max_tokens": 4000,
       "max_turns": 8,
+      "scene_backgrounds": false,
       "steps": 28,
       "text_connection_id": "",
       "width": 1024
@@ -3942,6 +3973,7 @@
         "none": "Do not advance the scene in this response. Only show the immediate reaction to what was just said and done, then stop."
       },
       "image": {
+        "background": "only the place where the story is now, as a wide view to stand behind text: its surroundings, light, time of day and weather; no people, no faces, no text",
         "focus": "free",
         "focus_instructions": {
           "active": "the most recent person or object interacting with {{user}}",
@@ -4366,7 +4398,8 @@
             ]
           }
         ],
-        "mode": "auto"
+        "mode": "auto",
+        "several": "first"
       },
       "schema": {
         "additionalProperties": false,
@@ -4395,6 +4428,13 @@
               "model",
               "keywords",
               "off"
+            ],
+            "type": "string"
+          },
+          "several": {
+            "enum": [
+              "first",
+              "random"
             ],
             "type": "string"
           }
@@ -4655,6 +4695,7 @@
         "height": 1024,
         "max_tokens": 4000,
         "max_turns": 8,
+        "scene_backgrounds": false,
         "steps": 28,
         "text_connection_id": "",
         "width": 1024
@@ -4699,6 +4740,9 @@
           "max_turns": {
             "minimum": 1,
             "type": "integer"
+          },
+          "scene_backgrounds": {
+            "type": "boolean"
           },
           "steps": {
             "minimum": 1,
@@ -4770,6 +4814,7 @@
           "none": "Do not advance the scene in this response. Only show the immediate reaction to what was just said and done, then stop."
         },
         "image": {
+          "background": "only the place where the story is now, as a wide view to stand behind text: its surroundings, light, time of day and weather; no people, no faces, no text",
           "focus": "free",
           "focus_instructions": {
             "active": "the most recent person or object interacting with {{user}}",
@@ -4889,6 +4934,9 @@
           "image": {
             "additionalProperties": false,
             "properties": {
+              "background": {
+                "type": "string"
+              },
               "focus": {
                 "enum": [
                   "free",

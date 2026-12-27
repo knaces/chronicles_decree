@@ -12,6 +12,8 @@ export interface SizeRange {
 /** Pixels, as shown to the user. */
 export const CHAT_SIZE: SizeRange = { min: 12, max: 28 };
 export const APP_SIZE: SizeRange = { min: 11, max: 20 };
+/** Percent. */
+export const BACKGROUND_OPACITY: SizeRange = { min: 5, max: 100 };
 
 export const LINE_HEIGHTS = [
   { value: 1.3, label: 'Tight' },
@@ -78,6 +80,11 @@ export interface Appearance {
   action: TextColor;
   /** Who wrote a message shows as a picture beside the name. */
   chatAvatars: boolean;
+  /** Pictures that a story puts behind the messages are shown. */
+  backgrounds: boolean;
+  /** Percent, for a background that names none; and the most any gets. */
+  backgroundOpacity: number;
+  backgroundMax: number;
   density: number;
   corners: number;
 }
@@ -94,6 +101,9 @@ export const DEFAULT_APPEARANCE: Readonly<Appearance> = {
   speech: 'gold',
   action: 'muted',
   chatAvatars: true,
+  backgrounds: false,
+  backgroundOpacity: 40,
+  backgroundMax: 100,
   density: 1,
   corners: 0.375,
 };
@@ -130,6 +140,9 @@ export function parseAppearance(value: unknown): Appearance {
     speech: oneOf<TextColor>(TEXT_COLORS, raw.speech, base.speech),
     action: oneOf<TextColor>(TEXT_COLORS, raw.action, base.action),
     chatAvatars: typeof raw.chatAvatars === 'boolean' ? raw.chatAvatars : base.chatAvatars,
+    backgrounds: typeof raw.backgrounds === 'boolean' ? raw.backgrounds : base.backgrounds,
+    backgroundOpacity: sizeIn(raw.backgroundOpacity, BACKGROUND_OPACITY, base.backgroundOpacity),
+    backgroundMax: sizeIn(raw.backgroundMax, BACKGROUND_OPACITY, base.backgroundMax),
     density: oneOf<number>(DENSITIES, raw.density, base.density),
     corners: oneOf<number>(CORNERS, raw.corners, base.corners),
   };

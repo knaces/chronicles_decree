@@ -23,7 +23,7 @@ func TestCommandsFindPictures(t *testing.T) {
 			UID: "demo.scene",
 			Raw: json.RawMessage(`{"ext_uid":"demo.scene","namespaces":[{"name":"scene","fields":[
 				{"name":"look","type":"image"},{"name":"place","type":"string"}]}],
-				"commands":[{"name":"scene","target":"scene"}],"init":{"scene":{"now":{"place":"inn"}}}}`),
+				"commands":[{"name":"place","target":"scene"}],"init":{"scene":{"now":{"place":"inn"}}}}`),
 		}}},
 	})
 	if err != nil {
@@ -71,13 +71,13 @@ func TestCommandsFindPictures(t *testing.T) {
 	}
 	add("user", "one")
 	first := add("assistant", "At the inn.")
-	run(first.ID, `/scene now add {"look": {{= json(picture("Inn, Night")) }}}`)
+	run(first.ID, `/place now add {"look": {{= json(picture("Inn, Night")) }}}`)
 	look("inn-1")
 	add("user", "two")
 	second := add("assistant", "Morning.")
-	run(second.ID, `/scene now add {"look": {{= json(picture("inn", 1)) }}}`)
+	run(second.ID, `/place now add {"look": {{= json(picture("inn", 1)) }}}`)
 	look(ids["day"])
-	run(second.ID, `/scene now add {"look": {{= json(picture("cellar", "random")) }}}`)
+	run(second.ID, `/place now add {"look": {{= json(picture("cellar", "random")) }}}`)
 	look(ids["day"]) // nothing fits, so nothing changes
 
 	run(second.ID, `/expression road`)
@@ -85,6 +85,24 @@ func TestCommandsFindPictures(t *testing.T) {
 	if got, err := sp.Chat.GetRow(ctx, created.ID, second.ID); err != nil || got.Meta.Expression != ids["road"] {
 		t.Errorf("the reply shows %q, %v", got.Meta.Expression, err)
 	}
+	background := func(row, picture string, opacity int, fit string) {
+		t.Helper()
+		got, err := sp.Expressions.Background(ctx, created.ID)
+		if err != nil || (got == nil) != (picture == "") {
+			t.Fatalf("background = %+v, %v", got, err)
+		}
+		if got != nil && (got.RowID != row || got.Name != picture || got.Opacity != opacity || got.Fit != fit) {
+			t.Fatalf("background = %+v", got)
+		}
+	}
+	run(first.ID, `/background Inn, Night opacity=30 fit=fit`)
+	background(first.ID, "inn-1", 30, "fit")
+	run(second.ID, `/background {{= picture("cellar") }}`)
+	background(first.ID, "inn-1", 30, "fit")
+	run(second.ID, `/background inn pick=1`)
+	background(second.ID, ids["day"], 0, "")
+	run(second.ID, `/background none`)
+	background("", "", 0, "")
 	speakers, err := sp.Expressions.Speakers(ctx, created.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -128,4 +146,5 @@ func TestCommandsFindPictures(t *testing.T) {
 		t.Fatal(err)
 	}
 	look(ids["night"])
+	background(first.ID, "inn-1", 30, "fit") // back with the deleted turn
 }

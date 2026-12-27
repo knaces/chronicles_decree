@@ -4521,6 +4521,10 @@ async function main() {
   check('/expression refuses a feeling without a picture', unknownExpression.status === 400);
   const clearedExpression = await request('POST', '/chats/c1/commands', { body: { text: '/expression none' } });
   check('/expression none answers row_change', clearedExpression.status === 200 && clearedExpression.body.kind === 'row_change');
+  const unknownBackground = await request('POST', '/chats/c1/commands', { body: { text: '/background nosuch' } });
+  check('/background refuses tags no picture has', unknownBackground.status === 400);
+  const clearedBackground = await request('POST', '/chats/c1/commands', { body: { text: '/background none' } });
+  check('/background none answers row_change', clearedBackground.status === 200 && clearedBackground.body.kind === 'row_change');
   const setChoices = await request('POST', '/chats/c1/commands', { body: { text: '/choices Sit | Leave' } });
   check('/choices answers row_change', setChoices.status === 200 && setChoices.body.data.choices.length === 2);
   await request('POST', '/chats/c1/commands', { body: { text: '/choices none' } });

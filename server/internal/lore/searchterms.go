@@ -1,6 +1,7 @@
 package lore
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -27,6 +28,17 @@ func SearchTerms(text string) []string {
 		}
 	}
 	return out
+}
+
+// SharedTerms counts the terms of a that b has too, also in a close spelling.
+func SharedTerms(a, b []string) int {
+	n := 0
+	for _, term := range a {
+		if slices.ContainsFunc(b, func(other string) bool { return term == other || nearWord(term, other) }) {
+			n++
+		}
+	}
+	return n
 }
 
 func searchTerm(word string) string {

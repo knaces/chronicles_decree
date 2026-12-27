@@ -94,6 +94,7 @@ const DEFAULT_PATHS = [
   'prompting.scene.draft_instruction',
   'prompting.scene.expression_writer',
   'expressions.mode',
+  'expressions.several',
   'expressions.keywords',
   'prompting.universe.reactions',
   'prompting.universe.party_header',
@@ -145,6 +146,7 @@ const IMAGE_PATHS = [
   'image.auto_turns',
   'image.auto_rest',
   'image.auto_per_speaker',
+  'image.scene_backgrounds',
   'image.max_tokens',
   'image.max_turns',
   'image.width',
@@ -161,6 +163,7 @@ const IMAGE_PATHS = [
   'prompting.image.style',
   'prompting.image.textgen_pre',
   'prompting.image.textgen_post',
+  'prompting.image.background',
 ];
 
 const SCROLL_PATHS = [
@@ -219,9 +222,9 @@ describe('profile field defs', () => {
     expect(images.map((def) => def.path).sort()).toEqual([...IMAGE_PATHS].sort());
     expect(scroll.map((def) => def.path).sort()).toEqual([...SCROLL_PATHS].sort());
     expect(compression.map((def) => def.path).sort()).toEqual([...COMPRESSION_PATHS].sort());
-    expect(defaults).toHaveLength(65);
+    expect(defaults).toHaveLength(66);
     expect(queue).toHaveLength(12);
-    expect(images).toHaveLength(21);
+    expect(images).toHaveLength(23);
     expect(scroll).toHaveLength(26);
     expect(compression).toHaveLength(12);
     expect(compression.find((def) => def.path === 'compression.engines')).toMatchObject({

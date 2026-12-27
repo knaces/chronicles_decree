@@ -70,6 +70,7 @@ const IMAGE_FIELDS = [
   'image.auto_turns',
   'image.auto_rest',
   'image.auto_per_speaker',
+  'image.scene_backgrounds',
   'image.max_tokens',
   'image.max_turns',
   'image.width',
@@ -81,6 +82,7 @@ const IMAGE_FIELDS = [
   'prompting.image.style',
   'prompting.image.textgen_pre',
   'prompting.image.textgen_post',
+  'prompting.image.background',
 ];
 
 function deferred<T>() {

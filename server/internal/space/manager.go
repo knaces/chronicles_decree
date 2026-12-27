@@ -496,6 +496,25 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 			})
 			return out, err
 		},
+		MakeScene: func(ctx context.Context, req images.SceneRequest) (commands.Result, error) {
+			payload, outcome, err := imagesMgr.AskScene(ctx, req)
+			if err != nil {
+				return commands.Result{}, err
+			}
+			switch outcome {
+			case images.SceneOff:
+				return commands.Result{Kind: commands.ResultToast, Message: "No picture of this place, and making backgrounds is off"}, nil
+			case images.SceneWaits:
+				return commands.Result{Kind: commands.ResultToast, Message: "The background waits until the limit has room"}, nil
+			case images.SceneMaking:
+				return commands.Result{Kind: commands.ResultToast, Message: "A picture of this place is being made"}, nil
+			}
+			res, err := genManager.SubmitImage(ctx, req.ChatID, payload, images.AutoKey(payload))
+			if err == nil {
+				res.Message = "The background is being made"
+			}
+			return res, err
+		},
 	})
 	commandRegistry.SetExpressionExecutor(expressionMgr)
 	commandRegistry.SetChoicesExecutor(chatManager.SetReplyChoices)

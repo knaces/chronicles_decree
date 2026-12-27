@@ -29,6 +29,7 @@ func expressionSettingKeys() []chat.SettingKey {
 
 func expressionSettings(effective, own map[string]any) expression.Settings {
 	out := expression.Settings{Mode: imageProfileString(effective, settingExpressionMode), Keywords: map[string][]string{}}
+	out.Random = imageProfileString(effective, "expressions.several") == "random"
 	imageChatString(own, settingExpressionMode, &out.Mode)
 	raw, _ := config.GetPath(effective, "expressions.keywords")
 	list, _ := raw.([]any)

@@ -1068,6 +1068,13 @@ FROM party_state_v11`,
 				`CREATE UNIQUE INDEX idx_chat_image_short ON chat_image(short_id) WHERE short_id <> ''`,
 			},
 		},
+		{
+			// v17: pictures made to stand behind the chat.
+			version: 17,
+			statements: []string{
+				`ALTER TABLE chat_image ADD COLUMN background INTEGER NOT NULL DEFAULT 0 CHECK (background IN (0, 1))`,
+			},
+		},
 	},
 }
 

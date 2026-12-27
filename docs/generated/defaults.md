@@ -160,6 +160,7 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | expressions.keywords[].name | string | yes | - |
 | expressions.keywords[].words | array(string) | yes | - |
 | expressions.mode | string | yes | enum: ["auto", "model", "keywords", "off"] |
+| expressions.several | string | yes | enum: ["first", "random"] |
 | generation | object | yes | additionalProperties: false |
 | generation.adaptive | object | yes | additionalProperties: false |
 | generation.adaptive.enabled | boolean | yes | - |
@@ -213,6 +214,7 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | image.height | integer | yes | minimum: 1 |
 | image.max_tokens | integer | yes | minimum: 1 |
 | image.max_turns | integer | yes | minimum: 1 |
+| image.scene_backgrounds | boolean | yes | - |
 | image.steps | integer | yes | minimum: 1 |
 | image.text_connection_id | string | yes | - |
 | image.width | integer | yes | minimum: 1 |
@@ -230,6 +232,7 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | prompting.advance.micro_beat | string | yes | - |
 | prompting.advance.none | string | yes | - |
 | prompting.image | object | yes | additionalProperties: false |
+| prompting.image.background | string | yes | - |
 | prompting.image.focus | string | yes | enum: ["free", "blank", "env", "user", "npc", "active"] |
 | prompting.image.focus_instructions | object | yes | additionalProperties: false |
 | prompting.image.focus_instructions.active | string | yes | - |
@@ -357,6 +360,7 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | compression.use_server | true |
 | expressions.keywords | [{"name":"amusement","words":["chuckl*","giggl*","smirk*","grin","grins","grinned","laugh*"]},{"name":"anger","words":["angry","angrily","furious*","glare*","scowl*","snarl*","growl*","rage"]},{"name":"annoyance","words":["annoyed","irritated","rolls her eyes","rolls his eyes","rolls their eyes","huffs","scoffs"]},{"name":"confusion","words":["confused","puzzled","tilts her head","tilts his head","tilts their head","bewildered"]},{"name":"curiosity","words":["curious*","intrigued","wonders"]},{"name":"disgust","words":["disgusted","grimac*","recoil*","revolted"]},{"name":"embarrassment","words":["embarrassed","blush*","flustered","sheepish*"]},{"name":"excitement","words":["excited*","thrilled","eagerly","beaming"]},{"name":"fear","words":["afraid","scared","terrified","trembl*","frightened","panic*"]},{"name":"joy","words":["happy","happily","joyful*","smile","smiles","smiled","smiling","cheerful*"]},{"name":"love","words":["loving*","adoring*","tenderly","affectionate*","kiss*"]},{"name":"nervousness","words":["nervous*","anxious*","fidget*","gulp*","uneasy","uneasily"]},{"name":"sadness","words":["sad","sadly","tears","sob","sobs","sobbed","weep*","crying","mournful*"]},{"name":"surprise","words":["surprised","gasp*","startled","astonished","eyes widen*","shocked"]}] |
 | expressions.mode | "auto" |
+| expressions.several | "first" |
 | generation.adaptive.enabled | true |
 | generation.adaptive.increment_timer_secs | 60 |
 | generation.adaptive.initial_cooldown_secs | 5 |
@@ -398,6 +402,7 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | image.height | 1024 |
 | image.max_tokens | 4000 |
 | image.max_turns | 8 |
+| image.scene_backgrounds | false |
 | image.steps | 28 |
 | image.text_connection_id | "" |
 | image.width | 1024 |
@@ -410,6 +415,7 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 | prompting.advance.half_beat | "Advance the scene by up to half a beat in this response: one action or line and its direct effect, leaving the outcome open. This is a limit, not a goal. Then stop." |
 | prompting.advance.micro_beat | "Advance the scene by up to one micro-beat in this response: a single small action, look or line, with nothing new started. This is a limit, not a goal. Then stop." |
 | prompting.advance.none | "Do not advance the scene in this response. Only show the immediate reaction to what was just said and done, then stop." |
+| prompting.image.background | "only the place where the story is now, as a wide view to stand behind text: its surroundings, light, time of day and weather; no people, no faces, no text" |
 | prompting.image.focus | "free" |
 | prompting.image.focus_instructions.active | "the most recent person or object interacting with {{user}}" |
 | prompting.image.focus_instructions.blank | "" |
@@ -613,13 +619,13 @@ Catalog hash: `9528293aadb6cfccdbdb516b74d082c7dc2d7e4c9a44b12c1536f8ece6bab5fd`
 |---|---|---|
 | chat | 21 | chat.connection_id |
 | compression | 21 | compression.engines, compression.keep_turns, compression.llm.connection_id, compression.llm.context_rows, compression.llm.min_chars, compression.llm.mode, compression.llm.summary_prompt, compression.llm.trim_prompt, compression.min_chars, compression.server_profile, compression.server_rate, compression.use_server |
-| expressions | 21 | expressions.keywords, expressions.mode |
+| expressions | 21 | expressions.keywords, expressions.mode, expressions.several |
 | generation | 21 | generation.adaptive.enabled, generation.adaptive.increment_timer_secs, generation.adaptive.initial_cooldown_secs, generation.adaptive.max_attempts, generation.adaptive.max_cooldown_secs, generation.adaptive.max_retry_wait_secs, generation.adaptive.min_concurrency, generation.adaptive.pool_max, generation.api_slots, generation.connection_slots, generation.max_chat_jobs, generation.max_global_jobs |
 | guided | 21 | guided.character.schema, guided.character.template, guided.connection_id, guided.document.schema, guided.document.template, guided.greeting.schema, guided.greeting.template, guided.lore_entry.schema, guided.lore_entry.template, guided.lorebook.schema, guided.lorebook.template, guided.scenario.schema, guided.scenario.template, guided.universe.schema, guided.universe.template |
 | history | 21 | history.main_images, history.main_turns, history.older_images, history.older_turns |
-| image | 21 | image.auto_every, image.auto_max, image.auto_per_speaker, image.auto_rest, image.auto_turns, image.cfg, image.connection_id, image.height, image.max_tokens, image.max_turns, image.steps, image.text_connection_id, image.width |
+| image | 21 | image.auto_every, image.auto_max, image.auto_per_speaker, image.auto_rest, image.auto_turns, image.cfg, image.connection_id, image.height, image.max_tokens, image.max_turns, image.scene_backgrounds, image.steps, image.text_connection_id, image.width |
 | party | 21 | party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id, party.world_advance |
-| prompting | 21 | prompting.advance.beat, prompting.advance.full_turn, prompting.advance.half_beat, prompting.advance.micro_beat, prompting.advance.none, prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.party.cot, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_asked, prompting.party.single_chat, prompting.party.single_sticky, prompting.promptbook, prompting.regex.display, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.action_writer_enabled, prompting.scene.continue_instruction, prompting.scene.cot_instruction, prompting.scene.draft_instruction, prompting.scene.expression_writer, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.chat_turn, prompting.universe.party_cot, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
+| prompting | 21 | prompting.advance.beat, prompting.advance.full_turn, prompting.advance.half_beat, prompting.advance.micro_beat, prompting.advance.none, prompting.image.background, prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.party.cot, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_asked, prompting.party.single_chat, prompting.party.single_sticky, prompting.promptbook, prompting.regex.display, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.action_writer_enabled, prompting.scene.continue_instruction, prompting.scene.cot_instruction, prompting.scene.draft_instruction, prompting.scene.expression_writer, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.chat_turn, prompting.universe.party_cot, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
 | speech | 21 | speech.connection_id, speech.narrator_voice, speech.read |
 | vectors | 21 | vectors.connection_id |
 | scroll | 8 | scroll.connection.budget.compression, scroll.connection.budget.mode, scroll.connection.budget.preset, scroll.connection.budget.rebuild_turns, scroll.connection.budget.recent_rounds, scroll.connection.cache.billing_mode, scroll.connection.cache.breakpoint_ttl, scroll.connection.cache.breakpoints, scroll.connection.cache.death_secs, scroll.connection.cache.keepalive, scroll.connection.cache.previous_response_id, scroll.connection.cache.prompt_cache_key, scroll.connection.cache.ttl_secs, scroll.lore.allow_overage, scroll.lore.append_percent, scroll.lore.append_tokens, scroll.lore.percent, scroll.lore.tokens, scroll.lore.transient_percent, scroll.party_turn_grouping, scroll.recall.max_tokens, scroll.turn_grouping |

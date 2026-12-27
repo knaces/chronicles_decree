@@ -37,7 +37,9 @@ func ValidMode(mode string) bool {
 
 // Settings are the effective settings of one chat.
 type Settings struct {
-	Mode     string
+	Mode string
+	// Random shows any of several pictures of one feeling, not the first.
+	Random   bool
 	Keywords map[string][]string
 }
 

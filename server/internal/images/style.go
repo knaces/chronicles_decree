@@ -67,6 +67,9 @@ func snapshotPayloadMap(s generation.ImageAdmissionSnapshot) map[string]any {
 	if s.PromptPost != "" {
 		out["prompt_post"] = s.PromptPost
 	}
+	if s.Focus != "" {
+		out["focus"] = s.Focus
+	}
 	return out
 }
 

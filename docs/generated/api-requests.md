@@ -1967,7 +1967,9 @@ Type: `ChatExpressionsResponse`
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `background` | Background | `*expression.ShownBackground` | no | nested shape: expression.ShownBackground |
 | `chosen` | Chosen | `[]expression.ChosenPicture` | yes | nested shape: expression.ChosenPicture |
+| `random` | Random | `bool` | yes | - |
 | `speakers` | Speakers | `[]expression.Speaker` | yes | nested shape: expression.Speaker |
 
 ## GET /chats/{id}/extensions
@@ -2059,6 +2061,7 @@ Type: `ChatImageResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `anchor_turn_id` | AnchorTurnID | `*string` | yes | - |
+| `background` | Background | `bool` | no | - |
 | `cfg` | Cfg | `float64` | yes | - |
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `error` | Error | `string` | yes | - |
@@ -2106,6 +2109,7 @@ Type: `ChatImageResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `anchor_turn_id` | AnchorTurnID | `*string` | yes | - |
+| `background` | Background | `bool` | no | - |
 | `cfg` | Cfg | `float64` | yes | - |
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `error` | Error | `string` | yes | - |
@@ -2226,6 +2230,7 @@ Type: `ChatImageResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `anchor_turn_id` | AnchorTurnID | `*string` | yes | - |
+| `background` | Background | `bool` | no | - |
 | `cfg` | Cfg | `float64` | yes | - |
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `error` | Error | `string` | yes | - |
@@ -5750,6 +5755,7 @@ Nested struct shapes referenced by route request and response field tables.
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `anchor_turn_id` | AnchorTurnID | `*string` | yes | - |
+| `background` | Background | `bool` | no | - |
 | `cfg` | Cfg | `float64` | yes | - |
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `error` | Error | `string` | yes | - |
@@ -5823,6 +5829,7 @@ Nested struct shapes referenced by route request and response field tables.
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `asked` | Asked | `bool` | no | - |
+| `background` | Background | `*chat.Background` | no | nested shape: chat.Background |
 | `choices` | Choices | `[]string` | no | - |
 | `cut_off` | CutOff | `bool` | no | - |
 | `expression` | Expression | `string` | no | - |
@@ -6464,6 +6471,14 @@ Nested struct shapes referenced by route request and response field tables.
 | `tags` | Tags | `[]string` | no | - |
 | `version` | Version | `string` | no | - |
 
+### chat.Background
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `fit` | Fit | `string` | no | - |
+| `opacity` | Opacity | `int` | no | - |
+| `picture` | Picture | `string` | no | - |
+
 ### chat.Preview
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -6528,6 +6543,18 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 |---|---|---|---|---|
 | `media_id` | MediaID | `string` | yes | - |
 | `name` | Name | `string` | yes | - |
+
+### expression.ShownBackground
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `entity_id` | EntityID | `string` | yes | - |
+| `entity_kind` | EntityKind | `string` | yes | - |
+| `fit` | Fit | `string` | no | - |
+| `media_id` | MediaID | `string` | yes | - |
+| `name` | Name | `string` | yes | - |
+| `opacity` | Opacity | `int` | no | - |
+| `row_id` | RowID | `string` | yes | - |
 
 ### expression.Speaker
 

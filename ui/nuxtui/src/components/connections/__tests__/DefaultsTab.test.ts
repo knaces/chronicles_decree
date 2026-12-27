@@ -202,7 +202,7 @@ describe('DefaultsTab', () => {
     expect(save.attributes('data-dirty')).toBe('false');
     expect(save.attributes('disabled')).toBeDefined();
     expect(app.find('[data-footer-cancel]').exists()).toBe(false);
-    for (const path of ['expressions.mode', 'expressions.keywords']) {
+    for (const path of ['expressions.mode', 'expressions.several', 'expressions.keywords']) {
       expect(app.find(`[data-profile-field="${path}"]`).exists(), path).toBe(true);
     }
 

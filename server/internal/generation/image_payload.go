@@ -32,8 +32,10 @@ type ImagePayload struct {
 	WithoutAvatars []string `json:"without_avatars,omitempty"`
 	ID             string   `json:"id,omitempty"`
 	// Tags are kept with the picture; one in a gallery also gets "generated".
-	Tags     []string                `json:"tags,omitempty"`
-	Snapshot *ImageAdmissionSnapshot `json:"snapshot,omitempty"`
+	Tags []string `json:"tags,omitempty"`
+	// Background marks a picture to stand behind the chat; Tags name its place.
+	Background bool                    `json:"background,omitempty"`
+	Snapshot   *ImageAdmissionSnapshot `json:"snapshot,omitempty"`
 }
 
 // ImageRegeneratePayload is the chat image.regenerate action payload.
@@ -60,6 +62,8 @@ type ImageAdmissionSnapshot struct {
 	TextgenConnectionID string  `json:"textgen_connection_id,omitempty"`
 	PromptPre           string  `json:"prompt_pre,omitempty"`
 	PromptPost          string  `json:"prompt_post,omitempty"`
+	// Focus replaces the chat's focus, for a background.
+	Focus string `json:"focus,omitempty"`
 }
 
 // ImageOverrides is the validated override set for image.regenerate.
@@ -126,7 +130,7 @@ func (p ImagePayload) Validate() error {
 			return apperr.Validation("invalid action payload", `without_avatars entries must be "kind:id"`)
 		}
 	}
-	if (p.ID == "") != (p.ReplyRowID == "") || p.ID != "" && !imageIDPattern.MatchString(p.ID) {
+	if p.ReplyRowID != "" && p.ID == "" || p.ID != "" && p.ReplyRowID == "" && !p.Background || p.ID != "" && !imageIDPattern.MatchString(p.ID) {
 		return apperr.Validation("invalid action payload", "id and reply_row_id belong together")
 	}
 	return nil

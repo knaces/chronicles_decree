@@ -239,6 +239,9 @@ func (m *Manager) importRowTx(ctx context.Context, tx storage.Tx, in TranscriptR
 		marks.Choices = NormalizeChoices(marks.Choices)
 		marks.Picture = nil  // a file does not order pictures
 		marks.Pictures = nil // an archive holds none
+		if b := marks.Background; b != nil && (b.Opacity < 0 || b.Opacity > 100) {
+			b.Opacity = 0
+		}
 		in.Marks[key] = marks
 	}
 	r.Marks = keepMarks(in.Marks, r)

@@ -69,25 +69,7 @@ func (m *Manager) SubmitAction(ctx context.Context, kind string, inv commands.In
 				return commands.Result{Kind: commands.ResultToast, Message: "The picture waits until the limit has room"}, nil
 			}
 		}
-		res, err := m.SubmitFollowUp(ctx, SubmitRequest{
-			Owner:          owner,
-			Type:           "image",
-			Payload:        payload,
-			IdempotencyKey: newCommandKey(),
-		})
-		if err != nil {
-			return commands.Result{}, err
-		}
-		return commands.Result{
-			Kind:    commands.ResultJobStart,
-			Message: "Image generation queued",
-			Data: map[string]any{
-				"action_id": res.Action.ID,
-				"job_id":    res.JobID,
-				"type":      "image",
-				"state":     string(res.Action.State),
-			},
-		}, nil
+		return m.SubmitImage(ctx, chatID, payload, newCommandKey())
 	case "party":
 		res, err := m.SubmitFollowUp(ctx, SubmitRequest{
 			Owner:          owner,
@@ -111,6 +93,26 @@ func (m *Manager) SubmitAction(ctx context.Context, kind string, inv commands.In
 	default:
 		return commands.Result{}, apperr.Validation("unknown action kind", kind)
 	}
+}
+
+// SubmitImage queues a chat picture for a command.
+func (m *Manager) SubmitImage(ctx context.Context, chatID string, payload json.RawMessage, key string) (commands.Result, error) {
+	res, err := m.SubmitFollowUp(ctx, SubmitRequest{
+		Owner: Owner{Kind: OwnerChat, ID: chatID}, Type: "image", Payload: payload, IdempotencyKey: key,
+	})
+	if err != nil {
+		return commands.Result{}, err
+	}
+	return commands.Result{
+		Kind:    commands.ResultJobStart,
+		Message: "Image generation queued",
+		Data: map[string]any{
+			"action_id": res.Action.ID,
+			"job_id":    res.JobID,
+			"type":      "image",
+			"state":     string(res.Action.State),
+		},
+	}, nil
 }
 
 // FollowUp is an action a running job queued. Its request replays the action,

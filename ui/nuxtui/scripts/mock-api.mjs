@@ -155,6 +155,8 @@ const RESERVED_SHORTCUTS = new Set([
   'lastreply',
   'store',
   'expression',
+  'background',
+  'scene',
   'choices',
   'if',
   'calc',
@@ -8030,7 +8032,48 @@ function expressionSpeakers(chat) {
   return out;
 }
 
-handlers['chats.expressions.list'] = (ctx) => ok({ speakers: expressionSpeakers(requireChat(ctx.params.id)), chosen: [] });
+handlers['chats.expressions.list'] = (ctx) => ok({ speakers: expressionSpeakers(requireChat(ctx.params.id)), chosen: [], random: false, background: shownBackground(requireChat(ctx.params.id)) });
+
+function cardPictures(chat) {
+  const id = chat.settings?.values?.universe_id;
+  return (state.media.universe[id] ?? []).map((asset) => ({ entity_kind: 'universe', entity_id: id, media_id: asset.id, tags: asset.tags }));
+}
+
+function shownBackground(chat) {
+  for (const row of [...chat.rows].reverse()) {
+    const shown = row.meta?.background;
+    if (!shown) continue;
+    const found = cardPictures(chat).find((picture) => picture.media_id === shown.picture);
+    if (!found) return null;
+    const { tags: _tags, ...picture } = found;
+    return { row_id: row.id, name: shown.picture, opacity: shown.opacity, fit: shown.fit, ...picture };
+  }
+  return null;
+}
+
+/** `/background` and `/scene`; the mock makes no pictures, it only finds them. */
+function executeBackgroundCommand(chat, args) {
+  const words = [];
+  const next = {};
+  for (const word of args) {
+    const [key, value] = word.split('=');
+    if (key === 'opacity') next.opacity = Number(value);
+    else if (key === 'fit') next.fit = value;
+    else if (key !== 'pick' && key !== 'turn') words.push(word);
+  }
+  const tags = words.join(' ').toLowerCase().split(',').map((tag) => tag.trim()).filter(Boolean);
+  const row = [...chat.rows].reverse().find((r) => r.role === 'assistant');
+  if (!row) throw notFound('reply not found');
+  if (tags.length === 0) throw bad('invalid /background command', 'usage: /background <picture id or tags> | none');
+  const found = cardPictures(chat).find((p) => tags.every((tag) => p.media_id === tag || p.tags.includes(tag)));
+  if (tags[0] !== 'none' && !found) throw bad('no picture found', `no picture has this id or these tags: ${tags.join(', ')}`);
+  const background = { ...next, picture: found?.media_id ?? '' };
+  row.meta = { ...row.meta, background };
+  row.updated_at = tick();
+  row.revision += 1;
+  touchChat(chat);
+  return chatCommandResult('row_change', 'background set', { row_id: row.id, background });
+}
 
 function executeExpressionCommand(chat, args) {
   const turn = args[0]?.startsWith('turn=') ? args[0].slice('turn='.length) : '';
@@ -9242,6 +9285,9 @@ handlers['chats.commands.run'] = (ctx) => {
       return ok(executeDataCommand(chat, parseTurnTextCommand(cmd.args, 'summary')));
     case 'expression':
       return ok(executeExpressionCommand(chat, cmd.args));
+    case 'background':
+    case 'scene':
+      return ok(executeBackgroundCommand(chat, cmd.args));
     case 'choices':
       return ok(executeChoicesCommand(chat, cmd.argText));
     case 'store':

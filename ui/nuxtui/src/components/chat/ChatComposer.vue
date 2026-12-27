@@ -777,8 +777,8 @@ function truncateInfo(text: string, max = 140): string {
   return flat.length > max ? `${flat.slice(0, max - 3)}...` : flat;
 }
 
-function clearIfUnchanged(originalDraft: string): void {
-  if (chat.draftText === originalDraft) chat.setDraft('');
+function clearIfUnchanged(originalDraft: string | null): void {
+  if (originalDraft !== null && chat.draftText === originalDraft) chat.setDraft('');
 }
 
 const imageDialogOpen = ref(false);
@@ -854,8 +854,11 @@ async function onImageDialogSubmit(payload: { mode: ImageMode; prompt: string; w
   imageDialogOriginalDraft = null;
 }
 
-async function handleSlashSubmission(parsed: ParsedSlash): Promise<void> {
-  const originalDraft = chat.draftText;
+/** Runs a command; `originalDraft` is the typed text it came from, if any. */
+async function handleSlashSubmission(
+  parsed: ParsedSlash,
+  originalDraft: string | null = chat.draftText,
+): Promise<void> {
   if (parsed.name === 'lastreply') {
     showComposerError(
       '/lastreply is a server/rule-only command and cannot be run from the composer.',
@@ -869,7 +872,7 @@ async function handleSlashSubmission(parsed: ParsedSlash): Promise<void> {
     case 'image': {
       const args = parseImageArgs(parsed.args);
       if (!args.prompt) {
-        openImageDialog(args.mode, '', originalDraft);
+        openImageDialog(args.mode, '', originalDraft ?? '');
         return;
       }
       const ok = await runImageJob(
@@ -947,7 +950,10 @@ async function handleSlashSubmission(parsed: ParsedSlash): Promise<void> {
         return;
       }
       clearIfUnchanged(originalDraft);
-      composerInfo.value = truncateInfo(described.text);
+      composerInfo.value =
+        (canonical === 'background' || canonical === 'scene') && !uiState.prefs.appearance.backgrounds
+          ? `${described.text}. Pictures behind the messages are off: turn them on in Settings > Appearance.`
+          : truncateInfo(described.text);
       return;
     }
   }
@@ -1094,6 +1100,15 @@ const overflowItems = computed<TopBarMenuItem[]>(() => {
         },
       })),
     );
+  }
+  if (uiState.prefs.appearance.backgrounds) {
+    items.push({
+      label: 'New background of this scene',
+      icon: icons.image,
+      onSelect: () => {
+        void handleSlashSubmission({ raw: '/scene new', name: 'scene', args: 'new' }, null);
+      },
+    });
   }
   // A narrow control row has no room for its button.
   if (isNarrow.value) {

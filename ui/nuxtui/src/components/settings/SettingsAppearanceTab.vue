@@ -18,6 +18,7 @@ import { icons } from '@/design/icons';
 import { useAppearance } from '@/composables/use-appearance';
 import {
   APP_SIZE,
+  BACKGROUND_OPACITY,
   CHAT_SIZE,
   CORNERS,
   CUSTOM_CSS_MAX,
@@ -178,6 +179,41 @@ function removeCss(): void {
                 @update:model-value="(value) => set('chatAvatars', value === true)"
               />
             </FormField>
+          </FieldGroup>
+
+          <FieldGroup title="Backgrounds" :fields="appearance.backgrounds ? 3 : 1" cell="line">
+            <FormField label="Pictures behind the messages" name="chat-backgrounds" help="A card's rules, or you with /background and /scene, choose the picture. Under text only a little of it shows through.">
+              <USwitch
+                :model-value="appearance.backgrounds"
+                aria-label="Pictures behind the messages"
+                data-chat-backgrounds
+                @update:model-value="(value) => set('backgrounds', value === true)"
+              />
+            </FormField>
+            <template v-if="appearance.backgrounds">
+              <FormField label="Opacity" name="background-opacity" help="For a picture that brings no opacity of its own.">
+                <SizeField
+                  label="Background opacity"
+                  unit="%"
+                  :step="5"
+                  :range="BACKGROUND_OPACITY"
+                  :fallback="DEFAULT_APPEARANCE.backgroundOpacity"
+                  :model-value="appearance.backgroundOpacity"
+                  @update:model-value="(value) => set('backgroundOpacity', value)"
+                />
+              </FormField>
+              <FormField label="Highest opacity" name="background-max" help="No card or command goes above it.">
+                <SizeField
+                  label="Highest background opacity"
+                  unit="%"
+                  :step="5"
+                  :range="BACKGROUND_OPACITY"
+                  :fallback="DEFAULT_APPEARANCE.backgroundMax"
+                  :model-value="appearance.backgroundMax"
+                  @update:model-value="(value) => set('backgroundMax', value)"
+                />
+              </FormField>
+            </template>
           </FieldGroup>
 
           <FieldGroup title="App" :fields="4" cell="line">

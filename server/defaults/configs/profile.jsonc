@@ -73,6 +73,7 @@
           "auto_turns": { "type": "integer", "minimum": 1 },
           "auto_rest": { "type": "integer", "minimum": 0 },
           "auto_per_speaker": { "type": "boolean" },
+          "scene_backgrounds": { "type": "boolean" },
           "max_tokens": { "type": "integer", "minimum": 1 },
           "max_turns": { "type": "integer", "minimum": 1 },
           "width": { "type": "integer", "minimum": 1 },
@@ -97,6 +98,7 @@
         "properties": {
           // Pictures for the feeling of a reply (expressions.md).
           "mode": { "type": "string", "enum": ["auto", "model", "keywords", "off"] },
+          "several": { "type": "string", "enum": ["first", "random"] },
           "keywords": {
             "type": "array",
             "items": {
@@ -394,6 +396,7 @@
               "textgen_pre": { "type": "string" },
               "style": { "type": "string" },
               "textgen_post": { "type": "string" },
+              "background": { "type": "string" },
               "focus": { "type": "string", "enum": ["free", "blank", "env", "user", "npc", "active"] },
               "focus_instructions": {
                 "type": "object",
@@ -455,6 +458,9 @@
       "auto_rest": 0,
       // Count the universe and each party member on its own.
       "auto_per_speaker": false,
+      // A place that a reply names (/scene) gets a background made for it; the
+      // limit above counts it too. Off only shows pictures that exist.
+      "scene_backgrounds": false,
       "max_tokens": 4000,
       "max_turns": 8,
       "width": 1024,
@@ -473,6 +479,9 @@
       // auto = the model chooses, keywords when it did not; model; keywords;
       // off. Nothing is sent or searched for a speaker without pictures.
       "mode": "auto",
+      // Which picture shows when several have the feeling: first in the
+      // gallery, or random, which stays the same for a reply.
+      "several": "first",
       // A feeling's own name always counts. "laugh*" also matches "laughed".
       "keywords": [
         { "name": "amusement", "words": ["chuckl*", "giggl*", "smirk*", "grin", "grins", "grinned", "laugh*"] },
@@ -707,6 +716,7 @@ Cover only that character: no summary of the scene and nothing about what others
         "textgen_pre": "Reply with a description for image generation: 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: young slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography",
         "style": "",
         "textgen_post": "Return only the comma-separated description, without explanations or markdown.",
+        "background": "only the place where the story is now, as a wide view to stand behind text: its surroundings, light, time of day and weather; no people, no faces, no text",
         "focus": "free",
         "focus_instructions": {
           "free": "the most visually compelling subject in the current scene or the request",

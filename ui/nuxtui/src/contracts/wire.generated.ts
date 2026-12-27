@@ -273,6 +273,13 @@ export const AvatarReferenceSchema = z.looseObject({
 });
 export type AvatarReference = z.infer<typeof AvatarReferenceSchema>;
 
+export const BackgroundSchema = z.looseObject({
+  fit: z.string().optional(),
+  opacity: z.number().int().optional(),
+  picture: z.string().optional(),
+});
+export type Background = z.infer<typeof BackgroundSchema>;
+
 export const BackupSchema = z.looseObject({
   bytes: z.number().int(),
   created_at: z.number().int(),
@@ -1056,6 +1063,17 @@ export const ChosenPictureSchema = z.looseObject({
 });
 export type ChosenPicture = z.infer<typeof ChosenPictureSchema>;
 
+export const ShownBackgroundSchema = z.looseObject({
+  entity_id: z.string(),
+  entity_kind: z.string(),
+  fit: z.string().optional(),
+  media_id: z.string(),
+  name: z.string(),
+  opacity: z.number().int().optional(),
+  row_id: z.string(),
+});
+export type ShownBackground = z.infer<typeof ShownBackgroundSchema>;
+
 export const PictureSchema = z.looseObject({
   media_id: z.string(),
   name: z.string(),
@@ -1071,7 +1089,9 @@ export const SpeakerSchema = z.looseObject({
 export type Speaker = z.infer<typeof SpeakerSchema>;
 
 export const ChatExpressionsResponseSchema = z.looseObject({
+  background: ShownBackgroundSchema.nullable().optional(),
   chosen: z.array(ChosenPictureSchema),
+  random: z.boolean(),
   speakers: z.array(SpeakerSchema),
 });
 export type ChatExpressionsResponse = z.infer<typeof ChatExpressionsResponseSchema>;
@@ -1177,6 +1197,7 @@ export type ChatImageMoveRequestStrict = z.infer<typeof ChatImageMoveRequestStri
 
 export const ChatImageResponseSchema = z.looseObject({
   anchor_turn_id: z.string().nullable(),
+  background: z.boolean().optional(),
   cfg: z.number(),
   created_at: z.number().int(),
   error: z.string(),
@@ -1353,6 +1374,7 @@ export type ChatResponse = z.infer<typeof ChatResponseSchema>;
 
 export const ChatRowMetaSchema = z.looseObject({
   asked: z.boolean().optional(),
+  background: BackgroundSchema.nullable().optional(),
   choices: z.array(z.string()).optional(),
   cut_off: z.boolean().optional(),
   expression: z.string().optional(),

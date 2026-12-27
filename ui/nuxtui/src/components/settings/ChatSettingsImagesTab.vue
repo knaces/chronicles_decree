@@ -48,7 +48,9 @@ const autoKeys: readonly string[] = AUTO_PICTURE_KEYS;
 const isNumber = (def: ChatSettingDef): boolean => def.type === 'int' || def.type === 'float-positive';
 const numericDefs = chatTabDefs('images').filter((def) => isNumber(def) && !autoKeys.includes(def.key));
 const autoDefs = chatTabDefs('images').filter((def) => isNumber(def) && autoKeys.includes(def.key));
-const perSpeakerDef = chatSettingDef('image.auto_per_speaker') as ChatSettingDef;
+const switchDefs = ['image.auto_per_speaker', 'image.scene_backgrounds'].map(
+  (key) => chatSettingDef(key) as ChatSettingDef,
+);
 
 const defaults = inject(CHAT_DEFAULTS, NO_CHAT_DEFAULTS);
 
@@ -187,16 +189,18 @@ const connectionsDisabled = (): boolean => props.connectionsLoading && !props.co
           @clear="emit('clear-value', def.key)"
         />
         <ChatSettingsField
-          :def="perSpeakerDef"
-          :override="hasOverride(perSpeakerDef.key, props.draft)"
-          :error="props.errors[perSpeakerDef.key]"
-          @clear="emit('clear-value', perSpeakerDef.key)"
+          v-for="def in switchDefs"
+          :key="def.key"
+          :def="def"
+          :override="hasOverride(def.key, props.draft)"
+          :error="props.errors[def.key]"
+          @clear="emit('clear-value', def.key)"
         >
           <USwitch
-            :data-setting-input="perSpeakerDef.key"
-            :aria-label="perSpeakerDef.label"
-            :model-value="current(perSpeakerDef.key) === true"
-            @update:model-value="(value) => emit('set-value', perSpeakerDef.key, Boolean(value))"
+            :data-setting-input="def.key"
+            :aria-label="def.label"
+            :model-value="current(def.key) === true"
+            @update:model-value="(value) => emit('set-value', def.key, Boolean(value))"
           />
         </ChatSettingsField>
       </FieldGroup>

@@ -108,7 +108,7 @@ vi.mock('@/stores', async () => {
   });
 
   const uiState: any = reactiveImpl({
-    prefs: { confirmStop: true, quickReplySend: 'send' },
+    prefs: { confirmStop: true, quickReplySend: 'send', appearance: { backgrounds: false } },
     setPref: vi.fn(),
   });
 
@@ -1015,6 +1015,25 @@ describe('ChatComposer restore chip + slash submission', () => {
     await settle();
     expect(mocks.chat.dismissRestore).toHaveBeenCalledTimes(2);
     expect(query('[data-restore-chip]')).toBeNull();
+  });
+
+  it('has a background made from the menu and keeps the typed text', async () => {
+    mocks.uiState.prefs.appearance.backgrounds = true;
+    mocks.chat.runCommand = vi.fn(async () => ({ kind: 'job_start', message: 'The background is being made' }));
+    mountComposer();
+    mocks.chat.draftText = 'half a sentence';
+    await settle();
+    query<HTMLButtonElement>('[data-composer-overflow]')!.click();
+    await settle(4);
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) =>
+      el.textContent?.includes('New background of this scene'),
+    );
+    item!.click();
+    await settle(4);
+    expect(mocks.chat.runCommand).toHaveBeenCalledWith('/scene new');
+    expect(mocks.chat.draftText).toBe('half a sentence');
+    expect(query('[data-composer-info]')?.textContent).toContain('being made');
+    mocks.uiState.prefs.appearance.backgrounds = false;
   });
 
   it('handles /lastreply, /roll, /search, and /image dialog submission inline', async () => {

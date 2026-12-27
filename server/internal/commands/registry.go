@@ -35,7 +35,7 @@ var defaultRegistry = sync.OnceValue(NewRegistry)
 
 // NewRegistry builds a registry with the built-in commands registered:
 // /search, /roll (UI-local), /image (/img), /party (owner actions), /db,
-// /store (extension records), /expression, /choices, /if, /calc, and the generic-data aliases /summary and
+// /store (extension records), /expression, /background, /scene, /choices, /if, /calc, and the generic-data aliases /summary and
 // /lastreply. Every registered name and alias is reserved
 // against quick-reply shortcuts.
 func NewRegistry() *Registry {
@@ -122,6 +122,14 @@ func NewRegistry() *Registry {
 		Name: "expression", Summary: "Choose the feeling or picture a reply shows",
 		Usage: "/expression [turn=<id>] <name>|<picture id or tags>|none", Contexts: allContexts,
 		Handler: r.handleExpression,
+	})
+	must(Command{
+		Name: "background", Summary: "Show a picture behind the chat",
+		Usage: usageBackground, Contexts: allContexts, Handler: r.handleBackground,
+	})
+	must(Command{
+		Name: "scene", Summary: "Show the place of the story behind the chat, with a new picture when there is none",
+		Usage: usageScene, Contexts: allContexts, Handler: r.handleScene,
 	})
 	must(Command{
 		Name: "choices", Summary: "Offer answers to choose from under a reply",

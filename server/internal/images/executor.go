@@ -161,6 +161,7 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 			row.VariantOf = variantOf
 			row.Origin = originForMode(mode)
 			row.WithoutAvatars = payload.WithoutAvatars
+			row.Background = payload.Background
 			row.Prompt = strings.TrimSpace(payload.Prompt)
 			row.Negative = strings.TrimSpace(payload.Negative)
 			row.Focus = strings.TrimSpace(payload.Focus)
@@ -287,7 +288,7 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		if ctx.Err() != nil {
 			return nil, cancel()
 		}
-		resolved, terr := m.resolveChatPrompt(ctx, job, chatID, row.ReplyRowID, admit)
+		resolved, terr := m.resolveChatPrompt(ctx, job, chatID, row, admit)
 		if terr != nil {
 			if ctx.Err() != nil || errors.Is(terr, context.Canceled) {
 				return nil, cancel()
@@ -359,7 +360,10 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		Seed:         seed,
 		Style:        admit.Style,
 	}
-	refs, err := m.chatReferences(ctx, chatID, connID, row.Origin, row.Prompt, row.WithoutAvatars)
+	var refs []AvatarReference
+	if !row.Background { // it shows nobody
+		refs, err = m.chatReferences(ctx, chatID, connID, row.Origin, row.Prompt, row.WithoutAvatars)
+	}
 	if err == nil {
 		err = m.attach(ctx, &req, refs)
 	}
@@ -747,7 +751,7 @@ func capTextgenSnapshot(snap scroll.Snapshot, settings ImageSettings) (scroll.Sn
 	return snap, nil
 }
 
-func (m *Manager) resolveChatPrompt(ctx context.Context, job *generation.JobHandle, chatID, replyRowID string, admit generation.ImageAdmissionSnapshot) (string, error) {
+func (m *Manager) resolveChatPrompt(ctx context.Context, job *generation.JobHandle, chatID string, row Image, admit generation.ImageAdmissionSnapshot) (string, error) {
 	chatConnID := strings.TrimSpace(admit.TextgenConnectionID)
 	if chatConnID == "" {
 		return "", apperr.NotConfigured("image textgen connection is not configured")
@@ -764,7 +768,7 @@ func (m *Manager) resolveChatPrompt(ctx context.Context, job *generation.JobHand
 	if err != nil {
 		return "", err
 	}
-	snap.Rows = rowsThroughReply(snap.Rows, replyRowID)
+	snap.Rows = rowsThroughReply(snap.Rows, row.ReplyRowID)
 	// Use the admission snapshot for the image prompt pieces and effective
 	// style so later profile/chat edits never alter an admitted job.
 	snap.ImagePrompts.Style = admit.Style
@@ -775,8 +779,12 @@ func (m *Manager) resolveChatPrompt(ctx context.Context, job *generation.JobHand
 	if err != nil {
 		return "", err
 	}
-	snap.ImagePrompts.Characters = writerLooks(snap)
-	full.ImagePrompts.Characters = snap.ImagePrompts.Characters
+	if row.Background {
+		snap.ImagePrompts.Focus, full.ImagePrompts.Focus = admit.Focus, admit.Focus
+	} else {
+		snap.ImagePrompts.Characters = writerLooks(snap)
+		full.ImagePrompts.Characters = snap.ImagePrompts.Characters
+	}
 	win := scroll.Window{
 		ChatID:  chatID,
 		ConnID:  chatConnID,

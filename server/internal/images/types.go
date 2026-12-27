@@ -51,6 +51,7 @@ type Image struct {
 	Status       string   `json:"status"`
 	Origin       string   `json:"origin"`
 	ReplyRowID   string   `json:"reply_row_id,omitempty"` // set on an automatic picture: the reply it was made for
+	Background   bool     `json:"background,omitempty"`   // made to stand behind the chat, not in it
 	Prompt       string   `json:"prompt"`
 	Negative     string   `json:"negative"`
 	Focus        string   `json:"focus"`
@@ -77,12 +78,14 @@ type ImageSettings struct {
 	ConnectionID string
 	AutoEvery    int // a picture after every N main replies; 0 = off
 	AutoLimit    AutoLimit
-	MaxTokens    int
-	MaxTurns     int
-	Width        int
-	Height       int
-	Steps        int
-	Cfg          float64
+	// SceneBackgrounds lets a reply have a background made for its place.
+	SceneBackgrounds bool
+	MaxTokens        int
+	MaxTurns         int
+	Width            int
+	Height           int
+	Steps            int
+	Cfg              float64
 }
 
 // ImagePromptPieces are the profile-owned image prompt pieces.
@@ -90,6 +93,8 @@ type ImagePromptPieces struct {
 	Style       string
 	TextgenPre  string
 	TextgenPost string
+	// Background is what a picture to stand behind the chat shows.
+	Background string
 }
 
 // ImageStyleLayers are the style bias layers below target connection: the

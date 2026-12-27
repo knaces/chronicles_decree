@@ -13,9 +13,11 @@ type ExpressionCommand struct {
 	Name  string
 }
 
-// ExpressionExecutor stores the feeling a reply shows.
+// ExpressionExecutor stores the feeling and the background a reply shows.
 type ExpressionExecutor interface {
 	ExecuteExpression(ctx context.Context, cmd ExpressionCommand, inv Invocation) (Result, error)
+	ExecuteBackground(ctx context.Context, cmd BackgroundCommand, inv Invocation) (Result, error)
+	ExecuteScene(ctx context.Context, cmd SceneCommand, inv Invocation) (Result, error)
 }
 
 // handleExpression parses "[turn=<id>] <name>". A command from a reply without
@@ -45,7 +47,7 @@ func (r *Registry) handleExpression(ctx context.Context, inv Invocation) (Result
 	return executor.ExecuteExpression(ctx, ExpressionCommand{RowID: rowID, Name: name}, inv)
 }
 
-// SetExpressionExecutor wires /expression.
+// SetExpressionExecutor wires /expression, /background and /scene.
 func (r *Registry) SetExpressionExecutor(executor ExpressionExecutor) {
 	r.mu.Lock()
 	r.expressions = executor

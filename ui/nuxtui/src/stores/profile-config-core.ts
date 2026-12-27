@@ -468,6 +468,17 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     options: EXPRESSION_MODE_OPTIONS,
   },
   {
+    path: 'expressions.several',
+    tab: 'defaults',
+    section: 'Expressions',
+    label: 'Several pictures of one expression',
+    control: 'select',
+    options: [
+      { label: 'Show the first', value: 'first' },
+      { label: 'Show a random one', value: 'random' },
+    ],
+  },
+  {
     path: 'expressions.keywords',
     tab: 'defaults',
     section: 'Expressions',
@@ -840,6 +851,14 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     control: 'boolean',
   },
   {
+    path: 'image.scene_backgrounds',
+    tab: 'images',
+    section: 'Image defaults',
+    subgroup: AUTO_PICTURE_GROUP,
+    label: 'Make backgrounds of new places',
+    control: 'boolean',
+  },
+  {
     path: 'image.max_tokens',
     tab: 'images',
     section: 'Image defaults',
@@ -932,6 +951,14 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     subgroup: 'Around the scene',
     label: 'Instruction after the scene',
     groupLabel: 'Instruction after',
+    control: 'textarea',
+  },
+  {
+    path: 'prompting.image.background',
+    tab: 'images',
+    section: 'Image prompt',
+    subgroup: 'Around the scene',
+    label: 'What a background shows',
     control: 'textarea',
   },
 

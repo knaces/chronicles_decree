@@ -31,6 +31,8 @@ export const PROFILE_HELP: Record<string, string> = {
     'Voice for text outside quotes. Empty: the speaker reads everything.',
   'expressions.mode':
     'How the picture beside a reply is chosen. The pictures come from the gallery of a character or universe card, tagged with a feeling.',
+  'expressions.several':
+    'The first is the first in the gallery. A random one stays the same for its reply. For every chat.',
   'expressions.keywords':
     'One feeling per line: "joy: smile*, grin". A trailing * matches the start of a word.',
   'prompting.universe.reactions':
@@ -121,6 +123,8 @@ export const PROFILE_HELP: Record<string, string> = {
     'No automatic picture in the next turns after one (0 = none).',
   'image.auto_per_speaker':
     'The universe and each party member get a limit of their own. Off counts the whole chat.',
+  'image.scene_backgrounds':
+    'When a card names a place that has no picture yet. The limit counts them too. They show behind the messages once that is on in Settings > Appearance.',
   'image.max_tokens':
     'For the text model that describes the scene. Raise it when a thinking model returns nothing.',
   'image.max_turns':
@@ -141,6 +145,8 @@ export const PROFILE_HELP: Record<string, string> = {
     'Tells the text model what kind of picture description to write.',
   'prompting.image.textgen_post':
     'The last thing that model reads. Rules on length and format belong here.',
+  'prompting.image.background':
+    'What the text model is told in place of the focus when a picture is to stand behind the chat. The place is added.',
   'scroll.turn_grouping':
     'A full round is your message with all replies to it. Party messages apart lets old ones leave the prompt one by one.',
   'scroll.party_turn_grouping':

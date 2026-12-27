@@ -154,7 +154,8 @@ function baselineRowTracking(): void {
 
 const turns = computed<TurnVM[]>(() => chat.turns ?? []);
 const rows = computed(() => chat.rows ?? []);
-const images = computed<ImageRow[]>(() => chat.images ?? []);
+// Backgrounds stand behind the messages, and in the Media panel.
+const images = computed<ImageRow[]>(() => (chat.images ?? []).filter((image) => !image.background));
 const turnsLength = computed(() => turns.value.length);
 
 // Hold stable TurnVM references per key so unchanged rows keep prop identity
@@ -1820,7 +1821,7 @@ onBeforeUnmount(() => {
         role="list"
         aria-label="Turns"
         data-chat-timeline-list="virtual"
-        class="chat-column relative mt-auto shrink-0"
+        class="chat-column chat-veil relative mt-auto shrink-0"
         :style="{ height: `${totalVirtualSize}px` }"
       >
         <div
@@ -1849,7 +1850,7 @@ onBeforeUnmount(() => {
         role="list"
         aria-label="Turns"
         data-chat-timeline-list="plain"
-        class="chat-column mt-auto flex shrink-0 flex-col gap-4"
+        class="chat-column chat-veil mt-auto flex shrink-0 flex-col gap-4"
       >
         <div
           v-for="(turn, index) in stableTurns"

@@ -245,7 +245,7 @@ onBeforeUnmount(() => {
     <div
       v-if="lostReply"
       data-lost-reply
-      class="chat-column flex flex-wrap items-center gap-2 text-sm text-muted"
+      class="chat-column chat-veil flex flex-wrap items-center gap-2 text-sm text-muted"
     >
       <span class="break-words">{{ lostReply.message }}</span>
       <UButton
@@ -271,7 +271,7 @@ onBeforeUnmount(() => {
     <div
       v-if="silent"
       data-silent-reply
-      class="chat-column flex flex-wrap items-center gap-2 text-sm text-muted"
+      class="chat-column chat-veil flex flex-wrap items-center gap-2 text-sm text-muted"
     >
       <span class="break-words">{{ silentText }}</span>
       <UButton

@@ -13,7 +13,8 @@ import (
 )
 
 // AutoImage follows one committed reply. It removes the automatic pictures of
-// reply versions that no longer exist, then returns the payloads of the image
+// reply versions that no longer exist (a background stays for when the story
+// returns to its place), then returns the payloads of the image
 // actions that are due: the one of the chat's rule and those that waited for
 // room. The rule counts turns as the limit does, so a new version of a pictured
 // reply asks for a picture of its own.
@@ -78,7 +79,7 @@ func (m *Manager) dropStaleImages(ctx context.Context, job *generation.JobHandle
 	}
 	var images []Image
 	err := m.deps.Chat.ReadTx(ctx, chatID, func(tx storage.Tx) (err error) {
-		images, err = queryImagesTx(ctx, tx, ` WHERE reply_row_id <> '' AND status NOT IN ('queued', 'generating')
+		images, err = queryImagesTx(ctx, tx, ` WHERE reply_row_id <> '' AND background = 0 AND status NOT IN ('queued', 'generating')
 			AND NOT EXISTS (SELECT 1 FROM chat_image v WHERE v.variant_of = chat_image.id)`)
 		return err
 	})

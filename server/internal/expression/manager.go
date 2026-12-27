@@ -9,6 +9,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/commands"
+	"chronicles-decree/server/internal/images"
 	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/pictures"
@@ -32,6 +33,8 @@ type Deps struct {
 	// Galleries are those a reply can take a picture from by id or tag.
 	Galleries func(ctx context.Context, chatID string) ([]pictures.Gallery, error)
 	Settings  func(ctx context.Context, chatID string) (Settings, error)
+	// MakeScene has a background made for a place without a picture.
+	MakeScene func(ctx context.Context, req images.SceneRequest) (commands.Result, error)
 }
 
 // Manager resolves speakers and stores the feeling of a reply.
@@ -41,6 +44,11 @@ type Manager struct{ deps Deps }
 func NewManager(deps Deps) *Manager { return &Manager{deps: deps} }
 
 var _ commands.ExpressionExecutor = (*Manager)(nil)
+
+// Settings are how the chat chooses and shows its expressions.
+func (m *Manager) Settings(ctx context.Context, chatID string) (Settings, error) {
+	return m.deps.Settings(ctx, chatID)
+}
 
 // Speakers lists the chat's speakers with their pictures. A speaker without
 // any is listed with none.

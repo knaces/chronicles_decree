@@ -27,6 +27,8 @@ type RowMeta struct {
 	CutOff bool `json:"cut_off,omitempty"`
 	// Pictures are the automatic pictures made for the selected text.
 	Pictures []string `json:"pictures,omitempty"`
+	// Background is what the chat shows behind its messages from here on.
+	Background *Background `json:"background,omitempty"`
 	// Hidden keeps the row in the chat and out of everything sent to a model.
 	Hidden bool `json:"hidden,omitempty"`
 	// Asked marks a party reply the user asked for by name. A regenerate of its
@@ -145,7 +147,7 @@ func scanRow(sc storage.Row) (Row, error) {
 		r.Meta = RowMeta{Phase: meta.Phase, JobID: meta.JobID, Hidden: meta.Hidden, Asked: meta.Asked}
 		if r.Marks = meta.Marks; len(r.Marks) > 0 {
 			marks := r.Marks[textKey(r.Text)]
-			r.Meta.Expression, r.Meta.Choices, r.Meta.CutOff, r.Meta.Pictures = marks.Expression, marks.Choices, marks.CutOff, marks.Pictures
+			r.Meta.Expression, r.Meta.Choices, r.Meta.CutOff, r.Meta.Pictures, r.Meta.Background = marks.Expression, marks.Choices, marks.CutOff, marks.Pictures, marks.Background
 		}
 		r.Author = meta.Author
 		r.Stage = meta.Stage

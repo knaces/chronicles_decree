@@ -150,17 +150,12 @@ func (m *Manager) autoState(ctx context.Context, chatID string) (*autoState, err
 // payload is the image action for one picture of a reply. The reply's version
 // refers to the picture from then on.
 func (m *Manager) payload(ctx context.Context, chatID string, s *autoState, i int, ask chat.HeldPicture) (json.RawMessage, error) {
-	row, turnID := s.rows[i], ""
-	for _, r := range s.rows[:i+1] {
-		if chat.IsBoundary(r) {
-			turnID = r.ID
-		}
-	}
+	row, turnID := s.rows[i], turnOf(s.rows[:i+1])
 	if turnID == "" {
 		return nil, nil
 	}
 	// The same request for the same text has the same id, so it is made once.
-	sum := sha256.Sum256([]byte(strings.Join([]string{row.ID, row.Text, ask.Mode, ask.Prompt}, "\x00")))
+	sum := sha256.Sum256([]byte(strings.Join(append([]string{row.ID, row.Text, ask.Mode, ask.Prompt}, ask.Tags...), "\x00")))
 	id := hex.EncodeToString(sum[:16])
 	if err := m.deps.Chat.AddReplyPicture(ctx, chatID, row.ID, id); err != nil {
 		return nil, err
@@ -168,6 +163,13 @@ func (m *Manager) payload(ctx context.Context, chatID string, s *autoState, i in
 	out := map[string]any{"mode": ask.Mode, "anchor_turn_id": turnID, "reply_row_id": row.ID, "id": id}
 	if ask.Prompt != "" {
 		out["prompt"] = ask.Prompt
+	}
+	if ask.Background {
+		out["background"], out["tags"] = true, ask.Tags
+		// The chat keeps its background until this picture is there.
+		if err := m.deps.Chat.SetRowBackground(ctx, chatID, row.ID, &chat.Background{Picture: id}); err != nil {
+			return nil, err
+		}
 	}
 	return json.Marshal(out)
 }
@@ -221,7 +223,7 @@ func (m *Manager) releaseHeld(ctx context.Context, chatID string, s *autoState) 
 			continue
 		}
 		seen[lane] = true
-		if held.EveryN && s.settings.AutoEvery <= 0 || !limit.allows(s.made[lane], s.now()) {
+		if held.EveryN && s.settings.AutoEvery <= 0 || held.Background && !s.settings.SceneBackgrounds || !limit.allows(s.made[lane], s.now()) {
 			continue
 		}
 		payload, err := m.payload(ctx, chatID, s, i, *held)

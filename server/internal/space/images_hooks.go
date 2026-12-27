@@ -34,6 +34,7 @@ const (
 	imageSettingAutoTurns        = "image.auto_turns"
 	imageSettingAutoRest         = "image.auto_rest"
 	imageSettingAutoPerSpeaker   = "image.auto_per_speaker"
+	imageSettingSceneBackgrounds = "image.scene_backgrounds"
 	imageSettingMaxTokens        = "image.max_tokens"
 	imageSettingMaxTurns         = "image.max_turns"
 	imageSettingWidth            = "image.width"
@@ -71,6 +72,7 @@ func imageSettingKeys() []chat.SettingKey {
 		{Key: imageSettingAutoTurns, Parse: chat.ParseIntSetting(1, "must be at least 1")},
 		{Key: imageSettingAutoRest, Parse: chat.ParseIntSetting(0, "must be 0 or more")},
 		{Key: imageSettingAutoPerSpeaker, Parse: chat.ParseBoolSetting},
+		{Key: imageSettingSceneBackgrounds, Parse: chat.ParseBoolSetting},
 		{Key: imageSettingMaxTokens, Parse: chat.ParseIntSetting(1, "must be at least 1")},
 		{Key: imageSettingMaxTurns, Parse: chat.ParseIntSetting(1, "must be at least 1")},
 		{Key: imageSettingWidth, Parse: chat.ParseIntSetting(1, "must be at least 1")},
@@ -216,6 +218,9 @@ func (p imageSettingsProvider) EffectiveImageSettings(ctx context.Context, chatI
 		if on, ok := values(imageSettingAutoPerSpeaker).(bool); ok {
 			out.AutoLimit.PerSpeaker = on
 		}
+		if on, ok := values(imageSettingSceneBackgrounds).(bool); ok {
+			out.SceneBackgrounds = on
+		}
 	}
 	limit(func(key string) any { v, _ := config.GetPath(effective, key); return v })
 	imageProfileInt(effective, imageSettingMaxTokens, &out.MaxTokens)
@@ -256,6 +261,7 @@ func (p imageSettingsProvider) PromptPieces(ctx context.Context) (images.ImagePr
 		Style:       promptStringPath(effective, "prompting.image.style"),
 		TextgenPre:  promptStringPath(effective, "prompting.image.textgen_pre"),
 		TextgenPost: promptStringPath(effective, "prompting.image.textgen_post"),
+		Background:  promptStringPath(effective, "prompting.image.background"),
 	}, nil
 }
 

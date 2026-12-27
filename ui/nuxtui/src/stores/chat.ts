@@ -1948,6 +1948,10 @@ export const useChatStore = defineStore('chat', () => {
   /** The pictures that replies show by id, not by the name of a feeling. */
   const chosenPictures = computed(() => expressionsObs.value?.data.chosen ?? []);
 
+  const randomExpressions = computed(() => expressionsObs.value?.data.random === true);
+  /** What the story put behind the messages, or null. */
+  const background = computed(() => expressionsObs.value?.data.background ?? null);
+
   /** Without the list the chat simply shows no pictures, so a failure is silent. */
   async function loadExpressions(): Promise<void> {
     const id = activeChatId.value;
@@ -2345,6 +2349,8 @@ export const useChatStore = defineStore('chat', () => {
     loadParty,
     expressionSpeakers,
     chosenPictures,
+    randomExpressions,
+    background,
     loadExpressions,
     expressionUrl,
     updateParty,

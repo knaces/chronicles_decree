@@ -175,6 +175,19 @@
   margin-inline: auto;
 }
 
+/* Text over a background picture (ChatBackground.vue): so much of the page color
+   lies between them that only a little of the picture shows through, and the
+   quieter text colors are one step stronger. */
+[data-veil] .chat-veil {
+  --chat-veil-color: color-mix(in oklab, var(--ui-bg) var(--chat-veil), transparent);
+  --ui-text-dimmed: var(--ui-text-toned);
+  --ui-text-muted: var(--ui-text-toned);
+
+  border-radius: var(--ui-radius);
+  background-color: var(--chat-veil-color);
+  box-shadow: 0 0 0 0.75rem var(--chat-veil-color);
+}
+
 /* Long text fields side by side while each keeps a readable line. */
 .long-text-grid {
   display: grid;

@@ -33,6 +33,16 @@ export const SLASH_COMMANDS: readonly SlashCommandDef[] = [
     usage: '/expression [turn=<row id>] <name>|none',
   },
   {
+    name: 'background',
+    summary: 'Show a picture behind the chat, by its id or tags',
+    usage: '/background <picture> [pick=random|<n>] [opacity=<1-100>] [fit=fill|fit|stretch] | none',
+  },
+  {
+    name: 'scene',
+    summary: 'Show the place of the story behind the chat; makes a picture when there is none',
+    usage: '/scene [<place>] [new]',
+  },
+  {
     name: 'db',
     summary: 'Run a server metadata command on committed rows',
     usage: '/db <command> [args]',

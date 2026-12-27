@@ -31,6 +31,8 @@ type ChatRowMeta struct {
 	// Pictures are the ids of the automatic pictures made for this version of the
 	// reply; another version has its own.
 	Pictures []string `json:"pictures,omitempty"`
+	// Background is what the chat shows behind its messages from this row on.
+	Background *chat.Background `json:"background,omitempty"`
 	// Hidden messages stay in the chat but are never sent to a model.
 	Hidden bool `json:"hidden,omitempty"`
 	// Asked marks a party reply the user asked for by name; regenerating its turn
@@ -302,7 +304,9 @@ type ChatImageResponse struct {
 	Tags    []string `json:"tags"`
 	// ReplyRowID marks an automatic picture and names the reply it was made for.
 	// Each version of a reply lists its own in meta.pictures.
-	ReplyRowID string  `json:"reply_row_id,omitempty"`
+	ReplyRowID string `json:"reply_row_id,omitempty"`
+	// Background marks a picture made to stand behind the chat, not in it.
+	Background bool    `json:"background,omitempty"`
 	Prompt     string  `json:"prompt"`
 	Negative   string  `json:"negative"`
 	Focus      string  `json:"focus"`

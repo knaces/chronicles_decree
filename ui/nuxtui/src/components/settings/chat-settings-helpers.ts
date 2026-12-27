@@ -272,6 +272,14 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = Object.freeze([
     hint: 'The universe and each party member get a limit of their own. Off counts the whole chat.',
   },
   {
+    key: 'image.scene_backgrounds',
+    copied: true,
+    section: 'images',
+    type: 'bool',
+    label: 'Make backgrounds of new places',
+    hint: "When the card names a place that has no picture yet. The limit above counts them. They show with Settings > Appearance > Pictures behind the messages.",
+  },
+  {
     key: 'image.max_tokens',
     copied: true,
     section: 'images',

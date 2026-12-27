@@ -31,6 +31,7 @@ Cross-cutting: [../../docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) | [gloss
 | [images-media.md](images-media.md) | Image rows, pipeline, variants, media store, galleries |
 | [command-expressions.md](command-expressions.md) | Math, comparison, conditions, and stored state in commands and post instructions |
 | [expressions.md](expressions.md) | Pictures for the feeling of a reply: gallery tags, choosing, command |
+| [backgrounds.md](backgrounds.md) | Pictures behind the messages: `/background`, `/scene`, finding a place, making one |
 | [choices.md](choices.md) | Answers offered as buttons under a reply: tag, command, preset |
 | [speech.md](speech.md) | Reading replies aloud: connections, parts, voices, stored audio |
 | [libraries-sharing.md](libraries-sharing.md) | Entities, identity, import decision contract, bundles |

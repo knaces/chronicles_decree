@@ -29,6 +29,18 @@ type TextMarks struct {
 	Picture *HeldPicture `json:"picture,omitempty"`
 	// Pictures are the ids of the automatic chat pictures made for it.
 	Pictures []string `json:"pictures,omitempty"`
+	// Background is what the chat shows behind its messages from here on.
+	Background *Background `json:"background,omitempty"`
+}
+
+// Background is one picture behind the chat; an empty Picture clears it.
+type Background struct {
+	// Picture is a reference as stored values hold it (internal/pictures).
+	Picture string `json:"picture,omitempty"`
+	// Opacity in percent and Fit are what was asked for; empty leaves them to
+	// the user's settings.
+	Opacity int    `json:"opacity,omitempty"`
+	Fit     string `json:"fit,omitempty"`
 }
 
 // HeldPicture is an automatic picture that was asked for and not made yet.
@@ -37,13 +49,17 @@ type HeldPicture struct {
 	Prompt string `json:"prompt,omitempty"`
 	// EveryN is set when the chat's own rule asked, not the text.
 	EveryN bool `json:"every_n,omitempty"`
+	// Background is set for a picture to stand behind the chat; Tags name its
+	// place.
+	Background bool     `json:"background,omitempty"`
+	Tags       []string `json:"tags,omitempty"`
 }
 
 // HeldPicture returns the picture the row's selected text waits for, or nil.
 func (r Row) HeldPicture() *HeldPicture { return r.Marks[textKey(r.Text)].Picture }
 
 func (t TextMarks) empty() bool {
-	return t.Expression == "" && len(t.Choices) == 0 && !t.CutOff && t.Picture == nil && len(t.Pictures) == 0
+	return t.Expression == "" && len(t.Choices) == 0 && !t.CutOff && t.Picture == nil && len(t.Pictures) == 0 && t.Background == nil
 }
 
 const (
@@ -113,6 +129,11 @@ func (m *Manager) SetRowExpression(ctx context.Context, chatID, rowID, name stri
 	return m.setRowMarks(ctx, chatID, rowID, func(marks *TextMarks) { marks.Expression = name })
 }
 
+// SetRowBackground stores the background that a row's selected text sets.
+func (m *Manager) SetRowBackground(ctx context.Context, chatID, rowID string, background *Background) error {
+	return m.setRowMarks(ctx, chatID, rowID, func(marks *TextMarks) { marks.Background = background })
+}
+
 // AddReplyPicture ties an automatic picture to the row's selected text, so it
 // comes and goes with that version of the reply.
 func (m *Manager) AddReplyPicture(ctx context.Context, chatID, rowID, imageID string) error {
@@ -178,7 +199,7 @@ func (m *Manager) setRowMarks(ctx context.Context, chatID, rowID string, change 
 		after := before
 		change(&after)
 		changed = after.Expression != before.Expression || !slices.Equal(after.Choices, before.Choices) ||
-			!slices.Equal(after.Pictures, before.Pictures)
+			!slices.Equal(after.Pictures, before.Pictures) || after.Background != before.Background
 		if !changed && after.Picture == before.Picture {
 			return nil
 		}
