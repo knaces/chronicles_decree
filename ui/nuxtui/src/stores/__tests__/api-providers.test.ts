@@ -56,6 +56,14 @@ describe('API providers', () => {
     expect(applyApiProvider(next, apiProvider('other'))).toMatchObject({ name: 'Mistral', base_url: '' });
   });
 
+  it('never lets a key and a ChatGPT sign-in stand in for each other', () => {
+    const plan = choose('chatgpt', { secret_name: 'Key', auth_mode: 'header', auth_header: 'X' });
+    expect(plan).toMatchObject({ protocol: 'chatgpt', secret_name: '', auth_mode: 'bearer', auth_header: '' });
+    const signedIn = { ...plan, secret_name: 'chatgpt:one' };
+    expect(applyApiProvider(signedIn, apiProvider('openai'))).toMatchObject({ protocol: 'openai', secret_name: '' });
+    expect(providerFor(choose('openai')).id).toBe('openai');
+  });
+
   it('leaves how many requests run at once to the user, also for a picture program', () => {
     expect(choose('comfyui')).toMatchObject({ base_url: 'http://my-computer:8188', max_concurrency: null });
     expect(choose('comfyui', { max_concurrency: 3 }).max_concurrency).toBe(3);

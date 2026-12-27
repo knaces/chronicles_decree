@@ -1244,6 +1244,108 @@
       }
     },
     {
+      "method": "DELETE",
+      "path": "/chatgpt/attempts/{id}",
+      "access": "session",
+      "summary": "Drop a started ChatGPT sign-in",
+      "stream": false,
+      "request": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      },
+      "response": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/chatgpt/attempts/{id}",
+      "access": "session",
+      "summary": "Report a started ChatGPT sign-in",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "ChatGPTAttemptResponse",
+        "shape": "ChatGPTAttemptResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/chatgpt/attempts/{id}/finish",
+      "access": "session",
+      "summary": "Complete a ChatGPT sign-in with the address the browser was sent to",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "ChatGPTFinishRequest",
+        "shape": "ChatGPTFinishRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "ChatGPTAttemptResponse",
+        "shape": "ChatGPTAttemptResponse"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/chatgpt/sign-ins",
+      "access": "session",
+      "summary": "List the ChatGPT accounts signed in to pay with their plan; never a token",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "ChatGPTSignInsResponse",
+        "shape": "ChatGPTSignInsResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/chatgpt/sign-ins",
+      "access": "session",
+      "summary": "Start a ChatGPT sign-in and return the page to open; secret_name renews an earlier one",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "ChatGPTStartRequest",
+        "shape": "ChatGPTStartRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "ChatGPTAttemptResponse",
+        "shape": "ChatGPTAttemptResponse"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/chatgpt/sign-ins/{name}",
+      "access": "session",
+      "summary": "Sign out of ChatGPT and drop the tokens; an account no API uses is forgotten",
+      "stream": false,
+      "request": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "ChatGPTSignOutResponse",
+        "shape": "ChatGPTSignOutResponse"
+      }
+    },
+    {
       "method": "GET",
       "path": "/chats",
       "access": "session",
@@ -5561,6 +5663,142 @@
           "nested": [
             "ExtensionRecordView"
           ]
+        }
+      ]
+    },
+    "ChatGPTAttemptResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "error",
+          "go": "Error",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "id",
+          "go": "ID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "same_computer",
+          "go": "SameComputer",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "secret_name",
+          "go": "SecretName",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "state",
+          "go": "State",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "url",
+          "go": "URL",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "ChatGPTFinishRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "address",
+          "go": "Address",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "ChatGPTSignInDTO": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "email",
+          "go": "Email",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "plan_allowed",
+          "go": "PlanAllowed",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "secret_name",
+          "go": "SecretName",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "signed_in",
+          "go": "SignedIn",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "ChatGPTSignInsResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "sign_ins",
+          "go": "SignIns",
+          "type": "[]ChatGPTSignInDTO",
+          "required": true,
+          "nested": [
+            "ChatGPTSignInDTO"
+          ]
+        }
+      ]
+    },
+    "ChatGPTSignOutResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "confirmed",
+          "go": "Confirmed",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "ChatGPTStartRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "secret_name",
+          "go": "SecretName",
+          "type": "string",
+          "required": false,
+          "nested": []
         }
       ]
     },

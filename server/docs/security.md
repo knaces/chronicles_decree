@@ -42,6 +42,7 @@
 
 - Per-profile AES-256-GCM with a random nonce per secret and a per-profile 32-byte key file (`0600`, auto-created; existing files with group/other permission bits are rejected). GCM AAD binds the secret name and account label so moved/tampered ciphertext fails explicitly. Missing, wrong, or legacy no-AAD key/ciphertext is an explicit decrypt error, never garbage (pre-1.0 reset).
 - Secret listings expose name/account metadata only; plaintext is write-only. Deleting a secret is blocked while any API or connection references it.
+- ChatGPT sign-ins are secrets under the reserved prefix `chatgpt:`; no secret route lists or changes them ([chatgpt-plan.md](chatgpt-plan.md)).
 - System secrets (the DNS token of [home access](home-access.md)) use the same encryption with the key file `App_Core.secret.key` beside the system database.
 - Backups include the session signing key, the system and profile secret keys, and the HTTPS certificate keys; connection export/import carries secret references/accounts only and reports unresolved references.
 

@@ -1159,6 +1159,54 @@ export const ChatExtensionsResponseSchema = z.looseObject({
 });
 export type ChatExtensionsResponse = z.infer<typeof ChatExtensionsResponseSchema>;
 
+export const ChatGPTAttemptResponseSchema = z.looseObject({
+  error: z.string(),
+  id: z.string(),
+  same_computer: z.boolean(),
+  secret_name: z.string(),
+  state: z.string(),
+  url: z.string(),
+});
+export type ChatGPTAttemptResponse = z.infer<typeof ChatGPTAttemptResponseSchema>;
+
+export const ChatGPTFinishRequestSchema = z.looseObject({
+  address: z.string(),
+});
+export type ChatGPTFinishRequest = z.infer<typeof ChatGPTFinishRequestSchema>;
+
+export const ChatGPTFinishRequestStrictSchema = z.strictObject({
+  address: z.string(),
+});
+export type ChatGPTFinishRequestStrict = z.infer<typeof ChatGPTFinishRequestStrictSchema>;
+
+export const ChatGPTSignInDTOSchema = z.looseObject({
+  email: z.string(),
+  plan_allowed: z.boolean(),
+  secret_name: z.string(),
+  signed_in: z.boolean(),
+});
+export type ChatGPTSignInDTO = z.infer<typeof ChatGPTSignInDTOSchema>;
+
+export const ChatGPTSignInsResponseSchema = z.looseObject({
+  sign_ins: z.array(ChatGPTSignInDTOSchema),
+});
+export type ChatGPTSignInsResponse = z.infer<typeof ChatGPTSignInsResponseSchema>;
+
+export const ChatGPTSignOutResponseSchema = z.looseObject({
+  confirmed: z.boolean(),
+});
+export type ChatGPTSignOutResponse = z.infer<typeof ChatGPTSignOutResponseSchema>;
+
+export const ChatGPTStartRequestSchema = z.looseObject({
+  secret_name: z.string().optional(),
+});
+export type ChatGPTStartRequest = z.infer<typeof ChatGPTStartRequestSchema>;
+
+export const ChatGPTStartRequestStrictSchema = z.strictObject({
+  secret_name: z.string().optional(),
+});
+export type ChatGPTStartRequestStrict = z.infer<typeof ChatGPTStartRequestStrictSchema>;
+
 export const ChatImageAnchorRequestSchema = z.looseObject({
   anchor_turn_id: z.string().nullable(),
   expected_revision: z.number().int(),

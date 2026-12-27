@@ -41,7 +41,7 @@ func (m *Manager) TakesPDF(apiID, protocol, model string, options map[string]any
 	if stated := m.models.Listed(apiID, model).PDF; stated != nil {
 		return *stated
 	}
-	if protocol == api.ProtocolOpenAI {
+	if protocol == api.ProtocolOpenAI || protocol == api.ProtocolChatGPT {
 		entry, _ := m.models.Lookup(protocol, model)
 		takes, _ := entry.Raw["supports_pdf_input"].(bool)
 		return takes

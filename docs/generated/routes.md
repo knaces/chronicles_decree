@@ -79,6 +79,12 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | DELETE | `/characters/{id}/media/{assetID}` | session | Delete a character gallery asset with revision CAS |
 | PUT | `/characters/{id}/media/{assetID}` | session | Update a character gallery asset's tags and note with revision CAS |
 | GET | `/characters/{id}/media/{assetID}/bytes` | session | Stream a character gallery asset's bytes with private cache headers |
+| DELETE | `/chatgpt/attempts/{id}` | session | Drop a started ChatGPT sign-in |
+| GET | `/chatgpt/attempts/{id}` | session | Report a started ChatGPT sign-in |
+| POST | `/chatgpt/attempts/{id}/finish` | session | Complete a ChatGPT sign-in with the address the browser was sent to |
+| GET | `/chatgpt/sign-ins` | session | List the ChatGPT accounts signed in to pay with their plan; never a token |
+| POST | `/chatgpt/sign-ins` | session | Start a ChatGPT sign-in and return the page to open; secret_name renews an earlier one |
+| DELETE | `/chatgpt/sign-ins/{name}` | session | Sign out of ChatGPT and drop the tokens; an account no API uses is forgotten |
 | GET | `/chats` | session | List chats ordered by updated_at descending |
 | POST | `/chats` | session | Create a chat with creation-snapshot settings and greeting row |
 | DELETE | `/chats/{id}` | session | Delete a chat and its chat database files with revision CAS |

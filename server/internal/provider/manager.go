@@ -17,6 +17,7 @@ import (
 
 	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/chatgpt"
 	"chronicles-decree/server/internal/modelinfo"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/secrets"
@@ -59,13 +60,15 @@ type ConnectionReferencePreparer interface {
 
 // Manager owns the api_config and connection tables and runtime resolution.
 type Manager struct {
-	db                   *storage.DB
-	sec                  *secrets.Manager
-	reg                  *api.Registry
-	models               *modelinfo.Service
-	tok                  *tokenizer.Factory
-	clock                func() time.Time
-	client               *api.Client
+	db     *storage.DB
+	sec    *secrets.Manager
+	reg    *api.Registry
+	models *modelinfo.Service
+	tok    *tokenizer.Factory
+	clock  func() time.Time
+	client *api.Client
+	// ChatGPT owns the sign-ins the chatgpt protocol pays with.
+	ChatGPT              *chatgpt.Manager
 	ConnectionReferences ConnectionReferenceChecker
 	// ScrollDefaults reads the profile scroll block a new connection takes its
 	// prompt split from. Nil copies nothing.
@@ -110,13 +113,14 @@ func New(db *storage.DB, sec *secrets.Manager, reg *api.Registry, models *modeli
 		tok = tokenizer.NewFactory()
 	}
 	return &Manager{
-		db:     db,
-		sec:    sec,
-		reg:    reg,
-		models: models,
-		tok:    tok,
-		clock:  clock,
-		client: api.NewClient(api.Options{}),
+		ChatGPT: chatgpt.New(sec, clock),
+		db:      db,
+		sec:     sec,
+		reg:     reg,
+		models:  models,
+		tok:     tok,
+		clock:   clock,
+		client:  api.NewClient(api.Options{}),
 	}
 }
 
@@ -206,6 +210,10 @@ func validateAPIFields(ctx context.Context, m *Manager, a *API) error {
 		return apperr.Validation("unknown protocol", a.Protocol)
 	}
 	a.Protocol = protocol.Name()
+	if a.Protocol == api.ProtocolChatGPT {
+		// The sign-in is for this address only, so it is no choice.
+		a.EndpointMode, a.BaseURL, a.AuthMode = "api", m.ChatGPT.Endpoints.API, "bearer"
+	}
 	a.BaseURL = strings.TrimSpace(a.BaseURL)
 	a.EndpointMode = strings.ToLower(strings.TrimSpace(a.EndpointMode))
 	switch a.EndpointMode {
@@ -241,6 +249,9 @@ func validateAPIFields(ctx context.Context, m *Manager, a *API) error {
 		return apperr.Validation("invalid auth_mode", "auth_mode must be bearer, x-api-key, or header")
 	}
 	a.SecretName = strings.TrimSpace(a.SecretName)
+	if a.SecretName != "" && chatgpt.IsSecret(a.SecretName) != (a.Protocol == api.ProtocolChatGPT) {
+		return apperr.Validation("A ChatGPT sign-in and a key cannot stand in for each other", "secret_name")
+	}
 	headers, err := validateExtraHeaders(a.ExtraHeaders)
 	if err != nil {
 		return err
@@ -312,6 +323,9 @@ func (m *Manager) checkConnectionAPITx(ctx context.Context, tx storage.Tx, conn 
 	}
 	if protocol, ok := m.reg.Get(name); ok && api.OnlyImages(protocol) && conn.Type != "image" {
 		return apperr.Validation("This API makes pictures only. Choose Image as the kind of connection", "type")
+	}
+	if protocol, ok := m.reg.Get(name); ok && api.OnlyChats(protocol) && conn.Type != "chat" {
+		return apperr.Validation("A ChatGPT plan answers chats only. Choose Chat as the kind of connection", "type")
 	}
 	if name == api.ProtocolComfyUI && conn.Model == api.WorkflowModel && connectionOptionsMap(conn.Options)["workflow"] == nil {
 		return apperr.Validation("Choose a model, or add a workflow that names one", "model")

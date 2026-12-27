@@ -187,6 +187,9 @@ func (s *Space) Close() error {
 		if s.keeper != nil {
 			s.keeper.Close()
 		}
+		if s.Providers != nil && s.Providers.ChatGPT != nil {
+			s.Providers.ChatGPT.Close()
+		}
 		if s.compression != nil {
 			if err := s.compression.Close(); err != nil {
 				errs = append(errs, err)

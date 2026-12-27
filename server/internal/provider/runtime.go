@@ -11,6 +11,7 @@ import (
 
 	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/chatgpt"
 	"chronicles-decree/server/internal/modelinfo"
 )
 
@@ -44,7 +45,16 @@ func mergedHeaders(apiRow API, conn *Connection) map[string]string {
 	return out
 }
 
+// decryptSecret is the value a call to the API signs in with: the stored key,
+// or for a ChatGPT plan the current access token of its sign-in.
 func (m *Manager) decryptSecret(ctx context.Context, apiRow API) (string, error) {
+	if apiRow.Protocol == api.ProtocolChatGPT {
+		return m.ChatGPT.Token(ctx, apiRow.SecretName)
+	}
+	if chatgpt.IsSecret(apiRow.SecretName) {
+		// It holds a whole sign-in and must never reach another service.
+		return "", apperr.NotConfigured("this API names a ChatGPT sign-in instead of a key")
+	}
 	if apiRow.SecretName == "" {
 		return "", nil
 	}
@@ -103,7 +113,11 @@ func (r errorReporter) appError(ctx context.Context, err error) error {
 		if msg == "" {
 			msg = "upstream provider error"
 		}
-		msg = r.describe(ctx, api.SanitizeSummary(msg), ue)
+		if text := api.PlanErrorText(ue.Code); text != "" {
+			msg = text
+		} else {
+			msg = r.describe(ctx, api.SanitizeSummary(msg), ue)
+		}
 		details := map[string]any{"retryable": ue.Retryable()}
 		if ue.Status > 0 {
 			details["upstream_status"] = ue.Status

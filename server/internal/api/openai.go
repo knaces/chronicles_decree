@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -316,10 +315,6 @@ func responseIDFrom(id, responseID string, nested *struct {
 }
 
 func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) error {
-	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	var frame strings.Builder
-	sawData := false
 	done := false
 	responseID := ""
 	finishReason := ""
@@ -413,71 +408,11 @@ func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) 
 		return nil
 	}
 
-	flush := func() error {
-		if frame.Len() == 0 {
-			return nil
-		}
-		payload := frame.String()
-		frame.Reset()
-		return dispatch(payload)
-	}
-
-	for scanner.Scan() {
-		raw := scanner.Text()
-		line := strings.TrimSpace(raw)
-		if line == "" {
-			if err := flush(); err != nil {
-				return err
-			}
-			if done {
-				break
-			}
-			continue
-		}
-		if strings.HasPrefix(line, ":") {
-			// SSE comment / keepalive.
-			continue
-		}
-		if strings.HasPrefix(line, "event:") || strings.HasPrefix(line, "id:") || strings.HasPrefix(line, "retry:") {
-			continue
-		}
-		if strings.HasPrefix(line, "data:") {
-			sawData = true
-			value := strings.TrimPrefix(line, "data:")
-			value = strings.TrimPrefix(value, " ")
-			if frame.Len() > 0 {
-				frame.WriteByte('\n')
-			}
-			frame.WriteString(value)
-			joined := strings.TrimSpace(frame.String())
-			if joined == "[DONE]" || json.Valid([]byte(joined)) {
-				if err := flush(); err != nil {
-					return err
-				}
-				if done {
-					break
-				}
-			}
-			continue
-		}
-		// Non-SSE content is ignored; provider body text is never retained.
-	}
-	if err := scanner.Err(); err != nil {
-		return emitError(emit, readFailure(err))
-	}
-	if !done && frame.Len() > 0 {
-		if err := flush(); err != nil {
-			return err
-		}
-	}
-	if !sawData {
-		ue := &UpstreamError{
-			Status:  200,
-			Type:    "non_sse",
-			Code:    "non_sse",
-			Message: "api: non-SSE response",
-		}
-		return emitError(emit, ue)
+	if err := readSSE(r, emit, func(payload string) (bool, error) {
+		err := dispatch(payload)
+		return done, err
+	}); err != nil {
+		return err
 	}
 	if IsUnsupportedFinishReason(finishReason) {
 		return emitError(emit, UnsupportedToolCallsError())
@@ -870,8 +805,39 @@ type providerModel struct {
 	ContextLength   flexInt `json:"context_length"`
 	ContextWindow   flexInt `json:"context_window"`   // DeepSeek
 	MaxInputTokens  flexInt `json:"max_input_tokens"` // Anthropic
+	ContextSize     flexInt `json:"context_size"`     // Novita
 	MaxOutputTokens flexInt `json:"max_output_tokens"`
-	TopProvider     struct {
+	// Groq, then LLM Gateway.
+	MaxCompletionTokens flexInt `json:"max_completion_tokens"`
+	MaxOutput           flexInt `json:"max_output"`
+	// xAI and Novita: ten-thousandths of a dollar per million tokens.
+	XAIInput     flexFloat `json:"prompt_text_token_price"`
+	XAICached    flexFloat `json:"cached_prompt_text_token_price"`
+	XAIOutput    flexFloat `json:"completion_text_token_price"`
+	NovitaInput  flexFloat `json:"input_token_price_per_m"`
+	NovitaOutput flexFloat `json:"output_token_price_per_m"`
+	// Moonshot.
+	SupportsImageIn   flexBool `json:"supports_image_in"`
+	SupportsReasoning flexBool `json:"supports_reasoning"`
+	// Novita and Mancer.
+	InputModalities  modelTags `json:"input_modalities"`
+	OutputModalities modelTags `json:"output_modalities"`
+	Features         modelTags `json:"features"`
+	Limits           struct {  // Mancer
+		Context    flexInt `json:"context"`
+		Completion flexInt `json:"completion"`
+	} `json:"limits"`
+	// DeepInfra: dollars per million tokens.
+	Metadata struct {
+		ContextLength flexInt   `json:"context_length"`
+		Tags          modelTags `json:"tags"`
+		Pricing       struct {
+			Input     flexFloat `json:"input_tokens"`
+			Output    flexFloat `json:"output_tokens"`
+			CacheRead flexFloat `json:"cache_read_tokens"`
+		} `json:"pricing"`
+	} `json:"metadata"`
+	TopProvider struct {
 		MaxCompletionTokens flexInt `json:"max_completion_tokens"`
 	} `json:"top_provider"`
 	Pricing struct {
@@ -935,11 +901,24 @@ type providerModel struct {
 		Input  []string `json:"input"`
 		Output []string `json:"output"`
 	} `json:"modalities"`
-	Architecture struct {
-		InputModalities  []string `json:"input_modalities"`
-		OutputModalities []string `json:"output_modalities"`
-	} `json:"architecture"`
-	Category string `json:"category"`
+	Architecture architecture `json:"architecture"`
+	Category     string       `json:"category"`
+}
+
+// architecture is what goes in and out of a model. Mancer names the model's
+// family there instead, which must not cost the whole list its details.
+type architecture struct {
+	InputModalities  []string `json:"input_modalities"`
+	OutputModalities []string `json:"output_modalities"`
+}
+
+func (a *architecture) UnmarshalJSON(raw []byte) error {
+	type plain architecture
+	var out plain
+	if json.Unmarshal(raw, &out) == nil {
+		*a = architecture(out)
+	}
+	return nil
 }
 
 // modelParameters is what a list says a model can be set to: names, or for
@@ -987,6 +966,17 @@ func (row *providerModel) referenceImages() *int {
 	return &takes
 }
 
+// modelTags is a list of names; any other shape is no list.
+type modelTags []string
+
+func (t *modelTags) UnmarshalJSON(raw []byte) error {
+	var names []string
+	if json.Unmarshal(raw, &names) == nil {
+		*t = names
+	}
+	return nil
+}
+
 type usdPrice struct {
 	USD flexFloat `json:"usd"`
 }
@@ -1020,6 +1010,9 @@ func (row *providerModel) setCosts(model *Model) {
 		{costPerMillion(row.Price.Input.USD, 1), costPerMillion(row.Price.Output.USD, 1), costPerMillion(row.Price.CacheRead.USD, 1)},
 		{costPerMillion(row.Pricing.Prompt, scale), costPerMillion(row.Pricing.Completion, scale), cached},
 		{costPerMillion(text.Input.Price, 1), costPerMillion(text.Output.Price, 1), costPerMillion(text.Input.Cache.Read, 1)},
+		{costPerMillion(row.XAIInput, 1e-4), costPerMillion(row.XAIOutput, 1e-4), costPerMillion(row.XAICached, 1e-4)},
+		{costPerMillion(row.NovitaInput, 1e-4), costPerMillion(row.NovitaOutput, 1e-4), 0},
+		{costPerMillion(row.Metadata.Pricing.Input, 1), costPerMillion(row.Metadata.Pricing.Output, 1), costPerMillion(row.Metadata.Pricing.CacheRead, 1)},
 	} {
 		if cost[0] > 0 || cost[1] > 0 {
 			model.InputCostPerMillion, model.OutputCostPerMillion, model.CachedInputCostPerMillion = cost[0], cost[1], cost[2]
@@ -1050,13 +1043,16 @@ func modelsFromProvider(rows []providerModel) []Model {
 		if model.MaxOutputTokens == 0 {
 			model.MaxOutputTokens = int64(row.TopProvider.MaxCompletionTokens)
 		}
-		for _, listed := range []flexInt{row.Limit.Context, row.ContextWindow, row.MaxInputTokens} {
+		for _, listed := range []flexInt{row.Limit.Context, row.ContextWindow, row.MaxInputTokens,
+			row.ContextSize, row.Limits.Context, row.Metadata.ContextLength} {
 			if model.ContextWindow == 0 {
 				model.ContextWindow = int64(listed)
 			}
 		}
-		if model.MaxOutputTokens == 0 {
-			model.MaxOutputTokens = int64(row.Limit.Output)
+		for _, listed := range []flexInt{row.Limit.Output, row.MaxCompletionTokens, row.MaxOutput, row.Limits.Completion} {
+			if model.MaxOutputTokens == 0 {
+				model.MaxOutputTokens = int64(listed)
+			}
 		}
 		for _, modality := range row.Modalities.Input {
 			if strings.HasPrefix(modality, "image") {
@@ -1064,8 +1060,12 @@ func modelsFromProvider(rows []providerModel) []Model {
 			}
 		}
 		inputs := row.Architecture.InputModalities
-		if slices.Contains(inputs, "image") {
+		if slices.Contains(inputs, "image") || slices.Contains(row.InputModalities, "image") ||
+			slices.Contains(row.Metadata.Tags, "vision") || bool(row.SupportsImageIn) {
 			model.SupportsVision = true
+		}
+		if slices.Contains(row.Features, "reasoning") || slices.Contains(row.Metadata.Tags, "reasoning") || bool(row.SupportsReasoning) {
+			model.SupportsReasoning = true
 		}
 		if slices.Contains(row.SupportedParameters.names, "reasoning") {
 			model.SupportsReasoning = true
@@ -1087,6 +1087,9 @@ func modelsFromProvider(rows []providerModel) []Model {
 		outputs := row.Architecture.OutputModalities
 		if len(outputs) == 0 {
 			outputs = row.Modalities.Output
+		}
+		if len(outputs) == 0 {
+			outputs = row.OutputModalities
 		}
 		model.Mode = providerModelMode(row.Category, outputs)
 		if row.Capabilities.Speech {

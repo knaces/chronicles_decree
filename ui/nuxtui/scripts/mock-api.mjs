@@ -1043,7 +1043,7 @@ function syscontrolStatusDto() {
 
 // --- Provider helpers ---------------------------------------------------------
 
-const KNOWN_PROTOCOLS = new Set(['openai', 'openrouter', 'nanogpt', 'koboldcpp', 'a1111', 'comfyui', 'swarmui']);
+const KNOWN_PROTOCOLS = new Set(['openai', 'openrouter', 'nanogpt', 'chatgpt', 'koboldcpp', 'a1111', 'comfyui', 'swarmui']);
 
 function apiDto(api) {
   return {
@@ -1342,7 +1342,12 @@ function validateApiFields(api) {
     throw bad('invalid auth_mode', 'auth_mode must be bearer, x-api-key, or header');
   }
   api.secret_name = String(api.secret_name ?? '').trim();
-  if (api.secret_name && !state.secrets.some((s) => s.name === api.secret_name)) {
+  if (api.protocol === 'chatgpt') {
+    api.base_url = 'https://api.openai.com/v1';
+    if (api.secret_name && !state.chatgpt.signIns.some((s) => s.secret_name === api.secret_name)) {
+      throw bad('secret not found', 'secret_name');
+    }
+  } else if (api.secret_name && !state.secrets.some((s) => s.name === api.secret_name)) {
     throw bad('secret not found', 'secret_name');
   }
   api.extra_headers = normalizeHeaderMap(api.extra_headers, 'extra_headers');
@@ -2601,6 +2606,70 @@ handlers['secrets.delete'] = (ctx) => {
   return empty();
 };
 
+// A sign-in ends after two looks at it, or with any address of this attempt.
+handlers['chatgpt.signIns.list'] = () => ok({ sign_ins: cloneJson(state.chatgpt.signIns) });
+
+handlers['chatgpt.signIns.start'] = (ctx) => {
+  const name = ctx.body.secret_name || '';
+  if (name && !state.chatgpt.signIns.some((s) => s.secret_name === name)) throw notFound('ChatGPT sign-in not found');
+  state.chatgpt.attempt = { id: allocId('attempt'), name, looks: 0, state: 'waiting' };
+  return ok(chatgptAttempt(state.chatgpt.attempt.id));
+};
+
+function chatgptAttempt(id) {
+  const a = state.chatgpt.attempt;
+  if (!a || a.id !== id) throw notFound('This sign-in is no longer waiting. Start again');
+  return {
+    id,
+    url: 'about:blank#chatgpt-sign-in',
+    state: a.state,
+    error: '',
+    secret_name: a.state === 'done' ? a.name : '',
+    same_computer: true,
+  };
+}
+
+function finishChatgptAttempt() {
+  const a = state.chatgpt.attempt;
+  a.state = 'done';
+  a.name ||= `chatgpt:${a.id}`;
+  state.chatgpt.signIns = state.chatgpt.signIns.filter((s) => s.secret_name !== a.name);
+  state.chatgpt.signIns.push({ secret_name: a.name, email: 'player@example.test', signed_in: true, plan_allowed: true });
+}
+
+handlers['chatgpt.attempts.get'] = (ctx) => {
+  chatgptAttempt(ctx.params.id);
+  const a = state.chatgpt.attempt;
+  a.looks += 1;
+  if (a.state === 'waiting' && a.looks >= 2) finishChatgptAttempt();
+  return ok(chatgptAttempt(ctx.params.id));
+};
+
+handlers['chatgpt.attempts.finish'] = (ctx) => {
+  chatgptAttempt(ctx.params.id);
+  if (!String(ctx.body.address ?? '').startsWith('http://127.0.0.1')) {
+    throw bad('This is not the address of the page ChatGPT sent you to. It starts with http://127.0.0.1', 'address');
+  }
+  finishChatgptAttempt();
+  return ok(chatgptAttempt(ctx.params.id));
+};
+
+handlers['chatgpt.attempts.cancel'] = (ctx) => {
+  if (state.chatgpt.attempt?.id === ctx.params.id) state.chatgpt.attempt = null;
+  return empty();
+};
+
+handlers['chatgpt.signIns.delete'] = (ctx) => {
+  const found = state.chatgpt.signIns.find((s) => s.secret_name === ctx.params.name);
+  if (!found) throw notFound('ChatGPT sign-in not found');
+  if (state.apis.some((api) => api.secret_name === found.secret_name)) {
+    Object.assign(found, { signed_in: false, plan_allowed: false });
+  } else {
+    state.chatgpt.signIns = state.chatgpt.signIns.filter((s) => s !== found);
+  }
+  return ok({ confirmed: true });
+};
+
 handlers['apis.list'] = () =>
   ok({
     apis: [...state.apis]
@@ -2782,6 +2851,7 @@ function probeSecretError(api) {
   const secretName = String(api.secret_name ?? '').trim();
   if (secretName === '') return '';
   if (state.secrets.some((s) => s.name === secretName)) return '';
+  if (state.chatgpt.signIns.some((s) => s.secret_name === secretName && s.signed_in)) return '';
   return `not_configured: secret ${JSON.stringify(secretName)} is not configured`;
 }
 

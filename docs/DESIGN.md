@@ -106,6 +106,7 @@ Rule, then reason. The linked page owns how it works.
 - Windows of the UI read and write only the local database; one SharedWorker talks to the server, over REST and SSE ([blueprint](../ui/nuxtui/docs/blueprint.md)).
 - An ended session is the only signal to reload the UI. A server update ends every session, so no version checks are needed. A lost connection never blocks an open page.
 - An API starts with its provider, and only what that provider needs shows. The provider is a preset, not saved: the row keeps protocol and address. Plain OpenAI compatibility is enough for services that add to it ([provider presets](../server/docs/provider-presets.md)).
+- A subscription is used only the way its provider offers it to other apps. ChatGPT plans have such a sign-in ([ChatGPT plan](../server/docs/chatgpt-plan.md)); borrowing another program's client id can cost the user the account (2026-12-27).
 - A model on the user's computer is called by the server directly, without a bridge in the browser ([providers](../server/docs/providers.md)).
 - Setup on Windows never starts from a PowerShell script (blocked by default) or needs Python. The companion is optional, runs on Node.js, and stays quiet when absent. Node.js is not bundled; the installer points to the official download.
 

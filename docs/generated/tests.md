@@ -39,6 +39,9 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestBodyMergePrecedence
 - TestCacheBreakpointPlacement
 - TestCacheBreakpointsExactRequestJSON
+- TestChatGPTFrame
+- TestChatGPTModels
+- TestChatGPTStream
 - TestComfyCancel
 - TestComfyFailures
 - TestComfyListsAndCheck
@@ -65,6 +68,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestOpenChatStatusErrorsAndRetryable
 - TestOpenChatUsesSingleParseChatPath
 - TestParseModelsContextNames
+- TestParseModelsOfDirectProviders
 - TestParseModelsPrices
 - TestParseModelsWithObjectCapabilities
 - TestPerCallOverrideIsProtocolTranslated
@@ -388,6 +392,15 @@ No test functions.
 - TestVariantsOfAnEarlierTurnAreSealed
 - TestVariantsSurviveRestartMoveBranchAndDelete
 - TestWriteCompressedCASAndPublish
+
+## internal/chatgpt
+
+- TestFinishRefusesWhatIsNotItsOwn
+- TestPlanNotAllowedAsksAgain
+- TestSignInFailuresKeepNothing
+- TestSignInOnThisComputer
+- TestSignOutAndBack
+- TestTokenIsRenewedOnceForAllCalls
 
 ## internal/commands
 
@@ -752,6 +765,7 @@ No test functions.
 - TestCharactersKeepTheirOwnValues
 - TestChatCRUDAndLifecycle
 - TestChatExportAndLorebookCopy
+- TestChatGPTSignInRoutes
 - TestChatImageRoutesProductionIntegration
 - TestChatImageRowActiveGuardRoutes
 - TestChatImageRowDeleteAndGroupDeleteRoutes
@@ -1234,6 +1248,8 @@ No test functions.
 - TestApiCRUDCASDeleteGuardsAndSecrets
 - TestAudioSeconds
 - TestCacheBreakpointGate
+- TestChatGPTPlanChat
+- TestChatGPTSignInStaysWithChatGPT
 - TestChatRequestNamesTheConversation
 - TestClientHostFollowsTheUser
 - TestConcurrentReferenceGuardsStayConsistent

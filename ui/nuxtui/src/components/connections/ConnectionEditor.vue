@@ -55,6 +55,7 @@ import {
   effectiveConcurrency,
   emptyConnectionDraft,
   onlyPictures,
+  onPlan,
   setConnectionScrollCacheValue,
   useConnectionsStore,
   useSettingsStore,
@@ -308,7 +309,7 @@ function setApiId(next: unknown): void {
   updateDraft((prev) => ({
     ...prev,
     api_id: id,
-    type: onlyPictures(apiProtocol(id)) ? 'image' : prev.type,
+    type: onlyPictures(apiProtocol(id)) ? 'image' : onPlan(apiProtocol(id)) ? 'chat' : prev.type,
     // Upstream names belong to their router.
     ...(apiProtocol(id) === apiProtocol(prev.api_id) ? {} : { provider_config: {} }),
   }));
@@ -316,6 +317,7 @@ function setApiId(next: unknown): void {
 function apiProtocol(id: string): string | undefined {
   return settings.apis.find((api) => api.id === id.trim())?.protocol;
 }
+const planned = computed(() => onPlan(apiProtocol(value.value?.api_id ?? '')));
 const router = computed(() =>
   value.value?.type === 'chat' ? routerProtocol(apiProtocol(value.value.api_id)) : null,
 );
@@ -812,11 +814,10 @@ const TYPE_ITEMS = [
   { label: 'Speech', value: 'tts' },
   { label: 'Embedding', value: 'embedding' },
 ];
-const typeItems = computed(() =>
-  onlyPictures(apiProtocol(value.value?.api_id ?? ''))
-    ? TYPE_ITEMS.filter((item) => item.value === 'image' || item.value === value.value?.type)
-    : TYPE_ITEMS,
-);
+const typeItems = computed(() => {
+  const only = onlyPictures(apiProtocol(value.value?.api_id ?? '')) ? 'image' : planned.value ? 'chat' : '';
+  return only ? TYPE_ITEMS.filter((item) => item.value === only || item.value === value.value?.type) : TYPE_ITEMS;
+});
 const isSpeech = computed(() => value.value?.type === 'tts');
 const isEmbedding = computed(() => value.value?.type === 'embedding');
 const noContext = computed(() => hasNoContext(value.value?.type) || pictureProgram.value !== null);
@@ -1287,7 +1288,7 @@ const deleteMessage = computed(() => {
               @update:model-value="(next) => setJsonField('provider_config', next)"
             />
             <FormField
-              v-if="value.type === 'chat'"
+              v-if="value.type === 'chat' && !planned"
               label="Response size"
               name="max_tokens"
               :help="replyHelp"

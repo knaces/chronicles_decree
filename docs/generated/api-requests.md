@@ -1660,6 +1660,139 @@ No request body (`NoRequest`).
 Type: `[]uint8`
 
 
+## DELETE /chatgpt/attempts/{id}
+
+- Access: `session`
+- Summary: Drop a started ChatGPT sign-in
+- Request type: `Empty`
+- Response type: `Empty`
+
+### Request
+
+Optional empty JSON object `{}`; the request body may be omitted or `{}`.
+
+### Response
+
+Empty JSON object `{}`.
+
+## GET /chatgpt/attempts/{id}
+
+- Access: `session`
+- Summary: Report a started ChatGPT sign-in
+- Request type: `NoRequest`
+- Response type: `ChatGPTAttemptResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `ChatGPTAttemptResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `error` | Error | `string` | yes | - |
+| `id` | ID | `string` | yes | - |
+| `same_computer` | SameComputer | `bool` | yes | - |
+| `secret_name` | SecretName | `string` | yes | - |
+| `state` | State | `string` | yes | - |
+| `url` | URL | `string` | yes | - |
+
+## POST /chatgpt/attempts/{id}/finish
+
+- Access: `session`
+- Summary: Complete a ChatGPT sign-in with the address the browser was sent to
+- Request type: `ChatGPTFinishRequest`
+- Response type: `ChatGPTAttemptResponse`
+
+### Request
+
+Type: `ChatGPTFinishRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `address` | Address | `string` | yes | - |
+
+### Response
+
+Type: `ChatGPTAttemptResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `error` | Error | `string` | yes | - |
+| `id` | ID | `string` | yes | - |
+| `same_computer` | SameComputer | `bool` | yes | - |
+| `secret_name` | SecretName | `string` | yes | - |
+| `state` | State | `string` | yes | - |
+| `url` | URL | `string` | yes | - |
+
+## GET /chatgpt/sign-ins
+
+- Access: `session`
+- Summary: List the ChatGPT accounts signed in to pay with their plan; never a token
+- Request type: `NoRequest`
+- Response type: `ChatGPTSignInsResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `ChatGPTSignInsResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `sign_ins` | SignIns | `[]ChatGPTSignInDTO` | yes | nested shape: ChatGPTSignInDTO |
+
+## POST /chatgpt/sign-ins
+
+- Access: `session`
+- Summary: Start a ChatGPT sign-in and return the page to open; secret_name renews an earlier one
+- Request type: `ChatGPTStartRequest`
+- Response type: `ChatGPTAttemptResponse`
+
+### Request
+
+Type: `ChatGPTStartRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `secret_name` | SecretName | `string` | no | - |
+
+### Response
+
+Type: `ChatGPTAttemptResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `error` | Error | `string` | yes | - |
+| `id` | ID | `string` | yes | - |
+| `same_computer` | SameComputer | `bool` | yes | - |
+| `secret_name` | SecretName | `string` | yes | - |
+| `state` | State | `string` | yes | - |
+| `url` | URL | `string` | yes | - |
+
+## DELETE /chatgpt/sign-ins/{name}
+
+- Access: `session`
+- Summary: Sign out of ChatGPT and drop the tokens; an account no API uses is forgotten
+- Request type: `Empty`
+- Response type: `ChatGPTSignOutResponse`
+
+### Request
+
+Optional empty JSON object `{}`; the request body may be omitted or `{}`.
+
+### Response
+
+Type: `ChatGPTSignOutResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `confirmed` | Confirmed | `bool` | yes | - |
+
 ## GET /chats
 
 - Access: `session`
@@ -5860,6 +5993,15 @@ Nested struct shapes referenced by route request and response field tables.
 | `preview` | Preview | `chat.Preview` | yes | nested shape: chat.Preview |
 | `revision` | Revision | `int64` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
+
+### ChatGPTSignInDTO
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `email` | Email | `string` | yes | - |
+| `plan_allowed` | PlanAllowed | `bool` | yes | - |
+| `secret_name` | SecretName | `string` | yes | - |
+| `signed_in` | SignedIn | `bool` | yes | - |
 
 ### ChatImageMoveNeighbor
 

@@ -202,6 +202,9 @@ func (e *UpstreamError) Retryable() bool {
 	if strings.EqualFold(e.Code, "insufficient_quota") || strings.EqualFold(e.Type, "insufficient_quota") {
 		return false
 	}
+	if e.Code == planLimitCode {
+		return false
+	}
 	if e.Status == http.StatusTooManyRequests || (e.Status >= 500 && e.Status <= 599) {
 		return true
 	}
@@ -406,7 +409,7 @@ func (r *Registry) Get(name string) (Protocol, bool) {
 }
 
 // DefaultRegistry builds the closed default registry: openai,
-// openrouter, nanogpt, koboldcpp, and the picture programs a1111, comfyui and
+// openrouter, nanogpt, chatgpt, koboldcpp, and the picture programs a1111, comfyui and
 // swarmui.
 func DefaultRegistry() *Registry {
 	r := NewRegistry()
@@ -414,6 +417,7 @@ func DefaultRegistry() *Registry {
 		&openAIProtocol{kind: openAIOpenAI},
 		&openAIProtocol{kind: openAIOpenRouter},
 		&openAIProtocol{kind: openAINanoGPT},
+		chatGPTProtocol{},
 		&koboldProtocol{sdImages: sdImages{kobold: true}},
 		&sdProtocol{},
 		&comfyProtocol{},

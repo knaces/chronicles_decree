@@ -1159,6 +1159,7 @@ function makeSeedState({ emptyAccounts = false } = {}) {
     favorites: {},
     backups,
     secrets,
+    chatgpt: { signIns: [], attempt: null },
     apis,
     connections,
     models,

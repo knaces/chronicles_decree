@@ -69,6 +69,14 @@ export const connHarness = {
     put: vi.fn(),
     delete: vi.fn(),
   },
+  chatgpt: {
+    list: vi.fn(),
+    start: vi.fn(),
+    status: vi.fn(),
+    finish: vi.fn(),
+    cancel: vi.fn(),
+    signOut: vi.fn(),
+  },
   modelLookup: vi.fn(),
   profile: {
     effectiveGet: vi.fn(),
@@ -91,7 +99,7 @@ export function createConnectionSyncModule() {
       auth: authMock,
       observeRecords: mirror.observeRecords,
       observeRecord: mirror.observeRecord,
-      providers: { ...mirror.providers(connHarness), models: { lookup: connHarness.modelLookup } },
+      providers: { ...mirror.providers(connHarness), models: { lookup: connHarness.modelLookup }, chatgpt: connHarness.chatgpt },
       profile: mirror.profile({
         effective: { get: connHarness.profile.effectiveGet },
         config: { get: connHarness.profile.configGet, patch: connHarness.profile.configPatch },
@@ -119,7 +127,7 @@ export function configResponse(
 
 /** Reset RPC mocks and install simple empty defaults so mounts stay quiet. */
 export function resetConnectionHarness(): void {
-  for (const tree of [connHarness.connections, connHarness.apis, connHarness.secrets, connHarness.profile]) {
+  for (const tree of [connHarness.connections, connHarness.apis, connHarness.secrets, connHarness.chatgpt, connHarness.profile]) {
     for (const fn of Object.values(tree)) fn.mockReset();
   }
   connHarness.defaultsGet.mockReset();
@@ -132,6 +140,7 @@ export function resetConnectionHarness(): void {
   connHarness.connections.imagesToday.mockResolvedValue({ count: 3 });
   connHarness.apis.list.mockResolvedValue([]);
   connHarness.secrets.list.mockResolvedValue([]);
+  connHarness.chatgpt.list.mockResolvedValue({ sign_ins: [] });
   connHarness.profile.effectiveGet.mockResolvedValue(effectiveResponse({}));
   connHarness.profile.configGet.mockResolvedValue(configResponse({}, 1));
   connHarness.profile.regexGet.mockResolvedValue({ rules: [], revision: 1 });

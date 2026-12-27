@@ -6,6 +6,7 @@ import (
 
 	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/chatgpt"
 	"chronicles-decree/server/internal/modelinfo"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/secrets"
@@ -22,6 +23,19 @@ func RegisterProviderRoutes(reg *Registry, deps Deps) {
 		"Store or rotate an encrypted secret", AccessSession, h.putSecret)
 	Register[Empty, Empty](reg, http.MethodDelete, "/secrets/{name}",
 		"Delete a secret when no API references it", AccessSession, h.deleteSecret)
+
+	Register[NoRequest, ChatGPTSignInsResponse](reg, http.MethodGet, "/chatgpt/sign-ins",
+		"List the ChatGPT accounts signed in to pay with their plan; never a token", AccessSession, h.listChatGPTSignIns)
+	Register[ChatGPTStartRequest, ChatGPTAttemptResponse](reg, http.MethodPost, "/chatgpt/sign-ins",
+		"Start a ChatGPT sign-in and return the page to open; secret_name renews an earlier one", AccessSession, h.startChatGPTSignIn)
+	Register[Empty, ChatGPTSignOutResponse](reg, http.MethodDelete, "/chatgpt/sign-ins/{name}",
+		"Sign out of ChatGPT and drop the tokens; an account no API uses is forgotten", AccessSession, h.signOutChatGPT)
+	Register[NoRequest, ChatGPTAttemptResponse](reg, http.MethodGet, "/chatgpt/attempts/{id}",
+		"Report a started ChatGPT sign-in", AccessSession, h.chatGPTAttempt)
+	Register[ChatGPTFinishRequest, ChatGPTAttemptResponse](reg, http.MethodPost, "/chatgpt/attempts/{id}/finish",
+		"Complete a ChatGPT sign-in with the address the browser was sent to", AccessSession, h.finishChatGPTSignIn)
+	Register[Empty, Empty](reg, http.MethodDelete, "/chatgpt/attempts/{id}",
+		"Drop a started ChatGPT sign-in", AccessSession, h.cancelChatGPTSignIn)
 
 	Register[NoRequest, APIsResponse](reg, http.MethodGet, "/apis",
 		"List API configurations", AccessSession, h.listAPIs)
@@ -97,6 +111,9 @@ func (h *handlers) listSecrets(c *Call, _ NoRequest) (SecretsResponse, error) {
 	}
 	out := make([]SecretDTO, 0, len(infos))
 	for _, info := range infos {
+		if chatgpt.IsSecret(info.Name) {
+			continue // a sign-in, not a key to choose or edit
+		}
 		out = append(out, secretDTOFrom(info))
 	}
 	return SecretsResponse{Secrets: out}, nil
@@ -105,6 +122,9 @@ func (h *handlers) listSecrets(c *Call, _ NoRequest) (SecretsResponse, error) {
 func (h *handlers) putSecret(c *Call, req PutSecretRequest) (SecretResponse, error) {
 	if err := requireSecretsSpace(c); err != nil {
 		return SecretResponse{}, err
+	}
+	if chatgpt.IsSecret(c.Params["name"]) {
+		return SecretResponse{}, apperr.Validation("Names starting with chatgpt: are for ChatGPT sign-ins", "name")
 	}
 	info, err := c.Space.Secrets.Set(c.Context, c.Params["name"], req.Value, req.Account)
 	if err != nil {
@@ -116,6 +136,9 @@ func (h *handlers) putSecret(c *Call, req PutSecretRequest) (SecretResponse, err
 func (h *handlers) deleteSecret(c *Call, _ Empty) (Empty, error) {
 	if err := requireSecretsSpace(c); err != nil {
 		return Empty{}, err
+	}
+	if chatgpt.IsSecret(c.Params["name"]) {
+		return Empty{}, apperr.Validation("Sign out of ChatGPT instead of deleting its sign-in", "name")
 	}
 	var refs secrets.ReferenceChecker
 	if c.Space.Providers != nil {

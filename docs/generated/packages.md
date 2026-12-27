@@ -18,6 +18,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/catalog` | internal/apperr, internal/bundle, internal/character, internal/identity, internal/library, internal/lorebook, internal/media, internal/promptbook, internal/provider, internal/quickreply, internal/sillytavern, internal/storage, internal/universe, internal/webfetch |
 | `internal/character` | internal/apperr, internal/cardparts, internal/identity, internal/library, internal/lore, internal/storage |
 | `internal/chat` | internal/apperr, internal/commands, internal/compress, internal/library, internal/lore, internal/macros, internal/notify, internal/promptscope, internal/regex, internal/scroll, internal/storage, internal/values |
+| `internal/chatgpt` | internal/apperr, internal/secrets |
 | `internal/commands` | internal/apperr, internal/library, internal/regex, internal/script |
 | `internal/companion` | internal/apperr, internal/values |
 | `internal/compress` | internal/apperr, internal/scroll, internal/storage |
@@ -30,7 +31,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/guided` | internal/api, internal/apperr, internal/config, internal/defaults, internal/generation, internal/guided/grammar, internal/jsonschema, internal/lore, internal/provider, internal/webfetch |
 | `internal/guided/grammar` | internal/api, internal/jsonschema |
 | `internal/homeaccess` | internal/apperr, internal/secrets, internal/storage |
-| `internal/httpapi` | internal/api, internal/apperr, internal/auth, internal/backup, internal/bundle, internal/cachekeep, internal/catalog, internal/character, internal/chat, internal/commands, internal/companion, internal/config, internal/defaults, internal/expression, internal/extensions, internal/generation, internal/guided, internal/homeaccess, internal/images, internal/library, internal/lore, internal/lorebook, internal/media, internal/modelinfo, internal/party, internal/pictures, internal/promptbook, internal/promptscope, internal/provider, internal/publiclink, internal/quickreply, internal/regex, internal/scroll, internal/secrets, internal/seed, internal/sharing, internal/sillytavern, internal/space, internal/statichost, internal/storage, internal/syscontrol, internal/uistate, internal/universe, internal/usage, internal/values, internal/webfetch |
+| `internal/httpapi` | internal/api, internal/apperr, internal/auth, internal/backup, internal/bundle, internal/cachekeep, internal/catalog, internal/character, internal/chat, internal/chatgpt, internal/commands, internal/companion, internal/config, internal/defaults, internal/expression, internal/extensions, internal/generation, internal/guided, internal/homeaccess, internal/images, internal/library, internal/lore, internal/lorebook, internal/media, internal/modelinfo, internal/party, internal/pictures, internal/promptbook, internal/promptscope, internal/provider, internal/publiclink, internal/quickreply, internal/regex, internal/scroll, internal/secrets, internal/seed, internal/sharing, internal/sillytavern, internal/space, internal/statichost, internal/storage, internal/syscontrol, internal/uistate, internal/universe, internal/usage, internal/values, internal/webfetch |
 | `internal/identity` | internal/apperr |
 | `internal/images` | internal/api, internal/apperr, internal/chat, internal/generation, internal/library, internal/lore, internal/macros, internal/media, internal/pictures, internal/promptscope, internal/provider, internal/scroll, internal/storage, internal/universe, internal/values |
 | `internal/jsonschema` | - |
@@ -45,7 +46,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/pictures` | internal/lore, internal/media |
 | `internal/promptbook` | internal/apperr, internal/identity, internal/library, internal/promptscope, internal/storage |
 | `internal/promptscope` | internal/apperr |
-| `internal/provider` | internal/api, internal/apperr, internal/config, internal/library, internal/modelinfo, internal/scroll, internal/secrets, internal/storage, internal/tokenizer, internal/values, internal/webfetch |
+| `internal/provider` | internal/api, internal/apperr, internal/chatgpt, internal/config, internal/library, internal/modelinfo, internal/scroll, internal/secrets, internal/storage, internal/tokenizer, internal/values, internal/webfetch |
 | `internal/publiclink` | internal/apperr, internal/library, internal/storage |
 | `internal/quickreply` | internal/apperr, internal/commands, internal/identity, internal/library, internal/storage |
 | `internal/regex` | internal/macros, internal/script |

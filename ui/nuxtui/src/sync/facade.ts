@@ -144,6 +144,10 @@ import type {
   PromptbookEntry,
   PromptbookInputStrict,
   PromptbookUpdateRequestStrict,
+  ChatGPTAttemptResponse,
+  ChatGPTSignInsResponse,
+  ChatGPTSignOutResponse,
+  ChatGPTStartRequestStrict,
   PutSecretRequestStrict,
   QuickReply,
   QuickReplyReorderRequestStrict,
@@ -1103,6 +1107,16 @@ const providersApi = {
       rpc('providers.apis.imageChoices.list', { apiId, model }),
     providers: (apiId: string, model: string): Promise<ProvidersResponse> =>
       rpc('providers.apis.providers.list', { apiId, model }),
+  },
+  chatgpt: {
+    list: (): Promise<ChatGPTSignInsResponse> => rpc('providers.chatgpt.list'),
+    start: (body: ChatGPTStartRequestStrict): Promise<ChatGPTAttemptResponse> =>
+      rpc('providers.chatgpt.start', { body }),
+    status: (id: string): Promise<ChatGPTAttemptResponse> => rpc('providers.chatgpt.status', { id }),
+    finish: (id: string, address: string): Promise<ChatGPTAttemptResponse> =>
+      rpc('providers.chatgpt.finish', { id, body: { address } }),
+    cancel: (id: string): Promise<EmptyResponse> => rpc('providers.chatgpt.cancel', { id }),
+    signOut: (name: string): Promise<ChatGPTSignOutResponse> => rpc('providers.chatgpt.signOut', { name }),
   },
   secrets: {
     list: async (): Promise<SecretDTO[]> =>

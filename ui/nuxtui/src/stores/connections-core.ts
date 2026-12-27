@@ -31,13 +31,18 @@ export function connectionNewEntityId(kind: ConnectionEntityKind): string {
 }
 
 export const API_PROTOCOLS = [
-  'openai', 'openrouter', 'nanogpt', 'koboldcpp', 'a1111', 'comfyui', 'swarmui',
+  'openai', 'openrouter', 'nanogpt', 'chatgpt', 'koboldcpp', 'a1111', 'comfyui', 'swarmui',
 ] as const;
 export type ApiProtocol = (typeof API_PROTOCOLS)[number];
 
 /** Programs that make pictures and have no chat. */
 export function onlyPictures(protocol: string | undefined): boolean {
   return protocol === 'a1111' || protocol === 'comfyui' || protocol === 'swarmui';
+}
+
+/** A ChatGPT plan answers chats and takes no reply limit or sampling. */
+export function onPlan(protocol: string | undefined): boolean {
+  return protocol === 'chatgpt';
 }
 
 export const ENDPOINT_MODES = ['api', 'fixed'] as const;
@@ -553,7 +558,10 @@ export function validateApiDraft(
   }
   const secretName = trimmed(draft.secret_name);
   if (secretName.length > 0 && options.secretNames && !hasListedName(options.secretNames, secretName)) {
-    issues.push({ path: 'secret_name', message: `Secret "${secretName}" was not found.` });
+    issues.push({
+      path: 'secret_name',
+      message: onPlan(draft.protocol) ? 'This sign-in was removed. Sign in again.' : `Secret "${secretName}" was not found.`,
+    });
   }
   if (
     draft.max_concurrency !== null &&

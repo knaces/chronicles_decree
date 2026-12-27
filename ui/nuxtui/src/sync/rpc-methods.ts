@@ -57,6 +57,9 @@ import type {
   PromptDisplayResponse,
   PromptTokensResponse,
   LookupResponse,
+  ChatGPTAttemptResponse,
+  ChatGPTSignInsResponse,
+  ChatGPTSignOutResponse,
   SecretDTO,
   SecretResponse,
   SecretsResponse,
@@ -1286,6 +1289,31 @@ const rpcMethodHandlers = {
           bytes: await response.arrayBuffer(),
           contentType: response.headers.get('content-type') ?? 'audio/mpeg',
         };
+      },
+      // Sign-ins are server answers only: nothing of them is mirrored.
+      'providers.chatgpt.list': async () => {
+        return requestRoute<ChatGPTSignInsResponse>('chatgpt.signIns.list');
+      },
+      'providers.chatgpt.start': async (p) => {
+        return requestRoute<ChatGPTAttemptResponse>('chatgpt.signIns.start', { body: reqBody(p) });
+      },
+      'providers.chatgpt.status': async (p) => {
+        return requestRoute<ChatGPTAttemptResponse>('chatgpt.attempts.get', { params: { id: reqString(p, 'id') } });
+      },
+      'providers.chatgpt.finish': async (p) => {
+        return requestRoute<ChatGPTAttemptResponse>('chatgpt.attempts.finish', {
+          params: { id: reqString(p, 'id') },
+          body: reqBody(p),
+        });
+      },
+      'providers.chatgpt.cancel': async (p) => {
+        return requestRoute('chatgpt.attempts.cancel', { params: { id: reqString(p, 'id') }, body: {} });
+      },
+      'providers.chatgpt.signOut': async (p) => {
+        return requestRoute<ChatGPTSignOutResponse>('chatgpt.signIns.delete', {
+          params: { name: reqString(p, 'name') },
+          body: {},
+        });
       },
       'providers.secrets.list': async () => {
         return { items: await readSecrets() };

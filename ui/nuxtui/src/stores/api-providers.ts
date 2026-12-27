@@ -2,6 +2,7 @@
 // protocol and address, not something that is saved: an API row keeps those
 // two, and `providerFor` finds the preset back from them. Every address comes
 // from the provider's own documentation (server/docs/provider-presets.md).
+import { onPlan } from './connections-core';
 import type { ApiDraftValue, ApiProtocol } from './connections-core';
 
 export type ApiProviderGroup = 'hosted' | 'local' | 'other';
@@ -17,6 +18,8 @@ export interface ApiProvider {
   port?: number;
   /** The program takes no key. */
   noKey?: boolean;
+  /** Paid by a ChatGPT sign-in instead of a key, at one address only. */
+  signIn?: boolean;
   /** Its model list is public, so a test says nothing about the key. */
   publicModels?: boolean;
   /** Something to know before choosing it. */
@@ -37,6 +40,7 @@ export const API_PROVIDERS: readonly ApiProvider[] = [
   { id: 'openrouter', label: 'OpenRouter', group: 'hosted', protocol: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', publicModels: true },
   // The protocol's paths already carry /api/v1.
   { id: 'nanogpt', label: 'NanoGPT', group: 'hosted', protocol: 'nanogpt', baseUrl: 'https://api.nano-gpt.com', publicModels: true },
+  { id: 'deepseek', label: 'DeepSeek', group: 'hosted', protocol: 'openai', baseUrl: 'https://api.deepseek.com' },
   {
     id: 'anthropic',
     label: 'Anthropic',
@@ -46,15 +50,45 @@ export const API_PROVIDERS: readonly ApiProvider[] = [
     search: 'Claude',
     note: "Uses Anthropic's OpenAI-compatible address, which has no prompt caching: long chats cost more than through OpenRouter or NanoGPT. Newer models refuse a changed temperature or top P.",
   },
+  { id: 'xai', label: 'xAI', group: 'hosted', protocol: 'openai', baseUrl: 'https://api.grok.com/v1', search: 'Grok' },
+  { id: 'openai', label: 'OpenAI', group: 'hosted', protocol: 'openai', baseUrl: 'https://api.openai.com/v1', search: 'GPT' },
+  {
+    id: 'chatgpt',
+    label: 'ChatGPT plan',
+    group: 'hosted',
+    protocol: 'chatgpt',
+    baseUrl: 'https://api.openai.com/v1',
+    signIn: true,
+    search: 'OpenAI Plus Pro subscription GPT',
+    note: "Uses the ChatGPT plan you already pay for, through OpenAI's own sign-in, which is still a preview. Chats count toward your plan's limits. A plan makes no pictures and takes no temperature, top P or response size.",
+  },
+  // The rest by name.
   { id: 'arliai', label: 'ArliAI', group: 'hosted', protocol: 'openai', baseUrl: 'https://api.arliai.com/v1' },
   { id: 'chutes', label: 'Chutes', group: 'hosted', protocol: 'openai', baseUrl: 'https://llm.chutes.ai/v1', publicModels: true },
-  { id: 'deepseek', label: 'DeepSeek', group: 'hosted', protocol: 'openai', baseUrl: 'https://api.deepseek.com' },
+  { id: 'cohere', label: 'Cohere', group: 'hosted', protocol: 'openai', baseUrl: 'https://api.cohere.ai/compatibility/v1', search: 'Command' },
+  { id: 'deepinfra', label: 'DeepInfra', group: 'hosted', protocol: 'openai', baseUrl: 'https://api.deepinfra.com/v1/openai', publicModels: true },
   { id: 'featherless', label: 'Featherless', group: 'hosted', protocol: 'openai', baseUrl: 'https://api.featherless.ai/v1', publicModels: true },
+  { id: 'fireworks', label: 'Fireworks', group: 'hosted', protocol: 'openai', baseUrl: 'https://api.fireworks.ai/inference/v1' },
   { id: 'gemini', label: 'Google Gemini', group: 'hosted', protocol: 'openai', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', search: 'AI Studio' },
+  { id: 'groq', label: 'Groq', group: 'hosted', protocol: 'openai', baseUrl: 'https://api.groq.com/openai/v1' },
   { id: 'infermatic', label: 'Infermatic', group: 'hosted', protocol: 'openai', baseUrl: 'https://api.totalgpt.ai/v1', search: 'TotalGPT' },
+  {
+    id: 'llmgateway',
+    label: 'LLM Gateway',
+    group: 'hosted',
+    protocol: 'openai',
+    baseUrl: 'https://api.llmgateway.io/v1',
+    publicModels: true,
+    note: 'Its terms say that requests are checked automatically and that copies of flagged ones, sexual content included, may be kept for about 90 days.',
+  },
+  { id: 'mancer', label: 'Mancer', group: 'hosted', protocol: 'openai', baseUrl: 'https://neuro.mancer.tech/oai/v1', publicModels: true },
+  { id: 'minimax', label: 'MiniMax', group: 'hosted', protocol: 'openai', baseUrl: 'https://api.minimax.io/v1' },
   { id: 'mistral', label: 'Mistral', group: 'hosted', protocol: 'openai', baseUrl: 'https://api.mistral.ai/v1' },
-  { id: 'openai', label: 'OpenAI', group: 'hosted', protocol: 'openai', baseUrl: 'https://api.openai.com/v1', search: 'ChatGPT' },
+  { id: 'moonshot', label: 'Moonshot', group: 'hosted', protocol: 'openai', baseUrl: 'https://api.moonshot.ai/v1', search: 'Kimi' },
+  { id: 'novita', label: 'Novita', group: 'hosted', protocol: 'openai', baseUrl: 'https://api.novita.ai/openai/v1', publicModels: true },
   { id: 'opencode-go', label: 'OpenCode Go', group: 'hosted', protocol: 'openai', baseUrl: 'https://opencode.ai/inference/go/openai/v1', publicModels: true },
+  { id: 'together', label: 'Together', group: 'hosted', protocol: 'openai', baseUrl: 'https://api.together.ai/v1' },
+  { id: 'zai', label: 'Z.AI', group: 'hosted', protocol: 'openai', baseUrl: 'https://api.z.ai/api/paas/v4', search: 'GLM Zhipu' },
   { id: 'koboldcpp', label: 'KoboldCpp', group: 'local', protocol: 'koboldcpp', port: 5001 },
   {
     id: 'a1111',
@@ -103,6 +137,7 @@ const PROTOCOL_LABELS: Record<ApiProtocol, string> = {
   openai: 'OpenAI',
   openrouter: 'OpenRouter',
   nanogpt: 'NanoGPT',
+  chatgpt: 'ChatGPT plan',
   koboldcpp: 'KoboldCPP',
   a1111: 'Automatic1111',
   comfyui: 'ComfyUI',
@@ -214,7 +249,8 @@ function withProtocolPath(url: string, from: string, to: string): string {
 /**
  * The draft after choosing a provider. Name, address and port follow only while
  * they are empty or another provider's own; the key stays. A hosted provider
- * always gets its address: the caller keeps the one the user gave at hand.
+ * always gets its address: the caller keeps the one the user gave at hand. A
+ * key and a ChatGPT sign-in do not stand in for each other, so neither stays.
  */
 export function applyApiProvider(draft: ApiDraftValue, provider: ApiProvider): ApiDraftValue {
   const name = draft.name.trim();
@@ -226,6 +262,8 @@ export function applyApiProvider(draft: ApiDraftValue, provider: ApiProvider): A
         ? draft.name
         : provider.label,
   };
+  if (onPlan(draft.protocol) !== onPlan(provider.protocol)) next.secret_name = '';
+  if (provider.signIn) Object.assign(next, { auth_mode: 'bearer', auth_header: '' });
   if (provider.baseUrl) return { ...next, endpoint_mode: 'api', base_url: provider.baseUrl };
   if (provider.port && API_PROVIDERS.some((each) => each.port === draft.fixed_port)) {
     next.fixed_port = provider.port;

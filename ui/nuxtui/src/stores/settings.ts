@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { computed, watch } from 'vue';
+import { computed, watch, shallowRef } from 'vue';
 import { sync } from '@/sync';
 import type { RecordDoc } from '@/sync';
 import type { EmptyResponse } from '../contracts/common';
@@ -23,6 +23,9 @@ import type {
   ProfileEffectiveResponse,
   ProfileRegexPutRequestStrict,
   ProfileRegexResponse,
+  ChatGPTAttemptResponse,
+  ChatGPTSignInDTO,
+  ChatGPTSignOutResponse,
   PutSecretRequestStrict,
   SecretDTO,
   TestConnectionResponse,
@@ -310,6 +313,37 @@ export const useSettingsStore = defineStore('settings', () => {
     return mutate(() => sync.providers.secrets.delete(name), secretDocs, connectionDocs);
   }
 
+  // --- ChatGPT sign-ins ---------------------------------------------------------
+  // Asked for each time and kept nowhere else: the server owns them.
+
+  const chatgptSignIns = shallowRef<ChatGPTSignInDTO[]>([]);
+  const chatgptLoader = createResourceLoader<void>({
+    read: async () => {
+      chatgptSignIns.value = (await sync.providers.chatgpt.list()).sign_ins;
+    },
+  });
+
+  function startChatgptSignIn(secretName: string): Promise<StoreResult<ChatGPTAttemptResponse>> {
+    return runStoreMutation(() =>
+      sync.providers.chatgpt.start(secretName ? { secret_name: secretName } : {}),
+    );
+  }
+
+  /** A finished attempt is in the list before this resolves. */
+  async function withSignIns(
+    run: () => Promise<ChatGPTAttemptResponse>,
+  ): Promise<StoreResult<ChatGPTAttemptResponse>> {
+    const result = await runStoreMutation(run);
+    if (result.ok && result.value.state === 'done') await chatgptLoader.load(true);
+    return result;
+  }
+
+  async function signOutChatgpt(name: string): Promise<StoreResult<ChatGPTSignOutResponse>> {
+    const result = await runStoreMutation(() => sync.providers.chatgpt.signOut(name));
+    await chatgptLoader.load(true);
+    return result;
+  }
+
   function createApi(body: APIInputStrict): Promise<StoreResult<APIDTO>> {
     return mutate(() => sync.providers.apis.create(body), apiDocs, connectionDocs);
   }
@@ -508,6 +542,16 @@ export const useSettingsStore = defineStore('settings', () => {
     ensureLoaded,
     refresh,
     loadSecrets,
+    chatgptSignIns,
+    chatgptLoaded: chatgptLoader.loaded,
+    chatgptError: chatgptLoader.error,
+    loadChatgptSignIns: (force = false) => chatgptLoader.load(force),
+    startChatgptSignIn,
+    chatgptAttempt: (id: string) => withSignIns(() => sync.providers.chatgpt.status(id)),
+    finishChatgptSignIn: (id: string, address: string) =>
+      withSignIns(() => sync.providers.chatgpt.finish(id, address)),
+    cancelChatgptSignIn: (id: string) => runStoreMutation(() => sync.providers.chatgpt.cancel(id)),
+    signOutChatgpt,
     loadApis,
     loadProviderLists,
     ensureProviderListsLoaded,

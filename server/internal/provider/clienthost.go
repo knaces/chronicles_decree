@@ -57,6 +57,10 @@ func (m *Manager) endpointFor(apiRow API) api.Endpoint {
 		Host:    apiRow.FixedHost,
 		Port:    apiRow.FixedPort,
 	}
+	if apiRow.Protocol == api.ProtocolChatGPT {
+		ep.BaseURL = m.ChatGPT.Endpoints.API // its tokens go nowhere else
+		return ep
+	}
 	address := m.clientAddress.Load()
 	if address == nil || !usesClientHost(apiRow) {
 		return ep

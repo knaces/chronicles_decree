@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // API editor (`connection.editor` entityKind='api'): the provider comes first
 // and decides which fields show. A hosted one needs a name and a key, a local
-// program where it runs, and Other shows all: protocol, address, sign-in.
+// program where it runs, and Other shows all: protocol, address, sign-in. A
+// ChatGPT plan has a sign-in in place of the key and no address to choose.
 // Extra headers and the request limit are under Advanced.
 // Full payload create/update via the shared drafts store; Test action in the
 // footer secondary slot disabled with a visible reason while creating, dirty,
@@ -19,6 +20,7 @@ import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ObjectJsonField from '@/components/library/editors/ObjectJsonField.vue';
 import EntityEditorShell from '@/components/library/editors/EntityEditorShell.vue';
+import ChatGptSignIn from './ChatGptSignIn.vue';
 import TestAction from './TestAction.vue';
 import { icons } from '@/design/icons';
 import type { SurfaceContext } from '@/surfaces/types';
@@ -38,6 +40,7 @@ import {
   clientAddress,
   clientAddressPort,
   hasOwnApiAddress,
+  onPlan,
   providerFor,
   useConnectionsStore,
   useSettingsStore,
@@ -275,11 +278,19 @@ function useProviderAddress(): void {
   useAddress({ endpoint_mode: 'api', base_url: apiProviderAddress(provider.value) });
 }
 
+const signsIn = computed(() => provider.value?.signIn === true);
+watch(
+  signsIn,
+  (needed) => {
+    if (needed) void settings.loadChatgptSignIns();
+  },
+  { immediate: true },
+);
 const hosted = computed(() => provider.value?.group === 'hosted');
 const usualAddress = computed(
   () => value.value !== null && provider.value !== null && atProviderAddress(value.value, provider.value),
 );
-const addressOpen = computed(() => !hosted.value || showAddress.value || !usualAddress.value);
+const addressOpen = computed(() => !signsIn.value && (!hosted.value || showAddress.value || !usualAddress.value));
 const putAsideText = computed(() => {
   if (!putAside.value) return '';
   return putAside.value.endpoint_mode === 'fixed'
@@ -349,7 +360,7 @@ function onExtraHeadersInvalid(errors: string[]): void {
 }
 
 const protocolItems = computed(() => {
-  const items: Array<{ label: string; value: string }> = API_PROTOCOLS.map((protocol) => ({
+  const items: Array<{ label: string; value: string }> = API_PROTOCOLS.filter((protocol) => !onPlan(protocol)).map((protocol) => ({
     label: apiProtocolLabel(protocol),
     value: protocol,
   }));
@@ -385,9 +396,14 @@ const secretSelectModel = computed(() => value.value?.secret_name.trim() || NO_S
 
 // --- Validation --------------------------------------------------------------
 
+const secretNames = computed(() => {
+  if (!signsIn.value) return settings.secrets.map((secret) => secret.name);
+  // Until the list is here nothing can be missing from it.
+  return settings.chatgptLoaded ? settings.chatgptSignIns.map((each) => each.secret_name) : undefined;
+});
 const issues = computed(() =>
   value.value
-    ? validateApiDraft(value.value, { secretNames: settings.secrets.map((secret) => secret.name) })
+    ? validateApiDraft(value.value, { secretNames: secretNames.value })
     : [],
 );
 const coreFieldErrors = computed<Record<string, string>>(() => {
@@ -615,7 +631,7 @@ const deleteMessage = computed(() => {
                 {{ provider.note }}
               </p>
               <p
-                v-if="provider && !addressOpen"
+                v-if="provider && !signsIn && !addressOpen"
                 data-api-usual-address
                 class="col-span-full m-0 flex flex-wrap items-center gap-x-2 text-xs text-muted"
               >
@@ -772,7 +788,10 @@ const deleteMessage = computed(() => {
                 @click="useProviderAddress"
               />
             </FieldGroup>
-            <FieldGroup v-if="provider && showSecret" title="Access" :fields="accessFields" cell="line">
+            <FieldGroup v-if="signsIn" title="Access" :fields="1" cell="line">
+              <ChatGptSignIn :model-value="value.secret_name" :error="fieldError('secret_name')" @update:model-value="setSecretName" />
+            </FieldGroup>
+            <FieldGroup v-else-if="provider && showSecret" title="Access" :fields="accessFields" cell="line">
               <FormField v-if="showMethod" label="Sign-in method" group-label="Method" help="How the key is sent. Bearer is usual." name="auth_mode" required
                 :error="fieldError('auth_mode') || undefined">
                 <USelect

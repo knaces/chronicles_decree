@@ -72,3 +72,41 @@ func TestParseModelsPrices(t *testing.T) {
 		t.Errorf("no plan = %+v", m)
 	}
 }
+
+// Direct providers state limits, prices and abilities under names of their own.
+func TestParseModelsOfDirectProviders(t *testing.T) {
+	models, err := (&openAIProtocol{}).ParseModels([]byte(`{"data":[
+		{"id":"xai","context_length":256000,"prompt_text_token_price":12500,"cached_prompt_text_token_price":2000,"completion_text_token_price":25000,"input_modalities":["text","image"]},
+		{"id":"novita","context_size":131072,"max_output_tokens":32768,"input_token_price_per_m":2700,"output_token_price_per_m":11000},
+		{"id":"deepinfra","metadata":{"context_length":163840,"pricing":{"input_tokens":0.26,"output_tokens":0.38,"cache_read_tokens":0.13}}},
+		{"id":"moonshot","context_length":262144,"supports_image_in":true,"supports_reasoning":true},
+		{"id":"groq","context_window":131072,"max_completion_tokens":65536},
+		{"id":"mancer","architecture":"LLaMA 2","limits":{"context":8192,"completion":4096},"pricing":{"prompt":0.12,"completion":0.2}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	near := func(got, want float64) bool { return math.Abs(got-want) < 1e-9 }
+	byID := map[string]Model{}
+	for _, m := range models {
+		byID[m.ID] = m
+	}
+	for id, want := range map[string]struct {
+		context, output   int64
+		in, out, cached   float64
+		vision, reasoning bool
+	}{
+		"xai":       {256000, 0, 1.25, 2.5, 0.2, true, false},
+		"novita":    {131072, 32768, 0.27, 1.1, 0, false, false},
+		"deepinfra": {163840, 0, 0.26, 0.38, 0.13, false, false},
+		"moonshot":  {262144, 0, 0, 0, 0, true, true},
+		"mancer":    {8192, 4096, 0, 0, 0, false, false},
+		"groq":      {131072, 65536, 0, 0, 0, false, false},
+	} {
+		m := byID[id]
+		if m.ContextWindow != want.context || m.MaxOutputTokens != want.output || !near(m.InputCostPerMillion, want.in) ||
+			!near(m.OutputCostPerMillion, want.out) || !near(m.CachedInputCostPerMillion, want.cached) ||
+			m.SupportsVision != want.vision || m.SupportsReasoning != want.reasoning {
+			t.Errorf("%s = %+v", id, m)
+		}
+	}
+}
